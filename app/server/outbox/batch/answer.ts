@@ -8,15 +8,20 @@
 //  - Resolve: one unclear item at a time; "it didn't go out" gives its units back to a grant-backed batch's use once.
 //    The batch ends `sent` or `failed` once no item is unclear (or still to send).
 import type { ActionAnswerTotals, ActionChoice, ActionResolution } from '../../../shared/contract/actions.ts'
-import { stmt } from '../../db/sql.ts'
+import { writeStamp } from '../../db/ids.ts'
+import { first, runBatch, stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
 import { membersApproveSql } from '../../permissions/members-approve.ts'
 import { releaseItemSql } from '../../permissions/uses.ts'
+import { refusal } from '../exists.ts'
+import { cardOfRow } from '../group/read.ts'
+import { sentInPart } from '../group/sql.ts'
 import type { OperationEntry } from '../operations/types.ts'
 import { actionLine, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, releaseUseWhere, stamped } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
-import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
+import type { OutboxActionRow, OutboxActor, OutboxChange, OutboxItemRow, OutboxPort } from '../types.ts'
+import { partText } from '../words.ts'
 import { batchPayloadHash, coalesceKeyOf, collectScope } from './rows.ts'
 
 /** Every item of the batch 1 to `upTo` is pending and the stored totals are the ones the card showed. SQL on `outbox_actions`. */
@@ -45,7 +50,12 @@ export interface BatchAnswer {
   holdMs: number
   stamp: string
   requestId: string
+  /** With a No: the change the approver asks for. */
+  changeNote: string | null
 }
+
+/** A No's `change_note` and `change_note_by`: who wrote it is kept only with a note. */
+export const changeNoteParams = (note: string | null, actorId: string): [string | null, string | null] => [note, note === null ? null : actorId]
 
 /** The answer's batch. The new card's id is returned so the caller can name it. */
 export function batchAnswerStmts(a: BatchAnswer, hook: (s: Stmt) => Stmt): { stmts: Stmt[]; remainderId: string } {
@@ -71,10 +81,10 @@ export function batchAnswerStmts(a: BatchAnswer, hook: (s: Stmt) => Stmt): { stm
     )
     : stmt(
       `UPDATE outbox_actions SET state = 'denied', rev = rev + 1, coalesce_key = NULL, items_n = ?, records = ${prefix('records')},
-         units = ${prefix('units')}, updated_at_ms = ?, stamp = ?
+         units = ${prefix('units')}, change_note = ?, change_note_by = ?, updated_at_ms = ?, stamp = ?
        WHERE id = ? AND rev = ? AND state = 'waiting' AND kind = 'batch' AND approver = ? AND items_n >= ?
          AND EXISTS (SELECT 1 FROM members m WHERE m.id = ? AND m.kind = 'person' AND m.status = 'active') AND ${CHAT_NOT_DELETED} AND ${SHOWN}`,
-      a.upTo, a.upTo, a.upTo, nowMs, stamp, before.id, a.ifRev, a.actorId, a.upTo, a.actorId, ...shown,
+      a.upTo, a.upTo, a.upTo, ...changeNoteParams(a.changeNote, a.actorId), nowMs, stamp, before.id, a.ifRev, a.actorId, a.upTo, a.actorId, ...shown,
     )
   const remainderId = newActionId()
   const stmts: Stmt[] = [
@@ -88,6 +98,17 @@ export function batchAnswerStmts(a: BatchAnswer, hook: (s: Stmt) => Stmt): { stm
     atMs: nowMs, actorId: a.actorId, requestId: a.requestId, args: { action: 'action.answered', actionId: before.id, choice: a.choice, upTo: a.upTo },
   }, mine)))
   return { stmts, remainderId }
+}
+
+/**
+ * Whether items that joined this declined card after its approver saw it still wait on a card of their own (the remainder
+ * below). Asked only for a No with a change note: the agent is told those changes stand as they were.
+ */
+export async function laterItemsWait(db: D1Database, row: Pick<OutboxActionRow, 'id' | 'chat_id' | 'kind' | 'change_note'>, nowMs: number): Promise<boolean> {
+  if (row.kind !== 'batch' || row.change_note === null) return false
+  return (await first<{ one: number }>(db, stmt(
+    `SELECT 1 AS one FROM outbox_actions k WHERE k.chat_id = ? AND k.state = 'waiting' AND k.kind = 'batch' AND k.expires_at_ms > ?
+       AND EXISTS (SELECT 1 FROM outbox_items i WHERE i.action_id = k.id AND i.moved_from = ?) LIMIT 1`, row.chat_id, nowMs, row.id))) !== null
 }
 
 /**
@@ -139,7 +160,7 @@ function remainderStmts(p: {
 /**
  * A batch ends once no item is pending, sending or unclear: `sent` if any item went out (its ref counts them against
  * what the approval covered, in server words: "48 of 50 went out", "2 of 5 went out; the other 3 moved to a new card
- * for a new OK"); `failed` if none did and one failed; `withdrawn` if none was sent or failed (every item
+ * for a new OK", "2 of 2 went out; 1 only in part"); `failed` if none did and one failed (with the reason when every item it covered failed with the same one); `withdrawn` if none was sent or failed (every item
  * moved to a new card or was withdrawn when the batch stopped, its `lapsed_reason` saying why). Only where `onlyIf`
  * holds and the row is in `from`. A batch that ends `failed` or `withdrawn` gives its whole use back (`release`, to run
  * after any line that reads whether it was held).
@@ -153,6 +174,12 @@ export function endBatchStmts(p: {
   // as such, never left out of the count.
   const total = 'COALESCE(approved_upto, (SELECT COUNT(*) FROM outbox_items i WHERE i.action_id = outbox_actions.id))'
   const moved = `(${total} - (SELECT COUNT(*) FROM outbox_items i WHERE i.action_id = outbox_actions.id))`
+  // A whole fix's step says this of itself (group/card.ts `stepPart`).
+  const inPart = `(SELECT COUNT(*) FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.state = 'sent' AND outbox_actions.group_id IS NULL AND ${sentInPart('i')})`
+  // Why nothing went out, when every item the approval covered failed with the same stored reason; else null, so a batch
+  // stopped partway never gives one item's reason for the items that were withdrawn or moved to a new card untried.
+  const why = `(SELECT CASE WHEN COUNT(i.result_json) = ${total} AND COUNT(DISTINCT i.result_json) = 1 THEN MIN(i.result_json) END
+           FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.state = 'failed')`
   const ended = stamped(p.row.id, p.stamp)
   const useRev = p.row.approved_rev
   return {
@@ -160,7 +187,8 @@ export function endBatchStmts(p: {
       `UPDATE outbox_actions SET state = CASE WHEN ${count('sent')} > 0 THEN 'sent' WHEN ${count('failed')} > 0 THEN 'failed' ELSE 'withdrawn' END,
          rev = rev + 1,
          result_json = CASE WHEN ${count('sent')} > 0 THEN json_object('ref', ${count('sent')} || ' of ' || ${total} || ' went out'
-           || CASE WHEN ${moved} > 0 THEN '; the other ' || ${moved} || ' moved to a new card for a new OK' ELSE '' END) ELSE NULL END,
+           || CASE WHEN ${inPart} > 0 THEN '; ' || ${inPart} || ' only in part' ELSE '' END
+           || CASE WHEN ${moved} > 0 THEN '; the other ' || ${moved} || ' moved to a new card for a new OK' ELSE '' END) ELSE ${why} END,
          error_code = CASE WHEN ${count('sent')} > 0 OR ${count('failed')} = 0 THEN NULL
            ELSE COALESCE((SELECT i.error_code FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.state = 'failed'
              AND i.error_code IS NOT NULL ORDER BY i.n LIMIT 1), 'internal') END,
@@ -182,7 +210,7 @@ export function endBatchList(p: Parameters<typeof endBatchStmts>[0]): Stmt[] {
 }
 
 /** One unclear item resolved: the batch's revision moves (the person's `ifRev`), then the item, then maybe the batch's end. */
-export function resolveItemStmts(p: {
+function resolveItemStmts(p: {
   before: OutboxActionRow; item: Pick<OutboxItemRow, 'n' | 'units'>; outcome: ActionResolution; ifRev: number; actorId: string; nowMs: number
   stamp: string; requestId: string; hook: (s: Stmt) => Stmt
 }): Stmt[] {
@@ -221,4 +249,20 @@ export function resolveItemStmts(p: {
       : [line(false, itemNow(p.outcome))]),
     ...endBatchList({ row: before, from: 'needs_check', onlyIf: mine, nowMs, requestId: p.requestId, stamp }),
   ]
+}
+
+/** A person's word on one unclear item of a batch, by its position (store.ts `resolve`, which checked who may say it). */
+export async function resolveItem(
+  d: { db: D1Database; requestId: string; hook: (s: Stmt) => Stmt; nowMs: number }, actor: OutboxActor, before: OutboxActionRow, input: Parameters<OutboxPort['resolve']>[2],
+): Promise<OutboxChange> {
+  if (input.item === undefined) return refusal('invalid')
+  const item = await first<Pick<OutboxItemRow, 'n' | 'units' | 'state' | 'result_json'>>(d.db, stmt('SELECT n, units, state, result_json FROM outbox_items WHERE action_id = ? AND n = ?', before.id, input.item))
+  if (!item) return refusal('not_found')
+  if (partText(item.result_json) !== null && input.outcome === 'failed') return refusal('invalid')
+  const stamp = writeStamp(d.requestId)
+  await runBatch(d.db, resolveItemStmts({ before, item, outcome: input.outcome, ifRev: input.ifRev, actorId: actor.memberId, nowMs: d.nowMs, stamp, requestId: d.requestId, hook: d.hook }))
+  const after = await first<OutboxActionRow>(d.db, stmt('SELECT * FROM outbox_actions WHERE id = ?', before.id))
+  if (after && after.stamp === stamp) return { action: await cardOfRow(d.db, after) }
+  if (!after || after.rev !== input.ifRev || after.state !== 'needs_check' || item.state !== 'needs_check') return refusal('conflict')
+  return refusal('forbidden')
 }

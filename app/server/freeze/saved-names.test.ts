@@ -15,8 +15,8 @@ import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from '../routines
 import { routes, webhookRoutes } from '../routes.ts'
 import { RESERVED_CONNECTION_SLUGS } from '../../shared/contract/connections.ts'
 
-/** The server's own sources (no tests), read as text: what reads a deployed secret by name. Comments are stripped. */
-const SOURCES = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts', '!../**/*.d.ts'], { query: '?raw', import: 'default', eager: true })
+/** The server's own sources (no tests, nor the write-safety tests' harness), read as text: what reads a deployed secret by name. Comments are stripped. */
+const SOURCES = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts', '!../outbox/write-safety/test-support.ts', '!../**/*.d.ts'], { query: '?raw', import: 'default', eager: true })
 const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
 
 describe('saved names (N76), product Worker side', () => {
@@ -34,7 +34,14 @@ describe('saved names (N76), product Worker side', () => {
       'shopify.inventory.restock': ['shopify.inventory.restock', 'shopify_inventory_restock'],
       'shopify.inventory.reduce': ['shopify.inventory.reduce', 'shopify_inventory_reduce'],
       'shopify.refund.create': ['shopify.refund.create', 'shopify_refund_create'],
+      'shopify.product.stop_overselling': ['shopify.product.stop_overselling', 'shopify_product_stop_overselling'],
+      'shopify.product.allow_overselling': ['shopify.product.allow_overselling', 'shopify_product_allow_overselling'],
+      'shopify.product.pause_selling': ['shopify.product.pause_selling', 'shopify_product_pause_selling'],
+      'shopify.product.resume_selling': ['shopify.product.resume_selling', 'shopify_product_resume_selling'],
+      'shopify.order.hold': ['shopify.order.hold', 'shopify_order_hold'],
+      'shopify.order.release_hold': ['shopify.order.release_hold', 'shopify_order_release_hold'],
       'mcp.tool.call': ['mcp.tool.call', 'mcp.tool.call'], // never called by this name: each connected write is listed under its own
+      'purchase_order.create': ['purchase_order.create', 'purchase_order_create'],
     })
   })
 
@@ -83,6 +90,8 @@ describe('saved names (N76), product Worker side', () => {
       ['POST', '/api/webhooks/shopify/customers-data-request'],
       ['POST', '/api/webhooks/shopify/customers-redact'],
       ['POST', '/api/webhooks/shopify/shop-redact'],
+      ['POST', '/api/webhooks/slack/events'],
+      ['POST', '/api/webhooks/slack/actions'],
     ])
     expect(routes.filter(r => r.pattern === '/api/ops/privacy-requests/:id/close').map(r => r.method)).toEqual(['POST'])
     expect(accessMatrix.filter(r => r.pattern.startsWith('/api/webhooks/shopify/') || r.pattern === '/api/ops/privacy-requests/:id/close')).toEqual([

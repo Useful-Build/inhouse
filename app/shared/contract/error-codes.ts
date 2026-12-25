@@ -3,6 +3,7 @@
 // (Also keeps `scripts/check-icons.mjs` from reading a snake_case code in src/ as an icon name.)
 import type { AgentErrorCode, ErrorReason } from './common.ts'
 import type { FileRefusalReason } from './attachments.ts'
+import type { SLACK_LINK_PARAM as LINK_PARAM, SlackTeammate } from './slack.ts'
 
 export const NOT_FOUND = 'not_found' satisfies AgentErrorCode
 export const CONFLICT = 'conflict' satisfies AgentErrorCode
@@ -14,7 +15,7 @@ export const REASON = {
   // The refusals the chat client tells apart.
   paused: 'paused', draining: 'draining', modelOff: 'model_off', turnEnded: 'turn_ended', providerChanged: 'provider_changed',
   queueFull: 'queue_full', keyReused: 'key_reused', sessionDamaged: 'session_damaged', waitingAnswer: 'waiting_answer',
-  tooMany: 'too_many', badName: 'bad_name',
+  tooMany: 'too_many', badName: 'bad_name', inSlack: 'in_slack',
   // Route 39 (an attachment's upload).
   tooLarge: 'too_large', typeNotAllowed: 'type_not_allowed',
   // Route 54's refusals.
@@ -34,6 +35,8 @@ export const REASON = {
 export const TOTALS_CHANGED = 'totals_changed' satisfies ErrorReason
 /** An approval past the permission's ceiling for one action (its own export, as TOTALS_CHANGED's). */
 export const OVER_LIMIT = 'over_limit' satisfies ErrorReason
+/** The store check follows as many rules as it can (its own export, as TOTALS_CHANGED's). */
+export const RULES_FULL = 'check_rules_full' satisfies ErrorReason
 /**
  * The notice channel list's refusals. Kept apart from REASON because a bundler keeps a used object literal
  * whole: keys added to REASON would ride in Today's first load (some 0.1 KB gzipped), while this export is read only by
@@ -55,6 +58,9 @@ export const CONNECT_REASON_PARAM = 'connect_reason'
 /** Beside a refused return, the login server's own `error` code and cut description (shared/vendor-error.ts), for Copy details only. */
 export const CONNECT_VENDOR_ERROR_PARAM = 'connect_vendor_error'
 export const CONNECT_VENDOR_DETAIL_PARAM = 'connect_vendor_detail'
+/** The query parameter Slack's sign-in puts how linking ended in, and the state of a brand with no Slack app yet: kept here as CONNECT_ERROR_PARAM is. */
+export const SLACK_LINK_PARAM = 'slack_link' satisfies typeof LINK_PARAM
+export const SLACK_NOT_SET_UP = 'not_set_up' satisfies SlackTeammate['state']
 /**
  * The refusal the connect screens tell apart (route 160 to 169): a route landed before the package that fills it. Apart
  * from REASON for the reason NOTIFY_REASON gives above (the entry never reads them).

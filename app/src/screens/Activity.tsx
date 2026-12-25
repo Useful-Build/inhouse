@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
+import { useChunk } from '@/lib/lazy-route'
 import { agent } from '../agent'
+import { stepLater } from './chat/step-data'
 import { traceOf, useTraces } from './chat/traces'
 import { plainSteps, sentence } from './activity/plain-steps'
 import { useActivityActions } from './activity/ActionRows'
@@ -12,17 +14,20 @@ import type { ActivityFilter } from '../state/store'
 import { useCtx, useUi } from '../state/store'
 import { daysBefore, fmtDayGroup, fmtWeekday } from '../lib/format'
 import { display, nowOf } from '../state/display'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Button, EmptyState, Icon, IconButton, Page, PageHeader, SectionHeader, Segmented } from '../ui'
+import { Button, EmptyState, Icon, IconButton, Page, PageHeader, SectionHeader } from '../ui'
+import { Select } from '../ui/select-field'
 import { SearchBox, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, rememberTrigger, restoreFocus } from '../ui/dialogs'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
+import { goRoutine } from './routine-route'
 
 // Approvals holds what needs you, so Activity only tells what happened.
-const TABS: [ActivityFilter, string][] = [['all', 'All'], ['change', 'Changes']]
+const SHOW: Record<ActivityFilter, string> = { all: 'All activity', change: 'Changes' }
+const SHOWS = Object.keys(SHOW) as ActivityFilter[]
 
 /** What the sheet's top line calls a row: only "Needs you" asks for anything, so only it stands out. */
 const STATUS: Record<ActivityKind, string> = { needs: 'Needs you', problem: 'Needs a look', change: 'Done', read: 'Checked' }
@@ -60,10 +65,11 @@ export function Activity() {
 
   return (
     <Page>
-      <PageHeader title="Activity" className="mb-3.5" />
+      <PageHeader title="Activity" className="mb-5.5" />
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchBox value={query} onChange={setQuery} placeholder="Search activity" label="Search activity" className="grow basis-55" />
-        <Segmented label="Filter activity" value={filter} options={TABS} onChange={v => { patch({ actFilter: v }); setOpen(null) }} />
+        <Select label="Filter activity" value={SHOW[filter]} options={SHOWS.map(k => SHOW[k])} onChange={v => { patch({ actFilter: SHOWS.find(k => SHOW[k] === v)! }); setOpen(null) }} minWidth={140} />
+        <Button variant="outline" onClick={() => useUi.getState().go('results')}>Results</Button>
       </div>
       <ListGate {...gateOf(ctx.data, 'activity')} what="Activity">
         {days.length === 0 && actions.rows !== null && (needle
@@ -99,6 +105,8 @@ export function Activity() {
 /** One line, opened: what happened in one paragraph, its one action, and the steps behind it on request. */
 function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string; onClose: () => void }) {
   useTraces()
+  useChunk(stepLater)
+  const ctx = useCtx()
   const phone = useUi(s => s.phone)
   const { openProblem, undoHandled } = useUi.getState()
   const [stepsOpen, setStepsOpen] = useState(false)
@@ -108,7 +116,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
   const panel = useRef<HTMLDivElement>(null)
   const tap = phone ? TAP : undefined
   const trace = r.trace ? traceOf(r.trace) : null
-  const steps = trace ? plainSteps(trace) : []
+  const steps = trace ? plainSteps(ctx.data, trace) : []
   const story = [r.why, r.result, r.by, r.fix ?? ''].map(sentence).filter(Boolean).join(' ')
   const undo = ({ type, id }: Undo) => {
     onClose()
@@ -145,6 +153,12 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
                 : <Button variant="outline" size="lg" className={tap} onClick={() => undo(r.undo!)}>Undo</Button>}
             </div>
           )}
+          {/* A routine run's line opens its report on Routines, with the routine and list under it for Back. */}
+          {r.run && !r.review && !r.undo && (
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button variant="outline" size="lg" className={tap} onClick={() => { onClose(); goRoutine(r.run!.routineId, r.run!.chatId) }}>Open run report<Icon name="chevron_right" size={16} /></Button>
+            </div>
+          )}
           {steps.length > 0 && (
             <div className="mt-7 border-t border-divider pt-5">
               <Button variant="ghost" aria-expanded={stepsOpen} aria-controls="activity-steps" onClick={() => setStepsOpen(o => !o)}
@@ -153,7 +167,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
               </Button>
               {stepsOpen && (
                 <ol id="activity-steps" className="m-0 mt-3 flex list-decimal flex-col gap-2 pl-5 text-base leading-normal text-foreground-2">
-                  {steps.map((s, i) => <li key={i}>{s}</li>)}
+                  {steps.map((s, i) => <li key={i} className={s.failed ? 'text-destructive' : undefined}>{s.text}</li>)}
                 </ol>
               )}
             </div>

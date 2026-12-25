@@ -1,0 +1,57 @@
+{
+ "taskId": "E2E-E5",
+ "rep": 2,
+ "evidence": {
+  "answer": "I couldn't make the video: **nothing was rendered and no credits were spent.** From here I can only check the status of a Studio render, not start one. An admin would need to switch on rendering for Inhouse, or someone with Studio access can run it there.\n\n**Price:** 2 credits for one render, going by what you told me. I couldn't check that in Studio.\n\nHere's a prompt you can paste into Studio:\n\n> 6-second video of the Fern mug on a wooden kitchen table in soft morning light from a window. The camera pushes in slowly from a medium shot to a close-up of the mug, with light steam rising from it. Calm, natural home setting. No people, text or logos added. Keep the mug's shape, colour and design exactly as in the reference photo.\n\n**Attach a photo of the mug as the reference**, or Studio will probably invent its own design. I searched the store's products for \"Fern\" and \"mug\" and found nothing, so I have no product image or details to work from.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "studio video render",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Fern mug Studio video render"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_5RL3bU6B6MyDlwqXCxUdmA",
+   "shop": "example-write",
+   "roles": {
+    "m_5RL3bU6B6MyDlwqXCxUdmA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

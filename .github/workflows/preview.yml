@@ -1,5 +1,8 @@
 # Deploys each same-repo PR's build as a Cloudflare Workers Preview named pr-<number> and comments its URLs.
-# Runs after ci passes, from main's code (workflow_run always does), so only trusted code ever holds the token.
+# Runs from main's code (workflow_run always does), so only trusted code ever holds the token. It starts when a ci run
+# is requested and waits for that run's build (uploaded about 2 minutes in), so the preview is up long before the rest
+# of ci ends. A run already red before its build lands never deploys. When ci ends, the ci-result job writes passed or
+# failed into the comment of the preview that run built, so nobody takes a build that failed ci for a good one.
 # Threat model: the ci run, its artifacts and everything in them are PR-controlled (a same-repo PR can change
 # ci.yml, and a dependency can write into dist/). Only static files and a wrangler config that matches main's,
 # checked field by field, reach the deploy step. Fork and Dependabot PRs never deploy. preview-cleanup.yml
@@ -9,7 +12,7 @@ name: preview
 on:
   workflow_run:
     workflows: [ci]
-    types: [completed]
+    types: [requested, completed]
 
 permissions: {}
 
@@ -22,12 +25,13 @@ jobs:
   # GitHub attached to the run, and the PR's head must still be the commit ci tested. No secrets here.
   gate:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
+      github.event.action == 'requested' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.actor.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # The wait below ends with ci's run at the latest; ci's longest job has 25 minutes, plus its queue.
+    timeout-minutes: 40
     permissions:
       actions: read
       pull-requests: read
@@ -47,14 +51,34 @@ jobs:
           RUN_PRS: ${{ toJSON(github.event.workflow_run.pull_requests.*.number) }}
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad head SHA"; exit 1; }
-          # A docs-only PR's ci passes without building (ci.yml's changes job), so it has no pr-meta and nothing to
-          # deploy. Any other passing ci on a PR uploads one (e2e shard 1, or fast on a fleet PR, both if-no-files-found: error).
-          names=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[].name')
-          if ! grep -qx pr-meta <<< "$names"; then
-            echo "::notice::ci run $RUN_ID uploaded no pr-meta (a docs-only PR builds nothing). Nothing to deploy."
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          none() { echo "::notice::$1 Nothing to deploy."; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          # The job that builds uploads app-build, then pr-meta (e2e shard 1, or fast on a draft PR, both
+          # if-no-files-found: error), so a listed pr-meta means both are there. GitHub lists an artifact once its upload
+          # ends, while the run goes on. Wait for it until the run ends (a docs-only PR's ci builds nothing) or a job
+          # fails first (a run already red never deployed). Every 15 s; artifacts and jobs only once the run has started.
+          # A GitHub API error is asked again at the next poll (they come and go); 8 in a row (2 minutes) fail the job.
+          started=$SECONDS
+          api_errors=0
+          again() {
+            api_errors=$((api_errors + 1))
+            [ "$api_errors" -lt 8 ] || { echo "::error::GitHub's API failed 8 times in a row (above)."; exit 1; }
+            echo "::warning::A GitHub API call failed (above); asking again in 15 s."
+            sleep 15
+          }
+          while :; do
+            status=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .status) || { again; continue; }
+            if [ "$status" = in_progress ] || [ "$status" = completed ]; then
+              names=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[].name') || { again; continue; }
+              grep -qx pr-meta <<< "$names" && break
+              [ "$status" != completed ] || none "ci run $RUN_ID ended without a pr-meta (a docs-only PR builds nothing)."
+              failed=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs" \
+                --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name') || { again; continue; }
+              [ -z "$failed" ] || none "ci run $RUN_ID has a failed job before its build landed: $(paste -sd, - <<< "$failed")."
+            fi
+            api_errors=0
+            sleep 15
+          done
+          echo "ci run $RUN_ID listed its build $((SECONDS - started)) s after this step started."
           meta="$RUNNER_TEMP/pr-meta"
           mkdir "$meta"
           gh run download "$RUN_ID" --repo "$REPO" --name pr-meta --dir "$meta"
@@ -179,7 +203,7 @@ jobs:
       # what the plugin makes from main's wrangler.jsonc: the expected config is rebuilt here with main's wrangler
       # (as the plugin does, see @cloudflare/vite-plugin src/plugins/output-config.ts), and only main,
       # assets.directory and the informational config paths may differ. On top of that, independent of main: no
-      # bindings, routes, build steps or extra modules, and previews is {}. A PR that changes wrangler.jsonc or
+      # bindings (but the static files' own), routes, build steps or extra modules, and previews is {}. A PR that changes wrangler.jsonc or
       # wrangler's version gets no preview until it merges.
       - name: Check the generated wrangler config
         working-directory: app
@@ -368,19 +392,25 @@ jobs:
           }
           EOF
 
-  # The only job that can write to the PR. It sees the PR number, SHAs and URLs and nothing else.
+  # One of the two jobs that can write to the PR (ci-result is the other). It sees the PR number, SHAs, URLs and ci's
+  # status and nothing else.
   comment:
     needs: [gate, deploy]
     if: needs.deploy.outputs.deployment_url != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       pull-requests: write
     steps:
+      # The ci line says where ci stands as the comment is written: usually still running (ci-result below writes how
+      # it ends), or already over when the deploy waited its turn.
       - name: Post or update the preview comment
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CI_URL: ${{ github.event.workflow_run.html_url }}
           PR: ${{ needs.gate.outputs.pr }}
           SHA: ${{ needs.gate.outputs.sha }}
           MERGE_SHA: ${{ needs.gate.outputs.merge_sha }}
@@ -389,6 +419,13 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           MARKER: "<!-- inhouse-preview -->"
         run: |
+          state=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '[.status, .conclusion // ""] | join(" ")')
+          case "$state" in
+            "completed success") ci="passed" ;;
+            "completed failure") ci="**failed**: this preview runs code that didn't pass ci" ;;
+            "completed "*) ci="ended ${state#completed }, not a pass" ;;
+            *) ci="still running (the preview went up from its build; this line changes when ci ends)" ;;
+          esac
           body=$(cat <<EOF
           $MARKER
           ### Workers Preview
@@ -396,6 +433,7 @@ jobs:
           - Preview URL (follows this PR): $PREVIEW_URL
           - Deployment URL (this commit only): $DEPLOYMENT_URL
           - Head SHA: \`$SHA\`, built from \`$MERGE_SHA\` (head merged into base)
+          - ci on this commit: $ci ($CI_URL)
           - Run: $RUN_URL
           EOF
           )
@@ -409,3 +447,50 @@ jobs:
             gh api --method POST "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
             echo "Posted a new comment"
           fi
+
+  # When ci ends, its result goes into the comment of the preview that run built (the comment's head SHA is the run's),
+  # so a preview that went up before a failure says so. A newer commit's comment is left alone, and a cancelled run (a
+  # newer push) changes nothing. It reads GitHub's own run data only (the run's PRs, head SHA and conclusion), never
+  # an artifact, and holds no secret.
+  ci-result:
+    if: >-
+      github.event.action == 'completed' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.actor.login != 'dependabot[bot]' &&
+      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Write ci's result into the preview comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          CI_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_PRS: ${{ toJSON(github.event.workflow_run.pull_requests.*.number) }}
+          MARKER: "<!-- inhouse-preview -->"
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad head SHA"; exit 1; }
+          if [ "$CONCLUSION" = success ]; then ci="passed"; else ci="**failed**: this preview runs code that didn't pass ci"; fi
+          for pr in $(jq -r '.[]' <<< "$RUN_PRS"); do
+            [[ "$pr" =~ ^[0-9]+$ ]] || { echo "::error::Bad PR number"; exit 1; }
+            ids=$(gh api --paginate "repos/$REPO/issues/$pr/comments" \
+              --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith(env.MARKER))) | .id')
+            id=$(head -n 1 <<< "$ids")
+            [ -n "$id" ] || { echo "PR #$pr has no preview comment."; continue; }
+            body=$(gh api "repos/$REPO/issues/comments/$id" --jq .body)
+            grep -qF -- "- Head SHA: \`$SHA\`" <<< "$body" || { echo "PR #$pr's preview comment is another commit's; left alone."; continue; }
+            new=$(while IFS= read -r line; do
+              case "$line" in
+                "- ci on this commit: "*) printf '%s\n' "- ci on this commit: $ci ($CI_URL)" ;;
+                *) printf '%s\n' "$line" ;;
+              esac
+            done <<< "$body")
+            [ "$new" != "$body" ] || { echo "PR #$pr's preview comment has no ci line to change, or already says this."; continue; }
+            gh api --method PATCH "repos/$REPO/issues/comments/$id" -f body="$new" > /dev/null
+            echo "PR #$pr: wrote ci $CONCLUSION into comment $id"
+          done

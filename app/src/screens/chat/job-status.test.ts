@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest'
 import type { ChatMessage, Job } from '../../agent/types'
 import { cancelFocus, jobShown, takeStored } from './job-status'
 import type { JobShown } from './job-status'
-import { durationText, jobFacts } from './job-text'
+import { durationText, jobEndText, jobFacts } from './job-text'
 import type { JobInfo } from './view'
 
 const at = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -62,6 +62,14 @@ describe('jobShown', () => {
 })
 
 describe('job words', () => {
+  test('a job the monthly limit ended names that limit, from the events and after a reload; one at its own limit names the per-job one', () => {
+    const words = (shown: JobShown | null) => (shown?.kind === 'ended' ? jobEndText(shown.outcome, shown.cause) : null)
+    const end = { state: 'ended', outcome: 'budget', endedAt: at(T0 + 1000) } as const
+    for (const shown of [jobShown(live({ ...end, cause: 'month_cap' }), null, []), jobShown(null, stored({ ...end, cause: 'month_cap' }), [])]) {
+      expect(words(shown)).toBe('Your team reached its monthly spending limit. An admin can raise the monthly spending limit in Settings.')
+    }
+    for (const shown of [jobShown(live(end), null, []), jobShown(null, stored(end), [])]) expect(words(shown)).toContain('per-job limit')
+  })
   test.each([[30_000, 'under a minute'], [12 * 60_000, '12 min'], [2 * 3_600_000, '2 h'], [2 * 3_600_000 + 5 * 60_000, '2 h 5 min']])('%d ms is "%s"', (ms, text) => {
     expect(durationText(ms)).toBe(text)
   })

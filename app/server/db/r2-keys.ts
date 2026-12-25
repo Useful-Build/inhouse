@@ -37,6 +37,12 @@ export const sessionPrefix = (chatId: string, sessionId: string, projectHash: st
 /** One stored part: `<sub>` is `m` (the main transcript) or `s/<encodeURIComponent(subpath)>` (a subagent's). */
 export const sessionKey = (chatId: string, sessionId: string, projectHash: string, sub: string, part: string): string =>
   `${sessionPrefix(chatId, sessionId, projectHash)}${sub}/${part}.json`
+/**
+ * A chunk of stored parts (egress/store.ts): `<sub>/c/<first>.<last>.<cover>.<body>.json`, one level below the parts so
+ * a listing of parts skips it. `firstPart` and `lastPart` are part ids, `cover` and `body` 32 hex characters each.
+ */
+export const sessionChunkKey = (chatId: string, sessionId: string, projectHash: string, sub: string, firstPart: string, lastPart: string, cover: string, body: string): string =>
+  `${sessionPrefix(chatId, sessionId, projectHash)}${sub}/c/${firstPart}.${lastPart}.${cover}.${body}.json`
 
 /**
  * The prefix of every chat file's bytes (the orphan sweep lists it). INVARIANT: every live object under `files/` has a

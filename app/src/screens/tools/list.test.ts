@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'vitest'
 import { CATALOG } from '../../../shared/catalog'
 import type { CatalogEntry } from '../../../shared/catalog'
+import { SUPPORT_LINE } from '../../../shared/support-contact'
 import type { ToolDetail, ToolsData } from '../../agent/types'
 import type { ToolState } from '../../state/derive'
 import type { State } from './page/states'
@@ -20,7 +21,7 @@ const empty: Tools = { connected: [], beingConnected: [], catalog: [], channels:
 
 function list(tools: Partial<Tools>, opts: Partial<Omit<ListInput, 'tools'>> & { states?: Record<string, ToolState>; failed?: Record<string, string> } = {}) {
   return toolsList({
-    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
+    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], read: opts.read ?? true, signsInBuiltIns: opts.signsInBuiltIns ?? true, slack: opts.slack ?? null, hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
     tools: { ...empty, ...tools },
     view: k => ({ state: opts.states?.[k] ?? 'connected', listLine: `line of ${k}` }),
     failedAt: k => opts.failed?.[k] ?? null,
@@ -103,6 +104,12 @@ describe('a built-in tool, a channel and the catalog', () => {
     ])
   })
 
+  test("where this client can't sign in a built-in tool, a failed first login offers no button and says who can fix it", () => {
+    const catalog = [{ k: 'shopify', name: 'Shopify', desc: 'Store', accountId: 'shopify:store' }]
+    const [row] = list({ catalog }, { signsInBuiltIns: false, failed: { shopify: '5:41 AM' } }).notConnected
+    expect(row).toMatchObject({ status: "Didn't connect", action: null, reason: `Its login failed at 5:41 AM. Inhouse sets up this login. ${SUPPORT_LINE}` })
+  })
+
   test('a Member gets no button on a failed or offered tool, and a tool with no account to connect gets none either', () => {
     const catalog = [{ k: 'zendesk', name: 'Zendesk', desc: '', accountId: 'zendesk:desk' }, { k: 'shipstation', name: 'ShipStation', desc: '' }]
     expect(list({ catalog }, { who: 'member', failed: { zendesk: '5:41 AM' } }).notConnected.map(r => r.action)).toEqual([null, null])
@@ -122,10 +129,23 @@ describe('a built-in tool, a channel and the catalog', () => {
     expect(connectedCount(list(tools, { hit: n => n === 'Slack' }).connected, true)).toBeUndefined()
   })
 
+  test('Inhouse in Slack has one Slack row once it is set up, on or off, with or without the connection; not set up, only the connection gives one', () => {
+    const teammate = (state: 'not_set_up' | 'off' | 'on', working = true) => ({ state, working, rev: 1, channels: [], me: { linked: false as const } })
+    const rows = (slack: ReturnType<typeof teammate>, channels = [SLACK]) => list({ channels }, { slack }).connected.map(r => [r.name, r.working])
+    for (const channels of [[], [SLACK]]) {
+      expect(rows(teammate('on'), channels)).toEqual([['Slack', true]])
+      expect(rows(teammate('off'), channels)).toEqual([['Slack', false]])
+      expect(rows(teammate('on', false), channels)).toEqual([['Slack', false]])
+    }
+    expect(rows(teammate('not_set_up'), [])).toEqual([])
+    expect(rows(teammate('not_set_up'))).toEqual([['Slack', true]])
+    expect(list({}, { slack: teammate('on'), hit: () => false }).connected).toEqual([])
+  })
+
   test('a channel the stage hasn\'t reached is listed but not working, and the search reads the line the row shows', () => {
     expect(list({ channels: [SLACK] }, { locked: need => need > 0 }).connected).toEqual([{ kind: 'channel', key: 'slack', name: 'Slack', working: false }])
     const by = (needle: string) => list({ channels: [SLACK] }, { hit: (n, d) => `${n} ${d}`.toLowerCase().includes(needle) }).connected.length
-    expect([by('talk to your agent'), by("server's own")]).toEqual([1, 0])
+    expect([by('gets notices'), by("server's own")]).toEqual([1, 0])
   })
 
   test('a catalog entry is offered after every unfinished entry, and not at all once it has a connection of its own', () => {
@@ -147,6 +167,10 @@ describe('a built-in tool, a channel and the catalog', () => {
     expect(byLine('docs').map(r => [r.kind, r.key])).toEqual([['catalog', 'notion']])
     // Without the connect dialog (the demo) or for a Member, the offer has no button.
     expect(list({}, { listed: [notion], byAddress: false }).notConnected[0]!.action).toBeNull()
+    // Before the tools read answers, nothing is offered: a connected tool would read Connect for a moment.
+    expect(list({}, { listed: [notion], read: false }).notConnected).toEqual([])
+    // Nor while the connections by address couldn't be read: which catalog tools are connected isn't known.
+    expect(list({ connectionsUnreadable: true }, { listed: [notion] }).notConnected).toEqual([])
     expect(list({}, { listed: [notion], who: 'member' }).notConnected[0]!.action).toBeNull()
   })
 })

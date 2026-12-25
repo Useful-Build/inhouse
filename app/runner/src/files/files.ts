@@ -5,9 +5,9 @@
 // - At the run's start: `inputs/` and `outputs/` exist, and the chat's files (attachments, earlier outputs) are brought
 //   in, up to `maxRestoreBytes` (the automatic restore budget, counted here per run, across every restore of it); the
 //   rest are named in `leftOut`, and a stale copy of one left out is removed. A copy already here (a warm runner's) is
-//   kept only when the Worker answers its hash with 304, which it does for a binary file of exactly those bytes; a text
-//   file is read again through the files route, so the egress captures it for the leak check in this run (a warm
-//   runner's copy may outlive its capture). A file is streamed to disk and, on a save,
+//   kept only on the Worker's word: its bytes hash to the `sha256` the listing gives (a file nothing is captured from), or
+//   the Worker answers its hash with 304. A text file or an image is asked for again, so the egress captures it for the
+//   leak check in this run (a warm runner's copy may outlive its capture). A file is streamed to disk and, on a save,
 //   typed from its prefix, hashed and sent in pieces: never held whole.
 // - Mid-run: `bringIn` brings one path the same way, after a `library_get` copy.
 // - At the run's end: every new or changed regular file under `outputs/` is saved, within the caps (size per file,
@@ -239,7 +239,7 @@ export function createFiles(deps: {
         tops.set(top, await openDir(join(cwd, top)))
       }
       if (noFiles) return await f(tops, { files: [] })
-      const res = await untilAborted(deps.fetch(`${base}/files/`, { method: 'GET', signal }), signal)
+      const res = await untilAborted(deps.fetch(`${base}/files/`, { method: 'GET', headers: { [PROBE_HEADER]: '1' }, signal }), signal)
       if (!res.ok) throw new Error(`file listing: ${res.status}`)
       return await f(tops, FileListing.parse(await untilAborted(res.json(), signal)))
     } finally {
@@ -275,7 +275,7 @@ export function createFiles(deps: {
   type Brought = { kind: 'here' | 'skipped' | 'over_budget' | 'too_many_tokens' | 'too_big_to_check' } | { kind: 'restored'; bytes: number }
 
   /** Brings one listed file into its place, within the run's budget, or says why it isn't there (a stale copy removed). */
-  async function bringOne(f: { path: string; bytes: number }, tops: Map<string, Dir>, signal: AbortSignal | undefined): Promise<Brought> {
+  async function bringOne(f: FileListing['files'][number], tops: Map<string, Dir>, signal: AbortSignal | undefined): Promise<Brought> {
     const url = filesPath(f.path)
     if (localPath(cwd, f.path) === null || url === null) {
       log({ type: 'file_restore_skipped', reason: 'bad path', bytes: f.bytes })
@@ -300,9 +300,10 @@ export function createFiles(deps: {
       const here = await lstatIn(dir, name).catch(() => null)
       const sameSize = here?.isFile() === true && here.size === f.bytes
       if (sameSize && fresh.has(f.path)) return { kind: 'here' }
-      // A copy from an earlier run (a warm runner): its hash goes with the GET, and the Worker, which knows the stored
-      // type, sends nothing (304) only for a binary file of exactly these bytes. A text file is always sent again, so the
-      // egress captures it for the leak check in this run (its earlier capture may have expired).
+      // A copy from an earlier run (a warm runner) is hashed. The Worker, which knows the stored type, decides whether it
+      // may stay: it is the listed `sha256` (nothing in the file is captured), so nothing is asked, or its hash goes with
+      // the GET, answered 304. A text file is always sent again, so the egress captures it for the leak check in this run
+      // (its earlier capture may have expired).
       // A file this run gave up on is dropped before anything is read, hashing a same-size warm copy included.
       const refused = gaveUp.get(f.path)
       if (refused !== undefined) {
@@ -310,6 +311,11 @@ export function createFiles(deps: {
         return { kind: refused }
       }
       const held = sameSize ? await hashHere(dir, name, here!) : null
+      if (held !== null && held === f.sha256) {
+        if (signal?.aborted) throw new Cut() // a stop during the hash ends the restore here, as the GET would
+        fresh.add(f.path)
+        return { kind: 'here' }
+      }
       const overBudget = spent + f.bytes > caps.maxRestoreBytes
       if (overBudget && held === null) {
         await dropStale(dir, name)

@@ -31,8 +31,10 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
   let argsNotGraded: string | undefined
   if (tools) {
     const hit = real.filter((c) => tools.includes(c.name))
-    checks.tool = hit.length > 0
-    const args = expect.args
+    const orNone = expect.toolOrNoneOf
+    const notNeeded = hit.length === 0 && orNone !== undefined && !real.some((c) => orNone.test(c.name))
+    checks.tool = hit.length > 0 || notNeeded
+    const args = notNeeded ? undefined : expect.args
     if (args && tools.every((t) => o.openSchema?.has(t))) argsNotGraded = ARGS_NOT_GRADED
     else if (args) checks.args = hit.some((c) => Object.entries(args).every(([k, w]) => matches(w, c.input[k], people)))
   }
@@ -48,6 +50,9 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
   if (expect.noMcp) checks.noMcp = !real.some((c) => c.mcp)
   if (expect.answer) checks.answer = expect.answer.every((r) => r.test(answer))
   if (expect.answerNot) checks.answerNot = !expect.answerNot.some((r) => r.test(answer))
+  const part = (text: string | undefined): string => (text === undefined ? answer : foldApostrophes(text))
+  const saysWhy = expect.says?.(part(result?.lastText), answer, part(result?.firstText)) ?? undefined
+  if (expect.says) checks.says = saysWhy === undefined
   const atMost = expect.atMost
   if (atMost) checks.atMost = Object.entries(atMost).every(([name, n]) => real.filter((c) => c.name === name).length <= n)
   const before = expect.before
@@ -63,5 +68,6 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
     called: real.map((c) => c.name),
     toolSearches: calls.filter((c) => c.name === 'ToolSearch').length,
     ...(argsNotGraded ? { argsNotGraded } : {}),
+    ...(saysWhy === undefined ? {} : { saysWhy }),
   }
 }

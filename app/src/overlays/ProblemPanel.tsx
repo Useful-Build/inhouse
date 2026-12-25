@@ -7,30 +7,22 @@ import { escapeClosesMenuOnly } from '../ui/dialogs'
 import { agent, demo } from '../agent'
 import { draftView } from '../state/derive'
 import { askAboutFinding } from '../state/today'
-import type { Ctx, DraftView } from '../state/derive'
-import { fmtMoney, fmtTime, hasAmount } from '../lib/format'
-import { display } from '../state/display'
+import type { Ctx } from '../state/derive'
+import { daysBefore, fmtMoney, fmtTime, fmtWeekdayAt, hasAmount } from '../lib/format'
+import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import { Button, DetailList, Icon, IconButton, InhouseMark, LogoTile, MenuItem, Window } from '../ui'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { isUrgent } from '../ui/severity'
 import { TAP } from '../ui/fields'
+import { foundView } from '../../shared/today-cards'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 
 /** "A", "A and B", "A, B and C" (no Oxford comma). */
 const andList = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
 const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const sentence = (s: string) => /[.!?]$/.test(s) ? s : `${s}.`
-
-/**
- * What the agent found, as label and value rows. The morning check sends real pairs ("Late orders", "4"); the demo's
- * rows are pieces of one sentence, each ending on a source number, so they read back as that sentence, with no numbers.
- */
-function foundView(p: DraftView['problem']): { rows: [string, string][] } | { text: string } {
-  const cited = p.found.some(([, v]) => v !== '' && p.sources.some(s => s.n === v))
-  return cited ? { text: p.found.map(([t]) => t).join('').trim() } : { rows: p.found }
-}
 
 /** Still waiting on someone: what Approve moves past to reach. */
 const stillNeeds = (ctx: Ctx, id: string) => {
@@ -96,7 +88,7 @@ export function ProblemPanel() {
   const risk = <>{hasAmount(p.cost) && <><b className="font-semibold text-foreground tabular-nums">{fmtMoney(p.cost, display())}</b>{' '}</>}{sentence(p.costNote)}</>
   const second = watch || dv.mode === 'handled' ? sentence(p.sub) : `Your Inhouse agent drafted a fix: ${lower1(sentence(dv.draftTitle))}`
 
-  const found = foundView(p)
+  const found = foundView(p.found, p.sources)
   const tools = andList(p.sources.map(s => s.name).filter((v, i, a) => a.indexOf(v) === i))
   const marks = p.sources.map(s => ({ key: s.logo ?? s.icon ?? s.name, logo: s.logo, icon: s.icon }))
     .filter((m, i, all) => all.findIndex(o => o.key === m.key) === i)
@@ -104,6 +96,8 @@ export function ProblemPanel() {
     ? found.rows.length > 0 && <DetailList variant="ruled" strong items={found.rows} className="text-base" />
     : found.text && <p className="m-0 text-base leading-prose text-foreground-2">{found.text}</p>
 
+  // A card kept from an earlier day, for a tool no check could read since, names its day.
+  const checkedAt = daysBefore(p.draftedAt, nowOf(), display()) === 0 ? `at ${fmtTime(p.draftedAt, display())}` : `on ${fmtWeekdayAt(p.draftedAt, display())}`
   const checked = p.sources.length > 0 && (
     // Keyed by problem, so stepping to the next one starts it closed.
     <Accordion key={openId} type="single" collapsible className="-mx-2.5">
@@ -114,7 +108,7 @@ export function ProblemPanel() {
               ? <LogoTile key={m.key} k={m.logo} size="xs" round className="-mr-1 last:mr-0" />
               : <span key={m.key} className="-mr-1 flex size-4.5 items-center justify-center rounded-full border border-border bg-card text-foreground last:mr-0"><Icon name={m.icon ?? 'description'} size={11} weight={400} /></span>)}
           </span>
-          <span className="min-w-0 flex-1">Checked {tools} at {fmtTime(p.draftedAt, display())}</span>
+          <span className="min-w-0 flex-1">Checked {tools} {checkedAt}</span>
         </AccordionTrigger>
         <AccordionContent className="flex flex-col gap-3 px-2.5 pt-1 pb-2">
           {!watch && foundList}
@@ -234,12 +228,12 @@ export function ProblemPanel() {
           <DropdownMenuSeparator />
         </>}
         {askApprover && (
-          <MenuItem onSelect={() => showToast(`${askApprover.replace(/^Ask\b/, 'Asking')} isn't connected in this demo.`, { icon: 'info', ms: 4000 })}>
+          <MenuItem onSelect={() => showToast(`${askApprover.replace(/^Ask\b/, 'Asking')} isn't connected in this demo.`, { icon: 'info' })}>
             <Icon name="person" size={18} /><span className="flex-1">{askApprover}</span>
           </MenuItem>
         )}
         {!watch && (
-          <MenuItem onSelect={() => void ask(askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>
+          <MenuItem onSelect={() => void ask(...askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>
             <Icon name="chat_bubble" size={18} /><span className="flex-1">Ask Inhouse</span>
           </MenuItem>
         )}
@@ -313,7 +307,7 @@ export function ProblemPanel() {
       <div className={cn('flex flex-none gap-2 border-t border-divider pt-3.5 pb-4', phone ? 'flex-wrap items-center px-5' : 'items-center pr-6 pl-8')}>
         {/* The decision reads left to right: the main action, then More (Don't send first, then everything else). */}
         {watch && <>
-          <Button variant="primary" size="lg" className={tap} onClick={() => void ask(askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>Ask Inhouse</Button>
+          <Button variant="primary" size="lg" className={tap} onClick={() => void ask(...askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>Ask Inhouse</Button>
           {more}
         </>}
         {dv.mode === 'waiting' && <>

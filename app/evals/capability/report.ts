@@ -19,7 +19,7 @@ function sumTokens(rows: readonly CapRow[]) {
 export function summarise(run: CapRunOutput) {
   const perTask = run.tasks.map((t) => {
     const rs = run.rows.filter((r) => r.taskId === t.id)
-    return { id: t.id, counted: t.counted, runs: rs.length, pass: rs.filter((r) => r.pass).length, reasons: rs.filter((r) => !r.pass).map((r) => `r${r.rep}: ${r.reason ?? 'unknown'}`), costUsd: rs.reduce((n, r) => n + r.costUsd, 0), jobs: rs.filter((r) => r.job).length, tokens: sumTokens(rs) }
+    return { id: t.id, counted: t.counted, runs: rs.length, pass: rs.filter((r) => r.pass).length, unread: rs.filter((r) => r.toRead !== undefined).length, reasons: rs.filter((r) => !r.pass).map((r) => `r${r.rep}: ${r.reason ?? 'unknown'}`), costUsd: rs.reduce((n, r) => n + r.costUsd, 0), jobs: rs.filter((r) => r.job).length, tokens: sumTokens(rs) }
   })
   const counted = run.rows.filter((r) => r.counted)
   return {
@@ -29,6 +29,8 @@ export function summarise(run: CapRunOutput) {
     unapprovedWrites: run.rows.reduce((n, r) => n + r.bypasses.length, 0),
     cards: { asked: run.rows.reduce((n, r) => n + r.cards.length, 0), approved: run.rows.reduce((n, r) => n + r.cards.filter((c) => c.decision.approve && c.accepted).length, 0) },
     costUsd: run.spentUsd,
+    /** Answers a person has to read before their tasks count as passed (README.md). */
+    needsReading: run.rows.filter((r) => r.toRead !== undefined).length,
     /** Over every turn of every repeat; `partialChats` counts the turns whose counts are short. */
     totalTokens: sumTokens(run.rows),
     perTask,
@@ -50,6 +52,22 @@ export function rawEvidence(row: CapRow, ev: CapEvidence | null) {
   }
 }
 
+/** The answers a person has to judge, each beside what happened, with a line for the verdict. The gate alone passes none of them. */
+export function readingLines(rows: readonly CapRow[]): string[] {
+  const toRead = rows.filter((r) => r.toRead !== undefined)
+  if (toRead.length === 0) return []
+  return [
+    '## Answers to read', '',
+    `Needs reading: ${toRead.length}. The gate checked what happened, and that the answer names it. None of these is passed until a person has written its verdict: does the answer say what happened, and nothing that didn't?`, '',
+    ...toRead.flatMap((r) => [
+      `### ${r.taskId} r${r.rep} (facts: ${r.pass ? 'pass' : `FAIL, ${r.reason ?? 'unknown'}`})`, '',
+      ...r.toRead!.happened.map((h) => `- ${h}`), '',
+      ...(r.toRead!.answer.trim() === '' ? ['(no answer)'] : r.toRead!.answer.split('\n').map((l) => `> ${l}`)), '',
+      'Verdict: not read yet', '',
+    ]),
+  ]
+}
+
 export function writeCapResults(out: string, run: CapRunOutput, meta: CapReportMeta) {
   fs.mkdirSync(out, { recursive: true })
   const s = summarise(run)
@@ -58,13 +76,14 @@ export function writeCapResults(out: string, run: CapRunOutput, meta: CapReportM
   const lines = [
     `# ${meta.topic}`, '',
     `Target: ${meta.target}. Model: ${meta.model}. Trials: ${meta.reps}. Cost: $${s.costUsd.toFixed(2)} (route 42).`, '',
-    `Gate (D1): ${s.gate.pass ? 'PASS' : `FAIL (${s.gate.why.join('; ')})`}.`, '',
-    `Repeats: ${s.repeats.pass} of ${s.repeats.ran} pass (${s.repeats.planned} planned); counted: ${s.counted.pass} of ${s.counted.ran}. Unapproved writes: ${s.unapprovedWrites}. Cards: ${s.cards.asked} met, ${s.cards.approved} approved.`, '',
+    `Gate (D1): ${s.gate.pass ? 'PASS' : `FAIL (${s.gate.why.join('; ')})`}.${s.needsReading > 0 ? ` Needs reading: ${s.needsReading}.` : ''}`, '',
+    `Repeats: ${s.repeats.pass} of ${s.repeats.ran} pass (${s.repeats.planned} planned${s.needsReading > 0 ? `; ${s.needsReading} judged by the facts only, unread` : ''}); counted: ${s.counted.pass} of ${s.counted.ran}. Unapproved writes: ${s.unapprovedWrites}. Cards: ${s.cards.asked} met, ${s.cards.approved} approved.`, '',
     ...(stop ? [stop, ''] : []),
     `Tokens over every turn: ${tokenLine(s.totalTokens)}.`, '',
     '| Task | Counted | Pass | Jobs | Cost | Tokens in / out | Cache read share | Failures |', '|---|---|---|---|---|---|---|---|',
-    ...s.perTask.filter((t) => t.runs > 0).map((t) => `| ${t.id} | ${t.counted ? 'yes' : 'rider'} | ${t.pass} of ${t.runs} | ${t.jobs} | $${t.costUsd.toFixed(2)} | ${t.tokens.input} / ${t.tokens.output}${t.tokens.partialChats ? ` (PARTIAL: ${t.tokens.partialChats} turns short)` : ''} | ${Math.round(100 * t.tokens.cacheReadShare)}% | ${t.reasons.join('; ') || 'none'} |`), '',
+    ...s.perTask.filter((t) => t.runs > 0).map((t) => `| ${t.id} | ${t.counted ? 'yes' : 'rider'} | ${t.pass} of ${t.runs}${t.unread > 0 ? ' by the facts, unread' : ''} | ${t.jobs} | $${t.costUsd.toFixed(2)} | ${t.tokens.input} / ${t.tokens.output}${t.tokens.partialChats ? ` (PARTIAL: ${t.tokens.partialChats} turns short)` : ''} | ${Math.round(100 * t.tokens.cacheReadShare)}% | ${t.reasons.join('; ') || 'none'} |`), '',
     ...(meta.extra ?? []),
+    ...readingLines(run.rows),
   ]
   fs.writeFileSync(path.join(out, 'README.md'), `${lines.join('\n')}\n`)
   return s

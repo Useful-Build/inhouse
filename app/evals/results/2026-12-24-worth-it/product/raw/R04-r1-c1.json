@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "member_find",
+   "routine_list",
+   "member_find"
+  ],
+  "toolSearches": 1,
+  "answer": "I'd use a weekday morning routine that checks the reorder plan and sends Tom an ",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 10250,
+   "cacheReadTokens": 103646,
+   "outputTokens": 1204,
+   "cacheCreation1hTokens": 10250
+  },
+  "turnId": "t_4cNq1QJnx3NvUnij8OpUkw",
+  "askedAs": "eval-51514312244-1-r04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 10250,
+   "cacheReadTokens": 103646,
+   "outputTokens": 1204,
+   "cacheCreation1hTokens": 10250
+  },
+  "costUsd": 0.065,
+  "answer": "I'd use a weekday morning routine that checks the reorder plan and sends Tom an ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "11b8b8acd7890d81fb97f113d6981054a65b7a4b08fda38e6d701ad37e4a9ea2",
+    "inputExcerpt": "{\"query\":\"Tom low stock alert reorder threshold notify\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "cb775f6c18df482fb9c90e9c9eb77e3e52095a0df7a2305fa8866d2c9adb6963",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__member_find,mcp__inhouse__routine_list,mcp__inhou"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "4b27caaa84630a9960b01a806b2a3734162671b631565d64b2bef540c8607035",
+    "inputExcerpt": "{\"query\":\"Tom\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

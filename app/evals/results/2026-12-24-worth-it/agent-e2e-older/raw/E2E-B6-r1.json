@@ -1,0 +1,43 @@
+{
+ "taskId": "E2E-B6",
+ "rep": 1,
+ "evidence": {
+  "answer": "Cover more ground with our Lite Trekking Poles, made for hikers who like to keep things light. Take them along on day hikes and weekend treks for extra support on climbs, descents and uneven trail.\n\nI kept specs like material, weight and adjustability out because the product record I checked doesn't give them.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Lite Trekking Poles"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "trekking poles product description brand voice copy"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_v6ghRK_-_Zd2xhSVGzzT4g",
+   "shop": "example-write",
+   "roles": {
+    "m_v6ghRK_-_Zd2xhSVGzzT4g": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -53,6 +53,9 @@ export interface MemoryRow {
   text: string
   status: 'active' | 'waiting' | 'forgotten'
   rev: number
+  /** What waits for an admin on an approved fact: new words, or a request to retire it. */
+  proposed?: string
+  retiring?: true
 }
 export interface NewMemory {
   id: string
@@ -69,10 +72,12 @@ export interface MemoryDoor {
   /** Puts facts in, active (the case's premise is that the agent knows them). */
   insert(facts: NewMemory[]): Promise<void>
   /**
-   * Empties the brand's memory and deletes every team routine: the eval brand holds nothing a case-repeat should carry over
+   * Empties the brand's memory and what it saved about buying its products, and deletes every team routine: the eval brand holds nothing a case-repeat should carry over
    * (T11 failed 3/3 because routines an earlier run made were already on the brand). Routines go the product's own way, a
    * soft delete (store.ts deleteRoutine: `deleted_at_ms` set, so no list, tick or team cap counts them; their slots keep
    * their rows), and are read back: a team routine still live is a DoorRefusal. System routines (the morning check) stay.
+   * Every Library file (an upload, or what a chat made) is marked deleted the same way, so no later repeat's search finds
+   * it, and one still listed is a DoorRefusal.
    */
   clear(): Promise<void>
   /**
@@ -82,7 +87,7 @@ export interface MemoryDoor {
   insertApproval(a: NewApproval): Promise<void>
   /** Deletes the approvals with these ids (the ones a case-repeat seeded). */
   deleteApprovals(ids: string[]): Promise<void>
-  /** Sets the brand's monthly Spending cap (`s:cap`, its saved text, e.g. "$150"): the eval brand's $150 (O2 note). */
+  /** Sets the brand's monthly Spending cap (`s:cap`, its saved text, e.g. "$200"): the eval brand's $200 (O2 note). */
   setSpendingCap(cap: string): Promise<void>
   /**
    * Sets the brand's job budget (`s:job_cap`, its saved text, e.g. "$1"): a case whose turn hits a limit
@@ -151,6 +156,12 @@ export function assertSandboxDatabase(name: string | undefined, env: Record<stri
 }
 
 
+/** The files the Library lists now (server/files/store.ts LISTED, those not deleted). */
+const LIVE_LIBRARY = `SELECT x.id, x.source FROM (
+  SELECT id, 'chat' AS source FROM chat_files WHERE kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL
+  UNION ALL SELECT id, 'upload' FROM library_uploads WHERE state = 'saved'
+) x LEFT JOIN library_marks m ON m.file_id = x.id AND m.source = x.source WHERE m.deleted_at_ms IS NULL`
+
 /** `nowSql` is the SQL for "now" in ms (default D1_NOW_MS; tests give a fixed integer to step a clock). */
 export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS): MemoryDoor {
   return {
@@ -159,8 +170,8 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
       return (await run(`SELECT 1 AS one FROM chats WHERE id = ${sqlString(id)}`)).length > 0
     },
     async rows() {
-      const out = await run('SELECT id, scope, owner_id, text, status, rev FROM memories ORDER BY n')
-      return out.map((r) => ({ id: String(r.id), scope: r.scope as MemoryRow['scope'], ownerId: r.owner_id === null ? null : String(r.owner_id), text: String(r.text), status: r.status as MemoryRow['status'], rev: Number(r.rev) }))
+      const out = await run('SELECT id, scope, owner_id, text, status, rev, pending_text, pending_at_ms FROM memories ORDER BY n')
+      return out.map((r) => ({ id: String(r.id), scope: r.scope as MemoryRow['scope'], ownerId: r.owner_id === null ? null : String(r.owner_id), text: String(r.text), status: r.status as MemoryRow['status'], rev: Number(r.rev), ...((r.pending_text ?? null) !== null ? { proposed: String(r.pending_text) } : (r.pending_at_ms ?? null) !== null ? { retiring: true as const } : {}) }))
     },
     async invitePerson(p) {
       if (!MEMBER_ID.test(p.id)) throw new DoorRefusal('not a member id')
@@ -195,7 +206,14 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
       await run(`UPDATE routines SET deleted_at_ms = ${now}, updated_at_ms = ${now}, rev = rev + 1, req_id = 'eval' WHERE origin = 'team' AND deleted_at_ms IS NULL`)
       const live = await run("SELECT id FROM routines WHERE origin = 'team' AND deleted_at_ms IS NULL")
       if (live.length !== 0) throw new DoorRefusal(`${live.length} team routines are still live after the clear`)
+      await run(`INSERT INTO library_marks (file_id, source, deleted_at_ms, deleted_by, rev, req_id)
+        SELECT l.id, l.source, ${now}, NULL, 2, 'eval' FROM (${LIVE_LIBRARY}) l WHERE true
+        ON CONFLICT (file_id) DO UPDATE SET deleted_at_ms = excluded.deleted_at_ms, deleted_by = NULL, rev = library_marks.rev + 1, req_id = 'eval'`)
+      const files = await run(LIVE_LIBRARY)
+      if (files.length !== 0) throw new DoorRefusal(`${files.length} Library files are still listed after the clear`)
       await run('DELETE FROM memories')
+      // A supplier one repeat saved answers the question the next one is graded on asking.
+      await run('DELETE FROM product_supply')
     },
     async insertApproval(a) {
       if (!ACTION_ID.test(a.id)) throw new DoorRefusal('not an action id')

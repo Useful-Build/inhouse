@@ -10,7 +10,7 @@ import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
 import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
-import { FILE_CAPS } from '../files-io/caps.ts'
+import { FILE_CAPS, TOOL_VIDEO_TYPES } from '../files-io/caps.ts'
 import { fileStore } from '../files-io/store.ts'
 import { gif, gifComment, png, tEXt, zTXt, bytes as utf8Bytes } from '../files-io/testing/images.ts'
 import { handleEgress } from './index.ts'
@@ -257,6 +257,19 @@ describe('pending until confirm (failure 2)', () => {
     expect(await got.text()).toBe('q,9\n')
     expect(got.headers.get('content-type')).toBe('text/csv')
   })
+
+  it('the listing a run restores from names videos last, whatever their age: the restore budget is spent on them last', async () => {
+    const { grant, h } = await setup()
+    const row = (kind: 'input' | 'output', name: string, type: string, at: number) =>
+      db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, 9, ?, ?, 'saved', ?, ?)`)
+        .bind(`v-${uniq()}`, grant.chatId, kind, `${kind}s/${name}`, name, type, name, `files/${grant.chatId}/${name}`, kind === 'output' ? grant.turnId : null, at)
+    await db.batch([
+      row('output', 'old.csv', 'text/csv', 1), row('output', 'clip.mp4', 'video/mp4', 2), row('output', 'shot.png', 'image/png', 3),
+      row('output', 'loop.webm', 'video/webm', 4), row('input', 'brief.pdf', 'application/pdf', 5),
+    ])
+    const listed = await (await handleEgress(egressRequest('/files/', { method: 'GET' }), h.deps, NO_CAPTURE)).json<{ files: { path: string }[] }>()
+    expect(listed.files.map(f => f.path)).toEqual(['inputs/brief.pdf', 'outputs/shot.png', 'outputs/old.csv', 'outputs/loop.webm', 'outputs/clip.mp4'])
+  })
 })
 
 /** Saved output rows for a turn, written straight to D1 (as many as `sizes` has; each of that many bytes). */
@@ -414,6 +427,39 @@ describe("a runner's held copy (x-inhouse-sha256 on a GET)", () => {
     expect(captured).toEqual([csv])
   })
 
+  it("the listing names a file's hash only when asked, and only for a file its GET would answer 304 with nothing read or captured, whatever its type", async () => {
+    const { grant, h } = await setup()
+    const types = [...FILE_CAPS.allowedTypes, ...TOOL_VIDEO_TYPES]
+    const shas = new Map<string, string>()
+    for (const [i, type] of types.entries()) {
+      const [id, path, body] = [`f_h_${uniq()}`, `outputs/f${i}`, `body ${i}`]
+      const key = `files/${grant.chatId}/${id}`
+      shas.set(path, await sha(body))
+      await env.FILES.put(key, body, { httpMetadata: { contentType: type } })
+      await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, ?, ?, ?, ?, 'saved', ?, 1)")
+        .bind(id, grant.chatId, path, path.slice(8), type, enc.encode(body).length, await sha(body), key, grant.turnId).run()
+    }
+    let touched = 0
+    h.deps.files = { ...files, readBytes: async f => (touched++, files.readBytes(f)) }
+    const capture = { captureTaint: async () => void touched++ }
+    const list = async (headers?: Record<string, string>) =>
+      (await (await handleEgress(egressRequest('/files/', { method: 'GET', ...(headers ? { headers } : {}) }), h.deps, capture)).json<{ files: { path: string; bytes: number; sha256?: string }[] }>()).files
+    // A runner that doesn't ask parses the listing strictly: a field it doesn't know would fail its every run.
+    for (const f of await list()) expect(Object.keys(f)).toEqual(['path', 'bytes'])
+    const named = (await list({ 'x-inhouse-probe': '1' })).filter(f => f.sha256 !== undefined)
+    for (const f of named) expect(f.sha256).toBe(shas.get(f.path))
+    const unread: string[] = []
+    for (const [path, hash] of shas) {
+      touched = 0
+      const res = await handleEgress(egressRequest(`/files/${path}`, { method: 'GET', headers: { 'x-inhouse-sha256': hash } }), h.deps, capture)
+      await res.body?.cancel()
+      if (res.status === 304 && touched === 0) unread.push(path)
+    }
+    const typeOf = (path: string) => types[Number(path.slice('outputs/f'.length))]!
+    expect(named.map(f => f.path).sort()).toEqual(unread.sort())
+    expect(unread.map(typeOf).sort()).toEqual(['application/pdf', ...FILE_CAPS.allowedTypes.filter(t => t.includes('openxmlformats')), ...TOOL_VIDEO_TYPES].sort())
+  })
+
   it('an HTML or SVG file is text to the leak check: served and captured even with its own hash, never 304', async () => {
     const { grant, h } = await setup()
     const html = `<!DOCTYPE html>${HTML_STAMP}<p>orders@kestrel-supply-example.net</p>`
@@ -551,7 +597,7 @@ describe('scope on the real run tokens, files too (failure 3, acceptance 6)', ()
       const tokens = createRunTokens(state.storage.sql, () => now)
       const chatA = await newChat()
       const chatB = await newChat()
-      const base = { runId: 'r_f', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', sessionId: GRANT.sessionId }
+      const base = { runId: 'r_f', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', sessionId: GRANT.sessionId }
       const tokenA = await tokens.mint({ ...base, turnId: 't_fa', chatId: chatA, memberId: 'm_a' }, now)
       const tokenB = await tokens.mint({ ...base, turnId: 't_fb', chatId: chatB, memberId: 'm_b' }, now)
       const h = await harness({ files, bucket: env.FILES, rpc: new FakeEgressRpc(tokens, () => now), newFileId: () => `f_s_${uniq()}` })

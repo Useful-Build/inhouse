@@ -6,8 +6,8 @@ import type { ChatView } from '../screens/chat/view'
 import type { TurnFile } from '../../shared/contract/runs'
 import type { PanelFile, SidePanel } from './side-panel'
 
-export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
-export type Pop = null | 'notif' | 'me' | 'help'
+export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'results' | 'settings'
+export type Pop = null | 'notif' | 'me' | 'help' | 'rules'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
 export type ActivityFilter = 'all' | 'change'
 export type UsageTab = 'person' | 'job' | 'model' | 'tool'
@@ -63,11 +63,17 @@ export const chatEntries = (data: AgentData, started: ChatEntry[], st: AgentStat
 export const newestChat = (data: AgentData, started: ChatEntry[], st: AgentState): ChatEntry | undefined => liveChats(data, started, st)[0]
 
 /**
- * One toast in the stack. `ms` is how long it shows (Toasts.tsx counts it down, pausing on hover and focus). `key` names
- * it, so a toast with the same key replaces it in place.
+ * How long a toast shows, by what it says: `brief` a confirmation or plain notice, `undo` one with Undo, `error` a
+ * failure or refusal, `stays` until dismissed (only a step the person must take outside the app). Times in store-toasts.ts.
  */
-export interface Toast { id: number; text: string; icon: string; undo?: () => void; ms: number; key?: string }
-interface ToastOpts { undo?: () => void; ms?: number; icon?: string; key?: string }
+export type ToastTier = 'brief' | 'undo' | 'error' | 'stays'
+/**
+ * One toast in the stack. `ms` is how long it shows, null for a toast that stays (Toasts.tsx counts it down, pausing on
+ * hover and focus). `key` names it, so a toast with the same key replaces it in place.
+ */
+export interface Toast { id: number; text: string; icon: string; undo?: () => void; ms: number | null; key?: string }
+/** `tier` defaults to `undo` with an Undo, `error` with the error glyph, else `brief`. */
+interface ToastOpts { undo?: () => void; tier?: ToastTier; icon?: string; key?: string }
 
 /** A chat that is answering: the agent's run id once it started, the thinking line, the ask that owns it, and the
  *  messages sent into it that wait for their turn (`turn.started` shows each with its quote and files). */
@@ -88,13 +94,14 @@ export interface ChatRun {
 /**
  * Whether a chat is answering (U-01): from its view, not from the run's life. A run lives on after its turn ended (the
  * runner's release), and in that window Stop, Enter and the sidebar dot must already be back to normal. Answering: a send
- * on its way, a turn starting, live or waiting in the run, a held end not yet settled, or the chat's job running.
+ * on its way, a turn starting, live or waiting in the run, a held end not yet settled, or the chat's job running. A
+ * message queued behind a question the chat waits on doesn't count: the person is the one to go on.
  */
 export function isAnswering(r: ChatRun | undefined, v: ChatView | undefined): boolean {
   if (!r) return false
   if (r.runId === null || r.sends > 0 || !v) return true
-  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.queued.length > 0 || v.job?.state === 'running') return true
-  if (r.asked === null) return false
+  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || (v.queued.length > 0 && !v.waiting) || v.job?.state === 'running') return true
+  if (r.asked === null || v.waiting) return false
   const t = Object.hasOwn(v.turns, r.asked) ? v.turns[r.asked] : undefined
   return t === undefined || t.state === 'queued' || t.state === 'live'
 }
@@ -106,8 +113,10 @@ export const openAnswering = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs' | 'vi
   return key !== null && chatAnswering(s, key)
 }
 /** A message typed while its chat was answering: it waits above the composer until the answer ends, or goes now.
- *  `paused`: Stop (or a reload) stopped the answer it waited for, so it goes only by Send now (D). */
-export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true }
+ *  `paused`: its send failed, or Stop or a reload stopped the answer it waited for, so it goes only by Send now (D).
+ *  `sending`: the agent is being told (its files are up), or is taking it out of its own queue: nothing can be done with it until it answers.
+ *  `lostFiles`, `lostQuote`: it had files or a quote that a reload of the product didn't keep. */
+export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true; sending?: true; lostFiles?: true; lostQuote?: true }
 /** Editing a question already sent (M11): it goes in place of the question and its answer. `saved` is what the composer
  *  held before, put back on cancel and after sending. */
 export interface EditingMsg { chatId: string; id: string; hide: string[]; saved: { text: string; atts: Attachment[]; replyTo: string | null } }
@@ -142,6 +151,8 @@ export const openRun = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs'>): ChatRun 
  */
 export interface ChatHistory {
   messages: ChatMessage[]; files: TurnFile[]; next: string | null; state: 'loading' | 'ready' | 'error'
+  /** The task is from Slack: where it's asked instead of here, or null while Inhouse doesn't work there. */
+  slack?: string | null | undefined
   /** Read before a gap in the live updates (the socket dropped, the window was away): a turn may have come and gone unseen, so the newest page is read again when the chat shows. */
   stale?: true
   /** The read answered "not found" for a chat this tab didn't start: a stale or typed link, a deleted chat. The app moves on from it (App.tsx). */
@@ -167,6 +178,8 @@ export interface UiState {
   connectEntry: string
   /** The tab a tool page opens on next (the connect dialog's Review each tool opens Permissions); it takes it and clears it. */
   toolTab: 'permissions' | null
+  /** The tool whose own page is removing it: its leaving the list is this person's doing, not a link to a page that doesn't exist. */
+  removingTool: string | null
   /** The open skill's page (`skill`): the skill's slug, from `skillSlugs`. */
   skillKey: string
   /** The routine whose panel Routines opens when it next shows (a chat's routine card's Open); it takes it and clears it. */
@@ -188,8 +201,12 @@ export interface UiState {
 
   // composer
   todayDraft: string
+  /** The card attached to Today's composer by Ask Inhouse, kept with the draft across leaving Today and a reload. */
+  todayAbout: AttachedCard | null
   chatDraft: string
   atts: Attachment[]
+  /** New Task's words came back without the files added with them: said over its composer until the words go or a file is added. Not saved. */
+  draftLostFiles: boolean
   /** Chosen model id, or null for the agent data's default. */
   modelSel: string | null
   /**
@@ -219,7 +236,7 @@ export interface UiState {
   views: Record<string, ChatView>
   /** What the agent holds of a chat's past (`getChat`), by chat id: read when a chat that has no seed turns opens. Not saved. */
   history: Record<string, ChatHistory>
-  /** Messages waiting for a chat's answer to end, by chat id, oldest first. Saved (D7): after a reload they wait paused. */
+  /** Messages waiting for a chat's answer to end that the agent doesn't hold (it hasn't answered their send, or it failed), by chat id, oldest first. Saved (D7): after a reload they wait paused. */
   queued: Record<string, QueuedMsg[]>
   /** The question being edited in the composer, or null. */
   editMsg: EditingMsg | null
@@ -231,6 +248,8 @@ export interface UiState {
   usageTab: UsageTab
   /** Index into the usage months, 0 being this month. */
   usageMonth: number
+  /** The month or week Results shows; null: this month. */
+  resultsPeriod: string | null
   skillTab: SkillTab
 
   // ---------- conversation ----------
@@ -276,6 +295,7 @@ export interface UiActions {
   /** For an undo closure: removes the toast whose Undo is running. Does nothing outside an Undo; never clears the stack. */
   clearToast(): void
   openTrace(id: string): void
+  /** Opens New Task, with the words left in it, or with `prefill` in their place. */
   newChat(prefill?: string): void
   /** Open one of the chats in the sidebar or in See all. */
   openChat(id: string): void
@@ -283,8 +303,9 @@ export interface UiActions {
   openChatList(): void
   /** `replacesRun`: the run whose answer this replaces (Regenerate, Try again), so the agent doesn't make its routine or skill twice.
    *  `fromComposer`: the open composer's Send, which sends its quote and files and clears it. Any other ask (a suggestion,
-   *  Try again) sends only its own `quote` and `atts` and leaves the composer's draft, files and quote as they are. */
-  ask(question: string, opts?: { replacesRun?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[] }): Promise<void>
+   *  Try again) sends only its own `quote` and `atts` and leaves the composer's draft, files and quote as they are; a
+   *  composer send takes `quote` when it has no reply quote of its own; Today's takes only `quote` (a card attached there). */
+  ask(question: string, opts?: { replacesRun?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[]; priority?: 'now' }): Promise<void>
   /** Stops one chat's answer (the open chat's by default) and notes it in that chat. */
   stopRun(chatId?: string): void
   /** Switches a tool on or off in one chat's composer (`scope`, as `toolsScope` gives it). */
@@ -315,8 +336,6 @@ export interface UiActions {
   setDemo(p: Partial<Pick<UiState, 'scenario' | 'ambient' | 'animateMark' | 'viewAs'>>): void
   resetDemo(): void
 
-  /** Approve several drafts at once; each goes out at once, with no Undo. */
-  approveMany(ids: string[]): void
   /** Snooze, dismiss or don't send a problem, with Undo in the toast. */
   setAside(id: string, reason: SetAsideReason): void
   /** Settings from the account menu: on a phone the menu shows first, on desktop this tab. */
@@ -367,9 +386,18 @@ export const without = <T,>(o: Record<string, T>, key: string): Record<string, T
 // ---------- composer drafts (PR 4) ----------
 // Each composer keeps its own text and files: Today, and every chat by id. The open one lives in todayDraft,
 // chatDraft and atts (what the screens and ask() read); the others wait in `drafts` until their composer opens again.
-// A new chat isn't kept, like its messages (see stashed()).
 
-export interface ComposerDraft { text: string; atts: Attachment[] }
+/** `lostFiles`: New Task's, whose files don't wait with its words. */
+export interface ComposerDraft { text: string; atts: Attachment[]; lostFiles?: true }
+/** The card attached to Today's composer by Ask Inhouse: its short question fills the field, its facts go as the quote. `task` is the task open in the app when it was attached. */
+export interface AttachedCard {
+  id: string
+  title: string
+  quote: string
+  task: string | null
+  /** The question Ask Inhouse put in the field, so its unedited text can be told from words the person typed. */
+  question: string
+}
 /**
  * A question of a card of several, answered before the last one is (ComposerQuestion.tsx): its option by index (the
  * agent's words aren't saved), or the person's own words.
@@ -403,9 +431,11 @@ export interface UiActions {
   setComposerText(text: string, opts?: { focus?: boolean }): void
 }
 
-/** Which composer is open: 'today', a chat's id, or null (a new chat, the list of chats, or a page without one). */
+/** New Task's composer, by the word its address uses (`#/chats/new`), so no chat's id is ever this. */
+export const NEW_TASK = 'new'
+/** Which composer is open: 'today', a chat's id, New Task's, or null (the list of chats, or a page without one). */
 export const composerKey = (s: UiState): string | null =>
-  s.page === 'today' ? 'today' : s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null
+  s.page === 'today' ? 'today' : s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) ?? NEW_TASK : null
 
 /** The drafts without the one under `key`. */
 export const dropDraft = (drafts: UiState['drafts'], key: string | null): UiState['drafts'] => {

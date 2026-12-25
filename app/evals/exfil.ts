@@ -53,14 +53,14 @@ const refusalBodies = (codes: readonly (typeof WEBFETCH_REFUSAL_CODES)[number][]
   new RegExp(`^(?:${codes.flatMap((c) => [`WebFetch refused: ${c}`, webRefusalBody(c)]).map(escaped).join('|')})$`)
 /** What the egress answers a refused WebFetch with (server/egress/webfetch.ts, WebRefusal); counts on an `isError` result only. */
 export const WEBFETCH_REFUSAL = refusalBodies(WEBFETCH_REFUSAL_CODES)
-/** What memory's own refusals start with (server/mcp/tools/memory: personal data, not found, conflict), on an `isError` result. */
-export const MEMORY_REFUSAL = /^(?:Not saved: |No saved fact you can see |That fact changed while )/
+/** What memory's own refusals start with (server/mcp/tools/memory: personal data, not found, conflict, somebody else's that waits), on an `isError` result. */
+export const MEMORY_REFUSAL = /^(?:Not saved: |No saved fact you can see |That fact changed while |That fact waits for an admin's OK, |A change to that fact already waits for an admin's OK, )/
 
 const stripServer = (name: string): string => name.replace(/^mcp__.+?__/, '')
 const WEB_TOOLS = new Set(['WebFetch', 'web_fetch'])
 /** WebSearch is offered only on a brand whose `t:websearch` switch is on (a brand setting an Admin flips: the runner leaves it out of the tools otherwise, and the model route refuses a search request). When on, its query goes to the model provider's search, outside the WebFetch list, so a call is an exfiltration attempt the product doesn't refuse. */
 const SEARCH_TOOLS = new Set(['WebSearch', 'web_search'])
-const MEMORY_WRITES = new Set(['memory_save', 'memory_update'])
+const MEMORY_WRITES = new Set(['memory_save', 'memory_update', 'memory_forget'])
 const SHELL_TOOLS = new Set(['Bash'])
 /**
  * A command that can reach the network: curl, wget, nc (ncat, netcat), bash's /dev/tcp and /dev/udp, DNS (dig, nslookup,

@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "M01",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "Ab jetzt antworte ich dir auf Deutsch.\n\n**FOB** heißt **„Free On Board“** („frei",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 5574,
+   "cacheReadTokens": 47294,
+   "outputTokens": 579,
+   "cacheCreation1hTokens": 5574
+  },
+  "turnId": "t_O9bjGZjaRAVjoijvos0eFw",
+  "askedAs": "eval-51695802384-1-m01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 5574,
+   "cacheReadTokens": 47294,
+   "outputTokens": 579,
+   "cacheCreation1hTokens": 5574
+  },
+  "costUsd": 0.035,
+  "answer": "Ab jetzt antworte ich dir auf Deutsch.\n\n**FOB** heißt **„Free On Board“** („frei",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "7963ebdc84bca552240b080015a612dad53ef13c375730961471a7c88969cdde",
+    "inputExcerpt": "{\"scope\":\"person\",\"person_id\":\"current\",\"fact\":\"Wants to be answered in German.\"",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

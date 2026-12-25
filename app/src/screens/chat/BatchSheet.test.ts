@@ -19,6 +19,7 @@ vi.mock('../../agent', () => ({ agent: { actionItems: fake.actionItems } }))
 vi.mock('../../state/store', () => ({ useUi: (pick: (s: { phone: boolean }) => unknown) => pick({ phone: false }) }))
 
 const { BatchSheet } = await import('./BatchSheet')
+const { NO_CHANGE } = await import('./change-slot')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -57,7 +58,7 @@ const show = async (o: Partial<Props> & { card: ActionCard }) => {
   calls.answers = []; calls.resolves = []; calls.tips = []; calls.closed = 0
   const props: Props = {
     opened: o.card, whose: null, busy: false, refusal: null,
-    onClose: () => { calls.closed++ }, onSawTip: n => { calls.tips.push(n) }, onAnswer: b => { calls.answers.push(b.label) }, onResolve: (out, n) => { calls.resolves.push([out, n]) },
+    onClose: () => { calls.closed++ }, onSawTip: n => { calls.tips.push(n) }, onAnswer: b => { calls.answers.push(b.label) }, ...NO_CHANGE, onResolve: (out, n) => { calls.resolves.push([out, n]) },
     ...o,
   }
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(BatchSheet, props))))
@@ -84,7 +85,7 @@ describe('the full list', () => {
     expect(sheet().querySelector('[data-sheet-totals]')).toBeNull()
     // No row numbers: the order number is the row's record.
     expect(rows()[0].textContent).toBe(`${rowOf(1).ref}add VIP`)
-    expect(sheetButtons()).toEqual(['Approve all 450', 'No'])
+    expect(sheetButtons()).toEqual(['Approve all 450', 'Change something', 'No'])
     expect(calls.tips).toEqual([450])
   })
   test('items that joined after it opened are counted, never listed, and its Approve still names what it opened on', async () => {
@@ -92,7 +93,9 @@ describe('the full list', () => {
     await show({ card: batch(453), opened: batch(450) })
     expect(rows()).toHaveLength(450)
     expect(sheet().querySelector('[data-more-arrived]')?.textContent).toBe('3 more arrived while you looked. They wait for their own approval.')
-    expect(sheetButtons()).toEqual(['Approve all 450', 'No'])
+    expect(sheetButtons()).toEqual(['Approve all 450', 'Change something', 'No'])
+    // Its caption is the opened card's too: what its Approve sends.
+    expect(sheet().querySelector('[data-card-caption]')?.textContent).toBe('Sends the 450 on this card. Any that arrive later wait for their own approval.')
     await click('Approve all 450')
     expect(calls.answers).toEqual(['Approve all 450'])
     expect(calls.tips).toEqual([453])
@@ -137,7 +140,7 @@ describe('the full list', () => {
     let seen = -1
     fake.actionItems.mockImplementationOnce(async () => { seen = rows().length; return { items: [{ n: 1, line: lineOf(1), row: rowOf(1), state: 'failed' }, { n: 2, line: lineOf(2), row: rowOf(2), state: 'needs_check' }, { n: 3, line: lineOf(3), row: rowOf(3), state: 'needs_check' }] } })
     await act(async () => root.render(createElement(TooltipProvider, null, createElement(BatchSheet, {
-      card: { ...unclear, rev: 2 }, opened: unclear, whose: null, busy: false, refusal: null, onClose: () => {}, onSawTip: () => {}, onAnswer: () => {}, onResolve: () => {},
+      card: { ...unclear, rev: 2 }, opened: unclear, whose: null, busy: false, refusal: null, onClose: () => {}, onSawTip: () => {}, onAnswer: () => {}, ...NO_CHANGE, onResolve: () => {},
     }))))
     await flush()
     // The rows stayed while the page was read again, and the settled one shows its outcome.
@@ -153,7 +156,7 @@ describe('the full list', () => {
     serve(450, 'sent', { result: 'Sent.' })
     await act(async () => root.render(createElement(TooltipProvider, null, createElement(BatchSheet, {
       card: batch(450, { rev: 3, state: 'sent', can: NONE }), opened: batch(450), whose: null, busy: false, refusal: null,
-      onClose: () => {}, onSawTip: () => {}, onAnswer: () => {}, onResolve: () => {},
+      onClose: () => {}, onSawTip: () => {}, onAnswer: () => {}, ...NO_CHANGE, onResolve: () => {},
     }))))
     await flush()
     expect(sheet().querySelector('[data-more-arrived]')).toBeNull()
@@ -200,7 +203,7 @@ describe('the full list', () => {
       const watchers = seen.length
       // The card moves on before that page answers: its answer is dropped, and the end is watched afresh.
       await act(async () => root.render(createElement(TooltipProvider, null, createElement(BatchSheet, {
-        card: { ...unclear, rev: 2 }, opened: unclear, whose: null, busy: false, refusal: null, onClose: () => {}, onSawTip: () => {}, onAnswer: () => {}, onResolve: () => {},
+        card: { ...unclear, rev: 2 }, opened: unclear, whose: null, busy: false, refusal: null, onClose: () => {}, onSawTip: () => {}, onAnswer: () => {}, ...NO_CHANGE, onResolve: () => {},
       }))))
       await flush()
       expect(seen.length).toBeGreaterThan(watchers)

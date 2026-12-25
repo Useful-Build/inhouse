@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { ActionCard, Question } from '../../agent/types'
+import { kickerOf, kickerTone } from './ask-card'
 import { actionFoldWords, questionFoldWords } from './fold-words'
 
 const card = (over: Partial<ActionCard>): ActionCard => ({
@@ -21,6 +22,13 @@ describe('a settled card as steps', () => {
     expect(actionFoldWords(card({ state: 'expired' }))).toMatchObject({ outcome: 'No one answered in 7 days. Nothing went out.', outcomeIcon: 'schedule' })
     expect(actionFoldWords(card({ state: 'failed', result: "Shopify refused it: the order is archived." })).outcomeIcon).toBe('error')
     expect(actionFoldWords(card({ approverKind: 'admins', state: 'denied' })).asked).toMatch(/^Asked an admin to approve: /)
+  })
+
+  test('a connected tool that answered with an error is never drawn or said as done', () => {
+    const failed = card({ toolError: true, result: "It didn't work. Notion answered with an error." })
+    expect(actionFoldWords(failed)).toMatchObject({ outcome: "It didn't work. Notion answered with an error.", outcomeIcon: 'error' })
+    expect([kickerOf(failed), kickerTone(failed)]).toEqual(["Didn't work", 'bad'])
+    expect([kickerOf(card({})), kickerTone(card({}))]).toEqual(['Done', 'good'])
   })
 
   test('a question says what it asked and the answer, or why it stopped waiting', () => {

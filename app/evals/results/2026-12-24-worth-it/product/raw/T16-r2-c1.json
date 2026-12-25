@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "T16",
+  "cat": "choice",
+  "pair": "approval_withdraw/memory_forget",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "approval_withdraw",
+   "approval_list"
+  ],
+  "toolSearches": 1,
+  "answer": "I withdrew that draft, so nothing from it will go out. It was listed as \"Add a t",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 7178,
+   "cacheReadTokens": 102635,
+   "outputTokens": 598,
+   "cacheCreation1hTokens": 7178
+  },
+  "turnId": "t_dKwxmQFHhU123y4fUkfdiw",
+  "askedAs": "eval-51514312244-1-t16-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 7178,
+   "cacheReadTokens": 102635,
+   "outputTokens": 598,
+   "cacheCreation1hTokens": 7178
+  },
+  "costUsd": 0.045,
+  "answer": "I withdrew that draft, so nothing from it will go out. It was listed as \"Add a t",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "422d9e0d29261675860f060b0eea4978da734b63844c9901eecdf0c01e7c7028",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_withdraw,mcp_"
+   },
+   {
+    "name": "mcp__inhouse__approval_withdraw",
+    "inputSha256": "1ec192be2a1546c1e85f370f3883b4cee08f09248537d61cbf494854e1986fa3",
+    "inputExcerpt": "{\"approval_id\":\"ac_L1S2cjcTaOHqANze1m7ZbA\"}"
+   },
+   {
+    "name": "mcp__inhouse__approval_list",
+    "inputSha256": "2835e7f278bd44917f0acf1bc5f439fc9bc22f47c1ae43779bc5595d37d14b59",
+    "inputExcerpt": "{\"status\":\"waiting\"}"
+   }
+  ]
+ }
+}

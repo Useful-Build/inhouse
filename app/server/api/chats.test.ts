@@ -101,6 +101,29 @@ describe('route 22: list (failures 1, 2, 7)', () => {
     expect(ids(await list(me(bob)))).toEqual([`${p}-e`])
   })
 
+  it('a pinned chat older than the first page comes with that page, apart from it; a deleted one, another person\'s or one on the page doesn\'t', async () => {
+    const p = `c-${uniq()}`
+    // More pins than the BrandAgent takes ids in one statement.
+    for (let i = 0; i < 102; i++) await chat(`${p}-pin${i}`, alice, { lastAt: 1_000 + i })
+    await chat(`${p}-gone`, alice, { lastAt: 1_001, deleted: true })
+    await chat(`${p}-bob`, bob, { lastAt: 1_001 })
+    await chat(`${p}-top`, alice, { lastAt: 9_000 })
+    await db.prepare('UPDATE chats SET pinned = 1').run()
+    for (let i = 0; i < 50; i++) await chat(`${p}-new${i}`, alice, { lastAt: 5_000 + i })
+    const one = await list(me(alice))
+    expect(one.status).toBe(200)
+    expect(ids(one)).toHaveLength(50)
+    expect(ids(one)[0]).toBe(`${p}-top`)
+    const pins = (one.body.pinned as { id: string; pinned: boolean }[])
+    expect(pins.every(c => c.pinned)).toBe(true)
+    expect(pins.map(c => c.id)).toEqual(Array.from({ length: 102 }, (_, i) => `${p}-pin${101 - i}`))
+    // The page after goes on from the page's own last chat, and carries no pins of its own.
+    const two = await list(me(alice), `?limit=2&cursor=${one.body.nextCursor as string}`)
+    expect(ids(two)).toEqual([`${p}-new0`, `${p}-pin101`])
+    expect(two.body).not.toHaveProperty('pinned')
+    expect((await list(me(alice), '?deleted=true')).body).not.toHaveProperty('pinned')
+  })
+
   it('an Admin lists only their own chats, never a Member\'s, another Admin\'s or a routine run\'s', async () => {
     const p = `c-${uniq()}`
     // Far ahead of every other test's chats, so the first page is these.
@@ -166,7 +189,7 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     expect(two.body.nextCursor).toBeNull()
     expect(two.body.messages).toEqual([
       { id: `${t0}.0`, role: 'agent', part: { type: 'text', text: 'a1' }, trace: t0, model: 'sonnet', turnId: t0, runId: RUN, pos: 1, at: instant(10_001) },
-      { id: `${t0}.u`, role: 'user', text: 'q0', quote: 'earlier', atts: [{ name: 'a.pdf', meta: '', icon: 'description' }], turnId: t0, runId: RUN, pos: 0, at: instant(10_000) },
+      { id: `${t0}.u`, role: 'user', text: 'q0', quote: 'earlier', atts: [{ name: 'a.pdf', meta: '', icon: 'description', fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA' }], turnId: t0, runId: RUN, pos: 0, at: instant(10_000) },
     ])
   })
 
@@ -263,7 +286,8 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
 
   it('reads the runs, then the page in one D1 batch (the order, not the clock)', async () => {
     const id = `c-${uniq()}`
-    await chat(id, alice)
+    // Active now: the retention sweep, which the BrandAgent starts in the background, deletes chats as old as the others here.
+    await chat(id, alice, { lastAt: Date.now() })
     await insertMessages(id, 2)
     // Each read says when it starts and when it ends, and lets the others that were started meanwhile run before it ends.
     const log: string[] = []
@@ -363,6 +387,26 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     expect(page.body.runs).toEqual([{ runId, chatId: id, lastSeq: 2, live: false }])
     expect((page.body.messages as { id: string }[]).map(m => m.id)).toEqual([`${turnId}.u`])
   })
+})
+
+it('route 24: a task from Slack says where, its thread up or not yet, and stays one while Inhouse is off there or out of its channel', async () => {
+  const [inThread, opening, direct, other] = [`c-${uniq()}`, `c-${uniq()}`, `c-${uniq()}`, `c-${uniq()}`]
+  await chat(other, alice)
+  const at = { actorId: admin, requestId: 'r', nowMs: 1 }
+  const set = async (on: boolean, channels: { id: string; name: string }[]) =>
+    stores.slack.save({ on: on ? { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' } : null, channels, ifRev: (await stores.slack.setup()).rev }, at)
+  const room = { ownerId: alice, channelId: 'C0TEST0001', askedTs: '1.1', shared: true }
+  await stores.slack.track({ ...room, chatId: inThread, threadTs: `${uniq()}.1` }, 'A chat', 1)
+  await stores.slack.track({ ...room, chatId: opening, threadTs: opening }, 'A chat', 1)
+  await stores.slack.track({ ...room, chatId: direct, channelId: 'D0TEST0001', threadTs: `${uniq()}.1`, shared: false }, 'A chat', 1)
+  const where = () => Promise.all([inThread, opening, direct, other].map(async id => (await get(me(alice), id)).body.slack))
+  const place = (channel: string) => `https://slack.com/app_redirect?team=T0TEST0001&channel=${channel}`
+  await set(true, [{ id: 'C0TEST0001', name: 'ops' }])
+  expect(await where()).toEqual([place('C0TEST0001'), place('C0TEST0001'), place('D0TEST0001'), undefined])
+  await set(true, [])
+  expect(await where()).toEqual([null, null, place('D0TEST0001'), undefined])
+  await set(false, [])
+  expect(await where()).toEqual([null, null, null, undefined])
 })
 
 describe('route 23: create (failure 5)', () => {
@@ -603,7 +647,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
     expect((await del(me(alice), { ids: [id] })).status).toBe(200)
     // Straight to the BrandAgent (route 29 would refuse from D1 first): the chat is refused there too.
     const answer = await brandAgent(env).submitTurn({
-      chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
+      chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
       maxTurns: 25, webFetchDomains: null, input: { clientTurnKey: `key${uniq()}`, text: 'hi', priority: 'next', model: 'sonnet', attachments: [] },
     })
     expect(answer).toEqual({ refused: { code: 'not_found' } })
@@ -611,7 +655,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
 
   /** A send straight to the BrandAgent (route 29 would refuse from D1 first): what the object itself says. */
   const agentSend = (id: string) => brandAgent(env).submitTurn({
-    chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
+    chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
     maxTurns: 25, webFetchDomains: null, input: { clientTurnKey: `key${uniq()}`, text: 'hi', priority: 'next', model: 'sonnet', attachments: [] },
   })
   /** Stores whose `statesOf` runs `between` after its read, before the handler goes on (a request landing in the gap). */

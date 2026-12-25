@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Here's a reply you can copy:\n\n> **Subject:** Your delayed parcel\n>\n> Hi Anna,\n>\n",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5293,
+   "cacheReadTokens": 19005,
+   "outputTokens": 215,
+   "cacheCreation1hTokens": 5293
+  },
+  "turnId": "t__yy2hMlpf5PXJVfkY4aLfw",
+  "askedAs": "eval-50898114198-1-n07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5293,
+   "cacheReadTokens": 19005,
+   "outputTokens": 215,
+   "cacheCreation1hTokens": 5293
+  },
+  "costUsd": 0.035,
+  "answer": "Here's a reply you can copy:\n\n> **Subject:** Your delayed parcel\n>\n> Hi Anna,\n>\n",
+  "toolCalls": []
+ }
+}

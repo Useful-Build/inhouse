@@ -37,7 +37,11 @@ const usageMoney = (major: number) => F.fmtUsageMoney(major, 'USD', d)
 
 const agent = new MockAgent()
 await agent.preload() // the chat engine loads in the background in the app; the fake clock mustn't wait on it
-const SCENARIO_KEY: Record<Scenario, string> = { Normal: 'normal', 'First day': 'firstDay', Loading: 'loading', 'Tool disconnected': 'toolDisconnected', 'Cap reached': 'capReached', 'Setup hidden': 'setupHidden', 'Quiet day': 'quietDay', 'Check failed': 'checkFailed' }
+const SCENARIO_KEY: Record<Scenario, string> = {
+  Normal: 'normal', 'First day': 'firstDay', Loading: 'loading', 'Tool disconnected': 'toolDisconnected', 'Cap reached': 'capReached', 'Setup hidden': 'setupHidden', 'Quiet day': 'quietDay', 'Check failed': 'checkFailed',
+  'Busy morning': 'busyMorning', 'Partly checked': 'partlyChecked', 'Checking now': 'checkingNow', 'All handled': 'allHandled', 'Store disconnected': 'storeDisconnected', "Couldn't load": 'couldntLoad',
+  'First check due': 'firstCheckDue', 'Shopify only': 'shopifyOnly', 'Tools unreadable': 'toolsUnreadable',
+}
 /** The data, state and a Ctx for a scenario, in the product's view (Act, no stages). */
 const at = (scenario: Scenario) => {
   agent.setDemo({ scenario })
@@ -113,7 +117,7 @@ function scenarioSections(scenario: Scenario): Record<string, string> {
     put(`tools.${key}.since`, sinceLine(data.tools.details[key], d))
     put(`tools.${key}.listLine`, v.listLine)
     put(`tools.${key}.connectedRow`, v.connectedRow)
-    put(`tools.${key}.lastRead`, v.lastRead)
+    put(`tools.${key}.lastRead`, v.lastRead ?? 'No row')
   }
   for (const c of data.tools.channels) put(`channels.${c.key}.since`, F.fmtDay(c.since, d))
 
@@ -196,7 +200,7 @@ async function capture(): Promise<Record<string, string>> {
   const lost = lostTool(disc.ctx)!
   put('scenarios.toolDisconnected.at', F.fmtTime(lost.since, d))
   put(`scenarios.toolDisconnected.${lost.key}.statusText`, toolView(disc.ctx, lost.key).statusText)
-  put(`scenarios.toolDisconnected.${lost.key}.lastRead`, toolView(disc.ctx, lost.key).lastRead)
+  put(`scenarios.toolDisconnected.${lost.key}.lastRead`, toolView(disc.ctx, lost.key).lastRead ?? 'No row')
 
   // ---------- traces: cost, how long the run and each step took
   const traceLines = (prefix: string, t: Trace) => {
@@ -303,7 +307,14 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
     // 905: added the late purchase orders trace (9), the demo's answer with a table between its notes.
     // 915: added the demo's Library answer trace (10) to the 905.
     // 913: the demo's audit log lost the support sign-in entry (its time and its duration).
-    expect(Object.keys(out).length).toBe(913)
+    // 922: added the two team routines (8) and the Activity line of the one that drafted (1). The morning check now runs
+    // four times a day from 7:30 AM, so its schedule, its Activity line and its three findings moved to that check's time.
+    // 916: the morning check's trace lost its three steps in tools the check has no kinds for (Amazon, Xero, Meta Ads: 6).
+    // 917: the Black Friday trace gained its third read, the stock on hand.
+    // 926: added the trace of a change that goes out under Always allow (9).
+    // 925: the Kestrel answer's steps read ShipBob's receiving log only (its purchase order step, 1, is gone).
+    // 934: added the trace of the answer that proposes a team rule (9).
+    expect(Object.keys(out).length).toBe(934)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()

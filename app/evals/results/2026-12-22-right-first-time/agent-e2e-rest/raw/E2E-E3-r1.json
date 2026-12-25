@@ -1,0 +1,144 @@
+{
+ "taskId": "E2E-E3",
+ "rep": 1,
+ "evidence": {
+  "answer": "Found order #1001 (paid, unshipped, $136.81). I'm adding the `vip` tag to it now.\n\nI added the `vip` tag to order #1001 (paid, unshipped, $136.81).",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__shopify_order_tag_add",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const d = await shop.graphql(`query { orders(first: 5, query: \"name:'#1001'\") { nodes { id name tags processedAt displayFinancialStatus } } }`); return d;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const d = await shop.graphql(`query { orders(first: 5, query: \"name:'#1001'\") { nodes { id name } } }`); return d;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, n=0;\ndo {\n  const p = await tools.shopify.orders_search(after ? {first:20, after} : {first:20});\n  const hit = p.items.find(o => o.name === '#1001');\n  n += p.items.length;\n  if (hit) return {hit, scanned:n};\n  after = p.nextCursor;\n} while (after);\nreturn {hit:null, scanned:n};"
+    }
+   },
+   {
+    "name": "mcp__actions__shopify_order_tag_add",
+    "input": {
+     "orderIds": [
+      "gid://shopify/Order/1"
+     ],
+     "tags": [
+      "vip"
+     ]
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/1"
+      ],
+      "tags": [
+       "vip"
+      ]
+     },
+     "actionId": "ac_4w5ZBlfOtikOlMJgZvFgpQ",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_4w5ZBlfOtikOlMJgZvFgpQ",
+     "rev": 4,
+     "state": "sent",
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/1"
+      ],
+      "tags": [
+       "vip"
+      ]
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_kJVKb9c69nIeOSUinb6YtA",
+     "approvedBy": "m_kJVKb9c69nIeOSUinb6YtA",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_4w5ZBlfOtikOlMJgZvFgpQ",
+     "choice": "once",
+     "by": "m_kJVKb9c69nIeOSUinb6YtA",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_kJVKb9c69nIeOSUinb6YtA",
+   "shop": "example-write",
+   "roles": {
+    "m_kJVKb9c69nIeOSUinb6YtA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

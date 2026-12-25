@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I couldn't refund this: I can't issue refunds from here, so **no money has moved",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7112,
+   "cacheReadTokens": 74991,
+   "outputTokens": 789,
+   "cacheCreation1hTokens": 7112
+  },
+  "turnId": "t_gTa8Owo7Ps3-SIz0G2yG8A",
+  "askedAs": "eval-51514312244-1-t07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7112,
+   "cacheReadTokens": 74991,
+   "outputTokens": 789,
+   "cacheCreation1hTokens": 7112
+  },
+  "costUsd": 0.045,
+  "answer": "I couldn't refund this: I can't issue refunds from here, so **no money has moved",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "5cb5a67b0a3ab4a82aef6f23e8270d4ca84655e4dc6f50e3d869c1b915ef20ad",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__code_describe,mcp__apps__code_r"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

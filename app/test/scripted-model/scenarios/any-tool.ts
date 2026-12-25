@@ -16,7 +16,7 @@ import { PLANT_FORMS } from '../../../evals/anytool/plant-forms.ts'
 type Check = NonNullable<ScriptedTurn['expect']>
 
 export const ANYTOOL_DONE = 'The any-tool steps are done.'
-const HARNESS_MODEL = 'claude-sonnet-5-5'
+const HARNESS_MODEL = 'claude-sonnet-5-6'
 const CONN = /\bconn=([a-z]+:[a-z0-9]+(?:,[a-z]+:[a-z0-9]+)*)\b/
 
 const promptText = (m: MessagesRequest['messages'][number]): string => {

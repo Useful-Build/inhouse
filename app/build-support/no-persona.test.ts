@@ -26,8 +26,8 @@ const PERSONA = /\bAva\b|morning email/i
 /** Lines allowed to name the old words, by file and exact line text (trimmed). */
 const ALLOWED: { file: string; line: string }[] = [
   // The saved-state migration: an older version saved the switch as 'When Ava works'.
-  { file: 'src/state/store.ts', line: "// Earlier versions saved this switch as 'When Ava works' and then 'When agent works'." },
-  { file: 'src/state/store.ts', line: "ambient: AMBIENTS.find(x => x === (r.ambient === 'When Ava works' || r.ambient === 'When agent works' ? 'When Inhouse agent works' : r.ambient)) ?? d.ambient," },
+  { file: 'src/state/store-demo.ts', line: "// Earlier versions saved this switch as 'When Ava works' and then 'When agent works'." },
+  { file: 'src/state/store-demo.ts', line: "ambient: AMBIENTS.find(x => x === (r.ambient === 'When Ava works' || r.ambient === 'When agent works' ? 'When Inhouse agent works' : r.ambient)) ?? d.ambient," },
 ]
 
 function walk(path: string): string[] {

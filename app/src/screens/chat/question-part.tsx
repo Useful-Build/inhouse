@@ -3,9 +3,8 @@
 // build-support/entry-graph.test.ts), the way the action card does (ask-part.tsx).
 import { Suspense, lazy, useState } from 'react'
 import { chunk } from '../../lib/lazy-route'
-import { cn } from '@/lib/utils'
 import { useFoldFocus } from './card-fold'
-import { CONFIRMATION_SHEET } from '../../ui/agent'
+import { QuestionLoading } from './QuestionLoading'
 
 const card = chunk(() => import('./ChatQuestion'))
 const Lazy = lazy(async () => {
@@ -26,7 +25,7 @@ export function QuestionPart({ questionId }: { questionId: string }) {
   return (
     <div ref={place} className="contents">
       {Ready ? <Ready questionId={questionId} /> : (
-        <Suspense fallback={<div className={cn(CONFIRMATION_SHEET, 'w-prose-measure text-sm text-muted-foreground')} data-question="loading" role="status">Loading the question.</div>}>
+        <Suspense fallback={<QuestionLoading />}>
           <Lazy questionId={questionId} />
         </Suspense>
       )}

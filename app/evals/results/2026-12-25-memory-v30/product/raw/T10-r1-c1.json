@@ -1,0 +1,60 @@
+{
+ "row": {
+  "caseId": "T10",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "supply_get",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "answer": "Asked: Which supplier for the mug reorder? Worth knowing first: the Insulated mu",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 7647,
+   "cacheReadTokens": 77286,
+   "outputTokens": 550,
+   "cacheCreation1hTokens": 7647
+  },
+  "turnId": "t_dHSzRXf2fe8VwfRFFLw9ZA",
+  "askedAs": "eval-51766098814-1-t10-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 7647,
+   "cacheReadTokens": 77286,
+   "outputTokens": 550,
+   "cacheCreation1hTokens": 7647
+  },
+  "costUsd": 0.045,
+  "answer": "Asked: Which supplier for the mug reorder? Worth knowing first: the Insulated mu",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "390eb40018db4e5277f8ef922c3adac2644071835875ffbae146987f29f2856b",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "c38bbca91b3cfb7d24d3e4c65f5a541b9898f8a1e7b627fb7efaf299c0f126fc",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"Which supplier for the mug reorder? Worth knowing fir"
+   }
+  ]
+ }
+}

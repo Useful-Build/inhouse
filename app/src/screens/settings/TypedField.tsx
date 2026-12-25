@@ -59,7 +59,7 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
       // Saved: no take-back is coming, so a later change from outside is not the agent's own.
       setIgnored(null)
       // Said once the write is saved, not while typing; the field shows the saved value, in its tidy form.
-      useUi.getState().showToast('Saved', { icon: 'check', ms: 2000, key: 'saved' })
+      useUi.getState().showToast('Saved', { icon: 'check', key: 'saved' })
       if (seq.current === mine) setSaved(null)
     }, () => {
       settle()

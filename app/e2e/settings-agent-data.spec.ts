@@ -43,7 +43,7 @@ test('Inhouse agent: the brand name is saved, survives a reload and Reset demo c
   await expect(page).toHaveURL(/#\/settings\/team-memory$/)
   await goTo(page, 'team-agent')
   await main(page).getByRole('button', { name: 'Open skills', exact: true }).click()
-  await expect(h1(page, 'Skills')).toBeVisible()
+  await expect(main(page).getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/skills$/)
 
   await resetDemo(page)

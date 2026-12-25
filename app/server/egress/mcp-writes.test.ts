@@ -36,8 +36,8 @@ import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, OTHER, copiedConnection, fresh, requestCtx, rowOf, sendNow, world } from '../outbox/test-support.ts'
 import { ceiling, leftoverSwitchRow, membersApproveSetting } from '../permissions/test-support.ts'
 import { runBatch } from '../db/sql.ts'
-import { ACTION_WORDS, ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, callAction, handleActions, listedDescription, mcpLeakText, sentResult } from './actions.ts'
-import type { ActionsRouteDeps } from './actions.ts'
+import { ACTION_WORDS, ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, callAction, handleActions, mcpLeakText, sentResult, type ActionsRouteDeps } from './actions.ts'
+import { listedDescription } from './listed-writes.ts'
 import { taintStore } from './taint.ts'
 import { timing } from '../outbox/timing.ts'
 import { expectCardShows } from './testing/card-lines.ts'
@@ -55,7 +55,7 @@ const ARGS = { folder: 'ops', text: 'Restock done' }
 const ON = { enabled: true, perDayMax: 50, loweredRev: 1 }
 
 const grantOf = (turnId: string, memberId = ASKER): RunGrant => ({
-  turnId, runId: 'r_w2', chatId: CHAT, memberId, sessionId: '00000000-0000-4000-8000-0000000000e2', model: 'claude-sonnet-5-5',
+  turnId, runId: 'r_w2', chatId: CHAT, memberId, sessionId: '00000000-0000-4000-8000-0000000000e2', model: 'claude-sonnet-5-6',
   sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
 })
 
@@ -260,10 +260,10 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     // The card: our words and every argument; nothing from the server's description.
     expect(JSON.parse(row.card_json)).toMatchObject({ title: 'Notes write in Notes desk', lines: ['folder: "ops"', 'text: "Restock done"'], label: 'Notes desk' })
     expect(row.card_json).not.toContain('IGNORE')
-    // The card leads with the call in plain words when they say more than its title ("Notes write" doesn't: its rows stay).
+    // No sentence of ours about a connected tool's call, whatever its name says: its rows do.
     expect(cardOf(row, { memberId: ADMIN, role: 'admin' }, row.created_at_ms + 1).says).toBeUndefined()
     const closing = { ...row, args_json: JSON.stringify({ connection: 'mcp:notes', tool: 'close_ticket', arguments: { ticket_id: 5 } }) }
-    expect(cardOf(closing, { memberId: ADMIN, role: 'admin' }, row.created_at_ms + 1).says).toBe('Close ticket 5 in Notes desk.')
+    expect(cardOf(closing, { memberId: ADMIN, role: 'admin' }, row.created_at_ms + 1).says).toBeUndefined()
     expect(text(r)).toContain("Waiting for an admin's OK")
     // Admission binds the call by its listed name and the model's own arguments.
     expect(w.rpc.calls.find(c => c.method === 'admitAction')!.args.slice(0, 2)).toEqual([w.turnId, 'mcp__actions__notes_notes_write'])
@@ -274,7 +274,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     const w = setup({ connections: [NOTES, desk] })
     const grant = { ...grantOf(w.turnId), connectionsOff: ['mcp:notes'] }
     expect((await list(w.deps, grant)).map(t => t.name).filter(n => !n.startsWith('shopify_'))).toEqual(['desk_ticket_reply'])
-    expect(await callAction(grant, 'notes_notes_write', ARGS, w.deps)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+    expect(await callAction(grant, 'notes_notes_write', ARGS, w.deps)).toMatchObject({ isError: true, structuredContent: { error: 'connection_off' } })
     expect(await count()).toBe(0)
     expect((await callAction(grant, 'desk_ticket_reply', ARGS, w.deps)).isError).toBeUndefined()
     expect((await w.call('notes_notes_write', ARGS)).isError).toBeUndefined()

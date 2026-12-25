@@ -66,8 +66,9 @@ export function createHashSync(bar: HashBar, deps: SyncDeps) {
     sync(p: Place): void {
       const h = deps.toHash(p)
       const current = bar.hash()
-      // An open Library file keeps its own link (#/library/<id>, see screens/library/route.ts).
-      if (current === h || (p.page === 'library' && current.startsWith(`${h}/`))) { bar.adopt(); return }
+      // An open Library file keeps its own link (#/library/<id>, see screens/library/route.ts), and an open routine or run
+      // its own (#/routines/<id>, screens/routine-route.ts).
+      if (current === h || ((p.page === 'library' || p.page === 'routines') && current.startsWith(`${h}/`))) { bar.adopt(); return }
       const cur = deps.fromHash(current)
       if (cur && current !== bar.written() && !namesHere(cur, p)) return
       // A hash that only needs tidying (none, unknown, the same place in other words) replaces the entry. A real move adds one.

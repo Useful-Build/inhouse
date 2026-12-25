@@ -1,0 +1,392 @@
+{
+  "target": "house",
+  "build": "a36112b36380a090d57e6b67d8e5adddf1b84e87",
+  "measured_at": "2026-12-18T02:16:08.290Z",
+  "viewport": "1440x900",
+  "method": {
+    "open": "5 opens each, each from a fresh reload of the other QA chat, then a click on the chat in Recent tasks; times on the page clock from the click event (event.timeStamp). first_drawn = first frame holding a row of the new chat; stable = last frame where the rows or their positions changed, once 500 ms pass with no change; history read = Resource Timing of GET /api/chats/<id> (no cursor), request to last byte; its start is relative to the click (negative: it started on pointer down/hover, before the click event)",
+    "earlier": "3 fresh opens (reload) of QA long chat, then 3 scrolls to the top each (scrollTop = 0 on the message scroller); earlier_page_ms = scroll to the first frame plus a task after the thread holds more rows (as app/e2e/real/speed-bench.spec.ts earlier_pages_ms); read_ms = Resource Timing of the ?cursor read"
+  },
+  "long_chat": {
+    "name": "QA long chat",
+    "turns": "80+",
+    "first_drawn_ms": {
+      "median": 187,
+      "worst": 260,
+      "runs": [
+        187,
+        138,
+        217,
+        177,
+        260
+      ]
+    },
+    "stable_ms": {
+      "median": 187,
+      "worst": 260,
+      "runs": [
+        187,
+        138,
+        217,
+        177,
+        260
+      ]
+    },
+    "history_read_ms": {
+      "median": 233,
+      "worst": 311,
+      "runs": [
+        230,
+        225,
+        240,
+        233,
+        311
+      ]
+    },
+    "history_read_start_vs_click_ms": [
+      -111,
+      -146,
+      -90,
+      -122,
+      -125
+    ],
+    "first_window_rows": [
+      50
+    ],
+    "raw": [
+      {
+        "first_drawn_ms": 187,
+        "stable_ms": 187,
+        "rows": 50,
+        "stubs": 0,
+        "history_reads": [
+          230
+        ],
+        "history_read_start_ms": [
+          -111
+        ],
+        "marks": {
+          "chat-open": 1,
+          "chat-painted": 191
+        },
+        "hash": "#/chats/chat-new-mxrsjg47-895cd1884e77"
+      },
+      {
+        "first_drawn_ms": 138,
+        "stable_ms": 138,
+        "rows": 50,
+        "stubs": 0,
+        "history_reads": [
+          225
+        ],
+        "history_read_start_ms": [
+          -146
+        ],
+        "marks": {
+          "chat-open": 1,
+          "chat-painted": 141
+        },
+        "hash": "#/chats/chat-new-mxrsjg47-895cd1884e77"
+      },
+      {
+        "first_drawn_ms": 217,
+        "stable_ms": 217,
+        "rows": 50,
+        "stubs": 0,
+        "history_reads": [
+          240
+        ],
+        "history_read_start_ms": [
+          -90
+        ],
+        "marks": {
+          "chat-open": 1,
+          "chat-painted": 220
+        },
+        "hash": "#/chats/chat-new-mxrsjg47-895cd1884e77"
+      },
+      {
+        "first_drawn_ms": 177,
+        "stable_ms": 177,
+        "rows": 50,
+        "stubs": 0,
+        "history_reads": [
+          233
+        ],
+        "history_read_start_ms": [
+          -122
+        ],
+        "marks": {
+          "chat-open": 1,
+          "chat-painted": 180
+        },
+        "hash": "#/chats/chat-new-mxrsjg47-895cd1884e77"
+      },
+      {
+        "first_drawn_ms": 260,
+        "stable_ms": 260,
+        "rows": 50,
+        "stubs": 0,
+        "history_reads": [
+          311
+        ],
+        "history_read_start_ms": [
+          -125
+        ],
+        "marks": {
+          "chat-open": 1,
+          "chat-painted": 262
+        },
+        "hash": "#/chats/chat-new-mxrsjg47-895cd1884e77"
+      }
+    ]
+  },
+  "short_chat": {
+    "name": "QA delete test file creation",
+    "first_drawn_ms": {
+      "median": 269,
+      "worst": 359,
+      "runs": [
+        359,
+        228,
+        227,
+        272,
+        269
+      ]
+    },
+    "stable_ms": {
+      "median": 269,
+      "worst": 359,
+      "runs": [
+        359,
+        228,
+        227,
+        272,
+        269
+      ]
+    },
+    "history_read_ms": {
+      "median": 328,
+      "worst": 408,
+      "runs": [
+        408,
+        312,
+        295,
+        332,
+        328
+      ]
+    },
+    "history_read_start_vs_click_ms": [
+      -81,
+      -108,
+      -100,
+      -89,
+      -90
+    ],
+    "first_window_rows": [
+      8
+    ],
+    "raw": [
+      {
+        "first_drawn_ms": 359,
+        "stable_ms": 359,
+        "rows": 8,
+        "stubs": 0,
+        "history_reads": [
+          408
+        ],
+        "history_read_start_ms": [
+          -81
+        ],
+        "marks": {
+          "chat-open": 2,
+          "chat-painted": 360
+        },
+        "hash": "#/chats/chat-new-mxsb25ep-4fd19728dd1a"
+      },
+      {
+        "first_drawn_ms": 228,
+        "stable_ms": 228,
+        "rows": 8,
+        "stubs": 0,
+        "history_reads": [
+          312
+        ],
+        "history_read_start_ms": [
+          -108
+        ],
+        "marks": {
+          "chat-open": 2,
+          "chat-painted": 229
+        },
+        "hash": "#/chats/chat-new-mxsb25ep-4fd19728dd1a"
+      },
+      {
+        "first_drawn_ms": 227,
+        "stable_ms": 227,
+        "rows": 8,
+        "stubs": 0,
+        "history_reads": [
+          295
+        ],
+        "history_read_start_ms": [
+          -100
+        ],
+        "marks": {
+          "chat-open": 1,
+          "chat-painted": 229
+        },
+        "hash": "#/chats/chat-new-mxsb25ep-4fd19728dd1a"
+      },
+      {
+        "first_drawn_ms": 272,
+        "stable_ms": 272,
+        "rows": 8,
+        "stubs": 0,
+        "history_reads": [
+          332
+        ],
+        "history_read_start_ms": [
+          -89
+        ],
+        "marks": {
+          "chat-open": 1,
+          "chat-painted": 273
+        },
+        "hash": "#/chats/chat-new-mxsb25ep-4fd19728dd1a"
+      },
+      {
+        "first_drawn_ms": 269,
+        "stable_ms": 269,
+        "rows": 8,
+        "stubs": 0,
+        "history_reads": [
+          328
+        ],
+        "history_read_start_ms": [
+          -90
+        ],
+        "marks": {
+          "chat-open": 1,
+          "chat-painted": 270
+        },
+        "hash": "#/chats/chat-new-mxsb25ep-4fd19728dd1a"
+      }
+    ]
+  },
+  "earlier_pages": {
+    "earlier_page_ms": {
+      "median": 456,
+      "worst": 649,
+      "runs": [
+        479,
+        494,
+        432,
+        528,
+        649,
+        395,
+        409,
+        456,
+        393
+      ]
+    },
+    "read_ms": {
+      "median": 304,
+      "worst": 457,
+      "runs": [
+        319,
+        304,
+        320,
+        375,
+        457,
+        289,
+        249,
+        258,
+        287
+      ]
+    },
+    "page_rows": [
+      50
+    ],
+    "raw": [
+      [
+        {
+          "earlier_page_ms": 479,
+          "rows_before": 50,
+          "rows_after": 100,
+          "page_rows": 50,
+          "read_ms": 319,
+          "read_start_ms": 59
+        },
+        {
+          "earlier_page_ms": 494,
+          "rows_before": 100,
+          "rows_after": 150,
+          "page_rows": 50,
+          "read_ms": 304,
+          "read_start_ms": 62
+        },
+        {
+          "earlier_page_ms": 432,
+          "rows_before": 150,
+          "rows_after": 200,
+          "page_rows": 50,
+          "read_ms": 320,
+          "read_start_ms": 33
+        }
+      ],
+      [
+        {
+          "earlier_page_ms": 528,
+          "rows_before": 50,
+          "rows_after": 100,
+          "page_rows": 50,
+          "read_ms": 375,
+          "read_start_ms": 51
+        },
+        {
+          "earlier_page_ms": 649,
+          "rows_before": 100,
+          "rows_after": 150,
+          "page_rows": 50,
+          "read_ms": 457,
+          "read_start_ms": 61
+        },
+        {
+          "earlier_page_ms": 395,
+          "rows_before": 150,
+          "rows_after": 200,
+          "page_rows": 50,
+          "read_ms": 289,
+          "read_start_ms": 34
+        }
+      ],
+      [
+        {
+          "earlier_page_ms": 409,
+          "rows_before": 50,
+          "rows_after": 100,
+          "page_rows": 50,
+          "read_ms": 249,
+          "read_start_ms": 59
+        },
+        {
+          "earlier_page_ms": 456,
+          "rows_before": 100,
+          "rows_after": 150,
+          "page_rows": 50,
+          "read_ms": 258,
+          "read_start_ms": 63
+        },
+        {
+          "earlier_page_ms": 393,
+          "rows_before": 150,
+          "rows_after": 200,
+          "page_rows": 50,
+          "read_ms": 287,
+          "read_start_ms": 34
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I don't know yet: I found nothing about invoices in saved memory or in past chat",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5541,
+   "cacheReadTokens": 71103,
+   "outputTokens": 274,
+   "cacheCreation1hTokens": 5541
+  },
+  "turnId": "t_lUQ55eLLTNbGO53cTJPBKg",
+  "askedAs": "eval-50983913889-1-r10-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5541,
+   "cacheReadTokens": 71103,
+   "outputTokens": 274,
+   "cacheCreation1hTokens": 5541
+  },
+  "costUsd": 0.035,
+  "answer": "I don't know yet: I found nothing about invoices in saved memory or in past chat",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "ee1db1c0d561e465f2b43bea3ff1d62575967622cd406cc12906514ef69950a6",
+    "inputExcerpt": "{\"query\":\"invoice invoices format preference\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1f2ee487798be5f6a7427659682c379888bf831bbd5fee36635747cf65d0dce2",
+    "inputExcerpt": "{\"query\":\"invoice invoices\"}"
+   }
+  ]
+ }
+}

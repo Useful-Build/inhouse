@@ -15,11 +15,13 @@
 // refused; and, whenever it names any change, that a write called inside a `code_run` script doesn't run there but is
 // asked for once the script ends, exactly as the same call from the agent would be.
 // Orchestrator text: a change is a new SYSTEM_PROMPT_VERSION with eval results.
-import type { ActionState } from '../../shared/contract/actions.ts'
 import type { ActionTexts } from '../do/brand-agent/asks.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { WriteOperationKey } from '../permissions/types.ts'
+import { changeAskedWords } from './change-asked.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
+import { needsNewDay, outcome } from './outcome.ts'
+import { stepsWords } from './steps.ts'
 import { NO_ACTIONS_LINE } from './system.ts'
 
 export { NO_ACTIONS_LINE }
@@ -85,16 +87,18 @@ function batchWords(ops: readonly WriteOperationKey[]): string[] {
   ]
 }
 
+const ELSE_UNREAD = "Which other changes are switched on couldn't be checked for this message. If the person asks for one, say that and ask them to send the message again in a moment; never say it is switched off or can't be done here."
+
 /**
  * The acting line with these operations enabled (sorted, each once) and these connections' write tools listed (by slug;
  * M4-G). With neither: the no-actions line. `scripts`: `code_run` is listed (Shopify connected), so a script's writes
- * are worded too.
+ * are worded too. `unread`: the enabled operations couldn't be read, so what else can be changed isn't known.
  */
-export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: readonly NamedConnection[] = [], scripts = false): string {
+export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: readonly NamedConnection[] = [], scripts = false, unread = false): string {
   if (ops.length === 0 && connectedWrites.length === 0) return NO_ACTIONS_LINE
   const changes = [...ops.map(named), ...(connectedWrites.length > 0 ? [connectedChange(connectedWrites)] : [])]
   return [
-    `Actions: you can make these changes for the brand, each with its own tool on the \`actions\` server and only while its app is connected: ${listItems(changes)}. Nothing else in the brand's apps can be changed; for anything else, say you can't do it here.`,
+    `Actions: you can make these changes for the brand, each with its own tool on the \`actions\` server and only while its app is connected: ${listItems(changes)}. ${unread ? ELSE_UNREAD : "Nothing else in the brand's apps can be changed; for anything else, say you can't do it here."}`,
     "Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action.",
     ...approverWords(ops),
     ...(connectedWrites.length > 0 ? [CONNECTED_WRITE_WORDS] : []),
@@ -104,30 +108,40 @@ export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: r
   ].join(' ')
 }
 
-/** What an action's final state means, for the resume turn. Server words only: never the app's own output. */
-function outcome(state: ActionState, result: string | null): string {
-  switch (state) {
-    case 'sent': return result ? `went out (${result})` : 'went out'
-    case 'denied': return 'was declined: the person said no'
-    case 'failed': return "didn't go out, and nothing was changed"
-    case 'undone': return 'was undone before it went out, so nothing was changed'
-    case 'withdrawn': return 'was withdrawn, so nothing went out'
-    case 'expired': return 'expired: no one answered in 7 days, so nothing went out'
-    case 'needs_check': return "may or may not have gone out, so a person was asked to check it; don't try it again"
-    case 'waiting': return 'is still waiting for an answer'
-    case 'approved':
-    case 'sending': return 'was approved and is being sent'
-  }
-}
+/** Where a connected tool's own answer is: never in this turn's text, only in `approval_get`'s framed result. */
+const answerWhere = (answerId: string, toolError: boolean): string => toolError
+  ? `Its error, in the tool's own words, is in approval_get (approval_id: ${answerId}). `
+  : `The tool's answer is in approval_get (approval_id: ${answerId}): read it before you tell the person what came back. `
 
-/** The resume turn's words: an automatic note naming the card's title and the outcome, then what to do with it. */
+/**
+ * A resume that doesn't run as the person who asked (a routine's run): `approval_get` gives it the action's state, never
+ * the tool's own answer, so it isn't sent looking for one and doesn't guess at it.
+ */
+export const UNREADABLE_WORDS = "This run can't read what the tool answered, so don't guess at it or at anything this note doesn't say. "
+
+/**
+ * The resume turn's words: an automatic note naming the card's title and the outcome, where to read a connected tool's
+ * own answer (or that this run can't), then what to do with it. A declined action whose approver asked for a change is the
+ * one the agent asks for again, changed.
+ */
 export const ACTION_TEXTS: ActionTexts = {
-  result: ({ title, state, result }) =>
-    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result)}. ` +
-    // Gone out: the steps that waited on it can go ahead now. Anything else: only what doesn't depend on it.
-    (state === 'sent'
+  steps: ({ title, steps, cardId }) =>
+    `${JOB_NOTE_PREFIX} A fix you asked for as one card has a result: "${title}". ${stepsWords(steps, cardId)} ` +
+    (cardId === null ? UNREADABLE_WORDS : '') +
+    "If the task it was part of isn't finished, carry on now with what's left, without asking: nobody may be watching this chat. " +
+    'Then tell the person in a few sentences what was done and what was not, in plain words.',
+  result: ({ title, state, result, toolError, answerId, failCode, failReason, part, readable, changeNote, byAdmin, laterWait, order }) =>
+    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${part !== null ? 'was only partly done' : changeNote === null ? outcome(state, result, toolError, failReason === null ? failCode : null, order, byAdmin) : "didn't go out, and nothing was changed"}. ` +
+    (failReason !== null ? `${failReason} ` : '') +
+    (part !== null ? `${part} ` : '') +
+    (changeNote === null ? '' : `${changeAskedWords(changeNote, laterWait)} `) +
+    (answerId !== null ? answerWhere(answerId, toolError) : '') +
+    (readable ? '' : UNREADABLE_WORDS) +
+    // Gone out: the steps that waited on it can go ahead now. Anything else, or a tool's error: only what doesn't depend on it.
+    (state === 'sent' && !toolError && part === null
       ? "If the task it was part of isn't finished, carry on with the rest of it now, without asking: nobody may be watching this chat. "
       : "If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without " +
         'asking: nobody may be watching this chat. ') +
-    "Don't try the action again and don't ask for it again. Then tell the person in a sentence or two what happened, in plain words.",
+    (changeNote === null && part === null && !needsNewDay(state, failCode, order) ? "Don't try the action again and don't ask for it again. " : '') +
+    'Then tell the person in a sentence or two what happened, in plain words.',
 }

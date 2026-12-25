@@ -20,7 +20,7 @@ const withTokens = <R>(fn: (tokens: RunTokens, sql: SqlStorage) => Promise<R>) =
   runInDurableObject(env.BRAND_AGENT.getByName(`tokens-${++n}`), (_i, state) => fn(createRunTokens(state.storage.sql, () => T), state.storage.sql))
 const grant = (turn: string, member = 'm_a') => ({
   turnId: turn, runId: 'r_run', chatId: 'chat-1', memberId: member, sessionId: '00000000-0000-4000-8000-000000000001',
-  model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5',
+  model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5',
 })
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('')
 

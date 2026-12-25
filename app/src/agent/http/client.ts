@@ -6,22 +6,27 @@
 import { instantOf } from '../../lib/format'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
+import type { ResultsAnswer } from '../../../shared/contract/results'
 import type { AgentClient, AgentNotification, LinkState, Instant, LibraryFile, PauseState, RefreshList, RoutineRun, BrandSkillVisibility, SkillDef, Trace } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { SetAsideReason } from '../../../shared/contract/state'
-import type { RoutineRunChat, RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
+import type { StartFixResult, TodayAsideReason, TodayFix } from '../../../shared/contract/today'
+import type { RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
 import { postDeleted, postOpened, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
 import { postNoticesRead } from './bell'
-import { postLibraryWrite } from './library'
-import { putAside } from './today'
+import { postLibraryWrite, reconcileSides } from './library'
+import { postFix, putAside } from './today'
 import { postSkillDelete, postSkillSharing, readSkillPage } from './skills'
+import { readResults } from './results'
+import { readUsage } from './usage'
+import type { RoutineRunChat } from '../read-parts'
 import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRunChat, readRoutineRuns } from './routines'
 import { setPause } from './pause'
 import { postTurn, postTurnAction, readActiveRuns, readTrace } from './runs'
 import { postToolDisconnect, putToolPaused } from './tools'
 import { MESSAGE } from './transport'
 import type { Contract } from './transport'
-import { byRecent, confirmChat, replaceChat, guard, touchedBy, withPaused, byNewest } from './client-shared'
+import { byRecent, confirmChat, replaceChat, guard, touchedBy, withPaused, byNewest, byDeleted } from './client-shared'
 import type { Slices } from './client-shared'
 import { HttpAgentWrites } from './client-writes'
 export { touchedBy } from './client-shared'
@@ -68,7 +73,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   listChats = async (opts?: Parameters<AgentClient['listChats']>[0]) => {
     const page = await readChats(this.http, opts ?? {})
     // A listing of deleted chats is the server's page only: the main list holds deleted ones already marked, from the writes.
-    if (!opts?.deleted) this.patch({ chats: this.mergeChats(page.items) })
+    if (!opts?.deleted) this.patch({ chats: this.mergeChats(page.items, { pinned: page.pinned }) })
     return page
   }
   getChat = async (id: string, cursor?: string) => {
@@ -354,6 +359,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
    * No built-in tool signs in from the page since open-tools T3b: Shopify is the deployment's config, and Slack signs in
    * as a connection by address (its own page). So a connect here is always not found.
    */
+  signsInBuiltIns = (): boolean => false
   connectTool = async (_key: string): Promise<{ authorizeUrl: string }> => {
     throw this.fail(new AgentError(NOT_FOUND, MESSAGE[NOT_FOUND]))
   }
@@ -388,10 +394,43 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     })
   })
 
+  /**
+   * The Library's page is on screen until the returned function runs. Its files are read as it opens (what was read before
+   * stays on screen meanwhile) and again when they change; with the page closed nothing reads them, as a brand's Library
+   * can be many pages. A read still out when the page closes finishes, so the next visit has it.
+   */
+  showLibrary = (): (() => void) => {
+    this.libraryShown = true
+    void this.whenLoaded()
+    void (this.s.res.library.status === 'ready' ? this.refresh('library') : this.retry('library'))
+    return () => { this.libraryShown = false }
+  }
   listFiles = () => this.s.files
+  private deletedFor: Slices['gone'] | null = null
+  private deleted: LibraryFile[] = []
+  /** Rebuilt only when `gone` is replaced (every change to it replaces it), so React sees the same array until then. */
+  listDeletedFiles = () => {
+    if (this.deletedFor !== this.s.gone) { this.deletedFor = this.s.gone; this.deleted = Object.values(this.s.gone).sort(byDeleted) }
+    return this.deleted
+  }
+  /** Route 62 with `deleted=1`: what the server holds as deleted replaces `gone` (so a restore sends each file's own rev), except files the live list has at a newer revision. */
+  loadDeletedFiles = async (): Promise<void> => {
+    try {
+      const rows = await this.readLibrarySide(true)
+      if (rows !== null) this.patch(reconcileSides(this.s.files, Object.fromEntries(rows.map(f => [f.id, f]))))
+    } catch (e) { throw this.fail(e) }
+  }
   /** A conflict asked for a fresh read: it starts once that write has finished. */
   private libraryRelist = false
 
+  /**
+   * Rows 65 and 66: the files leave the list (or come back) at once; the write sends each file's `rev` as it is when the
+   * write leaves (one lane, so an Undo waits for its delete's answer and sends the rev that answer gave). While a later
+   * write in the lane is still on its way, an answer or a refusal only folds in the revisions it carries and leaves the
+   * files on the side that later write put them (no blink). A refusal puts the files back with their latest revision. A
+   * `conflict` takes the revisions it carries and reads the Library again, so a file someone else deleted doesn't stay.
+   * A restore skips ids this client no longer holds as deleted (an Undo joined to a delete that was refused).
+   */
   private libraryWrite(k: Contract, asked: string[], to: 'delete' | 'restore'): Promise<void> {
     if (asked.length < 1 || asked.length > 100 || new Set(asked).size !== asked.length) return this.refuseLocal('invalid', 'Choose 1 to 100 files.')
     const ids = to === 'restore' ? asked.filter(id => this.s.gone[id]) : asked
@@ -424,10 +463,12 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       const later = named()
       return place(fold(s, rows.filter(f => later.has(f.id))), rows.filter(f => !later.has(f.id)), side)
     }
+    // A delete shows its time at once; the server's answer brings its own.
+    const deletedAt = instantOf(this.now())
     const run = this.write({
       // One lane for every Library write: they leave in order.
       lane: 'library',
-      apply: s => place(s, rowsOf(s), after),
+      apply: s => place(s, to === 'delete' ? rowsOf(s).map(f => ({ ...f, deletedAt })) : rowsOf(s), after),
       send: () => postLibraryWrite(this.http, k, to, ids.map(id => ({ id, ifRev: there(this.s, id)?.rev ?? 1 }))),
       done: (s, r) => settle(s, r.items, after),
       undo: s => settle(s, rowsOf(s), before),
@@ -440,7 +481,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const finish = () => {
       for (const id of ids) { const n = (flight.get(id) ?? 1) - 1; if (n > 0) flight.set(id, n); else flight.delete(id) }
       this.libraryWritesDone++
-      if (this.libraryRelist) { this.libraryRelist = false; void this.loadLibrary() }
+      if (this.libraryRelist) { this.libraryRelist = false; if (this.libraryShown) void this.loadLibrary() }
     }
     void run.then(finish, finish)
     return run
@@ -449,25 +490,36 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   restoreFiles = this.needs((k, ids: string[]) => this.libraryWrite(k, ids, 'restore'))
 
   /**
-   * Route 58: a snooze or a dismissal (the card leaves at once), or an Undo (`null`: it comes back). `declined` is not handled here, so it
+   * Route 58: a snooze, a dismissal or a done (the card leaves at once), or an Undo (`null`: it comes back). `declined` is not handled here, so it
    * is refused. The write carries the record's rev; a refusal puts the card back and a conflict takes the server's
    * record and reads Today again.
    */
-  setAside = this.needs((k, id: string, reason: SetAsideReason | null): Promise<void> => {
+  setAside = this.needs((k, id: string, reason: SetAsideReason | null, asked: boolean = false, why?: string): Promise<void> => {
     if (reason === 'declined') return this.refuse()
-    if (reason !== null && !this.s.problems.some(p => p.id === id)) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+    // A card on Today, or one of today's handled cards (read after a reload: All handled's rows) whose reason changes.
+    const handledItem = (s: Slices) => s.todayScene.handled.find(h => h.item.id === id)?.item
+    if (reason !== null && !this.s.problems.some(p => p.id === id) && !handledItem(this.s)) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
     const me = this.s.me?.memberId ?? ''
-    const hide = (s: Slices, why: 'snoozed' | 'dismissed'): Slices => {
+    const hide = (s: Slices, how: TodayAsideReason): Slices => {
       const index = s.problems.findIndex(p => p.id === id)
-      if (index < 0) return s
       const at = instantOf(this.now())
       const have = s.aside[id]
-      const aside = { ...s.aside, [id]: { reason: why, at, by: me, loggedAt: at, rev: have?.rev ?? 0 } }
+      const aside = { ...s.aside, [id]: { reason: how, ...(how === 'done' ? { asked } : {}), at, by: me, loggedAt: at, rev: have?.rev ?? 0 } }
+      // Already handled: only its record changes (the handled list carries it).
+      if (index < 0) return handledItem(s) ? this.withToday(s, s.problems, aside) : s
       const next = this.withToday(s, s.problems.filter(p => p.id !== id), aside)
-      return { ...next, asideStash: { ...next.asideStash, [id]: { problem: s.problems[index], index } } }
+      // A status card (`p_check_…`, TodayItemIdSchema) is never handled: the server's handled list holds the run's own items only.
+      const handled = id.startsWith('p_check_') ? next.todayScene.handled : [...next.todayScene.handled, { item: s.problems[index], aside: aside[id] }]
+      // Setting a card aside ends its fix: an Undo brings the card back with none.
+      const open = { ...s.todayFixes.open }
+      delete open[id]
+      return { ...next, todayFixes: { ...s.todayFixes, open }, asideStash: { ...next.asideStash, [id]: { problem: s.problems[index], index } }, todayScene: { ...next.todayScene, handled } }
     }
     const show = (s: Slices): Slices => {
-      const held = s.asideStash[id]
+      // Set aside in this visit: back where it was. Set aside before a reload: today's handled list holds the card, so it
+      // comes back at once (the read after confirms it), never leaving a gap where the page shows neither.
+      const fromHandled = handledItem(s)
+      const held = s.asideStash[id] ?? (fromHandled && !s.problems.some(p => p.id === id) ? { problem: fromHandled, index: s.problems.length } : undefined)
       const have = s.aside[id]
       const problems = held ? [...s.problems.slice(0, held.index), held.problem, ...s.problems.slice(held.index)] : s.problems
       return this.withToday(s, problems, have ? { ...s.aside, [id]: { ...have, reason: null } } : s.aside)
@@ -477,10 +529,10 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       lane: `today:${id}`,
       apply: s => (reason === null ? show(s) : hide(s, reason)),
       // The rev as it is when the write leaves (an earlier write on this card may have moved it).
-      send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0),
+      send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0, asked, why),
       // A later write on this card is queued and its change is on screen: take in only the rev the server gave.
       done: (s, record, others) => this.withToday(s, s.problems, { ...s.aside, [id]: others ? { ...(s.aside[id] ?? record), rev: record.rev } : record }),
-      undo: (s, before, others) => (others ? s : this.withToday(s, before.problems, before.aside)),
+      undo: (s, before, others) => (others ? s : { ...this.withToday(s, before.problems, before.aside), todayScene: before.todayScene, todayFixes: before.todayFixes }),
       onConflict: (s, current) => {
         const record = k.ANSWERS.todayAside.safeParse(current)
         void this.loadProblems()
@@ -491,7 +543,45 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     })
   })
 
+  /**
+   * Route 179. The card shows the fix at once, this person's or the teammate's who was first (the conflict's record), and
+   * Today is read again for the rest. A refusal rejects as it came, for the card to say.
+   */
+  startFix = async (id: string, model: string): Promise<StartFixResult> => {
+    const k = this.k ?? await this.http.contract()
+    const show = (fix: TodayFix) => {
+      const { todayFixes } = this.s
+      this.patch({ todayFixes: { ...todayFixes, open: { ...todayFixes.open, [id]: fix } } })
+      void this.refreshList('problems', true)
+    }
+    try {
+      const started = await this.plain(() => postFix(this.http, k, id, model))
+      show({ state: 'working', by: this.s.me?.memberId ?? '', startedAt: instantOf(this.now()), taskId: started.taskId })
+      return started
+    } catch (e) {
+      const theirs = e instanceof AgentError && e.code === 'conflict' ? k.ANSWERS.todayFix.safeParse(e.current) : null
+      if (theirs?.success) show(theirs.data)
+      else if (e instanceof AgentError && e.code === NOT_FOUND) void this.refreshList('problems', true)
+      throw e
+    }
+  }
+
+  /** Route 42, an earlier month: read when the Usage page's picker first asks for it. */
+  loadUsageMonth = async (month: string): Promise<void> => {
+    if (this.s.usageMonths.some(m => m.monthKey === month)) return
+    try {
+      const read = await readUsage(this.http, month)
+      this.patch({ usageMonths: [...this.s.usageMonths.filter(m => m.monthKey !== month), read] })
+    } catch (e) {
+      // The page says so in place, so no notice.
+      if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
+      throw e
+    }
+  }
+
   /** Route 86: a routine's own recent runs. A read: it changes nothing on screen, so a failure is the caller's to show. */
+  /** Route 190. */
+  results = (period: string): Promise<ResultsAnswer> => guard(readResults(this.http, period))
   routineRunHistory = (id: string): Promise<RoutineRunHistory> => guard(readRoutineRuns(this.http, id))
   /** Route 175: one run's chat, read-only. A read, like route 86. */
   routineRunChat = (id: string, chatId: string, cursor?: string): Promise<RoutineRunChat> => guard(readRoutineRunChat(this.http, id, chatId, cursor))

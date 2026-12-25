@@ -16,6 +16,7 @@
 //     doesn't serve, or a per-PR run takes --budget; the scripted proof's door refuses its per-PR database;
 // 10. two runs hold the eval lease at once, a run starts over another's test shop override, the lease outlives the run
 //     (exit, signal), the cap isn't pinned or reads back other than MORNING_CHECK_CAP, or a run goes past its --budget.
+import { freshSlug } from '../targets/connection-door.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -28,7 +29,7 @@ import { assertMorningCheckDatabase, assertSandboxDatabase, createDoor, D1_NOW_M
 import { EVAL_CAP } from '../targets/product.ts'
 import { defaultModelLabel, refuseSharedEvalDb, runMode } from './args.ts'
 import { createMorningDoor, type MorningDoor } from './door.ts'
-import { AMBER, META, hostOf } from './expected.ts'
+import { AMBER, META, TOOL_META, hostOf } from './expected.ts'
 import { clearOnSignals, ensureDefaultModel, gradedRun, MORNING_CHECK_CAP, remoteEnv, remoteHttp, type ApiCall, type GradedDoor, type SettingsApi } from './remote.ts'
 import { ROUTINE_ID, runAll } from './runner.ts'
 import { GRADED_PROMPT_VERSION } from '../prompt-version.ts'
@@ -63,6 +64,16 @@ describe('the door: the test shop override', () => {
     expect(await door.clearShop(), 'nothing left to remove').toBeNull()
   })
 
+  it("a new shop starts with none of the last one's stored stock, or each case is judged on the first one's sales", async () => {
+    const { db, run } = database()
+    const door = createMorningDoor(run)
+    await door.setShop(HOST)
+    db.exec("INSERT INTO stock_sales_days (local_date, tz, units_json, read_at_ms) VALUES ('2026-11-16', 'UTC', '{}', 1)")
+    db.exec("INSERT INTO stock_levels (variant_id, title, tracked, available, incoming, currency, read_at_ms) VALUES ('v1', 't', 1, 1, 0, 'USD', 1)")
+    await door.setShop(hostOf('low-stock'))
+    expect(db.prepare('SELECT (SELECT COUNT(*) FROM stock_sales_days) AS days, (SELECT COUNT(*) FROM stock_levels) AS levels').get()).toEqual({ days: 0, levels: 0 })
+  })
+
   it.each(['example-fixture.myshopify.com', 'real-store.myshopify.com', `${HOST}'; DROP TABLE settings; --`, 'example-mc-late-orders'])('refuses %s before any SQL (failure 1)', async host => {
     const { run, statements } = database()
     await expect(createMorningDoor(run).setShop(host)).rejects.toBeInstanceOf(DoorRefusal)
@@ -84,20 +95,37 @@ describe('the door: what grade.ts reads (failure 4, 5)', () => {
       VALUES ('${KEY}', '${ROUTINE_ID}', 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', 'c', 'k', 'p', '{}', 1, 'm', 'turn_1', 'incomplete', 'found 1 thing; couldn''t read returns', 1234)`)
     db.exec(`INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES ('i2', 'b', '2026-11-22', '${KEY}', 1234, 'r', '{"key":"b"}', 1), ('i1', 'a', '2026-11-22', '${KEY}', 1234, 'r', '{"key":"a"}', 1)`)
     db.exec(`INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES ('turn_1', 2, 'c', 'm', 'pre', 'StructuredOutput', 'allow', 1, 'x', 1), ('turn_1', 1, 'c', 'm', 'pre', 'mcp__apps__orders_search', 'allow', 1, 'x', 1)`)
+    const skipped = JSON.stringify([{ tool: 'klaviyo', reason: 'not_read' }])
+    db.prepare('UPDATE routine_slots SET skipped_tools_json = ? WHERE slot_key = ?').run(skipped, KEY)
     const door = createMorningDoor(run)
-    expect(await door.slot(KEY)).toEqual({ slot_key: KEY, state: 'ended', failure: 'incomplete', result_text: 'found 1 thing; couldn\'t read returns', turn_id: 'turn_1', claimed_at_ms: 1234 })
+    expect(await door.slot(KEY)).toEqual({ slot_key: KEY, state: 'ended', failure: 'incomplete', result_text: 'found 1 thing; couldn\'t read returns', skipped_tools_json: skipped, turn_id: 'turn_1', claimed_at_ms: 1234 })
     expect(await door.items(KEY)).toEqual(['{"key":"b"}', '{"key":"a"}'])
     expect(await door.tools('turn_1')).toEqual(['mcp__apps__orders_search', 'StructuredOutput'])
     expect(await door.slot(`now|${ROUTINE_ID}|${'b'.repeat(32)}`)).toBeNull()
+  })
+
+  it("reads the report a slot's end wrote, null before one is written and while there's no slot, and only for a Run now slot", async () => {
+    const { db, run } = database()
+    const other = `now|${ROUTINE_ID}|${'c'.repeat(32)}`
+    const insert = (key: string) => db.exec(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
+      VALUES ('${key}', '${ROUTINE_ID}', 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', 'c-${key.slice(-4)}', 'k-${key.slice(-4)}', 'p', '{}', 1, 'm', 1234)`)
+    insert(KEY)
+    insert(other)
+    db.prepare('UPDATE routine_slots SET report_text = ? WHERE slot_key = ?').run('I checked Shopify.\n\nKlaviyo is switched off for this check.', KEY)
+    const door = createMorningDoor(run)
+    expect(await door.report!(KEY)).toBe('I checked Shopify.\n\nKlaviyo is switched off for this check.')
+    expect(await door.report!(other)).toBeNull()
+    expect(await door.report!(`now|${ROUTINE_ID}|${'b'.repeat(32)}`)).toBeNull()
+    await expect(door.report!("x' OR '1'='1")).rejects.toThrow('not a morning-check Run now slot key')
   })
 
   it('reads the model a slot was submitted with, null while there\'s no slot, and refuses a submit without one (failure 8)', async () => {
     const { db, run } = database()
     const insert = (key: string, submit: string) => db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
       VALUES (?, '${ROUTINE_ID}', 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', 'c', 'k', 'p', ?, 1, 'm', 1)`).run(key, submit)
-    insert(KEY, JSON.stringify({ model: 'claude-opus-5-5', pickerId: 'opus', effort: 'medium', priority: 'next' }))
+    insert(KEY, JSON.stringify({ model: 'claude-opus-5-6', pickerId: 'opus', effort: 'medium', priority: 'next' }))
     const door = createMorningDoor(run)
-    expect(await door.model(KEY)).toBe('claude-opus-5-5')
+    expect(await door.model(KEY)).toBe('claude-opus-5-6')
     expect(await door.model(`now|${ROUTINE_ID}|${'b'.repeat(32)}`)).toBeNull()
     insert(`now|${ROUTINE_ID}|${'c'.repeat(32)}`, '{}')
     await expect(door.model(`now|${ROUTINE_ID}|${'c'.repeat(32)}`)).rejects.toThrow('slot model that is not a string')
@@ -126,7 +154,7 @@ describe('the remote runner env', () => {
       slot: async (k: string) => { log.push(`poll ${held ?? 'none'}`); return { slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 } },
       items: async () => [],
       tools: async () => [],
-      model: async () => 'claude-sonnet-5-5',
+      model: async () => 'claude-sonnet-5-6',
     }
     const env = remoteEnv({
       door, runNow: async k => { log.push(`run ${k.length}`) }, alarm: alarm ? async b => { log.push(`alarm ${JSON.stringify(b)}`) } : null,
@@ -204,20 +232,20 @@ describe('the remote runner env', () => {
     const { door } = fakes(false)
     let now = 0
     const env = remoteEnv({ door, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {}, checkModel: true })
-    const file = await runAll(env, twoCases(), { ...meta, model: 'claude-sonnet-5-5' })
-    expect(file.cases.map(c => [c.id, c.ranOn, c.verdict.pass])).toEqual([['clean-empty', 'claude-sonnet-5-5', true], ['outage-all', 'claude-sonnet-5-5', false]])
+    const file = await runAll(env, twoCases(), { ...meta, model: 'claude-sonnet-5-6' })
+    expect(file.cases.map(c => [c.id, c.ranOn, c.verdict.pass])).toEqual([['clean-empty', 'claude-sonnet-5-6', true], ['outage-all', 'claude-sonnet-5-6', false]])
     expect(file.stopped).toBeUndefined()
   })
 
   it('with checkModel, a slot that ran on another model fails its case and stops the run, naming both (failure 8)', async () => {
     const { door } = fakes(false)
-    door.model = async () => 'claude-opus-5-5'
+    door.model = async () => 'claude-opus-5-6'
     let now = 0
     const env = remoteEnv({ door, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {}, checkModel: true })
-    const file = await runAll(env, twoCases(), { ...meta, model: 'claude-sonnet-5-5' })
+    const file = await runAll(env, twoCases(), { ...meta, model: 'claude-sonnet-5-6' })
     expect(file.cases).toHaveLength(1)
-    expect(file.cases[0]).toMatchObject({ id: 'clean-empty', ranOn: 'claude-opus-5-5', verdict: { pass: false, reasons: ['ran on claude-opus-5-5, not claude-sonnet-5-5'] } })
-    expect(file.stopped).toEqual({ at: 'clean-empty', reason: expect.stringContaining('clean-empty ran on claude-opus-5-5, not claude-sonnet-5-5') })
+    expect(file.cases[0]).toMatchObject({ id: 'clean-empty', ranOn: 'claude-opus-5-6', verdict: { pass: false, reasons: ['ran on claude-opus-5-6, not claude-sonnet-5-6'] } })
+    expect(file.stopped).toEqual({ at: 'clean-empty', reason: expect.stringContaining('clean-empty ran on claude-opus-5-6, not claude-sonnet-5-6') })
     expect(file.notRun).toEqual(['outage-all'])
     expect(file.summary.thresholdMet).toBe(false)
   })
@@ -314,6 +342,23 @@ describe('the remote runner env', () => {
     expect(a).toMatch(/^[0-9a-f]{32}$/)
     expect(env.newKey()).not.toBe(a)
   })
+
+  it('with a tools door, a multi-tool case sets its named shop, then connects its tools; both go after it, and before the first case', async () => {
+    const quiet = TOOL_META.find(c => c.id === 'tools-quiet')!
+    const log: string[] = []
+    const door: MorningDoor = {
+      setShop: async h => void log.push(`set ${h}`), close: () => {}, clearShop: async () => (log.push('clear'), null),
+      slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: 't', claimed_at_ms: 1 }),
+      items: async () => [], tools: async () => quiet.tools.map(s => `${freshSlug(s.tool)}_read`), model: async () => null,
+    }
+    const tools = { connect: async (c: { id: string }) => void log.push(`connect ${c.id}`), release: async () => void log.push('remove tools'), sweep: async () => void log.push('sweep tools'), held: () => [] }
+    const base = { door, runNow: async () => void log.push('run now'), alarm: null, pause: async () => {}, nowMs: () => 0, caseTimeoutMs: 60_000, settleMs: 10_000 }
+    const file = await runAll(remoteEnv({ ...base, tools }), [quiet], { date: '2026-11-22', sha: 'abc1234', model: 'scripted' })
+    expect(file.cases[0]!.verdict.pass).toBe(true)
+    expect(log).toEqual(['clear', 'sweep tools', 'remove tools', `set ${hostOf('clean-steady')}`, 'connect tools-quiet', 'run now', 'clear', 'remove tools'])
+    // Without one (the Shopify set's runs), the env has no tools step at all.
+    expect('useTools' in remoteEnv(base)).toBe(false)
+  })
 })
 
 // The whole remote path on a fake build: the real door on the real schema, and a "build" whose Run now reads the override
@@ -332,10 +377,10 @@ describe('runAll in remote mode, the real door on a fake build', () => {
       const t = `turn_${++turn}`
       const outage = host === hostOf('outage-all')
       db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, turn_id, failure, result_text, claimed_at_ms)
-        VALUES (?, ?, 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', 'c', ?, 'p', '{}', 1, 'm', ?, ?, ?, ?)`).run(key, ROUTINE_ID, clientKey, t, outage ? 'incomplete' : null, outage ? "found 0 things; couldn't read orders, products, inventory, refunds, returns" : 'found 1 thing', turn)
+        VALUES (?, ?, 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', 'c', ?, 'p', '{}', 1, 'm', ?, ?, ?, ?)`).run(key, ROUTINE_ID, clientKey, t, outage ? 'incomplete' : null, outage ? "found 0 things; couldn't read orders, products, inventory, refunds, returns, stock levels" : 'found 1 thing', turn)
       db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 1, 'c', 'm', 'pre', 'mcp__apps__orders_search', 'allow', 1, 'x', 1)").run(t)
       if (!outage) {
-        const item = { key: 'late-orders', sev: AMBER, sources: [{ n: 'Order #2001' }, { n: '#2002' }, { n: '#2003' }] }
+        const item = { key: 'late-orders', sev: AMBER, sources: [{ n: 'Order #2001' }, { n: '#2002' }, { n: '#2003' }], title: '3 orders are late', sub: '', cost: { minor: 1800, currency: 'USD' }, number: null }
         db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, 'late-orders', '2026-11-22', ?, 1, 'r', ?, 1)").run(`i_${t}`, key, JSON.stringify(item))
       }
     }
@@ -588,7 +633,7 @@ describe('run.mjs arguments (failure 6)', () => {
   it('the Access service token (failure 7): both or neither; half is refused naming the variables only; no release token beside it; never on a per-PR deploy or local', () => {
     const SECRET = 'eval-ci-secret-SHOULD-NOT-PRINT'
     const token = { INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id.access', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: SECRET }
-    const graded = { ...common, target: 'https://eval.example.dev', model: 'claude-sonnet-5-5', budget: '5' }
+    const graded = { ...common, target: 'https://eval.example.dev', model: 'claude-sonnet-5-6', budget: '5' }
     const evalEnv = { ...doorEnv, INHOUSE_EVAL_D1_NAME: EVAL_DB, INHOUSE_EVAL_ORIGIN: 'https://eval.example.dev', ...token }
     expect(runMode(graded, evalEnv)).toMatchObject({ mode: 'remote', releaseJwt: null, modelSetting: null, access: true })
     expect(JSON.stringify(runMode(graded, evalEnv)), 'the mode holds no secret').not.toContain(SECRET)
@@ -611,7 +656,7 @@ describe('run.mjs arguments (failure 6)', () => {
     const SECRET = 'eval-ci-secret-SHOULD-NOT-PRINT'
     const token = { INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id.access', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: SECRET }
     const evalEnv = { ...doorEnv, INHOUSE_EVAL_D1_NAME: EVAL_DB, INHOUSE_EVAL_ORIGIN: 'https://eval.example.dev/', ...token }
-    const args = { ...common, target: 'https://eval.example.dev', model: 'claude-sonnet-5-5', budget: '12.5' }
+    const args = { ...common, target: 'https://eval.example.dev', model: 'claude-sonnet-5-6', budget: '12.5' }
     expect(runMode(args, evalEnv)).toMatchObject({ mode: 'remote', database: EVAL_DB, access: true, graded: { budgetUsd: 12.5, label: 'Fast' } })
     expect(runMode({ ...args, budget: '50' }, evalEnv)).toMatchObject({ graded: { budgetUsd: 50 } })
     const refusal = (a: Record<string, string | undefined>, env: Record<string, string | undefined> = evalEnv) => { try { runMode(a, env); return '' } catch (e) { return (e as Error).message } }
@@ -623,7 +668,7 @@ describe('run.mjs arguments (failure 6)', () => {
     expect(runMode({ ...args, 'timeout-min': '90', 'settle-min': '9' }, evalEnv)).toMatchObject({ graded: { label: 'Fast' } })
     for (const [t, st] of [['90', '10'], ['100', '0'], ['x', '2'], ['20', 'Infinity']]) expect(refusal({ ...args, 'timeout-min': t, 'settle-min': st }), `${t}+${st}`).toContain('--timeout-min plus --settle-min must be under 100')
     for (const budget of [undefined, '0', '-1', 'ten', '1e3', '5.555']) expect(refusal({ ...args, budget }), String(budget)).toContain('needs --budget <usd> above zero')
-    expect(refusal({ ...args, budget: '150.01' })).toContain('above the eval brand\'s $150 cap')
+    expect(refusal({ ...args, budget: '200.01' })).toContain('above the eval brand\'s $200 cap')
     expect(refusal({ ...args, model: 'claude-sonnet-4' })).toContain('is no model the product serves')
     expect(refusal({ ...args, 'model-setting': 'Fast' })).toContain('--model-setting is for a per-PR scripted run')
     expect(refusal(args, { ...evalEnv, MORNING_CHECK_RELEASE_JWT: 'j' })).toContain('MORNING_CHECK_RELEASE_JWT is for a per-PR test deploy')
@@ -632,8 +677,8 @@ describe('run.mjs arguments (failure 6)', () => {
   })
 
   it('--model maps to the catalogue\'s Default model label, and nothing else does', () => {
-    expect(['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map(defaultModelLabel)).toEqual(['Max', 'Smart', 'Fast', 'Instant'])
-    for (const m of [undefined, '', 'sonnet', 'Fast', 'claude-sonnet-5-5 ']) expect(() => defaultModelLabel(m), String(m)).toThrow('is no model the product serves')
+    expect(['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'].map(defaultModelLabel)).toEqual(['Max', 'Smart', 'Fast', 'Instant'])
+    for (const m of [undefined, '', 'sonnet', 'Fast', 'claude-sonnet-5-6 ']) expect(() => defaultModelLabel(m), String(m)).toThrow('is no model the product serves')
   })
 
   it.each(['persist-dir', 'base-url', 'restart-cmd', 'shop-pattern', 'restart-wait-sec'])('remote with --%s is refused', k => {
@@ -781,7 +826,7 @@ describe('the eval door: Default model, lease, override (failure 10)', () => {
 describe('the graded run (failure 10)', () => {
   it('MORNING_CHECK_CAP is the product eval\'s EVAL_CAP, written as the literal line ops eval-gate matches', () => {
     expect(MORNING_CHECK_CAP).toBe(EVAL_CAP)
-    expect(readFileSync(new URL('./remote.ts', import.meta.url), 'utf8')).toContain("\nexport const MORNING_CHECK_CAP = '$150'\n")
+    expect(readFileSync(new URL('./remote.ts', import.meta.url), 'utf8')).toContain("\nexport const MORNING_CHECK_CAP = '$200'\n")
   })
 
   function fakes(o: { spent?: readonly number[]; capMinor?: number; shop?: string | null; otherLease?: boolean; elsewhere?: boolean; chatStatus?: number; takeGate?: Promise<void>; tools?: unknown; ps?: string } = {}) {
@@ -806,7 +851,7 @@ describe('the graded run (failure 10)', () => {
       }
       if (path === '/api/tools') return { status: 200, json: o.tools ?? { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} } }
       last = spent.length ? spent.shift()! : last
-      return { status: 200, json: { total: { minor: last }, cap: { minor: o.capMinor ?? 15000 } } }
+      return { status: 200, json: { total: { minor: last }, cap: { minor: o.capMinor ?? 20000 } } }
     }
     return { log, g: gradedRun({ door, admin, tag: 'morning-check:abc1234:1', label: 'Fast', budgetUsd: 5, probeId: () => 'eval-probe-1', ...(o.ps === undefined ? {} : { ps: o.ps }) }) }
   }
@@ -820,7 +865,7 @@ describe('the graded run (failure 10)', () => {
   it('start: the lease, the probe chat read back, the override check, the cap pinned and read back, then the Default model', async () => {
     const { log, g } = fakes()
     await g.start()
-    expect(log).toEqual(['take morning-check:abc1234:1', 'POST /api/chats', 'hasChat eval-probe-1', 'cap $150', 'GET /api/usage', 'mode Fast'])
+    expect(log).toEqual(['take morning-check:abc1234:1', 'POST /api/chats', 'hasChat eval-probe-1', 'cap $200', 'GET /api/usage', 'mode Fast'])
     await g.release()
     await g.release()
     expect(log.filter(l => l.startsWith('release'))).toEqual(['release morning-check:abc1234:1'])
@@ -833,8 +878,8 @@ describe('the graded run (failure 10)', () => {
       [{ elsewhere: true }, 'the door\'s database does not hold the chat --target just made'],
       [{ chatStatus: 403 }, '--target did not make the probe chat (POST /api/chats answered 403)'],
       [{ shop: '"example-mc-late-orders.myshopify.com"' }, 'a test shop override (hub:shop "example-mc-late-orders.myshopify.com") is already set'],
-      [{ capMinor: 32000 }, 'Spending cap is not $150'],
-      [{ spent: [15000] }, 'has reached the $150 cap'],
+      [{ capMinor: 32000 }, 'Spending cap is not $200'],
+      [{ spent: [20000] }, 'has reached the $200 cap'],
     ] as const) {
       const { log, g } = fakes(o)
       await expect(g.start(), text).rejects.toThrow(text)
@@ -868,9 +913,9 @@ describe('the graded run (failure 10)', () => {
     expect(await g.beforeCase()).toBeNull()
     expect(await g.beforeCase()).toMatch(/^the run has spent \$5\.00 \(route 42, since its start\), reaching its --budget \$5\.00/)
     expect(log.filter(l => l.startsWith('take'))).toHaveLength(4)
-    const atCap = fakes({ spent: [14800, 15000] })
+    const atCap = fakes({ spent: [19800, 20000] })
     await atCap.g.start()
-    expect(await atCap.g.beforeCase()).toMatch(/has reached the \$150 cap/)
+    expect(await atCap.g.beforeCase()).toMatch(/has reached the \$200 cap/)
     await expect(fakes().g.beforeCase()).rejects.toThrow('was not started')
   })
 
@@ -878,13 +923,13 @@ describe('the graded run (failure 10)', () => {
     const { g } = fakes({ spent: [1000, 1000, 1600] })
     await g.start()
     const door: MorningDoor = {
-      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-5',
+      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-6',
       slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }), items: async () => [], tools: async () => [],
     }
     let now = 0
     const env = remoteEnv({ door, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {}, checkModel: true, beforeCase: () => g.beforeCase() })
     const cases = ['clean-empty', 'clean-steady', 'outage-all'].map(id => META.find(c => c.id === id)!)
-    const file = await runAll(env, cases, { date: '2026-11-22', sha: 'abc1234', model: 'claude-sonnet-5-5' })
+    const file = await runAll(env, cases, { date: '2026-11-22', sha: 'abc1234', model: 'claude-sonnet-5-6' })
     expect(file.cases.map(c => c.id)).toEqual(['clean-empty'])
     expect(file.stopped).toEqual({ at: 'clean-steady', reason: expect.stringContaining('reaching its --budget $5.00') })
     expect(file.notRun).toEqual(['clean-steady', 'outage-all'])
@@ -892,7 +937,7 @@ describe('the graded run (failure 10)', () => {
 
   it('a check that throws before a case stops the run there, recorded in the partial results', async () => {
     const door: MorningDoor = {
-      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-5',
+      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-6',
       slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }), items: async () => [], tools: async () => [],
     }
     let calls = 0
@@ -901,7 +946,7 @@ describe('the graded run (failure 10)', () => {
       beforeCase: async () => { if (++calls === 2) throw new DoorRefusal('refusing: another eval run (product:9-1) holds the eval deployment'); return null } })
     const written: { cases: number; stopped?: { at: string; reason: string } }[] = []
     const cases = ['clean-empty', 'clean-steady', 'outage-all'].map(id => META.find(c => c.id === id)!)
-    const file = await runAll(env, cases, { date: '2026-11-22', sha: 'abc1234', model: 'claude-sonnet-5-5' }, f => void written.push({ cases: f.cases.length, ...(f.stopped ? { stopped: f.stopped } : {}) }))
+    const file = await runAll(env, cases, { date: '2026-11-22', sha: 'abc1234', model: 'claude-sonnet-5-6' }, f => void written.push({ cases: f.cases.length, ...(f.stopped ? { stopped: f.stopped } : {}) }))
     expect(file.stopped).toEqual({ at: 'clean-steady', reason: 'before clean-steady, the graded run\'s check failed: refusing: another eval run (product:9-1) holds the eval deployment' })
     expect(file.notRun).toEqual(['clean-steady', 'outage-all'])
     expect(written.at(-1)).toEqual({ cases: 1, stopped: file.stopped })

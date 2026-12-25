@@ -142,19 +142,19 @@ test('S5: A page and a sheet the agent saved open in the side panel beside the c
   // Beside the chat, which stays open and usable on its left.
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   const width = async () => Math.round((await pagePanel.boundingBox())!.width)
-  expect(await width()).toBe(640)
+  expect(await width()).toBe(772)
   await shot(page, 'S5-page-beside-the-chat')
 
-  // Its edge drags: 200px left, the panel widens by 200px and the chat gives the room.
+  // Its edge drags: 120px right, the panel narrows by 120px and the chat takes the room.
   const handle = page.getByRole('separator', { name: 'Resize panel' })
   const h = (await handle.boundingBox())!
   const x = h.x + h.width / 2, y = h.y + h.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
-  await page.mouse.move(x - 200, y, { steps: 12 })
+  await page.mouse.move(x + 120, y, { steps: 12 })
   await page.mouse.up()
-  await expect.poll(width).toBe(840)
-  await shot(page, 'S5-panel-wider')
+  await expect.poll(width).toBe(652)
+  await shot(page, 'S5-panel-narrower')
 
   // The sheet takes the panel's place, at the width it was left at, as the app's own table.
   await log(page).getByRole('button', { name: 'Open weekly-numbers.csv' }).click()
@@ -162,7 +162,7 @@ test('S5: A page and a sheet the agent saved open in the side panel beside the c
   await expect(sheet.getByRole('columnheader')).toHaveText(['Day', 'Orders', 'Revenue', 'Refund requests', 'Note'])
   await expect(sheet.getByRole('row').nth(3).getByRole('cell')).toHaveText(['Mon', '166', '$8,010', '5', 'Trail Shell Jacket, size M: 3 returns'])
   await expect(sheet).toContainText('7 rows')
-  expect(Math.round((await sheet.boundingBox())!.width)).toBe(840)
+  expect(Math.round((await sheet.boundingBox())!.width)).toBe(652)
   await expect(log(page).getByRole('button', { name: 'Open weekly-numbers.csv' })).toHaveAttribute('aria-current', 'true')
   await sheet.hover()
   await shot(page, 'S5-sheet-in-the-panel')
@@ -211,7 +211,7 @@ test('S6: An Excel workbook, a PDF, Markdown and code each open in the side pane
   const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
   await expect(pdf.locator('[data-pdf-page="1"] canvas')).toBeVisible()
   await expect(pdf.getByRole('group', { name: 'Page 1 of weekly-summary.pdf' })).toContainText('Weekly numbers')
-  await expect(pdf.locator('[data-panel-note]')).toHaveText('2 pages')
+  await expect(pdf.getByRole('group', { name: 'Pages', exact: true })).toContainText('Page 1 of 2')
   await pdf.getByRole('group', { name: 'Page 1 of weekly-summary.pdf' }).hover()
   await shot(page, 'S6-pdf')
 
@@ -241,8 +241,9 @@ test('S6: An Excel workbook, a PDF, Markdown and code each open in the side pane
   // The window is modal, so the page behind it is out of the accessibility tree: the panel is found by its attribute.
   await expect(page.locator('[data-side-panel]'), 'the panel keeps the file it had').toHaveAttribute('aria-label', 'File: reorder.py')
   await shot(page, 'S6-picture-window')
-  await large.getByRole('radiogroup', { name: 'Zoom' }).getByRole('radio', { name: 'Actual size' }).click()
-  await expect(large.locator('[data-image-zoom]')).toHaveAttribute('data-image-zoom', 'actual')
+  await expect(large.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
+  await large.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(large.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
   await page.keyboard.press('Escape')
   await expect(large).toHaveCount(0)
 })
@@ -276,7 +277,7 @@ test('S7: A deck\'s card opens its slides as a PDF in the side panel, with Downl
   await expect(panel.locator('[data-pdf-page="1"] canvas')).toBeVisible()
   await expect(panel.getByRole('group', { name: 'Page 1 of weekly-numbers.pptx' })).toContainText('Weekly numbers')
   await expect(panel.locator('[data-pdf-page]')).toHaveCount(pages)
-  await expect(panel.locator('[data-panel-note]')).toHaveText(`${pages} pages`)
+  await expect(panel.getByRole('group', { name: 'Pages', exact: true })).toContainText(`Page 1 of ${pages}`)
   await shot(page, 'S7-slides-in-the-panel')
   const last = panel.getByRole('group', { name: `Page ${pages} of weekly-numbers.pptx` })
   await last.scrollIntoViewIfNeeded()

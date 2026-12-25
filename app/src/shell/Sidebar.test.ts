@@ -36,6 +36,7 @@ const { agent, demo } = await import('../agent')
 const { chatEntries, useUi } = await import('../state/store')
 const { reduce, emptyView } = await import('../screens/chat/run')
 const { Sidebar } = await import('./Sidebar')
+const { readAsks } = await import('./asks-count')
 const { setPageChunks } = await import('./page-chunks')
 const PINNED_HINT_KEY = 'inhouse.ui.pins'
 
@@ -58,11 +59,26 @@ const frame = (cid: string, ev: Parameters<typeof reduce>[1]) =>
   act(() => useUi.setState(s => ({ views: { ...s.views, [cid]: reduce(s.views[cid] ?? emptyView(), ev, at(5000), 'r_live') } })))
 
 describe('rows', () => {
+  test("a list read past its first page adds no rows here: the newest 50, the pinned ones and the open task, with the rest under See all", async () => {
+    const d = agent.read()
+    const chats = Array.from({ length: 120 }, (_, i) => ({ id: `c${i}`, title: `Task ${i}`, at: at(1_000_000 - i), openedAt: at(1_000_000), turns: [] }))
+    vi.spyOn(agent, 'read').mockReturnValue({ ...d, chat: { ...d.chat, chats } })
+    const st = agent.getSnapshot()
+    vi.spyOn(agent, 'getSnapshot').mockReturnValue({ ...st, chatPinned: { c100: true } })
+    act(() => useUi.setState({ page: 'chats', chatList: false, fresh: false, chatId: 'c110', started: [] }))
+    await mount()
+    const shown = [...host.querySelectorAll('[data-chat-row]')].map(r => r.getAttribute('data-chat-row'))
+    expect(shown).toEqual(['c100', ...Array.from({ length: 50 }, (_, i) => `c${i}`), 'c110'])
+  })
+
   test('50 live frames in one chat redraw no other row, nor does a change to the agent state; the chat that changes does', async () => {
     await mount()
     const [live, ...others] = listed()
     expect(others.length, 'the sample data lists several recent chats').toBeGreaterThan(2)
     expect(drawn).toEqual(expect.arrayContaining([live!.title, ...others.map(c => c.title)]))
+    // The rows with something waiting draw again once the demo's cards are in, which load on demand: counting starts after.
+    await act(() => readAsks())
+    expect([...host.querySelectorAll('[data-chat-row]')].filter(r => r.textContent!.includes('Needs you')).length, 'the waiting rows say so').toBeGreaterThan(0)
     drawn.length = 0
     // The chat starts answering: its row gains its dot, so it alone draws again.
     act(() => useUi.setState(s => ({ runs: { ...s.runs, [live!.id]: { runId: 'r_live', turnId: null, token: 1, sent: [], sends: 0, asked: 't_live' } } })))
@@ -132,7 +148,7 @@ describe('page chunks on intent', () => {
     setPageChunks({ apps: loader('apps'), library: loader('library'), settings: loader('settings') })
     await mount()
     const nav = (name: string) => [...host.querySelectorAll('nav button')].find(b => b.textContent?.endsWith(name)) as HTMLElement
-    act(() => { nav('Tools').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) })
+    act(() => { nav('Plugins').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) })
     act(() => { nav('Library').focus() })
     // Today is in the entry chunk: nothing to load.
     act(() => { nav('Today').focus() })

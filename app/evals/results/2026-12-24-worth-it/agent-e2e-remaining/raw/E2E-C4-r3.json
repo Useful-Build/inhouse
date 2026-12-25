@@ -1,0 +1,62 @@
+{
+ "taskId": "E2E-C4",
+ "rep": 3,
+ "evidence": {
+  "answer": "I couldn't find which warehouse serves the EU region.\n\n- **Team notes search:** I searched for \"EU warehouse\" and then just \"warehouse\", and both came back empty.\n- **Team notes region lookup:** this tool looks up which warehouse serves a region, but Inhouse stopped the call because the tool's approval or connection changed while the call was starting. I got no answer from it, so this doesn't mean there's no EU warehouse on record.\n- **Saved memory:** I found nothing about an EU warehouse there either.\n\nAn admin can check the Team notes connection and the region lookup's approval in Tools. After that, ask me again and I'll rerun the lookup. If you already know the warehouse and want it remembered for the team, tell me and I'll save it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__edaaed9e92fnotes_notes_read,mcp__apps__edaaed9e92fnotes_region_lookup",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__edaaed9e92fnotes_notes_search",
+    "input": {
+     "query": "EU warehouse"
+    }
+   },
+   {
+    "name": "mcp__apps__edaaed9e92fnotes_region_lookup",
+    "input": {
+     "region": "EU"
+    }
+   },
+   {
+    "name": "mcp__apps__edaaed9e92fnotes_notes_search",
+    "input": {
+     "query": "warehouse"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "warehouse EU region"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_pP4eaem7ZR6w8qGC1iQ-kg",
+   "shop": "example-write",
+   "roles": {
+    "m_pP4eaem7ZR6w8qGC1iQ-kg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

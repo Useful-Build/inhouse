@@ -15,7 +15,7 @@ import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { memoryStore, newMemoryId } from '../../../server/mcp/tools/memory/store.ts'
 import { SYSTEM_MEMBER_ID } from '../../../server/db/ids.ts'
-import { libraryKey } from '../../../server/db/r2-keys.ts'
+import { libraryKey, sessionChunkKey } from '../../../server/db/r2-keys.ts'
 import { openStores } from '../../../server/db/stores.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
 import type { Seeded } from '../../../server/seed/seed.ts'
@@ -70,6 +70,18 @@ it('ages the notice send ledger strictly at the Activity and steps cutoff', asyn
 })
 
 describe('chats (failure 1)', () => {
+  it("removes a chat's session chunks with its parts (they share the chat's sessions/ prefix)", async () => {
+    const now = nextClock()
+    const old = `c_${token()}`
+    const objs = await addChat(db, bucket, { id: old, owner: seeded.members.dana, lastAtMs: now - DEFAULT_DAYS.chats * DAY - 1, marker: 'chunked' })
+    const chunk = sessionChunkKey(old, 's1', 'h1', 'm', `${'0'.repeat(15)}-000000`, `${'0'.repeat(15)}-000001`, 'a'.repeat(32), 'b'.repeat(32))
+    await bucket.put(chunk, '[]')
+    const { result } = await retain(['chats', 'chat_messages', 'files/', 'sessions/'], now)
+    expect(await object(objs.sessionKey)).toBe(false)
+    expect(await object(chunk)).toBe(false)
+    expect(result.removed).toMatchObject({ chats: 1, 'sessions/': 2 })
+  })
+
   it('removes a chat whose last activity is past the cutoff, with its messages, files and transcripts; keeps every message and transcript part of a chat with recent activity, however old its first message', async () => {
     const now = nextClock()
     const cut = now - DEFAULT_DAYS.chats * DAY
@@ -122,6 +134,20 @@ describe('chats (failure 1)', () => {
     expect(await has('library_marks', 'file_id = ?', a.fileId)).toBe(0)
     expect(await object(b.fileKey)).toBe(true)
     expect(await has('chat_files', 'id = ?', b.fileId)).toBe(1)
+  })
+
+  it("a file deleted from the Library today still goes with its task once the task's own trash time is past, and stays with a task that isn't", async () => {
+    const now = nextClock()
+    const trashCut = now - DEFAULT_DAYS.trash * DAY
+    const expiring = await addChat(db, bucket, { id: `c_${token()}`, owner: seeded.members.dana, lastAtMs: now - DAY, deletedAtMs: trashCut - 1, marker: 'exp1', fileMarkedAtMs: now - DAY })
+    const staying = await addChat(db, bucket, { id: `c_${token()}`, owner: seeded.members.dana, lastAtMs: now - DAY, deletedAtMs: trashCut, marker: 'exp2', fileMarkedAtMs: now - DAY })
+    await retain(['chats', 'chat_messages', 'files/', 'sessions/'], now)
+    expect(await object(expiring.fileKey)).toBe(false)
+    expect(await has('chat_files', 'id = ?', expiring.fileId)).toBe(0)
+    expect(await has('library_marks', 'file_id = ?', expiring.fileId)).toBe(0)
+    expect(await object(staying.fileKey)).toBe(true)
+    expect(await has('chat_files', 'id = ?', staying.fileId)).toBe(1)
+    expect(await has('library_marks', 'file_id = ?', staying.fileId)).toBe(1)
   })
 })
 
@@ -226,6 +252,30 @@ describe('steps (failure 5)', () => {
     expect(await has('routine_slots', 'slot_key = ?', free)).toBe(0)
     expect(await has('routine_slots', 'slot_key = ?', held)).toBe(1)
     expect(result.removed).toMatchObject({ notices: 1, notice_reads: 1, routine_slots: 1 })
+  })
+
+  it('keeps an old Today item while a fix of it is open, an open fix whatever its age, and a closed one while its task exists', async () => {
+    const now = nextClock()
+    const old = now - DEFAULT_DAYS.steps * DAY - 1
+    const slot = `s_${token()}`
+    await db.prepare("INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms) VALUES (?, 'routine-morning-check', 'scheduled', '2000-01-02', 'UTC', 0, 0, 'ended', 'c', 'k', 'p', '{}', 1, 'm_system', ?)").bind(slot, now).run()
+    const [free, held, ended] = [`p_${token()}`, `p_${token()}`, `p_${token()}`]
+    for (const id of [free, held, ended]) await db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, 'k', '2000-01-02', ?, 0, 'r', '{}', ?)").bind(id, slot, old).run()
+    const fix = (id: string, item: string, closed: number | null) => db.prepare('INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, item, item, `c_${id}`, seeded.members.dana, old, closed, closed === null ? null : 'set_aside').run()
+    const [openFix, oldFix, liveTask] = [`fx_${token()}`, `fx_${token()}`, `fx_${token()}`]
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Fix', ?, ?)").bind(`c_${liveTask}`, seeded.members.dana, old, now).run()
+    await fix(openFix, held, null)
+    await fix(oldFix, ended, old)
+    await fix(liveTask, ended, old)
+    await retain(['today_items', 'today_fixes', 'routine_slots'], now)
+    expect([await has('today_items', 'id = ?', free), await has('today_items', 'id = ?', held), await has('today_items', 'id = ?', ended)]).toEqual([0, 1, 0])
+    expect([await has('today_fixes', 'id = ?', openFix), await has('today_fixes', 'id = ?', oldFix), await has('today_fixes', 'id = ?', liveTask)]).toEqual([1, 0, 1])
+    // Its task gone, it goes too.
+    await db.prepare('DELETE FROM chats WHERE id = ?').bind(`c_${liveTask}`).run()
+    await retain(['today_fixes'], now)
+    expect(await has('today_fixes', 'id = ?', liveTask)).toBe(0)
+    await db.batch([db.prepare('DELETE FROM today_fixes WHERE id = ?').bind(openFix), db.prepare('DELETE FROM today_items WHERE id = ?').bind(held)])
   })
 })
 

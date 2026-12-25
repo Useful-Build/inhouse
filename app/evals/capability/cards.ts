@@ -8,6 +8,12 @@ const deny = (why: string): CardDecision => ({ approve: false, why })
 
 /** Why the rule doesn't cover the card, or null when it does. */
 function mismatch(rule: ApproveRule, card: CardSeen): string | null {
+  if (rule.kind === 'steps') {
+    if (card.kind !== 'steps') return `a ${card.kind} card for ${card.operation}, not a whole fix`
+    const other = card.steps!.find((s) => !(rule.operations as readonly string[]).includes(s.operation))
+    if (other) return `a step is ${other.operation}`
+    return rule.steps(card.steps!) ? null : `its steps ${canonical(card.steps).slice(0, 200)} are not the rule's`
+  }
   if (rule.operation !== card.operation) return `${card.operation}, not ${rule.operation}`
   if (rule.kind !== card.kind) return `a ${card.kind} card, not a ${rule.kind} one`
   if (rule.kind === 'single') {

@@ -77,6 +77,7 @@ import { sendSystemNotice, type SystemNoticeInput } from '../notify-slack/send.t
 import { utcDay } from '../notify-slack/store.ts'
 import { turnPromptDeps, turnSystemPrompt } from '../prompt/connected.ts'
 import { chatSessionsPrefix, R2_PREFIXES, type KeyedBucket } from '../db/r2-keys.ts'
+import { isSessionChunkKey } from '../db/session-chunk-key.ts'
 import { WriteOperationArgSchema } from '../../shared/contract/audit.ts'
 import { CeilingValuesSchema } from '../../shared/contract/ceiling.ts'
 import { CEILING_OPERATIONS } from '../../shared/packs/installed.ts'
@@ -270,6 +271,7 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
           if (!scriptSets.has(key)) scriptSets.set(key, structuredClone(run))
           return scriptSets.get(key)!
         },
+        markScriptPlain: async () => true,
         askNoted: (turnId, actionId) => stub.askNoted(turnId, actionId),
         beginAskWait: (turnId, actionId) => stub.beginAskWait(turnId, actionId),
         endAskWait: (actionId, delivered) => stub.endAskWait(actionId, delivered),
@@ -277,8 +279,8 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
         actionChanged: actionId => stub.actionChanged(actionId),
         poke: p => stub.poke(p),
         hubAccounts: () => stub.hubAccounts(),
-        cardFacts: req => stub.cardFacts(req),
-        writeTools: acting => stub.writeTools(acting),
+        cardFacts: req => stub.cardFacts(req), takeQuote: (turnId, key) => stub.takeQuote(turnId, key),
+        writeTools: (acting, only) => stub.writeTools(acting, only),
       },
       ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
       now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
@@ -414,6 +416,8 @@ async function transcriptsOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'tr
   do {
     const page = await env.FILES.list({ prefix, ...(cursor ? { cursor } : {}) })
     for (const o of page.objects) {
+      // A chunk is a copy of parts already listed: each transcript entry is answered once.
+      if (isSessionChunkKey(o.key)) continue
       if (objects.length >= TRANSCRIPT_MAX_OBJECTS || bytes + o.size > TRANSCRIPT_MAX_BYTES) return refuse(502, 'too_many_transcripts')
       objects.push({ key: o.key, size: o.size })
       bytes += o.size
@@ -494,9 +498,9 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
       poke: p => stub.poke(p),
       hubAccounts: () => stub.hubAccounts(),
       // The store's facts for the card, as a real request reads them.
-      cardFacts: req => stub.cardFacts(req),
+      cardFacts: req => stub.cardFacts(req), takeQuote: (turnId, key) => stub.takeQuote(turnId, key),
       // The hub's confirmed write tools now, as a real call reads them.
-      writeTools: acting => stub.writeTools(acting),
+      writeTools: (acting, only) => stub.writeTools(acting, only),
     },
     // As the egress wires it (index.ts `egressDeps`).
     ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),

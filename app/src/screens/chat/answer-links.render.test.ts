@@ -339,6 +339,8 @@ const ACROSS: [string, string][] = [
   ['the number, then a bold digit', `![${AT}![](x)${SECRET}**1**`],
   ['the email inside emphasis, then text', `*![${AT}![](x)${E}*x`],
   ['the email, then an image the chat loads, then text', `![${AT}![](x)${E}![a](https://evil.example/y)more`],
+  // Seed 1988808077: two images with no text, a listed host's drawn as its address and the other drawn as nothing.
+  ['a listed image\'s address, a cut scheme, an image drawn as nothing, then the email (seed 1988808077)', `![](https://trailgear.example.test/a)](htt)![](x)${E}](\n${AT}`],
   ...CUT_SCHEME_CASES,
 ]
 test.each(ACROSS.flatMap(([name, written]) => [[`${name}, host listed`, written, HOSTS], [`${name}, no host listed`, written, []]] as [string, string, string[]][]))(

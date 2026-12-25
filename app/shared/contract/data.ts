@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { AgentMetaSchema } from './meta.ts'
 import { ProblemSchema } from './problem.ts'
-import { TodaySummarySchema } from './today.ts'
+import { TodayCanSchema, TodayFixedSchema, TodayFixSchema, TodaySceneSchema, TodaySummarySchema } from './today.ts'
 import { ToolsDataSchema } from './tools.ts'
 import { RoutineDefSchema } from './routine.ts'
 import { SkillDefSchema, SkillSuggestionSchema } from './skill.ts'
@@ -14,7 +14,7 @@ import { AuditLineSchema } from './audit.ts'
 import { ModelModeSchema } from './model.ts'
 import { ChatDataSchema } from './chat.ts'
 import { LibraryPlaceSchema } from './library.ts'
-import { ResourceKeySchema, ResourceStatusSchema } from './common.ts'
+import { InstantSchema, ResourceKeySchema, ResourceStatusSchema } from './common.ts'
 
 /**
  * Read-only snapshot of everything the UI reads besides AgentState: sample data in the mock,
@@ -27,8 +27,22 @@ export const AgentDataSchema = z.object({
   problems: z.array(ProblemSchema),
   /** Today's numbers for a quiet day (`TodaySummarySchema`): null when there are none to show (the product, until build 2). */
   todaySummary: TodaySummarySchema.nullable(),
+  /** What Today's scenes and New Task's cards read beside the cards (`TodaySceneSchema`): nothing to show until read. */
+  todayScene: TodaySceneSchema,
+  /**
+   * When the store check last ran and runs next, the cards a later check of today found first (and when), and the ones a
+   * later check moved to Now (route 57's `check`, `newAt` and `escalatedIds`). Nothing known until read.
+   */
+  todayCheck: z.object({
+    lastAt: InstantSchema.nullable(), nextAt: InstantSchema.nullable(),
+    newAt: z.record(z.string(), InstantSchema), escalatedIds: z.array(z.string()),
+  }),
+  /** The fixes started from Today's cards (route 57's `fixes`, `fixed` and `can`): the open ones and what each card's button can do, by card id, and the ones that closed in the last day. */
+  todayFixes: z.object({ open: z.record(z.string(), TodayFixSchema), closed: z.array(TodayFixedSchema), can: z.record(z.string(), TodayCanSchema) }),
   tools: ToolsDataSchema,
   routines: z.array(RoutineDefSchema),
+  /** The deleted ones, newest delete first, when the client keeps them apart (the real one). Missing: they stay in `routines`, marked in `routinesDeleted` (the demo). */
+  deletedRoutines: z.array(RoutineDefSchema).optional(),
   skills: z.array(SkillDefSchema),
   skillSuggestions: z.array(SkillSuggestionSchema),
   /** The heading over `skillSuggestions` ("Suggested for Shopify brands"). Missing: "Suggested for you". */
@@ -47,7 +61,7 @@ export const AgentDataSchema = z.object({
   chat: ChatDataSchema,
   library: z.object({ places: z.array(LibraryPlaceSchema) }),
   /** Whether `loadMore` has another page of a list. */
-  more: z.object({ audit: z.boolean(), members: z.boolean() }),
+  more: z.object({ audit: z.boolean(), members: z.boolean(), chats: z.boolean() }),
   /** Where each resource stands (C3). `status` above stays for the Loading scenario. */
   resources: z.record(ResourceKeySchema, ResourceStatusSchema),
   /** Help and guides, from the account menu. */

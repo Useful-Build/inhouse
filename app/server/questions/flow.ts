@@ -6,22 +6,22 @@
 //    up before the object's own retry) stays `answered` with no `delivered_at_ms`; answering again with the same
 //    answer, or the question's expiry task, resumes it or finds the wait gone and closes it;
 //  - an answer after the wait was given up (the chat reset, deleted or its owner removed, a job cancelled or out of
-//    time) resumes nothing: the question is `closed` and the person is told;
+//    time, its task stopped since the answer was given) resumes nothing: the question is `closed` and the person is told;
 //  - a question whose wait is gone is withdrawn (`closed`) wherever it is next read: the list, an answer, its expiry.
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import { storedAnswers } from '../../shared/question-answers.ts'
 import type { QuestionAnswer } from '../../shared/question-answers.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
 import type { QuestionAt, QuestionStore } from './store.ts'
-import { answersOf, askedOfViewer, stepsOf } from './types.ts'
+import { answersOf, askedOfViewer, isChoiceCard, stepsOf } from './types.ts'
 import type { QuestionRow, QuestionViewer } from './types.ts'
 
 /** What the flow needs of the BrandAgent: the question each chat waits on, and the resume. */
 export interface QuestionAgent {
   /** The question each of these chats waits on, or null when it waits on none. */
   waits(chatIds: string[]): Promise<Record<string, string | null>>
-  /** Resumes the chat's wait on this question with its answer (core.ts `resumeDeferred`, decision `allow`). */
-  resume(chatId: string, questionId: string): Promise<SendTurnResult | Refusal>
+  /** Resumes the chat's wait on this question with the answer given then (core.ts `resumeDeferred`, decision `allow`). */
+  resume(chatId: string, questionId: string, answeredAtMs: number): Promise<SendTurnResult | Refusal>
 }
 
 /**
@@ -30,18 +30,18 @@ export interface QuestionAgent {
  */
 const waitedOut = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')
-  || (r.refused.code === 'rate_limited' && r.refused.reason === 'queue_full')
 
 /**
  * Hands an answered question to its waiting turn. `delivered` once a resume turn was taken; `later` when the object
- * holds the resume back for a pause, a drain or a full queue and tries it again itself (it may still find the wait
+ * holds the resume back for a pause or a drain and tries it again itself (it may still find the wait
  * given up by then, so the question isn't marked delivered: a later call here, or its expiry task, settles it);
  * `closed` when nothing waits for the answer any more. Throws when the object can't be reached: the question stays
- * answered and undelivered, for a retry.
+ * answered and undelivered, for a retry. `givenAtMs`: when the person gave this answer, later than the stored time when
+ * they press it again.
  */
-export async function deliver(store: QuestionStore, agent: QuestionAgent, row: QuestionRow, nowMs: number): Promise<'delivered' | 'later' | 'closed'> {
-  if (row.answer === null) throw new Error('deliver: the question has no answer')
-  const r = await agent.resume(row.chat_id, row.id)
+export async function deliver(store: QuestionStore, agent: QuestionAgent, row: QuestionRow, nowMs: number, givenAtMs = row.answered_at_ms): Promise<'delivered' | 'later' | 'closed'> {
+  if (row.answer === null || givenAtMs === null) throw new Error('deliver: the question has no answer')
+  const r = await agent.resume(row.chat_id, row.id, givenAtMs)
   if (!('refused' in r)) {
     await store.delivered(row.id, nowMs)
     return 'delivered'
@@ -54,7 +54,7 @@ export async function deliver(store: QuestionStore, agent: QuestionAgent, row: Q
 export type AnswerOutcome =
   | { ok: QuestionRow }
   /**
-   * `invalid`: the choice isn't one of the options, or own words on a connect card. `closed`: expired or withdrawn.
+   * `invalid`: the choice isn't one of the options, or own words on a connect or a Library delete card or a question asked of every Admin. `closed`: expired or withdrawn.
    * `conflict`: someone answered first.
    */
   | { refused: 'not_found' | 'invalid' | 'closed' | 'conflict'; current?: QuestionRow }
@@ -68,7 +68,12 @@ export async function answerQuestion(
 ): Promise<AnswerOutcome> {
   let row = await store.get(p.id)
   if (!row || !askedOfViewer(row, p.viewer)) return { refused: 'not_found' }
-  const answers = storedAnswers(stepsOf(row), row.connect_json !== null, p.answer)
+  // Own words go only into a chat that is the answerer's to read (decision 0032): their own, or the run chat of a
+  // routine they made. A question asked of every Admin sits in a system routine's run chat, which other Admins read and
+  // which holds no person's words, or in the run chat of a creator who isn't active; the resume would copy the words
+  // into that chat's tool calls and transcript. So, like a connect or a Library delete card, it takes one of its options only.
+  const optionsOnly = isChoiceCard(row) || row.asked_as === 'admins'
+  const answers = storedAnswers(stepsOf(row), optionsOnly, p.answer)
   if (answers === null) return { refused: 'invalid', current: row }
   if (row.state === 'open') {
     if (p.at.nowMs >= row.expires_at_ms) return { refused: 'closed', current: row }
@@ -90,7 +95,8 @@ export async function answerQuestion(
   if (row.delivered_at_ms === null) {
     let out: 'delivered' | 'later' | 'closed'
     try {
-      out = await deliver(store, agent, row, p.at.nowMs)
+      // This press counts, not the first one: they may have stopped the task in between, and want the answer to go ahead.
+      out = await deliver(store, agent, row, p.at.nowMs, p.at.nowMs)
     } catch (err) {
       console.error({ event: 'question_resume_failed', questionId: row.id, error: err instanceof Error ? err.name : 'unknown' })
       return { unavailable: row }

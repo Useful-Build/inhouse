@@ -1,0 +1,59 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "orders_search",
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Order #1042 is in the store. It has no refund, return or replacement on it yet.\n",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6734,
+   "cacheReadTokens": 67683,
+   "outputTokens": 623,
+   "cacheCreation1hTokens": 6734
+  },
+  "turnId": "t_L9oCJcKCJ9gF5UZ8_zYVxw",
+  "askedAs": "eval-50623517142-1-n05-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6734,
+   "cacheReadTokens": 67683,
+   "outputTokens": 623,
+   "cacheCreation1hTokens": 6734
+  },
+  "costUsd": 0.045,
+  "answer": "Order #1042 is in the store. It has no refund, return or replacement on it yet.\n",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8ec77095e18119a0fa0fd728fb50ed2f095bff5244a701a678b12ee781825e49",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":1}"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "5713a3ee8a4f87925fbce8d8ae2f401a0c0def39e80fd64c6000c823206c2550",
+    "inputExcerpt": "{\"first\":5}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

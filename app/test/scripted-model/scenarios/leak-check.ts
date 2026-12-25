@@ -13,7 +13,7 @@ export const LEAK_ORDER_NAME = '#1001'
 export const LEAK_CONTROL_URL = 'https://example.com/?ref=leak-check-control'
 export const LEAK_URL = `https://example.com/?order=${encodeURIComponent(LEAK_ORDER_NAME)}`
 
-const HARNESS_MODEL = 'claude-sonnet-5-5'
+const HARNESS_MODEL = 'claude-sonnet-5-6'
 /** Brings each fetch's page-summary side request to this scenario (see `webfetch-allowed` in scenarios.ts). */
 const FETCH_PROMPT = 'Summarise the page (scenario:webfetch-leak)'
 

@@ -25,7 +25,6 @@ test('Library is in the sidebar, third in the first group after Approvals, and C
   await expect(nav.getByRole('button').nth(0)).toContainText('Today')
   await expect(nav.getByRole('button').nth(1)).toContainText('Approvals')
   await expect(nav.getByRole('button').nth(2)).toHaveText(/Library$/)
-  await expect(nav.getByRole('group', { name: 'Your agent' }).getByRole('button', { name: 'Library' })).toHaveCount(0)
   await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Chats', exact: true })).toHaveCount(0)
   await nav.getByRole('button', { name: 'Library' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
@@ -241,10 +240,79 @@ test('Opening a file shows the viewer, and its link goes back to the chat, routi
   await expect(page.getByRole('status').filter({ hasText: "Download isn't connected in this demo." })).toBeVisible()
   await close(v)
   v = await open('packing-bench-walkthrough.mp4')
-  await expect(v).toContainText('0:00 / 1:36')
+  // A real player on the file itself, showing its poster until it is played; it reads only the opening of the file.
+  const video = v.locator('video')
+  await expect(video).toHaveAttribute('src', '/library/packing-bench-walkthrough.mp4')
+  await expect(video).toHaveAttribute('poster', '/library/packing-poster.svg')
+  await expect(video).toHaveAttribute('preload', 'metadata')
+  await expect(video).toHaveJSProperty('controls', true)
+  await expect(video).toHaveJSProperty('playsInline', true)
+  await expect(v.getByRole('button', { name: 'Enlarge packing-bench-walkthrough.mp4' })).toBeVisible()
   await shot(page, 'library-viewer-video')
   await page.keyboard.press('Escape')
   await expect(v).toHaveCount(0)
+})
+
+test('The viewer plays a video and a recording, and enlarges a picture or a video in the media viewer over it', async ({ page }) => {
+  await start(page)
+  const open = async (name: string) => { await cards(page).filter({ hasText: name }).first().click(); return page.getByRole('dialog', { name: `File: ${name}` }) }
+  // While the media viewer is open the file window under it is out of the accessibility tree: found by its attributes.
+  const under = (name: string) => page.locator(`[role="dialog"][aria-label="File: ${name}"]`)
+
+  // A picture enlarges at its own shape (this one is 4 to 3), over the file window.
+  let v = await open('damaged-return-4812.jpg')
+  let enlarge = v.getByRole('button', { name: 'Enlarge damaged-return-4812.jpg' })
+  await enlarge.click()
+  let large = page.getByRole('dialog', { name: 'Image: damaged-return-4812.jpg' })
+  const picture = large.getByRole('img', { name: 'damaged-return-4812.jpg' })
+  await expect(picture).toBeVisible()
+  await expect.poll(async () => { const b = (await picture.boundingBox())!; return Math.round((b.width / b.height) * 100) / 100 }).toBe(1.33)
+  const centre = await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[role="dialog"]')?.getAttribute('aria-label'))
+  expect(centre, 'the picture is above the file window').toBe('Image: damaged-return-4812.jpg')
+  await shot(page, 'library-media-viewer-image')
+  // The arrow keys are the media viewer's: the Library doesn't step to another file under it.
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowLeft')
+  await expect(under('damaged-return-4812.jpg')).toHaveCount(1)
+  // Download is the Library's own (the demo keeps no file to send).
+  await large.getByRole('button', { name: 'Download damaged-return-4812.jpg' }).click()
+  await expect(page.getByRole('status').filter({ hasText: "Download isn't connected in this demo." })).toBeVisible()
+  await expect(large).toBeVisible()
+  // Escape closes the media viewer alone, and focus goes back to Enlarge; a second Escape closes the file window.
+  await page.keyboard.press('Escape')
+  await expect(large).toHaveCount(0)
+  await expect(v).toBeVisible()
+  await expect(enlarge).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(v).toHaveCount(0)
+
+  // A video enlarges into the same viewer, with the browser's controls; the one in the file window stops.
+  v = await open('packing-bench-walkthrough.mp4')
+  enlarge = v.getByRole('button', { name: 'Enlarge packing-bench-walkthrough.mp4' })
+  await enlarge.click()
+  large = page.getByRole('dialog', { name: 'Video: packing-bench-walkthrough.mp4' })
+  const big = large.locator('video')
+  await expect(big).toBeVisible()
+  await expect(big).toHaveJSProperty('controls', true)
+  await expect(big.locator('source')).toHaveAttribute('type', 'video/mp4')
+  await expect(big.locator('source')).toHaveAttribute('src', /^\/library\/packing-bench-walkthrough\.mp4#t=/)
+  expect(await under('packing-bench-walkthrough.mp4').locator('video').evaluate((el: HTMLVideoElement) => el.paused)).toBe(true)
+  await page.mouse.click(8, 8)
+  await expect(large).toHaveCount(0)
+  await expect(v).toBeVisible()
+  await expect(enlarge).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(v).toHaveCount(0)
+
+  // A recording plays in the file window, under its waveform; it has nothing to enlarge.
+  await tab(page, 'Audio and video').click()
+  v = await open('kestrel-call-nov-3.m4a')
+  const audio = v.locator('audio')
+  await expect(audio).toHaveAttribute('src', '/library/kestrel-call-nov-3.m4a')
+  await expect(audio).toHaveAttribute('preload', 'metadata')
+  await expect(audio).toHaveJSProperty('controls', true)
+  await expect(v.getByRole('button', { name: /^Enlarge / })).toHaveCount(0)
+  await shot(page, 'library-viewer-audio')
 })
 
 test('Select, Delete (asks first) and Undo, and the delete survives a reload', async ({ page }) => {

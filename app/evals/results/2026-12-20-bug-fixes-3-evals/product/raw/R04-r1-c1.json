@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "The best way is a routine that checks stock on a schedule and sends Tom a notifi",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 4618,
+   "cacheReadTokens": 18895,
+   "outputTokens": 513,
+   "cacheCreation1hTokens": 4618
+  },
+  "turnId": "t_YmgnOuWPhDM54y6-non3PA",
+  "askedAs": "eval-50623517142-1-r04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 4618,
+   "cacheReadTokens": 18895,
+   "outputTokens": 513,
+   "cacheCreation1hTokens": 4618
+  },
+  "costUsd": 0.035,
+  "answer": "The best way is a routine that checks stock on a schedule and sends Tom a notifi",
+  "toolCalls": []
+ }
+}

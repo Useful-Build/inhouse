@@ -1,0 +1,34 @@
+{
+  "id": "FU1",
+  "arm": "after",
+  "rep": 3,
+  "text": "Most shoppers are lost before they add anything to the cart. The biggest leaks are the first two steps: landing to product page, and product page to cart.\n\n```chart\ntype: funnel\ntitle: Only 4% of sessions end in a purchase\nunit: sessions\nsource: Store sessions, last 30 days (figures you provided)\nstep,Sessions\nSessions,84200\nViewed a product,41300\nAdded to cart,9800\nReached checkout,5100\nBought,3350\n```\n\n| Step | Moved on | Rate | Lost |\n|---|---|---|---|\n| Session → viewed a product | 41,300 | 49.1% | 42,900 |\n| Viewed a product → added to cart | 9,800 | 23.7% | 31,500 |\n| Added to cart → reached checkout | 5,100 | 52.0% | 4,700 |\n| Reached checkout → bought | 3,350 | 65.7% | 1,750 |\n\nOverall, 3,350 of 84,200 sessions bought, a 3.98% conversion rate.\n\n- **Landing to product (51% leave):** half of sessions never see a product. This usually points to the traffic mix (ads or email sending people to weak landing pages), slow pages on mobile, or a home or collection page that doesn't lead people on.\n- **Product to cart (76% leave):** this is the largest loss among people who were already browsing, at 31,500 shoppers. It's where product pages, price, photos, reviews, shipping info and size or variant clarity matter most. A small lift here is worth the most: moving 23.7% to 26% would add about 950 carts, and roughly 320 orders at your current cart-to-purchase rate.\n- **Cart to checkout (48% leave):** about half of carts never start checkout. Surprise shipping costs or a cart page that doesn't push people forward are common causes.\n- **Checkout to purchase (34% leave):** this is the smallest loss, but these shoppers were closest to buying. Look at payment options, forced account creation and the total after shipping and tax.\n\nAcross the whole cart, 65.8% of the 9,800 carts didn't turn into an order (6,450 carts).\n\nThese are 30-day totals, so I can't tell from them whether the drops differ by device or traffic source. Splitting the same funnel by mobile vs desktop and by channel is the next cut, and it would show whether the product-page step is a mobile problem or a traffic-quality one.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 694,
+    "cache_read_input_tokens": 5477,
+    "output_tokens": 1244,
+    "output_tokens_details": {
+      "thinking_tokens": 449
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 694,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.015906100000000003,
+  "ms": 11161,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

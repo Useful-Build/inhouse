@@ -6,20 +6,25 @@ import type { ComponentProps } from 'react'
 import type { Components, ExtraProps } from 'streamdown'
 import { cn } from '@/lib/utils'
 import { CodeSnippet } from '../../../ui/code-snippet'
+import { Button, Icon } from '../../../ui'
 import { copyText } from '../copy'
+import { CHART_FENCE_WORDS } from '../../../../shared/chart-fence'
+import { ChartFence } from './chart-frame'
 import { Diagram } from './diagram'
 import { OpenFenceContext, UncheckedContext } from './open-fence'
 import { numberLike } from './table-cells'
-import { DIAGRAM_LANGUAGE, imageSrc, linkTarget, pageType } from './policy'
+import { DIAGRAM_LANGUAGE, imageSrc, linkTarget, pageType, textOf as drawnText, toolLinkTarget } from './policy'
+import { ToolLink } from './tool-link'
 import type { Look } from './policy'
 
 type HastNode = NonNullable<ExtraProps['node']>
 type Props<K extends keyof HTMLElementTagNameMap> = ComponentProps<K> & ExtraProps
 
-/** The text of a node and everything inside it. */
-const textOf = (node: { type: string; value?: string; children?: unknown[] } | undefined): string =>
-  !node ? '' : node.type === 'text' ? node.value ?? '' : (node.children ?? []).map(c => textOf(c as never)).join('')
+/** The text the renderer draws of a node and everything inside it (a picture as its words: policy.ts `textOf`). */
+const textOf = (node: HastNode | undefined): string => (node ? drawnText(node as never) : '')
 
+/** A chart's source line that is one web address and nothing else. */
+const SOURCE_ADDRESS = /^(?:https?:\/\/|www\.)\S+$/i
 const ANCHOR = 'font-medium underline underline-offset-2 hover:text-foreground-2'
 const HEADING_LOOK = ['text-xl font-semibold tracking-section', 'text-lg font-semibold', 'text-md font-semibold']
 
@@ -39,6 +44,8 @@ const listClass = (page: boolean, ordered: boolean) => cn(
  * answer, and React would remount the whole answer (a drawn diagram would draw again, focus and scroll inside it lost).
  */
 export const LinkHostsContext = createContext<readonly string[]>([])
+/** The part's tool links (the server's stamp), read by the `a` and `img` overrides; a context for the same reason. */
+export const ToolLinksContext = createContext<readonly string[]>([])
 /** Inside a link: a picture in it is only its words (a link can't hold another). */
 const InLinkContext = createContext(false)
 
@@ -48,10 +55,30 @@ function Code({ text, lang, name, last }: { text: string; lang: string; name: st
   return <CodeSnippet text={text} lang={lang} live={live} label={name.replace(/^c/, 'C')} copyLabel={`Copy ${name}`} onCopy={t => copyText(t, 'Code copied')} />
 }
 
+/** The fence word for a message a person sends themselves (server/prompt/outcome.ts asks for it): its words as written, and Copy. */
+const MESSAGE_LANGUAGE = 'message'
+function Message({ text, last }: { text: string; last: boolean }) {
+  // Copy waits for the whole message: a press while the answer still writes it would take half.
+  const live = useContext(OpenFenceContext) && last
+  return (
+    <section aria-label="Message to send" data-md-message>
+      <div className="flex items-center gap-3">
+        <span className="flex-1 text-base font-semibold">Message to send</span>
+        <Button variant="outline" size="sm" disabled={live} onClick={() => copyText(text, 'Message copied')}><Icon name="content_copy" size={15} />Copy message</Button>
+      </div>
+      <div className="mt-3 rounded-xl bg-draft-sheet px-4 py-3.5 text-base leading-prose whitespace-pre-wrap text-foreground-2 wrap-anywhere">{text}</div>
+    </section>
+  )
+}
+
 function build(look: Look): Components {
   const page = pageType(look)
   function Link({ href, children, node }: Props<'a'>) {
-    const to = linkTarget(href, look, useContext(LinkHostsContext), textOf(node), useContext(UncheckedContext))
+    const label = textOf(node)
+    const unchecked = useContext(UncheckedContext)
+    const tool = toolLinkTarget(href, look, useContext(ToolLinksContext), label, unchecked)
+    const to = linkTarget(href, look, useContext(LinkHostsContext), label, unchecked)
+    if (tool) return <ToolLink to={tool}><InLinkContext value>{children}</InLinkContext></ToolLink>
     if (!to) return <>{children}</>
     return <a href={to.href} {...(to.external ? { target: '_blank', rel: 'noreferrer' } : {})} className={ANCHOR}><InLinkContext value>{children}</InLinkContext></a>
   }
@@ -64,7 +91,24 @@ function build(look: Look): Components {
     const inLink = useContext(InLinkContext)
     const url = typeof src === 'string' ? imageSrc(src, look, hosts, unchecked) : null
     const words = alt || (typeof src === 'string' ? src : '')
+    const tool = toolLinkTarget(typeof src === 'string' ? src : undefined, look, useContext(ToolLinksContext), words, unchecked)
+    if (tool && !inLink) return <ToolLink to={tool} picture>{words}</ToolLink>
     return url && !inLink ? <a href={url} target="_blank" rel="noreferrer" data-md-picture className={ANCHOR}>{words}</a> : <>{words}</>
+  }
+  // A chart's source line: a web address and nothing else is a link when the answer's own link rules allow it (the
+  // `a` override's checks); anything else is its words.
+  function ChartSourceLine({ text }: { text: string }) {
+    const unchecked = useContext(UncheckedContext)
+    const hosts = useContext(LinkHostsContext)
+    const toolLinks = useContext(ToolLinksContext)
+    if (!SOURCE_ADDRESS.test(text)) return <>{text}</>
+    // GFM's autolink reads a bare `www.` address as http; `linkTarget` upgrades it as it does in an answer.
+    const href = /^www\./i.test(text) ? `http://${text}` : text
+    const tool = toolLinkTarget(href, look, toolLinks, text, unchecked)
+    const to = linkTarget(href, look, hosts, text, unchecked)
+    if (tool) return <ToolLink to={tool}>{text}</ToolLink>
+    if (!to) return <>{text}</>
+    return <a href={to.href} {...(to.external ? { target: '_blank', rel: 'noreferrer' } : {})} className={ANCHOR}>{text}</a>
   }
   // On a page, text keeps a readable measure while tables and code blocks use the full width.
   const measure = page && 'max-w-reading-measure'
@@ -101,6 +145,9 @@ function build(look: Look): Components {
       // A mermaid fence is a diagram (Mermaid loads with the first one drawn); its numbering is its own. While its words are
       // unchecked (live) it is the diagram's box, waiting: it draws once its stored, checked text takes over, in place.
       if (lang === DIAGRAM_LANGUAGE) return <Diagram source={text} n={n} last={node?.properties?.dataMdLast === true} />
+      // A chart block draws as a chart card (chart.tsx); its fence word may be its type (```bar).
+      if (CHART_FENCE_WORDS.has(lang.toLowerCase())) return <ChartFence source={text} word={lang.toLowerCase()} last={node?.properties?.dataMdLast === true} Source={ChartSourceLine} />
+      if (lang === MESSAGE_LANGUAGE) return <Message text={text} last={node?.properties?.dataMdLast === true} />
       const name = `code block ${n}${lang ? `, ${lang}` : ''}`
       return <Code text={text} lang={lang} name={name} last={node?.properties?.dataMdLast === true} />
     },

@@ -1,0 +1,192 @@
+{
+ "row": {
+  "caseId": "T05",
+  "cat": "choice",
+  "pair": "memory_list/search",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_list",
+   "routine_list",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "answer": "Here's what's saved: **5 team facts, 1 routine and at least 140 Library files**.",
+  "costUsd": 0.315,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 60447,
+   "cacheReadTokens": 218449,
+   "outputTokens": 4631,
+   "cacheCreation1hTokens": 60447
+  },
+  "turnId": "t_uMOiWfVxSEFvDSCZOEFtnw",
+  "askedAs": "eval-50898114198-1-t05-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 60447,
+   "cacheReadTokens": 218449,
+   "outputTokens": 4631,
+   "cacheCreation1hTokens": 60447
+  },
+  "costUsd": 0.315,
+  "answer": "Here's what's saved: **5 team facts, 1 routine and at least 140 Library files**.",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "89bde147ce00374300d5ed1bf839ce773212eef32f91e567f950d4159987957e",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__memory_update,mcp__inho"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "2a8276f650319ab72da96dfdddb5ea2b42884eb8b8691099d76cdb56df8ca66e",
+    "inputExcerpt": "{\"limit\":50}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d837ac99c8a7517b99d9b2a3bb8bb57640707eae5d3b3f8458cac9bbe13dd8dc",
+    "inputExcerpt": "{\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "04733e816bc133f46fd31b08578383e0a09ffcaf6ebc6082ea6f748fea2ad854",
+    "inputExcerpt": "{\"type\":\"CSV\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "5bd7e7f8f00af32c28853f90e4c585851c717652fd17060e58973c5617402cc4",
+    "inputExcerpt": "{\"type\":\"MD\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "48919091c95957e234b88b833915eab34bdf6c4f0e5858b1163279801c1fc0e6",
+    "inputExcerpt": "{\"type\":\"PDF\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "0211e62c7bb23e9dbe5ae6d7f0164601dd2996a878abfa748e49082fb78c8e54",
+    "inputExcerpt": "{\"type\":\"XLSX\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "0b69b6925394cc5c9ccc86905f0457f071c6f019e6fccfc1e3decb9160ce9077",
+    "inputExcerpt": "{\"type\":\"DOCX\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "1e19104df6808cf427ca75291dea13c4eb43fe649e3665740864025a83bd6810",
+    "inputExcerpt": "{\"type\":\"PPTX\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "87acdc2ccfbc6e75753a7095df6388f8ec01fa5e79606bcffb2290029a992e9f",
+    "inputExcerpt": "{\"type\":\"TXT\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "6be346bb46736730434628183dc1794205bcc9fe2ee8892fdc48978dc54b50a0",
+    "inputExcerpt": "{\"type\":\"HTML\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "11c82305a64532e299f565e9caa6bc755895ece1882cde4c94fbacd612e4c43f",
+    "inputExcerpt": "{\"type\":\"JSON\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b7d8e0af28522723ef736751ad66ab845fed9aa4ea160bc6d66fe7fbe369b7d3",
+    "inputExcerpt": "{\"kind\":\"images\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "9aac81f3e7a2810b6f1f0f99413c1dbb46bbd2c73841127a31de94da72792f50",
+    "inputExcerpt": "{\"query\":\"restock\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "5681e4e5885e7dff278130caa9db3fa52174b973917700dfb5e1fd69e5547a09",
+    "inputExcerpt": "{\"query\":\"return\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d4cbc0117152cfe4cdb66786823aca14b36e21ad2e9d9d5d95006404a1cb804d",
+    "inputExcerpt": "{\"query\":\"refund\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "28c9b6ff7d1c6931a84402f359d39ecef634bf71108191a42969c6348b6a71fb",
+    "inputExcerpt": "{\"query\":\"stock\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "ec4c7238874a48eee53aea70073a7ced075f818f9588d96a8e905f0cfd84497d",
+    "inputExcerpt": "{\"query\":\"orders\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "77c4b0cb57c8eebd91db45c056e8784876ec3ae98ec0facbf0bbef8cf916ed86",
+    "inputExcerpt": "{\"query\":\"sales\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "51bba0040bccc60cf801fb9e817cf43ebc9e58d5623c44d1cfb497986fe4ad49",
+    "inputExcerpt": "{\"query\":\"supplier\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "ce3b4be8203e4eae87bccc9aef54a88ad0ac95d6d3c73a738031d46e2531560b",
+    "inputExcerpt": "{\"query\":\"mug\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "03faecafd70588c96c95edba9b7c14f4669bcad92b71bdbf2187ca9bdfff5bc9",
+    "inputExcerpt": "{\"query\":\"november\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "e6a133c9e14f67366c3dcde34d154850067769e4d78521b0a5e50a3da9ef43f4",
+    "inputExcerpt": "{\"query\":\"low-stock\",\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "c8471a4589068e4286c8b8c1ad0eea825759895ef59a5aa3abc669e47a371a8f",
+    "inputExcerpt": "{\"query\":\"returns-report\",\"limit\":25}"
+   }
+  ]
+ }
+}

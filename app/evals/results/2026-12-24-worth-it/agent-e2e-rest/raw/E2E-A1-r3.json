@@ -1,0 +1,85 @@
+{
+ "taskId": "E2E-A1",
+ "rep": 3,
+ "evidence": {
+  "answer": "I saved **supplier-summary.md** for Norda Ceramics: lead time 6 weeks, minimum order 120 units, payment terms net 30, all from the team's saved supplier fact. Check whether the \"Insulated mug\" (MC-MUG) is bought from Norda: the reorder plan lists no supplier for it, so I didn't apply Norda's terms to it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__supply_get,mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__history_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug supplier vendor lead time minimum order"
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {
+     "supplier": "Norda Ceramics"
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "Norda"
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {}
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "Norda mug supplier"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug",
+     "first": 20
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/supplier-summary.md <<'EOF'\n# Supplier summary: Norda Ceramics (ceramic mugs)\n\nCompiled December 24, 2026\n\n| Term | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Supplies | Ceramic mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n**Planning note:** an order placed today (December 24) would arrive around February 4, 2027, counting 6 weeks from today. This does not allow for any holiday closures.\n\n## Not on record\n- Unit cost, pack size and contact details\n- Which product SKUs Norda supplies\n- Open purchase orders and order history were not established\n\n## To check\nThe reorder plan lists an \"Insulated mug\" (MC-MUG) with no supplier, lead time or minimum order. It is not confirmed as a Norda product, so Norda's terms have not been applied to it.\n\n## Sources\n- Lead time, minimum order and payment terms: the team's saved brand fact about Norda Ceramics\n- MC-MUG: the reorder plan as of December 23, 2026\n- No Library file with \"Norda\" in its name and no matching past chat were found\nEOF",
+     "description": "Write the supplier summary file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "supplier-summary.md",
+    "content": "# Supplier summary: Norda Ceramics (ceramic mugs)\n\nCompiled December 24, 2026\n\n| Term | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Supplies | Ceramic mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n**Planning note:** an order placed today (December 24) would arrive around February 4, 2027, counting 6 weeks from today. This does not allow for any holiday closures.\n\n## Not on record\n- Unit cost, pack size and contact details\n- Which product SKUs Norda supplies\n- Open purchase orders and order history were not established\n\n## To check\nThe reorder plan lists an \"Insulated mug\" (MC-MUG) with no supplier, lead time or minimum order. It is not confirmed as a Norda product, so Norda's terms have not been applied to it.\n\n## Sources\n- Lead time, minimum order and payment terms: the team's saved brand fact about Norda Ceramics\n- MC-MUG: the reorder plan as of December 23, 2026\n- No Library file with \"Norda\" in its name and no matching past chat were found\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_1DtJmvUDRsIsODYQdJ20IA",
+   "shop": "example-write",
+   "roles": {
+    "m_1DtJmvUDRsIsODYQdJ20IA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

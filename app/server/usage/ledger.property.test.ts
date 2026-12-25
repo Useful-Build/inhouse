@@ -14,12 +14,14 @@ import { MONTH, NOV, db, lossyDb, monthRow, resetUsage, setSetting, turnIn } fro
 
 const START = 250_000
 const UNIT = 50_000
-const CEILING: Record<string, number> = { 'claude-sonnet-5-5': 14_680_000, 'claude-haiku-5-5': 5_320_000 }
+/** An amount rounded down to whole extend units, as the ledger's room is. */
+const units = (micro: number) => Math.floor(micro / UNIT) * UNIT
+const CEILING: Record<string, number> = { 'claude-sonnet-5-6': 14_680_000, 'claude-haiku-5-5': 5_320_000 }
 
 const callArb = fc.integer({ min: 10_000, max: 3_000_000 }).chain(worst =>
   fc.record({ worst: fc.constant(worst), actual: fc.integer({ min: 0, max: worst }) }))
 const turnArb = fc.record({
-  model: fc.constantFrom('claude-sonnet-5-5', 'claude-haiku-5-5'),
+  model: fc.constantFrom('claude-sonnet-5-6', 'claude-haiku-5-5'),
   calls: fc.array(callArb, { minLength: 0, maxLength: 5 }),
 })
 const historyArb = fc.record({
@@ -77,7 +79,8 @@ describe('the ledger under generated histories', () => {
           const free = cap - model.spent - reservedNow()
           const answer = await send(() => ledger.reserve(turnIn(d.id, { model: d.plan.model })))
           if (free >= START) {
-            expect(answer).toEqual({ reservedMicro: START })
+            // The room it answers is what's left after its hold, under the cap and the model's ceiling, in whole units.
+            expect(answer).toEqual({ reservedMicro: START, roomMicro: units(Math.min(free - START, CEILING[d.plan.model] - START)) })
             d.phase = 'open'
             d.hold = START
           } else {
@@ -166,7 +169,7 @@ describe('the ledger under generated histories', () => {
   // `cap_reached` and `budget_busy`/`held` confused, a closed job taking a hold, the root counted twice or not at all
   // (settled before or after openJob), a retry moving either pool twice.
   it('charges each root once and keeps both pools under their limits through generated job histories', async () => {
-    const SONNET_CEILING = CEILING['claude-sonnet-5-5']
+    const SONNET_CEILING = CEILING['claude-sonnet-5-6']
     const jobArb = fc.record({ budgetUnits: fc.integer({ min: 5, max: 60 }), finalRoot: fc.boolean(), rootCost: fc.integer({ min: 0, max: START }) })
     const opArb = fc.record({
       kind: fc.constantFrom('reserve', 'reserve', 'extend', 'extend', 'extend', 'close', 'close', 'settle', 'release', 'closeJob'),
@@ -217,9 +220,9 @@ describe('the ledger under generated histories', () => {
       // Each job's root: reserved with no job, maybe settled, then opened (twice, the second a no-op) under its budget.
       for (const [i, j] of h.jobs.entries()) {
         const root = turnOf(i, 0)
-        expect(await ledger.reserve(turnIn(root.id))).toEqual({ reservedMicro: START })
         root.phase = 'open'
         root.hold = START
+        expect(await ledger.reserve(turnIn(root.id))).toEqual({ reservedMicro: START, roomMicro: units(Math.min(cap - spent - reserved(), SONNET_CEILING - START)) })
         if (j.finalRoot) {
           await ledger.settle(root.id, j.rootCost, NOV)
           root.tally = j.rootCost
@@ -249,13 +252,15 @@ describe('the ledger under generated histories', () => {
           const answer = await send(o, () => ledger.reserve({ ...turnIn(t.id), ...jobId }))
           if (job && (job.state === 'closed' || job.budget - job.spent < START)) expect(answer).toEqual({ refused: 'job_budget' })
           else if (monthFree >= START && jobFree >= START) {
-            expect(answer).toEqual({ reservedMicro: START })
+            expect(answer).toEqual({ reservedMicro: START, roomMicro: units(Math.min(monthFree, jobFree, SONNET_CEILING) - START) })
             t.phase = 'open'
             t.hold = START
           } else expect(answer).toEqual({ refused: cap - spent < START ? 'cap_reached' : 'budget_busy' })
         } else if (o.kind === 'reserve' && t.phase === 'open') {
-          // A repeat for an open turn is answered from its row.
-          expect(await send(o, () => ledger.reserve({ ...turnIn(t.id), ...jobId }))).toEqual({ reservedMicro: t.hold })
+          // A repeat for an open turn is answered from its row, with its room as it is now.
+          const jobRoom = !job ? Infinity : job.state === 'closed' ? 0 : job.budget - job.spent - reserved(o.job)
+          const room = units(Math.min(cap - spent - reserved(), SONNET_CEILING - t.hold, jobRoom))
+          expect(await send(o, () => ledger.reserve({ ...turnIn(t.id), ...jobId }))).toEqual({ reservedMicro: t.hold, roomMicro: room })
         } else if (o.kind === 'extend' && t.phase === 'open') {
           const need = o.units * UNIT
           const callId = `c${t.n++}`

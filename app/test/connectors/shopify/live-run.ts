@@ -11,7 +11,7 @@ import { checkDataset } from '../../upstreams/shopify/dataset'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../upstreams/shopify/server'
 import { casesFor, windowSource, type LiveCase } from './cases'
 import { hubReadClient } from './client'
-import { firstDifference, normalise, runCase } from './run'
+import { firstShapeDifference, hasNext, runCase } from './run'
 
 export const LIVE_ENV = ['SHOPIFY_SHOP', 'SHOPIFY_CLIENT_ID', 'SHOPIFY_CLIENT_SECRET'] as const
 
@@ -70,13 +70,21 @@ export async function runLive(
       const extra = [...keyPaths(page)].filter(p => !allowed.has(p) && ![...allowed].some(a => a.startsWith(`${p}.`)))
       if (extra.length) problems.push(`fields outside the list: ${extra.filter(p => /^[A-Za-z.]{1,120}$/.test(p)).join(',')}`)
     }
-    const fact = c.fact?.(live.value) ?? null
-    if (fact) problems.push(`fact: ${fact}`)
+    // Compare shapes (fields, types, nulls, pagination), not exact values or list lengths: people write to the live
+    // store between recordings, so values and counts drift while the connector's read contract stays the same.
     const fake = await runCase({ ...c, pages: live.value.length }, recorded)
     if (!fake.ok) problems.push(`recorded run failed (${fake.error.code})`)
     else {
-      const d = firstDifference(normalise(live.value), normalise(fake.value))
-      if (d) problems.push(`differs from the recording at ${d}`)
+      if (fake.value.length !== live.value.length) problems.push(`pages: live returned ${live.value.length}, recording ${fake.value.length}`)
+      else {
+        for (let i = 0; i < live.value.length; i++) {
+          if (hasNext(live.value[i]) !== hasNext(fake.value[i])) {
+            problems.push(`$[${i}].nextCursor: ${hasNext(live.value[i]) ? 'present' : 'null'}, recording ${hasNext(fake.value[i]) ? 'present' : 'null'}`)
+          }
+        }
+      }
+      const d = firstShapeDifference(live.value, fake.value)
+      if (d) problems.push(`shape differs from the recording at ${d}`)
     }
     if (problems.length) fail(`case ${c.name}: ${problems.join('; ')}`)
     else print(`case ${c.name}: ok`)

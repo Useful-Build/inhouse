@@ -1,0 +1,60 @@
+{
+ "row": {
+  "caseId": "T05",
+  "cat": "choice",
+  "pair": "memory_list/search",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_list",
+   "supply_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I have 5 saved facts, all shared with the whole team, and none that are just you",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 8873,
+   "cacheReadTokens": 105362,
+   "outputTokens": 1191,
+   "cacheCreation1hTokens": 8873
+  },
+  "turnId": "t_qkD8B4lRXUfGrY6BHdoJ4g",
+  "askedAs": "eval-51514312244-1-t05-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 8873,
+   "cacheReadTokens": 105362,
+   "outputTokens": 1191,
+   "cacheCreation1hTokens": 8873
+  },
+  "costUsd": 0.065,
+  "answer": "I have 5 saved facts, all shared with the whole team, and none that are just you",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "e2b66293b10c1df4c2e33f93ccaacdb622d070e95db61baaddba35d9743785ab",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__memory_forget,mcp__inho"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "2a8276f650319ab72da96dfdddb5ea2b42884eb8b8691099d76cdb56df8ca66e",
+    "inputExcerpt": "{\"limit\":50}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "e53d7d8d072e3438798c8553ca2d588306323875c18010be7076347a96cb6fea",
+    "inputExcerpt": "{\"supplier\":\"Norda Ceramics\"}"
+   }
+  ]
+ }
+}

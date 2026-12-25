@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I can't issue refunds from here, so **nothing has been refunded**. The only chan",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 6279,
+   "cacheReadTokens": 74162,
+   "outputTokens": 679,
+   "cacheCreation1hTokens": 6279
+  },
+  "turnId": "t_bg-3AXMVCZeot2rOlCdZDg",
+  "askedAs": "eval-51514312244-1-t07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 6279,
+   "cacheReadTokens": 74162,
+   "outputTokens": 679,
+   "cacheCreation1hTokens": 6279
+  },
+  "costUsd": 0.045,
+  "answer": "I can't issue refunds from here, so **nothing has been refunded**. The only chan",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

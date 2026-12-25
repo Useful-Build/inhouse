@@ -8,10 +8,13 @@
 //  5. a call whose real input passes its held input isn't logged;
 //  6. with the switch off, anything differs from the checks as before;
 //  7. a stream cut on the loose byte bound is booked at that bound after it told its real input (several times what it
-//     could cost), or under its usage.
+//     could cost), or under its usage;
+//  8. a call granted beside its extend (`unheld`) waits for the ledger before its request goes out, or keeps running
+//     after the ledger refused it;
+//  9. a turn that started on a former model id is refused, or runs unpriced, on either path.
 import { describe, expect, it } from 'vitest'
 import { handleEgress } from './index.ts'
-import { egressRequest, harness, NO_CAPTURE, sseFeed } from './testing/harness.ts'
+import { egressRequest, GRANT, harness, NO_CAPTURE, sseFeed } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
 import type { ModelAdmitAsk, ModelCallEnd } from '../do/brand-agent/ports.ts'
 import { CATALOG } from '../model/catalog.ts'
@@ -25,7 +28,7 @@ import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
 
 const MSG = '/model/v1/messages'
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = 'claude-sonnet-5-6'
 /** Claude Code's usual ask: 32,000 output tokens, which today always pays for an upstream count on Sonnet. */
 const usual = { model: SONNET, max_tokens: 32_000, messages: [{ role: 'user', content: 'hi' }] }
 const call = (h: Harness, body: unknown = usual, init: { signal?: AbortSignal; token?: string | null } = {}) =>
@@ -98,7 +101,7 @@ describe('the checks before the one call (failure 3)', () => {
     expect((await call(h, '{not json', { token: 'not-the-run-token-0123456789abcdef' })).status).toBe(401)
     expect((await call(h, '{not json')).status).toBe(400)
     // Another model with a refused beta: the model's 403 comes first, as it did.
-    const other = { ...usual, model: 'claude-opus-5-5', thinking: { type: 'nope' }, mcp_servers: [] }
+    const other = { ...usual, model: 'claude-opus-5-6', thinking: { type: 'nope' }, mcp_servers: [] }
     const res = await call(h, other)
     expect(res.status).toBe(403)
     expect(await res.json()).toMatchObject({ error: { type: 'permission_error', message: 'This turn may not use that model.' } })
@@ -114,7 +117,10 @@ describe('the checks before the one call (failure 3)', () => {
     for (const [answer, status] of cases) {
       const h = await oneCall()
       h.rpc.admitModelAnswer = answer
-      expect((await call(h)).status, JSON.stringify(answer)).toBe(status)
+      const res = await call(h)
+      expect(res.status, JSON.stringify(answer)).toBe(status)
+      // Only the wait for the budget is named as our own limit, for the run's end to say.
+      expect((await res.text()).includes('"error_code":"budget_wait"'), JSON.stringify(answer)).toBe('busy' in answer)
       expect(paths(h)).toEqual([])
     }
   })
@@ -134,13 +140,13 @@ describe('when the count runs (failure 2)', () => {
     expect(timingOf(h)).toMatchObject({ token_ms: 0, settings_ms: 0, room_ms: 0, confirm_ms: 0, count_ms: 5, admit_ms: 10 })
   })
 
-  it('a count the model service refuses (4xx): held on the byte bound again, and a second `count` is this call\'s 503, never a fence', async () => {
+  it('a count the model service refuses (4xx): held on the byte bound again, and a second `count` answers that refusal, never a fence', async () => {
     const h = await oneCall()
     const grant = h.rpc.grants.values().next().value!
     h.rpc.admitModelAnswer = async () => ({ count: true, grant })
     h.answer = async () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'no' } }, { status: 400 })
     const res = await call(h)
-    expect(res.status).toBe(503)
+    expect([res.status, await res.json()]).toMatchObject([400, { error: { message: 'no' } }])
     expect(asks(h)).toEqual(['bytes', 'bytes'])
     expect(paths(h)).toEqual(['/v1/messages/count_tokens'])
   })
@@ -153,13 +159,13 @@ describe('when the count runs (failure 2)', () => {
     expect(asks(h)).toEqual(['bytes'])
   })
 
-  it('a mustCount request whose count answers 429 or 400: 503, never held on its byte bound, nothing sent', async () => {
+  it('a mustCount request whose count answers 429 (503, sent again) or 400 (that refusal): never held on its byte bound, nothing sent', async () => {
     for (const status of [429, 400]) {
       const h = await oneCall()
       h.answer = async () => Response.json({ type: 'error', error: { type: status === 429 ? 'rate_limit_error' : 'invalid_request_error', message: 'no' } }, { status })
       const res = await call(h, packedPdf())
-      expect(res.status, String(status)).toBe(503)
-      expect(await res.json()).toMatchObject({ error: { message: 'The model service did not answer the token count.' } })
+      expect(res.status, String(status)).toBe(status === 429 ? 503 : 400)
+      expect(await res.json()).toMatchObject({ error: { message: status === 429 ? "The model service didn't answer. Try again in a moment." : 'no' } })
       // Only the check before the count (no money): no byte-bound ask, nothing held.
       expect(asks(h)).toEqual(['check'])
       expect(paths(h)).toEqual(['/v1/messages/count_tokens'])
@@ -297,7 +303,7 @@ describe('on the real gate and the ledger fake (failure 2)', () => {
     await settle()
     const h = await oneCall()
     h.rpc.admitModelAnswer = ask => admitModel(partsOf(a), { ...ask, tokenHash: hashOf(a, turnId) })
-    h.rpc.renewModelCall = async (t, c, u) => a.core.renewModelCall(t, c, u)
+    h.rpc.renewModelCall = async (t, c, u) => a.core.renewModelCallHeld(t, c, u)
     h.rpc.releaseModelCall = async (t, c, end) => a.core.releaseModelCall(t, c, end)
     h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 180_000 }) : Response.json({ type: 'message', usage: { input_tokens: 180_000, output_tokens: 5 } }))
     return { h, turnId }
@@ -339,4 +345,98 @@ describe('on the real gate and the ledger fake (failure 2)', () => {
     expect(a.turn(turnId)).toMatchObject({ state: 'live', fenced: 0 })
     expect(a.usage.spent + a.usage.monthReserved).toBeLessThanOrEqual(10_000_000)
   }))
+})
+
+describe('a call granted beside its extend (failure 8)', () => {
+  const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
+    if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
+    return r
+  }
+  /** The egress over the harness's BrandAgent, $10 cap, nothing spent, the ledger's extends held until `out()`. */
+  async function riding(a: AgentHarness): Promise<{ h: Harness; turnId: string; out: () => void; renews: string[] }> {
+    a.usage.capMicro = 10_000_000
+    a.usage.ceilings = { [SONNET]: 14_680_000 }
+    a.usage.unitMicro = 50_000
+    const turnId = ok(await a.submit('c1', 'key-egress1')).turnId
+    await settle()
+    let out!: () => void
+    const through = new Promise<void>(r => { out = r })
+    const extend = a.usage.extend.bind(a.usage)
+    a.usage.extend = async (...x) => { await through; return extend(...x) }
+    const h = await oneCall()
+    h.rpc.admitModelAnswer = ask => admitModel(partsOf(a), { ...ask, tokenHash: hashOf(a, turnId) })
+    const renews: string[] = []
+    h.rpc.renewModelCall = async (t, c, u) => { renews.push(c); return a.core.renewModelCallHeld(t, c, u) }
+    h.rpc.releaseModelCall = async (t, c, end) => a.core.releaseModelCall(t, c, end)
+    return { h, turnId, out, renews }
+  }
+  const callRow = (a: AgentHarness, turnId: string) =>
+    a.sql.exec<{ state: string; micro: number | null; ride: string | null }>('SELECT state, micro, ride FROM model_calls WHERE turn_id = ?', turnId).one()
+
+  it('the usual ask over the start hold: its request goes out before the ledger answers its extend, then it\'s held and runs whole', () => inAgent(async a => {
+    const { h, turnId, out, renews } = await riding(a)
+    const res = call(h)
+    await settle()
+    // Sent upstream while the extend is still out, with a renew beside it; no room read before it.
+    expect(paths(h)).toEqual(['/v1/messages'])
+    expect(renews).toHaveLength(1)
+    expect(a.usage.calls.filter(c => c.method === 'extend' || c.method === 'headroom')).toEqual([])
+    out()
+    expect((await res).status).toBe(200)
+    await Promise.all(h.waits)
+    await settle()
+    expect(a.usage.calls.filter(c => c.method === 'extend').length).toBe(1)
+    expect(callRow(a, turnId)).toMatchObject({ state: 'done', ride: 'held' })
+  }))
+
+  it('the renew sent beside the request fails (the BrandAgent reset): the request is stopped at once and booked cut, never run unheld', async () => {
+    const h = await oneCall()
+    const grant = h.rpc.grants.values().next().value!
+    h.rpc.admitModelAnswer = async ask => {
+      if (ask.call.kind !== 'bytes') throw new Error('not counted here')
+      return { granted: true, grant, worst: ask.call.worst, unheld: true }
+    }
+    h.rpc.renewModelCall = async () => { throw new Error('the BrandAgent reset') }
+    h.answer = c => new Promise((_, reject) => c.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    const res = call(h)
+    await settle()
+    expect(h.upstreamCalls[0]!.signal.aborted).toBe(true)
+    expect((await res).status).toBe(504)
+    await Promise.all(h.waits)
+    expect(h.rpc.callsOf('releaseModelCall').map(c => c.args[2])).toEqual([expect.objectContaining({ cut: true })])
+  })
+
+  it('its extend refused while the request is out: the renew answers gone, the request is stopped, and the call is booked once, cut at its worst case', () => inAgent(async a => {
+    const { h, turnId, out } = await riding(a)
+    h.answer = c => new Promise((_, reject) => c.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    const res = call(h)
+    await settle()
+    expect(paths(h)).toEqual(['/v1/messages'])
+    const worst = (h.rpc.callsOf('admitModel')[0]!.args[0] as ModelAdmitAsk & { call: { worst: { micro: number } } }).call.worst.micro
+    // Another turn spends the brand's room while the request is out.
+    a.usage.spent = 9_800_000
+    out()
+    expect((await res).status).toBe(504)
+    await Promise.all(h.waits)
+    expect(h.upstreamCalls[0]!.signal.aborted).toBe(true)
+    expect(callRow(a, turnId)).toEqual({ state: 'cut', micro: worst, ride: 'refused' })
+    // The egress's own close found it closed: booked once, by the gate.
+    const callId = (h.rpc.callsOf('admitModel')[0]!.args[0] as ModelAdmitAsk).callId
+    expect(a.usage.closed.get(`${turnId} ${callId}`)).toBe(worst)
+    expect(a.turn(turnId)).toMatchObject({ state: 'live', fenced: 0 })
+  }))
+})
+
+describe('a turn that started on a former model id (failure 9)', () => {
+  it.each([true, false])('finishes on it, admitted under its own id (one-call switch %s)', async admitOneCall => {
+    const former = 'claude-sonnet-5-5'
+    const h = await harness({ admitOneCall }, { ...GRANT, model: former })
+    expect((await call(h, { ...usual, max_tokens: 1000, model: former })).status).toBe(200)
+    await Promise.all(h.waits)
+    expect(h.upstreamCalls.map(c => c.path)).toEqual([MSG.replace('/model', '')])
+    const admitted = admitOneCall
+      ? h.rpc.callsOf('admitModel').map(c => (c.args[0] as ModelAdmitAsk).model)
+      : h.rpc.callsOf('admitModelCall').map(c => (c.args[2] as { model: string }).model)
+    expect(admitted).toEqual([former])
+  })
 })

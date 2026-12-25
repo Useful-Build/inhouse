@@ -21,6 +21,7 @@ import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { MEMBER, MIN, SEC, d1Chat, deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
+import { asksOf } from '../../testing/brand-agent/stop-kit.ts'
 import type { InternalSubmit, Refusal } from './ports.ts'
 import type { TaskHandler } from './scheduler.ts'
 import { internalSubmit } from './task-ops.ts'
@@ -40,7 +41,7 @@ const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
 function submit(h: Harness, chatId: string, key: string, o: Partial<InternalSubmit> & { text?: string } = {}) {
   const { text = `question ${key}`, ...rest } = o
   const t: InternalSubmit = {
-    chatId, by: SYSTEM, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
+    chatId, by: SYSTEM, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
     maxTurns: 25, webFetchDomains: null, onEnd: { kind: 'test-end', id: `test-end:${key}` },
     input: { clientTurnKey: key, text, priority: 'next', model: 'sonnet', attachments: [] },
     ...rest,
@@ -89,6 +90,67 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
     expect(seen.get(done.turnId)).toEqual([end('k-done-01', done, at, 'done', null, { statements: ['ok'] })])
     expect(seen.get(maxed.turnId)).toEqual([end('k-maxt-01', maxed, at, 'failed', 'max_turns')])
     expect(seen.get(so.turnId)).toEqual([end('k-sout-01', so, at, 'failed', 'structured_output')])
+  }))
+
+  it('a failed end carries the API status its query ended on, as the runner recorded it; a run that ended well never does', () => inSeams(async h => {
+    const seen = captureEnds(h)
+    const ended = async (key: string, isError: boolean, apiStatus: number | null | undefined, ownLimit?: 'input_too_long') => {
+      const a = ok(await submit(h, chatOf(key), key)); await settle()
+      h.push(a.turnId, ev.started(), ev.text('a'), ev.checkpoint(2), {
+        type: 'finished', subtype: 'success', isError, numTurns: 1, costUsd: 0, usage: {},
+        timing: { marks: {}, sdk: {}, tools: [], sdk_end: { result: 'success', is_error: isError, ...(apiStatus === undefined ? {} : { api_status: apiStatus }), ...(ownLimit === undefined ? {} : { own_limit: ownLimit }), retries: [], retries_n: 0, errors: [], errors_n: 0 } },
+      }, released())
+      return { a, at: h.clock.now }
+    }
+    const refused = await ended('k-api-400', true, 400)
+    const e = end('k-api-400', refused.a, refused.at, 'failed', 'sdk_error')
+    expect(seen.get(refused.a.turnId)).toEqual([{ ...e, payload: { ...(e.payload as object), apiStatus: 400 } }])
+    const ours = await ended('k-api-own', true, 400, 'input_too_long')
+    const o = end('k-api-own', ours.a, ours.at, 'failed', 'sdk_error')
+    expect(seen.get(ours.a.turnId)).toEqual([{ ...o, payload: { ...(o.payload as object), apiStatus: 400, ownLimit: 'input_too_long' } }])
+    for (const [key, status] of [['k-api-nul', null], ['k-api-non', undefined]] as const) {
+      const none = await ended(key, true, status)
+      expect(seen.get(none.a.turnId)).toEqual([end(key, none.a, none.at, 'failed', 'sdk_error')])
+    }
+    const done = await ended('k-api-done', false, 400, 'input_too_long')
+    expect(seen.get(done.a.turnId)).toEqual([end('k-api-done', done.a, done.at, 'done', null)])
+  }))
+
+  it('a done end counts the app tools whose last answer was an error, never one that worked on a later try or one that is no app read', () => inSeams(async h => {
+    const seen = captureEnds(h)
+    const calls = (...uses: [string, string][]): RunEventBody =>
+      ({ type: 'sdk', truncated: false, message: { type: 'assistant', parent_tool_use_id: null, message: { content: uses.map(([id, name]) => ({ type: 'tool_use', id, name, input: {} })) } } })
+    const results = (...answers: [string, boolean][]): RunEventBody =>
+      ({ type: 'sdk', truncated: false, message: { type: 'user', parent_tool_use_id: null, message: { content: answers.map(([id, isError]) => ({ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'x' })) } } })
+    const ended = async (key: string, ...events: RunEventBody[]) => {
+      const a = ok(await submit(h, chatOf(key), key)); await settle()
+      h.push(a.turnId, ev.started(), ...events, ev.checkpoint(2), ev.success(), released())
+      return end(key, a, h.clock.now, 'done', null)
+    }
+    const failed = await ended('k-read-bad', calls(['tu_1', 'mcp__apps__desk_search'], ['tu_2', 'mcp__apps__desk_search'], ['tu_3', 'mcp__apps__orders_search']), results(['tu_1', true], ['tu_2', true], ['tu_3', false]))
+    expect(seen.get((failed.payload as { turnId: string }).turnId)).toEqual([{ ...failed, payload: { ...(failed.payload as object), failedReads: 1 } }])
+    const retried = await ended('k-read-ok1', calls(['tu_4', 'mcp__apps__desk_search']), results(['tu_4', true]), calls(['tu_5', 'mcp__apps__desk_search']), results(['tu_5', false]))
+    expect(seen.get((retried.payload as { turnId: string }).turnId)).toEqual([retried])
+    const other = await ended('k-read-oth', calls(['tu_6', 'Read']), results(['tu_6', true]))
+    expect(seen.get((other.payload as { turnId: string }).turnId)).toEqual([other])
+  }))
+
+  it('a done end names each action its chat was answered with once, those asked before a question included; a failed one names none', () => inSeams(async h => {
+    const seen = captureEnds(h)
+    const chat = chatOf('k-asked-1')
+    const asks = asksOf(h)
+    const first = ok(await submit(h, chat, 'k-asked-0')); await settle()
+    asks.noted(first.turnId, 'ac_b')
+    h.push(first.turnId, ev.started(), ev.checkpoint(2), ev.success(), released())
+    const last = ok(await submit(h, chat, 'k-asked-1')); await settle()
+    for (const id of ['ac_a', 'ac_b', 'ac_a']) asks.noted(last.turnId, id)
+    h.push(last.turnId, ev.started(), ev.checkpoint(4), ev.success(), released(4))
+    const e = end('k-asked-1', last, h.clock.now, 'done', null)
+    expect(seen.get(last.turnId)).toEqual([{ ...e, payload: { ...(e.payload as object), askedActions: ['ac_a', 'ac_b'] } }])
+    const failed = ok(await submit(h, chat, 'k-asked-2')); await settle()
+    asks.noted(failed.turnId, 'ac_c')
+    h.push(failed.turnId, ev.started(), ev.checkpoint(6), ev.finished('error_max_turns'), released(6))
+    expect(seen.get(failed.turnId)).toEqual([end('k-asked-2', failed, h.clock.now, 'failed', 'max_turns', null, chat)])
   }))
 
   it('stopped and interrupted while live; a result that raced the stop keeps its structured output', () => inSeams(async h => {
@@ -325,7 +387,7 @@ describe('the payload hash through the engine (failure 4)', () => {
   it('a byte-for-byte re-submit dedupes after a settings change; effort, outputFormat or onEnd changed is key_reused', () => inSeams(async h => {
     const first = ok(await base(h))
     // Resolved values changed (the model's API id, the side model, the turn budget, WebFetch's hosts): still a dedupe.
-    expect(await base(h, { model: 'claude-opus-5-5', sideModel: 'claude-opus-5-5', maxTurns: 100, webFetchDomains: ['example.com'] })).toEqual(first)
+    expect(await base(h, { model: 'claude-opus-5-6', sideModel: 'claude-opus-5-6', maxTurns: 100, webFetchDomains: ['example.com'] })).toEqual(first)
     const reused = { refused: { code: 'conflict', reason: 'key_reused' } }
     expect(await base(h, { effort: 'high' })).toEqual(reused)
     expect(await base(h, { outputFormat: { type: 'json_schema', schema: { type: 'array' } } })).toEqual(reused)
@@ -368,7 +430,7 @@ describe('G and A: who submits, and what the internal path refuses (failure 5)',
 describe('the engine takes an end task or a format only through its extra argument (failure 6, #168 r1 nit)', () => {
   it('core.submitTurn with onEnd and outputFormat on the turn itself stores neither, sends no format and ensures no end task', () => inSeams(async h => {
     const t = {
-      chatId: 'c-noextra', by: { kind: 'person' as const, memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium' as const,
+      chatId: 'c-noextra', by: { kind: 'person' as const, memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const,
       sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
       input: { clientTurnKey: 'k-noext-01', text: 'hi', priority: 'next' as const, model: 'sonnet', attachments: [] },
       onEnd: { kind: 'test-end', id: 'test-end:k-noext-01' }, outputFormat: { type: 'json_schema', schema: {} },
@@ -387,7 +449,7 @@ describe('route 29\'s RPC drops what only the internal path may set (failure 6)'
   it('BrandAgent.submitTurn stores neither an end task nor a format sent over RPC', async () => {
     const stub = env.BRAND_AGENT.getByName(`rpc-strip-${Math.random()}`)
     const turn = {
-      chatId: 'c-rpc', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+      chatId: 'c-rpc', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
       sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
       input: { clientTurnKey: 'k-rpc-0001', text: 'hi', priority: 'next', model: 'sonnet', attachments: [] },
       onEnd: { kind: 'run-advance', id: 'run-advance:x' }, outputFormat: { type: 'json_schema', schema: {} },

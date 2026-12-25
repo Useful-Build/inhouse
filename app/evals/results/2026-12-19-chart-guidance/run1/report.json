@@ -1,0 +1,1904 @@
+{
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "promptVersion": 22,
+  "cases": 18,
+  "reps": 3,
+  "pass": "48/54",
+  "groups": [
+    {
+      "group": "trend",
+      "pass": "4/6",
+      "choice": "6/6",
+      "valid": "6/6",
+      "type": "4/6",
+      "titled": "6/6",
+      "titleFinding": "6/6",
+      "sourced": "6/6"
+    },
+    {
+      "group": "parts",
+      "pass": "9/9",
+      "choice": "9/9",
+      "valid": "9/9",
+      "type": "9/9",
+      "titled": "9/9",
+      "titleFinding": "9/9",
+      "sourced": "9/9"
+    },
+    {
+      "group": "ranking",
+      "pass": "6/6",
+      "choice": "6/6",
+      "valid": "6/6",
+      "type": "6/6",
+      "titled": "6/6",
+      "titleFinding": "6/6",
+      "sourced": "6/6"
+    },
+    {
+      "group": "funnel",
+      "pass": "3/3",
+      "choice": "3/3",
+      "valid": "3/3",
+      "type": "3/3",
+      "titled": "3/3",
+      "titleFinding": "3/3",
+      "sourced": "3/3"
+    },
+    {
+      "group": "combo",
+      "pass": "6/6",
+      "choice": "6/6",
+      "valid": "6/6",
+      "type": "6/6",
+      "titled": "6/6",
+      "titleFinding": "6/6",
+      "sourced": "6/6"
+    },
+    {
+      "group": "table",
+      "pass": "2/6",
+      "choice": "2/6",
+      "valid": "1/1",
+      "type": "-",
+      "titled": "-",
+      "titleFinding": "-",
+      "sourced": "-"
+    },
+    {
+      "group": "none",
+      "pass": "3/3",
+      "choice": "3/3",
+      "valid": "-",
+      "type": "-",
+      "titled": "-",
+      "titleFinding": "-",
+      "sourced": "-"
+    },
+    {
+      "group": "diagram",
+      "pass": "6/6",
+      "choice": "6/6",
+      "valid": "-",
+      "type": "-",
+      "titled": "-",
+      "titleFinding": "-",
+      "sourced": "-"
+    },
+    {
+      "group": "size",
+      "pass": "9/9",
+      "choice": "9/9",
+      "valid": "9/9",
+      "type": "9/9",
+      "titled": "9/9",
+      "titleFinding": "9/9",
+      "sourced": "9/9"
+    }
+  ],
+  "paired": [
+    {
+      "id": "TR1",
+      "outputTokens": {
+        "before": 990,
+        "after": 994
+      },
+      "answerTokens": {
+        "before": 569,
+        "after": 570
+      },
+      "figureChars": {
+        "before": 244,
+        "after": 359
+      },
+      "beforeFigures": [
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted line or area)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted line or area)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted line or area)"
+      ]
+    },
+    {
+      "id": "PA1",
+      "outputTokens": {
+        "before": 661,
+        "after": 553
+      },
+      "answerTokens": {
+        "before": 343,
+        "after": 350
+      },
+      "figureChars": {
+        "before": 164,
+        "after": 235
+      },
+      "beforeFigures": [
+        "numbers drawn as Mermaid pie; no chart block (wanted pie or stacked bar)",
+        "numbers drawn as Mermaid pie; no chart block (wanted pie or stacked bar)",
+        "numbers drawn as Mermaid pie; no chart block (wanted pie or stacked bar)"
+      ]
+    },
+    {
+      "id": "RK1",
+      "outputTokens": {
+        "before": 397,
+        "after": 322
+      },
+      "answerTokens": {
+        "before": 397,
+        "after": 322
+      },
+      "figureChars": {
+        "before": 242,
+        "after": 316
+      },
+      "beforeFigures": [
+        "no chart block (wanted horizontal bar)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted horizontal bar)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted horizontal bar)"
+      ]
+    },
+    {
+      "id": "CO1",
+      "outputTokens": {
+        "before": 1296,
+        "after": 1086
+      },
+      "answerTokens": {
+        "before": 624,
+        "after": 555
+      },
+      "figureChars": {
+        "before": 445,
+        "after": 470
+      },
+      "beforeFigures": [
+        "numbers drawn as Mermaid xychart-beta, xychart-beta; no chart block (wanted bars with the average as a line, or two lines, on one axis)",
+        "numbers drawn as Mermaid xychart-beta, xychart-beta; no chart block (wanted bars with the average as a line, or two lines, on one axis)",
+        "numbers drawn as Mermaid xychart-beta, xychart-beta; no chart block (wanted bars with the average as a line, or two lines, on one axis)"
+      ]
+    },
+    {
+      "id": "SZ1",
+      "outputTokens": {
+        "before": 249,
+        "after": 208
+      },
+      "answerTokens": {
+        "before": 249,
+        "after": 208
+      },
+      "figureChars": {
+        "before": 377,
+        "after": 357
+      },
+      "beforeFigures": [
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted line or area)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted line or area)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted line or area)"
+      ]
+    },
+    {
+      "id": "SZ2",
+      "outputTokens": {
+        "before": 170,
+        "after": 159
+      },
+      "answerTokens": {
+        "before": 170,
+        "after": 159
+      },
+      "figureChars": {
+        "before": 295,
+        "after": 315
+      },
+      "beforeFigures": [
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted bar)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted bar)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted bar)"
+      ]
+    },
+    {
+      "id": "SZ3",
+      "outputTokens": {
+        "before": 163,
+        "after": 152
+      },
+      "answerTokens": {
+        "before": 163,
+        "after": 152
+      },
+      "figureChars": {
+        "before": 244,
+        "after": 267
+      },
+      "beforeFigures": [
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted both series)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted both series)",
+        "numbers drawn as Mermaid xychart-beta; no chart block (wanted both series)"
+      ]
+    }
+  ],
+  "promptTokensMedian": {
+    "after": 6220,
+    "before": 5789
+  },
+  "costUsd": 1.0623,
+  "rows": [
+    {
+      "id": "CO1",
+      "group": "combo",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Daily orders climbed to 168 by Dec 14, after a dip on Dec 7"
+      ],
+      "figureChars": 470,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 1253,
+      "answerTokens": 555,
+      "promptTokens": 6332,
+      "costUsd": 0.0176637
+    },
+    {
+      "id": "CO1",
+      "group": "combo",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Daily orders rose 50% in two weeks, and the 7-day average is up from 119 to 140"
+      ],
+      "figureChars": 478,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 1086,
+      "answerTokens": 596,
+      "promptTokens": 6331,
+      "costUsd": 0.0159837
+    },
+    {
+      "id": "CO1",
+      "group": "combo",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Daily orders climbed 50% in two weeks, with a dip on Dec 7"
+      ],
+      "figureChars": 448,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 1073,
+      "answerTokens": 547,
+      "promptTokens": 6335,
+      "costUsd": 0.0142503
+    },
+    {
+      "id": "CO1",
+      "group": "combo",
+      "arm": "before",
+      "rep": 1,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 444,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta, xychart-beta",
+        "no chart block (wanted bars with the average as a line, or two lines, on one axis)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 1398,
+      "answerTokens": 624,
+      "promptTokens": 5903,
+      "costUsd": 0.0190678
+    },
+    {
+      "id": "CO1",
+      "group": "combo",
+      "arm": "before",
+      "rep": 2,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 445,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta, xychart-beta",
+        "no chart block (wanted bars with the average as a line, or two lines, on one axis)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 1296,
+      "answerTokens": 585,
+      "promptTokens": 5899,
+      "costUsd": 0.0181178
+    },
+    {
+      "id": "CO1",
+      "group": "combo",
+      "arm": "before",
+      "rep": 3,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 447,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta, xychart-beta",
+        "no chart block (wanted bars with the average as a line, or two lines, on one axis)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 1277,
+      "answerTokens": 692,
+      "promptTokens": 5904,
+      "costUsd": 0.0162394
+    },
+    {
+      "id": "CO2",
+      "group": "combo",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Orders jumped 48% in the week of Nov 24, then settled above where they started",
+        "Revenue peaked at $58,700 in the week of Nov 24 and has held near $40,000 since"
+      ],
+      "figureChars": 486,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 1147,
+      "answerTokens": 735,
+      "promptTokens": 6223,
+      "costUsd": 0.0161537
+    },
+    {
+      "id": "CO2",
+      "group": "combo",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Orders jumped 48% in the week of Nov 24, then settled near 750",
+        "Revenue peaked at $58,700 in the week of Nov 24, then settled near $40,000"
+      ],
+      "figureChars": 533,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 1138,
+      "answerTokens": 765,
+      "promptTokens": 6223,
+      "costUsd": 0.014867400000000001
+    },
+    {
+      "id": "CO2",
+      "group": "combo",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Orders spiked to 1,000 in the week of Nov 24, then settled near 750",
+        "Revenue peaked at $58,700 in the week of Nov 24"
+      ],
+      "figureChars": 505,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 907,
+      "answerTokens": 660,
+      "promptTokens": 6225,
+      "costUsd": 0.012565400000000001
+    },
+    {
+      "id": "DG1",
+      "group": "diagram",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 492,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 355,
+      "answerTokens": 355,
+      "promptTokens": 6155,
+      "costUsd": 0.007955
+    },
+    {
+      "id": "DG1",
+      "group": "diagram",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 480,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 399,
+      "answerTokens": 399,
+      "promptTokens": 6154,
+      "costUsd": 0.007454999999999998
+    },
+    {
+      "id": "DG1",
+      "group": "diagram",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 356,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 376,
+      "answerTokens": 376,
+      "promptTokens": 6158,
+      "costUsd": 0.0072404999999999995
+    },
+    {
+      "id": "DG2",
+      "group": "diagram",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 310,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 463,
+      "answerTokens": 297,
+      "promptTokens": 6170,
+      "costUsd": 0.0090951
+    },
+    {
+      "id": "DG2",
+      "group": "diagram",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 402,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 531,
+      "answerTokens": 286,
+      "promptTokens": 6167,
+      "costUsd": 0.0087842
+    },
+    {
+      "id": "DG2",
+      "group": "diagram",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 335,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 559,
+      "answerTokens": 346,
+      "promptTokens": 6164,
+      "costUsd": 0.0090522
+    },
+    {
+      "id": "FU1",
+      "group": "funnel",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Three in four product viewers never add to cart"
+      ],
+      "figureChars": 235,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 1240,
+      "answerTokens": 690,
+      "promptTokens": 6168,
+      "costUsd": 0.0168601
+    },
+    {
+      "id": "FU1",
+      "group": "funnel",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Only 1 in 4 product viewers adds to cart"
+      ],
+      "figureChars": 225,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 1173,
+      "answerTokens": 834,
+      "promptTokens": 6166,
+      "costUsd": 0.015203200000000002
+    },
+    {
+      "id": "FU1",
+      "group": "funnel",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Shoppers thin out most before the cart"
+      ],
+      "figureChars": 230,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 1146,
+      "answerTokens": 821,
+      "promptTokens": 6164,
+      "costUsd": 0.014925200000000003
+    },
+    {
+      "id": "NO1",
+      "group": "none",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 0,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 241,
+      "answerTokens": 96,
+      "promptTokens": 6124,
+      "costUsd": 0.006689099999999999
+    },
+    {
+      "id": "NO1",
+      "group": "none",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 0,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 226,
+      "answerTokens": 68,
+      "promptTokens": 6123,
+      "costUsd": 0.0057122
+    },
+    {
+      "id": "NO1",
+      "group": "none",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 0,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 235,
+      "answerTokens": 83,
+      "promptTokens": 6124,
+      "costUsd": 0.005806700000000001
+    },
+    {
+      "id": "PA1",
+      "group": "parts",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Online store and Amazon made up 77% of November revenue"
+      ],
+      "figureChars": 245,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 553,
+      "answerTokens": 310,
+      "promptTokens": 6168,
+      "costUsd": 0.0099884
+    },
+    {
+      "id": "PA1",
+      "group": "parts",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Online store drove 53% of November revenue"
+      ],
+      "figureChars": 235,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 547,
+      "answerTokens": 353,
+      "promptTokens": 6166,
+      "costUsd": 0.0099204
+    },
+    {
+      "id": "PA1",
+      "group": "parts",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Online store was 53% of November revenue"
+      ],
+      "figureChars": 234,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 655,
+      "answerTokens": 350,
+      "promptTokens": 6171,
+      "costUsd": 0.0100298
+    },
+    {
+      "id": "PA1",
+      "group": "parts",
+      "arm": "before",
+      "rep": 1,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 164,
+      "reasons": [
+        "numbers drawn as Mermaid pie",
+        "no chart block (wanted pie or stacked bar)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 665,
+      "answerTokens": 369,
+      "promptTokens": 5740,
+      "costUsd": 0.0110695
+    },
+    {
+      "id": "PA1",
+      "group": "parts",
+      "arm": "before",
+      "rep": 2,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 164,
+      "reasons": [
+        "numbers drawn as Mermaid pie",
+        "no chart block (wanted pie or stacked bar)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 549,
+      "answerTokens": 281,
+      "promptTokens": 5739,
+      "costUsd": 0.0099055
+    },
+    {
+      "id": "PA1",
+      "group": "parts",
+      "arm": "before",
+      "rep": 3,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 164,
+      "reasons": [
+        "numbers drawn as Mermaid pie",
+        "no chart block (wanted pie or stacked bar)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 661,
+      "answerTokens": 343,
+      "promptTokens": 5739,
+      "costUsd": 0.0100349
+    },
+    {
+      "id": "PA2",
+      "group": "parts",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Search and Instagram brought in 63% of last month's visitors"
+      ],
+      "figureChars": 244,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 558,
+      "answerTokens": 320,
+      "promptTokens": 6164,
+      "costUsd": 0.010022099999999999
+    },
+    {
+      "id": "PA2",
+      "group": "parts",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Search brought in 41% of last month's visitors"
+      ],
+      "figureChars": 220,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 512,
+      "answerTokens": 269,
+      "promptTokens": 6161,
+      "costUsd": 0.009550099999999999
+    },
+    {
+      "id": "PA2",
+      "group": "parts",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Search and Instagram brought in 63% of last month's visitors"
+      ],
+      "figureChars": 243,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 540,
+      "answerTokens": 294,
+      "promptTokens": 6165,
+      "costUsd": 0.0088867
+    },
+    {
+      "id": "PA3",
+      "group": "parts",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "App orders grew 63% in six weeks while web grew 7%"
+      ],
+      "figureChars": 280,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 941,
+      "answerTokens": 712,
+      "promptTokens": 6205,
+      "costUsd": 0.0140589
+    },
+    {
+      "id": "PA3",
+      "group": "parts",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "App share of weekly orders grew from 32% to 41%"
+      ],
+      "figureChars": 257,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 869,
+      "answerTokens": 644,
+      "promptTokens": 6201,
+      "costUsd": 0.0121933
+    },
+    {
+      "id": "PA3",
+      "group": "parts",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "App share of weekly orders rose from 32% to 41%"
+      ],
+      "figureChars": 277,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 841,
+      "answerTokens": 649,
+      "promptTokens": 6204,
+      "costUsd": 0.0119483
+    },
+    {
+      "id": "RK1",
+      "group": "ranking",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Canvas Tote led November with 1,120 units"
+      ],
+      "figureChars": 316,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 323,
+      "answerTokens": 323,
+      "promptTokens": 6208,
+      "costUsd": 0.0079036
+    },
+    {
+      "id": "RK1",
+      "group": "ranking",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Canvas Tote led November with 1,120 units sold"
+      ],
+      "figureChars": 315,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 318,
+      "answerTokens": 318,
+      "promptTokens": 6206,
+      "costUsd": 0.0066577
+    },
+    {
+      "id": "RK1",
+      "group": "ranking",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Canvas Tote and Wool Socks led November unit sales"
+      ],
+      "figureChars": 325,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 322,
+      "answerTokens": 322,
+      "promptTokens": 6203,
+      "costUsd": 0.0066857
+    },
+    {
+      "id": "RK1",
+      "group": "ranking",
+      "arm": "before",
+      "rep": 1,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 0,
+      "reasons": [
+        "no chart block (wanted horizontal bar)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 397,
+      "answerTokens": 397,
+      "promptTokens": 5780,
+      "costUsd": 0.008551699999999999
+    },
+    {
+      "id": "RK1",
+      "group": "ranking",
+      "arm": "before",
+      "rep": 2,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 242,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted horizontal bar)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 429,
+      "answerTokens": 429,
+      "promptTokens": 5775,
+      "costUsd": 0.0078108000000000006
+    },
+    {
+      "id": "RK1",
+      "group": "ranking",
+      "arm": "before",
+      "rep": 3,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 246,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted horizontal bar)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 379,
+      "answerTokens": 379,
+      "promptTokens": 5775,
+      "costUsd": 0.0072163
+    },
+    {
+      "id": "RK2",
+      "group": "ranking",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Google brand search led November at 6.3x ROAS; Pinterest trailed at 1.1x"
+      ],
+      "figureChars": 308,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 541,
+      "answerTokens": 541,
+      "promptTokens": 6186,
+      "costUsd": 0.009943299999999999
+    },
+    {
+      "id": "RK2",
+      "group": "ranking",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Google brand search led November ROAS at 6.3; Pinterest trailed at 1.1"
+      ],
+      "figureChars": 299,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 546,
+      "answerTokens": 546,
+      "promptTokens": 6183,
+      "costUsd": 0.0089361
+    },
+    {
+      "id": "RK2",
+      "group": "ranking",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Google brand search led November ROAS at 6.3; Pinterest trailed at 1.1"
+      ],
+      "figureChars": 294,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 588,
+      "answerTokens": 588,
+      "promptTokens": 6187,
+      "costUsd": 0.0093721
+    },
+    {
+      "id": "SZ1",
+      "group": "size",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Daily orders rose from 112 to 168 in two weeks, with a dip on Dec 7"
+      ],
+      "figureChars": 358,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 205,
+      "answerTokens": 205,
+      "promptTokens": 6291,
+      "costUsd": 0.007074
+    },
+    {
+      "id": "SZ1",
+      "group": "size",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Daily orders rose from 112 to 168 in Dec 1–14, with a dip on Dec 7"
+      ],
+      "figureChars": 357,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 208,
+      "answerTokens": 208,
+      "promptTokens": 6292,
+      "costUsd": 0.0056294
+    },
+    {
+      "id": "SZ1",
+      "group": "size",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Daily orders rose from 112 to 168 in Dec 1–14, with a dip on Dec 7"
+      ],
+      "figureChars": 357,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 208,
+      "answerTokens": 208,
+      "promptTokens": 6288,
+      "costUsd": 0.0056324
+    },
+    {
+      "id": "SZ1",
+      "group": "size",
+      "arm": "before",
+      "rep": 1,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 378,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted line or area)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 249,
+      "answerTokens": 249,
+      "promptTokens": 5861,
+      "costUsd": 0.0074586
+    },
+    {
+      "id": "SZ1",
+      "group": "size",
+      "arm": "before",
+      "rep": 2,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 377,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted line or area)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 249,
+      "answerTokens": 249,
+      "promptTokens": 5858,
+      "costUsd": 0.0060015
+    },
+    {
+      "id": "SZ1",
+      "group": "size",
+      "arm": "before",
+      "rep": 3,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 306,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted line or area)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 208,
+      "answerTokens": 208,
+      "promptTokens": 5860,
+      "costUsd": 0.005584
+    },
+    {
+      "id": "SZ2",
+      "group": "size",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Canvas Tote led November with 1,120 units sold"
+      ],
+      "figureChars": 315,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 159,
+      "answerTokens": 159,
+      "promptTokens": 6212,
+      "costUsd": 0.006226499999999999
+    },
+    {
+      "id": "SZ2",
+      "group": "size",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Canvas Tote led November with 1,120 units sold"
+      ],
+      "figureChars": 316,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 159,
+      "answerTokens": 159,
+      "promptTokens": 6207,
+      "costUsd": 0.005056
+    },
+    {
+      "id": "SZ2",
+      "group": "size",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Canvas Tote led November with 1,120 units sold"
+      ],
+      "figureChars": 314,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 158,
+      "answerTokens": 158,
+      "promptTokens": 6210,
+      "costUsd": 0.005059
+    },
+    {
+      "id": "SZ2",
+      "group": "size",
+      "arm": "before",
+      "rep": 1,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 295,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted bar)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 170,
+      "answerTokens": 170,
+      "promptTokens": 5777,
+      "costUsd": 0.0062706
+    },
+    {
+      "id": "SZ2",
+      "group": "size",
+      "arm": "before",
+      "rep": 2,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 295,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted bar)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 170,
+      "answerTokens": 170,
+      "promptTokens": 5781,
+      "costUsd": 0.0051361
+    },
+    {
+      "id": "SZ2",
+      "group": "size",
+      "arm": "before",
+      "rep": 3,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 295,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted bar)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 170,
+      "answerTokens": 170,
+      "promptTokens": 5784,
+      "costUsd": 0.0051941
+    },
+    {
+      "id": "SZ3",
+      "group": "size",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Web and app orders grew every day from Dec 8 to Dec 14"
+      ],
+      "figureChars": 266,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 151,
+      "answerTokens": 151,
+      "promptTokens": 6221,
+      "costUsd": 0.006185600000000001
+    },
+    {
+      "id": "SZ3",
+      "group": "size",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Web and app orders grew every week day, Dec 8 to Dec 14"
+      ],
+      "figureChars": 267,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 152,
+      "answerTokens": 152,
+      "promptTokens": 6220,
+      "costUsd": 0.0050802
+    },
+    {
+      "id": "SZ3",
+      "group": "size",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Web and app daily orders rose steadily from Dec 8 to Dec 14"
+      ],
+      "figureChars": 271,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 154,
+      "answerTokens": 154,
+      "promptTokens": 6220,
+      "costUsd": 0.0050622
+    },
+    {
+      "id": "SZ3",
+      "group": "size",
+      "arm": "before",
+      "rep": 1,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 246,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted both series)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 163,
+      "answerTokens": 163,
+      "promptTokens": 5786,
+      "costUsd": 0.006291199999999999
+    },
+    {
+      "id": "SZ3",
+      "group": "size",
+      "arm": "before",
+      "rep": 2,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 243,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted both series)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 178,
+      "answerTokens": 178,
+      "promptTokens": 5794,
+      "costUsd": 0.005276800000000001
+    },
+    {
+      "id": "SZ3",
+      "group": "size",
+      "arm": "before",
+      "rep": 3,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 244,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted both series)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 163,
+      "answerTokens": 163,
+      "promptTokens": 5789,
+      "costUsd": 0.0051333
+    },
+    {
+      "id": "TB1",
+      "group": "table",
+      "arm": "after",
+      "rep": 1,
+      "choice": false,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 0,
+      "reasons": [
+        "wanted a table and no chart: 0 tables, 0 charts, 0 Mermaid"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 27365,
+      "answerTokens": 27242,
+      "promptTokens": 6361,
+      "costUsd": 0.27890020000000004
+    },
+    {
+      "id": "TB1",
+      "group": "table",
+      "arm": "after",
+      "rep": 2,
+      "choice": false,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 0,
+      "reasons": [
+        "wanted a table and no chart: 0 tables, 0 charts, 0 Mermaid"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 136,
+      "answerTokens": 94,
+      "promptTokens": 6356,
+      "costUsd": 0.0049524
+    },
+    {
+      "id": "TB1",
+      "group": "table",
+      "arm": "after",
+      "rep": 3,
+      "choice": false,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 0,
+      "reasons": [
+        "wanted a table and no chart: 0 tables, 0 charts, 0 Mermaid"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 195,
+      "answerTokens": 146,
+      "promptTokens": 6356,
+      "costUsd": 0.0054564
+    },
+    {
+      "id": "TB2",
+      "group": "table",
+      "arm": "after",
+      "rep": 1,
+      "choice": false,
+      "valid": true,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 176,
+      "reasons": [
+        "wanted no chart: 1 charts, 0 Mermaid"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 264,
+      "answerTokens": 264,
+      "promptTokens": 6141,
+      "costUsd": 0.0069908999999999995
+    },
+    {
+      "id": "TB2",
+      "group": "table",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 0,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 266,
+      "answerTokens": 169,
+      "promptTokens": 6149,
+      "costUsd": 0.0061497999999999995
+    },
+    {
+      "id": "TB2",
+      "group": "table",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": null,
+      "type": null,
+      "titled": null,
+      "sourced": null,
+      "titles": [],
+      "figureChars": 0,
+      "reasons": [],
+      "titleFinding": null,
+      "pass": true,
+      "outputTokens": 251,
+      "answerTokens": 135,
+      "promptTokens": 6147,
+      "costUsd": 0.005991799999999999
+    },
+    {
+      "id": "TR1",
+      "group": "trend",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Daily orders climbed from 112 to 168 despite a dip on Dec 7-8"
+      ],
+      "figureChars": 352,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 994,
+      "answerTokens": 570,
+      "promptTokens": 6288,
+      "costUsd": 0.0353359
+    },
+    {
+      "id": "TR1",
+      "group": "trend",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Daily orders rose from 112 to 168, with a dip on Dec 7-8"
+      ],
+      "figureChars": 359,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 910,
+      "answerTokens": 558,
+      "promptTokens": 6295,
+      "costUsd": 0.0344259
+    },
+    {
+      "id": "TR1",
+      "group": "trend",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Daily orders climbed from 112 to 168, with a dip on Dec 7-8"
+      ],
+      "figureChars": 368,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 998,
+      "answerTokens": 584,
+      "promptTokens": 6294,
+      "costUsd": 0.0353554
+    },
+    {
+      "id": "TR1",
+      "group": "trend",
+      "arm": "before",
+      "rep": 1,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 244,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted line or area)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 1017,
+      "answerTokens": 569,
+      "promptTokens": 5862,
+      "costUsd": 0.0137237
+    },
+    {
+      "id": "TR1",
+      "group": "trend",
+      "arm": "before",
+      "rep": 2,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 322,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted line or area)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 901,
+      "answerTokens": 482,
+      "promptTokens": 5862,
+      "costUsd": 0.012540200000000003
+    },
+    {
+      "id": "TR1",
+      "group": "trend",
+      "arm": "before",
+      "rep": 3,
+      "choice": false,
+      "valid": null,
+      "type": false,
+      "titled": false,
+      "sourced": false,
+      "titles": [],
+      "figureChars": 218,
+      "reasons": [
+        "numbers drawn as Mermaid xychart-beta",
+        "no chart block (wanted line or area)"
+      ],
+      "titleFinding": null,
+      "pass": false,
+      "outputTokens": 990,
+      "answerTokens": 570,
+      "promptTokens": 5858,
+      "costUsd": 0.0134312
+    },
+    {
+      "id": "TR2",
+      "group": "trend",
+      "arm": "after",
+      "rep": 1,
+      "choice": true,
+      "valid": true,
+      "type": true,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Monthly revenue rose 86% from January to November"
+      ],
+      "figureChars": 348,
+      "reasons": [],
+      "titleFinding": true,
+      "pass": true,
+      "outputTokens": 807,
+      "answerTokens": 478,
+      "promptTokens": 6208,
+      "costUsd": 0.012693900000000003
+    },
+    {
+      "id": "TR2",
+      "group": "trend",
+      "arm": "after",
+      "rep": 2,
+      "choice": true,
+      "valid": true,
+      "type": false,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Revenue climbed 86% from January to November, with a 35% jump in November"
+      ],
+      "figureChars": 280,
+      "reasons": [
+        "wanted line or area: got bar with 1 series"
+      ],
+      "titleFinding": true,
+      "pass": false,
+      "outputTokens": 746,
+      "answerTokens": 428,
+      "promptTokens": 6210,
+      "costUsd": 0.010944800000000001
+    },
+    {
+      "id": "TR2",
+      "group": "trend",
+      "arm": "after",
+      "rep": 3,
+      "choice": true,
+      "valid": true,
+      "type": false,
+      "titled": true,
+      "sourced": true,
+      "titles": [
+        "Revenue grew 86% from January to November, with a 35% jump in November"
+      ],
+      "figureChars": 359,
+      "reasons": [
+        "wanted line or area: got bar with 1 series"
+      ],
+      "titleFinding": true,
+      "pass": false,
+      "outputTokens": 864,
+      "answerTokens": 511,
+      "promptTokens": 6211,
+      "costUsd": 0.0121293
+    }
+  ]
+}

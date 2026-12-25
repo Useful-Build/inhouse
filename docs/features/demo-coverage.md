@@ -23,14 +23,24 @@ How the browser layers work, for every screen below:
 |---|---|---|---|
 | Today | heading "3 things need you today." (`act-today`), Welcome / Loading / Quiet day / Cap reached / Check failed variants | act-today*, act-first-day, act-setup-hidden*, act-quiet-day*, act-check-failed*, act-loading, act-cap-today, pop-notifications*, pop-account*, pop-team-bug*, pop-help-guide*, chat-empty | none |
 | Approvals | "Needs your approval" | act-approvals*, act-approvals-empty*, act-approvals-first-day*, act-approvals-loading*, pop-problem-panel*, act-today-approved* | none |
-| Chats | "Kestrel delivery times" (All tasks), a chat's own first line | act-chat-stuck* and 16 more chat states (the batch, jobs, web, the write cards, ticket refund and its steps), act-chats-all*, act-chats-select*, pop-batch-sheet*, pop-trace* | diagram engines and states |
+| Chats | "Kestrel delivery times" (All tasks), a chat's own first line | act-chat-stuck* and 17 more chat states (the batch, jobs, web, the write cards, a proposed team rule, ticket refund and its steps), act-chats-all*, act-chats-select*, pop-batch-sheet*, pop-trace* | diagram engines and states |
 | Library | "All files" | act-library*, act-library-first-day*, act-library-loading*, act-library-select*, act-library-viewer* | none |
 | Routines | "Routines" | act-routines*, act-routine-delete* | none |
 | Activity | "Activity" | act-activity* | none |
-| Tools | "Not connected" | act-tools*, act-tool-shopify*, act-tool-disconnected, act-channel-slack*, act-tool-larkdesk*, act-tool-ledgerline*, act-tool-tidewell*, act-tool-disconnected-unreadable | none |
+| Tools | "Not connected" | act-tools*, act-tool-shopify*, act-tool-disconnected, act-channel-slack*, act-slack-link*, pop-slack-channels*, act-tool-larkdesk*, act-tool-ledgerline*, act-tool-tidewell*, act-tool-disconnected-unreadable | none |
 | Skills | "Suggested for Shopify brands" | act-skills*, act-skill-sharing*, act-skill-references, act-skill-share-question*, act-skill-loading, act-skill-reference-open | none |
 | Usage | "Breakdown" | act-usage*, act-usage-cap | none |
 | Settings | "Profile" and each tab's heading | act-settings-general*, -memory, -audit, -data, -permissions*, -ceiling*, -slack*, -models*, -websites*, -spend*, pop-settings-dropdown* | none |
+
+What the demo's routines and checks show, and the unit test that proves each (`src/agent/mock.routine-runs.test.ts`
+unless named):
+
+- The built-in morning check: four times a day (7:30 AM, 11:30 AM, 2:00 PM and 6:00 PM) in every Today scene, its
+  runs per scenario, each with a report; its demo duration (1m 58s) and tool count (6) match its trace.
+- Team routines: a run that drafted an approval (Held orders check), a run that saved files with a picture (Weekly
+  numbers report), quiet runs that fold, and a run private to its maker that waits on a question (Refund ticket watch).
+- Today's findings open the report of the run that found them; Busy morning's tools and picks agree with its Tools page
+  (`src/agent/mock-scenes.test.ts`).
 
 The mock-only demo specs, and what covers each behaviour that is no longer a browser check. Each covering test is
 matched to the deleted assertions by its title and body. A row marked Kept names what stayed in a browser because

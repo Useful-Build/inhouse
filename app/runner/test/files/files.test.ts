@@ -39,13 +39,14 @@ import type { Preview, PreviewResult } from '../../src/files/convert.ts'
 import { deck } from './support/zip.ts'
 
 // Runs right after each read of a file being saved, so a test can cut a save between the read and the hash.
-const afterRead = vi.hoisted(() => ({ fn: null as (() => void) | null, opened: 0 }))
+const afterRead = vi.hoisted(() => ({ fn: null as (() => void) | null, onOpen: null as (() => void) | null, opened: 0 }))
 vi.mock('../../src/files/safe-dir.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/files/safe-dir.ts')>()
   return {
     ...real,
     openFileIn: async (...args: Parameters<typeof real.openFileIn>) => {
       afterRead.opened++
+      afterRead.onOpen?.()
       return real.openFileIn(...args)
     },
     readPrefix: async (...args: Parameters<typeof real.readPrefix>) => {
@@ -107,6 +108,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   afterRead.fn = null
+  afterRead.onOpen = null
   writes.mode = null
   rmSync(cwd, { recursive: true, force: true })
   rmSync(elsewhere, { recursive: true, force: true })
@@ -804,10 +806,11 @@ describe('restoring the chat files', () => {
     expect(r.leftOut).toEqual(['outputs/big.pdf'])
     expect(r.event).toEqual({ type: 'files_restored', restored: 3, bytes: PDF.length * 2 + 4, leftOut: ['outputs/big.pdf'] })
     expect(readFileSync(join(cwd, 'inputs', 'brief one.pdf'))).toEqual(PDF)
-    // A second run on the same work folder (a warm runner): the Worker answers 304 for the binary files here (their
-    // hashes match), and the text one is read again.
+    // A second run on the same work folder (a warm runner): the binary files here stay on the listing's word (their
+    // hashes match), and only the text one is read again.
+    egress.calls.length = 0
     expect((await files(caps({ maxRestoreBytes: PDF.length * 2 + 4 })).f.restore()).event).toMatchObject({ restored: 1, bytes: 4 })
-    expect(egress.notModified.sort()).toEqual(['inputs/brief one.pdf', 'inputs/later.pdf'])
+    expect(egress.calls).toEqual(['GET /files/', 'GET /files/outputs/table.csv'])
   })
 
   // library_get's bring-ins mid-run, any number of them at once (each hook call is its own). The run's restore and
@@ -854,9 +857,8 @@ describe('restoring the chat files', () => {
     egress.files.set('inputs/gif-sku.csv', { body: new Uint8Array(gifSku), contentType: 'text/csv' })
     egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
     await files().f.restore()
-    // Both CSVs read through the files route again (that GET is what the egress captures); the PDF answered 304.
-    expect(egress.notModified).toEqual(['inputs/a.pdf'])
-    expect(egress.calls.filter((c) => c.startsWith('GET /files/inputs/')).sort()).toEqual(['GET /files/inputs/a.pdf', 'GET /files/inputs/gif-sku.csv', 'GET /files/inputs/sheet.csv'])
+    // Both CSVs read through the files route again (that GET is what the egress captures); the PDF isn't asked for.
+    expect(egress.calls.filter((c) => c.startsWith('GET /files/inputs/')).sort()).toEqual(['GET /files/inputs/gif-sku.csv', 'GET /files/inputs/sheet.csv'])
     // The capture now fails (too many tokens, then any other failure): the old copies must not stay readable.
     const real = egress.fetch
     let refused = (url: string) => url.endsWith('.csv')
@@ -870,14 +872,14 @@ describe('restoring the chat files', () => {
     refusal = () => Response.json({ error: 'internal' }, { status: 500 })
     await expect(files().f.restore()).rejects.toThrow(/file download: 500/)
     expect(existsSync(join(cwd, 'inputs', 'gif-sku.csv'))).toBe(false)
-    // Over the budget, an old text copy goes too; the PDF stays (the Worker answered 304: binary, the same bytes).
+    // Over the budget, an old text copy goes too; the PDF stays (the listing names its hash: binary, the same bytes).
     writeFileSync(join(cwd, 'inputs', 'sheet.csv'), sheet)
     egress.fetch = real
     egress.files.delete('inputs/gif-sku.csv')
     expect((await files(caps({ maxRestoreBytes: 10 })).f.restore()).leftOut).toEqual(['inputs/sheet.csv'])
     expect(existsSync(join(cwd, 'inputs', 'sheet.csv'))).toBe(false)
     expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
-    // The over-budget text copy was only probed (answered 204, nothing read or captured); the PDF was answered 304.
+    // The over-budget text copy was only probed (answered 204, nothing read or captured).
     expect(egress.probed).toEqual(['inputs/sheet.csv'])
   })
 
@@ -904,6 +906,93 @@ describe('restoring the chat files', () => {
     egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
     expect((await files().f.restore()).event).toMatchObject({ restored: 1 })
     expect(egress.notModified).toEqual([])
+    expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
+  })
+
+  // How each file already on a kept container's disk is treated, on a listing that names hashes and on one that doesn't
+  // (a Worker from before it): the same files end up here, and only the requests differ.
+  describe.each([
+    { worker: 'a Worker that lists hashes', listsHashes: true },
+    { worker: 'a Worker from before it', listsHashes: false },
+  ])('unchanged files on $worker', ({ listsHashes }) => {
+    const GETS = (n: string) => `GET /files/inputs/${n}`
+    const pdf = (i: number) => new Uint8Array(Buffer.concat([PDF, Buffer.from(`${i}`.padStart(3, '0'))]))
+    const asked = async (f = files().f) => {
+      egress.calls.length = 0
+      const r = await f.restore()
+      return { ...r, gets: egress.calls.filter((c) => c !== 'GET /files/') }
+    }
+    beforeEach(() => {
+      egress.listsHashes = listsHashes
+    })
+
+    it('ten PDFs cost one request with their hashes listed, and a text file and an image are still asked for', async () => {
+      for (let i = 0; i < 10; i++) egress.files.set(`inputs/${i}.pdf`, { body: pdf(i), contentType: 'application/pdf' })
+      egress.files.set('inputs/t.csv', { body: new Uint8Array(Buffer.from('a,b\n')), contentType: 'text/csv' })
+      egress.files.set('inputs/p.png', { body: new Uint8Array(PNG), contentType: 'image/png' })
+      await files().f.restore()
+      const again = await asked()
+      expect(again.gets).toEqual([...(listsHashes ? [] : Array.from({ length: 10 }, (_, i) => GETS(`${i}.pdf`))), GETS('t.csv'), GETS('p.png')])
+      expect(again.event).toMatchObject({ restored: 1, bytes: 4, leftOut: [] })
+      for (const [p, f] of egress.files) expect(new Uint8Array(readFileSync(join(cwd, p)))).toEqual(f.body)
+      expect(readdirSync(join(cwd, 'inputs')).sort()).toEqual([...egress.files.keys()].map((p) => p.slice('inputs/'.length)).sort())
+    })
+
+    it('a copy edited to the same size, resized, deleted or swapped for a symlink since is brought in again', async () => {
+      const names = ['edited', 'resized', 'deleted', 'linked', 'kept']
+      for (const [i, n] of names.entries()) egress.files.set(`inputs/${n}.pdf`, { body: pdf(i), contentType: 'application/pdf' })
+      await files().f.restore()
+      const at = (n: string) => join(cwd, 'inputs', `${n}.pdf`)
+      writeFileSync(at('edited'), Buffer.from(pdf(9)))
+      appendFileSync(at('resized'), 'x')
+      rmSync(at('deleted'))
+      // The link's target holds exactly the stored bytes: it is still not a copy in its place.
+      const target = join(elsewhere, 'same.pdf')
+      writeFileSync(target, pdf(3))
+      rmSync(at('linked'))
+      symlinkSync(target, at('linked'))
+      const again = await asked()
+      expect(again.gets).toEqual(names.slice(0, listsHashes ? 4 : 5).map((n) => GETS(`${n}.pdf`)))
+      expect(again.event.restored).toBe(4)
+      for (const [i, n] of names.entries()) {
+        expect(lstatSync(at(n)).isFile(), n).toBe(true)
+        expect(new Uint8Array(readFileSync(at(n))), n).toEqual(pdf(i))
+      }
+      expect(new Uint8Array(readFileSync(target))).toEqual(pdf(3))
+    })
+
+    it('a file replaced in the chat (the same size) is brought in, one deleted from it goes', async () => {
+      egress.files.set('inputs/a.pdf', { body: pdf(1), contentType: 'application/pdf' })
+      egress.files.set('inputs/b.pdf', { body: pdf(2), contentType: 'application/pdf' })
+      await files().f.restore()
+      egress.files.set('inputs/a.pdf', { body: pdf(3), contentType: 'application/pdf' })
+      egress.files.delete('inputs/b.pdf')
+      const again = await asked()
+      expect(again.gets).toEqual([GETS('a.pdf')])
+      expect(new Uint8Array(readFileSync(join(cwd, 'inputs', 'a.pdf')))).toEqual(pdf(3))
+      expect(readdirSync(join(cwd, 'inputs'))).toEqual(['a.pdf'])
+    })
+
+    it('kept copies use none of the budget: they stay past it, and a bring-in finds one here', async () => {
+      for (let i = 0; i < 3; i++) egress.files.set(`inputs/${i}.pdf`, { body: pdf(i), contentType: 'application/pdf' })
+      await files().f.restore()
+      egress.files.set('inputs/new.pdf', { body: pdf(5), contentType: 'application/pdf' })
+      const { f } = files(caps({ maxRestoreBytes: pdf(5).length }))
+      expect(await f.bringIn('inputs/2.pdf')).toBe('here')
+      expect(await asked(f)).toMatchObject({ leftOut: [], event: { restored: 1, bytes: pdf(5).length } })
+      egress.files.set('inputs/newer.pdf', { body: pdf(6), contentType: 'application/pdf' })
+      expect((await asked(f)).leftOut).toEqual(['inputs/newer.pdf'])
+    })
+  })
+
+  it('a stop while a kept copy is hashed cuts the restore, with nothing more asked', async () => {
+    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
+    await files().f.restore()
+    egress.calls.length = 0
+    const stop = new AbortController()
+    afterRead.onOpen = () => stop.abort()
+    await expect(files().f.restore(stop.signal)).rejects.toThrow()
+    expect(egress.calls).toEqual(['GET /files/'])
     expect(readFileSync(join(cwd, 'inputs', 'a.pdf'))).toEqual(PDF)
   })
 

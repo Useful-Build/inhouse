@@ -11,7 +11,7 @@ import type { TurnFacts } from './turn-spans.ts'
 const T = 1_800_000_000_000
 const base: TurnFacts = {
   turnId: 't_a', runId: 'r_a', chatId: 'c_a', memberId: 'm_alice', memberName: 'Alice', requestId: 'req-1',
-  text: 'How many orders came in today?', answer: 'Twelve orders.', model: 'claude-sonnet-5-5',
+  text: 'How many orders came in today?', answer: 'Twelve orders.', model: 'claude-sonnet-5-6',
   outcome: 'done', failure: null, cancelWhy: null, createdAtMs: T, startedAtMs: T + 200, endedAtMs: T + 9_000,
   promptVersion: 9, jobId: null, source: 'person',
   ledger: { reservedMicro: 250_000, settledMicro: 41_000, how: 'settled' },
@@ -27,7 +27,7 @@ describe('the turn root', () => {
       turnId: 't_a', key: ROOT_KEY, name: 'turn', type: 'agent', startMs: T, endMs: T + 9_000, status: 'ok',
       attributes: {
         'inhouse.turn_id': 't_a', 'inhouse.run_id': 'r_a', 'inhouse.chat_id': 'c_a', 'inhouse.request_id': 'req-1', 'inhouse.outcome': 'done',
-        'inhouse.model': 'claude-sonnet-5-5', 'inhouse.prompt_version': 9, 'inhouse.source': 'person', 'inhouse.queue_wait_ms': 200,
+        'inhouse.model': 'claude-sonnet-5-6', 'inhouse.prompt_version': 9, 'inhouse.source': 'person', 'inhouse.queue_wait_ms': 200,
         'inhouse.reserved_micro': 250_000, 'inhouse.settled_micro': 41_000, 'inhouse.ledger': 'settled',
       },
       input: 'How many orders came in today?', output: 'Twelve orders.',
@@ -55,8 +55,8 @@ describe('tool calls', () => {
     const spans = buildTurnSpans({
       ...base,
       steps: [
-        { atMs: T + 1_000, tool: 'mcp__apps__shopify_orders_search', label: 'Reading Shopify', toolUseId: 'tu_ok', outcome: 'ok' },
-        { atMs: T + 2_000, tool: 'mcp__actions__shopify_order_tag_add', label: 'Asking to change Shopify', toolUseId: 'tu_err', outcome: 'error', errorText: 'The store said no: tag too long' },
+        { atMs: T + 1_000, tool: 'mcp__apps__shopify_orders_search', label: 'Looking at your Shopify', toolUseId: 'tu_ok', outcome: 'ok' },
+        { atMs: T + 2_000, tool: 'mcp__actions__shopify_order_tag_add', label: 'Getting a change ready in Shopify', toolUseId: 'tu_err', outcome: 'error', errorText: 'The store said no: tag too long' },
         { atMs: T + 3_000, tool: 'WebFetch', label: 'Reading a web page', toolUseId: 'tu_deny' },
         { atMs: T + 4_000, tool: 'Read', label: 'Reading a file' },
       ],
@@ -79,7 +79,7 @@ describe('tool calls', () => {
     const spans = buildTurnSpans({
       ...base,
       steps: [
-        { atMs: T + 1_000, tool: 'Agent', label: 'Asking a helper', toolUseId: 'tu_agent', outcome: 'ok' },
+        { atMs: T + 1_000, tool: 'Agent', label: 'Bringing in helpers', toolUseId: 'tu_agent', outcome: 'ok' },
         { atMs: T + 1_500, tool: 'WebSearch', label: 'Searching the web', toolUseId: 'tu_inner', parentToolUseId: 'tu_agent', outcome: 'ok' },
         { atMs: T + 1_600, tool: 'Read', label: 'Reading a file', toolUseId: 'tu_orphan', parentToolUseId: 'tu_elsewhere', outcome: 'ok' },
       ],
@@ -98,7 +98,7 @@ describe('approvals and waits', () => {
   it('a write that waited for a person is an approval span under its call, from the ask to the decision', () => {
     const spans = buildTurnSpans({
       ...base,
-      steps: [{ atMs: T + 1_000, tool: 'mcp__actions__shopify_order_tag_add', label: 'Asking to change Shopify', toolUseId: 'tu_w', outcome: 'ok' }],
+      steps: [{ atMs: T + 1_000, tool: 'mcp__actions__shopify_order_tag_add', label: 'Getting a change ready in Shopify', toolUseId: 'tu_w', outcome: 'ok' }],
       approvals: [
         { actionId: 'ac_1', toolUseId: 'tu_w', verdict: 'ask', state: 'sent', createdAtMs: T + 1_100, decidedAtMs: T + 61_100 },
         { actionId: 'ac_2', toolUseId: 'tu_w', verdict: 'run', state: 'sent', createdAtMs: T + 1_200 },
@@ -163,7 +163,7 @@ describe('approvals and waits', () => {
   it("a call's generation (built in the egress) lands in the turn's trace, a child of the turn root", async () => {
     const [root] = buildTurnSpans(base)
     const gen = generationSpan({
-      turnId: 't_a', callId: 'call_1', chatId: 'c_a', memberId: 'm_alice', model: 'claude-sonnet-5-5', startMs: T + 300, endMs: T + 2_000,
+      turnId: 't_a', callId: 'call_1', chatId: 'c_a', memberId: 'm_alice', model: 'claude-sonnet-5-6', startMs: T + 300, endMs: T + 2_000,
       close: 'tally', status: 200, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, webSearches: 0 },
       micro: 10, input: {}, output: {},
     })
@@ -194,7 +194,7 @@ describe('the timing record (numbers only)', () => {
     const spans = buildTurnSpans({
       ...base,
       steps: [
-        { atMs: T + 1_000, tool: 'Bash', label: 'Running a command', toolUseId: 'tu_timed', outcome: 'ok', ms: 450, auditMs: 20 },
+        { atMs: T + 1_000, tool: 'Bash', label: 'Working it out', toolUseId: 'tu_timed', outcome: 'ok', ms: 450, auditMs: 20 },
         { atMs: T + 2_000, tool: 'Read', label: 'Reading a file', toolUseId: 'tu_untimed', outcome: 'ok' },
       ],
     })
@@ -219,7 +219,17 @@ describe('the timing record (numbers only)', () => {
       'inhouse.t.mark.user': 10, 'inhouse.t.mark.sdk_init': 700, 'inhouse.t.mark.end': 7_000, 'inhouse.t.ttft_ms': 1_500,
       'inhouse.t.tools': 1, 'inhouse.t.model_calls': 1, 'inhouse.t.unaccounted_ms': 1_080,
     })
+    for (const code of ['ready', 'prestart', 'cold_why', 'tools_removed', 'launch_differs']) expect(root!.attributes).not.toHaveProperty(`inhouse.t.${code}`)
     for (const v of Object.values(root!.attributes)) expect(typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean').toBe(true)
     expect(Object.keys(buildTurnSpans(base)[0]!.attributes).filter(k => k.startsWith('inhouse.t.'))).toEqual([])
+  })
+
+  it('the root says whether a session was ready for the turn and, when not, why: codes and field names only', () => {
+    const timing = { turn_ms: 1, start_ms: 1, start: {}, model_calls: [], unaccounted_ms: 0 }
+    const [cold] = buildTurnSpans({ ...base, timing: { ...timing, ready: 'cold', prestart: 'full', container: { marks: {}, sdk: {}, tools: [], cold_why: 'another_launch', launch_differs: 'model', tools_removed: 'tool_changed' } } })
+    expect(cold!.attributes).toMatchObject({ 'inhouse.t.ready': 'cold', 'inhouse.t.prestart': 'full', 'inhouse.t.cold_why': 'another_launch', 'inhouse.t.launch_differs': 'model', 'inhouse.t.tools_removed': 'tool_changed' })
+    const [kept] = buildTurnSpans({ ...base, timing: { ...timing, ready: 'kept', prestart: 'none', container: { marks: {}, sdk: {}, tools: [] } } })
+    expect(kept!.attributes).toMatchObject({ 'inhouse.t.ready': 'kept', 'inhouse.t.prestart': 'none' })
+    expect(kept!.attributes).not.toHaveProperty('inhouse.t.cold_why')
   })
 })

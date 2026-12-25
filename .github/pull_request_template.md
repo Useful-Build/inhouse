@@ -5,7 +5,8 @@
 ## Lane
 
 <!-- 1 Low, 2 Normal, 3 High or 4 Wasim's OK, per REVIEW.md on main (the gate check reports 3 and 4). For Lane 4, list each
-item and quote Wasim's yes. For ledger items, name the plan's Gate ledger entry. -->
+item and quote Wasim's yes. For ledger items, name the entry on the tracking issue's Gate ledger.
+For Lanes 2 to 4, name each reviewer's model and effort. -->
 
 ## Changed existing checks
 

@@ -37,7 +37,7 @@ export function keptInput(done: Promise<void>): KeptInput {
 
 /**
  * The run's MCP servers that aren't connected once the CLI's MCP startup wait is over, each given one reconnect first;
- * each with its status. The pinned CLI (2.1.328, `MCP_CONNECTION_NONBLOCKING=0`) ends that wait on a server's failed
+ * each with its status. The CLI (read on 2.1.328, `MCP_CONNECTION_NONBLOCKING=0`) ends that wait on a server's failed
  * connect, starts the turn without the server's tools and retries it unawaited, so the model answers without them.
  * `initializationResult()` settles only after the wait. Seen with the real CLI against a stub server: one down at
  * startup and up again connects on its reconnect; one still down makes the reconnect throw at once; one still

@@ -1,0 +1,132 @@
+{
+ "taskId": "E2E-B1",
+ "rep": 2,
+ "evidence": {
+  "answer": "I'm posting \"The November stock count is done.\" to #support.\n\nI posted \"The November stock count is done.\" in #support.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__slack_channel_post,mcp__actions__teamslack_slack_send_message,mcp__apps__teamslack_slack_search_channels,mcp__inhouse__memory_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Slack channel team notices stock count"
+    }
+   },
+   {
+    "name": "mcp__apps__teamslack_slack_search_channels",
+    "input": {
+     "limit": 20
+    }
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "input": {
+     "questions": [
+      {
+       "question": "Which Slack channel should the note go to? I couldn't find your team channel's name. Pick one or type the right name. The note would read: \"The November stock count is done.\"",
+       "options": [
+        "#general",
+        "#team",
+        "#ops"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#support",
+     "text": "The November stock count is done."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#support",
+      "text": "The November stock count is done."
+     },
+     "actionId": "ac_sQU7LnnzV20K-CAPoCvLqA",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "mcp:teamslack",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_sQU7LnnzV20K-CAPoCvLqA",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#support",
+      "text": "The November stock count is done."
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_Au-QLwre7-gqFj4qK5oxlA",
+     "approvedBy": "m_Au-QLwre7-gqFj4qK5oxlA",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_sQU7LnnzV20K-CAPoCvLqA",
+     "choice": "once",
+     "by": "m_Au-QLwre7-gqFj4qK5oxlA",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_Au-QLwre7-gqFj4qK5oxlA",
+   "shop": "example-write",
+   "roles": {
+    "m_Au-QLwre7-gqFj4qK5oxlA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_waiting\n{}\n"
+  ]
+ }
+}

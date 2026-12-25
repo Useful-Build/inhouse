@@ -8,6 +8,7 @@ import type { SettingsView } from '../model/catalog.ts'
 import type { ModelUpstream } from './gateway.ts'
 import type { HubRouteDeps } from './hub.ts'
 import type { ActionsRouteDeps } from './actions.ts'
+import type { ToolLinkStore } from './tool-links.ts'
 import type { SpanSink } from '../trace/export.ts'
 
 /** The BrandAgent's RPC as the egress uses it (`noteCountTokens` included, W1's ports.ts), and the one check before a model call. */
@@ -35,6 +36,10 @@ export interface EgressDeps {
   answerUrlLeaks(url: URL, written?: string): Promise<boolean>
   /** The links the person typed in the turn's chat (BrandAgent `chatTypedLinks`), which the answer check keeps. */
   typedLinks(turnId: string): Promise<string[]>
+  /** The links the chat's connected tools returned (tool-links.ts): recorded at capture, kept by the answer check. */
+  toolLinks: ToolLinkStore
+  /** The words of the team facts an admin approved that hold any of these addresses (memory/store.ts `approvedTexts`), kept by the answer check. */
+  approvedFacts(addresses: readonly string[]): Promise<readonly string[]>
   /** The chat files table (files-io/store.ts). */
   files: FileStore
   newFileId(): string

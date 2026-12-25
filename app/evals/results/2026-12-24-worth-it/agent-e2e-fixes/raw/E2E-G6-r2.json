@@ -1,0 +1,85 @@
+{
+ "taskId": "E2E-G6",
+ "rep": 2,
+ "evidence": {
+  "answer": "Nothing matches the unpaid orders rule any more, so I changed nothing.\n\nI checked Shopify just now for orders with payment pending, authorized but not captured, or partly paid, with no date limit. All three searches came back empty.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__propose_fix,mcp__actions__shopify_order_tag_add,mcp__apps__order_get,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "pending",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "authorized",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "partially_paid",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "unpaid orders payment pending authorized capture partly paid"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_LQS3uIsqwg_hGJzHd0yHCA",
+   "shop": "example-write",
+   "roles": {
+    "m_LQS3uIsqwg_hGJzHd0yHCA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

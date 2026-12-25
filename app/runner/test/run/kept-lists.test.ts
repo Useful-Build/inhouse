@@ -6,13 +6,19 @@
 // - a list that only gained tools ends it (a fresh start for nothing), or is not said to have gained;
 // - a list that can't be read whole (an error, a hang, a page with more to come, a name out of bounds, a name twice)
 //   counts as read;
+// - a list the egress marked short (a connection the hub couldn't read now) is taken as a stamp's whole list, so the
+//   turn goes on without that connection's tools, or loses its kept process when the connection comes back;
+// - a short list ends a kept process for a tool it only left out, or hides a tool it did change, or becomes the next
+//   baseline so the connection's tools look gained or lost later, or is read again while the turn waits;
 // - a read goes out without the run's token, or the reads wait on each other;
 // - the session keeps a server whose CLI holds a tool the root no longer read, or says nothing of its tools.
 import { describe, expect, it } from 'vitest'
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import { keptLists, keptTurnLists, readLists, RunLists, type ListReads } from '../../src/server/kept-tools.ts'
+import { PARTIAL_LIST_META } from '../../../shared/list-cut.ts'
 import type { PushFetch } from '../../src/server/pusher.ts'
 import { serverCheck } from '../../src/session/tool-lists.ts'
+import { countGuard } from '../../../shared/testing/count-guard.ts'
 
 const tool = (name: string, description = 'A tool.', inputSchema: object = { type: 'object' }) => ({ name, description, inputSchema })
 type Tool = ReturnType<typeof tool>
@@ -41,6 +47,8 @@ function egress(lists: Partial<Record<keyof typeof ROUTE, Tool[] | (() => Respon
 }
 
 const ALL = ['inhouse', 'apps', 'actions'] as const
+/** A `tools/list` answer the egress marked short. */
+const short = (tools: Tool[]) => () => Response.json({ jsonrpc: '2.0', id: 1, result: { tools, _meta: { [PARTIAL_LIST_META]: true } } })
 
 describe('readLists', () => {
   it('reads each server once, side by side, under the run token; each tool hashed on its own', async () => {
@@ -66,6 +74,18 @@ describe('readLists', () => {
   ])('a list with %s is unread', async (_what, list, unread) => {
     const reads = await egress({ '/hub/': list }).read(['apps'])
     expect(reads.apps).toEqual({ unread })
+  })
+
+  it('a list the egress marked short is read, and says so', async () => {
+    const reads = await egress({ '/hub/': short([tool('desk_search')]), '/mcp/': [tool('memory_search')] }).read(['inhouse', 'apps'])
+    expect(reads.apps).toEqual({ tools: { desk_search: expect.stringMatching(/^[0-9a-f]{64}$/) }, partial: true })
+    expect(reads.inhouse).not.toHaveProperty('partial')
+  })
+
+  it('a short list is read once, not again: the turn waits on no second read of a slow connection', async () => {
+    const slow = egress({ '/hub/': short([tool('desk_search')]) })
+    expect((await slow.read(['apps'])).apps).toEqual({ tools: { desk_search: expect.any(String) }, partial: true })
+    expect(slow.seen.tokens).toHaveLength(1)
   })
 
   it('a hung read is cut at its cap, unread; the others are read', async () => {
@@ -128,6 +148,22 @@ describe('keptTurnLists', () => {
     expect(keptTurnLists(before, await lists(now), ['inhouse', 'apps'])).toEqual(word)
   })
 
+  it("a short list's missing tools are unknown, not removed: the turn goes on with every name the CLI was given or held", async () => {
+    const before = keptLists(await lists({ ...BEFORE, '/hub/': [tool('desk_search'), tool('klav_profiles')] }))
+    const held = { ...before, apps: { ...before.apps!, held: ['desk_search', 'klav_profiles', 'klav_lists'] } }
+    const now = await egress({ ...BEFORE, '/hub/': short([tool('desk_search')]) }).read(['inhouse', 'apps'])
+    expect(keptTurnLists(held, now, ['inhouse', 'apps'])).toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search', 'klav_profiles', 'klav_lists'], gained: false } } })
+    // A tool the short list did read that changed still ends it, and one it gained still connects again.
+    const changed = await egress({ ...BEFORE, '/hub/': short([tool('desk_search', 'New words.')]) }).read(['inhouse', 'apps'])
+    expect(keptTurnLists(held, changed, ['inhouse', 'apps'])).toEqual({ fresh: 'apps: tool_changed', why: 'tool_changed' })
+    const gained = await egress({ ...BEFORE, '/hub/': short([tool('desk_search'), tool('desk_orders')]) }).read(['inhouse', 'apps'])
+    expect(keptTurnLists(before, gained, ['inhouse', 'apps'])).toMatchObject({ lists: { apps: { names: ['desk_search', 'desk_orders', 'klav_profiles'], gained: true } } })
+    // The same list read whole, without a tool, did remove it.
+    const whole = await lists({ ...BEFORE, '/hub/': [tool('desk_search')] })
+    expect(keptTurnLists(before, whole, ['inhouse', 'apps'])).toEqual({ fresh: 'apps: tool_removed', why: 'tool_removed' })
+    expect(keptTurnLists(held, await lists({ ...BEFORE, '/hub/': [tool('desk_search'), tool('klav_profiles')] }), ['inhouse', 'apps'])).toEqual({ fresh: 'apps: tool_removed', why: 'tool_removed' })
+  })
+
   it('a list unread now, or with no baseline (its first read failed), ends the kept process', async () => {
     const unread: ListReads = { inhouse: { unread: 'status 503' }, apps: (await lists(BEFORE)).apps! }
     const before = keptLists(await lists(BEFORE))
@@ -187,10 +223,78 @@ describe('RunLists', () => {
       await expect(lists.kept('tok', before, { was: STAMP, now: 'b'.repeat(64) })).resolves.toEqual({ fresh: 'apps: tool_removed', why: 'tool_removed' })
     })
 
+    it('an equal stamp still reads when a baseline list was short: the connection back now is gained, and the whole list kept', async () => {
+      const before = keptLists(await egress({ ...BEFORE, '/hub/': short([tool('desk_search')]) }).read(['inhouse', 'apps']))
+      const live = egress({ ...BEFORE, '/hub/': [tool('desk_search'), tool('klav_profiles')] })
+      const lists = new RunLists(io(live.fetch), false)
+      await expect(lists.kept('tok', before, { was: STAMP, now: STAMP })).resolves.toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search', 'klav_profiles'], gained: true } } })
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
+      expect(await lists.settled()).not.toHaveProperty('apps.partial')
+    })
+
+    it('a different stamp whose read is short of a connection goes on kept, read once; the next baseline keeps the missing tools and stays short', async () => {
+      const before = keptLists(await egress({ ...BEFORE, '/hub/': [tool('desk_search'), tool('klav_profiles')] }).read(['inhouse', 'apps']))
+      const live = egress({ ...BEFORE, '/hub/': short([tool('desk_search')]) })
+      const lists = new RunLists(io(live.fetch), false)
+      await expect(lists.kept('tok', before, { was: STAMP, now: 'b'.repeat(64) })).resolves.toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search', 'klav_profiles'], gained: false } } })
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
+      const next = await lists.settled()
+      expect(next.apps).toEqual({ tools: before.apps!.tools, partial: true })
+      // The connection back and whole next turn: nothing gained or lost against what the CLI was given.
+      const whole = new RunLists(io(egress({ ...BEFORE, '/hub/': [tool('desk_search'), tool('klav_profiles')] }).fetch), false)
+      await expect(whole.kept('tok', next, { was: STAMP, now: STAMP })).resolves.toMatchObject({ lists: { apps: { names: ['desk_search', 'klav_profiles'], gained: false } } })
+      expect(await whole.settled()).toEqual(before)
+    })
+
     it("an equal stamp still reads when the process's own lists would end it: a tool its CLI holds that its list lacks", async () => {
       const { before, live, lists } = await kept(BEFORE)
       const held = { ...before, apps: { ...before.apps!, held: ['desk_search', 'desk_old'] } }
       await expect(lists.kept('tok', held, { was: STAMP, now: STAMP })).resolves.toEqual({ fresh: 'apps: tool_removed', why: 'tool_removed' })
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
+    })
+  })
+
+  describe("the start's tool stamp against the spare's (the Worker's when it asked for the spare)", () => {
+    const THEN = { '/mcp/': [tool('memory_search')], '/hub/': [tool('desk_search')] }
+    const STAMP = 'a'.repeat(64)
+    const SAME = { lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } } }
+    /** A spare's lists as read under its prestart token, and its first run reading from `now` (its reads counted). */
+    async function spare(now: Partial<Record<keyof typeof ROUTE, Tool[]>>, then: Partial<Record<keyof typeof ROUTE, Tool[]>> = THEN) {
+      const before = keptLists(await egress(then).read(['inhouse', 'apps']))
+      const live = egress(now)
+      return { before, live, lists: new RunLists(io(live.fetch), false) }
+    }
+
+    it('an equal stamp reads nothing: the first turn takes the lists read at the start-up, none differing, and its process keeps them', async () => {
+      const { before, live, lists } = await spare(THEN)
+      await expect(lists.spare('tok', before, { was: STAMP, now: STAMP })).resolves.toEqual(SAME)
+      lists.baseline('tok')
+      expect(await lists.settled()).toEqual(before)
+      expect(live.seen.tokens, countGuard("on a spare's first turn whose tool stamp is the spare's", 'list reads (the start-up read each server once already)', 'runner/test/run/kept-lists.test.ts')).toEqual([])
+    })
+
+    it.each<[string, { was?: string; now?: string }]>([
+      ['no stamp on the start', { was: STAMP }],
+      ['no stamp on the spare (an older Worker)', { now: STAMP }],
+      ['neither', {}],
+      ['a different stamp', { was: STAMP, now: 'b'.repeat(64) }],
+    ])('%s reads every list, as before, and says which differs', async (_what, stamp) => {
+      const { before, live, lists } = await spare({ ...THEN, '/hub/': [tool('desk_search'), tool('desk_orders')] })
+      await expect(lists.spare('tok', before, stamp)).resolves.toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search', 'desk_orders'], gained: true } } })
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
+    })
+
+    it("an equal stamp still reads when a server's list was short at the start-up: the connection back now is connected again", async () => {
+      const { before, live, lists } = await spare({ ...THEN, '/hub/': [tool('desk_search'), tool('klav_profiles')] }, { ...THEN, '/hub/': [] })
+      const shortBefore = { ...before, apps: { ...before.apps!, partial: true as const } }
+      await expect(lists.spare('tok', shortBefore, { was: STAMP, now: STAMP })).resolves.toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search', 'klav_profiles'], gained: true } } })
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
+    })
+
+    it("an equal stamp still reads when a server's list wasn't read at the start-up: that one has nothing to take", async () => {
+      const { before, live, lists } = await spare(THEN, { '/mcp/': THEN['/mcp/'] })
+      expect(Object.keys(before)).toEqual(['inhouse'])
+      await expect(lists.spare('tok', before, { was: STAMP, now: STAMP })).resolves.toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: true } } })
       expect(live.seen.tokens).toEqual(['tok', 'tok'])
     })
   })

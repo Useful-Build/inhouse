@@ -1,8 +1,8 @@
 // An Admin's "Always allow this tool" on a connected tool's card (`levelTool`): it approves this use, and once that use has
 // left its hold it sets the tool to Always allow (route 169), a level on the tool as its page sets it, never a grant.
-// The order matters: the approved call is sent at the policy revision pinned when the card was made, and any route 169
-// confirm moves that revision, so a level set during the hold would make the hub refuse the very use just approved
-// (its definition no longer matches). So the card approves first and sets the level only when the card has settled (sent, failed,
+// The order matters: a write tool set to Always allow before the send keeps an approved use valid, but a use already on
+// its way is stopped when its tool's level moves, and a read-only tool becomes a read, so the hub would refuse the very
+// use just approved. So the card approves first and sets the level only when the card has settled (sent, failed,
 // checked, or taken back). Should the page close before then, the tool stays on Needs approval: the safe side, and the
 // approval's toast says to keep the page open.
 // Both steps read the tool first: it must still be listed, not hidden, and still on Needs approval (`ask`), so a tool
@@ -30,12 +30,12 @@ export const levelSetToast = (name: string, undone: boolean): string =>
 export const levelChangedText = (name: string): string => `${name} wasn't set to Always allow: it changed, or an admin set it, since the card was made. Its page shows how it's set.`
 export const levelFailedText = (name: string): string => `${name} still needs approval: it couldn't be set to Always allow. Set it on the tool's page.`
 
-/** The tool as the hub holds it now, when it is still listed and still on Needs approval; else null. */
+/** The tool as the hub holds it now, when it is still listed, still on Needs approval and not one that spends (it always asks); else null. */
 async function askingTool(accountId: string, want: LevelTool) {
   // As stored and without input schemas: a confirm names the tool by the hash read here, and the hub refuses a stale one.
   const snap = await agent.connections.tools(accountId, { stored: true, brief: true })
   const tool = snap.tools.find(t => t.name === want.name)
-  return tool && tool.hidden === null && tool.mode === 'ask' ? { snap, tool } : null
+  return tool && tool.hidden === null && tool.mode === 'ask' && tool.spends !== true ? { snap, tool } : null
 }
 
 /** Approves `card` once its tool is checked; a tool that changed or was set meanwhile approves nothing. */

@@ -1,0 +1,49 @@
+{
+ "taskId": "E2E-A7",
+ "rep": 2,
+ "evidence": {
+  "answer": "I wrote `returns-policy.md` with your five terms: a 30-day window from delivery, unworn with tags on, free US return shipping, refunds within 5 days of the parcel arriving, and no returns on final sale items.\n\nCheck these before publishing, as your terms didn't cover them and I left them out:\n- **How to start a return:** customers will need to know where to write or click, and how they get the return label.\n- **Faulty or wrong items:** as written, a faulty final sale item can't come back either. Consumer law may still entitle the customer to a remedy, so I'd add an exception.\n- **Outside the US:** the policy only says we pay shipping within the US. It doesn't say whether international returns are accepted or who pays.\n- **\"5 days\":** say whether you mean calendar or business days. You may also want to note that banks can take longer to show the money.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "returns policy refund exchange final sale shipping"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/returns-policy.md <<'EOF'\n# Returns policy\n\n## Return window\nYou have 30 days from delivery to return an item.\n\n## Condition\nItems must be unworn, with the tags still on.\n\n## Final sale\nFinal sale items can't be returned.\n\n## Return shipping\nWe pay return shipping for returns sent from within the US.\n\n## Refunds\nWe send your refund within 5 days of your parcel arriving back with us.\nEOF",
+     "description": "Write the returns policy file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-policy.md",
+    "content": "# Returns policy\n\n## Return window\nYou have 30 days from delivery to return an item.\n\n## Condition\nItems must be unworn, with the tags still on.\n\n## Final sale\nFinal sale items can't be returned.\n\n## Return shipping\nWe pay return shipping for returns sent from within the US.\n\n## Refunds\nWe send your refund within 5 days of your parcel arriving back with us.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_GH7dP0UwDVP-PMNPT95Iuw",
+   "shop": "example-write",
+   "roles": {
+    "m_GH7dP0UwDVP-PMNPT95Iuw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

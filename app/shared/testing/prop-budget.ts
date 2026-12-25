@@ -40,12 +40,13 @@ export const TIERS = {
   // Plan §2.6's rows (the heavy storage properties, about 53% of the unit job's file time).
   'write-safety.main': { pr: 400, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.property.test.ts W1 to W7' },
   'write-safety.send-path': { pr: 300, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.property.test.ts W1 to W7 on the send path' },
-  'write-safety.m3': { pr: 300, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.property.test.ts M3 W1 to W9' },
-  'write-safety.scripts': { pr: 80, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.property.test.ts scripts W1 to W11' },
-  'write-safety.batch-send': { pr: 300, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.property.test.ts M3 batch send path' },
-  'write-safety.rare': { pr: 150, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.property.test.ts #597 rare paths' },
+  'write-safety.m3': { pr: 300, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.m3.property.test.ts M3 W1 to W9' },
+  'write-safety.scripts': { pr: 80, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.m3.property.test.ts scripts W1 to W11' },
+  'write-safety.batch-send': { pr: 300, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.batch-send.property.test.ts M3 batch send path' },
+  'write-safety.rare': { pr: 150, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.batch-send.property.test.ts #597 rare paths' },
   'outbox': { pr: 300, env: 'ignore', deep: 'share', where: 'server/outbox/outbox.property.test.ts every kind of step' },
   'outbox.send-path': { pr: 300, env: 'ignore', deep: 'share', where: 'server/outbox/outbox.property.test.ts the send path' },
+  'outbox.group': { pr: 150, env: 'ignore', deep: 'share', where: 'server/outbox/group/group.property.test.ts' },
   'jobs': { pr: 150, env: 'ignore', deep: 'share', where: 'server/do/brand-agent/jobs/jobs.property.test.ts' },
   'batch': { pr: 200, env: 'ignore', deep: 'share', where: 'server/outbox/batch/batch.property.test.ts' },
   'answer-links.render': { pr: 3000, env: 'floor', deep: 'same', where: 'src/screens/chat/answer-links.render.test.ts rounds 3 and 4' },
@@ -54,8 +55,8 @@ export const TIERS = {
   'answer-links.route': { pr: 40, env: 'floor', deep: 'share', where: 'server/egress/answer-links.property.test.ts' },
   'grid': { pr: 2, env: 'override', deep: 'same', where: 'server/egress/{taint,taint-files,arg-guard}.property.test.ts, per grid cell (multiplied inside the files)' },
   'fold': { pr: 1000, env: 'override', deep: 'share', where: 'server/people/fold.property.test.ts' },
-  'tool-search': { pr: 40, env: 'override', deep: 'share', where: 'server/mcp/tools/{library/tools,team/member-find}.test.ts' },
-  'default': { pr: 100, env: 'override', deep: 'share', where: 'server/activity/{checks,render}.test.ts, server/api/library.test.ts, server/questions/connect.test.ts, src/state/session.property.test.ts, src/breadcrumbs.property.test.ts, src/agent/contract/agent.contract.test.ts, server/do/brand-agent/start-parallel.property.test.ts, server/do/brand-agent/admit-model.property.test.ts, server/do/brand-agent/prompt-copy.test.ts, server/egress/hub.test.ts (the turn cache), server/egress/store-delta.test.ts, shared/taint/trim-trailing.property.test.ts, src/screens/chat/markdown/figure-estimate.test.ts, server/do/brand-agent/helper-name.property.test.ts, src/screens/chat/view.test.ts (the helpers property), server/api/tool-connections/draft-about.test.ts (the about draft check)' },
+  'tool-search': { pr: 40, env: 'override', deep: 'share', where: 'server/mcp/tools/{library/{tools,delete},team/member-find}.test.ts' },
+  'default': { pr: 100, env: 'override', deep: 'share', where: 'server/activity/{checks,render}.test.ts, server/api/library.test.ts, server/questions/connect.test.ts, src/state/session.property.test.ts, src/state/chat-snapshot.test.ts, src/breadcrumbs.property.test.ts, src/agent/contract/agent.contract.test.ts, server/do/brand-agent/start-parallel.property.test.ts, server/do/brand-agent/admit-model.property.test.ts, server/do/brand-agent/prompt-copy.test.ts, server/egress/hub.test.ts (the turn cache), server/egress/hub-preload.test.ts, server/egress/store-delta.test.ts, server/egress/store-chunks.test.ts, shared/taint/trim-trailing.property.test.ts, src/screens/chat/markdown/figure-estimate.test.ts, server/do/brand-agent/helper-name.property.test.ts, src/screens/chat/view.test.ts (the helpers property), server/api/tool-connections/draft-about.test.ts (the about draft check), src/state/store-live.late-cards.test.ts (the threads an approvals notice reads), server/files-io/range.property.test.ts, server/egress/media.property.test.ts, server/egress/count-answers.property.test.ts, server/today/fixes.property.test.ts, server/routines/retry.test.ts (any order), server/today/fix-result.property.test.ts, server/outbox/batch/change-versions.property.test.ts, server/results/results.property.test.ts, src/screens/results/words.property.test.ts, server/routines/first-check.test.ts (any order), server/today/rules.test.ts, shared/contract/today-reasons.test.ts, server/outbox/like.property.test.ts, server/stock/orders.test.ts (one approval)' },
 } as const satisfies Record<string, Tier>
 
 export type TierName = keyof typeof TIERS

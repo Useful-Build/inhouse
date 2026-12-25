@@ -59,7 +59,7 @@ describe('takeRefusal', () => {
 
   test.prop([
     fc.oneof(
-      fc.record({ model: fc.constantFrom('claude-opus-5-5', 'claude-haiku-5-5') }),
+      fc.record({ model: fc.constantFrom('claude-opus-5-6', 'claude-haiku-5-5') }),
       fc.record({ effort: fc.constantFrom('low', 'high') }),
       fc.record({ systemPrompt: fc.string({ minLength: 1, maxLength: 40 }) }),
       fc.record({ maxTurns: fc.integer({ min: 9, max: 500 }) }),
@@ -68,7 +68,7 @@ describe('takeRefusal', () => {
       fc.record({ webFetchDomains: fc.constant(['example.com']) }),
       fc.record({ webSearch: fc.boolean() }),
       fc.record({ actions: fc.boolean() }),
-      fc.record({ sideModel: fc.constant('claude-sonnet-5-5') }),
+      fc.record({ sideModel: fc.constant('claude-sonnet-5-6') }),
       fc.record({ auditLate: fc.constant(true as const) }),
       fc.record({ fileCaps: fc.record({ maxFileBytes: fc.integer({ min: 1, max: 999_999 }), maxFilesPerTurn: fc.integer({ min: 1, max: 9 }), maxRestoreBytes: fc.constant(10_000_000), allowedTypes: fc.constant(['application/pdf']) }) }),
     ),
@@ -141,6 +141,16 @@ describe('takeRefusal', () => {
       const kept = keptFor(c, { spentUsd })
       const refusal = takeRefusal(kept, config({ runId: 'r2', maxBudgetUsd: ceiling }), PROTOCOL, NOW)
       expect(refusal).toBe(spentUsd + ceiling <= ceiling * KEEP_BUDGET_TURNS ? null : 'budget')
+    },
+  )
+
+  test.prop([fc.double({ min: 0, max: 10, noNaN: true }), fc.double({ min: 0, max: 10, noNaN: true }), fc.double({ min: 0.01, max: 2, noNaN: true })])(
+    'a turn that leaves no full ceiling under the budget is never parked: the next start would only be refused for it',
+    (spentUsd, costUsd, ceiling) => {
+      const c = config({ maxBudgetUsd: ceiling })
+      const after = keptAfterTurn(keptFor(c, { spentUsd }), c, PROTOCOL, { checkpoint: { ...CHECKPOINT }, costUsd, spawnedAt: NOW, now: NOW, lists: {} })
+      const refused = takeRefusal(keptFor(c, { spentUsd: spentUsd + costUsd }), config({ runId: 'r2', maxBudgetUsd: ceiling }), PROTOCOL, NOW) === 'budget'
+      expect(after === null).toBe(refused)
     },
   )
 })

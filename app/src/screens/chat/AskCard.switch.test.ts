@@ -13,7 +13,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ActionCard, MessagePart } from '../../agent/types'
 
-const fake = vi.hoisted(() => ({ action: vi.fn(), answerAction: vi.fn() }))
+const fake = vi.hoisted(() => ({ action: vi.fn(), answerAction: vi.fn(), me: { role: 'member' } as { role: string; memberId?: string } }))
 vi.mock('../../agent', () => ({
   agent: {
     action: fake.action,
@@ -22,11 +22,12 @@ vi.mock('../../agent', () => ({
     onApprovalsChanged: () => () => undefined,
     onQuestionUpdated: () => () => undefined,
     subscribe: () => () => undefined,
-    me: () => ({ role: 'member' }),
+    me: () => fake.me,
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
 vi.mock('../../state/store', () => ({
+  useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] }, people: { members: [{ id: 'm_A', name: 'Dana Kim' }] } }),
   useUi: Object.assign((pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }), { getState: () => ({ scenario: 'Normal' }) }),
 }))
 const { AskPart } = await import('./AskCard')
@@ -48,7 +49,7 @@ const card = (o: Partial<ActionCard> = {}): ActionCard => ({
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host) })
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks() })
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); fake.me = { role: 'member' } })
 const flush = () => act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve() })
 const label = (b: HTMLButtonElement) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = () => [...host.querySelectorAll('button')].map(label)
@@ -62,7 +63,7 @@ describe('an approval in a chat opened again in the same thread', () => {
     fake.action.mockResolvedValueOnce(card())
     showA()
     await flush()
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
     // Chat B: A's card goes. Then denied in another tab, a while later; no notice reaches this one.
     act(() => root.render(null))
     const now = Date.now()
@@ -71,14 +72,16 @@ describe('an approval in a chat opened again in the same thread', () => {
     fake.action.mockReturnValueOnce(new Promise<ActionCard>(r => { land = r }))
     // Back to chat A: drawn as kept, read again behind it.
     showA()
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
     await act(async () => { host.querySelectorAll('button')[0].click() })
     expect(fake.answerAction).not.toHaveBeenCalled()
     expect(fake.action).toHaveBeenCalledTimes(2)
     await act(async () => { land(card({ rev: 2, state: 'denied', can: NONE })) })
     await flush()
     expect(host.querySelector('[data-action-card]')?.getAttribute('data-action-card')).toBe('denied')
-    expect(buttons()).toEqual([])
+    // Its answers fold away, out of reach, as a press's do.
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect([...host.querySelectorAll('button')].every(b => b.disabled)).toBe(true)
     expect(fake.answerAction).not.toHaveBeenCalled()
   })
 
@@ -91,7 +94,17 @@ describe('an approval in a chat opened again in the same thread', () => {
     act(() => { cardFoldOf(part); root.render(createElement(TooltipProvider, null, createElement(AskPart, { actionId: AC2 }))) })
     await flush()
     expect(fake.action).toHaveBeenCalledTimes(1)
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    expect([...host.querySelectorAll('button')].map(b => b.disabled)).toEqual([false, false, false])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
+    expect([...host.querySelectorAll('button')].map(b => b.disabled)).toEqual([false, false, false, false])
+  })
+
+  test("a teammate's card in a run report says whose it is, never this person's own", async () => {
+    recheckOpenCards()
+    fake.me = { role: 'member', memberId: 'm_ME' }
+    fake.action.mockClear().mockResolvedValueOnce(card({ id: AC2, can: NONE }))
+    const part: MessagePart = { type: 'ask', actionId: AC2 }
+    act(() => { cardFoldOf(part); root.render(createElement(TooltipProvider, null, createElement(AskPart, { actionId: AC2 }))) })
+    await flush()
+    expect(host.querySelector('[data-card-kicker]')?.textContent).toBe('Waiting for Dana Kim')
   })
 })

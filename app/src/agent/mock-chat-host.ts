@@ -3,7 +3,8 @@ import type { ErrorReason } from '../../shared/contract/common'
 import type { MockActions } from './mock-actions'
 import type { MockJobs } from './mock-jobs'
 import type { MockRun, RunInfo, ScriptedTurn } from './mock-saved'
-import type { AgentErrorCode, Instant, MessagePart, StoredMessage } from './types'
+import type { AgentErrorCode, Instant, StoredMessage } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
 
 /** What the engine takes from the mock: its state, the sample this.h.k.chats and the pieces it shares (scripts, saved run info, rejections). */
 export interface Host {
@@ -39,4 +40,10 @@ export interface Host {
   loadActions(): Promise<MockActions>
   questionAsked(): void
   loadedActions(): MockActions | null
+  /** A run the server opened by itself (a check-back's), told to whoever follows live notices, as the server's `run.started`. */
+  announceRun(run: { runId: string; chatId: string }): void
+  /** A run ended: a fix it worked on may stand somewhere else now. */
+  runEnded(): void
+  /** The demo Library's live files (a delete card lists the ones it is asked about). */
+  listFiles(): import('./types').LibraryFile[]
 }

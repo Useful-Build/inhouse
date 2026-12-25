@@ -66,6 +66,12 @@ test('Account menu: no team entry, Inhouse support\'s address as plain text; Usa
   await expect(page).toHaveURL(/#\/usage$/)
   await expect(side(page).getByRole('button', { name: /account and settings/i })).toHaveAttribute('aria-current', 'page')
 
+  // Activity too, now that Approvals holds only what waits.
+  await accountItem(page, 'Activity')
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
+  await expect(page).toHaveURL(/#\/activity$/)
+  await expect(side(page).getByRole('button', { name: /account and settings/i })).toHaveAttribute('aria-current', 'page')
+
   await accountItem(page, 'Your settings')
   await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/settings\/you-general$/)

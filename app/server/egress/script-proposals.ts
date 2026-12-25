@@ -26,17 +26,19 @@ import { CODE_RUN_TOOL } from '../do/brand-agent/invocations.ts'
 import { actionsOn, d1Reports, waiterGaveUp } from '../do/brand-agent/asks.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
 import { operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { operationForTool } from '../outbox/operations/index.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
 import type { Proposed } from '../permissions/types.ts'
-import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
-import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
+import type { ConnectionWriteTools, HubWriteTools } from '../do/brand-agent/write-tools.ts'
+import { safeError } from '../safe-error.ts'
+import { approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, laterNoteFor, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
 
 /** The actions route's deps plus BrandAgent's stored sets. */
-export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun'> }
+export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun' | 'markScriptPlain'> }
 
 /** What the agent reads about its script's proposals (server words only). */
 export const SCRIPT_WORDS = {
@@ -47,6 +49,8 @@ export const SCRIPT_WORDS = {
   unknownTool: 'There is no such write tool, so nothing was asked or sent.',
   untrusted: "That tool isn't one Inhouse trusts with other tools' data, so a script can't propose a write to it. Nothing was asked or sent.",
   invalidArgs: 'The details of that write aren\'t valid, so nothing was asked or sent.',
+  /** A proposal that only asks a tool for its input schema: a script proposes writes, and the tool itself answers that. */
+  schemaAsk: "A script can't ask a tool for its input schema. Call the tool itself, outside a script, to read it, then propose the write with its real arguments. Nothing was asked or sent.",
   tooManyRecords: `The script proposed changes to more than ${SCRIPT_PROPOSALS_MAX.records} records in all, so none of them was asked or sent. Propose fewer at once.`,
   note: 'Writes the script proposed. None ran inside the script: each went to Inhouse\'s approvals like a write tool call, and its status says where it stands.',
 } as const
@@ -66,19 +70,30 @@ export type ScriptLeg =
  * Whether a script may propose a write now: an operation on the ceiling is on, or a trusted connection has a write tool
  * the hub lists now. One-door slice 4: a connected tool's write has no ceiling row, so its own listing stands for it
  * (before, its `mcp.tool.call` row did); a script never reaches an untrusted connection, so only a trusted one counts.
- * With no connection in the brand's copy the hub isn't asked: a plain read (`anyToolConnection`). A connection switched
+ * With no connection in the brand's copy the hub isn't asked: a plain read (`connectionRevs`). A connection switched
  * off for the turn's message doesn't count.
  */
 async function mayPropose(d: ScriptRouteDeps, grant: RunGrant): Promise<boolean> {
   if (await actionsOn(d.db)) return true
   // The actions route's own list for the run: none of a connection switched off for the message.
-  return (await connectedWrites(d, runOf(grant))).some(c => c.trusted && c.writeTools.length > 0)
+  return (await connectedWrites(d, runOf(grant))).connections.some(c => c.trusted && c.writeTools.length > 0)
 }
 
 /** Step 1 and the replay half of step 2. */
 export async function scriptLeg(grant: RunGrant, args: Record<string, unknown>, d: ScriptRouteDeps): Promise<ScriptLeg> {
-  if (!(await mayPropose(d, grant))) return { kind: 'plain' }
-  const admitted = await d.rpc.admitAction(grant.turnId, CODE_RUN_TOOL, await auditInputSha256(args))
+  const inputSha256 = await auditInputSha256(args)
+  if (!(await mayPropose(d, grant))) {
+    // A read, and recorded as one before it runs: it can never be admitted later, and a turn a rollout cut can run
+    // again (it called no write). Unmarked, the call still counts as a write: the safe side. So a mark that throws (the
+    // object resetting in a rollout) is logged and the read goes on: the script runs without `propose` either way.
+    try {
+      if (!(await d.rpc.markScriptPlain(grant.turnId, inputSha256))) d.log({ event: 'script_plain_unmarked', turnId: grant.turnId })
+    } catch (err) {
+      d.log({ event: 'script_plain_unmarked', turnId: grant.turnId, error: safeError(err) })
+    }
+    return { kind: 'plain' }
+  }
+  const admitted = await d.rpc.admitAction(grant.turnId, CODE_RUN_TOOL, inputSha256)
   if ('refused' in admitted) {
     d.log({ event: 'script_not_admitted', turnId: grant.turnId, why: admitted.refused })
     return { kind: 'plain' }
@@ -113,24 +128,29 @@ export async function requestProposals(
   if (proposals.length > SCRIPT_PROPOSALS_MAX.proposals) throw new Error('hub: more proposals than a script may make')
   // The hub's word on accounts and connections, read once for this set (each request reads its facts through these).
   let accounts: ReturnType<typeof d.rpc.hubAccounts> | null = null
-  let writes: Promise<ConnectionWriteTools[]> | null = null
+  const writes = new Map<string | undefined, Promise<HubWriteTools>>()
   // Each method named and called on `d.rpc` itself: in the product it is BrandAgent's Durable Object stub, which can't be
   // spread, and where every property read is a remote method, so `d.rpc.askNoted.bind` would be a call to a remote
   // `bind` (M4-E's AT13: the first proposal's card was made, then the set failed with `{"error":"internal"}`).
   const rpc: ScriptRouteDeps['rpc'] = {
     admitAction: (...a) => d.rpc.admitAction(...a), scriptRun: (...a) => d.rpc.scriptRun(...a), keepScriptRun: (...a) => d.rpc.keepScriptRun(...a),
+    markScriptPlain: (...a) => d.rpc.markScriptPlain(...a),
     askNoted: (...a) => d.rpc.askNoted(...a), beginAskWait: (...a) => d.rpc.beginAskWait(...a), endAskWait: (...a) => d.rpc.endAskWait(...a),
     askTurnLive: (...a) => d.rpc.askTurnLive(...a), actionChanged: (...a) => d.rpc.actionChanged(...a), poke: (...a) => d.rpc.poke(...a),
-    cardFacts: (...a) => d.rpc.cardFacts(...a),
+    cardFacts: (...a) => d.rpc.cardFacts(...a), takeQuote: (...a) => d.rpc.takeQuote(...a),
     hubAccounts: () => (accounts ??= d.rpc.hubAccounts()),
-    // Every proposal of the set is the same run's, so the one acting member's list stands for all of them.
-    writeTools: acting => (writes ??= d.rpc.writeTools(acting)),
+    // Every proposal of the set is the same run's, so the one acting member's list of a connection stands for all of them.
+    writeTools: (acting, only) => {
+      const read = writes.get(only) ?? d.rpc.writeTools(acting, only)
+      writes.set(only, read)
+      return read
+    },
   }
   const once: ScriptRouteDeps = { ...d, rpc }
 
   const outcomes: (ProposalOutcome | null)[] = proposals.map(() => null)
   const asked: { i: number; proposed: Proposed }[] = []
-  let connections: ConnectionWriteTools[] | undefined
+  const connections = new Map<string, ConnectionWriteTools>()
   // The first proposal of each payload (tool and arguments, canonical); later equal ones answer as it.
   const firstOf = new Map<string, number>()
   const sameAs = new Map<number, number>()
@@ -154,8 +174,9 @@ export async function requestProposals(
     const c = await connectedCall(once, run, p.tool, p.args)
     if (!c) { refuse('refused', SCRIPT_WORDS.unknownTool); continue }
     if ('refused' in c) { refuse('refused', c.refused.content[0]!.text); continue }
+    if ('described' in c) { refuse('refused', SCRIPT_WORDS.schemaAsk); continue }
     if (!c.target.trusted) { refuse('refused', SCRIPT_WORDS.untrusted); continue }
-    connections = c.connections
+    connections.set(c.target.accountId, c.target)
     asked.push({ i, proposed: c.proposed })
   }
 
@@ -163,8 +184,9 @@ export async function requestProposals(
     // The turn's request id on the outbox rows a script proposes (a fresh one for a turn no request sent).
     db: d.db, requestId: grant.requestId ?? d.requestId(), now: d.now,
     facts: outboxFacts({
-      db: d.db, hubAccounts: () => rpc.hubAccounts(), cardFacts: cardFactsReader(rpc),
-      ...(connections ? { connections: async () => connections! } : {}),
+      // A set of connected writes alone needs no built-in account (actions.ts `callAction`).
+      db: d.db, hubAccounts: async () => (asked.every(a => a.proposed.operation === 'mcp.tool.call') ? [] : rpc.hubAccounts()), cardFacts: cardFactsReader(rpc),
+      ...(connections.size > 0 ? { connections: async () => [...connections.values()], takeQuote: (turnId, key) => rpc.takeQuote(turnId, key) } : {}),
     }),
     schedule: (actionId, atMs) => rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   })
@@ -215,12 +237,14 @@ export async function requestProposals(
       }
     }
     const name = await approverName(d.db, action)
+    const laterWait = await laterItemsWait(d.db, action, d.now())
+    const later = laterNoteFor(action, admitted.chatId)
     if (r.outcome === 'collected') {
       const state = itemState(r.item, action)
-      outcomes[a.i] = { n, tool, status: state, message: `${itemWords(r.item, action, name)}${isFinal(state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id, item: r.item.n }
+      outcomes[a.i] = { n, tool, status: state, message: `${itemWords(r.item, action, name, laterWait)}${isFinal(state) || later === undefined ? '' : ` ${later}`}`, approval_id: action.id, item: r.item.n }
       continue
     }
-    outcomes[a.i] = { n, tool, status: action.state, message: `${wordsFor(action, name)}${isFinal(action.state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id }
+    outcomes[a.i] = { n, tool, status: action.state, message: `${wordsFor(action, name, laterWait)}${isFinal(action.state) || later === undefined ? '' : ` ${later}`}`, approval_id: action.id }
   }
   d.log({ event: 'script_proposals', turnId: admitted.turnId, proposals: proposals.length, asked: asked.length })
   return answerSame()

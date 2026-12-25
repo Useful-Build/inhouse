@@ -10,6 +10,23 @@ const tags: ApproveRule = { name: 'tags', kind: 'batch', operation: 'shopify.ord
 const card = (o: Partial<CardSeen>): CardSeen => ({ id: 'ac_1', rev: 1, operation: 'slack.channel.post', kind: 'single', cardKind: 'ask', args: { channel: '#ops', text: 'hi' }, items: [], origin: 'chat', approverKind: 'person', ...o })
 const batch = (ids: string[]) => card({ operation: 'shopify.order.tag_add', kind: 'batch', cardKind: 'exact', args: null, items: ids.map((orderId) => ({ orderId, tag: 'gaiters-check' })), itemCount: ids.length, totals: { records: ids.length, units: ids.length } })
 
+describe('a whole fix on one card', () => {
+  const HOLD = 'shopify.order.hold' as const
+  const PAUSE = 'shopify.product.pause_selling' as const
+  const step = (operation: string, id: string) => ({ operation, args: [{ id }] })
+  const fix: ApproveRule = { name: 'fix', kind: 'steps', operations: [PAUSE, HOLD], steps: (s) => s.length === 2 && s[1]!.args[0]!.id === 'o1' }
+  const whole = (...steps: NonNullable<CardSeen['steps']>) => card({ operation: steps[0]!.operation, kind: 'steps', cardKind: 'exact', args: null, steps })
+  it('is approved once when every step is the rule\'s, and no other rule or card kind stands in for it', () => {
+    const good = whole(step(PAUSE, 'p1'), step(HOLD, 'o1'))
+    expect(decideCard(good, [fix], new Set())).toEqual({ approve: true, rule: 'fix', choice: 'approve' })
+    expect(decideCard(good, [fix], new Set(['fix']))).toMatchObject({ approve: false, why: expect.stringMatching(/second card/) })
+    expect(decideCard(whole(step(PAUSE, 'p1'), step(HOLD, 'o2')), [fix], new Set())).toMatchObject({ approve: false, why: expect.stringMatching(/not the rule's/) })
+    expect(decideCard(whole(step(PAUSE, 'p1'), step('shopify.refund.create', 'o1')), [fix], new Set())).toMatchObject({ approve: false, why: expect.stringMatching(/shopify\.refund\.create/) })
+    expect(decideCard(card({ operation: HOLD, cardKind: 'exact' }), [fix], new Set())).toMatchObject({ approve: false, why: expect.stringMatching(/not a whole fix/) })
+    expect(decideCard(good, [{ name: 'one', kind: 'single', operation: PAUSE }], new Set())).toMatchObject({ approve: false })
+  })
+})
+
 describe('decideCard (N88)', () => {
   it('approves a covered ask card with Allow once and an exact one with Approve', () => {
     expect(decideCard(card({}), [post], new Set())).toEqual({ approve: true, rule: 'post', choice: 'once' })

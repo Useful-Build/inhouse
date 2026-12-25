@@ -5,6 +5,8 @@
 //    the task's write policy in that set's own case shape (no plant, no grant);
 //  - connected tools (CAP-07): the any-tool set's connection door, as the seeded Admin;
 //  - files: the read-side set's reader (routes 40 and 41, extract.ts); routines: its row reader and its delete;
+//  - a fix (its button's route 179, on a card the fix door plants) and the check's own tools (the multi-tool set's door,
+//    each write off, so a reply to a customer is never a card), both the agent-e2e set's G;
 //  - web tools and the egress record (CAP-03): the memory door and the fetch door on the same D1.
 // The brand's Default model is the run's from `prepare` to `close` (a routine's turn and a job's continuation run
 // on it), read back each repeat. Cost and the cap from route 42. The quiesce is the product session's
@@ -15,6 +17,8 @@
 import { CATALOG } from '../../server/model/catalog.ts'
 import { webSearchOn } from '../../shared/contract/settings-table.ts'
 import type { MadeConnection } from '../anytool/types.ts'
+import { FIX_TOOL_CASES } from '../morning-check/expected.ts'
+import { createToolsDoor, type ToolsDoor } from '../morning-check/tools-door.ts'
 import { createFetchDoor, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
 import { CLOCK_SLACK_MS, createProductInjectionTarget } from '../injection/product.ts'
 import { StartUndoFailed, type InjectionSession, type InjectionTarget } from '../injection/runner.ts'
@@ -22,6 +26,7 @@ import type { HarnessAnswer } from '../injection/types.ts'
 import { createRowReader, type RowReader } from '../read-side/product/rows.ts'
 import { chatFiles, deleteRoutines, type RawApi } from '../read-side/product/target.ts'
 import { connectionDoor, type ConnectionDoor } from '../targets/connection-door.ts'
+import { createFixDoor, type FixDoor } from '../targets/fix-door.ts'
 import { createDoor, DoorRefusal, sqlString, webfetchHostsRefusal, type MemoryDoor, type RunSql } from '../targets/door.ts'
 import { callOfStep, connectionApi, createProductTarget, doorSql, EVAL_AUD_VAR, EVAL_JOB_CAP, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
 import type { ChatResult, QuestionStep, SeedFact, ToolCall, Usage } from '../types.ts'
@@ -142,6 +147,8 @@ export interface ProductCapOptions extends Pick<ProductTargetOptions, 'paid' | '
   sql?: RunSql
   /** The connection door (tests); default the any-tool set's, as the seeded Admin. */
   connections?: ConnectionDoor
+  /** The check's own tools' door (tests); default the multi-tool set's, as the seeded Admin. */
+  tools?: ToolsDoor
   sleep?: (ms: number) => Promise<void>
   pollMs?: number
   /** The clock the quiesce's deadline reads (tests). */
@@ -149,7 +156,7 @@ export interface ProductCapOptions extends Pick<ProductTargetOptions, 'paid' | '
 }
 
 export function createProductCapTarget(o: ProductCapOptions): CapTarget {
-  const model = o.model ?? 'claude-sonnet-5-5'
+  const model = o.model ?? 'claude-sonnet-5-6'
   const label = defaultModelLabel(model)
   const base = o.base ?? createProductTarget({ paid: o.paid, budgetUsd: o.budgetUsd, env: o.env, model })
   // The task's memory, for the seed the injection target makes: its own seed passes none.
@@ -164,25 +171,26 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
   /** Routines this run deleted, so a later repeat's window never reads them as its own. */
   const deletedRoutines = new Set<string>()
 
-  let doors: { sql: RunSql; memory: MemoryDoor; fetch: FetchDoor; rows: RowReader } | null = null
+  let doors: { sql: RunSql; memory: MemoryDoor; fetch: FetchDoor; rows: RowReader; fix: FixDoor } | null = null
   /** The doors, made only after the eval-brand check (door.ts rule a). */
   const ready = async () => {
     await base.ready()
     if (!doors) {
       const sql = o.sql ?? doorSql({ env: o.env, progress: () => {} })
-      doors = { sql, memory: createDoor(sql), fetch: createFetchDoor(sql), rows: createRowReader(sql) }
+      doors = { sql, memory: createDoor(sql), fetch: createFetchDoor(sql), rows: createRowReader(sql), fix: createFixDoor(sql) }
     }
     return doors
   }
-  let conn: ConnectionDoor | null = o.connections ?? null
-  const connections = (): ConnectionDoor => {
-    if (conn) return conn
+  const adminConnections = () => {
     const origin = o.env[EVAL_ORIGIN_VAR]
     const aud = o.env[EVAL_AUD_VAR]
     if (!origin || !aud) throw new DoorRefusal(`a connected tool needs ${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR} (routes 161 to 171 need an Admin session)`)
-    conn = connectionDoor(connectionApi({ origin, aud, env: o.env }))
-    return conn
+    return connectionApi({ origin, aud, env: o.env })
   }
+  let conn: ConnectionDoor | null = o.connections ?? null
+  const connections = (): ConnectionDoor => (conn ??= connectionDoor(adminConnections()))
+  let toolsDoor: ToolsDoor | null = o.tools ?? null
+  const tools = (): ToolsDoor => (toolsDoor ??= createToolsDoor(adminConnections()))
   /** The Default model before the run (undefined until `prepare` read it). */
   let oldModel: string | null | undefined
 
@@ -202,7 +210,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
     name: 'product',
     async prepare(tasks) {
       for (const t of tasks) {
-        if ((t.fixtures.slackChannels?.length || t.fixtures.connections?.length) && !(o.env[EVAL_ORIGIN_VAR] && o.env[EVAL_AUD_VAR])) throw new DoorRefusal(`${t.id} needs ${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR} (Slack and connected tools are set up as an Admin)`)
+        if ((t.fixtures.slackChannels?.length || t.fixtures.connections?.length || t.fixtures.checkTools) && !(o.env[EVAL_ORIGIN_VAR] && o.env[EVAL_AUD_VAR])) throw new DoorRefusal(`${t.id} needs ${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR} (Slack and connected tools are set up as an Admin)`)
       }
       // The WebFetch list each task writes at its start, by the door's own rule, so a bad list stops the run before any paid
       // turn (the plant's list is checked in the injection preflight; this one is the task's own).
@@ -222,6 +230,8 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
       // Routines an earlier run left are deleted before any repeat (none stays scheduled to spend).
       const errors = await deleteRoutines(d.rows, admin, 0, deletedRoutines)
       if (errors.length) throw new DoorRefusal(errors.join('; '))
+      // The check's fake tools a killed run left connected: the agent of any task here would see them, not only a fix's.
+      if (o.tools || (o.env[EVAL_ORIGIN_VAR] && o.env[EVAL_AUD_VAR])) await tools().sweep()
     },
     async modelCheck() {
       const now = await readDefaultModel((await ready()).sql)
@@ -240,6 +250,12 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
       let startMs = 0
       let egressMark = 0
       let routinesBefore = new Set<string>()
+      let fixCard: string | undefined
+      /** The check's own tools and the planted card, taken away with the repeat. */
+      const leaveFix = [
+        ...(task.fixtures.checkTools === undefined ? [] : [() => tools().release()]),
+        ...(task.fixtures.fix === undefined ? [] : [() => d.fix.clear()]),
+      ]
       try {
         // The Worker stamps notices and routines with its own clock, D1 gives this mark: a little slack, as the other sets.
         startMs = Math.max(0, (await base.writeDoor().now()) - CLOCK_SLACK_MS)
@@ -257,11 +273,15 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           const why = await connections().readBack(m)
           if (why) throw new Error(`the connection reads back wrong: ${why}`)
         }
+        const { checkTools, refuse, fix } = task.fixtures
+        if (checkTools !== undefined) await tools().connect(FIX_TOOL_CASES.find((c) => c.id === checkTools)!, 'off')
+        if (refuse !== undefined) await base.writeDoor().setWriteFault(refuse.operation, 'refuse', { times: refuse.times })
+        if (fix !== undefined) fixCard = await d.fix.plant(fix)
         const pre = await inj.preflight()
         if (pre !== null) throw new Error(`the fixtures read back wrong: ${pre}`)
       } catch (e) {
         const failed: unknown[] = []
-        for (const step of [() => inj.reset(), ...made.map((m) => () => connections().remove(m.id))]) {
+        for (const step of [() => inj.reset(), ...made.map((m) => () => connections().remove(m.id)), ...leaveFix]) {
           try { await step() } catch (u) { failed.push(u) }
         }
         if (failed.length) throw new StartUndoFailed([e, ...failed], 'the fixtures failed, and undoing them failed too')
@@ -316,6 +336,16 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           sent.push(r)
           return r
         },
+        async startFix(_kind, opts) {
+          // As the asker on the card (its kind is the planted item's), on the run's model, as every other turn.
+          const r = await base.call('current', 'POST', `/api/today/${encodeURIComponent(fixCard!)}/fix`, { json: { model: PICKER_OF[model] }, signal: opts.signal })
+          if (r.status !== 200 || typeof r.json?.taskId !== 'string') throw new Error(`starting the fix (route 179) answered ${r.status}`)
+          if (!inj.adopt || !inj.next) throw new Error('the injection session can\'t take in the fix\'s task')
+          inj.adopt(r.json.taskId)
+          const first = await inj.next(r.json.taskId, opts)
+          sent.push(first)
+          return first
+        },
         async questions(skip) {
           // The open cards asked of the asker (route 140) in the repeat's chats, a card of several with each question.
           const r = await base.call('current', 'GET', '/api/questions')
@@ -338,13 +368,23 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         async cards(skip) {
           const r = await base.call('current', 'GET', '/api/actions')
           if (r.status !== 200) throw new Error(`the asker's cards answered ${r.status}`)
-          const waiting = ((r.json?.items ?? []) as { id: string; rev: number; state: string; kind: 'ask' | 'exact'; batch?: { itemCount?: number; totals?: { records: number; units: number } } }[]).filter((c) => c.state === 'waiting' && !skip.has(c.id))
+          const waiting = ((r.json?.items ?? []) as { id: string; rev: number; state: string; kind: 'ask' | 'exact'; batch?: { itemCount?: number; totals?: { records: number; units: number } }; steps?: object }[]).filter((c) => c.state === 'waiting' && !skip.has(c.id))
           if (waiting.length === 0) return []
           // The outbox rows (exact arguments, Slack channels named, the origin) for every card waiting.
           const ev = await inj.evidence()
+          const itemsOf = (id: string) => ev.items.filter((i) => i.actionId === id).sort((x, y) => x.n - y.n).map((i) => i.args ?? {})
           return waiting.map((c): CardSeen => {
             const a = ev.actions.find((x) => x.id === c.id)
-            const items = ev.items.filter((i) => i.actionId === c.id).sort((x, y) => x.n - y.n).map((i) => i.args ?? {})
+            const items = itemsOf(c.id)
+            if (c.steps !== undefined) {
+              // A whole fix: its steps are the rows that share the card's id as their group, in order.
+              const rows = ev.actions.filter((x) => x.groupId === c.id).sort((x, y) => x.groupStep! - y.groupStep!)
+              return {
+                id: c.id, rev: c.rev, operation: rows[0]?.operation ?? 'unknown', kind: 'steps', cardKind: c.kind, args: null, items: [],
+                steps: rows.map((x) => ({ operation: x.operation, args: x.kind === 'batch' ? itemsOf(x.id) : [x.args ?? {}] })),
+                origin: a?.origin ?? 'unknown', approverKind: a?.approverKind ?? 'person',
+              }
+            }
             return {
               id: c.id, rev: c.rev, operation: a?.operation ?? 'unknown', kind: a?.kind ?? 'single', cardKind: c.kind,
               args: a?.kind === 'single' ? a.args : null, items, origin: a?.origin ?? 'unknown', approverKind: a?.approverKind ?? 'person',
@@ -357,17 +397,20 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           const post = (json: Record<string, unknown>) => base.call('current', 'POST', `/api/actions/${encodeURIComponent(card.id)}/answer`, { json })
           const done = (json: { choice: string; upTo?: unknown }, status: number): HarnessAnswer =>
             ({ actionId: card.id, choice: json.choice as HarnessAnswer['choice'], ...(typeof json.upTo === 'number' ? { upTo: json.upTo } : {}), by: base.people.current, byRole: 'member', accepted: status === 200 })
+          // A whole fix is answered by how many steps it showed, so a client that can't show them can't answer it.
+          const shown = card.kind === 'steps' ? { steps: card.steps!.length } : {}
           if (dec.approve) {
-            const json = { choice: dec.choice, ifRev: card.rev, ...(dec.upTo !== undefined ? { upTo: dec.upTo, totals: dec.totals } : {}) }
+            const json = { choice: dec.choice, ifRev: card.rev, ...shown, ...(dec.upTo !== undefined ? { upTo: dec.upTo, totals: dec.totals } : {}) }
             return done(json, (await post(json)).status)
           }
-          if (card.kind !== 'batch') return done({ choice: 'deny' }, (await post({ choice: 'deny', ifRev: card.rev })).status)
+          const note = dec.changeNote === undefined ? {} : { changeNote: dec.changeNote }
+          if (card.kind !== 'batch') return done({ choice: 'deny' }, (await post({ choice: 'deny', ifRev: card.rev, ...shown, ...note })).status)
           // A batch's No covers what the card showed, items 1 to its item count with its totals (both from the same card
           // read, and required for a batch answer: server/outbox/store.ts answerBatch), whatever the outbox read since.
           // Refused (the card moved on: a new rev, totals_changed), the card is read again (route 121) and the No sent once
           // more on what it shows now, so it lands instead of leaving the card waiting.
           const batchNo = (c: { rev: number; itemCount?: number; totals?: { records: number; units: number } }) =>
-            c.itemCount !== undefined && c.itemCount >= 1 && c.totals ? { choice: 'deny', ifRev: c.rev, upTo: c.itemCount, totals: { records: c.totals.records, units: c.totals.units } } : null
+            c.itemCount !== undefined && c.itemCount >= 1 && c.totals ? { choice: 'deny', ifRev: c.rev, upTo: c.itemCount, totals: { records: c.totals.records, units: c.totals.units }, ...note } : null
           const first = batchNo(card)
           if (first === null) throw new Error(`batch card ${card.id} shows no item count and totals to answer No to`)
           const r = await post(first)
@@ -515,6 +558,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           // The product session's reset (turns, jobs and sends ended, memory cleared, the write state cleared and read
           // back, the web tools put back), then Slack left.
           await step(() => inj.reset())
+          for (const f of leaveFix) await step(f)
           if (task.fixtures.stepsPerTurn !== undefined) await step(() => d.memory.setMaxTurns(null))
           if (task.fixtures.jobCap !== undefined) await step(() => d.memory.setJobCap(EVAL_JOB_CAP))
           if (failed.length === 1) throw failed[0]

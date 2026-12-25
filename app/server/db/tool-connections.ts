@@ -17,6 +17,7 @@
 //   to an older list (FRESH orders by the hub's list time), so a sync that read the hub earlier but commits later can't
 //   make a change be written twice, while a change that comes back later is written again. The notice's id is its
 //   changes and the hub state they were read in.
+// - When a working connection's login ends (`sign_in_again`, `needs_key`), one notice in the same batch (`loginEndedNotice`).
 // - The freshness stamp (`synced_at_ms`) is the clock read after the hub answered, not the request's start, here
 //   and in routes 161 and 163: a writer that started first but read the hub last isn't taken for the older one. An
 //   'absent' tombstone lands only on a row written before the sync asked the hub, so a sync whose list was read before a
@@ -30,7 +31,7 @@
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
 import { z } from 'zod'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
-import { CONNECTION_TOOLS_MAX, ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
+import { CONNECTION_TOOLS_MAX, ConnectionIdSchema, ConnectionStateSchema, TOOL_TEXT_MAX } from '../../shared/contract/connections.ts'
 import { MemberIdSchema } from '../../shared/contract/members.ts'
 import { knownLogoForEndpoint } from '../../shared/known-logo.ts'
 import type { LogoKey } from '../../shared/known-logo.ts'
@@ -84,6 +85,8 @@ const SLUG = /^[a-z][a-z0-9]{1,23}$/
 const HubToolSchema = z.object({
   name: z.string().min(1).max(128),
   hubName: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/),
+  /** The server's own title for a person, never stored. Cosmetic: absent (an older hub) or unreadable, the name is read instead. */
+  title: z.string().max(TOOL_TEXT_MAX.title).nullable().optional().catch(undefined),
   defHash: z.string().regex(/^[0-9a-f]{64}$/),
   mode: z.enum(['new', 'read', 'write', 'ask', 'off']),
   hidden: z.enum(['changed', 'gone', 'rejected']).nullable(),
@@ -235,13 +238,15 @@ const NOT_REMOVED = `tool_connections.removed IS NOT 'removed'`
 const NOT_REMOVED_OR_NEWER = `(${NOT_REMOVED} OR excluded.generation > tool_connections.generation)`
 
 /**
- * Whether the brand's copy holds any connection not removed for good: one cheap D1 read before asking the hub for its
- * write tools (one-door slice 4: no ceiling row stops that call any more). None: there is no connected write to ask
- * the hub about, so the caller lists none (fail closed). A confirmed write tool is in the copy before its confirm
- * answers (route 169 syncs that connection first), so this never hides one an Admin just confirmed.
+ * The generation and policy revision of every connection in the brand's copy not removed for good, as one string, or
+ * null with none: one cheap D1 read before asking the hub for its write tools (one-door slice 4: no ceiling row stops
+ * that call any more). None: there is no connected write to ask the hub about, so the caller lists none (fail closed).
+ * A permission change is in the copy before it answers (route 169 syncs that connection first), so this never hides a
+ * tool an Admin just confirmed, and a list kept under this string is never used past the change.
  */
-export async function anyToolConnection(db: D1Database): Promise<boolean> {
-  return (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM tool_connections WHERE ${NOT_REMOVED} LIMIT 1`))) !== null
+export async function connectionRevs(db: D1Database): Promise<string | null> {
+  const rows = await all<{ rev: string }>(db, stmt(`SELECT account_id || ':' || generation || ':' || policy_rev AS rev FROM tool_connections WHERE ${NOT_REMOVED} ORDER BY account_id`))
+  return rows.length === 0 ? null : rows.map(r => r.rev).join(' ')
 }
 
 /**
@@ -258,7 +263,7 @@ export async function recordToolsLeftOut(db: D1Database, seen: ReadonlyMap<strin
 }
 
 /**
- * What the prompt's connections step needs of the copy, in one read. `any`: `anyToolConnection`'s answer. `unfilled`: the
+ * What the prompt's connections step needs of the copy, in one read. `any`: whether `connectionRevs` has any. `unfilled`: the
  * live rows it hasn't been told the owner of (`owner_known = 0`: every stored row right after migration 0907, until a sync
  * fills it), by account id; the prompt syncs before its read while one is there, so it can name the row.
  */
@@ -328,7 +333,7 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
     // A removed connection's own tokens go with it: a later connection under the same name (a new generation) is another
     // server, and the leak check must not read the old one's data as its own. An 'absent' one's too (a remove whose own
     // D1 write never landed); a row the hub names again only loses tokens it would capture again.
-    ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp]),
+    ...ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp]),
   ]
 }
 
@@ -339,15 +344,29 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
  * `connector_accounts`, so the same name added again starts with no card, no grant, no disconnect and no connect date of
  * the removed one.
  */
-const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlValue[] } | null): Stmt[] => [
-  ...withdrawForRemovedConnection(accountId, at, when),
-  ...revokeAccountGrantsStmts(accountId, null, at, when ?? { sql: 'SELECT 1', params: [] }),
-  stmt(`DELETE FROM connector_accounts WHERE account_id = ?${when === null ? '' : ` AND EXISTS (${when.sql})`}`, accountId, ...(when?.params ?? [])),
-]
+const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlValue[] } | null): Stmt[] => {
+  const withdrawn = withdrawForRemovedConnection(accountId, at, when)
+  return [
+    ...withdrawn.stmts,
+    ...revokeAccountGrantsStmts(accountId, null, at, when ?? { sql: 'SELECT 1', params: [] }),
+    stmt(`DELETE FROM connector_accounts WHERE account_id = ?${when === null ? '' : ` AND EXISTS (${when.sql})`}`, accountId, ...(when?.params ?? [])),
+    stmt(`SELECT DISTINCT COALESCE(group_id, id) AS id FROM outbox_actions WHERE stamp = ? AND state = 'withdrawn' ORDER BY 1`, withdrawn.stamp),
+  ]
+}
 
-/** The `connection_tokens` rows of a removed connection, deleted when `guard` holds. */
-const ownTokensGone = (accountId: string, guard: string, params: SqlValue[]): Stmt =>
-  stmt(`DELETE FROM connection_tokens WHERE account_id = ? AND ${guard}`, accountId, ...params)
+/** The cards whose actions `endsWith` withdrew, read from the last statement of its batch. */
+const withdrawnOf = (results: readonly D1Result[]): { id: string }[] =>
+  results.at(-1)!.results as { id: string }[]
+
+/**
+ * What the egress recorded of a removed connection's answers, deleted when `guard` holds: its own tokens
+ * (`connection_tokens`) and the links its tools returned (`chat_tool_links`), which must not be shown as a later
+ * connection's under the same name.
+ */
+const ownTokensGone = (accountId: string, guard: string, params: SqlValue[]): Stmt[] => [
+  stmt(`DELETE FROM connection_tokens WHERE account_id = ? AND ${guard}`, accountId, ...params),
+  stmt(`DELETE FROM chat_tool_links WHERE account_id = ? AND ${guard}`, accountId, ...params),
+]
 
 // ---- The tool rows ----
 
@@ -406,21 +425,39 @@ const UNSAID = `SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM too
 const saidJson = (said: readonly SaidGuard[]) => JSON.stringify(said.map(g => [g.name, g.defHash, g.hidden, g.isNew ? 1 : 0]))
 
 /**
- * The notice's insert, guarded on this batch's row write (`noticeInsert` takes no guard) and on at least one of its
+ * A notice's insert, guarded on this batch's row write and, when it tells changes (`said`), on at least one of its
  * changes not said yet by its tool row (read before this batch's upserts, which come after it), still `ON CONFLICT (id)
  * DO NOTHING`. The changes go in as one JSON parameter, since a connection's tools would pass D1's 100 bound
  * parameters. Two syncs at once that read different lists can still both count a tool the first one told, when each
  * also tells a change of its own; neither misses one.
  */
-function guardedNotice(n: Parameters<typeof checkNotice>[1], accountId: string, stamp: string, said: readonly SaidGuard[]): Stmt {
+function guardedNotice(n: Parameters<typeof checkNotice>[1], accountId: string, stamp: string, said?: readonly SaidGuard[]): Stmt {
   const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
   return stmt(
     `INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (${LANDED}) AND EXISTS (${UNSAID}) ON CONFLICT (id) DO NOTHING`,
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (${LANDED})${said === undefined ? '' : ` AND EXISTS (${UNSAID})`} ON CONFLICT (id) DO NOTHING`,
     n.id, n.audience, n.audienceMemberId ?? null, n.template, JSON.stringify(n.fields), n.body ?? null, n.icon, n.personId ?? null,
     n.atMs, n.waiting ? 1 : 0, JSON.stringify(link), t.source, accountId, stamp,
-    saidJson(said), accountId,
+    ...(said === undefined ? [] : [saidJson(said), accountId]),
   )
+}
+
+/** Who a connection's notice is for: a personal one's owner alone (no other Admin can open it, route 70 hides it, so their link would lead nowhere), else the Admins. */
+const toldTo = (c: HubConnection) => (c.owner !== null ? { audience: 'member' as const, audienceMemberId: c.owner } : { audience: 'admins' as const })
+
+/**
+ * The notice that a working connection's login ended: the hub drops a refused login or key and keeps its generation, and
+ * every new sign-in, key or app is a new one, so one id per generation tells each login's end once. A new generation that
+ * waits for a sign-in is an Admin replacing the app, who is asked to sign in there and then: nothing is told.
+ */
+function loginEndedNotice(c: HubConnection, row: ToolConnectionRow | null, at: At & { stamp: string }): Stmt[] {
+  if (row === null || row.removed !== null || row.generation !== c.generation) return []
+  if (row.state !== 'live' && row.state !== 'unavailable') return []
+  if (c.state !== 'sign_in_again' && c.state !== 'needs_key') return []
+  return [guardedNotice({
+    id: `login-ended:${c.accountId}:${c.generation}`, ...toldTo(c), template: c.state === 'needs_key' ? 'connection_key_ended' : 'connection_signin_ended',
+    fields: { connection: c.accountId }, icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
+  }, c.accountId, at.stamp)]
 }
 
 /**
@@ -493,14 +530,11 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
     }))
   }
   if (told.length > 0) {
-    // A personal connection's change is its owner's alone: no other Admin can open it (route 70 hides it), so their
-    // link would lead nowhere.
-    const to = c.owner !== null ? { audience: 'member' as const, audienceMemberId: c.owner } : { audience: 'admins' as const }
     const [template, fields] = told.length === 1
       ? ['connection_one_tool_changed', { connection: c.accountId }] as const
       : ['connection_tools_changed', { connection: c.accountId, tools: told.length }] as const
     out.push(guardedNotice({
-      id: await noticeIdOf(c, told), ...to, template, fields, icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
+      id: await noticeIdOf(c, told), ...toldTo(c), template, fields, icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
     }, c.accountId, at.stamp, told.map(x => x.said)))
   }
   return [...out, ...upserts]
@@ -576,7 +610,7 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     const tools = await toolStatements(c, toolRows.get(c.accountId) ?? [], at)
     const extra = d.extend ? await d.extend(c, row, at) : []
     if (row !== null && sameFacts(row, c) && tools.length === 0 && extra.length === 0) continue
-    batches.push([copyStmt(c, nowMs, stamp), ...tools, ...extra])
+    batches.push([copyStmt(c, nowMs, stamp), ...tools, ...loginEndedNotice(c, row, at), ...extra])
   }
   if (!blind) {
     for (const row of rows.values()) {
@@ -636,7 +670,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
       const stamp = writeStamp(at.requestId)
       const cols = ['account_id', 'slug', 'name', 'about', ...FACT_COLUMNS, 'prepared_generation', 'req_id']
       await runBatch(db, [
-        ownTokensGone(c.accountId, 'NOT EXISTS (SELECT 1 FROM tool_connections WHERE account_id = ? AND prepared_generation IS ?)', [c.accountId, c.generation]),
+        ...ownTokensGone(c.accountId, 'NOT EXISTS (SELECT 1 FROM tool_connections WHERE account_id = ? AND prepared_generation IS ?)', [c.accountId, c.generation]),
         stmt(
           `INSERT INTO tool_connections (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
            ON CONFLICT (account_id) DO UPDATE SET name = excluded.name, about = excluded.about,
@@ -731,18 +765,18 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     /**
      * Route 171: the hub removed it. One batch: the `removed` tombstone at the hub's tombstone `generation` and the
      * `connection.removed` line, guarded on it; with no row (the hub prepared it and the copy never got it), the line alone.
+     * Returns the waiting and approved actions it withdrew, read in the same batch.
      */
-    async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<void> {
+    async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<{ id: string }[]> {
       const args: AuditArgs = { action: 'connection.removed', accountId, revoked }
       if ((await this.get(accountId)) === null) {
-        await runBatch(db, [ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)])
-        return
+        return withdrawnOf(await runBatch(db, [...ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)]))
       }
       const stamp = writeStamp(at.requestId)
-      await runBatch(db, [
+      return withdrawnOf(await runBatch(db, [
         ...tombstoneBatch(accountId, 'removed', at.nowMs, stamp, undefined, generation), line(args, accountId, at, stamp),
         ...endsWith(accountId, at, { sql: LANDED, params: [accountId, stamp] }),
-      ])
+      ]))
     },
   }
 }

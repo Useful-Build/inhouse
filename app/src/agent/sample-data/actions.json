@@ -1,5 +1,5 @@
 {
-  "note": "The demo's agent actions and permissions: what the real agent's cards and its Always allowed list look like, on invented data, in the Normal scenario (the demo has no stages, as the product). Each batch is one card holding many changes. The VIP batch tags 450 orders, one each, its orders numbered from `firstOrder` up; its lines, rows and title are the server's words for that operation, and each row carries what the store said about its order (`customers`, invented: a name and the order's total, in turn), as the real card's details do (#488); a tag card's `order` is the same for its one order. The restock batch adds stock to 12 items at one location, one quantity each (a table with its total); it needs an exact OK because it's past Sam's Add stock permission (`count`). The refund is a teammate's, so only an admin may approve it. `singles` are one-change cards in the server's words (server/outbox/operations): `ask` ones offer Allow once, Always allow and No (`nudge`: Always allow first, after three Allow onces); one needs a check; one is Priya's, which Sam sees under Waiting on your team; one went out yesterday under Sam's permission. `operations` are each operation's permission title, units and default limits (server/outbox/operations, shared/audit-text.ts), which Always allow grants. `permissions` are the two seeded ones. Times are from the demo's Monday. Demo catch-up PR 3 adds: a finished batch that partly went out (`settled`: its failed items), a draft order and a stock reduction that went out (sent cards, their words from the operations), `ceiling` (the Inhouse ceiling's seven rows, as the page reads them: Settings > What the agent can do, read-only, editing off as in a deployable build), `questions` (what the agent asked this person: one in a chat, one a routine asked its creator, with the agent's next line per option), `chats` (the order-tags and ticket-refund chats the agent keeps, so a late answer can add its follow-up) and `resumes` (what the agent says in a chat once a card it asked is settled). Stage 1 M4-U2b (decision D3) adds `closeTicket`: the card for a write on a tool nobody has reviewed (Larkdesk, connected by address), as the real agent asks it in the ticket-refund chat. S-39: its `internal_note` is 9 lines, so the card folds it behind Show all, and its Persian tag holds a zero width non-joiner, so the card shows the joiner note. `title` and `lines` are the server's words for `mcp.tool.call` (server/outbox/operations/mcp-tool-call.ts: the tool's name and every argument as `name: value`), held equal by server/outbox/demo-parity.test.ts. It is an admins card: the Admin sees Approve and No, a Member (View as) sees it wait for an admin and may withdraw it (its twin, `memberId`). `withdrawn` is the outbox's words for a card withdrawn by itself: removing Larkdesk withdraws its waiting cards with them, as route 171 does.",
+  "note": "The demo's agent actions and permissions: what the real agent's cards and its Always allowed list look like, on invented data, in the Normal scenario (the demo has no stages, as the product). Each batch is one card holding many changes. The VIP batch tags 450 orders, one each, its orders numbered from `firstOrder` up; its lines, rows and title are the server's words for that operation, and each row carries what the store said about its order (`customers`, invented: a name and the order's total, in turn), as the real card's details do (#488); a tag card's `order` is the same for its one order. The restock batch adds stock to 12 items at one location, one quantity each (a table with its total); it needs an exact OK because it's past Sam's Add stock permission (`count`). The refund is a teammate's, so only an admin may approve it. `singles` are one-change cards in the server's words (server/outbox/operations): `ask` ones offer Allow once, Always allow and No (`nudge`: Always allow first, after three Allow onces); one needs a check; one is Priya's, which Sam sees under Waiting on your team; one went out yesterday under Sam's permission. `operations` are each operation's permission title, units and default limits (server/outbox/operations, shared/audit-text.ts), which Always allow grants. `permissions` are the two seeded ones. Times are from the demo's Monday. Demo catch-up PR 3 adds: a finished batch that partly went out (`settled`: its failed items), a draft order and a stock reduction that went out (sent cards, their words from the operations), `ceiling` (the Inhouse ceiling's seven rows, as the page reads them: Settings > What the agent can do, read-only, editing off as in a deployable build), `questions` (what the agent asked this person: one in a chat, one a routine asked its creator, with the agent's next line per option), `chats` (the order-tags and ticket-refund chats the agent keeps, so a late answer can add its follow-up) and `resumes` (what the agent says in a chat once a card it asked is settled). Stage 1 M4-U2b (decision D3) adds `closeTicket`: the card for a write on a tool nobody has reviewed (Larkdesk, connected by address), as the real agent asks it in the ticket-refund chat. S-39: its `internal_note` is 9 lines, so the card folds it behind Show all, and its Persian tag holds a zero width non-joiner, so the card shows the joiner note. `title` and `lines` are the server's words for `mcp.tool.call` (server/outbox/operations/mcp-tool-call.ts: the tool's name and every argument as `name: value`), held equal by server/outbox/demo-parity.test.ts. It is an admins card: the Admin sees Approve and No, a Member (View as) sees it wait for an admin and may withdraw it (its twin, `memberId`). `withdrawn` is the outbox's words for a card withdrawn by itself: removing Larkdesk withdraws its waiting cards with them, as route 171 does. The approval card redesign adds two singles so the demo shows every card the boards draw: a Gift tag that asks again (`lapsed`: its auto-approval was removed; it waits on Approvals only) and a stock removal that didn't go out (`failed`, in the damaged stock chat, where a failed card stays).",
   "tool": "Shopify",
   "shop": "northline-outdoor",
   "batches": [
@@ -56,11 +56,12 @@
     "id": "ac_demoDanaRefund00000000",
     "askedBy": "dana",
     "title": "Refund $238.00 (USD) on order 4838",
-    "lines": ["1 item, shipping $0.00.", "1 × line 48381", "Restock the items: no.", "The customer gets Shopify’s refund email: no."],
+    "lines": ["1 item, shipping $0.00.", "1 × line 48381", "Restock the items: no.", "Shopify is asked to email the customer about the refund: no."],
     "askedAt": "0d 07:31",
     "order": 4838,
     "customer": "Nora Lindqvist",
     "amount": "238.00",
+    "items": [{"ref": "Line 48381", "product": "Trail Shell Jacket, M, Olive", "sku": "TSJ-M-OLV", "quantity": 1}],
     "result": "Sent."
     },
   "closeTicket": {
@@ -93,6 +94,20 @@
     ],
     "askedAt": "-2d 09:05"
   },
+  "spend": {
+    "id": "ac_demoSpendImage00000000",
+    "connection": { "accountId": "mcp:higgsfield", "label": "Higgsfield" },
+    "tool": "generate_image",
+    "lines": ["params.ref: \"quote:demoMugQuote000000001\""],
+    "makes": "image",
+    "what": "A plain red ceramic mug on a white table",
+    "model": "Z Image, 1:1",
+    "count": 1,
+    "credits": 0.15,
+    "balance": 1.73,
+    "after": 1.58,
+    "askedAt": "0d 07:52"
+  },
   "tools": {
     "shopify": { "accountId": "shopify:northline-outdoor", "label": "Shopify" },
     "slack": { "accountId": "slack:northline", "label": "Slack" }
@@ -103,7 +118,13 @@
     "shopify.inventory.restock": { "title": "Add stock", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "stock units", "perDay": 200, "unitsMax": 50, "ceilingPerDay": 1000, "ceilingUnitsMax": 500 },
     "slack.channel.post": { "title": "Post messages to Slack", "tool": "slack", "scope": "#ops-alerts", "unitsLabel": "posts", "perDay": 50, "unitsMax": 1, "ceilingPerDay": 200, "ceilingUnitsMax": 1, "reversible": false },
     "shopify.draft_order.create": { "title": "Create draft orders", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "draft orders", "perDay": 10, "unitsMax": 1, "ceilingPerDay": 50, "ceilingUnitsMax": 1 },
-    "shopify.inventory.reduce": { "title": "Remove stock", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "stock units", "perDay": null, "unitsMax": null, "ceilingPerDay": 1000, "ceilingUnitsMax": 500, "reversible": false }
+    "shopify.inventory.reduce": { "title": "Remove stock", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "stock units", "perDay": null, "unitsMax": null, "ceilingPerDay": 1000, "ceilingUnitsMax": 500, "reversible": false },
+    "shopify.product.stop_overselling": { "title": "Stop overselling", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "variants", "perDay": 50, "unitsMax": 1, "ceilingPerDay": 200, "ceilingUnitsMax": 1 },
+    "shopify.product.allow_overselling": { "title": "Allow overselling", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "variants", "perDay": 50, "unitsMax": 1, "ceilingPerDay": 200, "ceilingUnitsMax": 1 },
+    "shopify.product.pause_selling": { "title": "Pause selling", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "products", "perDay": null, "unitsMax": null, "ceilingPerDay": 50, "ceilingUnitsMax": 1 },
+    "shopify.product.resume_selling": { "title": "Resume selling", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "products", "perDay": null, "unitsMax": null, "ceilingPerDay": 50, "ceilingUnitsMax": 1 },
+    "shopify.order.hold": { "title": "Hold orders", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "orders", "perDay": null, "unitsMax": null, "ceilingPerDay": 50, "ceilingUnitsMax": 1, "customerNotTold": true },
+    "shopify.order.release_hold": { "title": "Release order holds", "tool": "shopify", "scope": "northline-outdoor", "unitsLabel": "orders", "perDay": null, "unitsMax": null, "ceilingPerDay": 50, "ceilingUnitsMax": 1, "customerNotTold": true }
   },
   "routineAsk": { "routine": "Monday reorder list", "line": "Reorder list for Monday is ready: 3 SKUs are under their reorder point. See the Monday reorder list.", "always": "posting to #ops-alerts, up to 50 a day, in this routine only. It ends if the routine\u2019s instruction changes." },
   "singles": [
@@ -128,8 +149,37 @@
       "order": { "number": 4512, "customer": "Harbor & Pine", "amount": "1248.00" },
       "lines": ["Tag: Wholesale"],
       "always": "tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "like": { "records": ["gid://shopify/Order/4512"], "what": "tagging orders “Wholesale”" },
       "where": "northline-outdoor, tag “Wholesale”",
       "askedAt": "-3d 15:49"
+    },
+    {
+      "id": "ac_demoWholesaleTag451900",
+      "operation": "shopify.order.tag_add",
+      "chatId": null,
+      "state": "waiting",
+      "nudge": false,
+      "title": "Add a tag to order 4519",
+      "order": { "number": 4519, "customer": "Fjord Outfitters", "amount": "2310.00" },
+      "lines": ["Tag: Wholesale"],
+      "always": "tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "like": { "records": ["gid://shopify/Order/4519"], "what": "tagging orders “Wholesale”" },
+      "where": "northline-outdoor, tag “Wholesale”",
+      "askedAt": "-3d 15:52"
+    },
+    {
+      "id": "ac_demoWholesaleTag452700",
+      "operation": "shopify.order.tag_add",
+      "chatId": null,
+      "state": "waiting",
+      "nudge": false,
+      "title": "Add a tag to order 4527",
+      "order": { "number": 4527, "customer": "Summit Supply Co.", "amount": "864.00" },
+      "lines": ["Tag: Wholesale"],
+      "always": "tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "like": { "records": ["gid://shopify/Order/4527"], "what": "tagging orders “Wholesale”" },
+      "where": "northline-outdoor, tag “Wholesale”",
+      "askedAt": "-3d 15:53"
     },
     {
       "id": "ac_demoPriyaHoldTag000000",
@@ -142,7 +192,9 @@
       "order": { "number": 4470, "customer": "Owen Pratt", "amount": "312.50" },
       "lines": ["Tag: Hold"],
       "always": "removing the tag “Hold” from orders, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "like": { "records": ["gid://shopify/Order/4470"], "what": "removing the tag “Hold” from orders" },
       "where": "northline-outdoor, tag “Hold”",
+      "routineRun": { "routine": "Held orders check", "run": 0 },
       "askedAt": "0d 07:36"
     },
     {
@@ -168,7 +220,12 @@
       "askedAt": "-3d 15:48"
     },
     {"id": "ac_demoDraftOrder00000000", "operation": "shopify.draft_order.create", "chatId": "draft-orders", "state": "sent", "title": "Create a draft order of 12 items", "lines": ["8 × variant 7041", "4 × variant 7042", "Note: Samples for Dana’s photo shoot", "Tags: Samples"], "details": [{"ref": "Variant 7041", "product": "Cairn Insulated Bottle 750 ml, Olive", "sku": "CB-750-OLV", "quantity": 8}, {"ref": "Variant 7042", "product": "Cairn Insulated Bottle 750 ml, Black", "sku": "CB-750-BLK", "quantity": 4}], "result": "Sent.", "askedAt": "-2d 14:05"},
-    {"id": "ac_demoStockReduce0000000", "operation": "shopify.inventory.reduce", "exact": true, "chatId": "stock-fixes", "state": "sent", "title": "Remove 40 units of stock from item 8012", "lines": ["Location: 601", "Reason: damaged"], "result": "Sent.", "askedAt": "-2d 10:42"}
+    {"id": "ac_demoStockReduce0000000", "operation": "shopify.inventory.reduce", "exact": true, "chatId": "stock-fixes", "state": "sent", "title": "Remove 40 units of stock from item 8012", "lines": ["Location: 601", "Reason: damaged"], "result": "Sent.", "askedAt": "-2d 10:42"},
+    {"id": "ac_demoGiftTagAgain000000", "operation": "shopify.order.tag_add", "chatId": null, "state": "waiting", "nudge": false, "lapsed": "permission_removed", "like": {"records": ["gid://shopify/Order/4466"], "what": "tagging orders “Gift”"}, "title": "Add a tag to order 4466", "order": {"number": 4466, "customer": "Lena Ortiz", "amount": "74.50"}, "lines": ["Tag: Gift"], "always": "tagging orders “Gift”, up to 50 a day, 5 orders at a time. Other tags still ask.", "where": "northline-outdoor, tag “Gift”", "askedAt": "-1d 16:20"},
+    {"id": "ac_demoStockReduceFail000", "operation": "shopify.inventory.reduce", "exact": true, "chatId": "stock-fixes", "state": "failed", "title": "Remove 12 units of stock from item 8031", "lines": ["Location: 601", "Reason: damaged"], "result": "It didn’t go out.", "askedAt": "-2d 10:47"},
+    {"id": "ac_demoStopOverselling000", "operation": "shopify.product.stop_overselling", "chatId": null, "state": "sent", "title": "Stop overselling variant 7041", "lines": ["It still sells what’s in stock, then stops at zero."], "details": [{"ref": "Variant 7041", "product": "Cairn Insulated Bottle 750 ml, Olive", "sku": "CB-750-OLV"}], "result": "Sent.", "askedAt": "-4d 11:20"},
+    {"id": "ac_demoPauseSelling000000", "operation": "shopify.product.pause_selling", "exact": true, "chatId": null, "state": "sent", "title": "Pause selling product 5012", "lines": ["Hides every variant of it on every sales channel.", "Status: active to draft"], "details": [{"ref": "Product 5012", "product": "Fjell Camp Stove"}], "result": "Sent.", "askedAt": "-4d 11:26"},
+    {"id": "ac_demoOrderHold000000000", "operation": "shopify.order.hold", "exact": true, "chatId": null, "state": "sent", "title": "Hold order 4471", "order": {"number": 4471, "customer": "Noah Brandt", "amount": "486.00"}, "lines": ["What hasn’t shipped yet stays until the hold is released.", "The customer isn’t told.", "Reason: fraud warning"], "result": "Sent.", "askedAt": "-4d 11:32"}
   ],
   "ceilingSetAt": "-6d 09:30",
   "ceiling": [
@@ -178,7 +235,13 @@
     {"operation": "shopify.draft_order.create", "title": "Create draft orders", "description": "Create a draft order in Shopify with products, quantities, a note and tags. Drafts aren't sent or completed.", "tool": "Shopify", "measure": {"kind": "count", "label": "draft orders"}, "applies": {"perDay": true, "batch": true}, "guardrails": [], "approverKind": "person", "enabled": true, "perDayMax": 50, "unitsMax": 1, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 50, "unitsMax": 1}},
     {"operation": "shopify.inventory.restock", "title": "Add stock", "description": "Increase available stock for one product at one location in Shopify.", "tool": "Shopify", "measure": {"kind": "count", "label": "stock units"}, "applies": {"perDay": true, "batch": true}, "guardrails": [], "approverKind": "person", "enabled": true, "perDayMax": 1000, "unitsMax": 500, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 1000, "unitsMax": 500}},
     {"operation": "shopify.inventory.reduce", "title": "Remove stock", "description": "Reduce available stock for one product at one location in Shopify. Can't be undone.", "tool": "Shopify", "measure": {"kind": "count", "label": "stock units"}, "applies": {"perDay": false, "batch": false}, "guardrails": ["destructive"], "approverKind": "person", "enabled": true, "perDayMax": 1000, "unitsMax": 500, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 1000, "unitsMax": 500}},
-    {"operation": "shopify.refund.create", "title": "Refund orders", "description": "Refund items and shipping on a Shopify order in your store currency. Shopify may email the customer a refund notice.", "tool": "Shopify", "measure": {"kind": "money", "currency": "USD"}, "applies": {"perDay": false, "batch": false}, "guardrails": ["money", "customer"], "approverKind": "admins", "enabled": true, "perDayMax": 50000, "unitsMax": 50000, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 50000, "unitsMax": 50000}}
+    {"operation": "shopify.refund.create", "title": "Refund orders", "description": "Refund items and shipping on a Shopify order in your store currency. Shopify may email the customer a refund notice.", "tool": "Shopify", "measure": {"kind": "money", "currency": "USD"}, "applies": {"perDay": false, "batch": false}, "guardrails": ["money", "customer"], "approverKind": "admins", "enabled": true, "perDayMax": 50000, "unitsMax": 50000, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 50000, "unitsMax": 50000}},
+    {"operation": "shopify.product.stop_overselling", "title": "Stop overselling", "description": "Stop a product variant from selling after its stock runs out in Shopify. It still sells what is in stock.", "tool": "Shopify", "measure": {"kind": "count", "label": "variants"}, "applies": {"perDay": true, "batch": true}, "guardrails": [], "approverKind": "person", "enabled": true, "perDayMax": 200, "unitsMax": 1, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 200, "unitsMax": 1}},
+    {"operation": "shopify.product.allow_overselling", "title": "Allow overselling", "description": "Let a product variant keep selling after its stock runs out in Shopify.", "tool": "Shopify", "measure": {"kind": "count", "label": "variants"}, "applies": {"perDay": true, "batch": true}, "guardrails": [], "approverKind": "person", "enabled": true, "perDayMax": 200, "unitsMax": 1, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 200, "unitsMax": 1}},
+    {"operation": "shopify.product.pause_selling", "title": "Pause selling", "description": "Hide a product and all its variants from shoppers in Shopify by making it a draft.", "tool": "Shopify", "measure": {"kind": "count", "label": "products"}, "applies": {"perDay": false, "batch": false}, "guardrails": ["customer"], "approverKind": "person", "enabled": true, "perDayMax": 50, "unitsMax": 1, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 50, "unitsMax": 1}},
+    {"operation": "shopify.product.resume_selling", "title": "Resume selling", "description": "Put a draft product on sale in Shopify, to everyone or only to people with its link.", "tool": "Shopify", "measure": {"kind": "count", "label": "products"}, "applies": {"perDay": false, "batch": false}, "guardrails": ["customer"], "approverKind": "person", "enabled": true, "perDayMax": 50, "unitsMax": 1, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 50, "unitsMax": 1}},
+    {"operation": "shopify.order.hold", "title": "Hold orders", "description": "Keep an order in Shopify from shipping until the hold is released. The customer isn't told.", "tool": "Shopify", "measure": {"kind": "count", "label": "orders"}, "applies": {"perDay": false, "batch": false}, "guardrails": ["customer"], "customerNotTold": true, "approverKind": "person", "enabled": true, "perDayMax": 50, "unitsMax": 1, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 50, "unitsMax": 1}},
+    {"operation": "shopify.order.release_hold", "title": "Release order holds", "description": "Take Inhouse's own hold off an order in Shopify, so it can ship. Holds from people or other apps stay.", "tool": "Shopify", "measure": {"kind": "count", "label": "orders"}, "applies": {"perDay": false, "batch": false}, "guardrails": ["customer"], "customerNotTold": true, "approverKind": "person", "enabled": true, "perDayMax": 50, "unitsMax": 1, "bulkThreshold": 5, "batchMax": 500, "suggested": {"perDayMax": 50, "unitsMax": 1}}
   ],
   "questions": [
     {"id": "q_demoMorningStuckOrders", "askedAt": "0d 06:12", "chatId": null, "asker": "The morning check", "question": "Your morning stuck orders routine found 2 orders that have waited on a customer reply for over 10 days. Should it flag those as stuck too?", "options": ["Yes, flag them", "No, leave them out"]},
@@ -296,7 +359,7 @@
           "role": "agent",
           "part": {
             "type": "text",
-            "text": "One more thing: should the Wholesale heads-up go out for every wholesale order, or only for the bigger ones? The question is waiting for you on the Approvals page."
+            "text": "One more thing: should the Wholesale heads-up go out for every wholesale order, or only for the bigger ones?"
           },
           "trace": "order-tags-post",
           "model": "sonnet",
@@ -381,6 +444,7 @@
   "late": {
     "event": "Your Inhouse agent went on once the action was settled.",
     "trace": "order-tags-resume",
+    "changed": { "card": "Drafted again with your change: “{note}”", "chat": "Here's a new version with your change." },
     "questionTurns": {
       "q_demoWholesaleHeadsUp00": {
         "turn": "t_demoOrderTags000000006",
@@ -389,7 +453,7 @@
     }
   },
   "resolved": { "sent": "Sent.", "failed": "It didn’t go out." },
-  "withdrawn": { "account_changed": "The tool’s connection changed, so this was withdrawn. Ask the agent to propose it again." },
+  "withdrawn": { "account_changed": "The tool’s connection changed, so this was withdrawn. Ask the agent to propose it again.", "step_stopped": "A step before it didn’t finish, so this one didn’t run." },
   "lapsed": { "paused": "Your Inhouse agent was paused, so this needs your approval again.", "permission_removed": "The auto-approval was removed, so this needs your approval again.", "channel_not_listed": "The channel isn’t listed any more, so this needs your approval again.", "approver_not_allowed": "The approver can no longer approve this, so it needs approval again." },
   "permissions": [
     { "id": "pg_demoAddStock0000000000", "operation": "shopify.inventory.restock", "holder": "sam", "grantedBy": "sam", "grantedAt": "-6d 10:20" },

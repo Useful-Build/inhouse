@@ -14,11 +14,18 @@ interface Entry {
   /** The steps that ran side by side, and the wall time they took together. */
   joined?: { steps: readonly StartStep[]; ms: number }
   calls: ModelCallTiming[]
-  /** What became of the chat's `prepare`, on its first start. */
+  /** What became of the chat's last `prepare`. */
   prestart?: PrestartNote
 }
 
 const whole = (ms: number) => Math.max(0, Math.round(ms))
+
+/** What served the run (`TurnTiming.ready`): only a run on a process of its own wrote the brand's skills. */
+function readyOf(run: RunTiming | undefined): Pick<TurnTiming, 'ready'> {
+  if (run?.spare === true) return { ready: 'ahead' }
+  if (run?.marks.skills_write !== undefined) return { ready: 'cold' }
+  return run?.marks.spawn === undefined ? {} : { ready: 'kept' }
+}
 
 export class TurnTimings {
   readonly #turns = new Map<string, Entry>()
@@ -53,7 +60,7 @@ export class TurnTimings {
     this.#of(turnId).joined = { steps, ms: whole(ms) }
   }
 
-  /** What became of the chat's `prepare` (prestart.ts), noted once when its first start picks the session id. */
+  /** What became of the chat's last `prepare` (prestart.ts), noted by the turn's first start (a requeued one finds it read). */
   prestart(turnId: string, note: PrestartNote): void {
     const e = this.#of(turnId)
     e.prestart ??= note
@@ -93,6 +100,7 @@ export class TurnTimings {
           marks: container.marks,
           ...(container.spare === true ? { spare: true } : {}),
           ...(container.spare_why === undefined ? {} : { spare_why: container.spare_why }),
+          ...(container.cold_why === undefined ? {} : { cold_why: container.cold_why }),
           ...(container.launch_differs === undefined ? {} : { launch_differs: container.launch_differs }),
           ...(container.boot === undefined ? {} : { boot: container.boot }),
           ...(container.reconnects === undefined ? {} : { reconnects: container.reconnects }),
@@ -107,6 +115,7 @@ export class TurnTimings {
         },
       }),
       model_calls: e.calls,
+      ...readyOf(container),
       ...(e.prestart === undefined ? {} : { prestart: e.prestart }),
       unaccounted_ms: turnMs - steps - run,
       ...(endedBy === undefined ? {} : { ended_by: endedBy }),

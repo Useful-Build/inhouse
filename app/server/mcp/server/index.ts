@@ -9,10 +9,12 @@ import { safeError } from '../../safe-error.ts'
 import { z } from 'zod'
 import { readCapped } from '../../db/handler-kit.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
+import { inputFields } from '../input-fields.ts'
 import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS } from '../registry.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
-import { refusal } from './tool.ts'
+import { ownPartsOf, refusal, resultSource, WHERE_OTHERS_READ } from './tool.ts'
+import type { InhouseToolName, OwnPart } from './tool.ts'
 import type { ToolDeps, ToolResult, ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
@@ -33,6 +35,8 @@ export interface McpScope {
   requestId?: string
   /** The turn is the person's own message in their chat, no job's step (the grant's). Absent: anything else. */
   personAsking?: true
+  /** Others read this chat (slack/shared.ts, asked at each call by the egress). */
+  othersRead?: true
 }
 
 export interface McpDeps {
@@ -45,6 +49,14 @@ export interface McpDeps {
   bucket?: KeyedBucket
   /** A routine the agent made or changed, passed on to the routine tools as it is. */
   routineCard?: ToolDeps['routineCard']
+  /** A team rule the agent proposed, passed on to the memory tools as it is. */
+  ruleCard?: ToolDeps['ruleCard']
+  /** check_back's hop to the BrandAgent, passed on to the tool as it is. */
+  checkBack?: ToolDeps['checkBack']
+  /** Whether a question's answer may still act, passed on to the question and Library tools as it is. */
+  answerStands?: ToolDeps['answerStands']
+  /** The store check's tools setting, passed on to the routine tools as it is. */
+  checkOff?: ToolDeps['checkOff']
   /**
    * The sockets' live notice (BrandAgent `listsChanged`): a tool's declared `changes` after a call that succeeded, the
    * person lists to the run's person only. Absent: no notice (unit tests, the test build's fakes hook).
@@ -53,6 +65,15 @@ export interface McpDeps {
   /** Epoch ms; the real clock by default (tests pass their own). */
   now?: () => number
 }
+
+const responseSources = new WeakMap<Response, string>()
+/** The connection whose own answer a response carries, if any (tool.ts `fromConnection`): the egress captures its tokens as that connection's. */
+export const mcpCaptureSource = (res: Response): string | undefined => responseSources.get(res)
+const responseParts = new WeakMap<Response, readonly OwnPart[]>()
+/** The same for a response that carries several connections' answers (tool.ts `withOwnParts`): each with its own text. */
+export const mcpCaptureParts = (res: Response): readonly OwnPart[] => responseParts.get(res) ?? []
+
+const OTHERS_READ_TEXT = "Not in this chat: it's a Slack channel's thread that others read, and this uses what is only this person's. Carry on without it, or tell them to ask in a direct message to Inhouse."
 
 /** The largest body a call may send. */
 const MAX_BODY_BYTES = 256 * 1024
@@ -70,12 +91,14 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const rpcError = (id: Id | null, code: number, message: string, status = 200) => json({ jsonrpc: '2.0', id, error: { code, message } }, status)
 const rpcResult = (id: Id, result: unknown) => json({ jsonrpc: '2.0', id, result })
 
+const inputSchemaOf = (tool: { input: z.ZodType }) => z.toJSONSchema(tool.input, { io: 'input' })
+
 /** `tools/list`: the registry's tools in order, each with its input schema, annotations and the always-load mark. */
 function toolList() {
   return INHOUSE_TOOLS.map(t => ({
     name: t.name,
     description: t.description,
-    inputSchema: z.toJSONSchema(TOOL_HANDLERS.get(t.name)!.input, { io: 'input' }),
+    inputSchema: inputSchemaOf(TOOL_HANDLERS.get(t.name)!),
     annotations: t.annotations,
     ...(t.alwaysLoad ? { _meta: { [ALWAYS_LOAD_META_KEY]: true } } : {}),
   }))
@@ -145,9 +168,10 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       const args = params?.arguments ?? {}
       const impl = typeof name === 'string' ? TOOL_HANDLERS.get(name) : undefined
       if (!impl) return rpcError(id, INVALID_PARAMS, `Unknown tool: ${typeof name === 'string' ? name : '(no name)'}`)
+      if (scope.othersRead && WHERE_OTHERS_READ[name as InhouseToolName] === 'refused') return rpcResult(id, refusal('others_read_this_chat', OTHERS_READ_TEXT))
       const parsed = impl.input.safeParse(args)
       // Input errors are tool execution errors (2025-11-25), so the model can read them and correct its call.
-      if (!parsed.success) return rpcResult(id, refusal('invalid_arguments', `The arguments don't fit ${name}: ${issues(parsed.error)}. Fix them and call it again.`))
+      if (!parsed.success) return rpcResult(id, refusal('invalid_arguments', `The arguments don't fit ${name}: ${issues(parsed.error)}. Fix them and call it again. Its input fields: ${JSON.stringify(inputFields(inputSchemaOf(impl)))}`))
       const now = deps.now ?? Date.now
       const toolUseId = toolUseIdOf(params?._meta)
       const call: ToolScope = { ...scope, nowMs: now(), requestId: scope.requestId ?? `mcp-${crypto.randomUUID()}`, ...(toolUseId ? { toolUseId } : {}) }
@@ -156,7 +180,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
         // Each tool call in a span: the tool and whether it answered or refused (a refusal the model reads is the tool doing
         // its job; a throw is the error).
         result = await withSpan('inhouse.tool', { 'inhouse.turn_id': scope.turnId, 'inhouse.request_id': call.requestId, 'inhouse.tool': name as string }, async span => {
-          const r = await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}) })
+          const r = await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}), ...(deps.ruleCard ? { ruleCard: deps.ruleCard } : {}), ...(deps.checkBack ? { checkBack: deps.checkBack } : {}), ...(deps.answerStands ? { answerStands: deps.answerStands } : {}), ...(deps.checkOff ? { checkOff: deps.checkOff } : {}) })
           markOutcome(span, r.isError === true ? 'tool_error' : 'ok', false)
           return r
         })
@@ -177,7 +201,11 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
           console.error({ event: 'live_notice_failed', tool: name, error: safeError(err) })
         }
       }
-      return rpcResult(id, result)
+      const res = rpcResult(id, result)
+      const source = resultSource(result)
+      if (source !== undefined) responseSources.set(res, source)
+      responseParts.set(res, ownPartsOf(result))
+      return res
     }
     default:
       return rpcError(id, METHOD_NOT_FOUND, `Method not found: ${message.method}`)

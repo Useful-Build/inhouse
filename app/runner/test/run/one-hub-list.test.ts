@@ -57,7 +57,7 @@ const tool = (name: string): ToolInfo => ({ name, connector: 'shopify', descript
 /** The grant the egress's dispatch hands `/hub/` once the run token checks out: one per token here. */
 const grantOf = (token: string): RunGrant => ({
   turnId: `t_${token}`, runId: `r_${token}`, chatId: 'chat-a', memberId: 'm_alice', sessionId: '00000000-0000-4000-8000-00000000000a',
-  model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
+  model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
 })
 
 /** `/mcp/` and `/actions/` as plain stubs, `/hub/` as the egress's handler over a counting hub, and the scripted model. */

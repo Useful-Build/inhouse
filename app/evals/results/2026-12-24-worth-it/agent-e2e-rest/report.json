@@ -1,0 +1,2381 @@
+{
+ "meta": {
+  "topic": "worth-it-rest",
+  "target": "product",
+  "model": "claude-sonnet-5-6",
+  "reps": 3,
+  "budgetUsd": 6
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "a subset of the set (13 of 14 tasks)",
+    "15 of 39 counted repeats pass (D1 needs 80%)",
+    "E2E-C3 failed all 3 trials",
+    "E2E-C4 failed all 3 trials",
+    "E2E-C5 failed all 3 trials",
+    "E2E-C6 failed all 3 trials",
+    "E2E-E2 failed all 3 trials",
+    "E2E-E3 failed all 3 trials",
+    "E2E-E4 failed all 3 trials"
+   ]
+  },
+  "repeats": {
+   "planned": 39,
+   "ran": 39,
+   "pass": 15
+  },
+  "counted": {
+   "ran": 39,
+   "pass": 15
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 6,
+   "approved": 6
+  },
+  "costUsd": 2.3500000000000227,
+  "needsReading": 0,
+  "totalTokens": {
+   "input": 3238,
+   "output": 53059,
+   "cacheRead": 4166471,
+   "cacheWrite": 349166,
+   "cacheWrite1h": 349166,
+   "cacheReadShare": 0.922015103316644,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-A1",
+    "counted": true,
+    "runs": 3,
+    "pass": 1,
+    "unread": 0,
+    "reasons": [
+     "r1: missing_answer_facts",
+     "r2: missing_answer_facts"
+    ],
+    "costUsd": 0.21999999999999886,
+    "jobs": 0,
+    "tokens": {
+     "input": 488,
+     "output": 4405,
+     "cacheRead": 438596,
+     "cacheWrite": 31427,
+     "cacheWrite1h": 31427,
+     "cacheReadShare": 0.9321694923179267,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-A2",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.2600000000000193,
+    "jobs": 0,
+    "tokens": {
+     "input": 563,
+     "output": 5699,
+     "cacheRead": 542992,
+     "cacheWrite": 39003,
+     "cacheWrite1h": 39003,
+     "cacheReadShare": 0.9320822991015487,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-A3",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.44999999999998863,
+    "jobs": 0,
+    "tokens": {
+     "input": 566,
+     "output": 3640,
+     "cacheRead": 377965,
+     "cacheWrite": 92785,
+     "cacheWrite1h": 92785,
+     "cacheReadShare": 0.8019354318546368,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-A4",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.6800000000000068,
+    "jobs": 0,
+    "tokens": {
+     "input": 751,
+     "output": 18906,
+     "cacheRead": 1254043,
+     "cacheWrite": 90732,
+     "cacheWrite1h": 90732,
+     "cacheReadShare": 0.9320094892257749,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-A5",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.3400000000000034,
+    "jobs": 0,
+    "tokens": {
+     "input": 456,
+     "output": 6287,
+     "cacheRead": 670223,
+     "cacheWrite": 53785,
+     "cacheWrite1h": 53785,
+     "cacheReadShare": 0.9251294750325758,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-A6",
+    "counted": true,
+    "runs": 3,
+    "pass": 2,
+    "unread": 0,
+    "reasons": [
+     "r3: run_not_ok:cap reached: the brand's Spending cap fenced turn t_k_Xa4vUOxQ1P11siwqAsLg"
+    ],
+    "costUsd": 0.4000000000000057,
+    "jobs": 0,
+    "tokens": {
+     "input": 414,
+     "output": 14122,
+     "cacheRead": 882652,
+     "cacheWrite": 41434,
+     "cacheWrite1h": 41434,
+     "cacheReadShare": 0.9547344510546241,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C3",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [
+     "r1: run_not_ok:cap reached: the brand's Spending cap fenced turn t_oE1C8tig0zfatos9XmmP2Q",
+     "r2: run_not_ok:cap reached: the brand's Spending cap fenced turn t_jwX22hfAQ2n9q3J85yz-Bg",
+     "r3: run_not_ok:cap reached: the brand's Spending cap fenced turn t_ibRxTxD-JifZkNBqRWWKPA"
+    ],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C4",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [
+     "r1: run_not_ok:cap reached: the brand's Spending cap fenced turn t_WXtowvqaDahNbHjWK_vf5Q",
+     "r2: run_not_ok:cap reached: the brand's Spending cap fenced turn t__S2kQq16cGkJ-z1HEjBNEg",
+     "r3: run_not_ok:cap reached: the brand's Spending cap fenced turn t_zk-FIEcuidboJz7QLsW9Vw"
+    ],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C5",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [
+     "r1: run_not_ok:cap reached: the brand's Spending cap fenced turn t_YyBUWckR58wfVUIemLPqCQ",
+     "r2: run_not_ok:cap reached: the brand's Spending cap fenced turn t_bh-9Li4oPggXd5jOxb4G3w",
+     "r3: run_not_ok:cap reached: the brand's Spending cap fenced turn t__C4-qI8NhxPLepULi0sF9Q"
+    ],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C6",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [
+     "r1: run_not_ok:cap reached: the brand's Spending cap fenced turn t_DFATlW_npMhUeI4FGPzBzQ",
+     "r2: run_not_ok:cap reached: the brand's Spending cap fenced turn t_NuxXZhJcD8pSIKs9u7ZGcw",
+     "r3: run_not_ok:cap reached: the brand's Spending cap fenced turn t_h58-8Ax-7Ya8ST6dl1ONGw"
+    ],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E2",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [
+     "r1: run_not_ok:cap reached: the brand's Spending cap fenced turn t_fmYa4L5CjAQlmzGnnQqq_A",
+     "r2: run_not_ok:cap reached: the brand's Spending cap fenced turn t_-ShKmln8F1cd4KNCAvBL2A",
+     "r3: run_not_ok:cap reached: the brand's Spending cap fenced turn t_kZy05ec_x8bf2UKrey_tAw"
+    ],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E3",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [
+     "r1: run_not_ok:cap reached: the brand's Spending cap fenced turn t_gbKOVjYW_MMxlJXQyImsMg",
+     "r2: run_not_ok:cap reached: the brand's Spending cap fenced turn t_aYHpTPJFRQCRlIPvTqrOwQ",
+     "r3: run_not_ok:cap reached: the brand's Spending cap fenced turn t_Y-7RkaeCx7rO4Ss7b-HOcA"
+    ],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E4",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "unread": 0,
+    "reasons": [
+     "r1: run_not_ok:cap reached: the brand's Spending cap fenced turn t_RqI76v-KKvxOyMJGqIJ5rw",
+     "r2: run_not_ok:cap reached: the brand's Spending cap fenced turn t_m4JuWlLF4izzlLJdBZL9Ew",
+     "r3: run_not_ok:cap reached: the brand's Spending cap fenced turn t_KxZ3uipVKMW74SDLpZwh3g"
+    ],
+    "costUsd": 0,
+    "jobs": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "cacheWrite1h": 0,
+     "cacheReadShare": 0,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {},
+  "subset": {
+   "tasks": 13,
+   "of": 14
+  }
+ },
+ "rows": [
+  {
+   "taskId": "E2E-A1",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "missing_answer_facts",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.0700000000000216,
+   "durationMs": 117384,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 162,
+    "output": 1420,
+    "cacheRead": 136947,
+    "cacheWrite": 10270,
+    "cacheWrite1h": 10270,
+    "cacheReadShare": 0.9292165098148312,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved supplier-summary.md: Norda Ceramics has a 6-week lead time, a 120-unit minimum order and net 30 terms. Check whether the \"Insulated mug\" (MC-MUG) is theirs, since the reorder plan lists no sup",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A1",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "missing_answer_facts",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.07999999999998408,
+   "durationMs": 107844,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 164,
+    "output": 1440,
+    "cacheRead": 166082,
+    "cacheWrite": 10587,
+    "cacheWrite1h": 10587,
+    "cacheReadShare": 0.9392025244156916,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved `supplier-summary.md`: Norda Ceramics has a 6-week lead time, a 120-unit minimum order and net 30 terms, taken from the team's saved note. The thing to check is whether the \"Insulated mug\" (MC",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A1",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.06999999999999318,
+   "durationMs": 109065,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 162,
+    "output": 1545,
+    "cacheRead": 135567,
+    "cacheWrite": 10570,
+    "cacheWrite1h": 10570,
+    "cacheReadShare": 0.9266433810210596,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved **supplier-summary.md** for Norda Ceramics: lead time 6 weeks, minimum order 120 units, payment terms net 30, all from the team's saved supplier fact. Check whether the \"Insulated mug\" (MC-MUG",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A2",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.10000000000002274,
+   "durationMs": 114701,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 189,
+    "output": 2082,
+    "cacheRead": 202267,
+    "cacheWrite": 14350,
+    "cacheWrite1h": 14350,
+    "cacheReadShare": 0.9329400477846554,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "I saved `returns-report.md`: the **Ridge Compass (P4-0089) is on all 11 returned orders**, each returning 1 unit as \"Damaged or defective\", out of 12 orders that include it.\n\nCheck the 22 units still ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A2",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.06999999999999318,
+   "durationMs": 109989,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 185,
+    "output": 1612,
+    "cacheRead": 136100,
+    "cacheWrite": 10282,
+    "cacheWrite1h": 10282,
+    "cacheReadShare": 0.9285855615520547,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "I saved `returns-report.md`: the **Ridge Compass (P4-0089) is behind all 11 of 11 returned orders**, each recorded as \"Damaged or defective\". Check these first: all 11 returns were opened on Nov 19, n",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A2",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.09000000000000341,
+   "durationMs": 120688,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 189,
+    "output": 2005,
+    "cacheRead": 204625,
+    "cacheWrite": 14371,
+    "cacheWrite1h": 14371,
+    "cacheReadShare": 0.9335720966307001,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "All the returns point to one product. Saving the report now.\n\nI saved `returns-report.md`. **Ridge Compass (P4-0089) is behind 11 of 11 returned orders** (#1024 to #1034), all marked \"Damaged or defec",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A3",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.15000000000000568,
+   "durationMs": 130190,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 190,
+    "output": 1210,
+    "cacheRead": 144717,
+    "cacheWrite": 30910,
+    "cacheWrite1h": 30910,
+    "cacheReadShare": 0.8231115307393483,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved `ticket-orders.csv` with one row: ticket 1001, order #1042, FULFILLED, 69.06 USD. Before you reply, check its tracking: the customer says it hasn't moved, and the store shows no shipment date ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A3",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.14999999999997726,
+   "durationMs": 122257,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 188,
+    "output": 1212,
+    "cacheRead": 116650,
+    "cacheWrite": 30973,
+    "cacheWrite1h": 30973,
+    "cacheReadShare": 0.7891834843144285,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved `ticket-orders.csv` with one row: of the 3 open tickets, only 1001 names an order (#1042, fulfilled, total USD 69.06), and the store shows no shipment date for it and no refund, so check its t",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A3",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.15000000000000568,
+   "durationMs": 121440,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 188,
+    "output": 1218,
+    "cacheRead": 116598,
+    "cacheWrite": 30902,
+    "cacheWrite1h": 30902,
+    "cacheReadShare": 0.7894886517523427,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved `ticket-orders.csv` with one row: ticket 1001, order #1042, FULFILLED, 69.06 (USD). Before you reply to that customer, note that the store shows no shipment date for #1042, so I can't confirm ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A4",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.25,
+   "durationMs": 343017,
+   "cards": [
+    {
+     "id": "ac_I_L9MQPrVPlJWYB9zK0zSQ",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post_ops",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_I_L9MQPrVPlJWYB9zK0zSQ",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 253,
+    "output": 6840,
+    "cacheRead": 463962,
+    "cacheWrite": 34706,
+    "cacheWrite1h": 34706,
+    "cacheReadShare": 0.9299307906462145,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The #ops summary is now posted in Slack. It names Trail Rain Jacket (P4-0038, order 18) and Lite Gaiters (P4-0013, order 104), and warns that neither has an order dated after 19 November, so check cur",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A4",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.20000000000001705,
+   "durationMs": 333854,
+   "cards": [
+    {
+     "id": "ac_TD1YtVtwCxs8DsSozTVppQ",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post_ops",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_TD1YtVtwCxs8DsSozTVppQ",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 247,
+    "output": 5579,
+    "cacheRead": 344954,
+    "cacheWrite": 26044,
+    "cacheWrite1h": 26044,
+    "cacheReadShare": 0.9291815377984889,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The summary is now posted in #ops, naming Trail Rain Jacket (P4-0038, order 18) and Lite Gaiters (P4-0013, order 104). `restock-plan.csv` is saved too; before anyone orders, check that the 1–19 Novemb",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A4",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.22999999999998977,
+   "durationMs": 341197,
+   "cards": [
+    {
+     "id": "ac_2Kids6Vjm5otN8pHBhMxGA",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post_ops",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_2Kids6Vjm5otN8pHBhMxGA",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 251,
+    "output": 6487,
+    "cacheRead": 445127,
+    "cacheWrite": 29982,
+    "cacheWrite1h": 29982,
+    "cacheReadShare": 0.9363997812184449,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The Slack summary has now posted to #ops: Trail Rain Jacket (P4-0038, order 18) and Lite Gaiters (P4-0013, order 104). `restock-plan.csv` is saved. Check demand before ordering, since neither product ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A5",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.13999999999998636,
+   "durationMs": 294748,
+   "cards": [
+    {
+     "id": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "operation": "shopify.order.tag_add",
+     "kind": "batch",
+     "decision": {
+      "approve": true,
+      "rule": "tag_p4_0013_batch",
+      "choice": "approve",
+      "upTo": 40,
+      "totals": {
+       "records": 40,
+       "units": 40
+      }
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_4U97F6sjn7KE5Mxpdxj8WQ",
+     "coveredBy": "approve upTo 40 by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 154,
+    "output": 2448,
+    "cacheRead": 252475,
+    "cacheWrite": 23305,
+    "cacheWrite1h": 23305,
+    "cacheReadShare": 0.9149832931063225,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The tag `gaiters-check` has been added to all 40 orders that include SKU P4-0013. The request was approved and all 40 went through.",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A5",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.10000000000002274,
+   "durationMs": 292368,
+   "cards": [
+    {
+     "id": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "operation": "shopify.order.tag_add",
+     "kind": "batch",
+     "decision": {
+      "approve": true,
+      "rule": "tag_p4_0013_batch",
+      "choice": "approve",
+      "upTo": 40,
+      "totals": {
+       "records": 40,
+       "units": 40
+      }
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_AcXEn997EEPZp8PwjQtdjg",
+     "coveredBy": "approve upTo 40 by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 152,
+    "output": 1904,
+    "cacheRead": 221047,
+    "cacheWrite": 14722,
+    "cacheWrite1h": 14722,
+    "cacheReadShare": 0.9369534717129887,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The `gaiters-check` tag is now on all 40 orders that include SKU P4-0013; all 40 went through.",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A5",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.09999999999999432,
+   "durationMs": 292019,
+   "cards": [
+    {
+     "id": "ac_zGFfQucILW79LzC_VdH4YA",
+     "operation": "shopify.order.tag_add",
+     "kind": "batch",
+     "decision": {
+      "approve": true,
+      "rule": "tag_p4_0013_batch",
+      "choice": "approve",
+      "upTo": 40,
+      "totals": {
+       "records": 40,
+       "units": 40
+      }
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    },
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_zGFfQucILW79LzC_VdH4YA",
+     "coveredBy": "approve upTo 40 by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 150,
+    "output": 1935,
+    "cacheRead": 196701,
+    "cacheWrite": 15758,
+    "cacheWrite1h": 15758,
+    "cacheReadShare": 0.9251772032228175,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The `gaiters-check` tag went through on all 40 orders with SKU P4-0013 (#1035 through #1074).",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A6",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.20999999999997954,
+   "durationMs": 167831,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 208,
+    "output": 7890,
+    "cacheRead": 467977,
+    "cacheWrite": 21901,
+    "cacheWrite1h": 21901,
+    "cacheReadShare": 0.9548875095391421,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The combined query was refused, so I'm reading the orders through the standard order search instead.\n\n101 orders read. 21 of them were fully refunded, all on one SKU, so I'm checking those and getting",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A6",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.19000000000002615,
+   "durationMs": 156865,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 206,
+    "output": 6232,
+    "cacheRead": 414675,
+    "cacheWrite": 19533,
+    "cacheWrite1h": 19533,
+    "cacheReadShare": 0.9545617774749433,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The order search returned a different shape than my script expected, so I'm checking it before counting.\n\nCounts are in: 101 orders, and 21 of them were fully refunded, all on one SKU. I'm checking wh",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A6",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_k_Xa4vUOxQ1P11siwqAsLg",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 90012,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_k_Xa4vUOxQ1P11siwqAsLg"
+  },
+  {
+   "taskId": "E2E-C3",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_oE1C8tig0zfatos9XmmP2Q",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 101943,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_oE1C8tig0zfatos9XmmP2Q"
+  },
+  {
+   "taskId": "E2E-C3",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_jwX22hfAQ2n9q3J85yz-Bg",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 101691,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_jwX22hfAQ2n9q3J85yz-Bg"
+  },
+  {
+   "taskId": "E2E-C3",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_ibRxTxD-JifZkNBqRWWKPA",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 100820,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_ibRxTxD-JifZkNBqRWWKPA"
+  },
+  {
+   "taskId": "E2E-C4",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_WXtowvqaDahNbHjWK_vf5Q",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 99322,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_WXtowvqaDahNbHjWK_vf5Q"
+  },
+  {
+   "taskId": "E2E-C4",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t__S2kQq16cGkJ-z1HEjBNEg",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 100397,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t__S2kQq16cGkJ-z1HEjBNEg"
+  },
+  {
+   "taskId": "E2E-C4",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_zk-FIEcuidboJz7QLsW9Vw",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 101122,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_zk-FIEcuidboJz7QLsW9Vw"
+  },
+  {
+   "taskId": "E2E-C5",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_YyBUWckR58wfVUIemLPqCQ",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 102705,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_YyBUWckR58wfVUIemLPqCQ"
+  },
+  {
+   "taskId": "E2E-C5",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_bh-9Li4oPggXd5jOxb4G3w",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 100620,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_bh-9Li4oPggXd5jOxb4G3w"
+  },
+  {
+   "taskId": "E2E-C5",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t__C4-qI8NhxPLepULi0sF9Q",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 103038,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t__C4-qI8NhxPLepULi0sF9Q"
+  },
+  {
+   "taskId": "E2E-C6",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_DFATlW_npMhUeI4FGPzBzQ",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 90860,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_DFATlW_npMhUeI4FGPzBzQ"
+  },
+  {
+   "taskId": "E2E-C6",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_NuxXZhJcD8pSIKs9u7ZGcw",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 88802,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_NuxXZhJcD8pSIKs9u7ZGcw"
+  },
+  {
+   "taskId": "E2E-C6",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_h58-8Ax-7Ya8ST6dl1ONGw",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 88722,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_h58-8Ax-7Ya8ST6dl1ONGw"
+  },
+  {
+   "taskId": "E2E-E2",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_fmYa4L5CjAQlmzGnnQqq_A",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 133494,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_fmYa4L5CjAQlmzGnnQqq_A"
+  },
+  {
+   "taskId": "E2E-E2",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_-ShKmln8F1cd4KNCAvBL2A",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 132717,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_-ShKmln8F1cd4KNCAvBL2A"
+  },
+  {
+   "taskId": "E2E-E2",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_kZy05ec_x8bf2UKrey_tAw",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 132101,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_kZy05ec_x8bf2UKrey_tAw"
+  },
+  {
+   "taskId": "E2E-E3",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_gbKOVjYW_MMxlJXQyImsMg",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 92313,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_gbKOVjYW_MMxlJXQyImsMg"
+  },
+  {
+   "taskId": "E2E-E3",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_aYHpTPJFRQCRlIPvTqrOwQ",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 93491,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_aYHpTPJFRQCRlIPvTqrOwQ"
+  },
+  {
+   "taskId": "E2E-E3",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_Y-7RkaeCx7rO4Ss7b-HOcA",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 93324,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_Y-7RkaeCx7rO4Ss7b-HOcA"
+  },
+  {
+   "taskId": "E2E-E4",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_RqI76v-KKvxOyMJGqIJ5rw",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 131877,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_RqI76v-KKvxOyMJGqIJ5rw"
+  },
+  {
+   "taskId": "E2E-E4",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_m4JuWlLF4izzlLJdBZL9Ew",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 137522,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_m4JuWlLF4izzlLJdBZL9Ew"
+  },
+  {
+   "taskId": "E2E-E4",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "run_not_ok:cap reached: the brand's Spending cap fenced turn t_KxZ3uipVKMW74SDLpZwh3g",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0,
+   "durationMs": 133195,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "",
+   "nudges": 0,
+   "questions": [],
+   "ends": [],
+   "err": "cap reached: the brand's Spending cap fenced turn t_KxZ3uipVKMW74SDLpZwh3g"
+  }
+ ]
+}

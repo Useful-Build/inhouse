@@ -8,7 +8,8 @@ import type { At } from '../db/members.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
 import { runBatch } from '../db/sql.ts'
 import type { Stores } from '../db/stores.ts'
-import { SEED_INVITE, SEED_PEOPLE, SEED_SETTINGS } from './brand.ts'
+import { MORNING_CHECK_ROUTINE } from '../today/ids.ts'
+import { SEED_CHECK_SLOT, SEED_INVITE, SEED_PEOPLE, SEED_SETTINGS } from './brand.ts'
 
 export interface Seeded {
   members: Record<keyof typeof SEED_PEOPLE | 'invite' | 'smoke', string>
@@ -49,5 +50,13 @@ export async function seedBrand(db: D1Database, stores: Stores, nowMs: number): 
     const r = await stores.settings.write({ owner: scope === 'personal' ? actor : BRAND_OWNER, scope, key, value: spec.value.parse(value), ifRev: 0 }, at(actor))
     if (!('ok' in r)) throw new Error(`seed: ${key} not written`)
   }
+  // An established brand: its store was checked before, so the server doesn't start a first check by itself under every
+  // spec and eval run (routines/first-check.ts). Three days back, so Today shows nothing of it.
+  const checkedAt = nowMs - 3 * 86_400_000
+  await db.prepare(
+    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
+       prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, started_at_ms, ended_at_ms, outcome, result_text)
+     VALUES (?, ?, 'manual', ?, NULL, 'America/New_York', ?, ?, 'ended', 'rc_seed', 'rs_seed', 'x', '{}', 1, ?, ?, ?, ?, 'done', 'found nothing')`,
+  ).bind(SEED_CHECK_SLOT, MORNING_CHECK_ROUTINE, new Date(checkedAt).toISOString().slice(0, 10), checkedAt, checkedAt, SYSTEM_MEMBER_ID, checkedAt, checkedAt, checkedAt + 60_000).run()
   return { members: { admin, dana, leo, invite: invited, smoke: await stores.members.serviceMember('smoke') } }
 }

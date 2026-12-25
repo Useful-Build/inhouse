@@ -5,6 +5,7 @@
 // The turn plays the scripted model's `hello` scenario, named in the message text. No real model is called.
 import { expect, test } from '../support/test-build/index.js'
 import { open, originFor, signInAs } from '../support/clients/real.js'
+import { sendFromToday } from '../support/today-ask.js'
 
 test('A chat sent from the composer is answered over a same-origin socket, with no CSP violation', { tag: '@remote' }, async ({ page, context }) => {
   test.skip(!process.env.E2E_TEST_BUILD_REMOTE, 'a turn needs a container: this runs on the per-PR test deployment')
@@ -34,7 +35,8 @@ test('A chat sent from the composer is answered over a same-origin socket, with 
   else await plusMenu.click()
   await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  // The send opens the task it starts.
+  await sendFromToday(page, () => page.getByRole('button', { name: 'Send', exact: true }).click())
 
   // The answer reaches the page. A scripted-model miss (the agent's own error text) is shown instead of the answer: fail on it at once
   // with what the page says, not after a timeout.

@@ -11,14 +11,14 @@ import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HubResult } from '../../hub/index/contract.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
-import { anyToolConnection, syncConnections } from '../db/tool-connections.ts'
+import { connectionRevs, syncConnections } from '../db/tool-connections.ts'
 import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { addPerson, insertRoutine, insertSlot, routine } from '../routines/test-kit.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import { first, stmt } from '../db/sql.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
 import { countingD1 } from '../testing/counting-d1.ts'
-import { promptConnections, turnPromptDeps, UNFILLED_RETRY_MS, type UnfilledMemo } from './connected.ts'
+import { promptConnections, turnPromptDeps, turnSystemPrompt, UNFILLED_RETRY_MS, type PromptHubReads, type TurnPromptDeps, type UnfilledMemo } from './connected.ts'
 
 const A = 'm_state_a'
 const B = 'm_state_b'
@@ -63,12 +63,12 @@ function hub(o: { writes: boolean; list: 'fails' | Record<string, string | null>
   }
 }
 
-/** The connections step as it was: `anyToolConnection`, the unfilled check, the sync, the acting member, then the writes read with its own `anyToolConnection`. */
+/** The connections step as it was: any connection in the copy, the unfilled check, the sync, the acting member, then the writes read with its own check of the copy. */
 async function oldConnections(db: D1Database, connect: ReturnType<typeof hub>['connect'] | null, run: Run) {
   const hubWrites = async (actingMemberId: string | null) => connect !== null
-    && (await anyToolConnection(db))
-    && (await hubWriteTools({ connect, db, actingMemberId, requestId: 'old', log: entry => console.warn(entry) })).length > 0
-  if (connect === null || !(await anyToolConnection(db))) return { list: [], dropped: 0, unknown: 0 }
+    && (await connectionRevs(db)) !== null
+    && (await hubWriteTools({ connect, db, actingMemberId, requestId: 'old', log: entry => console.warn(entry) })).connections.length > 0
+  if (connect === null || (await connectionRevs(db)) === null) return { list: [], dropped: 0, unknown: 0 }
   if ((await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM tool_connections WHERE removed IS NULL AND owner_known = 0 LIMIT 1'))) !== null) {
     await syncConnections({ db, hub: connect, requestId: 'old', now: () => Date.now(), log: () => {} })
   }
@@ -217,9 +217,63 @@ describe('reads in a row', () => {
     await oldConnections(before.db, hub({ writes: true, list: {} }).connect, run)
     const after = counted(env.DB)
     await newConnections(after.db, hub({ writes: true, list: {} }).connect, run)
-    // Before: any, unfilled, acting member, any again, the writes read's names, the connections. After: the state and the
-    // acting member together, then the names and the connections.
+    // Before: any, unfilled, acting member, any again, the writes read's names, the connections. After: the state, the acting
+    // member and the connections together, then the writes read's names.
     expect(before.n).toMatchObject({ reads: 6, inARow: 6 })
-    expect(after.n, countGuard('on the prompt\'s connections step (before the model call)', 'D1 reads, and reads in a row', 'server/prompt/connection-state.test.ts')).toMatchObject({ reads: 4, inARow: 3 })
+    expect(after.n, countGuard('on the prompt\'s connections step (before the model call)', 'D1 reads, and reads in a row', 'server/prompt/connection-state.test.ts')).toMatchObject({ reads: 4, inARow: 2 })
+  })
+})
+
+const run = () => ({ ownerId: A, chatId: 'c_a' })
+
+describe('the connection rows read beside the first reads', () => {
+  /** A copy that notes, in order, when the state read and the connection-rows read start. */
+  function watched(events: string[]) {
+    return new Proxy(env.DB, {
+      get(target, key) {
+        if (key !== 'prepare') { const v = Reflect.get(target, key); return typeof v === 'function' ? v.bind(target) : v }
+        return (sql: string) => {
+          const s = target.prepare(sql)
+          const name = sql.includes('GROUP BY c.account_id') ? 'rows' : sql.includes('owner_known = 0) AS unfilled') ? 'state' : null
+          if (name === null) return s
+          return { bind: (...params: unknown[]) => { const bound = s.bind(...params); return { all: () => { events.push(name); return bound.all() }, first: () => { events.push(name); return bound.first() } } } }
+        }
+      },
+    })
+  }
+
+  it('starts beside the state and the acting member, before the hub is asked for write tools', async () => {
+    await seedRow({ slug: 'team' })
+    const events: string[] = []
+    const kept: PromptHubReads = { gateway: null, writes: async () => { events.push('writes'); return true } }
+    const got = await turnPromptDeps({ DB: watched(events), HUB_CONNECT: hub({ writes: true, list: {} }).connect }, run(), new Map(), kept).connections!()
+    expect(events).toEqual(['state', 'rows', 'writes'])
+    expect(got.list.map(c => c.slug)).toEqual(['team'])
+  })
+
+  it('is read again after a sync that fills a row, so the row it filled is named', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await seedRow({ slug: 'team' })
+    await seedRow({ slug: 'late', unfilled: true })
+    const h = hub({ writes: false, list: { team: null, late: null } })
+    const got = await turnPromptDeps({ DB: env.DB, HUB_CONNECT: h.connect }, run()).connections!()
+    expect(got).toMatchObject({ list: [{ slug: 'late' }, { slug: 'team' }], unknown: 0 })
+  })
+})
+
+describe('the prompt text', () => {
+  it('is byte for byte what the connections step it replaced gave, on a fixture with team, personal and write connections', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const r of [{ slug: 'team' }, { slug: 'mine', owner: A }, { slug: 'theirs', owner: B }]) await seedRow(r)
+    const account = { accountId: 'shopify:store', connector: 'shopify', configured: true, status: { state: 'active', paused: false, needsReconnect: false } }
+    const base = { gateway: { listAccounts: async () => ({ ok: true as const, value: [account] }) }, delivery: false, channels: async () => [], operations: async () => [] }
+    const text = async (connections: NonNullable<TurnPromptDeps['connections']>) =>
+      (await turnSystemPrompt({ ...base, connections } as never, 't_bytes')).text
+    for (const writes of [true, false]) {
+      const before = await text(async () => oldConnections(env.DB, hub({ writes, list: {} }).connect, run()))
+      const after = await text(async () => newConnections(env.DB, hub({ writes, list: {} }).connect, run()))
+      expect(before).toContain('Tools connected by address')
+      expect(after).toBe(before)
+    }
   })
 })

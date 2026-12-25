@@ -55,6 +55,18 @@ describe("what stays out of Today's first load", () => {
     expect([...packages]).toContain('radix-ui')
   })
 
+  // The sample data is most of the demo's own first load. Its scripted answers wait for the chat engine, and notes about it
+  // are in sample-data/README.md: in a file here, every visitor downloads them.
+  it("the demo's sample data with the entry has no scripted answers and no notes of its own", () => {
+    const sample = [...new Set(files.flatMap(f => [...readFileSync(join(APP, f), 'utf8').matchAll(/^import\s+(?!type\b).*'@sample\/([^']+)'/gm)].map(m => m[1])))]
+    expect(sample).toContain('problems.json')
+    expect(sample).not.toContain('chat-script.json')
+    for (const f of sample) {
+      const keys = Object.keys(JSON.parse(readFileSync(join(APP, 'src/agent/sample-data', f), 'utf8')) as object)
+      expect(keys.filter(k => ['note', 'fieldGuide', 'rowShape'].includes(k)), f).toEqual([])
+    }
+  })
+
   it('the command palette and cmdk load on first open, not with the entry', () => {
     expect(files).not.toContain('src/overlays/CommandPalette.tsx')
     expect(files).not.toContain('src/components/ui/command.tsx')
@@ -83,6 +95,8 @@ describe("what stays out of Today's first load", () => {
   it("the chat's action card and the fold's hold load with the first chat that needs them, not with the entry", () => {
     // The card's stand-in is in the entry; the card, its rows and its words are not (ask-part.tsx).
     expect(files).toContain('src/screens/chat/ask-part.tsx')
+    expect(files).toContain('src/screens/chat/memory-part.tsx')
+    expect(files).not.toContain('src/screens/chat/MemoryCard.tsx')
     for (const f of ['src/screens/chat/AskCard.tsx', 'src/screens/chat/ask-card.ts', 'src/screens/chat/unreviewed.ts', 'src/screens/chat/ItemRow.tsx', 'src/ui/agent/fold-hold.tsx']) expect(files).not.toContain(f)
   })
 
@@ -90,6 +104,9 @@ describe("what stays out of Today's first load", () => {
     expect(files).toContain('src/screens/chat/Steps.tsx')
     expect(files).toContain('src/screens/chat/lists-chunk.ts')
     expect(files).not.toContain('src/screens/chat/StepsLists.tsx')
+    // Nor the helpers' rows and characters: only their chunk's loader is.
+    expect(files).toContain('src/screens/chat/helpers-part.ts')
+    for (const f of ['HelpersLine.tsx', 'HelperRows.tsx', 'HelperFace.tsx', 'helpers.ts', 'crew.ts', 'past-words.ts']) expect(files).not.toContain(`src/screens/chat/${f}`)
     // And the idle prefetch loads it, so a first open never waits (App.tsx).
     expect(readFileSync(join(APP, 'src/App.tsx'), 'utf8')).toMatch(/^\s*listsChunk\.load,$/m)
   })

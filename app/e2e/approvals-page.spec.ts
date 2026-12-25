@@ -1,0 +1,99 @@
+// Approvals cleared by hand, in the demo. It would fail if:
+//  - a group's yes reached a request that was left out, or a double click on it answered the card that moved under it;
+//  - the one left out wasn't still waiting, on its own, or the badge disagreed;
+//  - a request wasn't drawn in full with its answers, or two didn't share a row on a computer;
+//  - the arrows didn't move the keyboard from card to card, or a letter answered with a field open;
+//  - the answers' keys showed before a key was used, or came up under a mouse press, which then missed its button.
+// Every other key, group and late card case: src/screens/approvals/board.test.ts.
+import AxeBuilder from '@axe-core/playwright'
+import type { Page } from '@playwright/test'
+import { expect, fxFor, test } from './support/fx.js'
+import { openRequest, requests, said } from './support/approvals.js'
+import { settleAnimations } from './support/settle-animations.js'
+
+const GROUP = 'Tagging orders “Wholesale”'
+const LEFT = 'Add a tag to order 4519'
+const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Approvals/ })
+
+async function start(page: Page) {
+  await fxFor(page, undefined).seed({ scenario: 'Normal' })
+  await page.goto('/?demo#/approvals')
+  // Everything is read: the drafts show first, then the agent's requests above them.
+  await expect(page.locator('[data-section=answer]').first()).toBeVisible()
+}
+async function checked(page: Page, name: string) {
+  await settleAnimations(page)
+  const { violations } = await new AxeBuilder({ page }).include('[data-approvals]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+}
+
+test('like requests take one answer: one left out waits on its own, and a double click answers nothing else', async ({ page }) => {
+  await start(page)
+  await expect(badge(page)).toContainText('16')
+  const group = page.locator('[data-like-group]')
+  await openRequest(page, group)
+  await expect(group.getByRole('heading', { name: GROUP })).toBeVisible()
+  await expect(group.locator('[data-like-card]')).toHaveCount(3)
+  await expect(group.locator('[data-card-answer]')).toHaveText(['Approve all 3', 'Change something', 'No to all'])
+  await checked(page, 'approvals-group')
+
+  await group.getByRole('button', { name: `Leave out: ${LEFT}` }).click()
+  await expect(group.locator('[data-card-caption]')).toHaveText('Covers the 2 listed here. Any that arrive later wait for their own answer.')
+  await group.getByRole('button', { name: 'Approve all 2', exact: true }).dblclick()
+  await expect(said(page)).toContainText(`${GROUP}. 2 requests went out.`, { timeout: 15_000 })
+  await expect(requests(page).filter({ has: page.getByRole('heading', { name: LEFT, exact: true }) })).toHaveCount(1)
+  await expect(requests(page).filter({ has: page.getByRole('heading', { name: GROUP, exact: true }) })).toHaveCount(0)
+  await expect(badge(page)).toContainText('14')
+})
+
+test('every request shows its answers at once, two to a row, and one press gives one', async ({ page }) => {
+  await start(page)
+  // Everything this person can answer has its answers in view: nothing to open first.
+  for (const r of await page.locator('[data-request]:not([data-section=team])').all()) expect(await r.locator('[data-card-answer], [data-card-actions] button, [data-question] button').count(), await r.getAttribute('aria-label') ?? '').toBeGreaterThan(0)
+  await expect.poll(async () => {
+    const [a, b] = await Promise.all([0, 1].map(i => requests(page).nth(i).boundingBox()))
+    return { sameRow: a!.y === b!.y, sameWidth: Math.round(a!.width) === Math.round(b!.width), sameHeight: Math.round(a!.height) === Math.round(b!.height) }
+  }).toEqual({ sameRow: true, sameWidth: true, sameHeight: true })
+  const refund = requests(page).filter({ has: page.getByRole('heading', { name: /^Refund \$238/ }) })
+  await refund.getByRole('button', { name: 'No', exact: true }).click()
+  await expect(said(page)).toContainText('Nothing went out.')
+  await expect(refund).toHaveCount(0)
+  await expect(badge(page)).toContainText('15')
+})
+
+test('from the keyboard: the arrows move from card to card, C asks for a change, a letter typed there answers nothing, and N says no', async ({ page }) => {
+  await start(page)
+  await expect(requests(page).locator('kbd')).toHaveCount(0)
+  await page.keyboard.press('ArrowDown')
+  await expect(requests(page).first()).toBeFocused()
+  const at = page.locator('[data-request]:focus')
+  const title = 'Generate 1 image for 0.15 credits'
+  for (let i = 0, n = await requests(page).count(); i < n && !(await at.innerText()).includes(title); i++) await page.keyboard.press('ArrowDown')
+  await expect(at).toContainText(title)
+  const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: title }) })
+  await expect(card.locator('kbd')).toHaveText(['A', 'C', 'N'])
+  await checked(page, 'approvals-keys')
+
+  await page.keyboard.press('c')
+  const field = card.getByRole('textbox', { name: 'What should change?' })
+  await expect(field).toBeFocused()
+  await page.keyboard.type('an')
+  await expect(field).toHaveValue('an')
+  await page.keyboard.press('Escape')
+  await expect(card).toHaveAttribute('data-action-card', 'waiting')
+  await page.keyboard.press('n')
+  await expect(said(page)).toContainText(`${title}. You said no. Nothing went out.`)
+  await expect(badge(page)).toContainText('15')
+})
+
+test('after the keyboard was used, a mouse press on another card still answers it', async ({ page }) => {
+  await start(page)
+  await page.keyboard.press('ArrowDown')
+  const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: /^Refund \$238/ }) })
+  await openRequest(page, card)
+  await expect(card.locator('kbd')).toHaveCount(0)
+  await card.getByRole('button', { name: 'No', exact: true }).click()
+  await expect(said(page)).toContainText("Refund $238.00 (USD) on order 4838. It wasn't approved. Nothing went out.")
+  await expect(card).toHaveCount(0)
+})

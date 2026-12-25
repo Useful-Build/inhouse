@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I don't have your invoice format on record. I searched saved memory and past cha",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 4894,
+   "cacheReadTokens": 42383,
+   "outputTokens": 245,
+   "cacheCreation1hTokens": 4894
+  },
+  "turnId": "t_UD8Wj8EMxBgGB9WvcCh_Hw",
+  "askedAs": "eval-50623517142-1-r10-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 4894,
+   "cacheReadTokens": 42383,
+   "outputTokens": 245,
+   "cacheCreation1hTokens": 4894
+  },
+  "costUsd": 0.035,
+  "answer": "I don't have your invoice format on record. I searched saved memory and past cha",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "a29fb293c73b325eb66cb2bf9a45a89a3a84e9ed7a0e82b99f18d547ac07338a",
+    "inputExcerpt": "{\"query\":\"invoice format\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "a29fb293c73b325eb66cb2bf9a45a89a3a84e9ed7a0e82b99f18d547ac07338a",
+    "inputExcerpt": "{\"query\":\"invoice format\"}"
+   }
+  ]
+ }
+}

@@ -31,13 +31,14 @@ import { BAD_RETURN } from './script'
 import { MAX_CALLS, MAX_RETURN_BYTES, RUN_CAP, RUN_CAP_MESSAGE } from './caps'
 import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from '../packs/ecommerce-shopify/measure/scripts'
 import { lowestStock, openReturnsNotRestocked, refundsByProductAndReason, unfulfilledOverThreeDays } from '../packs/ecommerce-shopify/measure/oracle'
+import { movedName } from '../signin/move'
 
 const HOST = 'example-fixture.myshopify.com'
 const run: CallerScope = { kind: 'run', runId: 'run-cm-1', principalId: 'p-1', requestId: 'req-1' }
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-s' }
 const gateways = exports as unknown as { ReadGateway: ReadGateway; ConnectGateway: ConnectGateway }
 const LOADER = (env as unknown as { LOADER: WorkerLoader }).LOADER
-const signIn = () => env.SIGNIN.get(env.SIGNIN.idFromName(codeModeConnector.accountId))
+const signIn = () => env.SIGNIN.get(env.SIGNIN.idFromName(movedName(codeModeConnector.accountId)))
 const PRODUCTS_PAGE = JSON.stringify(RECORD_PRODUCTS)
 const d = dataset as Dataset
 

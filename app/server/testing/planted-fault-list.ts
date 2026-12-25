@@ -19,6 +19,9 @@
 //     needs the row still `sending`;
 //   - the item claim's `n <= approved_upto` and `not_before_ms`: sendBatch picks only items within the approval and
 //     waits out a throttle in code first;
+//   - the claim's own check that a step's earlier ones are done (group/sql.ts `EARLIER_STEPS_DONE`): the write that ends a
+//     step withdraws the ones behind it in its own batch, and the dispatcher tries only the first one left
+//     (group/run.test.ts asks the claim itself);
 //   - skipping the hold (an approval's send time set earlier than its own): an approval goes out at once, with no hold,
 //     so an earlier send time changes nothing a property can see.
 
@@ -46,8 +49,8 @@ export const PLANTED_FAULTS: PlantedFault[] = [
   {
     id: 'skip-approval-age',
     what: 'an approval over 10 minutes old is still claimed',
-    find: 'send_at_ms <= ? AND approved_at_ms > ?',
-    replace: 'send_at_ms <= ? AND (approved_at_ms > ? OR 1)',
+    find: 'send_at_ms <= ? AND ? < ',
+    replace: 'send_at_ms <= ? AND 0 * ? < ',
     sites: 2, files: ['server/outbox/claim.ts', 'server/outbox/batch/send.ts'],
   },
   {
@@ -105,5 +108,19 @@ export const PLANTED_FAULTS: PlantedFault[] = [
     find: 'UPDATE outbox_items SET state = \'needs_check\', updated_at_ms = ?, stamp = ?',
     replace: 'UPDATE outbox_items SET state = \'pending\', updated_at_ms = ?, stamp = ?',
     sites: 1, files: ['server/outbox/sweep.ts'],
+  },
+  {
+    id: 'stop-leaves-rest',
+    what: 'the steps of a whole fix stay queued behind one that is unclear',
+    find: "gs.group_step < outbox_actions.group_step AND (gs.state = 'needs_check' OR ",
+    replace: "gs.group_step < outbox_actions.group_step AND (gs.state = 'nothing' OR ",
+    sites: 1, files: ['server/outbox/group/sql.ts'],
+  },
+  {
+    id: 'stale-group-answer-wins',
+    what: 'an answer to a whole fix wins though a step changed since the person saw it',
+    find: 'COUNT(*) = ? AND SUM(s.rev) = ? AND',
+    replace: 'COUNT(*) = ? AND (SUM(s.rev) = ? OR 1) AND',
+    sites: 1, files: ['server/outbox/group/answer.ts'],
   },
 ]

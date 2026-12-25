@@ -1,0 +1,34 @@
+{
+  "id": "FU1",
+  "arm": "after",
+  "rep": 3,
+  "text": "**The biggest leak is between viewing a product and adding it to cart.** Only 23.7% of product viewers add anything, so 31,500 people look and leave. Overall, 4.0% of sessions end in a purchase (3,350 of 84,200).\n\n```chart\ntype: funnel\ntitle: Shoppers thin out most before the cart\nunit: sessions\nsource: Store funnel figures you gave, last 30 days\nstep,Sessions\nSessions,84200\nViewed a product,41300\nAdded to cart,9800\nReached checkout,5100\nBought,3350\n```\n\n| Step | Still with us | Lost | Lost at this step |\n|---|---|---|---|\n| Landing → viewed a product | 49.1% | 42,900 | 50.9% |\n| Viewed → added to cart | 23.7% | 31,500 | 76.3% |\n| Cart → checkout | 52.0% | 4,700 | 48.0% |\n| Checkout → bought | 65.7% | 1,750 | 34.3% |\n\n- **Landing to product view (42,900 lost):** half of sessions never reach a product page. This is the largest raw loss, but it's partly expected, since some traffic is low-intent or bounces. It points to landing page relevance, ad-to-page match and site speed.\n- **Product view to cart (31,500 lost):** this is the steepest rate drop in the funnel and the best place to work. The usual causes are price, unclear shipping costs or delivery times, thin photos or descriptions, a lack of reviews, and size or fit doubts.\n- **Cart to checkout (4,700 lost):** nearly half abandon the cart. Surprise shipping or tax costs, a forced account sign-up, or simple browsing are the common reasons.\n- **Checkout to purchase (1,750 lost):** a third drop out at the last step. Check payment options, form length, and any errors or slow loading.\n\n**Where the gains are:** the later steps are smaller in volume but closer to the money. Recovering 10% of the 6,450 people who added to cart and didn't buy would add about 645 orders, roughly a 19% lift. A 1-point gain on view-to-cart (23.7% to 24.7%) would add about 413 carts, or about 140 orders at the current cart-to-purchase rate of 34%.\n\nI used the figures you gave me and didn't pull them from the store. If you want, I can break this down by device or traffic source to see which segment is leaking most, since mobile and paid traffic often behave very differently.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 694,
+    "cache_read_input_tokens": 5468,
+    "output_tokens": 1146,
+    "output_tokens_details": {
+      "thinking_tokens": 325
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 694,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.014925200000000003,
+  "ms": 11475,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

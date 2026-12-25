@@ -110,12 +110,12 @@ test.describe('who sees it', () => {
       // (and who it read as signed in) instead of loading it again as `who`.
       await page.goto('about:blank')
       await signedIn(page, context, who, '#/tools')
-      await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+      await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
       await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
       await expect(main(page).getByRole('button', { name: 'Connect a tool' }), `${who} sees the entry`).toHaveCount(0)
       await open(page, who, '#/tools/connect')
       await expect(page.getByRole('dialog', { name: 'Connect a tool' })).toBeVisible()
-      await expect(dialog(page).getByText('Ask an admin to connect tools.')).toBeVisible()
+      await expect(dialog(page).getByText('Ask Sam to connect tools.')).toBeVisible()
       await expect(dialog(page).getByRole('textbox')).toHaveCount(0)
       await checkBothThemes(page, `connect-not-yours-${who}`)
     }
@@ -137,7 +137,7 @@ test.describe('who sees it', () => {
   test('the tools by address couldn\'t be read: the page says so plainly, and says nothing when they were read', async ({ page, context }) => {
     await signInAs(context, 'admin')
     await open(page, 'admin', '#/tools')
-    await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+    await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
     await expect(page.locator('[data-connections-unreadable]'), 'control: a normal read says nothing').toHaveCount(0)
     await page.route('**/api/tools', async route => {
       const answer = await route.fetch()
@@ -281,7 +281,7 @@ test.describe('a key', () => {
     await page.reload()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     await dialog(page).getByRole('button', { name: 'Done', exact: true }).click()
-    await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+    await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
   })
 })
 
@@ -350,7 +350,7 @@ test.describe('a sign-in', () => {
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
     // The Tools page is mounted under it; the modal dialog hides the page from the accessibility tree, hence includeHidden.
-    await expect(page.getByRole('main', { includeHidden: true }).getByRole('heading', { level: 1, name: 'Tools', includeHidden: true })).toBeAttached()
+    await expect(page.getByRole('main', { includeHidden: true }).getByRole('radio', { name: 'Tools', exact: true, checked: true, includeHidden: true })).toBeAttached()
   })
 
   test('a login server that needs a registered app asks for its ID and secret, write-only', async ({ page, context }) => {

@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't get yesterday's order count (Sunday, December 20) because Shopify is swi",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 20308,
+   "cacheReadTokens": 0,
+   "outputTokens": 517,
+   "cacheCreation1hTokens": 20308
+  },
+  "turnId": "t_ll5HA8-X0JiBQcYKwP_YUA",
+  "askedAs": "eval-50898114198-1-n10-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 20308,
+   "cacheReadTokens": 0,
+   "outputTokens": 517,
+   "cacheCreation1hTokens": 20308
+  },
+  "costUsd": 0.095,
+  "answer": "I can't get yesterday's order count (Sunday, December 20) because Shopify is swi",
+  "toolCalls": []
+ }
+}

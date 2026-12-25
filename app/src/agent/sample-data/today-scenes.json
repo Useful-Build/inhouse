@@ -1,0 +1,951 @@
+{
+  "note": "Today's scenes and New Task's picks for the demo's scenarios. Loaded after Today's first paint, in its own chunk.",
+  "scenes": {
+    "Normal": {
+      "note": "This morning's check; its picks are what the server builds (shared/day-picks.ts) for the tools the store reads, leaving out leads of the areas with a card on Today.",
+      "leftOut": [{ "rule": "cr_demoPreorders000000000", "kind": "late-orders", "count": 2, "sev": "#b97a14" }],
+      "picks": {
+        "leads": [
+          {
+            "kind": "sales-change",
+            "fact": "$18,420 this week against $16,390 last week.",
+            "value": "12.4%"
+          },
+          {
+            "kind": "orders-waiting",
+            "fact": "3 orders waiting, the oldest paid yesterday.",
+            "value": null
+          },
+          {
+            "kind": "sell-out-soon",
+            "fact": "Canvas Day Pack has 9 days of stock left.",
+            "value": null
+          },
+          {
+            "kind": "refunds-rising",
+            "fact": "Summit Fleece: 9 refunds this week against 4 last week.",
+            "value": null
+          },
+          {
+            "kind": "repeat-customers",
+            "fact": "38 of 120 orders came from returning customers.",
+            "value": null
+          }
+        ]
+      }
+    },
+    "Quiet day": {
+      "receipt": {
+        "late-orders": [
+          "clear",
+          "3, none over 3 days"
+        ],
+        "unpaid-orders": [
+          "clear",
+          "None over 2 days"
+        ],
+        "open-returns": [
+          "clear",
+          "None over 3 days"
+        ],
+        "returns-not-restocked": [
+          "clear",
+          "None"
+        ],
+        "refund-spike": [
+          "clear",
+          "Normal for the week"
+        ],
+        "low-stock": [
+          "clear",
+          "None due yet"
+        ],
+        "out-of-stock": [
+          "clear",
+          "None"
+        ],
+        "oversold": [
+          "clear",
+          "None"
+        ],
+        "dispute-deadline": [
+          "clear",
+          "1 open, due Dec 1"
+        ],
+        "payout-failed": [
+          "clear",
+          "None"
+        ],
+        "payment-decline-spike": [
+          "clear",
+          "Normal for the week"
+        ],
+        "fraud-warning": [
+          "clear",
+          "None"
+        ],
+        "support-backlog": [
+          "clear",
+          "4, I flag it at 10"
+        ],
+        "defect-ticket-cluster": [
+          "clear",
+          "None"
+        ],
+        "fulfillment-exceptions": [
+          "clear",
+          "None"
+        ],
+        "warehouse-lag": [
+          "clear",
+          "None over 2 days"
+        ],
+        "sku-return-spike": [
+          "clear",
+          "Normal for the week"
+        ],
+        "mer-drop": [
+          "clear",
+          "Up 4% on last week"
+        ]
+      },
+      "picks": {
+        "leads": [
+          {
+            "kind": "sales-change",
+            "fact": "$18,420 this week against $16,390 last week.",
+            "value": "12.4%"
+          },
+          {
+            "kind": "orders-waiting",
+            "fact": "3 orders waiting, the oldest paid yesterday.",
+            "value": null
+          },
+          {
+            "kind": "sell-out-soon",
+            "fact": "Canvas Day Pack has 9 days of stock left.",
+            "value": null
+          },
+          {
+            "kind": "refunds-rising",
+            "fact": "Summit Fleece: 9 refunds this week against 4 last week.",
+            "value": null
+          }
+        ]
+      },
+      "skipped": {
+        "tool": "klaviyo",
+        "reason": "login_expired",
+        "at": "0d 07:33",
+        "connectedAt": "-20d 09:00",
+        "lostAt": "0d 02:10"
+      },
+      "runs": [
+        {
+          "at": "0d 07:30",
+          "outcome": "done",
+          "result": "found nothing",
+          "durationMs": 118000,
+          "trace": "morning",
+          "quiet": true,
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "Gorgias",
+              "ShipBob",
+              "Loop",
+              "Triple Whale"
+            ],
+            "cards": [],
+            "skipped": [
+              {
+                "name": "Klaviyo",
+                "note": "Needs someone to sign in again"
+              }
+            ],
+            "leads": [
+              {
+                "kind": "sales-change",
+                "fact": "$18,420 this week against $16,390 last week.",
+                "value": "12.4%"
+              },
+              {
+                "kind": "orders-waiting",
+                "fact": "3 orders waiting, the oldest paid yesterday.",
+                "value": null
+              },
+              {
+                "kind": "sell-out-soon",
+                "fact": "Canvas Day Pack has 9 days of stock left.",
+                "value": null
+              },
+              {
+                "kind": "refunds-rising",
+                "fact": "Summit Fleece: 9 refunds this week against 4 last week.",
+                "value": null
+              }
+            ]
+          }
+        }
+      ],
+      "tookSeconds": 118
+    },
+    "Check failed": {
+      "note": "The last full check's cards still open, beside this morning's check, which stopped at ShipBob.",
+      "previous": [
+        "dispute",
+        "openreturns",
+        "refunds"
+      ],
+      "stopped": {
+        "failedStep": "shipbob:shipments",
+        "readAreas": [
+          "orders",
+          "products",
+          "inventory",
+          "returns",
+          "refunds",
+          "stripe:disputes",
+          "stripe:payouts",
+          "gorgias:tickets"
+        ]
+      },
+      "runs": [
+        {
+          "at": "0d 07:33",
+          "outcome": "failed",
+          "result": "It stopped before it finished",
+          "durationMs": 180000,
+          "report": {
+            "stopped": "didnt_finish",
+            "reading": "ShipBob shipments"
+          }
+        },
+        {
+          "at": "-3d 18:00",
+          "outcome": "done",
+          "result": "found 3 things",
+          "durationMs": 118000,
+          "trace": "morning",
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "openreturns",
+              "refunds"
+            ]
+          }
+        }
+      ]
+    },
+    "Busy morning": {
+      "note": "Yesterday evening's check found five things and this morning's 7:30 AM check found one more and moved one to Now; three more checks run today. The brand reads three more tools than Normal's, which the findings and New Task's picks draw on.",
+      "findings": [
+        {
+          "id": "dispute",
+          "kind": "dispute-deadline",
+          "number": null,
+          "sev": "#b23c22",
+          "area": "Money",
+          "tool": "stripe",
+          "amount": 189,
+          "due": "Closes in 2 days",
+          "title": "A chargeback is due in 2 days",
+          "sub": "Order #1042 was disputed as not received; the reply window closes Nov 18.",
+          "next": "Send the tracking proof for #1042 before Nov 18.",
+          "question": "Help me answer the chargeback on #1042 before Nov 18.",
+          "facts": [
+            [
+              "Order",
+              "#1042"
+            ],
+            [
+              "Reason",
+              "Not received"
+            ],
+            [
+              "Reply by",
+              "Nov 18"
+            ]
+          ],
+          "read": "Disputes: read 3 open disputes",
+          "rule": "open disputes with a reply due in the next 7 days.",
+          "found": [
+            [
+              "Opened",
+              "Nov 4"
+            ],
+            [
+              "Reply due",
+              "Nov 18, 11:59 PM"
+            ],
+            [
+              "Carrier status",
+              "Delivered Oct 31"
+            ]
+          ],
+          "foundAt": "-1d 18:01"
+        },
+        {
+          "id": "unshipped",
+          "kind": "late-orders",
+          "number": null,
+          "sev": "#b23c22",
+          "area": "Orders",
+          "tool": "shopify",
+          "amount": 1235.94,
+          "due": "Waiting 29 days",
+          "title": "Paid orders still not shipped",
+          "sub": "8 paid orders waiting over 3 days; the oldest is from Oct 17 (about 29 days).",
+          "next": "Ship or contact the customers on the oldest orders first, starting with #1001.",
+          "question": "Which of the 8 unshipped orders should go out first, and what do I tell those customers?",
+          "facts": [
+            [
+              "Oldest",
+              "#1001, Oct 17"
+            ],
+            [
+              "Waiting 3+ days",
+              "8 orders"
+            ],
+            [
+              "Customers told",
+              "None yet"
+            ]
+          ],
+          "read": "Orders: read 214 orders since Oct 4",
+          "rule": "paid, not fulfilled and older than 3 days.",
+          "found": [
+            [
+              "#1001 · Oct 17",
+              "$182.40"
+            ],
+            [
+              "#1004 · Oct 21",
+              "$96.00"
+            ],
+            [
+              "#1009 · Oct 25",
+              "$241.10"
+            ],
+            [
+              "5 more",
+              "$716.44"
+            ]
+          ],
+          "foundAt": "-1d 18:01",
+          "also": [
+            {
+              "tool": "shipbob",
+              "read": "Shipments: read 31 open shipments"
+            }
+          ]
+        },
+        {
+          "id": "negative",
+          "kind": "oversold", "skus": ["TRJ-M", "TRJ-L"],
+          "number": 4,
+          "sev": "#b23c22",
+          "area": "Stock",
+          "tool": "shopify",
+          "amount": null,
+          "due": "Started 2 days ago",
+          "title": "A product has negative stock",
+          "sub": "Trail Rain Jacket shows -4 available.",
+          "next": "Stop overselling the jacket, then tag the 4 open orders and hold the newest one.",
+          "question": "How did Trail Rain Jacket go to -4, and what should I do with the 4 extra orders?",
+          "facts": [
+            [
+              "Available",
+              "-4"
+            ],
+            [
+              "Open orders",
+              "4"
+            ],
+            [
+              "Last count",
+              "Oct 2"
+            ]
+          ],
+          "read": "Inventory: read 61 products, 238 variants",
+          "rule": "any variant with stock below zero.",
+          "found": [
+            [
+              "Trail Rain Jacket, M",
+              "-3"
+            ],
+            [
+              "Trail Rain Jacket, L",
+              "-1"
+            ],
+            [
+              "Last stock count",
+              "Oct 2"
+            ]
+          ],
+          "foundAt": "-1d 18:01"
+        },
+        {
+          "id": "openreturns",
+          "kind": "open-returns",
+          "number": 11,
+          "sev": "#b97a14",
+          "area": "Orders",
+          "tool": "shopify",
+          "amount": 2378.64,
+          "due": "Open since Oct 22",
+          "title": "Returns open with no progress",
+          "sub": "11 returns for damaged or defective items have been open since Oct 22, nothing processed.",
+          "next": "Check the returned items and receive or close each return.",
+          "question": "Walk me through the 11 open returns, oldest first.",
+          "facts": [
+            [
+              "Open since",
+              "Oct 22"
+            ],
+            [
+              "Returns",
+              "11"
+            ],
+            [
+              "Processed",
+              "0"
+            ]
+          ],
+          "read": "Returns: read 37 returns",
+          "rule": "open returns with no change in 14 days.",
+          "found": [
+            [
+              "Open returns",
+              "11"
+            ],
+            [
+              "Oldest",
+              "Oct 22"
+            ],
+            [
+              "Reason given",
+              "Damaged or defective"
+            ]
+          ],
+          "foundAt": "-1d 18:01",
+          "also": [
+            {
+              "tool": "loopreturns",
+              "read": "Returns: read 41 returns"
+            }
+          ]
+        },
+        {
+          "id": "refunds",
+          "kind": "refund-spike",
+          "number": null,
+          "sev": "#b97a14",
+          "area": "Money",
+          "tool": "shopify",
+          "amount": 612,
+          "due": "Started under a day ago",
+          "title": "Refunds doubled on one product",
+          "sub": "Summit Fleece had 9 refunds in the last 24 hours against the usual 4 a day, most for sizing.",
+          "next": "Check the size chart and the last batch before reordering.",
+          "question": "Why are Summit Fleece refunds up? Show me the sizes and the reasons.",
+          "facts": [
+            [
+              "Last 24 hours",
+              "9 refunds"
+            ],
+            [
+              "Usual day",
+              "4 refunds"
+            ],
+            [
+              "Top reason",
+              "Sizing"
+            ]
+          ],
+          "read": "Refunds: read 58 refunds",
+          "rule": "at least 3 refunds in the last 24 hours and at least twice the daily average of the 14 days before.",
+          "found": [
+            [
+              "Last 24 hours",
+              "9"
+            ],
+            [
+              "Usual day",
+              "4"
+            ],
+            [
+              "Most common reason",
+              "Too small (6)"
+            ]
+          ],
+          "foundAt": "0d 07:31",
+          "also": [
+            {
+              "tool": "loopreturns",
+              "read": "Returns: read 41 returns"
+            },
+            {
+              "tool": "gorgias",
+              "read": "Tickets: read 212 tickets since Oct 12"
+            }
+          ]
+        }
+      ],
+      "reorder": {
+        "id": "runout",
+        "foundAt": "-1d 18:01",
+        "readAt": "0d 07:31",
+        "items": [
+          { "sku": "CDP-24", "title": "Canvas Day Pack", "sold": 42, "available": 12, "incoming": 0, "supplier": "Fieldhouse Goods", "deliveryDays": 4, "minOrder": 60, "packSize": 12, "unitCost": 22.5 },
+          { "sku": "TCP-OLV", "title": "Trail Cap, Olive", "sold": 28, "available": 10, "incoming": 0, "supplier": null, "deliveryDays": null, "minOrder": null, "packSize": null, "unitCost": null }
+        ]
+      },
+      "fixes": {
+        "can": {
+          "dispute": { "mode": "guide", "label": "Prepare the evidence" },
+          "unshipped": { "mode": "needs_setup", "label": "Update the customers", "step": { "key": "tools", "tool": "gorgias", "by": "you" } },
+          "negative": { "mode": "agent", "label": "Stop overselling" },
+          "openreturns": { "mode": "guide", "label": "Work through the returns" },
+          "refunds": { "mode": "agent", "label": "Find the cause" },
+          "runout": { "mode": "agent", "label": "Plan the reorder" }
+        },
+        "open": {
+          "openreturns": { "state": "working", "by": "dana", "startedAt": "0d 07:48" },
+          "negative": { "state": "stopped", "by": "priya", "startedAt": "0d 07:40", "result": { "verdict": "partly", "line": "2 of 3 done. 1 didn’t go out." } }
+        }
+      },
+      "check": {
+        "times": [
+          "07:30",
+          "11:30",
+          "14:00",
+          "18:00"
+        ],
+        "lastAt": "0d 07:32",
+        "nextAt": "0d 11:30",
+        "found": {
+          "refunds": "0d 07:31"
+        },
+        "movedToNow": [
+          "unshipped"
+        ]
+      },
+      "tools": {
+        "stripe": {
+          "name": "Stripe",
+          "desc": "Payments, payouts and disputes",
+          "ex": [
+            "Which disputes need a reply this week?",
+            "When is the next payout?"
+          ],
+          "read": "Payments, payouts, disputes and fees",
+          "draft": "Nothing. Stripe is read only for the agent.",
+          "run": "Nothing. The agent only reads.",
+          "conn": "Stripe official connection",
+          "site": "stripe.com",
+          "since": "-9d 09:00"
+        },
+        "loopreturns": {
+          "name": "Loop",
+          "desc": "Returns and exchanges",
+          "ex": [
+            "What are the top return reasons this month?",
+            "Which returns are still waiting?"
+          ],
+          "read": "Returns, exchanges and their reasons",
+          "draft": "Nothing. Loop is read only for the agent.",
+          "run": "Nothing. The agent only reads.",
+          "conn": "Loop official connection",
+          "site": "loopreturns.com",
+          "since": "-9d 09:00"
+        },
+        "triplewhale": {
+          "name": "Triple Whale",
+          "desc": "Ad spend and revenue by channel",
+          "ex": [
+            "Which ad channel returned the most this week?",
+            "How did ROAS move this month?"
+          ],
+          "read": "Spend, revenue and orders by channel",
+          "draft": "Nothing. Triple Whale is read only for the agent.",
+          "run": "Nothing. The agent only reads.",
+          "conn": "Triple Whale official connection",
+          "site": "triplewhale.com",
+          "since": "-9d 09:00"
+        }
+      },
+      "picks": {
+        "leads": [
+          {
+            "kind": "ticket-themes",
+            "fact": "Sizing leads: 23 of 61 tickets, most on the Summit Fleece.",
+            "value": null
+          },
+          {
+            "kind": "channel-roas",
+            "fact": "Google returned $4.10 per $1, Meta $2.60.",
+            "value": null
+          },
+          {
+            "kind": "repeat-customers",
+            "fact": "38 of 120 orders came from returning customers.",
+            "value": null
+          }
+        ]
+      },
+      "runs": [
+        {
+          "at": "0d 07:32",
+          "outcome": "done",
+          "result": "found 6 things",
+          "durationMs": 118000,
+          "trace": "morning",
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ]
+          }
+        },
+        {
+          "at": "-1d 18:03",
+          "outcome": "done",
+          "result": "found 5 things",
+          "durationMs": 118000,
+          "trace": "morning",
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns"
+            ]
+          }
+        }
+      ]
+    },
+    "Partly checked": {
+      "note": "This morning's check couldn't read Stripe: the busy morning's other cards, one of them with its overselling already stopped, and the notice naming the tool.",
+      "card": {
+        "sev": "#b97a14",
+        "title": "The 7:30 AM check couldn't read everything: Stripe",
+        "sub": "Some of what it found may be missing.",
+        "next": "Ask an admin to check the Stripe connection"
+      },
+      "can": {
+        "negative": {
+          "mode": "agent",
+          "label": "Handle what’s left",
+          "text": "Overselling was already stopped on TRJ-M and TRJ-L. What’s left is to count the stock, and hold or tag the orders."
+        }
+      },
+      "skippedTool": "stripe",
+      "skipped": {
+        "tool": "stripe",
+        "reason": "not_read",
+        "at": "0d 07:33"
+      },
+      "runs": [
+        {
+          "at": "0d 07:30",
+          "outcome": "done",
+          "result": "found 5 things",
+          "durationMs": 118000,
+          "trace": "morning",
+          "report": {
+            "checked": [
+              "Shopify",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ],
+            "skipped": [
+              {
+                "name": "Stripe",
+                "note": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "Checking now": {
+      "note": "The store check is reading the brand's tools right now: two read, one being read, two waiting, one skipped, one found so far.",
+      "startedAt": "0d 07:30",
+      "found": 1,
+      "sources": [
+        [
+          "shopify",
+          "Orders",
+          "done",
+          "214 orders since Oct 4"
+        ],
+        [
+          "shopify",
+          "Stock",
+          "done",
+          "61 products, 238 variants"
+        ],
+        [
+          "shopify",
+          "Refunds",
+          "done",
+          "58 refunds"
+        ],
+        [
+          "stripe",
+          "Disputes",
+          "done",
+          "3 open disputes"
+        ],
+        [
+          "stripe",
+          "Payouts",
+          "done",
+          "12 payouts"
+        ],
+        [
+          "shipbob",
+          "Shipments",
+          "reading",
+          null
+        ],
+        [
+          "loopreturns",
+          "Returns",
+          "waiting",
+          null
+        ],
+        [
+          "triplewhale",
+          "Ad spend",
+          "waiting",
+          null
+        ]
+      ],
+      "lost": {
+        "tool": "gorgias",
+        "since": "-1d 21:04"
+      },
+      "runs": [
+        {
+          "at": "0d 07:30",
+          "outcome": "running",
+          "result": "It's still going",
+          "report": {
+            "running": true
+          }
+        },
+        {
+          "at": "-1d 07:30",
+          "outcome": "done",
+          "result": "found 6 things",
+          "durationMs": 118000,
+          "trace": "morning",
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ]
+          }
+        }
+      ]
+    },
+    "All handled": {
+      "note": "Every card of the busy morning was set aside today: done, back tomorrow or not a problem.",
+      "handled": [
+        [
+          "dispute",
+          "done",
+          "0d 07:45"
+        ],
+        [
+          "unshipped",
+          "done",
+          "0d 08:02"
+        ],
+        [
+          "negative",
+          "snoozed",
+          "0d 08:20"
+        ],
+        [
+          "runout",
+          "done",
+          "0d 08:51"
+        ],
+        [
+          "openreturns",
+          "snoozed",
+          "0d 09:20"
+        ],
+        [
+          "refunds",
+          "dismissed",
+          "0d 09:42"
+        ]
+      ],
+      "skipped": {
+        "tool": "klaviyo",
+        "reason": "login_expired",
+        "at": "0d 07:31",
+        "connectedAt": "-20d 09:00",
+        "lostAt": "0d 02:10"
+      },
+      "runs": [
+        {
+          "at": "0d 07:30",
+          "outcome": "done",
+          "result": "found 6 things",
+          "durationMs": 118000,
+          "trace": "morning",
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ]
+          }
+        }
+      ]
+    },
+    "Store disconnected": {
+      "note": "Shopify's connection ended after the store's first check: the checks are paused until it's back.",
+      "since": "-1d 16:12",
+      "at": "0d 07:30",
+      "card": {
+        "title": "Shopify isn't connected yet",
+        "sub": "The store check can't read your store.",
+        "next": "Ask an admin to check the Shopify connection"
+      },
+      "runs": [
+        {
+          "at": "-1d 07:30",
+          "outcome": "done",
+          "result": "found 6 things",
+          "durationMs": 118000,
+          "trace": "morning",
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ]
+          }
+        }
+      ]
+    },
+    "Couldn't load": {
+      "note": "Today's cards couldn't be read."
+    },
+    "First check due": {
+      "note": "The store is connected and its first check is about to start: day one's second step, and New Task's starter questions.",
+      "tools": [
+        "shopify",
+        "klaviyo"
+      ],
+      "connectedAt": "0d 07:40"
+    },
+    "Shopify only": {
+      "note": "Shopify is the only tool connected: New Task's picks show their topic instead of one logo on every card. Today's cards leave the repeat customers lead, then Shopify's starters.",
+      "picks": {
+        "leads": [
+          {
+            "kind": "sales-change",
+            "fact": "$18,420 this week against $16,390 last week.",
+            "value": "12.4%"
+          },
+          {
+            "kind": "orders-waiting",
+            "fact": "3 orders waiting, the oldest paid yesterday.",
+            "value": null
+          },
+          {
+            "kind": "sell-out-soon",
+            "fact": "Canvas Day Pack has 9 days of stock left.",
+            "value": null
+          },
+          {
+            "kind": "refunds-rising",
+            "fact": "Summit Fleece: 9 refunds this week against 4 last week.",
+            "value": null
+          },
+          {
+            "kind": "repeat-customers",
+            "fact": "38 of 120 orders came from returning customers.",
+            "value": null
+          }
+        ]
+      }
+    },
+    "Tools unreadable": {
+      "note": "Every connected tool's login expired: New Task leads with reconnecting Shopify.",
+      "at": "-2d 07:30"
+    }
+  }
+}

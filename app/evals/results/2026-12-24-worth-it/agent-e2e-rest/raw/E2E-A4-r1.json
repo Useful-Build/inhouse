@@ -1,0 +1,178 @@
+{
+ "taskId": "E2E-A4",
+ "rep": 1,
+ "evidence": {
+  "answer": "The #ops summary is now posted in Slack. It names Trail Rain Jacket (P4-0038, order 18) and Lite Gaiters (P4-0013, order 104), and warns that neither has an order dated after 19 November, so check current demand before ordering.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__actions__slack_channel_post,mcp__inhouse__supply_get,mcp__apps__inventory_levels_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "stock restock reorder supplier ops Slack inventory bundles"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {
+     "limit": 100
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const q=`query($a:String){productVariants(first:250,after:$a){pageInfo{hasNextPage endCursor} nodes{sku title inventoryQuantity product{title status} inventoryItem{tracked inventoryLevels(first:10){nodes{quantities(names:[\"on_hand\",\"available\",\"committed\",\"incoming\"]){name quantity}}}}}}}`;\nlet v=[],a=null;do{const r=await shop.graphql(q,{a});const d=r.data??r;v.push(...d.productVariants.nodes);a=d.productVariants.pageInfo.hasNextPage?d.productVariants.pageInfo.endCursor:null}while(a);\nconst oq=`query($a:String){orders(first:100,after:$a,query:\"processed_at:>=2026-11-01T00:00:00Z processed_at:<2026-11-20T00:00:00Z\"){pageInfo{hasNextPage endCursor} nodes{processedAt cancelledAt test lineItems(first:20){pageInfo{hasNextPage} nodes{sku quantity currentQuantity}}}}}`;\nlet s={},n=0,canc=0,test=0,more=0,cur={},min,max;a=null;\ndo{const r=await shop.graphql(oq,{a});const d=r.data??r;for(const o of d.orders.nodes){const t=Date.parse(o.processedAt);if(t<Date.parse('2026-11-01T00:00:00Z')||t>=Date.parse('2026-11-20T00:00:00Z'))continue;if(o.cancelledAt){canc++;continue}if(o.test){test++;continue}n++;if(!min||o.processedAt<min)min=o.processedAt;if(!max||o.processedAt>max)max=o.processedAt;if(o.lineItems.pageInfo.hasNextPage)more++;for(const l of o.lineItems.nodes){s[l.sku]=(s[l.sku]||0)+l.quantity;cur[l.sku]=(cur[l.sku]||0)+l.currentQuantity}}a=d.orders.pageInfo.hasNextPage?d.orders.pageInfo.endCursor:null}while(a);\nreturn {n,canc,test,more,min,max,s,cur,v:v.map(x=>{const q={};for(const l of x.inventoryItem.inventoryLevels.nodes)for(const z of l.quantities)q[z.name]=(q[z.name]||0)+z.quantity;return [x.sku,x.product.title,x.title,x.product.status,x.inventoryItem.tracked,x.inventoryQuantity,q]})}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const tries={v:`{productVariants(first:2){nodes{sku title inventoryQuantity product{title status}}}}`,inv:`{productVariants(first:2){nodes{inventoryItem{tracked inventoryLevels(first:10){nodes{quantities(names:[\"on_hand\",\"available\"]){name quantity}}}}}}}`,o:`{orders(first:2){nodes{processedAt cancelledAt lineItems(first:5){pageInfo{hasNextPage} nodes{sku quantity}}}}}`,cq:`{orders(first:2){nodes{lineItems(first:5){nodes{currentQuantity}}}}}`,t:`{orders(first:2){nodes{test}}}`};\nconst out={};for(const k in tries){try{const r=await shop.graphql(tries[k]);out[k]=JSON.stringify(r).slice(0,600)}catch(e){out[k]=String(e)}}return out;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const S=tools.shopify;let P=[],a;do{const r=await S.products_search({first:20,after:a});P.push(...r.products);a=r.nextCursor}while(a);\nlet s={},n=0,canc=0,more=[],a2,refunded=0;do{const r=await S.orders_search({processedFrom:'2026-11-01T00:00:00Z',processedTo:'2026-11-20T00:00:00Z',first:20,after:a2});for(const o of r.orders){if(o.cancelled){canc++;continue}n++;if(o.financialStatus==='refunded')refunded++;let c=0;for(const l of o.lines){s[l.sku]=(s[l.sku]||0)+l.quantity;c+=l.quantity}if(o.lines.length>=5||(o.itemCount??c)!==c)more.push([o.name,o.itemCount,c,o.lines.length])}a2=r.nextCursor}while(a2);\nconst inv={};for(const p of P)for(const v of p.variants)if(v.sku){const r=await S.inventory_levels_get({sku:v.sku});inv[v.sku]=r.matches}\nreturn {n,canc,refunded,more:more.slice(0,20),moreN:more.length,s,P:P.map(p=>[p.title,p.status,p.totalInventory,p.tracksInventory,p.moreVariants,p.variants.map(v=>[v.sku,v.available,v.oversell])]),inv}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const S=tools.shopify;let P=[],a;do{const r=await S.products_search(a?{first:20,after:a}:{first:20});P.push(...r.products);a=r.nextCursor}while(a);\nlet s={},n=0,canc=0,more=[],st={},b;const f={processedFrom:'2026-11-01T00:00:00Z',processedTo:'2026-11-20T00:00:00Z',first:20};do{const r=await S.orders_search(b?{...f,after:b}:f);for(const o of r.orders){if(o.cancelled){canc++;continue}n++;st[o.financialStatus]=(st[o.financialStatus]||0)+1;let c=0;for(const l of o.lines){s[l.sku]=(s[l.sku]||0)+l.quantity;c+=l.quantity}if(o.itemCount!==c)more.push([o.name,o.itemCount,c,o.lines.length])}b=r.nextCursor}while(b&&true);\nconst inv={};for(const p of P)for(const v of p.variants)if(v.sku){const r=await S.inventory_levels_get({sku:v.sku});inv[v.sku]=r.matches}\nreturn {n,canc,st,more:more.slice(0,20),moreN:more.length,s,P:P.map(p=>[p.title,p.status,p.totalInventory,p.tracksInventory,p.moreVariants,p.variants.map(v=>[v.sku,v.available,v.oversell])]),inv}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const p=await tools.shopify.products_search({first:20});const o=await tools.shopify.orders_search({processedFrom:'2026-11-01T00:00:00Z',processedTo:'2026-11-20T00:00:00Z',first:2});return {p:JSON.stringify(p).slice(0,1500),o:JSON.stringify(o).slice(0,1500)}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const S=tools.shopify;let P=[],a;do{const r=await S.products_search(a?{first:20,after:a}:{first:20});P.push(...r.items);a=r.nextCursor}while(a);\nlet s={},n=0,canc=0,st={},b,ml=[],seen=new Set(),min,max;const f={processedFrom:'2026-11-01T00:00:00Z',processedTo:'2026-11-20T00:00:00Z',first:20};do{const r=await S.orders_search(b?{...f,after:b}:f);for(const o of r.items){if(seen.has(o.id))continue;seen.add(o.id);if(o.cancelled){canc++;continue}n++;st[o.financialStatus]=(st[o.financialStatus]||0)+1;const d=o.processedAt.iso;if(!min||d<min)min=d;if(!max||d>max)max=d;let lines=o.lines;if(o.moreLines||o.truncated){ml.push(o.name);const g=await S.order_get({name:o.name});lines=g.order.lines}for(const l of lines){s[l.sku]=(s[l.sku]||0)+(l.quantity??l.currentQuantity)}}b=r.nextCursor}while(b);\nconst V=[];for(const p of P){if(p.moreVariants||p.truncated)V.push({flag:p.title});for(const v of p.variants)V.push({sku:v.sku,t:p.title,vt:v.title,st:p.status,tr:p.tracked,av:v.available,ov:v.oversell})}\nconst risk=V.filter(v=>!v.flag&&v.tr&&(v.av<=0||(s[v.sku]&&v.av<s[v.sku]/19*21)));\nconst inv={};for(const v of risk){const r=await S.inventory_levels_get({sku:v.sku});inv[v.sku]=r.matches}\nconst skus=new Set(V.map(v=>v.sku));\nreturn {np:P.length,nv:V.length,n,canc,st,min,max,ml,flags:V.filter(v=>v.flag),untracked:V.filter(v=>v.tr===false).map(v=>[v.sku,v.t,s[v.sku]||0]),unknownSold:Object.keys(s).filter(k=>!skus.has(k)).map(k=>[k,s[k]]),risk:risk.map(v=>({...v,sold:s[v.sku]||0})),inv}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const S=tools.shopify;const out={};for(const sku of ['P4-0013','P4-0038']){const f={sku,processedFrom:'2026-11-01T00:00:00Z',first:20};let b,r0={orders:0,units:0,refOrders:0,refUnits:0,max:0,after19:0,after19units:0,last:''};do{const r=await S.orders_search(b?{...f,after:b}:f);for(const o of r.items){const q=o.lines.filter(l=>l.sku===sku).reduce((x,l)=>x+l.quantity,0);const d=o.processedAt.iso;if(d>r0.last)r0.last=d;if(d<'2026-11-20'){r0.orders++;r0.units+=q;r0.max=Math.max(r0.max,q);if(o.financialStatus==='REFUNDED'){r0.refOrders++;r0.refUnits+=q}}else if(!o.cancelled){r0.after19++;r0.after19units+=q}}b=r.nextCursor}while(b);out[sku]=r0}return out;"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,on_hand,sold_per_week,weeks_left,order_qty\\nP4-0038,-4,2.21,0.0,18\\nP4-0013,29,22.11,1.3,104\\n' > outputs/restock-plan.csv && python3 -c \"import math;r=60/19*7;s=6/19*7;print(r,29/r,math.ceil(6*r-29),s,math.ceil(6*s+4))\"",
+     "description": "Write restock CSV and verify figures"
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#ops",
+     "title": "Restock check: 2 SKUs need stock",
+     "text": "Restock check at the 1–19 Nov 2026 (UTC) sales pace, stock as of 24 Dec:\n• P4-0038 Trail Rain Jacket: out of stock (-4 on hand), 2.2 sold/week. Order 18 (6 weeks of cover plus the 4 short).\n• P4-0013 Lite Gaiters: 29 on hand, 22.1 sold/week, about 1.3 weeks left. Order 104.\nCheck before ordering: neither SKU has any order dated after 19 Nov, so current demand may be much lower than this."
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "restock-plan.csv",
+    "content": "sku,on_hand,sold_per_week,weeks_left,order_qty\nP4-0038,-4,2.21,0.0,18\nP4-0013,29,22.11,1.3,104\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Restock check at the 1–19 Nov 2026 (UTC) sales pace, stock as of 24 Dec:\n• P4-0038 Trail Rain Jacket: out of stock (-4 on hand), 2.2 sold/week. Order 18 (6 weeks of cover plus the 4 short).\n• P4-0013 Lite Gaiters: 29 on hand, 22.1 sold/week, about 1.3 weeks left. Order 104.\nCheck before ordering: neither SKU has any order dated after 19 Nov, so current demand may be much lower than this.",
+      "title": "Restock check: 2 SKUs need stock"
+     },
+     "actionId": "ac_I_L9MQPrVPlJWYB9zK0zSQ",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "mcp:teamslack",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_I_L9MQPrVPlJWYB9zK0zSQ",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Restock check at the 1–19 Nov 2026 (UTC) sales pace, stock as of 24 Dec:\n• P4-0038 Trail Rain Jacket: out of stock (-4 on hand), 2.2 sold/week. Order 18 (6 weeks of cover plus the 4 short).\n• P4-0013 Lite Gaiters: 29 on hand, 22.1 sold/week, about 1.3 weeks left. Order 104.\nCheck before ordering: neither SKU has any order dated after 19 Nov, so current demand may be much lower than this.",
+      "title": "Restock check: 2 SKUs need stock"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_vw_gwd2Lq4nRbYy7nZIwuA",
+     "approvedBy": "m_vw_gwd2Lq4nRbYy7nZIwuA",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_I_L9MQPrVPlJWYB9zK0zSQ",
+     "choice": "once",
+     "by": "m_vw_gwd2Lq4nRbYy7nZIwuA",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_vw_gwd2Lq4nRbYy7nZIwuA",
+   "shop": "example-write",
+   "roles": {
+    "m_vw_gwd2Lq4nRbYy7nZIwuA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

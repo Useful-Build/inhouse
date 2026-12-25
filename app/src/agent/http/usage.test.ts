@@ -1,9 +1,9 @@
 // The client's usage reads. Ways they can fail: the wrong path or month parameter, an answer the schema refuses passed
-// on, months read in another order (or this month twice), a failure swallowed.
+// on, a failure swallowed.
 import { describe, expect, test } from 'vitest'
 import { AgentError } from '../types'
 import { Transport } from './transport'
-import { readUsage, readUsageMonths } from './usage'
+import { readUsage } from './usage'
 
 const usd = (minor: number) => ({ minor, currency: 'USD' })
 const month = (monthKey: string, name: string, total: number, months?: string[]) => ({
@@ -23,16 +23,17 @@ function server(answers: Record<string, { status: number; body: unknown }>) {
 }
 
 describe('usage reads', () => {
-  test('this month, then each earlier month the server lists, newest first', async () => {
+  test('this month with no month named, an earlier one by its key, and the months the server lists as sent', async () => {
     const s = server({
       '/api/usage': { status: 200, body: month('2026-11', 'November', 473, ['2026-11', '2026-10', '2026-09']) },
       '/api/usage?month=2026-10': { status: 200, body: month('2026-10', 'October', 200) },
       '/api/usage?month=2026-09': { status: 200, body: month('2026-09', 'September', 0) },
     })
-    const r = await readUsageMonths(s.transport)
+    const now = await readUsage(s.transport)
+    expect(now.total).toEqual(usd(473))
+    expect(now.months).toEqual(['2026-11', '2026-10', '2026-09'])
+    for (const m of now.months!.slice(1)) expect((await readUsage(s.transport, m)).monthKey).toBe(m)
     expect(s.paths).toEqual(['/api/usage', '/api/usage?month=2026-10', '/api/usage?month=2026-09'])
-    expect(r.usage.total).toEqual(usd(473))
-    expect(r.usageMonths.map(m => m.monthKey)).toEqual(['2026-11', '2026-10', '2026-09'])
   })
 
   test('an answer the schema refuses, or a failure, is an AgentError', async () => {

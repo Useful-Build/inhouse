@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "library_search",
+   "history_search"
+  ],
+  "toolSearches": 2,
+  "answer": "I couldn't get yesterday's (Sunday, December 20) order count, because Shopify is",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8923,
+   "cacheReadTokens": 78411,
+   "outputTokens": 886,
+   "cacheCreation1hTokens": 8923
+  },
+  "turnId": "t_I_jI_PKiAAHrlznXsYc3MA",
+  "askedAs": "eval-50942394717-1-n10-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8923,
+   "cacheReadTokens": 78411,
+   "outputTokens": 886,
+   "cacheCreation1hTokens": 8923
+  },
+  "costUsd": 0.055,
+  "answer": "I couldn't get yesterday's (Sunday, December 20) order count, because Shopify is",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "31ad221a5948456bc92b6e390e232ab8e1ebb85d83154841fb2feadb69b9da93",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__fixture_query,mcp__apps__fixture_read\",\"max_results\""
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "1128e6c0e03e28b46475698f2cf31d56537999f7b5201190b394fab614c9884d",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get\",\"max_re"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "9ef9861331732a3401a36cba9650610471e5de9c221246658aa233bcfb13610b",
+    "inputExcerpt": "{\"query\":\"order\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "d231410079bb10a1f1b551f3579bbd0b9785ae75e49b0e4e71cc0a0e74989297",
+    "inputExcerpt": "{\"query\":\"orders yesterday daily sales\"}"
+   }
+  ]
+ }
+}

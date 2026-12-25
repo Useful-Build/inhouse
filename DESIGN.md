@@ -14,7 +14,7 @@ Typography is self-hosted Geist and Geist Mono; icons are Material Symbols Round
 
 One count badge (`CountBadge` in `app/src/ui/chrome.tsx`, a sapphire tint pill) means "this many waiting" everywhere: the Approvals row and the notifications bell. It shows nothing at zero, and the bell caps it at "9+".
 
-The sidebar: the header holds the mark with "Inhouse" on its line (the brand or agent name under it), then Search and the bell; under it "+ New Task" is a full-width soft button (card fill, hairline). A hovered row takes `bg-side-hover`; the selected row takes the soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same outline icon, with no edge marker.
+The sidebar: the header holds the Relay mark (`InhouseMark`, artwork in `brand/relay/`) with "Inhouse" on its line (the brand or agent name under it), then Search and the bell; under it "+ New Task" is a full-width soft button (card fill, hairline). A hovered row takes `bg-side-hover`; the selected row takes the soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same outline icon, with no edge marker.
 
 ## 3. Ownership: ui-base vs Inhouse
 
@@ -23,7 +23,7 @@ Inhouse runs on `Useful-Build/ui-base` (shadcn/ui on Radix + Tailwind v4).
 - Base-owned (never edit): `app/src/ui-base.css`, `app/src/components/ui/*.tsx` (except `icon.tsx`), `icon-names.ts`, `app/src/lib/utils.ts`, `app/scripts/check-tokens.mjs`, `app/DESIGN_SYSTEM.md`.
 - App-owned (edit here): `app/src/index.css`, `app/src/components/ui/icon.tsx`, `app/src/lib/merge-config.ts`, `app/src/ui/`, `app/scripts/check-tokens.allow.json`, `app/DESIGN_APP.md`.
 - The base's regression suite (`playwright.ui.config.ts` and `e2e/ui/`, see `app/DESIGN_SYSTEM.md`) isn't installed in this repo. If it's added, `app/e2e/ui/routes.ts` is app-owned, and the suite is a heavy Playwright run (`AGENTS.md` §4).
-- Updating the base: `npx shadcn@4.23.0 add ui-base/update -y --overwrite` (see `app/DESIGN_SYSTEM.md`; never re-add `base`).
+- Updating the base: `npx shadcn@4.23.0 add Useful-Build/ui-base/update -y --overwrite` (see `app/DESIGN_SYSTEM.md`; never re-add `base`).
 
 ## 4. Hard UI rules (enforced by `npm run lint`)
 

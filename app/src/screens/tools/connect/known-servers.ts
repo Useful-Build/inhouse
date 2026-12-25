@@ -19,6 +19,10 @@ export const KNOWN_SERVERS: readonly KnownServer[] = [
   { endpoint: 'https://mcp.intercom.com/mcp', settings: {} },
   { endpoint: 'https://mcp.customer.io/mcp', settings: {} },
   { endpoint: 'https://mcp.squareup.com/mcp', settings: {} },
+  { endpoint: 'https://api.shipbob.com/developer-api/mcp', settings: {} },
+  { endpoint: 'https://api.loopreturns.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.triplewhale.com/v1/mcp', settings: {} },
+  { endpoint: 'https://mcp.higgsfield.ai/mcp', settings: {} },
 ]
 /** The settings prepare carries for this endpoint: the manifest's, or none (detect doesn't carry them). */
 export function settingsFor(endpoint: string, known: readonly KnownServer[] = KNOWN_SERVERS): Record<string, string> {

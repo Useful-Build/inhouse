@@ -23,6 +23,8 @@ import { ordersSearch, ordersSearchParser } from './tools/orders-search'
 import { productsSearch, productsSearchParser } from './tools/products-search'
 import { refundsSearch, refundsSearchParser } from './tools/refunds-search'
 import { returnsSearch, returnsSearchParser } from './tools/returns-search'
+import { stockLevelsPage, stockLevelsPageParser } from './tools/stock-levels-page'
+import { stockSalesPage, stockSalesPageParser } from './tools/stock-sales-page'
 
 export { handDataset }
 
@@ -40,6 +42,8 @@ export const TOOLS: Record<string, ToolSpec> = {
   figures_sales_page: { tool: figuresSalesPage, operation: 'FiguresSalesPage', document: D.FIGURES_SALES_PAGE, parser: figuresSalesPageParser },
   figures_refunds_page: { tool: figuresRefundsPage, operation: 'FiguresRefundsPage', document: D.FIGURES_REFUNDS_PAGE, parser: figuresRefundsPageParser },
   figures_waiting_page: { tool: figuresWaitingPage, operation: 'FiguresWaitingPage', document: D.FIGURES_WAITING_PAGE, parser: figuresWaitingPageParser },
+  stock_sales_page: { tool: stockSalesPage, operation: 'StockSalesPage', document: D.STOCK_SALES_PAGE, parser: stockSalesPageParser },
+  stock_levels_page: { tool: stockLevelsPage, operation: 'StockLevelsPage', document: D.STOCK_LEVELS_PAGE, parser: stockLevelsPageParser },
 }
 
 /** A read client over a fresh SignIn core and `upstream`. */
@@ -109,11 +113,13 @@ const core = () => ({
   name: W.str(CAPS.orderName),
   processedAt: W.instant,
   cancelledAt: W.instant,
+  test: false,
   displayFinancialStatus: W.enum,
   displayFulfillmentStatus: W.enum,
   returnStatus: W.enum,
   currentTotalPriceSet: W.money,
   totalRefundedSet: W.money,
+  fulfillments: rep(L.fulfillments, () => ({ createdAt: W.instant, status: 'SUCCESS' })),
 })
 const refundNode = (lines: number) => ({
   createdAt: W.instant,
@@ -138,6 +144,8 @@ const returnNode = (lines: number) => ({
 
 export const WORST_NAME = `#${'A'.repeat(32)}`
 export const WORST_SKU = 'S'.repeat(64)
+
+const worstVariant = (i: number) => `gid://shopify/ProductVariant/${'9'.repeat(17)}${String(i).padStart(3, '0')}`
 
 /** The maximal input and upstream data per tool. */
 export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
@@ -164,11 +172,13 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
             name: WORST_NAME,
             lineItems: {
               nodes: rep(L.orderGet.lines, () => ({
+                id: W.id,
                 sku: W.str(CAPS.sku),
                 title: W.str(CAPS.title),
                 currentQuantity: W.int,
                 unfulfilledQuantity: W.int,
                 originalUnitPriceSet: W.money,
+                discountedUnitPriceAfterAllDiscountsSet: W.money,
               })),
               pageInfo: more,
             },
@@ -187,6 +197,7 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           id: W.id,
           // Exactly at the cap, so the name is listed in ordersWithUnreadRefunds (a longer one is left out).
           name: '🏕'.repeat(CAPS.orderName / 4),
+          test: false,
           refunds: rep(L.refundsSearch.scan + 1, () => refundNode(L.refundsSearch.refundLines)),
         })),
         pageInfo: page,
@@ -218,8 +229,11 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           totalInventory: W.int,
           tracksInventory: true,
           variants: {
-            nodes: rep(L.productsSearch.variants, () => ({ id: W.id, sku: W.str(CAPS.sku), title: W.str(CAPS.variantTitle), price: '-90071992547409.91' })),
-            pageInfo: more,
+            nodes: rep(L.productsSearch.variants, () => ({
+              id: `gid://shopify/ProductVariant/${'9'.repeat(20)}`, sku: W.str(CAPS.sku), title: W.str(CAPS.variantTitle), price: '-90071992547409.91',
+              inventoryQuantity: W.int, inventoryPolicy: 'DENY', inventoryItem: { tracked: true },
+            })),
+            pageInfo: page,
           },
         })),
         pageInfo: page,
@@ -267,6 +281,37 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
       },
     },
   },
+  // The stock reads' worst case: every line another variant with the longest id, but for the last order, which is too long
+  // for the page; and every variant of a page with a supplier and a cost, but for the last, which is gone.
+  stock_sales_page: {
+    input: { tz: 'Europe/Berlin', from: '2026-10-01', to: '2026-11-01' },
+    data: {
+      orders: {
+        nodes: rep(L.stock.ordersFirst, o => ({
+          id: `gid://shopify/Order/${'9'.repeat(20)}`, processedAt: `2026-10-${String((o % 31) + 1).padStart(2, '0')}T12:00:00Z`, cancelledAt: null, test: false,
+          lineItems: {
+            nodes: rep(L.stock.lines, l => ({ quantity: 2147483647, variant: { id: `gid://shopify/ProductVariant/${'9'.repeat(16)}${String(o * L.stock.lines + l).padStart(4, '0')}` } })),
+            pageInfo: { hasNextPage: o === L.stock.ordersFirst - 1, endCursor: W.cursor },
+          },
+        })),
+        pageInfo: page,
+      },
+    },
+  },
+  stock_levels_page: {
+    input: { ids: rep(L.stock.variants, worstVariant) },
+    data: {
+      shop: { name: 'Example Shop', currencyCode: 'USD' },
+      nodes: rep(L.stock.variants, i => (i === L.stock.variants - 1 ? null : {
+        id: worstVariant(i), sku: W.str(CAPS.sku), title: W.str(CAPS.variantTitle), inventoryQuantity: W.int,
+        product: { title: W.str(CAPS.title), vendor: W.str(CAPS.vendor), status: 'ACTIVE' },
+        inventoryItem: {
+          tracked: true, unitCost: { amount: '90071992547409.91', currencyCode: 'USD' },
+          inventoryLevels: { nodes: rep(L.stock.levels, () => ({ quantities: [{ name: 'incoming', quantity: W.int }] })), pageInfo: { hasNextPage: false } },
+        },
+      })),
+    },
+  },
   inventory_levels_get: {
     input: { sku: WORST_SKU },
     data: {
@@ -275,12 +320,14 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           id: W.id,
           sku: WORST_SKU,
           title: W.str(CAPS.variantTitle),
-          product: { title: W.str(CAPS.title) },
+          inventoryPolicy: 'CONTINUE',
+          product: { id: W.id, title: W.str(CAPS.title), status: W.enum },
           inventoryItem: {
+            id: W.id,
             tracked: true,
             inventoryLevels: {
               nodes: rep(L.inventoryLevelsGet.levels, () => ({
-                location: { name: W.str(CAPS.location) },
+                location: { id: W.id, name: W.str(CAPS.location) },
                 quantities: D.QUANTITY_NAMES.map(name => ({ name, quantity: W.int })),
               })),
               pageInfo: more,

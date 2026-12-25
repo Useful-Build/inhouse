@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "library_search",
+   "library_search"
+  ],
+  "toolSearches": 2,
+  "answer": "I couldn't get yesterday's (Monday, December 21) order count. Shopify is switche",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 26987,
+   "cacheReadTokens": 66640,
+   "outputTokens": 968,
+   "cacheCreation1hTokens": 26987
+  },
+  "turnId": "t_X8b7g_kj75G40ZXlSKKz4w",
+  "askedAs": "eval-51037880937-1-n10-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 26987,
+   "cacheReadTokens": 66640,
+   "outputTokens": 968,
+   "cacheCreation1hTokens": 26987
+  },
+  "costUsd": 0.125,
+  "answer": "I couldn't get yesterday's (Monday, December 21) order count. Shopify is switche",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "31ad221a5948456bc92b6e390e232ab8e1ebb85d83154841fb2feadb69b9da93",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__fixture_query,mcp__apps__fixture_read\",\"max_results\""
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "d31eced0ccc5183c3b44cfe96ea1e601924e1119f06f779aad469d9e7cf1da44",
+    "inputExcerpt": "{\"query\":\"orders daily count source sales report spreadsheet\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "d231410079bb10a1f1b551f3579bbd0b9785ae75e49b0e4e71cc0a0e74989297",
+    "inputExcerpt": "{\"query\":\"orders yesterday daily sales\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "9ef9861331732a3401a36cba9650610471e5de9c221246658aa233bcfb13610b",
+    "inputExcerpt": "{\"query\":\"order\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "3acf11c6e7877571682bcc3fb5948df6df05a1672ac4afb91a944e891b1dac5a",
+    "inputExcerpt": "{\"query\":\"sales\"}"
+   }
+  ]
+ }
+}

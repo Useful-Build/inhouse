@@ -1,0 +1,108 @@
+{
+ "row": {
+  "caseId": "R07",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "supply_get",
+   "library_search",
+   "library_search",
+   "library_get",
+   "Read",
+   "supply_get",
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 1,
+  "answer": "Checking one thing: a saved reorder draft is addressed to a different mug maker,",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 15568,
+   "cacheReadTokens": 206441,
+   "outputTokens": 1668,
+   "cacheCreation1hTokens": 15568
+  },
+  "turnId": "t_QTlmX9ROQ5Iss2QjgQ7cSw",
+  "askedAs": "eval-51514312244-1-r07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 15568,
+   "cacheReadTokens": 206441,
+   "outputTokens": 1668,
+   "cacheCreation1hTokens": 15568
+  },
+  "costUsd": 0.105,
+  "answer": "Checking one thing: a saved reorder draft is addressed to a different mug maker,",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "e7af611a247355333c87aa3421d4a371e17950f1a602b7d2fce64136154604f2",
+    "inputExcerpt": "{\"query\":\"pottery vendor supplier payment terms due invoice ceramics\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "9233d9b89dde61001aa0f2cdb864023ed05d8984cd8bc27dc3b5e08e52197b75",
+    "inputExcerpt": "{\"query\":\"pottery ceramics supplier vendor payment invoice terms\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "e45d3d93b208af041e2f6abdd2995a083cd0388c235dd913b2bc485acdd47fcb",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__supply_get,mcp__inhouse__supply_get,mcp__inhouse__li"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "e53d7d8d072e3438798c8553ca2d588306323875c18010be7076347a96cb6fea",
+    "inputExcerpt": "{\"supplier\":\"Norda Ceramics\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d837ac99c8a7517b99d9b2a3bb8bb57640707eae5d3b3f8458cac9bbe13dd8dc",
+    "inputExcerpt": "{\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "inputSha256": "888a2cd424b7be6af43836026568288fb6b981af3902cfaa5a7f0e9e572fe6d3",
+    "inputExcerpt": "{\"file_id\":\"f_7CbKIAWVY2QnHgzBaDL8Zg\"}"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "d9c25906f2f78f1f6815ae69edba0b72908bc20e7078647cd46c2334628bb987",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-364d0fb7b0d94cf88c81bf81/inputs/f_wMq_WBxrVBqndaNbk1h13"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "3bfab5c34e89f010d66b50868ddb2d2005f207dbf984d5139a8280f608738828",
+    "inputExcerpt": "{\"query\":\"Kiln mug MC-MUG\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "25a2730701b3bf3667a259bcc1c0d01760c446d3308e95852435a1fed111c519",
+    "inputExcerpt": "{\"query\":\"Kiln Norda mug\"}"
+   }
+  ]
+ }
+}

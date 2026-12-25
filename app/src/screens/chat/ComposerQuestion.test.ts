@@ -13,7 +13,8 @@
 //  - Skip leaves it in the composer, or answers it;
 //  - a card of several questions sends before its last question, loses an answer on Back, or sends them out of
 //    order; the keyboard is lost between its questions; a reload part way asks its first question again, or keeps the
-//    agent's words with the session.
+//    agent's words with the session; a double click answers the next question too, which the person never read;
+//  - an answer goes while a file is attached: the file can't go with it, and nobody says so.
 import { createElement, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent as KeyEvent } from 'react'
 import { act } from 'react'
@@ -28,6 +29,7 @@ const fake = vi.hoisted(() => ({
   updated: new Set<() => void>(), approvals: new Set<() => void>(), saved: new Set<() => void>(),
   // The store's `questionSteps`, which the session keeps across a reload.
   steps: {} as Record<string, unknown[]>,
+  atts: [] as unknown[],
 }))
 vi.mock('../../agent', () => ({
   agent: {
@@ -35,7 +37,7 @@ vi.mock('../../agent', () => ({
     onQuestionUpdated: (l: () => void) => { fake.updated.add(l); return () => { fake.updated.delete(l) } },
     onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     onLink: () => () => undefined, subscribe: () => () => undefined, listNotifications: () => [],
-    me: () => ({ memberId: 'm_Owner' }),
+    me: () => ({ memberId: 'm_Owner' }), read: () => ({}),
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
@@ -46,6 +48,8 @@ vi.mock('../../state/store', async () => {
     followActiveRuns: () => { fake.followed++ },
     patch: (p: unknown) => { fake.patches.push(p) },
     get questionSteps() { return fake.steps },
+    get atts() { return fake.atts },
+    page: 'chats', chatList: false, chatId: 'c_EEEEEEEEEEEEEEEEEEEEEE', drafts: {},
     keepQuestionSteps: (id: string, steps: unknown[]) => {
       const rest = Object.fromEntries(Object.entries(fake.steps).filter(([k]) => k !== id))
       fake.steps = steps.length === 0 ? rest : { ...rest, [id]: steps }
@@ -75,7 +79,7 @@ let root: ReturnType<typeof createRoot>
 let asking: (string | null)[]
 let typed: (string | undefined)[]
 beforeEach(() => {
-  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.toasts = []; fake.patches = []; fake.steps = {}
+  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.toasts = []; fake.patches = []; fake.steps = {}; fake.atts = []
   asking = []; typed = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
@@ -131,6 +135,12 @@ describe('ComposerQuestion', () => {
     expect(rows().map(r => r.textContent?.endsWith('↑'))).toEqual([false, false, true])
     // What the composer's live region says while it's asked.
     expect(asking.at(-1)).toBe(said(q))
+  })
+
+  test.each([[true, true], [undefined, false]] as const)('a task in a Slack channel (%s) says who can read what comes of the answer: %s', async (inChannel, said) => {
+    await show([question({ inChannel })])
+    expect(panel()!.textContent!.includes('Everyone there can read what comes of your answer.')).toBe(said)
+    expect(asking.at(-1)!.includes('Everyone there can read what comes of your answer.')).toBe(said)
   })
 
   test("another chat's question and a connect card are not asked here", async () => {
@@ -227,6 +237,28 @@ describe('ComposerQuestion', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Your answer is too long: 1000 characters at most.')
     expect(button('Try again')).toBeUndefined()
     expect(panel()).not.toBeNull()
+  })
+
+  test('with a file attached no answer goes, typed or picked, and it says why; with the file gone the answer goes', async () => {
+    const q = question()
+    const why = "Files can't go with an answer. Remove them, or press Skip and send them as a message."
+    const alert = () => host.querySelector('[role="alert"]')?.textContent
+    fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered', answer: 'Use this list' })
+    fake.atts = [{ name: 'skus.csv', meta: '2 KB', icon: 'description' }]
+    await show([q], { draft: 'Use this list' })
+    expect(alert()).toBeUndefined()
+    await click(host.querySelector('[data-send]')!)
+    expect(alert()).toBe(why)
+    await click(rows()[0]!)
+    expect(alert()).toBe(why)
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+    expect(field().value).toBe('Use this list')
+    expect(fake.patches).toEqual([])
+    expect(fake.toasts).toEqual([])
+    await act(async () => { fake.atts = []; fake.saved.forEach(l => l()) })
+    expect(alert()).toBeUndefined()
+    await click(host.querySelector('[data-send]')!)
+    expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { text: 'Use this list' })
   })
 
   test('a click on an option answers it, once however fast the presses, and focus goes to the field', async () => {
@@ -379,6 +411,17 @@ describe('ComposerQuestion', () => {
       expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { answers: ['Online only', '4 weeks', 'A post'] })
       expect(panel()).toBeNull()
       expect(fake.toasts).toEqual(['Answer sent. Your Inhouse agent carries on.'])
+    })
+
+    test('a double click answers only the question shown', async () => {
+      const yesNo = ['Yes', 'No']
+      const q = question({ question: 'Pause the ads?', options: yesNo, steps: [{ question: 'Pause the ads?', options: yesNo }, { question: 'Email every customer?', options: yesNo }] })
+      await show([q])
+      const press = async (detail: number) => { await act(async () => { rows()[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail })) }); await flush() }
+      await press(1)
+      await press(2)
+      expect(header()).toBe(' · Question 2 of 2')
+      expect(fake.answerQuestion).not.toHaveBeenCalled()
     })
 
     test("own words answer the question they're typed for: the field empties for the next one", async () => {

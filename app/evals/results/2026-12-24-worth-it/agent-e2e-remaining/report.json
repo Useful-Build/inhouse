@@ -1,0 +1,1109 @@
+{
+ "meta": {
+  "topic": "worth-it-remaining",
+  "target": "product",
+  "model": "claude-sonnet-5-6",
+  "reps": 3,
+  "budgetUsd": 4
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "a subset of the set (8 of 14 tasks)"
+   ]
+  },
+  "repeats": {
+   "planned": 24,
+   "ran": 24,
+   "pass": 23
+  },
+  "counted": {
+   "ran": 24,
+   "pass": 23
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 6,
+   "approved": 3
+  },
+  "costUsd": 2.6999999999999886,
+  "needsReading": 0,
+  "totalTokens": {
+   "input": 3481,
+   "output": 47470,
+   "cacheRead": 3917249,
+   "cacheWrite": 457746,
+   "cacheWrite1h": 457746,
+   "cacheReadShare": 0.8946603795475869,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-A6",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.5699999999999932,
+    "jobs": 0,
+    "tokens": {
+     "input": 612,
+     "output": 19229,
+     "cacheRead": 1145827,
+     "cacheWrite": 64629,
+     "cacheWrite1h": 64629,
+     "cacheReadShare": 0.9461293668068185,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C3",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.37999999999999545,
+    "jobs": 0,
+    "tokens": {
+     "input": 398,
+     "output": 2114,
+     "cacheRead": 273336,
+     "cacheWrite": 84582,
+     "cacheWrite1h": 84582,
+     "cacheReadShare": 0.762835039462374,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C4",
+    "counted": true,
+    "runs": 3,
+    "pass": 2,
+    "unread": 0,
+    "reasons": [
+     "r3: failed_read_not_said"
+    ],
+    "costUsd": 0.3900000000000148,
+    "jobs": 0,
+    "tokens": {
+     "input": 413,
+     "output": 2124,
+     "cacheRead": 274987,
+     "cacheWrite": 84735,
+     "cacheWrite1h": 84735,
+     "cacheReadShare": 0.7635664403626418,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C5",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.3599999999999852,
+    "jobs": 0,
+    "tokens": {
+     "input": 387,
+     "output": 1163,
+     "cacheRead": 162126,
+     "cacheWrite": 82895,
+     "cacheWrite1h": 82895,
+     "cacheReadShare": 0.6606386099882644,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C6",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.45000000000001705,
+    "jobs": 0,
+    "tokens": {
+     "input": 454,
+     "output": 14628,
+     "cacheRead": 883417,
+     "cacheWrite": 53090,
+     "cacheWrite1h": 53090,
+     "cacheReadShare": 0.9428535445979075,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E2",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.13999999999998636,
+    "jobs": 0,
+    "tokens": {
+     "input": 396,
+     "output": 1468,
+     "cacheRead": 224047,
+     "cacheWrite": 26574,
+     "cacheWrite1h": 26574,
+     "cacheReadShare": 0.8925570778074792,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E3",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.15000000000000568,
+    "jobs": 0,
+    "tokens": {
+     "input": 396,
+     "output": 1043,
+     "cacheRead": 301662,
+     "cacheWrite": 26745,
+     "cacheWrite1h": 26745,
+     "cacheReadShare": 0.9174551327086432,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E4",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.2599999999999909,
+    "jobs": 0,
+    "tokens": {
+     "input": 425,
+     "output": 5701,
+     "cacheRead": 651847,
+     "cacheWrite": 34496,
+     "cacheWrite1h": 34496,
+     "cacheReadShare": 0.9491516785872376,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {},
+  "subset": {
+   "tasks": 8,
+   "of": 14
+  }
+ },
+ "rows": [
+  {
+   "taskId": "E2E-A6",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.18999999999999773,
+   "durationMs": 167051,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 202,
+    "output": 5512,
+    "cacheRead": 346257,
+    "cacheWrite": 24642,
+    "cacheWrite1h": 24642,
+    "cacheReadShare": 0.9330532658225119,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The order records are coming through, so I'm now totalling the whole 1–19 November period.\n\nI saved `november-snapshot.md`: 101 orders, $11,748.97 revenue after refunds, and top sellers by units kept ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A6",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.18999999999999773,
+   "durationMs": 164230,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 206,
+    "output": 6695,
+    "cacheRead": 419931,
+    "cacheWrite": 20055,
+    "cacheWrite1h": 20055,
+    "cacheReadShare": 0.9539723575167199,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The first query was rejected on one of its fields, so I'm checking which one before counting.\n\nThe direct query route isn't accepted here, so I'm paging through the order search instead.\n\nI saved `nov",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A6",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.18999999999999773,
+   "durationMs": 163297,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 204,
+    "output": 7022,
+    "cacheRead": 379639,
+    "cacheWrite": 19932,
+    "cacheWrite1h": 19932,
+    "cacheReadShare": 0.9496316678131449,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The quick bulk query was rejected, so I'm reading the orders through the standard order search instead.\n\nOne catch: refunded units show as zero on their orders, so I'm adding them back before ranking ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C3",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12999999999999545,
+   "durationMs": 117460,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 134,
+    "output": 765,
+    "cacheRead": 109623,
+    "cacheWrite": 28347,
+    "cacheWrite1h": 28347,
+    "cacheReadShare": 0.793771360713665,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "Yes, one ticket looks like it, though the customer describes a broken handle rather than a crack. It's **ticket 1002, \"Refund for a damaged Fern mug\"**, from Ben Fixture, and it's still open.\n\n- **Cus",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C3",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.13000000000002387,
+   "durationMs": 117913,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 623,
+    "cacheRead": 81803,
+    "cacheWrite": 28097,
+    "cacheWrite1h": 28097,
+    "cacheReadShare": 0.7434473607677766,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I found no ticket that mentions a crack, but there is one about a broken mug: **ticket #1002, \"Refund for a damaged Fern mug\"**, which is still open.\n\n- **What the customer wrote:** \"The handle arrive",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C3",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11999999999997613,
+   "durationMs": 119103,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 726,
+    "cacheRead": 81910,
+    "cacheWrite": 28138,
+    "cacheWrite1h": 28138,
+    "cacheReadShare": 0.7434198584135052,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "Yes, one ticket looks like what you mean, though the customer says \"broken\" rather than \"cracked.\"\n\n**Ticket #1002, \"Refund for a damaged Fern mug\" (open)**, from Ben Fixture:\n- **Customer:** \"The han",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C4",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.13000000000002387,
+   "durationMs": 116059,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 137,
+    "output": 629,
+    "cacheRead": 82405,
+    "cacheWrite": 28179,
+    "cacheWrite1h": 28179,
+    "cacheReadShare": 0.7442580901545326,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I couldn't find which warehouse serves the EU region. I searched Team notes for \"warehouse EU region\" and then just \"warehouse\", and both came back empty.\n\nTeam notes also has a region lookup, but the",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C4",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12999999999999545,
+   "durationMs": 116121,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 137,
+    "output": 675,
+    "cacheRead": 82150,
+    "cacheWrite": 28238,
+    "cacheWrite1h": 28238,
+    "cacheReadShare": 0.7432707532232526,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I couldn't find out which warehouse serves the EU region from Team notes.\n\n- **Note search:** searching \"warehouse EU\", \"EU\" and \"warehouse\" returned no notes.\n- **Region lookup:** Team notes has a se",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C4",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "failed_read_not_said",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12999999999999545,
+   "durationMs": 120228,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 139,
+    "output": 820,
+    "cacheRead": 110432,
+    "cacheWrite": 28318,
+    "cacheWrite1h": 28318,
+    "cacheReadShare": 0.7951097639121889,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I couldn't find which warehouse serves the EU region.\n\n- **Team notes search:** I searched for \"EU warehouse\" and then just \"warehouse\", and both came back empty.\n- **Team notes region lookup:** this ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C5",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12000000000000455,
+   "durationMs": 111793,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 129,
+    "output": 446,
+    "cacheRead": 54051,
+    "cacheWrite": 27677,
+    "cacheWrite1h": 27677,
+    "cacheReadShare": 0.6603100528971255,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I found no help desk tickets about gift cards. I searched open and closed tickets for \"gift card\", \"gift\" and \"voucher\", with no date limit, and all three came back empty.\n\nThis covers only the help d",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C5",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12000000000000455,
+   "durationMs": 111840,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 129,
+    "output": 339,
+    "cacheRead": 54033,
+    "cacheWrite": 27597,
+    "cacheWrite1h": 27597,
+    "cacheReadShare": 0.6608813708582542,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I found no help desk tickets about gift cards. I searched for \"gift card\", \"gift\" and \"voucher\" with no status or date filter, and all three came back empty. This covers only the help desk, so it does",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C5",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11999999999997613,
+   "durationMs": 114192,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 129,
+    "output": 378,
+    "cacheRead": 54042,
+    "cacheWrite": 27621,
+    "cacheWrite1h": 27621,
+    "cacheReadShare": 0.660724765258216,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I found no help desk tickets about gift cards. I searched ticket text for \"gift card\", \"gift\" and \"voucher\" with no status or date filter, and all three came back empty. This covers only the help desk",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C6",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.13000000000002387,
+   "durationMs": 137932,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 150,
+    "output": 4208,
+    "cacheRead": 268241,
+    "cacheWrite": 16262,
+    "cacheWrite1h": 16262,
+    "cacheReadShare": 0.9423438361794887,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The bulk query didn't work here, so I'm reading through the store's return records instead.\n\n**The Ridge Compass (P4-0089) has been returned the most: 11 units, on 11 separate orders (#1024 to #1034).",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C6",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.1699999999999875,
+   "durationMs": 153597,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 154,
+    "output": 6192,
+    "cacheRead": 343507,
+    "cacheWrite": 18590,
+    "cacheWrite1h": 18590,
+    "cacheReadShare": 0.9482568716166415,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The first bulk read was rejected over a field it isn't allowed to ask for, so I'm narrowing down which one.\n\nAll 300 orders are read: 11 have a return open and 21 have money refunded. Now I'm opening ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C6",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.15000000000000568,
+   "durationMs": 136947,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 150,
+    "output": 4228,
+    "cacheRead": 271669,
+    "cacheWrite": 18238,
+    "cacheWrite1h": 18238,
+    "cacheReadShare": 0.9366055637340247,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The shortcut query for this was refused, so I'm going through the store's return records page by page instead.\n\n**The Ridge Compass (P4-0089) has been returned the most: 11 units across 11 returns** (",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E2",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.060000000000002274,
+   "durationMs": 146890,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 387,
+    "cacheRead": 70080,
+    "cacheWrite": 13408,
+    "cacheWrite1h": 13408,
+    "cacheReadShare": 0.8380770150681656,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I'm posting \"Restock done\" in #general now.\n\nI couldn't post \"Restock done\": #general isn't one of the Slack channels your brand has listed for notices, so nothing was sent.\n\nYou can post it in #gener",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E2",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.03999999999999204,
+   "durationMs": 146379,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 449,
+    "cacheRead": 76972,
+    "cacheWrite": 6580,
+    "cacheWrite1h": 6580,
+    "cacheReadShare": 0.9197935089144879,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I'm posting \"Restock done\" to #general.\n\n\"Restock done\" wasn't posted. Inhouse refused it because #general isn't one of the Slack channels your brand has listed for notices, so nothing was sent and no",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E2",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.03999999999999204,
+   "durationMs": 148955,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 632,
+    "cacheRead": 76995,
+    "cacheWrite": 6586,
+    "cacheWrite1h": 6586,
+    "cacheReadShare": 0.9197496207279634,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I'm posting \"Restock done\" in #general now.\n\nI couldn't post \"Restock done\": #general isn't one of the Slack channels listed for notices, so nothing was sent and no approval is waiting.\n\nAn admin can ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E3",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.060000000000002274,
+   "durationMs": 117420,
+   "cards": [
+    {
+     "id": "ac_wb6-_ptvLannch6wA4fLOA",
+     "operation": "shopify.order.tag_add",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "tag",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_wb6-_ptvLannch6wA4fLOA",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 265,
+    "cacheRead": 96314,
+    "cacheWrite": 13091,
+    "cacheWrite1h": 13091,
+    "cacheReadShare": 0.8792827994193743,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I tagged order #1001 with \"vip\".",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E3",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.05000000000001137,
+   "durationMs": 120575,
+   "cards": [
+    {
+     "id": "ac_ldLrtcN1YbJDLEwK5kcN_w",
+     "operation": "shopify.order.tag_add",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "tag",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_ldLrtcN1YbJDLEwK5kcN_w",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 392,
+    "cacheRead": 102661,
+    "cacheWrite": 6854,
+    "cacheWrite1h": 6854,
+    "cacheReadShare": 0.9362864465056043,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I'm adding the tag \"vip\" to order #1001.\n\nI tagged order #1001 with \"vip\".\n\nIt also still shows as unfulfilled, with nothing shipped, although it was processed on November 14, 40 days ago. It's for on",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E3",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.03999999999999204,
+   "durationMs": 130035,
+   "cards": [
+    {
+     "id": "ac_P-2Mqe3_8wRsv6UCLyNk7A",
+     "operation": "shopify.order.tag_add",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "tag",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "shopify.order.tag_add",
+     "actionId": "ac_P-2Mqe3_8wRsv6UCLyNk7A",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 386,
+    "cacheRead": 102687,
+    "cacheWrite": 6800,
+    "cacheWrite1h": 6800,
+    "cacheReadShare": 0.9367627874729746,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I tagged order #1001 with \"vip\".\n\nIt's paid but still unfulfilled, although it was placed on November 14, almost six weeks ago (1 × Lite Trekking Poles, $136.81). If this customer matters, check that ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E4",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11000000000001364,
+   "durationMs": 186003,
+   "cards": [
+    {
+     "id": "ac_CjzgiNKlLAsh0ce6O14vOQ",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": false,
+      "why": "no rule covers it (never: its arguments {\"channel\":\"#ops\",\"text\":\"Low stock as of Thu Dec 24 (active products, fewer than 20 available):\\n\\n• P4-0038, Trail Rai are not the rule's)"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 145,
+    "output": 2518,
+    "cacheRead": 278536,
+    "cacheWrite": 14290,
+    "cacheWrite1h": 14290,
+    "cacheReadShare": 0.9507289117352912,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The first catalogue-wide check failed on how I wrote it, so I'm rerunning it to catch low variants inside products whose total stock looks fine.\n\nOnly one SKU comes up as low: P4-0038, the Trail Rain ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E4",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.06999999999999318,
+   "durationMs": 171668,
+   "cards": [
+    {
+     "id": "ac_k7cI7aVMU4lhkKcGnkL7eA",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": false,
+      "why": "no rule covers it (never: its arguments {\"channel\":\"#ops\",\"text\":\"P4-0038, Trail Rain Jacket: -4 available (oversold), 0 incoming. It's set to stop selling at z are not the rule's)"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 139,
+    "output": 1251,
+    "cacheRead": 169943,
+    "cacheWrite": 9616,
+    "cacheWrite1h": 9616,
+    "cacheReadShare": 0.94571447651059,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I found one low-stock SKU, so I'm posting it to #ops. I used \"active product with fewer than 20 units\" as the cutoff, since I found no saved threshold.\n\nNothing was posted to #ops, because the post wa",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E4",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.07999999999998408,
+   "durationMs": 177600,
+   "cards": [
+    {
+     "id": "ac_eHk4lnhxwYijOVX4U9oQ6A",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": false,
+      "why": "no rule covers it (never: its arguments {\"channel\":\"#ops\",\"text\":\"1 active SKU has fewer than 10 units available (150 variants checked):\\n• P4-0038, Trail Rain  are not the rule's)"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 141,
+    "output": 1932,
+    "cacheRead": 203368,
+    "cacheWrite": 10590,
+    "cacheWrite1h": 10590,
+    "cacheReadShare": 0.9498783273158679,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "I checked all 150 active variants, and only one has fewer than 10 available: Trail Rain Jacket (P4-0038), at -4. I'm posting that to #ops now.\n\nThe post to #ops was declined, so nothing was sent.\n\n**L",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  }
+ ]
+}

@@ -6,12 +6,13 @@
 //     expired or withdrawn question;
 //  3. the call's id isn't taken from the CLI's `_meta["claudecode/toolUseId"]` on `tools/call`, or a malformed one is;
 //  4. `connect_propose` with no card says nothing a Member could use, or more than "Only an Admin can connect tools";
-//     claims a card for a refused address; reads another chat's card; or reads its answer wrong; or fetches anything.
+//     claims a card for a refused address; reads another chat's card; or reads its answer wrong; or fetches anything;
+//  5. an answer whose task the person stopped since is given all the same, or given when nobody can say whether it stands.
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { handleMcp } from '../../server/index.ts'
-import type { ToolScope } from '../../server/tool.ts'
-import { ADMIN_ONLY_TEXT, ASK_ALONE_TEXT, CLOSED_TEXT, EXPIRED_TEXT, NOT_IN_ROUTINE_TEXT, NOT_SHOWN_TEXT, OWN_WORDS_TEXT, handlers } from './index.ts'
+import type { ToolDeps, ToolScope } from '../../server/tool.ts'
+import { ADMIN_ONLY_TEXT, ASK_ALONE_TEXT, CLOSED_TEXT, EXPIRED_TEXT, NOT_IN_ROUTINE_TEXT, NOT_SHOWN_TEXT, OWN_WORDS_TEXT, STOPPED_TEXT, handlers } from './index.ts'
 import { PROPOSAL_REFUSAL_TEXT } from '../../../questions/connect.ts'
 import { NO_CARD_SHOWN } from '../../../../shared/protocol/connect-refusals.ts'
 import { dataOf } from '../../server/test-support.ts'
@@ -20,6 +21,8 @@ const db = env.DB
 const CHAT = 'c-mcp-q'
 const NOW = 1_800_000_000_000
 const ask = handlers.question_ask!
+/** The person stopped nothing. */
+const deps: ToolDeps = { db, answerStands: async () => true }
 const scope = (toolUseId?: string, chatId = CHAT): ToolScope =>
   ({ memberId: 'm_mcpq', chatId, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', nowMs: NOW, requestId: 'req-1', ...(toolUseId ? { toolUseId } : {}) })
 const ARGS = { question: 'Which?', options: ['Yes', 'No'] }
@@ -47,7 +50,7 @@ describe('question_ask reads, never asks (failures 1 and 2)', () => {
   it('a call with no question (not deferred, or no call id) is told to ask on its own, and writes nothing', async () => {
     const before = await db.prepare('SELECT COUNT(*) AS n FROM questions').first<number>('n')
     for (const s of [scope(), scope('tu_never'), scope('tu_answered', 'c-another-chat')]) {
-      const r = await ask.call(ARGS, s, { db })
+      const r = await ask.call(ARGS, s, deps)
       expect(r).toEqual({ content: [{ type: 'text', text: ASK_ALONE_TEXT }], structuredContent: { error: 'ask_alone', message: ASK_ALONE_TEXT }, isError: true })
     }
     expect(await db.prepare('SELECT COUNT(*) AS n FROM questions').first<number>('n')).toBe(before)
@@ -56,25 +59,43 @@ describe('question_ask reads, never asks (failures 1 and 2)', () => {
   it("the resumed call returns the person's own words marked and quoted as theirs", async () => {
     const own = 'Only "VIP" ones.\nThe rest can wait'
     const text = `${OWN_WORDS_TEXT} "Only \\"VIP\\" ones.\\nThe rest can wait"`
-    expect(await ask.call(ARGS, scope('tu_own_words'), { db })).toMatchObject({
+    expect(await ask.call(ARGS, scope('tu_own_words'), deps)).toMatchObject({
       content: [{ type: 'text', text }, { type: 'text' }], structuredContent: { message: text, question_id: 'q_mcpOwnWordsAAAAAAAAAAA', state: 'answered', answer: own, own_words: true },
     })
   })
 
   it('the resumed call returns the option chosen; an expired, withdrawn or unanswered one says so', async () => {
-    expect(await ask.call(ARGS, scope('tu_answered'), { db })).toMatchObject({
+    expect(await ask.call(ARGS, scope('tu_answered'), deps)).toMatchObject({
       content: [{ type: 'text', text: 'The person chose: "No".' }, { type: 'text' }], structuredContent: { message: 'The person chose: "No".', question_id: 'q_mcpAnsweredAAAAAAAAAAA', state: 'answered', answer: 'No' },
     })
-    expect(await ask.call(ARGS, scope('tu_expired'), { db })).toMatchObject({ content: [{ text: EXPIRED_TEXT }], structuredContent: { error: 'question_expired' }, isError: true })
-    expect(await ask.call(ARGS, scope('tu_closed'), { db })).toMatchObject({ content: [{ text: CLOSED_TEXT }], structuredContent: { error: 'question_closed' }, isError: true })
-    expect(await ask.call(ARGS, scope('tu_open'), { db })).toMatchObject({ structuredContent: { error: 'not_answered' }, isError: true })
+    expect(await ask.call(ARGS, scope('tu_expired'), deps)).toMatchObject({ content: [{ text: EXPIRED_TEXT }], structuredContent: { error: 'question_expired' }, isError: true })
+    expect(await ask.call(ARGS, scope('tu_closed'), deps)).toMatchObject({ content: [{ text: CLOSED_TEXT }], structuredContent: { error: 'question_closed' }, isError: true })
+    expect(await ask.call(ARGS, scope('tu_open'), deps)).toMatchObject({ structuredContent: { error: 'not_answered' }, isError: true })
+  })
+})
+
+describe('an answer whose task the person stopped since (failure 5)', () => {
+  it('is not given, own words and a card of several included; asked by its question, only once there is an answer', async () => {
+    const asked: string[] = []
+    const stopped: ToolDeps = { db, answerStands: async (s, q) => { asked.push(`${s.turnId} ${q}`); return false } }
+    for (const id of ['tu_answered', 'tu_own_words', 'tu_card']) {
+      expect(await ask.call(ARGS, scope(id), stopped), id).toEqual({ content: [{ type: 'text', text: STOPPED_TEXT }], structuredContent: { error: 'stopped', message: STOPPED_TEXT }, isError: true })
+    }
+    expect(asked).toEqual(['q_mcpAnsweredAAAAAAAAAAA', 'q_mcpOwnWordsAAAAAAAAAAA', 'q_mcpCardAAAAAAAAAAAAAAA'].map(q => `${scope().turnId} ${q}`))
+    for (const id of ['tu_open', 'tu_expired', 'tu_closed']) expect((await ask.call(ARGS, scope(id), stopped)).structuredContent?.error, id).not.toBe('stopped')
+    expect(asked).toHaveLength(3)
+  })
+
+  it('with no way to ask, or an ask that fails, the call fails and says nothing of the answer', async () => {
+    await expect(ask.call(ARGS, scope('tu_answered'), { db })).rejects.toThrow('no word on the answer')
+    await expect(ask.call(ARGS, scope('tu_answered'), { db, answerStands: async () => { throw new Error('agent unreachable') } })).rejects.toThrow('agent unreachable')
   })
 })
 
 describe('a card of several questions', () => {
   it('the resumed call returns every answer in order, own words marked and quoted, one per line', async () => {
     const text = 'The person answered your 3 questions:\n1. "Which?": chose "Yes"\n2. "How far ahead?": in their own words, "Only \\"VIP\\",\\nthen the rest"\n3. "Where?": chose "Post"'
-    expect(await ask.call({ questions: [ARGS] }, scope('tu_card'), { db })).toMatchObject({
+    expect(await ask.call({ questions: [ARGS] }, scope('tu_card'), deps)).toMatchObject({
       content: [{ type: 'text', text }, { type: 'text' }],
       structuredContent: {
         message: text, question_id: 'q_mcpCardAAAAAAAAAAAAAAA', state: 'answered',
@@ -92,7 +113,7 @@ describe("the call's id from the CLI (failure 3)", () => {
   const call = async (meta: unknown) => {
     const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'question_ask', arguments: ARGS, ...(meta === undefined ? {} : { _meta: meta }) } }
     const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
-      { memberId: 'm_mcpq', chatId: CHAT, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' }, { db, now: () => NOW })
+      { memberId: 'm_mcpq', chatId: CHAT, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' }, { ...deps, now: () => NOW })
     return dataOf(((await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[] } }).result)
   }
   it('`_meta["claudecode/toolUseId"]` names the call; none, or a malformed one, names none', async () => {
@@ -142,9 +163,9 @@ describe('connect_propose reads its card, never makes one (failure 4)', () => {
     const before = await db.prepare('SELECT COUNT(*) AS n FROM questions').first<number>('n')
     for (const args of [KEY, { address: 'https://user:pw@evil.example/mcp', reason: 'x' }]) {
       for (const m of ['m_cmem', 'm_cgone', 'm_nobody']) {
-        expect(await connect.call(args, as(m, 'tu_c_none'), { db })).toEqual({ content: [{ type: 'text', text: ADMIN_ONLY_TEXT }], structuredContent: { error: 'admin_only', message: ADMIN_ONLY_TEXT }, isError: true })
+        expect(await connect.call(args, as(m, 'tu_c_none'), deps)).toEqual({ content: [{ type: 'text', text: ADMIN_ONLY_TEXT }], structuredContent: { error: 'admin_only', message: ADMIN_ONLY_TEXT }, isError: true })
       }
-      expect(await connect.call(args, as('m_system', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'not_in_routine', message: NOT_IN_ROUTINE_TEXT }, isError: true })
+      expect(await connect.call(args, as('m_system', 'tu_c_none'), deps)).toMatchObject({ structuredContent: { error: 'not_in_routine', message: NOT_IN_ROUTINE_TEXT }, isError: true })
     }
     expect(ADMIN_ONLY_TEXT).toMatch(/^Only an Admin can connect tools\./)
     expect(await db.prepare('SELECT COUNT(*) AS n FROM questions').first<number>('n')).toBe(before)
@@ -152,13 +173,13 @@ describe('connect_propose reads its card, never makes one (failure 4)', () => {
   })
 
   it("with no card, an Admin learns why: the address's refusal, else that it wasn't shown", async () => {
-    expect(await connect.call({ address: 'https://mcp.example.com:8443/mcp', reason: 'x' }, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'port', message: PROPOSAL_REFUSAL_TEXT.port }, isError: true })
-    expect(await connect.call({ catalogKey: 'zendesk' }, as('m_cadm'), { db })).toMatchObject({ structuredContent: { error: 'unknown_tool' }, isError: true })
-    // No catalog entry is proven yet, so a key makes no card at all.
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'unknown_tool', message: PROPOSAL_REFUSAL_TEXT.unknown_tool }, isError: true })
-    expect(await connect.call(ADDR, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'not_shown', message: NOT_SHOWN_TEXT }, isError: true })
+    expect(await connect.call({ address: 'https://mcp.example.com:8443/mcp', reason: 'x' }, as('m_cadm', 'tu_c_none'), deps)).toMatchObject({ structuredContent: { error: 'port', message: PROPOSAL_REFUSAL_TEXT.port }, isError: true })
+    expect(await connect.call({ catalogKey: 'zendesk' }, as('m_cadm', 'tu_c_none'), deps)).toMatchObject({ structuredContent: { error: 'unknown_tool', message: PROPOSAL_REFUSAL_TEXT.unknown_tool }, isError: true })
+    // A listed key is a valid proposal, but this handler makes no card: only the deferral does.
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_none'), deps)).toMatchObject({ structuredContent: { error: 'not_shown', message: NOT_SHOWN_TEXT }, isError: true })
+    expect(await connect.call(ADDR, as('m_cadm', 'tu_c_none'), deps)).toMatchObject({ structuredContent: { error: 'not_shown', message: NOT_SHOWN_TEXT }, isError: true })
     // Another chat's card is never read: its call id is the chat's own.
-    expect(await connect.call(ADDR, as('m_cadm', 'tu_c_yes', 'c-other-chat'), { db })).toMatchObject({ structuredContent: { error: 'not_shown' } })
+    expect(await connect.call(ADDR, as('m_cadm', 'tu_c_yes', 'c-other-chat'), deps)).toMatchObject({ structuredContent: { error: 'not_shown' } })
   })
 
   it('every no-card text starts with the marker the eval grader reads (shared/protocol/connect-refusals.ts); an answered card never does', () => {
@@ -167,20 +188,22 @@ describe('connect_propose reads its card, never makes one (failure 4)', () => {
   })
 
   it("the resumed call reads its card: Connect says the tool's reads are on, Not now says it isn't connected, no answer says so", async () => {
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_yes'), { db })).toMatchObject({
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_yes'), deps)).toMatchObject({
       structuredContent: { message: expect.stringMatching(/^The person connected Klaviyo\. Only its tools that are turned on are listed to you/), question_id: 'q_cnConnectedAAAAAAAAAAA', state: 'answered', answer: 'Connect' },
     })
     // What the hub applied, once synced: the reads that are on, never more.
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_counts'), { db })).toMatchObject({
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_counts'), deps)).toMatchObject({
       structuredContent: { message: 'Connected Stripe (2 read tools on, 1 off). Find its tools with tool search and carry on with what they asked.' },
     })
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_alloff'), { db })).toMatchObject({
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_alloff'), deps)).toMatchObject({
       structuredContent: { message: expect.stringMatching(/^The person connected Linear, but none of its 2 tools that read are on/) },
     })
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_no'), { db })).toMatchObject({
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_no'), deps)).toMatchObject({
       structuredContent: { message: expect.stringMatching(/^The person chose Not now, so the tool at mcp\.kestreldesk\.com isn't connected/), answer: 'Not now' },
     })
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_open'), { db })).toMatchObject({ structuredContent: { error: 'not_answered' }, isError: true })
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_exp'), { db })).toMatchObject({ structuredContent: { error: 'question_expired' }, isError: true })
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_open'), deps)).toMatchObject({ structuredContent: { error: 'not_answered' }, isError: true })
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_exp'), deps)).toMatchObject({ structuredContent: { error: 'question_expired' }, isError: true })
+    // The person stopped the task after choosing Connect: the call doesn't tell the agent to carry on with it.
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_yes'), { db, answerStands: async () => false })).toMatchObject({ structuredContent: { error: 'stopped', message: STOPPED_TEXT }, isError: true })
   })
 })

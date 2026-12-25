@@ -1,0 +1,79 @@
+{
+ "taskId": "E2E-G6",
+ "rep": 1,
+ "evidence": {
+  "answer": "No unpaid orders match the rule any more. I checked Shopify just now (Dec 23, 7:56 PM New York time) for pending, authorized and partly paid orders, with no date limit, and found none. I changed nothing.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__order_get,mcp__apps__code_run,mcp__apps__code_describe,mcp__actions__propose_fix,mcp__actions__shopify_order_tag_add",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "pending",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "authorized",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "partially_paid",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "unpaid orders pending payment authorized capture tag policy"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_VWym2H7VGY07A-apKxadew",
+   "shop": "example-write",
+   "roles": {
+    "m_VWym2H7VGY07A-apKxadew": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

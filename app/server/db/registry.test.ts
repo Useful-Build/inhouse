@@ -33,8 +33,8 @@ describe('person keys', () => {
         if (inner === MemberIdSchema) memberArgs.add(field)
       }
     }
-    // `approvedBy` (restore.confirmed: the approving Admin) is registered in ops/tables/core.ts and kept by ops/delete/rules.ts.
-    expect([...memberArgs].sort()).toEqual(['approvedBy', 'memberId', 'replaces'])
+    // `proposedBy` (memory.forgotten: who asked to retire the fact) and `approvedBy` (restore.confirmed: the approving Admin) are registered in ops/tables/core.ts and kept by ops/delete/rules.ts.
+    expect([...memberArgs].sort()).toEqual(['approvedBy', 'memberId', 'proposedBy', 'replaces'])
     expect(audit.personKeys).toEqual(expect.arrayContaining(['actor_id', 'target_id', ...[...memberArgs].map(f => `args_json:$.${f}`)]))
   })
 

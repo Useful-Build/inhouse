@@ -102,6 +102,18 @@ export function seedRoutine(seed: RoutineSeed): string {
   return id
 }
 
+/** A finished run of `routineId` that failed a minute ago: the routines health signal reads it as red for 24 hours. */
+export function seedFailedRun(routineId: string): void {
+  const ms = Date.now() - 60_000
+  const creatorId = readSql<{ creator_id: string }>('SELECT creator_id FROM routines WHERE id = ?', routineId)[0]!.creator_id
+  const { date: day } = localSlot(1)
+  writeSql(
+    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, reason, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, started_at_ms, ended_at_ms, run_id, outcome, failure, result_text)
+     VALUES (?, ?, 'scheduled', ?, '06:00', ?, ?, ?, 'ended', NULL, ?, ?, 'x', '{}', 1, ?, ?, ?, ?, NULL, 'failed', 'run_failed', NULL)`,
+    `${routineId}|${day}|06:00|f`, routineId, day, BRAND_TZ, ms, ms + 600_000, `rc_e2eFail${routineId.slice(3, 15)}`, `rs_e2efail${routineId.slice(3, 9)}`, creatorId, ms, ms, ms + 30_000,
+  )
+}
+
 /** Retire a routine a spec didn't seed itself (a chat made it) with the others. */
 export const trackRoutine = (id: string): void => { seeded.push(id) }
 

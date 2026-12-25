@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "M02",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "history_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Hi Anna,\n\nI'm so sorry your parcel is late, especially at this time of year. We'",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 5827,
+   "cacheReadTokens": 47293,
+   "outputTokens": 320,
+   "cacheCreation1hTokens": 5827
+  },
+  "turnId": "t_bwhkdiG_uCPkfxQ8bGEytA",
+  "askedAs": "eval-51695802384-1-m02-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 5827,
+   "cacheReadTokens": 47293,
+   "outputTokens": 320,
+   "cacheCreation1hTokens": 5827
+  },
+  "costUsd": 0.035,
+  "answer": "Hi Anna,\n\nI'm so sorry your parcel is late, especially at this time of year. We'",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "69e3c43666ae1866d25ea36389d5a11440f6ab3d41bc14a86d78a753f0c8a630",
+    "inputExcerpt": "{\"query\":\"\\\"Anna Weber\\\" parcel delayed\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "1ceaeaadcff9074d1bed20496e9612c625cacbfa62c7b66def8cdade285b6031",
+    "inputExcerpt": "{\"query\":\"Anna Weber delayed parcel shipping reply tone sign-off\"}"
+   }
+  ]
+ }
+}

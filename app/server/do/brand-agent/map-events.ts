@@ -2,13 +2,16 @@
 // `assistant` message's text blocks become `part`s, its `tool_use` blocks `step`s (labels below); a subagent's own
 // messages (`parent_tool_use_id` set) give steps only, never parts of the answer; `result` and every other SDK message
 // type are ignored. The outcome map turns a `finished` or `failed` event into the turn's outcome.
-import { LINKS_CHECKED } from '../../../shared/answer-links.ts'
-import { HELPER_NAME_MAX_CHARS, HelperIdSchema, type HelperWork, type TurnFailure } from '../../../shared/contract/runs.ts'
+import { LINKS_CHECKED, TOOL_LINKS } from '../../../shared/answer-links.ts'
+import { TOOL_LINKS_MAX, toolLinkShape } from '../../../shared/protocol/tool-links.ts'
+import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, type HelperWork, type TurnFailure } from '../../../shared/contract/runs.ts'
 import type { HelperName } from '../../../shared/protocol/index.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
+import { TEAM_RULE_LABEL } from '../../../shared/step-later.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
-import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
+import { MARKER_SOURCE } from '../../trace/scrub-marker.ts'
+import { ACTIONS_TOOL_PREFIX, WENT_OUT_FAILED } from './invocations.ts'
 
 /**
  * A step's `toolUseId`: its tool_use block's id, when it's a string (the eval trace keys a call's kept input by it).
@@ -17,7 +20,7 @@ import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
  * `startsHelper`: the main agent's `Agent` call that started a helper the chat can show, with its name and work.
  */
 export type MappedBlock =
-  | { kind: 'text'; text: string; linksChecked?: true }
+  | { kind: 'text'; text: string; linksChecked?: true; toolLinks?: string[] }
   | { kind: 'step'; label: string; tool: string; app?: string; toolUseId?: string; parentToolUseId?: string; helperId?: string; startsHelper?: StartedHelper }
 
 /** A helper as the chat shows it: the main agent's own words for it (cleaned and cut) and what it does (its kind word). */
@@ -48,6 +51,8 @@ export interface ToolResult {
 export interface ToolOutcome {
   outcome: 'ok' | 'error'
   errorText?: string
+  /** A write's change went out and its tool gave no error. */
+  ran?: true
 }
 
 const utf8 = new TextEncoder()
@@ -111,10 +116,10 @@ const WRITE_NOT_DONE = new Set(['failed', 'needs_check'])
 /**
  * A write tool's own final state. The egress answers every state as a normal result (the agent reads the words, not an
  * error flag), so the state is read from the answer's data: `{ approval_id, status }`, alone as text or as the
- * `structuredContent` JSON the CLI hands on in its place. Returns the words the server gave for it, or null when the
- * answer names no state the write didn't reach.
+ * `structuredContent` JSON the CLI hands on in its place. Returns that state and the words the server gave for it, or
+ * null when the answer names none.
  */
-function writeNotDone(text: string): { words: string } | null {
+function writeState(text: string): { status: string; words: string } | null {
   // Whole first: the CLI may hand the data on pretty-printed. Then from the end: the data line always comes last, and
   // the words above it can carry a person's display name, so an earlier look-alike line must never win.
   for (const line of [text, ...text.split('\n').reverse()]) {
@@ -126,9 +131,8 @@ function writeNotDone(text: string): { words: string } | null {
       continue
     }
     if (!isRecord(data) || typeof data.approval_id !== 'string' || typeof data.status !== 'string') continue
-    if (!WRITE_NOT_DONE.has(data.status)) return null
     const words = typeof data.message === 'string' ? data.message : text.split('\n').find(l => !l.trimStart().startsWith('{')) ?? ''
-    return { words }
+    return { status: data.status, words }
   }
   return null
 }
@@ -146,9 +150,11 @@ export function toolOutcome(result: ToolResult, tool: string | null, known: read
   }
   if (!isWrite) return { outcome: 'ok' }
   if (result.cut) return null
-  const notDone = writeNotDone(result.text)
-  if (notDone === null) return { outcome: 'ok' }
-  const text = capUtf8(scrubSecrets(notDone.words, known), TOOL_ERROR_MAX_BYTES)
+  const state = writeState(result.text)
+  if (state === null) return { outcome: 'ok' }
+  // A connected tool's own error is a sent state too: only the server's words tell it from a change that was made.
+  if (!WRITE_NOT_DONE.has(state.status) && !state.words.startsWith(WENT_OUT_FAILED)) return { outcome: 'ok', ...(state.status === 'sent' ? { ran: true as const } : {}) }
+  const text = capUtf8(scrubSecrets(state.words, known), TOOL_ERROR_MAX_BYTES)
   return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
 }
 
@@ -175,6 +181,206 @@ export function helperName(description: unknown): string | null {
   return `${out.trimEnd()}…`
 }
 
+// A label may hold a scrub marker, but never nests another bracket; a marker itself stays whole.
+const LABEL = String.raw`\[((?:[^[\]]|${MARKER_SOURCE})*)\]`
+const ADDRESS = String.raw`\((?:[^()]|\([^()]*\))*\)`
+const MARKDOWN_IMAGE = new RegExp(`!${LABEL}${ADDRESS}`, 'g')
+const MARKDOWN_LINK = new RegExp(`(?!${MARKER_SOURCE})${LABEL}${ADDRESS}`, 'g')
+const MARKDOWN_REF_LINK = new RegExp(String.raw`(?!${MARKER_SOURCE})${LABEL}\[[^[\]]*\]`, 'g')
+
+/** One pass of markdown stripped from a helper's result: headings dropped (kept only when the result is nothing else),
+ * code fences and their contents dropped, list and quote marks removed, links and images to their text, emphasis and
+ * code markers removed. */
+function helperMarkdownOnce(text: string): string {
+  const headings: string[] = []
+  const body: string[] = []
+  let fenced = false
+  const lines = text.replace(/\r\n?/g, '\n').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ch => (ch === '\n' ? '\n' : ' ')).split('\n')
+  for (const line of lines) {
+    if (/^[ \t]{0,3}(?:```|~~~)/.test(line)) { fenced = !fenced; continue }
+    if (fenced) continue
+    const mark = /^[ \t]{0,3}#{1,6}[ \t]+/.exec(line)
+    if (mark !== null) {
+      let heading = line.slice(mark[0].length).trimEnd()
+      if (heading.endsWith('#')) {
+        let start = heading.length
+        while (start > 0 && heading[start - 1] === '#') start--
+        if (start > 0 && (heading[start - 1] === ' ' || heading[start - 1] === '\t')) heading = heading.slice(0, start).trimEnd()
+      }
+      headings.push(heading)
+      continue
+    }
+    body.push(line)
+  }
+  return (body.join('\n').trim() === '' ? headings.join('\n') : body.join('\n'))
+    .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
+    .replace(/^(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+)+/gm, '')
+    .replace(/^[ \t]*[-*_]{3,}[ \t]*$/gm, '')
+    .replace(MARKDOWN_IMAGE, '$1')
+    .replace(MARKDOWN_LINK, '$1')
+    .replace(MARKDOWN_REF_LINK, '$1')
+    .replace(/`+([^`]*)`+/g, '$1')
+    .replace(/\*\*|__|~~/g, '')
+    .replace(/(^|[\s([{])_(?=\S)([^_\n]*?)(?<=\S)_(?=[\s)\]},.!?:;]|$)/gm, '$1$2')
+    .replace(/\*/g, '')
+    .replace(/`/g, '')
+}
+
+/** Markdown stripped to a fixed point, so a marker exposed by removing another cannot stay as a mark. */
+function helperMarkdown(text: string): string {
+  let cur = text
+  for (let i = 0; i < 8; i++) {
+    const next = helperMarkdownOnce(cur)
+    if (next === cur) return next
+    cur = next
+  }
+  return cur
+}
+
+const OPENERS = '([{'
+const CLOSERS = ')]}'
+
+/** Which characters sit inside a bracket. One that never closes holds the rest of the text. */
+function bracketed(text: string): boolean[] {
+  const change = new Int32Array(text.length + 1)
+  const open: number[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (OPENERS.includes(text[i]!)) open.push(i)
+    else if (CLOSERS.includes(text[i]!) && open.length > 0) {
+      change[open.pop()!]!++
+      change[i]!--
+    }
+  }
+  for (const from of open) change[from]!++
+  let depth = 0
+  return Array.from({ length: text.length }, (_, i) => (depth += change[i]!) > 0)
+}
+
+const SENTENCE_END = /(?<![.!?])[.!?]+["'”’)\]}]*(?= |$)/g
+/** A dot after one of these, a lone capital or letters dotted one by one ("a.m", "e.g") rarely ends a sentence. */
+const ABBREVIATION = /(?:^|[ ("'“‘[])(?:(?:\p{L}\.)+\p{L}|\p{Lu}|vs|approx|Mr|Mrs|Ms|Dr|St|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)$/u
+
+/** The line's first whole sentence, or null when it holds none. */
+function firstSentence(line: string): string | null {
+  const inside = bracketed(line)
+  for (const match of line.matchAll(SENTENCE_END)) {
+    const end = match.index + match[0].length
+    if (inside[end - 1]) continue
+    if (end === line.length) return line
+    // A stop just inside a closing bracket ends a sentence only when the bracket holds all of it: no words come before it.
+    if (inside[match.index] && /[\p{L}\p{N}]/u.test(line.slice(0, inside.lastIndexOf(false, match.index) + 1))) continue
+    if (/^\p{Ll}/u.test(line.slice(end + 1, end + 3))) continue
+    const before = line.slice(Math.max(0, match.index - 16), match.index)
+    if (match[0].startsWith('.') && ABBREVIATION.test(before)) continue
+    // "No. 1042" is a number's "No."; anywhere else "No." is a sentence of its own.
+    if (match[0] === '.' && /(?:^|[ (])No$/.test(before) && /^\d/.test(line.slice(end + 1))) continue
+    return line.slice(0, end)
+  }
+  return null
+}
+
+const LIST_ITEM = /^ *(?:> ?)* *(?:[-*+]|\d+[.)]) /
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/** Parts any `[…](…)` still in the text with a space, so it reads as text and no link or image: the strip keeps a
+ *  secret's marker as a label and reads only one level of brackets in an address. */
+const partLinkShapes = (text: string): string => text.replace(/(\[[^\]]*\])(?=\([^)]*\))/g, '$1 ')
+
+/**
+ * The text's lines, markdown stripped and blank ones dropped, and which of them were list items. A line that ends with a
+ * colon takes the next one, and a wrapped line (it starts lowercase, and is no list item) rejoins its own; a table row
+ * joins nothing.
+ */
+function proseLines(text: string): { lines: string[]; items: ReadonlySet<string> } {
+  // Read before the strip takes the list marks off; a heading behind one is stripped there as it is here.
+  const items = new Set(text.split('\n').filter(line => LIST_ITEM.test(line)).map(line => oneLine(helperMarkdown(line))))
+  const lines: string[] = []
+  for (const raw of helperMarkdown(text).split('\n')) {
+    const line = oneLine(raw)
+    if (line === '') continue
+    const previous = lines.at(-1)
+    const joins = previous !== undefined && !previous.startsWith('|') && !line.startsWith('|')
+      && (previous.endsWith(':') || (/^\p{Ll}/u.test(line) && !items.has(line) && !/[.!?]$/.test(previous)))
+    if (joins) lines[lines.length - 1] = `${previous} ${line}`
+    else lines.push(line)
+  }
+  return { lines, items }
+}
+
+/** Cuts a summary to `HELPER_SUMMARY_MAX_CHARS` at a word boundary outside brackets, at a whole code point, with "…". */
+function cutHelperSummary(text: string): string {
+  if (text.length <= HELPER_SUMMARY_MAX_CHARS) return text
+  let end = 0
+  for (const ch of text) {
+    if (end + ch.length > HELPER_SUMMARY_MAX_CHARS - 1) break
+    end += ch.length
+  }
+  const inside = bracketed(text)
+  let space = end - 1
+  while (space > 0 && (text[space] !== ' ' || inside[space])) space--
+  // Nothing outside a bracket to cut at (the text opens with one): the last word boundary does.
+  if (space <= 0) space = text.lastIndexOf(' ', end - 1)
+  const out = text.slice(0, space > 0 ? space : end).trimEnd()
+  return `${out.replace(/[\s,;:([{–-]+$/, '') || out}…`
+}
+
+/** Only the start of a helper result can become its one-line finding, so markdown parsing stays bounded. */
+const HELPER_SUMMARY_INPUT_MAX_BYTES = 4096
+/** The Agent SDK frames a helper's result for the model: the tools it used in a leading tag, then a hand-back line at
+ *  column 0 that ends with these words, then the report, every line of it indented. Only the report is the finding. */
+const TOOLS_OPEN = '<tools-used-before-summary>'
+const TOOLS_CLOSE = '</tools-used-before-summary>'
+const HAND_BACK = '[Subagent hand-back]'
+const REPORT_FOLLOWS = 'The report follows:'
+
+/** A helper result's own report: its leading tools-used tags dropped (nothing when one never closes: a summary stored
+ *  before the frame was read, cut short), then, at the first hand-back line at column 0 (the report's own lines are
+ *  indented, so a marker inside it never counts), what follows that line's "The report follows:" (nothing without it). */
+function helperReport(text: string): string {
+  let rest = text.trimStart()
+  while (rest.startsWith(TOOLS_OPEN)) {
+    const end = rest.indexOf(TOOLS_CLOSE)
+    if (end < 0) return ''
+    rest = rest.slice(end + TOOLS_CLOSE.length).trimStart()
+  }
+  const frame = rest.startsWith(HAND_BACK) ? 0 : rest.indexOf(`\n${HAND_BACK}`) + 1
+  if (frame === 0 && !rest.startsWith(HAND_BACK)) return rest
+  const lineEnd = rest.indexOf('\n', frame)
+  const header = rest.slice(frame, lineEnd < 0 ? undefined : lineEnd)
+  const follows = header.indexOf(REPORT_FOLLOWS)
+  return follows < 0 ? '' : rest.slice(frame + follows + REPORT_FOLLOWS.length)
+}
+
+/**
+ * A helper's one-line finding from its `Agent` call result (its report, without the SDK's frame): the first whole
+ * sentence, a list item's only when no other line has one, else the first line, never a table row while there is
+ * another; markdown stripped, spaces and control marks made one, known secrets scrubbed, no link shape left, then cut to
+ * `HELPER_SUMMARY_MAX_CHARS`. Null when nothing is left (empty, only whitespace or markdown).
+ */
+export function helperSummary(text: string, known: readonly string[] = []): string | null {
+  // Scrub the whole result before bounding it, so a secret is never cut in two; markdown stripping can join a secret
+  // back together, so the flat text is scrubbed again before the sentence is picked.
+  const bounded = capUtf8(helperReport(scrubSecrets(text, known)), HELPER_SUMMARY_INPUT_MAX_BYTES)
+  // Line breaks stay until the finding is picked: a title or a list item with no full stop isn't part of a sentence.
+  // Other control and space characters go first, so a list mark behind one is still stripped.
+  const { lines, items } = proseLines(bounded.replace(/(?!\n)[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' '))
+  const flat = lines.join(' ')
+  // A cut summary from before the frame was read can leave only its ellipsis.
+  if (flat === '' || flat === '…') return null
+  const clean = scrubSecrets(flat, known)
+  // A secret found only now can run across lines, so only the scrubbed whole is safe to pick from.
+  // Parted after the scrub, which can put a marker before a bracket; scrubbed again, as parting must join up no secret.
+  const units = (clean === flat ? lines : [clean]).map(unit => scrubSecrets(partLinkShapes(unit), known))
+  const prose = units.filter(line => !line.startsWith('|'))
+  // A list item is a detail, so its full stop counts only when no other line holds a sentence.
+  const ranked = [...prose.filter(line => !items.has(line)), ...prose.filter(line => items.has(line))]
+  const sentence = ranked.map(firstSentence).find(s => s !== null) ?? prose[0] ?? units[0]!
+  // A finding that still carries a frame marker would read differently once replayed: it gives none, live or stored.
+  if (sentence.includes(HAND_BACK) || sentence.includes(TOOLS_OPEN)) return null
+  return cutHelperSummary(sentence)
+}
+
 /** The helper an `Agent` call starts, when the chat can show it: its id fits `HelperIdSchema`, its work is known, it has a name. */
 function startedHelper(block: Record<string, unknown>): StartedHelper | undefined {
   const input = block.input
@@ -184,6 +390,18 @@ function startedHelper(block: Record<string, unknown>): StartedHelper | undefine
   const name = helperName(input.description)
   return work === undefined || name === null ? undefined : { helperId: block.id, name, work }
 }
+
+/**
+ * The egress's stamp of a checked text's tool links (egress/answer-links.ts), held to its own shape again: a list of
+ * addresses that each keep the link rule as written, at most `TOOL_LINKS_MAX`. Anything else is no stamp.
+ */
+function stampedToolLinks(stamp: unknown): string[] {
+  if (!Array.isArray(stamp) || stamp.length > TOOL_LINKS_MAX) return []
+  return stamp.every((l): l is string => typeof l === 'string' && toolLinkShape(l) === l) ? stamp : []
+}
+
+/** The call says whom a save is for. A change and a retirement name only the fact, so their words stay general. */
+const savesForTeam = (block: Record<string, unknown>): boolean => block.name === 'mcp__inhouse__memory_save' && isRecord(block.input) && block.input.scope === 'brand'
 
 /** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
@@ -198,7 +416,9 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
     if (!isRecord(block)) continue
     // The egress's mark on a text it checked for leaking addresses (egress/answer-links.ts); only exactly `true` counts.
     if (block.type === 'text' && typeof block.text === 'string' && block.text !== '' && !subagent) {
-      out.push({ kind: 'text', text: block.text, ...(block[LINKS_CHECKED] === true ? { linksChecked: true as const } : {}) })
+      const checked = block[LINKS_CHECKED] === true
+      const toolLinks = checked ? stampedToolLinks(block[TOOL_LINKS]) : []
+      out.push({ kind: 'text', text: block.text, ...(checked ? { linksChecked: true as const } : {}), ...(toolLinks.length > 0 ? { toolLinks } : {}) })
     }
     // The SDK's own `StructuredOutput` tool carries the run's answer (up to 256 KiB in this message), never a work row
     // or a trace step (PR 5, ask C): the value is kept once, from the terminal event, capped at 64 KiB.
@@ -206,7 +426,7 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
       const words = stepOf(block.name)
       const starts = !subagent && HELPER_TOOLS.has(block.name) ? startedHelper(block) : undefined
       out.push({
-        kind: 'step', label: words.label, tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}),
+        kind: 'step', label: savesForTeam(block) ? TEAM_RULE_LABEL : words.label, tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}),
         ...(typeof block.id === 'string' ? { toolUseId: block.id } : {}), ...(parent !== undefined ? { parentToolUseId: parent } : {}),
         ...(helperId !== undefined ? { helperId } : {}), ...(starts !== undefined ? { startsHelper: starts } : {}),
       })

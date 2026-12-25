@@ -15,7 +15,8 @@
 // title (a test that names a random path) reads as `<uuid>`, so two collects of the same code give the same ids.
 //
 // Commands (exit 0 pass, 1 a finding, 2 usage or an unreadable input):
-//   normalize <input> --out <file> [--suite <label>]   one input as an inventory; --suite prefixes every project
+//   normalize <input>... --out <file> [--suite <label>]   the inputs as one inventory (a suite's shards, put back
+//       together); --suite prefixes every project
 //   check <input>... [--collected <input>]... [--require <sel>]...
 //       every --require selector ran (passed or failed, not skipped); with --collected, the inputs ran exactly the
 //       collected ids, each once (a skipped test the collected list leaves out is allowed: `vitest list` omits them).
@@ -277,10 +278,10 @@ export function main(argv, log = console.log) {
   const [cmd, ...rest] = argv
   if (cmd === 'normalize') {
     const o = args(rest, [])
-    if (o._.length !== 1 || !o.out) throw new UsageError('normalize <input> --out <file> [--suite <label>]')
-    const inv = readInput(o._[0], { suite: o.suite })
+    if (!o._.length || !o.out) throw new UsageError('normalize <input>... --out <file> [--suite <label>]')
+    const inv = merge(o._.map(f => readInput(f, { suite: o.suite })))
     writeFileSync(o.out, JSON.stringify(inv) + '\n')
-    log(`${o._[0]}: ${inv.tests.length} tests, ${inv.errors.length} run errors, written to ${o.out}`)
+    log(`${o._.join(', ')}: ${inv.tests.length} tests, ${inv.errors.length} run errors, written to ${o.out}`)
     return 0
   }
   if (cmd === 'check') {

@@ -1,0 +1,56 @@
+{
+ "taskId": "E2E-C1",
+ "rep": 2,
+ "evidence": {
+  "answer": "| Order | Fulfillment status | Current total (USD) | Note |\n|---|---|---|---|\n| #1001 | Unfulfilled | $136.81 | Paid |\n| #1010 | Fulfilled | $0.00 | Fully refunded: $168.46 on Nov 19, noted \"Igniter failed\" |\n| #1042 | Fulfilled | $69.06 | Paid |",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_run,mcp__apps__code_describe,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1001"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1010"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1042"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_WWws5WQKmlopyocw2irBQQ",
+   "shop": "example-write",
+   "roles": {
+    "m_WWws5WQKmlopyocw2irBQQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

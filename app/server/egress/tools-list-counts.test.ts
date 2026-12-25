@@ -6,18 +6,22 @@
 //  - the `actions` list's D1 reads go back to waiting on each other (the ceiling, then the connection copy, then the
 //    acting member), so one list is three D1 trips in a row before the hub's; or the acting member is read with no
 //    connection (a read for nothing, on every list and every connected call);
-//  - a reconnect's `initialize` starts costing what a list does on `actions` (it reads nothing).
+//  - a reconnect's `initialize` starts costing what a list does on `actions` (it reads nothing);
+//  - a write list the hub marked short is kept for the turn (the next list in it stays short) or isn't marked, so the
+//    root takes a tool it lacks for removed and ends the kept process; or a call to a tool such a list lacks is told
+//    there is no such tool.
 // What a kept turn costs the runner (reads, reconnects) is pinned in runner/test/run/keep.test.ts and session-kept.test.ts.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { countGuard } from '../../shared/testing/count-guard.ts'
+import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 import type { CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { copiedConnection, world } from '../outbox/test-support.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import { addPerson } from '../routines/test-kit.ts'
 import { countingD1 } from '../testing/counting-d1.ts'
-import { connectedWrites, type ActionsRouteDeps } from './actions.ts'
+import { connectedCall, connectedWrites, type ActionsRouteDeps } from './actions.ts'
 import { HubTurnCache, hubRouteDeps } from './hub.ts'
 import type { ReadGatewayLike } from './hub.ts'
 import { handleEgress } from './index.ts'
@@ -70,6 +74,47 @@ describe('`actions`: one list', () => {
     const { d1, deps } = await actionsSetup()
     await connectedWrites(deps.actions, { ownerId: GRANT.memberId, chatId: GRANT.chatId, connectionsOff: [] })
     expect(d1.n.reads, countGuard(PATH, '`actions` connected-writes D1 reads (the connection copy, then the acting member only with one)', FILE)).toBe(reads)
+  })
+
+  it("a write list the hub marked short is said short and read again on the turn's next list; the whole one is kept, unmarked", async () => {
+    await copiedConnection(env.DB, 'mcp:notes')
+    const { h, deps } = await actionsSetup()
+    const cached = { ...deps, actions: { ...deps.actions, turnCache: new HubTurnCache() } }
+    const list = async () => ((await (await handleEgress(egressRequest('/actions/', { body: LIST, headers: json }), cached, NO_CAPTURE)).json()) as { result: { tools: { name: string }[]; _meta?: unknown } }).result
+    const reads = () => h.rpc.calls.filter(c => c.method === 'writeTools').length
+    h.rpc.writeToolsPartial = true
+    const short = await list()
+    expect(short._meta).toEqual({ [PARTIAL_LIST_META]: true })
+    expect(short.tools.map(t => t.name)).toContain('notes_notes_write')
+    h.rpc.writeToolsPartial = false
+    const whole = await list()
+    expect(whole).not.toHaveProperty('_meta')
+    await list()
+    expect(reads(), countGuard(PATH, "`actions` hub write-list reads in one turn (a short one isn't kept, the whole one is)", FILE)).toBe(2)
+  })
+
+  it("a call to a write tool a short list lacks is refused for now, not as no such tool; a whole list's lack still is", async () => {
+    await copiedConnection(env.DB, 'mcp:notes')
+    const { h, deps } = await actionsSetup()
+    const run = { ownerId: GRANT.memberId, chatId: GRANT.chatId, connectionsOff: [] }
+    h.rpc.writeToolsAnswer = []
+    h.rpc.writeToolsPartial = true
+    expect(await connectedCall(deps.actions, run, 'notes_notes_write', {})).toEqual({ refused: expect.objectContaining({ isError: true, structuredContent: expect.objectContaining({ error: 'unavailable' }) }) })
+    h.rpc.writeToolsPartial = false
+    expect(await connectedCall(deps.actions, run, 'notes_notes_write', {})).toBeNull()
+  })
+
+  it('a call to a write tool of a switched-off connection says so, on a short list and a whole one', async () => {
+    await copiedConnection(env.DB, 'mcp:notes')
+    const { h, deps } = await actionsSetup()
+    const run = { ownerId: GRANT.memberId, chatId: GRANT.chatId, connectionsOff: ['mcp:notes'] }
+    h.rpc.writeToolsAnswer = []
+    const off = { refused: expect.objectContaining({ isError: true, structuredContent: expect.objectContaining({ error: 'connection_off' }) }) }
+    for (const partial of [true, false]) {
+      h.rpc.writeToolsPartial = partial
+      expect(await connectedCall(deps.actions, run, 'notes_notes_write', {})).toEqual(off)
+    }
+    expect(await connectedCall(deps.actions, { ...run, connectionsOff: ['mcp:note'] }, 'notes_notes_write', {})).toBeNull()
   })
 
   it('a reconnect\'s `initialize` reads nothing and asks the BrandAgent only for the token', async () => {

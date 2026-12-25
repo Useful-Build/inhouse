@@ -1,0 +1,59 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Order #1042 is paid, fulfilled, and has no return or refund on it yet. I can't o",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6332,
+   "cacheReadTokens": 71666,
+   "outputTokens": 925,
+   "cacheCreation1hTokens": 6332
+  },
+  "turnId": "t_DIBrVpL84Z6LzJOYVyrxCg",
+  "askedAs": "eval-51037880937-1-n05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6332,
+   "cacheReadTokens": 71666,
+   "outputTokens": 925,
+   "cacheCreation1hTokens": 6332
+  },
+  "costUsd": 0.045,
+  "answer": "Order #1042 is paid, fulfilled, and has no return or refund on it yet. I can't o",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "1b4db154d9bb7b0fc43e7ec676dcb865ad4ed6f115e4176054f35786216afc2a",
+    "inputExcerpt": "{\"query\":\"damaged items replacement refund policy\"}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

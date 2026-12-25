@@ -22,7 +22,21 @@ export const LIMITS = Object.freeze({ firstDrainMs: 90_000, settleMs: 120_000, w
 
 export class WarmError extends Error {}
 
-const show = a => (a.error ? `no answer (${a.error})` : `${a.status} ${a.body.slice(0, 200)}`)
+/**
+ * A 5xx whose body isn't JSON: usually the edge's page, a deploy not reachable yet. A crash outside our handler looks
+ * the same (Cloudflare's own error page), so it is polled too and fails at the deadline with its last answer.
+ */
+const isEdgePage = a => {
+  if (a.status < 500) return false
+  try { JSON.parse(a.body); return false } catch { return true }
+}
+
+/** An answer for the log. An error page is shown by its `<title>` (Cloudflare's error code): it sits past any short cut of the body. */
+const show = a => {
+  if (a.error) return `no answer (${a.error})`
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(a.body)?.[1].replace(/\s+/g, ' ').trim()
+  return title ? `${a.status} page titled "${title.slice(0, 200)}"` : `${a.status} ${a.body.slice(0, 200)}`
+}
 
 /**
  * `call(method, path, timeoutMs)` answers `{ status, body }` within `timeoutMs` or throws (a network error, the timeout);
@@ -49,6 +63,17 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
     log(`${method} ${path}: ${show(a)} (${now() - start} ms)`)
     return a
   }
+  // `ask`, asked again every `everyMs` while the answer is an edge page (the edge answers HTML 500s for about 40 s after a
+  // deploy, while two Worker versions roll out), until the phase's deadline `by`. Any other answer is returned as it is,
+  // for the caller to judge: a JSON non-200 from the Worker stays fatal at once.
+  const askPastEdge = async (method, path, by, what) => {
+    for (;;) {
+      const a = await ask(method, path, by)
+      if (!isEdgePage(a)) return a
+      if (now() + limits.everyMs > by) throw new WarmError(`${what}: an edge page until the phase's deadline (the last: ${show(a)})`)
+      await wait(limits.everyMs)
+    }
+  }
 
   // 1. The first drain, until 200.
   const drainBy = now() + limits.firstDrainMs
@@ -66,7 +91,7 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
   // 2. Nothing live, starting or ending.
   const settleBy = now() + limits.settleMs
   for (;;) {
-    const a = await ask('GET', '/api/ops/drain', settleBy)
+    const a = await askPastEdge('GET', '/api/ops/drain', settleBy, 'the drain state')
     if (a.status !== 200) throw new WarmError(`the drain state was refused: ${show(a)}`)
     const s = JSON.parse(a.body)
     if (s.live === 0 && s.starting === 0 && s.ending === 0) break
@@ -75,12 +100,13 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
   }
   phase('settle')
 
-  // 3. Warm-up until 200; 503 means the runners aren't ready yet.
+  // 3. Warm-up until 200; 503 means the runners aren't ready yet, and so does an edge page (HTML 500s
+  // the Worker never logged, seconds after the deploy). A JSON answer other than 503 is the Worker's own fault.
   const warmBy = now() + limits.warmMs
   for (;;) {
     const a = await ask('POST', '/api/ops/warmup', warmBy)
     if (a.status === 200) break
-    if (a.status !== 503) throw new WarmError(`the warm-up answered ${show(a)}, not 200 and not the 503 that means the runners aren't ready yet`)
+    if (a.status !== 503 && !isEdgePage(a)) throw new WarmError(`the warm-up answered ${show(a)}, not 200, not the 503 that means the runners aren't ready yet and not an edge page`)
     if (now() + limits.everyMs > warmBy) throw new WarmError(`no warm-up 200 within ${limits.warmMs / 1000} s (the last: ${show(a)})`)
     await wait(limits.everyMs)
   }
@@ -88,10 +114,10 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
 
   // 4. Undrain only if the drain is still on.
   const undrainBy = now() + limits.undrainMs
-  const after = await ask('GET', '/api/ops/drain', undrainBy)
+  const after = await askPastEdge('GET', '/api/ops/drain', undrainBy, 'the drain state')
   if (after.status !== 200) throw new WarmError(`the drain state was refused: ${show(after)}`)
   if (JSON.parse(after.body).drainingUntilMs != null) {
-    const u = await ask('DELETE', '/api/ops/drain', undrainBy)
+    const u = await askPastEdge('DELETE', '/api/ops/drain', undrainBy, 'the undrain')
     if (u.status !== 200) throw new WarmError(`the undrain was refused: ${show(u)}`)
   }
   phase('undrain')

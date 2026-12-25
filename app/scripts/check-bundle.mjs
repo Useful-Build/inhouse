@@ -53,6 +53,44 @@
 // Raised to 316 while the same fleet's last wave lands (the bell's read marks, the server's not-read mark and the
 // tool pages' notices measure 312.4 to 312.7 KB each on their own). Tightened to 315 by the fleet's final PR: the whole
 // fleet measured 313.7 KB in CI, plus 1 KB (rounded up to the whole KB).
+// Raised to 327.5 by the Today and New Task redesign fleet (the orchestrator's standing OK from Wasim, a Lane 4 item):
+// the composer that opens, the ring's frame, header and dock, and the small wrappers that load the card fan and the
+// no-card scenes on demand stay with Today. The whole fleet measured 326.5 KB in CI, plus 1 KB. Raised to 329.5 by the
+// fleet's review fixes: the scenes' header words (scene-head.ts) and the scene pick (`sceneOf`, now in today.ts), the
+// readable-tools helper (`vendorTools` in derive.ts), Ask Inhouse's short question and its facts, the poll while a check
+// runs and the store's send that keeps Today load with Today, at 328.5 KB in CI, plus 1 KB.
+// Raised to 335 on 2026-12-15 (Wasim's OK, Proactive routines Wave 4): Today's To do / Handled today switch, multi-step
+// undo state, 4-dot header, role-aware skipped-tool rows, multi-logo cards and updated scenes measure 331.8 KB in CI
+// (+3.3 KB net, no new library); 335 gives room for Wave 4B/4C shared entry-chunk pieces and tightens to measured + 1 KB
+// on the final fleet PR into main.
+// Raised to 338 on 2026-12-16 (Wasim's pre-approved OK of up to +3 KB, UI polish 3): the working line's dots
+// (WorkDots and its CSS moves) took Today's first load to 335.5 KB in CI, and the composer's rest chip and Today's fit
+// hook land with Today in the same fleet. Tightens to measured + 1 KB on the fleet PR into main.
+// Raised to 342 the same day (Wasim's standing OK for UI polish 3): the tools menu's Reconnect loads its sign-in lazily,
+// which made Rollup split the agent client out of the store chunk and the step words out of chat-codes (+2 KB of
+// chunk overhead, 337.2 KB; 339.6 KB once the composer's rest states landed), and the plain step words, the helper
+// finding's contract and the helper rows still land. Tightens to measured + 1 KB on the fleet PR into main.
+// Set to 344.6 on 2026-12-18 (Wasim's standing OK for "Routines that catch real problems"): the store check's run
+// report, its switched-off tools (Today's filter, the setting's rule, the receipt's off rows and each run's own list)
+// and the Library delete card's helpers load with Today. The fleet's final fixes measured 343.6 KB in CI, plus 1 KB.
+// Set to 346.8 on 2026-12-18 (Wasim's OK of 2026-12-17 for Media and links from connected tools, and his overnight
+// standing OK): on top of the above, the chat's video card, the paging between an answer's pictures and videos (the
+// lightbox library loads on the first open, outside it) and the clickable tool links load with Today. Main and the
+// fleet together measured 345.8 KB in CI, plus 1 KB; its last build measured 345.9 KB, so the budget stays. That is
+// 2.2 KB over main's 344.6, inside the 3 KB Wasim approved for this fleet.
+// Raised to 348.2 on 2026-12-19 (Wasim's standing OK for the Charts and previews fleet): loading the chart card and
+// its drawings on demand made Rollup split the shared `icon` chunk into `icon`, `utils` and `display` (+0.5 KB of chunk
+// overhead with no new code on Today), measured 347.2 KB in CI, plus 1 KB. The fleet's final PR re-measures it.
+// Raised to 349.3 on 2026-12-20 (Bug fixes 3): a live note before a code mode call drawn in the steps row and the demo's
+// chart turn saying one; measured 348.3 KB in CI, plus 1 KB.
+// Raised to 351.6 on 2026-12-23 (Wasim's standing OK for the Worth it fleet): the purchase order's words and its table on
+// the chat's approval card, with Inhouse in Slack from main beside them; measured 350.6 KB in CI, plus 1 KB.
+// Raised to 355 on 2026-12-24 (Wasim's standing OK for the trust audit fleet): its fixes put words a person must read
+// before acting into Today's first load (what a bell notice says, a held turn, an approval card's recipients and amount),
+// about 0.1 to 0.3 KB each on a fleet that started at 351.3 KB. The fleet's final PR tightens it to the measured size plus 1 KB.
+// Raised to 357 on 2026-12-25 (same fleet, second working raise): it measures 354.8 KB, and 355.1 KB with the memory PR,
+// with more still to land. The fleet's final PR sets it to the measured size plus 1 KB.
+// Set to 356.1 by the fleet's final PR: the whole fleet measured 355.1 KB in CI, plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -61,7 +99,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 315)
+const budgetKb = Number(process.env.BUDGET_KB ?? 356.1)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

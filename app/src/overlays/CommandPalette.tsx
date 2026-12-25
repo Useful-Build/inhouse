@@ -3,6 +3,7 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { STAGE_TAGS, stageLocked } from '../state/derive'
+import { useAllChats } from '../state/all-chats'
 import { chatEntries, useCtx, useUi, type ChatEntry } from '../state/store'
 import { display, nowOf } from '../state/display'
 import { fmtShortAgo } from '../lib/format'
@@ -91,6 +92,8 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
   const now = nowOf(), d = display()
 
   const groups = paletteGroups(filter, search, chatEntries(ctx.data, started, ctx.agent))
+  // A search, and the Tasks tab, are over every task, not only the newest page.
+  const older = useAllChats(filter === 'tasks' || (filter === 'all' && search.trim() !== ''))
   const theme = resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
 
   const draw = (kind: 'actions' | 'pages' | 'settings', heading?: string): ReactNode => {
@@ -104,7 +107,7 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
           {icon(resolved === 'dark' ? 'light_mode' : 'dark_mode')}<span className="flex-1">{theme}</span>
         </CommandItem>
         {demoEnabled() && (
-          <CommandItem value="action:reset" keywords={['Reset demo']} className={ROW} onSelect={() => run(() => { resetDemo(); showToast('Demo reset. Every change is cleared.', { ms: 4000 }) })}>
+          <CommandItem value="action:reset" keywords={['Reset demo']} className={ROW} onSelect={() => run(() => { resetDemo(); showToast('Demo reset. Every change is cleared.') })}>
             {icon('restart_alt')}<span className="flex-1">Reset demo</span>
           </CommandItem>
         )}
@@ -116,7 +119,7 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
           const locked = stageLocked(ctx, n.need)
           const tag = STAGE_TAGS[n.need]
           return (
-            <CommandItem key={n.key} value={`page:${n.key}`} keywords={[n.label]} className={`${ROW} ${locked ? 'text-foreground-3' : ''}`}
+            <CommandItem key={n.key} value={`page:${n.key}`} keywords={[n.label, ...(n.words ?? [])]} className={`${ROW} ${locked ? 'text-foreground-3' : ''}`}
               onSelect={() => run(locked ? () => showToast(`${n.label} is included from the ${tag} stage.`, { icon: 'lock' }) : () => go(n.key))}>
               {icon(n.icon)}<span className="flex-1">{n.label}</span>
               {locked && <StageTag tag={tag} />}
@@ -174,12 +177,20 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
       <span role="status" className="sr-only">{`${FILTER_LABEL[filter]} tab`}</span>
       <div id="palette-panel" role="tabpanel" aria-labelledby={`palette-tab-${filter}`}>
       <CommandList className={LIST}>
-        <CommandEmpty>{emptyText(filter, search)}</CommandEmpty>
+        {older.state === 'ready' && <CommandEmpty>{emptyText(filter, search)}</CommandEmpty>}
         {/* Keyed by the tab, so a new tab mounts its rows afresh and its first row is selected. */}
         <Fragment key={filter}>
           {groups.map(g => (g.kind === 'tasks' ? drawTasks(g.tasks, g.heading) : draw(g.kind, g.heading)))}
         </Fragment>
+        {/* Shown whatever was typed: a search that couldn't look through every task says so. */}
+        {older.state === 'error' && (
+          <CommandItem forceMount value="tasks:retry" className={ROW} onSelect={older.onRetry}>
+            {icon('refresh')}<span className="flex-1">Couldn't load your older tasks. Try again</span>
+          </CommandItem>
+        )}
       </CommandList>
+      {/* Outside the list, which holds only its options. */}
+      {older.state === 'loading' && <div role="status" className="px-4 pb-2 text-sm text-foreground-3">Loading your older tasks…</div>}
       </div>
       <div onMouseDown={e => e.preventDefault()} className="flex flex-wrap items-center gap-4 border-t border-divider px-4 py-2 text-xs text-foreground-3">
         {([['↑↓', 'Navigate'], ['Enter', 'Open'], ['Tab', 'Filter'], ['Esc', 'Close']] as const).map(([k, what]) => (

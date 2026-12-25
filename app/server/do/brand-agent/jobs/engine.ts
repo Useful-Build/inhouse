@@ -15,18 +15,20 @@
 // Timings come through `timing(name, fallback)`, so a test build can shorten them.
 import { timing } from '@test-controls'
 import type { ChatEvent, SendTurnResult } from '../../../../shared/contract/runs.ts'
-import type { Job, JobOutcome } from '../../../../shared/contract/jobs.ts'
+import type { Job, JobEndCause, JobOutcome } from '../../../../shared/contract/jobs.ts'
 import type { Actor, OnEnd, Refusal, SubmitTurn, UsageLedgerPort } from '../ports.ts'
 import type { DueTask, Scheduler, TaskResult } from '../scheduler.ts'
 import { backoffMs } from '../scheduler.ts'
 import { mapTaskMessage } from '../map-events.ts'
 import { connectionsOffFrom } from '../run-start.ts'
+import { oweCalledOff, taskOf, turnOff } from '../called-off.ts'
+import type { TaskTurn } from '../called-off.ts'
+import { questionIdOf } from '../core-shared.ts'
 import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
-import { MAX_IDLE, MAX_INFRA_RETRIES, PERSON_MESSAGE_ENDS_JOB, idle, judge, promotable } from './rules.ts'
-import type { EndCause } from './rules.ts'
+import { MAX_BUSY, MAX_IDLE, MAX_INFRA_RETRIES, MAX_UNFINISHED, PERSON_MESSAGE_ENDS_JOB, endsWithDoneLine, idle, judge, promotable } from './rules.ts'
 import type { CutCause, JobDeps, JobRow, StoredProgress } from './types.ts'
 import { jobNoticeId } from './notice.ts'
 
@@ -64,6 +66,8 @@ export interface JobHost {
   emitChat(chatId: string, event: ChatEvent): void
   /** The fence with `stopped` (core.ts `fence`). */
   stop(t: TurnRow): void
+  /** Ends a waiting turn that goes with a Stop on another: the chat says nothing of it (core-state.ts `dropWaiting`). */
+  drop(t: TurnRow): void
   /** Asks a live turn to interrupt (core.ts `askInterrupt`). */
   askInterrupt(t: TurnRow): void
   /** The chat's live run: its next turn or its end. */
@@ -74,6 +78,12 @@ export interface JobHost {
   paused(): boolean
   /** Gives up the chat's question wait, if it waits (core.ts `abandonWait`). */
   abandonWait(chatId: string, failure: string): void
+  /** The answered question's turn whose answer the chat's session has yet to take in (core-state.ts `answeredCall`). */
+  answeredCall(chatId: string): TurnRow | null
+  /** A turn other than `but` had worked on past that call before it crashed (core-state.ts `gotPast`). */
+  gotPast(chatId: string, but: string): boolean
+  /** Starts the chat's session fresh when that answer was called off and nothing runs on it (core-state.ts `dropAnswered`). */
+  dropAnswered(chatId: string): void
   /** The turn whose question the chat waits on, or null when it doesn't wait. */
   waitingTurn(chatId: string): string | null
   /** Route 27 marked the chat deleted (and no restore since). */
@@ -90,7 +100,10 @@ const refuse = (code: Refusal['refused']['code'], reason?: Refusal['refused']['r
   ({ refused: reason === undefined ? { code } : { code, reason } })
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const money = (micro: number) => ({ minor: Math.round(micro / 10_000), currency: 'USD' })
-const ACTIVE_JOB_TURN = "state IN ('queued', 'starting', 'live') OR (state = 'ending' AND outcome IS NULL AND held_json IS NOT NULL)"
+const isFinal = (t: TurnRow): boolean => t.state === 'ended' || t.state === 'cancelled'
+/** Not over nor on its way out: waiting, starting, live, or a held platform stop that may be placed again. */
+const unfinished = (t: TurnRow): boolean =>
+  t.fenced === 0 && (t.state === 'queued' || t.state === 'starting' || t.state === 'live' || (t.state === 'ending' && t.outcome === null && t.held_json !== null))
 
 export class JobEngine {
   private deps: JobDeps | null = null
@@ -126,9 +139,12 @@ export class JobEngine {
 
   view(j: JobRow): Job {
     const p = j.progress_json === null ? null : JSON.parse(j.progress_json) as StoredProgress
+    // A waiting job's clock is stopped (`parked`): its deadline is the time it has left, counted from now, as `resumed`
+    // will set it if the answer comes now. The stored one is from before the wait.
+    const deadline = j.state === 'waiting' && j.waiting_since_ms !== null ? j.deadline_ms + Math.max(0, this.h.now() - j.waiting_since_ms) : j.deadline_ms
     return {
-      jobId: j.job_id, chatId: j.chat_id, rootTurnId: j.root_turn_id, state: j.state, outcome: j.outcome,
-      startedAt: instant(j.started_at_ms), deadlineAt: instant(j.deadline_ms),
+      jobId: j.job_id, chatId: j.chat_id, rootTurnId: j.root_turn_id, state: j.state, outcome: j.outcome, ...(j.end_cause === null ? {} : { cause: j.end_cause }),
+      startedAt: instant(j.started_at_ms), deadlineAt: instant(deadline),
       endedAt: j.ended_at_ms === null ? null : instant(j.ended_at_ms),
       progress: p === null ? null : { label: p.label, helpers: p.running.length },
       cost: j.cost_micro === null ? null : money(j.cost_micro),
@@ -147,8 +163,10 @@ export class JobEngine {
     const ok = promotable(t, {
       textsWired: this.deps?.texts != null, session: cs?.session ?? null, personQueued, jobLive: this.liveJobOf(t.chat_id) !== null, paused: this.h.paused(),
       deleted: this.h.chatDeleted(t.chat_id), ownerRemoved: this.h.memberRemoved(t.owner_id),
+      askedJobOutcome: t.asked_job_id === null ? null : this.job(t.asked_job_id)?.outcome ?? null,
     })
-    if (!ok || t.owner_id === SYSTEM_MEMBER_ID) return
+    // Nor one that only drafts a change again for a task the person ended: a job would carry that task on.
+    if (!ok || t.owner_id === SYSTEM_MEMBER_ID || turnOff(this.h.sql, t)) return
     const now = this.h.now()
     const started = t.started_at_ms ?? t.created_at_ms
     const deadline = started + jobDeadlineMs()
@@ -264,13 +282,69 @@ export class JobEngine {
   }
 
   /**
-   * A person stopped or interrupted a turn: marked in the same step, so a race with the server's cut never carries
-   * the job on (and a root turn never becomes one); a turn of a live job cancels the job. `spare`: the turn the
-   * person's own action is ending (an interrupt), left to it.
+   * A person stopped or interrupted a turn: its task ends in this step (`endTask`), so a race with the server's cut never
+   * carries the job on (and a root turn never becomes one). The turn itself is left to the caller. A waiting message the
+   * person takes back carries nothing on, so only it goes.
    */
-  personStopped(t: TurnRow, spare: boolean): void {
-    this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', t.turn_id)
-    if (t.job_id !== null) this.endJob(t.job_id, 'cancelled', spare ? t.turn_id : undefined)
+  personStopped(t: TurnRow): void {
+    const of = [t]
+    // The turn took in, or was to take in, the answer of an earlier task (that answer's own turn crashed, say), so that task
+    // ends too. Not when another turn had worked on past the answer before it. Nor when that would end a long job still going,
+    // which this turn isn't part of. Nor for a waiting message taken back, one never claimed: one put back in the queue
+    // after its claim (for the budget, a drain, a lost placement) was taking it in.
+    const answer = this.h.answeredCall(t.chat_id)
+    if (answer !== null && isFinal(answer) && (t.state !== 'queued' || t.claimed_at_ms !== null) && !this.h.gotPast(t.chat_id, t.turn_id)
+      && !this.holdsLiveJob(answer)) of.push(answer)
+    this.endTask(t.chat_id, of, t.turn_id)
+  }
+
+  /** The turn is part of the task the chat's long job carries on: one of the job's own, or an answer's or a result's that follows from them. */
+  partOfLiveJob(t: TurnRow): boolean {
+    const job = this.liveJobOf(t.chat_id)
+    return job !== null && taskOf(this.h.sql, t.chat_id, this.turnsOf(job.job_id)).some(u => u.turn_id === t.turn_id)
+  }
+
+  /**
+   * Ending this turn's task would end the chat's long job. Wider than `partOfLiveJob`: the turn may follow from a change
+   * that the job and another message both asked for, which the job's own end leaves to that message.
+   */
+  holdsLiveJob(t: TurnRow): boolean {
+    const job = this.liveJobOf(t.chat_id)
+    return job !== null && taskOf(this.h.sql, t.chat_id, [t]).some(u => u.job_id === job.job_id)
+  }
+
+  /**
+   * THE one step that ends a task: the person's Stop or interrupt on any of its turns, Cancel on its long job, or the job
+   * ended as cancelled by anything else (a pause, say). Every turn the task has now is marked, before any of them ends;
+   * its job is cancelled; its unfinished turns are stopped, but `spare`, left to the person's own action; its actions are
+   * owed to the chat's next turn (called-off.ts); and an answer still on its way to a turn is given up. The Stop is said
+   * once, by the turn that ran: one that only waited behind it goes without a word.
+   */
+  private endTask(chatId: string, of: readonly TaskTurn[], spare?: string): void {
+    const task = taskOf(this.h.sql, chatId, of)
+    const jobs = [...new Set(task.flatMap(u => u.job_id ?? []))]
+    for (const u of task) {
+      // The job's own row says it for the turns the job is done with.
+      const job = u.job_id === null ? null : this.job(u.job_id)
+      const jobSays = job !== null && (job.state !== 'ended' || job.outcome === 'cancelled')
+      if (!jobSays || unfinished(this.h.turn(u.turn_id)!)) this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', u.turn_id)
+    }
+    oweCalledOff(this.h.sql, chatId, this.h.now(), new Set(task.map(u => u.turn_id)))
+    for (const id of jobs) this.endJob(id, 'cancelled', spare)
+    // The card of the task's question outlives the Stop, so there may be an answer with no turn to mark yet. One that a
+    // deploy or a pause holds back here goes now. One still on its way here is told by its time (core.ts `resumeDeferred`).
+    const asking = this.h.waitingTurn(chatId)
+    if (asking !== null && task.some(u => u.turn_id === asking)) {
+      if (this.h.sql.exec('SELECT 1 FROM due_tasks WHERE id = ?', `deferred-resume:${questionIdOf(asking)}`).toArray().length > 0) this.h.abandonWait(chatId, 'stopped')
+      else this.h.sql.exec("UPDATE turns SET deferred_json = json_set(deferred_json, '$.stoppedAtMs', ?) WHERE turn_id = ?", this.h.now(), asking)
+    }
+    for (const u of task) {
+      // Read now: stopping one may have let the next start.
+      const t = this.h.turn(u.turn_id)!
+      if (t.turn_id === spare || !unfinished(t)) continue
+      if (t.state === 'queued') this.h.drop(t)
+      else this.h.stop(t)
+    }
   }
 
   /** `POST /api/jobs/:id/cancel` (the chat's owner only): one synchronous step; an ended job answers as it is. */
@@ -278,7 +352,8 @@ export class JobEngine {
     const job = this.job(jobId)
     if (!job || job.owner_id !== by.memberId) return refuse('not_found')
     if (job.state !== 'ended') {
-      this.h.sql.exec(`UPDATE turns SET person_stop = 1 WHERE job_id = ? AND (${ACTIVE_JOB_TURN})`, jobId)
+      this.endTask(job.chat_id, this.turnsOf(jobId))
+      // The task's end ends the job by its turns. Cancel ends it whatever is left of them.
       this.endJob(jobId, 'cancelled')
     }
     return { job: this.view(this.job(jobId)!) }
@@ -314,7 +389,7 @@ export class JobEngine {
    * job's question closed (on every end, not only at the deadline), `job-end` for the ledger and the notice, then the
    * chat's run. Once per job.
    */
-  endJob(jobId: string, outcome: JobOutcome, spare?: string, cause?: EndCause): boolean {
+  endJob(jobId: string, outcome: JobOutcome, spare?: string, cause?: JobEndCause): boolean {
     const job = this.job(jobId)
     if (!job || job.state === 'ended') return false
     const now = this.h.now()
@@ -326,20 +401,22 @@ export class JobEngine {
     if (changed === 0) return false
     this.h.scheduler.cancel(stepTaskId(jobId, job.pending_n))
     this.h.scheduler.cancel(deadlineTaskId(jobId))
-    this.h.emitChat(job.chat_id, { type: 'job.ended', jobId, outcome, durationMs: Math.max(0, now - job.started_at_ms), cost: money(cost) })
+    this.h.emitChat(job.chat_id, { type: 'job.ended', jobId, outcome, ...(cause === undefined ? {} : { cause }), durationMs: Math.max(0, now - job.started_at_ms), cost: money(cost) })
     for (const t0 of turns) {
       if (t0.turn_id === spare) continue
       const t = this.h.turn(t0.turn_id)
-      if (!t || t.fenced === 1) continue
-      const held = t.state === 'ending' && t.outcome === null && t.held_json !== null
-      if (!(t.state === 'queued' || t.state === 'starting' || t.state === 'live' || held)) continue
+      if (!t || !unfinished(t)) continue
       if (outcome === 'time' && t.state === 'live') this.cut(t, 'job_deadline')
       else this.h.stop(t)
     }
+    // A result asked before the job existed comes back in a turn that is none of the job's own, and so does the answer to a
+    // question that turn asks: cancelled, the whole task ends.
+    if (outcome === 'cancelled') this.endTask(job.chat_id, turns, spare)
     // The job's question closes with it, whatever ended it and whatever the job's state said (its deferred turn may sit
     // between its checkpoint and `released`): a later answer can't resume an ended job, and the chat takes messages again.
     if (this.waitsOn(job)) this.h.abandonWait(job.chat_id, `job_${outcome}`)
     this.h.scheduler.ensure({ id: endTaskId(jobId), kind: 'job-end', dueAtMs: now })
+    this.h.dropAnswered(job.chat_id)
     this.h.advanceChat(job.chat_id)
     return true
   }
@@ -368,7 +445,7 @@ export class JobEngine {
     }
     if (job.judged_n < n) {
       const judged = this.judgeLast(job, n)
-      if (judged === 'ended') return { done: true }
+      if (judged === 'ended' || judged === 'later') return { done: true }
       // The turn this step follows isn't final yet (a reordered task): looked at again shortly, never dropped.
       if (judged === 'wait') return { retryAtMs: this.h.now() + jobRetryMs(), error: 'turn_not_final' }
     }
@@ -446,12 +523,28 @@ export class JobEngine {
     return { done: true }
   }
 
+  /** Whether the turn's last output is text without the done line: a note about what comes next, not the answer. */
+  private endsOnNote(t: TurnRow): boolean {
+    const last = this.h.sql.exec<{ json: string }>(
+      "SELECT json FROM events WHERE turn_id = ? AND json_extract(json, '$.type') IN ('part', 'step') ORDER BY seq DESC LIMIT 1", t.turn_id).toArray()[0]
+    if (!last) return false
+    const e = JSON.parse(last.json) as { type: string; part: { type: string; text: string } }
+    return e.type === 'part' && e.part.type === 'text' && !endsWithDoneLine(e.part.text)
+  }
+
+  /** How many of the job's newest turns in a row ended `budget_busy`. */
+  private busyEnds(jobId: string): number {
+    const turns = this.turnsOf(jobId).reverse()
+    const other = turns.findIndex(t => t.failure !== 'budget_busy')
+    return other < 0 ? turns.length : other
+  }
+
   /**
    * The last turn's stored end, judged once per step (`judged_n`), in one synchronous step: `go`, `ended` (it ended the
-   * job) or `wait` (that turn isn't final yet). A turn that deferred and was resumed is judged by its resume (the resume
-   * inherits the end task).
+   * job), `later` (this step was scheduled again) or `wait` (that turn isn't final yet). A turn that deferred and was
+   * resumed is judged by its resume (the resume inherits the end task).
    */
-  private judgeLast(job: JobRow, n: number): 'go' | 'ended' | 'wait' {
+  private judgeLast(job: JobRow, n: number): 'go' | 'ended' | 'later' | 'wait' {
     if (n === 1) {
       this.h.sql.exec("UPDATE jobs SET judged_n = 1, next_kind = 'carry' WHERE job_id = ?", job.job_id)
       return 'go'
@@ -468,7 +561,16 @@ export class JobEngine {
       this.endJob(job.job_id, 'time')
       return 'ended'
     }
-    const v = judge(t)
+    const v = judge(t, t.outcome === 'done' && this.endsOnNote(t))
+    if (v === 'unfinished') {
+      // The turn ended on a note, not the answer: it carries on, unless that has happened `MAX_UNFINISHED` times in a row.
+      if (job.text_ends >= MAX_UNFINISHED) {
+        this.endJob(job.job_id, 'done')
+        return 'ended'
+      }
+      this.h.sql.exec("UPDATE jobs SET judged_n = ?, next_kind = 'carry', text_ends = text_ends + 1, infra_retries = 0 WHERE job_id = ?", n, job.job_id)
+      return 'go'
+    }
     if (v === 'done' || typeof v === 'object') {
       if (v === 'done') this.endJob(job.job_id, 'done')
       else this.endJob(job.job_id, v.end, undefined, v.cause)
@@ -481,7 +583,7 @@ export class JobEngine {
         this.endJob(job.job_id, 'stuck')
         return 'ended'
       }
-      this.h.sql.exec("UPDATE jobs SET judged_n = ?, next_kind = 'carry', idle_steps = ?, infra_retries = 0 WHERE job_id = ?", n, idleSteps, job.job_id)
+      this.h.sql.exec("UPDATE jobs SET judged_n = ?, next_kind = 'carry', idle_steps = ?, text_ends = 0, infra_retries = 0 WHERE job_id = ?", n, idleSteps, job.job_id)
       return 'go'
     }
     if (v === 'retry') {
@@ -491,6 +593,17 @@ export class JobEngine {
       }
       this.h.sql.exec("UPDATE jobs SET judged_n = ?, next_kind = 'cut', infra_retries = infra_retries + 1 WHERE job_id = ?", n, job.job_id)
       return 'go'
+    }
+    if (v === 'busy') {
+      const waits = this.busyEnds(job.job_id)
+      if (waits > MAX_BUSY) {
+        this.endJob(job.job_id, 'budget', undefined, 'month_cap')
+        return 'ended'
+      }
+      this.h.sql.exec('UPDATE jobs SET judged_n = ? WHERE job_id = ?', n, job.job_id)
+      const at = Math.min(this.h.now() + jobRetryMs() * 2 ** (waits - 1), job.deadline_ms)
+      this.h.scheduler.schedule({ id: stepTaskId(job.job_id, n), kind: STEP_KIND, dueAtMs: at })
+      return 'later'
     }
     // `again`: the turn never ran; the same text once more.
     this.h.sql.exec('UPDATE jobs SET judged_n = ? WHERE job_id = ?', n, job.job_id)
@@ -527,7 +640,7 @@ export class JobEngine {
     if (this.deps === null) return { retryAtMs: this.h.now() + backoffMs(attempts), error: 'no job ports' }
     try {
       await this.h.usage.closeJob(jobId)
-      await this.deps.notify({ id: jobNoticeId(jobId), jobId, chatId: job.chat_id, ownerId: job.owner_id, outcome: job.outcome!, cause: job.end_cause === 'month_cap' ? 'month_cap' : null, atMs: job.ended_at_ms! })
+      await this.deps.notify({ id: jobNoticeId(jobId), jobId, chatId: job.chat_id, ownerId: job.owner_id, outcome: job.outcome!, cause: job.end_cause, atMs: job.ended_at_ms! })
       this.h.changed(['notifications'], null)
     } catch (err) {
       console.error({ event: 'job_end_failed', jobId, error: safeError(err) })

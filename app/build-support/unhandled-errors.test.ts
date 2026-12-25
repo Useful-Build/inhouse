@@ -38,6 +38,9 @@ it('server (Workers pool): a planted leak fails the test running when it lands, 
   const { status, out } = probe('server')
   expect(out).toContain('build-support/leak-probe/leak.workers-probe.ts > is still running when it throws')
   expect(out).toContain('a timer callback threw while this test file ran (1): Error: planted leak')
-  expect(out).toContain('1 failed | 1 passed')
+  // And a storage call nobody awaits that rejects, though the harness counts it (server/testing/in-flight.ts).
+  expect(out).toContain('D1_ERROR: no such table: planted_rejection')
+  expect(out).toContain('This error originated in "build-support/leak-probe/rejection.workers-probe.ts" test file')
+  expect(out).toContain('1 failed | 2 passed')
   expect(status, out).toBe(1)
 }, TEST_MS)

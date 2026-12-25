@@ -17,6 +17,7 @@ import { actor, call, me } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { hook } from '../api/fakes-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { openRequest } from '../support/approvals.js'
 
 const admin = actor('admin')
 const dana = actor('memberA')
@@ -90,14 +91,15 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
 
     await signInAs(context, 'admin')
     await open(page, 'admin', '#/approvals')
-    const card = page.locator('section[aria-labelledby="agent-actions"]').locator(`[data-action-id="${actionId}"]`)
+    const card = page.locator(`[data-action-id="${actionId}"]`)
+    await openRequest(page, card)
     await expect(card.getByRole('heading', { name: title })).toBeVisible()
-    // The card shows 2 rows and "Show 150 more", which opens the side panel with every value, in order, by name, whole: the
+    // The card shows 8 rows and "Show 144 more", which opens the side panel with every value, in order, by name, whole: the
     // folder, the draft (joiners and all) and each of the 150 tags. The panel lists the first 40, and "Show all 152 details"
     // shows the rest in place. Approve and No are in the panel too.
     const all = [['Folder', 'ops'], ['Text', text], ...TAGS.map((t, k) => [`tags[${k}]`, t])]
-    await expect(card.locator('[data-arg]')).toHaveCount(2)
-    await card.getByRole('button', { name: /^Show 150 more/ }).click()
+    await expect(card.locator('[data-arg]')).toHaveCount(8)
+    await card.getByRole('button', { name: /^Show 144 more/ }).click()
     const panel = page.locator('[data-card-sheet]')
     const rows = panel.locator('[data-arg]')
     const read = () => rows.evaluateAll(els => els.map(e => [e.querySelector('[data-arg-label]')?.textContent, e.querySelector('[data-arg-value]')?.textContent]))
@@ -106,7 +108,7 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     await panel.getByRole('button', { name: `Show all ${all.length} details` }).click()
     await expect(rows).toHaveCount(all.length)
     expect(await read()).toEqual(all)
-    await expect(panel.locator('[data-sheet-actions] button')).toHaveText(['Approve', 'No'])
+    await expect(panel.locator('[data-sheet-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
     await expect(card.locator('[data-card-joiners]')).toHaveText('Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.')
     // The draft is folded: clamped on screen, its whole text in the panel, and "Show all" under it.
     const value = panel.locator('[data-arg-value]').nth(1)

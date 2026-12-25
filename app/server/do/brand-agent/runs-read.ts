@@ -19,13 +19,14 @@
 //   due tasks. Counts only.
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import { stepsSummaryOf } from '../../../shared/steps-summary.ts'
-import { TraceHelperSchema, type StepsSummary, type TraceHelper, type Trace, type TraceStep, type TraceUsage } from '../../../shared/contract/trace.ts'
+import { TraceHelperSchema, type StepsSummary, type TraceHelper, type Trace, type TraceStep, type TraceUsage, type TraceOutcome } from '../../../shared/contract/trace.ts'
 import type { ModelCallUsage, RunScope, RunsHealth } from './ports.ts'
 import { callsMicro } from './turn-calls.ts'
 import { ioFrom } from '@eval-trace'
 import { safeError } from '../../safe-error.ts'
+import { HIDDEN_TURN_SOURCES, isServerTurnSource, serverTurnTitle } from '../../../shared/server-turn-text.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
-import { capUtf8, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
+import { capUtf8, helperSummary, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -41,8 +42,15 @@ const FAILED_COUNT_MAX = 3
 interface RunRow { [k: string]: SqlStorageValue; run_id: string; chat_id: string; owner_id: string; state: string; last_seq: number; started_at_ms: number; ended_at_ms: number | null }
 interface TurnRead {
   [k: string]: SqlStorageValue
-  turn_id: string; run_id: string; owner_id: string; text: string; outcome: string | null; failure: string | null
+  turn_id: string; run_id: string; owner_id: string; text: string; state: string; outcome: string | null; failure: string | null
+  cancel_why: string | null; source: string | null
   created_at_ms: number; started_at_ms: number | null; ended_at_ms: number | null; prompt_version: number | null; prompt_apps: string | null
+}
+
+/** How a turn ended, from its row: its outcome, or cancelled when it was cancelled before it finished. */
+function turnOutcome(t: TurnRead): TraceOutcome | undefined {
+  if (t.outcome === 'done' || t.outcome === 'interrupted' || t.outcome === 'stopped' || t.outcome === 'failed' || t.outcome === 'cancelled') return t.outcome
+  return t.state === 'cancelled' || t.cancel_why !== null ? 'cancelled' : undefined
 }
 
 const inScope = (owner: string, scope: RunScope) => owner === scope.owner
@@ -64,10 +72,24 @@ export function activeRuns(sql: SqlStorage, scope: RunScope): ActiveRun[] {
   return openRuns(sql).filter(r => inScope(r.owner_id, scope)).map(asActive)
 }
 
+/**
+ * The tools a turn called without one answer, for a reader that must not take the model's word that a read worked. A
+ * step whose outcome never came (its result was too long to keep) isn't known to have failed, so its tool isn't named.
+ */
+export function failedTools(sql: SqlStorage, turnId: string): string[] {
+  return sql.exec<{ tool: string }>(
+    `SELECT json_extract(json, '$.tool') AS tool FROM turn_trace
+      WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.tool') IS NOT NULL
+      GROUP BY tool HAVING MIN(outcome IS 'error') = 1 ORDER BY tool`, turnId,
+  ).toArray().map(r => r.tool)
+}
+
 /** Route 24's `running`: the open runs of chats the route already resolved as the caller's. */
 export function chatRuns(sql: SqlStorage, chatIds: string[]): ActiveRun[] {
   return openRuns(sql, chatIds).map(asActive)
 }
+
+const HIDDEN_SOURCES: ReadonlySet<string> = new Set(HIDDEN_TURN_SOURCES)
 
 /**
  * Route 24's steps summaries, read in the same call as its runs: the runs must be read before the page (a turn flushed in
@@ -91,9 +113,9 @@ export function chatSteps(sql: SqlStorage, chatId: string, scope: RunScope, befo
   let held = 0
   for (const t of turns) {
     if (held >= rows) break
-    // Only its rows below the cursor are on this page (a turn can run past it). A question's resume turn starts with the
-    // resume row, which no page shows (db/chats.ts `SHOWN`): it holds one less.
-    held += Math.min(t.pos_to, (before ?? Number.MAX_SAFE_INTEGER) - 1) - t.pos_from + 1 - (t.source === 'question' ? 1 : 0)
+    // Only its rows below the cursor are on this page (a turn can run past it). A question's resume turn or a check-back
+    // starts with its own row, which no page shows (db/chats.ts `SHOWN`): it holds one less.
+    held += Math.min(t.pos_to, (before ?? Number.MAX_SAFE_INTEGER) - 1) - t.pos_from + 1 - (HIDDEN_SOURCES.has(t.source ?? '') ? 1 : 0)
     try {
       const trace = traceOf(sql, t.turn_id, scope, nowMs)
       if (trace) out[t.turn_id] = stepsSummaryOf(trace)
@@ -123,23 +145,27 @@ const fmtTokens = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n /
  * A run's (`r_…`) or a turn's (`t_…`) trace, or null when it isn't there or isn't in the scope. `evalIo`: the eval build
  * (core.ts passes it), where a `tool` step carries its call's kept input (`io`) for the run's owner (the only scope;
  * BD7, BD11; p3-eval-observability rev 2 rec 5), and `io.denied` when a hook denied that call
- * (rec 6: the eval harness's WebFetch refusal, matched by tool_use id, not by name).
+ * (rec 6: the eval harness's WebFetch refusal, matched by tool_use id, not by name). `asked`: when the run asked a person
+ * (asks.ts `askedIn`).
  */
-export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: number, evalIo = false, known: readonly string[] = []): Trace | null {
+export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: number, evalIo = false, known: readonly string[] = [], asked: readonly number[] = []): Trace | null {
   let turns: TurnRead[]
   let startMs: number
   let endMs: number
+  let running: boolean
   if (id.startsWith('r_')) {
     const run = sql.exec<RunRow>('SELECT * FROM runs WHERE run_id = ?', id).toArray()[0]
     if (!run || !inScope(run.owner_id, scope)) return null
     turns = sql.exec<TurnRead>('SELECT * FROM turns WHERE run_id = ? ORDER BY ord', id).toArray()
     startMs = run.started_at_ms
     endMs = run.ended_at_ms ?? nowMs
+    running = run.state === 'live'
   } else {
     turns = sql.exec<TurnRead>('SELECT * FROM turns WHERE turn_id = ?', id).toArray()
     if (turns.length === 0 || !inScope(turns[0].owner_id, scope)) return null
     startMs = turns[0].started_at_ms ?? turns[0].created_at_ms
     endMs = turns[0].ended_at_ms ?? nowMs
+    running = turns[0].state !== 'ended' && turns[0].state !== 'cancelled'
   }
   const durationMs = Math.max(0, endMs - startMs)
   const at = (ms: number) => Math.min(Math.max(0, ms - startMs), durationMs)
@@ -160,7 +186,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
     // The helpers this turn's steps started, by id, for their ends (`helperEnded` records, after their steps).
     const helpers = new Map<string, TraceStep>()
     for (const r of sql.exec<{ at_ms: number; json: string; outcome: string | null; error_text: string | null }>('SELECT at_ms, json, outcome, error_text FROM turn_trace WHERE turn_id = ? ORDER BY n', t.turn_id).toArray()) {
-      const rec = JSON.parse(r.json) as Record<string, string>
+      const rec = JSON.parse(r.json) as Record<string, string> & { ms?: unknown; ran?: unknown }
       if (rec.step !== undefined) {
         const outcome = r.outcome === 'ok' || r.outcome === 'error' ? r.outcome : undefined
         // Scrubbed again here: a row stored before the write scrubbed it may still hold a credential.
@@ -168,10 +194,15 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
         const errorText = outcome === 'error' && r.error_text !== null && r.error_text !== ''
           ? capUtf8(scrubSecrets(r.error_text, known), TOOL_ERROR_MAX_BYTES)
           : undefined
+        // The runner's real length for the call, when its timing record had it (`core-ingest.ts` toolTimes).
+        const ms = typeof rec.ms === 'number' && Number.isFinite(rec.ms) && rec.ms >= 0 ? rec.ms : 0
         const step: TraceStep = {
-          label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: rec.tool ?? '',
+          label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms + ms), depth: 1, detail: rec.tool ?? '',
           ...(outcome !== undefined ? { outcome } : {}),
           ...(errorText !== undefined ? { errorText } : {}),
+          ...(rec.ran === true ? { ran: true as const } : {}),
+          // Only a helper this trace names: a call from any other parent stays the turn's own.
+          ...(rec.parent !== undefined && helpers.has(rec.parent) ? { by: rec.parent } : {}),
         }
         const helper = rec.id === undefined ? null : helperOf(rec.id, rec.helperName, rec.helperWork)
         if (helper !== null) {
@@ -182,7 +213,11 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
         if (rec.id !== undefined) toolSteps.push([step, rec.id])
       } else if (rec.helperEnded !== undefined) {
         const step = helpers.get(rec.helperEnded)
-        if (step?.helper !== undefined && step.helper.ended === undefined && (rec.outcome === 'done' || rec.outcome === 'failed')) step.helper = { ...step.helper, ended: { ms: at(r.at_ms), outcome: rec.outcome } }
+        if (step?.helper !== undefined && step.helper.ended === undefined && (rec.outcome === 'done' || rec.outcome === 'failed')) {
+          // Read back through the same cleaning and cap as the write, so an older or edited row stays a safe one-line finding.
+          const summary = rec.outcome === 'done' && typeof rec.summary === 'string' ? helperSummary(rec.summary, known) : null
+          step.helper = { ...step.helper, ended: { ms: at(r.at_ms), outcome: rec.outcome, ...(summary === null ? {} : { summary }) } }
+        }
       } else if (rec.io !== undefined) {
         const kept = withIo ? ioFrom(rec) : null
         if (kept !== null) io.set(kept[0], kept[1])
@@ -196,6 +231,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
         // The denial's own `fail` step is the one problem: the SDK's error result for the same call would count it twice.
         delete step.outcome
         delete step.errorText
+        step.refused = true
       }
       if (!withIo) continue
       const kept = io.get(toolUseId)
@@ -237,10 +273,18 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
   const promptVersions = turns.map(t => t.prompt_version ?? null)
   // And the apps each built prompt named as connected, beside it: null where none was recorded.
   const promptApps = turns.map(t => (t.prompt_apps == null ? null : JSON.parse(t.prompt_apps) as string[]))
+  // A single turn's end outcome, on its trace and on its run's trace while the run holds one turn; absent on a run of
+  // several turns (the stored answers' own traces carry theirs).
+  const outcome = turns.length === 1 ? turnOutcome(turns[0]!) : undefined
+  // A turn the server wrote is said in its words for a person: its text is the agent's instructions.
+  const source = turns[0]?.source
+  const title = isServerTurnSource(source) ? serverTurnTitle(source) : (turns[0]?.text ?? '').slice(0, 120)
   return {
-    id, title: (turns[0]?.text ?? '').slice(0, 120), durationMs, cost: { minor: Math.round(micro / 10_000), currency: 'USD' },
+    id, title, durationMs, cost: { minor: Math.round(micro / 10_000), currency: 'USD' },
     tokens: fmtTokens(tokens), steps: [root, ...steps], ...(promptVersions.some(v => v !== null) ? { promptVersions, promptApps } : {}),
-    ...(closed ? { usage: sum } : {}),
+    ...(closed ? { usage: sum } : {}), ...(outcome === undefined ? {} : { outcome }),
+    ...(asked.length > 0 ? { asks: asked.map(at) } : {}),
+    ...(running ? { running: true as const } : {}),
   }
 }
 

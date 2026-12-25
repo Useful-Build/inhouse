@@ -12,7 +12,7 @@
 // tool is always a mode the hub takes.
 import type { ConnectionTool } from '../../../agent/types'
 import { defaultTools, firstConnect } from '../connect/flow'
-import { readableText, toolTitle } from '../tool-text'
+import { readableText, toolTitle } from '../../../../shared/tool-text'
 import { refusalText } from '../connect/words'
 import { lostOf } from './view'
 import type { State } from './view'
@@ -20,6 +20,13 @@ import type { State } from './view'
 export type Level = 'allow' | 'approve' | 'blocked'
 /** A group's level: one level, or Mixed when its tools differ. Mixed is only shown, never picked. */
 export type GroupLevel = Level | 'mixed'
+
+/** Why a tool that spends has no Always allow (the hub refuses it too), under its name and in its menu. */
+export const SPENDS_NOTE = 'Spends money or credits, so each use needs approval.'
+/** In a group's menu, under Always allow, when some of its tools spend. */
+export const SPENDS_GROUP_NOTE = 'Tools that spend money or credits keep asking'
+/** Whether the tool spends, so it can't be set to Always allow. */
+export const spends = (r: Pick<PermRow, 'tool'>): boolean => r.tool.spends === true
 
 /** The three levels in the order they read, with the line under Needs approval. */
 export const LEVELS: readonly { level: Level; label: string; hint: string | null; icon: string }[] = [
@@ -236,9 +243,9 @@ export function groupLevel(rows: readonly PermRow[]): GroupLevel | null {
 /** One tool to set to a level. */
 export interface Change { row: PermRow; level: Level }
 
-/** A whole group to one level: every tool an Admin can set that isn't there yet. Each still goes through route 169's checks. */
+/** A whole group to one level: every tool an Admin can set that isn't there yet, less those that spend for Always allow. Each still goes through route 169's checks. */
 export function bulkChanges(rows: readonly PermRow[], level: Level): Change[] {
-  return rows.filter(r => r.settable && r.level !== level).map(row => ({ row, level }))
+  return rows.filter(r => r.settable && r.level !== level && !(level === 'allow' && spends(r))).map(row => ({ row, level }))
 }
 
 /** Route 169's tools for the changes, at the hashes the page read. */

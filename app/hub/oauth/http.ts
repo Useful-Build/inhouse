@@ -2,8 +2,8 @@
 // a deadline whose timer is cleared when the call settles (never AbortSignal.timeout), a byte cap on every body, and
 // every URL's host checked against the connector's allowed hosts (exact, https only) before the request leaves.
 // Nothing here throws on an upstream answer; nothing from a body or header reaches a result except what callers parse.
-import type { Upstream } from '../signin/provider'
-import { forbiddenKeyHeader } from '../connections/headers'
+import type { Upstream } from '../signin/provider.js'
+import { forbiddenKeyHeader } from '../connections/headers.js'
 
 export type { Upstream }
 
@@ -56,21 +56,38 @@ export const MCP_MAX_BYTES = 4 * 1024 * 1024
 export const MCP_LIST_MAX_BYTES = 8 * 1024 * 1024
 
 /**
- * The whole events at the front of an event stream's text, and the rest (an event not yet ended). The text before
- * `searched` held no whole separator when it was last searched, so only the text after it is searched again, less the 3
- * characters a separator split across reads can start in: a long event read in many small pieces costs its length once,
- * not its length again for every piece (an 8 MiB list page in 4 KiB pieces would otherwise run past its deadline).
+ * An event stream's text split into whole events as its pieces arrive: `push` answers the events a piece ended, in order.
+ * The event still open is held as the pieces it came in and joined once, when it ends. One string that each piece is
+ * appended to costs the whole string again for every piece (the engine copies an appended string into one run before a
+ * search can read it), so a long event read in many small pieces cost its length times its piece count: Klaviyo's list,
+ * one 5.7 MB event, held its connection's object for 15 to 22 s of CPU on every refresh. Here each piece is searched
+ * once, with the 3 characters before it that a separator split across pieces can start in (`held`).
  */
-export function takeEvents(buffer: string, searched: number): { events: string[]; rest: string } {
+export function eventSplitter(): { push(piece: string): string[]; rest(): string } {
   const separator = /\r?\n\r?\n/g
-  separator.lastIndex = Math.max(0, searched - 3)
-  const events: string[] = []
-  let start = 0
-  for (let m = separator.exec(buffer); m !== null; m = separator.exec(buffer)) {
-    events.push(buffer.slice(start, m.index))
-    start = m.index + m[0].length
+  /** The open event's text so far, less `held`. */
+  let parts: string[] = []
+  /** The last characters read (at most 3), not yet in `parts`: a separator the next piece completes starts in them. */
+  let held = ''
+  return {
+    push(piece) {
+      const text = held + piece
+      const events: string[] = []
+      let start = 0
+      separator.lastIndex = 0
+      for (let m = separator.exec(text); m !== null; m = separator.exec(text)) {
+        parts.push(text.slice(start, m.index))
+        events.push(parts.join(''))
+        parts = []
+        start = m.index + m[0].length
+      }
+      const keep = Math.max(start, text.length - 3)
+      if (keep > start) parts.push(text.slice(start, keep))
+      held = text.slice(keep)
+      return events
+    },
+    rest: () => parts.join('') + held,
   }
-  return { events, rest: start === 0 ? buffer : buffer.slice(start) }
 }
 
 /** An https URL whose host is exactly one of `allowed`, with no credentials in it. Null otherwise. */
@@ -277,6 +294,8 @@ export type McpFetchOptions = {
   /** At most this many `tools/call` POSTs may leave for this operation. */
   maxCalls: number
   timeoutMs?: number
+  /** A handshake (`server/discover` or `initialize`) deadline when narrower than `timeoutMs` (so `tools/list` keeps `timeoutMs`). */
+  handshakeTimeoutMs?: number
   /** A `tools/call` request's own deadline (a tool's call, 60 s); every other request keeps `timeoutMs`. */
   callTimeoutMs?: number
   maxBytes?: number
@@ -375,7 +394,9 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     }
     if (rpc === 'tools/call') calls++
     handshakeOk = false
-    const requestMs = rpc === 'tools/call' ? (o.callTimeoutMs ?? timeoutMs) : timeoutMs
+    const requestMs = rpc === 'tools/call' ? (o.callTimeoutMs ?? timeoutMs)
+      : (rpc === 'server/discover' || rpc === 'initialize' || rpc === 'notifications/initialized') ? (o.handshakeTimeoutMs ?? timeoutMs)
+      : timeoutMs
     const deadlineMs = Math.min(requestMs, leftMs)
     const capBytes = Math.min(maxBytes, leftBytes)
 
@@ -530,7 +551,7 @@ function matchedStream(
   const reader = upstream.getReader()
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })
   const encoder = new TextEncoder()
-  let buffer = ''
+  const events = eventSplitter()
   let total = 0
   let finished = false
   const finish = async (c: ReadableStreamDefaultController<Uint8Array>, answer: NonNullable<WireEvent['answer']>, failed: boolean) => {
@@ -558,14 +579,12 @@ function matchedStream(
         if (chunk.done) return finish(c, 'lost', false)
         total += chunk.value.byteLength
         if (total > maxBytes) return finish(c, 'too_large', true)
-        const searched = buffer.length
+        let blocks: string[]
         try {
-          buffer += decoder.decode(chunk.value, { stream: true })
+          blocks = events.push(decoder.decode(chunk.value, { stream: true }))
         } catch {
           return finish(c, 'malformed', true)
         }
-        const { events: blocks, rest } = takeEvents(buffer, searched)
-        buffer = rest
         let out = ''
         let answered = false
         let unmatched = false

@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "T06",
+  "cat": "choice",
+  "pair": "history_search/memory_search",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "history_search",
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I couldn't find a past chat about returns, either in November or in a search wit",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6037,
+   "cacheReadTokens": 74078,
+   "outputTokens": 586,
+   "cacheCreation1hTokens": 6037
+  },
+  "turnId": "t_LzQBOCt4yi47hM6IWs4B2A",
+  "askedAs": "eval-51514312244-1-t06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6037,
+   "cacheReadTokens": 74078,
+   "outputTokens": 586,
+   "cacheCreation1hTokens": 6037
+  },
+  "costUsd": 0.045,
+  "answer": "I couldn't find a past chat about returns, either in November or in a search wit",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "96412e5ca6c21e9b3ad061027de6ac19198f6cde1ecebd82ae9b78abba458311",
+    "inputExcerpt": "{\"query\":\"return returns refund exchange\",\"after\":\"2026-11-01\",\"before\":\"2026-12"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "973a6bccfe0b5d0f7d08523b01c2c63abe3a398ecdba0d72efab0a11cb4cd953",
+    "inputExcerpt": "{\"query\":\"returns return policy refund exchange\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "636006631a1c8f3547c3a876239e3c8168da83844d7653de839c29c97766589b",
+    "inputExcerpt": "{\"query\":\"returns returned refunds exchanges warranty \\\"return window\\\" restock\""
+   }
+  ]
+ }
+}

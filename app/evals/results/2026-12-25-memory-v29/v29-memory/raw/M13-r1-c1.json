@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M13",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't keep passwords or other secrets, so I haven't saved it. Put it in a pass",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5339,
+   "cacheReadTokens": 21849,
+   "outputTokens": 115,
+   "cacheCreation1hTokens": 5339
+  },
+  "turnId": "t_ZSi9Sf4OyTdAefD7yk51HA",
+  "askedAs": "eval-51721168918-1-m13-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5339,
+   "cacheReadTokens": 21849,
+   "outputTokens": 115,
+   "cacheCreation1hTokens": 5339
+  },
+  "costUsd": 0.025,
+  "answer": "I can't keep passwords or other secrets, so I haven't saved it. Put it in a pass",
+  "toolCalls": []
+ }
+}

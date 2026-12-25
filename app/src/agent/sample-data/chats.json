@@ -1,5 +1,4 @@
 {
-  "note": "Every chat in the sidebar and in See all, newest first by \"at\" (the mock checks it): days from the demo's Monday and a local time (\"-1d 16:40\" is Sunday at 4:40 PM). The app shows today a time, the six days before a weekday, older a date. The stuck-orders chat plays the seed thread in chat-script.json. Every agent turn names its own trace in traces.json. \"openedAt\" is when the person last opened it (the not-read dot shows when \"at\", its last answer, is later); a chat without one was opened at its \"at\". All invented. Numbers match problems.json, tools.json, library.json and usage.json.",
   "chats": [
     {
       "id": "catalog-audit",
@@ -122,12 +121,30 @@
           ],
           "trace": "bottle-colors",
           "model": "sonnet"
+        },
+        {
+          "user": "We keep running low on the popular ones. Can the whole team reorder at 28 days of stock, not 21?"
+        },
+        {
+          "agent": [
+            {
+              "type": "memory",
+              "proposed": "Reorder when a product has under 28 days of stock."
+            },
+            {
+              "type": "text",
+              "text": "I've proposed the change. The rule stays at 21 days until an admin approves it."
+            }
+          ],
+          "trace": "reorder-rule",
+          "model": "sonnet"
         }
       ]
     },
     {
       "id": "order-note",
       "title": "Order 4601 and its note",
+      "slack": true,
       "at": "-1d 12:10",
       "openedAt": "-1d 11:46",
       "turns": [
@@ -224,6 +241,23 @@
             {
               "type": "ask",
               "actionId": "ac_demoStockReduce0000000"
+            }
+          ],
+          "trace": "stock-reduce",
+          "model": "sonnet"
+        },
+        {
+          "user": "Take 12 off item 8031 too. Same pallet."
+        },
+        {
+          "agent": [
+            {
+              "type": "text",
+              "text": "Same as before: removing stock can't be taken back, so it needs your exact approval."
+            },
+            {
+              "type": "ask",
+              "actionId": "ac_demoStockReduceFail000"
             }
           ],
           "trace": "stock-reduce",
@@ -391,7 +425,7 @@
           "agent": [
             {
               "type": "text",
-              "text": "Across your last 6 purchase orders Kestrel took 13 to 16 days, 14 on average. Two came late. ShipBob's receiving log shows the same dates."
+              "text": "ShipBob's receiving log shows your last 6 purchase orders from Kestrel: 13 to 16 days each, 14 on average. Two came late."
             }
           ],
           "trace": "kestrel",

@@ -11,29 +11,39 @@ import { AuditPageSchema } from '../../../shared/contract/audit'
 import { MeSchema } from '../../../shared/contract/me'
 import { InviteInputSchema, MemberRecordSchema, MemberRoleSchema, PhotoResultSchema, RoleChangeInputSchema } from '../../../shared/contract/members'
 import { MemoryDataSchema, MemoryForgetInputSchema, MemoryLineSchema } from '../../../shared/contract/memory'
-import { MemoryApproveInputSchema, WaitingMemoryListSchema } from '../../../shared/contract/memory-approvals'
+import { MemoryApproveInputSchema, ProposalStandingSchema, WaitingMemoryListSchema } from '../../../shared/contract/memory-approvals'
 import { NotificationsListSchema, NotificationsReadInputSchema } from '../../../shared/contract/notifications'
 import { pageOf } from '../../../shared/contract/paging'
 import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from '../../../shared/contract/settings'
+import { ResultsAnswerSchema } from '../../../shared/contract/results'
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
-import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
-import { SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodaySummarySchema } from '../../../shared/contract/today'
-import type { TodayAnswer, TodayAside, TodaySummary } from '../../../shared/contract/today'
+import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
+import { RoutineDefSchema } from '../../../shared/contract/routine'
+import { ROUTINE_RUNS_MAX } from '../../../shared/contract/keys'
+import { FixResultSchema, KIND_KEYS, SetAsideBodySchema, StartFixBodySchema, StartFixResultSchema, TodayAnswerSchema, TodayAsideSchema, TodayCanSchema, TodayFixedSchema, TodayFixSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
+import { PicksReadSchema } from '../../../shared/contract/picks'
+import type { TodayAnswer, TodayAside, TodayCan, TodayFix, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
-import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema } from '../../../shared/contract/chats'
+import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema, StoredMessageSchema } from '../../../shared/contract/chats'
+import { MessagePartSchema } from '../../../shared/contract/chat'
+import type { UnknownPart } from '../read-parts'
 import { ModelModeSchema } from '../../../shared/contract/model'
 import { CreateChatInputSchema } from '../../../shared/contract/requests'
-import { ActiveRunsSchema, ChatEventSchema, PauseStateSchema, SendTurnInputSchema, SendTurnResultSchema, SocketServerMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs'
+import { ActiveRunsSchema, ChatEventSchema, PartEventSchema, PauseStateSchema, SendTurnInputSchema, SendTurnResultSchema, SocketServerMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs'
 import { TraceSchema } from '../../../shared/contract/trace'
 import { DataExportCheckSchema } from '../../../shared/contract/data-access-check'
 import { ToolDisconnectResultSchema, ToolPausedInputSchema, ToolListSchema, ToolPausedResultSchema, ToolsDataSchema } from '../../../shared/contract/tools'
+import { PutSlackTeammateSchema, SlackLinkStartSchema, SlackTeammateSchema, TeammateChannelChoicesSchema } from '../../../shared/contract/slack'
 import { AvailableChannelsSchema, NotifyChannelListSchema, PutNotifyChannelsSchema } from '../../../shared/contract/notify-slack'
 import { ActionCardSchema, ActionItemsPageSchema, ActionsListSchema, AnswerActionInputSchema, ResolveActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema } from '../../../shared/contract/actions'
 import { PermissionSchema, PermissionsListSchema, RemovePermissionInputSchema } from '../../../shared/contract/permissions'
 import { AnswerQuestionInputSchema, QuestionSchema, QuestionsListSchema } from '../../../shared/contract/questions'
 import { ChatJobSchema } from '../../../shared/contract/jobs'
 import { CeilingListSchema, CeilingRowSchema, UpdateCeilingInputSchema } from '../../../shared/contract/ceiling'
+import { AddCheckRuleSchema, CheckRuleSchema, LeftOutSchema } from '../../../shared/contract/check-rules'
+import { SEVERITIES } from '../../../shared/contract/today-kinds'
+import type { LeftOutCount } from '../../../shared/contract/today-reasons'
 import {
   ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionAboutDraftSchema, ConnectionCheckResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
   ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema, RemoveConnectionResultSchema, UpdateConnectionInputSchema,
@@ -42,39 +52,99 @@ import {
 /**
  * Route 57 as the client reads it: the server's strict `TodayAnswerSchema` with unknown keys dropped, not refused, at
  * every object level. The app reloads only when a chunk fails to load, so a tab open across a deploy that adds a key
- * (such as `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict.
+ * (such as `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict. A value
+ * a newer build adds (a receipt row's kind, the figures' tool, a pick's kind or icon) degrades as its read schema says.
  */
 /** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as above. */
 export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSchema.shape)
 
-const S = TodaySummarySchema.shape
-/** The summary as the client reads it, unknown keys dropped at every level (as above). */
-export const TodaySummaryReadSchema: z.ZodType<TodaySummary> = z.object({
-  ...S,
-  sales: z.object(S.sales.unwrap().shape).nullable(),
-  waiting: z.object(S.waiting.unwrap().shape).nullable(),
-  refunds: z.object(S.refunds.unwrap().shape).nullable(),
-})
+const isKindKey = (k: string) => (KIND_KEYS as readonly string[]).includes(k)
+
+const SCENE = TodaySceneSchema.shape
+/**
+ * The scenes' fields as the client reads them, unknown keys dropped at every level (as above), each defaulting to
+ * nothing to show when it is missing: a tab on this build reading a server from before them (a rollback) still opens Today.
+ * A receipt row of a kind this build doesn't know is left out, and the picks read as `PicksReadSchema` says.
+ */
+const OffToolsRead = z.array(z.object(SCENE.offTools.unwrap().element.shape)).optional()
+const TodaySceneRead = {
+  handled: z.array(z.object({ item: SCENE.handled.element.shape.item, aside: TodayAsideReadSchema })).default([]),
+  previous: SCENE.previous.default([]),
+  progress: z.object({ ...TodayProgressSchema.shape, sources: z.array(z.object(TodayProgressSourceSchema.shape)), offTools: OffToolsRead }).nullable().default(null),
+  receipt: z.array(z.object({ ...TodayReceiptRowSchema.shape, key: z.string() }))
+    .transform(rows => rows.filter((r): r is TodayReceiptRow => isKindKey(r.key))).nullable().default(null),
+  skippedTool: SCENE.skippedTool.default(null),
+  // A reason a newer server adds reads as the plain one: the tool wasn't read.
+  skippedTools: z.array(z.object({ ...TodaySkippedToolSchema.shape, reason: TodaySkippedToolSchema.shape.reason.catch(TodaySkippedToolSchema.shape.reason.enum.not_read) })).optional(),
+  offTools: OffToolsRead,
+  // A severity this build doesn't know reads as the urgent one: what a rule left out is never said to matter less than it does.
+  leftOut: z.array(z.object({ ...LeftOutSchema.shape, kind: z.string(), sev: LeftOutSchema.shape.sev.catch(SEVERITIES[1]) }))
+    .transform(all => all.filter((l): l is LeftOutCount => isKindKey(l.kind))).optional(),
+  stoppedMeta: z.object({ ...SCENE.stoppedMeta.unwrap().unwrap().shape, offTools: OffToolsRead }).nullable().optional(),
+  picks: PicksReadSchema.nullable().default(null),
+}
+
+/**
+ * An open fix, a closed one and what a button can do, as the client reads them. Unknown keys are dropped, and an entry
+ * whose state, result or step this build doesn't know is left out: its card then offers what it did before fixes.
+ */
+const FixResultRead = z.object(FixResultSchema.shape)
+const TodayFixReadSchema: z.ZodType<TodayFix> = z.object({ ...TodayFixSchema.shape, result: FixResultRead.optional() })
+const TodayFixedRead = z.object({ ...TodayFixedSchema.shape, result: FixResultRead })
+const [CanAgent, CanSetup, CanGuide] = TodayCanSchema.options
+const TodayCanRead: z.ZodType<TodayCan> = z.discriminatedUnion('mode', [
+  z.object(CanAgent.shape), z.object({ ...CanSetup.shape, step: z.object(CanSetup.shape.step.shape) }), z.object(CanGuide.shape),
+])
+const known = <T,>(entry: z.ZodType<T>) => (v: unknown): T[] => { const r = entry.safeParse(v); return r.success ? [r.data] : [] }
+const knownById = <T,>(entry: z.ZodType<T>) => z.record(z.string(), z.unknown())
+  .transform(all => Object.fromEntries(Object.entries(all).flatMap(([id, v]) => known(entry)(v).map(x => [id, x] as const))))
+
+const CheckRuleRead = z.object(CheckRuleSchema.shape)
 
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
   aside: z.record(z.string(), TodayAsideReadSchema),
   check: z.object(TodayAnswerSchema.shape.check.shape),
+  fixes: knownById(TodayFixReadSchema).optional(),
+  fixed: z.array(z.unknown()).transform(all => all.flatMap(known(TodayFixedRead))).optional(),
+  can: knownById(TodayCanRead).optional(),
   summary: TodaySummaryReadSchema.nullable(),
+  ...TodaySceneRead,
 })
+
+/**
+ * The routine routes as the client reads them: the server's strict schemas with unknown keys dropped, not refused, at
+ * each level that can grow (a routine, a run), as Today's read does: a tab open across a deploy that adds a key keeps
+ * its Routines page.
+ */
+const RoutineDefRead = z.object(RoutineDefSchema.shape)
+const RoutinesListReadSchema = z.object({ ...RoutinesListSchema.shape, routines: z.array(RoutineDefRead), deleted: z.array(RoutineDefRead) })
+const RoutineStateReadSchema = z.object({ ...RoutineStateSchema.shape, routine: RoutineDefRead })
+const RoutineRunHistoryReadSchema = z.object({ runs: z.array(z.object(RoutineHistoryRunSchema.shape)).max(ROUTINE_RUNS_MAX) })
+
+/**
+ * A stored message as the client reads it: a part of a type this build doesn't know is an `unknown` part, so one card a
+ * newer server added doesn't fail the whole task. A known type is held to its own schema as strictly as on the server.
+ */
+const PART_TYPES: ReadonlySet<string> = new Set(MessagePartSchema.options.map(o => o.shape.type.value))
+const UnknownPartRead = z.object({ type: z.string().refine(t => !PART_TYPES.has(t)) }).transform((): UnknownPart => ({ type: 'unknown' }))
+const [storedUser, storedAgent, storedEvent] = StoredMessageSchema.options
+const messagesRead = z.array(z.discriminatedUnion('role', [storedUser, storedAgent.extend({ part: z.union([MessagePartSchema, UnknownPartRead]) }), storedEvent]))
+const RoutineRunChatReadSchema = z.object({ ...RoutineRunChatSchema.shape, messages: messagesRead })
 
 /** What each route answers with. */
 export const ANSWERS = {
   me: MeSchema, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
-  audit: AuditPageSchema, photo: PhotoResultSchema, usage: UsageDataSchema,
+  audit: AuditPageSchema, photo: PhotoResultSchema, usage: UsageDataSchema, results: ResultsAnswerSchema,
   // Routes 43 to 45.
   memory: MemoryDataSchema, memoryLine: MemoryLineSchema,
   // The waiting team facts (route 77; route 78 answers `memoryLine`).
   waitingMemory: WaitingMemoryListSchema,
+  proposalStanding: ProposalStandingSchema,
   // Chats (routes 22 to 28 and 49), turns (29 to 33), pause (35 to 37) and the model list (38).
   // `files` defaults to none on the read only: a tab still running this build after a rollback reads the older server's
   // pages, which have no `files`, and must still open its chats.
-  chatList: ChatListSchema, chatPage: ChatPageSchema.extend({ files: ChatPageSchema.shape.files.default([]) }), chat: ChatSummarySchema, chatItems: z.object({ items: z.array(ChatSummarySchema) }),
+  chatList: ChatListSchema, chatPage: ChatPageSchema.extend({ messages: messagesRead, files: ChatPageSchema.shape.files.default([]) }), chat: ChatSummarySchema, chatItems: z.object({ items: z.array(ChatSummarySchema) }),
   dictation: z.object({ text: z.string() }),
   chatFile: UploadResultSchema, sendTurn: SendTurnResultSchema, ack: z.looseObject({}), activeRuns: ActiveRunsSchema, trace: TraceSchema, pause: PauseStateSchema,
   models: z.object({ default: z.string().nullable(), modes: z.array(ModelModeSchema) }),
@@ -85,11 +155,15 @@ export const ANSWERS = {
   // The Library (rows 62, 63, 65 and 66).
   libraryPage: LibraryPageSchema, libraryFile: LibraryFileSchema, libraryFiles: LibraryFilesSchema,
   // The Routines page (routes 52 to 56), and routes 86 and 175.
-  routines: RoutinesListSchema, routineState: RoutineStateSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistorySchema, routineRunChat: RoutineRunChatSchema,
-  // Today (routes 57 and 58).
-  today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema,
+  routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatReadSchema,
+  // Today (routes 57, 58 and 179; `todayFix` is a conflict's record).
+  today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema, startFix: z.object(StartFixResultSchema.shape), todayFix: TodayFixReadSchema,
+  // The store check's rules (routes 191 to 193): one this build can't read is left out. A removal answers 204: no body.
+  checkRules: z.object({ rules: z.array(z.unknown()).transform(all => all.flatMap(known(CheckRuleRead))) }), checkRuleAdded: z.object({ rule: CheckRuleRead, added: z.boolean() }), checkRuleRemoved: z.undefined(),
   // The Slack notice channels, routes 73 to 75.
   notifyChannels: NotifyChannelListSchema, availableChannels: AvailableChannelsSchema,
+  // Inhouse in Slack, routes 182 to 187.
+  slackTeammate: SlackTeammateSchema, slackChannels: TeammateChannelChoicesSchema, slackLinkStart: SlackLinkStartSchema,
   // The skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
   skills: z.array(SkillDefSchema), skillPage: SkillPageSchema, skill: SkillDefSchema,
   // Export everything's check (route 96).
@@ -119,12 +193,13 @@ export const BODIES = {
   memoryApprove: MemoryApproveInputSchema,
   notificationsRead: NotificationsReadInputSchema,
   libraryWrite: LibraryWriteSchema,
-  todayAside: SetAsideBodySchema,
+  todayAside: SetAsideBodySchema, startFix: StartFixBodySchema, addCheckRule: AddCheckRuleSchema,
   routineEnabled: RoutineEnabledInputSchema, routineRun: RoutineRunInputSchema, routineRev: RoutineRevInputSchema,
   skillDelete: BrandSkillDeleteInputSchema, skillSharing: BrandSkillSharingInputSchema,
   createChat: CreateChatInputSchema, chatRename: ChatRenameInputSchema, chatPin: ChatPinInputSchema, chatIds: ChatIdsInputSchema, sendTurn: SendTurnInputSchema,
   toolPaused: ToolPausedInputSchema,
   notifyChannels: PutNotifyChannelsSchema,
+  slackTeammate: PutSlackTeammateSchema,
   answerAction: AnswerActionInputSchema, undoAction: UndoActionInputSchema, resolveAction: ResolveActionInputSchema,
   // The asker's withdraw (route 126).
   withdrawAction: WithdrawActionInputSchema,
@@ -134,5 +209,8 @@ export const BODIES = {
   connectionTrusted: ConnectionTrustedInputSchema, connectionUpdate: UpdateConnectionInputSchema,
 }
 
-/** What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version. */
-export const SOCKET = { message: SocketServerMsgSchema, event: ChatEventSchema, accepts: acceptsChatVersion }
+/**
+ * What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version.
+ * A live part of a type this build doesn't know is an `unknown` part, as in a stored message, so the turn has no silent hole.
+ */
+export const SOCKET = { message: SocketServerMsgSchema, event: z.union([ChatEventSchema, PartEventSchema.extend({ part: UnknownPartRead })]), accepts: acceptsChatVersion }

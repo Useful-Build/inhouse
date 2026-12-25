@@ -60,6 +60,12 @@ const answerless = (row: Record<string, unknown>): Record<string, unknown> => {
   return { ...row, result_json: JSON.stringify(rest) }
 }
 /**
+ * An action without the change its approver asked for, unless the card shows it to this caller (outbox/card.ts): they asked
+ * for the action, or answer it (an admins card, as the caller is an Admin). Anyone else's note is their words to their agent.
+ */
+const noteFor = (row: Record<string, unknown>, c: ExportCaller): Record<string, unknown> =>
+  (row.asked_by === c.memberId || row.approver === c.memberId || row.approver_kind === 'admins' ? row : without(row, ['change_note', 'change_note_by']))
+/**
  * Whether the caller may have a routine run's ids, by its routine's creator: route 33's rule (`mayReadRoutineTrace`), a
  * person's routine's run its creator only, a system routine's an Admin (route 95's only person); nobody when the run's routine can't be found (null).
  */
@@ -69,7 +75,7 @@ const mayReadRun = (creator: unknown, c: ExportCaller): boolean => {
 }
 /**
  * A `trace_creator` column: the creator of the routine whose run (or turn) id is the SQL `id`, as route 33 looks it up
- * (`routineRunCreator`: a slot in the routine principal's chat); NULL when none.
+ * (`routineRunOf`: a slot in the routine principal's chat); NULL when none.
  */
 const runCreator = (id: string) =>
   `(SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id WHERE c.owner_id = 'm_system' AND (s.run_id = ${id} OR s.turn_id = ${id}) LIMIT 1) AS trace_creator`
@@ -147,12 +153,15 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     where: everyRow,
     project: (row, c) => (row.creator_id === c.memberId ? row : without(row, ['source_chat_id'])),
   },
-  // Route 86: brand data. A run's chat, run and turn ids go only to whoever route 33 lets read the run (one door).
+  // Route 86: brand data. A run's chat, run and turn ids go only to whoever route 33 lets read the run (one door), and so
+  // do its summary, its report, how long it took and whether it was quiet: they say what the run did, and routes 52 and
+  // 86 show them only beside the chat id. Its end goes with them: the end less the start is how long it took.
   routine_slots: {
     kind: 'rows',
-    why: "route 86: brand data; a run's chat, run and turn ids only for whoever route 33 lets read it",
+    why: "route 86: brand data; a run's chat, run and turn ids, summary, report, end, duration and quiet mark only for whoever route 33 lets read it",
     where: everyRow,
-    project: (row, c) => (mayReadRun(row.creator_id, c) ? row : without(row, ['chat_id', 'run_id', 'turn_id'])),
+    project: (row, c) => (mayReadRun(row.creator_id, c) ? row
+      : without(row, ['chat_id', 'run_id', 'turn_id', 'summary_text', 'report_text', 'ended_at_ms', 'duration_ms', 'quiet'])),
   },
   library_uploads: { kind: 'whole', why: 'route 62: brand data' },
   library_marks: { kind: 'whole', why: 'route 62: brand data' },
@@ -170,9 +179,21 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     },
   },
   today_aside: { kind: 'whole', why: 'route 57: brand data' },
+  check_rules: { kind: 'whole', why: 'route 191: brand data' },
+  today_fixes: {
+    kind: 'rows',
+    why: 'route 57: who is fixing what; the task only for whoever started it (one door)',
+    where: everyRow,
+    project: (row, c) => (row.started_by === c.memberId ? row : without(row, ['chat_id'])),
+  },
   today_figure_days: { kind: 'whole', why: 'route 57\'s summary: brand data' },
   today_summaries: { kind: 'whole', why: 'route 57: brand data' },
-  'deletion-log/': { kind: 'whole', why: 'member ids, keys and counts only, like the audit log' },
+  today_picks: { kind: 'whole', why: 'route 57\'s picks: brand data' },
+  product_supply: { kind: 'whole', why: 'supply_get: brand data' },
+  stock_sales_days: { kind: 'whole', why: 'supply_get: brand data' },
+  stock_levels: { kind: 'whole', why: 'supply_get: brand data' },
+  purchase_orders: { kind: 'whole', why: 'supply_get: brand data' },
+  purchase_order_lines: { kind: 'whole', why: 'supply_get: brand data' },
   // Route 80: everyone reads requests.
   team_requests: { kind: 'rows', why: 'route 80: every request', where: everyRow },
   // Routes 70 and 73: shared connection and channel metadata. Allowlist fields independently of the stored schema.
@@ -187,7 +208,13 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     kind: 'rows',
     why: 'route 73: listed channels without attribution or internal request ids',
     where: () => ({ where: 'removed_at_ms IS NULL', params: [] }),
-    project: ({ channel_id, name, alerts }) => ({ channel_id, name, alerts }),
+    project: ({ channel_id, name, alerts, summary }) => ({ channel_id, name, alerts, summary }),
+  },
+  slack_channels: {
+    kind: 'rows',
+    why: 'route 182: the channels Inhouse works in, without attribution',
+    where: everyRow,
+    project: ({ channel_id, name }) => ({ channel_id, name }),
   },
   notify_channel_list: {
     kind: 'rows',
@@ -210,10 +237,10 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   // routine principal's run chat, which no person opens).
   outbox_actions: {
     kind: 'rows',
-    why: "route 120: an Admin sees every card's facts, a chat's ids only for their own chat's",
+    why: "route 120: an Admin sees every card's facts, a chat's ids only for their own chat's, a change note only on a card they asked for or answer",
     where: everyRow,
     project: (row, c) => (row.asked_by === c.memberId && row.origin !== 'routine' ? row
-      : answerless(without(row, ['chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id']))),
+      : answerless(without(noteFor(row, c), ['chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id']))),
   },
   // Stage 1 M3-B. Route 125 shows a batch's items (position, line, outcome) to whoever sees its card: an Admin every
   // batch's. An item never carries its chat or call ids out (a collected item's call may be

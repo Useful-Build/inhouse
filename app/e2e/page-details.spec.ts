@@ -11,6 +11,141 @@ async function start(page: Page, fx: Fx, hash: string) {
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
+test("Routines: a team routine's row shows its last run's tools, write and waiting question", async ({ fx, page }) => {
+  await start(page, fx, '#/routines')
+  const amazon = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Amazon payout check', exact: true }) })
+  await expect(amazon).toContainText('3 tools · Posts to Slack')
+  await expect(amazon.getByRole('img', { name: 'Uses Amazon, Xero and Slack' })).toBeVisible()
+  const refund = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Refund ticket watch', exact: true }) })
+  await expect(refund).toContainText('Waiting on Dana to answer a question')
+  await expect(refund).not.toContainText('Which supplier')
+})
+
+test("Routines: a run's deep link survives a reload, and Back walks run, routine, list", async ({ fx, page }) => {
+  const hash = '#/routines/routine-amazon-payout-check/runs/rc_amazon-payout-check-0'
+  await start(page, fx, hash)
+  const run = page.getByRole('dialog', { name: 'Amazon payout check' })
+  await expect(run.locator('[data-run-report]')).toContainText('The settlement for Oct 30 to Nov 12 paid $18,420.')
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(hash)
+  await page.reload()
+  await expect(page.getByRole('dialog', { name: 'Amazon payout check' }).locator('[data-run-report]')).toContainText('The settlement for Oct 30 to Nov 12 paid $18,420.')
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(hash)
+  await page.getByRole('dialog', { name: 'Amazon payout check' }).getByRole('button', { name: 'Amazon payout check', exact: true }).click()
+  const routine = page.getByRole('dialog', { name: 'Amazon payout check' })
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/routines/routine-amazon-payout-check')
+  await expect(routine.getByRole('list', { name: 'Last runs' })).toBeVisible()
+  await routine.getByRole('button', { name: 'Close' }).click()
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/routines')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
+})
+
+// The built-in check's turn answers with Today's cards, not words: its run opens with a report written from those cards.
+test("Routines: the built-in check's run opens with a report that names each card it found", async ({ fx, page }) => {
+  await start(page, fx, '#/routines')
+  await page.getByRole('button', { name: 'Morning check', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Morning check' })
+  await sheet.getByRole('list', { name: 'Last runs' }).getByRole('button', { name: /Found 5 things/ }).click()
+  const report = sheet.locator('[data-run-report]')
+  await expect(report).toContainText('I checked Shopify, Gorgias and ShipBob and found 5 things for Today.')
+  await expect(report.getByRole('listitem')).toHaveCount(5)
+  await expect(report.getByRole('listitem').first()).toContainText('Trail Shell Jacket (M, Olive) is oversold by 5')
+  await expect(report.getByRole('listitem').first()).toContainText('Next: Stop overselling the Olive M variant')
+  await expect(sheet).not.toContainText("This run didn't write a report.")
+  await sheet.getByRole('button', { name: 'Ask about this' }).click()
+  await expect(page.locator('[data-composer]')).toContainText('found 5 things for Today')
+})
+
+// The built-in check's sheet says what it reads in one folded line. An Admin opens it and switches a tool off for the
+// check; a Member opens the same line and reads the list.
+test("Routines: the built-in check's Reads opens folded, an Admin switches a tool off, it stays off after a reload, and a Member only reads the list", async ({ fx, page }) => {
+  await start(page, fx, '#/routines')
+  const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Morning check', exact: true }) })
+  await expect(row.getByRole('img', { name: 'Reads Shopify, ShipBob and Gorgias' })).toBeVisible()
+  await page.getByRole('button', { name: 'Morning check', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Morning check' })
+  const fold = sheet.getByRole('button', { name: /^Reads(\s*\d+ off)?$/ })
+  const reads = sheet.getByRole('list', { name: 'Tools this check reads' })
+  // Folded as the sheet opens: one line, nothing off to say, no list, and Last runs in view.
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(fold).toHaveAccessibleName('Reads')
+  // The folded line shows the logos the routine's row shows: the store and the two tools the check has kinds for. The
+  // sample brand's Amazon, Xero and Meta Ads are connected for tasks, and the check never reads them.
+  const stack = sheet.locator('[data-check-reads-logos] > *')
+  await expect(stack).toHaveCount(3)
+  const logoCount = await stack.count()
+  await expect(reads).toHaveCount(0)
+  await expect(sheet.getByRole('switch', { name: /in this check$/ })).toHaveCount(0)
+  await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeInViewport()
+  // It opens from the keyboard, and the button names the region it opened.
+  await fold.focus()
+  await page.keyboard.press('Enter')
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  const region = await fold.getAttribute('aria-controls')
+  expect(region).toBeTruthy()
+  await expect(sheet.locator(`[id="${region}"]`).getByRole('list', { name: 'Tools this check reads' })).toBeVisible()
+  // With every tool on, one row for each logo on the routine's row. The store is always read and has no switch; the tools the check can leave out each have one, on.
+  await expect(reads.getByRole('listitem')).toHaveCount(logoCount)
+  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'Gorgias', 'ShipBob'])
+  await expect(reads.getByRole('switch')).toHaveCount(2)
+  await expect(reads.getByRole('listitem').filter({ hasText: /Amazon|Xero|Meta Ads/ })).toHaveCount(0)
+  await expect(reads.locator('[data-check-read="shopify"]').getByRole('switch')).toHaveCount(0)
+  const gorgias = reads.getByRole('switch', { name: 'Read Gorgias in this check' })
+  await expect(gorgias).toBeChecked()
+  await gorgias.click()
+  await expect(gorgias).not.toBeChecked()
+  await expect(toast(page, 'This check stops reading Gorgias at its next run.')).toBeVisible()
+  await expect(reads.getByRole('switch', { name: 'Read ShipBob in this check' })).toBeChecked()
+  await expect(fold).toHaveAccessibleName(/^Reads\s*1 off$/)
+  // It folds again on a click, and the folded line still says one tool is left out.
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(reads).toHaveCount(0)
+  await expect(fold).toHaveAccessibleName(/^Reads\s*1 off$/)
+  await expect(stack).toHaveCount(2)
+  // The routine's row stops counting it.
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const rowLogos = row.getByRole('img', { name: 'Reads Shopify and ShipBob' })
+  await expect(rowLogos).toBeVisible()
+  await expect(rowLogos.locator('> *')).toHaveCount(2)
+  await expect(row).toContainText('2 tools')
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Morning check', exact: true }).click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(fold).toHaveAccessibleName(/^Reads\s*1 off$/)
+  await fold.click()
+  await expect(sheet.getByRole('switch', { name: 'Read Gorgias in this check' })).not.toBeChecked()
+  await expect(sheet.getByRole('switch', { name: 'Read ShipBob in this check' })).toBeChecked()
+
+  // A Member gets the same line, folded again though it was left open, and reads where each tool stands with no switch to try.
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Demo switches:/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Demo switches' })
+  await panel.getByRole('radio', { name: 'Member', exact: true }).click()
+  await panel.getByRole('button', { name: 'Close demo switches' }).click()
+  await expect(panel).toHaveCount(0)
+  await page.getByRole('button', { name: 'Morning check', exact: true }).click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(fold).toHaveAccessibleName(/^Reads\s*1 off$/)
+  await fold.click()
+  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'GorgiasOff', 'ShipBobRead'])
+  await expect(reads.getByRole('switch')).toHaveCount(0)
+  await expect(sheet.locator('[data-check-reads]')).toContainText('Only admins can change what this check reads.')
+})
+
+test("Activity: a routine run's line opens its report", async ({ fx, page }) => {
+  await start(page, fx, '#/activity')
+  await page.locator('button[data-activity-row]').filter({ hasText: 'Saved the weekly numbers report' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Open run report' }).click()
+  const run = page.getByRole('dialog', { name: 'Weekly numbers report' })
+  await expect(run.locator('[data-run-report]')).toContainText('$61,840')
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/routines/routine-weekly-numbers-report/runs/rc_weekly-numbers-report-0')
+})
+
 // A run's line opens what the run wrote. The run is the team's to read, so there's nowhere to type; Ask about
 // this starts the person's own chat with the report as its quote.
 test("Routines: a run opens its report, read-only, and Ask about this starts the person's own chat with it", async ({ fx, page }) => {
@@ -25,10 +160,10 @@ test("Routines: a run opens its report, read-only, and Ask about this starts the
   await expect(sheet.getByRole('textbox')).toHaveCount(0)
   await shot(page, 'routine-run')
 
-  // Back shows the routine again, with focus kept in the sheet.
+  // Back shows the routine again, with focus on the sheet's heading.
   await sheet.getByRole('button', { name, exact: true }).click()
   await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
-  await expect(sheet).toBeFocused()
+  await expect(sheet.getByRole('heading', { name, exact: true })).toBeFocused()
 
   await open()
   await sheet.getByRole('button', { name: 'Ask about this' }).click()
@@ -44,8 +179,9 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await start(page, fx, '#/routines')
   await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
   const name = 'Amazon payout check'
-  const sw = page.getByRole('switch', { name: `${name} on or off` })
-  await expect(sw).toBeChecked()
+  // The row says whether it's on; its switch is in the sheet.
+  const status = page.getByRole('listitem').filter({ has: page.getByRole('button', { name, exact: true }) }).locator('[data-routine-status]')
+  await expect(status).toHaveText('On')
 
   // The row opens its details: schedule, what it does, last runs and the actions.
   await page.getByRole('button', { name, exact: true }).click()
@@ -72,7 +208,7 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await expect(sheet).toHaveCount(0)
   // Focus goes back to the row that opened the sheet.
   await expect(page.getByRole('button', { name, exact: true })).toBeFocused()
-  await expect(sw).not.toBeChecked()
+  await expect(status).toHaveText('Off')
   // The Close button gives focus back too.
   await page.getByRole('button', { name: 'Monday reorder list', exact: true }).click()
   await page.getByRole('dialog', { name: 'Monday reorder list' }).getByRole('button', { name: 'Close' }).click()
@@ -111,7 +247,7 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Weekly numbers report', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('switch', { name: `${name} on or off` })).not.toBeChecked()
+  await expect(status).toHaveText('Off')
   await page.getByRole('button', { name, exact: true }).click()
   await expect(page.getByRole('dialog', { name }).getByRole('list', { name: 'Last runs' }).getByRole('listitem').first()).toContainText('Run now')
   await shot(page, 'routine-after-reload')

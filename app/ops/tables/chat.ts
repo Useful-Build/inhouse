@@ -8,7 +8,9 @@
 // flags.egress_record_failed_at is an operational timestamp that holds no person data. Stage 1 M1-B adds `jobs.owner_id`
 // (a long job is its chat owner's; deleted with the person through `personData`). `live_recent` holds list names and the
 // owner of a person list for 30 seconds (the socket's first-open notice). `prompt_copy` keeps, per acting member, whether
-// the hub lists a write tool for them (the prompt's copy of the hub's answers; deleted with the person).
+// the hub lists a write tool for them and which of those only read (a copy of the hub's answers; deleted with the person). A chat's
+// check-back (`due_tasks`, id `check-back:<chatId>`) holds the note the agent wrote to itself, at most 500 characters,
+// until it comes due (minutes); it goes with the person by its chat id, as every due task that names their chats does.
 import type { TableEntry } from './types.ts'
 
 export const chatTables: readonly TableEntry[] = [

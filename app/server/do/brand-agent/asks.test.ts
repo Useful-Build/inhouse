@@ -15,20 +15,25 @@ import { auditInputSha256 } from '../../../shared/protocol/index.ts'
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { d1Chat, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
-import { ASKER, fresh, outbox, requestCtx, rowOf, tagArgs, world } from '../../outbox/test-support.ts'
-import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
+import { ASKER, fresh, outbox, requestCtx, rowOf, SHOP_GEN, tagArgs, tagKey, world } from '../../outbox/test-support.ts'
+import { POLICY_REV } from '../../permissions/policy.ts'
+import { insertGrant } from '../../permissions/test-support.ts'
+import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeFacts, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
+import { ACTION_TEXTS, UNREADABLE_WORDS } from '../../prompt/actions.ts'
+import { sentResult } from '../../egress/actions.ts'
 import type { DueTask, TaskContext } from './scheduler.ts'
 import type { ActionTexts, AsksDeps } from './asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
 import { storedProjection } from './projection.ts'
+import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import type { TraceSpan } from '../../trace/langfuse.ts'
 import { sendSystemNotice } from '../../notify-slack/send.ts'
 import { noticeReader } from '../../notices/read.ts'
 
 const db = env.DB
 const TOOL = `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add`
-const SETTINGS = { model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-5' }
-const TEXTS: ActionTexts = { result: p => `An automatic note from Inhouse: ${p.title} is ${p.state}.` }
+const SETTINGS = { model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-6' }
+const TEXTS: ActionTexts = { result: p => `An automatic note from Inhouse: ${p.title} is ${p.state}.`, steps: p => `An automatic note from Inhouse: ${p.title} ran.` }
 
 const asks = (h: Harness, deps: Partial<AsksDeps> = {}) =>
   new Asks({ sql: h.sql, scheduler: h.sched, db, core: h.core, deps: { texts: null, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS, ...deps }, now: () => h.clock.now })
@@ -136,6 +141,32 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     expect(eventsOf(h, turnId).filter(e => e.type === 'part' && e.part.type === 'ask')).toHaveLength(1)
   }))
 
+  it("when a turn and its run asked a person: each card and question once, and not a change Always allow let through", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const start = h.turn(turnId).started_at_ms!
+    const run = h.turn(turnId).run_id
+    expect(await asks(h).askedIn(turnId)).toEqual([])
+    expect(h.core.readTrace(turnId, { owner: ASKER }, await asks(h).askedIn(turnId))).not.toHaveProperty('asks')
+    h.clock.now = start + 1_000
+    const card = await action(h, turnId, chat)
+    asks(h).noted(turnId, card)
+    h.clock.now = start + 5_000
+    h.core.questionAsked(turnId, chat, 'q_which')
+    h.core.questionAsked(turnId, chat, 'q_which')
+    await insertGrant(db, {
+      id: `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add',
+      scopeKey: await tagKey(), perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+    })
+    h.clock.now = start + 9_000
+    const allowed = await action(h, turnId, chat, 2)
+    expect(await db.prepare('SELECT verdict FROM outbox_actions WHERE id = ?').bind(allowed).first('verdict')).toBe('run')
+    expect(asks(h).noted(turnId, allowed)).toBe(true)
+    // The card stays one that was asked once it is answered.
+    await outbox(db, () => h.clock.now).answer({ memberId: ASKER, role: 'member' }, card, { choice: 'once', ifRev: (await rowOf(db, card))!.rev })
+    for (const id of [turnId, run]) expect(h.core.readTrace(id, { owner: ASKER }, await asks(h).askedIn(id)), id).toMatchObject({ asks: [1_000, 5_000] })
+    expect(await asks(h).askedIn('t_unknown')).toEqual([])
+  }))
+
   it("a routine card the agent made goes in the open turn as its next part, after the ask part's number, and none once it has ended", () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const card = { id: 'rt_AAAAAAAAAAAAAAAAAAAAAA', name: 'Stock check', freq: 'Daily', day: 'Daily', time: { hour: 6, minute: 0 }, next: { iso: '2030-01-01T06:00:00.000Z', ms: Date.parse('2030-01-01T06:00:00.000Z') }, note: '', change: 'created' as const }
@@ -190,7 +221,7 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     const row = (await rowOf(db, id))!
     const updates = () => eventsOf(h, turnId).filter(e => e.type === 'action.updated')
     expect(updates()).toEqual([expect.objectContaining({ type: 'action.updated', actionId: id, rev: row.rev, state: 'waiting' })])
-    expect(notices.mock.calls).toEqual([[['approvals', 'problems', 'activity', 'permissions'], null]])
+    expect(notices.mock.calls).toEqual([[['approvals', 'problems', 'activity', 'permissions', 'notifications'], null, chat]])
     await outbox(db, () => h.clock.now).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'deny', ifRev: row.rev })
     await asks(h).deliver(id)
     expect(updates().map(e => e.type === 'action.updated' && e.state)).toEqual(['waiting', 'denied'])
@@ -344,6 +375,62 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: resume.turn_id, requestId: 'req-ask' })
   }))
 
+  it("a connected tool's call approved after the wait: the resume says it didn't succeed on the tool's error, and where its answer is", () => inAgent(async h => {
+    const { turnId, chat, id } = await claimed(h)
+    await db.prepare("UPDATE outbox_actions SET operation = 'mcp.tool.call', account_id = 'mcp:notes', result_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ ref: 'Notes desk answered with an error', result: 'Folder is locked.', toolError: true }), id).run()
+    const a = asks(h, { texts: ACTION_TEXTS })
+    h.core.addFinalHook(t => a.onTurnFinal(t))
+    h.push(turnId, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+    await settle()
+    await a.turnEnded(turnId)
+    await a.deliver(id)
+    const resume = h.turns().find(t => t.chat_id === chat && t.source === 'action')!
+    expect(resume.text).toContain(`"Add a tag to order 1" went out, but it didn't succeed (Notes desk answered with an error). Don't tell the person it's done.`)
+    expect(resume.text).toContain(`approval_get (approval_id: ${id})`)
+    // The tool's own words never ride in the turn's text: approval_get frames them as its data.
+    expect(resume.text).not.toContain('Folder is locked')
+  }))
+
+  it('the resume points to approval_get exactly when it carries a tool answer, and only when the resume runs as the person who asked', () => {
+    const base = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, change_note: null, approver_kind: 'person' } as const
+    for (const state of ['sent', 'failed', 'needs_check'] as const) {
+      for (const operation of ['mcp.tool.call', 'shopify.order.tag_add'] as const) {
+        for (const result_json of [null, '{"ref":"r"}', '{"ref":"r","result":"x"}', '{"ref":"r","result":"x","toolError":true}']) {
+          for (const error_code of [null, 'credentials_rejected']) {
+            const row = { ...base, state, operation, result_json, error_code }
+            const framed = sentResult(row)
+            const facts = resumeFacts(row, ASKER)
+            expect(facts.answerId, JSON.stringify(row)).toBe(framed === null ? null : row.id)
+            expect(facts.toolError, JSON.stringify(row)).toBe(state === 'sent' && result_json?.includes('toolError') === true)
+            if (framed !== null) expect(framed.error === true).toBe(facts.toolError)
+            expect(facts.readable).toBe(true)
+            // Only a failed send's code is a reason; a code left on another state says nothing.
+            expect(facts.failCode, JSON.stringify(row)).toBe(state === 'failed' ? error_code : null)
+            const routine = resumeFacts(row, 'm_system')
+            expect(routine.answerId).toBeNull()
+            expect(routine.readable).toBe(false)
+            expect(routine).toEqual({ ...facts, answerId: null, readable: false })
+          }
+        }
+      }
+    }
+  })
+
+  it("a routine's resume for a connected call approved after its run: sent or failed in our words, no answer id, and it doesn't go looking with approval_get", () => {
+    const row = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, operation: 'mcp.tool.call', change_note: null, approver_kind: 'person' } as const
+    const text = (r: Parameters<typeof resumeFacts>[0]) => ACTION_TEXTS.result({ title: 'Add a note', lines: [], state: r.state, ...resumeFacts(r, 'm_system'), laterWait: false })
+    const sent = text({ ...row, state: 'sent', error_code: null, result_json: JSON.stringify({ ref: 'Notes desk', result: 'Note 7 saved in folder Secret plans.' }) })
+    expect(sent).toContain(`"Add a note" went out (Notes desk). ${UNREADABLE_WORDS}`)
+    expect(sent).not.toContain('approval_id')
+    expect(sent).not.toContain('Secret plans')
+    // A failed send stores only the hub's closed code: the vendor's own words never reach the row, let alone the text.
+    const failed = text({ ...row, state: 'failed', error_code: 'upstream_rejected', result_json: null })
+    expect(failed).toContain(`"Add a note" didn't go out (the tool refused it), and nothing was changed. ${UNREADABLE_WORDS}`)
+    expect(failed).not.toContain('upstream_rejected')
+    expect(failed).not.toContain('approval_id')
+  })
+
   it('a turn that ends done keeps its tool rows: the waiter told the agent', () => inAgent(async h => {
     const { turnId, id } = await claimed(h)
     const a = asks(h, { texts: TEXTS })
@@ -358,7 +445,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
 
   it('the texts port off: nothing is submitted, the report waits for M2-G', () => inAgent(async h => {
     const { turnId, id } = await claimed(h)
-    h.core.stop(turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     await asks(h).turnEnded(turnId)
     await asks(h).deliver(id)
@@ -368,7 +455,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
 
   it('a deleted chat gets none: no turn goes in', () => inAgent(async h => {
     const { turnId, chat, id } = await claimed(h)
-    h.core.stop(turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     await d1Chat(chat, ASKER, 1)
     const a = asks(h, { texts: TEXTS })
@@ -380,7 +467,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
 
   it('a refused submit (paused) is tried again later with the same key, and then goes in once', () => inAgent(async h => {
     const { turnId, chat, id } = await claimed(h)
-    h.core.stop(turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     const a = asks(h, { texts: TEXTS })
     await a.turnEnded(turnId)
@@ -409,7 +496,7 @@ describe('reports that must not be lost (M2-G)', () => {
     expect(asks(h).admit(t.turnId, TOOL, e.inputSha256!)).toMatchObject({ replay: false })
     const id = await action(h, t.turnId, t.chat)
     await db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later', result_json = '{\"ref\":\"vip\"}' WHERE id = ?").bind(id).run()
-    h.core.stop(t.turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(t.turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     return { ...t, id }
   }
@@ -484,7 +571,7 @@ describe('a resume turn cancelled before it started (M2-G)', () => {
     const t = await liveTurn(h)
     const id = await action(h, t.turnId, t.chat)
     await db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later' WHERE id = ?").bind(id).run()
-    h.core.stop(t.turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(t.turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     return { ...t, id }
   }
@@ -519,7 +606,7 @@ describe('a resume turn cancelled before it started (M2-G)', () => {
   it('a try queued, running or ended is never submitted again (no `key_reused` that would clobber the report)', () => inAgent(async h => {
     const { chat, id } = await ended(h)
     let calls = 0
-    const a = asks(h, { texts: { result: p => `${TEXTS.result(p)} ${++calls}` } })
+    const a = asks(h, { texts: { ...TEXTS, result: p => `${TEXTS.result(p)} ${++calls}` } })
     await a.deliver(id)
     // The action moves on (its text would change); a second delivery leaves the queued try alone.
     await db.prepare("UPDATE outbox_actions SET state = 'failed' WHERE id = ?").bind(id).run()
@@ -643,5 +730,70 @@ describe('the D1 report store (failure 6)', () => {
     expect(await s.set(id, 'resume', [null, 'later'])).toBe(true)
     expect(await rowOf(db, id)).toEqual({ ...before, report: 'resume' })
     expect(await s.read(id)).toEqual({ id, state: 'waiting', report: 'resume', turnId, chatId: chat, askedBy: ASKER, jobId: null })
+  }))
+})
+
+describe('a late result of a job that ran out, asked before its turn became the job (failure 5)', () => {
+  const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
+  const maxTurns = (n: number) => [ev.started(), ev.tool('Bash'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
+  const sent = (id: string) => db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later', result_json = '{\"ref\":\"vip\"}' WHERE id = ?").bind(id).run()
+  /** The resume turn an action's result started, once delivered. */
+  const resumeOf = async (h: Harness, chat: string, id: string) => {
+    await asks(h, { texts: TEXTS }).deliver(id)
+    await settle()
+    return h.turns().find(x => x.chat_id === chat && x.client_key === resumeKey(id))!
+  }
+  /** A person's turn asks an action (no job named), becomes a job's root at its step limit, and the job runs out of budget. */
+  async function ranOut(h: Harness) {
+    wireJobs(h)
+    const t = await liveTurn(h)
+    const id = await action(h, t.turnId, t.chat)
+    // Asked while the turn was still a person's own: the action names no job.
+    expect((await rowOf(db, id))!.job_id).toBeNull()
+    await sent(id)
+    h.push(t.turnId, ...maxTurns(3))
+    await settle()
+    await h.tick(0)
+    const [job] = jobsOf(h)
+    expect(h.turn(t.turnId).job_id).toBe(job!.job_id)
+    const reserve = h.usage.reserve.bind(h.usage)
+    h.usage.reserve = async r => (r.jobId !== undefined ? { refused: 'job_budget' } : reserve(r))
+    h.push(h.turns().find(x => x.chat_id === t.chat && x.state === 'live')!.turn_id, ...maxTurns(5))
+    await settle()
+    await h.tick(0)
+    await h.tick(0)
+    h.usage.reserve = reserve
+    expect(jobsOf(h)).toEqual([expect.objectContaining({ job_id: job!.job_id, state: 'ended', outcome: 'budget' })])
+    return { ...t, id, jobId: job!.job_id }
+  }
+  /** The turn runs to its step limit: it ends there, and the chat still has its one job, opened once. */
+  async function endsAtLimit(h: Harness, turnId: string, n: number) {
+    const opened = h.usage.calls.filter(c => c.method === 'openJob').length
+    h.push(turnId, ...maxTurns(n))
+    await settle()
+    await h.tick(0)
+    expect(h.turn(turnId)).toMatchObject({ state: 'ended', outcome: 'failed', failure: 'max_turns', job_id: null })
+    expect(jobsOf(h)).toHaveLength(1)
+    expect(h.usage.calls.filter(c => c.method === 'openJob')).toHaveLength(opened)
+  }
+
+  it('the action carries no job of its own, so the resume takes its asking turn\'s job: at its step limit it starts no new job', () => inAgent(async h => {
+    const { chat, id, jobId } = await ranOut(h)
+    // The action's result comes in: its resume names the asking turn's job, and at its own limit nothing starts.
+    const resume = await resumeOf(h, chat, id)
+    expect(resume).toMatchObject({ asked_job_id: jobId, job_id: null })
+    await endsAtLimit(h, resume.turn_id, 7)
+  }))
+
+  it('a second action asked by that resume keeps the spent job: its own late result at its step limit starts no new job', () => inAgent(async h => {
+    const { chat, id, jobId } = await ranOut(h)
+    const first = await resumeOf(h, chat, id)
+    const second = await action(h, first.turn_id, chat, 2)
+    await sent(second)
+    h.push(first.turn_id, ev.started(), ev.finished('error_during_execution'), ev.released(cp(7)))
+    await settle()
+    const next = await resumeOf(h, chat, second)
+    expect(next).toMatchObject({ asked_job_id: jobId, job_id: null })
+    await endsAtLimit(h, next.turn_id, 9)
   }))
 })

@@ -2,7 +2,8 @@
 // the product Worker can `import type` this file without the hub's dependencies. schemas.ts mirrors every type here
 // with zod, and schemas.test.ts asserts the two agree. Its one import is the write operations' list,
 // pure data in shared/packs/installed.ts with no package dependency (a type import here, and the re-export below).
-import type { WriteOperationKey } from '../../shared/packs/installed.ts'
+import type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
+import type { ToolSpend } from '../../shared/spend.ts'
 
 /** C1's time format. */
 export type Instant = { iso: string; ms: number }
@@ -97,8 +98,10 @@ export type AccountStatus = {
  * `currency`: for the Shopify account only, the write store's currency (ISO 4217, upper case), as
  * Shopify's `shop.currencyCode` names it, when the hub has read it. The product copies it like the handle; a refund in any
  * other currency is refused at `resolve`, and absent, every refund is.
+ * `writeScopes`: for the Shopify account only, the permissions the store has given the write app, as Shopify's newest
+ * grant lists them. Absent when none is known: that says nothing about what is missing.
  */
-export type AccountSummary = { accountId: string; connector: string; configured: boolean; status: AccountStatus; shop?: string; currency?: string }
+export type AccountSummary = { accountId: string; connector: string; configured: boolean; status: AccountStatus; shop?: string; currency?: string; writeScopes?: string[] }
 
 /**
  * A read call's options. `testShopHost` is the test and eval builds' shop override (the morning-check set): the Shopify
@@ -145,18 +148,24 @@ export type CallToolValue = { data: unknown; proposals?: ScriptProposal[] }
 
 /**
  * Why a connection's read tool the per-call check asked for by name isn't listed now: the connection needs a sign-in or
- * its key again, it's paused, or the server no longer lists the tool (dropped or renamed). `source` is its account
- * (`mcp:<slug>`). Never for a name no connection holds as a read tool, nor for someone else's personal connection.
+ * its key again, it's paused, the server no longer lists the tool (dropped or renamed), or the tool is set to run as a
+ * write now (On or Ask each time). `source` is its account (`mcp:<slug>`). Never for a name no connection holds, nor for
+ * someone else's personal connection.
  */
-export type ToolNotListedWhy = 'sign_in_again' | 'needs_key' | 'paused' | 'tool_gone'
+export type ToolNotListedWhy = 'sign_in_again' | 'needs_key' | 'paused' | 'tool_gone' | 'write_now'
 export type ToolNotListed = { why: ToolNotListedWhy; source: string }
 
 /**
  * `listTools`'s answer. `notListed`: only with `options.name`, an empty list and a reason the hub knows. A field a reader
  * may ignore: a Worker deployed before it reads the empty list alone, and one reading it from a hub without it falls back
- * to its own words.
+ * to its own words. `partial`: only on the whole list, when a connection couldn't be read in time (or at all) and is
+ * left out, so the list is short of its tools for now; a reader that keeps lists keeps no such one as the whole list. A
+ * reader may ignore it too (one deployed before it keeps the short list, as before).
  */
-export type ListToolsResult = { ok: true; value: ToolInfo[]; notListed?: ToolNotListed } | { ok: false; error: HubError }
+export type ListToolsResult = { ok: true; value: ToolInfo[]; notListed?: ToolNotListed; partial?: true } | { ok: false; error: HubError }
+
+/** `listWriteTools`'s answer. `partial`: as `ListToolsResult`'s, a connection skipped for now; a reader may ignore it. */
+export type ListWriteToolsResult = { ok: true; value: WriteToolInfo[]; partial?: true } | { ok: false; error: HubError }
 
 /** Bound by the runner's egress route and by product server code that reads. Lists and runs read tools only. */
 export interface ReadGateway {
@@ -258,8 +267,10 @@ export interface ConnectGateway {
   /**
    * Every confirmed `write` tool of a live, unpaused connection, read now, for the `actions` server's list.
    * The product sets a write's connection, tool, `defHash`, `generation` and `policyRev` from this, never from a request.
+   * `options.only`: that one connection's (or none, when the index doesn't list it), so a write never waits on another
+   * connection. A hub from before the option ignores it and lists every connection's.
    */
-  listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>>
+  listWriteTools(scope: CallerScope, options?: { only?: string }): Promise<ListWriteToolsResult>
   /**
    * Fetches the tool's own icon when one is due (connections/icon.ts), never in a list's or a call's way: the product asks
    * in the background. Single flight per connection; one not due answers `refreshed: false` at once. `actor`: who the
@@ -465,6 +476,8 @@ export type ConnectionTool = {
   rejectedWhy: ToolRefusal | null
   /** The server added it after connect and the hub set it to Needs approval: no Admin has set its level yet. */
   added: boolean
+  /** The review says it spends the account's balance or real money, so it always asks and can't be set to Always allow. */
+  spends?: true
 }
 
 /**
@@ -491,9 +504,9 @@ export type ApplyDefaultsRequest = { actor: ConnectionActor; accountId: string; 
 /** What the defaults set, counted by mode. */
 export type DefaultsApplied = { policyRev: number; read: number; ask: number; off: number }
 
-/** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
+/** One connection as the sync reads it: the view, and each tool by name, title and hash only (no description, no schema). */
 export type ConnectionSummary = ConnectionView & {
-  tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
+  tools: { name: string; hubName: string; title: string | null; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
   /** The tool's own icon's hash (`connectionIcon`), when one is kept. Absent: none yet, none found, or a hub from before icons. */
   icon?: string
   /** An icon should be fetched now (`refreshConnectionIcon`): none tried yet, or the last try or the kept icon is old enough. */
@@ -522,6 +535,10 @@ export type WriteToolInfo = {
   trusted: boolean
   /** `write`: On (runs on the switch); `ask`: Ask each time (each call needs its own OK). */
   mode: 'write' | 'ask'
+  /** The tool only reads, by a reviewed manifest or our own connector's code, never the server's word alone: the product words it as a read. Never whether it asks. Absent: a change, or not known. */
+  reads?: true
+  /** The tool spends the account's balance or real money, so it is always `ask`. Absent: the review doesn't say so. */
+  spends?: ToolSpend
 }
 
 // ---- The facts an approval card shows ----
@@ -534,7 +551,25 @@ export type CardFactsRequest = {
   accountId: 'shopify:store'
   expect: { connectedAtMs: number; shop: string }
   orderIds: string[]
+  /** Variants, or products as a whole (`gid://shopify/Product/…`), for their titles. */
   variantIds: string[]
+  /** A refund about to be asked for: checked against the store as it is before the send, so nobody approves one it would refuse. */
+  refund?: RefundAsk
+}
+
+/**
+ * How a restocked line goes back, as the person approves it: a `cancel` of units that haven't shipped, or a `return` of
+ * units that have.
+ */
+export type RestockAs = 'cancel' | 'return'
+
+/** What a refund's check reads of its arguments. */
+export type RefundAsk = {
+  orderId: string
+  lines: { lineItemId: string; quantity: number; restockAs?: RestockAs | undefined }[]
+  shippingMinor?: number | undefined
+  amount: { minor: number; currency: string }
+  restock: boolean
 }
 
 /**
@@ -546,7 +581,10 @@ export type CardOrderFacts =
   | { id: string; found: true; name: string; customer: string | null; total: { amount: string; currencyCode: string } | null }
   | { id: string; found: false }
 
-/** One product variant: its product's title, its own title and its SKU. `found: false`: no variant has that id. */
+/**
+ * One product variant: its product's title, its own title and its SKU; or a product as a whole, its title alone (`variant`
+ * is empty). `found: false`: nothing has that id.
+ */
 export type CardVariantFacts =
   | { id: string; found: true; product: string; variant: string; sku: string | null }
   | { id: string; found: false }
@@ -557,10 +595,35 @@ export type CardVariantFacts =
  * `read_products`. Orders need only `write_orders` (it grants reads); their customers need `read_customers` as well,
  * and Shopify's protected customer data access for the name.
  */
-export type CardFacts = { orders: CardOrderFacts[] | null; variants: CardVariantFacts[] | null }
+export type CardFacts = { orders: CardOrderFacts[] | null; variants: CardVariantFacts[] | null; refund?: CardRefundFacts }
+
+/** One line of an order, as it was sold, and the units `left` to refund. `found: false`: the store answered nothing for that id. */
+export type CardLineFacts =
+  | { id: string; found: true; product: string; variant: string; sku: string | null; left: number }
+  | { id: string; found: false }
+
+/**
+ * Why the store would refuse a refund as it's asked. `order`: no such order. `currency`: it wasn't paid in the shop's
+ * currency. `quantity`: more units than are left. `amount_changed`: another amount than Shopify's own for these lines.
+ * `transactions`: no payment to refund it to. `restock_part_fulfilled`: a line to restock has shipped and unshipped units.
+ * `shipping_changed`: a line to restock isn't as its `restockAs` says (it shipped since, or hasn't yet).
+ */
+export type RefundProblem = 'order' | 'currency' | 'quantity' | 'amount_changed' | 'transactions' | 'restock_part_fulfilled' | 'shipping_changed'
+
+/**
+ * One of the order's payments a refund goes back to: its name as Shopify shows it and how much of the refund it takes.
+ * `manual`: it was paid outside Shopify (cash on delivery, a bank transfer), so Shopify only records the refund.
+ */
+export type CardPaymentFacts = { name: string; minor: number; manual: boolean }
+
+/**
+ * `suggestedMinor`: what Shopify would refund for these lines and this shipping, tax and discounts counted, in the asked
+ * currency. `payments`: where it would go; empty with a `problem`.
+ */
+export type CardRefundFacts = { problem: RefundProblem | null; suggestedMinor: number | null; lines: CardLineFacts[]; payments: CardPaymentFacts[] }
 
 /** The longest string `cardFacts` answers, in UTF-8 bytes of its JSON (as the read tools' caps). */
-export const CARD_FACTS_CAPS = { orderName: 40, customer: 120, product: 120, variant: 40, sku: 64 } as const
+export const CARD_FACTS_CAPS = { orderName: 40, customer: 120, product: 120, variant: 40, sku: 64, payment: 60 } as const
 
 // ---- Notices to listed Slack channels ----
 
@@ -590,7 +653,65 @@ export interface DeliveryGateway {
   postNotice(scope: CallerScope, req: PostNoticeRequest): Promise<HubResult<{ ts: string }>>
   listChannels(scope: CallerScope, req: { cursor?: string }): Promise<HubResult<{ channels: SlackChannel[]; nextCursor: string | null }>>
   checkChannel(scope: CallerScope, req: { channelId: string }): Promise<HubResult<SlackChannel>>
+  /** The teammate in Slack: one call as Inhouse's own bot (connectors/slack/bot.ts). */
+  slackBot<K extends SlackBotDo>(scope: CallerScope, call: SlackBotCall<K>): Promise<HubResult<SlackBotAnswers[K]>>
 }
+
+/**
+ * What the bot can be asked, and nothing else: each call's arguments are checked by the hub, and each answer holds only the
+ * named fields, never a token or a Slack body. `text` is what a notification shows; `blocks` are Slack's own (checked here
+ * only for size: the product builds them). `not_configured`: this brand has no Slack app for the teammate.
+ */
+export type SlackBotAsks = {
+  /** The workspace the bot is in, and this brand's address. Refused `workspace_mismatch` when it isn't the one this brand is pinned to. */
+  whoami: Record<never, never>
+  channels: { cursor?: string }
+  channel: { channelId: string }
+  /** Joins a public channel, so its messages reach us. */
+  join: { channelId: string }
+  person: { userId: string }
+  post: { channelId: string; threadTs?: string; text: string; blocks: unknown[] }
+  /** Shown to one person only, and gone when they reload Slack. */
+  whisper: { channelId: string; userId: string; threadTs?: string; text: string; blocks: unknown[] }
+  edit: { channelId: string; ts: string; text: string; blocks: unknown[] }
+  remove: { channelId: string; ts: string }
+  /** Opens a form, within 3 seconds of the click `triggerId` came from. */
+  form: { triggerId: string; view: Record<string, unknown> }
+  /** The messages of a thread before `beforeTs`, oldest first, the last 30 at most. */
+  thread: { channelId: string; threadTs: string; beforeTs: string }
+  sendFile: { channelId: string; threadTs: string; name: string; bytes: ArrayBuffer }
+  readFile: { fileId: string; maxBytes: number }
+  /** Sign in with Slack, for linking a person: the address to send their browser to. */
+  linkStart: { state: string; nonce: string }
+  /** The person the returned `code` proves, only when it was made for `nonce` and is in this brand's workspace. */
+  linkFinish: { code: string; nonce: string }
+}
+export type SlackPerson = {
+  userId: string
+  /** The name shown in Slack: for display, never to tell who someone is. */
+  name: string
+  /** `member`: a full member of the brand's own workspace. Anything Slack doesn't say plainly is not one. */
+  kind: 'member' | 'guest' | 'bot' | 'outside' | 'gone'
+}
+export type SlackBotAnswers = {
+  whoami: { teamId: string; userId: string; origin: string }
+  channels: { channels: SlackChannel[]; nextCursor: string | null }
+  channel: SlackChannel
+  join: SlackChannel
+  person: SlackPerson
+  post: { ts: string }
+  whisper: Record<never, never>
+  edit: Record<never, never>
+  remove: Record<never, never>
+  form: Record<never, never>
+  thread: { messages: { userId: string | null; text: string; ts: string }[] }
+  sendFile: { fileId: string }
+  readFile: { name: string; type: string; bytes: ArrayBuffer }
+  linkStart: { url: string }
+  linkFinish: { teamId: string; person: SlackPerson }
+}
+export type SlackBotDo = keyof SlackBotAsks
+export type SlackBotCall<K extends SlackBotDo = SlackBotDo> = { [D in K]: { do: D } & SlackBotAsks[D] }[K]
 
 // ---- The write entrypoint's contract ----
 
@@ -600,8 +721,8 @@ export interface DeliveryGateway {
  * `import type` from this file, so the list can't live here. The server's operation table is typed
  * `Record<WriteOperationKey, OperationEntry>`.
  */
-export { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
-export type { WriteOperationKey } from '../../shared/packs/installed.ts'
+export { HUB_OPERATIONS as WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+export type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
 
 /**
  * One send from the outbox dispatcher (`app/server/outbox/dispatch.ts`, the only holder of `HUB_WRITE`). `actionId` and
@@ -652,7 +773,7 @@ export type WriteRequest = {
  * `THROTTLE_WAIT_MS.default` when it's absent, and clamps any value to `THROTTLE_WAIT_MS.min` to `.max`. A throttle
  * that may have run something is `sent: 'unknown'` like any other unclear answer.
  */
-export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true; links?: string[] } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
 
 /**
  * A connected write's `value.result`: the server's answer (its text parts and `structuredContent`), joined, at most this

@@ -14,7 +14,7 @@ import { buildStart, type StartInput } from './run-start.ts'
 
 const input = (over: Partial<StartInput>): StartInput => ({
   turnId: 't_turn1', chatId: 'chat-a', sessionId: '00000000-0000-4000-8000-00000000000a', expect: null, text: 'hi', quote: null,
-  attachments: [], model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', effort: 'medium', maxTurns: 25,
+  attachments: [], model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', effort: 'medium', maxTurns: 25,
   webFetchDomains: [], systemPrompt: 'p', ...over,
 })
 

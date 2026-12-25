@@ -128,7 +128,7 @@ function namedApps(prompt: string): string[] {
 const slackNamed = (prompt: string): boolean => /Tools connected by address: [^\n]*Slack \(tools named `teamslack_\*`/.test(prompt)
 
 /**
- * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-5, and an Opus
+ * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-6, and an Opus
  * request is a 400 miss. Technical settings are written by an Admin: it writes g:mode, and the setting is read back as a
  * Member. Left as is, by design: g:mode stays Fast on the sandbox brand.
  */
@@ -159,10 +159,10 @@ async function pickFast(page: Page) {
   await page.keyboard.press('Escape')
 }
 
-/** A person starts a chat from Today with a question, on the Fast model; returns the new chat's id. */
-async function askFromToday(page: Page, text: string): Promise<string> {
-  await goTo(page, '#/today')
-  await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeVisible()
+/** A person starts a chat from New Task with a question, on the Fast model; returns the new chat's id. */
+async function askInNewTask(page: Page, text: string): Promise<string> {
+  await goTo(page, '#/chats/new')
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   await page.locator('[data-composer] textarea').fill(text)
   await pickFast(page)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -173,7 +173,7 @@ async function askFromToday(page: Page, text: string): Promise<string> {
 /** Dana asks (a scenario by name) and waits for the fixed answer; returns the run's tool steps as the person's trace shows them. */
 async function askAndRead(page: Page, request: APIRequestContext, scenario: string, question: string, answer: string, name: string, tools: string[]) {
   await ensureFastDefault(request)
-  const chat = await askFromToday(page, `scenario:${scenario} ${question} ${uid()}`)
+  const chat = await askInNewTask(page, `scenario:${scenario} ${question} ${uid()}`)
   await expect(log(page).getByText(answer, { exact: true })).toBeVisible({ timeout: 150_000 })
   // The run's tool steps, by the owner's trace route. The answer is on screen from the socket before its messages are stored (a turn's
   // are written in one batch when it ends), so the turn id is read from the chat's stored messages by condition: the user's message
@@ -309,8 +309,8 @@ test('S4: With Act stored, an alert to a listed Slack channel reaches the bell o
       { timeout: 60_000, message: "the person's bell holds the new alert" }).toBe(1)
     // What the person sees. The bell reads its notices when the app starts and on a page change; the alert came from the agent's own tool,
     // not from a notice the bell was told about, so the person goes to another page as they would, and the product's own page-change read
-    // brings it in. The popup's row is the notice's headline, "Message from your Inhouse agent", on both desktop and phone; the body is
-    // read through the API above, not in the popup.
+    // brings it in. The popup shows the notice's headline, "Message from your Inhouse agent", and under it what the agent wrote, on both
+    // desktop and phone.
     const unread = ((await apiOk(page, '/api/notifications')).items as { unread: boolean }[]).filter(i => i.unread).length
     expect(unread, 'the new alert is unread').toBeGreaterThan(0)
     await goTo(page, '#/today')
@@ -319,6 +319,7 @@ test('S4: With Act stored, an alert to a listed Slack channel reaches the bell o
     await expect(bell, 'the bell counts what the server holds').toHaveAccessibleName(`Notifications, ${unread} unread`)
     await bell.click()
     await expect(page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /^Message from your Inhouse agent/ }).first()).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Notifications' }).getByText(NOTICE_TEXT).first()).toBeVisible()
     await shot(page, 'S4-bell')
   } finally {
     // Put back what the brand had; a failure here is attached, never thrown over the test's own error.

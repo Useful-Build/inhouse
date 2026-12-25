@@ -50,6 +50,7 @@ describe('askTitle', () => {
     ['an answer with no text', () => message([]), 'empty'],
     ['an answer of blanks', () => message([{ type: 'text', text: ' \n ' }]), 'empty'],
     ['a body with no content', () => Response.json({ type: 'message' }), 'empty'],
+    ['an answer cut at the token cap', () => Response.json({ type: 'message', content: [{ type: 'text', text: 'Best sellers by' }], stop_reason: 'max_tokens' }), 'unfinished'],
     ["the gate's refusal", () => Response.json({ error: 'over budget' }, { status: 429 }), '429'],
     ['an upstream error', () => new Response('nope', { status: 500 }), '500'],
   ])('%s gives no title (%s)', async (_, answer, code) => {

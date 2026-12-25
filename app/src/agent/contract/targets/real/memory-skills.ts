@@ -28,19 +28,19 @@ export function memorySkillsRoute(method: string, args: unknown[]): { verbs: str
   }
 }
 
-interface Waiting { key: string; rev: number }
+interface Waiting { key: string; rev: number; proposal?: 'change' | 'retire' }
 const need = (what: string, r: { status: number; json: unknown }) => {
   if (r.status >= 300) throw new Error(`The real contract target couldn't ${what}: ${r.status} ${JSON.stringify(r.json)}`)
   return r.json
 }
 const waitingList = async (s: Signer): Promise<Waiting[]> => {
   const list = WaitingMemoryListSchema.parse(need('read the waiting facts', await s.api('admin', 'GET', '/api/memory/waiting')))
-  return list.facts.map(f => ({ key: f.key, rev: f.rev }))
+  return list.facts.map(f => ({ key: f.key, rev: f.rev, ...(f.retiring ? { proposal: 'retire' as const } : f.proposed !== undefined ? { proposal: 'change' as const } : {}) }))
 }
 
 /** Leaves no team fact waiting (each is rejected at its rev, as the Admin), so the approval case reads only what it seeded. */
 export async function resetWaitingMemory(s: Signer): Promise<void> {
-  for (const f of await waitingList(s)) need(`reject waiting fact ${f.key}`, await s.api('admin', 'PUT', `/api/memory/brand/${enc(f.key)}/approved`, { approved: false, ifRev: f.rev }))
+  for (const f of await waitingList(s)) need(`reject waiting fact ${f.key}`, await s.api('admin', 'PUT', `/api/memory/brand/${enc(f.key)}/approved`, { approved: false, ifRev: f.rev, ...(f.proposal && { proposal: f.proposal }) }))
 }
 
 /** The slice of node:sqlite the seeding uses (this program has no Node types; the module is loaded by name at run time). */

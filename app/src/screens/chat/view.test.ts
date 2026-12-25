@@ -5,7 +5,7 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { ChatEvent } from '../../../shared/contract/runs'
-import { emptyView, filesOfTurns, reduce } from './view'
+import { emptyView, filesOfTurns, helpersBack, reduce } from './view'
 import { runs } from '../../../shared/testing/prop-runs'
 import { STARTING, statusLine, statusWords } from './status'
 import { helpersOf, stoppedTurn } from './helpers'
@@ -27,7 +27,7 @@ describe('turn outcomes, each with its own words', () => {
     ['budget_busy', "This answer waited for others to finish and didn't get its turn. Try again in a minute."],
     ['max_turns', 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask an admin to raise the limit.'],
     ['pool_full', 'Your Inhouse agent is busy right now. Try again in a moment.'],
-    ['timeout', 'This answer took too long, so your Inhouse agent stopped it. Nothing was changed.'],
+    ['timeout', 'This answer took too long, so your Inhouse agent stopped it.'],
   ]
   // A person's turn that hit a limit may become a long job in the same step (Stage 1 M1-D): its words show with the next
   // event that isn't its `job.started` (here the run's end), see 'a turn that hits a limit' below.
@@ -44,6 +44,21 @@ describe('turn outcomes, each with its own words', () => {
   test('a turn that fails before it starts still shows what was asked', () => {
     const v = run(queued, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached' })
     expect(v.messages.map(m => m.id)).toEqual([`${T}.u`, `${T}.f`])
+  })
+})
+
+describe('a turn that made a change, then was stopped or cut off', () => {
+  const ENDS: [Extract<ChatEvent, { type: 'turn.finished' }>['outcome'], Extract<ChatEvent, { type: 'turn.finished' }>['reason']][] =
+    [['stopped', undefined], ['interrupted', undefined], ['failed', 'timeout'], ['failed', 'session_crashed'], ['failed', 'store'], ['failed', 'files'], ['failed', 'unknown']]
+  test.each(ENDS)('its end (%s %s) never says nothing was changed', (outcome, reason) => {
+    const v = run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' },
+      { type: 'part', turnId: T, messageId: `${T}.0`, part: { type: 'ask', actionId: 'ac_Aaaaaaaaaaaaaaaaaaaaaa' }, model: 'sonnet', at: AT },
+      { type: 'turn.finished', turnId: T, outcome, ...(reason ? { reason } : {}) },
+      { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } })
+    const end = v.messages.at(-1)!
+    const words = end.role === 'event' ? end.text : lastText(v)
+    expect(words).toMatch(/^(You stopped your|Your|This)/)
+    expect(words).not.toMatch(/nothing was changed/i)
   })
 })
 
@@ -220,20 +235,20 @@ describe('liveSteps track the running turn', () => {
     const v = run(
       queued,
       started,
-      step('s1', 'Reading Shopify orders…', 'Shopify'),
+      step('s1', 'Looking at your Shopify orders…', 'Shopify'),
       step('s2', 'Checking ShipBob shipments…', 'ShipBob'),
       step('s2', 'Checking ShipBob shipments (retry)…', 'ShipBob'),
       { type: 'step', turnId: 't_Other00000000000000000', stepId: 's3', label: 'Other turn' },
     )
     expect(v.thinking).toBe('Checking ShipBob shipments (retry)…')
     expect(v.liveSteps).toEqual([
-      { id: 's1', label: 'Reading Shopify orders…', tool: 'Shopify' },
+      { id: 's1', label: 'Looking at your Shopify orders…', tool: 'Shopify' },
       { id: 's2', label: 'Checking ShipBob shipments (retry)…', tool: 'ShipBob' },
     ])
   })
 
   test('clears liveSteps when the turn finishes, cancels, or the run finishes', () => {
-    const s1 = step('s1', 'Reading Shopify orders…', 'Shopify')
+    const s1 = step('s1', 'Looking at your Shopify orders…', 'Shopify')
     expect(run(queued, started, s1, { type: 'turn.finished', turnId: T, outcome: 'done' }).liveSteps).toEqual([])
     expect(run(queued, started, s1, { type: 'turn.cancelled', turnId: T, why: 'paused' }).liveSteps).toEqual([])
     expect(run(queued, started, s1, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } }).liveSteps).toEqual([])
@@ -247,9 +262,9 @@ describe('liveSteps track the running turn', () => {
     const card = (n: number): ChatEvent => ({ type: 'part', turnId: T, messageId: `${T}.${n}`, part: { type: 'ask', actionId: 'a_1' as never }, model: 'sonnet', at: AT })
     const v = run(
       queued, started,
-      step('s1', 'Reading Shopify orders…', 'Shopify'),
+      step('s1', 'Looking at your Shopify orders…', 'Shopify'),
       text(0), step('s2', 'Checking ShipBob shipments…', 'ShipBob'),
-      card(1), text(2), step('s3', 'Searching memory'), step('s2', 'Checking ShipBob shipments (retry)…', 'ShipBob'),
+      card(1), text(2), step('s3', 'Checking what it remembers'), step('s2', 'Checking ShipBob shipments (retry)…', 'ShipBob'),
       text(3),
       { type: 'turn.finished', turnId: T, outcome: 'done' },
       { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } },
@@ -288,14 +303,14 @@ describe('the starting turn and the status line (U-01)', () => {
   })
 
   test('a step names the line, the answer clears it, a later step brings it back, the turn end ends it', () => {
-    let v = run(queued, started(), step('s1', 'Searching memory'))
-    expect(statusText(true, v)).toBe('Searching memory')
+    let v = run(queued, started(), step('s1', 'Checking what it remembers'))
+    expect(statusText(true, v)).toBe('Checking what it remembers')
     v = reduce(v, part(0), AT)
     expect(v.thinking).toBeNull()
     expect(statusText(true, v), 'the line goes once the answer is being written').toBe('')
-    v = reduce(v, step('s2', 'Reading Shopify'), AT)
-    expect(statusText(true, v)).toBe('Reading Shopify')
-    expect(v.liveSteps.map(x => x.label)).toEqual(['Searching memory', 'Reading Shopify'])
+    v = reduce(v, step('s2', 'Looking at your Shopify'), AT)
+    expect(statusText(true, v)).toBe('Looking at your Shopify')
+    expect(v.liveSteps.map(x => x.label)).toEqual(['Checking what it remembers', 'Looking at your Shopify'])
     v = reduce(v, part(1), AT)
     expect(statusText(true, v)).toBe('')
     v = reduce(v, finished(), AT)
@@ -305,8 +320,8 @@ describe('the starting turn and the status line (U-01)', () => {
   })
 
   test("another turn's part leaves the live turn's line alone", () => {
-    const v = run(queued, started(), step('s1', 'Searching memory'), part(0, T2))
-    expect(statusText(true, v)).toBe('Searching memory')
+    const v = run(queued, started(), step('s1', 'Checking what it remembers'), part(0, T2))
+    expect(statusText(true, v)).toBe('Checking what it remembers')
   })
 
   test('a message sent while a turn is live is a chip; when the live turn ends it is starting and its question moves in', () => {
@@ -367,7 +382,7 @@ describe('the starting turn and the status line (U-01)', () => {
     const ev = fc.oneof(
       fc.record({ k: fc.constant('q' as const), t: fc.constantFrom(...turns), p: fc.constantFrom('now' as const, 'next' as const, 'later' as const) }),
       fc.record({ k: fc.constantFrom('start' as const, 'part' as const, 'end' as const, 'cancel' as const), t: fc.constantFrom(...turns) }),
-      fc.record({ k: fc.constant('step' as const), t: fc.constantFrom(...turns), label: fc.constantFrom('Searching memory', 'Reading Shopify', 'Using a tool') }),
+      fc.record({ k: fc.constant('step' as const), t: fc.constantFrom(...turns), label: fc.constantFrom('Checking what it remembers', 'Looking at your Shopify', 'Using one of your tools') }),
       fc.record({ k: fc.constant('notice' as const), code: fc.constantFrom('budget_busy' as const, 'pool_busy' as const, 'cap_reached' as const) }),
     )
     const NOTICES = new Set(["You're close to your spending limit, so this answer is waiting for others to finish", 'Your Inhouse agent is busy, so this answer starts in a moment.'])
@@ -389,6 +404,55 @@ describe('the starting turn and the status line (U-01)', () => {
         expect(words).not.toMatch(/Reading your question/)
       }
     }))
+  })
+})
+
+describe('a message queued behind a turn that asks a question', () => {
+  const B = 't_Bbbbbbbbbbbbbbbbbbbbbb'
+  const R = 't_Rrrrrrrrrrrrrrrrrrrrrr'
+  const behind: ChatEvent = { type: 'turn.queued', turnId: B, messageId: `${B}.u`, text: 'And last week?', attachments: [], priority: 'next', by: 'm_sam' }
+  const resume: ChatEvent = { type: 'turn.queued', turnId: R, messageId: `${R}.u`, text: '', attachments: [], priority: 'next', by: 'm_sam' }
+  const asked: ChatEvent[] = [queued, { type: 'turn.started', turnId: T, model: 'sonnet' }, behind, { type: 'turn.finished', turnId: T, outcome: 'done', waits: true }]
+  test('stays a chip while the chat waits for the answer: never shown as the turn that starts next', () => {
+    const v = run(...asked)
+    expect(v).toMatchObject({ waiting: true, starting: null, live: null })
+    expect(v.queued.map(q => q.turnId)).toEqual([B])
+    expect(v.messages.map(m => m.id)).toEqual([`${T}.u`])
+  })
+  test('the answer starts first, then the message', () => {
+    const answered = run(...asked, resume)
+    expect(answered).toMatchObject({ waiting: false, starting: R })
+    expect(answered.queued.map(q => q.turnId)).toEqual([B])
+    expect(answered.messages.map(m => m.id)).toEqual([`${T}.u`])
+    const done = run(...asked, resume, { type: 'turn.started', turnId: R, model: 'sonnet' }, { type: 'turn.finished', turnId: R, outcome: 'done' })
+    expect(done).toMatchObject({ waiting: false, starting: B })
+    expect(done.messages.map(m => m.id)).toEqual([`${T}.u`, `${B}.u`])
+  })
+  test('an answer that came before the asking turn ended starts first too', () => {
+    const v = run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' }, behind, resume, { type: 'turn.finished', turnId: T, outcome: 'done' })
+    expect(v).toMatchObject({ waiting: false, starting: R })
+    expect(v.queued.map(q => q.turnId)).toEqual([B])
+  })
+  test('one of two taken out of the queue: the other stays a chip, and the chat still waits', () => {
+    const C = 't_Cccccccccccccccccccccc'
+    const second: ChatEvent = { type: 'turn.queued', turnId: C, messageId: `${C}.u`, text: 'And the week before?', attachments: [], priority: 'next', by: 'm_sam' }
+    const v = run(...asked, second, { type: 'turn.finished', turnId: B, outcome: 'stopped' })
+    expect(v).toMatchObject({ waiting: true, starting: null, live: null })
+    expect(v.queued.map(q => q.turnId)).toEqual([C])
+    expect(v.messages.map(m => m.id)).not.toContain(`${C}.u`)
+  })
+  test('answered, its turn waiting to start: the line says what it waits for, never for the person, and a new message is a chip', () => {
+    const C = 't_Cccccccccccccccccccccc'
+    const sent: ChatEvent = { type: 'turn.queued', turnId: C, messageId: `${C}.u`, text: 'One more thing', attachments: [], priority: 'next', by: 'm_sam' }
+    const v = run(...asked, resume, { type: 'notice', code: 'budget_busy' }, sent)
+    expect(v).toMatchObject({ waiting: false, starting: R })
+    expect(v.queued.map(q => q.turnId)).toEqual([B, C])
+    expect(statusWords(statusLine(true, v, null, true, 'answer'))).toBe("You're close to your spending limit, so this answer is waiting for others to finish")
+    expect(statusWords(statusLine(true, run(...asked, resume, sent), null, true, 'answer'))).toBe('Getting started')
+  })
+  test('nobody answered: the message starting, or the run ending, ends the wait', () => {
+    expect(run(...asked, { type: 'turn.started', turnId: B, model: 'sonnet' })).toMatchObject({ waiting: false, live: B, queued: [] })
+    expect(run(...asked, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } }).waiting).toBe(false)
   })
 })
 
@@ -423,27 +487,27 @@ describe("a turn's helpers (`helperFrames`, helpers.ts `helpersOf`)", () => {
   /** Each event at its own second. */
   const timed = (...events: [number, ChatEvent][]) => events.reduce((v, [s, e]) => reduce(v, e, at(s), R), emptyView())
   const helpers = (v: ChatView) => helpersOf(v.helperFrames[T] ?? [])
-  const brief = (v: ChatView) => helpers(v).map(h => [h.name, h.state, h.step?.label ?? null, h.endMs === null ? null : (h.endMs - h.startMs) / 1000])
+  const brief = (v: ChatView) => helpers(v).map(h => [h.name, h.state, h.steps.at(-1)?.label ?? null, h.endMs === null ? null : (h.endMs - h.startMs) / 1000])
 
   test('start in order, take their own steps, end by their results and keep after the turn', () => {
-    const v = timed([0, queued], [0, start], [1, stepOf(0, 'Asking a helper', undefined, 'Agent')], [1, began('hA', 'Read refund reasons')],
+    const v = timed([0, queued], [0, start], [1, stepOf(0, 'Bringing in helpers', undefined, 'Agent')], [1, began('hA', 'Read refund reasons')],
       [2, began('hB', 'Pull Klaviyo flows')], [3, began('hC', 'Compare last 4 weeks', 'files')],
-      [4, stepOf(1, 'Searching past tasks', 'hA')], [5, stepOf(2, 'Using a tool', 'hB', 'mcp__apps__klaviyo_flows_search')], [6, stepOf(3, 'Reading a file')],
+      [4, stepOf(1, 'Looking at past tasks', 'hA')], [5, stepOf(2, 'Using one of your tools', 'hB', 'mcp__apps__klaviyo_flows_search')], [6, stepOf(3, 'Reading a file')],
       [13, endOf('hB', 'failed')], [16, endOf('hA', 'done')],
       // Late or repeated words change nothing: a step after its helper ended, a second end, an unknown helper.
-      [17, stepOf(4, 'Reading Shopify', 'hA')], [18, endOf('hA', 'failed')], [18, endOf('hZ', 'done')], [18, stepOf(5, 'Reading a file', 'hZ')])
+      [17, stepOf(4, 'Looking at your Shopify', 'hA')], [18, endOf('hA', 'failed')], [18, endOf('hZ', 'done')], [18, stepOf(5, 'Reading a file', 'hZ')])
     expect(brief(v)).toEqual([
-      ['Read refund reasons', 'done', 'Searching past tasks', 15],
-      ['Pull Klaviyo flows', 'failed', 'Using a tool', 11],
+      ['Read refund reasons', 'done', 'Looking at past tasks', 15],
+      ['Pull Klaviyo flows', 'failed', 'Using one of your tools', 11],
       ['Compare last 4 weeks', 'working', null, null],
     ])
-    expect(helpers(v)[1]!.step).toEqual({ label: 'Using a tool', tool: 'mcp__apps__klaviyo_flows_search' })
+    expect(helpers(v)[1]!.steps).toEqual([{ id: `${T}.s2`, label: 'Using one of your tools', tool: 'mcp__apps__klaviyo_flows_search' }])
     // The main agent's step and a helper's step both still count as the turn's steps.
-    expect(v.turnSteps[T]!.map(s => s.label)).toEqual(['Asking a helper', 'Searching past tasks', 'Using a tool', 'Reading a file', 'Reading Shopify', 'Reading a file'])
+    expect(v.turnSteps[T]!.map(s => s.label)).toEqual(['Bringing in helpers', 'Looking at past tasks', 'Using one of your tools', 'Reading a file', 'Looking at your Shopify', 'Reading a file'])
     const after = reduce(v, finish('done'), at(24), R)
     expect(brief(after)).toEqual([
-      ['Read refund reasons', 'done', 'Searching past tasks', 15],
-      ['Pull Klaviyo flows', 'failed', 'Using a tool', 11],
+      ['Read refund reasons', 'done', 'Looking at past tasks', 15],
+      ['Pull Klaviyo flows', 'failed', 'Using one of your tools', 11],
       ['Compare last 4 weeks', 'stopped', null, 21],
     ])
   })
@@ -464,6 +528,15 @@ describe("a turn's helpers (`helperFrames`, helpers.ts `helpersOf`)", () => {
   test("a helper's start for a turn that isn't live, or seen twice, adds nothing", () => {
     expect(timed([0, queued], [1, began('hA', 'A')]).helperFrames[T]).toBeUndefined()
     expect(brief(timed([0, queued], [0, start], [1, began('hA', 'A')], [2, began('hA', 'A again')]))).toEqual([['A', 'working', null, null]])
+  })
+
+  test('every helper is back only once each one it started has ended', () => {
+    const back = (...events: [number, ChatEvent][]) => helpersBack(timed([0, queued], [0, start], ...events).helperFrames[T])
+    expect(back()).toBe(false)
+    expect(back([1, began('hA', 'A')], [2, began('hB', 'B')], [3, endOf('hA', 'done')])).toBe(false)
+    expect(back([1, began('hA', 'A')], [2, began('hB', 'B')], [3, endOf('hA', 'done')], [4, endOf('hB', 'failed')])).toBe(true)
+    // A late helper is out again.
+    expect(back([1, began('hA', 'A')], [2, endOf('hA', 'done')], [3, began('hB', 'B')])).toBe(false)
   })
 
   // Property: for any order of the turn's events, each helper shows once, in the order it started; an ended helper never

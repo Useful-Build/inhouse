@@ -1,0 +1,58 @@
+{
+ "row": {
+  "caseId": "T03",
+  "cat": "choice",
+  "pair": "memory_update/save",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "memory_update"
+  ],
+  "toolSearches": 0,
+  "answer": "I changed the saved note on Norda Ceramics from a minimum order of 120 units to ",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5330,
+   "cacheReadTokens": 62483,
+   "outputTokens": 369,
+   "cacheCreation1hTokens": 5330
+  },
+  "turnId": "t_a9W2gKN5m0eF2A1YvKhgaw",
+  "askedAs": "eval-50198421161-1-t03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5330,
+   "cacheReadTokens": 62483,
+   "outputTokens": 369,
+   "cacheCreation1hTokens": 5330
+  },
+  "costUsd": 0.035,
+  "answer": "I changed the saved note on Norda Ceramics from a minimum order of 120 units to ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "56c036ffa64b8c53fb82950deec2c421fd71f0b48ccb9a460e0c822c7fbb063f",
+    "inputExcerpt": "{\"query\":\"Norda minimum order\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "4de6327c8abb2447c1ac252b03eba2ef11df2eee361aea4b58f05aa8e424a599",
+    "inputExcerpt": "{\"memory_id\":\"m_norda\",\"fact\":\"Norda Ceramics, our mug supplier: lead time 6 wee",
+    "resultExcerpt": "Updated (the row's text changed)",
+    "isError": false
+   }
+  ]
+ }
+}

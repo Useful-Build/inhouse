@@ -1,17 +1,8 @@
 {
-  "fieldGuide": {
-    "need": "lowest stage index",
-    "mine": "made by the brand team in a task",
-    "body": "the skill's SKILL.md, frontmatter included: in skill-bodies.json by skill name, loaded when a skill's page opens",
-    "tools": "tool keys it reads",
-    "routines": "names of the routines that use it",
-    "updatedAt": "when it last changed",
-    "versions": "saved versions, newest first"
-  },
   "skills": [
     {
       "n": "Morning check",
-      "d": "Reads every tool at 6:00 AM and ranks what needs you.",
+      "d": "Reads your store and the tools it checks at each check, and ranks what needs you.",
       "icon": "wb_twilight",
       "need": 0,
       "by": "Inhouse",

@@ -178,7 +178,7 @@ export function runStart(over: Partial<RunStart> = {}): RunStart {
     sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11',
     resume: false,
     prompt: 'echo:m:1',
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     sideModel: 'claude-haiku-5-5',
     systemPrompt: '',
     attachments: [],
@@ -196,8 +196,8 @@ export function runStart(over: Partial<RunStart> = {}): RunStart {
 export const protocolHeaders = { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) }
 
 /** POSTs a run (202) and waits for its `released`; the run's events as the egress holds them, `released` left out. */
-export async function postRun(root: TestRoot, start: RunStart, version = PROTOCOL_VERSION): Promise<RunEvent[]> {
-  return openRun(root, start, version).done
+export async function postRun(root: TestRoot, start: RunStart, version = PROTOCOL_VERSION, headers: Record<string, string> = {}): Promise<RunEvent[]> {
+  return openRun(root, start, version, headers).done
 }
 
 /**
@@ -205,9 +205,9 @@ export async function postRun(root: TestRoot, start: RunStart, version = PROTOCO
  * included); `done` resolves once `released` is held, with every event before it (heartbeats left out too);
  * `released` with the `released` event itself.
  */
-export function openRun(root: TestRoot, start: RunStart, version = PROTOCOL_VERSION) {
+export function openRun(root: TestRoot, start: RunStart, version = PROTOCOL_VERSION, headers: Record<string, string> = {}) {
   const admitted = (async () => {
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(version) }, body: JSON.stringify(start) })
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, ...headers, [PROTOCOL_HEADER]: String(version) }, body: JSON.stringify(start) })
     const text = await res.text()
     if (res.status !== 202) throw new Error(`POST /runs ${res.status}: ${text}`)
     RunAdmission.parse(JSON.parse(text))

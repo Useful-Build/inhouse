@@ -15,7 +15,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { Button, CardGrid, EmptyState, Icon, IconButton, IconTile, LogoTile, MenuItem, Page, PageHeader, SectionHeader, Segmented, Switch } from '../ui'
+import { Button, CardGrid, EmptyState, Icon, IconButton, IconTile, LogoTile, MenuItem, Page, PageHeader, SectionHeader, Switch } from '../ui'
+import { Select } from '../ui/select-field'
+import { PluginsHeader } from './view-header'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
 import { Disclosures } from '../ui/disclosures'
 import { LoadError } from '../ui/retry'
@@ -28,7 +30,8 @@ import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 
 const SECTION_HEAD = 'mb-1.5'
-const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'Built-in'], ['mine', 'By your team']]
+const SHOW: Record<SkillTab, string> = { all: 'All skills', team: 'Built-in', mine: 'By your team' }
+const SHOWS = Object.keys(SHOW) as SkillTab[]
 /** What a new chat starts with to make a skill: the agent's Skill Creator takes it from there. */
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
 /** What a brand skill's "Edit in a task" starts with. */
@@ -56,7 +59,6 @@ export function Skills() {
   const tab = useUi(s => s.skillTab)
   const patch = useUi(s => s.patch)
   const newChat = useUi(s => s.newChat)
-  const phone = useUi(s => s.phone)
   const openSkill = useUi(s => s.openSkill)
 
   /** Name plus how many times it came before in the same list: unique, and steady while nothing is added in front. */
@@ -72,10 +74,10 @@ export function Skills() {
 
   return (
     <Page>
-      <PageHeader title="Skills" description="Instructions that teach your Inhouse agent a job. Make your own in a task, or use the built-in ones from Inhouse."
-        actions={<Segmented label="Show skills" value={tab} options={TABS} onChange={v => patch({ skillTab: v })} className={cn(phone && '*:min-h-11')} />} />
-      <div className="mt-5.5 flex gap-2.5">
-        <SearchBox value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" />
+      <PluginsHeader view="skills" />
+      <div className="mt-5.5 flex flex-wrap gap-2.5">
+        <SearchBox value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" className="basis-55" />
+        <Select label="Show skills" value={SHOW[tab]} options={SHOWS.map(k => SHOW[k])} onChange={v => patch({ skillTab: SHOWS.find(k => SHOW[k] === v)! })} minWidth={140} />
         {/* The agent's Skill Creator makes it with the person in a new chat, and saves it for the whole team. */}
         <Button size="lg" onClick={() => newChat(CREATE_SKILL_PROMPT)}><Icon name="add" size={18} />Create a skill</Button>
       </div>
@@ -253,7 +255,7 @@ export function SkillPage() {
   )
   const switchIt = () => {
     agent.setToggle(toggle, !on)
-    showToast(on ? `${s.n} is off. Your Inhouse agent won't use it.` : `${s.n} is on again`, { icon: on ? 'pause' : 'play_arrow', ms: 4000 })
+    showToast(on ? `${s.n} is off. Your Inhouse agent won't use it.` : `${s.n} is on again`, { icon: on ? 'pause' : 'play_arrow' })
   }
 
   return (

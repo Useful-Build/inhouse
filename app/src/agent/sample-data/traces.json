@@ -13,7 +13,7 @@
   "usedBy": {
     "stuck": "answer to \"Which orders are stuck over 3 days?\"",
     "routine": "the follow-up that drafts a message and creates a routine",
-    "morning": "the 6:00 AM morning check",
+    "morning": "the morning check",
     "draft": "drafting one fix (opened from Activity)",
     "generic": "an answer from this morning's findings, and the off-script answer",
     "other keys": "one per seeded answer (chats.json) and per scripted answer (chat-script.json), named in its \"trace\"",
@@ -85,7 +85,7 @@
           "startSeconds": 5.5,
           "endSeconds": 9.3,
           "depth": 1,
-          "detail": "Sonnet 5.5 · 2 sources cited"
+          "detail": "Sonnet 5.6 · 2 sources cited"
         },
         {
           "label": "Answer",
@@ -144,10 +144,10 @@
           "startSeconds": 3.4,
           "endSeconds": 9.8,
           "depth": 1,
-          "detail": "Sonnet 5.5 · in your tone · waits for approval"
+          "detail": "Sonnet 5.6 · in your tone · asked for approval"
         },
         {
-          "label": "The post waits for approval",
+          "label": "The post asked for approval",
           "kind": "approval",
           "startSeconds": 9.8,
           "endSeconds": 41,
@@ -214,28 +214,12 @@
           "detail": "Read 2,184 orders and 312 products"
         },
         {
-          "label": "Amazon · orders and settlements",
-          "kind": "tool",
-          "startSeconds": 1.2,
-          "endSeconds": 22,
-          "depth": 1,
-          "detail": "Read 1 settlement and 640 orders"
-        },
-        {
           "label": "ShipBob · inventory and shipments",
           "kind": "tool",
           "startSeconds": 1.4,
           "endSeconds": 11,
           "depth": 1,
           "detail": "Read 3 warehouses"
-        },
-        {
-          "label": "Xero · expected payouts",
-          "kind": "tool",
-          "startSeconds": 1.6,
-          "endSeconds": 9,
-          "depth": 1,
-          "detail": "Read 12 invoices and 4 payouts"
         },
         {
           "label": "Gorgias · new tickets",
@@ -246,20 +230,12 @@
           "detail": "Read 86 tickets"
         },
         {
-          "label": "Meta Ads · spend and results",
-          "kind": "tool",
-          "startSeconds": 2,
-          "endSeconds": 7,
-          "depth": 1,
-          "detail": "Read 9 campaigns"
-        },
-        {
-          "label": "Found 6 things that need you",
+          "label": "Found what needs you",
           "kind": "model",
           "startSeconds": 23,
           "endSeconds": 61,
           "depth": 1,
-          "detail": "Sonnet 5.5 · ranked by money at risk"
+          "detail": "Sonnet 5.6 · ranked by money at risk"
         },
         {
           "label": "Wrote Today's list",
@@ -275,7 +251,7 @@
           "startSeconds": 105,
           "endSeconds": 117.5,
           "depth": 1,
-          "detail": "6 things, most urgent first"
+          "detail": "Most urgent first"
         }
       ]
     },
@@ -294,7 +270,7 @@
           "startSeconds": 0,
           "endSeconds": 14.2,
           "depth": 0,
-          "detail": "Part of the morning check"
+          "detail": "Part of the check that found it"
         },
         {
           "label": "Your tools · the numbers behind the problem",
@@ -326,7 +302,7 @@
           "startSeconds": 1.7,
           "endSeconds": 6.2,
           "depth": 1,
-          "detail": "Sonnet 5.5 · from what your tools showed"
+          "detail": "Sonnet 5.6 · from what your tools showed"
         },
         {
           "label": "Drafted it in your words",
@@ -334,7 +310,7 @@
           "startSeconds": 6.3,
           "endSeconds": 13.6,
           "depth": 1,
-          "detail": "Sonnet 5.5 · in your team's format"
+          "detail": "Sonnet 5.6 · in your team's format"
         },
         {
           "label": "Sent to Approvals",
@@ -342,7 +318,7 @@
           "startSeconds": 13.6,
           "endSeconds": 14.2,
           "depth": 1,
-          "detail": "Waits for the person who approves it"
+          "detail": "Asked the person who approves it"
         }
       ]
     },
@@ -377,7 +353,7 @@
           "startSeconds": 0.5,
           "endSeconds": 6.6,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -444,7 +420,7 @@
           "startSeconds": 6.9,
           "endSeconds": 12.2,
           "depth": 1,
-          "detail": "Sonnet 5.5 · 2 sources cited"
+          "detail": "Sonnet 5.6 · 2 sources cited"
         },
         {
           "label": "Answer",
@@ -503,7 +479,7 @@
           "startSeconds": 3.2,
           "endSeconds": 7.7,
           "depth": 1,
-          "detail": "Sonnet 5.5 · a table and 2 sources"
+          "detail": "Sonnet 5.6 · a table and 2 sources"
         },
         {
           "label": "Answer",
@@ -554,7 +530,7 @@
           "startSeconds": 1.2,
           "endSeconds": 6,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -592,7 +568,7 @@
           "detail": "Output: days of stock for 38 products"
         },
         {
-          "label": "PO sheet · open purchase orders",
+          "label": "Xero · open purchase orders",
           "kind": "tool",
           "startSeconds": 2.7,
           "endSeconds": 3.2,
@@ -605,13 +581,64 @@
           "startSeconds": 3.3,
           "endSeconds": 10.4,
           "depth": 1,
-          "detail": "Sonnet 5.5 · ranked by days of stock"
+          "detail": "Sonnet 5.6 · ranked by days of stock"
         },
         {
           "label": "Answer",
           "kind": "answer",
           "startSeconds": 10.4,
           "endSeconds": 10.6,
+          "depth": 1,
+          "detail": "Sent to the task"
+        }
+      ]
+    },
+    "reorder-rule": {
+      "title": "We keep running low on the popular ones. Can the whole team reorder at 28 days of stock, not 21?",
+      "durationSeconds": 4.6,
+      "cost": {
+        "minor": 2,
+        "currency": "USD"
+      },
+      "tokens": "6.2k",
+      "steps": [
+        {
+          "label": "Inhouse agent",
+          "kind": "root",
+          "startSeconds": 0,
+          "endSeconds": 4.6,
+          "depth": 0,
+          "detail": "Question in the task"
+        },
+        {
+          "label": "Memory · reorder rule",
+          "kind": "tool",
+          "startSeconds": 0.2,
+          "endSeconds": 0.8,
+          "depth": 1,
+          "detail": "Output: under 21 days of stock"
+        },
+        {
+          "label": "Memory · propose 28 days",
+          "kind": "tool",
+          "startSeconds": 0.9,
+          "endSeconds": 1.4,
+          "depth": 1,
+          "detail": "Output: proposed to the admins"
+        },
+        {
+          "label": "Wrote the answer",
+          "kind": "model",
+          "startSeconds": 1.5,
+          "endSeconds": 4.4,
+          "depth": 1,
+          "detail": "Sonnet 5.6"
+        },
+        {
+          "label": "Answer",
+          "kind": "answer",
+          "startSeconds": 4.4,
+          "endSeconds": 4.6,
           "depth": 1,
           "detail": "Sent to the task"
         }
@@ -656,7 +683,7 @@
           "startSeconds": 2,
           "endSeconds": 5.2,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -723,7 +750,7 @@
           "startSeconds": 8.2,
           "endSeconds": 13.8,
           "depth": 1,
-          "detail": "Sonnet 5.5 · 2 sources cited"
+          "detail": "Sonnet 5.6 · 2 sources cited"
         },
         {
           "label": "Answer",
@@ -833,7 +860,7 @@
           "startSeconds": 6,
           "endSeconds": 19.4,
           "depth": 1,
-          "detail": "Sonnet 5.5 · compared with the week before"
+          "detail": "Sonnet 5.6 · compared with the week before"
         },
         {
           "label": "Library · saved the report",
@@ -879,7 +906,7 @@
           "detail": "Output: 295 left, 21 a day"
         },
         {
-          "label": "PO sheet · Kestrel lead time",
+          "label": "Xero · Kestrel lead time",
           "kind": "tool",
           "startSeconds": 1.2,
           "endSeconds": 1.6,
@@ -900,7 +927,7 @@
           "startSeconds": 2.1,
           "endSeconds": 7.4,
           "depth": 1,
-          "detail": "Sonnet 5.5 · 600 covers about 4 weeks"
+          "detail": "Sonnet 5.6 · 600 covers about 4 weeks"
         },
         {
           "label": "Library · saved the options",
@@ -967,7 +994,7 @@
           "startSeconds": 3.8,
           "endSeconds": 7.9,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -997,20 +1024,12 @@
           "detail": "Question in the task"
         },
         {
-          "label": "PO sheet · last 6 Kestrel orders",
-          "kind": "tool",
-          "startSeconds": 0.2,
-          "endSeconds": 1,
-          "depth": 1,
-          "detail": "Output: 13 to 16 days, 14 on average"
-        },
-        {
           "label": "ShipBob · receiving log for Kestrel orders",
           "kind": "tool",
-          "startSeconds": 1.1,
+          "startSeconds": 0.2,
           "endSeconds": 2.2,
           "depth": 1,
-          "detail": "Output: received 13 to 16 days after each order"
+          "detail": "Output: 13 to 16 days after each order, 14 on average"
         },
         {
           "label": "Library · saved a chart",
@@ -1026,7 +1045,7 @@
           "startSeconds": 3,
           "endSeconds": 7.1,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1064,7 +1083,7 @@
           "detail": "Output: days of stock for 38 products"
         },
         {
-          "label": "PO sheet · open purchase orders",
+          "label": "Xero · open purchase orders",
           "kind": "tool",
           "startSeconds": 2.7,
           "endSeconds": 3.1,
@@ -1072,12 +1091,20 @@
           "detail": "Output: PO-1187 is late"
         },
         {
+          "label": "Shopify · stock on hand",
+          "kind": "tool",
+          "startSeconds": 3.2,
+          "endSeconds": 3.8,
+          "depth": 1,
+          "detail": "Output: stock for the 3 fastest sellers"
+        },
+        {
           "label": "Wrote the answer",
           "kind": "model",
-          "startSeconds": 3.2,
+          "startSeconds": 3.9,
           "endSeconds": 9,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1107,7 +1134,7 @@
           "detail": "Question in the task"
         },
         {
-          "label": "Cin7 · open purchase orders",
+          "label": "Xero · open purchase orders",
           "kind": "tool",
           "startSeconds": 0.2,
           "endSeconds": 1.4,
@@ -1128,7 +1155,7 @@
           "startSeconds": 3,
           "endSeconds": 8.4,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1171,7 +1198,7 @@
           "startSeconds": 2.9,
           "endSeconds": 8.2,
           "depth": 1,
-          "detail": "Sonnet 5.5 · the query, a table and a list"
+          "detail": "Sonnet 5.6 · the query, a table and a list"
         },
         {
           "label": "Answer",
@@ -1265,7 +1292,7 @@
           "startSeconds": 1.5,
           "endSeconds": 6.3,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Tested it on 3 past cases",
@@ -1424,7 +1451,7 @@
           "detail": "One card with 450 changes"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 3.1,
           "endSeconds": 3.2,
@@ -1437,7 +1464,7 @@
           "startSeconds": 3.2,
           "endSeconds": 9.2,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1480,7 +1507,7 @@
           "startSeconds": 1.2,
           "endSeconds": 5.9,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1526,7 +1553,7 @@
           "detail": "One card with 450 changes"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 3.2,
           "endSeconds": 3.3,
@@ -1539,7 +1566,7 @@
           "startSeconds": 3.4,
           "endSeconds": 8.6,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1569,7 +1596,7 @@
           "detail": "Question in the task"
         },
         {
-          "label": "Using a tool",
+          "label": "Using one of your tools",
           "kind": "tool",
           "startSeconds": 0.2,
           "endSeconds": 0.8,
@@ -1593,7 +1620,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 2.7,
           "endSeconds": 2.8,
@@ -1601,12 +1628,12 @@
           "detail": "Nothing goes out until someone allows it"
         },
         {
-          "label": "Wrote the answer",
+          "label": "Worked out the order",
           "kind": "model",
           "startSeconds": 2.9,
           "endSeconds": 7.2,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1651,7 +1678,7 @@
           "startSeconds": 1.0,
           "endSeconds": 4.0,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1689,7 +1716,7 @@
           "detail": "Needs an exact approval"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 1.1,
           "endSeconds": 1.2,
@@ -1702,7 +1729,7 @@
           "startSeconds": 1.3,
           "endSeconds": 4.7,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1745,13 +1772,67 @@
           "startSeconds": 1.0,
           "endSeconds": 2.9,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
           "kind": "answer",
           "startSeconds": 2.9,
           "endSeconds": 3.1,
+          "depth": 1,
+          "detail": "Sent to the task"
+        }
+      ]
+    },
+    "stock-allowed": {
+      "title": "Add 40 units of stock to item 8012.",
+      "durationSeconds": 4.2,
+      "cost": {
+        "minor": 2,
+        "currency": "USD"
+      },
+      "tokens": "5.8k",
+      "steps": [
+        {
+          "label": "Inhouse agent",
+          "kind": "root",
+          "startSeconds": 0,
+          "endSeconds": 4.2,
+          "depth": 0,
+          "detail": "Question in the task"
+        },
+        {
+          "label": "Checking stock in Shopify",
+          "kind": "tool",
+          "startSeconds": 0.2,
+          "endSeconds": 0.9,
+          "depth": 1,
+          "detail": "mcp__apps__inventory_levels_get",
+          "outcome": "ok"
+        },
+        {
+          "label": "Getting a change ready in Shopify",
+          "kind": "tool",
+          "startSeconds": 1,
+          "endSeconds": 2.1,
+          "depth": 1,
+          "detail": "mcp__actions__shopify_inventory_restock",
+          "outcome": "ok",
+          "ran": true
+        },
+        {
+          "label": "Wrote the answer",
+          "kind": "model",
+          "startSeconds": 2.1,
+          "endSeconds": 4,
+          "depth": 1,
+          "detail": "Sonnet 5.6"
+        },
+        {
+          "label": "Answer",
+          "kind": "answer",
+          "startSeconds": 4,
+          "endSeconds": 4.2,
           "depth": 1,
           "detail": "Sent to the task"
         }
@@ -1791,7 +1872,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 1.8,
           "endSeconds": 1.9,
@@ -1804,7 +1885,7 @@
           "startSeconds": 1.9,
           "endSeconds": 4.9,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1850,7 +1931,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 1.9,
           "endSeconds": 2,
@@ -1863,7 +1944,7 @@
           "startSeconds": 2,
           "endSeconds": 5.4,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1901,7 +1982,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 1,
           "endSeconds": 1.1,
@@ -1914,7 +1995,7 @@
           "startSeconds": 1.1,
           "endSeconds": 4.6,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -1949,7 +2030,7 @@
           "startSeconds": 0,
           "endSeconds": 1.6,
           "depth": 1,
-          "detail": "Opus 5.5 · split into apparel, drinkware and packs"
+          "detail": "Opus 5.6 · split into apparel, drinkware and packs"
         },
         {
           "label": "Shopify · active SKUs and unit costs",
@@ -2024,7 +2105,7 @@
           "startSeconds": 143,
           "endSeconds": 166,
           "depth": 2,
-          "detail": "Sonnet 5.5 · grouped 84 outerwear and fleece variants"
+          "detail": "Sonnet 5.6 · grouped 84 outerwear and fleece variants"
         },
         {
           "label": "Asking a helper",
@@ -2056,7 +2137,7 @@
           "startSeconds": 237,
           "endSeconds": 282,
           "depth": 2,
-          "detail": "Opus 5.5 · Trail Shell Olive M at 33%, Summit Fleece Slate S at 34%"
+          "detail": "Opus 5.6 · Trail Shell Olive M at 33%, Summit Fleece Slate S at 34%"
         },
         {
           "label": "Summarized apparel findings",
@@ -2064,7 +2145,7 @@
           "startSeconds": 285,
           "endSeconds": 310,
           "depth": 1,
-          "detail": "Opus 5.5 · flagged 2 variants under 35%"
+          "detail": "Opus 5.6 · flagged 2 variants under 35%"
         },
         {
           "label": "Answer",
@@ -2107,7 +2188,7 @@
           "startSeconds": 3.9,
           "endSeconds": 7.1,
           "depth": 1,
-          "detail": "Output: PO-1187 waiting at receiving"
+          "detail": "Output: PO-1187 is open, none of its 420 received"
         },
         {
           "label": "Ranked low-cover SKUs",
@@ -2115,7 +2196,7 @@
           "startSeconds": 7.2,
           "endSeconds": 10,
           "depth": 1,
-          "detail": "Opus 5.5 · listed 9 SKUs under 30 days of cover"
+          "detail": "Opus 5.6 · listed 9 SKUs under 30 days of cover"
         }
       ]
     },
@@ -2174,7 +2255,7 @@
           "startSeconds": 159,
           "endSeconds": 236,
           "depth": 2,
-          "detail": "Sonnet 5.5 · buffer 4 days for customs"
+          "detail": "Sonnet 5.6 · buffer 4 days for customs"
         },
         {
           "label": "Summarized lead-time checks",
@@ -2182,7 +2263,7 @@
           "startSeconds": 239,
           "endSeconds": 292,
           "depth": 1,
-          "detail": "Opus 5.5 · preparing final order table"
+          "detail": "Opus 5.6 · preparing final order table"
         },
         {
           "label": "Answer",
@@ -2233,7 +2314,7 @@
           "startSeconds": 189,
           "endSeconds": 266,
           "depth": 1,
-          "detail": "Opus 5.5 · 2 sources cited"
+          "detail": "Opus 5.6 · 2 sources cited"
         },
         {
           "label": "Answer",
@@ -2402,7 +2483,7 @@
           "startSeconds": 11.4,
           "endSeconds": 15.2,
           "depth": 1,
-          "detail": "Opus 5.5 · compared with Cairn Insulated Bottle ($34)"
+          "detail": "Opus 5.6 · compared with Cairn Insulated Bottle ($34)"
         },
         {
           "label": "Answer",
@@ -2453,7 +2534,7 @@
           "startSeconds": 6,
           "endSeconds": 8.2,
           "depth": 1,
-          "detail": "Opus 5.5"
+          "detail": "Opus 5.6"
         },
         {
           "label": "Answer",
@@ -2504,7 +2585,7 @@
           "startSeconds": 6.2,
           "endSeconds": 8.4,
           "depth": 1,
-          "detail": "Opus 5.5"
+          "detail": "Opus 5.6"
         },
         {
           "label": "Answer",
@@ -2563,7 +2644,7 @@
           "startSeconds": 7.9,
           "endSeconds": 10.2,
           "depth": 1,
-          "detail": "Opus 5.5"
+          "detail": "Opus 5.6"
         },
         {
           "label": "Answer",
@@ -2630,7 +2711,7 @@
           "startSeconds": 237,
           "endSeconds": 322,
           "depth": 1,
-          "detail": "Opus 5.5"
+          "detail": "Opus 5.6"
         },
         {
           "label": "Answer",
@@ -2665,10 +2746,10 @@
           "startSeconds": 0.3,
           "endSeconds": 4.6,
           "depth": 1,
-          "detail": "Input: Maya Lin's open ticket in Larkdesk, the refund on order 4807 in Shopify · Output: ticket 5102, and a $64.00 refund that went out · 1 change waits for an admin"
+          "detail": "Input: Maya Lin's open ticket in Larkdesk, the refund on order 4807 in Shopify · Output: ticket 5102, and a $64.00 refund that went out · 1 change sent to an admin"
         },
         {
-          "label": "Waits for an admin",
+          "label": "Asked for an admin's approval",
           "kind": "approval",
           "startSeconds": 4.7,
           "endSeconds": 4.8,
@@ -2681,7 +2762,7 @@
           "startSeconds": 4.9,
           "endSeconds": 8.9,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",
@@ -2740,7 +2821,7 @@
           "startSeconds": 2.7,
           "endSeconds": 7.9,
           "depth": 1,
-          "detail": "Sonnet 5.5"
+          "detail": "Sonnet 5.6"
         },
         {
           "label": "Answer",

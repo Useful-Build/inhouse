@@ -251,7 +251,7 @@ describe('their Langfuse traces (failure 2)', () => {
   const addTurn = (turnId: string, memberId: string) => db.batch([
     db.prepare("INSERT OR IGNORE INTO usage_months (month, cap_micro) VALUES ('2026-01', 0)"),
     db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms)
-      VALUES (?, 'r_x', 'c_x', ?, 'claude-sonnet-5-5', '2026-01', 0, ?)`).bind(turnId, memberId, BASE),
+      VALUES (?, 'r_x', 'c_x', ?, 'claude-sonnet-5-6', '2026-01', 0, ?)`).bind(turnId, memberId, BASE),
   ])
   const KEY = btoa('pk-lf-test:sk-lf-test')
 

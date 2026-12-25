@@ -3,6 +3,7 @@
 // `shopOf` (the write app's config) before it reaches the write SignIn (Stage 2 A0). Never imports ./signin.ts (the
 // cycle in N75).
 import { homeObject } from '../../../../shared/home-region'
+import { movedName } from '../../../signin/move'
 import type { PackWriteHandler, PackWriteSide, PackWriteSignInStub } from '../../../outbox-entry/pack-writes'
 import type { ShopifyWriteKey } from './ops/index'
 import { parseShopifyWriteConfig, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SIGNIN_ACCOUNT } from './provider'
@@ -18,6 +19,12 @@ export const SHOPIFY_WRITE_HANDLERS: { readonly [K in ShopifyWriteKey]: PackWrit
   'shopify.inventory.restock': viaWriteSignIn('shopify.inventory.restock'),
   'shopify.inventory.reduce': viaWriteSignIn('shopify.inventory.reduce'),
   'shopify.refund.create': viaWriteSignIn('shopify.refund.create'),
+  'shopify.product.stop_overselling': viaWriteSignIn('shopify.product.stop_overselling'),
+  'shopify.product.allow_overselling': viaWriteSignIn('shopify.product.allow_overselling'),
+  'shopify.product.pause_selling': viaWriteSignIn('shopify.product.pause_selling'),
+  'shopify.product.resume_selling': viaWriteSignIn('shopify.product.resume_selling'),
+  'shopify.order.hold': viaWriteSignIn('shopify.order.hold'),
+  'shopify.order.release_hold': viaWriteSignIn('shopify.order.release_hold'),
 }
 
 export const shopifyWriteSide: PackWriteSide = {
@@ -25,5 +32,7 @@ export const shopifyWriteSide: PackWriteSide = {
   accountId: SHOPIFY_WRITE_ACCOUNT,
   // Stage 1 M2-D: the store the write app writes to (its handle only); none when it isn't configured.
   shopOf: env => parseShopifyWriteConfig(env as Parameters<typeof parseShopifyWriteConfig>[0])?.shop ?? null,
-  writeSignIn: (env): PackWriteSignInStub => homeObject(env.SHOPIFY_WRITE_SIGNIN, SHOPIFY_WRITE_SIGNIN_ACCOUNT),
+  // By its moved name, so the object is made in the home region (signin/move.ts). It holds only a cached client
+  // credentials token and the shop's currency, so the new object starts empty and the old one is left as it is.
+  writeSignIn: (env): PackWriteSignInStub => homeObject(env.SHOPIFY_WRITE_SIGNIN, movedName(SHOPIFY_WRITE_SIGNIN_ACCOUNT)),
 }

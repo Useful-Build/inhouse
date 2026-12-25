@@ -13,7 +13,7 @@
 //     chat (in usage turns, facts, routines, cards, questions or a send's audit line), or misses their own;
 //  9. (one door) an Admin's export holds a routine run's ids (a slot's chat, run and turn, an Activity line's trace, a
 //     Today item's run) that route 33 wouldn't show them: another person's routine's; or misses their own or a system
-//     routine's.
+//     routine's; or holds such a run's summary or quiet mark.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { memberRecord } from '../../server/db/members.ts'
@@ -117,7 +117,7 @@ describe('every exported store declares how (failure 1)', () => {
   it('exports shared P5 configuration with only safe fields', async () => {
     await db.batch([
       db.prepare("INSERT OR REPLACE INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_by, connected_at_ms, req_id) VALUES ('slack:workspace', 'slack', 'connected', ?, ?, ?, 'connector-request-marker')").bind(BASE, seeded.members.dana, BASE),
-      db.prepare("INSERT OR REPLACE INTO notify_channels (channel_id, name, added_by, added_at_ms, req_id) VALUES ('CEXPORT1', 'ops-example', ?, ?, 'channel-request-marker')").bind(seeded.members.dana, BASE),
+      db.prepare("INSERT OR REPLACE INTO notify_channels (channel_id, name, summary, added_by, added_at_ms, req_id) VALUES ('CEXPORT1', 'ops-example', 1, ?, ?, 'channel-request-marker')").bind(seeded.members.dana, BASE),
       db.prepare("INSERT OR REPLACE INTO notify_channels (channel_id, name, added_by, added_at_ms, removed_at_ms) VALUES ('CEXPORT2', 'removed-example', ?, ?, ?)").bind(seeded.members.dana, BASE, BASE),
       db.prepare('INSERT OR REPLACE INTO notify_channel_list (id, rev, updated_at_ms) VALUES (1, 2, ?)').bind(BASE),
     ])
@@ -125,7 +125,7 @@ describe('every exported store declares how (failure 1)', () => {
     expect(rows('connector_accounts').find(r => r.account_id === 'slack:workspace')).toEqual({
       account_id: 'slack:workspace', connector: 'slack', last_state: 'connected', last_state_at_ms: BASE, connected_at_ms: BASE, disconnected_at_ms: null,
     })
-    expect(rows('notify_channels').find(r => r.channel_id === 'CEXPORT1')).toEqual({ channel_id: 'CEXPORT1', name: 'ops-example', alerts: 0 })
+    expect(rows('notify_channels').find(r => r.channel_id === 'CEXPORT1')).toEqual({ channel_id: 'CEXPORT1', name: 'ops-example', alerts: 0, summary: 1 })
     expect(rows('notify_channels').some(r => r.channel_id === 'CEXPORT2')).toBe(false)
     expect(rows('notify_channel_list')).toEqual([{ rev: 2, updated_at_ms: BASE }])
     expect(lines.some(l => l.store === 'SignIn' || l.store === 'notify_sends')).toBe(false)
@@ -188,7 +188,7 @@ describe('an Admin\'s export (failures 2, 4, 5 and 6)', () => {
     const marks = Object.fromEntries((x.lines[0].stores as { name: string; included: string }[]).map(s => [s.name, s.included]))
     expect(x.lines[0]).toMatchObject({ format: 1, kind: 'brandForCaller', memberId: me })
     expect(marks).toMatchObject({
-      audit_log: 'part', chats: 'part', 'photos/': 'part', members: 'part', routine_slots: 'part', activity_lines: 'part', today_items: 'part',
+      audit_log: 'part', chats: 'part', 'photos/': 'part', members: 'part', routine_slots: 'part', activity_lines: 'part', today_items: 'part', today_fixes: 'part',
       'backups/': 'none', BrandAgent: 'none',
     })
     expect(x.lines.at(-1)).toEqual({ end: true, counts: x.plan.counts })
@@ -242,6 +242,19 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('theirs'), `ac_theirs${tag}`),
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('routine'), `ac_routine${tag}`),
     ])
+    // A change an approver asked for: on their own card it is theirs alone; on an admins card, any Admin's to read.
+    const noted = (who: string, asker: string, kind: 'person' | 'admins') => [
+      card.bind(`ac_note_${who}${tag}`, 'chat', asker, kind === 'admins' ? 'role:admin' : asker, `c_n${who}${tag}`, null, null, null, null, `h_note_${who}${tag}`),
+      db.prepare("UPDATE outbox_actions SET state = 'denied', approver_kind = ?, change_note = ?, change_note_by = ? WHERE id = ?").bind(kind, `NOTE_${who}${tag}`, other, `ac_note_${who}${tag}`),
+    ]
+    await db.batch([...noted('theirs', other, 'person'), ...noted('mine', me, 'person'), ...noted('admins', other, 'admins')])
+    // A fix from Today: who took which problem is the brand's, its task is the starter's.
+    const fix = db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES (?, ?, 'p_1', ?, ?, ?)")
+    await db.batch([
+      db.prepare('DELETE FROM today_fixes'),
+      fix.bind(`fx_mine${tag}`, 'late-orders', mine.chat, me, BASE),
+      fix.bind(`fx_theirs${tag}`, 'unpaid-orders', theirs.chat, other, BASE),
+    ])
     const mineRoutine = await insertRoutine(routine({ creator_id: me, checked_until_ms: BASE, source_chat_id: mine.chat }))
     const theirRoutine = await insertRoutine(routine({ creator_id: other, checked_until_ms: BASE, source_chat_id: theirs.chat }))
 
@@ -250,11 +263,18 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     for (const id of [...Object.values(theirs), ...Object.values(routineChat), `${routineChat.tool}q`, `ANSWER_theirs${tag}`, `ANSWER_routine${tag}`]) expect(x.text.includes(id), id).toBe(false)
     expect(JSON.parse(x.rows('outbox_actions').find(r => r.id === `ac_theirs${tag}`)!.result_json as string)).toEqual({ ref: 'ref_theirs' })
     expect(JSON.parse(x.rows('outbox_actions').find(r => r.id === `ac_mine${tag}`)!.result_json as string)).toEqual({ ref: 'ref_mine', result: `ANSWER_mine${tag}` })
+    const note = (who: string) => x.rows('outbox_actions').find(r => r.id === `ac_note_${who}${tag}`)
+    expect(x.text.includes(`NOTE_theirs${tag}`)).toBe(false)
+    expect(note('theirs')).toMatchObject({ state: 'denied', asked_by: other })
+    expect(note('theirs')).not.toHaveProperty('change_note_by')
+    for (const who of ['mine', 'admins']) expect(note(who)).toMatchObject({ change_note: `NOTE_${who}${tag}`, change_note_by: other })
     // Their rows are still there, with who, what and how much.
-    expect(x.rows('usage_turns').find(r => r.member_id === other)).toEqual({ member_id: other, model: 'sonnet', month, reserved_micro: 250000, settled_micro: 200000, final: 1, source: null, runner_cost_micro: null })
+    expect(x.rows('usage_turns').find(r => r.member_id === other)).toEqual({ member_id: other, model: 'sonnet', month, reserved_micro: 250000, settled_micro: 200000, final: 1, source: null, runner_cost_micro: null, model_micro_json: null })
     expect(x.rows('memories').find(r => r.text === `THEIRFACT${tag}`)).not.toHaveProperty('source_chat_id')
     expect(x.rows('routines').find(r => r.id === theirRoutine.id)).toMatchObject({ creator_id: other })
     expect(x.rows('routines').find(r => r.id === theirRoutine.id)).not.toHaveProperty('source_chat_id')
+    expect(x.rows('today_fixes').find(r => r.id === `fx_theirs${tag}`)).toMatchObject({ kind: 'unpaid-orders', started_by: other })
+    expect(x.rows('today_fixes').find(r => r.id === `fx_mine${tag}`)).toMatchObject({ chat_id: mine.chat })
     expect(x.rows('outbox_actions').find(r => r.id === `ac_theirs${tag}`)).toMatchObject({ asked_by: other, operation: 'shopify.order.tag_add' })
     expect(x.rows('outbox_actions').find(r => r.id === `ac_routine${tag}`)).toMatchObject({ asked_by: me, origin: 'routine' })
     expect(x.rows('questions').find(r => r.id === theirQuestion)).toMatchObject({ asked_of: 'admins', question: 'Which one?' })
@@ -319,5 +339,30 @@ describe('an Admin\'s export holds a routine run\'s ids only where route 33 show
     expect(x.rows('activity_lines').find(r => r.source_key === `${theirs.slotKey}|lost`)).toMatchObject({ template: 'routine_lost', trace: null })
     // The computed column never goes out.
     for (const store of ['activity_lines', 'today_items']) expect(x.rows(store).some(r => 'trace_creator' in r), store).toBe(false)
+  })
+
+  it('cuts the summary and quiet mark of a teammate\'s personal-connection run; keeps them on the caller\'s own and the system routine\'s', async () => {
+    const me = seeded.members.admin
+    const teammate = seeded.members.dana
+    const tag = token()
+    await db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+      VALUES (?, ?, 'Mail', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, ?, 'q', ?, 1)`).bind(`mcp:mail${tag}`, `mail${tag}`, BASE, teammate).run()
+    const runOf = async (who: string, creator: string, quiet: 0 | 1) => {
+      const r = await insertRoutine(routine({ creator_id: creator, checked_until_ms: BASE }))
+      const summary = `SUMMARY_${who}${tag}`
+      const report = `REPORT_${who}${tag}`
+      const slot = await insertSlot({ routine_id: r.id, local_date: '2097-01-02', claimed_at_ms: BASE, ended_at_ms: BASE + 4321, creator_id: creator, run_id: `r_${who}s${tag}`, turn_id: `t_${who}s${tag}`, summary_text: summary, report_text: report, duration_ms: 4321, quiet })
+      return { key: slot.slot_key, summary, report, quiet }
+    }
+    const theirs = await runOf('THEIRS', teammate, 1)
+    const readable = [await runOf('MINE', me, 1), await runOf('SYSTEM', 'm_system', 0)]
+
+    const x = await exportFor({ kind: 'person', memberId: me })
+    const slot = (k: string) => x.rows('routine_slots').find(r => r.slot_key === k)
+    expect(x.text.includes(theirs.summary)).toBe(false)
+    expect(x.text.includes(theirs.report)).toBe(false)
+    expect(slot(theirs.key)).toMatchObject({ creator_id: teammate, state: 'ended', outcome: 'done' })
+    for (const col of ['chat_id', 'summary_text', 'report_text', 'ended_at_ms', 'duration_ms', 'quiet']) expect(slot(theirs.key)).not.toHaveProperty(col)
+    for (const r of readable) expect(slot(r.key)).toMatchObject({ summary_text: r.summary, report_text: r.report, ended_at_ms: BASE + 4321, duration_ms: 4321, quiet: r.quiet })
   })
 })

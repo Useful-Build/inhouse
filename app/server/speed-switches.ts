@@ -56,3 +56,12 @@ export function runnerKeepWarm(value: string | undefined): RunnerKeepWarm {
   if ((RUNNER_KEEP_WARM_MODES as readonly string[]).includes(value)) return value as RunnerKeepWarm
   throw new Error(`${RUNNER_KEEP_WARM_VAR} must be one of ${RUNNER_KEEP_WARM_MODES.join(', ')}`)
 }
+
+/**
+ * The tool hub marks each connected app's main search tools as loaded up front (server/egress/hub-preload.ts), so a tool
+ * turn skips the model call that tool search costs. On: the fleet's eval run on main and the house check judge it against
+ * the committed baselines (first words on a tool turn, model calls per tool turn, tokens per turn, tool choice); turning it
+ * off again is this one-line change. Reads only: the `apps` server lists nothing else, and no permission, approval or
+ * egress check reads it.
+ */
+export const HUB_PRELOAD_READS: boolean = true

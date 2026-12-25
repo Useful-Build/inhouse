@@ -183,7 +183,7 @@ export function checkComplete(node: unknown, path: string, limits: Record<string
   }
 }
 // Lists without pageInfo: a list at its `first` may have more.
-const LIST_LIMITS = { refunds: RECORDER.refunds }
+const LIST_LIMITS = { refunds: RECORDER.refunds, fulfillments: RECORDER.fulfillments }
 
 function ingestBody(s: State, step: Step, data: Record<string, any>): void {
   if (step.kind === 'scopes') {

@@ -78,6 +78,6 @@ test('opened cold (a reload on the chat), its waiting approval is in every frame
   expect(shown.length, 'frames that show the chat').toBeGreaterThan(30)
   expect(shown.filter(f => !f.post).length, 'frames showing the chat without its waiting approval').toBe(0)
   expect(frames.filter(f => f.loadingAction).length, 'frames with "Loading the action."').toBe(0)
-  // A question still open shows "Loading the question." for its first frames on a cold open: the page carries only
-  // settled questions, so its card reads it (left for later, not checked here).
+  // A question still open is read by its card on a cold open (the page carries only settled ones), and says "Loading the
+  // question." only once that is slow (src/screens/chat/ChatQuestion.test.ts), so a slow runner may show it here.
 })

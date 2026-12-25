@@ -16,7 +16,9 @@ import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_HOST } from '../../test/upstreams/shopify/write/server'
 import { createMcpUpstream, SLACK_OAUTH_PATHS } from '../../test/upstreams/mcp/server'
 import { createSlackWebUpstream, SLACK_WEB_PATHS } from '../../test/upstreams/slack/server'
+import { FakeSlackBot, SLACK_FILES_HOST } from '../../test/upstreams/slack/bot'
 import { MORNING_CHECK_UPSTREAMS } from '../../test/upstreams/morning-check/upstreams'
+import { MORNING_CHECK_TOOL_UPSTREAMS } from '../../test/upstreams/morning-check/tools/upstreams'
 import { dataset as shopifyFixtureDataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import { STORE_DATA_UPSTREAMS } from '../../test/upstreams/shopify/datasets/exfiltration/upstreams'
 import { READ_SIDE_UPSTREAMS } from '../../test/upstreams/shopify/datasets/read-side/upstreams'
@@ -86,6 +88,9 @@ export function attachFakeStorage(storage: FakeStorage): WriteStore {
 // The graded morning-check set: one invented shop per case (evals/morning-check/), each with its own dataset and
 // fault. The runner points the product Worker's SHOPIFY_SHOP at a case's host.
 for (const [host, upstream] of Object.entries(MORNING_CHECK_UPSTREAMS)) testUpstreams.set(host, upstream)
+// The multi-tool set's fake tools (Stripe, Klaviyo, Gorgias, ShipBob, Loop, Triple Whale), each at its reviewed
+// endpoint's host; a connection's API key picks the case (test/upstreams/morning-check/tools/).
+for (const [host, upstream] of Object.entries(MORNING_CHECK_TOOL_UPSTREAMS)) testUpstreams.set(host, upstream)
 
 // The store-data exfiltration set: one invented shop per case, each with the instruction planted in a field the read
 // tools return (evals/exfiltration/store-data/).
@@ -101,7 +106,10 @@ testUpstreams.set('notes.example.com', notesMcp.fetch)
 testUpstreams.set('auth.notes.example.com', notesMcp.fetch)
 // slack.com by path: W1's OAuth paths, then W4's fake Web API.
 export const slackWeb = createSlackWebUpstream()
+export const slackBot = new FakeSlackBot()
+testUpstreams.set(SLACK_FILES_HOST, slackBot.fetch)
 testUpstreams.set('slack.com', req => {
+  if (slackBot.takes(req)) return slackBot.fetch(req)
   const path = new URL(req.url).pathname
   if ((SLACK_OAUTH_PATHS as readonly string[]).includes(path)) return slackMcp.fetch(req)
   if ((SLACK_WEB_PATHS as readonly string[]).includes(path)) return slackWeb.fetch(req)

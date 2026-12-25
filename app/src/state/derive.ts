@@ -1,9 +1,10 @@
 // Pure selectors: stage + agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
 // what a scenario changes on screen is in the agent's data.
 import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
-import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
+import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
-import { isConnected as connectionWorked } from '../screens/tools/page/states'
+import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
+import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff } from '../../shared/contract/settings-table'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
 
@@ -164,6 +165,39 @@ export const chatTools = (ctx: Ctx): { keys: string[]; connected: number; readin
   const counts = toolCounts(ctx)
   return { keys: [...readingTools(ctx), ...live], connected: counts.connected + worked.length, reading: counts.reading + live.length }
 }
+/** A tool by the vendor its questions are about (the picks' and starter questions' key), and where it lives in `tools.details` (for Tools and its logo). */
+export interface VendorTool { vendor: string; key: string; name: string }
+/** A connected vendor none of whose tools can be read now: paused, or every connection with its logo paused or lost. */
+export interface StoppedTool extends VendorTool { paused: boolean; lost: 'login' | 'key' | 'down' | null }
+/**
+ * The tools by vendor, as the server names them in the day's picks (server/today/picks.ts `readableConnectionTools`): a
+ * built-in tool by its own key, and a tool connected by address by the logo its address earns (`mcp:<slug>` with logo
+ * `stripe` is Stripe). Readable: a built-in tool connected and read now, or a connection that has worked, is live and
+ * isn't paused. Stopped: a vendor that is connected but has no readable entry (paused, its login ended or down). One
+ * entry per vendor, the first in the data's order (the store first). `'brand'` leaves out a person's own connections:
+ * the store check reads the brand's only, while a person's task reads theirs too.
+ */
+export function vendorTools(ctx: Ctx, only?: 'brand'): { readable: VendorTool[]; stopped: StoppedTool[] } {
+  const { connected, details } = ctx.data.tools
+  const readable: VendorTool[] = []
+  const stopped: StoppedTool[] = []
+  const add = <T extends VendorTool>(list: T[], t: T) => { if (!list.some(x => x.vendor === t.vendor)) list.push(t) }
+  for (const key of connected) {
+    const state = toolState(ctx, key)
+    const t = { vendor: key, key, name: toolDetail(ctx.data, key).name }
+    if (state === 'connected') add(readable, t)
+    else if (state === 'paused' || state === 'disconnected') add(stopped, { ...t, paused: state === 'paused', lost: state === 'disconnected' ? 'login' : null })
+  }
+  for (const key of Object.keys(details)) {
+    const d = details[key]!
+    const c = d.connection
+    if (connected.includes(key) || c === undefined || !connectionWorked(c.state) || (only === 'brand' && c.personal === true)) continue
+    const t = { vendor: c.logo ?? key, key, name: d.name }
+    if (c.state === 'live' && d.paused !== true) add(readable, t)
+    else add(stopped, { ...t, paused: d.paused === true, lost: lostOf(c.state) })
+  }
+  return { readable, stopped: stopped.filter(t => !readable.some(r => r.vendor === t.vendor)) }
+}
 /**
  * The tools in the composer's list switched off for this chat, by hub account id: what a send tells the server to leave
  * out of the turn (a connection's `mcp:<slug>`, a built-in tool's `shopify:store`). A tool with no account id (the demo's
@@ -175,8 +209,80 @@ export const connectionsOff = (ctx: Ctx, off: Readonly<Record<string, boolean>>)
     const id = d?.connection?.id ?? d?.accountId
     return off[k] === true && id !== undefined ? [id] : []
   })
-/** The tools the latest check read: every connected tool but one whose login had failed. Pausing one later doesn't change what was read. */
-export const morningReadTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected')
+/** The store: the check can't run without it, so it can't be switched off for the check. */
+const CHECK_STORE = 'shopify'
+/**
+ * Whether the check has problem kinds for this vendor: the store and the tools it can leave out, which settings-table.ts
+ * pins to the tools the server's check has kinds for (`KIND_TOOLS`, server/today/coverage.ts). A tool without kinds is
+ * never read, so no list of what the check reads names it.
+ */
+const hasKinds = (vendor: string | undefined): vendor is string => vendor === CHECK_STORE || (CHECK_OFF_TOOLS as readonly string[]).includes(vendor ?? '')
+/**
+ * The check's tools, by Tools key: those it read, and those it couldn't because their login or key was lost. Only a tool
+ * the check has kinds for counts (`KIND_TOOLS`, the list the server's check goes by): a built-in tool outside it, such as
+ * the demo's Amazon, Xero or Meta Ads, is connected for tasks and never read by the check. Built-in
+ * tools are the `connected` keys. A tool connected by address is never in `connected`: it is a `details` entry with a
+ * connection, and the check reads it when it is the brand's own (not one person's), its vendor is one the check has
+ * kinds for, and it has worked. One that isn't answering now, or that is paused with its login intact (the server's
+ * check skips a paused connection), is neither read nor lost. A tool in `off` (vendors switched off for the check) is in
+ * neither list: what the shown run left out (`shownOff`) for words about that run, the setting as it is now for what the
+ * check reads from here on. A vendor counts once, read if any of its connections reads.
+ * Pausing a built-in tool later doesn't change what was read.
+ */
+function checkTools(ctx: Ctx, off: readonly string[]): { read: string[]; lost: string[] } {
+  const { connected, details } = ctx.data.tools
+  const read: { key: string; vendor: string }[] = []
+  const lost: { key: string; vendor: string }[] = []
+  for (const key of connected) {
+    const vendor = details[key]?.connection?.logo ?? key
+    if (hasKinds(vendor) && !off.includes(vendor)) (toolState(ctx, key) === 'disconnected' ? lost : read).push({ key, vendor })
+  }
+  for (const [key, d] of Object.entries(details)) {
+    const c = d.connection
+    if (connected.includes(key) || c === undefined || c.personal === true || !connectionWorked(c.state)) continue
+    const vendor = c.logo
+    if (!hasKinds(vendor) || vendor === CHECK_STORE || off.includes(vendor)) continue
+    const how = lostOf(c.state)
+    if (how === null) { if (d.paused !== true) read.push({ key, vendor }) }
+    else if (how !== 'down') lost.push({ key, vendor })
+  }
+  const once = (list: { key: string; vendor: string }[]) => list.filter((t, i) => list.findIndex(x => x.vendor === t.vendor) === i)
+  const reads = once(read)
+  return { read: reads.map(t => t.key), lost: once(lost).filter(t => !reads.some(r => r.vendor === t.vendor)).map(t => t.key) }
+}
+/** The tools the shown run was made to leave out, as the run recorded them: the setting may have changed since. */
+const shownOff = (ctx: Ctx): string[] => (ctx.data.todayScene.offTools ?? []).map(t => t.tool)
+/** The tools an Admin has switched off for the check now: what its next run leaves out. */
+export const checkOffNow = (ctx: Ctx): string[] => checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
+/** The tools the check reads, by the setting as it is now (`checkTools`): the routine row's logos. */
+export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx, checkOffNow(ctx)).read
+/** One row of the built-in check's "Reads" list. `always`: the store, which the check can't run without. */
+export interface CheckRead { tool: string; name: string; always: boolean; on: boolean }
+/**
+ * The built-in check's "Reads" list on its sheet, by vendor: the store first, always read, then each connected tool an
+ * Admin can switch off for the check, in the check's own order. Those are the tools the check has kinds for
+ * (`KIND_TOOLS`), the same ones the routine's row counts (`checkTools`), so a connected tool the check never reads has
+ * no row. A tool that is paused or lost its login still has its row: the switch says what the check is asked to read,
+ * not whether the tool answers. A person's own connection has none: the check reads the brand's connections only.
+ */
+export function checkReads(ctx: Ctx): CheckRead[] {
+  const off = checkOffNow(ctx)
+  const { readable, stopped } = vendorTools(ctx, 'brand')
+  const connected = [...readable, ...stopped]
+  const store = connected.find(t => t.vendor === CHECK_STORE)
+  return [
+    ...(store ? [{ tool: store.vendor, name: store.name, always: true, on: true }] : []),
+    ...CHECK_OFF_TOOLS.flatMap(tool => {
+      const t = connected.find(c => c.vendor === tool)
+      return t ? [{ tool, name: t.name, always: false, on: !off.includes(tool) }] : []
+    }),
+  ]
+}
+/** The setting's value with `tool` switched off or back on; the tools already off stay off, connected or not. Null for none. */
+export function checkOffValue(stored: string | undefined, tool: string, on: boolean): string | null {
+  const off: readonly string[] = checkToolsOff(stored)
+  return CHECK_OFF_TOOLS.filter(t => (t === tool ? !on : off.includes(t))).join('\n') || null
+}
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */
 export const toolCounts = (ctx: Ctx) => {
   const states = ctx.data.tools.connected.map(k => toolState(ctx, k))
@@ -186,13 +292,6 @@ export const toolCounts = (ctx: Ctx) => {
     paused: states.filter(x => x === 'paused').length,
     disconnected: states.filter(x => x === 'disconnected').length,
   }
-}
-
-/** The last morning check before the one at `at`: the weekday before it (the check runs on weekdays). */
-const lastCheckBefore = (at: Instant, d: Display): number => {
-  let ms = at.ms
-  do ms -= 86_400_000; while ([0, 6].includes(calendarOf(ms, d).weekday))
-  return ms
 }
 
 export interface ToolAbility { key: 'read' | 'draft' | 'run'; icon: string; title: string; text: string; need: StageIndex; locked: boolean; tag: string }
@@ -206,8 +305,8 @@ export interface ToolView {
   listLine: string
   /** The tool page's "Connected" row: when and by whom, or "Not yet" while it is being connected. */
   connectedRow: string
-  /** "Last read" on the tool page: today's check, the check before a failed login, or "Not yet". */
-  lastRead: string
+  /** "Last read" on the tool page: when the agent last read it, or null (no row) when that isn't known. */
+  lastRead: string | null
   /** Read, Draft and Do by itself: a stage tag when the stage hasn't reached it, else On, Paused, Off or Not yet. */
   abilities: ToolAbility[]
   /** Suggested questions: only while the agent can read the tool. */
@@ -222,7 +321,7 @@ export const sinceLine = (d: ToolDetail, d0: Display): string => {
 
 /**
  * The Access row: it follows the tool's state, so a paused or disconnected tool never claims access. The demo's follows its
- * stage; the product (no stages) says read only unless a write operation on the tool is enabled (`acts`).
+ * stage; the product (no stages) says it reads, and changes only what an Admin allowed on the tool (`acts`).
  */
 export function toolAccess(ctx: Ctx, key: string): string {
   const state = toolState(ctx, key)
@@ -231,8 +330,8 @@ export function toolAccess(ctx: Ctx, key: string): string {
   if (state === 'paused') return 'None. A person paused it.'
   if (state === 'connecting') return 'None yet. Being connected.'
   if (state === 'off') return "None. It isn't connected."
-  const level = ctx.noStages ? (toolDetail(ctx.data, key).acts ? 1 : 0) : ctx.S
-  return ['Read only', 'Read, plus drafts you approve', 'Read, drafts and agreed jobs within limits'][level]!
+  if (ctx.noStages) return toolDetail(ctx.data, key).acts ? 'Reads it, and makes the changes you allow, each after your approval where one is needed' : 'Read only'
+  return ['Read only', 'Read, plus drafts you approve', 'Read, drafts and agreed jobs within limits'][ctx.S]!
 }
 
 export function toolView(ctx: Ctx, key: string): ToolView {
@@ -246,6 +345,7 @@ export function toolView(ctx: Ctx, key: string): ToolView {
   const lastRead = ctx.data.tools.lastRead[key] ?? ctx.data.tools.lastRead.default
   const hasLastRead = lastRead.ms > 0
   const readAt = hasLastRead ? fmtTime(lastRead, d0) : ''
+  const readDay = hasLastRead ? fmtDayWord(lastRead, nowOf(), d0) : ''
   const tagOf = { connected: 'On', paused: 'Paused', disconnected: 'Off', connecting: 'Not yet', off: 'Off' }[state]
   const setup = Object.hasOwn(ctx.data.tools.setup, key) ? SETUP_DUE[ctx.data.tools.setup[key].due] : null
   const ability = (k: ToolAbility['key'], icon: string, title: string, text: string, need: StageIndex): ToolAbility =>
@@ -257,10 +357,10 @@ export function toolView(ctx: Ctx, key: string): ToolView {
     key, name: d.name, state,
     statusText: failedFirst !== null ? `Disconnected · login expired at ${failedFirst}` : { connecting: 'Being connected', connected: 'Connected', paused: 'Access paused', disconnected: `Disconnected · login expired at ${lostAt}`, off: 'Not connected' }[state],
     // Being connected: on day one, when Today's setup list says it connects; else when it goes live ("Live by Fri, Nov 20").
-    listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: hasLastRead ? `Read ${readAt}` : 'Connected', paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
+    listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: !hasLastRead ? 'Connected' : readDay === 'today' ? `Read ${readAt}` : `Read ${readDay}, ${readAt}`, paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
     connectedRow: state === 'connecting' ? 'Not yet' : state === 'off' ? 'Not connected' : sinceLine(d, d0),
     // The real day of the read: "Today" only when it was today.
-    lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? 'Not yet' : state === 'disconnected' ? `${fmtWeekday(lastCheckBefore(lastRead, d0), d0)}, ${readAt}` : `${cap1(fmtDayWord(lastRead, nowOf(), d0))}, ${readAt}`,
+    lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? null : `${cap1(readDay)}, ${readAt}`,
     abilities: [
       ability('read', 'visibility', 'Read', d.read, 0),
       ability('draft', 'edit_note', 'Draft for your approval', d.draft, 1),
@@ -347,31 +447,31 @@ function monthLength(monthKey?: string): number {
 }
 
 /**
- * The sentence under a month's amount on Usage and the note beside its cap bar. `thisMonth` with `reached`: at the cap.
+ * The sentence under a month's amount on Usage and the note beside its cap bar. `reached`: at the cap, now or when the
+ * month closed. A finished month never says that nothing was paused: its cap may have been raised after a pause.
  * Uses the real length of `monthKey` when present, defaulting to 30 for demo months with no key.
  */
-export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; alertAt: number; daily: Money[] }, thisMonth: boolean, reached: boolean): { hint: string; capNote: string } {
+export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; alertAt: number; daily: Money[]; alertsChannel?: boolean }, thisMonth: boolean, reached: boolean): { hint: string; capNote: string } {
   const d0 = display()
   const total = majorOf(m.total), cap = majorOf(m.cap), days = m.daily.length
   const monthLen = monthLength(m.monthKey)
   const pctNum = cap > 0 ? Math.round(total / cap * 100) : 0
-  const pct = Math.min(100, pctNum) + '%'
   const over = cap > 0 && total > cap
   const capText = fmtMoney(m.cap, d0)
   const projected = days > 0 ? total / days * monthLen : 0
   const daysLeft = Math.max(0, monthLen - days)
   const hint = !thisMonth
-    ? over ? `Went over your ${capText} limit` : `Finished under your ${capText} limit`
+    ? over ? `Went over your ${capText} limit` : reached ? `Reached your ${capText} limit` : `Finished under your ${capText} limit`
     : reached
       ? `Spending limit reached with ${daysLeft} days of the month left`
       : days === 0
         ? 'Nothing spent yet this month'
         : `On track for about ${fmtMoney(moneyOf(Math.round(projected), m.total.currency), d0)} this month, ${projected > cap ? 'over' : 'under'} your limit`
   const capNote = !thisMonth
-    ? over ? `Closed at ${pctNum}% of the limit.` : `Closed at ${pct} of the limit. Nothing was paused.`
+    ? `Closed at ${pctNum}% of the limit.`
     : reached
       ? 'Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
-      : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
+      : `Admins get a notification at ${m.alertAt}%${m.alertsChannel ? ', and your alerts channel gets a post' : ''}. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
   return { hint, capNote }
 }
 
@@ -472,9 +572,8 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   const aside = ctx.data.problems.length - shown
   const approvedN = ctx.data.problems.filter(p => ctx.agent.approved[p.id]).length
   const total = ctx.data.problems.length
-  const read = morningReadTools(ctx)
-  const connected = ctx.data.tools.connected
-  const missed = connected.filter(k => !read.includes(k)).map(k => toolDetail(ctx.data, k).name)
+  const { read, lost } = checkTools(ctx, shownOff(ctx))
+  const missed = lost.map(k => toolDetail(ctx.data, k).name)
   // With nothing waiting in Act: say what happened to the drafts, so zero problems isn't labelled "all approved".
   const doneLabel = total === 0 ? '' : aside === 0 ? 'all approved' : approvedN ? `${approvedN} approved, ${aside} set aside` : `${aside} set aside`
   const runHeadline = h > 0 && n > 0
@@ -489,7 +588,7 @@ export function todayCopy(ctx: Ctx): TodayCopy {
     {
       headline: shown ? `${shown} ${shown === 1 ? 'thing needs' : 'things need'} you today.` : "You're all caught up.",
       headSub: missed.length
-        ? `Your Inhouse agent read ${read.length} of your ${connected.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
+        ? `Your Inhouse agent read ${read.length} of your ${read.length + lost.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
         : read.length
           ? `Your Inhouse agent read ${listNames(read.map(k => toolDetail(ctx.data, k).name))}.`
           // Cards but no connected list (the real client's tools read not landed or failed): nothing it can say for sure.
@@ -691,6 +790,8 @@ export interface ActivityRow {
   kind: ActivityKind
   /** What `getTrace` takes. Missing when the agent has no run to show. */
   trace?: string
+  /** A routine run's report the line opens, for a viewer who may read it. */
+  run?: { routineId: string; chatId: string }
   /** Background and text color classes for the row's icon tile. */
   iconTone: string
   why: string
@@ -745,22 +846,26 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       snoozed: { icon: 'snooze', text: `Snoozed: ${p.title}`, result: 'Off Today and Approvals until tomorrow. Nothing has gone out.' },
       dismissed: { icon: 'do_not_disturb_on', text: `Dismissed: ${p.title}`, result: "Marked as not a problem, so it won't come back today. Nothing has gone out." },
       declined: { icon: 'cancel_schedule_send', text: `Not sent: ${lower1(dv.draftTitle)}`, result: 'The draft left Approvals and nothing went out.' },
+      done: { icon: 'check_circle', text: `Done: ${p.title}`, result: "Marked as done, so it won't come back. Nothing has gone out." },
     }[rec.reason]
     rows.push({ ...base, ...when(rec.at), loggedAt: rec.loggedAt, icon: line.icon, text: line.text, who: firstName(byName(ctx.data, rec.by)), whoBy: byName(ctx.data, rec.by), kind: 'change', trace: p.trace, iconTone: 'bg-background text-foreground-3',
       undo: { type: 'setAside', id: p.id }, why: `${p.title}.`, result: line.result, by: `${byName(ctx.data, rec.by)}, at ${fmtTime(rec.at, d0)}. Drafted by Inhouse agent at ${fmtTime(p.draftedAt, d0)}.` })
   }
   const { today, earlier } = ctx.data.activity
-  // The demo's first line is the morning check (its trace is `morning`), with `{read}` and `{found}` filled from state. The
+  // The demo's first line is the morning check (its trace is `morning`; a Member's copy has none, as they may not read its
+  // steps, so its routine tells), with `{read}` and `{result}` filled from state. The
   // product's lines are the server's, already complete, and its traces are run ids: every one of today's goes through the
-  // generic row below, as the earlier days' do. Keyed on the trace, which a member's name can't set.
-  const morning = today[0]?.trace === 'morning' && today[0].text.includes('{read}') ? today[0] : undefined
+  // generic row below, as the earlier days' do. Keyed on the trace or the routine, which a member's name can't set.
+  const first = today[0]
+  const isMorning = first?.trace === 'morning' || (first?.trace === undefined && first?.run?.routineId === 'routine-morning-check')
+  const morning = isMorning && first?.text.includes('{read}') ? first : undefined
   /** A line the current stage hides: `minStage` is the lowest stage that shows it. The product has no stages: none. */
   const below = (e: { minStage?: string }) => !ctx.noStages && ((e.minStage === 'Act' && S < 1) || (e.minStage === 'Run' && S < 2))
   if (!morning) {
     for (const e of today) {
       if (below(e)) continue
       rows.push({ ...base, ...when(e.at), icon: ACTIVITY_ICON[e.kind], kind: e.kind, trace: e.trace, who: e.who, whoBy: e.actorId ? byName(ctx.data, e.actorId) : undefined,
-        why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, iconTone: e.kind === 'problem' ? 'bg-destructive-tint text-destructive' : base.iconTone })
+        why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, iconTone: e.kind === 'problem' ? 'bg-destructive-tint text-destructive' : base.iconTone, ...(e.run ? { run: e.run } : {}) })
     }
   }
   if (morning) {
@@ -772,17 +877,19 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
         result: "It tried 3 times, then carried on without it. Customer issues may be missing from today's list. Nothing was changed.",
         by: 'Inhouse agent, on schedule.', fix: `Reconnect ${name} in Tools. It reads it again at the next check.` })
     }
-    // The morning line's counts and tool names come from what the check read and found.
-    const read = morningReadTools(ctx)
+    // The morning line's tools are the ones the check read, and what it found is its routine's own last result, never the
+    // cards on Today: another routine found some of them.
+    const { read } = checkTools(ctx, shownOff(ctx))
+    const found = ctx.data.routines.find(r => r.id === morning.run?.routineId)?.last?.result
     // With no tool connected yet (day one), the morning check read nothing, so it has no line.
-    if (read.length) {
+    if (read.length && found !== undefined) {
       const fill = fillActivity(ctx)
       rows.push({ ...base, ...when(morning.at), icon: 'visibility', kind: 'read', trace: morning.trace, who: morning.who, why: morning.why, by: fmtProse(morning.by, d0),
-        text: fill(morning.text), result: fill(morning.result) })
+        text: fill(morning.text).replace('{result}', found.charAt(0).toLowerCase() + found.slice(1)), result: fill(morning.result), ...(morning.run ? { run: morning.run } : {}) })
       // The routines that ran today, after the morning check (none on day one: nothing was connected to read).
       for (const e of today.slice(1)) {
         if (below(e)) continue
-        rows.push({ ...base, ...when(e.at), icon: 'visibility', kind: e.kind, trace: e.trace, who: e.who, why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result })
+        rows.push({ ...base, ...when(e.at), icon: 'visibility', kind: e.kind, trace: e.trace, who: e.who, why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, ...(e.run ? { run: e.run } : {}) })
       }
     }
   }
@@ -790,7 +897,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     if (below(e)) continue
     const change = e.kind === 'change'
     rows.push({ day: fmtWeekday(e.at, d0), ...when(e.at), icon: change ? 'check_circle' : e.text.startsWith('Saved the weekly') ? 'summarize' : ACTIVITY_ICON[e.kind], text: e.text, who: e.who,
-      kind: e.kind, trace: e.trace, iconTone: change ? 'bg-background text-foreground' : 'bg-background text-foreground-3', why: e.why, result: e.result, by: fmtProse(e.by, d0) })
+      kind: e.kind, trace: e.trace, iconTone: change ? 'bg-background text-foreground' : 'bg-background text-foreground-3', why: e.why, result: e.result, by: fmtProse(e.by, d0), ...(e.run ? { run: e.run } : {}) })
   }
   return rows.map(r => ({ ...r, key: `${r.day}|${r.t}|${r.text}` }))
 }
@@ -923,10 +1030,10 @@ export const activeMode = (data: AgentData, saved: Record<string, string>, picke
 }
 
 
-/** Fills the {read}, {found} and {readNames} placeholders in the sample morning-check text. */
+/** Fills the {read} and {readNames} placeholders in the sample morning-check text. */
 export function fillActivity(ctx: Ctx) {
-  const read = morningReadTools(ctx)
-  return (t: string) => t.replace('{read}', String(read.length)).replace('{found}', String(ctx.data.problems.length))
+  const { read } = checkTools(ctx, shownOff(ctx))
+  return (t: string) => t.replace('{read}', String(read.length))
     .replace('{readNames}', listNames(read.map(k => toolDetail(ctx.data, k).name)))
 }
 

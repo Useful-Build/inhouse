@@ -24,6 +24,7 @@ export const DRAFT_ORDER_CREATE_MUTATION = `mutation DraftOrderCreate($input: Dr
   draftOrderCreate(input: $input) {
     draftOrder {
       id
+      name
     }
     userErrors {
       field
@@ -48,15 +49,15 @@ export const draftOrderCreate: ShopifyWriteOp<DraftOrderCreateArgs> = {
     },
   }),
   read: (data, a) => {
-    let num: string | undefined
+    let name: string | undefined
     const outcome = rootOutcome(data.draftOrderCreate, 'draftOrder', d => {
-      const id = typeof d === 'object' && d !== null ? (d as { id?: unknown }).id : undefined
-      num = typeof id === 'string' ? DRAFT_GID.exec(id)?.[1] : undefined
-      return num !== undefined
+      const draft = typeof d === 'object' && d !== null ? (d as { id?: unknown; name?: unknown }) : undefined
+      name = typeof draft?.name === 'string' && draft.name !== '' ? draft.name : undefined
+      return typeof draft?.id === 'string' && DRAFT_GID.test(draft.id) && name !== undefined
     })
     if (outcome === 'done') {
       const items = a.lines.reduce((n, l) => n + l.quantity, 0)
-      return { ok: true, value: { ref: `draft order ${num}: ${items} ${items === 1 ? 'item' : 'items'}` } }
+      return { ok: true, value: { ref: `draft order ${name}: ${items} ${items === 1 ? 'item' : 'items'}` } }
     }
     return outcome === 'refused' ? writeErr('upstream_rejected', 'no') : writeErr('upstream_unavailable', 'unknown')
   },

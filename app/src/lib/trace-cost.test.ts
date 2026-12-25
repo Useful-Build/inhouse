@@ -10,9 +10,9 @@ const step = (kind: string, detail: string, costUpTo?: boolean) => ({ kind, deta
 
 describe('fmtTraceCost', () => {
   test('a step marked costUpTo (an open model call): "up to" the same amount', () => {
-    expect(fmtTraceCost({ cost, steps: [step('root', '1 question'), step('model', 'claude-sonnet-5-5 · in progress', true)] }, d)).toBe('up to $0.42')
+    expect(fmtTraceCost({ cost, steps: [step('root', '1 question'), step('model', 'claude-sonnet-5-6 · in progress', true)] }, d)).toBe('up to $0.42')
   })
   test('no step marked: the amount alone, whatever a detail says', () => {
-    expect(fmtTraceCost({ cost, steps: [step('model', '1200 in · 300 out'), step('model', 'claude-sonnet-5-5 · in progress', false), step('tool', 'Bash · in progress')] }, d)).toBe('$0.42')
+    expect(fmtTraceCost({ cost, steps: [step('model', '1200 in · 300 out'), step('model', 'claude-sonnet-5-6 · in progress', false), step('tool', 'Bash · in progress')] }, d)).toBe('$0.42')
   })
 })

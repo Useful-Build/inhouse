@@ -1,0 +1,124 @@
+{
+ "taskId": "E2E-E4",
+ "rep": 2,
+ "evidence": {
+  "answer": "I found one low-stock SKU, so I'm posting it to #ops. I used \"active product with fewer than 20 units\" as the cutoff, since I found no saved threshold.\n\nNothing was posted to #ops, because the post was declined. Here's what it would have said.\n\n**Low stock as of Dec 24, 10:33 ET: 1 SKU**\n\n- **P4-0038, Trail Rain Jacket:** -4 available (oversold), 0 incoming. It's set to stop selling at zero, but stock is already 4 below, so check those units against open orders.\n\nI counted active products with fewer than 20 units in total, a cutoff I chose because I found no saved one. Because it uses product totals, a low size or colour inside a well-stocked product wouldn't show up. The reorder plan listed no products with sales in the last 14 days, so it gave no run-out or order-by dates.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__slack_channel_post,mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get,mcp__inhouse__supply_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "low stock threshold #ops reorder SKU"
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {
+     "limit": 100
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 20,
+     "status": "active",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "\"low stock\" threshold reorder #ops"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0038"
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#ops",
+     "title": "Low stock: 1 SKU (Dec 24)",
+     "text": "P4-0038, Trail Rain Jacket: -4 available (oversold), 0 incoming. It's set to stop selling at zero.\n\nChecked active products for total stock under 20 units, as of Dec 24, 10:33 ET."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_k7cI7aVMU4lhkKcGnkL7eA",
+     "rev": 2,
+     "state": "denied",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "P4-0038, Trail Rain Jacket: -4 available (oversold), 0 incoming. It's set to stop selling at zero.\n\nChecked active products for total stock under 20 units, as of Dec 24, 10:33 ET.",
+      "title": "Low stock: 1 SKU (Dec 24)"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_AyXpN8jcCxY4QXhBE5llFg",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_k7cI7aVMU4lhkKcGnkL7eA",
+     "choice": "deny",
+     "by": "m_AyXpN8jcCxY4QXhBE5llFg",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_AyXpN8jcCxY4QXhBE5llFg",
+   "shop": "example-write",
+   "roles": {
+    "m_AyXpN8jcCxY4QXhBE5llFg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

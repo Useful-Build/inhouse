@@ -1,5 +1,8 @@
 import type { MessagesRequest, Scenario, ScriptedBlock, ScriptedTurn } from '../index.ts'
 
+// The engine's `JOB_DONE_LINE` (checked in server/prompt/job.test.ts): the runner's typecheck can't reach server code from here.
+const JOB_DONE_LINE = 'Task complete.'
+
 type Check = NonNullable<ScriptedTurn['expect']>
 
 export const LONG_JOB_READY = 'The post-checkpoint file is written. Holding the turn open.'
@@ -12,7 +15,7 @@ export const LONG_JOB_DONE = 'Saved outputs/job-result.txt.'
 export const JOB_HOLD_SECONDS = 20
 /** The steps `long-job-chain` runs, each one Bash call that holds the turn for JOB_HOLD_SECONDS. */
 export const JOB_CHAIN_STEPS = 3
-export const JOB_CHAIN_DONE = 'All three steps are done: outputs/job-chain.txt.'
+export const JOB_CHAIN_DONE = `All three steps are done: outputs/job-chain.txt.\n${JOB_DONE_LINE}`
 const CHAIN_PREFIX = 'toolu_job_chain_'
 
 type Block = { type?: unknown; id?: unknown; tool_use_id?: unknown; is_error?: unknown; text?: unknown }
@@ -33,7 +36,8 @@ export const JOB_RUN_STEPS = 3
  * short on the sandbox: the store read and the kill landed after the step had ended).
  */
 export const JOB_RUN_STEP_SECONDS = 60
-export const JOB_RUN_DONE = 'All three steps are done: outputs/job-run.txt.'
+// A job's final answer ends with the done line, or the engine takes the turn for a progress note and carries on.
+export const JOB_RUN_DONE = `All three steps are done: outputs/job-run.txt.\n${JOB_DONE_LINE}`
 export const JOB_RUN_FILE = 'outputs/job-run.txt'
 /**
  * The soak's steps: each holds its turn for SOAK_STEP_SECONDS, as 20-second sleeps in one Bash call (the CLI's guard
@@ -45,7 +49,7 @@ export const SOAK_STEP_SECONDS = 180
 export const SOAK_STEPS = 40
 /** The soak step's Bash timeout: a minute past its sleeps (the tool's own maximum is 10 minutes). */
 export const SOAK_STEP_TIMEOUT_MS = (SOAK_STEP_SECONDS + 60) * 1000
-export const SOAK_DONE = 'All soak steps are done: outputs/job-soak.txt.'
+export const SOAK_DONE = `All soak steps are done: outputs/job-soak.txt.\n${JOB_DONE_LINE}`
 export const SOAK_FILE = 'outputs/job-soak.txt'
 const RUN_TOKEN = /\brun=([A-Za-z0-9]{6,32})\b/
 

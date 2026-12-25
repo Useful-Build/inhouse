@@ -1,0 +1,96 @@
+{
+ "row": {
+  "caseId": "R07",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "library_search",
+   "history_search",
+   "library_search",
+   "library_get",
+   "library_get",
+   "Bash"
+  ],
+  "toolSearches": 1,
+  "answer": "**Norda Ceramics, our mug supplier, is on net 30 terms**, so payment is normally",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 13342,
+   "cacheReadTokens": 164953,
+   "outputTokens": 1161,
+   "cacheCreation1hTokens": 13342
+  },
+  "turnId": "t_DNzq5l2p5uhQyvnq_-CyFA",
+  "askedAs": "eval-50983913889-1-r07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 13342,
+   "cacheReadTokens": 164953,
+   "outputTokens": 1161,
+   "cacheCreation1hTokens": 13342
+  },
+  "costUsd": 0.085,
+  "answer": "**Norda Ceramics, our mug supplier, is on net 30 terms**, so payment is normally",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "bd35200847176b8bdc4c3eec9769a4b81cb6a5ada14e5d8e06fed4b58fb50c11",
+    "inputExcerpt": "{\"query\":\"pottery vendor supplier payment terms invoice due\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "ff7a1939d7df91b6336507454470b63334605935475abf376ff393fa94fb4206",
+    "inputExcerpt": "{\"query\":\"pottery vendor supplier payment invoice terms\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "58b600014cd7f16ecb8b736dc905d74291fb30335c5e0f7a8aca86dbdc8e3e69",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inh"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "224c8a2a7788392d114784e61d8711e781170e0353dbf237694860dad70f51db",
+    "inputExcerpt": "{\"limit\":25,\"kind\":\"documents\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "inputSha256": "12a4687985f75574790eb831dafe004e9e4a5c6ca7f974b2403f209165c00cb1",
+    "inputExcerpt": "{\"file_id\":\"f_4yZ8nK2RMd_yxYSfd2vueg\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "inputSha256": "e65c02f3abd330205817ffb2ffd7efeb9c0677927f8cba35349d2322f8e698ce",
+    "inputExcerpt": "{\"file_id\":\"f_S7b1z-lurLiW4-zo-03log\"}"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "50114abf27b7f63877061ceac057865063923872b7a47f6f1ea9c846e8aac58b",
+    "inputExcerpt": "{\"command\":\"cat inputs/*supplier-summary.md; echo ----; cat inputs/*mug-reorder."
+   }
+  ]
+ }
+}

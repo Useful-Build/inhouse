@@ -225,18 +225,27 @@ describe('config.mjs and the lock (failures 3, 5)', () => {
       assert.throws(() => readdirSync(out), /ENOENT/)
     })
   }
-  test('with the switch on, a container gets PR 12\'s name, the registry image and the cap', async () => {
+  test('with the switch on, a container gets PR 12\'s name, the registry image and the build\'s own max_instances', async () => {
     const c = generated()
     // P3's pool rule (app main): exactly one container, for the Runner class, and RUNNER_POOL set.
-    c.containers = [{ class_name: 'Runner', image: '/home/runner/work/x/pr/app/runner/Dockerfile', image_build_context: '/home/runner/work/x/pr/app', max_instances: 5, instance_type: 'standard' }]
+    c.containers = [{ class_name: 'Runner', image: '/home/runner/work/x/pr/app/runner/Dockerfile', image_build_context: '/home/runner/work/x/pr/app', max_instances: 6, instance_type: 'standard' }]
     c.durable_objects = { bindings: [{ name: 'RUNNER', class_name: 'Runner' }] }
     c.vars.RUNNER_POOL = '2'
     const sha = '0123456789abcdef0123456789abcdef01234567'
     const out = outDir()
     await main(args(artifact(c), out, ['--image-tag', sha]), ENV)
     assert.deepEqual(read(join(out, 'inhouse_product/wrangler.json')).containers, [{
-      class_name: 'Runner', name: 'inhouse-sbx-pr12', image: `registry.cloudflare.com/${ACCOUNT}/inhouse-sbx-pr12:${sha}`, max_instances: 2, instance_type: 'standard',
+      class_name: 'Runner', name: 'inhouse-sbx-pr12', image: `registry.cloudflare.com/${ACCOUNT}/inhouse-sbx-pr12:${sha}`, max_instances: 6, instance_type: 'standard',
     }])
+  })
+  test('a build container with no usable max_instances is refused: the sandbox never guesses its headroom', async () => {
+    for (const max of [undefined, 0, -1, 2.5, '6']) {
+      const c = generated()
+      c.containers = [{ class_name: 'Runner', image: './Dockerfile', ...(max === undefined ? {} : { max_instances: max }) }]
+      const out = outDir()
+      await assert.rejects(main(args(artifact(c), out, ['--image-tag', 'abc']), ENV), /max_instances is not a positive whole number/)
+      assert.throws(() => readdirSync(out), /ENOENT/)
+    }
   })
   test('an image tag with no containers in the build is refused', async () => {
     await assert.rejects(main(args(artifact(), outDir(), ['--image-tag', 'abc']), ENV), /the build has no containers/)

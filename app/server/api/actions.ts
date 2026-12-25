@@ -10,6 +10,7 @@ import {
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { readBody, readQuery, storesOf } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
+import type { Stores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { apiError, apiJson } from '../http.ts'
 import type { Viewer } from '../outbox/card.ts'
@@ -31,7 +32,7 @@ const at = (c: Ctx) => ({ requestId: c.requestId, nowMs: c.nowMs })
  * An approval asks BrandAgent for its send task at the hold's end. A failed ask is logged, not answered as an error: the
  * approval stands, and the sweep schedules an approved row whose task was lost.
  */
-async function scheduleSend(c: Ctx, change: OutboxChange): Promise<void> {
+async function scheduleSend(c: Pick<Ctx, 'env' | 'requestId'>, change: OutboxChange): Promise<void> {
   if (!('action' in change) || change.action.state !== 'approved' || change.action.send_at_ms === null) return
   try {
     await brandAgent(c.env).poke({ kind: SEND_KIND, id: sendTaskId(change.action.id), dueAtMs: change.action.send_at_ms })
@@ -42,15 +43,20 @@ async function scheduleSend(c: Ctx, change: OutboxChange): Promise<void> {
 
 /**
  * A change reaches the chat (`action.updated`) and, once final, the agent (the report), through
- * BrandAgent's deliver task. A failed ask is logged: the asks' sweep finds the change within a minute.
+ * BrandAgent's deliver task (which also settles the bell's waiting notices). A failed ask is logged: the asks' sweep
+ * finds the change within a minute.
  */
-async function tellAgent(c: Ctx, change: OutboxChange): Promise<void> {
-  if (!('action' in change)) return
+export async function tellActionChanged(c: Pick<Ctx, 'env' | 'requestId'>, actionId: string): Promise<void> {
   try {
-    await brandAgent(c.env).actionChanged(change.action.id)
+    await brandAgent(c.env).actionChanged(actionId)
   } catch (err) {
-    console.error({ event: 'action_changed_failed', actionId: change.action.id, requestId: c.requestId, error: err instanceof Error ? err.name : 'unknown' })
+    console.error({ event: 'action_changed_failed', actionId, requestId: c.requestId, error: err instanceof Error ? err.name : 'unknown' })
   }
+}
+
+async function tellAgent(c: Pick<Ctx, 'env' | 'requestId'>, change: OutboxChange): Promise<void> {
+  if (!('action' in change)) return
+  await tellActionChanged(c, change.action.id)
 }
 
 const ListQuerySchema = z.object({ states: z.string().max(200).optional(), chatId: ChatIdSchema.optional() }).strict()
@@ -96,9 +102,10 @@ async function answerOf(c: Ctx, id: string, change: OutboxChange): Promise<Respo
 }
 
 /**
- * Route 122, `POST /api/actions/:id/answer` `{ choice, ifRev, upTo?, totals?, from? }`: a batch's answer carries the items it
+ * Route 122, `POST /api/actions/:id/answer` `{ choice, ifRev, upTo?, totals?, steps?, from? }`: a batch's answer carries the items it
  * covers and their totals as the card showed them (the outbox refuses it for a single action, and refuses a batch's
- * without them, `invalid`; totals that no longer match are 409 `totals_changed`). `from` 'chat' (the card in its chat)
+ * without them, `invalid`; totals that no longer match are 409 `totals_changed`). A whole fix's carries how many `steps` the
+ * card showed, and one answer covers them all (refused `invalid` without it, and with it for any other card). `from` 'chat' (the card in its chat)
  * holds an approval for the shorter chat hold; anything else, the full one.
  */
 export async function answerAction(c: Ctx): Promise<Response> {
@@ -106,10 +113,16 @@ export async function answerAction(c: Ctx): Promise<Response> {
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, AnswerActionInputSchema)
   if ('error' in body) return body.error
-  const change = await storesOf(c).outbox.answer(viewerOf(c), id.data, body.ok, at(c))
+  return answerOf(c, id.data, await answerCard(c, storesOf(c).outbox, viewerOf(c), id.data, body.ok))
+}
+
+type Answering = Pick<Ctx, 'env' | 'requestId' | 'nowMs'>
+/** A person's answer to a card, wherever they gave it: the outbox decides, and what it approved goes out. */
+export async function answerCard(c: Answering, outbox: Stores['outbox'], viewer: Viewer, id: string, input: z.infer<typeof AnswerActionInputSchema>): Promise<OutboxChange> {
+  const change = await outbox.answer(viewer, id, input, { requestId: c.requestId, nowMs: c.nowMs })
   await scheduleSend(c, change)
   await tellAgent(c, change)
-  return answerOf(c, id.data, change)
+  return change
 }
 
 /**
@@ -128,7 +141,8 @@ export async function undoAction(c: Ctx): Promise<Response> {
 
 /**
  * Route 124, `POST /api/actions/:id/resolve` `{ outcome, ifRev, item? }`: "Needs a check", by its approver or an admin;
- * a batch's unclear items one at a time, by position (required for a batch, refused for a single action).
+ * a batch's unclear items one at a time, by position (required for a batch, refused for a single action). An unclear step of
+ * a whole fix by the step's own id and revision; the answer is its card.
  */
 export async function resolveAction(c: Ctx): Promise<Response> {
   const id = ActionIdSchema.safeParse(c.params.id)

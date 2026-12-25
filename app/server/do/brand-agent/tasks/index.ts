@@ -17,15 +17,22 @@ import { poolRetry } from '../../runner/pool-retry.ts'
 import { chatFileSweep } from '../../../files-io/orphan-sweep.ts'
 import { routineTick } from '../../../routines/tick.ts'
 import { routineEnd } from '../../../routines/end.ts'
+import { stockReads } from '../../../stock/task.ts'
 import { todayFigures } from '../../../today/figures-task.ts'
+import { todaySummary } from '../../../today/summary.ts'
+import { fixSettle } from '../../../today/fix-close.ts'
 import { backupTask } from '../../../ops/backup-handlers.ts'
 import { retentionTask } from '../../../ops/retention-handlers.ts'
 import { outboxSend } from '../../../outbox/dispatch.ts'
 import { outboxSweep } from '../../../outbox/sweep.ts'
 import { actionDeliver, askTurnEnd, asksSweep, withDelivery } from '../asks.ts'
+import { checkBackDue } from '../check-back.ts'
 import { EVAL_TASKS } from '@eval-trace'
 import { questionExpiry } from '../../../questions/expiry.ts'
 import { langfuseRetentionTask } from '../../../trace/retention.ts'
+import { slackCard } from '../../../slack/cards.ts'
+import { slackInbox } from '../../../slack/inbox-task.ts'
+import { slackAnswer, withSlackAnswer } from '../../../slack/turn-end.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
@@ -47,7 +54,7 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     // A job's steps, its 8-hour cap, and its ledger close and bell notice.
     'job-step': jobStep,
     'job-deadline': jobDeadline,
-    'job-end': jobEnd,
+    'job-end': withSlackAnswer(jobEnd),
     // W4
     'audit-copy': auditCopy,
     // W1 PR 2b gives the sweep the BrandAgent's reader over `model_calls` (A4-approved line).
@@ -61,6 +68,12 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     'routine-end': routineEnd,
     // Today build 2, PR 3: the store's figures, scheduled by the store check's end.
     'today-figures': todayFigures,
+    // The units each variant sold and its stock, read beside the store check's turn, scheduled when the turn is submitted.
+    'stock-reads': stockReads,
+    // The morning summary in Slack (`today-summary:<date>`), scheduled by the day's first store check's end.
+    'today-summary': todaySummary,
+    // A turn's end in a task that fixes a Today problem: the fix closes once nothing is left to change.
+    'fix-settle': fixSettle,
     // P8 C1 (its named exception in this file; line A pinged): the nightly backup at 01:30 UTC and the daily retention at
     // 03:30 UTC, each seeded (ensure semantics).
     backup: backupTask,
@@ -73,10 +86,16 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     'action-deliver': actionDeliver,
     'ask-turn-end': askTurnEnd,
     'asks-sweep': asksSweep,
+    // A chat's check-back (`check-back:<chatId>`): the turn the agent asked to be opened later, to read a job's status.
+    'check-back': checkBackDue,
     // A question's 7-day expiry, and the backstop for an answer whose resume never landed.
     'question-expiry': questionExpiry,
     // Deletes this brand's Langfuse traces older than 90 days, once a day (seeded; no key, no work).
     'langfuse-retention': langfuseRetentionTask,
+    // Slack: a finished turn's answer in its thread, and the deliveries nobody finished (seeded, every 60 s).
+    'slack-answer': slackAnswer,
+    'slack-card': slackCard,
+    'slack-inbox': slackInbox,
     // The eval build only (p3-eval-observability rev 2 rec 5): the kept inputs' 7-day TTL (server/eval-trace/on.ts).
     ...(evalBuild ? EVAL_TASKS : {}),
   }

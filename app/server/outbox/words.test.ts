@@ -2,7 +2,9 @@
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { invalidArgsText, REFUSAL_TEXT } from './words.ts'
+import { ACTION_WORDS } from '../egress/action-words.ts'
+import { failedJson, outcomeOf } from './hub-call.ts'
+import { FAILED_TEXT, failedForAgent, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
 
 const Schema = z.strictObject({
   orderIds: z.array(z.string().min(1)).min(1).max(100),
@@ -47,5 +49,86 @@ describe('invalidArgsText', () => {
   it('has no em dash and no Oxford comma, and the fallback still says what to do', () => {
     for (const t of [words({ ...good, tag: '' }), REFUSAL_TEXT.invalid_args]) expect(t).not.toMatch(/—|,[^,.]+, (?:and|or) /)
     expect(REFUSAL_TEXT.invalid_args).toBe('Some details of that action aren’t valid, so nothing was asked or sent. Check each one against the action’s description and propose it again.')
+  })
+})
+
+describe('failedText', () => {
+  it('names the missing Shopify permission and who adds it, and stays short for any other failure', () => {
+    expect(failedText('{"missingScope":"write_products"}')).toBe('It didn’t go out. Shopify hasn’t given Inhouse the write_products permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.')
+    expect(failedText('{"already":true}')).toBe('It didn’t go out. It was already set that way in Shopify.')
+    expect(failedText('{"changed":true}')).toBe('It didn’t go out. Its current setting in Shopify isn’t the one this change starts from.')
+    expect(failedText('{"already_held":true}')).toBe('It didn’t go out. The order was already on hold in Shopify.')
+    expect(failedText('{"nothing_to_hold":true}')).toBe('It didn’t go out. The order has nothing left to ship: it already shipped or was cancelled.')
+    expect(failedText('{"no_hold":true}')).toMatch(/Inhouse has no hold on this order/)
+    expect(failedText('{"shipping_changed":true}')).toBe('It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.')
+    expect(failedText('{"stock_not_editable":true}')).toBe('It didn’t go out. Shopify doesn’t let apps change this item’s stock. It may be a bundle.')
+    expect(failedForAgent('{"stock_not_editable":true}')).toContain('the items in it')
+    expect(failedText(null)).toBe(FAILED_TEXT)
+  })
+
+  it.each([
+    ['restock_part_fulfilled', 'It didn’t go out. Some of its items have shipped in Shopify and some haven’t, so it isn’t clear which to put back in stock.', 'without a restock'],
+    ['shipping_changed', 'It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.', 'Read the order again'],
+  ])('a refund the hub refuses as %s says why on its card, and tells the agent what to do next', (why, card, next) => {
+    const refused = outcomeOf({ value: { ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${why}` }, sent: 'no' } })
+    if (refused.kind !== 'failed') throw new Error(refused.kind)
+    expect(failedText(failedJson(refused))).toBe(card)
+    expect(failedForAgent(failedJson(refused))).toContain(next)
+  })
+})
+
+describe('order words never carry Shopify\'s internal numbers', () => {
+  const names = orderNamesOf({ rows: [{ ref: 'Order 9001', order: '#1311' }, { ref: 'Order 9002', order: '#1312' }, { ref: 'Order 9003', notFound: true }] })
+
+  it('a sent ref names each order as the shop does', () => {
+    expect(sentText(JSON.stringify({ ref: 'order 9001: vip' }), names)).toBe('Sent. order #1311: vip')
+    expect(sentText(JSON.stringify({ ref: 'orders 9001, 9002: removed vip' }), names)).toBe('Sent. orders #1311, #1312: removed vip')
+    expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9002: 10.00 USD' }), names)).toBe('Sent. refund on order #1312: 10.00 USD')
+    // A tag that reads as an order is the change, not an order to name.
+    expect(sentText(JSON.stringify({ ref: 'order 9001: order 9002' }), names)).toBe('Sent. order #1311: order 9002')
+  })
+
+  it('an order with no name read is counted, not numbered', () => {
+    expect(sentText(JSON.stringify({ ref: 'order 9003: vip' }), names)).toBe('Sent. 1 order: vip')
+    expect(sentText(JSON.stringify({ ref: 'orders 9001, 9003: vip' }), names)).toBe('Sent. 2 orders: vip')
+    expect(sentText(JSON.stringify({ ref: 'order 9001: vip' }))).toBe('Sent. 1 order: vip')
+  })
+
+  it('a draft order keeps its own number and a ref-less result says only Sent', () => {
+    // The hub's ref carries the draft's store name ("#D12"), the number a store owner knows it by.
+    expect(sentText(JSON.stringify({ ref: 'draft order #D12: 2 items' }), names)).toBe('Sent. draft order #D12: 2 items')
+    expect(sentText(null, names)).toBe('Sent.')
+  })
+
+  it('a refund someone has to pay by hand says so once sent, to the person and to the agent', () => {
+    const ref = 'refund 77 on order 9001: 24.90 USD. Shopify only recorded it, so someone has to pay the customer 24.90 USD by hand'
+    expect(sentText(JSON.stringify({ ref }), names)).toBe('Sent. refund on order #1311: 24.90 USD. Shopify only recorded it, so someone has to pay the customer 24.90 USD by hand')
+    expect(ACTION_WORDS.sent(ref)).toBe(`Done. It went out: ${ref}.`)
+  })
+
+  it('a refund drops its own id and a stock change drops its location and item numbers', () => {
+    expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9001: 10.00 USD' }), names)).toBe('Sent. refund on order #1311: 10.00 USD')
+    expect(sentText(JSON.stringify({ ref: 'stock +20 at location 601 (item 8001)' }))).toBe('Sent. stock +20')
+    expect(sentText(JSON.stringify({ ref: 'overselling stopped (variant 7001)' }))).toBe('Sent. overselling stopped')
+    expect(sentText(JSON.stringify({ ref: 'selling paused, was active (product 5001)' }))).toBe('Sent. selling paused, was active')
+    expect(sentText(JSON.stringify({ ref: 'order 9001 put on hold (holds 501, 502)' }), new Map([['9001', '#1311']]))).toBe('Sent. order #1311 put on hold')
+    expect(sentText(JSON.stringify({ ref: 'Inhouse hold released on order 9001, another hold still stops it (hold 501)' }), new Map([['9001', '#1311']]))).toBe('Sent. Inhouse hold released on order #1311, another hold still stops it')
+    expect(sentText(JSON.stringify({ ref: 'stock -5 at location 602 (item 8001)' }))).toBe('Sent. stock -5')
+  })
+
+  it('the groups of a partly-sent call', () => {
+    expect(partialText({ sent: ['9001', '9002'], refused: ['9003'], unclear: [] }, names)).toBe('Orders #1311, #1312 went out. 1 order was refused.')
+    expect(partialText({ sent: [], refused: [], unclear: ['9001'] }, names)).toBe('Order #1311 is unclear.')
+  })
+
+  prop.prop([fc.array(fc.integer({ min: 1, max: 9_999_999 }), { minLength: 1, maxLength: 5 })])('no outcome text holds an order number it has no name for', nums => {
+    const ids = [...new Set(nums.map(String))]
+    const sent = sentText(JSON.stringify({ ref: `${ids.length === 1 ? 'order' : 'orders'} ${ids.join(', ')}: vip` }))
+    const part = partialText({ sent: ids, refused: [], unclear: [] })
+    for (const id of ids) {
+      // A count ("1 order") may equal an id's digits; the number never follows the word "order(s)" or stands in a list.
+      expect(sent).not.toMatch(new RegExp(`orders? (\\d+, )*${id}\\b`, 'i'))
+      expect(part).not.toMatch(new RegExp(`orders? (\\d+, )*${id}\\b`, 'i'))
+    }
   })
 })

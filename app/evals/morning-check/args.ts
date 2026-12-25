@@ -47,7 +47,7 @@ function accessSet(env: Record<string, string | undefined>): boolean {
   return true
 }
 
-/** The product's Default model label for an API model id (the catalogue's picker label: claude-sonnet-5-5 is "Fast"), or a refusal. */
+/** The product's Default model label for an API model id (the catalogue's picker label: claude-sonnet-5-6 is "Fast"), or a refusal. */
 export function defaultModelLabel(model: string | undefined): string {
   const label = CATALOG.find(m => m.apiId === model)?.label
   if (!label) throw new Error(`run.mjs: --model ${JSON.stringify(model)} is no model the product serves, so the brand's Default model can't be set to it`)

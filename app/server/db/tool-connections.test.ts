@@ -355,6 +355,54 @@ describe('a sync of one connection (`only`, routes 169 and 164)', () => {
   })
 })
 
+describe("a connection whose login ended is told once, to who can bring it back", () => {
+  const readTool = { name: 'search', hubName: `y${Math.random().toString(36).slice(2, 7)}_search`, defHash: 'c'.repeat(64), mode: 'read' as const, hidden: null }
+  const told = async (s: string) => (await db.prepare(
+    'SELECT template, audience, audience_member_id, link_json, waiting FROM notices WHERE link_json LIKE ? ORDER BY at_ms, id',
+  ).bind(`%"mcp:${s}"%`).all()).results
+  const list = (c: HubConnection) => ({ ok: true, value: [c] })
+
+  it.each([['sign_in_again', 'signin', 'connection_signin_ended'], ['needs_key', 'key', 'connection_key_ended']] as const)('%s: one notice, however many syncs see it, at once or later', async (state, path, template) => {
+    for (const [owner, to] of [[null, { audience: 'admins', audience_member_id: null }], [adminId, { audience: 'member', audience_member_id: adminId }]] as const) {
+      const s = slug()
+      const live = conn(s, { path, owner, state: 'live', tools: [{ ...readTool, hubName: `${s}_search` }] })
+      await sync(list(live))
+      expect(await told(s)).toEqual([])
+      const ended = list({ ...live, state })
+      await Promise.all([sync(ended), sync(ended)])
+      await sync(ended)
+      expect(await told(s)).toEqual([{ template, ...to, link_json: JSON.stringify({ to: 'tool', key: `mcp:${s}` }), waiting: 0 }])
+    }
+  })
+
+  it('a tool that was not answering counts as one that worked; the next login that ends is told again', async () => {
+    const s = slug()
+    const at = (generation: number, state: HubConnection['state']) => sync(list(conn(s, { path: 'signin', generation, state })))
+    await at(1, 'unavailable')
+    await at(1, 'sign_in_again')
+    await at(2, 'live')
+    await at(2, 'sign_in_again')
+    expect(await told(s)).toHaveLength(2)
+  })
+
+  it('nothing is told for a connection first seen that way, one never signed in, or an Admin replacing its app (a new generation)', async () => {
+    const [fresh, waiting, replaced] = [slug(), slug(), slug()]
+    await sync(list(conn(fresh, { path: 'signin', state: 'sign_in_again' })))
+    await sync(list(conn(waiting, { path: 'signin', state: 'waiting_signin' })))
+    await sync(list(conn(waiting, { path: 'signin', state: 'sign_in_again' })))
+    await sync(list(conn(replaced, { path: 'signin', state: 'live' })))
+    await sync(list(conn(replaced, { path: 'signin', state: 'sign_in_again', generation: 2 })))
+    for (const s of [fresh, waiting, replaced]) expect(await told(s)).toEqual([])
+  })
+
+  it('a stale sync that read the hub before the row was last written tells nothing', async () => {
+    const s = slug()
+    await sync(list(conn(s, { path: 'signin', state: 'live' })), { now: () => T + 10 })
+    await sync(list(conn(s, { path: 'signin', state: 'sign_in_again' })), { now: () => T })
+    expect(await told(s)).toEqual([])
+  })
+})
+
 describe('tombstones (failure 3)', () => {
   it('a connection the list no longer names is tombstoned `absent`, and taken back when a list names it again', async () => {
     const [a, b] = [slug(), slug()]
@@ -459,6 +507,24 @@ describe('revisions only move forward (failure 4)', () => {
     expect(await tokens(idb)).toBe(1)
     await store.prepared(view(b, { generation: 4 }), { name: 'Other desk', about: '' }, at())
     expect(await tokens(idb)).toBe(0)
+  })
+
+  it('the links a connection\'s tools returned go with it, as its tokens do: on a remove, on the sync\'s `absent` tombstone and on a newer generation\'s prepare; a retried prepare keeps them, and another connection\'s stay', async () => {
+    const [a, b, c] = [slug(), slug(), slug()]
+    const [ida, idb, idc] = [`mcp:${a}`, `mcp:${b}`, `mcp:${c}`]
+    const links = (account: string) => db.prepare('SELECT COUNT(*) AS n FROM chat_tool_links WHERE account_id = ?').bind(account).first<number>('n')
+    const seen = (acc: string, chat: string) => db.prepare('INSERT INTO chat_tool_links (chat_id, digest, account_id, seen_at_ms) VALUES (?, ?, ?, ?)').bind(chat, `f${acc}${chat}`.padEnd(32, '0').slice(0, 32), acc, T).run()
+    for (const s of [a, b, c]) await store.prepared(view(s), { name: 'Notes', about: '' }, at())
+    for (const id of [ida, idb, idc]) { await seen(id, 'chat-1'); await seen(id, 'chat-2') }
+    await store.removed(ida, true, 2, at())
+    expect([await links(ida), await links(idb), await links(idc)]).toEqual([0, 2, 2])
+    // The hub no longer lists b: its tombstone takes b's links in every chat.
+    expect(await sync({ ok: true, value: [conn(c)] })).toMatchObject({ ok: true })
+    expect([await links(idb), await links(idc)]).toEqual([0, 2])
+    await store.prepared(view(c), { name: 'Notes', about: '' }, at())
+    expect(await links(idc)).toBe(2)
+    await store.prepared(view(c, { generation: 4 }), { name: 'Other notes', about: '' }, at())
+    expect(await links(idc)).toBe(0)
   })
 
   it('a write that lands between the sync\'s read and its batch wins: the statement refuses the older facts, and a guarded line with them', async () => {

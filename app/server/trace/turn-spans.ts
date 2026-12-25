@@ -100,6 +100,12 @@ export function timingAttrs(timing: TurnTiming | undefined): Record<string, numb
     'inhouse.t.model_calls': timing.model_calls.length,
   }
   for (const [k, v] of Object.entries(timing.start)) out[`inhouse.t.${k}`] = v
+  // Whether a session was ready for the turn, and when not, why: codes, and the names of start fields.
+  out['inhouse.t.ready'] = timing.ready
+  out['inhouse.t.prestart'] = timing.prestart
+  out['inhouse.t.cold_why'] = timing.container?.cold_why
+  out['inhouse.t.tools_removed'] = timing.container?.tools_removed
+  out['inhouse.t.launch_differs'] = timing.container?.launch_differs
   if (timing.container !== undefined) {
     for (const [k, v] of Object.entries(timing.container.marks)) out[`inhouse.t.mark.${k}`] = v
     for (const [k, v] of Object.entries(timing.container.sdk)) out[`inhouse.t.${k}`] = v
@@ -114,6 +120,7 @@ export function timingAttrs(timing: TurnTiming | undefined): Record<string, numb
     if (end !== undefined) {
       out['inhouse.t.sdk_end.result'] = end.result
       out['inhouse.t.sdk_end.api_status'] = end.api_status ?? undefined
+      out['inhouse.t.sdk_end.own_limit'] = end.own_limit
       out['inhouse.t.sdk_end.num_turns'] = end.num_turns
       out['inhouse.t.sdk_end.retries'] = end.retries_n
       out['inhouse.t.sdk_end.errors'] = end.errors_n

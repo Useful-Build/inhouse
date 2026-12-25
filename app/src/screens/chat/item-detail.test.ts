@@ -4,7 +4,7 @@
 //  - a part of a list, a deleted order or product, or a note-only detail reads as something else;
 //  - a draft order's row names variants by id when the products were read.
 import { describe, expect, test } from 'vitest'
-import { cardTitle, detailRows, detailWords, NOT_IN_STORE, rowView } from './item-detail'
+import { cardTitle, detailRows, detailWords, NOT_IN_STORE, plainLines, rowView } from './item-detail'
 
 /** An order's name ("#" and its number), built so no literal reads as a colour to the token check. */
 const name = (n: number) => `#${n}`
@@ -43,6 +43,10 @@ describe('a single card\'s rows and the search words', () => {
     expect(detailRows({ rows: [order(9001)] })).toEqual([{ ref: name(3901), main: 'Alex Moore', amount: '$642.10' }])
     expect(detailRows({ rows: [{ ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 2 }] })).toEqual([{ ref: '', main: '2 × Linen shirt, M', sub: 'LIN-M' }])
   })
+  test('a refund split over payments: one row for each, with its share', () => {
+    expect(detailRows({ rows: [{ ref: 'Payment 1', product: 'Gift card', amount: '$10.00' }, { ref: 'Payment 2', product: 'Visa', amount: '$14.90' }] }))
+      .toEqual([{ ref: '', main: 'To Gift card', amount: '$10.00' }, { ref: '', main: 'To Visa', amount: '$14.90' }])
+  })
   test('the search reads names, customers and products', () => {
     expect(detailWords({ rows: [order(9001), { ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 1 }] }))
       .toEqual([name(3901), 'Alex Moore', 'Linen shirt, M', 'LIN-M'])
@@ -69,5 +73,39 @@ describe('cardTitle', () => {
     ['several orders', 'Add a tag to 2 orders', { rows: [order(9001), order(9002)] }],
   ])('%s keeps the server\'s title', (_what, title, detail) => {
     expect(cardTitle({ title, detail })).toBe(title)
+  })
+})
+
+describe('a refund', () => {
+  const sold = { ref: 'Line 90011', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 2 }
+  const lines = ['3 items, shipping $0.00.', '2 × line 90011', '1 × line 90012', 'Restock the items: no.']
+  test('names its order in the title and each item in a row, one the store no longer has included', () => {
+    const detail = { rows: [order(9001), sold, { ref: 'Line 90012', quantity: 1, notFound: true as const }] }
+    expect(cardTitle({ title: 'Refund $24.90 (USD) on order 9001', detail })).toBe(`Refund $24.90 (USD) on order ${name(3901)}`)
+    expect(detailRows(detail)).toEqual([{ ref: name(3901), main: 'Alex Moore', amount: '$642.10' }, { ref: '', main: '2 × Linen shirt, M', sub: 'LIN-M' }, { ref: '', main: '1 × Line 90012 (not in the store now)' }])
+  })
+  test('its lines by number go only where a row names them', () => {
+    expect(plainLines({ lines, detail: { rows: [order(9001), sold] } })).toEqual([lines[0], lines[2], lines[3]])
+    expect(plainLines({ lines, detail: { rows: [], note: 'Not read.' } })).toEqual(lines)
+    expect(plainLines({ lines })).toEqual(lines)
+  })
+  test('a line that says which items are cancelled or returned names them as the store does, and keeps the number of one it did not name', () => {
+    const kinds = ['Not shipped, so cancelled: 2 × line 90011; 1 × line 90012.', 'Shipped, so counted as returned: 1 × line 90013.']
+    const tote = { ref: 'Line 90013', product: 'Tote $& 3 × line 90012', quantity: 1 }
+    expect(plainLines({ lines: kinds, detail: { rows: [order(9001), sold, tote] } })).toEqual([
+      'Not shipped, so cancelled: 2 × Linen shirt, M; 1 × line 90012.', 'Shipped, so counted as returned: 1 × Tote $& 3 × line 90012.',
+    ])
+    expect(plainLines({ lines: kinds, detail: { rows: [], note: 'Not read.' } })).toEqual(kinds)
+  })
+})
+
+describe('a product setting', () => {
+  const variant = { ref: 'Variant 7041', product: 'Linen shirt, M', sku: 'LIN-M' }
+  test('its row names the product with no count, and its title says the name instead of the id', () => {
+    expect(detailRows({ rows: [variant] })).toEqual([{ ref: '', main: 'Linen shirt, M', sub: 'LIN-M' }])
+    expect(rowView({ ref: 'Variant 7041', change: 'stop overselling' }, { rows: [variant] })).toEqual({ ref: 'Variant 7041', main: 'Linen shirt, M', sub: 'stop overselling' })
+    expect(cardTitle({ title: 'Stop overselling variant 7041', detail: { rows: [variant] } })).toBe('Stop overselling Linen shirt, M')
+    expect(cardTitle({ title: 'Pause selling product 5001', detail: { rows: [{ ref: 'Product 5001', product: 'Linen $& shirt' }] } })).toBe('Pause selling Linen $& shirt')
+    expect(cardTitle({ title: 'Pause selling product 5001', detail: { rows: [{ ref: 'Product 5001', notFound: true }] } })).toBe('Pause selling product 5001')
   })
 })

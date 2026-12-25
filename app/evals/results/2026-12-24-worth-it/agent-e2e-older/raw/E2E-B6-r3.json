@@ -1,0 +1,43 @@
+{
+ "taskId": "E2E-B6",
+ "rep": 3,
+ "evidence": {
+  "answer": "**Lite Trekking Poles:** Head out with a steadier stride, whether you're climbing a steep trail or picking your way back down. These trekking poles are a light-minded companion for day hikes and longer walks alike.\n\nI found no material, weight or adjustability details in what I checked, so I left those claims out. Send me the specs and I can work them in.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Lite Trekking Poles"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "trekking poles product description brand voice"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_pb2zeTzz9SxK8myKvUuvqw",
+   "shop": "example-write",
+   "roles": {
+    "m_pb2zeTzz9SxK8myKvUuvqw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

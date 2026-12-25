@@ -14,6 +14,7 @@ import { postToSlack, type SlackPostStub } from './post'
 import { POSTABLE_CHANNEL, refusalFor } from './web'
 import { settledAnswer } from '../../../shared/rpc-answer'
 import { CONNECTION_ACCOUNT_ID } from '../../index/schemas'
+import { log } from '../../index/log'
 
 export const DEFAULT_OUTBOX_SLACK_TITLE = 'Inhouse'
 
@@ -21,6 +22,10 @@ export const SlackChannelPostArgsSchema = z.strictObject({
   channelId: z.string().regex(POSTABLE_CHANNEL),
   text: z.string().min(1).max(TEXT_MAX),
   title: z.string().min(1).max(TITLE_MAX).optional(),
+  /** The morning summary's link to Today: set by the product's dispatcher, never by an action's own arguments. */
+  link: z.strictObject({ kind: z.literal('today') }).optional(),
+  /** The morning summary as Inhouse's own bot says it, with its buttons. The dispatcher's too; the bot checks it (bot.ts). */
+  bot: z.strictObject({ text: z.string(), blocks: z.array(z.record(z.string(), z.unknown())) }).optional(),
 })
 
 export type SlackOutboxStub = SlackPostStub & {
@@ -28,6 +33,9 @@ export type SlackOutboxStub = SlackPostStub & {
   slackStatus(accountId: string): Promise<HubResult<AccountStatus | null>>
   slackChannelInfo(accountId: string, channelId: string): Promise<HubResult<SlackChannel>>
 }
+
+/** Says it as the brand's own bot. */
+export type AsBot = (post: { channelId: string; text: string; blocks: Record<string, unknown>[] }) => Promise<HubResult<{ ts: string }>>
 
 const writeErr = (code: HubErrorCode, sent: 'no' | 'unknown', detail?: string, retryAfterMs?: number): WriteResult => ({
   ok: false,
@@ -69,6 +77,7 @@ function checkSlackAccount(status: HubResult<AccountStatus | null>, expectedConn
 export async function postSlackOutboxAction(
   signIn: SlackOutboxStub,
   req: { accountId: string; expect: { connectedAtMs: number }; args: unknown },
+  asBot: AsBot,
 ): Promise<WriteResult> {
   if (typeof req.accountId !== 'string' || !CONNECTION_ACCOUNT_ID.test(req.accountId)) return writeErr('invalid_args', 'no', 'accountId')
   const accountId = req.accountId
@@ -97,7 +106,14 @@ export async function postSlackOutboxAction(
   const rightBeforePost = checkSlackAccount(await settledAnswer(signIn.slackStatus(accountId)), req.expect.connectedAtMs)
   if (rightBeforePost) return rightBeforePost
 
-  const posted = await settledAnswer(postToSlack(signIn, accountId, { channelId, title, text }, { connectedAtMs: req.expect.connectedAtMs }))
+  const { bot } = parsed.data
+  const asConnection = () => settledAnswer(postToSlack(signIn, accountId, { channelId, title, text, ...(parsed.data.link ? { link: parsed.data.link } : {}) }, { connectedAtMs: req.expect.connectedAtMs }))
+  let posted = bot ? await asBot({ channelId, ...bot }) : await asConnection()
+  // A plain no, as when the bot was taken out of the channel: the team still gets its summary, without the buttons.
+  if (bot && !posted.ok && DEFINITE_SLACK_NO_SEND.has(posted.error.code)) {
+    log('hub_delivery', { accountId, code: posted.error.code })
+    posted = await asConnection()
+  }
   if (!posted.ok) {
     const sent = DEFINITE_SLACK_NO_SEND.has(posted.error.code) ? 'no' : 'unknown'
     return { ok: false, error: posted.error, sent }

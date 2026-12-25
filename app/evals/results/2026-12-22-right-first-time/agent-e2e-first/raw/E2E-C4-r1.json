@@ -1,0 +1,69 @@
+{
+ "taskId": "E2E-C4",
+ "rep": 1,
+ "evidence": {
+  "answer": "I couldn't find which warehouse serves the EU region.\n\n- **Team notes:** searches for \"warehouse EU\" and then just \"warehouse\" returned no notes.\n- **Region lookup:** the notes tool also has a \"which warehouse serves a region\" lookup. I tried it for EU, but it was stopped because the tool's approval or connection changed during the call. I didn't get an answer from it, so this doesn't mean there's no EU warehouse on record.\n- **Saved memory:** nothing matched \"warehouse EU region\".\n\nAn admin can check the Team notes connection and its approval in Inhouse. Once that's sorted, ask me again and I'll rerun the lookup. If you already know the warehouse, tell me and I can propose saving it as a team fact.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__e31d8da016enotes_region_lookup,mcp__apps__e31d8da016enotes_notes_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__e31d8da016enotes_notes_search",
+    "input": {
+     "query": "warehouse EU"
+    }
+   },
+   {
+    "name": "mcp__apps__e31d8da016enotes_notes_search",
+    "input": {
+     "query": "warehouse"
+    }
+   },
+   {
+    "name": "mcp__apps__e31d8da016enotes_region_lookup",
+    "input": {
+     "region": "EU"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__memory_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "warehouse EU region"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_PBX_1DnDyT00qcop0IiLqA",
+   "shop": "example-write",
+   "roles": {
+    "m_PBX_1DnDyT00qcop0IiLqA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

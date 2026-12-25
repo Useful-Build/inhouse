@@ -106,6 +106,9 @@ async function loaded(routes: Record<string, Answer | ((r: Req) => Answer)>) {
   return { agent, heard, ...s }
 }
 const errorOf = (p: Promise<unknown>): Promise<unknown> => p.then(() => 'resolved', (e: unknown) => e)
+/** Every read the app starts with: all but the Library's, which its page asks for. */
+const firstReads = () => Object.keys(reads()).filter(k => !k.startsWith('GET /api/library'))
+const unread = (agent: HttpAgent) => Object.entries(agent.read().resources).filter(([, r]) => r.status !== 'ready').map(([k]) => k)
 
 describe('reads', () => {
   test('before anything is read: the same loading objects every time, in the product shape, and nothing asked of the server', () => {
@@ -123,12 +126,12 @@ describe('reads', () => {
   test('the first reads: me first, one fetch per resource, same origin, no cookie leaving it, and read() stays stable', async () => {
     const { agent, calls } = await loaded(reads({ settings: { personal: [record('g:theme', 'Dark', 3), record('m:learn', true, 2)], brand: [record('g:tz', 'Europe/London', 1)] } }))
     expect(calls[0].path).toBe('/api/me')
-    expect(calls.map(c => `${c.method} ${c.path}`).sort()).toEqual(Object.keys(reads()).sort())
+    expect(calls.map(c => `${c.method} ${c.path}`).sort()).toEqual(firstReads().sort())
     for (const c of calls) { expect(c.credentials).toBe('same-origin'); expect(c.path.startsWith('/api/')).toBe(true) }
     expect(AgentDataSchema.parse(agent.read())).toMatchObject({ status: 'ready', people: { members: [{ id: ME_ID }, { id: 'm_dana' }] }, meta: { currentUser: { id: ME_ID, role: 'Admin', initials: 'SM' } } })
     expect(MeSchema.parse(agent.me()).memberId).toBe(ME_ID)
     expect(agent.getSnapshot()).toMatchObject({ settings: { 'g:theme': 'Dark', 'g:tz': 'Europe/London' }, toggles: { 'm:learn': true } })
-    expect(Object.values(agent.read().resources).every(r => r.status === 'ready')).toBe(true)
+    expect(unread(agent)).toEqual(['library'])
     expect(agent.read()).toBe(agent.read())
     expect(agent.auditExportUrl()).toBe('/api/audit/export.csv')
     expect(agent.dataExportUrl()).toBe('/api/data-access/export')
@@ -196,15 +199,16 @@ describe('reads', () => {
   }
 
   test('the first reads all start before any answer: one round trip, `me` first', async () => {
-    const h = held(reads(), Object.keys(reads()).map(k => k.replace('GET ', '').split('?')[0]!))
+    const first = firstReads().map(k => k.replace('GET ', '').split('?')[0]!)
+    const h = held(reads(), first)
     const agent = new HttpAgent({ fetch: h.fetch })
     const done = agent.whenLoaded()
-    await vi.waitFor(() => expect(h.started).toHaveLength(Object.keys(reads()).length))
+    await vi.waitFor(() => expect(h.started).toHaveLength(first.length))
     expect(h.started[0]).toBe('/api/me')
     expect(agent.read().resources.meta.status).toBe('loading')
     for (const path of new Set(h.started)) h.let(path)
     await done
-    expect(Object.values(agent.read().resources).every(r => r.status === 'ready')).toBe(true)
+    expect(unread(agent)).toEqual(['library'])
   })
 
   test('the app and the chat list show while the slowest list is still on its way', async () => {
@@ -262,6 +266,56 @@ describe('reads', () => {
     expect(agent.read().people.members).toHaveLength(2)
     expect(heard).toBeGreaterThanOrEqual(1)
     await expect(agent.retry('library')).resolves.toBeUndefined()
+  })
+
+  test('a retry over a list already held keeps it ready, with its rows, until the new answer lands', async () => {
+    let n = 0
+    const { agent } = await loaded({ ...reads(), 'GET /api/tools': () => { n += 1; return { body: n === 1 ? TOOLS : { ...TOOLS, connected: [], beingConnected: ['slack'] } } } })
+    const p = agent.retry('tools')
+    // While the re-read is out the held list stays ready and drawn: no loading status for the page to skeleton on.
+    expect(agent.read().resources.tools).toEqual({ status: 'ready' })
+    expect(agent.read().tools.connected).toEqual(['slack'])
+    await p
+    expect(n).toBe(2)
+    expect(agent.read().tools.beingConnected).toEqual(['slack'])
+    expect(agent.read().resources.tools).toEqual({ status: 'ready' })
+  })
+
+  test('a retry with nothing held goes back to loading, as a first load does', async () => {
+    let fail = true
+    const r = reads()
+    const { agent } = await loaded({ ...r, 'GET /api/members': () => (fail ? refusal(503, 'unavailable') : r['GET /api/members']) })
+    expect(agent.read().resources.members).toEqual({ status: 'error', error: 'unavailable' })
+    fail = false
+    const p = agent.retry('members')
+    expect(agent.read().resources.members).toEqual({ status: 'loading' })
+    await p
+    expect(agent.read().resources.members).toEqual({ status: 'ready' })
+    expect(agent.read().people.members).toHaveLength(2)
+  })
+
+  test('a failed re-read over a list already held keeps the list, still ready, told like a failed refresh', async () => {
+    let fail = false
+    const { agent } = await loaded({ ...reads(), 'GET /api/tools': () => (fail ? refusal(503, 'unavailable') : { body: TOOLS }) })
+    const before = agent.read().tools
+    fail = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let calls: unknown[][] = []
+    try { await agent.retry('tools'); calls = warn.mock.calls } finally { warn.mockRestore() }
+    expect(calls).toEqual([['Inhouse: could not read the tools again.', expect.anything()]])
+    expect(agent.read().resources.tools).toEqual({ status: 'ready' })
+    expect(agent.read().tools).toEqual(before)
+  })
+
+  test('a failed retry over the held team list keeps it ready too', async () => {
+    let fail = false
+    const r = reads()
+    const { agent } = await loaded({ ...r, 'GET /api/members': () => (fail ? refusal(503, 'unavailable') : r['GET /api/members']) })
+    fail = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try { await agent.retry('members') } finally { warn.mockRestore() }
+    expect(agent.read().resources.members).toEqual({ status: 'ready' })
+    expect(agent.read().people.members).toHaveLength(2)
   })
 })
 
@@ -734,8 +788,8 @@ describe('a refused photo goes back to what the server has, whatever the client 
   const NAME = 'PUT /api/settings/personal/g:name'
   /** A Member who may not read the team: the list is never read, so the client holds no row for them. */
   const alone = (photoUrl: string | null) => ({ ...reads({ me: me({ role: 'member', can: can(false), photoUrl }) }), 'GET /api/members': refusal(403, 'forbidden') })
-  /** A person whose row is on a later page of the team than the one read. */
-  const offPage = (photoUrl: string | null) => ({ ...reads({ me: me({ photoUrl }) }), 'GET /api/members': { body: { items: [member('m_dana')], nextCursor: 'm_dana' } } })
+  /** A person whose own row isn't in the team as read. */
+  const offPage = (photoUrl: string | null) => ({ ...reads({ me: me({ photoUrl }) }), 'GET /api/members': { body: { items: [member('m_dana')], nextCursor: null } } })
   /** The team read after a save is refused for a person who may not read it, and the client says so on the console. */
   async function quiet<T>(run: () => Promise<T>): Promise<T> {
     const warn = console.warn
@@ -847,7 +901,7 @@ describe('a refused photo goes back to what the server has, whatever the client 
         ...reads({ settings: { personal: [record('g:name', 'Sam Mercer', 1)] } }),
         'GET /api/me': () => ({ body: me({ ...(team === 'not readable' ? { role: 'member', can: can(false) } : {}), photoUrl: url() }) }),
         'GET /api/members': () => (team === 'not readable' ? refusal(403, 'forbidden') : {
-          body: team === 'mine' ? { items: [member(ME_ID, { role: 'admin', photo: url(), rev }), member('m_dana')], nextCursor: null } : { items: [member('m_dana')], nextCursor: 'm_dana' },
+          body: team === 'mine' ? { items: [member(ME_ID, { role: 'admin', photo: url(), rev }), member('m_dana')], nextCursor: null } : { items: [member('m_dana')], nextCursor: null },
         }),
         'PUT /api/photo': photo,
         'DELETE /api/photo': photo,
@@ -880,13 +934,13 @@ describe('a refused photo goes back to what the server has, whatever the client 
 describe('the rev a photo leaves on the member row', () => {
   const own = `/api/members/${ME_ID}/photo`
   const PNG = 'data:image/png;base64,iVBORw0KGgo='
-  /** A person whose own row is not on the first page of the team list, on a server whose row is at `rev` and revs as the real one does. */
+  /** A person whose own row is not in the team list as read, on a server whose row is at `rev` and revs as the real one does. */
   function offPage(opts: { photoRev?: number; rev?: number } = {}) {
     let rev = opts.rev ?? 4
     const sent: { name: number[]; role: number[] } = { name: [], role: [] }
     const routes = {
       ...reads({ me: me({ photoUrl: null }), members: [member('m_dana')], settings: { personal: [record('g:name', 'Sam Mercer', 4)] } }),
-      'GET /api/members': { body: { items: [member('m_dana')], nextCursor: 'm_dana' } },
+      'GET /api/members': { body: { items: [member('m_dana')], nextCursor: null } },
       'PUT /api/photo': () => { rev = opts.photoRev ?? rev + 1; return { body: { photoUrl: own, rev } } },
       'DELETE /api/photo': () => { rev++; return { body: { photoUrl: null, rev } } },
       'PUT /api/settings/personal/g:name': (r: Req): Answer => {
@@ -958,8 +1012,7 @@ describe('the rev a photo leaves on the member row', () => {
       'PUT /api/photo': { body: { photoUrl: own, rev: 2 } },
     })
     await agent.setPhoto(ME_ID, PNG)
-    await agent.loadMore('members')
-    expect(page).toBe(1)
+    expect(page, 'the first load, and the read after the photo, both from before it').toBe(2)
     const mine = agent.read().people.members.find(m => m.id === ME_ID)!
     expect(mine).toMatchObject({ rev: 2, photo: own })
     expect(agent.me()?.photoUrl).toBe(own)
@@ -1089,7 +1142,8 @@ describe('leaving the team is the signed-out state, whichever request meets it',
     gone = true
     await agent.retry('members')
     expect(agent.read().resources.meta).toEqual({ status: 'error', error: 'forbidden', reason: 'removed' })
-    expect(agent.read().resources.members).toMatchObject({ status: 'error', error: 'forbidden' })
+    // The held list itself stays ready (as after a failed refresh): `meta` carries the signed-out state that is shown.
+    expect(agent.read().resources.members).toEqual({ status: 'ready' })
   })
 })
 
@@ -1115,6 +1169,53 @@ describe('a photo that is not valid base64', () => {
     })
 })
 
+describe('a team of more than one page', () => {
+  const pages = (rev = () => 1): Record<string, Answer | (() => Answer)> => ({
+    ...reads(),
+    'GET /api/members': { body: { items: [member(ME_ID, { role: 'admin' })], nextCursor: 'c' } },
+    'GET /api/members?cursor=c': { body: { items: [member('m_dana')], nextCursor: 'd' } },
+    'GET /api/members?cursor=d': () => ({ body: { items: [member('m_far', { rev: rev(), title: `Title ${rev()}` })], nextCursor: null } }),
+  })
+
+  test('the first load reads everyone, so nobody is missing from the page, the counts or the names', async () => {
+    const { agent } = await loaded(pages())
+    expect(agent.read().people.members.map(m => m.id)).toEqual([ME_ID, 'm_dana', 'm_far'])
+    expect(agent.read().meta.brand.staff).toBe(3)
+    expect(agent.read().more.members).toBe(false)
+  })
+
+  test('a refresh reads everyone again, a person on the last page too', async () => {
+    let rev = 1
+    const { agent } = await loaded(pages(() => rev))
+    rev = 2
+    await agent.refresh('members')
+    expect(agent.read().people.members.find(m => m.id === 'm_far')).toMatchObject({ rev: 2, title: 'Title 2' })
+  })
+
+  test('a page that fails fails the list, never a team with people missing; Retry reads it whole', async () => {
+    let down = true
+    const { agent } = await loaded({ ...pages(), 'GET /api/members?cursor=c': () => (down ? refusal(503, 'unavailable') : { body: { items: [member('m_dana')], nextCursor: null } }) })
+    expect(agent.read().resources.members.status).toBe('error')
+    expect(agent.read().people.members).toEqual([])
+    down = false
+    await agent.retry('members')
+    expect(agent.read().people.members.map(m => m.id)).toEqual([ME_ID, 'm_dana'])
+  })
+})
+
+describe('the last active Admin', () => {
+  test.each([
+    ['stepping down', `PUT /api/members/${ME_ID}/role`, (a: AgentClient) => a.setMemberRole(ME_ID, 'member')],
+    ['being removed', `DELETE /api/members/${ME_ID}?ifRev=1`, (a: AgentClient) => a.removeMember(ME_ID)],
+  ])('%s is refused with the rule, not as someone else\'s change, and nothing on screen stays changed', async (_what, route, write) => {
+    const { agent, heard } = await loaded({ ...reads(), [route]: refusal(409, 'conflict', { reason: 'last_admin' }) })
+    const e = await errorOf(write(agent)) as AgentError
+    expect(e).toMatchObject({ code: 'conflict', reason: 'last_admin' })
+    expect(heard).toEqual([{ type: 'error', code: 'conflict', text: 'There has to be at least one active Admin. Another Admin has to sign in first.' }])
+    expect(agent.read().people.members.find(m => m.id === ME_ID)).toMatchObject({ role: 'admin', status: 'active' })
+  })
+})
+
 describe('paging', () => {
   test('loadMore appends the next page and ignores a second call while one is in flight', async () => {
     let release: (() => void) | undefined
@@ -1128,7 +1229,7 @@ describe('paging', () => {
     const slow: typeof fetch = async (i, init) => { if (String(i).includes('cursor=abc')) await gate; return s.fetch(i, init) }
     const agent = new HttpAgent({ fetch: slow })
     await agent.whenLoaded()
-    expect(agent.read().more).toEqual({ audit: true, members: false })
+    expect(agent.read().more).toEqual({ audit: true, members: false, chats: false })
     const first = agent.loadMore('audit')
     const second = agent.loadMore('audit')
     release!()
@@ -1310,16 +1411,28 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
       [PUT]: { body: { ...approvedLine, rev: 4 } },
     })
     expect(await agent.waitingMemory()).toEqual(list.facts)
-    await agent.reviewMemory(waiting.key, true)
+    await agent.reviewMemory(waiting.key, 3, true)
     expect(calls.filter(c => c.method === 'PUT').map(c => [c.path, JSON.parse(c.body!)])).toEqual([['/api/memory/brand/mem_WWWWWWWWWWWWWWWWWWWWWW/approved', { approved: true, ifRev: 3 }]])
     expect(agent.read().memory).toEqual(after)
+  })
+
+  test("a proposal's card reads how it stands, then decides it at its own revision without the waiting list", async () => {
+    const now = { ...waiting, kind: 'memory', proposed: 'Kestrel wants CSVs' }
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/brand/mem_WWWWWWWWWWWWWWWWWWWWWW/proposals/3': { body: { state: 'waiting', now } },
+      [PUT]: { body: { ...approvedLine, text: 'Kestrel wants CSVs', rev: 4 } },
+    })
+    expect(await agent.memoryProposal(waiting.key, 3)).toEqual({ state: 'waiting', now })
+    await agent.reviewMemory(waiting.key, 3, true)
+    expect(calls.filter(c => c.method === 'PUT').map(c => JSON.parse(c.body!))).toEqual([{ approved: true, ifRev: 3, proposal: 'change' }])
+    expect(calls.some(c => c.path === '/api/memory/waiting')).toBe(false)
   })
 
   test('a reject sends approved false and reads nothing else', async () => {
     const { agent, calls } = await loaded({ ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': { body: list }, [PUT]: { body: { ...approvedLine, rev: 4, forgotten: true } } })
     await agent.waitingMemory()
     const reads0 = calls.filter(c => c.path === '/api/memory').length
-    await agent.reviewMemory(waiting.key, false)
+    await agent.reviewMemory(waiting.key, 3, false)
     expect(calls.filter(c => c.method === 'PUT').map(c => JSON.parse(c.body!))).toEqual([{ approved: false, ifRev: 3 }])
     expect(calls.filter(c => c.path === '/api/memory').length).toBe(reads0)
   })
@@ -1331,7 +1444,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
       [PUT]: { status: 409, body: { error: { code: 'conflict', current: { ...approvedLine, rev: 4 } } } },
     })
     await agent.waitingMemory()
-    await agent.reviewMemory(waiting.key, true)
+    await agent.reviewMemory(waiting.key, 3, true)
     expect(heard.filter(n => n.type === 'error')).toEqual([])
     expect(memoryReads).toBe(2)
     expect(agent.read().memory).toEqual(after)
@@ -1343,7 +1456,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
       [PUT]: { status: 409, body: { error: { code: 'conflict', current: { ...approvedLine, rev: 4, forgotten: true } } } },
     })
     await agent.waitingMemory()
-    await agent.reviewMemory(waiting.key, false)
+    await agent.reviewMemory(waiting.key, 3, false)
     expect(heard.filter(n => n.type === 'error')).toEqual([])
   })
 
@@ -1354,15 +1467,31 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
         [PUT]: { status: 409, body: { error: { code: 'conflict', current } } },
       })
       await agent.waitingMemory()
-      const e = await errorOf(agent.reviewMemory(waiting.key, true))
+      const e = await errorOf(agent.reviewMemory(waiting.key, 3, true))
       expect(e, JSON.stringify(current)).toMatchObject({ code: 'conflict', current })
       expect(heard.filter(n => n.type === 'error'), JSON.stringify(current)).toHaveLength(1)
     }
   })
 
+  test('a decision goes at the rev it was drawn with, and names what it was shown', async () => {
+    const [change, retire] = [{ ...waiting, proposed: 'Kestrel wants paper' }, { ...waiting, retiring: true }]
+    for (const [shown, body] of [[change, { approved: false, ifRev: 3, proposal: 'change' }], [retire, { approved: false, ifRev: 3, proposal: 'retire' }]] as const) {
+      const newer = { ...shown, rev: 4 }
+      let listReads = 0
+      const { agent, calls } = await loaded({
+        ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': () => ({ body: { facts: [{ ...(listReads++ === 0 ? shown : newer), kind: 'memory' }] } }),
+        [PUT]: { status: 409, body: { error: { code: 'conflict', current: newer } } },
+      })
+      await agent.waitingMemory()
+      await agent.waitingMemory()
+      expect(await errorOf(agent.reviewMemory(waiting.key, 3, false))).toMatchObject({ code: 'conflict', current: newer })
+      expect(calls.filter(c => c.method === 'PUT').map(c => JSON.parse(c.body!))).toEqual([body])
+    }
+  })
+
   test('a line the list never showed is refused locally, nothing sent; a member is refused the list', async () => {
     const { agent, calls } = await loaded({ ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': { body: list } })
-    expect(await errorOf(agent.reviewMemory(waiting.key, true))).toMatchObject({ code: 'not_found' })
+    expect(await errorOf(agent.reviewMemory(waiting.key, 3, true))).toMatchObject({ code: 'not_found' })
     expect(calls.filter(c => c.method === 'PUT')).toEqual([])
     const m = await loaded({ ...reads({ me: me({ role: 'member', can: can(false) }) }), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': refusal(403, 'forbidden') })
     expect(await errorOf(m.agent.waitingMemory())).toMatchObject({ code: 'forbidden' })

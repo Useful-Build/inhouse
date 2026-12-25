@@ -1,5 +1,5 @@
 # Checks production every hour: the live page serves the app, its entry script loads and a deep link (a browser
-# navigation) gets the app through the SPA fallback. Plain curl checks; a browser spec would add cost, not coverage.
+# navigation) gets the app's page. Plain curl checks; a browser spec would add cost, not coverage.
 # On a failure it opens an issue "Production check failing" labelled monitor (or comments on the open one) and
 # assigns it, so the owner is notified; the next passing check closes it. deploy.yml opens the same issue when a
 # deploy fails after production started changing. Run by hand: gh workflow run monitor

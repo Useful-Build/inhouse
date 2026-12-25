@@ -2,11 +2,13 @@
 // routines and skills as inset blocks, the "worked for" row, the not-in-this-stage pill, the error line and suggested
 // questions. The card itself is the thread's (Chats.tsx): a part draws no card of its own. A draft to approve is the
 // exception: it is its own card after the answer's (`ApprovalCard`), drawn by the thread. The sources row is `SourcesRow`.
-import { useContext, useEffect, useLayoutEffect } from 'react'
+import { memo, useContext, useEffect, useLayoutEffect } from 'react'
 import type { MessagePart } from '../../agent/types'
 import { parseHostlist } from '../../../shared/contract/settings-table'
+import { withoutJobDoneLine } from '../../../shared/job-done-line'
 import { draftView } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
+import { useFromSlack } from './from-slack'
 import { Button, Icon } from '../../ui'
 import { Markdown } from './markdown'
 import { painted } from '../../lib/marks'
@@ -20,6 +22,7 @@ import { CONFIRMATION_SHEET, Confirmation, ConfirmationButtons, ConfirmationResu
 import { AskPart } from './ask-part'
 import { QuestionPart } from './question-part'
 import { RoutinePart } from './RoutinePart'
+import { MemoryPart } from './memory-part'
 
 const OPEN_LINK = 'flex flex-none items-center gap-0.5 text-base text-foreground-3 hover:text-foreground'
 /** A routine or skill inside the answer's card: an inset block a step off the card. */
@@ -88,10 +91,14 @@ export type LiveBlock = { turnId: string; block: number }
  * region, so while stored words are still being revealed the part tells the log it is busy (`onBusy`, which sets aria-busy
  * on the log itself: the one place a screen reader looks), and the whole text is announced once, when it is all there.
  * While live the thread sets that itself (its status line says `words`), so a batch of words never redraws the thread.
+ * `memo` with React's own comparison: a thread redraw skips a text none of whose props changed. All else it shows comes
+ * through a hook or a context, which redraw it themselves.
  */
-function TextPart({ id, chat, text, live, linksChecked, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; live?: LiveBlock; linksChecked: boolean; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
+const TextPart = memo(function TextPart({ id, chat, text, live, linksChecked, toolLinks, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; live?: LiveBlock; linksChecked: boolean; toolLinks?: readonly string[]; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
   const liveText = useLiveBlock(live === undefined ? undefined : chat, live?.turnId, live?.block)
-  const words = live === undefined ? text : liveText ?? ''
+  // A stored answer's trailing done line is the job engine's signal, not words for the person: it is drawn
+  // without it (the stored text keeps it). Words still being written keep theirs: the turn is not final yet.
+  const words = live === undefined ? withoutJobDoneLine(text) : liveText ?? ''
   const { shown, done } = useRevealed(words, animate, chat === undefined ? undefined : { chat, id })
   // The speed marks (lib/marks.ts): the first words of a turn this tab saw running (or written live) are on screen, and its
   // last stored text is whole.
@@ -109,13 +116,16 @@ function TextPart({ id, chat, text, live, linksChecked, animate, streaming, webF
   // A partially streamed or revealed bare URL can look like a different destination. While the text is still coming, half-written markdown is closed for the moment.
   const coming = streaming || !stored || !done
   const linkHosts = coming ? [] : parseHostlist(webFetchHosts ?? '') ?? []
+  // A stored part's tool links hold while it is revealed too: the answer check kept the text touching one on the promise
+  // that it draws as a link, never as its label and then its address. The stamp is exact: a half-revealed address is a
+  // tool link only if it is one itself.
   // While its words are still coming it holds at least one line, whatever the line before it was: a note's first frame is
   // never shorter than one line of its text, so the thread never gets shorter for a frame and a view held at the very end
   // (a question pinned) is never pulled up and put back.
   return (
-    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={coming} unchecked={!stored} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
+    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} toolLinks={stored ? toolLinks : undefined} live={coming} unchecked={!stored} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
   )
-}
+})
 
 /**
  * `animate`: this part is of a turn the view saw running, so its text is revealed (a part from a saved chat isn't). `chat`:
@@ -127,12 +137,13 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
   const ask = useUi(s => s.ask)
   const retryAnswer = useUi(s => s.retryAnswer)
   const openModelMenu = useUi(s => s.openModelMenu)
+  const fromSlack = useFromSlack()
   const openTrace = useUi(s => s.openTrace)
   const { agent } = useCtx()
 
   switch (part.type) {
     case 'text':
-      return <TextPart id={id} chat={chat} text={part.text} live={live} linksChecked={part.linksChecked === true} animate={animate} streaming={streaming} webFetchHosts={agent.settings['t:webfetch']} onBusy={onBusy} />
+      return <TextPart id={id} chat={chat} text={part.text} live={live} linksChecked={part.linksChecked === true} toolLinks={part.toolLinks} animate={animate} streaming={streaming} webFetchHosts={agent.settings['t:webfetch']} onBusy={onBusy} />
 
     case 'table': {
       const t = part.table
@@ -204,9 +215,9 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
         <div className="box-border flex max-w-prose-measure items-center gap-3 text-base leading-normal">
           <Icon name="error" size={19} className="text-destructive" />
           <span className="min-w-0 flex-1">{part.text}</span>
-          {MODEL_OFF_TEXTS.includes(part.text) && <Button variant="soft" onClick={() => openModelMenu()}>Pick another model</Button>}
+          {MODEL_OFF_TEXTS.some(t => part.text.startsWith(t)) && !fromSlack && <Button variant="soft" onClick={() => openModelMenu()}>Pick another model</Button>}
           {/* No question to ask again: the turn was the server's own (a job's or an action's), never the person's words. */}
-          {part.retryQuestion !== '' && <Button variant="soft" onClick={() => { retryAnswer(id, trace, part.retryQuestion) }}>Try again</Button>}
+          {part.retryQuestion !== '' && !fromSlack && <Button variant="soft" onClick={() => { retryAnswer(id, trace, part.retryQuestion) }}>Try again</Button>}
         </div>
       )
 
@@ -225,5 +236,18 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
     // The question the agent asked: the person answers it here, or on Approvals.
     case 'question':
       return <QuestionPart questionId={part.questionId} />
+
+    // A team rule the agent proposed: an admin decides on it here.
+    case 'memory':
+      return <MemoryPart rule={part.rule} />
+
+    // A newer server's part (agent/read-parts.ts): this tab's code can't draw it, the code a reload brings can.
+    case 'unknown':
+      return (
+        <div className="flex max-w-prose-measure items-center gap-3 text-base text-muted-foreground">
+          <span className="min-w-0">Reload to see this part</span>
+          <Button variant="soft" size="sm" onClick={() => location.reload()}>Reload</Button>
+        </div>
+      )
   }
 }

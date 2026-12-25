@@ -3,7 +3,7 @@
 // (src/session/channel.ts; src/protocol/ndjson.ts frames them); both ends parse every message through these schemas. A line that is unreadable, oversized or fails to parse ends that session
 // with a `failed` event (reason `protocol`); it never crashes the root.
 import { z } from 'zod'
-import { AuditEntry, LIVE_TEXT_MAX_CHARS, LiveState, RunEventBody, RunStartFields, SdkEventUncapped, checkRunStart } from '../../../shared/protocol/index.ts'
+import { AuditEntry, LIVE_TEXT_MAX_CHARS, LiveState, ResumeExpect, RunEventBody, RunStartFields, SdkEventUncapped, checkRunStart } from '../../../shared/protocol/index.ts'
 import { SpareStart } from '../../../shared/protocol/spare.ts'
 
 /**
@@ -17,7 +17,7 @@ export type RunConfig = z.infer<typeof RunConfig>
  * A session's launch: its run config less the turn's own fields (src/session/keep.ts `TURN_FIELDS`). What a spare process
  * is started with (`SESSION_PRESTART`), before any turn: no message, no token. Every run config is one.
  */
-export const Launch = SpareStart.omit({ keepSession: true })
+export const Launch = SpareStart.omit({ keepSession: true, expect: true })
 export type Launch = z.infer<typeof Launch>
 
 /** The tool names a kept process's CLI holds per server (`tools` on its `idle`), as its `mcpServerStatus()` says. */
@@ -52,18 +52,20 @@ export const RootMessage = z.discriminatedUnion('type', [
    * Only the first `run` of a process sets it; a later `run` comes only after `idle`.
    */
   /**
-   * `toolLists`: on a kept process's later run only (src/server/kept-tools.ts), each tool server's names as the root
+   * `toolLists`: on a kept process's later run (src/server/kept-tools.ts), each tool server's names as the root
    * read them with this run's token, and whether it gained a tool since the CLI was last given its list: the session
    * connects that one again before the message goes in (a list that lost or changed a tool never comes here: the run
-   * went fresh).
+   * went fresh). On a spare's first run, when its servers connected under its prestart token: `gained` is any change
+   * since then (`spareTurnLists`), each connected again.
    */
   z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional(), keep: z.boolean().optional(), toolLists: ToolListsNow.optional() }),
   /**
-   * A spare (`SESSION_PRESTART`): the session starts its CLI ahead (the SDK's `startup()`, never a resume) on this launch
-   * and waits for its first `run`, which comes only on the same launch; it sends nothing until then. `keep` is what the
-   * first run's `keep` would say, decided here because the query's options depend on it. Only ever the first message.
+   * A spare (`SESSION_PRESTART`): the session starts its CLI ahead (the SDK's `startup()`) on this launch and waits for
+   * its first `run`, which comes only on the same launch; it sends nothing until then. `keep` is what the first run's
+   * `keep` would say, decided here because the query's options depend on it. `expect`: a resumed spare, whose start-up
+   * resumes the chat's session from this checkpoint (and whose first run is a resume on it). Only ever the first message.
    */
-  z.strictObject({ type: z.literal('spare'), launch: Launch, keep: z.boolean().optional() }),
+  z.strictObject({ type: z.literal('spare'), launch: Launch, keep: z.boolean().optional(), expect: ResumeExpect.optional() }),
   z.strictObject({ type: z.literal('interrupt') }),
   /**
    * The SIGTERM path: `interrupt()`, flush, then end the run with a `failed` event (reason `stopped`). `endWithinMs`

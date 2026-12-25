@@ -24,7 +24,7 @@ const B = 'https://example.org/report'
 
 /** Route 29's turn as the API sends it: list mode with reading on unless `over` says otherwise. */
 const send = (h: Harness, key: string, text: string, over: Partial<SubmitTurn> = {}, quote?: string) => h.core.submitTurn({
-  chatId: 'c_typed', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+  chatId: 'c_typed', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
   sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: ['docs.example.com'], webFetchTyped: true,
   input: { clientTurnKey: key, text, priority: 'next', model: 'sonnet', attachments: [], ...(quote === undefined ? {} : { quote }) },
   ...over,
@@ -58,7 +58,7 @@ describe('which links a turn may read', () => {
   it('none on a submit from inside the object (a routine\'s task, a job, an action\'s resume): no person typed it in this message', () => inAgent(async h => {
     await d1Chat('c_typed', MEMBER)
     const t: SubmitTurn = {
-      chatId: 'c_typed', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+      chatId: 'c_typed', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
       sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: ['docs.example.com'], webFetchTyped: true,
       input: { clientTurnKey: 'k-task', text: `Fetch ${A} now.`, priority: 'next', model: 'sonnet', attachments: [] },
     }
@@ -467,7 +467,7 @@ describe('the links a person typed in a turn\'s chat (chatTypedLinks)', () => {
     await d1Chat('c_other', MEMBER)
     await send(h, 'k3', 'Other chat: https://other.example.net/y', { chatId: 'c_other' })
     const t: SubmitTurn = {
-      chatId: 'c_typed', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+      chatId: 'c_typed', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
       sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: ['docs.example.com'], webFetchTyped: true,
       input: { clientTurnKey: 'k-task', text: 'Task: https://task.example.net/z', priority: 'next', model: 'sonnet', attachments: [] },
     }

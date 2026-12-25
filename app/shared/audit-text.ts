@@ -4,7 +4,8 @@
 // key audit-safe (a line written under an older registry may hold a value a later one redacts); otherwise none.
 import type { AuditArgs, RevokeReason, StoredAuditArgs } from './contract/audit.ts'
 import { settingLabel, settingSpec } from './contract/settings.ts'
-import { isCeilingOperation, operationData, type WriteOperationKey } from './packs/installed.ts'
+import { PROBLEM_KINDS } from './contract/today-kinds.ts'
+import { isCeilingOperation, operationData, OWN_OPERATION, type WriteOperationKey } from './packs/installed.ts'
 
 export interface AuditText {
   what: string
@@ -19,7 +20,7 @@ const PRIVACY_TOPIC = { 'customers/data_request': 'A customer asked for their da
 const CHANGED = { instruction: 'instructions', schedule: 'schedule', missed: 'missed runs' } as const
 const CHANGED_ORDER = ['instruction', 'schedule', 'missed'] as const
 const NEED = ['Watch', 'Act', 'Run'] as const
-const SET_ASIDE = { snoozed: 'snoozed an item on Today', dismissed: 'dismissed an item on Today', declined: 'declined an item on Today' } as const
+const SET_ASIDE = { snoozed: 'snoozed an item on Today', dismissed: 'dismissed an item on Today', declined: 'declined an item on Today', done: 'marked an item on Today done' } as const
 /** A Library file type, in words (the stored type is the sniffer's). */
 const FILE_TYPE: Record<string, string> = {
   'application/pdf': 'PDF', 'image/png': 'PNG image', 'image/jpeg': 'JPEG image', 'image/webp': 'WebP image', 'image/gif': 'GIF image',
@@ -96,9 +97,12 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
  * every audit line has said them; and its old `ceiling.changed` lines say only the one limit it had.
  */
 const CONNECTED_TOOL_WORDS = 'Use a write tool in a connected tool'
+/** Inhouse's own operation has no data either: a purchase order it keeps, which sends and pays nothing. */
+export const OWN_WORDS = 'Make a purchase order'
 const CONNECTED_TOOL_LIMITS = { perDay: false, batch: false, money: false } as const
 /** What an operation does and in which tool, as the audit line says it (its title from the operation's data). A title that already ends with its tool ("Post messages to Slack") isn't said twice. */
 const operation = (op: WriteOperationKey) => {
+  if (op === OWN_OPERATION) return OWN_WORDS
   if (!isCeilingOperation(op)) return CONNECTED_TOOL_WORDS
   const d = operationData(op)
   return d.title.endsWith(d.toolLabel) ? d.title : `${d.title} in ${d.toolLabel}`
@@ -119,6 +123,10 @@ const GUARDRAIL: Record<string, string> = {
   money: 'it moves money', customer: 'it reaches a customer', destructive: 'it can’t be undone', access: 'it changes who has access',
   bulk: 'it changes many records at once', count: 'it’s past an auto-approval limit', unreviewed: 'it isn’t reviewed yet', browser: 'it uses the browser',
 }
+/** Settings' words for a change that affects a customer who isn't told of it. */
+const NOT_TOLD = 'it affects a customer'
+const guardrailWords = (guardrail: string, op: WriteOperationKey): string | undefined =>
+  op === OWN_OPERATION && guardrail === 'money' ? 'it commits the brand to a purchase' : guardrail === 'customer' && isCeilingOperation(op) && operationData(op).customerNotTold ? NOT_TOLD : GUARDRAIL[guardrail]
 const LAPSED: Record<string, string> = {
   paused: 'the agent was paused', restore_hold: 'the brand’s data was being restored', expired: 'no one answered in 7 days',
   over_ceiling: 'this kind of action is turned off', policy_changed: 'the rules changed', account_changed: 'the tool’s connection changed',
@@ -126,20 +134,25 @@ const LAPSED: Record<string, string> = {
   channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'today’s allowance is used up',
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the task it was asked in was deleted',
+  set_aside: 'its problem was set aside on Today',
   over_limit: 'it’s over the limit set in Settings',
+  step_stopped: 'a step before it didn’t finish',
 }
 const NEEDS_CHECK: Record<string, string> = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',
   bad_result: 'the answer couldn’t be read', stale: 'it was sending for too long',
   restore: 'the brand’s data was restored from a backup, and it may have gone out since',
+  part: 'only part of it was done',
 }
 /** Why a send failed, from the hub's closed codes; any other code says the tool couldn't do it. */
 const FAILED: Record<string, string> = {
   not_configured: 'writing to the tool isn’t set up', paused: 'the tool is paused', credentials_rejected: 'the tool refused the sign-in',
-  scope_mismatch: 'the connection can’t do this', upstream_rejected: 'the tool refused it', upstream_unavailable: 'the tool couldn’t be reached', upstream_malformed: 'the tool’s answer wasn’t in a form we accept',
+  scope_mismatch: 'the connection’s permissions don’t match what this needs, which an Admin can fix', upstream_rejected: 'the tool refused it', upstream_unavailable: 'the tool couldn’t be reached', upstream_malformed: 'the tool’s answer wasn’t in a form we accept',
   rate_limited: 'the tool asked to slow down', connect_stale: 'the tool’s connection changed', invalid_args: 'the tool refused the details',
   definition_changed: 'the tool changed since it was reviewed', needs_key: 'the tool needs a new key', leak: 'it carried another tool’s data',
 }
+/** Why a send failed, in our own words for its closed code: Activity's line and an action's resume turn say the same. */
+export const failedWhy = (code: string): string => FAILED[code] ?? 'the tool couldn’t do it'
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 type CeilingValues = { enabled: boolean; perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number }
@@ -204,6 +217,8 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'library.deleted': return { what: 'deleted Library files', detail: files(args.fileIds.length) }
     case 'library.restored': return { what: 'brought back Library files', detail: files(args.fileIds.length) }
     case 'today.set_aside': return args.reason === null ? { what: 'put back an item on Today', detail: '' } : { what: SET_ASIDE[args.reason], detail: '' }
+    case 'today.rule_added': return { what: 'added a rule to the store check', detail: PROBLEM_KINDS[args.kind].name }
+    case 'today.rule_removed': return { what: 'removed a rule from the store check', detail: PROBLEM_KINDS[args.kind].name }
     case 'restore.confirmed': return { what: 'confirmed a restore from a backup', detail: `Approved by ${who(args.approvedBy)}` }
     case 'restore.member_placeholder': return { what: 'kept a former member’s history after a restore', detail: who(args.memberId) }
     // The topic only: the line never says whom a request was about.
@@ -229,11 +244,19 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'notify.channels': {
       const parts = [args.added.length ? `${plural(args.added.length, 'channel')} added` : '', args.removed.length ? `${plural(args.removed.length, 'channel')} removed` : '']
       if (args.alerts !== undefined) parts.push(args.alerts === null ? 'no alerts channel' : 'alerts channel set')
+      if (args.summary !== undefined) parts.push(args.summary === null ? 'morning summary off' : 'morning summary channel set')
       return { what: 'changed the Slack channels for notices', detail: parts.filter(Boolean).join(', ') }
     }
+    case 'slack.settings': {
+      const parts = [args.on ? 'on' : 'off', args.added.length ? `${plural(args.added.length, 'channel')} added` : '', args.removed.length ? `${plural(args.removed.length, 'channel')} removed` : '']
+      return { what: 'changed Inhouse in Slack', detail: parts.filter(Boolean).join(', ') }
+    }
+    case 'slack.linked': return { what: 'linked their Slack account', detail: '' }
+    case 'slack.unlinked': return { what: 'unlinked their Slack account', detail: '' }
     // Never the fact's or the request's text, and no revision number: the line keeps those for the record.
     case 'memory.approved': return { what: 'approved a team memory', detail: '' }
     case 'memory.rejected': return { what: 'rejected a team memory', detail: '' }
+    case 'memory.proposal_ended': return { what: 'replaced or took back a proposed change to a team memory', detail: '' }
     // Never the skill's name, description or instructions.
     case 'brand_skill.created': return { what: 'made a skill in a task', detail: '' }
     case 'brand_skill.changed': return { what: 'changed a skill in a task', detail: '' }
@@ -244,7 +267,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'permission.granted':
       return {
         what: 'let the agent act without asking',
-        detail: args.holder === 'brand' ? `${operation(args.operation)}, for the whole team` : args.routineId ? `${operation(args.operation)}, for one routine` : operation(args.operation),
+        detail: args.holder === 'brand' ? `${operation(args.operation)}, ${args.routineId ? 'for the morning summary' : 'for the whole team'}` : args.routineId ? `${operation(args.operation)}, for one routine` : operation(args.operation),
       }
     case 'permission.revoked':
       return args.reason === 'removed'
@@ -252,16 +275,16 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
         : { what: 'a permission ended', detail: `${operation(args.operation)}: ${REVOKED[args.reason]}` }
     case 'action.requested':
       if (args.verdict === 'run') return { what: 'the agent acted under a permission', detail: operation(args.operation) }
-      return { what: 'the agent asked for an approval', detail: args.guardrail ? `${operation(args.operation)}: needs an exact approval, ${GUARDRAIL[args.guardrail]}` : operation(args.operation) }
+      return { what: 'the agent asked for an approval', detail: args.guardrail ? `${operation(args.operation)}: needs an exact approval, ${guardrailWords(args.guardrail, args.operation)}` : operation(args.operation) }
     case 'action.answered': return { what: ANSWERED[args.choice], detail: '' }
     case 'action.undone': return { what: 'undid an action before it went out', detail: '' }
     case 'action.withdrawn': return { what: args.by === 'agent' ? 'the agent withdrew an action' : 'withdrew an action', detail: '' }
     case 'action.lapsed': return args.reason === 'expired' ? { what: 'an action expired', detail: LAPSED.expired } : { what: 'an approval lapsed', detail: LAPSED[args.reason] }
     case 'action.sent': return { what: 'an action went out', detail: '' }
-    case 'action.failed': return { what: 'an action didn’t go out', detail: FAILED[args.code] ?? 'the tool couldn’t do it' }
+    case 'action.failed': return { what: 'an action didn’t go out', detail: failedWhy(args.code) }
     case 'action.needs_check': return { what: 'an action needs a check', detail: NEEDS_CHECK[args.why] }
     case 'action.handed_over': return { what: 'an approval went to the admins', detail: 'The person who asked can no longer approve this tool’s changes' }
-    case 'action.resolved': return { what: args.outcome === 'sent' ? 'confirmed an action went out' : 'confirmed an action didn’t go out', detail: '' }
+    case 'action.resolved': return { what: args.part ? 'saw that an action was only partly done' : args.outcome === 'sent' ? 'confirmed an action went out' : 'confirmed an action didn’t go out', detail: '' }
     case 'question.asked': return { what: 'the agent asked a question', detail: QUESTION_ASKED[args.askedOf] }
     case 'question.answered': return { what: 'answered a question', detail: '' }
     case 'question.expired': return { what: 'a question expired', detail: 'No one answered in 7 days' }

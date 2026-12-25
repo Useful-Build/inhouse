@@ -5,6 +5,8 @@
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { askFromToday } from './support/today-ask.js'
+import { openDraft } from './support/approvals.js'
 
 async function start(page: Page, hash = '#/today', scenario = 'Normal') {
   // Time keeps flowing; runFor adds app time on top (the session save, answers), so no real sleep.
@@ -38,8 +40,7 @@ test('Memory: drafts, a started chat by its link and the model pick survive a re
   // Pick a model, then ask from Today: the question starts a chat of its own.
   await page.getByRole('button', { name: 'Model: Smart' }).click()
   await page.getByRole('menuitemradio', { name: /Fast/ }).click()
-  await todayBox(page).fill(Q)
-  await page.keyboard.press('Enter')
+  await askFromToday(page, Q)
   await expect(log(page).getByText(A)).toBeVisible({ timeout: 15_000 })
   const chatLink = await hash(page)
   expect(chatLink).toMatch(/^#\/chats\/chat-new-/)
@@ -96,27 +97,26 @@ test('Memory: a chat answering when the page reloads keeps its question and says
   await expect(page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
   await page.reload()
   await expect(log(page).locator('[data-chat-msg]').filter({ hasText: Q })).toHaveCount(1)
-  await expect(log(page).getByText('Your Inhouse agent stopped when the page reloaded. Nothing was changed.')).toBeVisible()
+  await expect(log(page).getByText('Your Inhouse agent stopped when the page reloaded.', { exact: true })).toBeVisible()
   // Longer than the answer takes: nothing arrives, because no run survives a reload.
   await page.clock.runFor(4000)
   await expect(log(page).getByText(A)).toHaveCount(0)
   // Said once: a second reload doesn't add it again.
   await page.reload()
-  await expect(log(page).getByText('Your Inhouse agent stopped when the page reloaded.')).toHaveCount(1)
+  await expect(log(page).getByText('Your Inhouse agent stopped when the page reloaded.', { exact: true })).toHaveCount(1)
   await shot(page, 'memory-reload-mid-answer')
 })
 
 test('Cap reached: a chat is refused with the cap notice, and a waiting draft can still be approved (decision L-A8)', async ({ page }) => {
   await start(page, '#/today', 'Cap reached')
   // Chats stop at the cap: the question gets the cap notice and no answer.
-  await todayBox(page).fill(Q)
-  await page.keyboard.press('Enter')
+  await askFromToday(page, Q)
   await page.clock.runFor(4000)
   await expect(log(page).getByText("Your team has reached its spending limit, so this answer didn't run.")).toBeVisible()
   await expect(log(page).getByText(A)).toHaveCount(0)
   // Waiting drafts can still be approved at the cap.
   await go(page, '#/approvals')
-  await page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: 'Amazon paid out $1,240 less than expected' }) }).getByRole('button', { name: 'Approve and post', exact: true }).click()
+  await (await openDraft(page, 'Amazon paid out $1,240 less than expected')).getByRole('button', { name: 'Approve and post', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Posted to #ops-alerts for Dana' })).toBeVisible()
 })
 
@@ -182,8 +182,7 @@ test('Memory: the demo clock never runs backwards after a reload, even with noth
   await start(page)
   // Half an hour into the demo: the first answer is stamped about 8:30 AM.
   await page.clock.fastForward('30:00')
-  await todayBox(page).fill(Q)
-  await page.keyboard.press('Enter')
+  await askFromToday(page, Q)
   await expect(log(page).getByText(A)).toBeVisible({ timeout: 15_000 })
   // The stamps of the saved agent messages, as epoch ms (read via fx). Compared as instants, never as a time of day in
   // the test runner's own zone (the demo clock runs in the browser's).

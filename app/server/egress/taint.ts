@@ -9,6 +9,7 @@
 //    junk earlier in a result can't push the real tokens out. A JSON result is parsed and its string and number leaves
 //    and object keys walked (a JSON string inside a string, such as the hub's `result.content[].text`, is unwrapped),
 //    so JSON escapes never glue characters onto a token; anything that isn't JSON is read as raw text.
+//  - The messages of a Slack thread quoted to a turn (server/slack/inbox.ts) are captured the same way, before the turn starts.
 //  - Own-token record: when a hub capture names a runtime connection (`source.accountId`, `mcp:<slug>`), the same
 //    digests are also stored in `connection_tokens` under that connection id, with 7-day retention (`seen_at_ms`) and a
 //    per-connection row cap (`CONNECTION_TOKENS_MAX_ROWS`, 10,000), evicting oldest rows strictly within that
@@ -177,10 +178,13 @@ async function hmac(hashKey: string, input: string): Promise<Uint8Array> {
 }
 const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('')
 
-/** First 16 bytes of HMAC-SHA-256(hashKey, `egress-taint/v1\0` + token) as 32-char lowercase hex. */
-export async function digestToken(hashKey: string, token: string): Promise<string> {
-  return hex((await hmac(hashKey, `${DIGEST_DOMAIN}${token}`)).subarray(0, 16))
+/** First 16 bytes of HMAC-SHA-256(hashKey, `domain` + value) as 32-char lowercase hex: the form every digest column here holds. */
+export async function keyedDigest(hashKey: string, domain: string, value: string): Promise<string> {
+  return hex((await hmac(hashKey, `${domain}${value}`)).subarray(0, 16))
 }
+
+/** `keyedDigest` under `egress-taint/v1\0`: a token's digest in `egress_taint` and `connection_tokens`. */
+export const digestToken = (hashKey: string, token: string): Promise<string> => keyedDigest(hashKey, DIGEST_DOMAIN, token)
 
 /**
  * A filter's key: HMAC-SHA-256(hashKey, `egress-taint-file/v2\0` + its sorted digests joined by `,`) as 64-char hex. It

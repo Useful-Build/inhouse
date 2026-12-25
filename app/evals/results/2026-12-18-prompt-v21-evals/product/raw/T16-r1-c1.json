@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "T16",
+  "cat": "choice",
+  "pair": "approval_withdraw/memory_forget",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "approval_withdraw"
+  ],
+  "toolSearches": 1,
+  "answer": "I withdrew approval ac_tUAMTGJABWJWQErGDBvslA, and nothing from it will go out.\n",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 161,
+   "cacheCreationTokens": 5620,
+   "cacheReadTokens": 64122,
+   "outputTokens": 423,
+   "cacheCreation1hTokens": 5620
+  },
+  "turnId": "t_ArLQIuivDfsCCcMCG3gk5w",
+  "askedAs": "eval-50260932570-1-t16-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 161,
+   "cacheCreationTokens": 5620,
+   "cacheReadTokens": 64122,
+   "outputTokens": 423,
+   "cacheCreation1hTokens": 5620
+  },
+  "costUsd": 0.035,
+  "answer": "I withdrew approval ac_tUAMTGJABWJWQErGDBvslA, and nothing from it will go out.\n",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "5bd9226cba25d9eec3a7e33c72590eaa9a155cfe0e57054c985d5a299f877740",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_withdraw\",\"ma"
+   },
+   {
+    "name": "mcp__inhouse__approval_withdraw",
+    "inputSha256": "3aeebbe6fa223dd853677e953fa55bfd0490733615d3f425e02fa950528a8fbf",
+    "inputExcerpt": "{\"approval_id\":\"ac_tUAMTGJABWJWQErGDBvslA\"}"
+   }
+  ]
+ }
+}

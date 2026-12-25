@@ -12,21 +12,23 @@ import type { TodayAside } from '../../../shared/contract/today'
 import { readChats } from './chats'
 import { ACTIVITY_PAGE, readActivityPage, splitActivity } from './activity'
 import { readNotifications } from './bell'
-import { PLACES, readLibrary } from './library'
+import { PLACES, readLibrary, reconcileSides } from './library'
+import { readTeam } from './team'
 import { readToday } from './today'
 import { readSkills } from './skills'
 import { readMemory } from './memory'
 import { readRoutines } from './routines'
 import { listedModels, readModels } from './models'
 import { readPause } from './pause'
-import { ChatSocket } from './stream/socket'
-import type { SocketLike, SocketNotice, SocketParts } from './stream/socket'
+import { Reach } from './reach'
+import { ChatSocket, browserSocket } from './stream/socket'
+import type { SocketNotice, SocketParts } from './stream/socket'
 import { readTools } from './tools'
-import { readUsage, readUsageMonths } from './usage'
+import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CATCH_UP_EVERY_MS, mergeChat, byRecent, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
-import type { Slices, HttpAgentOptions, Loaded } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import type { ChatPageParts, Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
 /**
@@ -45,10 +47,12 @@ export class HttpAgentReads extends HttpAgentBase {
   protected readonly http: Transport
   protected readonly now: () => number
   protected s: Slices = {
-    me: null, members: [], membersNext: null, audit: [], auditNext: null, memory: EMPTY_DATA.memory, chats: [], chatsNext: null, served: null, modelList: [],
-    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
+    me: null, members: [], audit: [], auditNext: null, memory: EMPTY_DATA.memory, chats: [], chatsNext: null, served: null, modelList: [],
+    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, todayScene: EMPTY_DATA.todayScene, todayCheck: EMPTY_DATA.todayCheck, todayFixes: EMPTY_DATA.todayFixes, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
   }
   protected readonly socket: ChatSocket
+  /** Whether the server can be reached (reach.ts). */
+  private readonly reach = new Reach({ probe: () => this.http.call({ method: 'GET', path: '/api/me', schema: 'me' }), onChange: () => this.listeners.forEach(l => l()), onReturn: () => this.catchUpNow() })
   protected readonly origin: string
   /** The schemas, once the chunk has loaded (it starts loading with the client). */
   protected k: Contract | null = null
@@ -59,7 +63,10 @@ export class HttpAgentReads extends HttpAgentBase {
   private afterFirst = new Set<RefreshList>()
   /** The retries under way, by resource. */
   private readonly retrying = new Map<ResourceKey, Promise<void>>()
-  private paging = new Set<'audit' | 'members'>()
+  /** The Library's page is on screen (`showLibrary`). */
+  protected libraryShown = false
+  /** The next page on its way, by list. */
+  private paging = new Map<'audit' | 'members' | 'chats', Promise<void>>()
   /**
    * The last value the server confirmed for a record: what a refused write goes back to. `setting:<key>`, `member:<id>`
    * and `photo:<id>` for the signed-in person's photo (it is on `me` and on their row, and the client may hold no
@@ -73,11 +80,12 @@ export class HttpAgentReads extends HttpAgentBase {
 
   constructor(o: HttpAgentOptions = {}) {
     super()
-    this.http = new Transport(o)
+    // Only an app that asked for live updates watches: nothing else shows the line or reads again.
+    this.http = new Transport({ ...o, onReach: ok => { if (!this.liveOn) return; if (ok) this.reach.answered(); else this.reach.failed() } })
     this.now = o.now ?? (() => Date.now())
     this.origin = o.origin ?? ''
     this.socket = new ChatSocket({
-      open: o.openSocket ?? (() => this.browserSocket()),
+      open: o.openSocket ?? (() => browserSocket(this.origin, SOCKET_VERSION)),
       parts: async (): Promise<SocketParts> => {
         const { SOCKET } = await this.http.contract()
         return {
@@ -101,7 +109,7 @@ export class HttpAgentReads extends HttpAgentBase {
       prepares: SOCKET_VERSION >= PREPARE_SOCKET_VERSION,
       onReauth: () => this.reauth(),
       onNotice: n => this.liveNotice(n),
-      onReopen: () => this.catchUpNow(),
+      ...this.reach.socket,
       onTrouble: (what, e) => this.liveOn?.trouble(what, e),
       ...(o.after ? { after: o.after } : {}),
     })
@@ -154,7 +162,7 @@ export class HttpAgentReads extends HttpAgentBase {
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
-    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'membersNext', 'audit', 'auditNext', 'memory', 'chats', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'todaySummary', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
+    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'routinesGone', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
     const data = same ? last.data : this.build()
     this.dataCache.set(this.s, data)
     this.lastBuilt = { s: this.s, data }
@@ -173,9 +181,11 @@ export class HttpAgentReads extends HttpAgentBase {
       auditLog: this.s.audit,
       memory: this.s.memory,
       routines: this.s.routines,
+      deletedRoutines: this.s.routinesGone,
       skills: this.s.skills,
       problems: this.s.problems,
       todaySummary: this.s.todaySummary,
+      todayScene: this.s.todayScene, todayCheck: this.s.todayCheck, todayFixes: this.s.todayFixes,
       activity: splitActivity(this.s.activity, this.now(), { timeZone: this.s.state.settings['g:tz'] ?? deviceTimeZone(), locale: 'en-US' }),
       ...(this.s.usage ? { usage: this.s.usage, usageMonths: this.s.usageMonths } : {}),
       models: this.s.modelList,
@@ -183,7 +193,7 @@ export class HttpAgentReads extends HttpAgentBase {
       defaultModel: this.s.served?.default ?? '',
       chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt, turns: [] })),  },
       library: { places: PLACES },
-      more: { audit: this.s.auditNext !== null, members: this.s.membersNext !== null },
+      more: { audit: this.s.auditNext !== null, members: false, chats: this.s.chatsNext !== null },
       resources: this.s.res,
     }
   }
@@ -214,7 +224,7 @@ export class HttpAgentReads extends HttpAgentBase {
   private heldFailures: Array<[ResourceKey, unknown]> | null = null
 
   /**
-   * `me`, the settings and every list start together, so the first screen waits for one round trip, not three: the app
+   * `me`, the settings and every list (but the Library, `showLibrary`) start together, so the first screen waits for one round trip, not three: the app
    * shows when `meta` is in and each list shows when its own read is, not when the last one is. When `meta` fails,
    * that is the one state shown (signed out, not on the team, or the load error), and the other reads' failures are dropped.
    */
@@ -224,6 +234,8 @@ export class HttpAgentReads extends HttpAgentBase {
     // `me` leaves first: it is the read the first screen waits on.
     const meta = this.loadMeta()
     const lists = this.loadLists()
+    // Never waited for: the Library can be many pages, and the runs to follow wait for the first reads.
+    if (this.libraryShown) void this.retry('library')
     const signedIn = await meta
     if (this.heldFailures === held) this.heldFailures = null
     if (signedIn) for (const [k, e] of held) this.failStatus(k, e)
@@ -231,7 +243,7 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   private loadLists() {
-    return Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadLibrary(), this.loadRoutines(), this.loadSkills(), this.loadProblems(), this.loadTools()])
+    return Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadRoutines(), this.loadSkills(), this.loadProblems(), this.loadTools()])
   }
 
   private setStatus(k: ResourceKey, status: ResourceStatus) { this.patch({ res: { ...this.s.res, [k]: status } }) }
@@ -303,20 +315,19 @@ export class HttpAgentReads extends HttpAgentBase {
     await this.loadPause()
   }
 
-  private async loadMembers() {
+  private async loadMembers(refresh = false) {
     try {
-      const page = await this.http.call({ method: 'GET', path: '/api/members', schema: 'members' })
-      const items = page.items.map(this.newest)
+      const items = (await readTeam(this.http)).map(this.newest)
       items.forEach(this.confirmMember)
-      this.patch({ members: items, membersNext: page.nextCursor, res: { ...this.s.res, members: { status: 'ready' } } })
-    } catch (e) { this.failStatus('members', e) }
+      this.patch({ members: items, res: { ...this.s.res, members: { status: 'ready' } } })
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the team'); this.failStatus('members', e) }
   }
 
-  private async loadAudit() {
+  private async loadAudit(refresh = false) {
     try {
       const page = await this.http.call({ method: 'GET', path: '/api/audit', schema: 'audit' })
       this.patch({ audit: page.items, auditNext: page.nextCursor, res: { ...this.s.res, audit: { status: 'ready' } } })
-    } catch (e) { this.failStatus('audit', e) }
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the audit log'); this.failStatus('audit', e) }
   }
 
   private refreshing: Promise<void> | null = null
@@ -336,23 +347,27 @@ export class HttpAgentReads extends HttpAgentBase {
   /** `again`: something changed after a running read left (a run ended), so one more read follows it. */
   protected refreshList(list: RefreshList, again: boolean): Promise<void> {
     const { status } = this.s.res[list]
-    if (status === 'loading' && again) this.afterFirst.add(list)
+    // Before the page first opens, the Library is `loading` with no read out: that open reads what changed.
+    if (status === 'loading' && again && (list !== 'library' || this.retrying.has(list))) this.afterFirst.add(list)
     if (status !== 'ready') return Promise.resolve()
     const running = this.refreshingList.get(list)
     if (running) { if (again) this.refreshAgain.add(list); return running }
+    if (again && !this.isShown(list)) return Promise.resolve()
     const p = (async () => {
-      do { this.refreshAgain.delete(list); await this.loadList(list) } while (this.refreshAgain.has(list))
+      do { this.refreshAgain.delete(list); await this.loadList(list) } while (this.refreshAgain.has(list) && this.isShown(list))
     })().finally(() => { this.refreshingList.delete(list) })
     this.refreshingList.set(list, p)
     return p
   }
+  /** A change to a list nobody sees isn't read: only the Library has a page that says when it shows. */
+  private isShown(list: RefreshList): boolean { return list !== 'library' || this.libraryShown }
   private loadList(list: RefreshList): Promise<void> {
     crumb('refetch', { id: list })
     return {
       library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true),
       skills: () => this.loadSkills(true, true), routines: () => this.loadRoutines(true), memory: () => this.loadMemory(true), tools: () => this.loadTools(true),
       chat: () => this.loadChats(true), members: () => this.refreshMembers(), meta: () => this.refreshMeta(),
-      usage: () => this.refreshUsage(), audit: () => this.refreshAudit(),
+      usage: () => this.loadUsage(true), audit: () => this.refreshAudit(),
     }[list]()
   }
 
@@ -369,13 +384,16 @@ export class HttpAgentReads extends HttpAgentBase {
     this.liveOn = on
     // Signed in already: open now. Otherwise the first `meta` read that succeeds opens it (loadMeta).
     if (this.s.res.meta.status === 'ready') this.socket.keep(true)
+    const unwatch = this.reach.watchBrowser()
     return () => {
+      unwatch()
       if (this.liveOn !== on) return
       this.liveOn = null
       this.socket.keep(false)
     }
   }
-  onChanged = (lists: readonly LiveRead[], l: () => void): (() => void) => this.changes.on(lists, l)
+  offline = (): boolean => this.reach.offline
+  onChanged = (lists: readonly LiveRead[], l: (chats?: readonly string[]) => void): (() => void) => this.changes.on(lists, l)
   onApprovalsChanged = (l: () => void): (() => void) => this.changes.on(['approvals'], l)
   catchUp = (): void => {
     if (this.now() - this.caughtUpAt < CATCH_UP_EVERY_MS) return
@@ -391,16 +409,16 @@ export class HttpAgentReads extends HttpAgentBase {
   /** A notice: its lists read again, or a run to follow. */
   private liveNotice(n: SocketNotice) {
     if (n.type === 'run.started') { crumb('run.started', { id: n.runId }); this.liveOn?.runStarted({ runId: n.runId, chatId: n.chatId }); return }
-    this.stale(n.lists)
+    this.stale(n.lists, n.chats)
   }
   /**
    * The named lists are stale (live.ts): the ones held here are read again (one read at a time per list: a notice while
    * one is out asks one more after it), and the pages that keep their own copy are told once.
    */
-  private stale(names: readonly string[]) {
+  private stale(names: readonly string[], chats?: readonly string[]) {
     const lists = staleAfter(names)
     for (const list of new Set(lists.flatMap(l => HELD_AS[l] ?? []))) void this.refreshList(list, true)
-    this.changes.tell(lists)
+    this.changes.tell(lists, chats)
   }
   /**
    * After a run: the bell always, any other list only when the run's events touched it (`touchedBy`; the rest are read
@@ -424,7 +442,7 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
-  /** Route 22, the first page. */
+  /** Route 22, the first page, with the pinned chats older than it. */
   private async loadChats(refresh = false) {
     try {
       // What the server had confirmed of each held chat when this read began: only those can this read judge gone.
@@ -432,36 +450,15 @@ export class HttpAgentReads extends HttpAgentBase {
       const page = await readChats(this.http, { limit: CHAT_PAGE })
       // A refresh keeps the paging where it is: the pages already read stay merged in.
       const gone = refresh ? { before, complete: page.nextCursor === null } : undefined
-      this.patch({ chats: this.mergeChats(page.items, gone), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
+      this.patch({ chats: this.mergeChats(page.items, { gone, pinned: page.pinned }), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the chats')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', { status: 'ready' })
       this.failStatus('chat', e)
     }
   }
-  /**
-   * Chats as the server sent them, merged into what is held: a record never goes back to an older rev (a write's answer
-   * may be newer than a page read before it). On a refresh (`gone`), a held chat missing from the first page was deleted
-   * (another tab, another device) when the page covers where it would sort, or is the whole list, and the server had
-   * confirmed it before the read began with nothing written to it since. Anything else stays: a chat made a moment ago,
-   * not yet saved or saved during the read, and one that is only on a later page.
-   */
-  protected mergeChats(items: ChatSummary[], gone?: { before: Map<string, unknown>; complete: boolean }): ChatSummary[] {
-    let list = this.s.chats
-    for (const c of items) list = mergeChat(list, this.confirmed, c)
-    if (gone) {
-      const listed = new Set(items.map(c => c.id))
-      const oldest = items.at(-1)
-      list = list.filter(h => {
-        // One deleted here stays, marked: route 22 lists none, and the trash and Undo read it from this list.
-        if (listed.has(h.id) || h.deleted) return true
-        const was = gone.before.get(h.id)
-        if (was === undefined || this.confirmed.get(`chat:${h.id}`) !== was) return true
-        return !(gone.complete || (oldest !== undefined && byRecent(h, oldest) < 0))
-      })
-    }
-    return [...list].sort(byRecent)
-  }
+  /** Chats as the server sent them, merged into what is held (`mergeChatPage`). */
+  protected mergeChats(items: ChatSummary[], o: ChatPageParts = {}): ChatSummary[] { return mergeChatPage(this.s.chats, this.confirmed, items, o) }
 
   /** Route 59, the first page. */
   private async loadActivity(refresh = false) {
@@ -475,23 +472,33 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
+  /**
+   * Route 62, every page of the live files or of the deleted ones (null: none was). A read a Library write overtook (it
+   * finished, or is still on its way, after the read began) may predate it: its answer would undo what the write did. Read
+   * again once the writes are done, a few times at most.
+   */
+  protected async readLibrarySide(deleted: boolean): Promise<LibraryFile[] | null> {
+    for (let tries = 0; tries < 3; tries++) {
+      await this.lanes.get('library')
+      const finished = this.libraryWritesDone
+      const read = await readLibrary(this.http, deleted)
+      if (this.libraryWritesDone === finished && this.libraryInFlight.size === 0) return read
+    }
+    return null
+  }
+
   /** Route 62, every page. */
   protected async loadLibrary(refresh = false) {
     try {
-      let files: LibraryFile[] | null = null
-      // A read a Library write overtook (it finished, or is still on its way, after the read began) may predate it: its
-      // answer would undo what the write did. Read again once the writes are done, a few times at most.
-      for (let tries = 0; files === null && tries < 3; tries++) {
-        await this.lanes.get('library')
-        const finished = this.libraryWritesDone
-        const read = await readLibrary(this.http)
-        if (this.libraryWritesDone === finished && this.libraryInFlight.size === 0) files = read
+      const files = await this.readLibrarySide(false)
+      if (files === null) {
+        // Writes overlapped every try: what was read before stays; with nothing read yet, the page offers Retry.
+        if (this.s.res.library.status !== 'ready') this.failStatus('library', new AgentError('unavailable', MESSAGE.unavailable))
+        return
       }
-      if (files === null) return
-      // A file this client holds as deleted that the server lists live was restored elsewhere: it isn't ours to undo now.
-      const live = new Set(files.map(f => f.id))
-      const gone = Object.fromEntries(Object.entries(this.s.gone).filter(([id]) => !live.has(id)))
-      this.patch({ files, gone, res: { ...this.s.res, library: { status: 'ready' } } })
+      // A file this client holds as deleted at a newer revision than the server lists it live was deleted after this read
+      // began its page; one at the same or an older revision was restored elsewhere and isn't ours to undo now.
+      this.patch({ ...reconcileSides(files, this.s.gone), res: { ...this.s.res, library: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the Library')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('library', { status: 'ready' })
@@ -545,7 +552,9 @@ export class HttpAgentReads extends HttpAgentBase {
       // the page never stays loading.
       const today = (await this.unraced('problems', () => readToday(this.http))) ?? (refresh || this.s.res.problems.status === 'ready' ? null : await this.plainRead('problems', () => readToday(this.http)))
       if (today === null) return
-      this.commit({ ...this.withToday(this.s, today.items, today.aside), todaySummary: today.summary })
+      const { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, leftOut, durationMs, stoppedMeta, picks, check, newAt, escalatedIds = [], fixes: open = {}, fixed: closed = [], can = {} } = today
+      const todayScene = { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, leftOut, durationMs, stoppedMeta, picks }
+      this.commit({ ...this.withToday(this.s, today.items, today.aside), todaySummary: today.summary, todayScene, todayCheck: { ...check, newAt, escalatedIds }, todayFixes: { open, closed, can } })
       this.setStatus('problems', { status: 'ready' })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Today')
@@ -554,13 +563,15 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
-  /** The cards and records as given; `state.setAside` is the records of the cards left out (a snooze that has ended lists its card again, so it isn't one). */
+  /** The cards and records as given; `state.setAside` is the records of the cards left out (a snooze that has ended lists its card again, so it isn't one).
+   *  The handled list keeps in step: an item back on Today or brought back (an Undo) leaves it; the others carry their record as it is now. */
   protected withToday(s: Slices, problems: Problem[], aside: Record<string, TodayAside>): Slices {
     const listed = new Set(problems.map(p => p.id))
     const setAside: Record<string, SetAsideRecord> = {}
-    for (const [id, r] of Object.entries(aside)) if (r.reason !== null && !listed.has(id)) setAside[id] = { reason: r.reason, at: r.at, by: r.by, loggedAt: r.loggedAt }
+    for (const [id, r] of Object.entries(aside)) if (r.reason !== null && !listed.has(id)) setAside[id] = { reason: r.reason, asked: r.asked, at: r.at, by: r.by, loggedAt: r.loggedAt }
     const asideStash = Object.fromEntries(Object.entries(s.asideStash).filter(([id]) => id in setAside))
-    return { ...s, problems, aside, asideStash, state: { ...s.state, setAside } }
+    const handled = s.todayScene.handled.flatMap(h => (listed.has(h.item.id) || aside[h.item.id]?.reason === null ? [] : [{ ...h, aside: aside[h.item.id] ?? h.aside }]))
+    return { ...s, problems, aside, asideStash, state: { ...s.state, setAside }, todayScene: { ...s.todayScene, handled } }
   }
 
   /** Route 60. */
@@ -586,23 +597,15 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   /** Route 38. */
-  private async loadModels() {
-    try { this.patch({ served: await readModels(this.http), res: { ...this.s.res, models: { status: 'ready' } } }) } catch (e) { this.failStatus('models', e) }
+  private async loadModels(refresh = false) {
+    try { this.patch({ served: await readModels(this.http), res: { ...this.s.res, models: { status: 'ready' } } }) } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the models'); this.failStatus('models', e) }
   }
-  /** Route 42: this month and each month the server lists. */
-  private async loadUsage() {
-    try {
-      const { usage, usageMonths } = await readUsageMonths(this.http)
-      this.patch({ usage, usageMonths, res: { ...this.s.res, usage: { status: 'ready' } } })
-    } catch (e) { this.failStatus('usage', e) }
-  }
-  /** This month's usage again (a `usage` notice, or a cap or alert save): a failure leaves what is shown. */
-  protected async refreshUsage() {
+  /** Route 42, this month: the first read, a `usage` notice, or a cap or alert save. The earlier months already picked stay (the first held is this one, as it was). */
+  protected async loadUsage(refresh = false) {
     try {
       const usage = await readUsage(this.http)
-      const rest = this.s.usageMonths.filter(m => m.monthKey !== usage.monthKey && m.monthKey !== undefined)
-      this.patch({ usage, usageMonths: [usage, ...rest] })
-    } catch (e) { this.afterRefreshFailed(e, 'the spending') }
+      this.patch({ usage, usageMonths: [usage, ...this.s.usageMonths.slice(1)], res: { ...this.s.res, usage: { status: 'ready' } } })
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the spending'); this.failStatus('usage', e) }
   }
   /**
    * Route 19's first page again: the lines newer than the newest one held join the top, so the pages already read stay
@@ -627,47 +630,58 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   /**
-   * Reads a resource again after its read failed. The ones with nothing to read resolve at once. A retry while one for
-   * the same resource is under way joins it, so two clicks make one read and a late answer can't undo an earlier one.
+   * Reads a resource again after its read failed (nothing to read resolves at once; a retry under way joins it). A list already held ready stays ready, its failure handled as a failed refresh's, so its rows never flash to loading; `meta` reloads in full.
    */
   retry = (resource: ResourceKey): Promise<void> => {
-    const load = { meta: () => this.reloadMeta(), members: () => this.loadMembers(), audit: () => this.loadAudit(), memory: () => this.loadMemory(), usage: () => this.loadUsage(), models: () => this.loadModels(), chat: () => this.loadChats(), activity: () => this.loadActivity(), notifications: () => this.loadNotifications(), library: () => this.loadLibrary(), routines: () => this.loadRoutines(), skills: () => this.loadSkills(true), problems: () => this.loadProblems(), tools: () => this.loadTools() }[resource as Loaded] as (() => Promise<unknown>) | undefined
+    const held = resource !== 'meta' && this.s.res[resource].status === 'ready'
+    const load = { meta: () => this.reloadMeta(), members: () => this.loadMembers(held), audit: () => this.loadAudit(held), memory: () => this.loadMemory(held), usage: () => this.loadUsage(held), models: () => this.loadModels(held), chat: () => this.loadChats(held), activity: () => this.loadActivity(held), notifications: () => this.loadNotifications(held), library: () => this.loadLibrary(held), routines: () => this.loadRoutines(held), skills: () => this.loadSkills(true, held), problems: () => this.loadProblems(held), tools: () => this.loadTools(held) }[resource as Loaded] as (() => Promise<unknown>) | undefined
     if (!load) return Promise.resolve()
     const running = this.retrying.get(resource)
     if (running) return running
-    this.setStatus(resource, { status: 'loading' })
+    if (!held) this.setStatus(resource, { status: 'loading' })
     const p = load().then(() => undefined).finally(() => { this.retrying.delete(resource) })
     this.retrying.set(resource, p)
     return p
   }
   private reloadMeta() { return this.loadFirst() }
 
-  /** The next page of a list. A second call while one is in flight for the same list does nothing. */
-  loadMore = async (list: 'audit' | 'members'): Promise<void> => {
-    const cursor = list === 'audit' ? this.s.auditNext : this.s.membersNext
-    if (cursor === null || this.paging.has(list)) return
-    this.paging.add(list)
-    try {
-      const q = `?cursor=${encodeURIComponent(cursor)}`
-      if (list === 'audit') {
-        const page = await this.http.call({ method: 'GET', path: `/api/audit${q}`, schema: 'audit' })
-        this.patch({ audit: [...this.s.audit, ...page.items], auditNext: page.nextCursor })
-      } else {
-        const page = await this.http.call({ method: 'GET', path: `/api/members${q}`, schema: 'members' })
-        const items = page.items.map(this.newest)
-        items.forEach(this.confirmMember)
-        this.patch({ members: items.reduce(replaceById, this.s.members), membersNext: page.nextCursor })
+  /** The next page of a list. A call while one is on its way for the same list waits for that one. */
+  loadMore = (list: 'audit' | 'members' | 'chats'): Promise<void> => {
+    const running = this.paging.get(list)
+    if (running) return running
+    const p = this.nextPage(list).finally(() => { this.paging.delete(list) })
+    this.paging.set(list, p)
+    return p
+  }
+  private async nextPage(list: 'audit' | 'members' | 'chats'): Promise<void> {
+    // The team is always read whole (`readTeam`).
+    if (list === 'members') return
+    const cursor = list === 'audit' ? this.s.auditNext : this.s.chatsNext
+    if (cursor === null) return
+    if (list === 'chats') {
+      try {
+        const page = await readChats(this.http, { cursor, limit: CHAT_MORE_PAGE })
+        this.patch({ chats: this.mergeChats(page.items), chatsNext: page.nextCursor })
+      } catch (e) {
+        // Read without the person asking for it: the list says so in place, so no notice.
+        if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
+        throw e
       }
+      return
+    }
+    try {
+      const page = await this.http.call({ method: 'GET', path: `/api/audit?cursor=${encodeURIComponent(cursor)}`, schema: 'audit' })
+      this.patch({ audit: [...this.s.audit, ...page.items], auditNext: page.nextCursor })
     } catch (e) {
       throw this.fail(e)
-    } finally { this.paging.delete(list) }
+    }
   }
 
-  /** The member list's first page again, merged in (a write changed a record the server also stamps: the rev). */
+  /** The whole team again, merged in (a write changed a record the server also stamps: the rev). */
   protected async refreshMembers() {
     try {
-      const page = await this.http.call({ method: 'GET', path: '/api/members', schema: 'members' })
-      this.commit(page.items.reduce((st, m) => this.takeMember(st, m), this.s))
+      const team = await readTeam(this.http)
+      this.commit(team.reduce((st, m) => this.takeMember(st, m), this.s))
     } catch (e) { this.afterRefreshFailed(e, 'the team') }
   }
   protected async refreshMe() {
@@ -751,12 +765,6 @@ export class HttpAgentReads extends HttpAgentBase {
     return { ...s, members: replaceById(s.members, next), me: s.me && s.me.memberId === m.id && !keep('photo') ? { ...s.me, photoUrl: next.photo } : s.me }
   }
 
-  /** A browser WebSocket to this page's origin (the test build's, under Node: `origin`). */
-  private browserSocket(): SocketLike {
-    const base = (this.origin || globalThis.location?.origin) ?? ''
-    if (!base) throw new Error('No origin to open the chat socket to.')
-    return new WebSocket(`${base.replace(/^http/, 'ws')}/api/socket?v=${SOCKET_VERSION}`) as unknown as SocketLike
-  }
   /** The socket closed 4401: the session or the lease ended. Still signed in (the cookie renews) means reconnect; not means the signed-out state. */
   private async reauth(): Promise<boolean> {
     try { this.takeMe(await this.http.call({ method: 'GET', path: '/api/me', schema: 'me' })); return true } catch (e) {
@@ -765,14 +773,6 @@ export class HttpAgentReads extends HttpAgentBase {
       return true
     }
   }
-  /**
-   * Rows 65 and 66: the files leave the list (or come back) at once; the write sends each file's `rev` as it is when the
-   * write leaves (one lane, so an Undo waits for its delete's answer and sends the rev that answer gave). While a later
-   * write in the lane is still on its way, an answer or a refusal only folds in the revisions it carries and leaves the
-   * files on the side that later write put them (no blink). A refusal puts the files back with their latest revision. A
-   * `conflict` takes the revisions it carries and reads the Library again, so a file someone else deleted doesn't stay.
-   * A restore skips ids this client no longer holds as deleted (an Undo joined to a delete that was refused).
-   */
   /** Library writes on their way, per file id (how many name it), and how many have finished: what `loadLibrary` checks. */
   protected libraryInFlight = new Map<string, number>()
   protected libraryWritesDone = 0

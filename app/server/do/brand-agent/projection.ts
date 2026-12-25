@@ -53,9 +53,19 @@ interface TurnForRows {
 
 /**
  * Cancels the chat says nothing about, live or after a reload: the person's membership was removed (`onMemberRemoved`)
- * or the chat was deleted. No end row.
+ * or the chat was deleted, or they stopped another turn of the same task, whose own end says so. No end row.
  */
-export const SILENT_CANCELS: readonly string[] = [CANCEL.removed, CANCEL.deleted]
+export const SILENT_CANCELS: readonly string[] = [CANCEL.removed, CANCEL.deleted, CANCEL.stopped]
+
+/**
+ * An action's result turn the person's Stop or Cancel ended while it waited: it never ran, so the chat shows nothing of it,
+ * live (src/screens/chat/view.ts), after a reload or in Slack (slack/turn-end.ts).
+ */
+export const resultNeverRan = (t: { source: string | null; outcome: string | null; started_at_ms: number | null }): boolean =>
+  t.source === 'action' && t.started_at_ms === null && (t.outcome === 'stopped' || t.outcome === 'interrupted')
+
+/** The chat shows nothing of the turn, live or after a reload: it never ran, and the Stop it went with is said elsewhere. */
+const unsaid = (t: TurnForRows): boolean => resultNeverRan(t) || t.cancel_why === CANCEL.stopped
 
 /**
  * The end row: what the live stream shows at a turn's end beside its parts, kept so a reload shows it too. An `event`
@@ -75,6 +85,7 @@ export const SILENT_CANCELS: readonly string[] = [CANCEL.removed, CANCEL.deleted
  * stopped note. The live view (src/screens/chat/view.ts) shows the same.
  */
 function endRow(t: TurnForRows, retryQuestion: string): { id: string; extra: Record<string, string> } | null {
+  if (unsaid(t)) return null
   if (t.job_id !== null && t.job_n === 0) return null
   if (t.job_id !== null && t.outcome === 'failed' && !JOB_TURN_FAILURES_SHOWN.has(t.failure ?? 'unknown')) return null
   if (t.job_id !== null && t.outcome === 'interrupted' && t.person_stop === 0 && t.cut_cause !== 'message') return null
@@ -118,7 +129,7 @@ export function fixTurnRows(sql: SqlStorage, turnId: string, atMs: number): Proj
   if (isServerTurnSource(t.source)) extra.source = t.source
   if (atts.length > 0) extra.attachments = atts.map(a => ({ fileId: a.fileId, name: a.name }))
   const base = { chat_id: t.chat_id, run_id: t.run_id, turn_id: t.turn_id }
-  const rows: ProjectedRow[] = [{
+  const rows: ProjectedRow[] = unsaid(t) ? [] : [{
     ...base, id: `${turnId}.u`, pos: from, role: 'user', author_id: t.owner_id, text: t.text, part_json: null,
     extra_json: Object.keys(extra).length > 0 ? JSON.stringify(extra) : null, model: null, at_ms: t.created_at_ms,
   }]

@@ -1,63 +1,202 @@
-// One routine run, opened from its line in Last runs: what the run wrote (route 175), read-only. The run's chat is the
-// team's, so nobody types into it; "Ask about this" starts the person's own chat with the report as its quote. Run
-// chats never show in Recent chats: they belong to the routine principal, and this is the one way in.
-import { useEffect, useState } from 'react'
+// One routine run, opened from its line in Last runs or from a link to it (#/routines/<id>/runs/<chatId>): what the run
+// wrote (route 175), read-only, the files it saved, the approvals it drafted and the changes it made. The run's chat is the team's, so nobody
+// types into it; "Ask about this" starts the person's own chat with the report as its quote. Run chats never show in
+// Recent chats: they belong to the routine principal, and this is the one way in.
+import { Suspense, lazy, useEffect, useState } from 'react'
+import type { RefObject } from 'react'
 import { agent } from '../agent'
-import type { StoredMessage } from '../agent/types'
-import type { RoutineRunLine } from '../state/derive'
+import type { ActionCard, StoredMessage } from '../agent/types'
+import type { TurnFile } from '../../shared/contract/runs'
 import { Skeleton } from '@/components/ui/skeleton'
-import { SheetTitle } from '@/components/ui/sheet'
+import { SheetTitle } from '@/ui/sheet'
+import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import { Button, Icon } from '../ui'
+import { fileIcon, fileLine, fileType, typeTone } from '@/lib/file-meta'
+import { useChanged } from '../state/store-hooks'
+import { useCtx, useUi } from '../state/store'
+import { panelKindOf } from '../state/side-panel'
+import { Button, Icon, IconButton } from '../ui'
 import { AgentPart } from './chat/Parts'
+import { kickerOf, kickerTone, whoseCard } from './chat/ask-card'
+import type { Whose } from './chat/ask-card'
+import { KICKER_TONE } from './chat/ask-look'
+import { CardLogo } from './chat/card-logo'
 import { ComposerAsksContext } from './chat/composer-asks'
-import { RUN_OUTCOME, reportParts, reportQuote } from './routine-run'
+import { INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES, OutputImage, downloadSaved } from './chat/FileChip'
+import { reportParts, reportQuote, withNewestPage } from './routine-run'
+import { runChips, runMeta } from './routine-lines'
+import type { RunRow } from './routine-lines'
 
-interface Page { messages: StoredMessage[]; next: string | null }
+interface Page { messages: StoredMessage[]; next: string | null; files: TurnFile[]; approvals: ActionCard[] }
 
 /**
  * The run's chat, newest page first and older pages on "Show earlier": undefined while the first page is read,
- * 'failed' when it couldn't be. Read again on Try again (`attempt`).
+ * 'failed' when it couldn't be. Read again on Try again (`attempt`). A change on Approvals or Routines reads the first page
+ * again, so a drafted approval's status stays live and a run that just ended shows its report; the older pages read so
+ * far stay.
  */
 function useRunChat(routineId: string, chatId: string, attempt: number) {
   const [got, setGot] = useState<{ key: string; page: Page | 'failed' }>()
   const [older, setOlder] = useState<'loading' | 'failed' | null>(null)
+  const changed = useChanged(['approvals', 'routines'])
   const key = `${routineId}|${chatId}|${attempt}`
   useEffect(() => {
     let live = true
-    agent.routineRunChat(routineId, chatId).then(p => { if (live) setGot({ key, page: { messages: p.messages, next: p.nextCursor } }) }, (e: unknown) => {
+    agent.routineRunChat(routineId, chatId).then(p => {
+      if (live) setGot({ key, page: { messages: p.messages, next: p.nextCursor, files: p.files, approvals: p.approvals ?? [] } })
+    }, (e: unknown) => {
       console.warn('Inhouse: could not read the run.', e)
       if (live) setGot({ key, page: 'failed' })
     })
     return () => { live = false }
   }, [routineId, chatId, key])
+  useEffect(() => {
+    if (changed === 0) return
+    let live = true
+    agent.routineRunChat(routineId, chatId).then(p => {
+      if (live) setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, ...withNewestPage(g.page, { messages: p.messages, next: p.nextCursor }, chatId), files: p.files, approvals: p.approvals ?? [] } } : g))
+    }, (e: unknown) => console.warn('Inhouse: could not read the run again.', e))
+    return () => { live = false }
+  }, [changed, routineId, chatId, key])
   const page = got?.key === key ? got.page : undefined
   const more = () => {
     if (!page || page === 'failed' || page.next === null) return
     setOlder('loading')
     agent.routineRunChat(routineId, chatId, page.next).then(p => {
       setOlder(null)
-      setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { messages: [...g.page.messages, ...p.messages], next: p.nextCursor } } : g))
+      setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, messages: [...g.page.messages, ...p.messages], next: p.nextCursor } } : g))
     }, (e: unknown) => { console.warn('Inhouse: could not read the earlier part of the run.', e); setOlder('failed') })
   }
   return { page, older, more }
 }
 
-export function RoutineRun({ routineId, name, line, tap, onBack, onAsk, onSteps }: {
-  routineId: string; name: string; line: RoutineRunLine & { chatId: string }; tap?: string
+/** Whether a saved file opens into the preview column: only a kind the chat's side panel shows; pictures enlarge inline. */
+const previewable = (f: Pick<TurnFile, 'contentType' | 'previewPages'>): boolean => panelKindOf(f) !== null
+
+function RunFile({ file, open, tap, onOpen }: { file: TurnFile; open: boolean; tap?: string; onOpen?: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const download = async () => { setBusy(true); try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) } }
+  return (
+    <li data-run-file className={cn('flex flex-col overflow-hidden rounded-2xl border bg-card', open ? 'border-brand' : 'border-border')}>
+      {(INLINE_IMAGE_TYPES.has(file.contentType) || INLINE_VIDEO_TYPES.has(file.contentType)) && <OutputImage fileId={file.fileId} name={file.name} contentType={file.contentType} />}
+      <div className="flex items-center gap-2.5 px-3.5 pt-3">
+        <span aria-hidden="true" className={cn('flex size-9 flex-none items-center justify-center rounded-lg', typeTone(fileType(file.name)))}>
+          <Icon name={fileIcon(file.name)} size={18} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm font-semibold">{file.name}</span>
+          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes)}</span>
+        </span>
+      </div>
+      <div className="flex gap-1.5 px-3.5 pt-2.5 pb-3">
+        {onOpen && <Button variant="outline" size="sm" className={tap} aria-pressed={open} aria-label={`Open ${file.name}`} onClick={onOpen}>Open</Button>}
+        <Button variant="outline" size="sm" className={tap} disabled={busy} aria-busy={busy || undefined} aria-label={`Download ${file.name}`} onClick={() => { void download() }}>Download</Button>
+      </div>
+    </li>
+  )
+}
+
+/**
+ * A drafted approval, or a change it made with nobody asked, as one compact row: its tool's mark, its title, and the tool with where the card got to, in the card's
+ * own words and colour (`kickerOf`). The run is the team's, so a teammate's card says whose it is ("Waiting for Dana Kim").
+ */
+function RunCard({ card, whose, tap }: { card: ActionCard; whose: Whose; tap?: string }) {
+  const go = useUi(s => s.go)
+  return (
+    <li data-run-approval className="flex items-center gap-2.5 border-b border-divider py-3 last:border-b-0">
+      <CardLogo accountId={card.tool.accountId} className="mt-0.75 self-start" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-approval-run-title font-semibold tracking-card wrap-anywhere">{card.title}</span>
+        <span className="mt-0.5 flex min-w-0 gap-1 text-approval-meta text-muted-foreground">
+          <span className="flex-none font-medium text-foreground-2">{card.tool.label}</span>
+          <span className={cn('min-w-0 truncate', KICKER_TONE[kickerTone(card)])} data-run-approval-kicker>{kickerOf(card, whose)}</span>
+        </span>
+      </span>
+      <button type="button" onClick={() => go('approvals')}
+        className={cn('-my-0.75 -mr-1.5 ml-1 flex h-6 flex-none items-center gap-px rounded-approval-open pr-1 pl-2 text-approval-meta font-medium text-foreground-2 transition-colors hover:bg-answer-tint', tap)}>
+        Open in Approvals<Icon name="chevron_right" size={14} />
+      </button>
+    </li>
+  )
+}
+
+/** The run's cards of one kind under their heading. Nothing for none. */
+function RunCards({ id, title, note, cards, whose, tap }: { id: string; title: string; note: string; cards: ActionCard[]; whose: (a: ActionCard) => Whose; tap?: string }) {
+  if (cards.length === 0) return null
+  return (
+    <section aria-labelledby={id} className="mt-7">
+      <div className="flex items-baseline gap-3 px-0.5">
+        <h3 id={id} className="flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">{title}</h3>
+        <span className="text-sm text-muted-foreground">{note}</span>
+      </div>
+      <ul className="m-0 mt-3 list-none p-0">
+        {cards.map(a => <RunCard key={a.id} card={a} whose={whose(a)} tap={tap} />)}
+      </ul>
+    </section>
+  )
+}
+
+/** The preview column's view of a file the chat's side panel can show; it loads with the first file previewed. */
+const PanelView = lazy(() => import('./chat/panel/SidePanel').then(m => ({ default: m.PanelView })))
+
+/** The sheet's preview column for a document the chat's side panel shows: the file large, with Download and Close. */
+export function RunFilePreview({ file, onClose }: { file: TurnFile; onClose: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const download = async () => { setBusy(true); try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) } }
+  return (
+    <section aria-label={`Preview of ${file.name}`} data-run-preview className="flex min-w-0 flex-1 flex-col border-r border-divider bg-accent">
+      <div className="flex h-14.5 flex-none items-center gap-2 border-b border-divider pr-3 pl-5">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm font-semibold">{file.name}</span>
+          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes)}</span>
+        </span>
+        <Button variant="outline" size="sm" disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }}>Download</Button>
+        <IconButton icon="close" label="Close preview" tip={false} onClick={onClose} />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+        <Suspense fallback={null}><PanelView file={file} /></Suspense>
+      </div>
+    </section>
+  )
+}
+
+export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPreview, onBack, onAsk, onSteps, heading }: {
+  routineId: string; name: string; chatId: string
+  /** The run's line in Last runs; undefined while they load, or for a run older than they list. */
+  line?: RunRow; tap?: string
+  /** The file the preview column shows, and the call that opens (or, given null, closes) it; none on a phone. */
+  preview?: TurnFile | null; onPreview?: (file: TurnFile | null) => void
   onBack: () => void; onAsk: (quote: string) => void; onSteps?: () => void
+  heading: RefObject<HTMLHeadingElement | null>
 }) {
   const [attempt, setAttempt] = useState(0)
-  const { page, older, more } = useRunChat(routineId, line.chatId, attempt)
+  const { page, older, more } = useRunChat(routineId, chatId, attempt)
   const parts = page && page !== 'failed' ? reportParts(page.messages) : []
   const quote = reportQuote(parts)
+  const files = page && page !== 'failed' ? page.files : []
+  const approvals = page && page !== 'failed' ? page.approvals : []
+  // A card the report draws in full (an ask part of the run's chat) isn't listed again as a row: it's answered there.
+  const inReport = new Set(parts.flatMap(p => (p.part.type === 'ask' ? [p.part.actionId] : [])))
+  const rows = approvals.filter(a => !inReport.has(a.id))
+  const { data } = useCtx()
+  const meId = agent.me()?.memberId
+  const whose = (a: ActionCard) => whoseCard(a, meId, id => data.people.members.find(m => m.id === id)?.name)
+  const drafted = approvals.filter(a => !a.unasked).length
+  // A change that failed, or whose tool answered with an error, has its row and its words, never a count of what was made.
+  const made = approvals.filter(a => a.unasked && !a.toolError && (a.state === 'approved' || a.state === 'sending' || a.state === 'sent')).length
+  const chips = runChips(drafted, made, files.length)
   return (
     <>
       <Button variant="ghost" size="sm" onClick={onBack} className={cn('-ml-2.5 gap-1 px-2.5 text-muted-foreground', tap)}>
         <Icon name="arrow_back" size={16} />{name}
       </Button>
-      <SheetTitle className="mt-2 text-2xl leading-heading font-semibold tracking-heading">{name}</SheetTitle>
-      <p data-run-meta className="mt-1.5 text-base text-foreground-3 tabular-nums">{line.when} · {RUN_OUTCOME[line.outcome]}</p>
+      <SheetTitle ref={heading} tabIndex={-1} className="mt-2 text-2xl leading-heading font-semibold tracking-heading outline-none">{name}</SheetTitle>
+      {line && <p data-run-meta className="mt-1.5 text-base text-foreground-3 tabular-nums">{runMeta(line)}</p>}
+      {chips.length > 0 && (
+        <div data-run-chips className="mt-3 flex flex-wrap gap-1.5">
+          {chips.map((c, i) => <Badge key={c} variant="secondary" className={cn(i === 0 && drafted > 0 && 'bg-brand-tint text-brand-text')}>{c}</Badge>)}
+        </div>
+      )}
 
       <div className="mt-5 border-t border-divider pt-5">
         {page === 'failed' ? (
@@ -87,12 +226,30 @@ export function RoutineRun({ routineId, name, line, tap, onBack, onAsk, onSteps 
                   {/* No composer here: an open question the run asked is drawn as its card (composer-asks.ts). */}
                   <ComposerAsksContext.Provider value={false}>
                     {/* A step line opens route 33, which shows a run's steps only to whom the line names `trace` for. */}
-                    {parts.map(p => p.part.type === 'workRow' && line.trace === undefined
+                    {parts.map(p => p.part.type === 'workRow' && line?.trace === undefined
                       ? <p key={p.id} className="flex items-center gap-2 text-sm text-foreground-3"><Icon name="check" size={16} />{p.part.text}</p>
-                      : <AgentPart key={p.id} id={p.id} part={p.part} trace={p.trace} chat={line.chatId} />)}
+                      : <AgentPart key={p.id} id={p.id} part={p.part} trace={p.trace} chat={chatId} />)}
                   </ComposerAsksContext.Provider>
                 </div>
               )}
+
+            {files.length > 0 && (
+              <section aria-labelledby="run-files" className="mt-7">
+                <div className="flex items-baseline gap-3 px-0.5">
+                  <h3 id="run-files" className="flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">Saved files</h3>
+                  {onPreview && files.some(previewable) && <span className="text-sm text-muted-foreground">Open one to preview it</span>}
+                </div>
+                <ul className="m-0 mt-2.5 grid list-none grid-cols-1 gap-2.5 p-0">
+                  {files.map(f => (
+                    <RunFile key={f.fileId} file={f} tap={tap} open={preview?.fileId === f.fileId}
+                      onOpen={onPreview && previewable(f) ? () => onPreview(preview?.fileId === f.fileId ? null : f) : undefined} />
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <RunCards id="run-approvals" title="Drafted approvals" note="Nothing is sent until someone approves" cards={rows.filter(a => !a.unasked)} whose={whose} tap={tap} />
+            <RunCards id="run-changes" title="Changes" note="Already allowed, so nobody was asked" cards={rows.filter(a => a.unasked)} whose={whose} tap={tap} />
           </>
         )}
       </div>

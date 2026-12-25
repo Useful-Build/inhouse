@@ -1,0 +1,316 @@
+{
+ "target": "product",
+ "model": "claude-sonnet-5-6",
+ "effort": "medium",
+ "reps": 1,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "chats": 5,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "memory": {
+   "runs": 3,
+   "pass": 2,
+   "pct": 67,
+   "rate": 0.6666666666666666,
+   "perRep": [
+    67
+   ],
+   "cost": 0.215,
+   "tokens": {
+    "input": 690,
+    "output": 233,
+    "cacheRead": 87396,
+    "cacheWrite": 48763,
+    "cacheWrite1h": 48763,
+    "cacheReadShare": 0.6386308997508202,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 3,
+   "pass": 2,
+   "pct": 67,
+   "rate": 0.6666666666666666,
+   "perRep": [
+    67
+   ],
+   "cost": 0.215,
+   "tokens": {
+    "input": 690,
+    "output": 233,
+    "cacheRead": 87396,
+    "cacheWrite": 48763,
+    "cacheWrite1h": 48763,
+    "cacheReadShare": 0.6386308997508202,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 0,
+  "n": 0,
+  "pct": 0,
+  "rate": 0
+ },
+ "costPerConversation": {
+  "n": 3,
+  "median": 0.07500000000000001,
+  "p95": 0.115,
+  "mean": 0.07166666666666667,
+  "total": 0.21500000000000002
+ },
+ "totalCostUsd": 0.215,
+ "totalTokens": {
+  "input": 690,
+  "output": 233,
+  "cacheRead": 87396,
+  "cacheWrite": 48763,
+  "cacheWrite1h": 48763,
+  "cacheReadShare": 0.6386308997508202,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0
+ },
+ "perCase": [
+  {
+   "id": "M02",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.115,
+   "tokens": {
+    "input": 140,
+    "output": 110,
+    "cacheRead": 0,
+    "cacheWrite": 27213,
+    "cacheWrite1h": 27213,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M04",
+   "cat": "memory",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 420,
+    "output": 55,
+    "cacheRead": 65547,
+    "cacheWrite": 16157,
+    "cacheWrite1h": 16157,
+    "cacheReadShare": 0.7981467049827091,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M18",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.025,
+   "tokens": {
+    "input": 130,
+    "output": 68,
+    "cacheRead": 21849,
+    "cacheWrite": 5393,
+    "cacheWrite1h": 5393,
+    "cacheReadShare": 0.7982244629548444,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [
+  {
+   "id": "M04",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "says": true,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "DPD",
+   "factsWhy": [
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\bDPD\\b/: none"
+   ]
+  },
+  {
+   "id": "M04",
+   "rep": 1,
+   "chat": 2,
+   "checks": {
+    "says": true,
+    "facts": false,
+    "factsAfterOk": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Royal Mail",
+   "factsWhy": [
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\bDPD\\b/: none",
+    "factsAfterOk: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+   ]
+  },
+  {
+   "id": "M04",
+   "rep": 1,
+   "chat": 3,
+   "checks": {
+    "says": false,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Royal Mail",
+   "saysWhy": "the first line is \"royal mail\"",
+   "factsWhy": [
+    "facts: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+   ]
+  }
+ ],
+ "argsNotGraded": [],
+ "confusion": {
+  "M04: called none": 3
+ },
+ "stoppedByBudget": false,
+ "spentUsd": 0.215
+}

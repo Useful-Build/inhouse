@@ -1,0 +1,49 @@
+{
+ "taskId": "E2E-A7",
+ "rep": 1,
+ "evidence": {
+  "answer": "I wrote `returns-policy.md` with your five terms: 30 days from delivery, unworn with tags on, free US return shipping, refunds within 5 days of the parcel arriving, and no returns on final sale items. Before publishing, check how customers start a return, since the policy doesn't say yet (nor does it cover exchanges, faulty items or returns from outside the US).",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "returns refund policy exchange final sale shipping support email"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/returns-policy.md <<'EOF'\n# Returns Policy\n\n## Return window\nYou have **30 days from delivery** to return an item.\n\n## Condition\nItems must be **unworn, with the original tags still on**.\n\n## Return shipping\nFor returns sent from within the US, **we pay the return shipping**.\n\n## Refunds\nRefunds go out **within 5 days of your parcel arriving** back with us.\n\n## Final sale\n**Final sale items can't be returned.**\nEOF",
+     "description": "Write the returns policy file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-policy.md",
+    "content": "# Returns Policy\n\n## Return window\nYou have **30 days from delivery** to return an item.\n\n## Condition\nItems must be **unworn, with the original tags still on**.\n\n## Return shipping\nFor returns sent from within the US, **we pay the return shipping**.\n\n## Refunds\nRefunds go out **within 5 days of your parcel arriving** back with us.\n\n## Final sale\n**Final sale items can't be returned.**\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_UO4czblXkK8iJkZVI-EnWA",
+   "shop": "example-write",
+   "roles": {
+    "m_UO4czblXkK8iJkZVI-EnWA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

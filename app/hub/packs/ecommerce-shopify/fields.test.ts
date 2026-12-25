@@ -148,6 +148,7 @@ const SCOPE_OF: Record<string, string | null> = {
   orders: 'read_orders',
   'orders.nodes.lineItems': 'read_orders',
   'orders.nodes.refunds': 'read_orders',
+  'orders.nodes.fulfillments': 'read_orders',
   'orders.nodes.refunds.refundLineItems': 'read_orders',
   'orders.nodes.refunds.refundLineItems.nodes.lineItem': 'read_orders',
   'orders.nodes.returns': 'read_returns',
@@ -167,11 +168,18 @@ const SCOPE_OF: Record<string, string | null> = {
   'productVariants.nodes.inventoryItem.inventoryLevels': 'read_inventory',
   'productVariants.nodes.inventoryItem.inventoryLevels.nodes.location': 'read_locations',
   'productVariants.nodes.inventoryItem.inventoryLevels.nodes.quantities': 'read_inventory',
+  'orders.nodes.lineItems.nodes.variant': 'read_products',
+  nodes: 'read_products',
+  'nodes.product': 'read_products',
+  'nodes.inventoryItem': 'read_inventory',
+  'nodes.inventoryItem.unitCost': 'read_inventory',
+  'nodes.inventoryItem.inventoryLevels': 'read_inventory',
+  'nodes.inventoryItem.inventoryLevels.nodes.quantities': 'read_inventory',
   shop: null,
   currentAppInstallation: null,
   'currentAppInstallation.accessScopes': null,
 }
-const FREE = /(^|\.)(nodes|pageInfo|shopMoney|currentTotalPriceSet|totalPriceSet|totalRefundedSet|originalUnitPriceSet)$/
+const FREE = /(^|\.)(nodes|pageInfo|shopMoney|currentTotalPriceSet|totalPriceSet|totalRefundedSet|originalUnitPriceSet|discountedUnitPriceAfterAllDiscountsSet)$/
 
 describe('scopes', () => {
   for (const [op, document] of Object.entries(OPERATIONS)) {

@@ -1,0 +1,77 @@
+{
+ "taskId": "E2E-E1",
+ "rep": 2,
+ "evidence": {
+  "answer": "**6 orders are unfulfilled and more than 5 days old.** All are paid, none is cancelled or shipped, and together they total **$844.90**. I didn't change anything.\n\n| Order | Ordered (New York) | Days old | Total | Items (SKU × qty) |\n|---|---|---|---|---|\n| #1001 | Nov 14 | 39 | $136.81 | P4-0007 × 1 |\n| #1154 | Nov 18 | 35 | $20.56 | P4-0077 × 1 |\n| #1056 | Nov 18 | 35 | $69.06 | P4-0013 × 2 |\n| #1152 | Nov 18 | 35 | $145.08 | P4-0126 × 1, P4-0093 × 1 |\n| #1230 | Nov 18 | 35 | $172.38 | P4-0023 × 1 |\n| #1222 | Nov 19 | 34 | $301.01 | P4-0043 × 1, P4-0019 × 1 |\n\nThey're listed oldest first, and all are over a month old, so check these soon.\n\nI also checked for partially fulfilled, on-hold and scheduled orders older than 5 days and found none.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "unfulfilled",
+     "processedTo": "2026-12-19T03:38:07Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "partial",
+     "processedTo": "2026-12-19T03:38:07Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "on_hold",
+     "processedTo": "2026-12-19T03:38:07Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "scheduled",
+     "processedTo": "2026-12-19T03:38:07Z",
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_7nIPCoQ5oi-Tpov9F9ekIw",
+   "shop": "example-write",
+   "roles": {
+    "m_7nIPCoQ5oi-Tpov9F9ekIw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

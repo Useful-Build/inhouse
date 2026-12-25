@@ -5,7 +5,7 @@ import problemsRaw from '@sample/problems.json'
 import toolsRaw from '@sample/tools.json'
 import routinesRaw from '@sample/routines.json'
 import skillsRaw from '@sample/skills.json'
-import chatRaw from '@sample/chat-script.json'
+import seedThreadRaw from '@sample/seed-thread.json'
 import chatsRaw from '@sample/chats.json'
 import helpRaw from '@sample/help.json'
 import usageRaw from '@sample/usage.json'
@@ -17,13 +17,15 @@ import activityRaw from '@sample/activity.json'
 import notificationsRaw from '@sample/notifications.json'
 import scenariosRaw from '@sample/scenarios.json'
 import modelsRaw from '@sample/models.json'
-import libraryRaw from '@sample/library.json'
+import libraryPlacesRaw from '@sample/library-places.json'
 import { keepTimesTogether } from './clock'
 import { demoAt } from './demo-clock'
 import { moneyOf } from '../lib/format'
+import { bandOf } from '../../shared/today-cards'
 import type { TodaySummary } from '../../shared/contract/today'
+import type { CheckReportFacts } from '../../shared/check-report'
 import type {
-  ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryFile, LibraryKind, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
+  ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
   SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, ToolChannel, ToolDetail,  UsageData, UsageRow,
 } from './types'
 
@@ -33,7 +35,7 @@ const problemsJson = keepTimesTogether(problemsRaw)
 const toolsJson = keepTimesTogether(toolsRaw)
 const routinesJson = keepTimesTogether(routinesRaw)
 const skillsJson = keepTimesTogether(skillsRaw)
-const chatJson = keepTimesTogether(chatRaw)
+const seedThreadJson = keepTimesTogether(seedThreadRaw)
 const chatsJson = keepTimesTogether(chatsRaw)
 const helpJson = keepTimesTogether(helpRaw)
 const usageJson = keepTimesTogether(usageRaw)
@@ -45,7 +47,7 @@ const activityJson = keepTimesTogether(activityRaw)
 const notificationsJson = keepTimesTogether(notificationsRaw)
 const scenariosJson = keepTimesTogether(scenariosRaw)
 const modelsJson = keepTimesTogether(modelsRaw)
-const libraryJson = keepTimesTogether(libraryRaw)
+const libraryPlacesJson = keepTimesTogether(libraryPlacesRaw)
 
 /** A sample instant ("-1d 16:40": days from the demo's Monday and a local time), checked: anything else stops the app. */
 export const sampleAt = (what: string, v: unknown): Instant => {
@@ -95,17 +97,24 @@ const needOf = (what: string, need: unknown): StageIndex => {
 export const meta = { brand: metaJson.brand, currentUser: metaJson.currentUser }
 /** A problem as the sample data has it: the mock adds `draftedAt` from `draftTimes` (see `DATA` in mock.ts). */
 export type ProblemSeed = Omit<Problem, 'draftedAt'>
-type RawProblem = Omit<ProblemSeed, 'cost' | 'done' | 'draft'> & { cost: unknown; done?: unknown; draft: Omit<Draft, 'doneNote'> & { doneNote?: unknown }; draftedAt: unknown }
+type RawProblem = Omit<ProblemSeed, 'cost' | 'done' | 'draft'> & { cost: unknown; done?: unknown; draft: Omit<Draft, 'doneNote'> & { doneNote?: unknown }; draftedAt: unknown; foundBy?: string }
 /** When the agent made each problem's draft or finding, by problem id: what Approvals sorts by. */
 export const draftTimes: Record<string, Instant> = {}
-/** Each problem with its amount checked and, when the agent did it by itself in Run, what it did and when (`done.times.at`). */
+/** The problems a routine of the team's found, by id: the morning check's report, run and steps aren't theirs. */
+export const foundByRoutine = new Map<string, string>()
+/**
+ * Each problem with its amount checked, its band from its severity and area (as the server derives it) and, when the
+ * agent did it by itself in Run, what it did and when (`done.times.at`).
+ */
 export const problems: ProblemSeed[] = (problemsJson.problems as unknown as RawProblem[]).map(p => {
   const what = `the problem "${p.id}"`
-  const { done, draft, draftedAt, ...rest } = p
+  const { done, draft, draftedAt, foundBy, ...rest } = p
   const { doneNote, ...dr } = draft
   draftTimes[p.id] = sampleAt(`${what}'s draftedAt`, draftedAt)
+  if (foundBy !== undefined) foundByRoutine.set(p.id, foundBy)
   return {
     ...rest,
+    band: bandOf(rest),
     cost: moneyIn(what, p.cost),
     ...(done !== undefined ? { done: proseIn(`${what}'s done`, done, ['at']) } : {}),
     draft: { ...dr, ...(doneNote !== undefined ? { doneNote: proseIn(`${what}'s doneNote`, doneNote) } : {}) },
@@ -181,14 +190,15 @@ export const tools = {
 }
 
 /** A routine as the sample data has it: the mock gives each its id. */
-type RawRun = Omit<RoutineHistoryRun, 'at' | 'manual' | 'chatId'> & { at: string; report?: string }
-type RawRoutine = Omit<RoutineDef, 'id' | 'time' | 'next' | 'last' | 'need' | 'rev'> & { time: string; next: string; need: number; last?: { at: string; result: string }; runs?: RawRun[] }
+type RawRun = Omit<RoutineHistoryRun, 'at' | 'manual' | 'chatId'> & { at: string }
+type RawRoutine = Omit<RoutineDef, 'id' | 'time' | 'times' | 'next' | 'last' | 'need' | 'rev'> & { time: string; times?: string[]; next: string; need: number; last?: Omit<NonNullable<RoutineDef['last']>, 'at'> & { at: string }; runs?: RawRun[] }
 const routineOf = (r: RawRoutine): Omit<RoutineDef, 'id'> => {
   const what = `the routine "${r.name}"`
-  const { last, runs: _runs, ...rest } = r
+  const { last, times, runs: _runs, ...rest } = r
   return {
     ...rest, rev: 1, need: needOf(what, r.need), time: clockTimeOf(what, r.time), next: sampleAt(what, r.next),
-    ...(last ? { last: { at: sampleAt(what, last.at), result: last.result } } : {}),
+    ...(times ? { times: times.map(t => clockTimeOf(what, t)) } : {}),
+    ...(last ? { last: { ...last, at: sampleAt(what, last.at) } } : {}),
   }
 }
 export const routines = (routinesJson.routines as RawRoutine[]).map(routineOf)
@@ -197,18 +207,35 @@ export const seedRoutine = routineOf(routinesJson.createdInSeedChat as RawRoutin
 export const routineIdOf = (name: string) => 'routine-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 /** A sample run's chat id, from its routine's name and its place in the runs: "rc_morning-check-0". */
 const runChatOf = (name: string, i: number) => `rc_${routineIdOf(name).slice('routine-'.length)}-${i}`
+/** The morning check's newest run: the one Today's cards came from, so their report link opens it. */
+export const CHECK_RUN = runChatOf('Morning check', 0)
 /**
- * Each sample routine's recent runs by its name, newest first, as route 86 answers them (none is a Run now). A run that
- * wrote a report names its chat, which `sampleReports` holds.
+ * Runs as the sample data writes them, newest first, as route 86 answers them (none is a Run now). A run names its chat,
+ * which holds its report, unless only its maker reads it.
  */
-export const sampleRuns: Record<string, RoutineHistoryRun[]> = Object.fromEntries((routinesJson.routines as RawRoutine[]).map(r => [
-  r.name, (r.runs ?? []).map(({ report, ...x }, i) => ({
-    ...x, at: sampleAt(`a run of the routine "${r.name}"`, x.at), manual: false, ...(report !== undefined ? { chatId: runChatOf(r.name, i) } : {}),
-  })),
-]))
-/** What each sample run wrote, by its chat id (route 175's answer is this one message). */
-export const sampleReports: Record<string, string> = Object.fromEntries((routinesJson.routines as RawRoutine[]).flatMap(r =>
-  (r.runs ?? []).flatMap((x, i) => (x.report !== undefined ? [[runChatOf(r.name, i), x.report]] : []))))
+export const runsOf = (name: string, runs: readonly RawRun[]): RoutineHistoryRun[] => runs.map((x, i) => ({
+  ...x, at: sampleAt(`a run of the routine "${name}"`, x.at), manual: false, ...(x.privateTo === undefined ? { chatId: runChatOf(name, i) } : {}),
+}))
+/** Each sample routine's recent runs by its name. */
+export const sampleRuns: Record<string, RoutineHistoryRun[]> = Object.fromEntries((routinesJson.routines as RawRoutine[]).map(r => [r.name, runsOf(r.name, r.runs ?? [])]))
+/**
+ * A morning check run's report as the sample data writes it: the facts its words are built from (run-report.ts), its
+ * cards by a sample problem's id or in full. `running`: a check still going; `stopped`: one that saved nothing.
+ */
+export interface RawCheckReport {
+  running?: true
+  stopped?: Extract<CheckReportFacts, { state: 'stopped' }>['why']
+  reading?: string
+  checked?: string[]
+  cards?: (string | { title: string; sub: string; next: string })[]
+  unread?: string[]
+  skipped?: { name: string; note: string | null }[]
+  leads?: { kind: string; fact: string; value: string | null }[]
+}
+/** What a sample run wrote (route 175's answer is this one message), in its own words or as a check's facts, and the files it saved, by their ids in demo-files.ts. */
+export interface RunReport { text?: string; check?: RawCheckReport; files?: string[] }
+/** Every sample run's report by its chat id, in a chunk of their own: read when a run is opened, outside Today's first load. */
+export const loadRunReports = async (): Promise<Record<string, RunReport>> => keepTimesTogether((await import('@sample/routine-reports.json')).default).reports
 
 /** A skill as the sample data has it: its times as "-3d 10:00" and the routines that use it by name. */
 type RawSkill = Omit<SkillDef, 'need' | 'updatedAt' | 'versions'> & { need: number; updatedAt?: string; versions?: { by: string; at: string; note: string }[] }
@@ -246,11 +273,12 @@ export const skillSuggestionsTitle = skillsJson.suggestedTitle
 
 /** A recorded trace's key in traces.json: one per seeded or scripted answer, plus the morning check and a draft. */
 export type TraceKey = string
-export const chatScript = chatJson
+/** The stuck orders chat. The scripted answers (chat-script.json) load with the chat engine (mock-script.ts), outside Today's first load. */
+export const seedChat = seedThreadJson
 export const chatList = chatsJson
 export const helpGuides = helpJson.guides
 // The seed reply's table part without its `type`: the part around it carries that.
-const { type: _seedType, ...seedTablePart } = (chatJson.seedThread.turns[1] as { agent: { type: string }[] }).agent[1] as unknown as TablePart & { type: 'table' }
+const { type: _seedType, ...seedTablePart } = (seedThreadJson.turns[1] as { agent: { type: string }[] }).agent[1] as unknown as TablePart & { type: 'table' }
 export const seedTable: TablePart = seedTablePart
 
 // The usage files hold plain dollar figures. They are checked in dollars, then turned into amounts (`Money`).
@@ -330,29 +358,39 @@ if (new Set((peopleJson.runLimits.jobsAgentMayFinish as { id?: unknown }[]).map(
 const { placeholders: _placeholders, ...runLimits } = peopleJson.runLimits
 export const people = { ...peopleJson, runLimits }
 
-type RawMemoryLine = { text: string; source: string; at?: string; used?: string; lastUsed?: string }
+type RawMemoryLine = { text: string; source: string; at?: string }
 const memLines = (group: string, rows: RawMemoryLine[]): MemoryLine[] =>
   rows.map((r, i) => {
     const what = `the memory "${r.text}"`
     return {
       key: `${group}:${i}`, text: r.text, source: r.source, rev: 1,
       ...(r.at !== undefined ? { at: sampleAt(what, r.at) } : {}),
-      ...(r.used !== undefined ? { used: r.used } : {}),
-      ...(r.lastUsed !== undefined ? { lastUsed: sampleAt(what, r.lastUsed) } : {}),
     }
   })
 export const memory = {
   team: Object.entries(memoryJson.team).map(([group, rows]) => ({ group, lines: memLines(`team:${group}`, rows) })),
   personal: memLines('me', memoryJson.personal.sam),
 }
+/** What waits on the sample's own team rules: new words for one, a request to retire another. Oldest first, as the saved server keeps them. */
+type RawWaiting = { rule: string; proposed?: string; retiring?: boolean; source: string; at: string }
+export const memoryWaiting: MemoryLine[] = (memoryJson.waiting as RawWaiting[]).map(w => {
+  const line = memory.team.flatMap(g => g.lines).find(l => l.text === w.rule)
+  if (!line || (w.proposed === undefined) === (w.retiring !== true)) throw new Error(`Sample data: the waiting change to "${w.rule}" needs its rule and one of proposed or retiring.`)
+  return { ...line, scope: 'brand' as const, source: w.source, at: sampleAt(`the waiting change to "${w.rule}"`, w.at), ...(w.proposed !== undefined ? { proposed: w.proposed } : { retiring: true as const }) }
+}).reverse()
 
 export const auditLog: AuditEntry[] = auditJson.entries.map(e => ({ ...e, at: sampleAt(`the audit line "${e.what}"`, e.at) }))
 /** Activity's fixed lines, each with its instant (a time the app doesn't know stops it). The demo has no stages (A13). */
-type RawActivityLine = Omit<ActivityLine, 'at' | 'minStage' | 'by'> & { at: string; by: unknown }
+type RawActivityLine = Omit<ActivityLine, 'at' | 'minStage' | 'by' | 'run'> & { at: string; by: unknown; run?: { routine: string; run: number } }
 const activityLine = (l: RawActivityLine): ActivityLine => {
   if ('minStage' in l) throw new Error(`Activity data: "${l.text}" names a stage; the demo has none.`)
   const what = `the Activity line "${l.text}"`
-  return { ...l, at: sampleAt(what, l.at), by: proseIn(what, l.by) } as ActivityLine
+  const { run, ...rest } = l
+  const line = { ...rest, at: sampleAt(what, l.at), by: proseIn(what, l.by) } as ActivityLine
+  if (run === undefined) return line
+  const chatId = sampleRuns[run.routine]?.[run.run]?.chatId
+  if (chatId === undefined) throw new Error(`Activity data: "${l.text}" names run ${run.run} of "${run.routine}", which has no report to open.`)
+  return { ...line, run: { routineId: routineIdOf(run.routine), chatId } }
 }
 export const activityFixed = {
   today: (activityJson.today as RawActivityLine[]).map(activityLine),
@@ -398,31 +436,5 @@ const loadModels = (): { models: ModelMode[]; defaultModel: string } => {
 }
 export const { models, defaultModel } = loadModels()
 
-
-/** The Library data, checked once at load: bad sample data stops the app with a message instead of showing the wrong place or type. */
-type RawFile = Omit<LibraryFile, 'at' | 'durationMs' | 'rev'> & { at: string; durationSeconds?: number }
-const loadLibrary = (): { places: LibraryPlace[]; files: LibraryFile[] } => {
-  const places = libraryJson.places as LibraryPlace[]
-  const raw = libraryJson.files as unknown as RawFile[]
-  const kinds: LibraryKind[] = ['images', 'documents', 'code', 'media', 'other']
-  const ids = new Set<string>()
-  for (const p of places) {
-    if (!p.id || !p.name || !p.icon) throw new Error(`Library data: a place needs id, name and icon (${JSON.stringify(p)}).`)
-  }
-  for (const f of raw) {
-    for (const k of ['id', 'name', 'type', 'kind', 'place', 'from', 'by', 'size', 'at'] as const) {
-      if (typeof f[k] !== 'string' || !f[k]) throw new Error(`Library data: file "${String(f.id)}" is missing "${k}".`)
-    }
-    if (!kinds.includes(f.kind)) throw new Error(`Library data: file "${f.id}" has an unknown kind "${f.kind}".`)
-    if (!places.some(p => p.id === f.place)) throw new Error(`Library data: file "${f.id}" has an unknown place "${f.place}".`)
-    // The Size sort reads it, so an unreadable size stops the app here rather than in a sort.
-    if (!/^\d+(\.\d+)? (B|KB|MB|GB)$/.test(f.size)) throw new Error(`Library data: file "${f.id}" has an unreadable size "${f.size}".`)
-    if (ids.has(f.id)) throw new Error(`Library data: the file id "${f.id}" is used twice.`)
-    ids.add(f.id)
-  }
-  const files = raw.map(({ at, durationSeconds, ...f }): LibraryFile => ({
-    ...f, rev: 1, at: sampleAt(`the file "${f.id}"`, at), ...(durationSeconds !== undefined ? { durationMs: durationSeconds * 1000 } : {}),
-  }))
-  return { places, files }
-}
-export const library = loadLibrary()
+/** The Library's places. Its files load after Today's first load, and check both (mock-library.ts). */
+export const libraryPlaces: LibraryPlace[] = libraryPlacesJson.places

@@ -73,13 +73,13 @@
       ],
       [
         "Morning check",
-        "Weekdays 6:00 AM",
+        "From 7:30 AM",
         12.4,
         11
       ],
       [
         "Routines",
-        "4 scheduled jobs",
+        "6 scheduled jobs",
         2,
         12
       ],
@@ -92,7 +92,7 @@
     ],
     "model": [
       [
-        "Sonnet 5.5",
+        "Sonnet 5.6",
         "Fast · answers and drafted work",
         46.4,
         268,
@@ -105,7 +105,7 @@
         112
       ],
       [
-        "Opus 5.5",
+        "Opus 5.6",
         "Smart · hard questions and month-end checks",
         9.4,
         21
@@ -156,7 +156,6 @@
       ]
     ]
   },
-  "rowShape": "[name, sub-line, dollars, conversations]. Every breakdown sums to totalDollars and 412 conversations.",
   "capReached": {
     "note": "The Cap reached scenario: the same month with spend at the cap. Every figure is this month scaled as one, so the cost per conversation, the chart and the breakdowns agree with the total.",
     "totalDollars": 250,
@@ -230,13 +229,13 @@
         ],
         [
           "Morning check",
-          "Weekdays 6:00 AM",
+          "From 7:30 AM",
           39.54,
           11
         ],
         [
           "Routines",
-          "4 scheduled jobs",
+          "6 scheduled jobs",
           6.38,
           12
         ],
@@ -249,7 +248,7 @@
       ],
       "model": [
         [
-          "Sonnet 5.5",
+          "Sonnet 5.6",
           "Fast · answers and drafted work",
           147.96,
           855,
@@ -262,7 +261,7 @@
           357
         ],
         [
-          "Opus 5.5",
+          "Opus 5.6",
           "Smart · hard questions and month-end checks",
           29.97,
           67

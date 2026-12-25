@@ -37,7 +37,7 @@ async function wired(h: Harness, turnId: string): Promise<EgressHarness> {
 }
 
 /** One model call as a CLI makes it: a short message, up to 10,000 tokens out, all of them used. */
-const body = { model: 'claude-sonnet-5-5', max_tokens: 10_000, messages: [{ role: 'user', content: 'go on' }] }
+const body = { model: 'claude-sonnet-5-6', max_tokens: 10_000, messages: [{ role: 'user', content: 'go on' }] }
 
 /** Identical calls until the gate refuses one: how many went upstream, and the refusal. */
 async function spendOut(h: Harness, turnId: string) {
@@ -60,7 +60,7 @@ describe("a kept turn's money is held by the ledger, per turn", () => {
   it('the chat’s second turn gets exactly a fresh turn’s allowance: refused at its own ceiling, never the kept query’s budget', () => inAgent(async h => {
     h.usage.capMicro = 100_000_000
     h.usage.spent = 0
-    h.usage.ceilings = { 'claude-sonnet-5-5': CEILING }
+    h.usage.ceilings = { 'claude-sonnet-5-6': CEILING }
     h.usage.unitMicro = 50_000
 
     const first = await turnOn(h, 'key-k1')

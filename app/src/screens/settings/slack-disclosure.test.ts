@@ -26,7 +26,7 @@ const list = (posting: List['posting'], permission = false): List => ({
 })
 const view = (l: List, canEdit = true): View => ({
   status: 'ready', list: l, available: [], pickerError: null, pickerLoading: false, truncated: false, canEdit, busy: false,
-  add: noop, remove: noop, setAlerts: noop, retry: noop,
+  add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop,
 })
 const meAs = (role: Me['role']): Me => ({ ...agent.me()!, role })
 function page(v: View, role: Me['role'], product = true) {
@@ -90,6 +90,25 @@ describe("the alerts channel's row (failure 4)", () => {
     expect(rows.find(r => r.title === '#ops-alerts')!.desc).toBe('Alerts channel. Approvals, questions and issues post here. Your Inhouse agent asks before posting other messages.')
     expect(rows.some(r => r.title === 'Auto-approval')).toBe(false)
     expect(rows.find(r => r.title === 'Agent messages')!.desc).toContain('unless auto-approval is on')
+  })
+})
+
+describe('the morning summary', () => {
+  const row = (l: List) => page(view(l), 'admin').rows.find(r => r.title === 'Morning summary')!
+  const picked = (on: boolean): List => { const l = list(ON); return { ...l, channels: l.channels.map(c => (c.name === 'general' ? { ...c, summary: { on } } : c)) } }
+  it('says when it posts and under whose name before a channel is picked, and asks first', () => {
+    const r = row(list(ON))
+    expect([r.value, r.options]).toEqual(['None', ['None', '#ops-alerts', '#general']])
+    expect(r.desc).toContain("once a day without asking, as Inhouse, or under the name of whoever connected Slack if Inhouse can't post there")
+    expect(r.confirm!('#general')).toMatchObject({ title: 'Post the morning summary in #general?', text: expect.stringContaining("as Inhouse, or under the name of whoever connected Slack if Inhouse can't post there"), gives: true })
+    expect(r.confirm!('None')).toBeNull()
+  })
+  it("says when it can't post: its permission ended, or Slack posting is off (then only None is offered)", () => {
+    expect(row(picked(true)).value).toBe('#general')
+    expect(row(picked(false)).desc).toContain("isn't posting now")
+    const off = row(list(OFF))
+    expect(off.options).toEqual(['None'])
+    expect(off.desc).toContain("can't post until Slack posting is turned on")
   })
 })
 

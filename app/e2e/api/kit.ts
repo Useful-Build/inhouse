@@ -290,6 +290,7 @@ export function sampleValue(key: string, n: 0 | 1): string | boolean {
     case 'hostlist': return n === 0 ? 'example.com' : 'docs.example.com'
     case 'timezone': return n === 0 ? 'America/New_York' : 'Asia/Dubai'
     case 'connections': return n === 0 ? 'mcp:sampleone' : 'mcp:sampleone\nmcp:sampletwo'
+    case 'checktools': return n === 0 ? 'stripe' : 'stripe\nklaviyo'
   }
 }
 

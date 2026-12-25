@@ -1,6 +1,8 @@
 // A file's type from its bytes, not its name. The name only picks between text flavours
 // and between the zip-based Office formats, once the bytes say text or zip. HTML and SVG are detected as such, so the
 // save makes them safe (safe-markup.ts) and the app never shows them in its own origin (downloads are attachments).
+// MP4 and WebM video are told apart from unknown bytes too; whether a type is one the app keeps is not this file's
+// call (server/files-io/caps.ts `FILE_CAPS`).
 
 const startsWith = (b: Uint8Array, sig: number[], at = 0) => sig.every((x, i) => b[at + i] === x)
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0))
@@ -31,8 +33,47 @@ function sniffBytes(bytes: Uint8Array, name: string, prefix: boolean): string {
   // streams). One that doesn't falls through to the text rules below (or is unknown, when it holds binary).
   if ((startsWith(bytes, ascii('GIF87a')) || startsWith(bytes, ascii('GIF89a'))) && gifOk(bytes, prefix)) return 'image/gif'
   if (startsWith(bytes, ascii('RIFF')) && startsWith(bytes, ascii('WEBP'), 8)) return 'image/webp'
+  if (isMp4(bytes)) return 'video/mp4'
+  if (isWebm(bytes)) return 'video/webm'
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return zipType(bytes)
   return textType(bytes, name)
+}
+
+/** The brands that say a file in the MP4 family holds video an MP4 player plays: MPEG-4 itself, the ISO base media brands, H.264 and Apple's M4V. */
+const MP4_BRAND = /^(mp4.|isom|iso[2-9]|avc1|M4V )$/
+/** An `ftyp` box is 16 bytes or more (its size, `ftyp`, a major brand and its version), then 4 per compatible brand; no real one is long. */
+const FTYP_MAX = 1024
+
+/**
+ * An MP4 video, from its first box: `ftyp`, whole and well sized, naming a video brand as its major brand or among its
+ * compatible ones. The other files this box opens are not MP4 video and stay unknown: an audio-only file (major brand
+ * `M4A `, `M4B `, `M4P `, `F4A `, `F4B `), a still picture (HEIC, AVIF), QuickTime, 3GP. The box's size opens with zero
+ * bytes, so no text reads as one.
+ */
+function isMp4(b: Uint8Array): boolean {
+  if (b.length < 16 || !startsWith(b, ascii('ftyp'), 4)) return false
+  const size = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0)
+  if (size < 16 || size > FTYP_MAX || size % 4 !== 0 || size > b.length) return false
+  const brand = (at: number) => String.fromCharCode(...b.subarray(at, at + 4))
+  if (/^(M4[ABP]|F4[AB]) $/.test(brand(8))) return false
+  for (let at = 8; at < size; at += at === 8 ? 8 : 4) if (MP4_BRAND.test(brand(at))) return true
+  return false
+}
+
+/** How far into a file its EBML header's DocType is looked for: the header's few fields come first, in any order. */
+const EBML_HEAD = 64
+
+/**
+ * A WebM file: the EBML signature, then a DocType field (id 0x4282, a size, the text) that says `webm` within the
+ * header's first bytes. Matroska shares the signature and says `matroska`: not a file this app plays, so unknown.
+ */
+function isWebm(b: Uint8Array): boolean {
+  if (!startsWith(b, [0x1a, 0x45, 0xdf, 0xa3])) return false
+  for (let at = 4; at + 7 <= Math.min(b.length, EBML_HEAD); at++) {
+    // The size is 4 in EBML's one-byte form (its top bit marks the length of the size itself).
+    if (b[at] === 0x42 && b[at + 1] === 0x82 && b[at + 2] === 0x84) return startsWith(b, ascii('webm'), at + 3)
+  }
+  return false
 }
 
 /** The extension labels of GIF89a: plain text, graphic control, comment, application. */

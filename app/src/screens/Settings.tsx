@@ -38,13 +38,13 @@ function PhotoControl({ personId, locked }: { personId: string; locked: boolean 
   const showToast = useUi(s => s.showToast)
   const pick = async (file: File | undefined) => {
     if (!file) return
-    if (!PHOTO_TYPES.includes(file.type)) return showToast('Use a PNG, JPG or WebP image.', { icon: 'info' })
-    if (file.size > PHOTO_MAX_BYTES) return showToast('That image is over 5 MB. Choose a smaller one.', { icon: 'info' })
+    if (!PHOTO_TYPES.includes(file.type)) return showToast('Use a PNG, JPG or WebP image.', { icon: 'info', tier: 'error' })
+    if (file.size > PHOTO_MAX_BYTES) return showToast('That image is over 5 MB. Choose a smaller one.', { icon: 'info', tier: 'error' })
     try { tell(agent.setPhoto(personId, await squarePhoto(file))) }
     catch (e) {
-      if (e instanceof PhotoDecodeError) return showToast("That file isn't a readable image.", { icon: 'info' })
+      if (e instanceof PhotoDecodeError) return showToast("That file isn't a readable image.", { icon: 'info', tier: 'error' })
       console.error('Inhouse: could not add the photo.', e)
-      showToast("Couldn't add the photo.", { icon: 'info' })
+      showToast("Couldn't add the photo.", { icon: 'info', tier: 'error' })
     }
   }
   return (
@@ -68,7 +68,7 @@ let savedTimer: ReturnType<typeof setTimeout> | undefined
 /** A small "Saved" toast once typing stops, not one per keystroke. */
 const toastSaved = () => {
   clearTimeout(savedTimer)
-  savedTimer = setTimeout(() => useUi.getState().showToast('Saved', { icon: 'check', ms: 2000, key: 'saved' }), 600)
+  savedTimer = setTimeout(() => useUi.getState().showToast('Saved', { icon: 'check', key: 'saved' }), 600)
 }
 
 /**
@@ -88,7 +88,8 @@ function TextField({ row, disabled }: { row: Row; disabled: boolean }) {
 function PlainField({ row, disabled }: { row: Row; disabled: boolean }) {
   const [draft, setDraft] = useState(row.value)
   const [saved, setSaved] = useState(row.value)
-  if (saved !== row.value) { setSaved(row.value); setDraft(row.value) }
+  // The field's own save comes back trimmed: that is no change made elsewhere, so the space being typed after stays.
+  if (saved !== row.value) { setSaved(row.value); if (row.value !== draft.trim()) setDraft(row.value) }
   const error = !draft.trim() ? "This can't be empty." : draft.length > 80 ? 'Use 80 characters or fewer.' : null
   const errorId = `field-error-${row.key}`
   return (
@@ -200,7 +201,7 @@ export function Settings() {
   const approves = setTab === 'team-memory' && !!me?.can.approveMemory
   const [waitingStore] = useState(() => waitingList({
     waitingMemory: () => agent.waitingMemory(),
-    reviewMemory: (key, approved) => agent.reviewMemory(key, approved),
+    reviewMemory: (key, rev, approved) => agent.reviewMemory(key, rev, approved),
     refreshMemory: () => agent.refreshMemory(),
     toast: (text, opts) => ui.showToast(text, opts),
   }))
@@ -244,10 +245,11 @@ export function Settings() {
     goSkills: () => ui.go('skills'),
     togglePause: ui.togglePause,
     theme, setTheme,
-    toast: (text, ms, icon) => ui.showToast(text, { ms, icon }),
+    toast: (text, opts) => ui.showToast(text, opts),
     forget: key => {
-      agent.forgetMemory(key, true)
-      ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false); ui.clearToast() } })
+      // Said once it is saved; a refusal has the agent's own notice instead.
+      const refused = (e: unknown) => console.warn('Inhouse: the change was not saved.', e)
+      agent.forgetMemory(key, true).then(() => ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false).catch(refused); ui.clearToast() } }), refused)
     },
     download,
     setRole: (id, role) => { tell(agent.setMemberRole(id, role)) },
@@ -381,11 +383,11 @@ export function Settings() {
                   const denied = !al.control
                   const asText = (readOnly || denied) && row.kind !== 'button' && row.kind !== 'photo'
                   return (
-                    <div key={`${row.title}|${i}`} className={cn('flex gap-x-6 gap-y-3 py-4', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', i > 0 && 'border-t border-divider')}>
+                    <div key={`${row.title}|${i}`} className={cn('flex gap-x-6 gap-y-3 py-4', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', row.also && '@sm:flex-nowrap', i > 0 && 'border-t border-divider')}>
                       <div className={cn('flex min-w-0 grow items-center gap-3.5', asText ? 'basis-0' : 'basis-65')}>
                         {row.avatar?.at === 'row' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={row.kind === 'photo' ? 48 : 36} /></span>}
                         <div className="min-w-0 flex-1">
-                          <div className={`flex items-center gap-2 text-md font-strong ${locked ? 'text-foreground-3' : ''}`}>{row.title}{locked && <StageTag tag={STAGE_TAGS[row.need]} />}</div>
+                          <div className={`flex items-center gap-2 text-md font-strong wrap-anywhere ${locked ? 'text-foreground-3' : ''}`}>{row.title}{locked && <StageTag tag={STAGE_TAGS[row.need]} />}</div>
                           {row.desc && <div className="mt-0.5 text-sm text-pretty text-muted-foreground">{descNode(row.desc)}</div>}
                           {asText && <ReadValue row={row} on={on} />}
                         </div>

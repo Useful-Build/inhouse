@@ -17,3 +17,13 @@ test('what a question says once it is not open', () => {
   expect(questionOutcome(q({ state: 'expired' }), false)).toBe('No one answered in 7 days, so your Inhouse agent stopped waiting.')
   expect(questionOutcome(q({ state: 'closed' }), false)).toBe('Your Inhouse agent stopped waiting for this answer.')
 })
+
+test("a Library delete card says what was chosen, and leaves whether it worked to the task: a changed file stops the delete after the answer", () => {
+  const file = (n: number) => ({ id: `f_${n}`, name: `list-${n}.csv`, type: 'CSV', size: '4 KB' })
+  const card = (files: number, o: Partial<Question>) => q({ options: ['Delete', 'Keep'], libraryDelete: { files: Array.from({ length: files }, (_, i) => file(i)) }, state: 'answered', ...o })
+  expect(questionOutcome(card(2, { answer: 'Delete' }), true)).toBe('You chose to delete these files. Your Inhouse agent says in this task if it worked.')
+  expect(questionOutcome(card(1, { answer: 'Delete' }), true)).toBe('You chose to delete this file. Your Inhouse agent says in this task if it worked.')
+  expect(questionOutcome(card(2, { answer: 'Keep' }), true)).toBe('You kept these files.')
+  expect(questionOutcome(card(1, { answer: 'Keep' }), true)).toBe('You kept this file.')
+  expect(questionOutcome(card(2, { state: 'expired' }), true)).toBe('No one answered in 7 days, so your Inhouse agent stopped waiting.')
+})

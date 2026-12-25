@@ -1,12 +1,14 @@
-import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { chunk, lazyRoute } from './lib/lazy-route'
 import { agent, demo } from './agent'
 import { isChatUnknown } from './state/chat-known'
-import type { AgentErrorCode, RefreshList } from './agent/types'
+import type { AgentErrorCode } from './agent/types'
 import type { Page } from './state/store'
+import { readOnOpen } from './state/page-reads'
 import { PAGE_SLUG } from './shell/page-slug'
-import { onlyReadAhead, setPageChunks } from './shell/page-chunks'
+import { reloadsForChunk } from './shell/chunk-reload'
+import { setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
 import { KEEP_AHEAD } from './state/history-keep'
@@ -15,15 +17,17 @@ import { usePanelFull } from './shell/panel-full'
 import { Banner, TopBar } from './shell/TopBar'
 import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
+import { handoffChunk } from './shell/handoff-chunk'
 import { SignedOut } from './shell/SignedOut'
 import { StartError } from './shell/StartError'
 import { noteStartScreen, startScreen, wasSignedIn } from './shell/start-screen'
 import type { StartScreen } from './shell/start-screen'
+import { forgetChatSnapshot } from './state/chat-snapshot'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
-import { parseConnectReturn } from './screens/tools/connect-return'
+import { parseConnectReturn, parseSlackArrival } from './screens/tools/connect-return'
 import { chatConnectFor, rememberReturnRefusal, takeDialogReturn, takePending } from './screens/tools/connect/pending'
-import { toolName, toolRoute } from './shell/tool-route'
+import { SLACK_KEY, toolName, toolRoute } from './shell/tool-route'
 import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
 import { cn } from '@/lib/utils'
@@ -32,6 +36,7 @@ import { Today } from './screens/Today'
 import { Chats } from './screens/Chats'
 import { useChatIsBlank } from './screens/chat/open-messages'
 import { listsChunk } from './screens/chat/lists-chunk'
+import { fanChunk, setsChunk } from './screens/chat/fan-chunk'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
 import { FramePage, PageFallback } from './shell/frame-page'
@@ -62,6 +67,8 @@ const warmConnect = () => Promise.allSettled([connectChunk.load(), warmConnectio
 const warmTools = () => Promise.allSettled([toolsChunk.load(), warmConnections()])
 /** What a refused sign-in's return says, for its toast: loaded only then, so its lines stay out of the first load. */
 const returnWordsChunk = chunk(() => import('./screens/tools/connect/return-words'))
+/** How linking a Slack account ended, for its toast: loaded only then, too. */
+const slackWordsChunk = chunk(() => import('./screens/tools/slack/words'))
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 // Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
@@ -73,23 +80,30 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   problemChunk.load, paletteChunk.load,
   // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
   listsChunk.load,
+  // New Task's card fan and its cards (screens/chat/PickFan.tsx), so a first blank task deals at once, not after its slots.
+  fanChunk.load, setsChunk.load,
 ]
 const libraryChunk = chunk(() => import('./screens/Library'))
+const resultsChunk = chunk(() => import('./screens/Results'))
 const settingsChunk = chunk(() => import('./screens/Settings'))
 const Library = lazyRoute(libraryChunk, m => m.Library)
 const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
+const Results = lazyRoute(resultsChunk, m => m.Results)
 const Settings = lazyRoute(settingsChunk, m => m.Settings)
 // The sidebar loads a page's chunk on intent too: its nav item (the account row for Settings) under a resting pointer, a press or focus.
 setPageChunks({
   approvals: approvalsChunk.load, routines: routinesChunk.load, activity: activityChunk.load, apps: warmTools, connect: warmConnect, skills: skillsChunk.load,
   library: libraryChunk.load, settings: settingsChunk.load,
 })
+// Drawn by then, the logo's code is loaded, so this never shows late.
+const MarkFlight = lazyRoute(handoffChunk, m => m.MarkFlight)
 const NotOnTeam = lazyRoute(chunk(() => import('./shell/NotOnTeam')), m => m.NotOnTeam)
 const TraceWindow = lazyRoute(chunk(() => import('./overlays/TraceWindow')), m => m.TraceWindow)
 // The problem window opens only on a click, so they load then (or with the idle prefetch above), not with Today.
 const ProblemPanel = lazyRoute(problemChunk, m => m.ProblemPanel)
 // Help loads when first opened too: Today doesn't need it (first-load budget, check-bundle).
 const HelpWindow = lazyRoute(chunk(() => import('./overlays/HelpWindow')), m => m.HelpWindow)
+const CheckRules = lazyRoute(chunk(() => import('./overlays/CheckRules')), m => m.CheckRules)
 // The command palette (cmdk and its list) loads when ⌘K or Search first opens it, or with the idle prefetch: Today's first
 // paint doesn't need it (check-bundle). Its shortcuts stay in the shell (shell/shortcuts.ts), so ⌘K works before it loads.
 const CommandPalette = lazyRoute(paletteChunk, m => m.CommandPalette)
@@ -117,13 +131,13 @@ class OverlayBoundary extends Component<{ children: ReactNode; name: string; wha
     console.error(`Inhouse: the ${this.props.name} window crashed and was closed.`, error instanceof Error ? error.message : error, error)
     reportError('boundary', error)
     this.props.close()
-    useUi.getState().showToast(`Couldn't open ${this.props.what}. Reload and try again.`, { icon: 'info', key: `${this.props.name}-error` })
+    useUi.getState().showToast(`Couldn't open ${this.props.what}. Reload and try again.`, { icon: 'info', tier: 'stays', key: `${this.props.name}-error` })
   }
   render() { return this.state.failed ? null : this.props.children }
 }
 const closeTrace = () => useUi.getState().patch({ traceId: null })
 const closeProblem = () => useUi.getState().closeProblem()
-const closeHelp = () => useUi.getState().patch({ pop: null })
+const closePop = () => useUi.getState().patch({ pop: null })
 const closePalette = () => useUi.getState().patch({ palette: false })
 
 function ConnectFallback() {
@@ -149,29 +163,15 @@ function ToolsWithConnect() {
 
 const SCREENS: Record<Page, React.ComponentType> = {
   today: Today, library: Library, chats: Chats, approvals: Approvals, routines: Routines, activity: Activity,
-  apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, usage: Usage, settings: Settings,
+  apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, usage: Usage, results: Results, settings: Settings,
 }
 
-// A tab left open across a deploy (or a rollback) asks for a chunk the new build no longer has. Vite fires
-// `vite:preloadError`: reload once so the tab gets the current index.html and its chunks. The saved session (drafts and
-// view choices) is in localStorage and flushed on pagehide (state/store.ts), so a reload keeps it, and the hash keeps the route.
-// The stamp stops a loop: a second failure within 30 s is left to throw into the screen's error boundary (RouteBoundary), which offers Reload.
-const RELOAD_KEY = 'inhouse.preload-reload'
 // Set right before the reload: a later failure in this same document (a CSS dependency, then the module) must not reach the screen's error boundary.
 let reloading = false
+// A page chunk the new build no longer has: the tab reloads into the current one, unless that would lose something (shell/chunk-reload.ts).
 window.addEventListener('vite:preloadError', e => {
   if (reloading) { e.preventDefault(); return }
-  // A nav item read ahead under a resting pointer or focus isn't worth a reload (and the person's unsaved edits): left
-  // unprevented, the failure is forgotten, and going to that page loads it again and reloads here.
-  if (onlyReadAhead(useUi.getState().page)) return
-  // Offline, a reload would only show the browser's error page: let the failure reach the screen's error boundary (its Reload waits for the person, who can see they're offline).
-  if (!navigator.onLine) return
-  let last = 0
-  try { last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0 }
-  catch (err) { console.warn('Inhouse: could not read the reload stamp, not reloading.', err); return }
-  if (Date.now() - last < 30_000) return
-  try { sessionStorage.setItem(RELOAD_KEY, String(Date.now())) }
-  catch (err) { console.warn('Inhouse: could not write the reload stamp, not reloading.', err); return }
+  if (!reloadsForChunk(useUi.getState().page)) return
   e.preventDefault()
   reloading = true
   location.reload()
@@ -204,9 +204,7 @@ const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu =
   '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
 /** The pages a `#/settings/<id>` link may name: the product has no "Who approves what" or "Run limits", so a link to one lands on General. */
 const SETTINGS_TABS = settingsTabs(demo === null)
-/** The list each page shows that the agent's work fills (read again when the page opens). A skill's page reads its own skill (route 84), not the list: a list answer landing mid-read is what made its instructions show, vanish and show again (U-07). */
-const PAGE_LIST: Partial<Record<Page, RefreshList>> = { today: 'problems', approvals: 'problems', library: 'library', activity: 'activity', skills: 'skills', usage: 'usage' }
-const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
+const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', results: 'Results', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
 const SETTINGS_DEFAULT = 'you-general'
@@ -281,7 +279,9 @@ if (refused) rememberReturnRefusal({ slug: returnedTo, ...returnError })
 const mcpRoute: Route = fromChat ? (fromChat.kind === 'catalog' ? { page: 'chats', chat: fromChat.chatId } : { page: 'connect', connectKey: fromChat.slug })
   : returnedTo ? (refused || toDialog ? { page: 'connect', connectKey: returnedTo } : { page: 'app', appKey: `mcp:${returnedTo}` }) : { page: 'apps' }
 const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? mcpRoute : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
-const initialRoute: Route | null = connectReturn ? returnRoute : fromHash(location.hash)
+// The private link in Slack, or Slack's sign-in back from linking an account: Slack's page either way.
+const slackArrival = connectReturn ? null : parseSlackArrival(location.pathname, location.search)
+const initialRoute: Route | null = connectReturn ? returnRoute : slackArrival ? { page: 'app', appKey: SLACK_KEY } : fromHash(location.hash)
 if (initialRoute) applyRoute(initialRoute, true)
 if (connectReturn) {
   leaveSignInReturn(!returnRoute ? '#/tools' : returnRoute.page === 'app' ? `#/tools/${returnRoute.appKey}` : returnRoute.page === 'chats' ? `#/chats/${encodeURIComponent(returnRoute.chat!)}`
@@ -293,6 +293,12 @@ if (connectReturn) {
     if (text !== null) useUi.getState().showToast(text, { key: 'connect-return' })
     else if (error !== null) void returnWordsChunk.load().then(m => useUi.getState().showToast(m.returnLine(error), { icon: 'error', key: 'connect-return' }))
   }
+}
+if (slackArrival) {
+  leaveSignInReturn(`#/tools/${SLACK_KEY}`)
+  hashBar.adopt()
+  const { outcome } = slackArrival
+  if (outcome !== null) void slackWordsChunk.load().then(m => useUi.getState().showToast(m.linkEnded(outcome), { key: 'slack', ...(m.isLinked(outcome) ? {} : { icon: 'info', tier: 'error' }) }))
 }
 /** The first link named a page that doesn't exist: App says so once it has mounted. */
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)
@@ -372,7 +378,7 @@ function useHashRoute() {
     if (page === 'app' && toolRoute(data.tools, appKey, data.resources.tools.status) === 'unknown') {
       hashBar.replace(toHash('apps', appKey, setTab, chatKey))
       useUi.getState().patch({ page: 'apps' })
-      notFound('Tools')
+      if (useUi.getState().removingTool !== appKey) notFound('Tools')
       return
     }
     // An unknown skill likewise, once the skills themselves have loaded (the product reads them after the first paint,
@@ -411,8 +417,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const page = useUi(s => s.page)
   // The demo's "View as": the screen starts again under the other view, so every list it read is read as that person.
   const viewAs = useUi(s => s.viewAs)
-  // A list page reads its list again when it opens, and the bell its notices: what the agent made since the first read
-  // (a file a chat saved, the cards a Run now found) isn't in it. Not the page the app starts on: the first reads cover it.
+  // A list page reads its list again when it opens (state/page-reads.ts). Not the page the app starts on: the first reads cover it.
   // Compared with the start page, not "has this effect run": StrictMode runs it twice on mount in development.
   const startPage = useRef(page)
   const moved = useRef(false)
@@ -421,10 +426,10 @@ function Shell({ frame = false }: { frame?: boolean }) {
     if (frame) { startPage.current = page; return }
     if (!moved.current && page === startPage.current) return
     moved.current = true
-    const list = PAGE_LIST[page]
-    if (list) void agent.refresh(list)
-    void agent.refresh('notifications')
+    readOnOpen(page, agent.refresh)
   }, [page, frame])
+  // From the frame on, so a link straight to the Library doesn't wait for who is signed in before its first read leaves.
+  useEffect(() => (page === 'library' ? agent.showLibrary() : undefined), [page])
   // The top of Recent tasks is read ahead once the chat list is in and the page is idle, so a tap, a shortcut or the search
   // opens those chats from memory as a resting pointer would.
   const chatsIn = useAgentData().resources.chat.status === 'ready'
@@ -441,8 +446,9 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const appKey = useUi(s => s.appKey)
   const connectKey = useUi(s => s.connectKey)
   const shellData = useAgentData()
-  // The speed marks (lib/marks.ts): the shell shows and every first read has settled (loaded or failed).
-  const settled = Object.values(shellData.resources).every(r => r.status !== 'loading')
+  // The speed marks (lib/marks.ts): the shell shows and every first read has settled (loaded or failed). The Library isn't
+  // one of them: it's read when its page opens.
+  const settled = Object.entries(shellData.resources).every(([list, r]) => list === 'library' || r.status !== 'loading')
   useEffect(() => { if (settled) painted('app-ready') }, [settled])
   const route = toolRoute(shellData.tools, appKey, shellData.resources.tools.status)
   const toolKnown = route === 'known'
@@ -454,6 +460,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const traceId = useUi(s => s.traceId)
   const problemOpen = useUi(s => s.openId) !== null
   const helpOpen = useUi(s => s.pop) === 'help'
+  const rulesOpen = useUi(s => s.pop) === 'rules'
   const demoOpen = useUi(s => s.demoOpen)
   const problemOpened = useOpenedOnce(problemOpen)
   const paletteOpen = useUi(s => s.palette)
@@ -540,13 +547,16 @@ function Shell({ frame = false }: { frame?: boolean }) {
       <AppSplit panel={panelShown} slot={setPanelSlot} column={
       // On desktop one hairline stands between the sidebar and the page (side-rule), and the top bar keeps the same 8px of air above it as the sidebar's head, so the mark and the page's title share a line.
       <div data-page-column inert={panelFull || undefined} className={cn('relative flex h-full min-w-0 flex-col', !phone && 'side-rule pt-2', panelFull && 'invisible')}>
-        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. */}
-        <div className="flex-none"><TopBar /></div>
+        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. On Today on a
+            computer it floats over the page with no title (Today's own header starts at the top, as the approved board
+            draws it); only its buttons take the pointer. */}
+        <div className={!phone && page === 'today' ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
-          <div className="flex-none"><Banner /></div>
-          {/* Chats, and on desktop Settings, the Library and Today, fill what is left under the banner and scroll inside (their
+          {/* Under Today's floating top bar a banner starts below it, so its button never meets the bar's controls. */}
+          <div className={cn('flex-none', !phone && page === 'today' && 'not-empty:pt-14.5')}><Banner /></div>
+          {/* Chats, and on desktop Settings, the Library, Approvals and Today, fill what is left under the banner and scroll inside (their
               side menus and Today's docked composer stay put); other pages scroll in main. */}
-          <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
+          <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today' || page === 'approvals')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
             {/* Keyed by page; the sub-key (tool, chat, settings tab) resets it too, so moving away clears an error screen.
                 It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's.
                 The frame shows no page: the page's own loading shape where it has one (frame-page.tsx). */}
@@ -562,7 +572,8 @@ function Shell({ frame = false }: { frame?: boolean }) {
       } />
       {!frame && problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
       {!frame && traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
-      {!frame && helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
+      {!frame && helpOpen && <OverlayBoundary name="help" what="help" open close={closePop}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
+      {!frame && rulesOpen && <OverlayBoundary name="check-rules" what="the rules" open close={closePop}><Suspense fallback={null}><CheckRules /></Suspense></OverlayBoundary>}
       {!frame && paletteOpened && <OverlayBoundary name="palette" what="search" open={paletteOpen} close={closePalette}><Suspense fallback={null}><CommandPalette /></Suspense></OverlayBoundary>}
       <Toasts />
       {demoOpen && <Suspense fallback={null}><DevSwitcher /></Suspense>}
@@ -587,16 +598,22 @@ export default function App() {
   const screen = demo === null ? startScreen(data) : 'app'
   // Retry sets `meta` loading again: the load error stays up while it reads, with the last error's words and Retry
   // disabled, rather than flashing back to the initial loading screen.
-  const [last, setLast] = useState<{ screen: StartScreen; error?: AgentErrorCode }>({ screen })
+  // `drawn`: the loading screen's logo finished drawing itself. It holds only straight into the app, where the logo then
+  // moves to the sidebar (MarkFlight): any other screen in between drops it.
+  const [last, setLast] = useState<{ screen: StartScreen; error?: AgentErrorCode; drawn?: boolean }>({ screen })
+  const onDrawn = useCallback(() => setLast(l => ({ ...l, drawn: true })), [])
   const retrying = screen === 'not-connected' && last.screen === 'load-error'
   const shown = retrying ? 'load-error' : screen
   const error = retrying ? last.error : data.resources.meta.error
-  if (shown !== last.screen || error !== last.error) setLast({ screen: shown, error })
+  if (shown !== last.screen || error !== last.error) setLast({ screen: shown, error, drawn: last.drawn && shown === 'app' })
   useEffect(() => { if (demo === null) noteStartScreen(shown) }, [shown])
+  // Signed out or off the team: the saved chat list goes with the hint (a 401 already removed it as it came in).
+  useEffect(() => { if (shown === 'signed-out' || shown === 'not-on-team') forgetChatSnapshot() }, [shown])
   if (shown === 'not-on-team') return <Suspense fallback={null}><NotOnTeam /></Suspense>
   if (shown === 'signed-out') return <SignedOut />
   if (shown === 'load-error') return <StartError error={error} retrying={retrying} />
   // The frame and the app are one Shell in one place, so the app takes over the frame without remounting it.
-  if (shown === 'not-connected') return shellFirst ? <Shell frame /> : <NotConnected />
-  return <Shell />
+  const frame = shown === 'not-connected'
+  if (frame && !shellFirst) return <NotConnected onDrawn={onDrawn} />
+  return <><Shell frame={frame} />{last.drawn && <MarkFlight />}</>
 }

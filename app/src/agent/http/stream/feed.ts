@@ -4,7 +4,7 @@
 //  - a `(runId, seq)` already seen is dropped, a frame ahead of the next seq waits and asks for a re-attach from the last
 //    contiguous seq, so the events leave in order and each exactly once.
 // Plain code: no zod (the schemas load only where they parse, see http/schemas.ts), so the store can use it.
-import type { ChatEvent } from '../../../../shared/contract/runs'
+import type { ChatEvent } from '../../read-parts'
 
 /** What the client needs to read a frame: whether it knows version `v`, and the event parser (null when it can't read it). */
 export interface FeedParts {

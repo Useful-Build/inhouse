@@ -21,6 +21,7 @@ import type { Actor } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { hook, hubCall, release, requestAction, setCeiling } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
+import { openRequest, said } from '../support/approvals.js'
 
 const OPERATION = 'shopify.order.tag_add'
 /** One of the fake write store's orders (test/upstreams/shopify/write/server.ts). */
@@ -91,7 +92,7 @@ const answers = (card: ReturnType<typeof cardOf>) => card.locator('[data-card-ac
  */
 const expectAskAnswers = (card: ReturnType<typeof cardOf>) =>
   expect.poll(async () => (await answers(card).allTextContents()).sort(), { message: 'the card offers Allow once, Always allow and No' })
-    .toEqual(['Allow once', 'Always allow', 'No'])
+    .toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
 async function signedIn(page: Page, who: Who, hash: string) {
@@ -129,9 +130,10 @@ test('Allow once goes out at once, one tag, with no countdown and no Undo; an ol
   const row = await propose(request, tag, 'waiting')
   await signedIn(page, 'dana', '#/approvals')
   const card = cardOf(page, tag)
+  await openRequest(page, card)
   await expectAskAnswers(card)
   await card.getByRole('button', { name: 'Allow once' }).click()
-  await expect(toast(page, "Allowed once. It's going out now.")).toBeVisible()
+  await expect(said(page)).toContainText(`${TITLE}.`)
   await expect(card.getByRole('timer')).toHaveCount(0)
   await expect(card.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
 
@@ -154,6 +156,7 @@ test('Always allow skips the next card: the next action is approved with no ques
   await propose(request, firstTag, 'waiting')
   await signedIn(page, 'dana', '#/approvals')
   const first = cardOf(page, firstTag)
+  await openRequest(page, first)
   await first.getByRole('button', { name: 'Always allow' }).click()
   await expect(toast(page, "Allowed. Your Inhouse agent won't ask next time.")).toBeVisible()
   await expect(first.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
@@ -184,6 +187,7 @@ test('a permission removed on Auto-approvals no longer covers its tag: the next 
   await propose(request, firstTag, 'waiting')
   await signedIn(page, 'dana', '#/approvals')
   const first = cardOf(page, firstTag)
+  await openRequest(page, first)
   await first.getByRole('button', { name: 'Always allow' }).click()
   await expect(first).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
 
@@ -201,6 +205,7 @@ test('a permission removed on Auto-approvals no longer covers its tag: the next 
   const row = await propose(request, firstTag, 'waiting', undefined, OTHER_ORDER)
   await open(page, 'dana', '#/approvals')
   const card = page.locator(`[data-action-id="${row.id}"]`)
+  await openRequest(page, card)
   await expectAskAnswers(card)
   expect(await writesOf(request, firstTag)).toEqual([expect.objectContaining({ outcome: 'succeed', variables: { tags: [firstTag], id0: ORDER } })])
   // Cleaned up: Dana says no.
@@ -214,6 +219,7 @@ test('while the agent is paused nothing can be allowed, and the card says so; af
   const row = await propose(request, tag, 'waiting')
   await signedIn(page, 'dana', '#/approvals')
   const card = cardOf(page, tag)
+  await openRequest(page, card)
   await expectAskAnswers(card)
   // The admin pauses the agent through the real route.
   const paused = await call(request, admin, 'POST', '/api/pause', { json: {} })
@@ -231,6 +237,7 @@ test('while the agent is paused nothing can be allowed, and the card says so; af
   expect((await cardAs(request, dana, row.id)).state).toBe('waiting')
   expect(await writesOf(request, tag)).toEqual([])
   await page.reload()
+  await openRequest(page, cardOf(page, tag))
   await expect(cardOf(page, tag)).toHaveAttribute('data-action-card', 'waiting')
   await cardOf(page, tag).getByRole('button', { name: 'No', exact: true }).click()
   await expect(cardOf(page, tag)).toContainText('You said no. Nothing went out.')
@@ -246,6 +253,7 @@ test('an unclear send needs a check: the system never sends it again, and the pe
   await storeFault(request, 'timeout')
   await signedIn(page, 'dana', '#/approvals')
   const card = cardOf(page, tag)
+  await openRequest(page, card)
   await card.getByRole('button', { name: 'Allow once' }).click()
   await expect(card).toHaveAttribute('data-action-card', 'needs_check', { timeout: 90_000 })
   await expect(card).toContainText('Needs a check')
@@ -265,6 +273,7 @@ test('an unclear send needs a check: the system never sends it again, and the pe
   expect((await call(request, leo, 'POST', `/api/actions/${row.id}/resolve`, { json: { outcome: 'failed', ifRev: c.rev } })).status).toBe(404)
 
   // The person who allowed it settles it.
+  await openRequest(page, card)
   await card.getByRole('button', { name: `It went out: ${TITLE}` }).click()
   await expect(card).toHaveAttribute('data-action-card', 'sent')
   await expect(answers(card)).toHaveCount(0)
@@ -307,6 +316,7 @@ test("another member can't see the card, answer it or open the chat it belongs t
   await page.goto('about:blank')
   await signedIn(page, 'dana', '#/approvals')
   const card = cardOf(page, tag)
+  await openRequest(page, card)
   await expectAskAnswers(card)
   await card.getByRole('button', { name: `Open the task: ${TITLE}` }).click()
   await expect(page).toHaveURL(new RegExp(`#/chats/${chatId}$`))

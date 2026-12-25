@@ -19,10 +19,10 @@ const BASE_ICONS = {
  */
 export const DRAWN_ICONS: Record<string, ReactNode> = {
   // The side panel's header actions, after Phosphor's Regular set (MIT), redrawn as strokes on this grid: Material's
-  // arrow and tray glyphs at weight 300 read thin and stock beside the file's own title. Four open corners for full
-  // screen, the same corners turned in to leave it, a tray under a short arrow, and a square cross.
-  corners_out: <><path d="M15.75 4.5H19.5V8.25" /><path d="M8.25 19.5H4.5V15.75" /><path d="M19.5 15.75V19.5H15.75" /><path d="M4.5 8.25V4.5H8.25" /></>,
-  corners_in: <><path d="M15 4.5V9H19.5" /><path d="M4.5 15H9V19.5" /><path d="M15 19.5V15H19.5" /><path d="M9 4.5V9H4.5" /></>,
+  // arrow and tray glyphs at weight 300 read thin and stock beside the file's own title. Two arrows out to opposite
+  // corners for full screen, the same two turned in to leave it, a tray under a short arrow, and a square cross.
+  arrows_out: <><path d="M14.25 4.5H19.5V9.75" /><path d="M19.5 4.5 13.5 10.5" /><path d="M9.75 19.5H4.5V14.25" /><path d="M4.5 19.5 10.5 13.5" /></>,
+  arrows_in: <><path d="M13.5 5.25V10.5H18.75" /><path d="M19.5 4.5 13.5 10.5" /><path d="M10.5 18.75V13.5H5.25" /><path d="M4.5 19.5 10.5 13.5" /></>,
   download_tray: <><path d="M3.75 13.5V19.5H20.25V13.5" /><path d="M12 3V13.5" /><path d="M8.25 9.75 12 13.5 15.75 9.75" /></>,
   close_x: <><path d="M5.25 5.25 18.75 18.75" /><path d="M18.75 5.25 5.25 18.75" /></>,
   // A rounder lens and a short handle: the circle's centre line has radius 6.5 (Material's is about 5.4) and the
@@ -31,6 +31,33 @@ export const DRAWN_ICONS: Record<string, ReactNode> = {
   // A working helper's mark (the chat's helper rows): one four-point spark, filled, its points on the grid's axes. A shape,
   // not a stroke, so it ignores the stroke width; it spans 1.8 to 22.2 so it reads at Material's size at 16px.
   spark: <path fill="currentColor" stroke="none" d="M12 1.8c.6 5.55 4.65 9.6 10.2 10.2-5.55.6-9.6 4.65-10.2 10.2-.6-5.55-4.65-9.6-10.2-10.2 5.55-.6 9.6-4.65 10.2-10.2Z" />,
+  // The mark inside Today's ring when the check stopped or is paused (the font subset has no priority_high), from the board.
+  priority_high: <path d="M12 6.5v7M12 17.5h.01" />,
+  // Today's load error: a cloud struck through (the font subset has no cloud_off), from the approved board's glyph.
+  cloud_off: <><path d="M3 3 21 21" /><path d="M8.5 8.6A6 6 0 0 0 6 13.5a4.5 4.5 0 0 0 4.5 4.5H17" /><path d="M12.8 6.1A6 6 0 0 1 18 11.5a3.6 3.6 0 0 1 2.4 5.6" /></>,
+  // The composer's + and Dictate, beside its solid Send: Material's `add` and `mic` read faint and spindly there at
+  // their small sizes. An even cross, and a capsule in its cradle on a short stem, centred on the grid.
+  composer_plus: <path d="M12 5.5v13M5.5 12h13" />,
+  composer_mic: <><rect x="9" y="3.25" width="6" height="11" rx="3" /><path d="M5.75 11.25a6.25 6.25 0 0 0 12.5 0" /><path d="M12 17.5v3.25" /></>,
+  // New Task's card fan, from its approved board: the label row's sparkle and Shuffle, a card's grip and its arrow (up
+  // fills the composer, right opens Tools), the routine's clock, and each topic card's tile. Stroked line drawings,
+  // except the grip's six dots, a shape. Named `pick_*` so none takes over a Material name another screen draws.
+  pick_sparkle: <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />,
+  pick_shuffle: <path d="M4 7h3.5c4 0 5 10 9 10H20M17 14l3 3-3 3M4 17h3.5c1.4 0 2.4-1.2 3.3-2.8M13.2 9.8C14.1 8.2 15.1 7 16.5 7H20M17 4l3 3-3 3" />,
+  pick_grip: <g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></g>,
+  pick_up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  pick_right: <path d="M5 12h14M13 6l6 6-6 6" />,
+  pick_repeat: <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4M12 8v4l2.5 2" />,
+  pick_list: <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
+  pick_user: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" />,
+  pick_pen: <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />,
+  pick_trend: <path d="M3 17l5-5 4 4 8-8M15 8h5v5" />,
+  pick_box: <path d="M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10" />,
+  pick_truck: <path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />,
+  pick_return: <path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />,
+  pick_people: <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c1-3.5 3.8-5 7-5s6 1.5 7 5M16 3.5a4 4 0 0 1 0 7.5M18 16c2 .6 3.4 2.3 4 5" />,
+  // New Task's paused notice, from the board: two filled bars (Material's `pause` is thinner beside the fan's marks).
+  pause_bars: <g fill="currentColor" stroke="none"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></g>,
 }
 
 /**

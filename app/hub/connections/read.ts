@@ -35,17 +35,20 @@ import { err, ok } from '../index/errors'
 import { CONNECTION_SLUG, HUB_TOOL_NAME, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { log } from '../index/log'
 import { settledAnswer } from '../../shared/rpc-answer'
+import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
 import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, REFUSED_ARG, type ConnectionReadAnswer, type ConnectionReadResult, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
 import type { ConnectionGatewayDeps } from './gateway'
 import type { ObjectOpContext } from './hooks'
 import { callable, callFresh, refreshIfStale, shouldRefreshForRead } from './snapshot'
 import { shownNow } from './defaults'
 import { cutConnectionAnswer } from '../registry/cut'
+import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS } from './media'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
-import { WRITE_TOOLS } from './write'
+import { WRITE_TOOLS, writeToolsOf } from './write'
 import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
 import type { ConnectionRecord } from './record'
+import { carriesQuote } from '../../shared/spend.ts'
 import type { ConnectionState, ToolNotListedWhy } from '../index/contract'
 
 /** The two operations inside a connection's object (hooks.ts `objectOps`). */
@@ -72,11 +75,13 @@ export function readToolsOf(r: ConnectionRecord): ReadSet {
 }
 
 /**
- * Why a read tool the record holds by this name isn't listed now, or null: listed, or never one of its read tools (a
- * made-up name gets no reason). The connection's own state comes first,
- * since nothing of it runs until that is fixed; then a tool the server no longer lists, on a connection that lists the rest.
+ * Why a tool the record holds by this name isn't listed as a read now, or null: listed, or blocked, or one the record
+ * doesn't hold (a made-up name gets no reason). A tool that runs as a write now (its permission changed after the agent
+ * read its list) is said as such. For a read, the connection's own state comes first, since nothing of it runs until that
+ * is fixed; then a tool the server no longer lists, on a connection that lists the rest.
  */
 export function whyNotListedOf(r: ConnectionRecord, hubName: string): ToolNotListedWhy | null {
+  if (writeToolsOf(r).some(t => t.hubName === hubName)) return 'write_now'
   const tool = r.tools.find(t => t.hubName === hubName)
   if (!tool || tool.mode !== 'read' || readToolsOf(r).tools.some(t => t.hubName === hubName)) return null
   if (r.paused) return 'paused'
@@ -152,6 +157,9 @@ export function refusedArgOf(message: string, args: Record<string, unknown>, sch
   return Object.hasOwn(args, arg) || declared ? arg : null
 }
 
+/** What a read that carries a quote is refused with, for the agent to act on: said here, so a script's call reads it too. */
+export const QUOTE_NEEDS_OK = "it carries a quote, so it would spend, and only a call a person approved may. Nothing was sent; don't retry. If one of your actions takes the quote, use that: it asks the person first. If none does, tell the person an admin can set this tool to Needs approval in Tools"
+
 /**
  * Inside the object: one read by our name. A name that isn't a confirmed, unhidden read tool of this record now answers
  * `unknown_tool` before anything is sent; the rest is connectionCall's (through `callFresh`).
@@ -173,7 +181,8 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   // argument the call sent or the tool declares, named so the model can fix it (`refusedArgOf`).
   if (!res.ok) {
     const arg = res.error.code === 'invalid_args' ? refusedArgOf(res.error.message, args, tool.inputSchema) : null
-    return { ...err(res.error.code, arg === null ? hubName : `${hubName}; argument ${arg}`, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
+    const why = arg !== null ? `argument ${arg}` : res.error.code === 'write_refused' && carriesQuote(args) ? QUOTE_NEEDS_OK : null
+    return { ...err(res.error.code, why === null ? hubName : `${hubName}; ${why}`, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
   }
   if (res.value.kind !== 'read') return err('internal', hubName)
   // A script reads data, never a server's error words: its tool error stays a refusal (the bytes it read are charged).
@@ -187,7 +196,11 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   if (budget) return ok({ ...answer, bytes: res.value.bytes ?? 0 })
   // a direct read past the cap is cut (its last text part says how much was left out), never refused whole.
   const cut = cutConnectionAnswer(answer, MAX_RESULT_BYTES)
-  return cut === null ? err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`) : ok(cut)
+  if (cut === null) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
+  // The links and the media ride beside the answer, never in it: a cut answer keeps them (each was a whole value of what
+  // the server sent), and a script's read (above) carries none (a script's output is not a tool's answer).
+  const { links, media } = res.value
+  return ok({ ...cut, ...(links !== undefined ? { links } : {}), ...(media !== undefined ? { media } : {}) })
 }
 
 const ReadSetSchema = z.strictObject({
@@ -195,20 +208,22 @@ const ReadSetSchema = z.strictObject({
   trusted: z.boolean(),
   tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
 })
-const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), bytes: z.int().min(0).optional() })
+const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS), cut: z.int().min(1).optional() })
+const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), bytes: z.int().min(0).optional() })
 const ReadBytesSchema = z.int().min(0)
-const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone']).nullable()
+const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone', 'write_now']).nullable()
 
 const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
   set.tools.map(t => ({ name: t.hubName, accountId: set.accountId, trusted: set.trusted, description: t.description, inputSchema: t.inputSchema }))
 
 /**
- * One object's read set, or null when it couldn't be read now (logged with our code; the list goes on without it), or
- * when it is someone else's personal connection (its object answers `unknown_tool` to `as`, quietly). In the whole list
- * (`deadline`), an object that hasn't answered by LIST_DEADLINE_MS is skipped the same way; the per-call check for one
- * name waits, since that call can't go on without its answer.
+ * One object's read set; null when it has nothing to list for `as` (no record yet, or someone else's personal connection:
+ * its object answers `unknown_tool` to `as`, quietly); SKIPPED when it couldn't be read now (logged with our code; the
+ * list goes on without it, and says it is short). In the whole list (`deadline`), an object that hasn't answered by
+ * LIST_DEADLINE_MS is skipped the same way; the per-call check for one name waits, since that call can't go on without
+ * its answer.
  */
-async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined, deadline = false): Promise<ReadSet | null> {
+async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined, deadline = false): Promise<ReadSet | null | typeof SKIPPED> {
   let code: HubErrorCode | 'shape' | 'timeout' = 'internal'
   try {
     const answer = settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}, as))
@@ -228,8 +243,12 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: str
     code = 'internal'
   }
   log('hub_internal', { accountId, code: `connection_read_skipped_${code}` })
-  return null
+  return SKIPPED
 }
+
+/** A connection `readSetOf` couldn't read now: the list goes on without it. */
+const SKIPPED: unique symbol = Symbol('skipped')
+const readable = (set: ReadSet | null | symbol): set is ReadSet => set !== null && set !== SKIPPED
 
 /**
  * The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object), for one
@@ -237,7 +256,9 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: str
  * listed, read, scripted and proposed to only for its owner; absent, for no one. A connection in `off` (switched off for
  * the run's message) is none of those, and its object is never asked.
  */
-export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string): Required<ConnectionReads> {
+export function connectionReads(
+  deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string, onShort?: () => void,
+): Required<ConnectionReads> {
   return {
     async list(name) {
       if (name !== undefined) {
@@ -245,17 +266,19 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
         const slug = slugOfName(name)
         if (slug === null || off.has(`mcp:${slug}`)) return []
         const set = await readSetOf(deps, `mcp:${slug}`, as)
-        return set ? toolsOf(set).filter(t => t.name === name) : []
+        return readable(set) ? toolsOf(set).filter(t => t.name === name) : []
       }
       let listed: Awaited<ReturnType<ReturnType<ConnectionGatewayDeps['index']>['indexList']>>
       try {
         listed = await settledAnswer(deps.index().indexList())
       } catch {
         log('hub_internal', { code: 'connection_index_unreadable' })
+        onShort?.()
         return []
       }
       if (!listed.ok) {
         log('hub_internal', { code: `connection_index_unreadable_${listed.error.code}` })
+        onShort?.()
         return []
       }
       const asked = listed.value.filter(e => !off.has(e.accountId))
@@ -265,8 +288,11 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
       // One line per list naming the connection that held it up longest (a skipped one included), never one per connection.
       const slowest = timed.reduce<(typeof timed)[number] | null>((a, t) => (a === null || t.ms > a.ms ? t : a), null)
       if (slowest !== null) log('hub_connection_list', { accountId: slowest.accountId, ms: slowest.ms, connections: asked.length, ...(requestId !== undefined ? { requestId } : {}) })
+      // A connection skipped for now (too slow, or unreadable) makes the list short of its tools: the caller hears it, so
+      // a short list is never kept as the whole one (contract.ts `ListToolsResult.partial`).
+      if (sets.includes(SKIPPED)) onShort?.()
       // Every connection together within one answer's room (list-budget.ts): one past it is listed cut, never left out.
-      return withinListRoom(sets.flatMap(s => (s ? [toolsOf(s)] : [])))
+      return withinListRoom(sets.flatMap(s => (readable(s) ? [toolsOf(s)] : [])))
     },
     async call(name, args, opts = {}) {
       const slug = slugOfName(name)

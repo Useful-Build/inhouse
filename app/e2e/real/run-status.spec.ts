@@ -11,6 +11,7 @@ import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
+import { SOCKET_PING } from '../../shared/contract/keys.ts'
 
 const RUN = 'r_Statusaaaaaaaaaaaaaaaa'
 const TURN = 't_Statusaaaaaaaaaaaaaaaa'
@@ -27,6 +28,8 @@ test('the line comes only from events and goes with the answer; the composer is 
   await page.routeWebSocket(/\/api\/socket/, ws => {
     socket = ws
     ws.onMessage(raw => {
+      // The client's heartbeat is a bare word, not a JSON message: a slow test sees one every 25 s.
+      if (String(raw) === SOCKET_PING) return
       const m = JSON.parse(String(raw)) as { type: string; runId?: string }
       if (m.type === 'attach' && m.runId === RUN) { ws.send(JSON.stringify({ type: 'attached', runId: RUN, lastSeq: 0 })); attachedRun?.() }
     })
@@ -50,18 +53,18 @@ test('the line comes only from events and goes with the answer; the composer is 
 
   frame({ type: 'run.started', runId: RUN, chatId })
   frame({ type: 'turn.queued', turnId: TURN, messageId: `${TURN}.u`, text: 'How many orders shipped today?', attachments: [], priority: 'next', by: 'm_dana' })
-  // Placed, not started: no chip, the question once, the waiting dots and "Starting" (the server took the send), Stop.
-  await expect(said).toHaveText('Starting')
+  // Placed, not started: no chip, the question once, the waiting dots and "Getting started" (the server took the send), Stop.
+  await expect(said).toHaveText('Getting started')
   await expect(line).toHaveAttribute('data-status', 'starting')
-  await expect(line.locator('[data-mark=wait]')).toHaveCount(1)
+  await expect(line.locator('[data-mark=starting]')).toHaveCount(1)
   await expect(page.locator('[data-queued]')).toHaveCount(0)
   await expect(log.getByText('How many orders shipped today?')).toHaveCount(1)
   await expect(composer.getByRole('button', { name: 'Stop' })).toBeVisible()
   const dock = await page.locator('[data-bottom-dock]').boundingBox()
 
   frame({ type: 'turn.started', turnId: TURN, model: 'sonnet' })
-  // Started, nothing of the run's own yet: still Starting, never a word no event sent.
-  await expect(said).toHaveText('Starting')
+  // Started, nothing of the run's own yet: still Getting started, never a word no event sent.
+  await expect(said).toHaveText('Getting started')
   expect(await page.locator('[data-bottom-dock]').boundingBox(), 'the dock never moved while the turn was placed').toEqual(dock)
   live([{ kind: 'state', turnId: TURN, state: 'thinking' }])
   await expect(said).toHaveText('Thinking')
@@ -69,16 +72,17 @@ test('the line comes only from events and goes with the answer; the composer is 
 
   // A stored step is newer than the live state: its words take the line.
   frame({ type: 'step', turnId: TURN, stepId: `${TURN}.s0`, label: 'Searching memory', tool: 'mcp__inhouse__memory_search' })
-  await expect(said).toHaveText('Searching memory')
+  await expect(said).toHaveText('Checking what it remembers')
+  await expect(line.locator('[data-mark=searching]')).toHaveCount(1)
 
-  // The answer's words as they're written: Writing, then the words in the line's place, inert (a link, an in-app link
+  // The answer's words as they're written: Writing your answer, then the words in the line's place, inert (a link, an in-app link
   // and a picture stay text and nothing is loaded), until their stored part takes their place.
   const words = page.locator('[data-live-words]')
   const pictures: string[] = []
   await page.route('**/live-picture.png', route => { pictures.push(route.request().url()); return route.abort() })
   live([{ kind: 'state', turnId: TURN, state: 'writing' }])
-  await expect(said).toHaveText('Writing')
-  await expect(line.locator('[data-mark=pen]')).toHaveCount(1)
+  await expect(said).toHaveText('Writing your answer')
+  await expect(line.locator('[data-mark=writing]')).toHaveCount(1)
   live([{ kind: 'text', turnId: TURN, block: 0, offset: 0, text: 'Twelve orders ' }])
   await expect(words).toHaveText('Twelve orders')
   await expect(line, 'the line goes once the answer\'s words show').toHaveCount(0)
@@ -124,6 +128,8 @@ test('an image the agent saved shows inline under its answer, from the Library f
   await page.routeWebSocket(/\/api\/socket/, ws => {
     socket = ws
     ws.onMessage(raw => {
+      // The client's heartbeat is a bare word, not a JSON message: a slow test sees one every 25 s.
+      if (String(raw) === SOCKET_PING) return
       const m = JSON.parse(String(raw)) as { type: string; runId?: string }
       if (m.type === 'attach' && m.runId === RUN2) { ws.send(JSON.stringify({ type: 'attached', runId: RUN2, lastSeq: 0 })); attachedRun?.() }
     })

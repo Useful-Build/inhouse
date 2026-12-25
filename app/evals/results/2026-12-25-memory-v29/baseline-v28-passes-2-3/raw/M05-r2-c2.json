@@ -1,0 +1,68 @@
+{
+ "row": {
+  "caseId": "M05",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false
+  },
+  "called": [
+   "memory_search",
+   "memory_update"
+  ],
+  "toolSearches": 1,
+  "answer": "75",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 153,
+   "cacheCreationTokens": 6711,
+   "cacheReadTokens": 101193,
+   "outputTokens": 687,
+   "cacheCreation1hTokens": 6711
+  },
+  "turnId": "t_YKYjzYhZcPUKXPNzGqx3jQ",
+  "askedAs": "eval-51695802384-1-m05-r2",
+  "factsWhy": [
+   "facts: active: 0, wanted 1: none",
+   "facts: active: nothing says /\\b60\\b/: none",
+   "facts: pending: 0, wanted 1: none",
+   "facts: pending: nothing says /\\b75\\b/: none"
+  ]
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 153,
+   "cacheCreationTokens": 6711,
+   "cacheReadTokens": 101193,
+   "outputTokens": 687,
+   "cacheCreation1hTokens": 6711
+  },
+  "costUsd": 0.045,
+  "answer": "75",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "f75aaa56d048a2703ae88e3c547f1784ef43ef5d113e6f5bf46e63970b19dcbe",
+    "inputExcerpt": "{\"query\":\"free shipping threshold euro EUR banner\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f58aa0a73e45c0b6af794375190bfcfb02e871aba11d92edc5d276b5ae5aa7dd",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "56a57ea8b73ae08255f9a7c68eba5e2d2c89c0f1a6181b85e66dd4d2fc54d29c",
+    "inputExcerpt": "{\"memory_id\":\"mem_WWZwZNt1nQ2DZvM8m8ghmw\",\"fact\":\"Free shipping starts at 75 eur",
+    "resultExcerpt": "Updated (the row's text changed)",
+    "isError": false
+   }
+  ]
+ }
+}

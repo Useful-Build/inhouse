@@ -14,13 +14,14 @@ import { revokeRoutineGrantsStmts } from '../permissions/grants.ts'
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts } from './brand.ts'
 import { CLIENT_KEY, manualSlotKey, newRoutineId } from './keys.ts'
-import { renderSlot } from './render.ts'
+import { renderSlot, slotPins } from './render.ts'
 import { slotInsert } from './rows.ts'
 import type { StoredSchedule } from './schedule.ts'
 import type { RoutineRow, SlotRow } from './rows.ts'
 import { intlZone } from './slots.ts'
 import { ON_TIME_MS } from './limits.ts'
 import { routinesSignal } from './signal.ts'
+import { CREATOR_PERSONAL } from './run-access.ts'
 
 export interface At {
   actorId: string
@@ -265,7 +266,7 @@ export async function runNow(db: D1Database, routineId: string, clientKey: strin
   const slot = await renderSlot(r, settings, {
     slot_key: key, kind: 'manual', local_date: intlZone(brand.tz)(at.nowMs).date, local_time: null, tz: brand.tz,
     due_at_ms: at.nowMs, deadline_ms: at.nowMs + ON_TIME_MS, state: 'claimed', reason: null, requested_by: at.actorId, claimed_at_ms: at.nowMs,
-  })
+  }, await slotPins(db, r.kind))
   await db.batch([
     slotInsert(db, slot, { sql: 'EXISTS (SELECT 1 FROM routines WHERE id = ? AND deleted_at_ms IS NULL)', params: [routineId] }),
     routineAudit(db, at, { action: 'routine.run_now', routineId, slotKey: key }, routineId, {
@@ -315,16 +316,18 @@ export function runOutcome(s: Pick<SlotRow, 'state' | 'failure' | 'outcome' | 'r
 }
 
 /**
- * Whether slot `s`'s creator holds a personal connection (or one the copy isn't told the owner of yet, read as theirs).
- * A routine may act with its creator's personal connections (acting.ts), so such a run's report can quote their own mail
- * or files: only the creator reads it. Removed rows count too, since an older report may quote them. A system routine
- * never acts with a personal connection (acting.ts), so its runs are always the team's.
+ * The fields of a slot route 86 reads, whether its report is the creator's alone (`CREATOR_PERSONAL`), the creator's
+ * name (null for a former member), and who an open question of the run waits on (`ask_of`: a member id or `admins`,
+ * with that member's name), never the question itself.
  */
-const CREATOR_PERSONAL = `(s.creator_id <> '${SYSTEM_MEMBER_ID}' AND EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = s.creator_id OR t.owner_known = 0))`
+export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text' | 'creator_id' | 'chat_id' | 'turn_id'
+  | 'summary_text' | 'duration_ms' | 'quiet'>
+  & { creator_personal: 0 | 1; creator_name: string | null; ask_of: string | null; ask_name: string | null }
 
-/** The fields of a slot route 86 reads, and whether its report is the creator's alone (`CREATOR_PERSONAL`). */
-export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text' | 'creator_id' | 'chat_id' | 'turn_id'>
-  & { creator_personal: 0 | 1 }
+/** A member's name, null for one who has none any more (pseudonymised) or no row. SQL over a member id expression. */
+const memberName = (id: string) => `(SELECT m.name FROM members m WHERE m.id = ${id} AND m.pseudonymised_at_ms IS NULL)`
+/** Who the newest open question in a slot `s`'s chat is asked of. Selects `asked_of` only: never its words. */
+const OPEN_ASK = "(SELECT q.asked_of FROM questions q WHERE q.chat_id = s.chat_id AND q.state = 'open' ORDER BY q.created_at_ms DESC LIMIT 1)"
 
 /**
  * Route 86's read: a routine's own slots, newest first (`(local_date, claimed_at_ms)`, as 0200 orders them), at most
@@ -336,8 +339,9 @@ export async function routineRuns(db: D1Database, id: string, limit: number): Pr
   const [routine, slots] = await db.batch<RunSlot | { ok: number }>([
     db.prepare('SELECT 1 AS ok FROM routines WHERE id = ? AND deleted_at_ms IS NULL').bind(id),
     db.prepare(
-      `SELECT kind, state, reason, due_at_ms, started_at_ms, run_id, outcome, failure, result_text, creator_id, chat_id, turn_id,
-              ${CREATOR_PERSONAL} AS creator_personal FROM routine_slots s
+      `SELECT kind, state, reason, due_at_ms, started_at_ms, run_id, outcome, failure, result_text, creator_id, chat_id, turn_id, summary_text,
+              duration_ms, quiet, ${CREATOR_PERSONAL} AS creator_personal, ${memberName('s.creator_id')} AS creator_name,
+              CASE WHEN s.turn_id IS NULL THEN NULL ELSE ${OPEN_ASK} END AS ask_of, ${memberName(OPEN_ASK)} AS ask_name FROM routine_slots s
         WHERE routine_id = ? ORDER BY local_date DESC, claimed_at_ms DESC, slot_key DESC LIMIT ?`,
     ).bind(id, limit),
   ])
@@ -353,15 +357,77 @@ export interface ListedRoutine extends RoutineRow {
   last_failure: string | null
   last_outcome: string | null
   last_reason: string | null
+  /** For whether a viewer may read the last run (route 52's `last.summary`, as route 86's `chatId`). */
+  last_summary_text: string | null
+  last_turn_id: string | null
+  last_creator_id: string | null
+  last_creator_personal: 0 | 1 | null
+  /** The last ended run's open question's target and name, if one is open. */
+  last_ask_of: string | null
+  last_ask_name: string | null
+  /** The last ended run's allowed `PreToolUse` tool calls, distinct in call order, as a JSON array. */
+  last_tools_json: string | null
+  /** Whether the last ended run's chat holds a Slack post action from the routine. */
+  last_slack_post: 0 | 1
+  /** The creator's name, null for a former member (`EXTRA_COLUMNS`). */
+  creator_name: string | null
+  /** Whether the creator holds a personal connection now (`CREATOR_PERSONAL`, for the routine). */
+  creator_personal_now: 0 | 1
+  /** The names of the creator's own live connections, a JSON array. */
+  personal_tools_json: string
+  /** The live connections' slugs, a JSON array, for naming the tools a run called. */
+  connection_slugs_json: string
+  /** Whether a run of it ever drafted an action for approval. */
+  drafted: 0 | 1
+  /** Its newest run that never finished, when it is newer than the last ended slot, as JSON (`notRunOf`). */
+  not_run_json: string | null
 }
+
+/** A run that never finished: when it started (else was due), and how its slot closed. */
+export type NotRun = Pick<SlotRow, 'state' | 'reason'> & { at_ms: number }
+/** A listed routine's newest run, when that one never finished. */
+export const notRunOf = (r: Pick<ListedRoutine, 'not_run_json'>): { atMs: number; result: string } | null => {
+  if (r.not_run_json === null) return null
+  const n = JSON.parse(r.not_run_json) as NotRun
+  return { atMs: n.at_ms, result: resultWords({ state: n.state, reason: n.reason, result_text: null, failure: null, outcome: null }) }
+}
+
+
+/** The last ended run's called tools, distinct in call order, by its chat (`s.chat_id`). */
+const LAST_TOOLS = `(SELECT COALESCE(json_group_array(tool), '[]') FROM (
+    SELECT tc.tool FROM tool_calls tc WHERE s.chat_id IS NOT NULL AND tc.chat_id = s.chat_id
+      AND tc.hook = 'PreToolUse' AND tc.decision = 'allow' GROUP BY tc.tool ORDER BY MIN(tc.n), tc.tool))`
+
+/** The last ended slot's columns (`s`) as `ListedRoutine` names them. */
+const LAST_COLUMNS = `s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, s.result_text AS last_result_text, s.failure AS last_failure,
+    s.outcome AS last_outcome, s.reason AS last_reason, s.summary_text AS last_summary_text, s.turn_id AS last_turn_id,
+    s.creator_id AS last_creator_id, CASE WHEN s.slot_key IS NULL THEN NULL ELSE ${CREATOR_PERSONAL} END AS last_creator_personal,
+    CASE WHEN s.turn_id IS NULL THEN NULL ELSE ${OPEN_ASK} END AS last_ask_of, ${memberName(OPEN_ASK)} AS last_ask_name,
+    CASE WHEN s.slot_key IS NULL THEN NULL ELSE ${LAST_TOOLS} END AS last_tools_json,
+    CASE WHEN s.chat_id IS NOT NULL AND EXISTS (SELECT 1 FROM outbox_actions o WHERE o.chat_id = s.chat_id AND o.origin = 'routine' AND o.operation = 'slack.channel.post') THEN 1 ELSE 0 END AS last_slack_post`
+
+/**
+ * A routine `r`'s own facts as the page shows them: its creator's name, whether the creator holds a personal connection
+ * (as `CREATOR_PERSONAL` reads a slot's, so the routine's line agrees with its runs) and the names of their own live
+ * connections, whether a run of it drafted an action (a routine card sits in its run's chat), and its newest run that
+ * was missed, refused or lost since the last one that ended.
+ */
+const EXTRA_COLUMNS = `${memberName('r.creator_id')} AS creator_name,
+    CASE WHEN r.creator_id <> '${SYSTEM_MEMBER_ID}' AND EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = r.creator_id OR t.owner_known = 0) THEN 1 ELSE 0 END AS creator_personal_now,
+    (SELECT json_group_array(name) FROM (SELECT t.name FROM tool_connections t WHERE t.owner = r.creator_id AND t.removed IS NULL ORDER BY t.name)) AS personal_tools_json,
+    COALESCE((SELECT json_group_array(slug) FROM tool_connections WHERE removed IS NULL), '[]') AS connection_slugs_json,
+    CASE WHEN EXISTS (SELECT 1 FROM routine_slots d JOIN outbox_actions o ON o.chat_id = d.chat_id AND o.origin = 'routine' WHERE d.routine_id = r.id) THEN 1 ELSE 0 END AS drafted,
+    (SELECT json_object('state', n.state, 'reason', n.reason, 'at_ms', COALESCE(n.started_at_ms, n.due_at_ms)) FROM routine_slots n
+      WHERE n.routine_id = r.id AND n.state IN ('missed', 'refused', 'lost')
+        AND NOT EXISTS (SELECT 1 FROM routine_slots l WHERE l.slot_key = r.last_slot_key AND (l.local_date, l.claimed_at_ms) >= (n.local_date, n.claimed_at_ms))
+      ORDER BY n.local_date DESC, n.claimed_at_ms DESC, n.slot_key DESC LIMIT 1) AS not_run_json`
 
 /** Routines not deleted, newest first, `limit` a page after `after` (`created_at_ms`, `id`). */
 export async function listRoutines(db: D1Database, after: { ms: number; id: string } | null, limit: number): Promise<ListedRoutine[]> {
   const page = after === null ? '' : 'AND (r.created_at_ms, r.id) < (?, ?)'
   const params = after === null ? [limit] : [after.ms, after.id, limit]
   return (await db.prepare(
-    `SELECT r.*, s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, s.result_text AS last_result_text,
-        s.failure AS last_failure, s.outcome AS last_outcome, s.reason AS last_reason
+    `SELECT r.*, ${LAST_COLUMNS}, ${EXTRA_COLUMNS}
       FROM routines r LEFT JOIN routine_slots s ON s.slot_key = r.last_slot_key
       WHERE r.deleted_at_ms IS NULL ${page} ORDER BY r.created_at_ms DESC, r.id DESC LIMIT ?`,
   ).bind(...params).all<ListedRoutine>()).results
@@ -369,9 +435,7 @@ export async function listRoutines(db: D1Database, after: { ms: number; id: stri
 
 /** Route 52's read: every routine, newest first; the deleted ones (for Undo) are the 50 deleted most recently. */
 export async function allRoutines(db: D1Database): Promise<{ live: ListedRoutine[]; deleted: ListedRoutine[] }> {
-  const select = `SELECT r.*, s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, s.result_text AS last_result_text,
-      s.failure AS last_failure, s.outcome AS last_outcome, s.reason AS last_reason
-    FROM routines r LEFT JOIN routine_slots s ON s.slot_key = r.last_slot_key`
+  const select = `SELECT r.*, ${LAST_COLUMNS}, ${EXTRA_COLUMNS} FROM routines r LEFT JOIN routine_slots s ON s.slot_key = r.last_slot_key`
   const [live, deleted] = await db.batch<ListedRoutine>([
     db.prepare(`${select} WHERE r.deleted_at_ms IS NULL ORDER BY r.created_at_ms DESC, r.id DESC`),
     db.prepare(`${select} WHERE r.deleted_at_ms IS NOT NULL ORDER BY r.deleted_at_ms DESC, r.id DESC LIMIT 50`),
@@ -380,14 +444,15 @@ export async function allRoutines(db: D1Database): Promise<{ live: ListedRoutine
 }
 
 /**
- * The creator of the routine a run or turn id ran for, when the id is a routine run's: its slot names it and its chat is
- * the routine principal's (route 33). Null for any other id.
+ * The routine run a run or turn id is, when it is one: its slot names it and its chat is the routine principal's (route 33).
+ * The creator, the routine's name and when the run started. Null for any other id.
  */
-export async function routineRunCreator(db: D1Database, id: string): Promise<string | null> {
+export async function routineRunOf(db: D1Database, id: string): Promise<{ creatorId: string; name: string; atMs: number } | null> {
   return db.prepare(
-    `SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id
+    `SELECT s.creator_id AS creatorId, r.name AS name, COALESCE(s.started_at_ms, s.claimed_at_ms) AS atMs
+       FROM routine_slots s JOIN chats c ON c.id = s.chat_id JOIN routines r ON r.id = s.routine_id
       WHERE c.owner_id = 'm_system' AND (s.run_id = ? OR s.turn_id = ?) LIMIT 1`,
-  ).bind(id, id).first<string>('creator_id')
+  ).bind(id, id).first<{ creatorId: string; name: string; atMs: number }>()
 }
 
 /**
@@ -398,26 +463,39 @@ export async function routineRunCreator(db: D1Database, id: string): Promise<str
 export const mayReadRoutineTrace = (creatorId: string, reader: { memberId: string; admin: boolean }): boolean =>
   creatorId === SYSTEM_MEMBER_ID ? reader.admin : creatorId === reader.memberId
 
-type LastFields = Pick<ListedRoutine, 'last_state' | 'last_ended_at_ms' | 'last_result_text' | 'last_failure' | 'last_outcome' | 'last_reason'>
-const NO_LAST: LastFields = { last_state: null, last_ended_at_ms: null, last_result_text: null, last_failure: null, last_outcome: null, last_reason: null }
+type LastFields = Pick<ListedRoutine, 'last_state' | 'last_ended_at_ms' | 'last_result_text' | 'last_failure' | 'last_outcome' | 'last_reason'
+  | 'last_summary_text' | 'last_turn_id' | 'last_creator_id' | 'last_creator_personal' | 'last_ask_of' | 'last_ask_name' | 'last_tools_json' | 'last_slack_post'>
+type ExtraFields = Pick<ListedRoutine, 'creator_name' | 'creator_personal_now' | 'personal_tools_json' | 'connection_slugs_json' | 'drafted' | 'not_run_json'>
+const NO_LAST: LastFields = {
+  last_state: null, last_ended_at_ms: null, last_result_text: null, last_failure: null, last_outcome: null, last_reason: null,
+  last_summary_text: null, last_turn_id: null, last_creator_id: null, last_creator_personal: null,
+  last_ask_of: null, last_ask_name: null, last_tools_json: null, last_slack_post: 0,
+}
 
 /** A routine's last ended slot's fields, read before a write so its answer carries `last` with no read after the commit. */
 async function lastOf(db: D1Database, id: string): Promise<LastFields> {
   return (await db.prepare(
-    `SELECT s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, s.result_text AS last_result_text, s.failure AS last_failure,
-        s.outcome AS last_outcome, s.reason AS last_reason
-      FROM routines r JOIN routine_slots s ON s.slot_key = r.last_slot_key WHERE r.id = ?`,
+    `SELECT ${LAST_COLUMNS} FROM routines r JOIN routine_slots s ON s.slot_key = r.last_slot_key WHERE r.id = ?`,
   ).bind(id).first<LastFields>()) ?? NO_LAST
+}
+
+/** A routine's `EXTRA_COLUMNS`, read before a write as `lastOf` is (a missing routine reads as a former member's, with nothing drafted). */
+async function extrasOf(db: D1Database, id: string): Promise<ExtraFields> {
+  return (await db.prepare(`SELECT ${EXTRA_COLUMNS} FROM routines r WHERE r.id = ?`).bind(id).first<ExtraFields>())
+    ?? { creator_name: null, creator_personal_now: 0, personal_tools_json: '[]', connection_slugs_json: '[]', drafted: 0, not_run_json: null }
 }
 
 export type ListedOutcome = { ok: ListedRoutine } | { conflict: ListedRoutine } | { refused: 'not_found' | 'not_allowed' | 'routine_limit' }
 
-/** A route write with its routine's `last` (switching, deleting or restoring never changes which slot ended last). */
+/**
+ * A route write with its routine's `last` and its `EXTRA_COLUMNS` (switching, deleting or restoring changes neither which
+ * slot ended last nor who made it).
+ */
 async function withLast(db: D1Database, id: string, write: () => Promise<WriteOutcome>): Promise<ListedOutcome> {
-  const last = await lastOf(db, id)
+  const [last, extras] = await Promise.all([lastOf(db, id), extrasOf(db, id)])
   const o = await write()
-  if ('ok' in o) return { ok: { ...o.ok, ...last } }
-  if ('conflict' in o) return { conflict: { ...o.conflict, ...last } }
+  if ('ok' in o) return { ok: { ...o.ok, ...last, ...extras } }
+  if ('conflict' in o) return { conflict: { ...o.conflict, ...last, ...extras } }
   return o
 }
 
@@ -436,22 +514,28 @@ export function routineStore({ db }: { db: D1Database }) {
     runNow: (id: string, clientKey: string, at: At) => runNow(db, id, clientKey, at),
     remove: (id: string, ifRev: number, at: At) => withLast(db, id, () => deleteRoutine(db, id, ifRev, at)),
     restore: (id: string, ifRev: number, at: At) => withLast(db, id, () => restoreRoutine(db, id, ifRev, at)),
-    routineRunCreator: (id: string) => routineRunCreator(db, id),
+    routineRunOf: (id: string) => routineRunOf(db, id),
     runs: (id: string, limit: number) => routineRuns(db, id, limit),
-    isRunChat: (id: string, chatId: string, viewerId: string) => isRunChat(db, id, chatId, viewerId),
+    runOfChat: (id: string, chatId: string, viewerId: string) => runOfChat(db, id, chatId, viewerId),
   }
 }
 export type RoutineStore = ReturnType<typeof routineStore>
 
+/** The run whose chat route 175 reads: its routine's kind and what its report is read from. */
+export type ChatRun = Pick<SlotRow, 'state' | 'run_id' | 'turn_id' | 'started_at_ms' | 'ended_at_ms' | 'claimed_at_ms' | 'report_text' | 'result_text' | 'failure' | 'failed_step'>
+  & { routine_kind: string }
+
 /**
- * Whether `chatId` is the chat of a run of routine `id` (not deleted) that started and `viewerId` may read: route 175
+ * The run of routine `id` (not deleted) that started in chat `chatId` and that `viewerId` may read, else null: route 175
  * reads only such a chat. The chat itself is the system member's (tick.ts makes it), never a person's. Anyone but the
  * creator reads it only while the creator holds no personal connection (`CREATOR_PERSONAL`), Admins included.
  */
-export async function isRunChat(db: D1Database, id: string, chatId: string, viewerId: string): Promise<boolean> {
-  return (await db.prepare(
-    `SELECT 1 AS ok FROM routine_slots s JOIN routines r ON r.id = s.routine_id
+export async function runOfChat(db: D1Database, id: string, chatId: string, viewerId: string): Promise<ChatRun | null> {
+  return db.prepare(
+    `SELECT s.state, s.run_id, s.turn_id, s.started_at_ms, s.ended_at_ms, s.claimed_at_ms, s.report_text, s.result_text, s.failure, s.failed_step,
+        r.kind AS routine_kind
+      FROM routine_slots s JOIN routines r ON r.id = s.routine_id
       WHERE s.routine_id = ? AND s.chat_id = ? AND s.turn_id IS NOT NULL AND r.deleted_at_ms IS NULL
         AND (s.creator_id = ? OR NOT ${CREATOR_PERSONAL}) LIMIT 1`,
-  ).bind(id, chatId, viewerId).first()) !== null
+  ).bind(id, chatId, viewerId).first<ChatRun>()
 }

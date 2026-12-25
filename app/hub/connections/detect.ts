@@ -39,7 +39,8 @@ import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { HTTPS_ADDRESS, MCP_ADDRESS } from '../index/schemas'
 import { closedEntryFor } from '../../shared/catalog'
-import { challengeScope, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, scopesFrom, scopeTokens, takeEvents, withOfflineAccess } from '../oauth/http'
+import { mixedLoginServer } from '../../shared/login-server'
+import { challengeScope, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, scopesFrom, scopeTokens, eventSplitter, withOfflineAccess } from '../oauth/http'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -131,18 +132,14 @@ async function readStream(res: Response, id: number, cap: number, signal: AbortS
   const reader = res.body.getReader()
   const decoder = new TextDecoder('utf-8')
   let total = 0
-  let buffer = ''
+  const events = eventSplitter()
   try {
     for (;;) {
       const { done, value } = await abortable(reader.read(), signal)
       if (done) return null
       total += value.byteLength
       if (total > cap) throw new Stop('answer_too_large')
-      const searched = buffer.length
-      buffer += decoder.decode(value, { stream: true })
-      const { events, rest } = takeEvents(buffer, searched)
-      buffer = rest
-      for (const event of events) {
+      for (const event of events.push(decoder.decode(value, { stream: true }))) {
         const data = event.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n')
         const message = parseJson(data)
         if (isObj(message) && message.id === id && ('result' in message || 'error' in message)) return message
@@ -327,8 +324,11 @@ function namedAddress(raw: unknown, required: boolean): string | null {
 /** A resource-metadata document and the address it was read at. */
 type ResourceDoc = { body: Obj; address: string }
 
-/** The first resource-metadata document found: at the address a challenge names, else at the two well-known addresses. */
-async function resourceDoc(run: Run, target: URL, named: string | null): Promise<ResourceDoc | null> {
+/**
+ * The first resource-metadata document found: at the address a challenge names, else at the two well-known addresses.
+ * A `bad` body is refused on a sign-in run, and treated as absent when an open server is asked whether it advertises one.
+ */
+async function resourceDoc(run: Run, target: URL, named: string | null, onBad: 'refuse' | 'absent' = 'refuse'): Promise<ResourceDoc | null> {
   const addresses = named !== null
     ? [named]
     : [`${target.origin}/.well-known/oauth-protected-resource${target.pathname === '/' ? '' : target.pathname}`, ...(target.pathname === '/' ? [] : [`${target.origin}/.well-known/oauth-protected-resource`])]
@@ -336,7 +336,10 @@ async function resourceDoc(run: Run, target: URL, named: string | null): Promise
     if (!run.canGet()) break
     const address = namedAddress(raw, true)!
     const d = await run.doc(address)
-    if (d.v === 'bad') throw new Stop('metadata_unreadable')
+    if (d.v === 'bad') {
+      if (onBad === 'refuse') throw new Stop('metadata_unreadable')
+      continue
+    }
     if (d.v === 'doc') return { body: d.body, address }
   }
   return null
@@ -349,7 +352,7 @@ async function resourceDoc(run: Run, target: URL, named: string | null): Promise
  * before an account signs in. A document that names no login server, or none at all, leaves the server open.
  */
 async function advertisedSignIn(run: Run, target: URL, era: ConnectionEra, manifest: McpManifest | null, policies: readonly string[]): Promise<HubResult<DetectResult> | null> {
-  const found = await resourceDoc(run, target, null)
+  const found = await resourceDoc(run, target, null, 'absent')
   if (found === null) return null
   const servers = found.body.authorization_servers
   if (!Array.isArray(servers) || servers.length === 0) return null
@@ -420,8 +423,10 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
   // PKCE S256 must be listed: a login server offering plain alone is never signed in to (oauth/flow.ts refuses it too).
   if (!Array.isArray(doc.code_challenge_methods_supported) || !doc.code_challenge_methods_supported.includes('S256')) throw new Stop('metadata_unreadable')
 
-  const authorize = namedAddress(doc.authorization_endpoint, true)
-  const token = namedAddress(doc.token_endpoint, true)
+  const authorize = namedAddress(doc.authorization_endpoint, true)!
+  const token = namedAddress(doc.token_endpoint, true)!
+  // The person consents at the authorize address: a known login server's page goes only with the addresses that belong with it.
+  if (mixedLoginServer({ mcp: target.href, issuer: issuerRaw, authorize, token })) throw new Stop('metadata_mismatch')
   const registration = namedAddress(doc.registration_endpoint, false)
   // A reviewed server whose metadata names no revocation endpoint may name its own (Slack's `auth.revoke`, manifests/types.ts).
   const revoke = namedAddress(doc.revocation_endpoint, false) ?? namedAddress(manifest?.bearerRevoke, false)

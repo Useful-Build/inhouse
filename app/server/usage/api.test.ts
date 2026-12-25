@@ -45,7 +45,8 @@ beforeAll(async () => {
     await ledger.settle(t, micro, NOW)
   }
   // Nov 1, 00:30 GMT: day 1 in London.
-  await settle('t1', { memberId: 'm_u_ada', chatId: 'c1', nowMs: Date.UTC(2026, 10, 1, 0, 30) }, 1_234_567)
+  // On the model id Fast ran on before: its own row, still labelled Fast.
+  await settle('t1', { memberId: 'm_u_ada', chatId: 'c1', nowMs: Date.UTC(2026, 10, 1, 0, 30), model: 'claude-sonnet-5-5' }, 1_234_567)
   await settle('t2', { memberId: 'm_u_ada', chatId: 'c1', nowMs: NOW }, 500_000)
   await settle('t3', { memberId: 'm_u_ben', chatId: 'c2', nowMs: NOW, model: 'claude-haiku-5-5' }, 3_000_000)
   // Held, not settled: not in any number.
@@ -71,7 +72,8 @@ describe('route 42', () => {
     ])
     expect(u.breakdown.model).toEqual([
       { name: 'Haiku 5.5', sub: 'Instant', spent: usd(300), conversations: 1 },
-      { name: 'Sonnet 5.5', sub: 'Fast', spent: usd(173), conversations: 2 },
+      { name: 'Sonnet 5.5', sub: 'Fast', spent: usd(123), conversations: 1 },
+      { name: 'Sonnet 5.6', sub: 'Fast', spent: usd(50), conversations: 2 },
     ])
     expect(u.breakdown.job).toEqual([])
     expect(u.breakdown.tool).toEqual([])
@@ -87,6 +89,14 @@ describe('route 42', () => {
     await setSetting('s:cap', '$10')
   })
 
+  it('says whether an alerts channel is set, so the page only promises a post there when one is', async () => {
+    expect((await usage()).alertsChannel).toBe(false)
+    await db.prepare("INSERT INTO notify_channels (channel_id, name, alerts, added_by, added_at_ms) VALUES ('C0USAGE001', 'usage-alerts', 1, 'm_system', 1)").run()
+    expect((await usage()).alertsChannel).toBe(true)
+    await db.prepare("UPDATE notify_channels SET removed_at_ms = 2 WHERE channel_id = 'C0USAGE001'").run()
+    expect((await usage()).alertsChannel).toBe(false)
+  })
+
   it('capReached means new chats are refused: cap − spent under the $0.25 start hold', async () => {
     // Spent $4.734567: $4.98 leaves $0.245433 < $0.25 → reached; $4.99 leaves $0.255433 → not.
     await setSetting('s:cap', '$4.98')
@@ -94,8 +104,13 @@ describe('route 42', () => {
     await setSetting('s:cap', '$4.99')
     expect(await usage()).toMatchObject({ capReached: false })
     await setSetting('s:cap', '$10')
-    const view = { month: '2026-11', current: true, capMicro: 250_000_000, alertPct: 80, spentMicro: 249_800_000, conversations: 0, questions: 0, jobsRun: 0, dailyMicro: [], people: [], jobs: [], models: [], months: ['2026-11'] }
+    const view = { month: '2026-11', current: true, capMicro: 250_000_000, alertPct: 80, spentMicro: 249_800_000, conversations: 0, questions: 0, jobsRun: 0, dailyMicro: [], people: [], jobs: [], models: [], months: ['2026-11'], alertsChannel: false }
     expect(toUsageData(view).capReached).toBe(true)
+    // A month that stopped there closed just under its cap: finished, it still reads as reached. One with no cap doesn't.
+    const finished = { ...view, month: '2026-10', current: false, capMicro: 150_000_000 }
+    expect(toUsageData({ ...finished, spentMicro: 149_900_000 }).capReached).toBe(true)
+    expect(toUsageData({ ...finished, spentMicro: 149_700_000 }).capReached).toBe(false)
+    expect(toUsageData({ ...finished, capMicro: 0, spentMicro: 0 }).capReached).toBe(false)
   })
 
   it('a refused reserve leaves no empty month in the picker', async () => {
@@ -146,7 +161,7 @@ describe('route 42', () => {
     expect(u.breakdown.job.map(r => r.conversations).reduce((a, b) => a + b, 0)).toBe(u.jobsRun)
     // The model rows keep every turn's spend and count every chat they worked in.
     expect(u.breakdown.model).toEqual([
-      { name: 'Sonnet 5.5', sub: 'Fast', spent: usd(160), conversations: 3 },
+      { name: 'Sonnet 5.6', sub: 'Fast', spent: usd(160), conversations: 3 },
       { name: 'Haiku 5.5', sub: 'Instant', spent: usd(40), conversations: 1 },
     ])
     const sum = (rows: { spent: { minor: number } }[]) => rows.reduce((n, r) => n + r.spent.minor, 0)
@@ -179,6 +194,20 @@ describe('route 42', () => {
     const sum = (rows: { spent: { minor: number } }[]) => rows.reduce((n, r) => n + r.spent.minor, 0)
     expect(sum(u.breakdown.person) + sum(u.breakdown.job)).toBe(u.total.minor)
     expect(sum(u.breakdown.model)).toBe(u.total.minor)
+  })
+
+  it('spend by model is each model\'s own part of a turn, helpers and side calls included, and an older turn is its own model\'s', async () => {
+    // June: no other test reads it. One Opus turn with a helper on Sonnet, and an Opus turn from before parts were kept.
+    const jun = Date.UTC(2026, 5, 10, 12)
+    await ledger.reserve(turnIn('t_jun_1', { memberId: 'm_u_ada', chatId: 'c_jun_1', nowMs: jun, model: 'claude-opus-5-6' }))
+    await ledger.settle('t_jun_1', 1_000_000, NOW, null, { 'claude-opus-5-6': 400_000, 'claude-sonnet-5-6': 600_000 })
+    const first = await usage('?month=2026-06')
+    expect(first.breakdown.model.map(r => [r.name, r.spent, r.conversations])).toEqual([['Sonnet 5.6', usd(60), 1], ['Opus 5.6', usd(40), 1]])
+    await ledger.reserve(turnIn('t_jun_2', { memberId: 'm_u_ben', chatId: 'c_jun_2', nowMs: jun, model: 'claude-opus-5-6' }))
+    await ledger.settle('t_jun_2', 500_000, NOW)
+    const u = await usage('?month=2026-06')
+    expect(u.breakdown.model.map(r => [r.name, r.spent, r.conversations])).toEqual([['Opus 5.6', usd(90), 2], ['Sonnet 5.6', usd(60), 1]])
+    expect(u.breakdown.model.reduce((n, r) => n + r.spent.minor, 0)).toBe(u.total.minor)
   })
 
   it('refuses a future month, a bad month and an extra parameter (failure 4)', async () => {

@@ -22,9 +22,8 @@ import { Button, DetailList, EmptyState, Icon, IconButton, Page, PageHeader, Pag
 import { Confirm, TAP } from '../../../ui/fields'
 import { LoadError } from '../../../ui/retry'
 import { firstConnect, hostOf, shortAddress, signInHost } from '../connect/flow'
-import { leaveToSignIn } from '../connect/signin'
-import { forgetDialogReturn, forgetPending, rememberDialogReturn, rememberNeedsApp } from '../connect/pending'
-import { needsClient } from '../connect/words'
+import { startSignInAgain } from '../connect/signin'
+import { rememberNeedsApp } from '../connect/pending'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
@@ -33,7 +32,8 @@ import { EditDetails } from './EditDetails'
 import { ReplaceApp } from './ReplaceApp'
 import { ToolMark } from './ToolMark'
 import { iconOf } from './icon-src'
-import { APP_ID_UNSHOWN, LIBRARY_NOTE, STEP_UP_WORDS, appRowOf, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, removedText, removeWords, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
+import { APP_ID_UNSHOWN, LIBRARY_NOTE, STEP_UP_WORDS, TOOL_TABS, appRowOf, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, removedText, removeWords, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
+import type { ToolTab } from './view'
 import { BusyLabel } from './BusyLabel'
 
 const CARD = 'rounded-2xl border border-border bg-card'
@@ -41,13 +41,11 @@ const DESC = 'text-sm text-pretty text-muted-foreground'
 const LABEL = 'mt-7 mb-2.5'
 /** A Connection row's value with its action at the end (App's Replace app, Tools checked's Check now). */
 const SPLIT = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5'
-type Tab = 'overview' | 'permissions'
-const TABS: readonly (readonly [Tab, string])[] = [['overview', 'Overview'], ['permissions', 'Permissions']]
 
 type Connection = NonNullable<ToolDetail['connection']>
 
 
-export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; detail: ToolDetail; connection: Connection }) {
+export function McpToolPage({ toolKey, detail, connection, admins = [] }: { toolKey: string; detail: ToolDetail; connection: Connection; admins?: readonly string[] }) {
   const go = useUi(s => s.go)
   const newChat = useUi(s => s.newChat)
   const showToast = useUi(s => s.showToast)
@@ -73,7 +71,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const [toolsFailed, setToolsFailed] = useState<{ code?: AgentErrorCode } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [confirmingRemove, setConfirmingRemove] = useState(false)
-  const [tab, setTab] = useState<Tab>(() => useUi.getState().toolTab ?? 'overview')
+  const [tab, setTab] = useState<ToolTab>(() => useUi.getState().toolTab ?? 'overview')
   useEffect(() => { if (useUi.getState().toolTab !== null) useUi.getState().patch({ toolTab: null }) }, [])
   // Bumped to read the connection again after a save that moves its revision (a level or a trust change), so the next
   // save goes at the hub's revision, never a stale one.
@@ -120,7 +118,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
 
   const status = statusOf(who, connection, paused)
   const attention = needsAttention(connection)
-  const notice = noticeOf(who, connection, name)
+  const notice = noticeOf(who, connection, name, admins)
   const setup = settingUp(who, connection, name, snap !== null && firstConnect(snap.tools))
   const loginHost = conn?.destinations != null ? signInHost(conn.destinations) : null
   const lost = lostOf(connection.state)
@@ -141,7 +139,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     setWorking('disconnect')
     try {
       const { revoked } = await agent.disconnectTool(toolKey)
-      showToast(revoked ? `${name} is disconnected.` : `${name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', ms: 8000 })
+      showToast(revoked ? `${name} is disconnected.` : `${name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', tier: 'stays' })
     } catch { /* told by the agent's notice: every code tells one */ } finally { if (alive.current) setWorking(null) }
   }
 
@@ -151,17 +149,21 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   async function remove(): Promise<void> {
     setConfirmingRemove(false)
     setWorking('remove')
+    useUi.getState().patch({ removingTool: toolKey })
     let revoked: boolean
     try {
       ({ revoked } = await agent.connections.remove(connection.id))
     } catch {
       // Told by the agent's notice: every code tells one.
+      useUi.getState().patch({ removingTool: null })
       if (alive.current) setWorking(null)
       return
     }
     // Not guarded on `alive`: the list read again drops this tool, which can unmount the page before this line runs.
     go('apps')
-    showToast(removedText(name, revoked), revoked ? undefined : { icon: 'info', ms: 8000 })
+    // Cleared only after leaving: the app may not have judged the old route yet while this page is still the current one.
+    useUi.getState().patch({ removingTool: null })
+    showToast(removedText(name, revoked), revoked ? undefined : { icon: 'info', tier: 'stays' })
   }
 
   // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast,
@@ -171,16 +173,15 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   async function signInAgain(toDialog = false): Promise<void> {
     if (conn === null) return
     setSigningIn(true)
-    try {
-      if ((await leaveToSignIn(conn, toDialog ? () => rememberDialogReturn(conn.slug) : undefined)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
-    } catch (e) {
-      forgetPending(); forgetDialogReturn()
-      if (!alive.current) return
-      setSigningIn(false)
-      // The login server takes no Inhouse app by itself: trying again here can't help, the dialog's app card can.
-      if (needsClient(e)) { rememberNeedsApp(conn.slug); goConnect(); return }
-      showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
-    }
+    const r = await startSignInAgain(conn, toDialog)
+    if (!alive.current) return
+    if (r === 'left') return
+    setSigningIn(false)
+    // The sign-in also goes to a host the Admin has to know: the dialog names it and waits for their word.
+    if (r === 'ask-host') { goConnect(); return }
+    // The login server takes no Inhouse app by itself: trying again here can't help, the dialog's app card can.
+    if (r === 'needs-app') { rememberNeedsApp(conn.slug); goConnect(); return }
+    showToast("We couldn't start the sign-in. Try again.", { icon: 'info', tier: 'error' })
   }
 
   // Both stable: the Permissions rows are memoised on them.
@@ -207,7 +208,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       // Any failure reads the same to the Admin, who can write the line themselves.
       if (!alive.current || asked !== drafted.current) return
       setDraft(null)
-      showToast("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', ms: 5000 })
+      showToast("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', tier: 'error' })
     }
   }
   const startEditing = () => { drafted.current++; setDraft(null); setEditing(true) }
@@ -409,7 +410,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       {paused && listed && <EmptyState className="mt-6">{pausedText(who, name)}</EmptyState>}
 
       {listed ? (
-        <PageTabs value={tab} onChange={setTab} tabs={TABS} label={name} className="mt-7">
+        <PageTabs value={tab} onChange={setTab} tabs={TOOL_TABS} label={name} className="mt-7">
           <TabPanel value="overview">
             {overview}
             <TrustData key={connection.id} connectionId={connection.id} name={name} trusted={conn?.trusted ?? connection.trusted}

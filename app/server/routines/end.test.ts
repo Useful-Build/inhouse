@@ -3,13 +3,18 @@
 // the result, the Activity line or a notice twice; an older end overwrites the routine's `last`; a failure is lost or
 // rings the bell for the quiet `not_connected`; an exhausted end can't be revived (its id isn't one route 51 takes) or
 // is poked (losing its payload); a team routine's finished run doesn't tell its maker its report is ready, tells
-// anyone else, tells twice, or a failed run or a pack's routine (the store check) says it's ready.
+// anyone else, tells twice, or a failed run or a pack's routine (the store check) says it's ready; a team routine's run
+// that did nothing rings the bell anyway, or its summary isn't what it did, or lands in the shared `result_text`; an end
+// leaves no duration; a run answered with a card an earlier run left waiting reads as if it found nothing.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TaskIdSchema } from '../../shared/contract/audit.ts'
 import { endTaskId, slotKeyOfEndTask } from './keys.ts'
 import { RESULT_HANDLERS } from './results.ts'
 import type { ResultHandler } from './results.ts'
 import { routinesSignal } from './signal.ts'
+import { isQuiet, summaryOf } from './summary.ts'
+import { outbox, requestCtx, resetOutbox, tagArgs, world } from '../outbox/test-support.ts'
+import { routineRun } from '../permissions/test-support.ts'
 import { noticeReader } from '../notices/read.ts'
 import { renderNotice } from '../notices/render.ts'
 import { Crash, MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setStage, setZone, slotsOf, wrapD1 } from './test-kit.ts'
@@ -50,6 +55,20 @@ async function started(h: Harness, kind = 'test_result'): Promise<{ id: string; 
   const [turn] = h.runs.turns.values()
   return { id: r.id, turn, slotKey: (await slotsOf(r.id))[0].slot_key }
 }
+
+/** A file the run saved at `path` (a later save at the same path supersedes an earlier one, as the egress does). */
+const savedFile = async (turn: FakeTurn, path: string, replacedAtMs: number | null = null) => {
+  await db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms, replaced_at_ms)
+    VALUES (?, ?, 'output', ?, ?, 'text/csv', 1, 'x', 'k', 'saved', ?, 1, ?)`).bind(`f_${crypto.randomUUID()}`, turn.chatId, path, path.split('/').pop()!, turn.turnId, replacedAtMs).run()
+}
+/** One send log row of the run's `notification_send` (one per recipient). */
+const sent = async (turn: FakeTurn, sha: string, outcome: 'posted' | 'refused', target = 'm_a') => {
+  await db.prepare(`INSERT INTO notify_sends (id, source, run_id, system_key, turn_id, actor_id, kind, target, day, notice_sha256, outcome, at_ms, notice_kind)
+    VALUES (?, 'agent', ?, NULL, ?, 'm_system', 'bell', ?, '2026-06-01', ?, ?, 1, NULL)`).bind(`n_${crypto.randomUUID()}`, turn.runId, turn.turnId, target, sha, outcome).run()
+}
+const meta = async (routineId: string) => db.prepare('SELECT result_text, summary_text, quiet, duration_ms FROM routine_slots WHERE routine_id = ?').bind(routineId).first()
+
+const slotOf = async (turn: FakeTurn) => db.prepare('SELECT summary_text, quiet FROM routine_slots WHERE chat_id = ?').bind(turn.chatId).first()
 
 const results = async (slotKey: string) => (await db.prepare('SELECT found FROM test_routine_results WHERE slot_key = ?').bind(slotKey).all()).results
 const notices = async () => (await db.prepare("SELECT audience, audience_member_id, template FROM notices WHERE source = 'routine-slot' ORDER BY audience").all()).results
@@ -158,11 +177,13 @@ describe("a team routine's report is ready", () => {
     const h = harness()
     const { id, turn } = await started(h, 'agent')
     await db.prepare("DELETE FROM notices WHERE source = 'routine-slot'").run()
+    await savedFile(turn, 'outputs/stock.csv')
     await h.end(turn, SIX + 5 * MIN, { outcome: 'done' })
     await h.end(turn, SIX + 6 * MIN, { outcome: 'done' })
     expect(await ready()).toEqual([{ audience: 'member', audience_member_id: CREATOR, fields_json: JSON.stringify({ routine: id }) }])
     const { rows, names } = await noticeReader({ db }).list({ id: CREATOR, admin: false })
-    expect(rows.map(r => renderNotice(r, names)).filter(n => n.icon === 'event_repeat').map(n => [n.text, n.link])).toEqual([['Check stock is ready', { to: 'page', page: 'routines' }]])
+    expect(rows.map(r => renderNotice(r, names)).filter(n => n.icon === 'event_repeat').map(n => [n.text, n.link]))
+      .toEqual([['Check stock is ready', { to: 'page', page: 'routines', run: { routineId: id, chatId: turn.chatId } }]])
     // Not to an Admin, who isn't the routine's maker.
     expect((await noticeReader({ db }).list({ id: 'm_w2_end_admin', admin: true })).rows.filter(r => r.template === 'routine_ready')).toEqual([])
 
@@ -176,9 +197,156 @@ describe("a team routine's report is ready", () => {
 
   it("a pack's routine with its own result (the store check's kind) rings no ready bell", async () => {
     const h = harness()
-    const { turn } = await started(h)
+    const { id, turn } = await started(h)
+    await savedFile(turn, 'outputs/stock.csv')
     await h.end(turn, SIX + 5 * MIN, { outcome: 'done', structuredOutput: { found: 2 } })
     expect(await ready()).toEqual([])
+    expect(await meta(id)).toEqual({ result_text: 'Found 2 things', summary_text: null, quiet: 0, duration_ms: 5 * MIN })
+  })
+
+  it('a run that sent, asked or saved nothing is quiet: its words say so, and it rings no bell', async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    // A notice the send log refused, and a file still pending: neither is something the run did.
+    await sent(turn, 'sha-refused', 'refused')
+    await db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms)
+      VALUES (?, ?, 'output', 'outputs/draft.txt', 'draft.txt', 'text/plain', 1, 'x', 'k', 'pending', ?, 1)`).bind(`f_${crypto.randomUUID()}`, turn.chatId, turn.turnId).run()
+    await h.end(turn, SIX + 3 * MIN, { outcome: 'done' })
+    expect(await ready()).toEqual([])
+    expect(await meta(id)).toEqual({ result_text: null, summary_text: 'Nothing to report', quiet: 1, duration_ms: 3 * MIN })
+  })
+
+  it("a run that did nothing because it couldn't read its tools isn't quiet: its words say so and its maker is told once", async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    await db.prepare("DELETE FROM notices WHERE source = 'routine-slot'").run()
+    await h.end(turn, SIX + 3 * MIN, { outcome: 'done', failedReads: 1 })
+    await h.end(turn, SIX + 4 * MIN, { outcome: 'done', failedReads: 1 })
+    expect(await meta(id)).toEqual({ result_text: null, summary_text: "Couldn't read everything it needed", quiet: 0, duration_ms: 3 * MIN })
+    const { rows, names } = await noticeReader({ db }).list({ id: CREATOR, admin: false })
+    expect(rows.filter(r => r.template.startsWith('routine_')).map(r => renderNotice(r, names)).map(n => [n.text, n.link]))
+      .toEqual([["Check stock couldn't read everything it needed", { to: 'page', page: 'routines', run: { routineId: id, chatId: turn.chatId } }]])
+  })
+
+  it('a run that told someone something keeps its own words when one of its reads failed', async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    await sent(turn, 'sha-a', 'posted')
+    await h.end(turn, SIX + 3 * MIN, { outcome: 'done', failedReads: 1 })
+    expect(await meta(id)).toMatchObject({ summary_text: 'Sent 1 notice', quiet: 0 })
+    expect(await ready()).toHaveLength(1)
+  })
+
+  it('a run that did several things: each counted once, in fixed words, never in the shared result_text', async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    // One notice to two people is one notice (two send rows); a file saved twice at one path is one file.
+    await sent(turn, 'sha-a', 'posted', 'm_a')
+    await sent(turn, 'sha-a', 'posted', 'm_b')
+    await sent(turn, 'sha-b', 'posted', 'm_a')
+    await savedFile(turn, 'outputs/a.csv', 5)
+    await savedFile(turn, 'outputs/a.csv')
+    await savedFile(turn, 'outputs/b.csv')
+    await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, answer, answered_by, answered_at_ms, created_at_ms, expires_at_ms, ended_at_ms)
+      VALUES (?, ?, ?, 'toolu_q', ?, 'creator', 'Which one?', '[]', 'answered', 'This one', ?, 2, 1, 9, 2)`).bind(`q_${'a'.repeat(22)}`, turn.chatId, turn.turnId, CREATOR, CREATOR).run()
+    await h.end(turn, SIX + 5 * MIN, { outcome: 'done' })
+    expect(await meta(id)).toEqual({ result_text: null, summary_text: 'Sent 2 notices, asked 1 question and saved 2 files', quiet: 0, duration_ms: 5 * MIN })
+    expect(await ready()).toHaveLength(1)
+  })
+
+  it('a change that went out without a card is a change, never a drafted approval, and the run is not quiet', async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    const action = (n: number, verdict: string, state: string, approvedBy: string | null, result: string | null = null) => db.prepare(
+      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, approved_by, chat_id, account_id, account_gen, operation,
+         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, result_json, expires_at_ms, created_at_ms, updated_at_ms)
+       VALUES (?, 1, ?, ?, 'routine', 'tool', ?, ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', ?, 1, 1, '{}', ?, 9, 1, 1)`,
+    ).bind(`ac_RunFacts${String(n).padStart(14, 'A')}`, state, verdict, CREATOR, CREATOR, approvedBy, turn.chatId, `h_facts_${n}`, result)
+    try {
+      await db.batch([
+        action(1, 'run', 'sent', 'grant:pg_1'), action(2, 'run', 'approved', 'switch'),
+        action(3, 'run', 'failed', 'grant:pg_1'), action(4, 'run', 'sent', 'switch', '{"ref":"x","toolError":true}'),
+        // One a pause sent back to wait for the person is a drafted approval again, as is one that always asked.
+        action(5, 'run', 'waiting', null), action(6, 'ask', 'sent', CREATOR),
+      ])
+      await h.end(turn, SIX + 3 * MIN, { outcome: 'done' })
+      expect(await meta(id)).toMatchObject({ summary_text: "Drafted 2 approvals, made 2 changes and couldn't finish 2 changes", quiet: 0 })
+      expect(await ready()).toHaveLength(1)
+    } finally {
+      await db.prepare("DELETE FROM outbox_actions WHERE id LIKE 'ac_RunFacts%'").run()
+    }
+  })
+
+  it("a run that asks again for what an earlier run's card still waits for needs someone: its words say so and its maker is told once", async () => {
+    await world(db)
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    try {
+      await routineRun(db, { routineId: id, chatId: 'rc_earlier_run', creatorId: CREATOR })
+      const ask = (chatId: string) => outbox(db, () => SIX).request(
+        requestCtx({ nowMs: SIX, origin: 'routine', chatId }), { operation: 'shopify.order.tag_add', args: tagArgs(1) }, { mode: 'tool' })
+      const first = await ask('rc_earlier_run')
+      if (first.outcome !== 'waiting') throw new Error(`expected a card, got ${first.outcome}`)
+      expect(await ask(turn.chatId)).toMatchObject({ outcome: 'waiting', existing: true, action: { id: first.action.id } })
+      const ended = { outcome: 'done' as const, askedActions: [first.action.id] }
+      await h.end(turn, SIX + 3 * MIN, ended)
+      await h.end(turn, SIX + 4 * MIN, ended)
+      expect(await slotOf(turn)).toEqual({ summary_text: 'Found 1 approval still waiting', quiet: 0 })
+      expect(await ready()).toHaveLength(1)
+    } finally {
+      await resetOutbox(db)
+    }
+  })
+
+  it("an earlier run's card that was answered, or has expired, by the run's end waits for no one", async () => {
+    for (const change of ["state = 'denied'", 'expires_at_ms = created_at_ms + 1']) {
+      await fresh()
+      await world(db)
+      const h = harness()
+      const { id, turn } = await started(h, 'agent')
+      try {
+        await routineRun(db, { routineId: id, chatId: 'rc_earlier_run', creatorId: CREATOR })
+        const r = await outbox(db, () => SIX).request(
+          requestCtx({ nowMs: SIX, origin: 'routine', chatId: 'rc_earlier_run' }), { operation: 'shopify.order.tag_add', args: tagArgs(1) }, { mode: 'tool' })
+        if (r.outcome !== 'waiting') throw new Error(`expected a card, got ${r.outcome}`)
+        await db.prepare(`UPDATE outbox_actions SET ${change} WHERE id = ?`).bind(r.action.id).run()
+        await h.end(turn, SIX + 3 * MIN, { outcome: 'done', askedActions: [r.action.id] })
+        expect(await slotOf(turn), change).toEqual({ summary_text: 'Nothing to report', quiet: 1 })
+      } finally {
+        await resetOutbox(db)
+      }
+    }
+  })
+
+  it('a failed or stopped team run keeps its fixed words: no summary, never quiet, its duration still kept', async () => {
+    for (const end of [{ outcome: 'failed' as const, failure: 'run_failed' }, { outcome: 'stopped' as const }]) {
+      await fresh()
+      const h = harness()
+      const { id, turn } = await started(h, 'agent')
+      await h.end(turn, SIX + 2 * MIN, end)
+      expect(await meta(id), end.outcome).toEqual({ result_text: null, summary_text: null, quiet: 0, duration_ms: 2 * MIN })
+    }
+  })
+})
+
+describe("a team routine's run in words", () => {
+  it.each([
+    [{ notices: 0, approvals: 0, questions: 0, files: 0 }, 'Nothing to report', true],
+    [{ notices: 1, approvals: 0, questions: 0, files: 0 }, 'Sent 1 notice', false],
+    [{ notices: 0, approvals: 2, questions: 0, files: 0 }, 'Drafted 2 approvals', false],
+    [{ notices: 0, approvals: 0, questions: 1, files: 0 }, 'Asked 1 question', false],
+    [{ notices: 0, approvals: 0, questions: 0, files: 1 }, 'Saved 1 file', false],
+    [{ notices: 1, approvals: 0, questions: 0, files: 3 }, 'Sent 1 notice and saved 3 files', false],
+    [{ notices: 2, approvals: 1, questions: 2, files: 1 }, 'Sent 2 notices, drafted 1 approval, asked 2 questions and saved 1 file', false],
+    [{ notices: 0, approvals: 0, changes: 1, unfinished: 0, questions: 0, files: 0 }, 'Made 1 change', false],
+    [{ notices: 0, approvals: 1, changes: 3, unfinished: 1, questions: 0, files: 0 }, "Drafted 1 approval, made 3 changes and couldn't finish 1 change", false],
+    [{ notices: 0, approvals: 0, waiting: 1, questions: 0, files: 0 }, 'Found 1 approval still waiting', false],
+    [{ notices: 1, approvals: 0, waiting: 2, questions: 0, files: 0 }, 'Sent 1 notice and found 2 approvals still waiting', false],
+  ] as const)('%j reads "%s"', (facts, words, quiet) => {
+    // A row names no changes, and no card still waiting, when there were none.
+    const f = { waiting: 0, changes: 0, unfinished: 0, ...facts }
+    expect(summaryOf(f)).toBe(words)
+    expect(isQuiet(f)).toBe(quiet)
   })
 })
 

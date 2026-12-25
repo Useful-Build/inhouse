@@ -14,7 +14,7 @@
 // counts a resumed session's earlier spend (Agent SDK cost tracking, read 2026-11-20:
 // https://code.claude.com/docs/en/agent-sdk/cost-tracking), so it's stored beside the bill, never added.
 import { StoreUnavailableError } from '../db/sql.ts'
-import type { ReserveInput, UsageLedgerPort } from '../do/brand-agent/ports.ts'
+import type { ModelMicro, ReserveInput, UsageLedgerPort } from '../do/brand-agent/ports.ts'
 import { TURN_CEILING_MICRO } from '../model/catalog.ts'
 import { monthOf, zoneOf } from './month.ts'
 import { ALERT_PCT_SQL, CAP_MICRO_SQL, JOB_BUDGET_MICRO_SQL } from './settings-sql.ts'
@@ -29,7 +29,7 @@ export type ExtendAnswer = Awaited<ReturnType<UsageLedgerPort['extend']>>
 /** The real ledger: the port, plus the runner's cost on `settle` (stored for comparison only). */
 export interface UsageLedger extends UsageLedgerPort {
   /** `runnerCostMicro`: the runner's `costUsd` in micro-USD, kept in `runner_cost_micro`, never added to spend. */
-  settle(turnId: string, micro: number, nowMs: number, runnerCostMicro?: number | null): Promise<void>
+  settle(turnId: string, micro: number, nowMs: number, runnerCostMicro?: number | null, byModel?: ModelMicro | null): Promise<void>
 }
 
 export interface LedgerDeps {
@@ -60,13 +60,57 @@ const jobDelta = (turnId: string, s: string, deltaSql: string, ...params: Val[])
 /** The model's ceiling as SQL over `usage_turns.model` (NULL for a model with none, so its extends never pass). */
 const CEILING_SQL = `(CASE model ${Object.entries(TURN_CEILING_MICRO).map(([m, c]) => `WHEN '${m.replaceAll("'", "''")}' THEN ${c}`).join(' ')} END)`
 
+/** What `headroom` reads: the month, the turn and its job (the job's columns null for a turn with none). */
+type RoomRow = {
+  cap_micro: number; spent_micro: number; month_reserved: number; reserved_micro: number; final: number; ceiling: number | null
+  job_id: string | null; budget_micro: number | null; job_spent_micro: number | null; job_reserved_micro: number | null; job_state: JobBudget['state'] | null
+}
+/** `RoomRow` for one turn (bound: its id), with the cap read from settings as it is now (extend refreshes it the same way). */
+const ROOM_SQL = `SELECT ${CAP_MICRO_SQL} AS cap_micro, m.spent_micro, m.reserved_micro AS month_reserved, t.reserved_micro, t.final,
+    ${CEILING_SQL} AS ceiling, t.job_id, j.budget_micro, j.spent_micro AS job_spent_micro, j.reserved_micro AS job_reserved_micro, j.state AS job_state
+  FROM usage_turns t JOIN usage_months m ON m.month = t.month LEFT JOIN usage_jobs j ON j.job_id = t.job_id
+  WHERE t.turn_id = ?`
+/** The largest need `extend` would grant now (`headroom`): under the cap after every hold, the ceiling and the job, in whole units. */
+const roomOf = (t: RoomRow): number => {
+  if (t.final || t.ceiling === null) return 0
+  let room = Math.min(t.cap_micro - t.spent_micro - t.month_reserved, t.ceiling - t.reserved_micro)
+  if (t.job_id !== null) {
+    if (t.job_state === null || t.budget_micro === null || t.job_spent_micro === null || t.job_reserved_micro === null) throw new Error(`usage: no job row for ${t.job_id}`)
+    room = t.job_state === 'closed' ? 0 : Math.min(room, t.budget_micro - t.job_spent_micro - t.job_reserved_micro)
+  }
+  return Math.floor(room / EXTEND_UNIT_MICRO) * EXTEND_UNIT_MICRO
+}
+
+const isAmount = (v: number) => Number.isSafeInteger(v) && v >= 0
 const amount = (what: string, v: number) => {
-  if (!Number.isSafeInteger(v) || v < 0) throw new Error(`usage: ${what} must be a non-negative integer of micro-USD, got ${v}`)
+  if (!isAmount(v)) throw new Error(`usage: ${what} must be a non-negative integer of micro-USD, got ${v}`)
   return v
 }
 const id = (what: string, v: string) => {
   if (typeof v !== 'string' || v.length === 0 || v.length > 200) throw new Error(`usage: bad ${what}`)
   return v
+}
+
+/**
+ * A split as stored: null for none. One that isn't exactly the settled cost is a bug upstream, but never a reason to
+ * refuse the settle (the gate drops a refused one for good, and with it the bill): logged, and the cost is booked whole
+ * under the turn's own model.
+ */
+const splitJson = (turnId: string, micro: number, byModel: ModelMicro | null): string | null => {
+  if (byModel === null) return null
+  const parts = Object.values(byModel)
+  if (!parts.every(isAmount) || parts.reduce((n, v) => n + v, 0) !== micro) {
+    console.error({ event: 'usage_split_dropped', turnId, micro, byModel })
+    return null
+  }
+  return parts.length === 0 ? null : JSON.stringify(byModel)
+}
+
+/** The runner's own estimate, stored for comparison only: an unusable one is logged and left out, never a refused settle. */
+const runnerCostOf = (turnId: string, runnerCostMicro: number | null): number | null => {
+  if (runnerCostMicro === null || isAmount(runnerCostMicro)) return runnerCostMicro
+  console.error({ event: 'usage_runner_cost_dropped', turnId, runnerCostMicro })
+  return null
 }
 
 export function createUsageLedger(deps: LedgerDeps): UsageLedger {
@@ -95,7 +139,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
   }
 
   /** Settle's batch: books `microSql` (bound with `microParams`) once, at `final = 0`, and records the first alert crossing. */
-  const finalize = async (turnId: string, microSql: string, microParams: Val[], nowMs: number, runnerCost: number | null) => {
+  const finalize = async (turnId: string, microSql: string, microParams: Val[], nowMs: number, runnerCost: number | null, modelJson: string | null) => {
     const s = stamp()
     await batch([
       q(`UPDATE usage_months SET spent_micro = spent_micro + ${microSql},
@@ -103,8 +147,8 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
          WHERE month = (SELECT month FROM usage_turns WHERE turn_id = ? AND final = 0)`, ...microParams, turnId, s, turnId),
       jobDelta(turnId, s, `spent_micro = spent_micro + ${microSql},
         reserved_micro = reserved_micro - (SELECT reserved_micro FROM usage_turns WHERE turn_id = ?)`, ...microParams, turnId),
-      q(`UPDATE usage_turns SET settled_micro = ${microSql}, final = 1, source = 'tally', settled_at_ms = ?, runner_cost_micro = ?, stamp = ?
-         WHERE turn_id = ? AND final = 0 AND EXISTS (SELECT 1 FROM usage_months WHERE stamp = ?)`, ...microParams, nowMs, runnerCost, s, turnId, s),
+      q(`UPDATE usage_turns SET settled_micro = ${microSql}, final = 1, source = 'tally', settled_at_ms = ?, runner_cost_micro = ?, model_micro_json = ?, stamp = ?
+         WHERE turn_id = ? AND final = 0 AND EXISTS (SELECT 1 FROM usage_months WHERE stamp = ?)`, ...microParams, nowMs, runnerCost, modelJson, s, turnId, s),
       q(`UPDATE usage_months SET alert_crossed_at_ms = ?
          WHERE stamp = ? AND alert_crossed_at_ms IS NULL AND cap_micro > 0 AND spent_micro * 100 >= cap_micro * ${ALERT_PCT_SQL}`, nowMs, s),
     ])
@@ -142,7 +186,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       // A zone passed in is the stored value as the start read it: the same `zoneOf` as the ledger's own read.
       const month = monthOf(t.nowMs, t.timeZone === undefined ? await tzNow() : zoneOf(t.timeZone))
       const s = stamp()
-      const [, , , , turnResult, monthResult, jobResult] = await batch([
+      const [, , , , turnResult, monthResult, jobResult, roomResult] = await batch([
         // (1) The month row, its cap refreshed from settings in this transaction.
         q(`INSERT INTO usage_months (month, cap_micro) VALUES (?, ${CAP_MICRO_SQL})
            ON CONFLICT (month) DO UPDATE SET cap_micro = excluded.cap_micro`, month),
@@ -161,11 +205,15 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
         q('SELECT reserved_micro, job_id FROM usage_turns WHERE turn_id = ?', turnId),
         q('SELECT cap_micro, spent_micro FROM usage_months WHERE month = ?', month),
         q('SELECT budget_micro, spent_micro, state FROM usage_jobs WHERE job_id = ?', jobId),
+        // (4) The room the hold leaves, as `headroom` would answer it next.
+        q(ROOM_SQL, turnId),
       ])
       const turn = row<{ reserved_micro: number; job_id: string | null }>(turnResult)
       if (turn) {
         if (jobId !== null && turn.job_id !== jobId) throw new Error('usage: turn reserved for a different job')
-        return { reservedMicro: turn.reserved_micro }
+        const room = row<RoomRow>(roomResult)
+        if (!room) throw new Error('usage: the turn row has no month after its reserve')
+        return { reservedMicro: turn.reserved_micro, roomMicro: roomOf(room) }
       }
       if (jobId !== null && jobSpentOut(jobId, row<JobBudget>(jobResult), START_HOLD_MICRO)) return { refused: 'job_budget' }
       const m = row<{ cap_micro: number; spent_micro: number }>(monthResult)
@@ -218,21 +266,11 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
 
     async headroom(turnIdIn) {
       const turnId = id('turn id', turnIdIn)
-      // The same pools `extend` checks, with the cap read from settings as it is now (extend refreshes it the same way).
-      const t = await db.prepare(`SELECT ${CAP_MICRO_SQL} AS cap_micro, m.spent_micro, m.reserved_micro AS month_reserved, t.reserved_micro, t.final,
-            ${CEILING_SQL} AS ceiling, t.job_id, j.budget_micro, j.spent_micro AS job_spent_micro, j.reserved_micro AS job_reserved_micro, j.state AS job_state
-          FROM usage_turns t JOIN usage_months m ON m.month = t.month LEFT JOIN usage_jobs j ON j.job_id = t.job_id
-          WHERE t.turn_id = ?`).bind(turnId).first<{ cap_micro: number; spent_micro: number; month_reserved: number; reserved_micro: number; final: number;
-            ceiling: number | null; job_id: string | null; budget_micro: number | null; job_spent_micro: number | null; job_reserved_micro: number | null; job_state: JobBudget['state'] | null }>()
+      // The same pools `extend` checks.
+      const t = await db.prepare(ROOM_SQL).bind(turnId).first<RoomRow>()
         .catch((err: unknown) => { throw new StoreUnavailableError('usage ledger', err) })
       if (!t) throw new Error('usage: headroom for a turn that holds nothing')
-      if (t.final || t.ceiling === null) return 0
-      let room = Math.min(t.cap_micro - t.spent_micro - t.month_reserved, t.ceiling - t.reserved_micro)
-      if (t.job_id !== null) {
-        if (t.job_state === null || t.budget_micro === null || t.job_spent_micro === null || t.job_reserved_micro === null) throw new Error(`usage: no job row for ${t.job_id}`)
-        room = t.job_state === 'closed' ? 0 : Math.min(room, t.budget_micro - t.job_spent_micro - t.job_reserved_micro)
-      }
-      return Math.floor(room / EXTEND_UNIT_MICRO) * EXTEND_UNIT_MICRO
+      return roomOf(t)
     },
 
     async close(turnIdIn, callIdIn, actualIn, holdIn) {
@@ -266,10 +304,9 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       return { ledgerHold: t.final ? 0 : t.reserved_micro }
     },
 
-    async settle(turnIdIn, micro, nowMs, runnerCostMicro = null) {
+    async settle(turnIdIn, micro, nowMs, runnerCostMicro = null, byModel = null) {
       const turnId = id('turn id', turnIdIn)
       amount('settled cost', micro)
-      if (runnerCostMicro !== null) amount('runner cost', runnerCostMicro)
       const known = await db.prepare('SELECT 1 AS one FROM usage_turns WHERE turn_id = ?').bind(turnId).first().catch((err: unknown) => {
         throw new StoreUnavailableError('usage ledger', err)
       })
@@ -278,7 +315,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
         if (micro > 0) throw new Error('usage: settle with a cost for a turn that holds nothing')
         return
       }
-      await finalize(turnId, '?', [micro], nowMs, runnerCostMicro)
+      await finalize(turnId, '?', [micro], nowMs, runnerCostOf(turnId, runnerCostMicro), splitJson(turnId, micro, byModel))
     },
 
     async release(turnIdIn, nowMs) {
@@ -291,7 +328,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
         .catch((err: unknown) => { throw new StoreUnavailableError('usage ledger', err) })
       if ((open?.n ?? 0) > 0) throw new Error('usage: release with a call still open (close it first)')
       // Settle with what the tally holds: the closed calls' actual costs (none for a turn cancelled before any call).
-      await finalize(turnId, '(SELECT COALESCE(SUM(actual_micro), 0) FROM usage_extends WHERE turn_id = ? AND closed = 1)', [turnId], nowMs, null)
+      await finalize(turnId, '(SELECT COALESCE(SUM(actual_micro), 0) FROM usage_extends WHERE turn_id = ? AND closed = 1)', [turnId], nowMs, null, null)
     },
   }
 }

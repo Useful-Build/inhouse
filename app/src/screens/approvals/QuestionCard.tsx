@@ -2,8 +2,9 @@
 // happened once answered. The answer is the option's text, exactly. Answered by someone else, expired or withdrawn:
 // the card says so. Kept but not delivered (503): the same answer can be sent again. A live notice that Approvals changed
 // reads the open questions again: one no longer there (answered in another tab, expired) stops offering its options.
-// A connect card (`q.connect`, the agent's connect proposal) draws ConnectBody.tsx in place of its two options. A card of
-// several questions asks them one at a time ("Question 2 of 3", Back) and sends every answer together after the last.
+// A connect card (`q.connect`, the agent's connect proposal) draws ConnectBody.tsx in place of its two options, and a
+// Library delete card (`q.libraryDelete`) LibraryDeleteBody.tsx. A card of several questions asks them one at a time
+// ("Question 2 of 3", Back) and sends every answer together after the last.
 import { useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -11,10 +12,13 @@ import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
+import { focusBack } from '@/lib/focus-back'
 import { Button, Icon, LogoTile } from '../../ui'
 import { ConnectBody } from './ConnectBody'
+import { LibraryDeleteBody } from './LibraryDeleteBody'
 import { proposalName } from '../tools/connect/from-chat'
-import { CONFIRMATION_SHEET } from '../../ui/agent'
+import { ACTION_CARD } from '../chat/ask-look'
+import { IN_CHANNEL } from '../chat/in-channel'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
 import { openQuestions } from './open-questions'
@@ -23,8 +27,8 @@ import type { QuestionReply } from '../../../shared/question-answers'
 const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
 
-/** `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
-export function QuestionCard({ question, onOpenChat, onAnswered, held = false }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean }) {
+/** `onSettled` hears that it needs no answer any more, however that came. `settled`: the page heard that before this card did (it was opened later). `quiet`: the page says what was answered itself (Approvals), so no toast. `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
+export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, settled = false, held = false, quiet = false }: { question: Question; onSettled?: () => void; settled?: boolean; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean; quiet?: boolean }) {
   const [q, setQ] = useState(question)
   // Answered by this person already (a card read again after a reload): it says what they chose. Not a connect card: its
   // own Connect is told by the connected line ConnectBody draws only right after the answer, so a reloaded one says who chose.
@@ -57,8 +61,13 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
   }), [question.id, mine])
   // Settled where no followed run says so (another tab, another page): it is no longer among the open questions. How it
   // settled isn't in that list, so the card says only that it isn't waiting; a `question.updated` that follows says which.
-  const [gone, setGone] = useState(false)
+  const [missing, setGone] = useState(false)
+  // Never over this person's own answer while it's out: its reply says what came of it.
+  const gone = missing || (settled && busy === null)
   const open = q.state === 'open' && !gone
+  const settledRef = useRef(onSettled)
+  useEffect(() => { settledRef.current = onSettled })
+  useEffect(() => { if (!open) settledRef.current?.() }, [open])
   useEffect(() => agent.onApprovalsChanged(() => {
     if (!open || mine) return
     openQuestions().then(list => {
@@ -83,10 +92,10 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
       setMine(true)
       setQ(next)
       // The option buttons are gone once answered: keep the keyboard on the card.
-      headingRef.current?.focus()
+      focusBack(headingRef.current)
       void readAsks()
       onAnswered?.(next)
-      showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check', ms: 4000 })
+      if (!quiet) showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check' })
     }, (e: unknown) => {
       // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.
       if (e instanceof AgentError && e.code === 'conflict') void readAsks()
@@ -97,37 +106,35 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
     }).finally(() => { pressing.current = false; setBusy(null) })
   }
 
-  const outcome = questionOutcome(q, mine) ?? (gone ? GONE_TEXT : null)
+  const outcome = questionOutcome(q, mine) ?? (gone && q.state === 'open' ? GONE_TEXT : null)
   const connect = q.connect ?? null
+  const libraryDelete = q.libraryDelete ?? null
   // An address card's own words are the agent's reason, shown in its body: its heading says only where the tool is.
   const heading = connect?.kind === 'address' ? `Connect ${proposalName(connect)}?` : open ? steps[step]!.question : q.question
   const ofN = open && steps.length > 1 ? `Question ${step + 1} of ${steps.length}` : null
   return (
-    <div role="group" aria-labelledby={titleId} data-question={open || q.state !== 'open' ? q.state : 'settled'} className={cn(CONFIRMATION_SHEET, 'flex w-full flex-col')}>
-      <div className="flex items-start gap-3">
+    <div role="group" aria-labelledby={titleId} data-question={open || q.state !== 'open' ? q.state : 'settled'} className={cn(ACTION_CARD, 'w-full')}>
+      <div className="flex min-h-4.5 min-w-0 items-center gap-1.5 text-approval-meta text-muted-foreground">
         {connect?.kind === 'catalog'
-          ? <span aria-hidden="true"><LogoTile k={connect.catalogKey} size="md" /></span>
-          : (
-            <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full border border-border bg-draft-kind text-foreground-3">
-              <Icon name={connect !== null ? 'link' : 'forum'} size={20} />
-            </span>
-          )}
-        <div className="min-w-0 flex-1">
-          <div className="text-sm text-muted-foreground">{connect !== null ? 'Your Inhouse agent proposes' : 'Your Inhouse agent asks'}{ofN !== null && <span data-question-step> · {ofN}</span>}</div>
-          <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-md font-strong tracking-card whitespace-pre-line wrap-anywhere outline-none">{heading}</h3>
-        </div>
+          ? <span aria-hidden="true" className="flex"><LogoTile k={connect.catalogKey} size="meta" /></span>
+          : <span aria-hidden="true" className="flex size-4 flex-none items-center justify-center"><Icon name={connect !== null ? 'link' : libraryDelete !== null ? 'delete' : 'forum'} size={14} /></span>}
+        <span className="min-w-0 flex-1">{connect !== null ? 'Your Inhouse agent proposes' : 'Your Inhouse agent asks'}{ofN !== null && <span data-question-step> · {ofN}</span>}</span>
         {onOpenChat && q.chatId && (
           <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the task: ${heading}`}
-            className="flex flex-none items-center gap-0.5 self-center text-base text-foreground-3 hover:text-foreground">
-            Open<Icon name="chevron_right" size={18} />
+            className="-my-0.75 -mr-1.5 ml-1 flex h-6 flex-none items-center gap-px rounded-approval-open pr-1 pl-2 font-medium text-foreground-2 transition-colors hover:bg-answer-tint">
+            Open<Icon name="chevron_right" size={14} />
           </button>
         )}
       </div>
+      <h3 id={titleId} ref={headingRef} tabIndex={-1} className="m-0 mt-3 text-approval-title leading-tight font-semibold tracking-approval-title text-balance whitespace-pre-line wrap-anywhere outline-none">{heading}</h3>
+      {open && q.inChannel && <p className="m-0 mt-1 text-sm text-muted-foreground">{IN_CHANNEL}</p>}
       {connect !== null && <ConnectBody question={q} connect={connect} open={open} busy={busy !== null || held} onAnswer={answer} />}
-      {open && connect === null && (
+      {libraryDelete !== null && <LibraryDeleteBody card={libraryDelete} open={open} busy={busy !== null || held} onAnswer={answer} />}
+      {open && connect === null && libraryDelete === null && (
         <div className="mt-3 flex flex-wrap gap-2">
+          {/* The second click of a double click would land on the next question's option, not read yet. A keyboard press has detail 0. */}
           {steps[step]!.options.map(o => (
-            <Button key={o} variant="soft" disabled={busy !== null || held} onClick={() => pickStep(o)} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>
+            <Button key={o} variant="soft" disabled={busy !== null || held} onClick={e => { if (e.detail < 2) pickStep(o) }} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>
           ))}
           {step > 0 && <Button variant="ghost" disabled={busy !== null} onClick={() => { setError(null); setGiven(given.slice(0, -1)) }} className="h-auto min-h-8 py-1.5">Back</Button>}
         </div>

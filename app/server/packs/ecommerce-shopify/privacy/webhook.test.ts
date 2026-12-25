@@ -33,7 +33,9 @@ import { DUE_MS, privacyRequestStore, requestIdFor } from './store.ts'
 const db = env.DB
 const READ = 'test-only-webhook-read-app-secret'
 const WRITE = 'test-only-webhook-write-app-secret'
-const hookEnv = { DB: db, SHOPIFY_WEBHOOK_SECRETS: JSON.stringify([READ, WRITE]) }
+const hookEnv = { DB: db, SHOPIFY_WEBHOOK_SECRETS: JSON.stringify([READ, WRITE]), FILES: env.FILES, AUDIT_HASH_KEY: env.AUDIT_HASH_KEY, BRAND_AGENT: env.BRAND_AGENT, SLACK_SIGNING_SECRET: undefined, HUB_DELIVERY: env.HUB_DELIVERY }
+/** These handlers leave nothing for after the answer. */
+const later = { waitUntil: () => { throw new Error('nothing runs after the answer') } }
 const enc = new TextEncoder()
 const EMAIL = 'invented.customer@example.test'
 const PHONE = '+15550100999'
@@ -59,7 +61,7 @@ async function deliver(topic: Topic, o: { webhookId?: string | null; secret?: st
   if (o.secret !== null) headers['X-Shopify-Hmac-Sha256'] = await signShopifyBody(bytes, o.secret ?? READ)
   const sent = o.tamper ? raw.replace('954889', '954880') : raw
   const request = new Request(`http://brand.localhost:8787/api/webhooks/shopify/${PAYLOADS[topic].path}`, { method: o.method ?? 'POST', headers, body: o.method === 'GET' ? undefined : sent })
-  const res = await serveWebhook(webhookRoutes, accessMatrix, request, (o.env ?? hookEnv) as typeof hookEnv, 'req-hook')
+  const res = await serveWebhook(webhookRoutes, accessMatrix, request, (o.env ?? hookEnv) as typeof hookEnv, 'req-hook', later)
   return { res, webhookId: headers['X-Shopify-Webhook-Id'] }
 }
 
@@ -96,7 +98,7 @@ describe('the signature (failure 1)', () => {
     const req = new Request('http://brand.localhost:8787/api/webhooks/shopify/shop-redact', {
       method: 'POST', body: bytes, headers: { 'Content-Type': 'application/json', 'X-Shopify-Topic': 'shop/redact', 'X-Shopify-Webhook-Id': 'wh-x', 'X-Shopify-Hmac-Sha256': 'not-a-signature' },
     })
-    expect((await serveWebhook(webhookRoutes, accessMatrix, req, hookEnv, 'r'))?.status).toBe(401)
+    expect((await serveWebhook(webhookRoutes, accessMatrix, req, hookEnv, 'r', later))?.status).toBe(401)
     expect((await deliver('shop/redact', { secret: WRITE })).res?.status).toBe(200)
   })
 })
@@ -281,7 +283,7 @@ describe('refused before anything is recorded (failures 6 and 7)', () => {
     expect((await deliver('shop/redact', { method: 'GET' })).res).toBeNull()
     expect((await deliver('shop/redact', { method: 'PUT' })).res).toBeNull()
     const other = new Request('http://brand.localhost:8787/api/webhooks/shopify/orders-create', { method: 'POST', body: '{}' })
-    expect(await serveWebhook(webhookRoutes, accessMatrix, other, hookEnv, 'r')).toBeNull()
+    expect(await serveWebhook(webhookRoutes, accessMatrix, other, hookEnv, 'r', later)).toBeNull()
   })
   it('a correctly signed POST to a near path is not a webhook: the Worker sends it to sign-in, 401, nothing recorded (failure 7)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -289,7 +291,7 @@ describe('refused before anything is recorded (failures 6 and 7)', () => {
     const headers = { 'Content-Type': 'application/json', 'X-Shopify-Topic': 'customers/redact', 'X-Shopify-Webhook-Id': newWebhookId(), 'X-Shopify-Hmac-Sha256': await signShopifyBody(enc.encode(raw), READ) }
     for (const path of ['/api/webhooks/shopify/customers-redact/', '/api/webhooks/shopify/customers-redact-x', '/api/webhooks/shopify%2Fcustomers-redact', '/api/webhooks%2Fshopify%2Fcustomers-redact', '/api/webhooks/shopify/customers%2Dredact']) {
       const request = new Request(`http://brand.localhost:8787${path}`, { method: 'POST', headers, body: raw })
-      expect(await serveWebhook(webhookRoutes, accessMatrix, request.clone() as Request, hookEnv, 'r'), path).toBeNull()
+      expect(await serveWebhook(webhookRoutes, accessMatrix, request.clone() as Request, hookEnv, 'r', later), path).toBeNull()
       const res = await worker.fetch(request as never, { ...env, ...hookEnv } as Env, {} as ExecutionContext)
       expect(res.status, path).toBe(401)
     }
@@ -301,7 +303,7 @@ describe('refused before anything is recorded (failures 6 and 7)', () => {
     const table = [{ method: 'POST' as const, pattern: '/api/webhooks/shopify/shop-redact', handler }]
     const rows = accessMatrix.map(r => (r.pattern === '/api/webhooks/shopify/shop-redact' ? { ...r, class: 'open' as const } : r))
     const req = new Request('http://brand.localhost:8787/api/webhooks/shopify/shop-redact', { method: 'POST', body: '{}' })
-    expect((await serveWebhook(table, rows, req, hookEnv, 'r'))?.status).toBe(500)
+    expect((await serveWebhook(table, rows, req, hookEnv, 'r', later))?.status).toBe(500)
     expect(handler).not.toHaveBeenCalled()
     expect(error).toHaveBeenCalledWith({ event: 'route_without_matrix_row', requestId: 'r', method: 'POST', pattern: '/api/webhooks/shopify/shop-redact' })
   })

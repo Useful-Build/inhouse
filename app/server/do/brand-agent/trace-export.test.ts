@@ -58,7 +58,7 @@ describe('which turns are sent, and when', () => {
   it("a turn that made a model call is sent at its settle, with the tally the ledger booked", () => traced(async (h, sent) => {
     const a = ok(await h.submit('c1', 'key-tex02'))
     await settle()
-    expect(await h.core.admitModelCall(a.turnId, 'c1', { model: 'claude-sonnet-5-5', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro: 100_000 })).toEqual({ granted: true })
+    expect(await h.core.admitModelCall(a.turnId, 'c1', { model: 'claude-sonnet-5-6', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro: 100_000 })).toEqual({ granted: true })
     await h.core.renewModelCall(a.turnId, 'c1', U(0))
     await h.core.releaseModelCall(a.turnId, 'c1', { usage: U(30_000), cut: false })
     h.push(a.turnId, ...fullAnswer('done', 2))
@@ -174,7 +174,7 @@ describe('what a turn carries', () => {
     await d1Chat('c-res', 'm_system')
     h.core.setOnDeferred(async () => ({ ok: true }))
     const a = ok(await internalSubmit(h.core, h.sql, h.registry, {
-      chatId: 'c-res', by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
+      chatId: 'c-res', by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
       maxTurns: 25, webFetchDomains: null,
       input: { clientTurnKey: 'key-res01', text: 'routine', priority: 'next', model: 'sonnet', attachments: [] },
     }))

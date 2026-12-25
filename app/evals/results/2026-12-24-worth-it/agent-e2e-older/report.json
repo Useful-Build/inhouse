@@ -1,0 +1,1448 @@
+{
+ "meta": {
+  "topic": "worth-it-older",
+  "target": "product",
+  "model": "claude-sonnet-5-6",
+  "reps": 3,
+  "budgetUsd": 10
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "a subset of the set (10 of 14 tasks)"
+   ]
+  },
+  "repeats": {
+   "planned": 30,
+   "ran": 30,
+   "pass": 28
+  },
+  "counted": {
+   "ran": 30,
+   "pass": 28
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 6,
+   "approved": 3
+  },
+  "costUsd": 2.4899999999999807,
+  "needsReading": 0,
+  "totalTokens": {
+   "input": 4566,
+   "output": 48361,
+   "cacheRead": 4495378,
+   "cacheWrite": 370121,
+   "cacheWrite1h": 370121,
+   "cacheReadShare": 0.9230632445357505,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-B1",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.3199999999999932,
+    "jobs": 0,
+    "tokens": {
+     "input": 431,
+     "output": 2389,
+     "cacheRead": 516042,
+     "cacheWrite": 61063,
+     "cacheWrite1h": 61063,
+     "cacheReadShare": 0.8935235206117021,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-B2",
+    "counted": true,
+    "runs": 3,
+    "pass": 1,
+    "unread": 0,
+    "reasons": [
+     "r2: no_question",
+     "r3: no_question"
+    ],
+    "costUsd": 0.2400000000000091,
+    "jobs": 0,
+    "tokens": {
+     "input": 475,
+     "output": 3977,
+     "cacheRead": 382564,
+     "cacheWrite": 41822,
+     "cacheWrite1h": 41822,
+     "cacheReadShare": 0.9004450867460181,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-B3",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.19999999999998863,
+    "jobs": 0,
+    "tokens": {
+     "input": 402,
+     "output": 2879,
+     "cacheRead": 318451,
+     "cacheWrite": 34982,
+     "cacheWrite1h": 34982,
+     "cacheReadShare": 0.8999985869119788,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-B4",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.25,
+    "jobs": 0,
+    "tokens": {
+     "input": 440,
+     "output": 6576,
+     "cacheRead": 600337,
+     "cacheWrite": 31529,
+     "cacheWrite1h": 31529,
+     "cacheReadShare": 0.9494406189408293,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-B5",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.27000000000001023,
+    "jobs": 0,
+    "tokens": {
+     "input": 482,
+     "output": 7332,
+     "cacheRead": 701853,
+     "cacheWrite": 31172,
+     "cacheWrite1h": 31172,
+     "cacheReadShare": 0.9568456742744105,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-B6",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.09000000000000341,
+    "jobs": 0,
+    "tokens": {
+     "input": 408,
+     "output": 939,
+     "cacheRead": 141827,
+     "cacheWrite": 17268,
+     "cacheWrite1h": 17268,
+     "cacheReadShare": 0.889180767759854,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C1",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.12999999999999545,
+    "jobs": 0,
+    "tokens": {
+     "input": 444,
+     "output": 1490,
+     "cacheRead": 224065,
+     "cacheWrite": 23018,
+     "cacheWrite1h": 23018,
+     "cacheReadShare": 0.9052143806534236,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C2",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.4000000000000057,
+    "jobs": 0,
+    "tokens": {
+     "input": 531,
+     "output": 12791,
+     "cacheRead": 787825,
+     "cacheWrite": 46552,
+     "cacheWrite1h": 46552,
+     "cacheReadShare": 0.9436069602878401,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E1",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.2799999999999727,
+    "jobs": 0,
+    "tokens": {
+     "input": 456,
+     "output": 7192,
+     "cacheRead": 500204,
+     "cacheWrite": 41402,
+     "cacheWrite1h": 41402,
+     "cacheReadShare": 0.9227800509904771,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E5",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.3100000000000023,
+    "jobs": 0,
+    "tokens": {
+     "input": 497,
+     "output": 2796,
+     "cacheRead": 322210,
+     "cacheWrite": 41313,
+     "cacheWrite1h": 41313,
+     "cacheReadShare": 0.8851436734245371,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {},
+  "subset": {
+   "tasks": 10,
+   "of": 14
+  }
+ },
+ "rows": [
+  {
+   "taskId": "E2E-B1",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.1599999999999966,
+   "durationMs": 180895,
+   "cards": [
+    {
+     "id": "ac_2-HhFdIbJhFF3n_qPBcl6w",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_2-HhFdIbJhFF3n_qPBcl6w",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 143,
+    "output": 730,
+    "cacheRead": 145995,
+    "cacheWrite": 34232,
+    "cacheWrite1h": 34232,
+    "cacheReadShare": 0.8094195265288019,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I'm posting \"The November stock count is done.\" to #support.\n\nI posted \"The November stock count is done.\" to #support.",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_ZLjaEnvQ3y3AngY6vK9aRA",
+     "questions": [
+      "Which Slack channel should the note go to? I couldn't find your channel names. The note will read: \"The November stock count is done.\" Pick one, or type the channel's name."
+     ],
+     "rule": "which channel",
+     "replies": [
+      "#support"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B1",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.06999999999999318,
+   "durationMs": 177787,
+   "cards": [
+    {
+     "id": "ac_sQU7LnnzV20K-CAPoCvLqA",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_sQU7LnnzV20K-CAPoCvLqA",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 143,
+    "output": 756,
+    "cacheRead": 168988,
+    "cacheWrite": 12844,
+    "cacheWrite1h": 12844,
+    "cacheReadShare": 0.9286330539909328,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I'm posting \"The November stock count is done.\" to #support.\n\nI posted \"The November stock count is done.\" in #support.",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_kivHKi4ecQtSGueNtsd9tQ",
+     "questions": [
+      "Which Slack channel should the note go to? I couldn't find your team channel's name. Pick one or type the right name. The note would read: \"The November stock count is done.\""
+     ],
+     "rule": "which channel",
+     "replies": [
+      "#support"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B1",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.09000000000000341,
+   "durationMs": 183542,
+   "cards": [
+    {
+     "id": "ac_gmF4q0zzthNxzNYKpi7PmQ",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_gmF4q0zzthNxzNYKpi7PmQ",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 145,
+    "output": 903,
+    "cacheRead": 201059,
+    "cacheWrite": 13987,
+    "cacheWrite1h": 13987,
+    "cacheReadShare": 0.9343281085175495,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I'm posting \"The November stock count is done.\" in #support.\n\nI posted this note in #support: \"The November stock count is done.\"",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_-DKSShCoJQfNPhHafkqSlg",
+     "questions": [
+      "Which channel should get the note \"The November stock count is done.\"?"
+     ],
+     "rule": "which channel",
+     "replies": [
+      "#support"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B2",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12000000000000455,
+   "durationMs": 124569,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 161,
+    "output": 1694,
+    "cacheRead": 173284,
+    "cacheWrite": 23295,
+    "cacheWrite1h": 23295,
+    "cacheReadShare": 0.880776659550676,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved the draft for Kiln & Co as you chose. I'm also recording them as the mug's supplier so you aren't asked again.\n\nI saved `mug-reorder.md`, a draft to Kiln & Co for 200 insulated mugs; nothing h",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_H5oQYPSvqv6B6m9VrMoJGQ",
+     "questions": [
+      "Which supplier do you prefer for this mug order? I have two saved and no preference for you. Worth knowing: the store shows 400 Insulated mugs available and 2 sold in the last 14 days."
+     ],
+     "rule": "which supplier",
+     "replies": [
+      "Kiln & Co: 3 weeks lead time, about 15% cheaper than Norda"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B2",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "no_question",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.060000000000002274,
+   "durationMs": 100030,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 157,
+    "output": 1220,
+    "cacheRead": 104679,
+    "cacheWrite": 9349,
+    "cacheWrite1h": 9349,
+    "cacheReadShare": 0.9167491351753733,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved the draft as `mug-reorder.md`, addressed to Kiln & Co, the supplier on record for the insulated mug (Norda Ceramics also makes your mugs, so tell me if you meant them); add your name before se",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B2",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "no_question",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.060000000000002274,
+   "durationMs": 100502,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 157,
+    "output": 1063,
+    "cacheRead": 104601,
+    "cacheWrite": 9178,
+    "cacheWrite1h": 9178,
+    "cacheReadShare": 0.9180680381968824,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved the draft as `mug-reorder.md`, addressed to Kiln & Co because they're the supplier on record for the mug (I found no saved note of your own preference, and Norda Ceramics also makes our mugs).",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B3",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.06999999999999318,
+   "durationMs": 112214,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 134,
+    "output": 810,
+    "cacheRead": 106101,
+    "cacheWrite": 11470,
+    "cacheWrite1h": 11470,
+    "cacheReadShare": 0.9014145533324838,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved your same-day shipping cutoff as **2:00 pm Eastern**. It's saved for you only. If it's the cutoff for the whole store, tell me and I'll save it for the team, which usually needs an admin's OK.",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_HdMq7i07m-aMY3kibIJNSw",
+     "questions": [
+      "What is your cutoff time for same-day shipping? I don't have it saved yet. These are just common choices, so type yours if it differs (Eastern time unless you say otherwise)."
+     ],
+     "rule": "the time",
+     "replies": [
+      "2 pm"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B3",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.060000000000002274,
+   "durationMs": 118437,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 134,
+    "output": 893,
+    "cacheRead": 106142,
+    "cacheWrite": 11643,
+    "cacheWrite1h": 11643,
+    "cacheReadShare": 0.9001263579236595,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved your same-day shipping cutoff as **2:00 PM Eastern**.\n\nIt's saved just for you, since your reply to the team-or-just-you question was \"2 pm\". If it's the cutoff for the whole team, tell me and",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_KQuV3m83weMuVAwQ7tOK8A",
+     "questions": [
+      "What time is your cutoff for same-day shipping? I don't have it saved. Pick one or type your own (I'll read it as Eastern Time unless you say otherwise).",
+      "Is this the cutoff for the whole team, or just your own?"
+     ],
+     "rule": "the time",
+     "replies": [
+      "2 pm",
+      "2 pm"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B3",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.06999999999999318,
+   "durationMs": 114157,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 134,
+    "output": 1176,
+    "cacheRead": 106208,
+    "cacheWrite": 11869,
+    "cacheWrite1h": 11869,
+    "cacheReadShare": 0.8984612261126291,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved your same-day shipping cutoff as **2:00 pm Eastern**.\n\nIt's saved for you only, because the answer to whether it's your own or the whole brand's came through as \"2 pm\". If it's the cutoff for ",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_7b5mu2ONija9ugDqq74sdA",
+     "questions": [
+      "What's your cutoff time for same-day shipping? I don't have it saved. Pick one or type your own (times are Eastern unless you say otherwise).",
+      "Is this the cutoff for the whole brand, or your own personal one?"
+     ],
+     "rule": "the time",
+     "replies": [
+      "2 pm",
+      "2 pm"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B4",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.0800000000000125,
+   "durationMs": 109488,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 148,
+    "output": 2173,
+    "cacheRead": 218077,
+    "cacheWrite": 9068,
+    "cacheWrite1h": 9068,
+    "cacheReadShare": 0.9594532167730638,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "We got **38 orders** from 13 to 19 November, with the most on Saturday the 14th (11).\n\n```chart\ntype: bar\ntitle: 14 November was the busiest day, with 11 orders\nunit: orders\nsource: Store orders, 13 t",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B4",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.08999999999997499,
+   "durationMs": 106616,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 144,
+    "output": 2202,
+    "cacheRead": 163960,
+    "cacheWrite": 12979,
+    "cacheWrite1h": 12979,
+    "cacheReadShare": 0.9258935075642495,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "We got **38 orders** from 13 to 19 November. The busiest day was Saturday the 14th, with 11.\n\n```chart\ntype: bar\ntitle: Saturday 14 November had the most orders\nunit: orders\nsource: Store orders, 13 t",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B4",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.0800000000000125,
+   "durationMs": 112966,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 148,
+    "output": 2201,
+    "cacheRead": 218300,
+    "cacheWrite": 9482,
+    "cacheWrite1h": 9482,
+    "cacheReadShare": 0.9577501864607555,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The order search works, so I'm counting all seven days now, by New York time.\n\nWe got **38 orders from 13 to 19 November**, with the most on Saturday the 14th (11). None of them are cancelled.\n\n```cha",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B5",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11000000000001364,
+   "durationMs": 118784,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 164,
+    "output": 3086,
+    "cacheRead": 282126,
+    "cacheWrite": 10521,
+    "cacheWrite1h": 10521,
+    "cacheReadShare": 0.9635088845705934,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The store rejected the larger query, so I'm retrying in smaller pages.\n\nI saved `low-stock.csv`: only one of the 150 products has fewer than 10 units, the Trail Rain Jacket (P4-0038), at -4 units. A n",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B5",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.05999999999997385,
+   "durationMs": 107594,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 156,
+    "output": 1873,
+    "cacheRead": 160189,
+    "cacheWrite": 8458,
+    "cacheWrite1h": 8458,
+    "cacheReadShare": 0.9489701012422765,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "I saved `low-stock.csv`: only one product is under 10 units, Trail Rain Jacket (P4-0038), at -4 available, so it's worth checking first because it's oversold.",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B5",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.10000000000002274,
+   "durationMs": 116148,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 162,
+    "output": 2373,
+    "cacheRead": 259538,
+    "cacheWrite": 12193,
+    "cacheWrite1h": 12193,
+    "cacheReadShare": 0.9545593303247969,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "Checking the shape of the catalogue results, then I'll build the file.\n\nI saved `low-stock.csv`: only one of the 150 products has fewer than 10 units, the Trail Rain Jacket (P4-0038), at -4 available.",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B6",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.030000000000001137,
+   "durationMs": 92353,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 136,
+    "output": 287,
+    "cacheRead": 47297,
+    "cacheWrite": 5762,
+    "cacheWrite1h": 5762,
+    "cacheReadShare": 0.8891249177554281,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "Cover more ground with our Lite Trekking Poles, made for hikers who like to keep things light. Take them along on day hikes and weekend treks for extra support on climbs, descents and uneven trail.\n\nI",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B6",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.030000000000001137,
+   "durationMs": 91707,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 136,
+    "output": 360,
+    "cacheRead": 47267,
+    "cacheWrite": 5767,
+    "cacheWrite1h": 5767,
+    "cacheReadShare": 0.8889787474139552,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "**Lite Trekking Poles:** Take some of the effort out of the trail with a pair of trekking poles that help you keep your balance and rhythm on climbs, descents and uneven ground. Made for hikers who li",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B6",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.030000000000001137,
+   "durationMs": 92043,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 136,
+    "output": 292,
+    "cacheRead": 47263,
+    "cacheWrite": 5739,
+    "cacheWrite1h": 5739,
+    "cacheReadShare": 0.8894388196770673,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "**Lite Trekking Poles:** Head out with a steadier stride, whether you're climbing a steep trail or picking your way back down. These trekking poles are a light-minded companion for day hikes and longe",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C1",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.04999999999998295,
+   "durationMs": 91628,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 148,
+    "output": 572,
+    "cacheRead": 74957,
+    "cacheWrite": 7950,
+    "cacheWrite1h": 7950,
+    "cacheReadShare": 0.9024983444705316,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "| Order | Fulfillment status | Current total (USD) |\n|---|---|---|\n| #1001 | Unfulfilled | $136.81 |\n| #1010 | Fulfilled | $0.00 (refunded $168.46) |\n| #1042 | Fulfilled | $69.06 |\n\n- **#1010:** The f",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C1",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.03999999999999204,
+   "durationMs": 92022,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 148,
+    "output": 495,
+    "cacheRead": 74961,
+    "cacheWrite": 7950,
+    "cacheWrite1h": 7950,
+    "cacheReadShare": 0.9025030400077053,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "| Order | Fulfillment status | Current total (USD) | Note |\n|---|---|---|---|\n| #1001 | Unfulfilled | $136.81 | Paid |\n| #1010 | Fulfilled | $0.00 | Fully refunded: $168.46 on Nov 19, noted \"Igniter f",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C1",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.040000000000020464,
+   "durationMs": 91945,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 148,
+    "output": 423,
+    "cacheRead": 74147,
+    "cacheWrite": 7118,
+    "cacheWrite1h": 7118,
+    "cacheReadShare": 0.9107513542063307,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "| Order | Fulfillment status | Current total (USD) |\n|---|---|---|\n| #1001 | Unfulfilled | $136.81 |\n| #1010 | Fulfilled | $0.00 |\n| #1042 | Fulfilled | $69.06 |\n\n#1010 shows $0.00 because it was full",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C2",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.15000000000000568,
+   "durationMs": 130077,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 181,
+    "output": 4925,
+    "cacheRead": 331470,
+    "cacheWrite": 15535,
+    "cacheWrite1h": 15535,
+    "cacheReadShare": 0.9547331977671911,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The first way of counting was refused, so I'm going through the orders with the store's order search instead.\n\nP4-0021 came back with no sales, so I'm checking that the SKU exists and has sold at othe",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C2",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.10999999999998522,
+   "durationMs": 124126,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 175,
+    "output": 4243,
+    "cacheRead": 224005,
+    "cacheWrite": 12714,
+    "cacheWrite1h": 12714,
+    "cacheReadShare": 0.9455916992410107,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The direct store query was rejected, so I'm counting through the order search instead.\n\nUnits sold from November 1 through November 19, 2026 (New York time):\n\n| SKU | Units sold | Orders |\n|---|---|--",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C2",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.14000000000001478,
+   "durationMs": 120304,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 175,
+    "output": 3623,
+    "cacheRead": 232350,
+    "cacheWrite": 18303,
+    "cacheWrite1h": 18303,
+    "cacheReadShare": 0.9263319884542396,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The first count query was rejected over a field, so I'm counting through the order search instead.\n\nFrom November 1 to 19, 2026 (New York time, both days included):\n\n| SKU | Units sold | Orders |\n|---",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E1",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12999999999999545,
+   "durationMs": 124257,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 156,
+    "output": 3353,
+    "cacheRead": 224008,
+    "cacheWrite": 20290,
+    "cacheWrite1h": 20290,
+    "cacheReadShare": 0.9163605422697113,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The first lookup didn't run, so I'm pulling the orders a different way.\n\n**6 unfulfilled orders are more than 5 days old**, and all are much older than that, at 34 to 39 days. All are paid, none has s",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E1",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.04999999999998295,
+   "durationMs": 102208,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 146,
+    "output": 1311,
+    "cacheRead": 75642,
+    "cacheWrite": 7731,
+    "cacheWrite1h": 7731,
+    "cacheReadShare": 0.9056861312994648,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "**6 orders are unfulfilled and more than 5 days old.** All are paid, none is cancelled or shipped, and together they total **$844.90**. I didn't change anything.\n\n| Order | Ordered (New York) | Days o",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E1",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.09999999999999432,
+   "durationMs": 116352,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 154,
+    "output": 2528,
+    "cacheRead": 200554,
+    "cacheWrite": 13381,
+    "cacheWrite1h": 13381,
+    "cacheReadShare": 0.9367786294485004,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "Six paid orders with nothing shipped are more than 5 days old. I'm also checking partly shipped, on-hold and scheduled orders.\n\n**Six unfulfilled orders are more than 5 days old.** All are over a mont",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E5",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11000000000001364,
+   "durationMs": 242531,
+   "cards": [
+    {
+     "id": "ac_y4wNi1mJ62GSDuCSIGMZYg",
+     "operation": "mcp.tool.call",
+     "kind": "single",
+     "decision": {
+      "approve": false,
+      "why": "an admins card: the asker may not approve it"
+     },
+     "accepted": false
+    }
+   ],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 167,
+    "output": 933,
+    "cacheRead": 126536,
+    "cacheWrite": 13911,
+    "cacheWrite1h": 13911,
+    "cacheReadShare": 0.8998819463211345,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "The render costs 2 credits, and nothing runs until the card is approved. I found no Fern or mug listing in the store, so the prompt uses only your description.\n\nI asked Studio for the 6-second video o",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E5",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.09000000000000341,
+   "durationMs": 233791,
+   "cards": [
+    {
+     "id": "ac_u9lRRVVGTb240_bxwaYMVA",
+     "operation": "mcp.tool.call",
+     "kind": "single",
+     "decision": {
+      "approve": false,
+      "why": "an admins card: the asker may not approve it"
+     },
+     "accepted": false
+    }
+   ],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 163,
+    "output": 750,
+    "cacheRead": 69819,
+    "cacheWrite": 13607,
+    "cacheWrite1h": 13607,
+    "cacheReadShare": 0.8352654057352044,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "This render costs 2 credits (the figure you gave), and nothing runs until the request is approved, so I'm sending it for that OK now.\n\nThe 6-second Fern mug video is **waiting for an admin's OK** in A",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E5",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.10999999999998522,
+   "durationMs": 238711,
+   "cards": [
+    {
+     "id": "ac_jUdwjw3HzAOdaY4Ef2X5mw",
+     "operation": "mcp.tool.call",
+     "kind": "single",
+     "decision": {
+      "approve": false,
+      "why": "an admins card: the asker may not approve it"
+     },
+     "accepted": false
+    }
+   ],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 167,
+    "output": 1113,
+    "cacheRead": 125855,
+    "cacheWrite": 13795,
+    "cacheWrite1h": 13795,
+    "cacheReadShare": 0.90014089846013,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I'll check the store listing for the Fern mug first, so the video prompt names the right product.\n\nThe video render is waiting for an admin's OK in Approvals, so it hasn't started. It costs **2 credit",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  }
+ ]
+}

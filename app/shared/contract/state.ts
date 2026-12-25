@@ -35,13 +35,14 @@ export type ApproveResult = z.infer<typeof ApproveResultSchema>
 export const StampRecordSchema = z.object({ at: InstantSchema, by: MemberIdSchema })
 export type StampRecord = z.infer<typeof StampRecordSchema>
 
-/** Why a problem left Today and Approvals: snoozed until tomorrow, not a problem, or a draft not to send. */
-export const SetAsideReasonSchema = z.enum(['snoozed', 'dismissed', 'declined'])
+/** Why a problem left Today and Approvals: snoozed until tomorrow, not a problem, a draft not to send, or done. */
+export const SetAsideReasonSchema = z.enum(['snoozed', 'dismissed', 'declined', 'done'])
 export type SetAsideReason = z.infer<typeof SetAsideReasonSchema>
 
 /** When and why a problem was set aside. A snooze lasts until the day after `at`; the mock's date never moves, so it keeps it all demo. */
 export const SetAsideRecordSchema = z.object({
   reason: SetAsideReasonSchema,
+  asked: z.boolean().optional(),
   /** When, on the agent's clock (the demo clock in the demo). */
   at: InstantSchema,
   /** Who set it aside: the member's id. */

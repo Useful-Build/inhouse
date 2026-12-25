@@ -2,7 +2,8 @@
 // hub's contract, so the value is copied, and this keeps the copy equal.
 import { describe, expect, it } from 'vitest'
 import { THROTTLE_WAIT_MS as HUB, WRITE_RESULT_MAX_BYTES as HUB_RESULT_MAX } from '../../hub/index/contract.ts'
-import { actingOf, expectFor, expectOf, outcomeOf, THROTTLE_WAIT_MS, WRITE_RESULT_MAX_BYTES } from './hub-call.ts'
+import { actingOf, expectFor, expectOf, outcomeOf, partialJson, THROTTLE_WAIT_MS, WRITE_RESULT_MAX_BYTES } from './hub-call.ts'
+import { needsCheckText, sentText, partForAgent } from './words.ts'
 import { WriteRequestSchema } from '../../hub/index/schemas.ts'
 
 describe('the throttle wait', () => {
@@ -26,6 +27,37 @@ describe('the sent result', () => {
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x answered with an error', result: 'Folder is locked.' } } })).toEqual({ kind: 'sent', ref: 'x answered with an error', result: 'Folder is locked.' })
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'é'.repeat(64 * 1024 + 1) } } })).toEqual({ kind: 'needs_check', why: 'bad_result' })
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024) } } })).toMatchObject({ kind: 'sent' })
+  })
+})
+
+// An order held only in part. Ways it can go wrong: it reads as done, the permission that hides the rest isn't named, or
+// once a person says it went out the card and the agent read that all of it did.
+describe('an order held or released in part', () => {
+  const stored = (detail: string) => {
+    const o = outcomeOf({ value: { ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${detail}` }, sent: 'unknown' } })
+    expect(o.kind).toBe('needs_check')
+    return partialJson(o)
+  }
+  it('is a check that keeps the hold ids and says what is held, what can still ship and which permission is missing', () => {
+    const json = stored('part held; holds 501,502; missing write_third_party_fulfillment_orders')
+    expect(JSON.parse(json!)).toMatchObject({ part: { did: 'held', holds: ['501', '502'], missingScope: 'write_third_party_fulfillment_orders' } })
+    expect(needsCheckText(json)).toBe('Only part of this order is on hold. The rest may still ship. Shopify hasn’t given Inhouse the write_third_party_fulfillment_orders permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.')
+    expect(needsCheckText(stored('part released; holds 501'))).toBe('Inhouse’s hold came off only part of this order. The rest may still be on hold.')
+  })
+  it('says the same once a person has seen it, and the agent is told to say exactly that', () => {
+    for (const detail of ['part held; holds 501', 'part released; holds 501; missing write_third_party_fulfillment_orders']) {
+      const json = stored(detail)
+      expect(sentText(json)).toBe(needsCheckText(json))
+      for (const state of ['needs_check', 'sent']) expect(partForAgent(state, json)).toContain(`${sentText(json)} Tell the person exactly that, never that all of it was done or that nothing was changed.`)
+    }
+    for (const json of [null, '{"ref":"order 1"}']) expect(partForAgent('sent', json)).toBeNull()
+  })
+  it('a call that did some orders and not others says which, once nothing about it is unclear', () => {
+    const split = (unclear: string[]) => JSON.stringify({ partial: { sent: ['1'], refused: ['2'], unclear } })
+    for (const state of ['needs_check', 'sent', 'failed']) expect(partForAgent(state, split([]))).toContain('Order 1 went out. Order 2 didn’t.')
+    expect(partForAgent('needs_check', split(['3']))).toBeNull()
+    expect(partForAgent('sent', split(['3']))).toContain('Orders 1, 3 went out. Order 2 didn’t.')
+    expect(partForAgent('failed', split(['3']))).toContain('Order 1 went out. Orders 2, 3 didn’t.')
   })
 })
 

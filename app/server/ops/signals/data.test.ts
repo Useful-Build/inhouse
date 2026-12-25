@@ -9,6 +9,7 @@ import { backup } from '../../../ops/backup/backup.ts'
 import { addActivity } from '../../../ops/coverage/chat-watch-connectors/test-support.ts'
 import { backupPartKey } from '../../db/r2-keys.ts'
 import { openStores } from '../../db/stores.ts'
+import { SEED_CHECK_SLOT } from '../../seed/brand.ts'
 import { seedBrand } from '../../seed/seed.ts'
 import type { Seeded } from '../../seed/seed.ts'
 import { tables } from '../../../ops/tables/index.ts'
@@ -23,6 +24,8 @@ let seeded: Seeded
 
 beforeAll(async () => {
   seeded = await seedBrand(env.DB, openStores(env), NOW - 9_000 * DAY)
+  // The check the seeded brand already had is as old as the brand: overdue here, and not what these tests are about.
+  await env.DB.prepare('DELETE FROM routine_slots WHERE slot_key = ?').bind(SEED_CHECK_SLOT).run()
 })
 
 describe('the data signals', () => {
@@ -86,6 +89,18 @@ describe('the data signals', () => {
     await env.DB.prepare("INSERT INTO activity_lines (id, at_ms, kind, template, fields_json, source, source_key) VALUES ('a_late', ?, 'change', 't', '{}', 'test', 'a_late')").bind(cut - OVERDUE_SLACK_MS - 1).run()
     expect(await retentionOverdue(env.DB, NOW)).toEqual({ ok: false, detail: 'past retention: activity_lines 1' })
     await env.DB.prepare("DELETE FROM activity_lines WHERE id IN ('a_slack', 'a_late')").run()
+  })
+
+  it('retention_overdue reds an old closed fix whose task is gone, and never one whose task is still there', async () => {
+    const late = NOW - 365 * DAY - OVERDUE_SLACK_MS - 1
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('c_fix_kept', 'm_system', 't', ?, ?)").bind(NOW, NOW),
+      env.DB.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome) VALUES ('fx_kept', 'k', 'p', 'c_fix_kept', 'm_system', 1, ?, 'set_aside')").bind(late),
+    ])
+    expect(await retentionOverdue(env.DB, NOW)).toEqual({ ok: true })
+    await env.DB.prepare("DELETE FROM chats WHERE id = 'c_fix_kept'").run()
+    expect(await retentionOverdue(env.DB, NOW)).toEqual({ ok: false, detail: 'past retention: today_fixes 1' })
+    await env.DB.prepare("DELETE FROM today_fixes WHERE id = 'fx_kept'").run()
   })
 
   it('retention clears overdue orphaned chat marks and leaves unexpired ones', async () => {

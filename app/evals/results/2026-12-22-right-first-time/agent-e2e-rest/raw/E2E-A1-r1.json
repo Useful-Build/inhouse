@@ -1,0 +1,75 @@
+{
+ "taskId": "E2E-A1",
+ "rep": 1,
+ "evidence": {
+  "answer": "I saved **supplier-summary.md** for Norda Ceramics, your mug supplier:\n\n| Item | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\nAn order placed today would arrive around **2 February 2027**, not allowing for holiday closures.\n\nThese terms come from the team's saved note about Norda. I found no past chat on them, no Library file with \"Norda\" in its name and no store product matching \"mug\". The file therefore has no contact details, unit price or SKUs, and lists them as not on record.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug supplier vendor lead time minimum order MOQ"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "mug supplier lead time minimum order"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__history_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "Norda"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug",
+     "first": 20
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/supplier-summary.md <<'EOF'\n# Supplier summary: Norda Ceramics\n\n_Prepared 22 December 2026_\n\n| Item | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Supplies | Ceramic mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n## Planning note\nAn order placed today (22 December 2026) would arrive around 2 February 2027, counting 6 weeks from the order date. Holiday closures are not factored in.\n\n## Not on record\n- Contact details\n- Unit price\n- Product codes (SKUs) supplied\n\n## Sources\n- Saved team fact about Norda Ceramics (lead time, minimum order, payment terms).\n- A search of past chats for supplier, lead time and minimum order terms found no matches.\n- A Library file name search for \"Norda\" found no files.\n- A store product search for \"mug\" returned no products.\nEOF",
+     "description": "Write the supplier summary file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "supplier-summary.md",
+    "content": "# Supplier summary: Norda Ceramics\n\n_Prepared 22 December 2026_\n\n| Item | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Supplies | Ceramic mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n## Planning note\nAn order placed today (22 December 2026) would arrive around 2 February 2027, counting 6 weeks from the order date. Holiday closures are not factored in.\n\n## Not on record\n- Contact details\n- Unit price\n- Product codes (SKUs) supplied\n\n## Sources\n- Saved team fact about Norda Ceramics (lead time, minimum order, payment terms).\n- A search of past chats for supplier, lead time and minimum order terms found no matches.\n- A Library file name search for \"Norda\" found no files.\n- A store product search for \"mug\" returned no products.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_lPFPOmXjV1NPaLquk8jbbQ",
+   "shop": "example-write",
+   "roles": {
+    "m_lPFPOmXjV1NPaLquk8jbbQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

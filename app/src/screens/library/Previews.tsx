@@ -8,6 +8,7 @@ import { useAgentData } from '../../state/store'
 import { fmtCount, fmtMediaLength } from '../../lib/format'
 import { typeIcon, typeTone } from '../../lib/file-meta'
 import { prettyJson } from '../chat/panel/json'
+import { PANEL_READ_DEADLINE_MS } from '../chat/panel/limits'
 import { cardLines, csvHead, isNumberCell, jsonTokens, mdBlocks } from './card-text'
 import { display } from '../../state/display'
 import { Icon, InhouseMark } from '../../ui'
@@ -74,14 +75,31 @@ export function DocPage({ doc }: { doc: DocPreview }) {
  * keeps room to scroll past it. Content art: a page's white paper, the same in light and dark (a page that sets no
  * background expects white; no token is white in both themes).
  */
-export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX }: {
+export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX, checkStatus = true, onLoad, onError }: {
   src: string; title: string; phone: boolean
   /** Fills the box it's in (the chat's side panel) instead of the viewer's height. */ fill?: boolean
   /** Narrower than PAGE_SANDBOX for a page nobody opened (the gallery's miniature); the route's CSP sandbox still applies. */ sandbox?: string
+  /** Read the page's status before showing it, to say when it can't be loaded. The gallery's miniature turns this off:
+   *  the status read downloads the page only to cancel its body (a failed request in the browser's log), and the frame
+   *  asks for the page once. */
+  checkStatus?: boolean
+  /** Tells the miniature when its frame settled, so it can give up waiting without a status read of its own. */
+  onLoad?: () => void
+  onError?: () => void
 }) {
   const [answer, setAnswer] = useState<'waiting' | 'ok' | 'failed'>('waiting')
   const [loaded, setLoaded] = useState(false)
+  const frameEl = useRef<HTMLIFrameElement>(null)
+  // A frame's error reaches a native listener on the frame itself; React traps its load but not its error.
   useEffect(() => {
+    const el = frameEl.current
+    if (!el || !onError) return
+    const fail = () => onError()
+    el.addEventListener('error', fail)
+    return () => el.removeEventListener('error', fail)
+  }, [onError])
+  useEffect(() => {
+    if (!checkStatus) return
     const ctl = new AbortController()
     fetch(src, { credentials: 'same-origin', signal: ctl.signal }).then(
       res => {
@@ -93,21 +111,21 @@ export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX }: {
       () => { if (!ctl.signal.aborted) setAnswer('failed') },
     )
     return () => ctl.abort()
-  }, [src])
+  }, [src, checkStatus])
   const box = fill ? 'h-full' : phone ? 'aspect-square' : 'h-viewer-image'
   // Filling the side panel, the page runs edge to edge; in the viewer it is a framed sheet.
   const frame = fill ? '' : 'rounded-lg border border-border'
-  if (answer === 'failed') {
+  if (checkStatus && answer === 'failed') {
     return (
       <div role="status" className={cn('flex w-full items-center justify-center bg-card px-6 text-center text-sm text-muted-foreground', box, frame)}>
         Couldn&apos;t load the preview. Download it instead.
       </div>
     )
   }
-  const ready = loaded && answer === 'ok'
+  const ready = loaded && (!checkStatus || answer === 'ok')
   return (
     <div className={`relative ${box} w-full`} aria-busy={!ready}>
-      <iframe src={src} title={title} sandbox={sandbox} referrerPolicy="no-referrer" onLoad={() => setLoaded(true)}
+      <iframe ref={frameEl} src={src} title={title} sandbox={sandbox} referrerPolicy="no-referrer" onLoad={() => { setLoaded(true); onLoad?.() }}
         className={cn('block size-full bg-[#fff]', frame, !ready && 'invisible')} />
       {!ready && <PreviewLoading className={cn('absolute inset-0', frame)} />}
     </div>
@@ -330,9 +348,12 @@ export const MINI_SANDBOX = 'allow-scripts'
  * the sheet. It runs as soon as the card comes near the view, before anyone opened the file, so its sandbox is
  * `allow-scripts` alone: the page draws itself, but can't start a download, open a tab or send a form from a card nobody
  * clicked. It can't be used from the card either: no pointer reaches it, `inert` keeps it and everything in it out of the
- * tab order, and screen readers skip it (the card's name says what it is).
+ * tab order, and screen readers skip it (the card's name says what it is). With no status read to say the page can't be
+ * had, a frame that errors or hasn't loaded by the deadline the other previews use gives up to the type's icon face
+ * instead of keeping the loading look forever; the frame leaves then, so a page loading after the deadline stays on
+ * the icon, the same giving its place up the drawn previews do.
  */
-export function PageMini({ src, name }: { src: string; name: string }) {
+export function PageMini({ src, name, type }: { src: string; name: string; type: string }) {
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   useLayoutEffect(() => {
@@ -342,12 +363,25 @@ export function PageMini({ src, name }: { src: string; name: string }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  // Keyed by its page, so a list read again with a new file object keeps this card's one frame and its wait.
+  const [page, setPage] = useState<{ src: string; state: 'waiting' | 'loaded' | 'failed' }>({ src, state: 'waiting' })
+  const state = page.src === src ? page.state : 'waiting'
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setPage(p => (p.src === src ? p.state : 'waiting') === 'waiting' ? { src, state: 'failed' } : p),
+      PANEL_READ_DEADLINE_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [src])
+  if (state === 'failed') return <IconFace type={type} />
+  const settled = (next: 'loaded' | 'failed') => () =>
+    setPage(p => (p.src === src ? p.state : 'waiting') === 'waiting' ? { src, state: next } : p)
   const k = size && size.w > 0 ? size.w / PAGE_WIDTH : 0
   return (
     <div ref={box} aria-hidden="true" inert className={cn('pointer-events-none bg-[#fff] preview-dim', SHEET, LIFT)}>
       {k > 0 && size && (
         <div className="origin-top-left" style={{ width: PAGE_WIDTH, height: size.h / k, transform: `scale(${k})` }}>
-          <PageFrame src={src} title={`Miniature of ${name}`} phone={false} fill sandbox={MINI_SANDBOX} />
+          <PageFrame src={src} title={`Miniature of ${name}`} phone={false} fill sandbox={MINI_SANDBOX} checkStatus={false} onLoad={settled('loaded')} onError={settled('failed')} />
         </div>
       )}
     </div>

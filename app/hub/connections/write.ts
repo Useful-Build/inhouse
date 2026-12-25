@@ -16,7 +16,7 @@
 // Protocol rules: MCP 2026-07-28 (streamable-http, server/tools, basic/patterns/mrtr) and 2025-11-25 (session management),
 // via @modelcontextprotocol/client 2.4.0 behind connectors/mcp/sdk.ts.
 import { z } from 'zod'
-import { WRITE_RESULT_MAX_BYTES, type HubResult, type WriteResult, type WriteToolInfo } from '../index/contract'
+import { WRITE_RESULT_MAX_BYTES, type HubResult, type ListWriteToolsResult, type WriteResult, type WriteToolInfo } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { log } from '../index/log'
 import { WriteToolInfoSchema } from '../index/schemas'
@@ -24,8 +24,10 @@ import { settledAnswer } from '../../shared/rpc-answer'
 import type { CallResult } from './call'
 import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
 import { pinHolds, type ConnectionRecord } from './record'
-import { callable } from './snapshot'
-import { shownNow } from './defaults'
+import { callable, classedRead } from './snapshot'
+import { manifestOf, shownNow } from './defaults'
+import { loadManifests, spendOf } from '../connectors/mcp/manifests/index'
+import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { writeModeRefusal } from './drift'
 import { cutConnectionAnswer } from '../registry/cut'
 import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
@@ -89,25 +91,33 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   // about it is unclear.
   const ref = call.value.isError ? `${hubName} answered with an error` : `${hubName} ran`
   const mark = call.value.isError ? { isError: true as const } : {}
+  // The answer's tool links ride beside the result, never in it, so a cut or an empty result keeps them.
+  const links = call.value.links !== undefined ? { links: call.value.links } : {}
   const texts = call.value.result.content.filter(c => c.type === 'text').map(c => c.text)
   // A text part that already is the structuredContent's JSON (the spec's echo for older clients) stands for it, so the
   // cut sees the answer once and a duplicate never takes room under the cap.
   const structured = call.value.structured
   const echoed = structured !== undefined && texts.includes(JSON.stringify(structured))
   const cut = cutConnectionAnswer({ texts, ...(structured !== undefined && !echoed ? { structuredContent: structured } : {}), dropped: 0 }, WRITE_RESULT_MAX_BYTES)
-  if (cut === null) return { ok: true, value: { ref, ...mark } }
+  if (cut === null) return { ok: true, value: { ref, ...mark, ...links } }
   const parts = cut.structuredContent !== undefined ? [...cut.texts, JSON.stringify(cut.structuredContent)] : cut.texts
   const text = parts.join('\n\n')
   // The cut bounds the answer's JSON; the joined text is no longer than that, and the byte cut only backs it up.
-  return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}), ...mark } }
+  return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}), ...mark, ...links } }
 }
 
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */
-export function writeToolsOf(r: ConnectionRecord): WriteToolInfo[] {
+export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null = null): WriteToolInfo[] {
   if (!r.listed || r.paused || r.state !== 'live') return []
   const out: WriteToolInfo[] = []
   for (const t of r.tools) {
     if (!callable(t, 'write')) continue
+    const spend = spendOf(manifest, t.name)
+    // The quote's read by the name the agent calls, which is what the product knows a read by.
+    const quotedBy = spend?.quotedBy === undefined ? undefined : r.tools.find(x => x.name === spend.quotedBy)?.hubName
+    // Only a class Inhouse vouches for, a reviewed manifest's or our own connector's: a server's own hint could pass a
+    // write off as a read, and its card would lose "Can't be taken back".
+    const reads = classedRead(manifest, t) || (r.binding.transport === 'connector' && t.readOnlyHint === true)
     out.push({
       accountId: r.accountId,
       name: t.name,
@@ -119,6 +129,8 @@ export function writeToolsOf(r: ConnectionRecord): WriteToolInfo[] {
       policyRev: r.policyRev,
       trusted: r.trusted,
       mode: t.mode === 'write' ? 'write' : 'ask',
+      ...(reads ? { reads: true as const } : {}),
+      ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}), ...(spend.money ? { money: true as const } : {}) } } : {}),
     })
   }
   return out
@@ -128,43 +140,42 @@ export function writeToolsOf(r: ConnectionRecord): WriteToolInfo[] {
 export async function writeToolsOp(ctx: ObjectOpContext): Promise<HubResult<WriteToolInfo[]>> {
   const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
-  return ok(writeToolsOf(r))
+  return ok(writeToolsOf(r, manifestOf(r, await loadManifests())))
 }
 
 /**
  * Gateway hook (`methodHooks.listWriteTools`): every confirmed `write` tool across all live, unpaused connections.
- * Never calls upstream; skips missing, broken or hung connections without failing the list.
+ * Never calls upstream; skips missing, broken or hung connections without failing the list, and says `partial` when
+ * one it skipped could have had tools (contract.ts `ListWriteToolsResult`). `only`: that listed connection alone.
  */
-export async function listWriteToolsMethod(ctx: MethodHookContext, as?: string): Promise<HubResult<WriteToolInfo[]>> {
+export async function listWriteToolsMethod(ctx: MethodHookContext, as?: string, only?: string): Promise<ListWriteToolsResult> {
   const listed = await settledAnswer(ctx.deps.index().indexList())
   if (!listed.ok) return listed
+  let short = false
+  const skipped = (accountId: string, code: string): WriteToolInfo[] => {
+    log('hub_internal', { accountId, code })
+    short = true
+    return []
+  }
   const readOne = async (accountId: string): Promise<WriteToolInfo[]> => {
     try {
       // As the run's acting member: someone else's personal connection answers `unknown_tool`, left out quietly. One
       // that hasn't answered by the list's deadline is left out too (list-budget.ts LIST_DEADLINE_MS).
       const answer = await beforeListDeadline(settledAnswer(ctx.deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}, as)))
-      if (answer === LIST_TIMED_OUT) {
-        log('hub_internal', { accountId, code: 'write_tools_timeout' })
-        return []
-      }
+      if (answer === LIST_TIMED_OUT) return skipped(accountId, 'write_tools_timeout')
       if (!answer.ok) {
-        if (answer.error.code !== 'unknown_tool' && answer.error.code !== 'not_configured') {
-          log('hub_internal', { accountId, code: `write_tools_${answer.error.code}` })
-        }
-        return []
+        if (answer.error.code === 'unknown_tool' || answer.error.code === 'not_configured') return []
+        return skipped(accountId, `write_tools_${answer.error.code}`)
       }
       const parsed = WriteToolListSchema.safeParse(answer.value)
-      if (!parsed.success) {
-        log('hub_internal', { accountId, code: 'write_tools_answer' })
-        return []
-      }
+      if (!parsed.success) return skipped(accountId, 'write_tools_answer')
       return parsed.data
     } catch {
-      log('hub_internal', { accountId, code: 'write_tools_internal' })
-      return []
+      return skipped(accountId, 'write_tools_internal')
     }
   }
-  const perConnection = await Promise.all(listed.value.map(e => readOne(e.accountId)))
+  const asked = only === undefined ? listed.value : listed.value.filter(e => e.accountId === only)
+  const perConnection = await Promise.all(asked.map(e => readOne(e.accountId)))
   // Every connection together within one answer's room (list-budget.ts): one past it is listed cut, never left out.
-  return ok(withinListRoom(perConnection))
+  return { ok: true, value: withinListRoom(perConnection), ...(short ? { partial: true as const } : {}) }
 }

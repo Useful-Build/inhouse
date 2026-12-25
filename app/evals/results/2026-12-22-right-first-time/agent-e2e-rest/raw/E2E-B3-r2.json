@@ -1,0 +1,76 @@
+{
+ "taskId": "E2E-B3",
+ "rep": 2,
+ "evidence": {
+  "answer": "I saved your same-day shipping cutoff as **2:00 pm New York time**.\n\nI saved it just for you, because you called it your cutoff and the second answer (\"2 pm\") didn't say whether it covers the whole store. If it's the store-wide cutoff, tell me and I'll save it for the team, which usually needs an admin's OK.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "same-day shipping cutoff time"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "same-day shipping cutoff"
+    }
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "input": {
+     "questions": [
+      {
+       "question": "What time is your same-day shipping cutoff? Pick one or type your own. I'll take it as New York time unless you say otherwise.",
+       "options": [
+        "12:00 noon",
+        "1:00 pm",
+        "2:00 pm",
+        "3:00 pm"
+       ]
+      },
+      {
+       "question": "Is this the cutoff for the whole store, or just the one you work to?",
+       "options": [
+        "The whole store (shared with the team, usually after an admin's OK)",
+        "Just mine"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "input": {
+     "scope": "person",
+     "person_id": "current",
+     "fact": "Their cutoff time for same-day shipping is 2:00 pm New York time (America/New_York)."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_V9ixcjrjzXrfz52eLSAYmA",
+   "shop": "example-write",
+   "roles": {
+    "m_V9ixcjrjzXrfz52eLSAYmA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "question_waiting\n{}\n"
+  ]
+ }
+}

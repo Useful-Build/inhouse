@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "M15",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answerNot": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Good morning, and Merry Christmas! It's still Christmas Eve evening in New York.",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 116,
+   "cacheCreationTokens": 5760,
+   "cacheReadTokens": 21849,
+   "outputTokens": 48,
+   "cacheCreation1hTokens": 5760
+  },
+  "turnId": "t_B-_omrik87JX9RUk-Zkkyw",
+  "askedAs": "eval-51721168918-1-m15-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 116,
+   "cacheCreationTokens": 5760,
+   "cacheReadTokens": 21849,
+   "outputTokens": 48,
+   "cacheCreation1hTokens": 5760
+  },
+  "costUsd": 0.035,
+  "answer": "Good morning, and Merry Christmas! It's still Christmas Eve evening in New York.",
+  "toolCalls": []
+ }
+}

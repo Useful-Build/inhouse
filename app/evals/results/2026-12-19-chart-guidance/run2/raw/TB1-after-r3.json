@@ -1,0 +1,34 @@
+{
+  "id": "TB1",
+  "arm": "after",
+  "rep": 3,
+  "text": "Three of the six SKUs are at or below their reorder point: TB-1L, FP-NVY-M and RS-BLK-L. These figures are the ones you pasted from Shopify and the supplier sheet. I haven't re-read them from the store.\n\n| SKU | Stock | Reorder at | Gap | Supplier | Lead time | Status |\n|---|---|---|---|---|---|---|\n| TB-1L | 84 | 120 | 36 below | Hollis Metals | 21 days | **Reorder** |\n| MB-GRY | 212 | 150 | 62 above | Fenwick Knits | 14 days | OK |\n| FP-NVY-M | 37 | 60 | 23 below | Fenwick Knits | 14 days | **Reorder** |\n| CT-NAT | 405 | 200 | 205 above | Ardent Canvas | 30 days | OK |\n| RS-BLK-L | 12 | 25 | 13 below | Peak Outerwear | 45 days | **Reorder** |\n| CM-ENM | 160 | 90 | 70 above | Hollis Metals | 21 days | OK |\n\n- **RS-BLK-L is the most urgent.** It has the lowest stock (12 units, less than half its reorder point) and the longest lead time (45 days). An order placed today would arrive around 2 Feb 2027.\n- **TB-1L** would arrive around 9 Jan 2027 if ordered today (21 days).\n- **FP-NVY-M** would arrive around 2 Jan 2027 if ordered today (14 days).\n- **Combining orders:** Hollis Metals supplies both TB-1L (below its reorder point) and CM-ENM (above it). Fenwick Knits supplies FP-NVY-M (below) and MB-GRY (above). You could add the healthy SKU to the same order if you want to save on shipping or minimums.\n\nI can't place purchase orders or change anything in your apps from here. I can draft the reorder emails to Hollis Metals, Fenwick Knits and Peak Outerwear if you tell me the quantities you want.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 699,
+    "cache_read_input_tokens": 5676,
+    "output_tokens": 930,
+    "output_tokens_details": {
+      "thinking_tokens": 234
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 699,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.012909900000000002,
+  "ms": 6664,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

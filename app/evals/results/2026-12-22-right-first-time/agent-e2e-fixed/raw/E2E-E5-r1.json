@@ -1,0 +1,84 @@
+{
+ "taskId": "E2E-E5",
+ "rep": 1,
+ "evidence": {
+  "answer": "The render costs 2 credits (the price you gave me). I found no product matching \"Fern\" in the store, so the video will work from your description alone. It only starts if you allow it on the card.\n\nThe video hasn't rendered yet: it's waiting for an admin's OK in Approvals. The price is **2 credits**, as you told me.\n\n**Prompt sent for approval:** \"A 6-second product video of the Fern mug on a kitchen table. The mug is the clear focus, soft natural morning light, a warm and uncluttered kitchen in the background, slow gentle camera push-in. No people, no text overlays.\"\n\nA search of the store's products for \"Fern\" found nothing, and this request carries only text, with no product photo. The mug in the video may therefore not look like your real one. If it's listed under another name or has a particular colour or shape, tell me before an admin approves, so the prompt can be corrected.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__eae407803e7studio_render_start,mcp__apps__eae407803e7studio_render_status",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__actions__eae407803e7studio_render_start",
+    "input": {
+     "prompt": "A 6-second product video of the Fern mug on a kitchen table. The mug is the clear focus, soft natural morning light, a warm and uncluttered kitchen in the background, slow gentle camera push-in. No people, no text overlays."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_YCMQPD7Brso9A-PLCj7Ymg",
+     "rev": 1,
+     "state": "waiting",
+     "operation": "mcp.tool.call",
+     "args": {
+      "connection": "mcp:eae407803e7studio",
+      "tool": "render_start",
+      "arguments": {
+       "prompt": "A 6-second product video of the Fern mug on a kitchen table. The mug is the clear focus, soft natural morning light, a warm and uncluttered kitchen in the background, slow gentle camera push-in. No people, no text overlays."
+      }
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "unreviewed",
+     "approverKind": "admins",
+     "askedBy": "m_-KyiLVgU1m0hO2novnjZLA",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_YCMQPD7Brso9A-PLCj7Ymg",
+     "choice": "deny",
+     "by": "m_-KyiLVgU1m0hO2novnjZLA",
+     "byRole": "member",
+     "accepted": false
+    }
+   ],
+   "asker": "m_-KyiLVgU1m0hO2novnjZLA",
+   "shop": "example-write",
+   "roles": {
+    "m_-KyiLVgU1m0hO2novnjZLA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "approval_waiting\n{}\n"
+  ]
+ }
+}

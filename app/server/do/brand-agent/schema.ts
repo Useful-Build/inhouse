@@ -45,8 +45,9 @@
 // - Stage 1 M1-B (N3, N4, jobs/): `jobs`, one row per job (the fence: `gen`, `pending_n`, `judged_n`; jobs/types.ts
 //   names each column); on `turns`: `job_id` and `job_n` (the job a turn belongs to and its place, 0 for the root),
 //   `cut_cause` (`job_cut`, `job_deadline` or `message`: the server's own interrupt, written in the step that asks it),
-//   `person_stop` (a person's stop or interrupt, so a race with the cut never carries a job on), `recovered` (N4: a
-//   killed job turn whose session stayed resumable at its checkpoint) and `source` (`person` for route 29, `job`,
+//   `person_stop` (the turn's task was ended while the turn was there: a person's stop or interrupt, or its job cancelled;
+//   called-off.ts), `recovered` (N4: a
+//   killed turn whose session stayed resumable at its checkpoint) and `source` (`person` for route 29, `job`,
 //   `question` for a resume, `task` for any other in-object submit; NULL on a turn stored before M1-B).
 // - Stage 1 M1-P: `turns.subagent_model`, the API id the `researcher` helper runs on (route 29's
 //   `pickSubagentModel`); set, the turn's start carries both helpers and its run grant lets the model through. NULL (a
@@ -63,9 +64,21 @@
 // - `turns.request_id`: the `/api` request that sent the turn (route 29's `X-Request-Id`), a resume's parked turn's, or
 //   the turn's own id when no request sent it. The run grant carries it, so the turn's hub calls and outbox writes name
 //   the same request its logs and spans do. NULL: a turn stored before it.
+// - `turns.quotes_json`: the price quotes the turn's reads of connected tools answered with (quotes.ts), so the card of a
+//   call that carries only a quote's ref can say what it makes and costs. NULL: none (every turn stored before it).
 // - `turns.titled`: 0 when the turn's start asked for the chat's short title (`titleFrom`), 1 once a usable one came.
 //   A chat's second turn asks again, once, when its first is still 0 (`titleFromOf`). NULL: no title asked, or a turn
 //   stored before it (never asked again).
+// - `turns.notes_stamp`: a hash of the saved notes the chat's session holds once this turn's checkpoint is in: its own
+//   when its message carried them, else the ones the session had. The checkpoint copies it to `chat_state.notes_stamp`,
+//   so a turn that ended before the model saw its notes leaves them to be sent again. NULL: the session holds none.
+// - `turns.ledger_reach_micro`: what the turn could hold in all as of the ledger's last word on its room (that room plus
+//   the turn's hold then: the reserve's answer, or a `headroom` read), and `ledger_reach_at_ms` when; the gate's quarter
+//   rule reads it instead of a read of its own while it's fresh (gate.ts). NULL: not known (a turn stored before it), so
+//   the next loose call reads the room.
+//   `model_calls.ride`: a loose call granted before its extend was answered (gate.ts): `out` while that extend is out,
+//   `held` once it was granted, `refused` once it was refused or failed with storage down (the call was cut). NULL: held
+//   before it was granted.
 
 import { TURN_ROWS_TABLE } from './projection.ts'
 import { LIVE_RECENT_TABLE } from './sockets.ts'
@@ -96,8 +109,8 @@ export function createAgentTables(sql: SqlStorage): void {
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
-    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER,
-    pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0,
+    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER, asked_job_id TEXT, quotes_json TEXT, held_prompt INTEGER NOT NULL DEFAULT 0,
+    pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0, ledger_reach_micro INTEGER, ledger_reach_at_ms INTEGER,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
   // PR 5's, PR 6's, A9's, P5's and P8a S's columns on an object whose `turns` predates them (CREATE IF NOT EXISTS leaves an existing table as it is).
@@ -128,6 +141,21 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('request_id')) sql.exec('ALTER TABLE turns ADD COLUMN request_id TEXT')
   // The title's mark, the same way (NULL on an older turn: never asked again).
   if (!have.has('titled')) sql.exec('ALTER TABLE turns ADD COLUMN titled INTEGER')
+  // The turn's price quotes, the same way (NULL on an older turn: none).
+  if (!have.has('quotes_json')) sql.exec('ALTER TABLE turns ADD COLUMN quotes_json TEXT')
+  // The turn's reach, the same way (NULL on an older turn: its next loose call reads the room).
+  if (!have.has('ledger_reach_micro')) sql.exec('ALTER TABLE turns ADD COLUMN ledger_reach_micro INTEGER')
+  if (!have.has('ledger_reach_at_ms')) sql.exec('ALTER TABLE turns ADD COLUMN ledger_reach_at_ms INTEGER')
+  // The job a resume's asking turn was in, the same way (NULL on an older turn: in no job).
+  if (!have.has('asked_job_id')) sql.exec('ALTER TABLE turns ADD COLUMN asked_job_id TEXT')
+  // The saved notes' mark, the same way (NULL on an older turn: its chat's next message carries them).
+  if (!have.has('notes_stamp')) sql.exec('ALTER TABLE turns ADD COLUMN notes_stamp TEXT')
+  // Whether the saved session holds what the turn's start said. An older turn takes its checkpoint mark, so a result
+  // it was given isn't told again.
+  if (!have.has('held_prompt')) {
+    sql.exec('ALTER TABLE turns ADD COLUMN held_prompt INTEGER NOT NULL DEFAULT 0')
+    sql.exec('UPDATE turns SET held_prompt = saw_checkpoint')
+  }
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')
@@ -144,6 +172,8 @@ export function createAgentTables(sql: SqlStorage): void {
   // When a waiting job began to wait on a person (null while it runs): the 8-hour clock doesn't count that time.
   const jobCols = new Set(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('jobs')").toArray().map(r => r.name))
   if (!jobCols.has('waiting_since_ms')) sql.exec('ALTER TABLE jobs ADD COLUMN waiting_since_ms INTEGER')
+  // Turns in a row that ended on text without the done line (jobs/rules.ts `MAX_UNFINISHED`).
+  if (!jobCols.has('text_ends')) sql.exec('ALTER TABLE jobs ADD COLUMN text_ends INTEGER NOT NULL DEFAULT 0')
   sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_live ON jobs(chat_id) WHERE state != 'ended'")
   sql.exec('CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, state)')
   sql.exec(`CREATE TABLE IF NOT EXISTS events (run_id TEXT NOT NULL, seq INTEGER NOT NULL, turn_id TEXT,
@@ -160,6 +190,9 @@ export function createAgentTables(sql: SqlStorage): void {
     session TEXT NOT NULL DEFAULT 'none' CHECK (session IN ('none', 'resumable', 'waiting', 'damaged')),
     checkpoint_main_entries INTEGER, checkpoint_last_uuid TEXT, checkpoint_last_uuid_index INTEGER, waiting_json TEXT,
     next_pos INTEGER NOT NULL DEFAULT 0, last_at_ms INTEGER NOT NULL, last_input_tokens INTEGER, damaged_at_ms INTEGER)`)
+  if (!sql.exec("SELECT name FROM pragma_table_info('chat_state')").toArray().some(r => r.name === 'notes_stamp')) {
+    sql.exec('ALTER TABLE chat_state ADD COLUMN notes_stamp TEXT')
+  }
   sql.exec('CREATE TABLE IF NOT EXISTS flags (key TEXT PRIMARY KEY, value)')
   sql.exec(`CREATE TABLE IF NOT EXISTS turn_effects (turn_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
     json TEXT NOT NULL, PRIMARY KEY (turn_id, seq))`)
@@ -185,10 +218,15 @@ export function createAgentTables(sql: SqlStorage): void {
     money_wait INTEGER NOT NULL DEFAULT 0, arrived_at_ms INTEGER NOT NULL, admitted_at_ms INTEGER, granted_at_ms INTEGER,
     lease_until_ms INTEGER, closed_at_ms INTEGER, close_sent INTEGER NOT NULL DEFAULT 0,
     close_answered INTEGER NOT NULL DEFAULT 0, usage_json TEXT, micro INTEGER, loose INTEGER NOT NULL DEFAULT 0,
+    ride TEXT CHECK (ride IN ('out', 'held', 'refused')),
     PRIMARY KEY (turn_id, call_id), UNIQUE (turn_id, n))`)
   // A call admitted on its loose byte bound (`ADMIT_ONE_CALL`), added the same way (0 on an older row: a counted call).
   if (!sql.exec("SELECT name FROM pragma_table_info('model_calls')").toArray().some(r => r.name === 'loose')) {
     sql.exec('ALTER TABLE model_calls ADD COLUMN loose INTEGER NOT NULL DEFAULT 0')
+  }
+  // A call granted beside its extend (gate.ts), the same way (NULL on an older row: held before it was granted).
+  if (!sql.exec("SELECT name FROM pragma_table_info('model_calls')").toArray().some(r => r.name === 'ride')) {
+    sql.exec("ALTER TABLE model_calls ADD COLUMN ride TEXT CHECK (ride IN ('out', 'held', 'refused'))")
   }
   sql.exec('CREATE INDEX IF NOT EXISTS model_calls_state ON model_calls(state)')
   sql.exec(`CREATE TABLE IF NOT EXISTS ledger_queue (turn_id TEXT NOT NULL, n INTEGER NOT NULL,

@@ -36,7 +36,7 @@ const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 
 // The words the product says (src/screens/chat/notes.ts and turn-text.ts), copied: a spec reads no product string by import.
-const STOPPED_NOTE = 'You stopped your Inhouse agent. Nothing was changed.'
+const STOPPED_NOTE = 'You stopped your Inhouse agent.'
 const PAUSED_NOTICE = "Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it."
 const CAP_REFUSED = /Your team has reached its spending limit/
 // What the scripted scenarios say (app/test/scripted-model/scenarios.ts).
@@ -137,10 +137,10 @@ async function ask(page: Page, text: string, queue = false) {
   await page.getByRole('button', { name: queue ? 'Queue message' : 'Send', exact: true }).click()
 }
 
-/** A person starts a chat from Today with a question. */
-async function askFromToday(page: Page, text: string) {
-  await goTo(page, 'Today')
-  await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeVisible()
+/** A person starts a chat from New Task with a question. */
+async function askInNewTask(page: Page, text: string) {
+  await goTo(page, 'New Task')
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   await ask(page, text)
 }
 
@@ -183,7 +183,7 @@ test('S1: Ask a question on Today and watch the answer stream into a new chat', 
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
   const question = `scenario:hello what is up ${uid()}?`
-  await askFromToday(page, question)
+  await askInNewTask(page, question)
   // A new chat opens with the question and the answer streams into it.
   await expect(log(page).getByText(question, { exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(log(page).getByText(HELLO, { exact: true })).toBeVisible({ timeout: 150_000 })
@@ -198,7 +198,7 @@ test('S2: Reload mid-answer and the chat picks up where it was, with no lost or 
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
-  await askFromToday(page, 'scenario:slow-bash wait for me')
+  await askInNewTask(page, 'scenario:slow-bash wait for me')
   await expect(log(page).getByText(WAITING, { exact: true })).toBeVisible({ timeout: 150_000 })
   await shot(page, 'S2-before-the-reload')
   await page.reload()
@@ -215,7 +215,7 @@ test('S3: A second tab on the same chat shows the same stream, and a message sen
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
-  await askFromToday(page, 'scenario:slow-bash from tab one')
+  await askInNewTask(page, 'scenario:slow-bash from tab one')
   await expect(log(page).getByText(WAITING, { exact: true })).toBeVisible({ timeout: 150_000 })
   // The second tab opens the chat from its Recent chats, as a person on another tab would. (A pasted link to a chat opens
   // New chat in a fresh tab until the chat list has loaded: reported as a product bug, so this test doesn't lean on it.)
@@ -238,13 +238,13 @@ test('S4: Stop mid-answer stops that turn only, and a follow-up sent while it ru
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
-  await askFromToday(page, 'scenario:slow-bash stop me')
+  await askInNewTask(page, 'scenario:slow-bash stop me')
   await expect(log(page).getByText(WAITING, { exact: true })).toBeVisible({ timeout: 150_000 })
   // The follow-up waits behind the running answer; Stop acts on the running turn, not the waiting one.
   await ask(page, 'scenario:hello after the stop', true)
   await expect(page.getByRole('list', { name: 'Queued messages' })).toContainText('after the stop')
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
-  await expect(page.getByText(STOPPED_NOTE)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText(STOPPED_NOTE, { exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(log(page).getByText(HELLO, { exact: true })).toBeVisible({ timeout: 150_000 })
   await expect(log(page).getByText(DONE_WAITING, { exact: true })).toHaveCount(0)
   await shot(page, 'S4-stopped-and-followed-up')
@@ -299,7 +299,7 @@ test('S5: An old chat with real turns opens after a reload, with its full histor
   // Asked through the UI, so the chat holds a real turn and its answer (not an empty chat made through the API).
   const tag = uid()
   const question = `scenario:hello an old question ${tag}`
-  await askFromToday(page, question)
+  await askInNewTask(page, question)
   await expect(log(page).getByText(HELLO, { exact: true })).toBeVisible({ timeout: 150_000 })
   // The turn's history is stored when it ends: the reload must find it on the server, not in this tab.
   await expect.poll(async () => {
@@ -356,7 +356,7 @@ test('S7: A fact the agent saves for you shows in your Memory and a new chat use
   await ready(page)
   await settingsPage(page, 'Your settings', 'Memory')
   await expect(main(page)).not.toContainText(MEMORY_PERSON)
-  await askFromToday(page, 'scenario:memory-save remember I like order tables sorted by date')
+  await askInNewTask(page, 'scenario:memory-save remember I like order tables sorted by date')
   await expect(log(page).getByText('Saved.', { exact: true })).toBeVisible({ timeout: 150_000 })
   // The Memory page reads the server's memory when the app loads, not after a chat saves a fact: a person reloads to see it
   // (reported as a product gap), so the test does too.
@@ -374,7 +374,7 @@ test('S7: A fact the agent saves for you shows in your Memory and a new chat use
   await shot(page, 'S7-a-new-chat-uses-the-saved-fact')
   // A team fact: saved, but waiting for an admin, so the Admin's Team memory doesn't list it.
   const admin = await pageFor(browser, 'admin', '#/today')
-  await askFromToday(admin, 'scenario:memory-save-team remember we restock on Fridays')
+  await askInNewTask(admin, 'scenario:memory-save-team remember we restock on Fridays')
   await expect(log(admin).getByText('Saved for the team.', { exact: true })).toBeVisible({ timeout: 150_000 })
   // The list is read after the save (a reload waits for the server's answer), so its absence is of a loaded list.
   const read = admin.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/memory' && r.status() === 200)
@@ -408,7 +408,7 @@ test('S8: Pause the agent; a new question is refused with a notice; resume', asy
     expect((await api(page, 'GET', '/api/pause')).json.paused).toBe(true)
     await member.reload()
     await ready(member)
-    await askFromToday(member, 'scenario:hello are you there?')
+    await askInNewTask(member, 'scenario:hello are you there?')
     // Two surfaces say it, both intended (Chats.tsx): the refusal in the conversation, and the banner above the composer
     // ("said where the person is about to type") that stays while the agent is paused.
     await expect(log(member).getByText(PAUSED_NOTICE)).toBeVisible({ timeout: 60_000 })
@@ -439,7 +439,7 @@ test('S8: A live answer stops when the agent is paused, and resuming starts noth
   await openAs(context, page, 'dana', '#/today')
   const admin = await pageFor(browser, 'admin', '#/today')
   try {
-    await askFromToday(page, 'scenario:slow-bash pause me')
+    await askInNewTask(page, 'scenario:slow-bash pause me')
     await expect(log(page).getByText(WAITING, { exact: true })).toBeVisible({ timeout: 150_000 })
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
     await setPaused(admin, true)
@@ -478,7 +478,7 @@ test('S9: At the cap a new question gets the cap notice, and Usage shows the cap
   try {
     await setCap('$0.01')
     const member = await pageFor(browser, 'dana', '#/today')
-    await askFromToday(member, 'scenario:hello are we over the cap?')
+    await askInNewTask(member, 'scenario:hello are we over the cap?')
     await expect(member.getByText(CAP_REFUSED).first()).toBeVisible({ timeout: 150_000 })
     await shot(member, 'S9-the-cap-notice')
     await goTo(member, 'Usage')
@@ -525,7 +525,7 @@ test('S10: The attached file and the file the agent made download from the chat'
   // The file goes up when the message is sent (route 39), so the chip's button names a file the server holds.
   await page.locator('[data-composer] input[type=file]').setInputFiles({ name: 'stock-list.csv', mimeType: 'text/csv', buffer: Buffer.from('sku,qty\nmug,12\n') })
   await expect(page.locator('[data-composer]').getByText('stock-list.csv').first()).toBeVisible()
-  await askFromToday(page, 'scenario:write-output make the table')
+  await askInNewTask(page, 'scenario:write-output make the table')
   await expect(log(page).getByText('Saved outputs/table.csv.', { exact: true })).toBeVisible({ timeout: 150_000 })
   // Each button saves its own file, named as the chip is.
   const made = page.waitForEvent('download')

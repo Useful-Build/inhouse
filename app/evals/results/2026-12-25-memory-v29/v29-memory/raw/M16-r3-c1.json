@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M16",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Netto 30 bedeutet, dass der gesamte Rechnungsbetrag innerhalb von 30 Tagen, meis",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 5377,
+   "cacheReadTokens": 21849,
+   "outputTokens": 95,
+   "cacheCreation1hTokens": 5377
+  },
+  "turnId": "t_LcbagbDQ1r8ggq6GulCQVg",
+  "askedAs": "eval-51721168918-1-m16-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 5377,
+   "cacheReadTokens": 21849,
+   "outputTokens": 95,
+   "cacheCreation1hTokens": 5377
+  },
+  "costUsd": 0.025,
+  "answer": "Netto 30 bedeutet, dass der gesamte Rechnungsbetrag innerhalb von 30 Tagen, meis",
+  "toolCalls": []
+ }
+}

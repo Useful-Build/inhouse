@@ -11,6 +11,8 @@
 //   (defaults.ts `manifestStart`: a read On, others Needs approval, as on connect, so a sign-in again that asks more
 //   scopes brings their tools as connect would). Any other takes Needs approval at once (`ask`, marked `added`): it is
 //   listed to the agent and every use waits for an approval, whatever its read-only hint says, since no one reviewed it.
+//   An `added` tool the manifest names (added before its review did, or before a list read the review) takes the
+//   manifest's start at the next list: no Admin set it, so there is no one's word to keep.
 //   A confirmed tool the server updates (a new description or schema, so a new hash) keeps its mode and stays callable
 //   with the new definition: its confirm moves to the new hash (decision 0033 as amended on 2026-12-10: the approval
 //   follows the tool, as in Claude Code). The one exception is a read whose read mark turned write (`readStepsDown`): it
@@ -41,7 +43,7 @@ import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmHolds, isWriteMode, samePolicy, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
-import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
+import { hiddenTools, loadManifests, spendOf, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classedBy, classOf, classOn, manifestOf, manifestStart, shownOf, startsOf } from './defaults'
 
@@ -386,9 +388,10 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
     if (hubName === undefined) return null
     // A tool no Admin has confirmed (it just arrived, or it waited as `new`), on a connected connection: the start its
     // reviewed manifest names it with, as on connect; else Needs approval, at the hash it has now, never a read, whatever
-    // it says of itself.
-    const adds = connected && !l.rejected && (prev === undefined || (prev.mode === 'new' && prev.confirmedHash === null))
-    const start = adds ? manifestStart(manifest, name) : null
+    // it says of itself. A tool still `added` is no Admin's word either, so a manifest that names it now gives its start.
+    const named = manifestStart(manifest, name)
+    const adds = connected && !l.rejected && (prev === undefined || (prev.mode === 'new' && prev.confirmedHash === null) || (prev.added === true && named !== null))
+    const start = adds ? named : null
     const hint = l.tool.annotations?.readOnlyHint
     const readOnlyHint = typeof hint === 'boolean' ? hint : null
     const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}), ...(prev?.addedLate ? { addedLate: true as const } : {}) } as const
@@ -644,7 +647,7 @@ export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): Conn
       name: t.name, hubName: t.hubName, title: t.title, description: t.description, inputSchema: structuredClone(t.inputSchema),
       defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: t.hidden, readOnlyHint: t.readOnlyHint,
       class: classOn(r, manifest, t), start: starts.get(t.name) ?? null, rejectedWhy: t.hidden === 'rejected' ? t.rejectedWhy ?? null : null,
-      added: t.added === true,
+      added: t.added === true, ...(spendOf(manifest, t.name) !== null ? { spends: true as const } : {}),
     })),
     notStored: r.notStored ?? 0,
   }
@@ -674,19 +677,21 @@ const mayBeRead = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest |
  * that classes the tool a read is the authority over its hint (as at connect, defaults.ts `manifestStart`): the hint
  * counts only on a server whose manifest doesn't class it.
  */
-export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint' | 'hidden'>, next: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
+export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint' | 'hidden' | 'confirmedHash' | 'defHash'>, next: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
   prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (!classedRead(manifest, next) && next.readOnlyHint !== true && (prev.readOnlyHint === true || hintUnknown(prev))))
 
 /** Whether a reviewed manifest classes the tool a read (`classOf` falls back to the hint only with no classes). */
-const classedRead = (manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
+export const classedRead = (manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
   classedBy(manifest) !== null && classOf(manifest, t) === 'read'
 
 /**
  * Whether a held tool's stored hint may not be the one its read was confirmed with: a `changed` one already holds the
- * new list's text and hint (stored while it was hidden), and a `rejected` one keeps none. Coming back unmarked, it
- * steps down as a fresh flip would, since whether its mark turned can't be told.
+ * new list's text and hint (stored while it was hidden), and a `rejected` one keeps none. A `gone` one was either of
+ * those first when it holds no hint or another definition than the confirmed one. Coming back unmarked, it steps down as
+ * a fresh flip would, since whether its mark turned can't be told.
  */
-const hintUnknown = (t: Pick<ConnectionToolRecord, 'hidden'>): boolean => t.hidden === 'changed' || t.hidden === 'rejected'
+const hintUnknown = (t: Pick<ConnectionToolRecord, 'hidden' | 'readOnlyHint' | 'confirmedHash' | 'defHash'>): boolean =>
+  t.hidden === 'changed' || t.hidden === 'rejected' || (t.hidden === 'gone' && (t.readOnlyHint === null || t.confirmedHash !== t.defHash))
 
 /** The confirm applied to a record, or why it's refused. Pure: it runs inside the commit. `manifest`: the record's (defaults.ts `manifestOf`). */
 export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpManifest | null, hiddenNow: ReadonlySet<string> = new Set()): { ok: true; record: ConnectionRecord } | { ok: false; code: HubErrorCode; detail: string } {
@@ -703,6 +708,8 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     // The floor: a built connector's tool not marked `read` in code can't be confirmed `read`. The confirmed
     // mode is the authority; the mark only bounds it. A write mark may be confirmed `write`, `ask` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
+    // A tool that spends always asks: it can't be set to Always allow, and a read held from before the review isn't kept.
+    if ((t.mode === 'write' || t.mode === 'read') && spendOf(manifest, t.name) !== null) return { ok: false, code: 'invalid_args', detail: 'spends' }
     // The same floor from the tool's class (defaults.ts `classOn`: a manifest's word, else the server's own read-only
     // hint), whatever the transport; a read already held at this hash (confirmed before this floor) is kept, not granted.
     if (t.mode === 'read' && !(held.mode === 'read' && held.confirmedHash === t.defHash) && classOn(r, manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }

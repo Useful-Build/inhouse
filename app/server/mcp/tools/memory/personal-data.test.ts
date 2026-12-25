@@ -1,7 +1,7 @@
 // What memory refuses or holds for admin approval. Ways it can fail, written down first:
 //  1. a card number is saved in either scope (even alongside an email);
 //  2. an email, phone or street address is saved in a person fact, or becomes active without admin approval in a brand fact
-//     (even when `m:ask` is off and the saver is an active admin);
+//     (even when the saver is an active admin), or waits without saying it has contact details;
 //  3. a plain business fact is tripped (hours, years, SKUs, European dates, EAN-13 barcodes).
 // Literal fixtures plus fast-check property tests; also exercised through `handleMcp` (the public tool entry point).
 import { env } from 'cloudflare:workers'
@@ -174,7 +174,7 @@ describe('the store and MCP tools enforce person refusal vs brand admin-approval
   let rid = 0
   async function call(who: string, name: string, args: Record<string, unknown>) {
     const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++rid, method: 'tools/call', params: { name, arguments: args } }) }),
-      { memberId: who, chatId: 'c_pd', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' }, { db, now: () => 1_800_000_000_000 })
+      { memberId: who, chatId: 'c_pd', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', personAsking: true }, { db, now: () => 1_800_000_000_000 })
     const body = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: true } }
     return body.result
   }
@@ -193,45 +193,39 @@ describe('the store and MCP tools enforce person refusal vs brand admin-approval
     expect((await store.byId(saved.saved.id))?.text).toBe(ACCEPTED[1])
   })
 
-  it('brand save and update: email, phone and address always wait for an admin even with m:ask off; cards are still refused', async () => {
-    await db.batch([
-      db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES ('m_pd_admin', 'person', 'admin', 'active', 'Ada', 1)"),
-      db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'm:ask', 'false', 1, 1, 'm_pd_admin', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = 'false', rev = rev + 1"),
-    ])
-    try {
-      for (const text of [
-        'Our support address is help@brand.example',
-        'Warehouse phone is +44 20 7946 0958',
-        'Returns go to 12 Mill Lane',
-      ]) {
-        const res = await call('m_pd_admin', 'memory_save', { scope: 'brand', text })
-        expect(res.isError, text).toBeUndefined()
-        const fact = res.structuredContent.fact as { memory_id: string; waiting_for_admin?: boolean }
-        expect(fact.waiting_for_admin, text).toBe(true)
-        expect(res.content[0].text).toContain('contact details')
-        const row = await db.prepare('SELECT status FROM memories WHERE id = ?').bind(fact.memory_id).first<{ status: string }>()
-        expect(row?.status, text).toBe('waiting')
-      }
-      // Card numbers (alone or paired with an email) are still hard-refused for brand facts.
-      for (const cardText of [
-        'Card on file 4111 1111 1111 1111',
-        'Email billing@brand.example with card 4111 1111 1111 1111',
-      ]) {
-        const ref = await call('m_pd_admin', 'memory_save', { scope: 'brand', text: cardText })
-        expect(ref.isError, cardText).toBe(true)
-        expect(dataOf(ref)).toEqual({ error: 'personal_data' })
-      }
-      // Updating an active brand fact to add contact details forces it back to waiting even with m:ask off.
-      const clean = await call('m_pd_admin', 'memory_save', { scope: 'brand', text: 'Support team replies within 24 hours' })
-      const cleanId = (clean.structuredContent.fact as { memory_id: string }).memory_id
-      expect((await db.prepare('SELECT status FROM memories WHERE id = ?').bind(cleanId).first<{ status: string }>())?.status).toBe('active')
-      const updated = await call('m_pd_admin', 'memory_update', { memory_id: cleanId, text: 'Support team replies via help@brand.example' })
-      expect(updated.isError).toBeUndefined()
-      expect((updated.structuredContent.fact as { waiting_for_admin?: boolean }).waiting_for_admin).toBe(true)
-      expect(updated.content[0].text).toContain('contact details')
-      expect((await db.prepare('SELECT status FROM memories WHERE id = ?').bind(cleanId).first<{ status: string }>())?.status).toBe('waiting')
-    } finally {
-      await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key = 'm:ask'").run()
+  it('brand save and update: email, phone and address wait for an admin and are named as contact details; cards are still refused', async () => {
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES ('m_pd_admin', 'person', 'admin', 'active', 'Ada', 1)").run()
+    for (const text of [
+      'Our support address is help@brand.example',
+      'Warehouse phone is +44 20 7946 0958',
+      'Returns go to 12 Mill Lane',
+    ]) {
+      const res = await call('m_pd_admin', 'memory_save', { scope: 'brand', text })
+      expect(res.isError, text).toBeUndefined()
+      const fact = res.structuredContent.fact as { memory_id: string; waiting_for_admin?: boolean }
+      expect(fact.waiting_for_admin, text).toBe(true)
+      expect(res.content[0].text).toContain('contact details')
+      const row = await db.prepare('SELECT status FROM memories WHERE id = ?').bind(fact.memory_id).first<{ status: string }>()
+      expect(row?.status, text).toBe('waiting')
     }
+    // Card numbers (alone or paired with an email) are still hard-refused for brand facts.
+    for (const cardText of [
+      'Card on file 4111 1111 1111 1111',
+      'Email billing@brand.example with card 4111 1111 1111 1111',
+    ]) {
+      const ref = await call('m_pd_admin', 'memory_save', { scope: 'brand', text: cardText })
+      expect(ref.isError, cardText).toBe(true)
+      expect(dataOf(ref)).toEqual({ error: 'personal_data' })
+    }
+    // A change that adds contact details waits beside the words that count, and says so.
+    const clean = await call('m_pd_admin', 'memory_save', { scope: 'brand', text: 'Support team replies within 24 hours' })
+    const cleanId = (clean.structuredContent.fact as { memory_id: string }).memory_id
+    expect(await store.setBrandApproved({ id: cleanId, approved: true, ifRev: 1 }, { actorId: 'm_pd_admin', requestId: 'r-pd', nowMs: 5 })).toHaveProperty('ok')
+    const updated = await call('m_pd_admin', 'memory_update', { memory_id: cleanId, text: 'Support team replies via help@brand.example' })
+    expect(updated.isError).toBeUndefined()
+    expect(updated.structuredContent.fact).toMatchObject({ text: 'Support team replies within 24 hours', proposed: 'Support team replies via help@brand.example' })
+    expect(updated.content[0].text).toContain('contact details')
+    expect(await db.prepare('SELECT status, text, pending_text FROM memories WHERE id = ?').bind(cleanId).first())
+      .toEqual({ status: 'active', text: 'Support team replies within 24 hours', pending_text: 'Support team replies via help@brand.example' })
   })
 })

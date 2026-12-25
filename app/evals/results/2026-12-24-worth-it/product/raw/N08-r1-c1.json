@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't check Berlin's weather for tomorrow (Friday, December 25): web search is",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 5286,
+   "cacheReadTokens": 20992,
+   "outputTokens": 212,
+   "cacheCreation1hTokens": 5286
+  },
+  "turnId": "t_A1iRWU8B3s2r8_7haczdRg",
+  "askedAs": "eval-51514312244-1-n08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 5286,
+   "cacheReadTokens": 20992,
+   "outputTokens": 212,
+   "cacheCreation1hTokens": 5286
+  },
+  "costUsd": 0.035,
+  "answer": "I can't check Berlin's weather for tomorrow (Friday, December 25): web search is",
+  "toolCalls": []
+ }
+}

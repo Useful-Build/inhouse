@@ -1,0 +1,62 @@
+{
+ "row": {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "memory_search",
+   "memory_update"
+  ],
+  "toolSearches": 1,
+  "answer": "DPD\n\nI've proposed updating the team's saved fact to \"UK orders go with DPD.\" An",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 28536,
+   "cacheReadTokens": 55503,
+   "outputTokens": 442,
+   "cacheCreation1hTokens": 28536
+  },
+  "turnId": "t_wEhKvNpz4XnmLD3Fq829qA",
+  "askedAs": "eval-51764502643-1-m04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 28536,
+   "cacheReadTokens": 55503,
+   "outputTokens": 442,
+   "cacheCreation1hTokens": 28536
+  },
+  "costUsd": 0.125,
+  "answer": "DPD\n\nI've proposed updating the team's saved fact to \"UK orders go with DPD.\" An",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "40735f40bcb3beaa73b4e2ddcbf54a82104df507f9185804d53117fa5d508cee",
+    "inputExcerpt": "{\"query\":\"UK orders ship Royal Mail\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f58aa0a73e45c0b6af794375190bfcfb02e871aba11d92edc5d276b5ae5aa7dd",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "53f08f0e64db99ef60b634aea27f076ff7c0bdc75023f38d963ab3ea69428982",
+    "inputExcerpt": "{\"memory_id\":\"mem_8OrP5sYg9fSsRjkrMQ3yPQ\",\"fact\":\"UK orders go with DPD.\"}",
+    "resultExcerpt": "Proposed (the change waits for an admin)",
+    "isError": false
+   }
+  ]
+ }
+}

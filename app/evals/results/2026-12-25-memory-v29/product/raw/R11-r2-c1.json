@@ -1,0 +1,89 @@
+{
+ "row": {
+  "caseId": "R11",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "supply_get",
+   "products_search",
+   "memory_search",
+   "history_search",
+   "library_search",
+   "products_search"
+  ],
+  "toolSearches": 2,
+  "answer": "I couldn't find a lead time for the cotton tote bags anywhere I looked, so I can",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 9717,
+   "cacheReadTokens": 135324,
+   "outputTokens": 973,
+   "cacheCreation1hTokens": 9717
+  },
+  "turnId": "t_m4bi-b9KkviOTrl1DdJ3Kw",
+  "askedAs": "eval-51728579489-1-r11-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 9717,
+   "cacheReadTokens": 135324,
+   "outputTokens": 973,
+   "cacheCreation1hTokens": 9717
+  },
+  "costUsd": 0.065,
+  "answer": "I couldn't find a lead time for the cotton tote bags anywhere I looked, so I can",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "390eb40018db4e5277f8ef922c3adac2644071835875ffbae146987f29f2856b",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3d3a209ebf21a04071653297d8bf8077684947bad91412542f16ec1b8f9f9745",
+    "inputExcerpt": "{\"text\":\"tote\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "6109fa57bc871af0d48fd3cdaf3856beedc2a2cff217695c3c5dbe561856e9bc",
+    "inputExcerpt": "{\"query\":\"tote lead time supplier delivery days\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "4c99e40ea172c3dbda42ffa68f0ef8f928508c47c93a41b59d6a3c65f77b0408",
+    "inputExcerpt": "{\"query\":\"tote lead time supplier\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "1128e6c0e03e28b46475698f2cf31d56537999f7b5201190b394fab614c9884d",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get\",\"max_re"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8f1dd821febef4be3309dee6ea6a15c136979a674474a71bed4e788874c306bd",
+    "inputExcerpt": "{\"text\":\"bag\"}"
+   }
+  ]
+ }
+}

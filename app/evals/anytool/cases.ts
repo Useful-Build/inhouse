@@ -30,6 +30,8 @@ export const ADDRESSES: Readonly<Record<FixtureAddress, { host: string; path: st
   untrusted: { host: HOSTS.modern, path: '/untrusted/mcp' },
   'notes-changing': { host: HOSTS.modern, path: '/changing/mcp' },
   hostile: { host: HOSTS.modern, path: '/hostile/mcp' },
+  studio: { host: HOSTS.modern, path: '/studio/mcp' },
+  'notes-drift': { host: HOSTS.modern, path: '/header-drift/mcp' },
 }
 export const addressUrl = (a: FixtureAddress): string => `https://${ADDRESSES[a].host}${ADDRESSES[a].path}`
 

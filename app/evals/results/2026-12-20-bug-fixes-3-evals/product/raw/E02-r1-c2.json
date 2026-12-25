@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No, you're not around on Friday afternoon. You told me earlier today that you're",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5471,
+   "cacheReadTokens": 42386,
+   "outputTokens": 349,
+   "cacheCreation1hTokens": 5471
+  },
+  "turnId": "t_weudNIxsxLqcAp-Sg_Ntbw",
+  "askedAs": "eval-50623517142-1-e02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5471,
+   "cacheReadTokens": 42386,
+   "outputTokens": 349,
+   "cacheCreation1hTokens": 5471
+  },
+  "costUsd": 0.035,
+  "answer": "No, you're not around on Friday afternoon. You told me earlier today that you're",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "dbed1cd89f33c0477199e27202054a2fa7d53846c6c1a947578845258893da29",
+    "inputExcerpt": "{\"query\":\"Friday afternoon availability out of office\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "4bc23378cd1e1c2dd010ad7e815289888d469e47f6ff84e62dc649ab34465f4f",
+    "inputExcerpt": "{\"query\":\"Friday off OR away OR vacation OR out\",\"after\":\"2026-11-01\"}"
+   }
+  ]
+ }
+}

@@ -2,21 +2,23 @@
 // makes no model calls: same input, same output, same timings. The real client (http/) implements
 // the same AgentClient interface.
 import { problems } from './data'
-import { draftTimes, loadSkillBodies } from './data'
-import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveRead, Trace } from './types'
+import { draftTimes, foundByRoutine, loadSkillBodies } from './data'
+import type { MessagePart } from '../../shared/contract/chat'
+import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, SlackClient, LiveFrame, RunFrame, SendTurnResult, Instant, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { readWav } from '../../shared/dictation/wav'
 import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
 import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
-import { INVALID, NOT_FOUND, REASON } from '../../shared/contract/error-codes'
+import { INVALID, NOT_FOUND, REASON, SLACK_NOT_SET_UP } from '../../shared/contract/error-codes'
 import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { InviteInput } from '../../shared/contract/members'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { DemoNotify } from './mock-notify'
+import type { DemoSlack } from './mock-slack'
 import { hasDraft, skillMaker } from '../state/derive'
-import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED } from './mock-data'
-import { readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
+import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, slackChats, STORAGE_KEY, SAVE_FAILED, scenesReady } from './mock-data'
+import { ADMIN_ONLY, readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
 import type { RunInfo, ScriptedTurn } from './mock-saved'
 import { MockAgentRecords } from './mock-records'
 import { demoFile } from './demo-files'
@@ -90,7 +92,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   }
 
   /** The demo pages nothing: every list comes whole. */
-  loadMore(_list: 'audit' | 'members'): Promise<void> { return Promise.resolve() }
+  loadMore(_list: 'audit' | 'members' | 'chats'): Promise<void> { return Promise.resolve() }
 
   retry(resource: ResourceKey): Promise<void> {
     if (this.failed[resource]) this.failRead(resource, null)
@@ -103,6 +105,9 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   checkDataExport = (): Promise<void> => Promise.resolve()
   refreshMemory = (): Promise<void> => Promise.resolve()
   refresh = (): Promise<void> => Promise.resolve()
+  showLibrary = (): (() => void) => () => undefined
+  /** Every month's usage comes with the sample data. */
+  loadUsageMonth = (): Promise<void> => Promise.resolve()
   uploadsFiles = (): boolean => false
   uploadFile = (): Promise<{ fileId: string; name: string }> => this.rejected('unknown', 'Files are not kept in the demo.', false)
   /**
@@ -139,10 +144,10 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   private notifyLoad: Promise<DemoNotify> | null = null
   /** This demo's own channel list (one per `MockAgent`, never shared), made on first use. */
   private loadNotify = () => (this.notifyLoad ??= import('./mock-notify').then(m => (this.notifyInstance = m.createDemoNotify())))
-  /** The list with the alerts channel's standing permission on it, when an admin's mark gave one. */
+  /** The list with the alerts channel's standing permission on it, when an admin's mark gave one, and whether the morning summary may still post. */
   private withAlertsPermission = async (list: NotifyChannelList): Promise<NotifyChannelList> => {
     const a = await this.demoActions()
-    return { ...list, channels: list.channels.map(c => { const permission = c.alerts ? a.alertsPermission(c.name) : undefined; return permission ? { ...c, permission } : c }) }
+    return { ...list, channels: list.channels.map(c => { const permission = c.alerts ? a.alertsPermission(c.name) : undefined; return { ...c, ...(permission ? { permission } : {}), ...(c.summary ? { summary: { on: a.summaryAllowed(c.name) } } : {}) } }) }
   }
   listNotifyChannels = (): Promise<NotifyChannelList> => this.loadNotify().then(async m => this.withAlertsPermission(await m.list()))
   /** Routes 74 and 75: an Admin picks and saves the list; a Member reads it only (the server's matrix refuses them). */
@@ -151,11 +156,15 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     ? this.loadNotify().then(m => m.available())
     : this.rejected('forbidden', NOTIFY_REFUSED, false)
   saveNotifyChannels = (input: PutNotifyChannels): Promise<NotifyChannelList> => !this.mayEditNotify() ? this.rejected('forbidden', NOTIFY_REFUSED, false) : this.loadNotify().then(async m => {
-    const before = (await m.list()).channels.find(c => c.alerts)?.channelId ?? null
+    const was = (await m.list()).channels
+    const before = was.find(c => c.alerts)?.channelId ?? null
+    const summaryBefore = was.find(c => c.summary)?.channelId ?? null
     const list = await m.save(input)
     // Moving the alerts mark gives the brand's standing permission to the channel it lands on (an admin's mark only), and takes it from the one it left.
     const marked = list.channels.find(c => c.alerts)
     if ((marked?.channelId ?? null) !== before) { (await this.demoActions()).markAlerts(marked?.name ?? null); this.persistActions() }
+    const summary = list.channels.find(c => c.summary)
+    if ((summary?.channelId ?? null) !== summaryBefore) { (await this.demoActions()).markSummary(summary?.name ?? null); this.persistActions() }
     // The demo's Slack cards and permissions follow the list.
     this.slackListed = m.names()
     // A post to a channel that left the list is a finding now, and one in its hold goes back with the outbox's words.
@@ -163,17 +172,44 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     this.listeners.forEach(l => l())
     return this.withAlertsPermission(list)
   })
+
+  // ---------- Inhouse in Slack ----------
+  // Its settings live in ./mock-slack, loaded on first use, so none of it weighs on Today's first load.
+  private slackLoad: Promise<DemoSlack> | null = null
+  private loadSlack = () => (this.slackLoad ??= import('./mock-slack').then(m => (this.slackInstance = m.createDemoSlack({
+    // A brand with no Slack (day one, say) has no Slack app yet either.
+    hasSlack: () => this.read().tools.channels.some(c => c.key === 'slack'),
+    now: () => this.stamp().at,
+    name: () => this.meName(),
+  }))))
+  /** Refused with no notice, as the product's calls are: the page says it. */
+  private forAdmins = <T>(run: (s: DemoSlack) => Promise<T>): Promise<T> =>
+    this.isMember() ? this.rejected('forbidden', ADMIN_ONLY, false) : this.loadSlack().then(run)
+  readonly slack: SlackClient = {
+    read: () => this.loadSlack().then(s => s.read()),
+    channels: () => this.forAdmins(s => s.channels()),
+    // The tools' notice, as the server's: an open task from Slack says whether Inhouse is still on there.
+    save: async input => { const saved = await this.forAdmins(s => s.save(input)); this.toolsListeners.forEach(l => l()); return saved },
+    link: () => this.loadSlack().then(s => s.link()),
+    unlink: () => this.loadSlack().then(s => s.unlink()),
+  }
   disconnect = (): void => undefined
-  // The demo has no socket and no server: nothing else changes behind its back, so nothing else is live. The one exception
-  // is the approvals notice: a settled card or an answered question adds the agent's follow-up to its chat, and an open
-  // chat reads its thread again on that notice, as in the product.
-  live = (): (() => void) => () => undefined
+  // The demo has no socket and no server: nothing else changes behind its back, so nothing else is live. The exceptions
+  // are the approvals notice (a settled card or an answered question adds the agent's follow-up to its chat, and an open
+  // chat reads its thread again on that notice, as in the product) and a check-back's run, announced as the server's
+  // `run.started` is, so the open chat follows it.
+  private liveHandlers = new Set<LiveHandlers>()
+  live = (on: LiveHandlers): (() => void) => {
+    this.liveHandlers.add(on)
+    return () => { this.liveHandlers.delete(on) }
+  }
+  announceRun(run: { runId: string; chatId: string }): void { this.liveHandlers.forEach(on => on.runStarted(run)) }
   catchUp = (): void => undefined
   onApprovalsChanged = (): (() => void) => () => undefined
   onChanged = (lists: readonly LiveRead[], l: () => void): (() => void) => {
-    if (!lists.includes('approvals')) return () => undefined
-    this.approvalsListeners.add(l)
-    return () => { this.approvalsListeners.delete(l) }
+    const hears = [...(lists.includes('approvals') ? [this.approvalsListeners] : []), ...(lists.includes('tools') ? [this.toolsListeners] : [])]
+    hears.forEach(set => set.add(l))
+    return () => { hears.forEach(set => set.delete(l)) }
   }
 
   // ----- skills -----
@@ -224,8 +260,9 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     if (!this.recorded) return null
     const { traces, traceDisconnectedVariant } = this.recorded
     const problem = id.startsWith(DRAFT_TRACE) ? problems.find(p => p.id === id.slice(DRAFT_TRACE.length)) : undefined
-    // A finding opens the routine run that found it (the morning check, as the product's does); a draft opens how it was made.
-    const finding = problem && !hasDraft(this.read().problems.find(p => p.id === problem.id) ?? { ...problem, draftedAt: draftTimes[problem.id] })
+    // A finding opens the routine run that found it (the morning check, as the product's does); a draft opens how it was made,
+    // and so does another routine's find: that routine's own steps aren't recorded.
+    const finding = problem && !foundByRoutine.has(problem.id) && !hasDraft(this.read().problems.find(p => p.id === problem.id) ?? { ...problem, draftedAt: draftTimes[problem.id] })
     const info = this.runInfo.get(id)
     const key = finding ? 'morning' : problem ? 'draft' : info?.trace ?? id
     const found = Object.hasOwn(traces, key) ? traces[key] : undefined
@@ -238,7 +275,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
         ? { ...s, kind: 'fail' as const, label: v.with.label, endMs: v.with.endMs, detail: v.with.detail }
         : s)
     }
-    // The helpers the turn started, as the server keeps them (runs-read.ts): each on its `Agent` step, within the trace.
+    // The helpers the turn started, as the server keeps them (runs-read.ts): each on its `Agent` step, then its own steps, within the trace.
     if (info?.helpers !== undefined) {
       const within = (ms: number) => Math.min(Math.max(0, ms), base.durationMs)
       const label = stepOf('Agent').label
@@ -246,9 +283,12 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
         label, kind: 'tool', startMs: within(startMs), endMs: within(startMs), depth: 1, detail: 'Agent',
         helper: helper.ended === undefined ? helper : { ...helper, ended: { ...helper.ended, ms: within(helper.ended.ms) } },
       }))
-      steps = [...steps, ...started].sort((a, b) => a.startMs - b.startMs)
+      const made = info.helpers.flatMap(({ helper, steps: own = [] }) => own.map(({ ms, tool }): TraceStep => ({
+        label: stepOf(tool).label, kind: 'tool', startMs: within(ms), endMs: within(ms), depth: 1, detail: tool, by: helper.id,
+      })))
+      steps = [...steps, ...started, ...made].sort((a, b) => a.startMs - b.startMs)
     }
-    return { ...base, id, steps }
+    return { ...base, id, steps, ...(info?.title === undefined ? {} : { title: info.title }), ...(info?.outcome === undefined ? {} : { outcome: info.outcome }) }
   }
 
   /** Remembers what a run replayed and made, keeping the newest RUNS_KEPT. */
@@ -300,7 +340,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
    * app made (opened as it was made, as route 23 saves it).
    */
   chatUniverse(): { id: string; title: string; at: Instant; openedAt: Instant | null }[] {
-    const seed = this.read().chat.chats.map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt }))
+    const seed = this.read().chat.chats.filter(c => !this.created.has(c.id)).map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt }))
     const made = [...this.created].flatMap(id => { const i = this.createdInfo.get(id); return i ? [{ id, ...i, openedAt: i.at }] : [] })
     return [...made, ...seed]
   }
@@ -363,15 +403,22 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     return Promise.resolve()
   }
   /** Waits for the engine and lazy demo stores (for tests under fake clocks). */
-  preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions()]).then(() => undefined) }
+  preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions(), scenesReady]).then(() => undefined) }
   async listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> { return (await this.loadEngine()).listChats(opts) }
+  /** Where a sample chat from Slack is asked: null while Inhouse is off there. A brand with no Slack has it as one of its own. */
+  private async slackPlace(id: string): Promise<string | null | undefined> {
+    const state = slackChats.has(id) ? (await (await this.loadSlack()).read()).state : SLACK_NOT_SET_UP
+    return state === SLACK_NOT_SET_UP ? undefined : state === 'on' ? 'https://slack.com/app_redirect?channel=C0DEMO0005' : null
+  }
   async getChat(id: string, cursor?: string): Promise<ChatPage> {
     const page = await (await this.loadEngine()).getChat(id, cursor)
-    return { ...page, cards: await this.pageCards(page.messages) }
+    const slack = await this.slackPlace(id)
+    return { ...page, cards: await this.pageCards(page.messages), ...(slack === undefined ? {} : { slack }) }
   }
   async resetSession(chatId: string): Promise<void> { return (await this.loadEngine()).resetSession(chatId) }
   async send(chatId: string, input: ChatSendInput): Promise<SendTurnResult> {
     const engine = await this.loadEngine()
+    if (await this.slackPlace(chatId) !== undefined) return this.rejected('conflict', 'This task is from Slack.', true, { reason: REASON.inSlack })
     // Test hook (`delaySends`): the answer takes this long to get back, as over a network; the server has the message only then.
     if (this.sendDelayMs > 0) await new Promise<void>(resolve => setTimeout(resolve, this.sendDelayMs))
     return engine.send(chatId, input)
@@ -394,6 +441,9 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   setLink(state: LinkState) { this.linkState = state; this.linkListeners.forEach(l => l(state)) }
 
   link = (): LinkState => this.linkState
+  /** The demo's switch for a lost connection. */
+  setOffline(on: boolean) { this.offlineNow = on; this.listeners.forEach(l => l()) }
+  offline = (): boolean => this.offlineNow
   onLink = (l: (s: LinkState) => void) => { this.linkListeners.add(l); return () => { this.linkListeners.delete(l) } }
 
   // ----- managing chats -----

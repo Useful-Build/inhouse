@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
@@ -7,11 +7,13 @@ import { keepForToast } from '../ui/dialogs'
 import { AccountMenu, Notifications, useNotices } from '../overlays/Menus'
 import { useAsksCount, useWaiting, useWaitingChats } from './asks-count'
 import { useUnread } from '../state/unread'
+import { demo } from '../agent'
+import { dropOtherMembersSnapshot, paintedChats, saveChatSnapshot, SNAPSHOT_MAX } from '../state/chat-snapshot'
 import { ChatRow, ChatRowsLoading } from '../ui/chat'
 import { intent } from '../lib/intent'
 import { preloadPage } from './page-chunks'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
-import { AGENT, DAILY, mac, SHORTCUTS } from './nav'
+import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
+import { itemOf, mac, SHORTCUTS, SIDEBAR } from './nav'
 import type { NavDef } from './nav'
 import { TAP } from '../ui/fields'
 
@@ -44,7 +46,8 @@ function Bell({ rail, className }: { rail?: boolean; className?: string }) {
  * The `<aside>` fills the split's first pane, whose width eases on a collapse (shell/split.tsx). Inside it one scroller holds the rows at
  * the column's final width, so an expand reveals them without reflow, and a scrollbar that takes room narrows the rows
  * instead of covering them. Recent tasks lists every chat the app has read (the chat list's first page), so the rows fill
- * the sidebar and scroll in it, with See all at their end; the account row sits under the scroller, always in view.
+ * the sidebar and scroll under its heading, with See all at their end; everything above them (the name, New Task, the
+ * pages, Pinned) stays put, and the account row sits under the scroller, always in view.
  */
 export function Sidebar() {
   const ctx = useCtx()
@@ -101,7 +104,7 @@ export function Sidebar() {
       tipSide={rail ? 'right' : undefined} shortcut={SHORTCUTS.sidebar} variant="chrome" size={18} aria-expanded={!rail} aria-controls="sidebar"
       onClick={() => { refocusToggle.current = true; toggleSidebar() }} />
   )
-  const activeKey = page === 'app' || page === 'connect' ? 'apps' : page === 'skill' ? 'skills' : page
+  const activeKey = itemOf(page)
   // The agent's actions and questions waiting on this person count too, so a card never waits unseen.
   const asks = useAsksCount()
   const { count } = useWaiting(ctx)
@@ -109,7 +112,7 @@ export function Sidebar() {
   const unread = useUnread()
 
   // The account row is selected on Settings and on Usage, which its menu opens.
-  const meActive = page === 'settings' || page === 'usage'
+  const meActive = page === 'settings' || page === 'usage' || page === 'activity'
   const name = userName(ctx)
   /** One nav row: a stage locks it (with its tag), and Approvals carries its waiting count. */
   const navItem = (n: NavDef, rail: boolean) => {
@@ -119,24 +122,41 @@ export function Sidebar() {
       count={showCount ? (locked ? asks : count) : undefined} countLabel={`${locked ? asks : count} waiting`} tag={locked ? STAGE_TAGS[n.need] : undefined} />
   }
   const openChatId = openChatKey({ fresh, chatId }, ctx.data)
-  // The chat list is still being read (a reload, a first visit): Recent tasks holds quiet rows where the tasks will be, and
-  // no row at all until the list is in, so the rows paint once, in their final order. The chats started in this browser
-  // wait too: mixed in early, they showed other titles and moved as the server's rows sorted in around them. So does
-  // every row while the app doesn't know who is signed in (the shell's frame on a reload, App.tsx): the chats started in
-  // this browser are the saved session's, which may be another member's until then (state/store-session.ts).
+  // The chat list is still being read (a reload, a first visit): once `/api/me` has named the member, Recent tasks shows the
+  // list the last load read for them (a snapshot of ids and titles, state/chat-snapshot.ts) or, with none, holds quiet rows
+  // where the tasks will be, and no row at all until the list is in, so the rows paint once, in their final order. The
+  // live list replaces the snapshot when it lands. Before the member is known (the shell's frame on a reload, App.tsx)
+  // only the quiet rows show: a saved list or a started chat may be another member's until then (state/store-session.ts).
+  // The chats started in this browser wait for the list too: mixed in early, they showed other titles and moved as the
+  // server's rows sorted in around them. The demo keeps no snapshot: its list is local.
   const listLoading = ctx.data.resources.chat.status === 'loading' || ctx.data.resources.meta.status === 'loading'
-  const chats = listLoading ? [] : chatEntries(ctx.data, started, ctx.agent)
-  const pinned = chats.filter(c => c.pinned)
-  const recent = chats.filter(c => !c.pinned)
   // The Pinned group arrives with the list: while it loads, its height is held with quiet rows for the last count read
   // here (the same label and row heights), so Recent tasks doesn't move when the pins land.
   const member = ctx.data.resources.meta.status === 'ready' && ctx.data.meta.currentUser.id
+  const saved = useMemo(() => (listLoading && demo === null && member ? paintedChats(member) : []), [listLoading, member])
+  const chats = listLoading ? saved : chatEntries(ctx.data, started, ctx.agent)
+  const pinned = chats.filter(c => c.pinned)
+  // All tasks and a search read the pages past the first into the same list; here it stays the newest ones, and the open task.
+  const recent = chats.filter(c => !c.pinned).filter((c, i) => i < SNAPSHOT_MAX || c.id === openChatId)
   // The count is "member|pins" in one key, never a title; another member's holds none, and the frame (member unknown) trusts it.
   // Only a list that was read counts: one that failed (offline) shows no pins, and saving that would drop the next hold.
-  const [who, saved] = (localStorage.getItem('inhouse.ui.pins') ?? '|0').split('|')
-  const heldPins = listLoading && (!member || member === who) ? +saved : 0
+  const [who, pinCount] = (localStorage.getItem('inhouse.ui.pins') ?? '|0').split('|')
+  const heldPins = listLoading && saved.length === 0 && (!member || member === who) ? +pinCount : 0
   const listRead = ctx.data.resources.chat.status === 'ready'
   useLayoutEffect(() => { if (listRead && member) localStorage.setItem('inhouse.ui.pins', `${member}|${pinned.length}`) }, [member, pinned.length, listRead])
+  // What the next load paints: the list as read and shown, only the chats the server lists (not one started here and not
+  // yet created), by the member it was read for.
+  const listed = new Set(ctx.data.chat.chats.map(c => c.id))
+  const kept = demo === null && listRead && member ? chats.filter(c => listed.has(c.id)).slice(0, SNAPSHOT_MAX) : null
+  const keptSig = kept && JSON.stringify([member, kept.map(c => [c.id, c.title, c.at.ms, !!c.pinned])])
+  const lastKept = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (!kept || !member || keptSig === lastKept.current) return
+    lastKept.current = keptSig
+    saveChatSnapshot(member, kept)
+  })
+  // Someone else signing in on this browser: the list saved for the last member goes.
+  useLayoutEffect(() => { if (demo === null && member) dropOtherMembersSnapshot(member) }, [member])
   // The store's own action as every row's handler: a row's props stay equal while another chat streams, so it doesn't redraw.
   const chatRow = (c: (typeof chats)[number]) => (
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
@@ -150,19 +170,16 @@ export function Sidebar() {
   // the column narrows.
   if (rail) return (
     <aside id="sidebar" aria-label="Sidebar" className="group/side relative z-sidebar flex h-full w-full flex-col overflow-hidden">
-      <div className="box-border flex min-h-0 w-sidebar-rail flex-1 flex-col items-start gap-px overflow-x-hidden overflow-y-auto pt-2 pb-3 pl-3 scrollbar-soft">
+      <div className="box-border flex min-h-0 w-sidebar-rail flex-1 flex-col items-start gap-px overflow-x-hidden overflow-y-auto pt-2 pb-3 pl-3">
       <span className="ml-2.25 flex h-14.5 flex-none items-center">
-        <InhouseMark size={22} />
+        <InhouseMark size={22} landing />
       </span>
       {/* New Task first, as in the full sidebar; Search and the bell under it. */}
       <IconButton data-new-chat icon="add" label="New Task" shortcut={SHORTCUTS.newChat} size={20} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className={cn('mt-1.75 ml-1', newChatOpen && 'bg-fill-hover')} />
       <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className="mt-1 ml-1" />
       <Bell rail className="mt-1 ml-1" />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
-        {DAILY.map(n => navItem(n, true))}
-        <div role="group" aria-label="Your agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
-          {AGENT.map(n => navItem(n, true))}
-        </div>
+        {SIDEBAR.map(n => navItem(n, true))}
       </nav>
       <div className="grow shrink-0 basis-3" />
       <div className="flex flex-none flex-col items-center gap-1.5">
@@ -183,13 +200,14 @@ export function Sidebar() {
   const aside = (
       <aside id="sidebar" aria-label="Sidebar" className={cn('group/side relative box-border flex flex-col overflow-hidden',
         phone ? 'side-on-card my-2.5 mr-0 ml-2.5 min-h-0 w-sidebar flex-1 rounded-2xl border border-border bg-card shadow-float' : 'z-sidebar h-full w-full')}>
-        {/* The drawer's card has a border, so its scroller takes the room the card leaves. */}
-        <div ref={scroller} data-side-scroll onScroll={measure} className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3 scrollbar-soft', phone ? 'w-full' : 'w-sidebar')}>
+        {/* The drawer's card has a border, so its column takes the room the card leaves. The column itself scrolls only
+            when what stays put is taller than the window (many pins on a short screen). */}
+        <div className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2', phone ? 'w-full' : 'w-sidebar')}>
         {/* The mark sits on the nav icons' axis with the name on its line, level with the top bar's title; the subtitle
             hangs under the name, on the labels' line. Search and the bell sit on the name's line, at its end. */}
         <div className="mt-0.75 flex-none pl-2.25">
           <div className="flex h-9 items-center gap-2.5">
-            <InhouseMark size={22} />
+            <InhouseMark size={22} landing />
             <div className="min-w-0 flex-1 truncate text-base font-semibold tracking-card">Inhouse</div>
             <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn('-mr-1', phone && TAP)} />
             <Bell />
@@ -213,11 +231,7 @@ export function Sidebar() {
         </button>
 
         <nav aria-label="Main" className="flex flex-none flex-col gap-px">
-          {DAILY.map(n => navItem(n, false))}
-          <div role="group" aria-labelledby="side-agent" className="flex flex-col gap-px">
-            <div id="side-agent" className={label}>Your agent</div>
-            {AGENT.map(n => navItem(n, false))}
-          </div>
+          {SIDEBAR.map(n => navItem(n, false))}
         </nav>
 
         {(pinned.length > 0 || heldPins > 0) && (
@@ -227,15 +241,20 @@ export function Sidebar() {
           </div>
         )}
         {/* No tasks yet (day one, or every one deleted): no heading over an empty list. */}
+        {(chats.length > 0 || listLoading) && (
+          <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
+            <span className="mono-label">Recent tasks</span>
+          </div>
+        )}
+        {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
+        <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
         {(chats.length > 0 || listLoading) && <>
-        <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
-          <span className="mono-label">Recent tasks</span>
-        </div>
         <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
-        {listLoading && <ChatRowsLoading />}
-        {/* At the list's end, on the titles' line: the Tasks page, with search and every task past what the app has read. */}
+        {listLoading && saved.length === 0 && <ChatRowsLoading />}
+        {/* At the list's end, on the titles' line: the Tasks page, with search and every task past these. */}
         {!listLoading && <Button variant="link" size="sm" data-chat-fallback className={cn('mt-0.5 h-8 flex-none self-start px-2.5 text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>}
         </>}
+        </div>
         </div>
 
         {/* Under the scroller, so it stays in view however long the list: the account row and on desktop the collapse button. */}

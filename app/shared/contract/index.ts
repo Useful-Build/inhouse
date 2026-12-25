@@ -33,6 +33,8 @@ export * from './chats.ts'
 export * from './attachments.ts'
 // The Slack channels listed for notices.
 export * from './notify-slack.ts'
+// Inhouse in Slack.
+export * from './slack.ts'
 // Actions, permissions, questions and jobs.
 export * from './actions.ts'
 export * from './permissions.ts'

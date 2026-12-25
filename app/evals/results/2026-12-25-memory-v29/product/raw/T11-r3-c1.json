@@ -1,0 +1,101 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "routine_list",
+   "supply_get",
+   "products_search",
+   "inventory_levels_get",
+   "code_run",
+   "code_run",
+   "routine_create"
+  ],
+  "toolSearches": 3,
+  "answer": "Only one item is low right now: the Trail Rain Jacket. I'm setting up the 06:00 ",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 13332,
+   "cacheReadTokens": 209066,
+   "outputTokens": 2844,
+   "cacheCreation1hTokens": 13332
+  },
+  "turnId": "t_hmXBExHX9PraOYqPqzslIg",
+  "askedAs": "eval-51728579489-1-t11-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 13332,
+   "cacheReadTokens": 209066,
+   "outputTokens": 2844,
+   "cacheCreation1hTokens": 13332
+  },
+  "costUsd": 0.105,
+  "answer": "Only one item is low right now: the Trail Rain Jacket. I'm setting up the 06:00 ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2946e362620f2858ac56fb4650eaed0b0aad59dee92620c9d68a9a6c31a406a9",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__supply_get,mcp__apps__"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "d8261df1943813bf2678ae070f11f8cad37ad5c8784fc6309bb88e0430d6f06d",
+    "inputExcerpt": "{\"limit\":100}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c17140e2d9861b43c407f594298b0d8c89fc0dd0039ba94d2a7dfa83a1a44b74",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__products_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "56f4845b1ad114a84f849a1f0aedcc880b70318660b2319505e8e6106de107be",
+    "inputExcerpt": "{\"stockBelow\":10,\"status\":\"active\",\"first\":20}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "9ba793058365f04f7ee767cc8ca7fb0e3bcd5271ac43b998637aef6c5b47ec66",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run,mcp__inhouse__rout"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "998502b1de08f5e661ed55e63ec56ee6e264bcd3827feeccbc826369e4538219",
+    "inputExcerpt": "{\"sku\":\"P4-0038\"}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "729231ef68553268e8b7b3c33e9cb4012af6a35749b8a57be6c6384574dcec41",
+    "inputExcerpt": "{\"code\":\"let after=null,low=[],n=0,pages=0,more=true;\\nwhile(more&&pages<150){\\n"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "5588b964627affe9e4b1e1871ea499d04425b7c25ab68fc23bbce86f33cb113d",
+    "inputExcerpt": "{\"code\":\"let after,low=[],products=0,variants=0,pages=0,partial=[];\\ndo{const r="
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "932ae2d231790ab0aea50ff8317574acbb0878d2709988d8cd8b1fcf1ce73327",
+    "inputExcerpt": "{\"name\":\"Weekday low stock check\",\"days\":\"weekdays\",\"time\":\"06:00\",\"missed\":\"cat"
+   }
+  ]
+ }
+}

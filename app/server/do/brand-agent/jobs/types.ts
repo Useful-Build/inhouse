@@ -1,6 +1,6 @@
 // The job engine's types: the `jobs` row, the ports the engine runs on (`JobDeps`, built in
 // compose.ts, faked in test-kit.ts) and the texts port M1-P fills. While `texts` is null no turn is ever promoted.
-import type { JobOutcome } from '../../../../shared/contract/jobs.ts'
+import type { JobEndCause, JobOutcome } from '../../../../shared/contract/jobs.ts'
 import type { Effort } from '../../../../shared/contract/common.ts'
 
 /** The server's own continuation texts, M1-P's. `afterCutOff` follows a turn that was cut off. */
@@ -34,7 +34,7 @@ export interface JobNotice {
   ownerId: string
   outcome: JobOutcome
   /** `month_cap`: a `budget` end caused by the brand's monthly cap, not the job's own budget. */
-  cause: 'month_cap' | null
+  cause: JobEndCause | null
   atMs: number
 }
 
@@ -79,13 +79,15 @@ export interface JobRow {
   deadline_ms: number
   infra_retries: number
   idle_steps: number
+  /** Turns in a row that ended on text without the done line (rules.ts `MAX_UNFINISHED`). */
+  text_ends: number
   progress_json: string | null
   ended_at_ms: number | null
   cost_micro: number | null
   /** `closeJob` and the notice are done (the `job-end` task). */
   result_sent: number
   /** Why a `budget` end happened: `month_cap` (the brand's monthly cap), else null (the job's own budget). */
-  end_cause: string | null
+  end_cause: JobEndCause | null
   /** When the job began waiting on a person's answer; null while it runs. The deadline moves on by the time waited. */
   waiting_since_ms: number | null
 }

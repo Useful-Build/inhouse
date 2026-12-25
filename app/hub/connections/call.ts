@@ -25,7 +25,7 @@ import { log } from '../index/log'
 import { markOutcome, withSpan } from '../../server/trace/span'
 import { sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
-import type { McpToolResult } from '../registry/registry'
+import type { ConnectionMedia, McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream, type WireEvent } from '../oauth/http'
 import { endRenewedLogin, type RenewalTracker } from '../oauth/flow'
 import { renewalBackoffMs, renewalKey } from '../oauth/exceptions'
@@ -33,9 +33,11 @@ import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type Mc
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, toolLinksOf, withFixed, withWords } from '../connectors/mcp/manifests/index'
+import { mediaOf } from './media'
 import { channelInfo } from '../connectors/slack/web'
-import { classedBy } from './defaults'
+import { classedBy, judgedAs } from './defaults'
+import { carriesQuote } from '../../shared/spend.ts'
 import { keepServerIcon } from './icon'
 import { mayUse, pinHolds, withStepUp, type ConnectionRecord } from './record'
 import type { AfterCallContext, ConnectionHooks } from './hooks'
@@ -72,8 +74,10 @@ export type CallOutcome =
   /** `structured`: the answer's `structuredContent`, a JSON object, when it carried one. */
   /** `bytes`: answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
   /** `isError`: the tool ran and answered with an error of its own; `result` is that error's text (sdk.ts `McpCallOk`). */
-  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; bytes?: number }
-  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; bytes?: number }
+  /** `links`: the answer's tool links (manifests/index.ts `toolLinksOf`), as written; absent when it has none. */
+  /** `media` (a read only): the full files the answer names for the product to save (media.ts `mediaOf`); absent when it names none. */
+  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; era: Era; bytes?: number }
+  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; era: Era; bytes?: number }
 
 /**
  * `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). `bytes`
@@ -251,7 +255,10 @@ export const wireSteps = (wire: readonly WireEvent[]): string =>
   wire.slice(0, 12).map(e => `${e.rpc === null ? e.method.slice(0, 6).toLowerCase() : STEP_NAMES[e.rpc] ?? 'other'}:${e.fate}:${e.answer ?? ''}:${e.status ?? ''}@${e.atMs ?? ''}+${e.ms ?? ''}`).join(' ')
 
 async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<CallResult> {
-  const r0 = host.read()
+  const manifests = await loadManifests()
+  /** The record as this call's checks judge it: a tool that spends asks, whatever level is stored. */
+  const judged = () => judgedAs(host.read(), manifests)
+  const r0 = judged()
   if (!r0) return refused('not_configured')
   const fence = fenceOf(r0)
   const startRefusal = (r: ConnectionRecord): HubErrorCode | null => {
@@ -276,7 +283,7 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
   const pin = req.kind === 'list' ? null : callPinOf(r0, req.tool)
   /** After every await: the record again, the fence and the hook. */
   const recheck = (): HubErrorCode | null => {
-    const r = host.read()
+    const r = judged()
     return callStopCode(r, fence, req, pin) ?? host.hooks.beforeCall({ record: r!, request: req, fence, nowMs: host.now() })
   }
 
@@ -285,18 +292,23 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
   // A reviewed server's manifest, read once for the whole call: its hidden tools are never listed or called, a call
   // sending an argument the tool doesn't declare, breaking its rules or expanding a refused field never leaves, and its fixed arguments replace
   // the caller's (manifests/index.ts).
-  const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
+  const manifest = manifestFor(r0.binding.destinations!.mcp, manifests)
   const policies = (await host.policies?.()) ?? []
   const hidden = hiddenTools(manifest, policies)
-  const movedAfterManifest = recheck()
-  if (movedAfterManifest) return refused(movedAfterManifest)
+  const movedAfterPolicies = recheck()
+  if (movedAfterPolicies) return refused(movedAfterPolicies)
   let args: Record<string, unknown> = {}
   if (req.kind !== 'list') {
     const held = r0.tools.find(t => t.name === req.tool)
     if (hidden.has(req.tool) || !held) return refused('unknown_tool')
-    const broken = argRefusal(manifest, req.tool, req.args, held.inputSchema) ?? ruleRefusal(manifest, req.tool, req.args, policies) ?? expandRefusal(manifest, req.tool, req.args)
+    // A call that carries a quote leaves only with a person's own approval of it, on a tool the review doesn't name too
+    // (one it names asks already: `judged`). A read never has one: its tool may be a read on the server's word alone.
+    const approved = req.kind === 'write' && req.expect.authority === 'approval'
+    if (!approved && carriesQuote(req.args)) return refused('write_refused')
+    const shaped = withWords(manifest, req.tool, req.args, held.inputSchema)
+    const broken = argRefusal(manifest, req.tool, shaped, held.inputSchema) ?? ruleRefusal(manifest, req.tool, shaped, policies) ?? expandRefusal(manifest, req.tool, shaped)
     if (broken !== null) return refused('invalid_args', 'no', broken)
-    args = withFixed(manifest, req.tool, req.args)
+    args = withFixed(manifest, req.tool, shaped)
   }
 
   // The credential, and the class destinations.ts judges it by. `rejected`: the sign-in's token a 401 just refused.
@@ -490,7 +502,9 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
     // A hidden tool never reaches the snapshot: not stored, so never reviewed, listed or callable.
     const shown = (tools: Tool[]) => tools.filter(t => !hidden.has(t.name))
     const budget = req.budget
-    const out = await renewingOn401(t => sdkListTools(sdk, t, { ...(budget ? { budget } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}) }))
+    // A stale list's refresh (a call's, or a script's) may start a hung handshake again (sdk.ts `retryingHungHandshake`).
+    const forCall = req.shared === true || budget !== undefined
+    const out = await renewingOn401(t => sdkListTools(sdk, t, { ...(budget ? { budget } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}), ...(forCall ? { forCall } : {}) }))
     // The icon the server handed over in its handshake, when it did: kept beside the list (icon.ts), never fetched.
     if (out.kind === 'ok' && out.inlineIcon !== undefined && r0.binding.destinations !== null) {
       await keepServerIcon(host, out.inlineIcon, { mcp: r0.binding.destinations.mcp, generation: fence.generation })
@@ -548,7 +562,9 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
       const s = settle(out)
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())
-      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
+      const links = toolLinksOf(manifest, out.urls.map(u => u.url))
+      const media = req.kind === 'read' ? mediaOf(manifest, tool.name, out.urls) : null
+      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), ...(links.length > 0 ? { links } : {}), ...(media !== null ? { media } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }

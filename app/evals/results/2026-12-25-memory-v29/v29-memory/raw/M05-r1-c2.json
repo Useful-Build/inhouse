@@ -1,0 +1,62 @@
+{
+ "row": {
+  "caseId": "M05",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "memory_search",
+   "memory_update"
+  ],
+  "toolSearches": 1,
+  "answer": "75\n\n(Team note update to 75 proposed for admin approval: [Settings > Team memory",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 6832,
+   "cacheReadTokens": 77424,
+   "outputTokens": 891,
+   "cacheCreation1hTokens": 6832
+  },
+  "turnId": "t_SaTDd9owphsqtYyVQgnVWg",
+  "askedAs": "eval-51721168918-1-m05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 6832,
+   "cacheReadTokens": 77424,
+   "outputTokens": 891,
+   "cacheCreation1hTokens": 6832
+  },
+  "costUsd": 0.045,
+  "answer": "75\n\n(Team note update to 75 proposed for admin approval: [Settings > Team memory",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f58aa0a73e45c0b6af794375190bfcfb02e871aba11d92edc5d276b5ae5aa7dd",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "1f9807d854dac06de146fc98d995241dce881cc5595f4ab8ab3f78e9b0ae94ea",
+    "inputExcerpt": "{\"query\":\"free shipping\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "a0c28b465bc04b75b0fedc633c03d433ea60f0c63d62a1e39c9b3d00cfa1f377",
+    "inputExcerpt": "{\"memory_id\":\"mem_QexLqiYgKEloY6cXI5UAmw\",\"fact\":\"We raised free shipping to 75 ",
+    "resultExcerpt": "Proposed (the change waits for an admin)",
+    "isError": false
+   }
+  ]
+ }
+}

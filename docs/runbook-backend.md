@@ -42,7 +42,7 @@ on 2026-11-21, before the speed milestone's changes). The Worker var `RUNNER_KEE
 
 | Value | What it does | Cost per brand (from Cloudflare's prices, one `standard-4`) |
 |---|---|---|
-| `always` (the default) | `runner-0` keeps a 5-minute alarm. Each run: a drain on, nothing; the container running, its 10-minute inactivity limit is re-armed (as a push's `touch()` does); not running, it is started. App open (`GET /api/me`, a person) makes the same call without waiting | about $81 a month |
+| `always` (the default) | `runner-0` keeps a 5-minute alarm. Each run: a drain on, nothing; the container running, its 10-minute inactivity limit is re-armed (as a push's `touch()` does); not running, it is started. One that no turn can use is ended, and the next alarm starts a new one (below). Otherwise the Runner then tells the pool the container is up (`containerUp`), so a session can start ahead on it before any send. App open (`GET /api/me`, a person) makes the same call without waiting | about $81 a month |
 | `on-open` | App open starts `runner-0` or re-arms its limit. No alarm: it sleeps after 10 idle minutes | about $25 a month (the owner's figure) |
 | `off` | Nothing warms it | $0 |
 
@@ -53,6 +53,12 @@ logged as `keep_warm_on_open_failed` (app open) and fails the alarm's call: fix 
 **Verify.** The alarm re-arming itself shows as a `runner.keep_warm` span every 5 minutes (`inhouse.outcome`: `running`,
 `starting` or `draining`). After 30 idle minutes there is no `container_started` or `container_exited` log line for
 `runner-0`, and the next send's `runner.boot` span is under 100 ms. A failed keep-warm start logs `keep_warm_failed`.
+
+**A container no turn can use.** The inactivity limit never ends it while the alarm runs: the platform counts the limit
+from the last activity, and each alarm is one. So the keep-warm ends it itself and logs `container_ended` with `why`:
+`never answered /protocol` (its start's 150 s passed, then a second 150 s ask that found it running) or `no shared
+protocol version` (this Worker can't speak to it, and `/health` says no turn is left on it). The pool hears the exit as
+any other. The same line every 10 minutes means every new container fails too: look at the image, not the alarm.
 
 **Where a cold start goes.** On a `runner.boot` span that did start a container: `inhouse.t.start_ms` (the intercepts and
 `start()`), `inhouse.t.protocol_ms` (until the server answers `/protocol`: the platform's image pull and unpack, then
@@ -68,13 +74,29 @@ sees the new value and doesn't re-arm. The container then sleeps after its 10 id
 
 **What.** After a clean turn the chat's session process stays alive for 15 minutes and takes the chat's next message, if
 its launch (model, effort, prompt, tools, skills, limits, the per-turn ceiling) and its checkpoint are unchanged
-(decision [0035](decisions/0035-session-kept-between-messages.md)). At most 8 per container. They don't count in
-`/health` `live`, and between turns they have no token. One process runs at most 20 turns and lives at most 30
-minutes.
+(decision [0035](decisions/0035-session-kept-between-messages.md)). At most 16 per container, the sessions started ahead
+(below) counted. A routine's or store check's session is never kept (nobody writes there next): its start has no
+`keepSession`. Kept sessions don't count in `/health` `live`, and between turns they have no token. One process runs at most 20
+turns and lives at most 30 minutes.
+
+**Whose place goes.** When a new task's session or a finished turn needs a place and all 16 are taken, one waiting process
+ends, as at its idle limit; its chat's next message starts fresh. It is taken from the person who holds the most places
+(the one asked for counted; on a tie, the asker), and of theirs the one that has waited longest. So a person who opens
+many tasks ends their own, and somebody with one waiting task keeps it while anybody holds two. A process running a turn,
+or one a new message is about to take, is never ended for a place. The Worker names the person to the container in a
+header (`x-inhouse-person`, the member id) that the root counts by and never logs or passes on.
+
+**Memory.** A session process is 190 to 260 MB and the container has 12 GiB (12.9 GB). 16 waiting are up to 4.2 GB, 25
+turns up to 6.5 GB and the root about 0.3 GB: 11 GB before any turn's own commands, which have no memory limit of their
+own (a deck preview alone may take 1 GiB). So the count isn't the guard: while anything waits, the root reads the free
+memory every 5 seconds, and under 3 GiB (`KEEP_FREE_BYTES`) it ends waiting processes by the same rule (`memory`) and
+starts none ahead (`full`). With 10 turns at once and 16 waiting about 5.8 GB is free and nothing happens; from about 20
+turns at once the waiting ones start to go, and all of a full container's turns have that room. `kept_memory_unread`
+means `/proc/meminfo` can't be read (`error`: the read's error code, when it threw): nothing is ended for memory then.
 
 **Verify.** A kept turn's container timing has no `skills_write` mark, and its `spawn` mark is when its run message
 went (a few ms after `user`). The root logs `kept_session_ended` with `why` each time one ends: `idle` (15 minutes passed),
-`full` (the 9th), `pool` (a new run needed its user), `another launch`, `another checkpoint`, `another session`, `not a
+`full` (another turn's process needed its place), `displaced` (a new task's session did), `memory` (above), `pool` (a new run needed its user), `another launch`, `another checkpoint`, `another session`, `not a
 resume`, `not keepable` (also: the start had no `keepSession`, the Worker's switch is off), `budget` (its SDK budget had
 less than a ceiling left), `old` (20 turns or 30 minutes), `dead` (it was dying when a start came), `replaced`,
 `called while idle`, `exited` and `stop` (a deploy drain). A run of `called while idle` or `exited` lines means a CLI is acting between turns: turn the switch
@@ -91,23 +113,31 @@ kept process and keeps nothing more. Processes kept in chats nobody writes to en
 composer's model, nothing typed), on page open and on the first key. When a runner is already up, the Worker asks its
 container to start a spare session process for the chat, and holds the id for that person for 60 s once the container
 says it started one (a skip, a refusal or a failed ask holds nothing): the CLI started
-with the chat's first launch and no token, so the proxy refuses whatever it calls (decision
+with the chat's first launch and a prestart token that lets its tool servers connect and list, nothing else (decision
 [0036](decisions/0036-session-started-ahead.md)). The chat's first message takes it when its launch is identical (the
 same session id, model, prompt and every other start field but the turn's own); anything else ends it and runs fresh.
-At most 2 per container, 60 s each, never in place of a kept process. One signal per 30 s per person counts; a repeat
+At most 4 per container and 3 per person: a new chat's spare lasts 60 s, a resumed one (the chat's
+session and checkpoint, for a kept session that reached its cap) as long as a kept process waits (15 min). In a full
+container a new one takes a waiting process's place (`displaced`, "Whose place goes" above), and with all 4 held a resumed
+spare's. A new chat's spare never ends for another, and goes for a finished turn, memory or a user only when nothing else
+waits. A resumed spare's token also reads that chat's own
+transcript (load and list, never append). A chat's signal counts once per 30 s; a person's signals
+come back one per 30 s after a burst of 4, so three tasks opened in a row each get one (at most two a minute over time).
+A signal never starts a container. A repeat
 for a chat whose unused spare has the same launch gives that spare a fresh 60 s.
 
 **Verify.** A turn that took one has `container.spare: true` in its timing record and no `skills_write` mark; its
 `spawn` is when its run message went and `sdk_init` when the warm CLI took it; a run that came while its chat's spare
 was still being set up waited for it, and has a `spare_wait` mark ([runbook-tracing.md](runbook-tracing.md)).
-The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_limited` (a second one within
-30 s), `refused` (a chat with a turn, another person's, a deleted one, or an id another person holds), `no_runner`
+The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_limited` (the chat's second one within
+30 s, or the person's 4 in a row spent), `refused` (a chat with a turn, another person's, a deleted one, or an id another person holds), `no_runner`
 (none up, a drain, or a turn queued), `not_running`, `protocol` (a container below `SPEED_VERSION` or one not
 negotiated with yet), `no_route` (a container at `SPEED_VERSION` from before `POST /spares`, see the rollout note),
-`full`, `chat_busy`, `stopping`, `busy` (paused or draining), `model_off`, `off`, `unbuildable`
-and `failed` (with `session_prestart_failed`). The root logs `spare_started`, `spare_refreshed`, `spare_failed`, `spare_session_spoke`
-(it said something before its turn: ended) and `spare_session_ended` with `why`: `unused` (60 s passed), `another
-launch`, `another keep`, `not a first run`, `off`, `dead`, `full`, `pool`, `replaced` (the chat's process was kept instead),
+`full` (4 started ahead already, 3 of them this person's, or memory is short), `chat_busy`, `stopping`, `busy` (paused or draining), `model_off`, `off`, `unbuildable`
+and `failed` (with `session_prestart_failed`). The root logs a `full` answer's cause as `spare_refused_full` with `why`: `memory` (under 3 GiB free), `person` (this person's 3 held), `spares` (the
+container's 4 held) or `places` (all 16 held and every one being taken); no person or chat is named. It also logs `spare_started`, `spare_refreshed`, `spare_failed`, `spare_session_spoke`
+(it said something before its turn: ended) and `spare_session_ended` with `why`: `unused` (its life passed: 60 s, or 15 min for a resumed spare), `another
+launch`, `another keep`, `not a first run`, `off`, `dead`, `full`, `displaced`, `memory`, `pool`, `replaced` (the chat's process was kept instead),
 `exited` and `stop`. Many `exited` or `spoke` lines mean a CLI is acting before its turn: turn the switch off and look.
 
 **Rollout.** Containers already running at the release were started from the image before it: they are at
@@ -118,7 +148,7 @@ release, or their idle stop); only then do spares start.
 **Roll back.** Set `SESSION_PRESTART` to `false` in `app/server/speed-switches.ts` and release the Worker: the object
 then sends nothing, holds nothing and reads nothing for a `prepare`. Containers started after the release also refuse
 `POST /spares` (`INHOUSE_SESSION_PRESTART=0`) and take no spare; one already started takes nothing new, since none is
-asked for. Spares already up end on their 60 s.
+asked for. Spares already up end at the end of their life (60 s, or 15 min for a resumed one).
 
 ## Live words (`STREAM_LIVE`)
 
@@ -403,14 +433,40 @@ never by this repo's `deploy.yml`, which ships the demo site alone. No workflow 
 repo, note the current Worker and hub version ids, then run `wrangler rollback <version-id>` on the product Worker (and
 on the hub only when the bad release changed it). A rollback doesn't undo a migration. If the bad release added one, check the
 release notes before you roll back: an older Worker on a newer schema is only safe when the migration was additive.
-If it wasn't, restore instead. The connector hub can't roll back across its `v2` migration (see "Release the connector
+If it wasn't, restore instead. A turn already running when the Worker rolls back to one from before `cold_why`
+([runbook-tracing.md](runbook-tracing.md)) can fail at its end, since its start asked for that field; turns sent after it don't. The connector hub can't roll back across its `v2` migration (see "Release the connector
 hub" above).
+
+**The hub's moved SignIn objects (`app/hub/signin/move.ts`).** The hub reaches each SignIn object by a moved name
+(`<name>|home`), made in US east. On its first wake a moved object freezes the old one and copies its entries. On a
+later wake, the move confirmed by its moved mark, it empties the old object: every entry goes, sealed tokens included,
+and only the freeze mark is left, a tombstone that still refuses every call and alarm. A move that failed or never
+wrote its mark leaves the old object whole. The hub logs `signin_emptied` for each old object it empties, and
+`hub_internal` with code `empty_failed` when it couldn't (that wake goes on; the next one asks again).
+- **Rolling the hub back to the release that moved the objects (Speed 3), before or after the emptying:** safe. That
+  code reaches the moved objects too; an emptied old object stays frozen and is never read.
+- **Rolling the hub back to a version from before the move, before the emptying:** the hub reaches the old objects
+  again. Their freeze mark is ignored, so they answer with the entries they had at the move. A connection removed,
+  paused or reconnected after the move is back as it was then, and a vendor that rotates refresh tokens refuses the old
+  one (reconnect it). Re-check Tools after such a rollback.
+- **Rolling the hub back to a version from before the move, after the emptying:** the old objects are empty, so every
+  connection is gone from Tools and each one has to be connected again. Avoid it: roll back no further than the release
+  that moved the objects.
+- **Releasing the move again after a rollback to before it:** first bump the suffix in `move.ts` (`|home2`). The moved
+  objects keep their moved mark and would never copy again, so every object has to move again from its old name (and
+  its new twin empties it again once that move is confirmed). This holds for undoing the rollback too: never redeploy
+  the same release without the bump. If the old objects weren't emptied yet, its moved objects would empty them on
+  their next wake, deleting what changed during the rollback (a reconnect, a rotated token) and serving the copy from
+  the move.
 
 **The one check before each model call (`ADMIT_ONE_CALL`).** To back it out, release with the switch off
 (`app/server/speed-switches.ts`), never a rollback to a Worker from before it. A call held on its loose byte bound is
 marked `loose` in the BrandAgent's `model_calls`, so a refused extend on it is counted instead of fencing the turn. Older
 code doesn't read the mark: with loose calls still open, a rollback could fence a turn on the byte bound. With the
 switch off, the newer code still settles the loose calls already open as loose, and new calls are checked as before.
+A loose call may also ride: granted as its extend goes to the ledger (`model_calls.ride`), and cut by the gate if the
+ledger refuses or storage is down for its extend. The switch off ends rides too (only the one check asks for them); a rollback to a Worker from before
+rides leaves a ride already out uncut when its extend is refused, so it runs to its end unheld (one call per turn).
 
 **The store's delta check (`STORE_DELTA_CHECK`).** To back it out, release with the switch off
 (`app/server/speed-switches.ts`): new starts stop saying `storeDelta`, so every turn's checkpoint loads the whole stored
@@ -419,6 +475,13 @@ Prefer the switch to a rollback to a Worker from before it: that Worker refuses 
 at that moment whose start said `storeDelta` ends its checkpoint with a mirror error; later turns get no `storeDelta`
 and run the full check. A container's own switch (`INHOUSE_STORE_DELTA_CHECK=0`) turns it off for that container
 alone.
+
+**Session chunks.** A checkpoint's delta load may leave a chunk object under a transcript key's `c/` folder (copies of
+up to 32 parts, `app/server/egress/store.ts`). Parts are never deleted, and a Worker from before chunks lists past them
+(one level below the parts), so a rollback needs nothing: chunks then sit unused and go with their chat. A chunk the
+load can't use is logged (`store_chunks_stale` for one whose parts changed, `store_chunk_unreadable` for one whose bytes
+don't match its name) and the parts are read instead; `store_chunk_failed` is a write that didn't land (the next
+checkpoint tries again).
 
 **Verify.** `wrangler deployments list` shows the old version at 100%. The ops repo's `house-health.yml` passes when
 dispatched. A chat message works.

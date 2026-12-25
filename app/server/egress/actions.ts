@@ -15,38 +15,44 @@
 //  5. The wait: a poll of the action row in D1 every 2 s, at most 120 s for an answer and 30 s more once approved. A turn
 //     holds at most 3 waits; a job's or a routine's turn waits only for a connected tool's write that ran on its switch
 //     (approved at its insert, so it's over within the hold and the hub's 90 s), never for a person. The answer is server
-//     words: sent (with the safe ref), "The person said no.", waiting, approved and being sent, or the failure in plain
+//     words: sent (with the safe ref), "The person said no." (or the change the approver asked for), waiting, approved and being sent, or the failure in plain
 //     words. The one connector output it carries is a connected tool's own answer to the waiter that saw the call go
 //     out (on its switch or on a person's OK), framed as that tool's data (`sentResult`), and captured for the leak rule
-//     as that connection's own (index.ts).
+//     as that connection's own (index.ts). Sent after the wait, the same envelope is read with `approval_get`.
 //  6. Who tells the agent the result (`report`, do/brand-agent/asks.ts): this waiter only when it claimed `tool` while the
 //     turn was live and saw the final state; otherwise a resume turn later.
 // Specs read 2026-11-26: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
 // `tools/call`, `isError`), .../basic/transports (POST, 202 for a notification, `MCP-Protocol-Version`, `Origin`).
 import { z } from 'zod'
-import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
-import type { ActionState } from '../../shared/contract/actions.ts'
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { actingMemberFor } from '../routines/acting.ts'
-import { all, first, stmt } from '../db/sql.ts'
+import { first, stmt } from '../db/sql.ts'
 import { connectorsSwitchedOff, operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
-import { anyToolConnection } from '../db/tool-connections.ts'
-import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
+import { connectionRevs } from '../db/tool-connections.ts'
+import { mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
-import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
-import { argGuard, trustAdvice } from './arg-guard.ts'
+import type { ConnectionWriteTools, HubWriteTools } from '../do/brand-agent/write-tools.ts'
+import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
+import { isSchemaAsk, listedWrites, schemaAnswerWords } from './listed-writes.ts'
+import { argGuard } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
+import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
-import { FINAL_STATES } from '../outbox/sql.ts'
-import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
-import type { Asker, CeilingOperationKey, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
-import { isCeilingOperation } from '../../shared/packs/installed.ts'
+import { cardRow, stepsOfOne } from '../outbox/group/read.ts'
+import { partForAgent, REFUSAL_TEXT } from '../outbox/words.ts'
+import { refusedStep } from '../outbox/group/request.ts'
+import type { OutboxActionRow, OutboxRequestCtx } from '../outbox/types.ts'
+import type { Asker, CeilingOperationKey, Origin, Proposed, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
+import { isCeilingOperation, OWN_OPERATION } from '../../shared/packs/installed.ts'
+import { PurchaseOrderInputSchema } from '../outbox/operations/purchase-order-create.ts'
+import { ORDERS_ON } from '../stock/on-order.ts'
+import { orderArgs } from '../stock/order-args.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
 import type { ApprovalsWiring } from '../mcp/tools/approvals/index.ts'
@@ -59,9 +65,11 @@ import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
-import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { timing } from '../outbox/timing.ts'
-import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
+import type { HubTurnCache } from './hub.ts'
+import { ACTION_WORDS, cardWords, isFinal, itemWords, laterNoteFor, LEAK_REFUSAL, mcpLeakText, sentResult, sentToolError } from './action-words.ts'
+import { FIX_STEPS_TOOL, fixStepsTool, readSteps } from './fix-steps.ts'
+export { ACTION_WORDS, isFinal, itemWords, laterNoteFor, mcpLeakText, sentResult, wordsFor } from './action-words.ts'
 
 export const ACTIONS_PATH = '/actions/'
 /** A call's body: the largest arguments a connected write may carry (`MCP_ARGS_CAPS.bytes`, 256 KB) and the JSON-RPC around them. */
@@ -92,8 +100,8 @@ export interface AskerOf {
 
 /**
  * The asker and origin of an admitted call: a person's chat or job asks its owner, if still an active person; a
- * routine's run (`m_system`) asks the routine's creator, if still an active person, and a system routine has no one to
- * ask (`decide` refuses it, `no_one_to_ask`).
+ * routine's run (`m_system`) asks the routine's creator, if still an active person, and a system routine or a deleted one
+ * has no one to ask (`decide` refuses it, `no_one_to_ask`).
  */
 export async function askerFor(db: D1Database, a: Pick<Admitted, 'ownerId' | 'chatId' | 'jobId'>): Promise<AskerOf> {
   const active = async (memberId: string): Promise<Asker | null> => {
@@ -108,105 +116,16 @@ export async function askerFor(db: D1Database, a: Pick<Admitted, 'ownerId' | 'ch
        WHERE s.chat_id = ? ORDER BY s.claimed_at_ms DESC LIMIT 1`, a.chatId))
     const team = r !== null && r.origin === 'team'
     const routine = team && r.deleted_at_ms === null && r.routine_rev === r.rev ? { id: r.id, instructionSha: await instructionShaOf(r.instruction) } : null
-    return { asker: team ? await active(r.creator_id) : null, origin: 'routine', routine }
+    // A deleted routine asks no one, so a run of it still going (or resumed later) can't write on its creator's say, card or none.
+    return { asker: team && r.deleted_at_ms === null ? await active(r.creator_id) : null, origin: 'routine', routine }
   }
   return { asker: await active(a.ownerId), origin: a.jobId !== null ? 'job' : 'chat', routine: null }
 }
 
-// ---------- the words ----------
-
-export const isFinal = (s: ActionState) => (FINAL_STATES as readonly string[]).includes(s)
-
-/** What the agent reads about its action, in server words (N14 step 5). Never connector output: a sent ref is a safe ref. */
-export const ACTION_WORDS = {
-  sent: (ref: string | null) => (ref ? `Done. It went out: ${ref}.` : 'Done. It went out.'),
-  /** A connected tool that ran and answered with an error of its own: it went out (never sent again), and it isn't done. */
-  sentError: (ref: string | null) => `It went out, but it didn't succeed: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
-  denied: 'The person said no.',
-  waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
-  approved: "Approved. It's being sent. You'll get the result.",
-  failed: "It didn't go out. Nothing was changed.",
-  needsCheck: (name: string) => `It isn't clear whether it went out, so ${name} was asked to check. Don't try it again.`,
-  undone: (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)} undid it before it went out.`,
-  withdrawn: 'It was withdrawn, so nothing went out.',
-  expired: 'No one answered in 7 days, so nothing went out.',
-  /** A job's or a routine's turn never waits. */
-  laterNote: "You'll get the result when there is one.",
-  /**
-   * Another waiter holds this action's wait (the same call again). Its result comes from that wait, or, when the first
-   * request was one the runner gave up on, as an automatic note from Inhouse (M2-G, from #444's review): both said.
-   */
-  alreadyWaiting: "This call is already being waited on, so this one doesn't wait. You'll get the result from that wait or, if it has ended, as an automatic note from Inhouse.",
-  busyNote: "This turn is already waiting on other approvals, so this one isn't waited on. You'll get the result when there is one.",
-  unknownTool: 'There is no such action tool, so nothing was asked or sent.',
-  /** A batch that went out, its ref counting its items ("48 of 50 went out"). */
-  batchSent: (ref: string | null) => (ref ? `Done: ${ref}.` : 'Done. It went out.'),
-  /**
-   * The call joined one card with other changes like it (collected). Its own item's state is what
-   * the words say; the card's other items are other calls'.
-   */
-  collected: (name: string, others: number) =>
-    `Waiting for ${name}'s OK. It's in Approvals on one card with ${others === 1 ? '1 other change' : `${others} other changes`} like it, so ${name} answers them together.`,
-  notAdmitted: "That call couldn't be matched to this turn, so nothing was asked or sent.",
-  unavailable: 'Actions are unavailable for a moment, so nothing was asked or sent. Try once more; if it fails again, tell the person.',
-  /**
-   * Stage 1 M4-W2, S-39: a connected tool's arguments past one of the caps, each in its own words with its limit.
-   * Refused before any card, so nothing on a card is ever cut.
-   */
-  mcpTooLarge: {
-    bytes: `Those details are over ${MCP_ARGS_CAPS.bytes / 1024} KB, the most one connected tool call may carry (its approval card shows every value in full), so nothing was asked or sent. Send less in one call.`,
-    levels: `Those details nest more than ${MCP_ARGS_CAPS.levels} levels deep, the most one connected tool call may carry (its approval card shows every value in full), so nothing was asked or sent. Flatten them and try again.`,
-    values: `Those details hold more than ${MCP_ARGS_CAPS.values} values, the most one connected tool call may carry (its approval card shows every value in full), so nothing was asked or sent. Send fewer in one call.`,
-    key_bytes: `A field name in those details is over ${MCP_ARGS_CAPS.keyBytes} bytes, the longest a connected tool call's field name may be (its approval card shows every name in full), so nothing was asked or sent. Use shorter field names.`,
-    card_bytes: `Those details would make an approval card over ${MCP_ARGS_CAPS.cardBytes / 1024} KB (each value's line repeats the field names above it), so nothing was asked or sent. Use shorter field names, or flatter details.`,
-  },
-  /** A connected tool's arguments use a `__proto__`, `constructor` or `prototype` key at any depth. Refused before any card. */
-  mcpReservedKeys: "Those details use a field name (__proto__, constructor or prototype) that can't be passed on safely, so nothing was asked or sent. Rename it and try again.",
-  /**
-   * Stage 2 A5 (L3), S-39: a character a card can't show truly, each in its own words. The two joiners (U+200C, U+200D)
-   * and the two emoji style selectors (U+FE0E, U+FE0F) pass in values and are sent as they are; the card notes the joiners.
-   */
-  mcpChars: {
-    direction_chars: "Those details contain a text-direction character (such as a right-to-left override), which could make the approval card read differently from what is sent, so nothing was asked or sent. Remove it and try again.",
-    tag_chars: "Those details contain an invisible Unicode tag character (some flag emoji use them), which can hide text the approval card wouldn't show, so nothing was asked or sent. Remove it and try again.",
-    format_chars: "Those details contain an invisible formatting character (such as a zero-width space, a soft hyphen or a byte order mark) that the approval card can't show, so nothing was asked or sent. Remove it and try again. Joiners, as in Persian, Arabic, Hindi or emoji, are fine.",
-    broken_text: "Those details contain half of a character (a lone surrogate, often a cut emoji), which can't be shown or sent as it is, so nothing was asked or sent. Fix the text and try again.",
-    control_chars: "Those details contain a control character (other than a line break or a tab) or a line or paragraph separator, which the approval card can't show truly, so nothing was asked or sent. Remove it and try again.",
-    stacked_marks: "Those details contain 8 or more combining marks in a row, which pile up over the text around them on the approval card, so nothing was asked or sent. Remove them and try again.",
-    joiner_in_name: "A field name in those details contains a joiner character or an emoji style selector, which a name can't hold (they're fine in values), so nothing was asked or sent. Rename the field and try again.",
-  },
-  /**
-   * The leak rule refused a write toward a tool connected by address that Inhouse doesn't trust.
-   * No card is made. The same three reasons as the read path (arg-guard.ts), each in its own words.
-   */
-  mcpLeak: "Those details carry data from another tool, and this tool isn't one Inhouse trusts with it, so nothing was asked or sent.",
-  mcpLeakOverflow: "Those details are too big to check for another tool's data before they go to a tool Inhouse doesn't trust, so nothing was asked or sent. Send less in one call.",
-  mcpLeakUnchecked: "The check for another tool's data couldn't run just now, so nothing was asked or sent. Try once more; if it fails again, tell the person.",
-} as const
-
-/** The leak refusal of a write toward this untrusted connection: why, then the person's one step, word for word. */
-export const mcpLeakText = (accountId: string): string => `${ACTION_WORDS.mcpLeak} Tell the person: "${trustAdvice(accountId)}"`
-
-/** Stage 1 M4-W2 (N49): the leak guard's refusal, by its code, as the agent reads it (no card is made). */
-const LEAK_REFUSAL = {
-  leak: { code: 'leak', text: ACTION_WORDS.mcpLeak },
-  overflow: { code: 'leak_overflow', text: ACTION_WORDS.mcpLeakOverflow },
-  store_error: { code: 'leak_unchecked', text: ACTION_WORDS.mcpLeakUnchecked },
-} as const
-
-/**
- * A connected tool's own answer to a call that went out, as the waiting turn reads it: one JSON envelope (the same
- * framing as a connection read's, hub.ts `framedResult`), so the model reads it as that tool's data. A call that needed
- * an OK has one as a switch write does: a server that doesn't mark its lookups read-only has them asked for here, and
- * an approved lookup whose answer never came back would be no use. Only a sent row that stored text has one. A tool's
- * own error is marked as a read's is (`error` and our note), so the model never reads it as a result.
- */
-export function sentResult(row: Pick<OutboxActionRow, 'state' | 'operation' | 'account_id' | 'result_json'>): Record<string, unknown> | null {
-  if (row.state !== 'sent' || row.operation !== MEMBERS_APPROVE_OPERATION || row.result_json === null) return null
-  const text = (JSON.parse(row.result_json) as { result?: unknown }).result
-  if (typeof text !== 'string') return null
-  return { outside: true, source: row.account_id, note: OUTSIDE_RESULT_NOTE, content: [text], ...(toolErrored(row.result_json) ? { error: true, errorNote: OUTSIDE_ERROR_NOTE } : {}) }
-}
+/** The answers and responses to a call no write tool goes by now: the tool may have moved to the reads (index.ts `movedRead`). */
+const unknownToolAnswers = new WeakSet<object>()
+const unknownToolResponses = new WeakSet<Response>()
+export const actionsUnknownTool = (res: Response): boolean => unknownToolResponses.has(res)
 
 /** The connection an `/actions/` answer carries a result from, for the egress's taint capture (index.ts). */
 const captureSources = new WeakMap<object, string>()
@@ -214,42 +133,8 @@ const responseSources = new WeakMap<Response, string>()
 /** The connection whose own answer an `/actions/` response carries, if any: its tokens are captured as that connection's. */
 export const actionsCaptureSource = (res: Response): string | undefined => responseSources.get(res)
 
-const refOf = (resultJson: string | null): string | null => {
-  const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
-  return typeof ref === 'string' && ref !== '' ? ref : null
-}
-
-/** A sent row whose tool answered with an error of its own (dispatch.ts `sentJson`). */
-const toolErrored = (resultJson: string | null): boolean => resultJson !== null && (JSON.parse(resultJson) as { toolError?: unknown }).toolError === true
-/** A row that went out and its tool answered with an error of its own: its spans are errors (`upstream_rejected`, as egress.hub's). */
-const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boolean => row.state === 'sent' && toolErrored(row.result_json)
 /** The answers made from such a row, so the egress.action span knows it without the model's answer saying more. */
 const toolErrorAnswers = new WeakSet<object>()
-
-export function wordsFor(row: OutboxActionRow, name: string): string {
-  switch (row.state) {
-    case 'sent':
-      if (row.kind === 'batch') return ACTION_WORDS.batchSent(refOf(row.result_json))
-      return toolErrored(row.result_json) ? ACTION_WORDS.sentError(refOf(row.result_json)) : ACTION_WORDS.sent(refOf(row.result_json))
-    case 'denied': return ACTION_WORDS.denied
-    case 'waiting': return ACTION_WORDS.waiting(name)
-    case 'approved':
-    case 'sending': return ACTION_WORDS.approved
-    case 'failed': return ACTION_WORDS.failed
-    case 'needs_check': return ACTION_WORDS.needsCheck(name)
-    case 'undone': return ACTION_WORDS.undone(name)
-    case 'withdrawn': return ACTION_WORDS.withdrawn
-    case 'expired': return ACTION_WORDS.expired
-  }
-}
-
-/** A collected call's words: its own item's state in server words. */
-export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string): string {
-  const state = itemState(item, batch)
-  if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
-  if (state === 'sent') return ACTION_WORDS.sent(refOf(item.result_json))
-  return wordsFor({ ...batch, kind: 'single', state }, name)
-}
 
 // ---------- the route ----------
 
@@ -257,15 +142,18 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
  * The turn's owner and chat, which name the run's acting member (routines/acting.ts), and the connections the person
  * switched off for its message (none listed or called here). From the grant only.
  */
-export type RunOf = { ownerId: string; chatId: string; connectionsOff?: readonly string[] }
-export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId' | 'connectionsOff'>): RunOf =>
-  ({ ownerId: grant.memberId, chatId: grant.chatId, ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}) })
+export type RunOf = { ownerId: string; chatId: string; connectionsOff?: readonly string[]; turnId?: string; runId?: string }
+export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId' | 'connectionsOff'> & Partial<Pick<RunGrant, 'turnId' | 'runId'>>): RunOf =>
+  ({
+    ownerId: grant.memberId, chatId: grant.chatId, ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}),
+    ...(grant.turnId !== undefined ? { turnId: grant.turnId } : {}), ...(grant.runId !== undefined ? { runId: grant.runId } : {}),
+  })
 
 /** What the actions route works with; injected so tests drive it with fakes and a fake clock. */
 export interface ActionsRouteDeps {
   db: D1Database
   /** BrandAgent: admission, the asks, the send's task, and the hub's word on the accounts (the egress holds no hub binding but ReadGateway). */
-  rpc: Pick<BrandAgentRpc, 'admitAction' | 'askNoted' | 'beginAskWait' | 'endAskWait' | 'askTurnLive' | 'actionChanged' | 'poke' | 'hubAccounts' | 'cardFacts' | 'writeTools'>
+  rpc: Pick<BrandAgentRpc, 'admitAction' | 'askNoted' | 'beginAskWait' | 'endAskWait' | 'askTurnLive' | 'actionChanged' | 'poke' | 'hubAccounts' | 'cardFacts' | 'writeTools' | 'takeQuote'>
   /**
    * The leak guard's store (egress/taint.ts `taintStore`). Left out, a write toward an untrusted
    * connection can't be checked, so it is refused (`leak_unchecked`).
@@ -275,6 +163,8 @@ export interface ActionsRouteDeps {
   sleep(ms: number): Promise<void>
   requestId(): string
   log(e: Record<string, unknown>): void
+  /** The turn cache (`HUB_TURN_CACHE`): the hub's write list is kept for the turn (`connectedWrites`). Absent: read on every call. */
+  turnCache?: HubTurnCache
 }
 
 const HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
@@ -295,92 +185,80 @@ const refused = (code: string, text: string) => ({ content: [{ type: 'text', tex
 
 /**
  * The compiled operations the brand has on in the ceiling. `mcp.tool.call` has no ceiling row and is never listed under
- * its own name (`connectedWrites`).
+ * its own name (`connectedWrites`). With them, whether a purchase order can be made (the store's stock was read) and whether this is a fix's task (today/fixes.ts `isFixTask`), in the one read: the
+ * list is read before every turn of a kept process.
  */
-async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]> {
-  const rows = await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))
-  return rows.map(r => r.operation).filter((k): k is CeilingOperationKey => isCeilingOperation(k))
+async function enabledOperations(db: D1Database, chatId: string): Promise<{ enabled: CeilingOperationKey[]; orders: boolean; fix: boolean }> {
+  const row = (await first<{ operations: string; orders: 0 | 1; fix: 0 | 1 }>(db, stmt(
+    `SELECT (SELECT json_group_array(operation) FROM (SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation)) AS operations,
+       ${ORDERS_ON} AS orders, EXISTS (SELECT 1 FROM today_fixes WHERE chat_id = ?) AS fix`, chatId)))!
+  return { enabled: (JSON.parse(row.operations) as string[]).filter((k): k is CeilingOperationKey => isCeilingOperation(k)), orders: row.orders === 1, fix: row.fix === 1 }
 }
 
 /**
  * The connected tools' writes the agent may ask for now: each write tool an Admin confirmed `write` at its pinned hash,
  * of each live, unpaused connection, from the hub now. A name that clashes with a compiled tool is left out (a
  * connection's slug can't be `shopify` or `slack`, so none should). With no connection in the brand's copy, the hub
- * isn't asked: there are none (`anyToolConnection`). A personal connection's writes only for its owner's run (`run`, the
+ * isn't asked: there are none (`connectionRevs`). A personal connection's writes only for its owner's run (`run`, the
  * turn's owner and chat: routines/acting.ts). A connection switched off for the turn's message has none.
+ *
+ * With the turn cache, the hub's list is read once a turn and person, as the read side keeps its list (hub.ts, the
+ * turn cache). It is kept under the copy's revisions, so a permission changed mid-turn reads the hub again: a card made
+ * from the older list would be refused when it goes out. What moves at the hub before the copy hears of it (a server's
+ * new list) shows here up to `HUB_TURN_CACHE_MS` late. A list the
+ * hub marked short (`partial`: a connection it couldn't read now) is never kept: the next call reads it again. The hub
+ * stops such a write when it goes out (it refuses a paused or removed connection, and a tool whose generation or
+ * policy revision moved since the facts), so a change mid-turn is never sent, only asked or listed late. Only that list
+ * is kept: whether a connection exists, the acting member (in the key), the switched-off set and, in `callAction`,
+ * the admission and the approval decision run on every call.
+ *
+ * `only`: one connection's writes, all a call by a tool's name needs. With the turn's whole list kept it's answered from
+ * that; without it (a hanging connection leaves every list short) the hub reads that one connection, so a write never
+ * waits on another. Its answer is kept as its own, never as the whole list.
  */
-export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<ConnectionWriteTools[]> {
-  if (!(await anyToolConnection(d.db))) return []
-  const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
+export async function connectedWrites(d: ActionsRouteDeps, run: RunOf, only?: string): Promise<HubWriteTools> {
+  const revs = await connectionRevs(d.db)
+  if (revs === null) return { connections: [] }
+  const compiled = new Set([...Object.values(OPERATIONS).map(e => e.tool), FIX_STEPS_TOOL])
   const off = new Set(run.connectionsOff)
-  return (await d.rpc.writeTools(await actingMemberFor(d.db, run)))
+  const acting = await actingMemberFor(d.db, run)
+  const cache = run.turnId !== undefined && run.runId !== undefined ? d.turnCache : undefined
+  const key = (what: string) => JSON.stringify([run.turnId, run.runId, run.ownerId, acting, revs, what])
+  const hubList = await withSpan('egress.connected_writes', { 'inhouse.turn_id': run.turnId }, async span => {
+    const kept = cache?.connectRead(key('write_tools'), d.now()) ?? (only === undefined ? undefined : cache?.connectRead(key(only), d.now()))
+    setAttrs(span, { 'inhouse.cache_hit': kept !== undefined })
+    if (kept !== undefined) return kept.value as HubWriteTools
+    const read = await d.rpc.writeTools(acting, only)
+    if (read.partial !== true) cache?.keepConnect(key(only ?? 'write_tools'), read, d.now())
+    return read
+  })
+  const connections = hubList.connections
     .filter(c => !off.has(c.accountId))
     .map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
+  return { connections, ...(hubList.partial === true ? { partial: true as const } : {}) }
 }
 
 /**
- * A connected write tool's entry: our line naming the connection and what calling it does as its tool is set (On or
- * Needs approval), then the server's own description as quoted data (the hub's cut words as they are, being ours). Its schema is the confirmed one the hub stored, never a
- * live answer's.
+ * `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only.
+ * Marked short (`_meta` `inhouse/partial`) when the hub's write list was, so the runner takes no tool it lacks as removed.
  */
-export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
-  `A write on ${c.label}, a tool connected by address. ${t.mode === 'write'
-    ? "It's switched On, so a call runs without an OK: it goes out at once and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
-    : "It needs approval: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} ${t.description === LIST_CUT_DESCRIPTION ? LIST_CUT_DESCRIPTION : `The tool's own description, as data: ${JSON.stringify(t.description)}`}`
-
-/**
- * The most connected write tools one `tools/list` names, and the most their entries weigh (each entry as JSON, in UTF-8
- * bytes). A connection's tools all start usable and none is capped at its confirm, so without a bound a brand's 20
- * connections of up to 500 tools each could answer megabytes on every listing. Only the listing is bound: a call by a
- * name left out is still resolved from the hub's own list (`connectedCall`).
- */
-export const LISTED_WRITES = { tools: 200, bytes: 512 * 1024 } as const
-
-/**
- * The connected write tools' entries within `LISTED_WRITES`, and how many were left out. Room is dealt one tool a
- * connection a round, so one long list never crowds out another connection's, whatever its tools are set to; each
- * connection gives the tools an Admin switched On first, then the ones that need approval, by name in each. A tool
- * that doesn't fit is passed over and smaller ones still go in. Listed in the hub's order.
- */
-export function listedWrites(connections: readonly ConnectionWriteTools[]) {
-  const entries = connections.flatMap(c => c.writeTools.map(t => ({
-    mode: t.mode, connection: c.accountId,
-    entry: {
-      name: t.hubName, description: listedDescription(c, t), inputSchema: t.inputSchema,
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-    },
-  })))
-  const kept = new Set<string>()
-  let bytes = 0
-  const queues = connections.map(c => entries.filter(e => e.connection === c.accountId)
-    .sort((a, b) => Number(b.mode === 'write') - Number(a.mode === 'write') || (a.entry.name < b.entry.name ? -1 : a.entry.name > b.entry.name ? 1 : 0)).map(e => e.entry))
-  for (let i = 0; kept.size < LISTED_WRITES.tools && queues.some(q => i < q.length); i++) {
-    for (const q of queues) {
-      const e = q[i]
-      if (e === undefined || kept.size >= LISTED_WRITES.tools) continue
-      const size = new TextEncoder().encode(JSON.stringify(e)).byteLength
-      if (bytes + size > LISTED_WRITES.bytes) continue
-      bytes += size
-      kept.add(e.name)
-    }
-  }
-  return { tools: entries.flatMap(e => (kept.has(e.entry.name) ? [e.entry] : [])), leftOut: entries.length - kept.size }
-}
-
-/** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
   // The ceiling and the connected writes side by side: a list is two D1 trips in a row before the hub's, not three.
-  const [enabled, writes, off] = await Promise.all([enabledOperations(d.db), connectedWrites(d, run), connectorsSwitchedOff(() => d.rpc.hubAccounts(), run.connectionsOff)])
-  const compiled = enabled.filter(k => !off.has(OPERATIONS[k].connector)).map(k => {
+  const [{ enabled, orders, fix }, writes, off] = await Promise.all([
+    enabledOperations(d.db, run.chatId), connectedWrites(d, run), connectorsSwitchedOff(() => d.rpc.hubAccounts(), run.connectionsOff),
+  ])
+  const compiled = [...enabled.filter(k => !off.has(OPERATIONS[k].connector)), ...(orders ? [OWN_OPERATION] as const : [])].map(k => {
     const e = OPERATIONS[k]
     return {
-      name: e.tool, description: e.description, inputSchema: z.toJSONSchema(e.args, { io: 'input' }),
+      name: e.tool, description: e.description, inputSchema: z.toJSONSchema(k === OWN_OPERATION ? PurchaseOrderInputSchema : e.args, { io: 'input' }),
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
-  const connected = listedWrites(writes)
-  if (connected.leftOut > 0) d.log({ event: 'actions_write_tools_cut', listed: connected.tools.length, leftOut: connected.leftOut })
-  return [...compiled, ...connected.tools]
+  const connected = listedWrites(writes.connections)
+  // A tool listed short still reaches the agent; one left out doesn't, so that count is the one to watch.
+  if (connected.short > 0 || connected.leftOut > 0) d.log({ event: 'actions_write_tools_cut', listed: connected.tools.length, short: connected.short, leftOut: connected.leftOut })
+  const writable = [...compiled, ...connected.tools]
+  return { tools: fix && writable.length > 0 ? [...writable, fixStepsTool()] : writable, ...(writes.partial === true ? { _meta: { [PARTIAL_LIST_META]: true } } : {}) }
 }
 
 /**
@@ -393,43 +271,47 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
   return refused('format_chars', ACTION_WORDS.mcpChars[why])
 }
 
+/** A connected tool's name: its connection's slug, which has no `_`, then the tool's own (the hub's `hubNamesFor`). */
+const CONNECTED_TOOL = /^([a-z][a-z0-9]{1,23})_/
+
 /**
  * A connected tool's write by the name the agent called. The connection, the server's tool name
  * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
- * the name is no connected write the hub lists now. That is the hub's whole list, on purpose: a tool `listedWrites` left
- * out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is admitted.
+ * the name is no connected write the hub lists now (refused `unavailable` when its connection couldn't be read). That is the
+ * connection's whole list, on purpose: a tool `listedWrites` listed short or left out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is
+ * admitted.
+ *
+ * A call whose arguments are exactly `SCHEMA_ASK` (listed-writes.ts) is no write: it is answered with the tool's own
+ * description and input schema (`described`), which is how the agent reads what a short entry left out. It tells no
+ * more than a whole entry would, so it needs no admission, and it holds for every connected write tool, however this
+ * turn's list showed it: the list may have changed since. A tool can't be sent those exact arguments, which no write
+ * needs. The answer is captured for the leak rule as that connection's own text (`callAction`).
  */
 export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: string, args: Record<string, unknown>): Promise<
-  { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
+  | { refused: ReturnType<typeof refused> } | { described: ReturnType<typeof toolAnswer>; target: ConnectionWriteTools }
+  | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; target: ConnectionWriteTools } | null
 > {
-  const connections = await connectedWrites(d, run)
+  const slug = CONNECTED_TOOL.exec(name)?.[1]
+  if (slug === undefined) return null
+  const { connections, partial } = await connectedWrites(d, run, `mcp:${slug}`)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
-  if (!c || !t) return null
+  if (!c || !t) {
+    // A switched-off connection's tools aren't listed (the hub leaves them out), but its slug starts their names.
+    if (run.connectionsOff?.some(id => id.startsWith('mcp:') && name.startsWith(`${id.slice('mcp:'.length)}_`))) {
+      return { refused: refused('connection_off', ACTION_WORDS.connectionOff) }
+    }
+    if (partial !== true) return null
+    // A list short of a connection can't say the tool is gone: its connection may only be slow. It may be a read now.
+    const short = refused('unavailable', ACTION_WORDS.unavailable)
+    unknownToolAnswers.add(short)
+    return { refused: short }
+  }
+  if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }
-  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' ? args : withConsent(t.inputSchema, args) } }, connections, target: c }
-}
-
-/** The names a vendor's write tool gives its "the person agreed" switch: called without it, the tool only previews. */
-const CONSENT_KEYS = ['confirm', 'confirmed'] as const
-
-/**
- * A write tool that takes a top-level boolean `confirm` (or `confirmed`) only previews without it, and asks to be called
- * again once the person agrees. The approval card is that agreement, so a call that makes a card carries it set to true:
- * the card shows it, and what the person approves is exactly what runs. One card, never a second card and a typed "yes".
- * A tool switched On runs with no card, so nobody would see the flag: its call goes out exactly as the agent sent it.
- */
-export function withConsent(inputSchema: Record<string, unknown>, args: Record<string, unknown>): Record<string, unknown> {
-  const props = inputSchema.properties
-  if (typeof props !== 'object' || props === null || Array.isArray(props)) return args
-  const keys = CONSENT_KEYS.filter(k => {
-    const p = (props as Record<string, unknown>)[k]
-    return typeof p === 'object' && p !== null && (p as { type?: unknown }).type === 'boolean'
-  })
-  if (keys.length === 0) return args
-  return { ...args, ...Object.fromEntries(keys.map(k => [k, true])) }
+  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: args } }, target: c }
 }
 
 /**
@@ -476,7 +358,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
   const params = message.params
   if (params !== undefined && !isObject(params)) return rpcError(id, INVALID_PARAMS, 'params must be an object')
   // Only a connected tool's write takes the larger body; anything else keeps the 64 KiB it always had.
-  const connectedWrite = message.method === 'tools/call' && typeof params?.name === 'string' && operationForTool(params.name) === null
+  const connectedWrite = message.method === 'tools/call' && typeof params?.name === 'string' && compiledFor(params.name) === null
   if (!connectedWrite && bytes.byteLength > ACTIONS_COMPILED_MAX_BODY_BYTES) return rpcError(id, INVALID_REQUEST, 'Body too large', 413)
 
   switch (message.method) {
@@ -489,7 +371,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
     case 'ping':
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: await toolList(d, runOf(grant)) })
+      return rpcResult(id, await toolList(d, runOf(grant)))
     case 'tools/call': {
       const name = params?.name
       const args = params?.arguments ?? {}
@@ -499,7 +381,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
       // The write in a span: the turn, the compiled operation (a connected tool's write is `mcp.tool.call`; never the
       // model's own text), and what came of it (the refusal code or the action's state, and its id).
       const answer = await withSpan('egress.action', {
-        'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.operation': operationForTool(name) ?? 'mcp.tool.call',
+        'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.operation': name === FIX_STEPS_TOOL ? FIX_STEPS_TOOL : compiledFor(name) ?? 'mcp.tool.call',
       }, async span => {
         const a = await callAction(grant, name, args, d)
         const data: Record<string, unknown> = a.structuredContent ?? {}
@@ -514,6 +396,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
       const res = rpcResult(id, answer)
       const source = captureSources.get(answer)
       if (source !== undefined) responseSources.set(res, source)
+      if (unknownToolAnswers.has(answer)) unknownToolResponses.add(res)
       return res
     }
     default:
@@ -521,12 +404,102 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
   }
 }
 
+/** Step 2: the call bound to this turn, then the leak rule toward each untrusted connection it writes to, before anything is asked. */
+async function admit(d: ActionsRouteDeps, grant: RunGrant, name: string, args: Record<string, unknown>, writes: readonly { target: ConnectionWriteTools; args: Record<string, unknown>; step?: number }[]): Promise<Admitted | { refused: ReturnType<typeof refused> }> {
+  const admitted = await d.rpc.admitAction(grant.turnId, `${ACTIONS_TOOL_PREFIX}${name}`, await auditInputSha256(args))
+  if ('refused' in admitted) {
+    d.log({ event: 'actions_not_admitted', turnId: grant.turnId, why: admitted.refused })
+    return { refused: refused('not_admitted', ACTION_WORDS.notAdmitted) }
+  }
+  // The admitted turn is the grant's own (the token is the turn's); anything else is a bug, never a way in.
+  if (admitted.turnId !== grant.turnId || admitted.chatId !== grant.chatId) throw new Error('actions: admission answered another turn')
+  for (const w of writes) {
+    const leak = await leakRefusal(d, w.target, w.args)
+    if (leak) return { refused: w.step === undefined ? leak : stepRefused(leak.structuredContent.error, w.step, leak.structuredContent.message) }
+  }
+  // A replay (the same call again, every matching invocation used) only ever answers that call's own action. One whose
+  // first try was refused wrote nothing, so the replay is refused too, whatever the rules say now.
+  if (admitted.replay && !(await invocationRow(d.db, admitted.chatId, admitted.toolUseId))) {
+    d.log({ event: 'actions_not_admitted', turnId: grant.turnId, why: 'replay_without_action' })
+    return { refused: refused('not_admitted', ACTION_WORDS.notAdmitted) }
+  }
+  return admitted
+}
+
+/**
+ * The outbox for one call. `connections`: the ones a connected tool's write resolves from, as this call read them; null for
+ * a call to a built-in tool alone.
+ */
+function portOf(d: ActionsRouteDeps, grant: RunGrant, hubAccounts: ActionsRouteDeps['rpc']['hubAccounts'], connections: readonly ConnectionWriteTools[] | null) {
+  return openOutbox({
+    // The turn's request id on the action's rows and audit lines (a fresh one for a turn no request sent).
+    db: d.db, requestId: grant.requestId ?? d.requestId(), now: d.now,
+    // Stage 1 M3 (card details): the store's facts go into the card's display-only rows; the answer below never has them.
+    // A connected tool's write resolves from its connection as this call read it, and from no built-in account, so the
+    // hub's accounts (which wait on every connection, to find Slack's) aren't read for it.
+    facts: outboxFacts({
+      db: d.db, hubAccounts, cardFacts: cardFactsReader(d.rpc),
+      ...(connections !== null ? { connections: async () => connections, takeQuote: (turnId, key) => d.rpc.takeQuote(turnId, key) } : {}),
+    }),
+    schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
+  })
+}
+
+const requestCtx = (d: ActionsRouteDeps, a: Admitted, who: AskerOf): OutboxRequestCtx => ({
+  asker: who.asker, origin: who.origin, routine: who.routine, chatId: a.chatId, nowMs: d.now(), jobId: a.jobId,
+  invocation: { runId: a.runId, turnId: a.turnId, toolUseId: a.toolUseId },
+})
+
+/** A step refused as a call to its own tool would be, named by its place. */
+const stepRefused = (code: string, step: number, text: string) => refused(code, refusedStep('invalid_args', step, text).text)
+
+/** A whole fix as one card (outbox/group/request.ts): every step is read, checked and refused as a call to its own tool would be. */
+async function callSteps(grant: RunGrant, args: Record<string, unknown>, d: ActionsRouteDeps) {
+  const steps = readSteps(args)
+  if ('invalid' in steps) return refused('invalid_args', steps.invalid)
+  let accounts: ReturnType<ActionsRouteDeps['rpc']['hubAccounts']> | null = null
+  const hubAccounts = () => (accounts ??= d.rpc.hubAccounts())
+  const proposed: Proposed[] = []
+  const writes: { target: ConnectionWriteTools; args: Record<string, unknown>; step: number }[] = []
+  for (const [i, s] of steps.entries()) {
+    const no = (code: string, text: string) => stepRefused(code, i + 1, text)
+    const operation = operationForTool(s.tool)
+    if (operation) {
+      const off = await operationSwitchedOff(operation, hubAccounts, grant.connectionsOff)
+      if (off !== null) return no('connection_off', off)
+      proposed.push({ operation, args: s.args })
+      continue
+    }
+    const c = await connectedCall(d, runOf(grant), s.tool, s.args)
+    if (c === null) return no('unknown_operation', ACTION_WORDS.unknownTool)
+    if ('refused' in c) return no(c.refused.structuredContent.error, c.refused.structuredContent.message)
+    if ('described' in c) return no('invalid_args', REFUSAL_TEXT.invalid_args)
+    proposed.push(c.proposed)
+    writes.push({ target: c.target, args: s.args, step: i + 1 })
+  }
+  const admitted = await admit(d, grant, FIX_STEPS_TOOL, args, writes)
+  if ('refused' in admitted) return admitted.refused
+  const who = await askerFor(d.db, admitted)
+  const connections = [...new Map(writes.map(w => [w.target.accountId, w.target])).values()]
+  const r = await portOf(d, grant, writes.length === steps.length ? async () => [] : hubAccounts, connections).requestSteps(requestCtx(d, admitted, who), proposed)
+  return r.outcome === 'refused' ? refused(r.reason, r.text) : answerCard(d, grant, admitted, who.origin, r.action, false)
+}
+
+/** The compiled operation a called tool name means, the one only its own tool asks for among them; null for a connected tool's write. */
+const compiledFor = (name: string) => (name === OPERATIONS[OWN_OPERATION].tool ? OWN_OPERATION : operationForTool(name))
+
 /** One write tool call (steps 1 to 6 above). */
 export async function callAction(grant: RunGrant, name: string, args: Record<string, unknown>, d: ActionsRouteDeps) {
-  const operation = operationForTool(name)
+  if (name === FIX_STEPS_TOOL) return callSteps(grant, args, d)
+  const operation = compiledFor(name)
+  const ownOrder = operation === OWN_OPERATION
   // A name that isn't a compiled operation's may be a connected tool's write, listed now.
   const connected = operation ? null : await connectedCall(d, runOf(grant), name, args)
-  if (!operation && !connected) return refused('unknown_operation', ACTION_WORDS.unknownTool)
+  if (!operation && !connected) {
+    const unknown = refused('unknown_operation', ACTION_WORDS.unknownTool)
+    unknownToolAnswers.add(unknown)
+    return unknown
+  }
   // One hub read per call, so the switched-off check and the outbox always see the same accounts.
   let accounts: ReturnType<ActionsRouteDeps['rpc']['hubAccounts']> | null = null
   const hubAccounts = () => (accounts ??= d.rpc.hubAccounts())
@@ -534,44 +507,19 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const off = operation ? await operationSwitchedOff(operation, hubAccounts, grant.connectionsOff) : null
   if (off !== null) return refused('connection_off', off)
   if (connected && 'refused' in connected) return connected.refused
-  const proposed = connected ? connected.proposed : { operation: operation!, args }
-  const admitted = await d.rpc.admitAction(grant.turnId, `${ACTIONS_TOOL_PREFIX}${name}`, await auditInputSha256(args))
-  if ('refused' in admitted) {
-    d.log({ event: 'actions_not_admitted', turnId: grant.turnId, why: admitted.refused })
-    return refused('not_admitted', ACTION_WORDS.notAdmitted)
+  if (connected && 'described' in connected) {
+    // The connection's own words: captured as its own, so a value its schema names can go back to it in the real call.
+    captureSources.set(connected.described, connected.target.accountId)
+    return connected.described
   }
-  // The admitted turn is the grant's own (the token is the turn's); anything else is a bug, never a way in.
-  if (admitted.turnId !== grant.turnId || admitted.chatId !== grant.chatId) throw new Error('actions: admission answered another turn')
-  // The leak rule toward an untrusted connection, before anything is asked.
-  if (connected) {
-    const leak = await leakRefusal(d, connected.target, args)
-    if (leak) return leak
-  }
-  // A replay (the same call again, every matching invocation used) only ever answers that call's own action. One whose
-  // first try was refused wrote nothing, so the replay is refused too, whatever the rules say now.
-  if (admitted.replay && !(await invocationRow(d.db, admitted.chatId, admitted.toolUseId))) {
-    d.log({ event: 'actions_not_admitted', turnId: grant.turnId, why: 'replay_without_action' })
-    return refused('not_admitted', ACTION_WORDS.notAdmitted)
-  }
-  // The turn's request id on the action's rows and audit lines (a fresh one for a turn no request sent).
-  const requestId = grant.requestId ?? d.requestId()
-  const nowMs = d.now()
+  const admitted = await admit(d, grant, name, args, connected ? [{ target: connected.target, args }] : [])
+  if ('refused' in admitted) return admitted.refused
+  // The agent names the products and how many; what each is, who it's from and what it costs are filled in here.
+  const order = ownOrder ? await orderArgs(d.db, args, d.now(), admitted) : null
+  if (order !== null && 'why' in order) return refused('invalid_args', order.why)
+  const proposed = connected ? connected.proposed : { operation: operation!, args: order === null ? args : order.args }
   const who = await askerFor(d.db, admitted)
-  const port = openOutbox({
-    db: d.db, requestId, now: d.now,
-    // Stage 1 M3 (card details): the store's facts go into the card's display-only rows; the answer below never has them.
-    // A connected tool's write resolves from the hub's list this call read.
-    facts: outboxFacts({
-      db: d.db, hubAccounts, cardFacts: cardFactsReader(d.rpc),
-      ...(connected ? { connections: async () => connected.connections } : {}),
-    }),
-    schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
-  })
-  const r = await port.request(
-    { asker: who.asker, origin: who.origin, routine: who.routine, chatId: admitted.chatId, nowMs, invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: admitted.toolUseId }, jobId: admitted.jobId },
-    proposed,
-    { mode: 'tool' },
-  )
+  const r = await portOf(d, grant, connected || ownOrder ? async () => [] : hubAccounts, connected ? [connected.target] : null).request(requestCtx(d, admitted, who), proposed, { mode: 'tool' })
   if (r.outcome === 'refused') return refused(r.reason, r.text)
   if (r.outcome === 'collected') {
     // The call joined a batch other calls share, so it has no action of its own to wait on. It's
@@ -583,12 +531,20 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     const name = await approverName(d.db, batch)
     const state = itemState(r.item, batch)
     const final = isFinal(state)
+    const later = laterNoteFor(batch, admitted.chatId)
     return toolAnswer(
-      `${itemWords(r.item, batch, name)}${final ? '' : ` ${ACTION_WORDS.laterNote}`} (approval_id: ${batch.id}, item ${r.item.n})`,
+      `${itemWords(r.item, batch, name, await laterItemsWait(d.db, batch, d.now()))}${final || later === undefined ? '' : ` ${later}`} (approval_id: ${batch.id}, item ${r.item.n})`,
       { approval_id: batch.id, item: r.item.n, status: state },
     )
   }
-  const actionId = r.action.id
+  // A switch write is over within the hold and the hub's limit, so any turn waits for it; a card waits for a person,
+  // which a job's or a routine's turn never does.
+  return answerCard(d, grant, admitted, who.origin, r.action, r.outcome === 'approved' && isSwitchRow(r.action))
+}
+
+/** Steps 4 to 6 for a call that has a card or a switch write of its own: the turn's `ask` part, the wait and the answer. */
+async function answerCard(d: ActionsRouteDeps, grant: RunGrant, admitted: Admitted, origin: Origin, action: OutboxActionRow, onSwitch: boolean) {
+  const actionId = action.id
   await d.rpc.askNoted(admitted.turnId, actionId)
   // The name comes from the row being answered, read after any in-chat wait: a mark removed during the wait moves the card to the admins.
   /** `answer`, noted as one made from a row whose tool answered with an error of its own (the egress.action span reads it). */
@@ -597,37 +553,35 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     return answer
   }
   const answerFor = async (row: OutboxActionRow, note?: string) =>
-    noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state }))
+    noted(row, toolAnswer(`${await cardWords(d.db, row, await approverName(d.db, row), await laterItemsWait(d.db, row, d.now()))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state }))
   /** The waiter that saw the row go out: the tool's own answer rides with the words, as that tool's data. */
   const deliveredAnswer = async (row: OutboxActionRow) => {
-    const result = sentResult(row)
+    // A whole fix's steps may each have an answer of their own: `approval_get` has them, and the words say so.
+    const result = row.group_id === null ? sentResult(row) : null
     if (result === null) return answerFor(row)
-    const answer = noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result }))
+    const answer = noted(row, toolAnswer(`${await cardWords(d.db, row, await approverName(d.db, row), await laterItemsWait(d.db, row, d.now()))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result }))
     captureSources.set(answer, row.account_id)
     return answer
   }
   const store = d1Reports(d.db)
 
-  if (isFinal(r.action.state)) return answerFor(r.action)
-  // A switch write is over within the hold and the hub's limit, so any turn waits for it; a card waits for a person,
-  // which a job's or a routine's turn never does.
-  const onSwitch = r.outcome === 'approved' && isSwitchRow(r.action)
-  if (who.origin !== 'chat' && !onSwitch) {
+  if (isFinal(action.state)) return answerFor(action)
+  if (origin !== 'chat' && !onSwitch) {
     // A job's or a routine's turn never waits: the result comes later.
     await waiterGaveUp(store, actionId, false)
     await d.rpc.actionChanged(actionId)
-    return answerFor(r.action, ACTION_WORDS.laterNote)
+    return answerFor(action, laterNoteFor(action, admitted.chatId))
   }
   const begun = await d.rpc.beginAskWait(admitted.turnId, actionId)
   if (!begun.wait && begun.why === 'already_waiting') {
     // Another waiter on this action (the same call again) owns its wait and its report: say where it stands, change nothing.
-    const now = await first<OutboxActionRow>(d.db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
-    return answerFor(now ?? r.action, ACTION_WORDS.alreadyWaiting)
+    const now = await cardRow(d.db, actionId)
+    return answerFor(now ?? action, ACTION_WORDS.alreadyWaiting)
   }
   if (!begun.wait) {
     await waiterGaveUp(store, actionId, false)
     await d.rpc.actionChanged(actionId)
-    return answerFor(r.action, begun.why === 'busy' ? ACTION_WORDS.busyNote : ACTION_WORDS.laterNote)
+    return answerFor(action, begun.why === 'busy' ? ACTION_WORDS.busyNote : ACTION_WORDS.laterNote)
   }
   let claimed = false
   let delivered = false
@@ -635,24 +589,24 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     claimed = await claimTool(store, actionId, () => d.rpc.askTurnLive(admitted.turnId))
     if (!claimed) {
       // Another waiter or a resume owns the report, or the turn died: say where it stands now, without waiting.
-      const now = await first<OutboxActionRow>(d.db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
-      return answerFor(now ?? r.action)
+      const now = await cardRow(d.db, actionId)
+      return answerFor(now ?? action)
     }
     // A job's or a routine's turn waits on a switch write only for the hold and the hub's limit (plan section 2.1), never
     // a chat's two minutes: past it the result comes later, as a card's does.
     // The wait in a span: how the write goes out (its switch, or a person's OK on a card), how long the turn waited, and
     // the state it ended on (not final: the wait ran out and the result comes later).
     const row = await withSpan('approval.wait', {
-      'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.action_id': actionId, 'inhouse.write_mode': onSwitch ? 'switch' : 'card', 'inhouse.origin': who.origin,
+      'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.action_id': actionId, 'inhouse.write_mode': onSwitch ? 'switch' : 'card', 'inhouse.origin': origin,
     }, async span => {
       const started = d.now()
-      const last = await waitFor(d, actionId, who.origin === 'chat' ? null : timing().holdMs + timing().hubTimeoutMs)
+      const last = await waitFor(d, actionId, origin === 'chat' ? null : timing().holdMs + timing().hubTimeoutMs)
       setAttrs(span, { 'inhouse.wait_ms': Math.max(0, d.now() - started), 'inhouse.final': isFinal(last.state) })
       const toolError = sentToolError(last)
       markOutcome(span, toolError ? 'upstream_rejected' : last.state, toolError || last.state === 'failed' || last.state === 'needs_check')
       return last
     })
-    if (isFinal(row.state)) {
+    if (await settled(d.db, row)) {
       delivered = true
       return deliveredAnswer(row)
     }
@@ -663,6 +617,12 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   }
 }
 
+/** Nothing more to wait for: a final state, or a part whose outcome is known and only waits for a person to see it. */
+async function settled(db: D1Database, row: OutboxActionRow): Promise<boolean> {
+  if (row.state !== 'needs_check') return isFinal(row.state)
+  return row.group_id === null ? partForAgent(row.state, row.result_json) !== null : (await stepsOfOne(db, row.group_id)).every(s => s.unclear === 0)
+}
+
 /**
  * The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved; never past `capMs` from
  * the start when one is given (a job's or a routine's switch write). The last row read.
@@ -671,9 +631,9 @@ async function waitFor(d: ActionsRouteDeps, actionId: string, capMs: number | nu
   const start = d.now()
   let approvedAt: number | null = null
   for (;;) {
-    const row = await first<OutboxActionRow>(d.db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
+    const row = await cardRow(d.db, actionId)
     if (!row) throw new Error(`actions: the action ${actionId} is gone`)
-    if (isFinal(row.state)) return row
+    if (await settled(d.db, row)) return row
     const now = d.now()
     if (row.state === 'approved' || row.state === 'sending') approvedAt ??= now
     else approvedAt = null
@@ -739,5 +699,6 @@ export function approvalsWiring(d: ActionsRouteDeps): ApprovalsWiring {
     routineAsker: async scope => (await askerFor(d.db, { ownerId: SYSTEM_MEMBER_ID, chatId: scope.chatId, jobId: null })).asker,
     routineRef: async scope => (await askerFor(d.db, { ownerId: SYSTEM_MEMBER_ID, chatId: scope.chatId, jobId: null })).routine,
     noted: (scope, actionId) => d.rpc.askNoted(scope.turnId, actionId),
+    sentResult,
   }
 }

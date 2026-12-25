@@ -9,7 +9,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
   AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
   ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
-  UpdateConnectionRequest, WriteToolInfo,
+  UpdateConnectionRequest, ListWriteToolsResult,
   ListToolsRequest,
 } from '../index/contract'
 import { CardFactsRequestSchema } from '../index/schemas'
@@ -84,6 +84,11 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
       if (!side || side.shopOf(env) === null) return null
       return (await settledAnswer(side.writeSignIn(env).shopCurrency())) as string | null
     },
+    writeScopesOf: async (c: HubConnector) => {
+      const side = WRITE_SIDES.get(c.id)
+      if (!side || side.shopOf(env) === null) return null
+      return (await settledAnswer(side.writeSignIn(env).grantedScopes())) as string[] | null
+    },
   }
 }
 
@@ -143,7 +148,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
       const testShop = shop.value.shop
       if (testShop === null) return G.listAccounts(d, scope)
       const shopifyAccounts = new Set(d.registry.modules.map(c => c.accountId))
-      const stubFor = (accountId: string) => homeObject(this.env.SIGNIN, signInName(accountId, testShop))
+      const stubFor = (accountId: string) => signInFor(this.env, signInName(accountId, testShop))
       for (const accountId of shopifyAccounts) {
         // A failed grant leaves the row as the object has it (`failed`): the prompt then doesn't claim the app.
         await settledAnswer(stubFor(accountId).warmTestShop({ accountId, testShop }))
@@ -209,8 +214,8 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async listConnections(scope: CallerScope, options?: { only?: string }): Promise<HubResult<ConnectionListEntry[]>> {
     return answered(this.env, async () => G.listConnections(await connectionDeps(this.env), scope, options))
   }
-  async listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
-    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope))
+  async listWriteTools(scope: CallerScope, options?: { only?: string }): Promise<ListWriteToolsResult> {
+    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope, options))
   }
   async refreshConnectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>> {
     return answered(this.env, async () => G.refreshConnectionIcon(await connectionDeps(this.env), scope, req))

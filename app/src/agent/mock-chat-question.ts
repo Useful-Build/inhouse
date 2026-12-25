@@ -3,7 +3,10 @@
 import actionsRaw from '@sample/actions.json'
 import { instantOf as instant } from '../lib/format'
 import { inOwnWords } from '../../shared/question-answers'
-import type { Question } from './types'
+import type { LibraryDeleteCard } from '../../shared/contract/questions'
+import { LIBRARY_DELETE, LIBRARY_DELETE_OPTIONS, libraryDeleteQuestion } from '../../shared/library-delete-card'
+import { pendingDeleteIds } from './mock-pending-question'
+import type { LibraryFile, Question } from './types'
 
 const raw = actionsRaw as {
   chatQuestion: { question: string; options: string[]; next: Record<string, string>; nextInOwnWords: string }
@@ -27,9 +30,30 @@ export function chatQuestion(n: number, chatId: string, nowMs: number, card = fa
   }
 }
 
+/**
+ * The `n`th question asked in a chat, from a script's pending `question` part (mock-pending-question.ts): the one
+ * question, the card of several, or a Library delete card for the files `library` lists live (the product's
+ * library_delete card: Delete or Keep).
+ */
+export function pendingQuestion(n: number, chatId: string, nowMs: number, pending: string, library: () => readonly LibraryFile[]): Question {
+  const deletes = pendingDeleteIds(pending)
+  if (deletes === null) return chatQuestion(n, chatId, nowMs, pending === '*')
+  // Each file as the Library lists it now; one that is deleted or unknown is left out.
+  const files = deletes.flatMap(id => library().filter(f => f.id === id).map(f => ({ id, name: f.name, type: f.type, size: f.size })))
+  return { ...chatQuestion(n, chatId, nowMs), question: libraryDeleteQuestion(files.length), options: [...LIBRARY_DELETE_OPTIONS], libraryDelete: { files } }
+}
+
+/** The ids of the files the person's Delete on a delete card deletes; none for Keep, or for any other question. */
+export const deletedBy = (q: Pick<Question, 'answer' | 'libraryDelete'>): string[] => (q.libraryDelete !== undefined && q.answer === LIBRARY_DELETE ? q.libraryDelete.files.map(f => f.id) : [])
+
+const namesOf = (card: LibraryDeleteCard): string => (card.files.length === 1 ? card.files[0]!.name : `${card.files.length} files`)
+
 /** What the demo agent says in the turn an answer to its chat question resumes (mock-chat.ts `resume`). */
-export function chatQuestionReply(q: Pick<Question, 'answer' | 'options' | 'steps'>): string {
+export function chatQuestionReply(q: Pick<Question, 'answer' | 'options' | 'steps' | 'libraryDelete'>): string {
   if (q.answer === null) throw new Error('chatQuestionReply: the question has no answer')
+  if (q.libraryDelete !== undefined) {
+    return q.answer === LIBRARY_DELETE ? `Done. I deleted ${namesOf(q.libraryDelete)} from the Library.` : `Nothing was deleted. ${namesOf(q.libraryDelete)} ${q.libraryDelete.files.length === 1 ? 'is' : 'are'} still in the Library.`
+  }
   if (q.steps !== undefined) return raw.chatQuestions.next
   return inOwnWords(q) ? nextInOwnWords : next[q.answer]!
 }

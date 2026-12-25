@@ -28,7 +28,7 @@ let k = 0
 const fact = (text: string) =>
   db.prepare("INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES (?, 'brand', NULL, ?, 'active', ?, 1, 1)")
     .bind(`mem_search${String(++k).padStart(12, '0')}`, text, ME).run()
-const texts = async (q: string) => (await memory.search(ME, q, 20, 5)).map(f => f.text).sort()
+const texts = async (q: string) => (await memory.search(ME, q, 20)).map(f => f.text).sort()
 
 beforeAll(async () => {
   await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Sol', 1)").bind(ME).run()
@@ -56,7 +56,7 @@ describe('memory search (failures 1 to 3)', () => {
   })
   it('FTS5 syntax in the input is only ever words', async () => {
     for (const q of ['"', 'NEAR(restock fee)', 'text:fridays', 'rest*', 'restock AND NOT fee', '()', '^fridays', '-', '"" OR ""', 'x'.repeat(200)]) {
-      await expect(memory.search(ME, q, 20, 5), q).resolves.toBeDefined()
+      await expect(memory.search(ME, q, 20), q).resolves.toBeDefined()
     }
     expect(await texts('text:fridays')).toEqual([FACTS.fridays])
     expect(await texts('rest*')).toEqual([])

@@ -5,6 +5,8 @@ import { RoutineIdSchema } from '../../shared/contract/audit.ts'
 import type { AgentErrorCode, Instant } from '../../shared/contract/common.ts'
 import type { RoutineDef, RoutineRun } from '../../shared/contract/routine.ts'
 import type { RoutineHistoryRun } from '../../shared/contract/routines.ts'
+import { runReportId } from '../../shared/run-report-id.ts'
+import type { StoredMessage } from '../../shared/contract/chats.ts'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys.ts'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../shared/contract/routines.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
@@ -17,10 +19,17 @@ import { apiError, apiJson } from '../http.ts'
 import type { HandlerContext } from '../routes.ts'
 import { freqAndDay, parseTime } from '../routines/schedule.ts'
 import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../routines/slots.ts'
-import type { ListedOutcome, ListedRoutine, RunSlot } from '../routines/store.ts'
-import { mayReadRoutineTrace, resultWords, runOutcome } from '../routines/store.ts'
+import type { ChatRun, ListedOutcome, ListedRoutine, RunSlot } from '../routines/store.ts'
+import { mayReadRoutineTrace, notRunOf, resultWords, runOutcome } from '../routines/store.ts'
 import type { SlotRow } from '../routines/rows.ts'
 import { systemDescription } from '../routines/prompts.ts'
+import { RESULT_HANDLERS } from '../routines/results.ts'
+import { mayReadRunChat } from '../routines/run-access.ts'
+import { runCallSummary } from '../routines/run-tools.ts'
+import { FORMER } from '../activity/render.ts'
+
+/** A question's `asked_of` for a routine whose creator is no longer an active member: any Admin answers it. */
+const ADMINS = 'admins'
 
 const instant = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
 
@@ -52,6 +61,13 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
   const next = nextSlot(r, tz, nowMs, NEXT_WITHIN_MS)
   if (!next) throw new Error('routineDef: a schedule with no run in the next 32 days')
   const ended = r.last_state !== null && r.last_ended_at_ms !== null
+  const notRun = notRunOf(r)
+  const lastReadable = r.last_creator_id !== null && r.last_creator_personal !== null
+    && mayReadRunChat({ turn_id: r.last_turn_id, creator_id: r.last_creator_id, creator_personal: r.last_creator_personal }, viewer.memberId)
+  // The last finished run's steps name its tools and write, only for a viewer who may read it.
+  const calls = ended && lastReadable && r.last_tools_json !== null
+    ? runCallSummary(stringList(r.last_tools_json, 'last_tools_json'), new Set(stringList(r.connection_slugs_json, 'connection_slugs_json')), r.last_slack_post === 1)
+    : null
   return {
     id: r.id,
     name: r.name,
@@ -61,18 +77,40 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
     time: { hour: r.hour, minute: r.minute },
     // Every time of the day, earliest first, only for a routine that runs more than once a day.
     ...(r.more_times === null ? {} : { times: timesOf(r).map(parseTime) }),
+    // The later times' own days, only when they differ from the routine's (the store check: daily, later times on weekdays).
+    ...(r.more_times !== null && r.more_days_mask !== null && r.more_days_mask !== r.days_mask && r.month_day === null ? { moreDaysMask: r.more_days_mask } : {}),
     next: instant(next.dueAtMs),
     need: r.need as 0 | 1 | 2,
     ...(ended ? {
       last: {
         at: instant(r.last_ended_at_ms as number),
         result: resultWords({ state: r.last_state as SlotRow['state'], result_text: r.last_result_text, failure: r.last_failure, outcome: r.last_outcome, reason: r.last_reason }),
+        ...(r.last_summary_text !== null && lastReadable ? { summary: r.last_summary_text } : {}),
+        ...(r.last_turn_id !== null && !lastReadable ? { privateTo: r.creator_name ?? FORMER } : {}),
+        ...(calls !== null && calls.tools.length > 0 ? { tools: calls.tools } : {}),
+        ...(calls !== null && calls.write !== undefined ? { write: calls.write } : {}),
+        ...(r.last_ask_of !== null ? { openQuestion: openQuestion(r.last_ask_of, r.last_ask_name, viewer) } : {}),
       },
     } : {}),
+    ...(notRun === null ? {} : { notRun: { at: instant(notRun.atMs), result: notRun.result } }),
+    // A system routine is Inhouse's own; a team routine names its maker, unless they're a former member.
+    ...(r.origin === 'system' ? { builtIn: true as const, by: 'Inhouse' } : r.creator_name !== null ? { by: r.creator_name } : {}),
+    drafts: r.drafted === 1,
+    ...(r.creator_personal_now === 1 ? { personal: { by: r.creator_name ?? FORMER, tools: r.creator_id === viewer.memberId ? personalTools(r.personal_tools_json) : [] } } : {}),
     canManage: viewer.manageAll || r.creator_id === viewer.memberId,
     rev: r.rev,
   }
 }
+
+/** A JSON array of strings from a routine row; anything else is a broken row and throws. */
+function stringList(json: string, what: string): string[] {
+  const list: unknown = JSON.parse(json)
+  if (!Array.isArray(list) || !list.every(n => typeof n === 'string')) throw new Error(`routineDef: ${what} is not a list of strings`)
+  return list
+}
+
+/** The creator's own connections' names, as `EXTRA_COLUMNS` reads them (a JSON array of strings). */
+const personalTools = (json: string): string[] => stringList(json, 'personal_tools_json')
 
 /** The brand's zone, or the 503 when its stored value isn't one (the tick stops deciding then too; the signal is red). */
 async function zoneOf(c: ApiCtx): Promise<string | Response> {
@@ -176,18 +214,34 @@ export async function runRoutineNow(c: HandlerContext): Promise<Response> {
 /**
  * One slot as the panel's run line: when it ran (else was due), how it went, one plain line, and its steps' id, only for
  * a viewer route 33 would show those steps to (`mayReadRoutineTrace`), so nobody else is offered Steps. Its report's chat
- * only for a viewer route 175 lets read it, so the line opens nothing for anyone else.
+ * and a team routine's summary only for a viewer route 175 lets read it (`mayReadRunChat`), so the line opens and tells
+ * nothing more for anyone else.
  */
 export function historyRun(s: RunSlot, viewer: Viewer): RoutineHistoryRun {
   const readable = mayReadRoutineTrace(s.creator_id, { memberId: viewer.memberId, admin: viewer.manageAll })
+  const chat = mayReadRunChat(s, viewer.memberId)
   return {
     at: instant(s.started_at_ms ?? s.due_at_ms),
     outcome: runOutcome(s),
     result: resultWords(s),
     manual: s.kind === 'manual',
     ...(s.run_id !== null && readable ? { trace: s.run_id } : {}),
-    ...(s.turn_id !== null && (s.creator_id === viewer.memberId || s.creator_personal === 0) ? { chatId: s.chat_id } : {}),
+    // What the run did (its summary, how long it took, whether it was quiet) only beside its chat: folding a private run
+    // away as quiet would tell that it was.
+    ...(chat ? {
+      chatId: s.chat_id, ...(s.summary_text !== null ? { summary: s.summary_text } : {}),
+      ...(s.duration_ms !== null ? { durationMs: s.duration_ms } : {}), ...(s.quiet === 1 ? { quiet: true as const } : {}),
+    } : {}),
+    ...(s.turn_id !== null && !chat ? { privateTo: s.creator_name ?? FORMER } : {}),
+    ...(s.ask_of !== null ? { openQuestion: openQuestion(s.ask_of, s.ask_name, viewer) } : {}),
   }
+}
+
+/** Who a run's open question waits on, as the viewer reads it: them, any Admin, or a teammate by name. Never its words. */
+function openQuestion(askOf: string, askName: string | null, viewer: Viewer): NonNullable<RoutineHistoryRun['openQuestion']> {
+  if (askOf === ADMINS) return { isSelf: viewer.manageAll, admins: true }
+  if (askOf === viewer.memberId) return { isSelf: true }
+  return { isSelf: false, waitingOn: askName ?? FORMER }
 }
 
 /**
@@ -208,9 +262,11 @@ export async function listRoutineRuns(c: HandlerContext): Promise<Response> {
 /**
  * Route 175, `GET /api/routines/:id/runs/:chatId?cursor`: one run's chat, read-only, for anyone who may read the
  * routines (Wasim's decision of 2026-12-10: a routine and its runs are the team's), except a run whose creator holds a
- * personal connection, which only the creator reads (`isRunChat`). Only a chat a run of this routine started, and only
+ * personal connection, which only the creator reads (`runOfChat`). Only a chat a run of this routine started, and only
  * one the system member owns: a person's own chat is never read here, whatever ids are asked. There is
- * no way to send in it (route 29 sends only into the sender's own chat), and no chat list shows it.
+ * no way to send in it (route 29 sends only into the sender's own chat), and no chat list shows it. Beside it, the
+ * approval cards the run asked for that the reader may see on Approvals. A run whose report is kept on the run (the
+ * store check) reads with that report as its text (`withRunReport`).
  */
 export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   const viewer = viewerOf(c)
@@ -221,9 +277,31 @@ export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   const before = historyCursor(c)
   if (typeof before === 'object' && before !== null) return before.error
   const stores = storesOf(c)
-  if (!await stores.routines.isRunChat(id, chatId.data, viewer.memberId)) return apiError('not_found')
+  const run = await stores.routines.runOfChat(id, chatId.data, viewer.memberId)
+  if (!run) return apiError('not_found')
   // A routine run's chat is the routine principal's: any other chat reads as none.
   const page = await historyPage(stores, chatId.data, SYSTEM_MEMBER_ID, before)
   if (!page) return apiError('not_found')
-  return apiJson(RoutineRunChatSchema.parse({ messages: page.messages, files: page.files, nextCursor: page.nextCursor }))
+  // The cards the run asked for, as Approvals shows them to this reader: only those they may see there.
+  const cardViewer = { memberId: viewer.memberId, role: viewer.manageAll ? 'admin' as const : 'member' as const }
+  const approvals = await stores.outbox.cards(cardViewer, await stores.outbox.ofRun(cardViewer, chatId.data), c.nowMs)
+  const reportOf = Object.hasOwn(RESULT_HANDLERS, run.routine_kind) ? RESULT_HANDLERS[run.routine_kind].report : undefined
+  const messages = reportOf === undefined ? page.messages : withRunReport(page.messages, chatId.data, run, before === null ? reportOf(run) : null)
+  return apiJson(RoutineRunChatSchema.parse({ messages, files: page.files, nextCursor: page.nextCursor, approvals }))
+}
+
+/**
+ * A page of the chat of a run whose report is kept on the run. Its turn answered with a structured result, so any words
+ * it wrote on the way are working notes, never its report: they are left out of every page, and the report (given for the
+ * newest page only) stands as the run's one agent text, after everything else on the page. It is served from the run's
+ * row and is never a chat message: no search finds it, and nothing is written to the chat.
+ */
+export function withRunReport(page: readonly StoredMessage[], chatId: string, run: ChatRun, report: string | null): StoredMessage[] {
+  const kept = page.filter(m => !(m.role === 'agent' && m.part.type === 'text'))
+  if (report === null) return kept
+  if (run.turn_id === null || run.run_id === null) throw new Error('route 175: a run that started has no turn or run id')
+  return [{
+    id: runReportId(chatId), role: 'agent', part: { type: 'text', text: report }, trace: run.turn_id, turnId: run.turn_id, runId: run.run_id,
+    at: instant(run.ended_at_ms ?? run.started_at_ms ?? run.claimed_at_ms), pos: Math.max(-1, ...page.map(m => m.pos)) + 1,
+  }, ...kept]
 }

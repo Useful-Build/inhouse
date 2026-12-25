@@ -11,6 +11,7 @@
 // The expired state is W1's unit test (the hub's clock isn't injectable in the test build). A refresh racing a disconnect
 // is the sign-in core's barrier tests (hub/signin/core.test.ts): the connection's sign-in runs on the same core.
 import { expect, test } from '@playwright/test'
+import { TOOL_TEXT_MAX } from '../../shared/contract/connections.ts'
 import { ToolDetailSchema, ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
 import { prepareBrandSlack } from '../../test/upstreams/slack/connect.ts'
@@ -213,7 +214,7 @@ const OPTIONAL_SUMMARY_KEYS = ['icon', 'iconDue']
 const DESTINATION_KEYS = ['mcp', 'metadata', 'issuer', 'authorize', 'token', 'registration', 'revoke']
 const LIST_KEYS = ['fetchedAtMs', 'ttlMs', 'complete']
 /** `ConnectionSummary`'s tools, `ConnectionTools`' tools (route 168) and a `WriteToolInfo`. */
-const SUMMARY_TOOL_KEYS = ['name', 'hubName', 'defHash', 'mode', 'hidden']
+const SUMMARY_TOOL_KEYS = ['name', 'hubName', 'title', 'defHash', 'mode', 'hidden']
 const TOOL_KEYS = ['name', 'hubName', 'title', 'description', 'inputSchema', 'defHash', 'mode', 'confirmedHash', 'hidden', 'readOnlyHint', 'class', 'start', 'rejectedWhy', 'added']
 const WRITE_TOOL_KEYS = ['accountId', 'name', 'hubName', 'description', 'inputSchema', 'defHash', 'generation', 'policyRev', 'trusted', 'mode']
 /** Every other value's exact keys: sign-in start (route 165), complete and fail, disconnect, pause, detect, defaults, confirm, trust, check, remove, credential, icon refresh and read. */
@@ -225,6 +226,9 @@ const VALUE_SHAPES: string[][] = [
 const sameKeys = (o: unknown, keys: readonly string[]): boolean => typeof o === 'object' && o !== null && JSON.stringify(Object.keys(o).sort()) === JSON.stringify([...keys].sort())
 const onlyKeys = (o: unknown, keys: readonly string[]): boolean => typeof o === 'object' && o !== null && Object.keys(o).every(k => keys.includes(k))
 const nullOr = (o: unknown, keys: readonly string[]): boolean => o === null || sameKeys(o, keys)
+
+/** A tool's title as the hub sends it: null when its server gave none, else no longer than the cap. */
+const titleOf = (t: unknown): boolean => t === null || (typeof t === 'string' && t.length <= TOOL_TEXT_MAX.title)
 
 /** Every one of a view's keys (and `extra`), and nothing beyond them and its optional keys (`extraOptional`). */
 const viewKeys = (o: unknown, extra: readonly string[] = [], extraOptional: readonly string[] = []): boolean => {
@@ -246,11 +250,13 @@ const strictView = (v: unknown): boolean => {
 
 /** One row of a list answer: an account summary, a connection's summary or an unreadable one, or a write tool. */
 function strictRow(row: unknown): string | null {
-  if (onlyKeys(row, SUMMARY_KEYS) || sameKeys(row, [...SUMMARY_KEYS, 'shop']) || sameKeys(row, [...SUMMARY_KEYS, 'shop', 'currency'])) {
-    // The Shopify row may also carry its write store's handle (`shop`); M3-S2: with it, the store's currency (`currency`,
-    // only beside a handle). No other row may carry either.
-    const r = row as { connector?: unknown; status?: unknown }
+  const withShop = [...SUMMARY_KEYS, 'shop']
+  if (onlyKeys(row, SUMMARY_KEYS) || [[], ['currency'], ['writeScopes'], ['currency', 'writeScopes']].some(extra => sameKeys(row, [...withShop, ...extra]))) {
+    // The Shopify row may also carry its write store's handle (`shop`), and only beside it the store's currency
+    // (`currency`) and the permissions it gave (`writeScopes`, a list of their names). No other row may carry any.
+    const r = row as { connector?: unknown; status?: unknown; writeScopes?: unknown }
     if (!sameKeys(row, SUMMARY_KEYS) && r.connector !== 'shopify') return 'an account summary with fields beyond the contract'
+    if (r.writeScopes !== undefined && !(Array.isArray(r.writeScopes) && r.writeScopes.every(s => typeof s === 'string' && /^(read|write)_[a-z_]+$/.test(s)))) return 'an account summary whose permissions are not a list of their names'
     return onlyKeys(r.status, STATUS_KEYS) ? null : 'an account status with fields beyond the contract'
   }
   if (sameKeys(row, ['accountId', 'unreadable'])) return null
@@ -260,7 +266,8 @@ function strictRow(row: unknown): string | null {
     if (icon !== undefined && typeof icon !== 'string') return 'a connection summary with fields beyond the contract'
     if (iconDue !== undefined && iconDue !== true) return 'a connection summary with fields beyond the contract'
     // `added` is there only on a tool the server added after connect (`added: true`).
-    return tools.every(t => sameKeys(t, SUMMARY_TOOL_KEYS) || sameKeys(t, [...SUMMARY_TOOL_KEYS, 'added'])) ? null : 'a connection summary tool with fields beyond the contract'
+    const strictTool = (t: unknown) => (sameKeys(t, SUMMARY_TOOL_KEYS) || sameKeys(t, [...SUMMARY_TOOL_KEYS, 'added'])) && titleOf((t as { title: unknown }).title)
+    return tools.every(strictTool) ? null : 'a connection summary tool with fields beyond the contract'
   }
   return sameKeys(row, WRITE_TOOL_KEYS) ? null : 'a list row with fields beyond the contract'
 }

@@ -18,7 +18,8 @@ vi.stubGlobal('localStorage', {
 
 const { demo } = await import('../agent')
 const { useUi } = await import('../state/store')
-const { Checklist } = await import('./Today')
+const { First } = await import('./today/scenes/First')
+const { Checklist } = await import('./today/NoCards')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -51,6 +52,11 @@ describe("day one's store step", () => {
   test('anyone else gets no button, and a line saying an admin connects it', async () => {
     await render(false)
     expect(storeStep().querySelector('button')).toBeNull()
-    expect(storeStep().querySelector('[data-setup-note]')?.textContent).toBe('Ask an admin to connect Shopify.')
+    expect(storeStep().querySelector('[data-setup-note]')?.textContent).toBe('Ask Sam to connect Shopify.')
+    await act(async () => root!.render(createElement(First, {
+      steps: STEPS, connects: false, storeName: 'Shopify', nextLabel: '', setupHidden: false,
+      onHideSetup: vi.fn(), onShowSetup: vi.fn(), onAsk: vi.fn(),
+    })))
+    expect(storeStep().querySelector('[data-setup-note]')?.textContent).toBe('Ask Sam to connect Shopify.')
   })
 })

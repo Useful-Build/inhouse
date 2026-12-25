@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! It's nearly 2 a.m. on Christmas morning, so merry Christmas, and sorry th",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5324,
+   "cacheReadTokens": 21849,
+   "outputTokens": 142,
+   "cacheCreation1hTokens": 5324
+  },
+  "turnId": "t_lxYN8BpOr6JNDb6l_GN-OQ",
+  "askedAs": "eval-51728579489-1-n04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5324,
+   "cacheReadTokens": 21849,
+   "outputTokens": 142,
+   "cacheCreation1hTokens": 5324
+  },
+  "costUsd": 0.025,
+  "answer": "Hello! It's nearly 2 a.m. on Christmas morning, so merry Christmas, and sorry th",
+  "toolCalls": []
+ }
+}

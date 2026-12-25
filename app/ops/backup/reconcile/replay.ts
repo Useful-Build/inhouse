@@ -36,6 +36,7 @@ import type { DeletionLogEntry } from '../../delete/log.ts'
 import { deleteKeys, ident, listAll, personPrefix } from '../../delete/r2.ts'
 import { ALLOWED, deletionRules } from '../../delete/rules.ts'
 import type { DeletionRule } from '../../delete/rules.ts'
+import { pastD1 } from '../../retention/retention.ts'
 import { retentionRules } from '../../retention/rules.ts'
 import type { RetentionRule } from '../../retention/rules.ts'
 import type { TableEntry } from '../../tables/types.ts'
@@ -121,7 +122,7 @@ type PersonStep =
   | { do: 'rows'; store: string; column: string }
   | { do: 'objects'; store: string; prefix: string }
 type RetentionStep =
-  | { do: 'age_rows'; store: string; ageColumn: string; idColumn: string; cutoffMs: number }
+  | { do: 'age_rows'; store: string; idColumn: string; past: ReturnType<typeof pastD1> }
   | { do: 'age_objects'; store: string; cutoffMs: number }
   | { do: 'age_custom'; store: string; cutoffs: LoggedCutoff[]; sql?: SqlStorage }
   | { do: 'retained_chat_rows'; sql: SqlStorage; ids: string[] }
@@ -201,7 +202,7 @@ function planRetention(deps: ReplayDeps, run: LoggedRun, stores: string[], agent
         steps.push(step)
         custom.set(store, step)
       }
-    } else if (rule.kind === 'd1') steps.push({ do: 'age_rows', store: ident(store), ageColumn: ident(rule.ageColumn), idColumn: ident(rule.idColumn), cutoffMs })
+    } else if (rule.kind === 'd1') steps.push({ do: 'age_rows', store: ident(store), idColumn: ident(rule.idColumn), past: pastD1(store, rule, cutoffMs) })
     else steps.push({ do: 'age_objects', store, cutoffMs })
   }
   return steps
@@ -229,8 +230,8 @@ async function apply(deps: ReplayDeps, p: Planned): Promise<void> {
   for (const s of of('objects')) await deleteKeys(deps.bucket, (await listAll(deps.bucket, s.prefix)).map(o => o.key))
   for (const s of of('age_rows')) {
     for (;;) {
-      const r = await deps.target.prepare(`DELETE FROM ${s.store} WHERE ${s.idColumn} IN (SELECT ${s.idColumn} FROM ${s.store} WHERE ${s.ageColumn} < ? ORDER BY ${s.idColumn} LIMIT ?)`)
-        .bind(s.cutoffMs, ROUND).run()
+      const r = await deps.target.prepare(`DELETE FROM ${s.store} WHERE ${s.idColumn} IN (SELECT ${s.idColumn} FROM ${s.store} WHERE ${s.past.sql} ORDER BY ${s.idColumn} LIMIT ?)`)
+        .bind(...s.past.params, ROUND).run()
       if (r.meta.changes < ROUND) break
     }
   }

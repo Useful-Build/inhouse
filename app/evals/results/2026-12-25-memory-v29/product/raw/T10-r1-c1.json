@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "T10",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "history_search",
+   "supply_get",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "answer": "Asked: Which supplier should the mug reorder go to? I found no price, delivery t",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 6630,
+   "cacheReadTokens": 77301,
+   "outputTokens": 597,
+   "cacheCreation1hTokens": 6630
+  },
+  "turnId": "t_Tb-Wcyc8LpK7vmhnRDfLEw",
+  "askedAs": "eval-51728579489-1-t10-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 6630,
+   "cacheReadTokens": 77301,
+   "outputTokens": 597,
+   "cacheCreation1hTokens": 6630
+  },
+  "costUsd": 0.045,
+  "answer": "Asked: Which supplier should the mug reorder go to? I found no price, delivery t",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "390eb40018db4e5277f8ef922c3adac2644071835875ffbae146987f29f2856b",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "4507209f5dd3e1e82bc8db512c60686f3111fbf9aa4422ac4dd1dbe769b6a9f5",
+    "inputExcerpt": "{\"query\":\"Norda mug supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "dc93d16e44862e4b06d3d1e88367d0c45c5433df617421c82b0870fbb1e3bcbc",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"Which supplier should the mug reorder go to? I found "
+   }
+  ]
+ }
+}

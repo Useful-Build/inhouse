@@ -73,7 +73,7 @@ export const PROXY_MAX_CONNECTIONS_PER_UID = 256
 export const PROXY_UPSTREAM_TIMEOUT_MS = 10 * 60_000
 /**
  * Strictly idempotent, read-only MCP startup/handshake methods that may be retried on a transient upstream error.
- * This defends against confirmed startup behavior in the pinned Claude Code CLI 2.1.328 binary:
+ * This defends against confirmed startup behavior read in the Claude Code CLI 2.1.328 binary:
  * with `MCP_CONNECTION_NONBLOCKING=0`, `F()` resolves the startup wait on a `failed` result,
  * and the `zBn` retry ([500, 1500, 4000] ms) runs unawaited. `tools/call` is never retried here: on `/actions/` a
  * second send could propose the same write twice.

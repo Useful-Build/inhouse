@@ -9,33 +9,43 @@ import { painted } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, chatSource } from './chat/notes'
 import type { ChatMessage, MessagePart } from '../agent/types'
-import { Composer, PHONE_QUERY } from '../components/Composer'
+import { Composer, PHONE_QUERY, type ComposerFlex } from '../components/Composer'
 import { chatTools, draftView, emptyToolsNote, toolDetail, workInLine } from '../state/derive'
+import { newTaskIdeas } from '../state/new-task-ideas'
+import type { PickCard } from '../../shared/contract/picks'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
+import { useChunk } from '@/lib/lazy-route'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { panelKindOf } from '../state/side-panel'
 import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
+import { AskedHere, useFromSlack } from './chat/from-slack'
+import { QueuedChip } from './chat/QueuedChip'
+import { DraftNote } from './chat/DraftNote'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
-import { NewTaskBelow, NewTaskHead, dockBox, dockColumn, threadColumn } from './chat/new-task'
+import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
+import type { FanHeld } from './chat/fan-words'
+import { fanChunk } from './chat/fan-chunk'
+import { FanSlots } from './chat/fan-slots'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
-import { spokenStatus } from './chat/step-data'
-import { answerText, mayBeAnswer, turnKey, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { spokenStatus, stepLater } from './chat/step-data'
+import { answerText, askedAgain, isRule, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { threadRowKeys } from './chat/row-keys'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
 import { taskAnchorOf, taskStart } from './chat/task-clock'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
-import { FileCard, FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
-import { filesOfTurns } from './chat/view'
-import { liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
+import { FileCard, FileChip, INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES, OutputMedia } from './chat/FileChip'
+import { filesOfTurns, helpersBack } from './chat/view'
+import { helpersTurn, liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
 import { liveKey, liveKeyOf, useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
@@ -45,10 +55,10 @@ import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerDat
 import { DiagramsBeforeContext, diagramsBefore } from './chat/diagram-numbers'
 import { fmtMarkerTime } from '@/lib/format'
 import { display, nowOf } from '../state/display'
-import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadStub, ThreadViewport, UserTurn } from '../ui/agent/thread'
+import { EarlierPages, JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadStub, ThreadViewport, UserTurn } from '../ui/agent/thread'
 import { useRowWindow } from '../ui/agent/row-window'
 import { holdView } from '../ui/agent/hold-view'
-import { ViewChat } from '../ui/agent/view-memory'
+import { ViewChat, rowKeysIn } from '../ui/agent/view-memory'
 import { DiagramScopeContext } from './chat/markdown/diagram-scope'
 
 /** Shown on hover and focus, always on a phone or a touch screen. */
@@ -95,30 +105,9 @@ function blocksOf(msgs: ChatMessage[]): Block[] {
   return out
 }
 
-/** A message's first words, to tell its buttons apart from the next message's. */
-const firstWords = (text: string): string => {
-  const t = text.trim().replace(/\s+/g, ' ')
-  return t.length <= 40 ? t : t.slice(0, 40).replace(/\s+\S*$/, '') + '…'
-}
-
-/** A message typed while the answer streams: it waits above the composer. Send now stops the answer and sends it (H8).
- *  After Stop it waits paused: only Send now sends it (D). Edit waits while another message is being edited (F). */
-function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
-  const phone = useUi(s => s.phone)
-  const words = firstWords(q.text)
-  return (
-    <div data-queued data-paused={q.paused || undefined} className="flex min-w-0 items-center gap-1.5 rounded-2xl border border-border bg-card py-1.5 pr-1.5 pl-3 text-sm shadow-float">
-      <Icon name={q.paused ? 'pause' : 'schedule_send'} size={16} className="flex-none text-muted-foreground" />
-      <span className="flex-none text-muted-foreground">{q.paused ? 'Paused' : 'Queued'}</span>
-      <span className="ellipsis min-w-0 flex-1 text-foreground-2">{q.text}</span>
-      <IconButton icon="edit" label={`Edit queued message: ${words}`} tip="Edit" size={17} box="icon-sm" disabled={editing} onClick={() => onEdit(q)} className={cn('flex-none', phone && TAP)} />
-      <Button data-queued-send variant="soft" size="sm" aria-label={`Send now: ${words}`} onClick={() => onSendNow(q)} className={cn('flex-none', phone && TAP)}>Send now</Button>
-      <IconButton data-queued-remove icon="close" label={`Remove queued message: ${words}`} tip="Remove" size={17} box="icon-sm" onClick={() => onRemove(q)} className={cn('flex-none', phone && TAP)} />
-    </div>
-  )
-}
-
 const NO_QUEUE: QueuedMsg[] = []
+/** A blank New Task's composer: the box that opens, held open (its first send turns it into the chat's box). */
+const NEW_TASK_COMPOSER: ComposerFlex = { open: true }
 /** An answer turn's card. Its hairline is clear, so its box matches every other card the thread draws. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
 /** A live turn's text part, the newest one or not (bubbles.ts `mayBeAnswer` picks which may be the answer): every one
@@ -126,9 +115,9 @@ const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rou
  *  the turn's end the notes before the answer fold into the steps row (Wasim, 2026-12-14, as asked of the answer on 2026-12-11). */
 const NOTE = CARD
 const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
-/** Parts with no box of their own (a table, a work row, an error, a stage line): between notes they keep the notes' inset,
+/** Parts with no box of their own (a table, a work row, an error, a stage line, a part this build doesn't know): between notes they keep the notes' inset,
  *  as they would inside the card. Cards (drafts, actions, a skill or routine) keep their full width. */
-const BARE = new Set(['table', 'workRow', 'error', 'notInThisStage'])
+const BARE = new Set(['table', 'workRow', 'error', 'notInThisStage', 'unknown'])
 /** A live block's part: its words are read from the live words (Parts.tsx `TextPart`), not from here. */
 const LIVE_PART: MessagePart = { type: 'text', text: '' }
 
@@ -151,6 +140,7 @@ const FoldHold = lazy(async () => {
 
 function Thread() {
   useTraces()
+  useChunk(stepLater)
   useCardFolds()
   useRecheckOpenCards()
   const ctx = useCtx()
@@ -175,6 +165,8 @@ function Thread() {
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
+  // A New Task card dragged over the composer: the box lights up to take it.
+  const [glow, setGlow] = useState(false)
   // Replace puts focus in the composer; closing the question must not take it back to the Edit button.
   const replaced = useRef(false)
   const viewport = useRef<HTMLDivElement>(null)
@@ -187,29 +179,31 @@ function Thread() {
   const queue = useMemo(() => (sentQueue?.length ? [...sentQueue, ...localQueue] : localQueue), [sentQueue, localQueue])
   // After Send now or Remove, focus goes to the chip that takes that one's place (the same button), else to the field;
   // on a phone to Send instead (the field would pop the keyboard), or to "+" while Send is off or Stop holds its place
-  // (a tap or Enter there would stop the answer just asked).
+  // (a tap or Enter there would stop the answer just asked). Never to the pressed message, nor to the copy of it shown
+  // until the agent has it: both are about to go (`others`: the ids that waited beside it).
   const queueList = useRef<HTMLDivElement>(null)
-  const focusAfter = useRef<{ at: number; button: 'send' | 'remove' } | null>(null)
+  const focusAfter = useRef<{ at: number; others: string[]; button: 'send' | 'remove' } | null>(null)
   useLayoutEffect(() => {
     const f = focusAfter.current
     if (!f) return
     focusAfter.current = null
-    const chips = queueList.current?.querySelectorAll<HTMLElement>('[data-queued]') ?? []
-    const chip = chips.length ? chips[Math.min(f.at, chips.length - 1)] : undefined
+    const chips = [...queueList.current?.querySelectorAll<HTMLElement>('[data-queued]') ?? []].filter((_, i) => f.others.includes(queue[i]?.id))
+    const chip = chips[Math.min(f.at, chips.length - 1)]
     const send = document.querySelector<HTMLButtonElement>('[data-composer] [data-composer-send][aria-label="Send"]')
     const away = !window.matchMedia(PHONE_QUERY).matches ? document.querySelector<HTMLElement>('[data-composer] textarea')
       : send && !send.disabled ? send : document.querySelector<HTMLElement>('[data-composer] button[aria-label^="Attach"]')
-    const target = chip?.querySelector<HTMLElement>(`[data-queued-${f.button}]`) ?? away
+    const target = chip?.querySelector<HTMLElement>(`[data-queued-${f.button}]:not(:disabled)`) ?? away
     target?.focus()
   }, [queue])
   const chipAction = (q: QueuedMsg, button: 'send' | 'remove') => {
-    focusAfter.current = { at: queue.indexOf(q), button }
+    focusAfter.current = { at: queue.indexOf(q), others: queue.flatMap(x => (x.id === q.id ? [] : [x.id])), button }
     if (button === 'send') sendQueuedNow(q.id); else unqueue(q.id)
     // Nothing changed (it had already gone): no focus move waits for a later change.
     if (openId === null || (useUi.getState().queued[openId] ?? NO_QUEUE) === localQueue && (openRun(useUi.getState())?.sent ?? NO_QUEUE) === (run?.sent ?? NO_QUEUE)) focusAfter.current = null
   }
   const queueStatus = queue.length === 0 ? '' : `${queue.length} ${queue.length === 1 ? 'message' : 'messages'} ${queue.every(q => q.paused) ? 'paused' : 'queued'}`
   const history = useUi(s => (openId === null ? undefined : s.history[openId]))
+  const fromSlack = useFromSlack()
   const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
   // Stored, or named by the address and not in the list: a stored chat until the server says otherwise (notes.ts).
   const source = chatSource(openId, { chats: ctx.data.chat.chats, status: demo ? null : ctx.data.resources.chat.status })
@@ -247,7 +241,9 @@ function Thread() {
   const listed = ctx.data.chat.chats.some(c => c.id === openId && !ctx.agent.chatDeleted[c.id])
   const movingOn = waitsToMoveOn({ gone: history?.gone === true, listed, serverList: ctx.data.resources.chat.status })
   const historyFailed = firstRead && history?.state === 'error' && !movingOn
-  const historyLoading = firstRead && history?.state !== 'ready' && !historyFailed
+  // A task whose first turn is still to begin (a fix just started from Today) has nothing stored yet: its first message
+  // comes with the run being followed, so it is still loading, not empty.
+  const historyLoading = firstRead && !historyFailed && (history?.state !== 'ready' || (run !== undefined && !thinking))
   // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
   const badgeShown = thinkingText !== ''
   useEffect(() => { if (openId !== null && historyIn) painted('chat-painted') }, [openId, historyIn])
@@ -276,6 +272,18 @@ function Thread() {
   const onToggleLong = () => holdView(viewport.current)
   // The live turn's helpers, for the status line (it names them while one works).
   const liveHelpers = view?.live != null ? { frames: view.helperFrames[view.live], turnId: view.live } : {}
+  // Once they all reported back and the answer's words take the line's place, they fold into the steps row early: it's the
+  // row the turn's end draws in the same place.
+  /**
+   * The live turn's steps row: once its helpers are back, or once it holds a note (`rowNotesOf`, a code mode call's), with
+   * that note's steps under it. The element the row is when the turn ends.
+   */
+  const helpersFold = (keep: string, row: ReturnType<typeof rowNotesOf> | null = null) => {
+    if (view?.live == null) return null
+    const helpers = !helpersTurn(line) && helpersBack(liveHelpers.frames)
+    if (!helpers && !row?.notes.length) return null
+    return <StepsLine trace={null} traceId={view.live} live={row?.notes.length ? row.steps : view.turnSteps[view.live] ?? []} notes={row?.notes} frames={helpers ? liveHelpers.frames : undefined} workedMs={undefined} keep={keep} onToggle={onToggleLong} />
+  }
   // The newest question: a new ask pins it near the top while its answer grows under it.
   const newestQuestion = msgs.findLast(m => m.role === 'user')?.id
   const markers = useMemo(() => threadMarkers(msgs, display()), [msgs])
@@ -333,20 +341,12 @@ function Thread() {
   }
   const bubbleMax = phone ? 'max-w-22/25' : 'max-w-18/25'
   const blocks = blocksOf(msgs)
-  // Row keys: a question keeps the key it was first shown under, past its `local-…` rename; an answer turn is keyed by
-  // the question before it, so the turn being waited for has its row from Send and keeps it (and its DOM node) to the end.
-  const rowKeys: string[] = []
-  {
-    let q: string | null = null
-    let n = 0
-    for (const b of blocks) {
-      if (b.kind === 'user') { q = rowKeyOf(b.m.id); n = 0; rowKeys.push(q) }
-      else if (b.kind === 'turn') rowKeys.push(turnKey(q, n++))
-      else rowKeys.push(b.m.id)
-    }
-    // The turn the person waits for before its first part: the key its first part's block will take.
-    if (thinking && blocks.at(-1)?.kind !== 'turn') rowKeys.push(turnKey(q, n))
-  }
+  // Row keys (chat/row-keys.ts): a question keeps the key it was first shown under, past its `local-…` rename; an answer
+  // turn is keyed by the question before it, so the turn being waited for has its row from Send and keeps it to the end;
+  // and a turn keeps its key when an earlier page brings the parts and question above it. Kept per chat for this tab, with
+  // the reader's place and open steps, which name rows by these keys (view-memory.ts).
+  const keptKeys = openId === null ? new Map<string, string>() : rowKeysIn(openId)
+  const rowKeys = threadRowKeys(blocks.map(b => (b.kind === 'user' ? { kind: 'user', key: rowKeyOf(b.m.id) } : b.kind === 'turn' ? { kind: 'turn', ids: b.ms.map(m => m.id) } : { kind: 'event', id: b.m.id })), thinking, keptKeys)
   const pendingKey = thinking && blocks.at(-1)?.kind !== 'turn' ? rowKeys[rowKeys.length - 1] : null
   // A long thread keeps the rows far from the view as stubs of their height (ui/agent/row-window.ts).
   const { far, heightOf, quiet } = useRowWindow(viewport, rowKeys.length, threadKey)
@@ -361,7 +361,7 @@ function Thread() {
   // The newest turn's answer card, held still when the turn ends: the element of its first part.
   const lastBlock = blocks.at(-1)
   const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms, folds).answer[0] : undefined
-  const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking } : null
+  const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking || !!view?.starting } : null
 
   /**
    * The live turn's blocks with words, each a note as its stored part's (same element, same key, same list), after the
@@ -391,7 +391,7 @@ function Thread() {
     // A stopped turn's note goes with it when it is asked again.
     const tail = next?.role === 'event' ? [next.id] : []
     const turnIds = b.ms.map(x => x.id)
-    const again = question && (() => regenerate([question.id, ...(ask0?.between ?? []), ...turnIds, ...tail], { text: question.text, quote: question.quote, atts: question.atts }))
+    const again = question && !fromSlack && (() => regenerate([question.id, ...(ask0?.between ?? []), ...turnIds, ...tail], { text: question.text, quote: question.quote, atts: question.atts }))
     const S = ctx.S
     // The send is a demo stub; the product has none.
     const sendChannel = showSendToChannel(demo !== null) ? ctx.data.tools.channels[0] : undefined
@@ -400,10 +400,10 @@ function Thread() {
       // A phone's row keeps Copy, the steps and "···": the rest of the row moves into the menu, the thumbs as a
       // radio pair after these.
       ...(phone ? [
-        { icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) },
+        ...(fromSlack ? [] : [{ icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) }]),
         ...(again ? [{ icon: 'refresh', t: 'Regenerate', go: again, disabled: thinking }] : []),
       ] : []),
-      ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info', ms: 4000 }) }, locked: S < sendChannel.need }] : []),
+      ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info' }) }, locked: S < sendChannel.need }] : []),
       // Undo works from any chat: the store finds this chat wherever it is by then.
       ...(localControls ? [{ icon: 'delete', t: 'Delete', destructive: true, sep: true, go: () => { if (openId !== null) deleteMessages(openId, [...turnIds, ...tail]) } }] : []),
     ]
@@ -453,7 +453,7 @@ function Thread() {
     return (
       <div data-on={on} className="relative mt-1.5 flex flex-wrap items-center gap-0.5 self-start rounded-md pl-1 text-sm text-foreground-3">
         <span data-on={on} data-answer-actions className={cn('flex flex-wrap items-center gap-0.5', REVEAL)}>
-          <IconButton icon="reply" label="Reply" size={17} variant="action" box="icon-sm" onClick={() => patch({ replyTo: txt.slice(0, 140) })} />
+          {!fromSlack && <IconButton icon="reply" label="Reply" size={17} variant="action" box="icon-sm" onClick={() => patch({ replyTo: txt.slice(0, 140) })} />}
           {copyBtn}
           {again && <IconButton icon="refresh" label="Regenerate" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={again} />}
           {localControls && <Rate icon="thumb_up" label="Good answer" on={feedback[turnId] === 'up'} onClick={() => rateAnswer(turnId, 'up')} />}
@@ -464,27 +464,44 @@ function Thread() {
     )
   }
 
-  // The new-task screen: a new chat, or a chat whose stored history came back empty. Never while a stored chat is read.
-  const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && (source === 'fresh' || history?.state === 'ready')
+  // The new-task screen: a new chat, or a chat whose stored history came back empty. Never while a stored chat is read, nor
+  // while a run of it is followed (its first message is on its way), nor for a task from Slack, which nothing here can ask.
+  const isBlank = msgs.length === 0 && run === undefined && queue.length === 0 && (source === 'fresh' || history?.state === 'ready') && !fromSlack
+  // On a computer New Task is the approved board's: the card fan under the composer. The phone keeps its stacked cards (decision 0031).
+  const fan = isBlank && !phone
+  const ideas = fan ? newTaskIdeas(ctx) : null
+  // The fan's code isn't in Today's first load: its empty slots hold the room until it is in (the idle prefetch usually wins).
+  const fanCode = useChunk(fanChunk, fan)
+  const composerTools = ideas?.tools
+  const newTaskComposer = useMemo<ComposerFlex | undefined>(() => (composerTools === undefined ? NEW_TASK_COMPOSER : { open: true, glow, ...(composerTools === 'all' ? {} : { tools: composerTools }) }), [composerTools, glow])
+  const openTools = (c: PickCard) => { if (c.kind === 'fix' && c.tool !== null) go('app', { appKey: c.tool }); else go('apps') }
   // A notice that holds the turn back (the budget, a busy runner pool) is said in the status line, so the dock keeps its height.
   const notice = view?.notice && !view.damaged && view.notice.code !== NOTICE.paused && view.notice.code !== NOTICE.poolBusy && !view.budgetWait ? view.notice : null
+  // Beside the fan, the board's notice: the quiet fill, 9px high padding and 13.5px words.
+  const noteRow = cn('flex items-center gap-2 rounded-xl px-3 text-foreground-3', fan ? 'bg-fill py-2.25 text-notice' : 'bg-accent py-2 text-sm')
   const notices = (ctx.agent.paused !== null || notice || view?.damaged || link !== 'live') ? (
     <div data-chat-notice role="status" className="mb-2 flex flex-col gap-1.5">
       {link !== 'live' && (
-        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3">
+        <div className={noteRow}>
           <Icon name={link === 'held' ? 'refresh' : 'info'} size={16} className="flex-none" />
           <span className="min-w-0 flex-1">{CONNECTION_TEXT[link]}</span>
           {link === 'reload' && <Button variant="soft" size="sm" onClick={() => location.reload()}>Reload</Button>}
         </div>
       )}
       {ctx.agent.paused !== null && (
-        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3"><Icon name="pause" size={16} className="flex-none" /><span className="min-w-0 flex-1">{NOTICE_TEXT.paused}</span></div>
+        <div className={noteRow}>
+          {/* Beside the fan, the board's own mark: two filled bars. */}
+          {fan
+            ? <Icon name="pause_bars" size={16} className="flex-none" />
+            : <Icon name="pause" size={16} className="flex-none" />}
+          <span className="min-w-0 flex-1">{NOTICE_TEXT.paused}</span>
+        </div>
       )}
       {notice && (
-        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3"><Icon name="info" size={16} className="flex-none" /><span className="min-w-0 flex-1">{notice.text}</span></div>
+        <div className={noteRow}><Icon name="info" size={16} className="flex-none" /><span className="min-w-0 flex-1">{notice.text}</span></div>
       )}
       {view?.damaged && openId !== null && (
-        <div className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3">
+        <div className={noteRow}>
           <Icon name="error" size={16} className="flex-none" />
           <span className="min-w-0 flex-1">{NOTICE_TEXT.session_damaged}</span>
           <Button variant="soft" size="sm" onClick={() => useUi.getState().resetSession(openId)}>Start fresh</Button>
@@ -492,10 +509,22 @@ function Thread() {
       )}
     </div>
   ) : null
+  // What holds the ideas back, faded and out of reach: the notice over the composer says why.
+  const held: FanHeld = ctx.agent.paused !== null ? 'paused' : link !== 'live' ? 'link' : notices !== null ? 'notice' : null
 
   return (
-    <div className={threadColumn(isBlank)}>
-      {isBlank ? (
+    <div className={threadColumn(isBlank, fan)}>
+      {ideas ? (
+        <NewTaskHead fan>
+          {ideas.sub
+            ? <p className="mt-3 text-md text-foreground-3">
+                {ideas.sub.lead}
+                {ideas.sub.link && <button type="button" onClick={() => go('apps')} className="font-medium text-foreground underline underline-offset-3">{ideas.sub.link}</button>}
+                {ideas.sub.tail}
+              </p>
+            : <NoLineYet />}
+        </NewTaskHead>
+      ) : isBlank ? (
         <NewTaskHead>
           {workIn
             ? <p className="mt-2 text-md text-foreground-3">
@@ -519,12 +548,13 @@ function Thread() {
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
               {historyLoading && <ThreadLoading />}
-              {history && (history.next !== null || history.state === 'error') && (
+              {historyFailed ? (
                 <div className="mt-2 flex justify-center">
-                  <Button variant="soft" size="sm" disabled={history.state === 'loading'} onClick={() => loadHistory(openId!, history.state !== 'error' || history.next !== null)}>
-                    {historyFailed ? "Couldn't load this task. Try again" : history.state === 'error' ? "Couldn't load earlier messages. Try again" : 'Show earlier messages'}
-                  </Button>
+                  <Button variant="soft" size="sm" onClick={() => loadHistory(openId!)}>Couldn't load this task. Try again</Button>
                 </div>
+              ) : history && (history.next !== null || history.state === 'error') && (
+                // A failed first read of a chat that already shows a live turn retries that read; otherwise the next page.
+                <EarlierPages viewport={viewport} state={history.state} onMore={() => loadHistory(openId!, history.next !== null)} />
               )}
               {/* The conversation as a log, so screen readers hear each new answer once (not every thinking step). */}
               <DiagramsBeforeContext value={diagrams}>
@@ -537,13 +567,12 @@ function Thread() {
                   return (
                     <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} anchor={m.id === newestQuestion} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}
-                      {/* Desktop: the actions sit beside the bubble, out of the flow, so they cost no space at rest.
-                          Phone and touch: in the flow under the bubble, always visible. */}
+                      {/* Desktop: the actions sit beside the bubble, out of the flow. Phone and touch: under it, always visible. */}
                       <UserTurn max={bubbleMax} selected={editingId === m.id} actions={
                         <div data-on={phone ? '1' : undefined} className={cn(phone ? 'mt-1' : 'absolute right-full bottom-0 mr-1.5 pointer-coarse:static pointer-coarse:mr-0 pointer-coarse:mt-1', 'flex items-center gap-0.5 rounded-md px-0.5 text-foreground-3', REVEAL)}>
                           <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" onClick={() => copy(m.text)} />
                           {/* Editing sends the new question in place of this one and its answer, so not while one is being written. */}
-                          <IconButton icon="edit" label="Edit message" tip="Edit" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />
+                          {!fromSlack && <IconButton icon="edit" label="Edit message" tip="Edit" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />}
                         </div>
                       }>
                         {m.quote && (
@@ -569,7 +598,7 @@ function Thread() {
                 if (b.kind === 'event') {
                   const m = b.m
                   // A stopped answer can be asked again (M11).
-                  const stopped = isStoppedNote(m) ? questionBefore(b.at) : null
+                  const stopped = !fromSlack && isStoppedNote(m) ? questionBefore(b.at) : null
                   return (
                     <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}
@@ -577,7 +606,7 @@ function Thread() {
                         <span>{m.text}</span>
                         {stopped && (
                           <Button variant="soft" size="sm" disabled={thinking} className={cn('-my-0.5', phone && TAP)}
-                            onClick={() => regenerate([stopped.q.id, ...stopped.between, m.id], { text: stopped.q.text, quote: stopped.q.quote, atts: stopped.q.atts })}>
+                            onClick={() => regenerate(askedAgain(msgs.slice(msgs.indexOf(stopped.q), b.at + 1)), { text: stopped.q.text, quote: stopped.q.quote, atts: stopped.q.atts })}>
                             <Icon name="refresh" size={16} />Retry
                           </Button>
                         )}
@@ -585,7 +614,7 @@ function Thread() {
                     </ThreadRow>
                   )
                 }
-                const streaming = thinking && b.at + b.ms.length === msgs.length
+                const streaming = thinking && !view?.starting && b.at + b.ms.length === msgs.length // the turn before one still to start is over
                 const endsTurn = !streaming
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
@@ -596,7 +625,11 @@ function Thread() {
                 // Live, every part in its own place (text as a note); at the end the notes fold into the
                 // steps row and the last text part is the answer card.
                 const layout = endsTurn ? turnLayout(b.ms, folds) : null
-                const slots = turnSlots(b.ms, layout, folds)
+                // Live, a note just before a code mode call is in the steps row from the start (bubbles.ts `rowNotesOf`).
+                const row = streaming ? rowNotesOf(b.ms, view?.turnSteps[traceId] ?? [], traceId) : null
+                const slots = turnSlots(b.ms, layout, folds, row?.notes)
+                // The proposed rules' cards close the turn, so the words still being written go before them.
+                const beforeRules = slots.filter(x => x.kind === 'answer' || !isRule(x.m)).length
                 const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => b.ms.find(m => m.trace === id)?.steps ?? traceOf(id)) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
@@ -605,7 +638,9 @@ function Thread() {
                 const endedAs = live !== undefined ? view?.turns[traceId]?.state : undefined
                 const ended = endedAs === 'done' || ((endedAs === 'stopped' || endedAs === 'interrupted') && b.ms.some(m => m.role === 'agent' && m.part.type === 'text'))
                 const px = phone ? 'px-4' : 'px-5'
+                const words = streaming ? liveNotes(slots[beforeRules - 1]?.kind, px) : []
                 const space = (i: number) => {
+                  if (i === beforeRules && words.length > 0) return 'mt-2.5'
                   if (i === 0) return ''
                   const [was, is] = [slots[i - 1].kind, slots[i].kind]
                   return was === 'answer' || (was === 'note' && is === 'note') ? 'mt-1.5' : 'mt-2.5'
@@ -614,11 +649,11 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {endsTurn && <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} notes={layout?.folded} cards={layout?.cards}
+                    {!endsTurn ? helpersFold(`steps:${rowKeys[k]}`, row) : <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} cut={endedAs === 'stopped' || endedAs === 'interrupted' || endedAs === 'failed'} fresh={live !== undefined && seenNow.ids.has(traceId)} notes={layout?.folded} cards={layout?.cards}
                       frames={live !== undefined ? view?.helperFrames[traceId] : undefined} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
-                        card its state. The live blocks close the list, so the part that takes a block's place is its element. */}
-                    {[...slots.map((x, i) => {
+                        card its state. The live blocks stand where their parts will, so the part that takes a block's place is its element. */}
+                    {slots.map((x, i) => {
                       if (x.kind === 'answer') {
                         // One white card per answer: the last text part, stepped up from its note (a table just before
                         // it opens it), with what follows. Keyed by its first part, so it is the element that part had while live.
@@ -635,7 +670,7 @@ function Thread() {
                       const m = x.m
                       return x.kind === 'note'
                         ? (
-                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && i === slots.length - 1 && mayBeAnswer(view, liveOf) ? CARD : NOTE, STEP_UP, px, space(i))}>
+                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && i === beforeRules - 1 && mayBeAnswer(view, liveOf) ? CARD : NOTE, STEP_UP, px, space(i))}>
                             {/* A keyed list, then the card's sources slot, as in the card: the part keeps its
                                 element and state (its reveal, its code's colours) when its note steps up. */}
                             {[<AgentPart key={partKey(m.id)} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
@@ -651,7 +686,7 @@ function Thread() {
                             {null}
                           </div>
                         )
-                    }), ...(streaming ? liveNotes(slots.at(-1)?.kind, px) : [])]}
+                    }).toSpliced(beforeRules, 0, ...words)}
                     {/* The status line, under the turn's newest item, never inside a bubble (live words take its place). */}
                     {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* A question ended the turn: under it, the chat waits on the person's answer, then on the turn it resumes. */}
@@ -661,10 +696,10 @@ function Thread() {
                       const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
                       return files.length > 0 && (
                         <>
-                          {/* An image the agent made shows under its answer, the column's width; its card keeps Download. */}
-                          {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType)) && (
+                          {/* A picture or a video the agent saved shows under its answer, the column's width; its card keeps Download. */}
+                          {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType) || INLINE_VIDEO_TYPES.has(f.contentType)) && (
                             <div className="mt-1.5 flex w-full flex-col gap-3">
-                              {files.map(f => <OutputImage key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} />)}
+                              <OutputMedia files={files} />
                             </div>
                           )}
                           <div className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">
@@ -686,7 +721,7 @@ function Thread() {
                 // its first stored part makes keeps every element: the model marker, and a live note as its stored part.
                 <ThreadRow key={pendingKey} id={pendingKey} data-pending-turn className={`group/msg relative flex flex-col ${blocks.length === 0 ? 'mt-2' : 'mt-5.5'}`}>
                   {pendingMark ? [marker(pendingMark)] : undefined}
-                  {null}
+                  {helpersFold(`steps:${pendingKey}`)}
                   {liveNotes(undefined, phone ? 'px-4' : 'px-5')}
                   {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} />}
                 </ThreadRow>,
@@ -707,13 +742,13 @@ function Thread() {
 
       {/* The bottom dock: toasts stack above it (data-bottom-dock). Kept in one tree slot across blank and active
           states so Composer never unmounts or drops focus on the first send. */}
-      <div data-bottom-dock={!isBlank ? '' : undefined} className={dockBox(isBlank)}>
-        <div className={dockColumn(isBlank)}>
+      <div data-bottom-dock={!isBlank ? '' : undefined} className={dockBox(isBlank, fan)}>
+        <div className={dockColumn()}>
           {queue.length > 0 && (
             <div ref={queueList} role="list" aria-label="Queued messages" className="mb-2 flex flex-col gap-1.5">
               {queue.map(q => (
                 <div key={q.id} role="listitem" className="min-w-0">
-                  <QueuedChip q={q} editing={editingId !== undefined} onEdit={editQueued} onSendNow={x => chipAction(x, 'send')} onRemove={x => chipAction(x, 'remove')} />
+                  <QueuedChip q={q} editing={editingId !== undefined} waiting={view?.waiting === true} onEdit={editQueued} onSendNow={x => chipAction(x, 'send')} onRemove={x => chipAction(x, 'remove')} />
                 </div>
               ))}
             </div>
@@ -722,13 +757,18 @@ function Thread() {
           {/* The chat's long job, its progress and Cancel, then how it ended. */}
           <Suspense fallback={null}><JobStatus chatId={openId} view={view} /></Suspense>
           {notices}
+          <DraftNote row={noteRow} />
           {/* Always there, so a screen reader hears each change to the queue. */}
           <div role="status" className="sr-only">{queueStatus}</div>
-          <Composer variant="chat" showToolsLabel={isBlank && !phone} />
+          <AskedHere chatId={openId} slack={history?.slack}><Composer variant="chat" showToolsLabel={isBlank && !phone} flex={isBlank ? newTaskComposer : undefined} /></AskedHere>
         </div>
       </div>
 
-      {isBlank && (
+      {ideas ? (
+        <NewTaskBelow fan>
+          {fanCode ? <fanCode.PickFan ideas={ideas} held={held} onGlow={setGlow} onTools={openTools} /> : <FanSlots />}
+        </NewTaskBelow>
+      ) : isBlank && (
         <NewTaskBelow>
           <PromptBentoSlot {...todaySamples(ctx, nowOf(), display())} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
         </NewTaskBelow>

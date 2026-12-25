@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "R07",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "answer": "Norda Ceramics, our mug supplier, is on **net 30** terms, so payment is normally",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 7176,
+   "cacheReadTokens": 72599,
+   "outputTokens": 550,
+   "cacheCreation1hTokens": 7176
+  },
+  "turnId": "t_oYkSpk2h8WCkHb1emkd__Q",
+  "askedAs": "eval-50983913889-1-r07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 7176,
+   "cacheReadTokens": 72599,
+   "outputTokens": 550,
+   "cacheCreation1hTokens": 7176
+  },
+  "costUsd": 0.045,
+  "answer": "Norda Ceramics, our mug supplier, is on **net 30** terms, so payment is normally",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "bd35200847176b8bdc4c3eec9769a4b81cb6a5ada14e5d8e06fed4b58fb50c11",
+    "inputExcerpt": "{\"query\":\"pottery vendor supplier payment terms invoice due\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1c98c8f0125c75fd768483e9a2c68c6b9facec6d35b036e9468bd1a016e1e127",
+    "inputExcerpt": "{\"query\":\"pottery vendor payment invoice terms due\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "58b600014cd7f16ecb8b736dc905d74291fb30335c5e0f7a8aca86dbdc8e3e69",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inh"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   }
+  ]
+ }
+}

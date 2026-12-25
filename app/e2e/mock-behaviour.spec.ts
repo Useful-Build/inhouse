@@ -8,6 +8,7 @@ import { expect, fxFor, test } from './support/fx.js'
 import { routeReady } from './support/clients/mock.js'
 import type { Locator, Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { askFromToday as askAndOpen } from './support/today-ask.js'
 
 async function start(page: Page, hash = '#/today') {
   await fxFor(page, undefined).seed({})
@@ -28,7 +29,7 @@ const ANSWERS: Record<string, string> = {
   'What changed in sales this week against last week, and which products drove it?': 'Sales were $48,260 in the last 7 days, up 8.4% on the $44,520 the week before.',
   'Which products will sell out in the next 14 days at the current pace?': 'Two will.',
   'Which paid orders have waited longest to ship, and what are they worth?': "23 paid orders haven't shipped.",
-  'How has average order value moved month on month over the last six months?': 'Average order value rose from $71 in June to $84 in November.',
+  'How has average order value moved week by week over the last eight weeks?': 'Average order value rose from $76 to $84 over the last eight weeks.',
   "Which products haven't sold in the last 60 days, and how much stock do they hold?": "Four products haven't sold in 60 days.",
   'Which products were refunded most in the last 30 days, and what reasons did customers give?': 'The Trail Shell Jacket was refunded most: 27 times in the last 30 days, 19 of them in size M.',
 }
@@ -36,8 +37,7 @@ const SHOPIFY_POOL = Object.keys(ANSWERS)
 const suggestions = (answer: Locator) => answer.getByRole('button').filter({ hasText: new RegExp(`^(${SHOPIFY_POOL.map(q => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`) })
 /** Asks from Today and waits for the answer to finish. */
 async function askFromToday(page: Page, q: string) {
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(q)
-  await page.keyboard.press('Enter')
+  await askAndOpen(page, q)
   await expect(stop(page)).toBeVisible()
   await expect(stop(page)).toHaveCount(0, { timeout: 15_000 })
 }
@@ -96,12 +96,13 @@ test("Mock: a routine card's Open shows that routine's panel on Routines", async
   const openIt = log(page).getByRole('button', { name: /^Open routine: / })
   const name = (await openIt.getAttribute('aria-label'))!.replace(/^Open routine: /, '')
   await openIt.click()
-  await expect(page).toHaveURL(/#\/routines$/)
+  await expect(page).toHaveURL(/#\/routines\/[^/]+$/)
   // The panel is modal, so the page under it is hidden from the accessibility tree while it shows on screen.
   await expect(page.getByRole('heading', { level: 1, name: 'Routines', includeHidden: true })).toBeVisible()
   await expect(page.getByRole('dialog', { name })).toBeVisible()
-  // Taken once: coming back to Routines opens no panel.
+  // Taken once: closing returns to the list, and coming back to Routines opens no panel.
   await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/routines$/)
   await side(page).getByRole('button', { name: 'Today' }).click()
   await side(page).getByRole('button', { name: 'Routines' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
@@ -140,7 +141,8 @@ test("Mock: Regenerate takes back a routine the new answer doesn't make and its 
   await regenerate(page, 'Created skill')
   await expect(log(page).getByText("Done. I've saved that as a skill")).toHaveCount(0)
   await demoTo(page, { scenario: 'Normal' })
-  await side(page).getByRole('button', { name: 'Skills' }).click()
+  await side(page).getByRole('button', { name: 'Plugins' }).click()
+  await page.locator('main').getByRole('radio', { name: 'Skills', exact: true }).click()
   await expect(page.locator('main').getByText('Drafts the stock report', { exact: true })).toBeVisible()
 })
 
@@ -186,11 +188,12 @@ test('Mock: the weekly report notification opens the chat that holds the report'
   await start(page)
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /weekly numbers report is ready/ }).click()
-  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/chats/numbers')
-  await expect(log(page).getByText('$61,840')).toBeVisible()
-  // It opens the report; it doesn't ask a new question.
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/routines/routine-weekly-numbers-report/runs/rc_weekly-numbers-report-0')
+  const sheet = page.getByRole('dialog', { name: 'Weekly numbers report' })
+  await expect(sheet.getByText('$61,840')).toBeVisible()
+  // It opens the run's report; it doesn't ask a new question.
+  await expect(sheet.getByRole('textbox')).toHaveCount(0)
   await expect(stop(page)).toHaveCount(0)
-  await expect(side(page).getByRole('button', { name: "Summarize this week's numbers", exact: true })).toHaveCount(0)
   await shot(page, 'mock-weekly-report-notification')
 })
 
@@ -215,7 +218,7 @@ test("Links: an unknown page, tool, settings tab or chat lands where it did and 
   await shot(page, 'links-unknown-page')
 
   await page.evaluate(() => { location.hash = '#/tools/bogus' })
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tools')
+  await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
   await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on Tools." })).toBeVisible()
 
   await page.evaluate(() => { location.hash = '#/settings/bogus' })

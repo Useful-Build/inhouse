@@ -38,6 +38,17 @@ describe('mergeHistory', () => {
     expect(ids(mergeHistory([], [user(T1, 'a')], [part(T2, 0, 'z')]))).toEqual([`${T1}.u`, `${T2}.0`])
   })
 
+  test('live rows older than the stored page keep their place before it, and only newer ones follow it', () => {
+    const rows = Array.from({ length: 61 }, (_, i) => part(T1, i + 1, `${i + 1}`))
+    expect(ids(mergeHistory(rows.slice(10, 60), [], rows))).toEqual(ids(rows))
+  })
+
+  test('a line only this tab has stays where it happened, however far the stored thread reaches before and after it', () => {
+    const stored = [user(T1, 'a'), part(T1, 0, 'b'), user(T2, 'c'), part(T2, 0, 'd')]
+    const failed: ChatMessage = { id: 'local-k1.f', role: 'agent', trace: '', part: { type: 'error', text: 'x', retryQuestion: 'y' } }
+    expect(ids(mergeHistory(stored, [], [part(T1, 0, 'b'), failed, user(T2, 'c')]))).toEqual([`${T1}.u`, `${T1}.0`, 'local-k1.f', `${T2}.u`, `${T2}.0`])
+  })
+
   test('nothing is changed in the lists it was given', () => {
     const stored = [user(T1, 'a')]
     const live = [part(T1, 0, 'b')]
@@ -87,7 +98,7 @@ describe('historyMessages: a stored end row in the live words', () => {
     const shown = historyMessages(page)
     expect(shown[1]).toEqual({
       id: `${T1}.f`, role: 'agent', trace: T1, at: AT,
-      part: { type: 'error', text: "Your Inhouse agent couldn't finish this answer. Nothing was changed.", retryQuestion: 'How many?' },
+      part: { type: 'error', text: "Your Inhouse agent couldn't finish this answer.", retryQuestion: 'How many?' },
     })
     const liveMessages = live(queued(T1, 'How many?'), { type: 'turn.finished', turnId: T1, outcome: 'failed', reason: 'protocol' })
     expect(liveMessages.find(m => m.id === `${T1}.f`)).toEqual(shown[1])
@@ -119,7 +130,7 @@ describe('historyMessages: a stored end row in the live words', () => {
     ]
     const shown = historyMessages(page)
     expect(shown).toEqual([
-      page[0], { id: `${T1}.x`, role: 'event', text: 'You stopped your Inhouse agent. Nothing was changed.' },
+      page[0], { id: `${T1}.x`, role: 'event', text: 'You stopped your Inhouse agent.' },
       page[2], { id: `${T2}.x`, role: 'event', text: 'Your Inhouse agent was paused, so this question was not asked.' },
     ])
     const liveMessages = live(

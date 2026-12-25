@@ -4,6 +4,7 @@
 // (an upsert). Every change and its audit line go in one batch, the line guarded on the row this write stamped (the
 // audit writer's rule), so a line is written exactly when its change applied. No token, code or verifier is stored.
 // The ToolsAccounts adapter reads `list` and calls `recordPause` and `recordDisconnect` with its own audit lines.
+import { parseStoredAuditArgs } from '../../shared/contract/audit.ts'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
@@ -12,6 +13,10 @@ import type { At } from './members.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
 import type { Stmt } from './sql.ts'
 import { revokeAccountGrantsStmts } from '../permissions/grants.ts'
+import { STORE_READS } from '../routines/run-tools.ts'
+
+/** How many of the newest tool calls are looked through for a store read: several days of a busy brand's. */
+const NEWEST_CALLS = 5000
 
 export type ConnectorLastState = 'never' | 'connecting' | 'connected' | 'failed' | 'disconnected'
 
@@ -121,6 +126,36 @@ export function connectorAccountStore({ db, hook = s => s }: ConnectorAccountSto
     /** A pause or resume is the hub's (SignIn `paused`); here only its audit line, unguarded (no row changes). */
     async recordPause(accountId: string, line: AuditArgs, at: At): Promise<void> {
       await runBatch(db, [hook(auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: line, target: { kind: 'connector', id: accountId }, requestId: at.requestId }, null))])
+    },
+
+    /**
+     * Who paused each connector account and when, from its newest `tools.pause` audit line, for accounts whose newest line
+     * is a pause. A later resume leaves the account out.
+     */
+    async lastPauses(): Promise<Record<string, { by: string; atMs: number }>> {
+      const rows = await all<{ target_id: string; actor_id: string; at_ms: number; args_json: string }>(db, stmt(
+        `SELECT target_id, actor_id, at_ms, args_json FROM audit_log
+         WHERE id IN (SELECT MAX(id) FROM audit_log WHERE action = 'tools.pause' AND target_kind = 'connector' GROUP BY target_id)`,
+      ))
+      const out: Record<string, { by: string; atMs: number }> = {}
+      for (const r of rows) {
+        const { args, unreadable } = parseStoredAuditArgs('tools.pause', r.args_json)
+        if (unreadable) { console.error({ event: 'audit_line_unreadable', id: r.target_id, action: 'tools.pause' }); continue }
+        if (args.action !== 'tools.pause' || !args.paused) continue
+        out[r.target_id] = { by: r.actor_id, atMs: r.at_ms }
+      }
+      return out
+    },
+
+    /**
+     * When the agent last made an allowed read of the store, in a check or a task: null when none of its newest calls
+     * was one. Rows are only ever added, so `rowid` is their order and the newest are found without an index on time.
+     */
+    async lastStoreRead(): Promise<number | null> {
+      const r = await first<{ at_ms: number | null }>(db, stmt(
+        `SELECT MAX(at_ms) AS at_ms FROM (SELECT at_ms, hook, tool, decision FROM tool_calls ORDER BY rowid DESC LIMIT ${NEWEST_CALLS})
+          WHERE hook = 'PreToolUse' AND decision = 'allow' AND tool IN (SELECT value FROM json_each(?))`, JSON.stringify([...STORE_READS])))
+      return r?.at_ms ?? null
     },
 
     /**

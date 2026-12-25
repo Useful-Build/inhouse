@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ApprovalFinal</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/43962d787aad365a122688ad65558952">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.t-dark{--page:#111113;--card:#19191c;--card2:#1c1c20;--sunk:#141417;--stub:#16161a;--fg:#ededef;--fg2:#c8c8cf;--fg3:#a6a6b0;--mfg:#8e8e98;--bd:rgba(255,255,255,.08);--bd2:rgba(255,255,255,.14);--div:#242429;--brand:#7b9ef0;--brandt:#b2c7f7;--brandbg:rgba(123,158,240,.13);--brand2:#4d6fd0;--warn:#d99e44;--warnx:#e8be7d;--warnbg:rgba(217,158,68,.12);--dest:#db6e5a;--good:#55b886;--goodx:#9ad9b8;--goodbg:rgba(85,184,134,.13);--pri:#ededef;--prifg:#151517;--lt:#f2f2f2;--hi:rgba(255,255,255,.06);--shadow:0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.05),0 30px 60px -34px rgba(0,0,0,.95),0 10px 20px -12px rgba(0,0,0,.5);--tshadow:none}
+.t-light{--page:#fafafa;--card:#fff;--card2:#fff;--sunk:#f5f5f6;--stub:#fbfbfb;--fg:#151517;--fg2:#3a3a3f;--fg3:#5a5a62;--mfg:#66666e;--bd:rgba(0,0,0,.072);--bd2:rgba(0,0,0,.13);--div:#efefef;--brand:#1f44a8;--brandt:#1a388c;--brandbg:rgba(31,68,168,.065);--brand2:#3a5fc4;--warn:#a86d18;--warnx:#7a4d08;--warnbg:#f8efe0;--dest:#a83a26;--good:#1e6b45;--goodx:#165435;--goodbg:rgba(30,107,69,.08);--pri:#151517;--prifg:#fafafa;--lt:#fff;--hi:rgba(255,255,255,.9);--shadow:0 0 0 1px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04),0 22px 44px -26px rgba(20,20,30,.22);--tshadow:0 1px 2px rgba(0,0,0,.04)}
+.ap{font-family:Geist,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;min-height:100vh;background:var(--page);color:var(--fg);padding:34px 44px 44px;box-sizing:border-box}
+.ap *{box-sizing:border-box}
+.ap :where(h1,h3,p,dl,dd,ul){margin:0}
+.ap button{font:inherit;cursor:pointer;color:inherit}
+.mono{font-family:"Geist Mono",ui-monospace,SFMono-Regular,monospace}
+.num{font-variant-numeric:tabular-nums}
+.hd{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px}
+.eyebrow{font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mfg)}
+.hd h1{font-size:26px;font-weight:600;letter-spacing:-.02em;margin-top:6px}
+.hd p{color:var(--fg3);font-size:14.5px;margin-top:6px;max-width:900px}
+.replay{height:32px;padding:0 14px;border-radius:9px;border:1px solid var(--bd2);background:transparent;font-size:13px;font-weight:500;flex:none;color:var(--fg2)!important}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 30px;align-items:start}
+.cell .cap{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--fg2)}
+.cell .cap .n{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:11px;background:var(--sunk);border:1px solid var(--bd);color:var(--fg3)}
+.cell .why{font-size:12.5px;color:var(--mfg);margin:3px 0 12px 28px}
+.lt{display:grid;place-items:center;flex:none;background:var(--lt);border:1px solid var(--bd)}
+.lt img{display:block}
+.shim{background:linear-gradient(100deg,var(--mfg) 0 38%,var(--fg) 50%,var(--mfg) 62% 100%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 2.6s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes shim{0%{background-position:100% 0}70%,100%{background-position:0 0}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.ap{--e-out:cubic-bezier(.23,1,.32,1);--e-io:cubic-bezier(.77,0,.175,1);--e-dr:cubic-bezier(.32,.72,0,1);--spring:linear(0.000 0.0%, 0.045 2.9%, 0.154 5.9%, 0.296 8.8%, 0.446 11.8%, 0.589 14.7%, 0.716 17.6%, 0.821 20.6%, 0.904 23.5%, 0.966 26.5%, 1.008 29.4%, 1.035 32.4%, 1.049 35.3%, 1.054 38.2%, 1.053 41.2%, 1.048 44.1%, 1.040 47.1%, 1.032 50.0%, 1.024 52.9%, 1.017 55.9%, 1.011 58.8%, 1.006 61.8%, 1.003 64.7%, 1.000 67.6%, 0.998 70.6%, 0.997 73.5%, 0.997 76.5%, 0.997 79.4%, 0.997 82.4%, 0.998 85.3%, 0.998 88.2%, 0.999 91.2%, 0.999 94.1%, 0.999 97.1%, 1.000 100.0%)}
+@property --a{syntax:'<angle>';inherits:true;initial-value:0deg}
+/* The stage: a chat column on the left, the steps on the right. */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 404px;gap:40px;align-items:start}
+.chat{display:flex;flex-direction:column;gap:14px;max-width:620px;margin:0 auto;width:100%;padding-top:6px}
+.ub{align-self:flex-end;max-width:78%;padding:10px 14px;border-radius:18px;background:var(--sunk);border:1px solid var(--bd);font-size:14.5px}
+.ag{font-size:14.5px;color:var(--fg2);line-height:1.55}
+.steps{border:1px solid var(--bd);border-radius:16px;background:var(--card);overflow:hidden}
+.steps-h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--bd)}
+.steps-h b{font-size:13px;font-weight:600;flex:1}
+.sbtn{height:28px;padding:0 11px;border-radius:8px;border:1px solid var(--bd2);background:transparent;font-size:12.5px;font-weight:500;color:var(--fg2)!important;transition:transform .16s var(--e-out)}
+.sbtn:active{transform:scale(.97)}
+.sbtn.p{background:var(--pri);color:var(--prifg)!important;border-color:transparent}
+.step{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 10px;padding:11px 14px;border-top:1px solid var(--div);cursor:pointer;transition:background .2s ease}
+.step:first-of-type{border-top:0}
+.step:hover{background:var(--sunk)}
+.step .sn{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:11px;font-weight:600;background:var(--sunk);border:1px solid var(--bd);color:var(--fg3);grid-row:span 3;transition:background .2s ease,color .2s ease}
+.step.on{background:var(--brandbg)}
+.step.on .sn{background:var(--brand);color:var(--prifg);border-color:transparent}
+.t-dark .step.on .sn{color:#0f1630}
+.step .st{font-size:13px;font-weight:600}
+.step .sw{font-size:12.5px;color:var(--fg3);line-height:1.45}
+.step .ss{font-size:11px;color:var(--mfg);line-height:1.5;font-family:"Geist Mono",ui-monospace,monospace}
+.cases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 30px;align-items:start}
+
+/* The approval card, final: the Sentence card with Ink answers. Type does the work; one ink button is the main answer. */
+.t-dark .se{--tint:rgba(255,255,255,.065);--prih:#ffffff;--good:#55b886;--bad:#ee8f7d;--amber:#e8be7d}
+.t-light .se{--tint:rgba(0,0,0,.045);--prih:#2e2e33;--good:#1e6b45;--bad:#a83a26;--amber:#7a4d08}
+.se{position:relative;width:520px;max-width:100%;background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:18px 22px 20px;text-align:left}
+.se :where(p,h3,ul){margin:0}
+/* Meta: the tool's logo and name, then where the card is, in quieter words. No dot between them. */
+.se-meta{display:flex;align-items:center;gap:6px;min-height:18px;font-size:12.5px;color:var(--mfg)}
+.se-lg{display:grid;place-items:center;width:16px;height:16px;flex:none}
+.se-lg img{width:14px;height:14px;display:block}
+.se-tn{color:var(--fg2);font-weight:500;margin-right:4px;white-space:nowrap}
+.se-roll{display:inline-grid;height:18px;overflow:hidden;min-width:0}
+.se-roll span{grid-area:1/1;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translateY(100%);opacity:0;transition:transform .42s var(--spring),opacity .2s ease,color .3s ease}
+.ph-wait .r0,.ph-going .r1,.ph-done .r2{transform:none;opacity:1}
+.ph-going .r0,.ph-done .r0,.ph-done .r1{transform:translateY(-100%);opacity:0}
+.is-gone .r0,.is-gone .r1{transform:translateY(-100%);opacity:0}.is-gone .r2{transform:none;opacity:1}
+/* Gone overrides the phase: no progress, no outcome. */
+.is-gone .se-line span{opacity:0;transition:none}
+.k-good .r2{color:var(--good)}.k-bad .r2{color:var(--bad)}.k-part .r2{color:var(--amber)}.k-warn .r2{color:var(--amber);font-weight:500}
+.se-time{margin-left:auto;padding-left:10px;font-size:11.5px;color:var(--mfg);font-variant-numeric:tabular-nums;white-space:nowrap}
+.se-open{display:inline-flex;align-items:center;gap:1px;height:24px;margin:-3px -6px -3px 4px;padding:0 4px 0 8px;border:0;border-radius:7px;background:transparent;font-size:12.5px;font-weight:500;color:var(--fg2)!important;transition:background-color .16s ease}
+.se-open img{width:14px;height:14px}
+.se-open:hover{background:var(--tint)}
+/* The ask, set large. */
+.se-t{margin-top:12px!important;font-size:22px;font-weight:600;letter-spacing:-.024em;line-height:1.25;text-wrap:balance;overflow-wrap:anywhere;outline:none}
+/* No: a line is drawn through the ask, left to right, across every line it wraps to. */
+.se-strike{background:linear-gradient(currentColor,currentColor) 0 58%/0% 2px no-repeat;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background-size .56s var(--e-io),color .3s ease}
+.is-no .se-strike{background-size:100% 2px;color:var(--mfg)}
+.is-mute .se-t,.is-gone .se-t{color:var(--fg3)}
+/* While it goes out, a hairline under the ask creeps toward the end: sending has no set length, so it never claims
+   to be done. When it lands, it completes and fades. */
+.se-line{position:relative;height:1px;margin-top:12px;background:var(--div);overflow:hidden}
+.se-line span{position:absolute;inset:0;background:var(--brand);transform:scaleX(0);transform-origin:left;transition:transform .2s var(--e-out),opacity .3s ease}
+.ph-going .se-line span{transform:scaleX(.85);transition:transform 8s cubic-bezier(.1,.7,.2,1)}
+.ph-done .se-line span{transform:scaleX(1);opacity:0;transition:transform .24s var(--e-out),opacity .4s ease .5s}
+.is-yes .se-line span{background:var(--good)}
+/* What the card says under the ask. */
+.se-rt{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:0;border:0;background:transparent;font-size:13px;color:var(--fg3)!important;text-align:left}
+.se-rt img{width:15px;height:15px;flex:none}
+.se-rt:hover{color:var(--fg)!important}
+.se-says{margin-top:10px!important;font-size:14px;line-height:1.55;color:var(--fg2)}
+.se-n{margin-top:10px!important;font-size:13px;line-height:1.5;color:var(--fg3)}
+/* Rows, two at most: the record quiet in mono, who or what, its amount on the right (ItemRow). */
+.se-rows{list-style:none;padding:0;margin-top:8px!important}
+.se-row,.se-hd{display:flex;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid var(--div);font-size:13.5px;color:var(--fg2)}
+.se-row:last-child{border-bottom:0}
+.se-hd{padding:4px 0 6px;font-size:11.5px;font-weight:500;color:var(--mfg)}
+.se-row .rf,.se-hd .rf{flex:none;min-width:48px;font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;color:var(--mfg)}
+.se-hd .rf{font-family:inherit;font-size:11.5px}
+.se-row .lb{flex:none;width:112px;font-size:12.5px;color:var(--mfg)}
+.se-row .mn,.se-hd .mn{flex:1;min-width:0;line-height:1.45;overflow-wrap:anywhere}
+.se-row .sb{display:block;margin-top:1px;font-size:12px;color:var(--mfg)}
+.se-row .am,.se-hd .am{flex:none;text-align:right;color:var(--fg2);font-variant-numeric:tabular-nums}
+.se-hd .am{color:var(--mfg)}
+/* A custom tool's input shows in full: a long one folds at six lines behind "Show all" (ArgValue in AskCard.tsx), never cut. */
+.is-args .se-row .mn{white-space:pre-wrap}
+.se-more{display:flex;align-items:baseline;gap:10px;margin-top:2px!important;font-size:13px;color:var(--mfg)}
+.se-lk{padding:0;border:0;background:transparent;font-size:13px;font-weight:500;color:var(--fg2)!important;text-decoration:underline;text-decoration-color:var(--bd2);text-underline-offset:3px;transition:text-decoration-color .16s ease}
+.se-lk:hover{text-decoration-color:currentColor}
+.se-risk{margin-top:10px!important;font-size:12.5px;font-weight:500;color:var(--amber)}
+.se-lapse{margin-top:10px!important;font-size:13px;line-height:1.5;color:var(--amber)}
+.se-gone{margin-top:8px!important;font-size:13.5px;color:var(--fg3)}
+.se-left{margin-top:8px!important;font-size:13px;line-height:1.5;color:var(--fg3)}
+.is-out .se-rows,.is-out .se-more,.is-out .se-risk,.is-out .se-says,.is-out .se-n,.is-out .se-rt{opacity:.6;transition:opacity .3s ease}
+/* The outcome: the app's words, word by word. The in-flight line and the final one lie on top of each other. */
+.se-out{display:grid;font-size:14px;font-weight:500;color:var(--fg)}
+.se-out .oa,.se-out .ob{grid-area:1/1}
+.ph-going .se-out,.ph-done .se-out{margin-top:12px}
+.se-w{display:inline-block;white-space:pre;transform:translateY(6px);opacity:0;filter:blur(4px);transition:transform .34s var(--e-out),opacity .26s ease,filter .3s ease;transition-delay:calc(var(--i) * 22ms)}
+.ph-going .oa .se-w,.ph-done .ob .se-w{transform:none;opacity:1;filter:none;transition-delay:calc(80ms + var(--i) * 22ms)}
+.ph-done .oa .se-w{transform:translateY(-6px);transition-delay:0s}
+/* The answers fold away once there is nothing left to press. */
+.se-fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .5s var(--e-dr),opacity .24s ease}
+.se-fold>div{min-height:0;overflow:hidden;margin:0 -14px;padding:0 14px 4px}
+.ph-done:not(.k-warn) .se-fold{grid-template-rows:0fr;opacity:0}
+.se-btns{display:flex;flex-wrap:wrap;align-items:center;gap:4px;row-gap:6px;padding-top:16px}
+/* ---- Answers. The main one is a solid ink button; the rest are quiet, and a soft tint marks the one you're on. When
+   you move, the old tint clips away toward where you went and the new one arrives from where you came, 70ms later. ---- */
+.se-b2{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border:0;border-radius:10px;background:transparent;font-size:14px;font-weight:500;white-space:nowrap;color:var(--fg2)!important;outline:none;-webkit-tap-highlight-color:transparent;transition:color .18s ease,opacity .3s ease,transform .16s var(--e-out),background-color .18s ease}
+.se-b2:active{transform:scale(.97)}
+.se-b2.cur{color:var(--fg)!important}
+.se-b2.p{background:var(--pri);color:var(--prifg)!important;font-weight:600;padding:0 16px;box-shadow:0 1px 2px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.12)}
+.se-b2.p.cur{background:var(--prih)}
+.se-b2:first-child:not(.p){margin-left:-14px}
+.se-k{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--tint);clip-path:inset(0 100% 0 0 round 10px);transition:clip-path .2s cubic-bezier(.5,0,.75,0)}
+.se-b2.p .se-k{display:none}
+.se-b2.or .se-k{clip-path:inset(0 0 0 100% round 10px)}
+.se-b2.cur .se-k{clip-path:inset(0 0 0 0 round 10px);transition:clip-path .32s var(--e-out) 70ms}
+/* Focus is the app's own outline (ui-base :focus-visible, 2px at 2px offset); .kb draws it for the stage's Tab step. */
+.se .se-b2:focus-visible,.se .se-b2.kb{outline:2px solid var(--brand);outline-offset:2px}
+/* The main answer's chevron grows a stem and leans 3px when you're on it, and stays that way while it goes out. */
+.se-ar{position:relative;width:14px;height:14px;flex:none;margin-right:-3px}
+.se-as{position:absolute;left:1px;top:50%;width:11px;height:1.6px;margin-top:-.8px;border-radius:1px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .2s var(--e-out)}
+.se-ah{position:absolute;left:1.5px;top:50%;width:6.5px;height:6.5px;margin-top:-3.25px;border-top:1.6px solid currentColor;border-right:1.6px solid currentColor;border-radius:0 1.5px 0 0;transform:rotate(45deg);transition:transform .2s var(--e-out)}
+.se-b2.hv .se-as,.se-b2.ch .se-as{transform:scaleX(1)}
+.se-b2.hv .se-ah,.se-b2.ch .se-ah{transform:translateX(3px) rotate(45deg)}
+/* Once pressed, the pressed answer stays and the others step back; nothing can be pressed twice. */
+.ph-going .se-b2,.is-busy .se-b2{pointer-events:none}
+.ph-going .se-b2:not(.ch),.is-busy .se-b2:not(.ch){opacity:.3}
+.is-busy .se-b2.ch{opacity:.6}
+/* One line under the answers says what the one you're on will do. The old line goes first and fast, the new one
+   follows 60ms later, so two sentences never sit on top of each other. */
+.se-cap{display:grid;margin-top:10px!important;min-height:20px;max-height:80px;overflow:hidden;transition:max-height .4s var(--e-dr),margin .4s var(--e-dr),opacity .2s ease;font-size:12.5px;line-height:1.5;color:var(--mfg);text-wrap:pretty}
+.se-cap b{font-weight:600;color:var(--fg3)}
+.se-c{grid-area:1/1;opacity:0;filter:blur(3px);transform:translateY(2px);transition:opacity .1s ease,filter .12s ease,transform .12s ease}
+.se-c.on{opacity:1;filter:none;transform:none;transition:opacity .2s ease 60ms,filter .24s ease 60ms,transform .24s var(--e-out) 60ms}
+/* While it goes out the caption steps aside: the outcome line above says what is happening. */
+.ph-going .se-cap{opacity:0;max-height:0;min-height:0;margin-top:0!important}
+.se-ref{margin-top:10px!important;font-size:13px;line-height:1.5;color:var(--bad)}
+.se-held{display:flex;align-items:center;gap:12px;padding-top:16px;font-size:13px;color:var(--bad)}
+.se-held .se-b2,.se-lf .se-b2{height:32px;margin:0;box-shadow:inset 0 0 0 1px var(--bd2);color:var(--fg)!important}
+/* Loading and a failed first read hold a usual card's height (about 320px with the padding), so the rows under it
+   barely move when the card lands (ACTION_CARD_LOADING's min-h-80 today). Words sit at the top. */
+.se-load{display:grid;align-content:start;gap:10px;min-height:282px}
+.sk{display:block;height:12px;border-radius:6px;background:var(--fill);animation:skp 1.4s ease-in-out infinite}
+.sk1{width:34%}.sk2{width:72%;height:20px;margin-top:4px}.sk3{width:52%}
+@keyframes skp{50%{opacity:.55}}
+.se-lt{font-size:13px;color:var(--mfg)}
+.se-lf{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:center;min-height:282px;gap:12px;font-size:13.5px;color:var(--bad)}
+/* In chat, a settled card leaves the thread for the turn's steps row (today's row, unchanged). */
+.cf{display:grid;grid-template-rows:1fr;transition:grid-template-rows .5s var(--e-dr),opacity .3s ease}
+.cf>div{min-height:0;overflow:hidden;padding:2px 6px 34px;margin:-2px -6px -34px}
+.fr{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .5s var(--e-dr),opacity .3s ease .15s}
+.fr>div{min-height:0;overflow:hidden}
+.is-folded .cf{grid-template-rows:0fr;opacity:0}
+.is-folded .fr{grid-template-rows:1fr;opacity:1}
+.fr-in{display:flex;gap:10px;padding:4px 2px}
+.fr-in img{width:16px;height:16px;margin-top:2px;flex:none}
+.fr-a{font-size:13.5px;color:var(--fg2)}
+.fr-b{margin-top:2px!important;font-size:12.5px;color:var(--mfg)}
+@media (prefers-reduced-motion: reduce){.ap *{animation:none!important;transition-duration:1ms!important;transition-delay:0s!important}}
+/* ---- Boards around the card ---- */
+.stl{font-size:12.5px;color:var(--mfg);padding-left:2px}
+.grid2{display:grid;grid-template-columns:repeat(2,520px);justify-content:center;gap:40px 64px;align-items:start}
+.cell .why{max-width:520px}
+.pg{max-width:640px;margin:0 auto}
+.pg-h>h2{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:0}
+.pg-h>p{margin:6px 0 0;font-size:14px;color:var(--fg3)}
+.pg-s{margin-top:30px}
+.pg-s>h3{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;font-weight:600}
+.pg-s>h3>span{display:grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--fill);font-size:11.5px;color:var(--fg3)}
+.pg-l{display:grid;gap:12px}
+.pg-l .se{width:100%}
+.run{display:flex;justify-content:center}
+.run-sheet{width:540px;background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:24px}
+.run-h>h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em}
+.run-h>p{margin:4px 0 0;font-size:13px;color:var(--mfg)}
+.chips{display:flex;gap:6px;margin-top:12px}
+.chips span{height:24px;padding:0 10px;border-radius:12px;background:var(--fill);font-size:12px;line-height:24px;color:var(--fg2)}
+.run-sec{margin-top:24px}
+.run-sec>h3{margin:0;font-size:14px;font-weight:600}
+.run-sub{margin:2px 0 12px;font-size:12.5px;color:var(--mfg)}
+.run-sec .se{width:100%;box-shadow:0 0 0 1px var(--bd)}
+.dr{list-style:none;margin:0;padding:0}
+.dr-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--div)}
+.dr-row:last-child{border-bottom:0}
+.dr-m{flex:1;min-width:0}
+.dr-t{margin:0;font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+.dr-k{display:flex;margin:2px 0 0;font-size:12.5px;color:var(--mfg)}
+.dr-row.k-good .dr-s{color:var(--good)}.dr-row.k-part .dr-s{color:var(--amber)}.dr-row.k-mute .dr-s{color:var(--mfg)}
+.dr-row .se-lg{align-self:flex-start;margin-top:3px}
+.t-dark .dr-row{--good:#55b886}.t-light .dr-row{--good:#1e6b45}
+
+</style>
+</helmet>
+<div class="ap t-{{theme}}">
+  <div class="hd"><div><div class="eyebrow">{{eyebrow}}</div><h1>{{h1}}</h1><p>{{pitch}}</p></div><button class="replay" onClick="{{replay}}">Reset</button></div>
+  <sc-if value="{{isStage}}" hint-placeholder-val="{{ true }}">
+    <div class="stage">
+      <div class="chat">
+        <div class="ub">{{askLine}}</div>
+        <div class="ag">{{agentLine}}</div>
+        <sc-for list="{{stageCards}}" as="c" hint-placeholder-count="2">
+            <div class="cw {{c.wrapCls}}">
+            <div class="cf"><div>
+            <div class="se {{c.phCls}}" role="group" aria-labelledby="{{c.hid}}">
+              <sc-if value="{{c.loading}}" hint-placeholder-val="{{ false }}">
+                <div class="se-load" role="status"><span class="sk sk1"></span><span class="sk sk2"></span><span class="sk sk3"></span><span class="se-lt">Loading the action.</span></div>
+              </sc-if>
+              <sc-if value="{{c.loadFailed}}" hint-placeholder-val="{{ false }}">
+                <div class="se-lf" role="alert"><p>Something went wrong. Try again.</p><button class="se-b2 q">Try again</button></div>
+              </sc-if>
+              <sc-if value="{{c.body}}" hint-placeholder-val="{{ true }}">
+                <div class="se-meta">
+                  <span class="se-lg"><img src="{{c.logo}}" alt="" /></span>
+                  <span class="se-tn">{{c.meta.tool}}</span>
+                  <span class="se-roll"><span class="r0">{{c.k0}}</span><span class="r1">{{c.k1}}</span><span class="r2">{{c.k2}}</span></span>
+                  <span class="se-time">{{c.time}}</span>
+                  <sc-if value="{{c.open}}" hint-placeholder-val="{{ false }}"><button class="se-open" aria-label="{{c.openLabel}}">Open<img src="{{c.chevIc}}" alt="" /></button></sc-if>
+                </div>
+                <h3 class="se-t" id="{{c.hid}}" tabindex="-1"><span class="se-strike">{{c.title}}</span></h3>
+                <div class="se-line"><span></span></div>
+                <sc-if value="{{c.routine}}" hint-placeholder-val="{{ false }}"><button class="se-rt"><img src="{{c.repeatIc}}" alt="" />{{c.routine}}</button></sc-if>
+                <sc-if value="{{c.says}}" hint-placeholder-val="{{ false }}"><p class="se-says">{{c.says}}</p></sc-if>
+                <sc-if value="{{c.unrev}}" hint-placeholder-val="{{ false }}"><p class="se-n">{{c.unrev}}</p></sc-if>
+                <sc-if value="{{c.hasRows}}" hint-placeholder-val="{{ true }}">
+                  <ul class="se-rows {{c.rowsCls}}">
+                    <sc-if value="{{c.heads}}" hint-placeholder-val="{{ false }}"><li class="se-hd"><span class="rf">{{c.heads.ref}}</span><span class="mn">{{c.heads.change}}</span><span class="am">{{c.heads.amount}}</span></li></sc-if>
+                    <sc-for list="{{c.rows}}" as="r" hint-placeholder-count="2"><li class="se-row"><sc-if value="{{r.ref}}" hint-placeholder-val="{{ true }}"><span class="rf">{{r.ref}}</span></sc-if><sc-if value="{{r.label}}" hint-placeholder-val="{{ false }}"><span class="lb">{{r.label}}</span></sc-if><span class="mn">{{r.main}}<sc-if value="{{r.sub}}" hint-placeholder-val="{{ false }}"><span class="sb">{{r.sub}}</span></sc-if></span><sc-if value="{{r.amount}}" hint-placeholder-val="{{ false }}"><span class="am">{{r.amount}}</span></sc-if></li></sc-for>
+                  </ul>
+                </sc-if>
+                <sc-if value="{{c.more.text}}" hint-placeholder-val="{{ false }}"><p class="se-more"><span>{{c.more.text}}</span><sc-if value="{{c.more.link}}" hint-placeholder-val="{{ false }}"><button class="se-lk">{{c.more.link}}</button></sc-if></p></sc-if>
+                <sc-if value="{{c.risk}}" hint-placeholder-val="{{ false }}"><p class="se-risk">{{c.risk}}</p></sc-if>
+                <sc-if value="{{c.lapse}}" hint-placeholder-val="{{ false }}"><p class="se-lapse">{{c.lapse}}</p></sc-if>
+                <sc-if value="{{c.goneText}}" hint-placeholder-val="{{ false }}"><p class="se-gone">{{c.goneText}}</p></sc-if>
+                <p class="se-out" aria-live="polite">
+                  <span class="oa"><sc-for list="{{c.oa}}" as="w" hint-placeholder-count="0"><span class="se-w" style="--i: {{w.i}}">{{w.w}} </span></sc-for></span>
+                  <span class="ob"><sc-for list="{{c.ob}}" as="v" hint-placeholder-count="0"><span class="se-w" style="--i: {{v.i}}">{{v.w}} </span></sc-for></span>
+                </p>
+                <sc-if value="{{c.leftOver}}" hint-placeholder-val="{{ false }}"><p class="se-left">{{c.leftOver}}</p></sc-if>
+                <div class="se-fold"><div>
+                  <sc-if value="{{c.held}}" hint-placeholder-val="{{ false }}"><div class="se-held" role="alert"><span>Something went wrong. Try again.</span><button class="se-b2 q">Try again</button></div></sc-if>
+                  <sc-if value="{{c.showBtns}}" hint-placeholder-val="{{ true }}">
+                    <div class="se-btns">
+                      <sc-for list="{{c.bs}}" as="b" hint-placeholder-count="3"><button class="se-b2 {{b.cls}}" aria-label="{{b.aria}}" aria-describedby="{{b.desc}}" onClick="{{b.press}}" onMouseEnter="{{b.enter}}" onMouseLeave="{{b.leave}}" onFocus="{{b.enter}}" onBlur="{{b.leave}}"><span class="se-k"></span><span class="se-bl">{{b.label}}</span><sc-if value="{{b.primary}}" hint-placeholder-val="{{ false }}"><span class="se-ar"><span class="se-as"></span><span class="se-ah"></span></span></sc-if></button></sc-for>
+                    </div>
+                    <p class="se-cap"><sc-for list="{{c.caps}}" as="k" hint-placeholder-count="3"><span class="se-c {{k.cls}}" id="{{k.id}}"><sc-if value="{{k.lead}}" hint-placeholder-val="{{ false }}"><b>{{k.lead}}</b></sc-if>{{k.text}}</span></sc-for></p>
+                  </sc-if>
+                </div></div>
+                <sc-if value="{{c.refusal}}" hint-placeholder-val="{{ false }}"><p class="se-ref" role="alert">{{c.refusal}}</p></sc-if>
+              </sc-if>
+            </div>
+            </div></div>
+            <div class="fr"><div><div class="fr-in"><img src="{{c.foldIc}}" alt="" /><div><p class="fr-a">{{c.foldA}}</p><p class="fr-b">{{c.foldB}}</p></div></div></div></div>
+            </div>
+
+        </sc-for>
+        <div class="stl">{{statusLine}}</div>
+      </div>
+      <div class="steps">
+        <div class="steps-h"><b>Every step, in order</b><button class="sbtn" onClick="{{replay}}">Reset</button><button class="sbtn p" onClick="{{play}}">Play</button></div>
+        <sc-for list="{{steps}}" as="s" hint-placeholder-count="7"><div class="step {{s.cls}}" onClick="{{s.go}}"><span class="sn">{{s.n}}</span><span class="st">{{s.name}}</span><span class="sw">{{s.what}}</span><span class="ss">{{s.spec}}</span></div></sc-for>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{isGrid}}" hint-placeholder-val="{{ false }}">
+    <div class="grid2">
+      <sc-for list="{{cards}}" as="c" hint-placeholder-count="6">
+        <div class="cell"><div class="cap"><span class="n">{{c.n}}</span>{{c.capText}}</div><div class="why">{{c.why}}</div>
+            <div class="cw {{c.wrapCls}}">
+            <div class="cf"><div>
+            <div class="se {{c.phCls}}" role="group" aria-labelledby="{{c.hid}}">
+              <sc-if value="{{c.loading}}" hint-placeholder-val="{{ false }}">
+                <div class="se-load" role="status"><span class="sk sk1"></span><span class="sk sk2"></span><span class="sk sk3"></span><span class="se-lt">Loading the action.</span></div>
+              </sc-if>
+              <sc-if value="{{c.loadFailed}}" hint-placeholder-val="{{ false }}">
+                <div class="se-lf" role="alert"><p>Something went wrong. Try again.</p><button class="se-b2 q">Try again</button></div>
+              </sc-if>
+              <sc-if value="{{c.body}}" hint-placeholder-val="{{ true }}">
+                <div class="se-meta">
+                  <span class="se-lg"><img src="{{c.logo}}" alt="" /></span>
+                  <span class="se-tn">{{c.meta.tool}}</span>
+                  <span class="se-roll"><span class="r0">{{c.k0}}</span><span class="r1">{{c.k1}}</span><span class="r2">{{c.k2}}</span></span>
+                  <span class="se-time">{{c.time}}</span>
+                  <sc-if value="{{c.open}}" hint-placeholder-val="{{ false }}"><button class="se-open" aria-label="{{c.openLabel}}">Open<img src="{{c.chevIc}}" alt="" /></button></sc-if>
+                </div>
+                <h3 class="se-t" id="{{c.hid}}" tabindex="-1"><span class="se-strike">{{c.title}}</span></h3>
+                <div class="se-line"><span></span></div>
+                <sc-if value="{{c.routine}}" hint-placeholder-val="{{ false }}"><button class="se-rt"><img src="{{c.repeatIc}}" alt="" />{{c.routine}}</button></sc-if>
+                <sc-if value="{{c.says}}" hint-placeholder-val="{{ false }}"><p class="se-says">{{c.says}}</p></sc-if>
+                <sc-if value="{{c.unrev}}" hint-placeholder-val="{{ false }}"><p class="se-n">{{c.unrev}}</p></sc-if>
+                <sc-if value="{{c.hasRows}}" hint-placeholder-val="{{ true }}">
+                  <ul class="se-rows {{c.rowsCls}}">
+                    <sc-if value="{{c.heads}}" hint-placeholder-val="{{ false }}"><li class="se-hd"><span class="rf">{{c.heads.ref}}</span><span class="mn">{{c.heads.change}}</span><span class="am">{{c.heads.amount}}</span></li></sc-if>
+                    <sc-for list="{{c.rows}}" as="r" hint-placeholder-count="2"><li class="se-row"><sc-if value="{{r.ref}}" hint-placeholder-val="{{ true }}"><span class="rf">{{r.ref}}</span></sc-if><sc-if value="{{r.label}}" hint-placeholder-val="{{ false }}"><span class="lb">{{r.label}}</span></sc-if><span class="mn">{{r.main}}<sc-if value="{{r.sub}}" hint-placeholder-val="{{ false }}"><span class="sb">{{r.sub}}</span></sc-if></span><sc-if value="{{r.amount}}" hint-placeholder-val="{{ false }}"><span class="am">{{r.amount}}</span></sc-if></li></sc-for>
+                  </ul>
+                </sc-if>
+                <sc-if value="{{c.more.text}}" hint-placeholder-val="{{ false }}"><p class="se-more"><span>{{c.more.text}}</span><sc-if value="{{c.more.link}}" hint-placeholder-val="{{ false }}"><button class="se-lk">{{c.more.link}}</button></sc-if></p></sc-if>
+                <sc-if value="{{c.risk}}" hint-placeholder-val="{{ false }}"><p class="se-risk">{{c.risk}}</p></sc-if>
+                <sc-if value="{{c.lapse}}" hint-placeholder-val="{{ false }}"><p class="se-lapse">{{c.lapse}}</p></sc-if>
+                <sc-if value="{{c.goneText}}" hint-placeholder-val="{{ false }}"><p class="se-gone">{{c.goneText}}</p></sc-if>
+                <p class="se-out" aria-live="polite">
+                  <span class="oa"><sc-for list="{{c.oa}}" as="w" hint-placeholder-count="0"><span class="se-w" style="--i: {{w.i}}">{{w.w}} </span></sc-for></span>
+                  <span class="ob"><sc-for list="{{c.ob}}" as="v" hint-placeholder-count="0"><span class="se-w" style="--i: {{v.i}}">{{v.w}} </span></sc-for></span>
+                </p>
+                <sc-if value="{{c.leftOver}}" hint-placeholder-val="{{ false }}"><p class="se-left">{{c.leftOver}}</p></sc-if>
+                <div class="se-fold"><div>
+                  <sc-if value="{{c.held}}" hint-placeholder-val="{{ false }}"><div class="se-held" role="alert"><span>Something went wrong. Try again.</span><button class="se-b2 q">Try again</button></div></sc-if>
+                  <sc-if value="{{c.showBtns}}" hint-placeholder-val="{{ true }}">
+                    <div class="se-btns">
+                      <sc-for list="{{c.bs}}" as="b" hint-placeholder-count="3"><button class="se-b2 {{b.cls}}" aria-label="{{b.aria}}" aria-describedby="{{b.desc}}" onClick="{{b.press}}" onMouseEnter="{{b.enter}}" onMouseLeave="{{b.leave}}" onFocus="{{b.enter}}" onBlur="{{b.leave}}"><span class="se-k"></span><span class="se-bl">{{b.label}}</span><sc-if value="{{b.primary}}" hint-placeholder-val="{{ false }}"><span class="se-ar"><span class="se-as"></span><span class="se-ah"></span></span></sc-if></button></sc-for>
+                    </div>
+                    <p class="se-cap"><sc-for list="{{c.caps}}" as="k" hint-placeholder-count="3"><span class="se-c {{k.cls}}" id="{{k.id}}"><sc-if value="{{k.lead}}" hint-placeholder-val="{{ false }}"><b>{{k.lead}}</b></sc-if>{{k.text}}</span></sc-for></p>
+                  </sc-if>
+                </div></div>
+                <sc-if value="{{c.refusal}}" hint-placeholder-val="{{ false }}"><p class="se-ref" role="alert">{{c.refusal}}</p></sc-if>
+              </sc-if>
+            </div>
+            </div></div>
+            <div class="fr"><div><div class="fr-in"><img src="{{c.foldIc}}" alt="" /><div><p class="fr-a">{{c.foldA}}</p><p class="fr-b">{{c.foldB}}</p></div></div></div></div>
+            </div>
+
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+  <sc-if value="{{isApprovals}}" hint-placeholder-val="{{ false }}">
+    <div class="pg">
+      <div class="pg-h"><h2>Approvals</h2><p>Answer questions and review actions your Inhouse agent wants to take. Nothing changes until someone says yes.</p></div>
+      <div class="pg-s"><h3>Needs your approval <span>{{mineCount}}</span></h3>
+        <div class="pg-l"><sc-for list="{{mineCards}}" as="c" hint-placeholder-count="3">
+            <div class="cw {{c.wrapCls}}">
+            <div class="cf"><div>
+            <div class="se {{c.phCls}}" role="group" aria-labelledby="{{c.hid}}">
+              <sc-if value="{{c.loading}}" hint-placeholder-val="{{ false }}">
+                <div class="se-load" role="status"><span class="sk sk1"></span><span class="sk sk2"></span><span class="sk sk3"></span><span class="se-lt">Loading the action.</span></div>
+              </sc-if>
+              <sc-if value="{{c.loadFailed}}" hint-placeholder-val="{{ false }}">
+                <div class="se-lf" role="alert"><p>Something went wrong. Try again.</p><button class="se-b2 q">Try again</button></div>
+              </sc-if>
+              <sc-if value="{{c.body}}" hint-placeholder-val="{{ true }}">
+                <div class="se-meta">
+                  <span class="se-lg"><img src="{{c.logo}}" alt="" /></span>
+                  <span class="se-tn">{{c.meta.tool}}</span>
+                  <span class="se-roll"><span class="r0">{{c.k0}}</span><span class="r1">{{c.k1}}</span><span class="r2">{{c.k2}}</span></span>
+                  <span class="se-time">{{c.time}}</span>
+                  <sc-if value="{{c.open}}" hint-placeholder-val="{{ false }}"><button class="se-open" aria-label="{{c.openLabel}}">Open<img src="{{c.chevIc}}" alt="" /></button></sc-if>
+                </div>
+                <h3 class="se-t" id="{{c.hid}}" tabindex="-1"><span class="se-strike">{{c.title}}</span></h3>
+                <div class="se-line"><span></span></div>
+                <sc-if value="{{c.routine}}" hint-placeholder-val="{{ false }}"><button class="se-rt"><img src="{{c.repeatIc}}" alt="" />{{c.routine}}</button></sc-if>
+                <sc-if value="{{c.says}}" hint-placeholder-val="{{ false }}"><p class="se-says">{{c.says}}</p></sc-if>
+                <sc-if value="{{c.unrev}}" hint-placeholder-val="{{ false }}"><p class="se-n">{{c.unrev}}</p></sc-if>
+                <sc-if value="{{c.hasRows}}" hint-placeholder-val="{{ true }}">
+                  <ul class="se-rows {{c.rowsCls}}">
+                    <sc-if value="{{c.heads}}" hint-placeholder-val="{{ false }}"><li class="se-hd"><span class="rf">{{c.heads.ref}}</span><span class="mn">{{c.heads.change}}</span><span class="am">{{c.heads.amount}}</span></li></sc-if>
+                    <sc-for list="{{c.rows}}" as="r" hint-placeholder-count="2"><li class="se-row"><sc-if value="{{r.ref}}" hint-placeholder-val="{{ true }}"><span class="rf">{{r.ref}}</span></sc-if><sc-if value="{{r.label}}" hint-placeholder-val="{{ false }}"><span class="lb">{{r.label}}</span></sc-if><span class="mn">{{r.main}}<sc-if value="{{r.sub}}" hint-placeholder-val="{{ false }}"><span class="sb">{{r.sub}}</span></sc-if></span><sc-if value="{{r.amount}}" hint-placeholder-val="{{ false }}"><span class="am">{{r.amount}}</span></sc-if></li></sc-for>
+                  </ul>
+                </sc-if>
+                <sc-if value="{{c.more.text}}" hint-placeholder-val="{{ false }}"><p class="se-more"><span>{{c.more.text}}</span><sc-if value="{{c.more.link}}" hint-placeholder-val="{{ false }}"><button class="se-lk">{{c.more.link}}</button></sc-if></p></sc-if>
+                <sc-if value="{{c.risk}}" hint-placeholder-val="{{ false }}"><p class="se-risk">{{c.risk}}</p></sc-if>
+                <sc-if value="{{c.lapse}}" hint-placeholder-val="{{ false }}"><p class="se-lapse">{{c.lapse}}</p></sc-if>
+                <sc-if value="{{c.goneText}}" hint-placeholder-val="{{ false }}"><p class="se-gone">{{c.goneText}}</p></sc-if>
+                <p class="se-out" aria-live="polite">
+                  <span class="oa"><sc-for list="{{c.oa}}" as="w" hint-placeholder-count="0"><span class="se-w" style="--i: {{w.i}}">{{w.w}} </span></sc-for></span>
+                  <span class="ob"><sc-for list="{{c.ob}}" as="v" hint-placeholder-count="0"><span class="se-w" style="--i: {{v.i}}">{{v.w}} </span></sc-for></span>
+                </p>
+                <sc-if value="{{c.leftOver}}" hint-placeholder-val="{{ false }}"><p class="se-left">{{c.leftOver}}</p></sc-if>
+                <div class="se-fold"><div>
+                  <sc-if value="{{c.held}}" hint-placeholder-val="{{ false }}"><div class="se-held" role="alert"><span>Something went wrong. Try again.</span><button class="se-b2 q">Try again</button></div></sc-if>
+                  <sc-if value="{{c.showBtns}}" hint-placeholder-val="{{ true }}">
+                    <div class="se-btns">
+                      <sc-for list="{{c.bs}}" as="b" hint-placeholder-count="3"><button class="se-b2 {{b.cls}}" aria-label="{{b.aria}}" aria-describedby="{{b.desc}}" onClick="{{b.press}}" onMouseEnter="{{b.enter}}" onMouseLeave="{{b.leave}}" onFocus="{{b.enter}}" onBlur="{{b.leave}}"><span class="se-k"></span><span class="se-bl">{{b.label}}</span><sc-if value="{{b.primary}}" hint-placeholder-val="{{ false }}"><span class="se-ar"><span class="se-as"></span><span class="se-ah"></span></span></sc-if></button></sc-for>
+                    </div>
+                    <p class="se-cap"><sc-for list="{{c.caps}}" as="k" hint-placeholder-count="3"><span class="se-c {{k.cls}}" id="{{k.id}}"><sc-if value="{{k.lead}}" hint-placeholder-val="{{ false }}"><b>{{k.lead}}</b></sc-if>{{k.text}}</span></sc-for></p>
+                  </sc-if>
+                </div></div>
+                <sc-if value="{{c.refusal}}" hint-placeholder-val="{{ false }}"><p class="se-ref" role="alert">{{c.refusal}}</p></sc-if>
+              </sc-if>
+            </div>
+            </div></div>
+            <div class="fr"><div><div class="fr-in"><img src="{{c.foldIc}}" alt="" /><div><p class="fr-a">{{c.foldA}}</p><p class="fr-b">{{c.foldB}}</p></div></div></div></div>
+            </div>
+
+        </sc-for></div>
+      </div>
+      <div class="pg-s"><h3>Waiting on your team <span>{{teamCount}}</span></h3>
+        <div class="pg-l"><sc-for list="{{teamCards}}" as="c" hint-placeholder-count="1">
+            <div class="cw {{c.wrapCls}}">
+            <div class="cf"><div>
+            <div class="se {{c.phCls}}" role="group" aria-labelledby="{{c.hid}}">
+              <sc-if value="{{c.loading}}" hint-placeholder-val="{{ false }}">
+                <div class="se-load" role="status"><span class="sk sk1"></span><span class="sk sk2"></span><span class="sk sk3"></span><span class="se-lt">Loading the action.</span></div>
+              </sc-if>
+              <sc-if value="{{c.loadFailed}}" hint-placeholder-val="{{ false }}">
+                <div class="se-lf" role="alert"><p>Something went wrong. Try again.</p><button class="se-b2 q">Try again</button></div>
+              </sc-if>
+              <sc-if value="{{c.body}}" hint-placeholder-val="{{ true }}">
+                <div class="se-meta">
+                  <span class="se-lg"><img src="{{c.logo}}" alt="" /></span>
+                  <span class="se-tn">{{c.meta.tool}}</span>
+                  <span class="se-roll"><span class="r0">{{c.k0}}</span><span class="r1">{{c.k1}}</span><span class="r2">{{c.k2}}</span></span>
+                  <span class="se-time">{{c.time}}</span>
+                  <sc-if value="{{c.open}}" hint-placeholder-val="{{ false }}"><button class="se-open" aria-label="{{c.openLabel}}">Open<img src="{{c.chevIc}}" alt="" /></button></sc-if>
+                </div>
+                <h3 class="se-t" id="{{c.hid}}" tabindex="-1"><span class="se-strike">{{c.title}}</span></h3>
+                <div class="se-line"><span></span></div>
+                <sc-if value="{{c.routine}}" hint-placeholder-val="{{ false }}"><button class="se-rt"><img src="{{c.repeatIc}}" alt="" />{{c.routine}}</button></sc-if>
+                <sc-if value="{{c.says}}" hint-placeholder-val="{{ false }}"><p class="se-says">{{c.says}}</p></sc-if>
+                <sc-if value="{{c.unrev}}" hint-placeholder-val="{{ false }}"><p class="se-n">{{c.unrev}}</p></sc-if>
+                <sc-if value="{{c.hasRows}}" hint-placeholder-val="{{ true }}">
+                  <ul class="se-rows {{c.rowsCls}}">
+                    <sc-if value="{{c.heads}}" hint-placeholder-val="{{ false }}"><li class="se-hd"><span class="rf">{{c.heads.ref}}</span><span class="mn">{{c.heads.change}}</span><span class="am">{{c.heads.amount}}</span></li></sc-if>
+                    <sc-for list="{{c.rows}}" as="r" hint-placeholder-count="2"><li class="se-row"><sc-if value="{{r.ref}}" hint-placeholder-val="{{ true }}"><span class="rf">{{r.ref}}</span></sc-if><sc-if value="{{r.label}}" hint-placeholder-val="{{ false }}"><span class="lb">{{r.label}}</span></sc-if><span class="mn">{{r.main}}<sc-if value="{{r.sub}}" hint-placeholder-val="{{ false }}"><span class="sb">{{r.sub}}</span></sc-if></span><sc-if value="{{r.amount}}" hint-placeholder-val="{{ false }}"><span class="am">{{r.amount}}</span></sc-if></li></sc-for>
+                  </ul>
+                </sc-if>
+                <sc-if value="{{c.more.text}}" hint-placeholder-val="{{ false }}"><p class="se-more"><span>{{c.more.text}}</span><sc-if value="{{c.more.link}}" hint-placeholder-val="{{ false }}"><button class="se-lk">{{c.more.link}}</button></sc-if></p></sc-if>
+                <sc-if value="{{c.risk}}" hint-placeholder-val="{{ false }}"><p class="se-risk">{{c.risk}}</p></sc-if>
+                <sc-if value="{{c.lapse}}" hint-placeholder-val="{{ false }}"><p class="se-lapse">{{c.lapse}}</p></sc-if>
+                <sc-if value="{{c.goneText}}" hint-placeholder-val="{{ false }}"><p class="se-gone">{{c.goneText}}</p></sc-if>
+                <p class="se-out" aria-live="polite">
+                  <span class="oa"><sc-for list="{{c.oa}}" as="w" hint-placeholder-count="0"><span class="se-w" style="--i: {{w.i}}">{{w.w}} </span></sc-for></span>
+                  <span class="ob"><sc-for list="{{c.ob}}" as="v" hint-placeholder-count="0"><span class="se-w" style="--i: {{v.i}}">{{v.w}} </span></sc-for></span>
+                </p>
+                <sc-if value="{{c.leftOver}}" hint-placeholder-val="{{ false }}"><p class="se-left">{{c.leftOver}}</p></sc-if>
+                <div class="se-fold"><div>
+                  <sc-if value="{{c.held}}" hint-placeholder-val="{{ false }}"><div class="se-held" role="alert"><span>Something went wrong. Try again.</span><button class="se-b2 q">Try again</button></div></sc-if>
+                  <sc-if value="{{c.showBtns}}" hint-placeholder-val="{{ true }}">
+                    <div class="se-btns">
+                      <sc-for list="{{c.bs}}" as="b" hint-placeholder-count="3"><button class="se-b2 {{b.cls}}" aria-label="{{b.aria}}" aria-describedby="{{b.desc}}" onClick="{{b.press}}" onMouseEnter="{{b.enter}}" onMouseLeave="{{b.leave}}" onFocus="{{b.enter}}" onBlur="{{b.leave}}"><span class="se-k"></span><span class="se-bl">{{b.label}}</span><sc-if value="{{b.primary}}" hint-placeholder-val="{{ false }}"><span class="se-ar"><span class="se-as"></span><span class="se-ah"></span></span></sc-if></button></sc-for>
+                    </div>
+                    <p class="se-cap"><sc-for list="{{c.caps}}" as="k" hint-placeholder-count="3"><span class="se-c {{k.cls}}" id="{{k.id}}"><sc-if value="{{k.lead}}" hint-placeholder-val="{{ false }}"><b>{{k.lead}}</b></sc-if>{{k.text}}</span></sc-for></p>
+                  </sc-if>
+                </div></div>
+                <sc-if value="{{c.refusal}}" hint-placeholder-val="{{ false }}"><p class="se-ref" role="alert">{{c.refusal}}</p></sc-if>
+              </sc-if>
+            </div>
+            </div></div>
+            <div class="fr"><div><div class="fr-in"><img src="{{c.foldIc}}" alt="" /><div><p class="fr-a">{{c.foldA}}</p><p class="fr-b">{{c.foldB}}</p></div></div></div></div>
+            </div>
+
+        </sc-for></div>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{isRun}}" hint-placeholder-val="{{ false }}">
+    <div class="run">
+      <div class="run-sheet">
+        <div class="run-h"><h2>Monday reorder list</h2><p>Ran today at 7:30 AM</p><div class="chips"><span>Drafted 3 approvals</span></div></div>
+        <div class="run-sec"><h3>Drafted approvals</h3><p class="run-sub">Nothing is sent until someone approves.</p>
+          <ul class="dr"><sc-for list="{{runRows}}" as="d" hint-placeholder-count="3"><li class="dr-row {{d.cls}}"><span class="se-lg"><img src="{{d.logo}}" alt="" /></span><div class="dr-m"><p class="dr-t">{{d.title}}</p><p class="dr-k"><span class="se-tn">{{d.tool}}</span><span class="dr-s">{{d.kicker}}</span></p></div><button class="se-open">Open in Approvals<img src="{{d.chev}}" alt="" /></button></li></sc-for></ul>
+        </div>
+        <div class="run-sec"><h3>In the report</h3><p class="run-sub">An approval the run asked for, drawn as the same card.</p>
+          <sc-for list="{{runCards}}" as="c" hint-placeholder-count="1">
+            <div class="cw {{c.wrapCls}}">
+            <div class="cf"><div>
+            <div class="se {{c.phCls}}" role="group" aria-labelledby="{{c.hid}}">
+              <sc-if value="{{c.loading}}" hint-placeholder-val="{{ false }}">
+                <div class="se-load" role="status"><span class="sk sk1"></span><span class="sk sk2"></span><span class="sk sk3"></span><span class="se-lt">Loading the action.</span></div>
+              </sc-if>
+              <sc-if value="{{c.loadFailed}}" hint-placeholder-val="{{ false }}">
+                <div class="se-lf" role="alert"><p>Something went wrong. Try again.</p><button class="se-b2 q">Try again</button></div>
+              </sc-if>
+              <sc-if value="{{c.body}}" hint-placeholder-val="{{ true }}">
+                <div class="se-meta">
+                  <span class="se-lg"><img src="{{c.logo}}" alt="" /></span>
+                  <span class="se-tn">{{c.meta.tool}}</span>
+                  <span class="se-roll"><span class="r0">{{c.k0}}</span><span class="r1">{{c.k1}}</span><span class="r2">{{c.k2}}</span></span>
+                  <span class="se-time">{{c.time}}</span>
+                  <sc-if value="{{c.open}}" hint-placeholder-val="{{ false }}"><button class="se-open" aria-label="{{c.openLabel}}">Open<img src="{{c.chevIc}}" alt="" /></button></sc-if>
+                </div>
+                <h3 class="se-t" id="{{c.hid}}" tabindex="-1"><span class="se-strike">{{c.title}}</span></h3>
+                <div class="se-line"><span></span></div>
+                <sc-if value="{{c.routine}}" hint-placeholder-val="{{ false }}"><button class="se-rt"><img src="{{c.repeatIc}}" alt="" />{{c.routine}}</button></sc-if>
+                <sc-if value="{{c.says}}" hint-placeholder-val="{{ false }}"><p class="se-says">{{c.says}}</p></sc-if>
+                <sc-if value="{{c.unrev}}" hint-placeholder-val="{{ false }}"><p class="se-n">{{c.unrev}}</p></sc-if>
+                <sc-if value="{{c.hasRows}}" hint-placeholder-val="{{ true }}">
+                  <ul class="se-rows {{c.rowsCls}}">
+                    <sc-if value="{{c.heads}}" hint-placeholder-val="{{ false }}"><li class="se-hd"><span class="rf">{{c.heads.ref}}</span><span class="mn">{{c.heads.change}}</span><span class="am">{{c.heads.amount}}</span></li></sc-if>
+                    <sc-for list="{{c.rows}}" as="r" hint-placeholder-count="2"><li class="se-row"><sc-if value="{{r.ref}}" hint-placeholder-val="{{ true }}"><span class="rf">{{r.ref}}</span></sc-if><sc-if value="{{r.label}}" hint-placeholder-val="{{ false }}"><span class="lb">{{r.label}}</span></sc-if><span class="mn">{{r.main}}<sc-if value="{{r.sub}}" hint-placeholder-val="{{ false }}"><span class="sb">{{r.sub}}</span></sc-if></span><sc-if value="{{r.amount}}" hint-placeholder-val="{{ false }}"><span class="am">{{r.amount}}</span></sc-if></li></sc-for>
+                  </ul>
+                </sc-if>
+                <sc-if value="{{c.more.text}}" hint-placeholder-val="{{ false }}"><p class="se-more"><span>{{c.more.text}}</span><sc-if value="{{c.more.link}}" hint-placeholder-val="{{ false }}"><button class="se-lk">{{c.more.link}}</button></sc-if></p></sc-if>
+                <sc-if value="{{c.risk}}" hint-placeholder-val="{{ false }}"><p class="se-risk">{{c.risk}}</p></sc-if>
+                <sc-if value="{{c.lapse}}" hint-placeholder-val="{{ false }}"><p class="se-lapse">{{c.lapse}}</p></sc-if>
+                <sc-if value="{{c.goneText}}" hint-placeholder-val="{{ false }}"><p class="se-gone">{{c.goneText}}</p></sc-if>
+                <p class="se-out" aria-live="polite">
+                  <span class="oa"><sc-for list="{{c.oa}}" as="w" hint-placeholder-count="0"><span class="se-w" style="--i: {{w.i}}">{{w.w}} </span></sc-for></span>
+                  <span class="ob"><sc-for list="{{c.ob}}" as="v" hint-placeholder-count="0"><span class="se-w" style="--i: {{v.i}}">{{v.w}} </span></sc-for></span>
+                </p>
+                <sc-if value="{{c.leftOver}}" hint-placeholder-val="{{ false }}"><p class="se-left">{{c.leftOver}}</p></sc-if>
+                <div class="se-fold"><div>
+                  <sc-if value="{{c.held}}" hint-placeholder-val="{{ false }}"><div class="se-held" role="alert"><span>Something went wrong. Try again.</span><button class="se-b2 q">Try again</button></div></sc-if>
+                  <sc-if value="{{c.showBtns}}" hint-placeholder-val="{{ true }}">
+                    <div class="se-btns">
+                      <sc-for list="{{c.bs}}" as="b" hint-placeholder-count="3"><button class="se-b2 {{b.cls}}" aria-label="{{b.aria}}" aria-describedby="{{b.desc}}" onClick="{{b.press}}" onMouseEnter="{{b.enter}}" onMouseLeave="{{b.leave}}" onFocus="{{b.enter}}" onBlur="{{b.leave}}"><span class="se-k"></span><span class="se-bl">{{b.label}}</span><sc-if value="{{b.primary}}" hint-placeholder-val="{{ false }}"><span class="se-ar"><span class="se-as"></span><span class="se-ah"></span></span></sc-if></button></sc-for>
+                    </div>
+                    <p class="se-cap"><sc-for list="{{c.caps}}" as="k" hint-placeholder-count="3"><span class="se-c {{k.cls}}" id="{{k.id}}"><sc-if value="{{k.lead}}" hint-placeholder-val="{{ false }}"><b>{{k.lead}}</b></sc-if>{{k.text}}</span></sc-for></p>
+                  </sc-if>
+                </div></div>
+                <sc-if value="{{c.refusal}}" hint-placeholder-val="{{ false }}"><p class="se-ref" role="alert">{{c.refusal}}</p></sc-if>
+              </sc-if>
+            </div>
+            </div></div>
+            <div class="fr"><div><div class="fr-in"><img src="{{c.foldIc}}" alt="" /><div><p class="fr-a">{{c.foldA}}</p><p class="fr-b">{{c.foldB}}</p></div></div></div></div>
+            </div>
+
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark"}, "view": {"editor": "enum", "options": ["stage", "waiting", "states", "approvals", "run"], "default": "stage"}, "$preview": {"width": 1440, "height": 1100}}'>
+// ---- The approval card, final: the app's own card logic (app/src/screens/chat/ask-card.ts on main), ported line for
+// line so every word, button and state the mockup draws is one the app draws. Sample data is the demo's
+// (app/src/agent/sample-data/actions.json), in the real ActionCard shape (app/shared/contract/actions.ts). ----
+const uri = s => 'data:image/svg+xml;utf8,' + encodeURIComponent(s);
+const LOGO = { shopify: uri("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 89 101\"><path fill=\"#95BF47\" d=\"M77.667 19.756c-.07-.505-.51-.785-.877-.816-.363-.03-7.482-.139-7.482-.139s-5.954-5.781-6.542-6.37c-.588-.588-1.736-.41-2.183-.277-.006.003-1.118.347-2.99.927a20.969 20.969 0 00-1.433-3.518c-2.12-4.045-5.224-6.184-8.974-6.19h-.014c-.261 0-.52.025-.78.047a11.451 11.451 0 00-.338-.39c-1.635-1.749-3.73-2.6-6.24-2.525-4.844.138-9.668 3.637-13.58 9.851-2.752 4.373-4.847 9.866-5.44 14.119l-9.539 2.954c-2.808.883-2.896.969-3.263 3.616-.271 2-7.618 58.807-7.618 58.807L61.94 100.5l26.683-6.633S77.737 20.26 77.667 19.756zM54.51 14.035l-4.778 1.479c-.036-2.453-.327-5.865-1.47-8.814 3.676.696 5.485 4.855 6.248 7.335zm-7.999 2.477l-10.279 3.183c.994-3.804 2.877-7.591 5.191-10.074.86-.924 2.064-1.953 3.49-2.541 1.34 2.796 1.632 6.755 1.598 9.432zm-6.6-12.784c1.138-.025 2.095.225 2.913.763-1.31.68-2.574 1.657-3.762 2.93-3.076 3.301-5.435 8.426-6.375 13.37-2.933.907-5.801 1.797-8.442 2.613 1.667-7.782 8.19-19.46 15.666-19.676z\"/><path fill=\"#5E8E3E\" d=\"M76.793 18.943c-.363-.03-7.482-.139-7.482-.139s-5.954-5.782-6.542-6.37c-.22-.219-.516-.333-.827-.38l.003 88.443 26.68-6.63S77.74 20.263 77.67 19.758c-.07-.504-.513-.785-.877-.815z\"/><path fill=\"#fff\" d=\"M47.152 32.662l-3.099 11.594s-3.456-1.573-7.554-1.315c-6.01.38-6.073 4.17-6.012 5.121.327 5.186 13.969 6.318 14.734 18.463.602 9.555-5.068 16.092-13.239 16.608-9.807.618-15.206-5.166-15.206-5.166l2.078-8.84s5.435 4.101 9.785 3.827c2.841-.18 3.856-2.492 3.754-4.126-.428-6.764-11.536-6.364-12.238-17.478-.59-9.352 5.552-18.83 19.104-19.684 5.221-.336 7.893.996 7.893.996z\"/></svg>"), slack: uri("<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 400 400\">\n  <defs>\n    <style>\n      .st0 {\n        fill: #41b658;\n      }\n\n      .st1 {\n        fill: #00b3ff;\n      }\n\n      .st2 {\n        fill: #e3066a;\n      }\n\n      .st3 {\n        fill: #fcc003;\n      }\n    </style>\n  </defs>\n  <g>\n    <path class=\"st2\" d=\"M84.039,252.769c0,23.127-18.893,42.02-42.02,42.02S0,275.896,0,252.769s18.893-42.02,42.02-42.02h42.02v42.02Z\"/>\n    <path class=\"st2\" d=\"M105.212,252.769c0-23.127,18.893-42.02,42.02-42.02s42.02,18.893,42.02,42.02v105.212c0,23.127-18.893,42.02-42.02,42.02s-42.02-18.893-42.02-42.02c0,0,0-105.212,0-105.212Z\"/>\n  </g>\n  <g>\n    <path class=\"st1\" d=\"M147.231,84.039c-23.127,0-42.02-18.893-42.02-42.02S124.104,0,147.231,0s42.02,18.893,42.02,42.02v42.02h-42.02Z\"/>\n    <path class=\"st1\" d=\"M147.231,105.212c23.127,0,42.02,18.893,42.02,42.02s-18.893,42.02-42.02,42.02H42.02c-23.127,0-42.02-18.893-42.02-42.02s18.893-42.02,42.02-42.02c0,0,105.212,0,105.212,0Z\"/>\n  </g>\n  <g>\n    <path class=\"st0\" d=\"M315.961,147.231c0-23.127,18.893-42.02,42.02-42.02s42.02,18.893,42.02,42.02-18.893,42.02-42.02,42.02h-42.02v-42.02Z\"/>\n    <path class=\"st0\" d=\"M294.788,147.231c0,23.127-18.893,42.02-42.02,42.02s-42.02-18.893-42.02-42.02V42.02c0-23.127,18.893-42.02,42.02-42.02s42.02,18.893,42.02,42.02v105.212Z\"/>\n  </g>\n  <g>\n    <path class=\"st3\" d=\"M252.769,315.961c23.127,0,42.02,18.893,42.02,42.02s-18.893,42.02-42.02,42.02-42.02-18.893-42.02-42.02v-42.02h42.02Z\"/>\n    <path class=\"st3\" d=\"M252.769,294.788c-23.127,0-42.02-18.893-42.02-42.02s18.893-42.02,42.02-42.02h105.212c23.127,0,42.02,18.893,42.02,42.02s-18.893,42.02-42.02,42.02h-105.212Z\"/>\n  </g>\n</svg>") };
+const IC = {
+  plug: '<path d="M9 3.8v4.4M15 3.8v4.4M6.5 8.2h11v3.3a5.5 5.5 0 0 1-11 0zM12 17v3.4"/>',
+  repeat: '<path d="M17 4.5 19.5 7 17 9.5"/><path d="M5 11.5V10a3 3 0 0 1 3-3h11.5M7 19.5 4.5 17 7 14.5"/><path d="M19 12.5V14a3 3 0 0 1-3 3H4.5"/>',
+  chev: '<path d="m9.5 6 6 6-6 6"/>',
+  check: '<path d="m5.5 12.5 4.2 4.2 8.8-9.4"/>',
+  block: '<circle cx="12" cy="12" r="8.6"/><path d="m6 6 12 12"/>',
+};
+const ic = (name, col, w = 1.8) => uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${IC[name]}</svg>`);
+const PAL = { dark: { fg: '#ededef', fg3: '#a6a6b0', mfg: '#9898a2' }, light: { fg: '#151517', fg3: '#5a5a62', mfg: '#66666e' } };
+const fmt = n => n.toLocaleString('en-US');
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ---- ask-card.ts, ported ----
+const GUARDRAIL_TEXT = { money: 'Moves money', customer: 'Reaches customers', destructive: "Can't be taken back", access: 'Changes who has access', bulk: 'Changes many records', count: 'Past an auto-approval limit', unreviewed: 'Needs a closer look', browser: 'Needs a closer look' };
+function kickerOf(card, whose = null) {
+  switch (card.state) {
+    case 'waiting':
+      if (card.approverKind === 'admins') {
+        if (card.can.approve) return whose === null ? "Needs an admin's approval" : `${cap(whose)} asks an admin`;
+        return `Waiting for ${whose ?? card.waitingFor ?? 'an admin'}`;
+      }
+      if (whose !== null) return `Waiting for ${whose}`;
+      return card.kind === 'exact' ? 'Needs your approval' : 'Your Inhouse agent asks first';
+    case 'approved': return 'Approved';
+    case 'sending': return 'Going out now';
+    case 'sent': return card.batch?.failedCount ? 'Partly done' : 'Done';
+    case 'failed': return "Didn't go out";
+    case 'needs_check': return 'Needs a check';
+    case 'undone': return 'Taken back';
+    case 'denied': return 'Not approved';
+    case 'withdrawn': return 'Withdrawn';
+    case 'expired': return 'Expired';
+  }
+}
+function factsOf(card) {
+  const facts = [card.tool.label];
+  if (card.records > 1) facts.push(`${fmt(card.records)} records`);
+  if (card.reachesCustomer && card.guardrail !== 'customer') facts.push('Reaches customers');
+  if (!card.reversible && card.guardrail !== 'destructive') facts.push("Can't be taken back");
+  if (card.guardrail) facts.push(GUARDRAIL_TEXT[card.guardrail]);
+  return facts;
+}
+function outcomeOf(card, whose = null) {
+  const admins = card.approverKind === 'admins';
+  switch (card.state) {
+    case 'waiting': return null;
+    case 'approved': case 'sending': return card.batch ? "They're going out now." : "It's going out now.";
+    case 'sent': { const f = card.batch?.failedCount; return f ? `${(card.result ?? 'Sent').replace(/\.$/, '')}. ${fmt(f)} didn’t go out.` : card.result ?? null; }
+    case 'failed': case 'needs_check': return card.result ?? null;
+    case 'undone': return admins ? 'It was taken back. Nothing went out.' : `${whose === null ? 'You' : cap(whose)} took it back. Nothing went out.`;
+    case 'denied': return admins ? "It wasn't approved. Nothing went out." : `${whose === null ? 'You' : cap(whose)} said no. Nothing went out.`;
+    case 'withdrawn': return card.lapsed ?? 'It was withdrawn. Nothing went out.';
+    case 'expired': return card.lapsed ?? 'No one answered in 7 days. Nothing went out.';
+  }
+}
+const ALWAYS_ALLOW_TOOL = 'Always allow this tool';
+const alwaysLabel = card => (card.alwaysForRoutine ? 'Always allow for this routine' : 'Always allow');
+function buttonsOf(card) {
+  const { can } = card, out = [];
+  if (card.state === 'waiting') {
+    const ask = card.kind === 'ask' && !card.batch;
+    const nudge = ask && card.nudgeAlways && can.alwaysAllow;
+    const always = ask && can.alwaysAllow ? { kind: 'answer', choice: 'always', label: alwaysLabel(card), primary: nudge, key: 'always' } : null;
+    if (always && nudge) out.push(always);
+    if (ask && can.allowOnce) out.push({ kind: 'answer', choice: 'once', label: 'Allow once', primary: !nudge, key: 'once' });
+    if (always && !nudge) out.push(always);
+    if (!ask && can.approve) out.push({ kind: 'answer', choice: 'approve', label: card.batch ? batchApproveLabel(card.batch) : 'Approve', primary: true, key: 'approve' });
+    if (!ask && can.approve && card.levelTool && !card.batch) out.push({ kind: 'level', label: ALWAYS_ALLOW_TOOL, primary: false, key: 'level' });
+    if (can.deny) out.push({ kind: 'answer', choice: 'deny', label: 'No', primary: false, key: 'deny' });
+    if (can.withdraw) out.push({ kind: 'withdraw', label: 'Withdraw', primary: false, key: 'withdraw' });
+  }
+  if (card.state === 'needs_check' && can.resolve && !card.batch) {
+    out.push({ kind: 'resolve', outcome: 'sent', label: 'It went out', primary: false, key: 'sent' });
+    out.push({ kind: 'resolve', outcome: 'failed', label: "It didn't go out", primary: false, key: 'failed' });
+  }
+  return out;
+}
+const unitsText = (n, label) => `${fmt(n)} ${n === 1 && label.endsWith('s') ? label.slice(0, -1) : label}`;
+const coversText = b => (b.totals.amount ? `${unitsText(b.totals.units, b.totals.unitsLabel)}, ${b.totals.amount}` : unitsText(b.totals.units, b.totals.unitsLabel));
+const countsAgree = b => b.totals.records === b.itemCount;
+const itemsText = (b, n = b.itemCount) => (countsAgree(b) ? fmt(n) : `${fmt(n)} ${n === 1 ? 'change' : 'changes'}`);
+const moreItemsText = (b, n) => (countsAgree(b) ? `and ${fmt(n)} more` : `and ${fmt(n)} more ${n === 1 ? 'change' : 'changes'}`);
+const batchApproveLabel = b => (b.itemCount === 1 ? 'Approve' : `Approve all ${itemsText(b)}`);
+function coversLine(b) {
+  if (b.itemCount > 1 && countsAgree(b) && b.totals.units === b.itemCount && !b.totals.amount) return `One approval covers all ${fmt(b.itemCount)}`;
+  const inChanges = b.itemCount > 1 && !countsAgree(b) ? ` in ${itemsText(b)}` : '';
+  return `One approval covers ${unitsText(b.totals.units, b.totals.unitsLabel)}${inChanges}${b.totals.amount ? `, ${b.totals.amount}` : ''}`;
+}
+const isTable = b => b.heads !== undefined;
+const tableTotal = b => `${fmt(b.itemCount)} ${b.itemCount === 1 ? 'change' : 'changes'} · ${coversText(b)}`;
+const CARD_ROWS = 2;
+function showsFullList(card) {
+  if (!card.batch || card.batch.itemCount === 0) return false;
+  return card.batch.itemCount > CARD_ROWS || ['sending', 'sent', 'failed', 'needs_check'].includes(card.state);
+}
+const alwaysCoversOf = (card, buttons) => (card.alwaysCovers !== undefined && buttons.some(b => b.key === 'always') ? card.alwaysCovers : null);
+const moreArrivedText = n => `${fmt(n)} more arrived while you looked. ${n === 1 ? 'It waits' : 'They wait'} for ${n === 1 ? 'its' : 'their'} own approval.`;
+// DESIGN CHANGE (the one logic change): the risk facts read as a sentence, "Moves money, reaches customers, can't be
+// taken back.", instead of being joined with " · ". Same facts, same order (riskLine in ask-card.ts).
+function riskLine(card) {
+  if (card.batch || card.guardrail === 'unreviewed') return null;
+  const f = factsOf(card).slice(1).filter(x => !x.endsWith(' records'));
+  return f.length ? f.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ') + '.' : null;
+}
+// The meta line over the title: subtitleOf's two parts, drawn apart (no "·" between them). The tool is always named, so
+// "Dana Kim asks an admin" also gets its tool (subtitleOf drops it there).
+function metaOf(card, whose) {
+  const tool = card.tool.label;
+  if (card.state !== 'waiting') return { tool, kicker: kickerOf(card, whose), warn: card.state === 'needs_check' };
+  // A waiting batch says what one approval covers; a table says its total (tableTotal, joined with a comma here too).
+  if (card.batch && whose === null && card.approverKind !== 'admins') return { tool, kicker: isTable(card.batch) ? tableTotal(card.batch).replace(' · ', ', ') : coversLine(card.batch), warn: false };
+  return { tool, kicker: kickerOf(card, whose), warn: false };
+}
+// Rows: the store's facts first, then the server's lines (or a custom tool's inputs), two at most (SingleRows in AskCard.tsx).
+function rowsOf(card) {
+  if (card.batch) return card.batch.firstRows.slice(0, CARD_ROWS).map(r => ({ ref: r.ref, label: '', main: r.main, sub: r.sub || '', amount: r.amount || '' }));
+  if (card.says) return [];
+  const det = (card.detail?.rows || []).map(r => ({ ref: r.order, label: '', main: r.customer, sub: '', amount: r.amount || '' }));
+  const lines = card.args ? card.args.map(a => ({ ref: '', label: a.k, main: a.v, sub: '', amount: '' })) : card.lines.map(l => ({ ref: '', label: '', main: l, sub: '', amount: '' }));
+  return [...det, ...lines].slice(0, CARD_ROWS);
+}
+function moreOf(card) {
+  if (card.batch) {
+    const n = card.batch.itemCount - Math.min(card.batch.itemCount, CARD_ROWS);
+    return { text: n > 0 ? moreItemsText(card.batch, n) : '', link: showsFullList(card) ? `See all ${fmt(card.batch.itemCount)}` : '' };
+  }
+  if (card.says) { const n = card.args ? card.args.length : card.lines.length; return { text: `${n} ${n === 1 ? 'input' : 'inputs'}`, link: 'Show more' }; }
+  const all = (card.detail?.rows || []).length + (card.args ? card.args.length : card.lines.length);
+  const n = all - Math.min(all, CARD_ROWS);
+  return n > 0 ? { text: `and ${n} more`, link: `Show ${n} more` } : { text: '', link: '' };
+}
+const UNREVIEWED = { admins: "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use.", person: "Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval." };
+// The caption under the answers: what the one you're on will do. "Always allow covers …" is the server's own line
+// (alwaysCovers); the others are new, fixed client words.
+function captionOf(card, b) {
+  if (b.key === 'always') return card.alwaysCovers !== undefined ? { lead: `${alwaysLabel(card)} covers `, text: card.alwaysCovers } : { lead: '', text: "Your Inhouse agent won't ask next time." };
+  const t = {
+    once: 'Just this one. It asks again next time.',
+    approve: card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : 'It goes out now, exactly as shown.',
+    level: `Approves this use and sets ${card.levelTool?.name ?? 'this tool'} to Always allow.`,
+    deny: 'Nothing goes out.',
+    withdraw: 'Takes your request back. Nothing goes out.',
+    sent: 'Marks it as sent.',
+    list: 'Opens every change, to say for each whether it went out.',
+    failed: 'Marks it as not sent.',
+  }[b.key];
+  return { lead: '', text: t || '' };
+}
+const ago = (min) => (min === 0 ? 'now' : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`);
+
+// ---- Sample cards (the demo's data, in the ActionCard shape) ----
+const SHOPIFY = { accountId: 'shopify:northline-outdoor', label: 'Shopify' };
+const SLACK = { accountId: 'slack:northline', label: 'Slack' };
+const LARK = { accountId: 'mcp:larkdesk', label: 'Larkdesk' };
+const NONE = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false };
+const ASK = { ...NONE, allowOnce: true, alwaysAllow: true, deny: true };
+const EXACT = { ...NONE, approve: true, deny: true };
+const base = { rev: 1, lines: [], records: 1, reachesCustomer: false, reversible: true, chatId: 'order-tags', askedBy: 'me', nudgeAlways: false, approverKind: 'person', can: NONE };
+const tagRow = { order: '#4512', customer: 'Harbor & Pine', amount: '$1,248.00' };
+const C = {
+  tag: { ...base, id: 'tag', kind: 'ask', state: 'waiting', title: 'Add a tag to order 4512', tool: SHOPIFY, lines: ['Tag: Wholesale'], detail: { rows: [tagRow] }, can: ASK, mins: 0,
+    alwaysCovers: 'tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.', result: 'Sent.' },
+  post: { ...base, id: 'post', kind: 'ask', state: 'waiting', title: 'Post to #ops-alerts in Slack', tool: SLACK, reversible: false, chatId: null, can: ASK, nudgeAlways: true, alwaysForRoutine: true, mins: 2,
+    lines: ['Reorder list for Monday is ready: 3 SKUs are under their reorder point. See the Monday reorder list.'],
+    routineRun: { routineName: 'Monday reorder list', when: 'today 7:30 AM' },
+    alwaysCovers: 'posting to #ops-alerts, up to 50 a day, in this routine only. It ends if the routine’s instruction changes.', result: 'Sent.' },
+  refund: { ...base, id: 'refund', kind: 'exact', state: 'waiting', title: 'Refund $238.00 (USD) on order 4838', tool: SHOPIFY, reachesCustomer: true, reversible: false, guardrail: 'money', can: EXACT, mins: 4,
+    lines: ['1 item, shipping $0.00.', '1 × line 48381', 'Restock the items: no.', 'The customer gets Shopify’s refund email: no.'], detail: { rows: [{ order: '#4838', customer: 'Nora Lindqvist', amount: '$238.00' }] }, result: 'Sent.' },
+  adminAsk: { ...base, id: 'adminAsk', kind: 'exact', state: 'waiting', title: 'Refund $238.00 (USD) on order 4838', tool: SHOPIFY, reachesCustomer: true, reversible: false, guardrail: 'money', can: EXACT, approverKind: 'admins', chatId: null, askedBy: 'dana', mins: 9,
+    lines: ['1 item, shipping $0.00.', '1 × line 48381', 'Restock the items: no.', 'The customer gets Shopify’s refund email: no.'], detail: { rows: [{ order: '#4838', customer: 'Nora Lindqvist', amount: '$238.00' }] } },
+  mine: { ...base, id: 'mine', kind: 'exact', state: 'waiting', title: 'Refund $96.50 (USD) on order 4861', tool: SHOPIFY, reachesCustomer: true, reversible: false, guardrail: 'money', approverKind: 'admins', waitingFor: 'an admin', mins: 12,
+    can: { ...NONE, withdraw: true }, lines: ['1 item, shipping $0.00.', 'Restock the items: no.'], detail: { rows: [{ order: '#4861', customer: 'Sam Reed', amount: '$96.50' }] } },
+  batch: { ...base, id: 'batch', kind: 'exact', state: 'waiting', title: 'Tag 450 orders as “VIP”', tool: SHOPIFY, records: 450, guardrail: 'bulk', can: EXACT, mins: 1, chatId: 'vip-tags',
+    batch: { itemCount: 450, totals: { records: 450, units: 450, unitsLabel: 'orders' }, firstRows: [{ ref: '#3901', main: 'Alex Moore', sub: 'Add tag VIP', amount: '$642.10' }, { ref: '#3902', main: 'Priya Shah', sub: 'Add tag VIP', amount: '$1,208.00' }] }, result: 'Sent. 450 of 450 went out' },
+  table: { ...base, id: 'table', kind: 'exact', state: 'waiting', title: 'Restock 12 items', tool: SHOPIFY, records: 12, guardrail: 'count', can: EXACT, mins: 11, chatId: 'ridge',
+    batch: { itemCount: 12, heads: { ref: 'Item', change: 'Where and why', amount: 'Stock' }, totals: { records: 12, units: 2400, unitsLabel: 'stock units' },
+      firstRows: [{ ref: '8001', main: 'Location 601, stock received', amount: '+20' }, { ref: '8002', main: 'Location 601, stock received', amount: '+40' }] } },
+  tool: { ...base, id: 'tool', kind: 'exact', state: 'waiting', title: 'Close ticket in Larkdesk', tool: LARK, reversible: false, guardrail: 'unreviewed', can: EXACT, mins: 0, chatId: 'ticket-refund',
+    levelTool: { name: 'close_ticket' }, args: [{ k: 'Ticket id', v: '5102' }, { k: 'Status', v: '“solved”' }, { k: 'Customer note', v: 'Hi Maya, your refund of $64.00 for order 4807 has gone back to your card.' }, { k: 'Notify customer', v: 'true' }] },
+  says: { ...base, id: 'says', kind: 'exact', state: 'waiting', title: 'Create an issue in Linear', tool: { accountId: 'mcp:linear', label: 'Linear' }, guardrail: 'count', can: EXACT, mins: 3, chatId: 'ridge',
+    says: 'Create an issue in the Ops team called “Ridge 40 seam check”, assigned to Dana Kim.', lines: ['team: "Ops"', 'title: "Ridge 40 seam check"', 'assignee: "Dana Kim"'] },
+  lapsed: { ...base, id: 'lapsed', kind: 'ask', state: 'waiting', title: 'Remove a tag from order 4470', tool: SHOPIFY, can: ASK, mins: 40, lines: ['Tag: Hold'], detail: { rows: [{ order: '#4470', customer: 'Owen Pratt', amount: '$312.50' }] },
+    lapsed: 'Your Inhouse agent was paused, so this needs your approval again.', alwaysCovers: 'removing the tag “Hold” from orders, up to 50 a day, 5 orders at a time. Other tags still ask.' },
+  team: { ...base, id: 'team', kind: 'ask', state: 'waiting', title: 'Remove a tag from order 4470', tool: SHOPIFY, can: NONE, askedBy: 'priya', chatId: null, mins: 25, lines: ['Tag: Hold'], detail: { rows: [{ order: '#4470', customer: 'Owen Pratt', amount: '$312.50' }] } },
+};
+const at = (k, patch) => ({ ...C[k], ...patch });
+const S = {
+  sending: at('tag', { state: 'sending', can: NONE }),
+  sent: at('tag', { state: 'sent', can: NONE, result: 'Sent.' }),
+  partly: at('batch', { state: 'sent', can: NONE, title: 'Tag 450 orders as “Loyalty”', result: 'Sent. 447 of 450 went out', batch: { ...C.batch.batch, failedCount: 3, firstRows: [{ ref: '#4101', main: 'Nina Alvarez', sub: 'Add tag Loyalty', amount: '$412.00' }, { ref: '#4102', main: 'Theo Brandt', sub: 'Add tag Loyalty', amount: '$389.50' }] } }),
+  failed: at('refund', { state: 'failed', can: NONE, result: 'It didn’t go out.' }),
+  check: at('tag', { state: 'needs_check', can: { ...NONE, resolve: true }, title: 'Add a tag to order 4377', lines: ['Tag: Gift'], detail: { rows: [{ order: '#4377', customer: 'Mia Torres', amount: '$189.00' }] }, result: 'It isn’t clear whether this went out. Check in the tool, then say whether it did.' }),
+  checkBatch: at('batch', { state: 'needs_check', can: { ...NONE, resolve: true }, result: 'Part of this went out. Orders 3901, 3902 went out. Order 3907 is unclear. Check in the tool, then say whether it went out.' }),
+  denied: at('refund', { state: 'denied', can: NONE }),
+  withdrawn: at('tag', { state: 'withdrawn', can: NONE, lapsed: 'The tool’s connection changed, so this was withdrawn. Ask the agent to propose it again.' }),
+  expired: at('post', { state: 'expired', can: NONE, lapsed: undefined }),
+};
+// Each case: the card, whose it is (null: the viewer's own), and the UI state it is drawn in.
+const W = [
+  { n: 1, c: C.tag, cap: 'Ask card', why: 'An operation a grant can cover. Allow once is the main answer; the caption says what Always allow covers.' },
+  { n: 2, c: C.post, cap: 'Routine ask, nudged', why: 'Allowed once 3 times in 30 days, so Always allow comes first. The routine line opens the run.' },
+  { n: 3, c: C.refund, cap: 'Exact card', why: 'Money, customers, no undo: Approve and No only, with the risk said plainly.' },
+  { n: 4, c: C.adminAsk, whose: 'Dana Kim', cap: "Admins card, as an admin sees it", why: 'Any admin answers; first answer wins. Names who asked.' },
+  { n: 5, c: C.mine, cap: 'Admins card, as its asker sees it', why: 'A member waits for an admin and can take it back.' },
+  { n: 6, c: C.batch, cap: 'Batch list', why: 'One answer covers exactly the 450 on the card. Two rows, then See all.' },
+  { n: 7, c: C.table, cap: 'Batch table', why: 'Rows are quantities, so it shows its column heads and total.' },
+  { n: 8, c: C.tool, cap: 'Custom tool nobody reviewed, admin', why: 'Its inputs as label and value; an admin may also set the tool to Always allow.' },
+  { n: 9, c: C.says, cap: 'Connected tool that says what it does', why: 'A plain sentence first; every input waits behind Show more.' },
+  { n: 10, c: C.lapsed, cap: 'Asks again', why: 'It was approved, then the agent was paused: the reason shows in amber.' },
+  { n: 11, c: C.team, whose: 'Priya Shah', cap: "A teammate's card (Approvals)", why: 'For reading only: no answers here.' },
+  { n: 12, c: C.refund, ui: { refusal: 'This changed before your answer arrived. Here it is now.' }, cap: 'Answer refused', why: 'Someone answered first, or it changed: the card says so under the answers.' },
+];
+const X = [
+  { n: 1, c: S.sending, ui: { ch: 'once' }, cap: 'Going out', why: 'Pressed here: that answer stays, the others step back, and the line under the title creeps on until it lands.' },
+  { n: 2, c: S.sent, cap: 'Done', why: 'The server’s result arrives word by word. In chat the card then folds into the steps row.' },
+  { n: 3, c: S.partly, cap: 'Partly done', why: 'A batch where some didn’t go out stays in view, with See all.' },
+  { n: 4, c: S.failed, cap: "Didn't go out", why: 'Stays in the thread, so it can be asked again.' },
+  { n: 5, c: S.check, cap: 'Needs a check', why: 'It isn’t clear whether it went out. Both answers are equal.' },
+  { n: 6, c: S.checkBatch, ui: { checkEach: true }, cap: 'Needs a check, batch', why: 'Unclear items are settled one at a time in the full list.' },
+  { n: 7, c: S.denied, cap: 'Not approved', why: 'A line is drawn through the ask. Nothing went out.' },
+  { n: 8, c: S.withdrawn, cap: 'Withdrawn', why: 'The server’s reason, in its words.' },
+  { n: 9, c: S.expired, cap: 'Expired', why: 'No one answered in 7 days.' },
+  { n: 10, c: C.batch, ui: { leftOver: 12, state: 'sending', ch: 'approve' }, cap: 'More arrived while you looked', why: 'The answer covered the 450 shown; 12 new ones wait for their own approval.' },
+  { n: 11, c: C.tag, ui: { held: true }, cap: "Couldn't refresh", why: 'Drawn from an earlier read; its answers wait until a fresh read lands.' },
+  { n: 12, c: C.tag, ui: { gone: true }, cap: 'No longer there', why: 'It was removed after it was read.' },
+  { n: 13, c: C.tag, ui: { loading: true }, cap: 'Loading', why: 'The first read, before the card is known.' },
+  { n: 14, c: C.tag, ui: { loadFailed: true }, cap: "Couldn't load", why: 'The first read failed.' },
+];
+
+// ---- The press flow, as the app runs it (AskCard.tsx): an answer redraws the card at once as approved (No: denied)
+// with every `can` false, then the server moves it to sending and sent. Withdraw and the two check answers wait for
+// the server (no guess). Each case keeps one UI state; the markup never swaps elements, so every move is a transition. ----
+const T = { sending: 700, sent: 2600, fold: 1500, wait: 420 };
+const ui = (self, key) => self.state.ui[key] || {};
+function setU(self, key, patch) { self.setState(s => ({ ui: { ...s.ui, [key]: { ...(s.ui[key] || {}), ...patch } } })); }
+function later(self, f, ms) { (self.timers = self.timers || []).push(setTimeout(f, ms)); }
+function stopAll(self) { (self.timers || []).forEach(clearTimeout); self.timers = []; Object.values(self.lv || {}).forEach(clearTimeout); }
+function press(self, key, card, b, folds) {
+  const u = ui(self, key); if ((u.state && u.state !== 'waiting' && u.state !== 'needs_check') || u.busy) return;
+  if (b.kind === 'answer' || b.kind === 'level') {
+    if (b.choice === 'deny') { setU(self, key, { state: 'denied', ch: 'deny', hv: null }); if (folds) later(self, () => setU(self, key, { folded: true }), T.fold); return; }
+    setU(self, key, { state: 'approved', ch: b.key });
+    later(self, () => setU(self, key, { state: 'sending' }), T.sending);
+    later(self, () => setU(self, key, { state: 'sent', result: card.batch ? card.result : 'Sent.' }), T.sent);
+    if (folds) later(self, () => setU(self, key, { folded: true }), T.sent + T.fold);
+    return;
+  }
+  // Withdraw and resolve: the pressed answer holds, disabled, until the server answers.
+  setU(self, key, { busy: true, ch: b.key });
+  later(self, () => setU(self, key, b.kind === 'withdraw' ? { busy: false, state: 'withdrawn' } : { busy: false, state: b.outcome, result: b.outcome === 'sent' ? 'Sent.' : 'It didn’t go out.' }), T.wait);
+}
+// Moving from one answer to the next fires leave then enter; a leave only counts after 60ms, so the highlight goes
+// straight across, and its direction comes from what is drawn now.
+function onWord(self, key, b) { self.lv = self.lv || {}; clearTimeout(self.lv[key]); const u = ui(self, key); if (u.hv === b) return; setU(self, key, { hv: b, pv: u.hv || b }); }
+function offWord(self, key) { self.lv = self.lv || {}; clearTimeout(self.lv[key]); self.lv[key] = setTimeout(() => { const u = ui(self, key); if (u.hv) setU(self, key, { hv: null, pv: u.hv }); }, 60); }
+
+const words = s => (s ? s.split(' ').map((w, i) => ({ w, i })) : []);
+const PH = s => (s === 'waiting' ? 'wait' : s === 'approved' || s === 'sending' ? 'going' : 'done');
+// A sent batch some of whose items didn't go out reads amber, not green: "Partly done" is not a success.
+const kcls = c => (c.state === 'sent' && c.batch?.failedCount ? 'k-part' : KCLS[c.state] || '');
+const KCLS = { sent: 'k-good', failed: 'k-bad', needs_check: 'k-warn', denied: 'k-mute', withdrawn: 'k-mute', expired: 'k-mute', undone: 'k-mute' };
+
+// One case as the markup draws it.
+function view(self, key, sc, P, opts = {}) {
+  const u = { ...(sc.ui || {}), ...ui(self, key) };
+  const orig = sc.c, whose = sc.whose ?? null;
+  const state = u.state || orig.state;
+  const card = { ...orig, state, can: state === orig.state && !u.busy ? orig.can : NONE, ...(u.result ? { result: u.result } : {}) };
+  const ph = PH(state);
+  // Pressed here: the answers stay while it goes out, the pressed one marked (a card read cold in approved/sending has none).
+  const pressedHere = !!u.ch && ph === 'going';
+  // The answers that were pressed are the waiting card's (C holds every card as it waited).
+  const waitCard = C[orig.id] || orig;
+  const btns = buttonsOf(pressedHere || u.busy ? waitCard : card).concat(u.checkEach && state === 'needs_check' ? [{ kind: 'list', label: 'Check each change', primary: true, key: 'list' }] : []);
+  const main = btns.find(b => b.primary) || null;
+  const cur = pressedHere || u.busy ? u.ch : u.hv || null;
+  const keys = btns.map(b => b.key);
+  const d = keys.indexOf(cur) - keys.indexOf(u.pv || cur);
+  const covers = alwaysCoversOf(waitCard, btns);
+  const shownCap = u.hv || (covers !== null ? 'always' : main ? main.key : btns[0] && btns[0].key);
+  const metaW = metaOf({ ...orig, state: 'waiting' }, whose), meta = metaOf(card, whose);
+  const final = ph === 'done' ? outcomeOf(card, whose) : null;
+  const hid = `h-${key}`;
+  const strike = state === 'denied' || state === 'undone';
+  const logo = LOGO[orig.tool.accountId.split(':')[0]] || ic('plug', P.fg3);
+  const rows = rowsOf(orig);
+  const more = moreOf(card);
+  const folded = !!u.folded;
+  return { n: sc.n, capText: sc.cap || '', why: sc.why || '', hid,
+    wrapCls: `${folded ? 'is-folded' : ''}${opts.fold ? ' can-fold' : ''}`,
+    phCls: `ph-${ph}${final !== null || state === 'denied' ? ' is-out' : ''}${strike ? ' is-no' : ''}${['withdrawn', 'expired'].includes(state) ? ' is-mute' : ''}${state === 'sent' ? ' is-yes' : ''} ${kcls(card)}${u.busy ? ' is-busy' : ''}${u.gone ? ' is-gone' : ''}`,
+    loading: !!u.loading, loadFailed: !!u.loadFailed, body: !u.loading && !u.loadFailed,
+    logo, meta, k0: metaW.kicker, k1: ph === 'going' ? kickerOf(card, whose) : 'Approved', k2: u.gone ? 'No longer there' : ph === 'done' ? meta.kicker : '',
+    time: ago(orig.mins), open: !!(opts.open && orig.chatId), openLabel: `Open the task: ${orig.title}`, chevIc: ic('chev', P.mfg, 2), repeatIc: ic('repeat', P.fg3),
+    title: orig.title,
+    routine: orig.routineRun ? `From ${orig.routineRun.routineName}, ${orig.routineRun.when}` : '',
+    says: u.gone ? '' : orig.says || '', unrev: orig.guardrail === 'unreviewed' && !orig.batch ? UNREVIEWED[orig.approverKind] : '',
+    hasRows: rows.length > 0, rows, rowsCls: orig.batch && isTable(orig.batch) ? 'is-table' : orig.args ? 'is-args' : '',
+    heads: orig.batch && orig.batch.heads ? orig.batch.heads : null,
+    more: u.gone ? { text: '', link: '' } : more, risk: u.gone || orig.guardrail === 'unreviewed' ? '' : riskLine(orig) || '', lapse: state === 'waiting' && orig.lapsed ? orig.lapsed : '',
+    goneText: u.gone ? "This isn't there any more." : '',
+    oa: ph === 'going' && !u.gone ? words(outcomeOf(card, whose)) : [], ob: u.gone ? [] : words(final || ''),
+    leftOver: u.leftOver ? `${moreArrivedText(u.leftOver)} They're in Approvals.` : '',
+    held: !!u.held, showBtns: btns.length > 0 && !u.held && !u.gone && (ph === 'wait' || state === 'needs_check' || pressedHere || u.busy),
+    bs: btns.map(b => ({ label: b.label, primary: !!b.primary,
+      aria: b.kind === 'level' ? `Always allow this tool in ${orig.tool.label}` : b.kind === 'withdraw' || b.kind === 'resolve' ? `${b.label}: ${orig.title}` : '',
+      desc: b.key === 'always' && covers !== null ? `cv-${key}` : '',
+      cls: [b.primary && 'p', b.key === cur && 'cur', ((b.key === cur && d < 0) || (b.key === u.pv && b.key !== cur && d > 0)) && 'or',
+        !pressedHere && u.hv === b.key && 'hv', (pressedHere || u.busy) && u.ch === b.key && 'ch', u.kb && u.hv === b.key && 'kb', u.held && 'held'].filter(Boolean).join(' '),
+      press: () => press(self, key, orig, b, opts.fold), enter: () => onWord(self, key, b.key), leave: () => offWord(self, key) })),
+    caps: btns.map(b => { const c = captionOf(waitCard, b); return { lead: c.lead, text: c.text, cls: ph === 'wait' || state === 'needs_check' ? (shownCap === b.key ? 'on' : '') : '', id: b.key === 'always' ? `cv-${key}` : '' }; }),
+    refusal: u.refusal || '',
+    foldIc: ic(state === 'denied' ? 'block' : 'check', P.mfg, 2),
+    foldA: `${orig.approverKind === 'admins' ? 'Asked an admin to approve' : 'Asked you to approve'}: ${orig.title}`,
+    foldB: `${orig.tool.label}, ${kickerOf(card, whose).toLowerCase()}. ${final || ''}`.trim() };
+}
+
+const STEPS = [
+  { name: 'Waiting', what: 'The ask is the largest thing on the card. The ink button is the main answer; the caption already says what Always allow covers, the server’s own words.', spec: 'title 22/600 · answers 36px, radius 10 · caption 12.5px', dur: 1300, ui: {} },
+  { name: 'On Allow once', what: 'The ink brightens a step and its chevron grows a stem. The caption says what this answer does.', spec: 'bg 180ms · stem scaleX 0→1, head +3px, 200ms --e-out', dur: 1200, ui: { tag: { hv: 'once', pv: 'once' } } },
+  { name: 'On Always allow', what: 'A soft tint arrives from the side you came. The caption is what Always allow covers.', spec: 'clip-path in 320ms --e-out, 70ms later', dur: 1500, ui: { tag: { hv: 'always', pv: 'once' } } },
+  { name: 'On No', what: 'No sits with the other answers. The tint leaves toward where you went and arrives from where you came.', spec: 'out 200ms ease-in · in 320ms --e-out', dur: 1300, ui: { tag: { hv: 'deny', pv: 'always' } } },
+  { name: 'Tab to an answer', what: 'From the keyboard: the same tint, plus the app’s focus outline, which only shows for keys.', spec: ':focus-visible · 2px outline, 2px offset', dur: 1300, ui: { tag: { hv: 'always', pv: 'deny', kb: true } } },
+  { name: 'Press Allow once', what: 'At once, as the app does: Approved. The pressed answer stays, the others step back, and the line under the title creeps on (sending has no set length).', spec: 'press .97 · others .3 · line → 85% over 8s', dur: 900, ui: { tag: { state: 'approved', ch: 'once' } } },
+  { name: 'Going out now', what: 'The server moves it to sending. The words roll; nothing else jumps.', spec: 'kicker roll 420ms spring', dur: 1500, ui: { tag: { state: 'sending', ch: 'once' } } },
+  { name: 'Done', what: 'The server’s result arrives word by word, the line completes, and the answers fold away.', spec: 'words 22ms apart, blur 4px→0 · rows 1fr→0fr 500ms --e-dr', dur: 1500, ui: { tag: { state: 'sent', result: 'Sent.', ch: 'once' } } },
+  { name: 'Folds into the steps row', what: 'In chat, a sent card leaves the thread for the turn’s steps row, as it does today.', spec: 'card 1fr→0fr · row 0fr→1fr · 500ms --e-dr', dur: 1500, ui: { tag: { state: 'sent', result: 'Sent.', ch: 'once', folded: true } } },
+  { name: 'Refund: on No', what: 'An exact card: Approve and No only, and the risk said plainly.', spec: 'same tint, same caption', dur: 1300, ui: { tag: { state: 'sent', result: 'Sent.', folded: true }, refund: { hv: 'deny', pv: 'approve' } } },
+  { name: 'Not approved', what: 'A line is drawn through the ask, and the app’s words follow: You said no. Nothing went out.', spec: 'strike 560ms --e-io', dur: 1500, ui: { tag: { state: 'sent', result: 'Sent.', folded: true }, refund: { state: 'denied', ch: 'deny' } } },
+  { name: 'Folds too', what: 'A No leaves the thread at once, into the same row.', spec: 'same fold', dur: 1500, ui: { tag: { state: 'sent', result: 'Sent.', folded: true }, refund: { state: 'denied', ch: 'deny', folded: true } } },
+];
+const STATUS = s => (s.refund?.state === 'denied' ? 'Thinking' : s.tag?.state === 'approved' || s.tag?.state === 'sending' ? 'Sending your OK' : 'Waiting for your OK');
+
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { ui: {}, step: -1 }; }
+  componentWillUnmount() { stopAll(this); }
+  renderVals() {
+    const th = this.props.theme ?? 'dark', P = PAL[th], v = this.props.view ?? 'stage';
+    const go = i => { stopAll(this); this.setState({ step: i, ui: STEPS[i].ui }); };
+    const play = () => { go(0); let t = 0; STEPS.forEach((s, i) => { if (i) later(this, () => this.setState({ step: i, ui: STEPS[i].ui }), t); t += s.dur; }); };
+    const replay = () => { stopAll(this); this.setState({ step: -1, ui: {} }); };
+    const H = {
+      stage: ['Approval card · final · in a chat', 'The ask is a sentence, the answer is one ink button', "The Sentence card with Ink answers, on the app's own logic: every word, button and state here is the one ask-card.ts draws. Press any step or Play, or answer the cards yourself."],
+      waiting: ['Approval card · final · every kind, waiting', 'Every card the server can send, as it waits', 'Twelve cases from the real contract: who may answer, what it covers, and how it says so. Every one is live: hover, tab and press.'],
+      states: ['Approval card · final · after an answer, and the edges', 'Every state a card can reach', 'All ten states, plus loading, gone, a failed read and a refused answer. Press the answers that are left to see them settle.'],
+      approvals: ['Approval card · final · on the Approvals page', 'The same card on Approvals', 'Needs your approval and Waiting on your team, with the same card as the chat. Here it can name who asked and open its task.'],
+      run: ['Approval card · final · in a routine run', 'A run’s approvals, compact and full', 'The run report lists what it drafted as compact rows in the card’s own words, and an approval in the report is the same card.'],
+    }[v];
+    const mk = (list, pre, opts) => list.map(sc => view(this, `${pre}${sc.n}`, sc, P, opts));
+    const out = { theme: th, eyebrow: H[0], h1: H[1], pitch: H[2], replay, play, isStage: v === 'stage', isGrid: v === 'waiting' || v === 'states', isApprovals: v === 'approvals', isRun: v === 'run',
+      askLine: "Tag Harbor & Pine's order as Wholesale, and refund Nora's torn shirt.", agentLine: 'I need your OK for both:', statusLine: STATUS(this.state.ui),
+      steps: STEPS.map((s, i) => ({ n: i + 1, name: s.name, what: s.what, spec: s.spec, cls: this.state.step === i ? 'on' : '', go: () => go(i) })),
+      stageCards: [], cards: [], mineCards: [], teamCards: [], runRows: [], runCards: [], mineCount: 0, teamCount: 0 };
+    if (v === 'stage') out.stageCards = [view(this, 'tag', { n: 1, c: C.tag }, P, { fold: true }), view(this, 'refund', { n: 2, c: C.refund }, P, { fold: true })];
+    if (v === 'waiting') out.cards = mk(W, 'w', {});
+    if (v === 'states') out.cards = mk(X, 'x', {});
+    if (v === 'approvals') {
+      out.mineCards = mk([{ n: 1, c: C.tag }, { n: 2, c: C.adminAsk, whose: 'Dana Kim' }, { n: 3, c: C.batch }], 'a', { open: true });
+      out.teamCards = mk([{ n: 4, c: C.team, whose: 'Priya Shah' }], 'a', { open: true });
+      out.mineCount = 3; out.teamCount = 1;
+    }
+    if (v === 'run') {
+      const R = [{ c: C.post }, { c: at('post', { state: 'sent', title: 'Post to #buying in Slack', result: 'Sent.' }) }, { c: at('post', { state: 'expired', title: 'Post to #ops-alerts in Slack', mins: 4000 }) }];
+      out.runRows = R.map(r => ({ logo: LOGO.slack, title: r.c.title, tool: r.c.tool.label, kicker: kickerOf(r.c), cls: kcls(r.c), chev: ic('chev', P.mfg, 2) }));
+      out.runCards = mk([{ n: 1, c: C.post }], 'r', {});
+    }
+    return out;
+  }
+}
+
+</script>
+</body>
+</html>

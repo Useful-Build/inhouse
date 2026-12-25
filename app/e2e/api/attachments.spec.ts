@@ -241,17 +241,17 @@ test('a file the agent writes outside outputs/ is refused, and the same turn sav
   expect(got.text).toBe(WRITE_OUTSIDE_CONTENT)
 })
 
-// Prompt v9 S-04: the runner refuses an HTML page after the query, so the agent can't hear of it that turn. The chat's next
-// turn ends with the server's line naming the page and why; the scenario answers only when its prompt carries that line.
+// The runner refuses a zip after the query, so the agent can't hear of it that turn. The chat's next
+// turn ends with the server's line naming the file and why; the scenario answers only when its prompt carries that line.
 test("a file the runner didn't keep is named, with why, in the chat's next turn", { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
-  const first = await send(request, dana, chat, 'scenario:write-refused-type make a sales page')
-  expect(textOf(await answerOf(request, dana, chat, first.turnId))).toBe('Writing the page.\nWrote outputs/page.html.')
+  const first = await send(request, dana, chat, 'scenario:write-refused-type zip the sales pages')
+  expect(textOf(await answerOf(request, dana, chat, first.turnId))).toBe('Writing the pages.\nWrote outputs/pages.zip.')
   const l = await call(request, dana, 'GET', `/api/chats/${chat}/files`)
   expect(l.status, l.text).toBe(200)
   expect(l.json.items.filter((f: { kind: string }) => f.kind === 'output')).toHaveLength(0)
-  const second = await send(request, dana, chat, 'scenario:told-not-saved where is the page?')
+  const second = await send(request, dana, chat, 'scenario:told-not-saved where are the pages?')
   expect(textOf(await answerOf(request, dana, chat, second.turnId))).toBe(NOT_SAVED_ANSWER)
 })
 

@@ -89,7 +89,7 @@ const runStartFields = fc.record({
   sessionId: fc.uuid({ version: 4 }),
   resume: fc.constant(true),
   prompt: fc.string({ maxLength: 200 }),
-  model: fc.constantFrom('claude-sonnet-5-5', 'claude-opus-5-5'),
+  model: fc.constantFrom('claude-sonnet-5-6', 'claude-opus-5-6'),
   sideModel: fc.constant('claude-haiku-5-5'),
   systemPrompt: fc.string({ maxLength: 200 }),
   attachments: fc.uniqueArray(fc.stringMatching(/^[a-z0-9-]{1,20}\.pdf$/).map((n) => `inputs/${n}`), { maxLength: ATTACHMENTS_MAX }),
@@ -202,7 +202,7 @@ describe('RunStart', () => {
     expect(start).not.toHaveProperty('subagentModel')
     const helper = { description: 'Finds facts on the web.', prompt: 'You research.\n\tCite every source.' }
     const agents = { researcher: helper, analyst: helper }
-    const parses = (extra: Record<string, unknown>) => RunStart.safeParse({ subagentModel: 'claude-sonnet-5-5', ...start, ...extra }).success
+    const parses = (extra: Record<string, unknown>) => RunStart.safeParse({ subagentModel: 'claude-sonnet-5-6', ...start, ...extra }).success
     expect(parses({ agents, actions: true })).toBe(true)
     expect(parses({ subagentModel: undefined, actions: false })).toBe(true)
     // agents and subagentModel come together.
@@ -1038,6 +1038,11 @@ describe('the timing record on the wire (v10)', () => {
     const { timing: _, ...without } = event
     expect(terminalForPeer(event, version)).toEqual(version >= SPEED_VERSION ? event : without)
     expect(terminalForPeer(without, version)).toEqual(without)
+  })
+
+  it('cold_why is a code only: no words, ids or numbers', () => {
+    expect(RunTiming.safeParse({ ...timing, cold_why: 'another_launch' }).success).toBe(true)
+    for (const bad of ['', 'another launch', 'chat-1', 'Displaced', 'a'.repeat(41), 1]) expect(RunTiming.safeParse({ ...timing, cold_why: bad }).success, String(bad)).toBe(false)
   })
 
   it('GET /boot: three durations, each a whole number of ms or null', () => {

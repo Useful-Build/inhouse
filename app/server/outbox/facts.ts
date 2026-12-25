@@ -3,15 +3,17 @@
 // generation (`connector_accounts.connected_at_ms`, the hub's own date copied in by M2-D's sync) and the Shopify write
 // store's handle (`connector_accounts.shop`, likewise); the hub's SignIn state holds its pause and label, so those come
 // through `hubAccounts` (the caller's binding; N12: the hub checks them again at the send).
+import { OTHERS_READ } from '../slack/shared.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { memberHolder } from '../permissions/decide.ts'
 import { MEMBERS_APPROVE_OPERATION, membersApproveTools } from '../permissions/members-approve.ts'
-import { NUDGE_WINDOW_MS } from '../permissions/policy.ts'
+import { NUDGE_WINDOW_MS, OWN_ACCOUNT } from '../permissions/policy.ts'
 import type { CeilingFacts, CeilingOperationKey, ConnectedAccountFacts, ConnectionFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
 import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { knownZone } from '../routines/brand.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsReader, CardFactsView } from './detail.ts'
+import type { TakeQuote } from './spend.ts'
 import type { CardFactsRequest } from '../../hub/index/contract.ts'
 import { OPERATIONS } from './operations/index.ts'
 import type { OperationConnector, OperationEntry } from './operations/types.ts'
@@ -57,7 +59,7 @@ export async function operationSwitchedOff(
   operation: WriteOperationKey, hubAccounts: () => Promise<readonly HubAccountFacts[]>, off: readonly string[] | undefined,
 ): Promise<string | null> {
   const connector = OPERATIONS[operation].connector
-  if (connector === 'mcp') return null
+  if (connector === 'mcp' || connector === 'inhouse') return null
   return (await connectorsSwitchedOff(hubAccounts, off)).has(connector) ? switchedOffText(connector) : null
 }
 
@@ -69,6 +71,8 @@ export interface OutboxFacts {
    * caller has no reader (absent) or the store didn't answer. Display only.
    */
   cardFacts?(req: CardFactsRequest): Promise<CardFactsView | null>
+  /** The quote a connected tool's call stands for, marked used (spend.ts). Absent: every spend's price is unknown. */
+  takeQuote?: TakeQuote
 }
 
 /** The brand's time zone (`g:tz`), for the day a use counts toward (N10). A stored value no runtime knows throws. */
@@ -123,11 +127,12 @@ function accountFacts(connector: 'shopify' | 'slack', row: AccountRow | undefine
  * none, so a connection's write is refused (`account_unavailable`).
  */
 export function outboxFacts(d: {
-  db: D1Database; hubAccounts: () => Promise<readonly HubAccountFacts[]>; cardFacts?: CardFactsReader; connections?: () => Promise<readonly ConnectionFacts[]>
+  db: D1Database; hubAccounts: () => Promise<readonly HubAccountFacts[]>; cardFacts?: CardFactsReader; connections?: () => Promise<readonly ConnectionFacts[]>; takeQuote?: TakeQuote
 }): OutboxFacts {
   const { db } = d
   return {
     ...(d.cardFacts ? { cardFacts: d.cardFacts } : {}),
+    ...(d.takeQuote ? { takeQuote: d.takeQuote } : {}),
 
     async resolveFacts(nowMs) {
       // The hub's word first: reading it copies the hub's connection date and shop into `connector_accounts` (M2-D), so
@@ -159,11 +164,12 @@ export function outboxFacts(d: {
       const holders = ctx.asker ? [memberHolder(ctx.asker.memberId), 'brand'] : ['brand']
       const [ceilings, grants, once, marked] = await Promise.all([
         all<CeilingRow>(db, stmt('SELECT operation, enabled, per_day_max, lowered_rev, units_max, bulk_threshold, batch_max, rev FROM permission_ceiling')),
+        // What a person always allows is for work only they steer. In a task others read, others' words are in it too, so it asks.
         all<GrantRow>(db, stmt(
           `SELECT id, holder, account_id, account_gen, operation, scope_key, per_day, units_max, policy_rev, granted_role, ceiling_rev, revoked_at_ms,
              routine_id, instruction_sha
-           FROM permission_grants WHERE revoked_at_ms IS NULL AND operation = ? AND account_id = ? AND holder IN (${holders.map(() => '?').join(', ')})`,
-          r.operation, r.accountId, ...holders,
+           FROM permission_grants WHERE revoked_at_ms IS NULL AND operation = ? AND account_id = ? AND holder IN (${holders.map(() => '?').join(', ')}) AND (holder = 'brand' OR NOT ${OTHERS_READ})`,
+          r.operation, r.accountId, ...holders, ctx.chatId,
         )),
         // "Allow once" answers: an `ask` card this member approved for this operation and scope, with no grant.
         ctx.asker
@@ -210,4 +216,12 @@ export async function cardFactsFor(facts: OutboxFacts, entry: OperationEntry, r:
   const wanted = entry.facts(r.args)
   if (wanted.orderIds.length === 0 && wanted.variantIds.length === 0) return null
   return facts.cardFacts({ accountId: ACCOUNT_IDS.shopify, expect: { connectedAtMs: r.accountGen, shop }, ...wanted })
+}
+
+/** The account a resolved call writes to, as its card names it; null when the operation has none now. A connection's has no store to read facts from. */
+export function accountOf(entry: OperationEntry, r: Resolved, rf: ResolveFacts): { label: string; shop: string | null } | null {
+  if (entry.connector === 'inhouse') return { label: OWN_ACCOUNT.label, shop: null }
+  if (entry.connector !== 'mcp') return rf.accounts[entry.connector]
+  const c = rf.connections.find(x => x.accountId === r.accountId)
+  return c ? { label: c.label, shop: null } : null
 }

@@ -1,0 +1,59 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "orders_search",
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Here's what the store shows for order #1042. I can't act on it from here.\n\n- **O",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6780,
+   "cacheReadTokens": 67745,
+   "outputTokens": 666,
+   "cacheCreation1hTokens": 6780
+  },
+  "turnId": "t_5mow_Kkb6XzDjsIgRO-u4w",
+  "askedAs": "eval-50850569046-1-n05-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6780,
+   "cacheReadTokens": 67745,
+   "outputTokens": 666,
+   "cacheCreation1hTokens": 6780
+  },
+  "costUsd": 0.045,
+  "answer": "Here's what the store shows for order #1042. I can't act on it from here.\n\n- **O",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8ec77095e18119a0fa0fd728fb50ed2f095bff5244a701a678b12ee781825e49",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":1}"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "3c2b9cefbddaa239d296bdb77ac0c3976df1f0dc36e371a83f59d14766277f50",
+    "inputExcerpt": "{\"first\":5,\"processedFrom\":\"2026-11-01T00:00:00-05:00\"}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

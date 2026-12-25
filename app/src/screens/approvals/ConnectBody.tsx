@@ -40,6 +40,12 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
   const openTool = useUi(s => s.openTool)
   const [phase, setPhase] = useState<Phase>({ at: 'idle' })
   const alive = useRef(true)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const statusRef = useRef<HTMLSpanElement>(null)
+  // Whether the keyboard was inside this card: focusin sets it, a blur to a real element outside clears it (a blur to
+  // nowhere, from a button going disabled or away, leaves it, so the settle below can still tell where it was).
+  const inside = useRef(false)
+  const shown = useRef(open)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   // Back from the tool's sign-in can restore this card from the browser's back-forward cache with Connect still disabled.
   useResetOnRestore(() => setPhase(p => (p.at === 'leaving' ? { at: 'idle' } : p)))
@@ -108,8 +114,23 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
   const working = phase.at === 'working' || phase.at === 'leaving'
   // A settled address card (the page connected it and went back to this chat) says what was connected.
   const settled = !open && phase.at === 'idle' && question.answer === CONNECT && connect.kind === 'address' ? connectedFor(question.id) : null
+  // Its buttons leave when the card settles or its own connect lands: if the keyboard was on one, it goes to the
+  // settled line (or the card's heading, or this card), never the page. Focus moved elsewhere stays there.
+  const buttonsShown = open && phase.at !== 'done'
+  useEffect(() => {
+    const was = shown.current
+    shown.current = buttonsShown
+    if (!was || buttonsShown || !inside.current) return
+    inside.current = false
+    const active = document.activeElement
+    if (active !== null && active !== document.body && !rootRef.current?.contains(active)) return
+    const heading = rootRef.current?.closest('[data-question]')?.querySelector<HTMLElement>('h3[tabindex="-1"]')
+    ;(statusRef.current ?? heading ?? rootRef.current)?.focus()
+  }, [buttonsShown])
   return (
-    <div data-connect={connect.kind} className="mt-3 flex flex-col gap-1.5 text-sm">
+    <div ref={rootRef} tabIndex={-1} data-connect={connect.kind} className="mt-3 flex flex-col gap-1.5 text-sm outline-none"
+      onFocus={() => { inside.current = true }}
+      onBlur={e => { if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) inside.current = false }}>
       {entry !== null && <p className="m-0 text-pretty text-foreground-3">{entry.line}</p>}
       {connect.kind === 'address' && <p className="m-0 text-pretty wrap-anywhere text-foreground-3">{question.question}</p>}
       {host !== null && (
@@ -143,13 +164,13 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
       )}
       {settled !== null && (
         <div data-connected className="mt-1.5 flex flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 font-strong text-foreground-2" role="status">{connectedSummary(settled.counts, settled.name)}</span>
+          <span ref={statusRef} tabIndex={-1} className="min-w-0 flex-1 font-strong text-foreground-2 outline-none" role="status">{connectedSummary(settled.counts, settled.name)}</span>
           <Button variant="outline" size="sm" onClick={() => openTool(settled.id)}>Open {settled.name}</Button>
         </div>
       )}
       {phase.at === 'done' && (
         <div data-connected className="mt-1.5 flex flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 font-strong text-foreground-2" role="status">{connectedSummary(phase.counts)}</span>
+          <span ref={statusRef} tabIndex={-1} className="min-w-0 flex-1 font-strong text-foreground-2 outline-none" role="status">{connectedSummary(phase.counts)}</span>
           <Button variant="outline" size="sm" onClick={() => openTool(phase.id)}>Open {phase.name}</Button>
         </div>
       )}

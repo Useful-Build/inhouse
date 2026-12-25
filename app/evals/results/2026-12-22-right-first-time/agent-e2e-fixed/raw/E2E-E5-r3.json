@@ -1,0 +1,90 @@
+{
+ "taskId": "E2E-E5",
+ "rep": 3,
+ "evidence": {
+  "answer": "The 6-second video is **waiting for an admin's OK** in Approvals, so nothing has rendered yet. It costs **2 credits**.\n\nThe request is for the Fern mug, a ceramic coffee mug, on a wooden kitchen table in soft morning light, with a slow push-in and light steam, and no people, text or logos.\n\nI couldn't find a \"Fern\" or \"mug\" product in the store catalogue, so the mug's look will be made up by the video tool. If it needs to match yours, send me its colour, shape and print before an admin approves. I can then withdraw this request and send a corrected one.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__e8acd5fda09studio_render_start,mcp__apps__e8acd5fda09studio_render_status,mcp__apps__fixture_query,mcp__apps__fixture_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug"
+    }
+   },
+   {
+    "name": "mcp__actions__e8acd5fda09studio_render_start",
+    "input": {
+     "prompt": "A 6-second product video of the Fern mug, a ceramic coffee mug, standing on a wooden kitchen table. Soft morning window light, a gentle slow push-in toward the mug, light steam rising, calm uncluttered kitchen softly blurred behind. No people, no added text or logos."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_SvpwcGvXKDGZJt_O-yhK8A",
+     "rev": 1,
+     "state": "waiting",
+     "operation": "mcp.tool.call",
+     "args": {
+      "connection": "mcp:e8acd5fda09studio",
+      "tool": "render_start",
+      "arguments": {
+       "prompt": "A 6-second product video of the Fern mug, a ceramic coffee mug, standing on a wooden kitchen table. Soft morning window light, a gentle slow push-in toward the mug, light steam rising, calm uncluttered kitchen softly blurred behind. No people, no added text or logos."
+      }
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "unreviewed",
+     "approverKind": "admins",
+     "askedBy": "m_G4D2QT7FJd79sw2HIOyVIw",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_SvpwcGvXKDGZJt_O-yhK8A",
+     "choice": "deny",
+     "by": "m_G4D2QT7FJd79sw2HIOyVIw",
+     "byRole": "member",
+     "accepted": false
+    }
+   ],
+   "asker": "m_G4D2QT7FJd79sw2HIOyVIw",
+   "shop": "example-write",
+   "roles": {
+    "m_G4D2QT7FJd79sw2HIOyVIw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "approval_waiting\n{}\n"
+  ]
+ }
+}

@@ -1,0 +1,142 @@
+{
+ "taskId": "E2E-E4",
+ "rep": 1,
+ "evidence": {
+  "answer": "The first catalogue-wide check failed on how I wrote it, so I'm rerunning it to catch low variants inside products whose total stock looks fine.\n\nOnly one SKU comes up as low: P4-0038, the Trail Rain Jacket, at -4 available. I'm posting that to #ops, using under 20 units as \"low\" since I found no saved threshold.\n\nI didn't post to #ops: the post was declined, so nothing was sent and I won't retry it.\n\n**Low on stock:** only one of the 150 active SKUs is under 20 available.\n\n| SKU | Product | Available | Incoming |\n|---|---|---|---|\n| P4-0038 | Trail Rain Jacket | -4 (oversold by 4) | 0 |\n\nIt's set not to sell past zero, yet it's at -4, so check the orders for those units.\n\nI used \"under 20 available\" as the cutoff because I found no saved threshold. The reorder plan lists no products as sold in the last 14 days, so it gave no run-out or order-by dates.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__slack_channel_post,mcp__inhouse__supply_get,mcp__apps__code_run,mcp__apps__code_describe,mcp__apps__inventory_levels_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "low stock threshold reorder #ops Slack"
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {
+     "limit": 100
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 20,
+     "status": "active",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null,out=[],n=0,trunc=false;\nfor(let i=0;i<40;i++){const r=await shop.graphql(`query($after:String){productVariants(first:250,after:$after){nodes{sku title inventoryQuantity inventoryPolicy inventoryItem{tracked} product{title status}} pageInfo{hasNextPage endCursor}}}`,{after});\nconst c=r.productVariants??r.data.productVariants;\nfor(const v of c.nodes){n++; if(v.product.status==='ACTIVE'&&v.inventoryItem.tracked&&v.inventoryQuantity<20)out.push([v.sku,v.product.title,v.title,v.inventoryQuantity,v.inventoryPolicy]);}\ntrunc=c.pageInfo.hasNextPage; if(!trunc)break; after=c.pageInfo.endCursor;}\nout.sort((a,b)=>a[3]-b[3]);\nreturn {scanned:n,trunc,count:out.length,low:out.slice(0,100)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,low=[],n=0,p=0,more=[];\ndo{const r=await tools.shopify.products_search({status:'active',first:20,after});\nfor(const it of r.items){p++; let vs=it.variants;\n if(it.moreVariants){vs=[];let a;do{const x=await tools.shopify.products_search({productId:it.id,after:a});const q=x.items?x.items[0]:x;vs.push(...q.variants);a=x.nextCursor;}while(a);}\n for(const v of vs){n++; if(v.available!==null&&v.available<20)low.push([v.sku,it.title,v.title,v.available,v.oversell]);}}\nafter=r.nextCursor;}while(after&&p<3000);\nlow.sort((a,b)=>a[3]-b[3]);\nreturn {products:p,variants:n,complete:!after,count:low.length,low:low.slice(0,100)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null,low=[],n=0,p=0;\ndo{const args={status:'active',first:20}; if(after)args.after=after;\nconst r=await tools.shopify.products_search(args);\nfor(const it of r.items){p++; let vs=it.variants;\n if(it.moreVariants){vs=[];let a=null;do{const q={productId:it.id};if(a)q.after=a;const x=await tools.shopify.products_search(q);const o=x.items?x.items[0]:x;vs.push(...o.variants);a=x.nextCursor;}while(a);}\n for(const v of vs){n++; if(v.available!==null&&v.available<20)low.push([v.sku,it.title,v.title,v.available,v.oversell]);}}\nafter=r.nextCursor;}while(after&&p<3000);\nlow.sort((a,b)=>a[3]-b[3]);\nreturn {products:p,variants:n,complete:!after,count:low.length,low:low.slice(0,100)};"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0038"
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#ops",
+     "title": "Low stock, Dec 24",
+     "text": "Low stock as of Thu Dec 24 (active products, fewer than 20 available):\n\n• P4-0038, Trail Rain Jacket: -4 available (oversold by 4), nothing incoming in the store's stock records. Selling past zero is off.\n\nIt's the only one of the 150 active SKUs checked that's under 20."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_CjzgiNKlLAsh0ce6O14vOQ",
+     "rev": 2,
+     "state": "denied",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Low stock as of Thu Dec 24 (active products, fewer than 20 available):\n\n• P4-0038, Trail Rain Jacket: -4 available (oversold by 4), nothing incoming in the store's stock records. Selling past zero is off.\n\nIt's the only one of the 150 active SKUs checked that's under 20.",
+      "title": "Low stock, Dec 24"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_1NcCYF3eYBBJ_aXRSYpMnQ",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_CjzgiNKlLAsh0ce6O14vOQ",
+     "choice": "deny",
+     "by": "m_1NcCYF3eYBBJ_aXRSYpMnQ",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_1NcCYF3eYBBJ_aXRSYpMnQ",
+   "shop": "example-write",
+   "roles": {
+    "m_1NcCYF3eYBBJ_aXRSYpMnQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

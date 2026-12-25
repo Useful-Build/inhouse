@@ -12,7 +12,7 @@
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
 import type {
   ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
-  ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
+  ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, ListWriteToolsResult,
   ListToolsRequest,
 } from '../index/contract'
 import { CONNECTION_CAPS, SYNC_JOB } from '../index/contract'
@@ -247,9 +247,9 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
  * record (`unknown_tool`: a remove that tombstoned it before taking its index entry out) is left out, as it is gone. One
  * whose object answered anything else, or threw, is named as `unreadable` with the code, never dropped: the product
  * can't tell a silent gap from "gone" and would tombstone it. On the sync's read only (`tool_connections.sync`: beside a
- * turn's start and on the sweep, never in a turn's way), one waiting for review or holding a `changed` tool is first
- * asked to list again, which its object does only when a list would bring a confirmed tool back (recover.ts), and read
- * after; that list failing changes nothing here (the summary is read either way). Every other reader, the prompt's
+ * turn's start and on the sweep, never in a turn's way), one waiting for review or holding a `changed` or an `added` tool
+ * (in use, not hidden) is first asked to list again, which its object does only when a list would change that tool
+ * (recover.ts), and read after; that list failing changes nothing here (the summary is read either way). Every other reader, the prompt's
  * included, takes the summary as it is, so a slow server never holds a turn up.
  *
  * `options.only`: one connection, for a route that just changed it. Its summary is asked beside the index rather than
@@ -266,7 +266,7 @@ export async function listConnections(deps: ConnectionGatewayDeps, scope: Caller
   const read = async (accountId: string, asked: Promise<HubResult<ConnectionSummary>>): Promise<ConnectionListEntry | null> => {
     try {
       const s = await asked
-      if (recovers && s.ok && (s.value.state === 'needs_review' || s.value.tools.some(t => t.hidden === 'changed'))) {
+      if (recovers && s.ok && (s.value.state === 'needs_review' || s.value.tools.some(t => t.hidden === 'changed' || (t.added === true && t.hidden === null)))) {
         const again = await recoveredSummary(deps.object(accountId), accountId, s.value.owner)
         if (again !== null) return again
       }
@@ -377,11 +377,14 @@ export async function connectionIcon(deps: ConnectionGatewayDeps, scope: CallerS
 /**
  * Every confirmed `write` tool of every live, unpaused connection the scope's `actingMemberId` may use
  * (`methodHooks.listWriteTools`): a personal connection's for its owner only; with none, everyone's only.
+ * `options.only`: one connection's, no other object asked.
  */
-export async function listWriteTools(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
+export async function listWriteTools(deps: ConnectionGatewayDeps, scope: CallerScope, options?: { only?: string }): Promise<ListWriteToolsResult> {
   const parsed = CallerScopeSchema.safeParse(scope)
   if (!parsed.success || parsed.data.kind !== 'server') return err('invalid_args', 'scope')
-  return deps.hooks.listWriteTools({ deps }, parsed.data.actingMemberId)
+  const opts = ListConnectionsOptionsSchema.safeParse(options ?? {})
+  if (!opts.success) return err('invalid_args', 'options')
+  return deps.hooks.listWriteTools({ deps }, parsed.data.actingMemberId, opts.data.only)
 }
 
 // ---- The walks of the index (ServerGateway, index/index.ts) ----

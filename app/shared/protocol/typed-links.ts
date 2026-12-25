@@ -16,12 +16,12 @@ export const TYPED_LINKS_MAX = 5
 /** The longest typed link kept, in characters, as typed and as the URL parser writes it. */
 export const TYPED_LINK_MAX_CHARS = 1024
 /** Printable ASCII, no space: a link with anything else (a zero-width space, a Unicode tag character) could carry hidden data. */
-const VISIBLE_ASCII = /^[\x21-\x7e]+$/
+export const VISIBLE_ASCII = /^[\x21-\x7e]+$/
 
 /** Lowercase labels, at least two, no trailing dot: the protocol's `Hostname` rule. */
-const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/
+export const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/
 /** A last label of digits or `0x` hex reads as an IPv4 literal to a URL parser. */
-const NUMERIC_TLD = /\.(\d+|0x[0-9a-f]*)$/i
+export const NUMERIC_TLD = /\.(\d+|0x[0-9a-f]*)$/i
 
 /**
  * A link as every side compares it, or null when it can never be read as a typed link: parsed by the URL parser, plain

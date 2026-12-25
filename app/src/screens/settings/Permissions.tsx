@@ -44,7 +44,7 @@ export function Permissions() {
     setRefusal(null)
     agent.removePermission(p.id, p.rev).then(items => {
       setList({ status: 'ready', items })
-      showToast('Auto-approval removed. Your Inhouse agent will ask before doing this again.', { icon: 'check', ms: 4000 })
+      showToast('Auto-approval removed. Your Inhouse agent will ask before doing this again.', { icon: 'check' })
     }, (e: unknown) => {
       setRefusal(removeRefusal(e))
       read()

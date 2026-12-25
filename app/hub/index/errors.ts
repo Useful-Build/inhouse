@@ -1,6 +1,6 @@
 // HubError construction: a fixed text per code, plus safe names only (a tool name, scope handles). Never an upstream
 // body, header, token, secret, document or argument value.
-import type { HubError, HubErrorCode, HubResult } from './contract'
+import type { HubError, HubErrorCode, HubResult } from './contract.js'
 
 const TEXT: Record<HubErrorCode, string> = {
   invalid_args: 'invalid arguments',

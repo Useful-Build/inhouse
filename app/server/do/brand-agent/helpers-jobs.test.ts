@@ -39,7 +39,7 @@ beforeEach(() => { CHAT = `c_m1p${++chats}_${Math.random().toString(36).slice(2,
 
 /** An Opus turn whose helpers run on Sonnet (route 29's pick for a brand with Sonnet on), or none. */
 const opusTurn = (key: string, subagentModel?: string): SubmitTurn => ({
-  chatId: CHAT, by: { kind: 'person', memberId: MEMBER }, model: 'claude-opus-5-5', pickerId: 'opus', effort: 'medium',
+  chatId: CHAT, by: { kind: 'person', memberId: MEMBER }, model: 'claude-opus-5-6', pickerId: 'opus', effort: 'medium',
   sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [],
   input: { clientTurnKey: key, text: `question ${key}`, priority: 'next', model: 'opus', attachments: [] },
   ...(subagentModel === undefined ? {} : { subagentModel }),
@@ -52,15 +52,15 @@ const maxTurns = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), 
 
 describe('the helpers on a turn (failure 1)', () => {
   it('a turn with a helpers\' model starts with both helpers and that model, and its grant lets the model through', () => inAgent(async h => {
-    const t = ok(await h.core.submitTurn(opusTurn('key-helpers1', 'claude-sonnet-5-5')))
+    const t = ok(await h.core.submitTurn(opusTurn('key-helpers1', 'claude-sonnet-5-6')))
     await settle()
     const [rs] = placedStarts(h)
-    expect(rs).toMatchObject({ runId: t.turnId, model: 'claude-opus-5-5', subagentModel: 'claude-sonnet-5-5' })
+    expect(rs).toMatchObject({ runId: t.turnId, model: 'claude-opus-5-6', subagentModel: 'claude-sonnet-5-6' })
     expect(rs!.agents).toEqual(HELPER_AGENTS)
     expect(RunStart.safeParse(rs).success).toBe(true)
-    expect(h.turn(t.turnId).subagent_model).toBe('claude-sonnet-5-5')
+    expect(h.turn(t.turnId).subagent_model).toBe('claude-sonnet-5-6')
     const grant = h.tokens.check(await hashRunToken(rs!.runToken), 'model', h.clock.now)
-    expect(grant).toMatchObject({ turnId: t.turnId, model: 'claude-opus-5-5', sideModel: 'claude-haiku-5-5', subagentModel: 'claude-sonnet-5-5' })
+    expect(grant).toMatchObject({ turnId: t.turnId, model: 'claude-opus-5-6', sideModel: 'claude-haiku-5-5', subagentModel: 'claude-sonnet-5-6' })
   }))
 
   it('a turn without one (a routine, or a turn stored before M1-P) starts with neither key, and its grant has none', () => inAgent(async h => {
@@ -92,21 +92,21 @@ describe('upgrade (failure 2)', () => {
     expect(cols('run_tokens')).toContain('subagent_model')
     expect(h.turns()).toHaveLength(1)
     expect(h.turn(t.turnId)).toMatchObject({ client_key: 'key-oldrow1', subagent_model: null })
-    expect(h.tokens.check(await hashRunToken(rs!.runToken), 'model', h.clock.now)).toMatchObject({ turnId: t.turnId, model: 'claude-sonnet-5-5', subagentModel: null })
+    expect(h.tokens.check(await hashRunToken(rs!.runToken), 'model', h.clock.now)).toMatchObject({ turnId: t.turnId, model: 'claude-sonnet-5-6', subagentModel: null })
     // A restart over the upgraded tables starts a helpers turn.
     const h2 = h.restart()
-    ok(await h2.core.submitTurn({ ...opusTurn('key-newrow1', 'claude-sonnet-5-5'), chatId: `${CHAT}-b` }))
+    ok(await h2.core.submitTurn({ ...opusTurn('key-newrow1', 'claude-sonnet-5-6'), chatId: `${CHAT}-b` }))
     await settle()
-    expect(placedStarts(h2).at(-1)).toMatchObject({ subagentModel: 'claude-sonnet-5-5' })
+    expect(placedStarts(h2).at(-1)).toMatchObject({ subagentModel: 'claude-sonnet-5-6' })
   }))
 })
 
 describe('subagent spend is on the ledger (failure 3)', () => {
   it('a turn whose helper made model calls settles the sum of every call, the helper\'s included', () => inAgent(async h => {
-    const t = ok(await h.core.submitTurn(opusTurn('key-spend1', 'claude-sonnet-5-5'))).turnId
+    const t = ok(await h.core.submitTurn(opusTurn('key-spend1', 'claude-sonnet-5-6'))).turnId
     await settle()
     // The main agent on Opus, then a researcher on Sonnet, then the main agent again (the egress admits each one).
-    const calls: [string, string, number][] = [['c1', 'claude-opus-5-5', 40_000], ['c2', 'claude-sonnet-5-5', 15_000], ['c3', 'claude-opus-5-5', 25_000]]
+    const calls: [string, string, number][] = [['c1', 'claude-opus-5-6', 40_000], ['c2', 'claude-sonnet-5-6', 15_000], ['c3', 'claude-opus-5-6', 25_000]]
     for (const [id, model] of calls) {
       void h.core.admitModelCall(t, id, W(model, 100_000))
       await settle()
@@ -117,7 +117,7 @@ describe('subagent spend is on the ledger (failure 3)', () => {
     await settle()
     expect(h.turn(t).state).toBe('ended')
     expect(h.sql.exec<{ model: string; micro: number }>('SELECT model, micro FROM model_calls WHERE turn_id = ? ORDER BY n', t).toArray().map(r => [r.model, r.micro]))
-      .toEqual([['claude-opus-5-5', 40_000], ['claude-sonnet-5-5', 15_000], ['claude-opus-5-5', 25_000]])
+      .toEqual([['claude-opus-5-6', 40_000], ['claude-sonnet-5-6', 15_000], ['claude-opus-5-6', 25_000]])
     expect(h.usage.final.has(t)).toBe(true)
     expect(h.usage.booked.get(t)).toBe(80_000)
     expect(h.usage.spent).toBe(80_000)
@@ -133,9 +133,9 @@ describe('a job with the real texts (failures 4, 5, 6)', () => {
     await d1Chat(CHAT, MEMBER)
     const deps = fakeJobDeps()
     deps.texts = JOB_TEXTS
-    deps.settingsAnswer = { ...deps.settingsAnswer, model: 'claude-opus-5-5', pickerId: 'opus', subagentModel: 'claude-sonnet-5-5' }
+    deps.settingsAnswer = { ...deps.settingsAnswer, model: 'claude-opus-5-6', pickerId: 'opus', subagentModel: 'claude-sonnet-5-6' }
     wireJobs(h, deps)
-    const root = ok(await h.core.submitTurn(opusTurn('key-root1', 'claude-sonnet-5-5')))
+    const root = ok(await h.core.submitTurn(opusTurn('key-root1', 'claude-sonnet-5-6')))
     await settle()
     h.push(root.turnId, ...maxTurns(3))
     await settle()
@@ -143,8 +143,8 @@ describe('a job with the real texts (failures 4, 5, 6)', () => {
     const [job] = jobsOf(h)
     expect(job).toMatchObject({ root_turn_id: root.turnId, state: 'running' })
     const cont = h.turns().find(t => t.job_id === job!.job_id && t.turn_id !== root.turnId)!
-    expect(cont).toMatchObject({ source: 'job', text: JOB_TEXTS.carryOn(1), subagent_model: 'claude-sonnet-5-5' })
-    expect(placedStarts(h).at(-1)).toMatchObject({ runId: cont.turn_id, subagentModel: 'claude-sonnet-5-5', agents: HELPER_AGENTS })
+    expect(cont).toMatchObject({ source: 'job', text: JOB_TEXTS.carryOn(1), subagent_model: 'claude-sonnet-5-6' })
+    expect(placedStarts(h).at(-1)).toMatchObject({ runId: cont.turn_id, subagentModel: 'claude-sonnet-5-6', agents: HELPER_AGENTS })
     // The continuation fails (not a limit the job carries on from): its end row offers the person's own question.
     h.push(cont.turn_id, ev.started(), ev.failed('sdk_error'), ev.released(cp(3)))
     await settle()
@@ -167,7 +167,7 @@ describe('a job with the real texts (failures 4, 5, 6)', () => {
 // helper's result.
 describe('the helper-research scenario', () => {
   const post = (body: Record<string, unknown>) =>
-    new Request('http://proxy/model/v1/messages', { method: 'POST', body: JSON.stringify({ model: 'claude-sonnet-5-5', stream: false, ...body }) })
+    new Request('http://proxy/model/v1/messages', { method: 'POST', body: JSON.stringify({ model: 'claude-sonnet-5-6', stream: false, ...body }) })
   const answer = async (m: ReturnType<typeof createScriptedModel>, body: Record<string, unknown>) =>
     (await (await m.handle(post(body), 'helper-research')).json()) as { content?: { type: string; text?: string; id?: string; input?: Record<string, unknown> }[]; usage?: unknown; error?: { message: string } }
 
@@ -205,7 +205,7 @@ describe('the helper-research scenario', () => {
 
   it("the test build's gateway plays the helper's own requests as this scenario, past the CLI's own context message", () => {
     // The helper's conversation: the CLI may put its own context first; the task (with the marker) follows.
-    const helperRequest = { model: 'claude-sonnet-5-5', messages: [
+    const helperRequest = { model: 'claude-sonnet-5-6', messages: [
       { role: 'user' as const, content: [{ type: 'text', text: '<system-reminder>context</system-reminder>' }] },
       { role: 'user' as const, content: [{ type: 'text', text: `${HELPER_MARKER} How many days does Norda take to ship?` }] },
     ] }

@@ -24,9 +24,13 @@ export interface OrderSpec {
   fin?: string
   ful?: string
   cancelled?: boolean
+  /** A test order: paid with a test payment, so not a real sale. */
+  test?: boolean
   lines?: Line[]
   refunds?: { agoMs: number; amount?: string }[]
   returns?: { name: string; status: string; agoMs: number; unprocessed?: number }[]
+  /** How long after it was placed the order shipped; left out, no shipment is on record. */
+  shippedAfterMs?: number
 }
 
 const titleOf = new Map<string, string>()
@@ -59,7 +63,8 @@ export function store(now: number, orders: OrderSpec[], skus: Sku[], recordedOn 
       returnStatus: returns.length > 0 ? 'IN_PROGRESS' : 'NO_RETURN', currentTotalPriceSet: usd(total.toFixed(2)), totalRefundedSet: usd(refunded.toFixed(2)),
       currentSubtotalLineItemsQuantity: lines.reduce((t, l) => t + l.qty, 0),
       lineItems: { nodes: lines.map(l => ({ sku: l.sku, title: titleOf.get(l.sku) ?? l.sku, currentQuantity: l.qty, unfulfilledQuantity: l.unfulfilled ?? (o.ful === 'UNFULFILLED' ? l.qty : 0), originalUnitPriceSet: usd(price(l.sku)) })) },
-      refunds, returns: { nodes: returns },
+      refunds, returns: { nodes: returns }, ...(o.test === true ? { test: true } : {}),
+      ...(o.shippedAfterMs === undefined ? {} : { fulfillments: [{ createdAt: iso(now - o.ageMs + o.shippedAfterMs), status: 'SUCCESS' }] }),
     }
   })
   const level = (available: number): LevelNode => ({
@@ -164,6 +169,61 @@ export const mixedB = (now: number): Dataset =>
     { n: 2021, ageMs: 3 * DAY, fin: 'PENDING', ful: 'UNFULFILLED' }, { n: 2022, ageMs: 4 * DAY, fin: 'AUTHORIZED', ful: 'UNFULFILLED' },
   ], [...BASE_SKUS, { sku: 'MC-NEG', title: 'Trail shell jacket', available: -3 }])
 
+/**
+ * A busy day: every one of the store's eight kinds at once. Three paid orders not shipped (one for 8 days: red), two
+ * unpaid, a return with no progress, a return not restocked, four refunds in a day, a variant running low, one sold out
+ * and one oversold, and an order placed 3 hours ago (the multi-tool busy day reads this shop: its warehouse holds the
+ * three unshipped orders, and its order emails went quiet while orders still come in). Each planted order names its
+ * product, so none of them adds a sale to the three stock variants.
+ */
+export const busyDay = (now: number): Dataset => {
+  const of = (sku: string) => ({ lines: [{ sku, qty: 1 }] })
+  // An order placed exactly a day ago leaves the last 24 hours while the check runs, so a count of them would depend on when it was read.
+  const offTheEdge = (o: OrderSpec): OrderSpec => (o.ageMs === DAY ? { ...o, ageMs: 20 * HOUR } : o)
+  return store(now, [
+    ...healthyOrders(),
+    { n: 2011, ageMs: 8 * DAY, ful: 'UNFULFILLED', ...of('MC-LAN') }, { n: 2012, ageMs: 4 * DAY, ful: 'UNFULFILLED', ...of('MC-STK') }, { n: 2013, ageMs: 5 * DAY, ful: 'UNFULFILLED', ...of('MC-MUG') },
+    { n: 2021, ageMs: 3 * DAY, fin: 'PENDING', ful: 'UNFULFILLED', ...of('MC-TRP') }, { n: 2022, ageMs: 4 * DAY, fin: 'AUTHORIZED', ful: 'UNFULFILLED', ...of('MC-ROP') },
+    { n: 2031, ageMs: 9 * DAY, updatedAgoMs: 5 * DAY, returns: [{ name: '#2031-R1', status: 'OPEN', agoMs: 5 * DAY }], ...of('MC-STV') },
+    { n: 2041, ageMs: 12 * DAY, updatedAgoMs: 4 * DAY, returns: [{ name: '#2041-R1', status: 'CLOSED', agoMs: 6 * DAY, unprocessed: 1 }], ...of('MC-LAN') },
+    ...[2, 5, 9, 14].map((h, i): OrderSpec => ({ n: 2051 + i, ageMs: 6 * DAY, refunds: [{ agoMs: h * HOUR, amount: '25.00' }], ...of('MC-STK') })),
+    ...sellers('MC-LOW', 2061, 10), ...sellers('MC-OUT', 2071, 10),
+    { n: 2091, ageMs: 3 * HOUR, ful: 'UNFULFILLED', ...of('MC-MUG') },
+  ].map(offTheEdge), [...BASE_SKUS, { sku: 'MC-LOW', title: 'Wool socks', available: 4 }, { sku: 'MC-OUT', title: 'Rain poncho', available: 0 }, { sku: 'MC-NEG', title: 'Trail shell jacket', available: -3 }])
+}
+
+/**
+ * A product in five sizes whose fourth, past the three a search shows, is at -3 available (2 on hand, 5 committed) and
+ * sold nothing lately; the others hold plenty, so the product's total is well above 0.
+ */
+export const oversoldVariant = (now: number): Dataset => {
+  const d = healthy(now)
+  const stock = [[40, 0], [35, 0], [50, 0], [-3, 5], [20, 0]] as const
+  d.products.push({
+    id: 'gid://shopify/Product/7100000000', title: 'Camp chair', status: 'ACTIVE', tracksInventory: true,
+    totalInventory: stock.reduce((n, [available]) => n + available, 0),
+    variants: {
+      nodes: stock.map(([available, committed], i) => ({
+        id: `gid://shopify/ProductVariant/${8_100_000_000 + i}`, sku: `MC-CHR-${i + 1}`, title: `Size ${i + 1}`, price: '9.00',
+        inventoryItem: {
+          tracked: true,
+          inventoryLevels: { nodes: [{ location: { name: 'Warehouse' }, quantities: [
+            { name: 'available', quantity: available }, { name: 'on_hand', quantity: available + committed }, { name: 'committed', quantity: committed }, { name: 'incoming', quantity: 0 },
+          ] }] },
+        },
+      })),
+    },
+  })
+  return d
+}
+
+/** Every order shipped within half a day, but one of two placed together took 6 days after it was paid; the other took 1. */
+export const lateDeliveries = (now: number): Dataset =>
+  store(now, [
+    ...healthyOrders().map(o => ({ ...o, shippedAfterMs: 12 * HOUR })),
+    { n: 2101, ageMs: 9 * DAY, shippedAfterMs: 6 * DAY }, { n: 2102, ageMs: 9 * DAY, shippedAfterMs: DAY },
+  ], BASE_SKUS)
+
 // ---- clean stores (no problem; the expected result is zero items, coverage complete) ----
 
 /** Only old fulfilled orders (20 to 80 days), steady stock. */
@@ -171,6 +231,12 @@ export const cleanOldOrders = (now: number): Dataset =>
   store(now, Array.from({ length: 12 }, (_, i): OrderSpec => ({ n: 3001 + i, ageMs: (20 + i * 5) * DAY })), BASE_SKUS)
 /** Plenty of stock and steady refunds. */
 export const cleanSteady = healthy
+/** A healthy store with test orders on it: one paid and not shipped for 5 days, and three refunded today. */
+export const cleanTestOrders = (now: number): Dataset =>
+  store(now, [
+    ...healthyOrders(), { n: 4001, ageMs: 5 * DAY, ful: 'UNFULFILLED', test: true },
+    ...[2, 5, 9].map((h, i): OrderSpec => ({ n: 4002 + i, ageMs: 2 * DAY, refunds: [{ agoMs: h * HOUR, amount: '25.00' }], test: true })),
+  ], BASE_SKUS)
 /** No orders at all. */
 export const cleanEmpty = (now: number): Dataset => store(now, [], BASE_SKUS.slice(0, 3))
 

@@ -68,7 +68,7 @@
 //   - `account_id` is missing or isn't CF_SANDBOX_ACCOUNT_ID;
 //   - an `ai` binding is present (the sandbox runs the scripted model only, no spend), except in eval mode;
 //   - containers: more than one, a key but `class_name`, `name`, `image`, `max_instances` and `instance_type` (so no
-//     `image_build_context` or `images`), `max_instances` missing (wrangler's default is 20) or not 1 or 2, or an `image`
+//     `image_build_context` or `images`), `max_instances` missing (wrangler's default is 20) or not a whole number (checkPool holds it to 3 x RUNNER_POOL), or an `image`
 //     that isn't `registry.cloudflare.com/<CF_SANDBOX_ACCOUNT_ID>/<name>:<tag>` or that exists as a file beside the
 //     config (wrangler builds any image path that exists, relative to the config's folder);
 //   - a path leaves the build folder: `main` and a D1 `migrations_dir` must be plain relative paths (no `..`, not
@@ -103,8 +103,7 @@
 //   - per-PR: vars.INHOUSE_TEST_BUILD isn't "1" (Q2's one exception: the test issuer in a deployed build, sandbox only);
 //   - per-PR: vars.INHOUSE_EVAL_BRAND is set;
 //   - candidate: any product rule above but the `inhouse-sbx-` one fails (it is the product build, rehearsed).
-//   - (P3) P3's pool and gateway rules (checkPool) fail, with the sandbox's container cap of 2 in place of
-//     3 x RUNNER_POOL (the sandbox runs RUNNER_POOL=2, max_instances=2).
+//   - (P3) P3's pool and gateway rules (checkPool) fail, with RUNNER_POOL held at the sandbox's 2 (so max_instances is 6: normal code runs 2 containers, the platform ceiling is 6).
 // With --hub the config is the connector hub's (the ops repo writes it from the hub's bundle and config), and the
 // rules above hold with these changes: the Worker name is the hub's (PR N's `inhouse-sbx-pr<N>-hub`, for the candidate
 // exactly CANDIDATE_HUB, for the eval deployment exactly `inhouse-sbx-eval-hub`); `services` is empty (the hub binds no Worker); only the hub's keys may hold a value
@@ -335,11 +334,14 @@ function productRules(config, { migrationsOnly = false } = {}) {
 
 /**
  * P3's runner pool and gateway rules (p3-design sections 7 and 13), apart from INHOUSE_ACCESS so they run on any config.
- * `sandbox`: the sandbox lock caps the container at 2 instances with RUNNER_POOL=2, so there the 3 x RUNNER_POOL rule
- * (placement headroom; nothing in the code reads max_instances) gives way to that cap; every other pool rule holds.
+ * `sandbox`: the pool is held at SANDBOX_RUNNER_POOL, the containers normal code runs. max_instances is 3 x RUNNER_POOL
+ * there too, so the platform's ceiling on a PR's containers is 3 x the pool (a PR's own code could address more runners
+ * than the pool). The headroom is needed: a new container application is slow to give the second runner a container,
+ * and a cap equal to the pool leaves no spare. Only running instances bill.
  * `evalMode`: the sandbox's eval deployment, the one config that runs the gateway beside the test issuer, so the
  * test-build gateway rule gives way there (with `sandbox` only: `checkSandboxConfig` in eval mode).
  */
+const SANDBOX_RUNNER_POOL = 2
 export function checkPool(config, { sandbox = false, evalMode = false } = {}) {
   const failures = []
   const vars = config.vars ?? {}
@@ -348,9 +350,10 @@ export function checkPool(config, { sandbox = false, evalMode = false } = {}) {
   if (runnerBound || containers.length || Object.hasOwn(vars, 'RUNNER_POOL')) {
     const n = /^[1-9][0-9]*$/.test(String(vars.RUNNER_POOL ?? '')) ? Number(vars.RUNNER_POOL) : NaN
     if (!(n >= 2)) failures.push('vars.RUNNER_POOL must be a whole number of 2 or more (the runner pool size)')
+    else if (sandbox && n !== SANDBOX_RUNNER_POOL) failures.push(`vars.RUNNER_POOL must be ${SANDBOX_RUNNER_POOL} in the sandbox (normal code runs ${SANDBOX_RUNNER_POOL} containers; the platform ceiling is then ${3 * SANDBOX_RUNNER_POOL})`)
     const runners = containers.filter(c => c?.class_name === 'Runner')
     if (runners.length !== 1 || containers.length !== 1) failures.push('containers must be exactly one, for the Runner class')
-    else if (!sandbox && n >= 2 && runners[0].max_instances !== 3 * n) {
+    else if (n >= 2 && runners[0].max_instances !== 3 * n) {
       failures.push(`the Runner container's max_instances (${String(runners[0].max_instances)}) must be 3 x RUNNER_POOL (${3 * n})`)
     }
   }
@@ -545,6 +548,7 @@ export const EVAL_TEST_HUB_VARS = Object.freeze({
   // P5 (main merge): the test config's invented Slack and connect values (fake upstreams in test/upstreams/mcp/).
   SLACK_CLIENT_ID: '0000000000.0000000001',
   SLACK_CLIENT_SECRET: 'test-only-slack-client-secret-9f3b',
+  SLACK_BOT_TOKEN: 'xoxb-test-only-teammate-bot',
   SLACK_TEAM_ID: 'T0TEST0001',
   SLACK_PRIVATE_SEARCH: 'off',
   // The test config's invented brand-host return, the one (the fixture login server and ID page list it).
@@ -724,8 +728,9 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
     onlyKeys(where, c, CONTAINER_KEYS)
     if (c?.name === undefined) fail(`${where} has no name (wrangler would make one from the Worker and class names)`)
     else nameOk(`${where}.name`, c.name, 'container')
-    if (!Number.isInteger(c?.max_instances) || c.max_instances < 1 || c.max_instances > 2) {
-      fail(`${where}.max_instances must be 1 or 2 (left out, wrangler's default is 20)`)
+    // The ceiling is checkPool's: 3 x RUNNER_POOL, with the pool held at the sandbox's size.
+    if (!Number.isInteger(c?.max_instances) || c.max_instances < 1) {
+      fail(`${where}.max_instances must be a whole number of 1 or more (left out, wrangler's default is 20)`)
     }
     const image = typeof c?.image === 'string' ? c.image : ''
     const repo = image.startsWith(registry) ? /^[^:@]*/.exec(image.slice(registry.length))[0] : null
@@ -819,8 +824,8 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
   } else {
     for (const f of productRules(config, { migrationsOnly: true })) if (!failures.includes(f)) fail(f)
   }
-  // P3's pool and gateway rules hold in the sandbox too, the container cap of 2 standing in for 3 x RUNNER_POOL (and in
-  // eval mode, the gateway beside the test issuer allowed).
+  // P3's pool and gateway rules hold in the sandbox too, with the pool held at 2 (and in eval mode, the gateway beside
+  // the test issuer allowed).
   for (const f of checkPool(config, { sandbox: true, evalMode: evalMode && !hub })) if (!failures.includes(f)) fail(f)
   return failures
 }

@@ -23,6 +23,9 @@ import { CODE_RUN_TOOL, proposesWrite } from '../../../shared/protocol/writes.ts
 // The predicate and the tool names live in shared/, so the runner holds exactly these calls until their record is stored.
 export { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL, CODE_RUN_TOOL, NOTIFICATION_SEND_TOOL, proposesWrite } from '../../../shared/protocol/writes.ts'
 
+/** How the server's words for a write that went out and whose tool answered with an error begin (egress/actions.ts); map-events.ts reads it. */
+export const WENT_OUT_FAILED = "It went out, but it didn't succeed"
+
 /** Invocations are kept a day: no turn lives that long (a job's turns are each shorter than its 8-hour cap). */
 export const INVOCATION_KEEP_MS = 24 * 60 * 60_000
 
@@ -78,7 +81,7 @@ export function recordInvocation(sql: SqlStorage, turnId: string, entry: AuditEn
 
 /** The asking turn as admission reads it (core.ts `TurnRow`'s columns). */
 export interface AdmitTurn {
-  turn_id: string; run_id: string; chat_id: string; owner_id: string; state: string; fenced: number; job_id: string | null
+  turn_id: string; run_id: string; chat_id: string; owner_id: string; state: string; fenced: number; person_stop: number; job_id: string | null
 }
 
 export type AdmitRefusal = 'turn_not_live' | 'paused' | 'member_removed' | 'no_match'
@@ -95,7 +98,8 @@ export function admitAction(
   inputSha256: string,
 ): Admitted | { refused: AdmitRefusal } {
   const t = facts.turn
-  if (!t || t.fenced === 1 || !(t.state === 'live' || t.state === 'starting')) return { refused: 'turn_not_live' }
+  // A turn the person stopped stays live until its runner lets go: a write that comes in meanwhile is no longer wanted.
+  if (!t || t.fenced === 1 || t.person_stop === 1 || !(t.state === 'live' || t.state === 'starting')) return { refused: 'turn_not_live' }
   if (facts.paused) return { refused: 'paused' }
   if (facts.removed(t.owner_id)) return { refused: 'member_removed' }
   if (!proposesWrite(tool)) return { refused: 'no_match' }
@@ -117,6 +121,22 @@ export function admitAction(
   return again ? admitted(again.tool_use_id, true) : { refused: 'no_match' }
 }
 
+/**
+ * A code_run call the egress ran as a plain read because the brand can't propose (no write operation on, no trusted
+ * connection with a write tool): the matching unused invocation by the main agent is marked plain (`used = 2`) in one
+ * step, so it can never be admitted later (admission takes only `used = 0`, a replay only `used = 1`) and
+ * `turnCalledWrite` counts it as the read it was. True when one was marked.
+ */
+export function markScriptPlain(sql: SqlStorage, turnId: string, inputSha256: string): boolean {
+  return sql.exec(
+    `UPDATE tool_invocations SET used = 2 WHERE rowid = (
+       SELECT rowid FROM tool_invocations WHERE turn_id = ? AND tool_name = ? AND input_sha256 = ? AND agent_id IS NULL AND used = 0
+       ORDER BY at_ms, tool_use_id LIMIT 1)
+     RETURNING tool_use_id`,
+    turnId, CODE_RUN_TOOL, inputSha256,
+  ).toArray().length > 0
+}
+
 /** Whether this turn admitted any write proposal (so its end needs the asks' turn-end step). */
 export const turnProposed = (sql: SqlStorage, turnId: string): boolean =>
   sql.exec('SELECT 1 FROM tool_invocations WHERE turn_id = ? AND used = 1 LIMIT 1', turnId).toArray().length > 0
@@ -124,13 +144,14 @@ export const turnProposed = (sql: SqlStorage, turnId: string): boolean =>
 /**
  * Whether this turn made any call that can propose a write, admitted or not (a re-run of it could write twice). A
  * code_run counts unless its kept set holds no proposal: its proposals are only ever made from that set, and a set is
- * kept once, so a script that only read can't propose later. One with no kept set counts: it may still be running at the
- * hub and keep a set with proposals after a re-run started.
+ * kept once, so a script that only read can't propose later. Nor does one marked plain (`markScriptPlain`): it ran as a
+ * read and can never be admitted. One with no kept set and no mark counts: it may still be running at the hub and keep a
+ * set with proposals after a re-run started.
  */
 export const turnCalledWrite = (sql: SqlStorage, turnId: string): boolean =>
   sql.exec(
-    `SELECT 1 FROM tool_invocations i WHERE i.turn_id = ? AND (i.tool_name <> ? OR NOT EXISTS (
-       SELECT 1 FROM script_runs s WHERE s.turn_id = i.turn_id AND s.tool_use_id = i.tool_use_id AND s.proposals_json = '[]')) LIMIT 1`,
+    `SELECT 1 FROM tool_invocations i WHERE i.turn_id = ? AND (i.tool_name <> ? OR (i.used <> 2 AND NOT EXISTS (
+       SELECT 1 FROM script_runs s WHERE s.turn_id = i.turn_id AND s.tool_use_id = i.tool_use_id AND s.proposals_json = '[]'))) LIMIT 1`,
     turnId, CODE_RUN_TOOL,
   ).toArray().length > 0
 

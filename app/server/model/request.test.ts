@@ -13,7 +13,7 @@ import type { Inspected } from './request.ts'
 
 const SONNET = CATALOG.find(m => m.id === 'sonnet')!.price!
 const user = (content: unknown) => ({ role: 'user', content })
-const base = { model: 'claude-sonnet-5-5', max_tokens: 1000, messages: [user('hi')] }
+const base = { model: 'claude-sonnet-5-6', max_tokens: 1000, messages: [user('hi')] }
 const ok = (body: unknown): Inspected => {
   const r = inspectRequest(body, SONNET)
   if ('refused' in r) throw new Error(`refused: ${r.refused}`)
@@ -40,7 +40,7 @@ describe('refusals (failure 1)', () => {
       geo_us: { ...base, inference_geo: 'us' },
       ttl: { ...base, system: [{ type: 'text', text: 's', cache_control: { type: 'ephemeral', ttl: '24h' } }] },
       max_tokens: { ...base, max_tokens: 0 },
-      no_messages: { model: 'claude-sonnet-5-5', max_tokens: 10 },
+      no_messages: { model: 'claude-sonnet-5-6', max_tokens: 10 },
     }
     for (const [name, body] of Object.entries(cases)) expect(refused(body), name).not.toBeNull()
   })
@@ -50,31 +50,31 @@ describe('refusals (failure 1)', () => {
 })
 
 describe('clamps (failure 2)', () => {
-  it('max_tokens to 32,000; web_search max_uses to 5, and 5 when absent', () => {
+  it('max_tokens to 32,000; web_search max_uses to 1, and 1 when absent', () => {
     const r = ok({ ...base, max_tokens: 64_000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 9 }] })
     expect(r.maxTokens).toBe(32_000)
     expect(r.body.max_tokens).toBe(32_000)
-    expect(r.body.tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }])
-    expect(r.searchUses).toBe(5)
+    expect(r.body.tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }])
+    expect(r.searchUses).toBe(1)
     const absent = ok({ ...base, tools: [{ type: 'web_search_20260209', name: 'web_search' }] })
-    expect(absent.body.tools).toEqual([{ type: 'web_search_20260209', name: 'web_search', max_uses: 5 }])
-    expect(ok({ ...base, tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 2 }] }).searchUses).toBe(2)
+    expect(absent.body.tools).toEqual([{ type: 'web_search_20260209', name: 'web_search', max_uses: 1 }])
+    expect(ok({ ...base, tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 1 }] }).searchUses).toBe(1)
   })
 })
 
 describe('the projection (failure 3)', () => {
   it("holds only count_tokens's fields, server tools removed", () => {
     const body = {
-      model: 'claude-sonnet-5-5', max_tokens: 2000, stream: true, metadata: { user_id: 'u' }, stop_sequences: ['x'],
+      model: 'claude-sonnet-5-6', max_tokens: 2000, stream: true, metadata: { user_id: 'u' }, stop_sequences: ['x'],
       system: 's', messages: [user('hi')], thinking: { type: 'enabled', budget_tokens: 1024 }, tool_choice: { type: 'auto' },
       output_config: { effort: 'high' },
       tools: [{ name: 'Bash', input_schema: { type: 'object' } }, { type: 'web_search_20250305', name: 'web_search' }],
     }
     expect(ok(body).projection).toEqual({
-      model: 'claude-sonnet-5-5', system: 's', messages: [user('hi')], thinking: { type: 'enabled', budget_tokens: 1024 },
+      model: 'claude-sonnet-5-6', system: 's', messages: [user('hi')], thinking: { type: 'enabled', budget_tokens: 1024 },
       tool_choice: { type: 'auto' }, output_config: { effort: 'high' }, tools: [{ name: 'Bash', input_schema: { type: 'object' } }],
     })
-    expect(ok({ ...base, tools: [{ type: 'web_search_20250305', name: 'web_search' }] }).projection).toEqual({ model: 'claude-sonnet-5-5', messages: [user('hi')] })
+    expect(ok({ ...base, tools: [{ type: 'web_search_20250305', name: 'web_search' }] }).projection).toEqual({ model: 'claude-sonnet-5-6', messages: [user('hi')] })
   })
 })
 

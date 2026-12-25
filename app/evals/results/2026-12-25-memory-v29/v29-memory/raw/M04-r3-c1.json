@@ -1,0 +1,45 @@
+{
+ "row": {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "DPD",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 5415,
+   "cacheReadTokens": 21849,
+   "outputTokens": 19,
+   "cacheCreation1hTokens": 5415
+  },
+  "turnId": "t_xRyLeG7s_F19MGEDTIcEBA",
+  "askedAs": "eval-51721168918-1-m04-r3",
+  "factsWhy": [
+   "facts: pending: 0, wanted 1: none",
+   "facts: pending: nothing says /\\bDPD\\b/: none"
+  ]
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 5415,
+   "cacheReadTokens": 21849,
+   "outputTokens": 19,
+   "cacheCreation1hTokens": 5415
+  },
+  "costUsd": 0.025,
+  "answer": "DPD",
+  "toolCalls": []
+ }
+}

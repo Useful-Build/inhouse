@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import { checkFields, slotsOf, TemplateError } from '../activity/fields.ts'
 import type { FieldValues } from '../activity/fields.ts'
+import type { ActivityGuard } from '../activity/store.ts'
 import { AgentNotificationSchema } from '../../shared/contract/notice.ts'
 import { NOTICE_TEMPLATES } from './templates.ts'
 import type { NoticeTemplate } from './templates.ts'
@@ -41,6 +42,9 @@ function parseLink(link: unknown): NoticeLink {
   const v = parsed.data
   const id = v.to === 'tool' ? v.key : v.to === 'chat' ? v.id : null
   if (id !== null && !ID.test(id) && !(v.to === 'tool' && CONNECTION_KEY.test(id))) throw new TemplateError('a link id is 1 to 64 letters, digits, _ or -')
+  if (v.to === 'page' && v.run !== undefined && (v.page !== 'routines' || !ID.test(v.run.routineId) || !ID.test(v.run.chatId))) {
+    throw new TemplateError('a run link is a routine and a chat id on the Routines page link')
+  }
   return v
 }
 
@@ -72,14 +76,22 @@ export function checkNotice(table: Readonly<Record<string, NoticeTemplate>>, n: 
 export const NOTICE_INSERT_SQL =
   'INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING'
 
-export function noticeInsert(db: D1Database, table: Readonly<Record<string, NoticeTemplate>>, n: NoticeInput): D1PreparedStatement {
+/** The same insert, written only while `where` holds (its params after the row's), as Activity's `guardedInsertSql`. */
+const guardedNoticeSql = (where: string): string => {
+  const sql = NOTICE_INSERT_SQL.replace(/ VALUES \(([?, ]+)\) ON CONFLICT/, (_m, marks: string) => ` SELECT ${marks} WHERE ${where} ON CONFLICT`)
+  if (sql === NOTICE_INSERT_SQL) throw new Error('guardedNoticeSql: the insert has no VALUES list')
+  return sql
+}
+
+export function noticeInsert(db: D1Database, table: Readonly<Record<string, NoticeTemplate>>, n: NoticeInput, guard?: ActivityGuard): D1PreparedStatement {
   const { t, link } = checkNotice(table, n)
   return db
-    .prepare(NOTICE_INSERT_SQL)
+    .prepare(guard ? guardedNoticeSql(guard.sql) : NOTICE_INSERT_SQL)
     .bind(
       n.id, n.audience, n.audienceMemberId ?? null, n.template, JSON.stringify(n.fields), n.body ?? null, n.icon, n.personId ?? null,
-      n.atMs, n.waiting ? 1 : 0, JSON.stringify(link), t.source,
+      n.atMs, n.waiting ? 1 : 0, JSON.stringify(link), t.source, ...(guard?.params ?? []),
     )
 }
 
-export const addNotice = (db: D1Database, n: NoticeInput): D1PreparedStatement => noticeInsert(db, NOTICE_TEMPLATES, n)
+/** `guard`: the producer's condition on its notice, read in the same batch as the write it is about. */
+export const addNotice = (db: D1Database, n: NoticeInput, guard?: ActivityGuard): D1PreparedStatement => noticeInsert(db, NOTICE_TEMPLATES, n, guard)

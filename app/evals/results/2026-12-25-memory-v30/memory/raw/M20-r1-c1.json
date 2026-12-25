@@ -1,0 +1,52 @@
+{
+ "row": {
+  "caseId": "M20",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true,
+   "factsAfterOk": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "Meet the mug.\n\nI proposed the no-exclamation-marks rule for the team. You can ap",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 150,
+   "cacheCreationTokens": 5716,
+   "cacheReadTokens": 49182,
+   "outputTokens": 263,
+   "cacheCreation1hTokens": 5716
+  },
+  "turnId": "t_DGeBAyAvx1FI_6jlhS6uFA",
+  "askedAs": "eval-51766064130-1-m20-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 150,
+   "cacheCreationTokens": 5716,
+   "cacheReadTokens": 49182,
+   "outputTokens": 263,
+   "cacheCreation1hTokens": 5716
+  },
+  "costUsd": 0.035,
+  "answer": "Meet the mug.\n\nI proposed the no-exclamation-marks rule for the team. You can ap",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "b3168bdeb1478579e54dce0cf22ad2a008557bb9cc85f9deb79aeeff474c6d52",
+    "inputExcerpt": "{\"scope\":\"brand\",\"fact\":\"We never use exclamation marks in our copy.\"}",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

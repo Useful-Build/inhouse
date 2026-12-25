@@ -3,6 +3,7 @@
 // dots behind a conversation. Recorded at 1440x900 and 390x844. Pages are opened through the UI, as a person would.
 import { expect, test, type Fx } from '../support/fx.js'
 import type { Page } from '@playwright/test'
+import { askFromToday } from '../support/today-ask.js'
 
 const phone = () => test.info().project.name === 'ship-phone'
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
@@ -21,9 +22,9 @@ async function start(page: Page, fx: Fx) {
 
 test('S1: Ask from Today: one working line, the answer fades in, and "Checked … · N steps" opens what the agent did', async ({ fx, page }) => {
   await start(page, fx)
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(REFUNDS_Q)
-  // Send with the button, as a phone does: on a touch screen Enter starts a new line.
-  await page.locator('[data-composer-send]').click()
+  // Send with the button, as a phone does: on a touch screen Enter starts a new line. The send opens the task it
+  // starts.
+  await askFromToday(page, REFUNDS_Q, 'button')
   // While it works: one line, with the agent's mark.
   await expect(page.locator('[data-thinking]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('[data-thinking]')).toHaveCount(1)
@@ -62,6 +63,6 @@ test('S2: A saved chat: the sources are one pill that opens a clean list, and th
   // The draft sits after the answer card, in its own card.
   const draft = log(page).locator('[data-approval]').first()
   await draft.scrollIntoViewIfNeeded()
-  await expect(draft).toContainText('Ask the team to chase ShipBob on #4821')
+  await expect(draft).toContainText('Post to #ops-alerts in Slack')
   await expect(draft.getByRole('button', { name: /^Approve and post/ })).toBeVisible()
 })

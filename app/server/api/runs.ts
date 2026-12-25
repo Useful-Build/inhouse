@@ -45,7 +45,7 @@ async function readJson(request: Request, max: number): Promise<unknown> {
   }
 }
 
-const refused = (r: { refused: { code: Parameters<typeof apiError>[0]; reason?: string } }) =>
+export const refused = (r: { refused: { code: Parameters<typeof apiError>[0]; reason?: string } }) =>
   apiError(r.refused.code, r.refused.reason === undefined ? {} : { reason: r.refused.reason })
 
 /** What route 29 resolves from the picker's model id and the brand's brand and technical settings. */
@@ -159,6 +159,9 @@ export function sendTurnWith(catalog: readonly CatalogModel[]): Handler {
     const chat = await owner
     if (!chat || chat.ownerId !== by.memberId || chat.deleted) return apiError('not_found')
     c.access.requireObject({ ownerId: chat.ownerId })
+    // Its answers go to the thread, where others may read them, so what's asked has to be asked there too. Also while Inhouse
+    // is off in Slack: it may be on again before the answer is there.
+    if (await stores.slack.placeOf(chatId.data) !== undefined) return apiError('conflict', { reason: 'in_slack' })
     const resolved = await (early ?? resolveTurnSettings(stores.settings, input.model, catalog))
     if ('refused' in resolved) return refused(resolved)
     const answer = await brandAgent(c.env).submitTurn({ chatId: chatId.data, input, by, ...resolved, requestId: c.requestId })
@@ -220,9 +223,11 @@ export const getTrace: Handler = async (c: HandlerContext) => {
   // only by the routine's creator, or by an Admin when the routine is a system one (`mayReadRoutineTrace`). Anyone else,
   // and another person's chat, stays 404.
   if (!trace && c.principal.kind === 'person') {
-    const creator = await storesOf(c).routines.routineRunCreator(id)
-    if (creator !== null && mayReadRoutineTrace(creator, { memberId: c.principal.memberId, admin: c.principal.role === 'admin' })) {
-      trace = await brandAgent(c.env).getTrace(id, { owner: SYSTEM_MEMBER_ID })
+    const run = await storesOf(c).routines.routineRunOf(id)
+    if (run !== null && mayReadRoutineTrace(run.creatorId, { memberId: c.principal.memberId, admin: c.principal.role === 'admin' })) {
+      const read = await brandAgent(c.env).getTrace(id, { owner: SYSTEM_MEMBER_ID })
+      // The turn's text is the routine's own instructions to the agent, never the screen's: its name and time say what ran.
+      trace = read && { ...read, title: run.name, ranAtMs: run.atMs }
     }
   }
   if (!trace) return apiError('not_found')

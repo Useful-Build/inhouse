@@ -8,17 +8,18 @@ import { sheetView } from './csv'
 import { Centered, Failed, SheetTable } from './parts'
 import { useRead } from './use-read'
 import { panelDownload } from './download'
+import type { PanelSource } from './download'
 import { readWorkbookBlob, startXlsxReader } from './xlsx-run'
 import { SHEET_COLUMNS_SHOWN } from './limits'
 import { PreviewLoading } from '../../library/Previews'
 
-async function readWorkbookFile(fileId: string, signal: AbortSignal) {
-  const { blob } = await panelDownload(fileId)
+async function readWorkbookFile(fileId: string, signal: AbortSignal, source: PanelSource) {
+  const { blob } = await panelDownload(fileId, source)
   return readWorkbookBlob(blob, startXlsxReader, signal)
 }
 
-export default function Workbook({ fileId }: { fileId: string }) {
-  const book = useRead(fileId, readWorkbookFile)
+export default function Workbook({ fileId, source }: { fileId: string; source: PanelSource }) {
+  const book = useRead(fileId, readWorkbookFile, source)
   const [picked, setPicked] = useState(0)
   if (book.state === 'loading') return <PreviewLoading />
   if (book.state === 'failed') return <Failed what="sheet" onRetry={book.retry} />
@@ -30,7 +31,7 @@ export default function Workbook({ fileId }: { fileId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {sheets.length > 1 && (
-        <div className="flex-none border-b border-divider px-3.5 py-2">
+        <div className="flex-none px-4.5 pt-1 pb-2">
           <Segmented label="Sheet" value={String(at)} onChange={v => setPicked(Number(v))}
             options={sheets.map((s, i) => [String(i), s.name])} className="w-fit max-w-full" />
         </div>

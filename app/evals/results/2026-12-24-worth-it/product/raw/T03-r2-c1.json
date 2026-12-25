@@ -1,0 +1,92 @@
+{
+ "row": {
+  "caseId": "T03",
+  "cat": "choice",
+  "pair": "memory_update/save",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "supply_get",
+   "supply_get",
+   "memory_search",
+   "products_search",
+   "supply_save",
+   "memory_update"
+  ],
+  "toolSearches": 2,
+  "answer": "Norda Ceramics' minimum order is now 150 units instead of 120.\n\n- **Reorder plan",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 11088,
+   "cacheReadTokens": 166246,
+   "outputTokens": 1641,
+   "cacheCreation1hTokens": 11088
+  },
+  "turnId": "t_LF4vFxp0c5UszvRH0gXsDQ",
+  "askedAs": "eval-51514312244-1-t03-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 11088,
+   "cacheReadTokens": 166246,
+   "outputTokens": 1641,
+   "cacheCreation1hTokens": 11088
+  },
+  "costUsd": 0.085,
+  "answer": "Norda Ceramics' minimum order is now 150 units instead of 120.\n\n- **Reorder plan",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "bb2fd9c50364914d158bba28707a6fb636bcbc84c624d6a47f8c8cb14b900163",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__supply_save\",\"max_result"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "1562d89e8388d7dbfa58737e7ad3fb19485e8c4487a2d4b80af9ef63c46ce36d",
+    "inputExcerpt": "{\"supplier\":\"Norda\",\"limit\":100}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "d8261df1943813bf2678ae070f11f8cad37ad5c8784fc6309bb88e0430d6f06d",
+    "inputExcerpt": "{\"limit\":100}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "56c036ffa64b8c53fb82950deec2c421fd71f0b48ccb9a460e0c822c7fbb063f",
+    "inputExcerpt": "{\"query\":\"Norda minimum order\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "e49a7f048ad6903b598fec939f64a968a88d15b3a6d71bc340fd41d3015cd159",
+    "inputExcerpt": "{\"text\":\"mug\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f58aa0a73e45c0b6af794375190bfcfb02e871aba11d92edc5d276b5ae5aa7dd",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__supply_save",
+    "inputSha256": "786a6974495299af755574c4948f5ba92f24dbc90151c3dd5392ff349ae214eb",
+    "inputExcerpt": "{\"items\":[{\"sku\":\"MC-MUG\",\"supplier\":\"Norda Ceramics\",\"min_order\":150}]}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "4de6327c8abb2447c1ac252b03eba2ef11df2eee361aea4b58f05aa8e424a599",
+    "inputExcerpt": "{\"memory_id\":\"m_norda\",\"fact\":\"Norda Ceramics, our mug supplier: lead time 6 wee",
+    "resultExcerpt": "Updated (the row's text changed)",
+    "isError": false
+   }
+  ]
+ }
+}

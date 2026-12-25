@@ -42,7 +42,7 @@ describe('a real client\'s lines', () => {
   })
   test('the demo\'s morning line (trace morning, with {read}) is still the special row (failure 4)', () => {
     // No tool reads, so the demo shows no morning row; the lines after it are the demo's own "routines that ran".
-    const rows = activityRows(ctxOf([line(NOW, 'Morning check: read {read} tools, found {found} things', { trace: 'morning' }), line(NOW, 'Ran a routine')]))
+    const rows = activityRows(ctxOf([line(NOW, 'Morning check: read {read} tools, {result}', { trace: 'morning' }), line(NOW, 'Ran a routine')]))
     expect(rows).toEqual([])
   })
   test('a line that holds {read} but isn\'t the demo\'s (a member named "{read} Kim", a run trace) shows like any other (failure 5)', () => {

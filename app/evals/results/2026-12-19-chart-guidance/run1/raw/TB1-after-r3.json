@@ -1,0 +1,34 @@
+{
+  "id": "TB1",
+  "arm": "after",
+  "rep": 3,
+  "text": "I'll look for the store tools so I can compare Shopify's stock against your figures.\n\n\n<invoke name=\"tool_search\">\n<parameter name=\"query\">Shopify inventory levels by SKU</parameter>\n</invoke>\n._\n\n\n<invoke name=\"tool_search\">\n<parameter name=\"query\">shopify products inventory</parameter>\n</invoke>\n._",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 695,
+    "cache_read_input_tokens": 5659,
+    "output_tokens": 195,
+    "output_tokens_details": {
+      "thinking_tokens": 49
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 695,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0054564,
+  "ms": 3048,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

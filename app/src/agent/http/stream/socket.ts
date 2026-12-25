@@ -36,8 +36,11 @@ export interface SocketLike {
   onclose: ((e: { code: number }) => void) | null
 }
 
-/** A live notice: lists to read again (names only, this build's own), or a run of this person's that started. */
-export type SocketNotice = { type: 'changed'; lists: string[] } | { type: 'run.started'; runId: string; chatId: string }
+/**
+ * A live notice: lists to read again (names only, this build's own; `chats`: which of this person's chats it concerns, none
+ * when it names none), or a run of this person's that started.
+ */
+export type SocketNotice = { type: 'changed'; lists: string[]; chats?: string[] | undefined } | { type: 'run.started'; runId: string; chatId: string }
 
 /** What the socket needs from the schemas chunk. */
 export interface SocketParts extends FeedParts {
@@ -67,6 +70,10 @@ export interface ChatSocketOptions {
   onNotice?: (n: SocketNotice) => void
   /** The socket opened again after a drop or a reauth (never its first open): notices may have been missed. */
   onReopen?: () => void
+  /** An open socket ended and the socket is still wanted: nothing is heard until it reopens. */
+  onDrop?: () => void
+  /** The socket was closed on purpose (nothing keeps it, signed out, a reload asked for). */
+  onShut?: () => void
   /** A run can't be followed: the chunk with the schemas didn't load, the socket couldn't open or send, or the server refused the run. `what` is words of ours, `e` carries the detail. */
   onTrouble?: (what: string, e: unknown) => void
 }
@@ -80,6 +87,13 @@ interface Sub {
   askedFrom: number | null
 }
 
+/** A browser WebSocket to this page's origin (the test build's, under Node: `origin`). */
+export function browserSocket(origin: string, version: number): SocketLike {
+  const base = (origin || globalThis.location?.origin) ?? ''
+  if (!base) throw new Error('No origin to open the chat socket to.')
+  return new WebSocket(`${base.replace(/^http/, 'ws')}/api/socket?v=${version}`) as unknown as SocketLike
+}
+
 const WAIT_MIN_MS = 500
 const WAIT_MAX_MS = 10_000
 /** How often an open socket is asked whether it is still there, and how long any message may take to follow. */
@@ -87,7 +101,7 @@ export const BEAT_EVERY_MS = 25_000
 export const BEAT_WAIT_MS = 10_000
 /** A heartbeat timer this much later than it was set for (beyond its own wait) means the page was suspended meanwhile. More than a hidden tab's throttled timers run late (about a minute), so a tab in the background is not taken for one that slept. */
 export const SLEPT_MS = 120_000
-/** A `prepare` asked before the socket opened is sent when it opens only within this long (the server counts one signal per 30 s). */
+/** A `prepare` asked before the socket opened is sent when it opens only within this long (a chat's signal counts once per 30 s). */
 export const PREPARE_HOLD_MS = 30_000
 
 export class ChatSocket {
@@ -241,6 +255,7 @@ export class ChatSocket {
     this.ws = null; this.opened = false; this.connecting = false; this.wait = WAIT_MIN_MS; this.settled = false; this.reauthStreak = 0; this.reauthing = false; this.openedOnce = false
     if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; try { ws.close(1000) } catch { /* already closed */ } }
     if (this.state === 'held') this.setLink('live')
+    this.o.onShut?.()
   }
 
   private async ensure(_first: boolean) {
@@ -364,6 +379,7 @@ export class ChatSocket {
     crumb(wasOpen ? 'socket.close' : 'socket.error', { n: code })
     const out = closeOutcome(code)
     if (!this.wanted()) { this.shut(); return }
+    if (wasOpen && out.kind !== 'reload') this.o.onDrop?.()
     switch (out.kind) {
       case 'reload': this.reload(); return
       case 'reauth': this.askSignIn(true); return

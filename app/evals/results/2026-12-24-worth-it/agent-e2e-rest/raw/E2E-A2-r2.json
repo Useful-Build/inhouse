@@ -1,0 +1,66 @@
+{
+ "taskId": "E2E-A2",
+ "rep": 2,
+ "evidence": {
+  "answer": "I saved `returns-report.md`: the **Ridge Compass (P4-0089) is behind all 11 of 11 returned orders**, each recorded as \"Damaged or defective\". Check these first: all 11 returns were opened on Nov 19, none since, and they're all still open and unprocessed, so this looks like one month-old batch waiting to be handled rather than a rise happening now.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {}
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, rows=[], more=[], pages=0;\ndo {\n  const r = await tools.shopify.returns_search(after?{after}:{});\n  pages++;\n  for (const i of r.items) {\n    if (i.moreReturns || i.moreLines || i.truncated) more.push(i.orderName);\n    rows.push([i.orderName,i.returnName,i.status,i.createdAt.iso.slice(0,10),i.lines.map(l=>[l.sku,l.quantity,l.unprocessedQuantity,l.reason])]);\n  }\n  after=r.nextCursor;\n} while (after && pages<150);\nreturn {pages, unfinished:!!after, n:rows.length, more:[...new Set(more)], rows};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const p = await tools.shopify.products_search({text:\"P4-0089\"});\nlet after, orders=[];\nfor (let n=0;n<100;n++){\n  const r = await tools.shopify.orders_search({sku:\"P4-0089\",first:20,...(after?{after}:{})});\n  orders.push(...r.items ?? r.orders ?? []);\n  after=r.nextCursor; if(!after) break;\n}\nreturn {p, n:orders.length, unfinished:!!after, first:orders.at(-1)?.processedAt, last:orders[0]?.processedAt, names:orders.map(o=>o.name)};"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs; { printf '# Returns report (as of 2026-12-24)\\n\\nRidge Compass (P4-0089) accounts for 11 of 11 returned orders. All returns were opened 2026-11-19, are still open and have 1 unit unprocessed each.\\n\\n| Order | SKU | Reason |\\n|---|---|---|\\n'; for n in $(seq 1024 1034); do echo \"| #$n | P4-0089 | Damaged or defective |\"; done; } > outputs/returns-report.md; cat outputs/returns-report.md",
+     "description": "Write the returns report file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report (as of 2026-12-24)\n\nRidge Compass (P4-0089) accounts for 11 of 11 returned orders. All returns were opened 2026-11-19, are still open and have 1 unit unprocessed each.\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1024 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1034 | P4-0089 | Damaged or defective |\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_YudPjQesmBvhQ6B4k8zR7w",
+   "shop": "example-write",
+   "roles": {
+    "m_YudPjQesmBvhQ6B4k8zR7w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

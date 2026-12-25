@@ -1,4 +1,4 @@
-// What the speed bench's S2 scenarios share: waiting out the server's one-signal-per-person window, seeing the page's own
+// What the speed bench's S2 scenarios share: waiting out the server's window for a person's signals, seeing the page's own
 // `prepare` go out, and counting what became of each run's signal. No fixed waits: the window is waited on by the clock
 // the server counts it by, and the page's signal by a condition.
 import { expect } from '@playwright/test'
@@ -6,24 +6,24 @@ import type { Page } from '@playwright/test'
 import { PRESTART_NOTES, TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { SPARE_WHYS } from '../../shared/protocol/index.ts'
 
-/** S2-spare's runs: each waits out the server's one-signal-per-30-s limit, so they are few. */
+/** S2-spare's runs: each waits 30 s so its signal has come back, so they are few. */
 export const SPARE_RUNS = 8
 /** A person typing: a key every this many ms (S2-spare), so the message isn't there all at once. */
 export const KEY_EVERY_MS = 60
-/** The server counts one `prepare` per person per this long (server/do/brand-agent/prestart-hold.ts), and the margin kept past it for the clocks. */
+/** The server gives a person one `prepare` back per this long, after a burst (server/do/brand-agent/prestart-hold.ts), and the margin kept past it for the clocks. */
 const SIGNAL_EVERY_MS = 30_000
 const SIGNAL_MARGIN_MS = 2_000
 
-/** When a page of the bench last opened (wall clock): a new chat's page signals on open, which starts the server's 30 s. */
+/** When a page of the bench last opened (wall clock): a new chat's page signals on open, which spends one of the server's. */
 let lastPageAt = 0
 export const pageOpened = (): void => { lastPageAt = Date.now() }
 
 /**
- * Waits until the server's one-signal-per-person-per-30-s window, counted from the last page the bench opened (whose signal
- * may have counted), is over: the limit is the server's clock, so this is a wait on that window and there is no state to
- * poll instead. A run that starts inside it would have its signal dropped, which is S2-fresh's case, not S2-spare's.
+ * Waits until the signal the last page the bench opened may have spent is back (one per 30 s on the server's clock, so
+ * there is no state to poll instead). Runs that don't wait go through the person's burst and then have their signals
+ * dropped, which is S2-fresh's case, not S2-spare's.
  */
-export const untilSignalCounts = () => expect.poll(() => Date.now() - lastPageAt, { timeout: 2 * SIGNAL_EVERY_MS, intervals: [1000], message: "the server's one-signal-per-30-s window is over" }).toBeGreaterThan(SIGNAL_EVERY_MS + SIGNAL_MARGIN_MS)
+export const untilSignalCounts = () => expect.poll(() => Date.now() - lastPageAt, { timeout: 2 * SIGNAL_EVERY_MS, intervals: [1000], message: "the last page's signal is back" }).toBeGreaterThan(SIGNAL_EVERY_MS + SIGNAL_MARGIN_MS)
 
 /** The page has sent its `prepare` on the socket (it opens after the app's first reads), by the bench's tap on `WebSocket.send`. */
 export const signalSent = (page: Page) => page.waitForFunction(() => ((window as unknown as { __speed: { prepares: number[] } }).__speed.prepares.length > 0), undefined, { timeout: 60_000 })

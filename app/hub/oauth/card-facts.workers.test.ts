@@ -12,6 +12,7 @@ import { ConnectGateway as ConnectGatewayClass } from './entry'
 import { ShopifyWriteSignIn } from '../packs/ecommerce-shopify/write/signin'
 import { SHOPIFY_WRITE_SIGNIN_ACCOUNT } from '../packs/ecommerce-shopify/write/provider'
 import { shopifyWrite } from '../testing/index'
+import { movedName } from '../signin/move'
 
 const gw = exports as unknown as { ConnectGateway: Required<ConnectGateway>; ReadGateway: ReadGateway }
 const serverScope: CallerScope = { kind: 'server', job: 'card-facts-test', requestId: 'req-cf1' }
@@ -25,7 +26,7 @@ describe('ConnectGateway.cardFacts through Worker exports (workerd)', () => {
   it('reads an order and a variant from the fake write store, and refuses a run scope and a bad request', async () => {
     // Warm the account so `shopify:store` has a connectedAtMs.
     expect((await gw.ReadGateway.callTool(runScope, 'orders_search', { first: 1 })).ok).toBe(true)
-    const st = (await env.SIGNIN.get(env.SIGNIN.idFromName('shopify:store')).status('shopify:store')) as HubResult<AccountStatus>
+    const st = (await env.SIGNIN.get(env.SIGNIN.idFromName(movedName('shopify:store'))).status('shopify:store')) as HubResult<AccountStatus>
     if (!st.ok || !st.value.connectedAt) throw new Error('expected shopify:store connectedAt')
     const req = {
       accountId: 'shopify:store' as const, expect: { connectedAtMs: st.value.connectedAt.ms, shop: 'example-write' },
@@ -56,7 +57,7 @@ describe('ConnectGateway.cardFacts through Worker exports (workerd)', () => {
 
   it('deployable mode with the write app configured reads card facts and the store currency', async () => {
     expect((await gw.ReadGateway.callTool(runScope, 'orders_search', { first: 1 })).ok).toBe(true)
-    const st = (await env.SIGNIN.get(env.SIGNIN.idFromName('shopify:store')).status('shopify:store')) as HubResult<AccountStatus>
+    const st = (await env.SIGNIN.get(env.SIGNIN.idFromName(movedName('shopify:store'))).status('shopify:store')) as HubResult<AccountStatus>
     if (!st.ok || !st.value.connectedAt) throw new Error('expected shopify:store connectedAt')
     const gate = new ConnectGatewayClass(createExecutionContext(), deployableEnv())
     const r = await gate.cardFacts(serverScope, {

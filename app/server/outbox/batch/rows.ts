@@ -8,10 +8,11 @@ import type { OperationEntry } from '../operations/types.ts'
 import { all, stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
 import type { ItemReleaseReason } from '../../permissions/policy.ts'
+import { sentInPart } from '../group/sql.ts'
 import type { Exists } from '../sql.ts'
 import { scopeKeyOf } from '../../permissions/resolve.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
-import { FAILED_TEXT, needsCheckText, SENT_TEXT } from '../words.ts'
+import { failedText, needsCheckText, orderNamesOf, partDoneText, sentText } from '../words.ts'
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 /** An item's id: `oi_` + 128 random bits, kept across moves. */
@@ -103,7 +104,7 @@ export function releaseItemsStmt(p: {
  * rows (Stage 1 M3, card details: one per line, null where an item has none), and for a title, an item's arguments when
  * every item has the same value at the operation's `titleKey`. The totals and the count are the row's own.
  */
-export interface BatchSummary { firstLines: string[]; firstRows: ActionItemRow[]; firstDetails: (ActionDetail | null)[]; same: unknown; failed: number }
+export interface BatchSummary { firstLines: string[]; firstRows: ActionItemRow[]; firstDetails: (ActionDetail | null)[]; same: unknown; failed: number; inPart: number; notRun: number }
 
 /** A stored `detail_json` as the contract's detail, or null. A stored value that doesn't read is a bug: fail loud. */
 export function storedDetail(json: string | null): ActionDetail | null {
@@ -120,6 +121,19 @@ export function itemRowOf(entry: OperationEntry, argsJson: string, line: string)
   return entry.itemRow(entry.args.parse(JSON.parse(argsJson)))
 }
 
+/**
+ * The records a call changes: the store ids its card's facts are read for, else the record its row names (a stock change's
+ * item). A draft order has no record yet, so its products stand in. A call that names none is a bug in its entry.
+ */
+export function recordsOf(entry: OperationEntry, args: unknown): string[] {
+  const { orderIds, variantIds } = entry.facts?.(args) ?? { orderIds: [], variantIds: [] }
+  const ids = [...orderIds, ...variantIds]
+  if (ids.length > 0) return ids
+  const ref = entry.itemRow?.(args).ref
+  if (!ref) throw new Error(`outbox: a call of ${entry.key} names no record`)
+  return [ref]
+}
+
 /** Each batch's first lines and rows, by its id (one read for a page of cards). Positions in order, whatever their state. */
 export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxActionRow, 'id' | 'operation'>[]): Promise<Map<string, BatchSummary>> {
   const out = new Map<string, BatchSummary>()
@@ -129,7 +143,7 @@ export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxA
     if (!entry) throw new Error(`outbox: batch ${r.id} names no operation`)
     return [r.id, entry] as const
   }))
-  for (const r of rows) out.set(r.id, { firstLines: [], firstRows: [], firstDetails: [], same: null, failed: 0 })
+  for (const r of rows) out.set(r.id, { firstLines: [], firstRows: [], firstDetails: [], same: null, failed: 0, inPart: 0, notRun: 0 })
   const ids = rows.map(r => r.id)
   // At most 50 ids a read: each is a bound parameter.
   for (let at = 0; at < ids.length; at += 50) {
@@ -144,10 +158,11 @@ export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxA
       s.firstRows.push(itemRowOf(entries.get(i.action_id)!, i.args_json, i.line))
       s.firstDetails.push(storedDetail(i.detail_json))
     }
-    const failed = await all<{ action_id: string; n: number }>(db, stmt(
-      `SELECT action_id, COUNT(*) AS n FROM outbox_items WHERE action_id IN (${part.map(() => '?').join(', ')}) AND state = 'failed' GROUP BY action_id`, ...part,
+    const counts = await all<{ action_id: string; failed: number; in_part: number; not_run: number }>(db, stmt(
+      `SELECT i.action_id, SUM(i.state = 'failed') AS failed, SUM(i.state = 'sent' AND ${sentInPart('i')}) AS in_part, SUM(i.state = 'withdrawn') AS not_run
+       FROM outbox_items i WHERE i.action_id IN (${part.map(() => '?').join(', ')}) GROUP BY i.action_id`, ...part,
     ))
-    for (const f of failed) out.get(f.action_id)!.failed = f.n
+    for (const c of counts) Object.assign(out.get(c.action_id)!, { failed: c.failed, inPart: c.in_part, notRun: c.not_run })
   }
   // A title that names what every item shares (the same tags) reads whether they all do: one read per such batch.
   for (const r of rows) {
@@ -163,13 +178,10 @@ export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxA
 }
 
 /** One item's outcome in server words, once it has one. */
-function itemResult(i: Pick<OutboxItemRow, 'state' | 'result_json'>): string | undefined {
-  if (i.state === 'sent') {
-    const ref = i.result_json ? (JSON.parse(i.result_json) as { ref?: unknown }).ref : undefined
-    return typeof ref === 'string' && ref !== '' ? `${SENT_TEXT} ${ref}` : SENT_TEXT
-  }
-  if (i.state === 'failed') return FAILED_TEXT
-  if (i.state === 'needs_check') return needsCheckText(i.result_json)
+function itemResult(i: Pick<OutboxItemRow, 'state' | 'result_json'>, detail: ActionDetail | null): string | undefined {
+  if (i.state === 'sent') return sentText(i.result_json, orderNamesOf(detail))
+  if (i.state === 'failed') return failedText(i.result_json, orderNamesOf(detail))
+  if (i.state === 'needs_check') return needsCheckText(i.result_json, orderNamesOf(detail))
   return undefined
 }
 
@@ -184,10 +196,11 @@ export async function itemsPage(db: D1Database, batch: Pick<OutboxActionRow, 'id
   const more = rows.length > ACTION_ITEMS_PAGE
   return {
     items: page.map(r => {
-      const result = itemResult(r)
       const detail = storedDetail(r.detail_json)
+      const part = partDoneText(r.state, r.result_json, orderNamesOf(detail))
+      const result = part ?? itemResult(r, detail)
       return {
-        n: r.n, line: r.line, row: itemRowOf(entry, r.args_json, r.line), state: r.state, ...(result !== undefined ? { result } : {}),
+        n: r.n, line: r.line, row: itemRowOf(entry, r.args_json, r.line), state: r.state, ...(result !== undefined ? { result } : {}), ...(part !== null ? { partDone: true as const } : {}),
         ...(detail !== null ? { detail } : {}),
       }
     }),

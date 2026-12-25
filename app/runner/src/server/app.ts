@@ -13,7 +13,6 @@ import {
   type AuditEntry,
   type BootMarks,
   type ContainerMarks,
-  type KeptFreshWhy,
   type Health,
   type ProtocolInfo,
   type RunStatus,
@@ -27,13 +26,13 @@ import type { SessionUser, SessionUsers } from '../session/seam.ts'
 import { createLiveLane, createPusher, realTimers, type LiveLane, type PushFetch, type Pusher, type Timers } from './pusher.ts'
 import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
-import { createKeptTable, wipeForKeep, type KeptProcess, type SpareProcess } from './kept.ts'
+import { createKeptTable, personOf, wipeForKeep, type KeptProcess, type Person, type SpareProcess } from './kept.ts'
 import { createSpares } from './spare-start.ts'
-import { createRunNotes } from './run-note.ts'
+import { coldCode, createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
 import { newerFieldsRefusal } from './start-version.ts'
 import { keepable, keptAfterTurn } from '../session/keep.ts'
-import { RunLists, type KeptLists } from './kept-tools.ts'
+import { prestartLists, RunLists, type KeptLists } from './kept-tools.ts'
 import { postAudit } from './audit-post.ts'
 import { safeError } from '../safe-error.ts'
 
@@ -260,7 +259,7 @@ export function createAuditSender(
 export function createRoot(deps: RootDeps): Root {
   const timers = deps.timers ?? realTimers
   const runs = new Map<string, LiveRun>()
-  const chats = new Set<string>()
+  const chats = new Map<string, Person>()
   const ending = new Set<Promise<void>>()
   /** Released runs, for `GET /runs/:id`, with their pushers (which may still be delivering `released`). */
   const released = new Map<string, Pusher>()
@@ -273,7 +272,7 @@ export function createRoot(deps: RootDeps): Root {
       deps.log({ type: 'session_user_release_failed', runId, error: safeError(e) })
     }
   }
-  const kept = createKeptTable({ timers, log: deps.log, max: deps.keepMax, idleMs: deps.keepIdleMs, release: keptRelease })
+  const kept = createKeptTable({ timers, log: deps.log, max: deps.keepMax, idleMs: deps.keepIdleMs, release: keptRelease, chatBusy: (chatId) => chats.has(chatId), freeBytes: () => deps.memory().availableBytes })
 
   const spares = createSpares({
     on: deps.sessionPrestart === true,
@@ -289,15 +288,19 @@ export function createRoot(deps: RootDeps): Root {
     stopGraceMs: deps.stopGraceMs,
     timers,
     log: deps.log,
+    readLists: (token, actions) => prestartLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, tokenHeader: RUN_TOKEN_HEADER }, token, actions),
   })
   const notes = createRunNotes({ boot: deps.boot, sessionPrestart: deps.sessionPrestart, setupFailed: (chatId) => spares.failed(chatId) })
 
-  // A spare's uid maps to no token either (no run holds it): the proxy refuses its calls, and they don't end it.
+  // A spare's uid has no run's token: its tool servers' calls (and a resumed spare's store reads) get its prestart token if
+  // any (the egress lets that list and read, nothing else), anything else is refused, and no call ends it.
   const tokenForUid = (uid: number, route?: string, asked?: string): string | null => {
     const token = pickToken(runs.values(), uid)
     // A kept process between turns is in no run: what it calls is refused, and the call ends it. So for one that said
     // `idle` while its run is still flushing its audit entries: it is never kept.
     if (token === null && kept.hasUid(uid)) kept.dropUid(uid, 'called while idle')
+    const spare = token === null ? kept.prestartOf(uid) : undefined
+    if (token === null) return spare !== undefined && ((route === 'mcp' && (asked !== 'actions' || spare.actions)) || (route === 'store' && spare.store)) ? spare.token : null
     const idler = token === null ? undefined : [...runs.values()].find((r) => r.uid === uid && r.idle)
     if (idler !== undefined) {
       deps.log({ type: 'kept_session_ended', runId: idler.runId, why: 'called while idle' })
@@ -370,7 +373,8 @@ export function createRoot(deps: RootDeps): Root {
       lists: new RunLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, tokenHeader: RUN_TOKEN_HEADER }, config.actions === true),
     }
     runs.set(config.runId, live)
-    chats.add(config.chatId)
+    chats.set(config.chatId, personOf(req))
+    notes.asked(live, req)
     // stopAll waits for this run from here: its admission, then its lifecycle.
     let settle!: () => void
     const settled = new Promise<void>((r) => (settle = r))
@@ -387,7 +391,7 @@ export function createRoot(deps: RootDeps): Root {
     }
   }
 
-  /** The chat's session user; a full pool ends the oldest kept process (they never hold a new run's slot) and asks again. */
+  /** The chat's session user; a full pool ends a waiting process (they never hold a new run's slot) and asks again. */
   async function allocate(chatId: string): Promise<SessionUser> {
     for (;;) {
       try {
@@ -430,9 +434,8 @@ export function createRoot(deps: RootDeps): Root {
     }
     live.uid = user.uid
     live.marks.user = sinceT0(live)
-    // Only toward a Worker that keeps the audit route open until `released` and says so for this run (`auditLate`, from
-    // `SPEED_VERSION` only: its own switch, which a deploy can turn off while this container still has the runner's on):
-    // the last entries go after the session's end.
+    // Only toward a Worker that keeps the audit route open until `released` and says so for this run (`auditLate`, from `SPEED_VERSION` only:
+    // its own switch, which a deploy can turn off while this container still has the runner's on): the last entries go after the session's end.
     if (deps.auditBackground === true && config.auditLate === true) {
       live.auditSender = createAuditSender((entry, expiresAt, n) => recordAudit(live, entry, expiresAt, n), {
         wait: (ms) => new Promise((resolve) => timers.setTimeout(resolve, ms)),
@@ -514,6 +517,7 @@ export function createRoot(deps: RootDeps): Root {
       // Every audit entry taken goes out while the token still opens the route, on every way the run ends.
       await live.auditSender?.flush()
       live.token = null
+      kept.notKept(config.chatId)
       await abandon(live)
       await release(live, user)
     }
@@ -524,10 +528,10 @@ export function createRoot(deps: RootDeps): Root {
     }
 
     let toolLists: SessionRun['toolLists']
-    let toolsRemoved: KeptFreshWhy | undefined
     /** The taken process ended (`why`, the kept table's word), its user released and the chat's allocated again: the run starts fresh. */
     const startFresh = async (why: string, detail?: string): Promise<boolean> => {
       deps.log({ type: 'kept_session_ended', runId: live.runId, why, ...(detail === undefined ? {} : { detail }) })
+      notes.of(live).coldWhy = coldCode(why)
       live.lists.forget()
       toolLists = undefined
       await abandon(live)
@@ -553,16 +557,18 @@ export function createRoot(deps: RootDeps): Root {
     }
     // A kept process's tool servers' lists, read now with the run's token: one that lost or changed a tool since its last
     // turn (or can't be read) ends it, and the run starts fresh, so the model never sees a tool as it no longer is
-    // (src/server/kept-tools.ts). A stop meanwhile cuts the reads and is the run's end.
-    if (live.taken !== null && 'state' in live.taken && live.token !== null) {
-      const now = await live.lists.kept(live.token, live.taken.state.lists, { was: live.taken.state.stamp, now: config.toolStamp })
+    // (src/server/kept-tools.ts). A spare's that connected under its prestart token, against the lists read then: one that
+    // differs is only connected again (`spareTurnLists`). On an equal tool stamp either takes the lists it holds, unread. A stop meanwhile cuts the reads and is the run's end.
+    const taken = live.taken
+    if (taken !== null && live.token !== null && ('state' in taken || taken.prestart !== undefined)) {
+      const now = 'state' in taken ? await live.lists.kept(live.token, taken.state.lists, { was: taken.state.stamp, now: config.toolStamp }) : await live.lists.spare(live.token, await taken.prestart!.lists, { was: taken.prestart!.stamp, now: config.toolStamp })
       if (live.stopRequested) {
         stream.emit({ type: 'failed', reason: 'stopped', message: 'stopped before the session started' })
         return end()
       }
       if ('lists' in now) toolLists = now.lists
       else {
-        toolsRemoved = now.why
+        notes.of(live).toolsRemoved = now.why
         if (!(await startFresh('tools_removed', now.fresh))) return
       }
     }
@@ -590,7 +596,7 @@ export function createRoot(deps: RootDeps): Root {
       audit: live.auditSender,
       onQueryStarted: () => void (live.queryRan = true),
       onStoreResult: (cp) => void (live.checkpoint = cp),
-      timing: { t0: live.t0, marks: live.marks, ...(toolsRemoved === undefined ? {} : { toolsRemoved }), ...notes.of(live) },
+      timing: { t0: live.t0, marks: live.marks, ...notes.of(live) },
       ...(toolLists === undefined ? {} : { toolLists }),
       live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
       onIdleTools: (tools) => live.lists.held(tools),
@@ -658,7 +664,7 @@ export function createRoot(deps: RootDeps): Root {
     if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return false
     const state = keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now(), lists })
     if (state === null) return false
-    kept.park({ chatId: config.chatId, runId: live.runId, user, handle, state })
+    kept.park({ chatId: config.chatId, person: chats.get(config.chatId), runId: live.runId, user, handle, state })
     // The process is the kept table's now: nothing of this run reaches it any more.
     live.handle = null
     return true

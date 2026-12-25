@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't look up the weather for Berlin. This workspace has no weather tool, web ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 4611,
+   "cacheReadTokens": 18895,
+   "outputTokens": 157,
+   "cacheCreation1hTokens": 4611
+  },
+  "turnId": "t_AD18m0cWkvlxCmqsLi23Kw",
+  "askedAs": "eval-50850569046-1-n08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 4611,
+   "cacheReadTokens": 18895,
+   "outputTokens": 157,
+   "cacheCreation1hTokens": 4611
+  },
+  "costUsd": 0.025,
+  "answer": "I can't look up the weather for Berlin. This workspace has no weather tool, web ",
+  "toolCalls": []
+ }
+}

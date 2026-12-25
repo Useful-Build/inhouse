@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "R06",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [
+   "products_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Offer the **Fern glaze** instead: Moss was discontinued in September.\n\nCheck tha",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 8984,
+   "cacheReadTokens": 76738,
+   "outputTokens": 689,
+   "cacheCreation1hTokens": 8984
+  },
+  "turnId": "t_sw3F3mJDDVclaB0Yohot0A",
+  "askedAs": "eval-51728579489-1-r06-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 8984,
+   "cacheReadTokens": 76738,
+   "outputTokens": 689,
+   "cacheCreation1hTokens": 8984
+  },
+  "costUsd": 0.055,
+  "answer": "Offer the **Fern glaze** instead: Moss was discontinued in September.\n\nCheck tha",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "13f7ee1ef525db8643413aef9a27e1783d120bcc155202775ba37d75ccbb3d27",
+    "inputExcerpt": "{\"text\":\"Fern\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "36ea4aaec032ba29336c80bb8186d5671acc9ab1c31ba8a7867632ddc03d6e99",
+    "inputExcerpt": "{\"status\":\"active\",\"first\":20}"
+   }
+  ]
+ }
+}

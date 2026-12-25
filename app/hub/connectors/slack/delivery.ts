@@ -4,14 +4,15 @@
 // from holding or importing it. Typed RPC only; every method returns a HubResult, and an unexpected exception is logged
 // as `internal` without its text. Docs read 2026-11-21: service bindings RPC (named entrypoints).
 import { WorkerEntrypoint } from 'cloudflare:workers'
-import type { CallerScope, HubResult } from '../../index/contract'
+import type { CallerScope, HubResult, SlackBotAnswers, SlackBotCall, SlackBotDo } from '../../index/contract'
 import { err } from '../../index/errors'
 import { log } from '../../index/log'
 import { settledAnswer } from '../../../shared/rpc-answer'
-import { connectionsIndexFor, flushTestLogs, signInFor } from '../../signin/signin'
+import { connectionsIndexFor, flushTestLogs, signInFor, upstreamFor } from '../../signin/signin'
 import type { IndexStub } from '../../connections/gateway'
 import type { DeliveryGateway as DeliveryApi, PostNoticeRequest, SlackChannel } from './contract'
-import { checkChannel, listChannels, postNotice, type DeliveryDeps, type DeliveryStub } from './gateway'
+import { slackBot, type SlackBotEnv } from './bot'
+import { checkChannel, listChannels, postNotice, serverScope, type DeliveryDeps, type DeliveryStub } from './gateway'
 
 async function guarded<T>(env: Env, fn: () => Promise<HubResult<T>>): Promise<HubResult<T>> {
   try {
@@ -42,5 +43,11 @@ export class DeliveryGateway extends WorkerEntrypoint<Env> implements DeliveryAp
 
   async checkChannel(scope: CallerScope, req: { channelId: string }): Promise<HubResult<SlackChannel>> {
     return guarded(this.env, () => checkChannel(this.#deps(), scope, req))
+  }
+
+  async slackBot<K extends SlackBotDo>(scope: CallerScope, call: SlackBotCall<K>): Promise<HubResult<SlackBotAnswers[K]>> {
+    return guarded(this.env, async () => (serverScope(scope)
+      ? slackBot({ env: this.env as unknown as SlackBotEnv, upstream: await upstreamFor(this.env), nowMs: () => Date.now() }, call as never)
+      : err('invalid_args', 'scope')))
   }
 }

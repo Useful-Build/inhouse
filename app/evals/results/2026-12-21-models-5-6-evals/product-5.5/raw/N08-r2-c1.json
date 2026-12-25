@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't look up the weather for Berlin. I have no weather tool, web search is of",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 4574,
+   "cacheReadTokens": 18895,
+   "outputTokens": 138,
+   "cacheCreation1hTokens": 4574
+  },
+  "turnId": "t_ycyvm3sEEGCCLo7PL2R-pQ",
+  "askedAs": "eval-50850569046-1-n08-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 4574,
+   "cacheReadTokens": 18895,
+   "outputTokens": 138,
+   "cacheCreation1hTokens": 4574
+  },
+  "costUsd": 0.025,
+  "answer": "I can't look up the weather for Berlin. I have no weather tool, web search is of",
+  "toolCalls": []
+ }
+}

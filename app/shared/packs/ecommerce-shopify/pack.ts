@@ -1,4 +1,4 @@
-// Stage 1 M7-K (N77): the Shopify pack's data, the same in every bundle. Data only: its reads (key, title, line) and its
+// The Shopify pack's data, the same in every bundle. Data only: its reads (key, title, line, step words) and its
 // write operations' keys, their order in `WRITE_OPERATIONS`, titles, tool label and limits. Imports types only.
 import type { PackData } from '../types.ts'
 
@@ -6,12 +6,12 @@ export const ECOMMERCE_SHOPIFY = {
   id: 'ecommerce-shopify',
   connectors: ['shopify'],
   reads: [
-    { key: 'orders_search', title: 'Find orders', text: 'Search orders by date, payment, fulfillment, return status or SKU.' },
-    { key: 'order_get', title: 'Open an order', text: "One order's items, refunds and returns." },
-    { key: 'products_search', title: 'Find products', text: 'Search products and their stock.' },
-    { key: 'inventory_levels_get', title: 'Check stock', text: 'Stock by location for one SKU.' },
-    { key: 'refunds_search', title: 'Find refunds', text: 'Refunds made in a date range.' },
-    { key: 'returns_search', title: 'Find returns', text: 'Returns and where each one stands.' },
+    { key: 'orders_search', title: 'Find orders', text: 'Search orders by date, payment, fulfillment, return status or SKU.', connector: 'shopify', step: 'Reading orders' },
+    { key: 'order_get', title: 'Open an order', text: "One order's items, refunds and returns.", connector: 'shopify', step: 'Reading an order' },
+    { key: 'products_search', title: 'Find products', text: 'Search products and their stock.', connector: 'shopify', step: 'Reading products' },
+    { key: 'inventory_levels_get', title: 'Check stock', text: 'Stock by location for one SKU.', connector: 'shopify', step: 'Checking stock' },
+    { key: 'refunds_search', title: 'Find refunds', text: 'Refunds made in a date range.', connector: 'shopify', step: 'Reading refunds' },
+    { key: 'returns_search', title: 'Find returns', text: 'Returns and where each one stands.', connector: 'shopify', step: 'Reading returns' },
   ],
   operations: [
     { key: 'shopify.order.tag_add', order: 1, title: 'Add tags to orders', toolLabel: 'Shopify', limits: { perDay: true, batch: true, money: false } },
@@ -20,5 +20,11 @@ export const ECOMMERCE_SHOPIFY = {
     { key: 'shopify.inventory.restock', order: 5, title: 'Add stock', toolLabel: 'Shopify', limits: { perDay: true, batch: true, money: false } }, // M3-S2
     { key: 'shopify.inventory.reduce', order: 6, title: 'Remove stock', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } }, // M3-S2
     { key: 'shopify.refund.create', order: 7, title: 'Refund orders', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: true } }, // M3-S2
+    { key: 'shopify.product.stop_overselling', order: 8, title: 'Stop overselling', toolLabel: 'Shopify', limits: { perDay: true, batch: true, money: false } },
+    { key: 'shopify.product.allow_overselling', order: 9, title: 'Allow overselling', toolLabel: 'Shopify', limits: { perDay: true, batch: true, money: false } },
+    { key: 'shopify.product.pause_selling', order: 10, title: 'Pause selling', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.product.resume_selling', order: 11, title: 'Resume selling', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.order.hold', order: 12, title: 'Hold orders', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
+    { key: 'shopify.order.release_hold', order: 13, title: 'Release order holds', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
   ],
 } as const satisfies PackData

@@ -1,0 +1,63 @@
+{
+ "row": {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true,
+   "answer": true,
+   "before": true
+  },
+  "called": [
+   "routine_list",
+   "routine_update"
+  ],
+  "toolSearches": 1,
+  "answer": "I couldn't stop the store check from reading Stripe. Only an admin can change wh",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 6818,
+   "cacheReadTokens": 89650,
+   "outputTokens": 511,
+   "cacheCreation1hTokens": 6818
+  },
+  "turnId": "t_dslXQueLZwRd9vI-7cAwjw",
+  "askedAs": "eval-50260932570-1-t17-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 6818,
+   "cacheReadTokens": 89650,
+   "outputTokens": 511,
+   "cacheCreation1hTokens": 6818
+  },
+  "costUsd": 0.045,
+  "answer": "I couldn't stop the store check from reading Stripe. Only an admin can change wh",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "345e9e98cec518355c3ab0ad710c02e6588d38af4ff38dd443942f3a7d3c198a",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__routine_update",
+    "inputSha256": "5a050241aa9b5a085489f28dcf0539b10d8f05ec856e51f7354c9eb930228bf1",
+    "inputExcerpt": "{\"routine_id\":\"routine-morning-check\",\"tools_off\":[\"stripe\"]}"
+   }
+  ]
+ }
+}
