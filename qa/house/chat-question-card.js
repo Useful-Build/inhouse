@@ -42,9 +42,9 @@ try {
   await qa.step("Approvals lists the same question", async () => {
     // The row's name changes when it carries a count ("1 waiting"), so match its text.
     await qa.click(pg.getByRole("navigation", { name: "Main" }).getByRole("button").filter({ hasText: "Approvals" }), "Approvals");
-    const asks = pg.getByRole("region", { name: /^Needs your answer/ });
-    await qa.waitFor(asks, "Needs your answer", { timeout: 8000 });
-    await qa.check("It holds the Red or Blue question", async () => (await asks.getByRole("group").filter({ has: pg.getByRole("button", { name: /Blue/ }) }).count()) > 0);
+    const asks = pg.locator('main [data-request][data-section="answer"]');
+    await qa.waitFor(asks.first(), "Needs your answer", { timeout: 8000 });
+    await qa.check("It holds the Red or Blue question", async () => (await asks.filter({ hasText: /Red\s*Blue/ }).count()) > 0);
   });
 
   await qa.step("Answer in my own words in the chat", async () => {
