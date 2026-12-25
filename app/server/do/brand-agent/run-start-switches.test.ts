@@ -49,13 +49,17 @@ describe('buildStart: the switches', () => {
     expect(webFetchTypedOf(null)).toEqual([])
     expect(webFetchTypedOf(JSON.stringify(typed))).toEqual(typed)
   })
-  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'] as const)('%s only when true; the start parses; a v9 runner gets none', key => {
+  const onlyWhenTrue = (key: 'auditLate' | 'storeDelta' | 'keepSession' | 'live') => () => {
     const s = buildStart(input({ [key]: true }))
     expect(parses(s)[key]).toBe(true)
     expect(startForPeer(s, 9).start).not.toHaveProperty(key)
     expect(startForPeer(s, 10).start).toHaveProperty(key, true)
     for (const off of [{}, { [key]: false }]) expect(key in buildStart(input(off))).toBe(false)
-  })
+  }
+  it('auditLate only when true; the start parses; a v9 runner gets none', onlyWhenTrue('auditLate'))
+  it('storeDelta only when true; the start parses; a v9 runner gets none', onlyWhenTrue('storeDelta'))
+  it('keepSession only when true; the start parses; a v9 runner gets none', onlyWhenTrue('keepSession'))
+  it('live only when true; the start parses; a v9 runner gets none', onlyWhenTrue('live'))
   it('only `actions: true` when on; off or absent sends no key', () => {
     for (const off of [{}, { actions: false }]) expect('actions' in buildStart(input(off))).toBe(false)
     expect(parses(buildStart(input({ actions: true }))).actions).toBe(true)
