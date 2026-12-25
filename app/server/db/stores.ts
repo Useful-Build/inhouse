@@ -26,6 +26,8 @@ import type { DictationStore } from '../dictation/store.ts'
 import { usageStore } from '../usage/store.ts'
 import type { UsageStore } from '../usage/store.ts'
 
+import { memoryNotices } from '../mcp/tools/memory/notices.ts'
+import type { MemoryNotices } from '../mcp/tools/memory/notices.ts'
 import { memoryStore } from '../mcp/tools/memory/store.ts'
 import type { MemoryStore } from '../mcp/tools/memory/store.ts'
 
@@ -108,6 +110,8 @@ export interface Stores extends AuthStores {
 
   /** Memory. */
   memory: MemoryStore
+  /** The bells for team facts that wait on an admin. */
+  memoryNotices: MemoryNotices
 
   /** Activity's lines and the bell's notices and read state (the writers are `recordActivity` and `addNotice`). */
   activity: ActivityReader
@@ -202,6 +206,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     usage: usageStore({ db }),
 
     memory: memoryStore({ db }),
+    memoryNotices: memoryNotices({ db }),
 
     // Slots.
     activity: activityReader({ db }),

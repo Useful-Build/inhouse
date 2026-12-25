@@ -205,7 +205,7 @@ export const routes: readonly Route[] = [
   /* 42 */ { method: 'GET', pattern: '/api/usage', handler: getUsage },
   /* 43 */ { method: 'GET', pattern: '/api/memory', handler: listMemory },
   /* 44 */ { method: 'PUT', pattern: '/api/memory/personal/:id/forgotten', handler: forgetPersonalMemory, changes: ['memory'] },
-  /* 45 */ { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', handler: forgetBrandMemory, changes: ['memory'] },
+  /* 45 */ { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', handler: forgetBrandMemory, changes: ['memory', 'notifications'] },
   /* 46 */ { method: 'POST', pattern: '/api/ops/drain', handler: startDrain, changes: [] },
   /* 47 */ { method: 'GET', pattern: '/api/ops/drain', handler: drainState },
   /* 50 */ { method: 'DELETE', pattern: '/api/ops/drain', handler: undrain, changes: [] }, // the test build's undrain (404 elsewhere), after 47 so the sweep's DELETE follows its POST
@@ -270,7 +270,7 @@ export const routes: readonly Route[] = [
   // P6a: rows 77 to 85 (rows 68 to 76 are P5's; P6a holds 77 to 85 and 87 to 89; 86 is main's routine runs). W2's 77 and 78 (wired): the waiting team facts and
   // their approve or reject.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', handler: listWaitingMemory },
-  /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory, changes: ['memory'] },
+  /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory, changes: ['memory', 'notifications'] },
   // W3: the skills list.
   /* 79 */ { method: 'GET', pattern: '/api/skills', handler: listSkills },
   // Brand skills (master plan standing decision 6): a skill's instructions, and deleting a brand skill.

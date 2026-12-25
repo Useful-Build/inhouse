@@ -88,6 +88,8 @@ export async function harness(over: Partial<EgressDeps> = {}, grant: RunGrant = 
     typedLinks: async () => [],
     // No tool link is recorded: a test of them passes its own store (tool-links.test.ts).
     toolLinks: { record: async () => ({ recorded: 0, refused: 0 }), recorded: async () => new Set<string>() },
+    // No approved fact holds an address: a test of them passes the memory store's own read (approved-links.test.ts).
+    approvedFacts: async () => [],
     files: undefined as unknown as EgressDeps['files'],
     newFileId: () => `f_${String(++n).padStart(22, '0')}`,
     mcp,

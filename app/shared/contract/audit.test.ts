@@ -58,6 +58,7 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'slack.unlinked': { action: 'slack.unlinked' },
   'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
   'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
+  'memory.proposal_ended': { action: 'memory.proposal_ended', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 2 },
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
@@ -376,10 +377,14 @@ describe('P5 (p5-w4): notice lines carry ids, closed codes, a length and a hash 
 //     (the line must say which wording was decided);
 // 12. the block lands anywhere but after the routine block's, or in another order.
 describe('P6a lines (PR0)', () => {
+  it('memory.forgotten may also name who proposed to retire the fact, by member id only', () => {
+    const line = { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }
+    expect([ok({ ...line, proposedBy: m }), ok({ ...line, proposedBy: 'Priya Shah' }), ok({ ...line, proposedBy: null })]).toEqual([true, false, false])
+  })
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
 
   it('memory.approved and memory.rejected name a memory id and the revision decided, never the text (failure 9)', () => {
-    for (const action of ['memory.approved', 'memory.rejected']) {
+    for (const action of ['memory.approved', 'memory.rejected', 'memory.proposal_ended']) {
       for (const rev of [1, 2, 999_999_999]) expect(ok({ action, memoryId: mem, rev }), `${action} ${rev}`).toBe(true)
       for (const rev of [0, -1, 1.5, '2', null, 1_000_000_000]) expect(ok({ action, memoryId: mem, rev }), `${action} ${String(rev)}`).toBe(false)
       expect(ok({ action, memoryId: mem }), `${action} no rev`).toBe(false)

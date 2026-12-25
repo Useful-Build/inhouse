@@ -93,7 +93,7 @@ export type TurnFile = z.infer<typeof TurnFileSchema>
 const Ms = z.number().int().min(0)
 
 /** The start chain's steps, in order (`turn.live` carries each as `inhouse.t.<step>_ms`). */
-export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'actions', 'reserve', 'skills', 'mint', 'place'] as const
+export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'notes', 'actions', 'reserve', 'skills', 'mint', 'place'] as const
 export type StartStep = (typeof START_STEPS)[number]
 
 /** One model call's checks before it was sent, in ms, and the `max_tokens` it asked for before any clamp. */

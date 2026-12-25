@@ -395,7 +395,8 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (fresh.mirror_error === 1) return
     // A run that ended during start-up saves the session it resumed from: only a message past that holds what this start said.
     const from = fresh.start_json === null ? null : (JSON.parse(fresh.start_json) as Pick<StartWithoutToken, 'expect'>).expect
-    if (cp.lastUuid !== null && cp.mainEntries > (from?.mainEntries ?? 0) && cp.lastUuid !== from?.lastUuid) this.sql.exec('UPDATE turns SET held_prompt = 1 WHERE turn_id = ?', t.turn_id)
+    const moved = cp.lastUuid !== null && cp.mainEntries > (from?.mainEntries ?? 0) && cp.lastUuid !== from?.lastUuid
+    if (moved) this.sql.exec('UPDATE turns SET held_prompt = 1 WHERE turn_id = ?', t.turn_id)
     // A wait given up before this turn was final (r1): the chat state is what the abandonment left; nothing parks again.
     if (fresh.abandoned !== null) return
     if (cp.mainEntries === 0) {
@@ -411,11 +412,13 @@ export class AgentCoreIngest extends AgentCoreStart {
     const waitingJson = waiting
       ? JSON.stringify({ questionId, turnId: t.turn_id, ...(JSON.parse(fresh.deferred_json!) as Omit<Waiting, 'questionId' | 'turnId'>) } satisfies Waiting)
       : null
+    // The saved notes too: a session that didn't move holds what it held before, and one that began with this turn, none.
+    const notesStamp = moved ? fresh.notes_stamp : from ? before?.notes_stamp ?? null : null
     this.sql.exec(
       `UPDATE chat_state SET session = ?, session_id = ?, checkpoint_main_entries = ?, checkpoint_last_uuid = ?,
-        checkpoint_last_uuid_index = ?, waiting_json = ? WHERE chat_id = ?`,
+        checkpoint_last_uuid_index = ?, waiting_json = ?, notes_stamp = ? WHERE chat_id = ?`,
       waiting ? 'waiting' : 'resumable', fresh.session_id, cp.mainEntries, cp.lastUuid, cp.lastUuidIndex,
-      waitingJson, t.chat_id)
+      waitingJson, notesStamp, t.chat_id)
     // P6's `onDeferred`, once the checkpoint marks the chat waiting (P6 ask 4): never inline, always through the
     // `deferred-hook:<questionId>` task (retried, quarantined after 10). Once per question: a second checkpoint of the
     // same wait (the event, then `released`) schedules nothing.

@@ -98,7 +98,7 @@ describe('supply_save', () => {
     const ridge = { variant_id: variant(1), sku: 'RIDGE-30', title: 'Ridge 30L Pack' }
     const r = await call('supply_save', { whole_supplier: { name: 'Kestrel Supply', delivery_days: 21 } }, 'm_other')
     expect(r).toMatchObject({ saved: 2, replaced_total: 1, replaced: [{ fact: 'delivery_days', was: 45, by: 'm_supply', at, products: [ridge] }], people: { m_supply: 'Sam' } })
-    expect(r.message).toContain('replaced 1 value')
+    expect(r.message).toContain('replaced or cleared 1 value')
     expect(await call('supply_get', { skus: ['RIDGE-30'] })).toMatchObject({
       products: [{ delivery_days: 21, saved_by: [{ facts: ['delivery_days'], by: 'm_other', at }, { facts: ['unit_cost'], by: 'm_supply', at }] }], people: { m_supply: 'Sam', m_other: 'Sam' },
     })
@@ -179,6 +179,16 @@ describe('taking a saved fact back', () => {
     await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14 }, { sku: 'FLEECE', delivery_days: 9 }, { variant_id: variant(3), delivery_days: 5 }] })
     expect(await saveSupply(db, { supplier: 'Kestrel Supply', facts: { pack_size: 6, clear: ['delivery_days'] } }, by())).toMatchObject({ saved: 2 })
     expect(await rows()).toEqual([[1, 'pack_size', 6, 'm_supply'], [2, 'pack_size', 6, 'm_supply'], [3, 'delivery_days', 5, 'm_supply']])
+  })
+  it("the agent takes a fact back with nothing else to save, and says what it was; never one twice, an unknown one or none", async () => {
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14, unit_cost: { amount: '40.00', currency: 'USD' } }] })
+    const r = await call('supply_save', { items: [{ sku: 'RIDGE-30', clear: ['delivery_days'] }] }, 'm_other')
+    expect(r).toMatchObject({ saved: 1, replaced_total: 1, replaced: [{ fact: 'delivery_days', was: 14, by: 'm_supply' }] })
+    expect(await plan('RIDGE-30')).toMatchObject({ delivery_days: null, unit_cost: { amount: '40.00' } })
+    expect(await call('supply_save', { whole_supplier: { name: 'Kestrel Supply', clear: ['unit_cost'] } })).toMatchObject({ saved: 2, replaced_total: 1 })
+    expect(await plan('RIDGE-30')).toMatchObject({ unit_cost: { amount: '38.50' } })
+    for (const clear of [[], ['price'], ['pack_size', 'pack_size']]) expect(await call('supply_save', { items: [{ sku: 'FLEECE', clear }] })).toMatchObject({ error: 'invalid_args' })
+    expect(await call('supply_save', { items: [{ sku: 'FLEECE', pack_size: 6, clear: ['pack_size'] }] })).toMatchObject({ error: 'invalid' })
   })
   it('refuses a fact both given and cleared, and with it the whole call', async () => {
     await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14 }] })

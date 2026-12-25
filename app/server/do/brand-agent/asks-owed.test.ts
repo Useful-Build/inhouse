@@ -297,6 +297,36 @@ describe('a change that went out around a Stop (failure 7)', () => {
     expect(told(h, await send(h, chat))).toHaveLength(1)
   }))
 
+  it('a Stop during the read tells nothing, and the next message is told', () => inAgent(async h => {
+    const { chat, id } = await around(h)
+    await settled(id)
+    await asksOf(h).deliver(id)
+    h.core.owedLine = (t, context) => {
+      const stopping = { prepare: (sql: string) => { h.core.stop(t.turn_id, by); return db.prepare(sql) } } as unknown as D1Database
+      return asksOf(h, stopping).owedLine(t, context)
+    }
+    const cut = await send(h, chat)
+    expect(h.turn(cut)).toMatchObject({ state: 'ended', start_json: null })
+    expect(h.sql.exec('SELECT told_in FROM ask_owed WHERE action_id = ?', id).toArray()).toEqual([{ told_in: null }])
+    wireOwed(h)
+    expect(told(h, await send(h, chat))).toEqual([LINE(await titleOf(id), 'went out (vip)')])
+  }))
+
+  it('one that settles while the start waits for its hold is told as it is by then, once', () => inAgent(async h => {
+    const { chat, id } = await around(h)
+    let release = () => {}
+    const held = new Promise<void>(go => { release = go })
+    h.core.beforeStep = async step => { if (step === 'reserve') await held }
+    const next = await send(h, chat)
+    expect(h.turn(next)).toMatchObject({ state: 'starting', start_json: null })
+    await settled(id)
+    release()
+    await settle()
+    expect(told(h, next)).toEqual([LINE(await titleOf(id), 'went out (vip)')])
+    await finish(h, next, 3)
+    expect(told(h, await send(h, chat))).toEqual([])
+  }))
+
   it('a purchase order says it was made and not to go on, and a whole fix says each step', async () => {
     const row = { id: 'ac_0123456789012345678901', group_id: null, group_step: 1, state: 'sent', operation: OWN_OPERATION, asked_by: ASKER, error_code: null, change_note: null,
       card_json: '{"title":"Order 40 mugs","label":"Order mugs"}', result_json: '{"ref":"PO-7"}', done: 1, parts: 0, unclear: 0, kind: 'single', lapsed_reason: null } as never

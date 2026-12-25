@@ -348,16 +348,16 @@ export interface AgentClient {
   disconnectTool(key: string): Promise<{ revoked: boolean }>
   forgetMemory(key: string, forgotten: boolean): Promise<void>
   /**
-   * The team facts waiting for an OK, newest first. Read when the Team memory page opens, for someone with
-   * `me().can.approveMemory` (an Admin); anyone else is refused. The demo has none.
+   * What waits on the team's facts, newest first: a new one, new words for one that counts, or a request to retire one. Read when the Team memory page opens, for someone with
+   * `me().can.approveMemory` (an Admin); anyone else is refused.
    */
   waitingMemory(): Promise<WaitingMemory[]>
   /**
-   * Approves (`true`) or rejects a waiting team fact, at the rev the last `waitingMemory()` read. Approved, it joins the
-   * team's memory; rejected, it's gone. A stale rev rejects with `conflict` carrying the fact as it is now (read the list
+   * Approves (`true`) or rejects what waits on a team fact, at the `rev` its line was drawn with. Approved, a new
+   * fact joins the team's memory, a change takes its place there and a retired one leaves it; rejected, only what waited goes. A stale rev rejects with `conflict` carrying the fact as it is now (read the list
    * again). A conflict showing this same decision already landed (an earlier send's answer was lost) resolves as done.
    */
-  reviewMemory(key: string, approved: boolean): Promise<void>
+  reviewMemory(key: string, rev: number, approved: boolean): Promise<void>
   /** A settings dropdown or text field. Null puts it back to the default. Rejects with `invalid` for a key or value the settings registry (shared/contract/settings.ts) refuses. */
   setSetting(key: string, value: string | null): Promise<void>
   /** A member's photo as a data URL. Null removes it, so initials show; Reset demo brings the sample photo back. */

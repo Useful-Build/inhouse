@@ -307,7 +307,7 @@ export class HttpAgentWrites extends HttpAgentReads {
 
   // ----- team memory approval (routes 77 and 78) -----
 
-  /** The waiting list as last read: a decision sends the line's rev from here. */
+  /** The waiting list as last read: a decision says from here what waits on the line. */
   private waitingLines = new Map<string, WaitingMemory>()
 
   /** Route 77, read when the Team memory page opens (Admins). */
@@ -323,18 +323,19 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
 
   /**
-   * Route 78: approves or rejects a waiting line at the rev the last list read. A conflict that already shows this decision
+   * Route 78: approves or rejects a waiting line at the rev it was drawn with, which a list read since doesn't move. A conflict that already shows this decision
    * (an earlier send landed and its answer was lost) is done; any other conflict rejects with `current`, and the page
    * reads the list again. An approved line joins the team's memory, so memory is read again.
    */
-  reviewMemory = this.needs(async (k, key: string, approved: boolean): Promise<void> => {
-    const line = this.waitingLines.get(key)
-    if (!line) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+  reviewMemory = this.needs(async (k, key: string, rev: number, approved: boolean): Promise<void> => {
+    const listed = this.waitingLines.get(key)
+    if (!listed) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+    const line = { ...listed, rev }
     try {
       await reviewMemoryLine(this.http, k, line, approved)
     } catch (e) {
       const current = e instanceof AgentError && e.code === 'conflict' ? k.ANSWERS.memoryLine.safeParse(e.current) : null
-      if (!current?.success || !reviewLanded(current.data, line.rev, approved)) {
+      if (!current?.success || !reviewLanded(current.data, line.rev, approved, line)) {
         if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
         throw this.fail(e)
       }

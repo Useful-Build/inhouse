@@ -16,10 +16,9 @@ import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
-import { notSavedLine, slackLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
+import { ownLines } from './start-notes.ts'
 import type { JobSubmit } from './jobs/engine.ts'
-import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS } from './core-shared.ts'
-import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
+import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
 import { AgentCoreState, type ReserveAnswer } from './core-state.ts'
 import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-shared.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
@@ -307,6 +306,8 @@ export class AgentCoreStart extends AgentCoreState {
     const run = { ownerId, chatId, ...connectionsOffFrom(t.connections_off_json) }
     const builder = this.d.systemPrompt
     const turnFacts = t.resume_json === null ? this.d.turnFacts : undefined
+    // Not for a store check: it follows its own rules, and its message stays as its slot stored it.
+    const savedNotes = t.resume_json === null && t.output_format_json === null ? this.d.savedNotes : undefined
     const asked = [pickerId, CATALOG.at(-1)!.id, ...(this.admitOneCall ? recheckIds(t) : [])]
     const actionsOn = this.d.actionsOn
     // The start's reads. None of them writes, so each may run before the steps it is judged after: with
@@ -319,6 +320,7 @@ export class AgentCoreStart extends AgentCoreState {
         ? once(async (): Promise<StartPrompt> => { await this.beforeStep?.('prompt', turnId); return { text: builder, version: null } })
         : this.startRead<StartPrompt>(turnId, 'prompt', () => builder(turnId, web, run), 'prompt'),
       facts: turnFacts === undefined ? null : this.startRead(turnId, 'facts', () => turnFacts(ownerId, chatId)),
+      notes: savedNotes === undefined ? null : this.startRead(turnId, 'notes', () => savedNotes(ownerId, chatId)),
       actions: this.startRead(turnId, 'actions', async () => (await actionsOn?.()) === true),
       skills: this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId, chatId)),
       held: eager(() => this.d.ports.files.holdsAny(chatId)),
@@ -337,11 +339,11 @@ export class AgentCoreStart extends AgentCoreState {
       // gives it (connected.ts), so the read starts below only if a builder left it out.
       const joinedAt = this.d.now()
       await Promise.all([
-        atts.length > 0 ? reads.files() : null, reads.model(), reads.prompt(), reads.facts?.(),
+        atts.length > 0 ? reads.files() : null, reads.model(), reads.prompt(), reads.facts?.(), reads.notes?.(),
         typeof builder === 'string' ? reads.actions() : null, reads.skills(), holdOnceChecked(),
       ])
       this.timings.joined(turnId, [
-        'files', 'model_check', 'prompt', 'facts', 'skills', ...(typeof builder === 'string' ? ['actions' as const] : []), ...(holding === undefined ? [] : ['reserve' as const]),
+        'files', 'model_check', 'prompt', 'facts', 'notes', 'skills', ...(typeof builder === 'string' ? ['actions' as const] : []), ...(holding === undefined ? [] : ['reserve' as const]),
       ], this.d.now() - joinedAt)
     }
 
@@ -392,22 +394,9 @@ export class AgentCoreStart extends AgentCoreState {
       promptVersion = 2
       promptActions = false
     }
-    // Prompt v9: the turn's own lines, the time line and the files the chat's last turns didn't keep. Always
-    // at least the time line (UTC only when the facts can't be read), so the prompt never ends with the person's text or an
-    // attachment's name, which could pass for a line from Inhouse. Not on a resume turn: its prompt is empty (the runner
-    // resumes the deferred call on `""`), so nothing of the person's is there to end it, and the next turn names its files.
-    let context = ''
-    if (t.resume_json === null) {
-      let time: string | null = null, slack: string | null = null
-      if (reads.facts !== null) {
-        const facts = await reads.facts()
-        if (facts.ok) [time, slack] = [timeLine(this.d.now(), facts.value), slackLine(facts.value.slack)]
-        else console.error({ event: 'turn_facts_unread', turnId, error: safeError(facts.error) })
-      }
-      const refused = lastRefused(this.sql, t.chat_id, t.turn_id)
-      context = turnContext([time ?? utcTimeLine(this.d.now()), slack, notSavedLine(refused.files, refused.more)])
-      context += await this.owedLine(t, context)
-    }
+    // The turn's own lines, always at least the time line, so the prompt never ends with the person's text or an attachment's
+    // name, which could pass for a line from Inhouse. Not on a resume turn: the runner resumes the deferred call on `""`.
+    const own = await ownLines(t, reads, { text: t.text, quote: t.quote ?? undefined, attachments: atts }, () => lastRefused(this.sql, chatId, turnId), () => this.d.now())
     // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
     let actions = false
@@ -444,6 +433,11 @@ export class AgentCoreStart extends AgentCoreState {
         start_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE start_hold_micro END WHERE turn_id = ?`,
       r.roomMicro + r.reservedMicro, this.d.now(), r.reservedMicro, r.reservedMicro, turnId)
 
+    // What a Stop called off, read last so it's told as it is now, and before the session: a parked turn's late release may
+    // still change that one. A turn stopped meanwhile tells nothing (asks.ts).
+    const owed = t.resume_json === null ? await this.owedLine(t, own.context(true)) : ''
+    t = this.current(turnId, gen, 'starting')
+    if (!t) return
     // The session (sync).
     const cs = this.chatState(t.chat_id)
     // A resume admitted during this start's awaits answers first (as `admit()` holds a send while a resume is queued or
@@ -463,6 +457,14 @@ export class AgentCoreStart extends AgentCoreState {
       expect = { mainEntries: cs.checkpoint_main_entries, lastUuid: cs.checkpoint_last_uuid, lastUuidIndex: cs.checkpoint_last_uuid_index }
     } else {
       return this.cancelUnstarted(t, 'session_unusable')
+    }
+    // The notes go with a session's first message, and again only once they changed: `held` is what it holds already.
+    const held = expect === null ? null : cs!.notes_stamp
+    const notesDue = own.notesDue(held, owed)
+    let context = ''
+    if (t.resume_json === null) {
+      const restarted = expect === null && t.owner_id !== SYSTEM_MEMBER_ID && this.count('chat_id = ? AND turn_id != ? AND query_ran = 1', t.chat_id, t.turn_id) > 0
+      context = (notesDue === null ? '' : `${notesDue.text}\n`) + own.context(restarted) + owed
     }
     let start: StartWithoutToken
     try {
@@ -485,7 +487,7 @@ export class AgentCoreStart extends AgentCoreState {
       console.error({ event: 'turn_start_unbuildable', error: safeError(err) })
       return this.failUnstarted(t, { outcome: 'failed', reason: 'protocol' })
     }
-    this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ?, titled = CASE WHEN ? = 1 THEN COALESCE(titled, 0) END WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, start.titleFrom === undefined ? 0 : 1, turnId)
+    this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ?, notes_stamp = ?, titled = CASE WHEN ? = 1 THEN COALESCE(titled, 0) END WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, notesDue?.stamp ?? held, start.titleFrom === undefined ? 0 : 1, turnId)
     await this.mintAndPlace(turnId, gen, reads.skills, reads.held)
   }
 

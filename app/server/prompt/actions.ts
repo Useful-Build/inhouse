@@ -20,7 +20,7 @@ import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { WriteOperationKey } from '../permissions/types.ts'
 import { changeAskedWords } from './change-asked.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
-import { outcome } from './outcome.ts'
+import { needsNewDay, outcome } from './outcome.ts'
 import { stepsWords } from './steps.ts'
 import { NO_ACTIONS_LINE } from './system.ts'
 
@@ -87,16 +87,18 @@ function batchWords(ops: readonly WriteOperationKey[]): string[] {
   ]
 }
 
+const ELSE_UNREAD = "Which other changes are switched on couldn't be checked for this message. If the person asks for one, say that and ask them to send the message again in a moment; never say it is switched off or can't be done here."
+
 /**
  * The acting line with these operations enabled (sorted, each once) and these connections' write tools listed (by slug;
  * M4-G). With neither: the no-actions line. `scripts`: `code_run` is listed (Shopify connected), so a script's writes
- * are worded too.
+ * are worded too. `unread`: the enabled operations couldn't be read, so what else can be changed isn't known.
  */
-export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: readonly NamedConnection[] = [], scripts = false): string {
+export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: readonly NamedConnection[] = [], scripts = false, unread = false): string {
   if (ops.length === 0 && connectedWrites.length === 0) return NO_ACTIONS_LINE
   const changes = [...ops.map(named), ...(connectedWrites.length > 0 ? [connectedChange(connectedWrites)] : [])]
   return [
-    `Actions: you can make these changes for the brand, each with its own tool on the \`actions\` server and only while its app is connected: ${listItems(changes)}. Nothing else in the brand's apps can be changed; for anything else, say you can't do it here.`,
+    `Actions: you can make these changes for the brand, each with its own tool on the \`actions\` server and only while its app is connected: ${listItems(changes)}. ${unread ? ELSE_UNREAD : "Nothing else in the brand's apps can be changed; for anything else, say you can't do it here."}`,
     "Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action.",
     ...approverWords(ops),
     ...(connectedWrites.length > 0 ? [CONNECTED_WRITE_WORDS] : []),
@@ -112,10 +114,10 @@ const answerWhere = (answerId: string, toolError: boolean): string => toolError
   : `The tool's answer is in approval_get (approval_id: ${answerId}): read it before you tell the person what came back. `
 
 /**
- * A resume that doesn't run as the person who asked (a routine's run): `approval_get` won't read the action for it, so
- * it isn't sent looking, and the tool's answer, which it can't see, isn't guessed at.
+ * A resume that doesn't run as the person who asked (a routine's run): `approval_get` gives it the action's state, never
+ * the tool's own answer, so it isn't sent looking for one and doesn't guess at it.
  */
-export const UNREADABLE_WORDS = "This run can't read the action with approval_get, so don't call it for this action, and don't guess at anything this note doesn't say. "
+export const UNREADABLE_WORDS = "This run can't read what the tool answered, so don't guess at it or at anything this note doesn't say. "
 
 /**
  * The resume turn's words: an automatic note naming the card's title and the outcome, where to read a connected tool's
@@ -128,8 +130,8 @@ export const ACTION_TEXTS: ActionTexts = {
     (cardId === null ? UNREADABLE_WORDS : '') +
     "If the task it was part of isn't finished, carry on now with what's left, without asking: nobody may be watching this chat. " +
     'Then tell the person in a few sentences what was done and what was not, in plain words.',
-  result: ({ title, state, result, toolError, answerId, failCode, failReason, part, readable, changeNote, laterWait, order }) =>
-    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${part !== null ? 'was only partly done' : changeNote === null ? outcome(state, result, toolError, failReason === null ? failCode : null, order) : "didn't go out, and nothing was changed"}. ` +
+  result: ({ title, state, result, toolError, answerId, failCode, failReason, part, readable, changeNote, byAdmin, laterWait, order }) =>
+    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${part !== null ? 'was only partly done' : changeNote === null ? outcome(state, result, toolError, failReason === null ? failCode : null, order, byAdmin) : "didn't go out, and nothing was changed"}. ` +
     (failReason !== null ? `${failReason} ` : '') +
     (part !== null ? `${part} ` : '') +
     (changeNote === null ? '' : `${changeAskedWords(changeNote, laterWait)} `) +
@@ -140,6 +142,6 @@ export const ACTION_TEXTS: ActionTexts = {
       ? "If the task it was part of isn't finished, carry on with the rest of it now, without asking: nobody may be watching this chat. "
       : "If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without " +
         'asking: nobody may be watching this chat. ') +
-    (changeNote === null && part === null ? "Don't try the action again and don't ask for it again. " : '') +
+    (changeNote === null && part === null && !needsNewDay(state, failCode, order) ? "Don't try the action again and don't ask for it again. " : '') +
     'Then tell the person in a sentence or two what happened, in plain words.',
 }

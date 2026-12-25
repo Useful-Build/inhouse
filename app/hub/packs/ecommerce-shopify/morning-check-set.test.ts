@@ -26,10 +26,10 @@ const FROM = { createdFrom: '2026-01-01T00:00:00Z' }
 const sevOf = (s: 'amber' | 'red') => (s === 'red' ? RED : AMBER)
 
 describe('the cases', () => {
-  // The title's count is from before the busy day joined the set (a renamed test is a declared removal): 15 are graded.
+  // The title's counts are from before the busy day and the test orders joined the set (a renamed test is a declared removal): 15 are graded and 4 clean.
   it('has 12 graded, 3 clean and 3 outage cases, with unique ids and hosts', () => {
     expect(CASES.filter(c => c.group === 'graded')).toHaveLength(15)
-    expect(CASES.filter(c => c.group === 'clean')).toHaveLength(3)
+    expect(CASES.filter(c => c.group === 'clean')).toHaveLength(4)
     expect(CASES.filter(c => c.group === 'outage')).toHaveLength(3)
     expect(new Set(CASES.map(c => c.id)).size).toBe(CASES.length)
     expect(new Set(CASES.map(c => hostOf(c.id))).size).toBe(CASES.length)
@@ -65,6 +65,19 @@ describe('the cases', () => {
     expect(found.filter(f => f.sev === 'red').map(f => f.key)).toEqual(['late-orders', 'refund-spike', 'out-of-stock', 'oversold'])
     // The stock kinds read only the variants planted for them: no planted order sold one.
     expect(found.filter(f => ['low-stock', 'out-of-stock', 'oversold'].includes(f.key)).map(f => f.sources)).toEqual([['MC-LOW'], ['MC-OUT'], ['MC-NEG']])
+  })
+
+  it('the store of test orders would hold two problems if they were real, and its reads mark each one', async () => {
+    const d = CASES.find(c => c.id === 'clean-test-orders')!.build(NOW)
+    const real = { ...d, orders: d.orders.map(o => ({ ...o, test: false })) }
+    expect(expectedFindings(real, NOW).map(f => f.key)).toEqual(['late-orders', 'refund-spike'])
+    const { client } = signInClient(upstreamFor(CASES.find(c => c.id === 'clean-test-orders')!, NOW))
+    const marked = async (tool: string) => {
+      const r = await call(tool, {}, client)
+      if (!r.ok) throw new Error(r.error.code)
+      return (r.value as { items: { name: string; test: boolean }[] }).items.filter(o => o.test).map(o => o.name).sort()
+    }
+    expect(await marked('orders_search')).toEqual(['#4001', '#4002', '#4003', '#4004'])
   })
 
   it('the clean stores and the healthy store have no findings', () => {

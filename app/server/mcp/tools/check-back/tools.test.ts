@@ -23,6 +23,7 @@ describe('the answer in words', () => {
     expect(r.structuredContent).toMatchObject({ set: true, due_at: new Date(NOW + 4 * MIN).toISOString(), minutes: 4, check_back: 1, left: 2 })
     expect(r.content[0]!.text).toBe(
       "Check-back 1 of 3 is set: this chat opens again by itself in about 4 minutes. If the job still isn't done then, you can set 2 more. "
+      + "If the person writes here before then, this check-back is cancelled: in that reply, also read the job's status once, and set a new check-back if it still isn't done. "
       + "Now tell the person in one short sentence when you'll look again, and end your reply. Don't read the job's status again in this reply.")
     expect(text({ set: true, dueAtMs: NOW + MIN, n: 2, left: 1 })).toContain("in about 1 minute. If the job still isn't done then, you can set one more.")
     expect(text({ set: true, dueAtMs: NOW + 10 * MIN, n: 3, left: 0 })).toContain("Check-back 3 of 3 is set: this chat opens again by itself in about 10 minutes. It's the last one in a row")

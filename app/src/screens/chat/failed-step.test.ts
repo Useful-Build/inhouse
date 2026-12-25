@@ -156,7 +156,7 @@ describe('a change says how it ended', () => {
       traceStep('Saving to memory', SAVE), traceStep(words(FORGET), FORGET), traceStep('Asking to change Shopify', CHANGE),
       traceStep(words(SAVE), SAVE, { outcome: 'ok' }),
     )
-    const want = ['Worked on saving a memory', 'Worked on forgetting a memory', 'Worked on a change in Shopify', 'Remembered this for next time']
+    const want = ['Worked on saving a memory', 'Worked on forgetting a memory', 'Worked on a change in Shopify', 'Saved a memory']
     expect((await list(saved)).map(r => r.text)).toEqual(want)
     expect(plainSteps(data, saved).map(s => s.text)).toEqual(want.map(w => `${w}.`))
   })

@@ -40,20 +40,28 @@ export const readWaitingMemory = (http: Transport): Promise<WaitingMemoryList> =
   http.call({ method: 'GET', path: '/api/memory/waiting', schema: 'waitingMemory' })
 
 /**
- * Route 78: approves (`true`) or rejects a waiting team fact at the rev last read. Answers the line as the server holds
+ * Route 78: approves (`true`) or rejects what waits on a team fact at the rev it was drawn with, naming what that was. Answers the line as the server holds
  * it after the write; rejects with the transport's `AgentError` (a conflict carries `current`).
  */
-export function reviewMemoryLine(http: Transport, k: Contract, line: { key: string; rev: number }, approved: boolean): Promise<MemoryLine> {
+export function reviewMemoryLine(http: Transport, k: Contract, line: Pick<MemoryLine, 'key' | 'rev' | 'proposed' | 'retiring'>, approved: boolean): Promise<MemoryLine> {
   return http.call({
     method: 'PUT', path: `/api/memory/brand/${encodeURIComponent(line.key)}/approved`, schema: 'memoryLine',
-    json: k.BODIES.memoryApprove.parse({ approved, ifRev: line.rev }),
+    json: k.BODIES.memoryApprove.parse({
+      approved, ifRev: line.rev, ...(line.retiring === true ? { proposal: 'retire' } : line.proposed !== undefined ? { proposal: 'change' } : {}),
+    }),
   })
 }
 
 /**
  * Whether a conflict's `current` already shows the decision sent at `ifRev`: an earlier send landed and its answer was
- * lost, so it counts as done. An approve has landed only when the line is one rev on and active (neither waiting nor
- * forgotten); a reject when it is one rev on and forgotten (an admin's forget at that rev reads as done too).
+ * lost, so it counts as done. The line is one rev on, nothing waits on it, and it is as that decision leaves it: a new
+ * rule approved counts and one rejected is forgotten (an admin's forget at that rev reads as done too); a change
+ * approved has its new words and one rejected the old; a rule is retired, or still counts. `asked`: what waited.
  */
-export const reviewLanded = (current: MemoryLine, ifRev: number, approved: boolean): boolean =>
-  current.rev === ifRev + 1 && (approved ? current.forgotten !== true && current.waiting !== true : current.forgotten === true)
+export const reviewLanded = (current: MemoryLine, ifRev: number, approved: boolean, asked: Pick<MemoryLine, 'text' | 'proposed' | 'retiring'> | null = null): boolean => {
+  if (current.rev !== ifRev + 1 || current.waiting === true) return false
+  const gone = current.forgotten === true
+  if (asked?.retiring === true) return gone === approved
+  if (asked?.proposed !== undefined) return !gone && current.text === (approved ? asked.proposed : asked.text)
+  return gone !== approved
+}

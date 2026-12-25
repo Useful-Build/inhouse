@@ -390,8 +390,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, e2e/ship/worth-it.spec.ts (the reel: S1),
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
-  Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
-            not cleared by the agent (`saveSupply` can, `supply_save` doesn't take it yet). A card that needs no order after a save stays until the next check. A person's saved price in
+  Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A card that needs no order after a save stays until the next check. A person's saved price in
             another currency stays if the shop changes currency. The daily read again covers about 30 pages of 40 orders a check, so
             a store with more keeps cancellations in its older days, and it runs beside the check's own reads. A store that keeps its products at 11 to 40 locations has the stock
             of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. A pace that may read low is marked, not corrected, so the
@@ -607,6 +606,7 @@ Today: more tools than the store (product contract)
             and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
             with every red one and a summary that found all of them, and failing when the server had to cut; in both sets
             every card must lead with the oracle's number, and its title or line below must say the same one;
+            `clean-test-orders`, a store whose only late order and refunds are test ones, which the check leaves out of everything;
             hub/testing/morning-check-tools.test.ts and
             hub/packs/ecommerce-shopify/morning-check-set.test.ts hold both to the oracles,
             evals/morning-check/tools.test.ts the grading), the graded `tools-switched-off` case (Klaviyo connected
@@ -791,7 +791,9 @@ Today: a problem being fixed (product contract)
   Expected: a Member or an Admin starts a fix from a card. The server claims the card's kind in `today_fixes` (one open fix
             per kind, held by a unique index), makes a task of theirs named "Fix: <problem>" and sends its first message,
             which is server text (`server/prompt/fix.ts`): the kind's rule, and to read every matching record now rather
-            than trust the card. It also asks for the whole fix on one card, what stops the problem and what it already
+            than trust the card, leaving out what the team's open rules for that kind leave out and saying how many (a reorder
+            goes by the plan's own marks). A fix of returns not restocked is also told which units earlier fixes added (item,
+            location, units, day), so it never proposes them again unless the person says they're different items. It also asks for the whole fix on one card, what stops the problem and what it already
             touched; for a new card with the whole fix when the person asks for a change; after a fix that stopped, for what was
             done, what failed and what never ran, and one new card for only what may be asked for again; and to call an order on hold "on hold, not
             shipped", never fixed or done. The answer is `{ taskId }`; while the fix is working or waiting the starter's next
@@ -1098,7 +1100,9 @@ Today: composer logo row
             writes (the hub's `connectionsOff` scope and the actions route), nor has a script propose to it, and the turn's
             prompt names no switched-off tool among the connected apps or as a connection, but on its own line as
             switched off for this message, which the person can switch back on in the tools menu (never "No apps are
-            connected yet." or "say the store isn't connected" for it; eval case N10 sends the store switched off); a built-in
+            connected yet." or "say the store isn't connected" for it; eval case N10 sends the store switched off). A store the team paused, or whose login needs fixing, is on a line of
+            its own too, as set up but not usable now and why, so the agent never says it isn't connected; when the changes
+            it may make couldn't be read, it says that and asks for the message again. A built-in
             tool's reads aren't listed or run, and code mode runs only as it does without Shopify (beside a trusted
             connection, with `shop.graphql` and `tools.shopify` refused and no Shopify write proposed); the turns that carry on that message (a question's
             resume, a job's next steps, an approval's resume) keep the list. A write to a built-in tool (a Slack
@@ -1117,8 +1121,8 @@ Today: composer logo row
             src/state/derive.chat-tools.test.ts (the empty note agrees with the counts; built-in ids sent), src/state/chat-run.test.ts (Try
             again keeps the list; the switches are per chat), hub/registry/connections.test.ts and
             hub/codemode/proposals.test.ts (a built-in tool switched off, code mode included), server/prompt/connected.test.ts (the
-            prompt names no switched-off app or connection as connected, only as switched off; nothing switched off
-            renders as before), evals/cases.test.ts and evals/product.test.ts (N10: the store switched off for the
+            prompt names no switched-off app or connection as connected, only as switched off; a paused store and why;
+            nothing switched off renders as before; the changes unread), evals/cases.test.ts and evals/product.test.ts (N10: the store switched off for the
             message, its grading and the harness's switch), server/api/tools.test.ts (owner-only personal connections),
             shared/contract/runs.test.ts, server/do/brand-agent/core.test.ts (the turn's grant carries the list),
             server/do/brand-agent/p6-seams.test.ts, jobs/engine.test.ts and asks.test.ts (the resume and continuation

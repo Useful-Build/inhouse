@@ -20,7 +20,7 @@ const codePoints = (max: number) => (s: string) => [...s].length <= max
 
 export const NotificationSendInput = z.strictObject({
   to: z.strictObject({
-    members: z.array(z.string().min(1).max(80)).min(1).max(20).optional().describe('Member ids: each reaches that person’s bell in the app.'),
+    members: z.array(z.string().min(1).max(80)).min(1).max(20).optional().describe(`Member ids: each reaches that person’s bell in the app. At most ${AGENT_CAPS.bell.run} bell notices go out per run.`),
     channels: z.array(z.string().min(1).max(81)).min(1).max(3).optional().describe('Names of Slack channels the brand’s admin listed, like "#ops-alerts".'),
     creator: z.literal(true).optional().describe('In a routine’s run only: the person who made the routine (Inhouse finds them).'),
   }).refine(t => t.members !== undefined || t.channels !== undefined || t.creator !== undefined, 'Give at least one member or channel, or the routine’s creator.'),

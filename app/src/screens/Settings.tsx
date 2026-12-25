@@ -201,7 +201,7 @@ export function Settings() {
   const approves = setTab === 'team-memory' && !!me?.can.approveMemory
   const [waitingStore] = useState(() => waitingList({
     waitingMemory: () => agent.waitingMemory(),
-    reviewMemory: (key, approved) => agent.reviewMemory(key, approved),
+    reviewMemory: (key, rev, approved) => agent.reviewMemory(key, rev, approved),
     refreshMemory: () => agent.refreshMemory(),
     toast: (text, opts) => ui.showToast(text, opts),
   }))

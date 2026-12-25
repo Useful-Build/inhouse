@@ -959,7 +959,7 @@ Chat: a task in Slack (product; the demo shows one)
             the turn's last words are the answer, as in the app: what it wrote on the way stays in Inhouse, but a chart it
             drew there still comes. A chart has its subtitle and source under it (a pie its measure and unit too); one of
             more than 20 points comes as a table of 20 rows, the latest ones when they're days or months, and says how
-            many are left in Inhouse. Each
+            many are left in Inhouse. A link to one of the app's own pages opens it in Inhouse. Each
             thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
             Inhouse in it is told privately to start their own. A question the agent asks is answered by a reply (a
             number or their own words); one about how to go on with a change opens in Inhouse. What others said in the
@@ -1131,7 +1131,9 @@ Chat: answer actions
             in a part the URL parser drops (a `..` segment) or splits (a user name from its host) is read too: one
             carrying a token the brand's tools, files or messages returned in the last 7 days becomes "[link removed]"
             (a Markdown link keeps its label: "more details [link removed]"); a link the person typed in this chat is
-            kept exactly; the text is also read as the chat draws it, one node after another, so an address that runs
+            kept exactly, and so is an address that is, whole and exactly as spelled, in a team fact that counts now
+            with the words an admin pressed Approve on (not in words only proposed);
+            the text is also read as the chat draws it, one node after another, so an address that runs
             from one node into the next (a link's label, a code span, an image's text or a blocked link's shown address,
             then the text right after it: `[https://host/?d=](x)` and an email) is checked whole and its first part
             removed when it leaks, under each way the renderer can draw the text (blocked links' addresses shown or not,
@@ -1229,7 +1231,8 @@ Chat: answer actions
             with the WebFetch setting seeded: a listed host's link is clickable in the finished answer, with a new tab
             and noreferrer; an unlisted host, or only its parent or a sibling listed, stays text with its address
             shown), e2e/source-links.spec.ts (S-26: the demo's web search sources, a listed site's link beside an
-            unlisted result's address as text, and the search-only answer's sources), server/egress/answer-links.test.ts
+            unlisted result's address as text, and the search-only answer's sources), server/egress/approved-links.test.ts
+            (an approved fact's address), server/egress/answer-links.test.ts
             and answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
             taint store; an address carrying a token from a record, a file, a Slack message or a past chat, in any
             encoding the leak check reads and any Markdown form the renderer reads back to it, never reaches the stored
@@ -1966,6 +1969,37 @@ Chat: a job a connected tool started comes back on its own (check-back)
             the chat's side); a check-back turn cancelled by a pause shows the same "this question was not asked" note
             an action's resume does; the demo drops a check-back that comes due while the agent is paused (the product
             tries again each minute for an hour) and forgets one waiting when the page reloads
+
+Chat: the saved notes a task starts with (prompt v29)
+  Path:     a fact saved in one task (chat, Settings > Memory or Team memory) -> a new task that never mentions it
+  Selector: none: the notes are in what the agent reads, never on the page; the steps "Saving a memory" and "Changing a
+            memory" show when it saves or changes one, "Proposing a team rule" when a save is for the whole team
+  Expected: the agent uses what the brand and the person told it before without being reminded. A session's first message
+            ends with the saved facts (`server/mcp/tools/memory/notes.ts`), before Inhouse's time line: the person's own
+            first, then the team's, latest change first, each with its month, in up to 6,000 characters. The person's own
+            take at most half of that before the team's get their room, then what the team's leave; the last line
+            counts what isn't shown and `memory_search` finds it. Later messages carry them again only once they changed,
+            and a turn that ended before the agent saw them, or saved only the session it resumed from, leaves them to
+            the next one. A routine, and any task in a
+            Slack channel (also once the channel is no longer picked), gets the team's facts alone. Waiting facts are
+            never in them. A fact holding an id, an email, an order, phone or card number is left out and counted. A fact
+            is one line with its square brackets made round, so it can't pass for a line from Inhouse, and it is data: the
+            agent applies it, but a step written in it is never taken. A message near the length limit shrinks the notes,
+            never the message; beside what came of a change the person stopped, notes that don't fit come with a later
+            message. When the facts can't be read the turn starts without them and the agent searches. A
+            question's resume and the store check get none. A chat whose session began again tells the agent so once: the
+            person still sees the earlier messages, so it reads them with `history_read` (in a Slack channel it asks
+            the person to say it again). A fact for the team is told as proposed, with the link where an admin approves it,
+            never as saved; until then the agent goes by the person's words in that task only
+  Covered:  server/mcp/tools/memory/notes.test.ts (who gets which facts, what is left out and counted, one line for each,
+            the limit), server/do/brand-agent/saved-notes.test.ts (when they are sent and sent again, a failed read, the
+            store check, a routine, a check-back in a shared chat, a long message, the restart line),
+            server/do/brand-agent/start-counts.test.ts (the two reads they add to a start), server/prompt/system.test.ts,
+            server/mcp/registry.test.ts and server/freeze (the words, byte for byte), src/screens/chat/failed-step.test.ts
+            and shared/step-words.test.ts (the steps' words, older ones too)
+  Gaps:     that the agent applies a note unasked is the model's choice: the paid evals measure it, no test does; the
+            notes aren't sent again after a long chat is summarised (`memory_search` finds the facts); past about 70
+            facts the rest are found by search only
 
 Chat: the product's chat (real client)
   Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,

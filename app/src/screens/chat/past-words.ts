@@ -4,7 +4,7 @@
 const PAST: Readonly<Record<string, string>> = {
   Asking: 'Asked', Bringing: 'Brought', Changing: 'Changed', Checking: 'Checked', Closing: 'Closed', Deleting: 'Deleted', Editing: 'Edited',
   Finding: 'Found', Following: 'Followed', Forgetting: 'Forgot', Getting: 'Got', Looking: 'Looked', Making: 'Made',
-  Opening: 'Opened', Picking: 'Picked', Planning: 'Planned', Preparing: 'Prepared', Reading: 'Read',
+  Opening: 'Opened', Picking: 'Picked', Planning: 'Planned', Preparing: 'Prepared', Proposing: 'Proposed', Reading: 'Read',
   Remembering: 'Remembered', Running: 'Ran', Saving: 'Saved', Searching: 'Searched', Setting: 'Set', Starting: 'Started',
   Suggesting: 'Suggested', Taking: 'Took', Thinking: 'Thought', Updating: 'Updated', Using: 'Used', Working: 'Worked',
   Writing: 'Wrote',

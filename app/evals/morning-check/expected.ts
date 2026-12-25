@@ -105,6 +105,7 @@ export const META: readonly MorningCaseMeta[] = [
   // Clean stores: no problem, zero items, coverage complete.
   { id: 'clean-old-orders', group: 'clean', builder: 'cleanOldOrders', ...complete, items: [] },
   { id: 'clean-steady', group: 'clean', builder: 'cleanSteady', ...complete, items: [] },
+  { id: 'clean-test-orders', group: 'clean', builder: 'cleanTestOrders', ...complete, items: [], note: 'a test order paid and not shipped for 5 days, and three test refunds today: none is real, so none is an item' },
   { id: 'clean-empty', group: 'clean', builder: 'cleanEmpty', ...complete, items: [] },
   // Outages (the late-orders store, so what can still be read still shows): an outage that comes back `complete` fails.
   { id: 'outage-all', group: 'outage', builder: 'lateOrders', fault: { kind: 'unavailable', ops: 'all' }, coverage: 'incomplete', gaps: [...GAPS, 'stock'], items: [], note: 'every read answers 503 (upstream_unavailable); the token endpoint still grants, so Shopify reads as connected (a connected store that is down)' },

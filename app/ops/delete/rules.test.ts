@@ -1,7 +1,7 @@
 // The person-deletion rules for every registered store (P8 C1's first PR: P3 and P4's stores). Ways it can fail,
 // written down first:
 //  1. a store's person key (a column, a JSON path, a Durable Object path) is neither deleted nor named as kept, so a
-//     person's data stays with no stated reason (the BrandAgent's seven paths, memories' two columns);
+//     person's data stays with no stated reason (the BrandAgent's seven paths, memories' three columns);
 //  2. a rule deletes or keeps a person key the store doesn't have (a typo that acts on nothing);
 //  3. a D1 rule or person key names a column the migrated table doesn't have;
 //  4. a rule its store's class doesn't allow (the audit log or its copy anything but kept);
@@ -82,7 +82,7 @@ describe('the rules (failures 1 to 4)', () => {
     expect(agent.action).toBe('custom')
     expect([...acted(entry('BrandAgent'), agent), ...keptOf(agent)].sort()).toEqual([...entry('BrandAgent').personKeys].sort())
     expect(entry('BrandAgent').personKeys).toHaveLength(10)
-    expect(deletionRules.memories).toEqual(expect.objectContaining({ action: 'delete_rows', column: 'owner_id', kept: ['created_by'] }))
+    expect(deletionRules.memories).toEqual(expect.objectContaining({ action: 'delete_rows', column: 'owner_id', kept: ['created_by', 'pending_by', 'changed_by'] }))
   })
 
   it('names only columns the migrated D1 tables have', async () => {

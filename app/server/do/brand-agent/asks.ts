@@ -242,7 +242,7 @@ export async function turnEndedReports(store: ReportStore, actionIds: readonly s
 export interface ActionTexts {
   /** A whole fix's one resume turn, once any step of it ran: every step's outcome. `cardId`: null when the resume can't read the card (`readable`). */
   steps(p: { title: string; steps: readonly StepRow[]; cardId: string | null }): string
-  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; laterWait: boolean; order?: boolean }): string
+  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; byAdmin?: boolean; laterWait: boolean; order?: boolean }): string
 }
 
 /**
@@ -250,16 +250,17 @@ export interface ActionTexts {
  * closed code), and where the tool's own answer can be read. That answer is outside data, so it never rides in the
  * resume's text (the turn's own words): `approval_get` returns it framed and captured as that connection's
  * (egress/actions.ts `sentResult`, the waiter's envelope), to the person who asked only, so the resume points there only
- * when it runs as them, and otherwise says it can't be read.
+ * when it runs as them, and otherwise says it can't be read. `byAdmin`: an admin answers the card, not the person who asked.
  */
-export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null } {
+export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note' | 'approver_kind'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; byAdmin: boolean } {
   const readable = owner === row.asked_by
+  const byAdmin = row.approver_kind === 'admins'
   const failed = { failCode: row.state === 'failed' ? row.error_code : null, failReason: row.state === 'failed' ? failedForAgent(row.result_json) : null }
   const part = row.state === 'needs_check' ? null : partForAgent(row.state, row.result_json)
-  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, part, readable, changeNote: row.change_note }
+  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, part, readable, changeNote: row.change_note, byAdmin }
   const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
   const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable
-  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, part, readable, changeNote: row.change_note }
+  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, part, readable, changeNote: row.change_note, byAdmin }
 }
 
 /**
@@ -645,6 +646,9 @@ export class Asks {
       console.error({ event: 'turn_owed_unread', turnId: t.turn_id, error: safeError(err) })
       return ''
     }
+    // Stopped, paused or claimed again during the reads: nothing was told.
+    const now = this.p.core.turn(t.turn_id)
+    if (now === null || now.gen !== t.gen || now.state !== 'starting') return ''
     // One step from here to the marks, so no draft's turn is admitted between. Left out: one asked for again since by a turn
     // that will get its result, or sent back for a change that a turn of its own drafts.
     const due = found.filter(({ row }) => actionOff(sql, row.id, { turnId: row.turn_id, jobId: row.job_id })

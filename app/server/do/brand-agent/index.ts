@@ -39,6 +39,7 @@ import type {
 import { createAgentTables } from './schema.ts'
 import { modelUsable } from './model-check.ts'
 import { turnFactsOf } from './turn-facts.ts'
+import { savedNotesOf } from '../../mcp/tools/memory/notes.ts'
 import { taskSkillFiles } from '../../slack/shared.ts'
 import { openStores } from '../../db/stores.ts'
 import { chatStore } from '../../db/chats.ts'
@@ -150,6 +151,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         },
         modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: (ownerId, chatId) => taskSkillFiles(env.DB, ownerId, chatId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
+        savedNotes: savedNotesOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.
         traceSink: spanSink(env, p => ctx.waitUntil(p)),
         onSettled: () => ctx.waitUntil(alertSpend(env, { nowMs: now() }).then(

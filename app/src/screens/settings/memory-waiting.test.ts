@@ -35,8 +35,8 @@ function page(o: Partial<Env> = {}, approve = true, tab = 'team-memory') {
 }
 
 it('an approver sees "Pending approval" first, one row per fact with its text, who and when, Approve and Reject', () => {
-  const decided: [string, boolean][] = []
-  const p = page({ waiting: list(WAITING, { decide: (key, approved) => { decided.push([key, approved]) } }) })
+  const decided: [string, number, boolean][] = []
+  const p = page({ waiting: list(WAITING, { decide: (key, rev, approved) => { decided.push([key, rev, approved]) } }) })
   expect(p.sections[0].label).toBe('Pending approval')
   const rows = p.sections[0].rows
   expect(rows.map(r => [r.title, r.kind, r.value, r.need, r.can])).toEqual([
@@ -54,7 +54,7 @@ it('an approver sees "Pending approval" first, one row per fact with its text, w
   expect(rows.map(r => r.busy)).toEqual([false, false])
   rows[1].onClick!()
   rows[0].also!.go()
-  expect(decided).toEqual([['mem_two', true], ['mem_one', false]])
+  expect(decided).toEqual([['mem_two', 2, true], ['mem_one', 2, false]])
   // The team's own rules and the switches follow.
   expect(p.sections.at(-1)?.label).toBe('How team rules are saved')
 })
@@ -91,7 +91,35 @@ it('a waiting fact with a review note shows the note before the source', () => {
   expect(rows[0].desc).toMatch(/^Has contact details\. Approve only if they are the business's own\. · Priya told your Inhouse agent in a task, /)
 })
 
-it('the demo page is as before: no waiting section, and the sections are the team groups then the switches', () => {
+it('a change shows the rule as it is now and the words it would have; a retirement says so; each asks its own question', () => {
+  const now = fact('mem_change', 'We restock on Fridays')
+  const rows = page({ waiting: list([{ ...now, proposed: 'We restock on Mondays' } as typeof now, { ...now, key: 'mem_retire', retiring: true } as typeof now]) }).sections[0].rows
+  expect(rows.map(r => r.title)).toEqual(['Now: We restock on Fridays', 'Retire: We restock on Fridays'])
+  expect(rows[0].desc).toMatch(/^Change to: We restock on Mondays · Priya told your Inhouse agent in a task, /)
+  expect(rows.map(r => r.ariaLabel)).toEqual(['Approve: Change to: We restock on Mondays', 'Approve: Retire: We restock on Fridays'])
+  expect(rows.map(r => r.also?.ask)).toEqual([
+    { title: 'Reject this change?', text: 'The rule stays as it is now.', action: 'Reject' },
+    { title: 'Keep this rule?', text: 'Your Inhouse agent will go on using it.', action: 'Reject' },
+  ])
+})
+
+it('a row whose words changed since the page opened says so first, and its buttons send the revision it was opened at', () => {
+  const sent: [number, boolean][] = []
+  const changed = { ...fact('mem_change', 'We restock on Fridays'), proposed: 'We restock on Mondays', changed: true as const }
+  const [row] = page({ waiting: list([changed], { decide: (_key, rev, approved) => { sent.push([rev, approved]) } }) }).sections[0].rows
+  expect(row.desc).toMatch(/^Changed since you opened this · Change to: We restock on Mondays · Priya told/)
+  row.onClick!()
+  row.also!.go()
+  expect(sent).toEqual([[2, true], [2, false]])
+})
+
+it('the page says when a team rule counts, and has no switch for it', () => {
+  const rows = page().sections.at(-1)!.rows
+  expect(rows.map(r => r.key ?? r.title)).toEqual(['Add a team rule'])
+  expect(rows[0].desc).toBe('Describe a rule in a task in your own words. A team rule counts once an admin approves it.')
+})
+
+it('the demo page is as before: no waiting section, and the sections are the team groups then how rules are saved', () => {
   expect(page().sections.map(s => s.label)).toEqual([...agent.read().memory.team.map(g => g.group), 'How team rules are saved'])
 })
 

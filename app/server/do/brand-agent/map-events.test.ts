@@ -52,6 +52,11 @@ describe('mapSdkMessage (failure 3)', () => {
       { kind: 'step', label: 'Using one of your tools', tool: 'Mystery', toolUseId: 'tu2' },
     ])
   })
+  it("a save for the whole team says it proposes a rule, one for the person that it saves a memory", () => {
+    const label = (input: unknown) => mapSdkMessage({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name: 'mcp__inhouse__memory_save', input }] } }, false)
+    expect(label({ scope: 'brand', text: 'Orders ship on Tuesdays.' })).toMatchObject([{ label: 'Proposing a team rule' }])
+    for (const input of [{ scope: 'person', text: 'Is off on Fridays.' }, {}, undefined]) expect(label(input)).toMatchObject([{ label: 'Saving a memory' }])
+  })
   it("every tool of the inhouse server has its own words, and a pack's read says its work and tool", () => {
     expect(INHOUSE_TOOLS.length).toBeGreaterThan(0)
     for (const t of INHOUSE_TOOLS) expect(stepLabel(`mcp__inhouse__${t.name}`), t.name).not.toBe(GENERIC_LABEL)

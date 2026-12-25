@@ -68,6 +68,15 @@ beforeEach(async () => {
 })
 
 describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
+  it('a waiting text with a character nobody can see carries a note, for a new fact and for proposed words', async () => {
+    await db.batch([
+      db.prepare('UPDATE memories SET text = ? WHERE id = ?').bind('Ship gifts\u200B via help@brand.example', F.waitNew),
+      db.prepare('UPDATE memories SET pending_text = ?, pending_by = ?, pending_at_ms = 2 WHERE id = ?').bind('We restock \u202Eon Mondays', A, F.team),
+    ])
+    const notes = Object.fromEntries(((await waiting(person(ADMIN, 'admin'))).body.facts as { key: string; note?: string }[]).map(f => [f.key, f.note]))
+    const hidden = "Holds a character you can't see. Reject it and have it written again."
+    expect(notes).toEqual({ [F.team]: hidden, [F.waitNew]: `Has contact details. Approve only if they are the business's own. ${hidden}`, [F.waitOld]: undefined })
+  })
   it('an Admin sees the waiting team facts only, newest first, each a memory line with kind memory', async () => {
     const r = await waiting(person(ADMIN, 'admin'))
     expect(r.status).toBe(200)
@@ -104,6 +113,60 @@ describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
   it('a service principal is refused by the matrix (the handler would throw, as route 43)', async () => {
     const svc: Principal = { kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: 'r' }
     expect(await waiting(svc)).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+  })
+})
+
+describe('a proposal beside the approved words, on both routes', () => {
+  const propose = (text: string | null) => db.prepare('UPDATE memories SET pending_text = ?, pending_by = ?, pending_at_ms = 5, rev = 2 WHERE id = ?').bind(text, A, F.team).run()
+  const team = async () => JSON.stringify((await send(person(A, 'member'), 'GET', '/api/memory')).body.team)
+  const bodies = async () => (await db.prepare("SELECT audience_member_id AS to_id, body FROM notices WHERE template = 'memory_decided'").all()).results
+  beforeEach(async () => { await db.batch([db.prepare('DELETE FROM notice_reads'), db.prepare('DELETE FROM notices')]) })
+
+  it('the list shows the words that count, the new ones, who proposed them and when; the Memory page shows only the first', async () => {
+    await db.prepare("UPDATE memories SET created_by = 'm_system' WHERE id = ?").bind(F.team).run()
+    await propose('We restock on Mondays')
+    const mine = ((await waiting(person(ADMIN, 'admin'))).body.facts as Record<string, unknown>[]).find(f => f.key === F.team)
+    expect(mine).toEqual({ kind: 'memory', key: F.team, text: 'We restock on Fridays', proposed: 'We restock on Mondays', source: 'Ada told your Inhouse agent in a task', at: { iso: '1970-01-01T00:00:00.005Z', ms: 5 }, rev: 2, scope: 'brand', waiting: true })
+    expect(await team()).toContain('We restock on Fridays')
+    expect(await team()).not.toMatch(/Mondays|proposed|retiring|waiting/)
+    await propose('Ask help@brand.example about restocks')
+    expect(((await waiting(person(ADMIN, 'admin'))).body.facts as { key: string; note?: string }[]).find(f => f.key === F.team)?.note).toMatch(/^Has contact details/)
+  })
+  it('approved, the new words count; rejected, the old ones still do; whoever proposed it hears which', async () => {
+    await propose('We restock on Mondays')
+    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: false, ifRev: 2, proposal: 'change' })).toMatchObject({ status: 200, body: { text: 'We restock on Fridays', rev: 3 } })
+    expect(await team()).toContain('We restock on Fridays')
+    expect(await bodies()).toEqual([{ to_id: A, body: 'Not approved: "We restock on Mondays". The team still uses: "We restock on Fridays"' }])
+    await propose('We restock on Mondays')
+    const yes = await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2, proposal: 'change' })
+    expect(yes).toMatchObject({ status: 200, body: { text: 'We restock on Mondays' } })
+    for (const k of ['proposed', 'retiring', 'waiting', 'forgotten']) expect(yes.body).not.toHaveProperty(k)
+    expect(await team()).toContain('We restock on Mondays')
+  })
+  it('a retirement approved takes the fact off the page; a stale decision is a conflict that shows what waits now', async () => {
+    await propose(null)
+    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 1, proposal: 'retire' })).toMatchObject({ status: 409, body: { error: { current: { text: 'We restock on Fridays', rev: 2, waiting: true, retiring: true } } } })
+    expect(await team()).toContain('We restock on Fridays')
+    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2, proposal: 'retire' })).toMatchObject({ status: 200, body: { forgotten: true } })
+    expect(await team()).not.toContain('We restock on Fridays')
+    expect(await bodies()).toEqual([{ to_id: A, body: 'Approved. The team no longer uses: "We restock on Fridays"' }])
+  })
+})
+
+describe('a decision names what it was shown', () => {
+  it.each([['new words', 'We restock on Mondays', 'change', 'retire'], ['a retirement', null, 'retire', 'change']] as const)('%s: only a decision on exactly that applies; one that says less or something else is a conflict with what waits', async (_what, text, right, wrong) => {
+    await db.prepare('UPDATE memories SET pending_text = ?, pending_by = ?, pending_at_ms = 5, rev = 2 WHERE id = ?').bind(text, A, F.team).run()
+    const current = { key: F.team, text: 'We restock on Fridays', rev: 2, waiting: true, ...(text === null ? { retiring: true } : { proposed: text }) }
+    for (const approved of [true, false]) for (const body of [{ approved, ifRev: 2 }, { approved, ifRev: 2, proposal: wrong }]) {
+      expect(await decide(person(ADMIN, 'admin'), F.team, body)).toMatchObject({ status: 409, body: { error: { code: 'conflict', current } } })
+    }
+    expect(await db.prepare('SELECT status, text, pending_text, rev FROM memories WHERE id = ?').bind(F.team).first()).toEqual({ status: 'active', text: 'We restock on Fridays', pending_text: text, rev: 2 })
+    expect((await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2, proposal: right })).status).toBe(200)
+  })
+  it('a new fact takes the plain decision only; a word it does not know is invalid', async () => {
+    expect(await decide(person(ADMIN, 'admin'), F.waitOld, { approved: true, ifRev: 1, proposal: 'change' })).toMatchObject({ status: 409, body: { error: { current: { key: F.waitOld, waiting: true } } } })
+    expect((await decide(person(ADMIN, 'admin'), F.waitOld, { approved: true, ifRev: 1, proposal: 'new' })).status).toBe(400)
+    expect(await row(F.waitOld)).toEqual({ status: 'waiting', rev: 1 })
   })
 })
 

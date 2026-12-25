@@ -367,12 +367,14 @@ export class MockAgentCore {
     }
     return this.fixesInstance
   }
-  /** The team's groups with the lines approved in this demo after the first group's own (a group of their own when there is none). */
+  /** The team's groups as approved in this demo: a changed line in its own place, a new one after the first group's own (a group of their own when there is none). */
   private withApproved(team: AgentData['memory']['team']): AgentData['memory']['team'] {
-    const extra = this.server.memoryApproved
-    if (extra.length === 0) return team
+    const approved = new Map(this.server.memoryApproved.map(l => [l.key, l]))
+    if (approved.size === 0) return team
+    const own = new Set(team.flatMap(g => g.lines.map(l => l.key)))
+    const extra = this.server.memoryApproved.filter(l => !own.has(l.key))
     if (team.length === 0) return [{ group: 'Shared with the team', lines: extra }]
-    return team.map((g, i) => (i === 0 ? { ...g, lines: [...g.lines, ...extra] } : g))
+    return team.map((g, i) => ({ ...g, lines: [...g.lines.map(l => approved.get(l.key) ?? l), ...(i === 0 ? extra : [])] }))
   }
   private approverOf(i: number, sample: ApprovalRule['approver']): ApprovalRule['approver'] {
     const saved = this.state.settings[`a:${i}`]
