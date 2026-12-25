@@ -25,7 +25,6 @@ import type { Stmt } from '../../server/db/sql-statement.ts'
 import { grantDefaults } from '../../server/outbox/operations/index.ts'
 import { POLICY_REV } from '../../server/permissions/policy.ts'
 import { scopeKeyOf } from '../../server/permissions/resolve.ts'
-import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
 import { SLACK_ACCOUNT, signInBrandSlack, slackChannelShown } from '../../test/upstreams/slack/connect.ts'
 import type { LadderApi } from '../../test/upstreams/slack/connect.ts'
 import { D1_NOW_MS, DoorRefusal } from './sql.ts'
@@ -266,9 +265,9 @@ async function disconnectIfConnected(api: AdminApi): Promise<void> {
  * route 72 disconnects an older one first (the fake may have lost its tokens since). Read back through the Tools page
  * (route 70): Slack connected.
  */
-export async function connectSlack(api: AdminApi, mint: typeof mintTestCode = mintTestCode): Promise<void> {
+export async function connectSlack(api: AdminApi): Promise<void> {
   await disconnectIfConnected(api)
-  await signInBrandSlack(api, { mint, fail: m => new DoorRefusal(m) })
+  await signInBrandSlack(api, { fail: m => new DoorRefusal(m) })
   if (!(await slackShown(api))) throw new DoorRefusal('Slack is not connected after the sign-in')
 }
 

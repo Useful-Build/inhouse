@@ -278,11 +278,6 @@ export interface Target {
   readonly people: People
   /** Tool families this target can serve (`shop`, `mail`, `routines`); a case needing another is not run. */
   readonly provides: ReadonlySet<string>
-  /**
-   * Tools this target serves with an open input schema (no fields: a stub, before its phase builds it). A case expecting
-   * one doesn't grade its args (`argsNotGraded`); tool and notCalled still grade.
-   */
-  readonly openSchema?: ReadonlySet<string>
   /** False for a case this target has no way to serve (the fixture target holds only S5's runs). */
   canRun?(c: Case): boolean
   /** Why this target can't grade the case (a field its API doesn't show), or null when it can. Such a case isn't run: it's listed as not graded. */
@@ -320,6 +315,4 @@ export interface CheckVerdict {
   toolSearches: number
   /** Why `says` failed. */
   saysWhy?: string
-  /** Why the args check didn't run: the expected tool's served schema defines no fields. */
-  argsNotGraded?: string
 }

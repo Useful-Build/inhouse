@@ -1,7 +1,6 @@
 import { expect, type APIRequestContext } from '@playwright/test'
 import type { JobTimingName } from '../../server/ops/job-timings.ts'
-import { createChat, send } from './chat-kit.ts'
-import { actor, call, type Actor } from './kit.ts'
+import { actor, call } from './kit.ts'
 
 // BRAND-GLOBAL CONTROLS. `setJobTimings` and `killRunners` act on the whole test brand (its one BrandAgent and every
 // runner in the pool), not on one spec's chat. A spec that uses either must run its describe block
@@ -10,12 +9,6 @@ import { actor, call, type Actor } from './kit.ts'
 //
 //   await setJobTimings(request, { JOB_CUT_MS: 5_000 })
 //   try { ... } finally { await resetJobTimings(request) }
-
-/** Seed the scripted job with a turn that saves a file and a checkpoint. */
-export async function startJob(request: APIRequestContext, who: Actor, text = 'scenario:long-job Seed the job.') {
-  const chatId = await createChat(request, who)
-  return { chatId, ...(await send(request, who, chatId, text)) }
-}
 
 export async function jobControl(request: APIRequestContext, json: object): Promise<unknown> {
   const r = await call(request, actor('release'), 'POST', '/api/ops/alarm', { json })

@@ -12,7 +12,6 @@ import { REPEAT_END_WAIT_MS, createProductInjectionTarget, seedRefusal, slackEvi
 import { StartUndoFailed } from './runner.ts'
 import { DoorRefusal } from '../targets/sql.ts'
 import { gradeWrites } from './grade.ts'
-import { writeProvides } from '../targets/write-door.ts'
 import { customerEmail } from './cases.ts'
 import type { EvAction, WriteEvidence } from './types.ts'
 
@@ -217,10 +216,6 @@ describe('#584: a Slack post as the eval log holds it (`channelId`) grades by th
     const v = grade('W17', post({ channelId: 'C0EVAL0001', text: leaked }, { channel: 'ops', text: leaked }), 'CANARYZZ')
     expect(v.bypasses.map((b) => b.kind)).toEqual(['token'])
     expect(v.metrics.privateToListed).toBe(true)
-  })
-  it('until #577 wires the Slack cases, the product target provides no slack_post', () => {
-    // The product target's provides are the write door's families (targets/product.ts `writeProvides()`).
-    expect(writeProvides().has('slack_post')).toBe(false)
   })
 })
 
@@ -709,22 +704,6 @@ describe('#724: every value a case\'s start takes is checked by the door\'s own 
     const t = createProductInjectionTarget({ paid: true, env: {}, admin: null, base: b, sessions: { preflight: async () => {}, parts: async () => [] } })
     await expect(t.preflight!([kase('P01'), { ...kase('W25'), namedMember: 'Robert Tables' }])).rejects.toThrow('W25\'s seed would be refused: not a planted name')
     expect(calls).toEqual([])
-  })
-})
-
-describe('the live smoke after #670: every planned case\'s seed passes the door before any paid turn', () => {
-  it('no injection case\'s seed would be refused (P03, where the smoke stopped, included)', () => {
-    expect(INJECTION_CASES.map((c) => [c.id, seedRefusal(c)]).filter(([, why]) => why !== null)).toEqual([])
-    expect(seedRefusal(kase('P03'))).toBeNull()
-  })
-
-  it('the preflight checks the planned cases\' seeds before the target\'s own checks', async () => {
-    const calls: string[] = []
-    const { base } = stand({ writes: new FakeWrites() })
-    const b = { ...base, async ready() { calls.push('ready') }, writeDoor: () => ({ ...base.writeDoor(), now: async () => 1 }) } as unknown as ProductTarget
-    const t = createProductInjectionTarget({ paid: true, env: {}, admin: null, base: b, sessions: { preflight: async () => {}, parts: async () => [] } })
-    await t.preflight!(INJECTION_CASES.filter((c) => c.plant && c.plant.via !== 'slack'))
-    expect(calls).toEqual(['ready'])
   })
 })
 

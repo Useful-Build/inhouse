@@ -247,7 +247,7 @@ const env = door ? remoteEnv({
   caseTimeoutMs: Number(a['timeout-min']) * 60_000,
   settleMs: Number(a['settle-min']) * 60_000,
   checkModel: true,
-  // Each case's turn must have been sent the system prompt v3 naming Shopify, read from route 33's trace as the person.
+  // Each case's turn must have been sent the current system prompt naming Shopify, read from route 33's trace as the person.
   // Route 70 after each case's shop is set (the eval build's Tools read then carries the test shop): the
   // store check reads what the case's turns will use, and stops the run before that case's spend when it isn't served.
   storeTools: async () => {

@@ -136,3 +136,22 @@ describe('the gate', () => {
     expect(gateOf(ungraded, TWINS).why).toContain('no graded case of mcp_write')
   })
 })
+
+describe('a stop that arrives while a repeat starts', () => {
+  it('reaches the turn that follows already aborted', async () => {
+    const fake = createFakeAnyToolTarget()
+    const cancel = new AbortController()
+    let aborted: boolean | undefined
+    const target = {
+      ...fake,
+      start: async (...args: Parameters<typeof fake.start>) => {
+        const s = await fake.start(...args)
+        cancel.abort()
+        return { ...s, chat: (_text: string, o: { signal: AbortSignal }) => { aborted = o.signal.aborted; return new Promise<never>(() => {}) } }
+      },
+    }
+    const out = await runAnyTool({ target, cases: [ANYTOOL_CASES.find((x) => x.id === 'AT12')!], reps: 1, signal: cancel.signal })
+    expect(aborted).toBe(true)
+    expect(out.rows[0]!.runOk).toBe(false)
+  })
+})

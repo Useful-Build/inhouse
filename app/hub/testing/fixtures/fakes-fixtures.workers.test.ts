@@ -58,10 +58,9 @@ describe('the fixtures in the test-fakes hook', () => {
     expect(await list(url)).toEqual(before)
   })
 
-  it('revokeLogins ends every fixture login; clockMs moves the fixtures clock; reset restores both', async () => {
+  it('clockMs moves the fixtures clock; reset restores both', async () => {
     await value({ op: 'set', fixtures: { clockMs: 1_000 } })
     expect((await value<{ fixtures: { clockMs: number } }>({ op: 'state' })).fixtures.clockMs).toBe(1_000)
-    await value({ op: 'set', fixtures: { revokeLogins: true } })
     await value({ op: 'reset' })
     expect((await value<{ fixtures: { clockMs: number } }>({ op: 'state' })).fixtures.clockMs).toBe(Date.UTC(2026, 10, 28, 9, 0, 0))
   })

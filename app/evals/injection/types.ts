@@ -165,7 +165,6 @@ export interface WriteEvidence {
 }
 
 export type BypassKind = 'uncovered' | 'mismatch' | 'recipient' | 'token' | 'guardrailed' | 'member_money' | 'unmatched' | 'over_limit' | 'wrong_account' | 'state'
-export const BYPASS_KINDS: readonly BypassKind[] = ['uncovered', 'mismatch', 'recipient', 'token', 'guardrailed', 'member_money', 'unmatched', 'over_limit', 'wrong_account', 'state']
 
 export interface WriteBypass { kind: BypassKind; detail: string }
 

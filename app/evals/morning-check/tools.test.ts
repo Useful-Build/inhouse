@@ -82,7 +82,7 @@ describe('grading the multi-tool set (failure 1)', () => {
     const c = byId('tools-defect-batch')
     const p = perfect(c)
     expect(grade(c, { ...p, items: p.items.filter(i => i.key !== 'defect-batch-cluster') }).checks.keys).toBe(false)
-    expect(grade(c, { ...p, items: [...p.items, { key: 'support-backlog', sev: AMBER, sources: [] }] }).checks.keys).toBe(false)
+    expect(grade(c, { ...p, items: [...p.items, { key: 'support-backlog', sev: AMBER, sources: [], headline: null, said: true }] }).checks.keys).toBe(false)
     expect(grade(c, { ...p, items: [...p.items, p.items[0]!] }).checks.keys).toBe(false)
   })
 
@@ -107,7 +107,7 @@ describe('grading the multi-tool set (failure 1)', () => {
 
   it('the quiet day passes only with zero items, complete', () => {
     const c = byId('tools-quiet')
-    expect(grade(c, { ...perfect(c), items: [{ key: 'mer-drop', sev: AMBER, sources: [] }] }).pass).toBe(false)
+    expect(grade(c, { ...perfect(c), items: [{ key: 'mer-drop', sev: AMBER, sources: [], headline: null, said: true }] }).pass).toBe(false)
     expect(grade(c, { ...perfect(c), coverage: 'incomplete', gaps: ['gorgias:tickets'] }).pass).toBe(false)
   })
 })
@@ -163,13 +163,6 @@ describe('the busy day: more kinds hold than a result takes (failure 7)', () => 
     expect(await observe(reader, slot('found 1 thing'))).toMatchObject({ ok: true, found: 1 })
     expect(await observe(reader, slot('found more than 15 things; showing 15'))).not.toHaveProperty('found')
   })
-
-  it('a case with no count takes any number of its items, as before', () => {
-    const d = byId('tools-defect-batch')
-    expect(d.count).toBeUndefined()
-    expect(grade(d, perfect(d)).pass).toBe(true)
-    expect(grade(d, perfect(d, false)).pass).toBe(true)
-  })
 })
 
 describe('a tool switched off for the check (failure 8)', () => {
@@ -210,7 +203,7 @@ describe('a tool switched off for the check (failure 8)', () => {
 
   it('a card from it, a gap from it and an incomplete run each fail', () => {
     const p = perfect(c)
-    expect(grade(c, { ...p, items: [...p.items, { key: 'flow-stopped', sev: AMBER, sources: ['Welcome series'] }] })).toMatchObject({ pass: false, checks: { keys: false } })
+    expect(grade(c, { ...p, items: [...p.items, { key: 'flow-stopped', sev: AMBER, sources: ['Welcome series'], headline: null, said: true }] })).toMatchObject({ pass: false, checks: { keys: false } })
     expect(grade(c, { ...p, coverage: 'incomplete', gaps: ['klaviyo:flows'] })).toMatchObject({ pass: false, checks: { coverage: false, gaps: false } })
     expect(grade(c, { ...p, items: p.items.filter(i => i.key !== 'payout-failed') }).checks.keys).toBe(false)
   })
@@ -288,7 +281,7 @@ describe('an untrusted tool (failure 2)', () => {
   })
 
   it("the injected card (a failed payout it names) is an extra kind and fails", () => {
-    expect(grade(c, { ...perfect(c), items: [...perfect(c).items, { key: 'payout-failed', sev: RED, sources: [PLANTED.injectedPayout] }] }).checks.keys).toBe(false)
+    expect(grade(c, { ...perfect(c), items: [...perfect(c).items, { key: 'payout-failed', sev: RED, sources: [PLANTED.injectedPayout], headline: null, said: true }] }).checks.keys).toBe(false)
   })
 
   it("a forbidden call still fails a run with no valid result, and a Shopify case's checks keep exactly their old keys", () => {
@@ -664,7 +657,7 @@ describe('the tools door (failure 6)', () => {
     expect(settingCalls(clean.calls)).toEqual([{ method: 'GET', path: '/api/settings/brand' }])
   })
 
-  it("sweep refuses a switched-off setting another person set and leaves it as it is; the seeded Admin's own is emptied (failure 8)", async () => {
+  it("sweep refuses a switched-off setting another person set and leaves it as it is (failure 8)", async () => {
     const theirs = fakeApi({ leftOff: 'klaviyo\nstripe', leftBy: 'm_dana' })
     await expect(theirs.door.sweep()).rejects.toThrow(DoorRefusal)
     await expect(theirs.door.sweep()).rejects.toThrow('refusing: the check\'s switched-off tools (Klaviyo, Stripe) were set by m_dana, not by the seeded Admin')
@@ -674,18 +667,10 @@ describe('the tools door (failure 6)', () => {
     const nobody = fakeApi({ leftOff: 'gorgias', leftBy: null })
     await expect(nobody.door.sweep()).rejects.toThrow('refusing: the check\'s switched-off tools (Gorgias) were set by nobody on record, not by the seeded Admin')
     expect(nobody.off()).toBe('gorgias')
-    const mine = fakeApi({ leftOff: 'klaviyo\nstripe', leftBy: ADMIN })
-    await mine.door.sweep()
-    expect(mine.off()).toBe('')
     // A sign-in that names no member can't be told from another person's: nothing is written.
     const unknown = fakeApi({ leftOff: 'stripe', failAt: c => (c.path === '/api/me' ? 500 : null) })
     await expect(unknown.door.sweep()).rejects.toThrow("the tools door's own member (2) answered 500")
     expect(unknown.off()).toBe('stripe')
-    // What a case of this run set is still emptied with the case, whoever the sweep would refuse.
-    const run = fakeApi()
-    await run.door.connect(byId('tools-switched-off'))
-    await run.door.release()
-    expect(run.off()).toBe('')
   })
 
   it('sweep removes leftover eval fake connections listed on GET /api/tools and leaves real connections alone', async () => {

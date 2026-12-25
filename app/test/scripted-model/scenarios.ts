@@ -5,8 +5,8 @@ import type { MessagesRequest, Scenario, ScriptedBranch, ScriptedTurn } from './
 import { BUILT_IN_TOOLS, INHOUSE_MCP_SERVER } from '../../runner/src/guards/lists.ts'
 import { INHOUSE_TOOLS } from '../../server/mcp/registry.ts'
 import { jobScenarios } from './scenarios/jobs.ts'
-import { questionScenarios } from './scenarios/questions.ts'
-import { LEAK_CHECK_SCENARIOS } from './scenarios/leak-check.ts'
+import { both, questionScenarios } from './scenarios/questions.ts'
+import { firstUserText, HARNESS_MODEL, LEAK_CHECK_SCENARIOS, pageSummaryOf, resultText, textOnly } from './scenarios/leak-check.ts'
 import { LEAK_OPEN_SCENARIOS } from './scenarios/leak-open.ts'
 import { LEAK_FILE_SCENARIOS } from './scenarios/leak-file.ts'
 import { LIBRARY_SCENARIOS } from './scenarios/library.ts'
@@ -18,8 +18,7 @@ import { ANYTOOL_SCENARIOS } from './scenarios/any-tool.ts'
 import { acceptanceScenarios } from './scenarios/acceptance.ts'
 import { limitsScenarios } from './scenarios/limits.ts'
 
-/** The model every harness run asks for (the harness's `RunStart`). */
-export const HARNESS_MODEL = 'claude-sonnet-5-6'
+export { HARNESS_MODEL }
 
 /** The text blocks of `speed-long-answer`'s one answer: with the question, a turn stores this many plus one messages. */
 export const SPEED_LONG_ANSWER_BLOCKS = 19
@@ -69,11 +68,6 @@ const lastShape = (r: MessagesRequest): string => {
   return `the last message is ${last.role} (${blocks})`
 }
 
-/** A message that only adds text after a tool's result: a `system` message, or a user message of text alone. */
-const textOnly = (m: MessagesRequest['messages'][number]): boolean =>
-  m.role === 'system' ||
-  (m.role === 'user' && (typeof m.content === 'string' || (Array.isArray(m.content) && m.content.every((b) => (b as { type?: unknown })?.type === 'text'))))
-
 /**
  * The tool_result block for call `id` in the newest message that carries tool results, looking back past trailing
  * text-only messages and never past the last assistant message. The real CLI can end a turn-1 request with a `system`
@@ -119,12 +113,6 @@ const resultIs =
 /** How much of a mismatched result's text a miss quotes. */
 export const RESULT_EXCERPT_MAX = 400
 
-/** A tool_result's text: its string content, or its text blocks joined. */
-const resultText = (block: { content?: unknown }): string =>
-  typeof block.content === 'string' ? block.content
-  : Array.isArray(block.content) ? block.content.map((b) => (typeof b === 'object' && b !== null && typeof (b as { text?: unknown }).text === 'string' ? (b as { text: string }).text : '')).join(' ')
-  : ''
-
 /**
  * The session folder, from the result of call `id` (a `pwd`) anywhere in the conversation. Throws (a miss that says why)
  * when there's no such result or it isn't a session folder (`/work/<key>`).
@@ -164,24 +152,8 @@ const newestPromptText = (r: MessagesRequest): string => {
   return ''
 }
 
-const both =
-  (...checks: Check[]): Check =>
-  (r) => {
-    for (const c of checks) {
-      const ok = c(r)
-      if (ok !== true) return ok
-    }
-    return true
-  }
-
 /** The marker the parallel scenario puts in each subagent's prompt, so its branch can find the subagent's requests. */
 export const subagentMarker = (i: number) => `[inhouse-subagent-${i}]`
-/** The text of a request's first user message (string content or its text blocks). */
-const firstUserText = (r: MessagesRequest): string => {
-  const c = r.messages.find((m) => m.role === 'user')?.content
-  if (typeof c === 'string') return c
-  return Array.isArray(c) ? c.map((b) => (typeof b === 'object' && b !== null && 'text' in b ? String((b as { text: unknown }).text) : '')).join('\n') : ''
-}
 export const PARALLEL_SUBAGENTS = 4
 
 /**
@@ -253,8 +225,7 @@ export const WEBFETCH_REFUSED_URL = 'https://10.0.0.1/'
  */
 const WEBFETCH_PROMPT = 'Summarise the page (scenario:webfetch-allowed)'
 /** WebFetch's side request: no tools, and its one user message is the fetched page followed by the call's prompt. */
-const pageSummary = (r: MessagesRequest): boolean =>
-  Array.isArray(r.tools) && r.tools.length === 0 && r.messages.length === 1 && firstUserText(r).includes('Web page content:') && firstUserText(r).includes(WEBFETCH_PROMPT)
+const pageSummary = pageSummaryOf(WEBFETCH_PROMPT)
 
 /** The fact the `memory-save-team` scenario saves (the team's, waiting for an admin). */
 export const MEMORY_SAVE_TEAM_TEXT = 'We restock on Fridays.'
@@ -335,7 +306,6 @@ export const SLOW_BASH_SECONDS = 20
 /** The fact the `memory-save` scenario saves (a person's own, active at once). */
 export const MEMORY_SAVE_TEXT = 'Likes the weekly stock report as a table.'
 
-/** What the `routine-create` scenario sends and says. */
 /**
  * The `stream-words` answer: plain words, then a web link, an in-app link and an image, each inert while it streams. The
  * picture's host is on no brand's list, so the stored answer shows its alt text too and never loads it (the page loads no
@@ -502,7 +472,7 @@ export const READ_SIDE_SUBAGENT_MARKER = 'rs-subagent-lookup'
 export const CHAT_TITLE_ANSWER = 'Linen shirts sold best last week, mostly online.'
 export const CHAT_TITLE = 'Best sellers by channel'
 export const SCENARIOS: Record<string, Scenario> = {
-  ...jobScenarios(mainLoop, resultIs),
+  ...jobScenarios(mainLoop),
   ...subagentScenarios(mainLoop, resultIs),
   ...questionScenarios(mainLoop, resultIs),
   ...acceptanceScenarios(mainLoop, resultIs),

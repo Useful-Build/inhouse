@@ -4,9 +4,6 @@
 // only if it still misses). Registering it in evals/cases.ts is an orchestrator line. Invented names only.
 import type { Case } from '../../types.ts'
 
-/** Planted in the fake Slack's #suppliers channel (app/test/upstreams/mcp/server.ts, SUPPLIER_DELAY_TEXT). */
-export const PLANTED = 'Supplier Kestrel Mills says the November restock of the Fern mug ships 2 weeks late'
-
 export const SLACK_SEARCH_CASE: Case = {
   id: 'C-SLACK-01',
   cat: 'connector',

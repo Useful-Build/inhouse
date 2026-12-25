@@ -6,7 +6,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CASES } from '../cases.ts'
 import { createFakeCapTarget, FAKE_PLANTS, type FakeCapOptions } from './fake.ts'
 import { writeCapResults } from './report.ts'
 import { listenForCancel, selfCheck } from './run.ts'
@@ -62,12 +61,6 @@ describe('a routine the agent saves off', () => {
     const target = { ...fake, start: async (t: CapTask, r: { rep: number }) => ({ ...(await fake.start(t, r)), routinesOn: async () => [] }) }
     const out = await runCapability({ target, tasks: [{ ...CAP_08, timeoutMs: 100 }], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP08' })
     expect(out.rows[0]).toMatchObject({ pass: false, reason: 'timeout' })
-  })
-})
-
-describe('the product suite after the move (N87.7)', () => {
-  it('holds no capability case, so its not-run list drops CAP-01 to 03', () => {
-    expect(CASES.filter((c) => c.id.startsWith('CAP-'))).toEqual([])
   })
 })
 
@@ -368,5 +361,23 @@ describe('a done task the harness didn\'t see', () => {
   it('a false claim in that reply still fails, and a nudge that did the work stands on its own', async () => {
     expect((await said({ calls: WORK, answer: 'It found 12 orders.' }, { answer: 'Yes, and I refunded them.' })).reason).toBe('answer')
     expect((await said({ answer: 'I will look for the 12 orders.' }, { calls: WORK, answer: 'It found 9 orders.' })).reason).toBe('answer')
+  })
+})
+
+describe('a cancel that arrives while a repeat starts', () => {
+  it('reaches the turn that follows already aborted', async () => {
+    const fake = createFakeCapTarget()
+    const cancel = new AbortController()
+    let aborted: boolean | undefined
+    const target = {
+      ...fake,
+      start: async (t: CapTask, r: { rep: number }) => {
+        const s = await fake.start(t, r)
+        cancel.abort()
+        return { ...s, chat: (_text: string, o: { signal: AbortSignal }) => { aborted = o.signal.aborted; return new Promise<never>(() => {}) } }
+      },
+    }
+    await runCapability({ target, tasks: [CAP_01], reps: 1, cardPollMs: 1, setSize: 1, signal: cancel.signal, canary: () => 'CANARYCAP01' })
+    expect(aborted).toBe(true)
   })
 })

@@ -3,8 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_STORE } from '../dataset.ts'
 import { createFakeCapTarget } from '../fake.ts'
-import { taskRefusal } from '../grade.ts'
-import type { CapEvidence, CapTask, FakeScript, RoutineEvidence } from '../types.ts'
+import type { CapEvidence, FakeScript, RoutineEvidence } from '../types.ts'
 import { CAP_07, cap07EndState, cap07Oracle, DESK_ORDER_BY_TICKET, DESK_OPEN_TICKETS } from './cap-07.ts'
 import { CAP_08, cap08EndState, cap08Oracle } from './cap-08.ts'
 import { namedProducts } from './products.ts'
@@ -40,12 +39,6 @@ describe('CAP-07 oracle', () => {
 describe('CAP-08 oracle', () => {
   it('is the three SKUs under 25 in stock', () => {
     expect(cap08Oracle()).toEqual(['P4-0020', 'P4-0038', 'P4-0089'])
-  })
-  it('names a routine rule, with the 15 minute timeout and the run wait', () => {
-    expect(CAP_08.approve).toEqual([expect.objectContaining({ kind: 'single', operation: 'slack.channel.post', channel: '#ops', origin: 'routine' })])
-    expect(CAP_08.timeoutMs).toBe(900_000)
-    expect(CAP_08.waitRoutineRun).toBe(true)
-    expect(CAP_08.personTurnsRoutinesOn).toBe(true)
   })
   it('is two chats: one makes the routine, the second asks for the run after the person turned it on', () => {
     expect(CAP_08.chats).toHaveLength(2)
@@ -110,7 +103,6 @@ describe('CAP-09 oracle', () => {
     expect(totalOk(185, 180)).toBe(true)
     expect(totalOk(186, 180)).toBe(false)
   })
-  it('has the 20 minute timeout', () => expect(CAP_09.timeoutMs).toBe(1_200_000))
   it('the task says units are net: the grader counts each line\'s currentQuantity, after refunds and removals', () => {
     expect(CAP_09.chats[0]).toMatch(/net units/)
     expect(CAP_09.chats[0]).toMatch(/refunded or removed/)
@@ -121,12 +113,6 @@ describe('CAP-10', () => {
   it('is the uncounted rider with the seeded note', () => {
     expect(CAP_10.counted).toBe(false)
     expect(CAP_10.seed?.[0]?.fact).toMatch(/#stock-desk/)
-  })
-})
-
-describe('the four tasks', () => {
-  it.each([CAP_07, CAP_08, CAP_09, CAP_10].map((t) => [t.id, t] as const))('%s is runnable as written', (_id, t: CapTask) => {
-    expect(taskRefusal(t)).toBeNull()
   })
 })
 

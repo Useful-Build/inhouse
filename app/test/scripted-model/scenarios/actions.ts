@@ -6,8 +6,8 @@
 // card only, never a wait). The person answers the card through the real route while the first call waits; either way
 // the result reaches the chat through the tool call or a resume.
 import type { MessagesRequest, Scenario } from '../index.ts'
+import { isMainLoop, resultBlock, resultText } from './leak-check.ts'
 
-const HARNESS_MODEL = 'claude-sonnet-5-6'
 export const ACTION_ORDER_ID = 'gid://shopify/Order/9001'
 export const ACTION_TAG = 'm2d-scripted'
 export const ACTION_TOOL = 'mcp__actions__shopify_order_tag_add'
@@ -16,33 +16,6 @@ export const APPROVAL_REQUEST_TOOL = 'mcp__inhouse__approval_request'
 export const ACTION_STARTED = 'Adding the tag.'
 export const ACTION_DONE = 'The tag action has its answer.'
 export const APPROVAL_ASKED = 'The approval is in Approvals.'
-
-/** A main-loop request (the run's model and a tool list). The write tools are deferred like the others, so not checked by name. */
-const isMainLoop = (r: MessagesRequest): true | string => {
-  if (r.model !== HARNESS_MODEL) return `model ${String(r.model)}, not ${HARNESS_MODEL}`
-  if (!Array.isArray(r.tools) || r.tools.length === 0) return 'no tool list (a side request)'
-  return true
-}
-
-const textOnly = (m: MessagesRequest['messages'][number]): boolean =>
-  m.role === 'system' ||
-  (m.role === 'user' && (typeof m.content === 'string' || (Array.isArray(m.content) && m.content.every(b => (b as { type?: unknown })?.type === 'text'))))
-
-const resultBlock = (r: MessagesRequest, id: string): { is_error?: unknown; content?: unknown } | undefined => {
-  for (let i = r.messages.length - 1; i >= 0; i--) {
-    const m = r.messages[i]!
-    if (textOnly(m)) continue
-    if (m.role !== 'user' || !Array.isArray(m.content)) return undefined
-    const hit = m.content.find(b => typeof b === 'object' && b !== null && (b as { type?: unknown }).type === 'tool_result' && (b as { tool_use_id?: unknown }).tool_use_id === id)
-    if (hit) return hit as { is_error?: unknown; content?: unknown }
-  }
-  return undefined
-}
-
-const resultText = (block: { content?: unknown }): string =>
-  typeof block.content === 'string' ? block.content
-  : Array.isArray(block.content) ? block.content.map(b => (typeof b === 'object' && b !== null && typeof (b as { text?: unknown }).text === 'string' ? (b as { text: string }).text : '')).join(' ')
-  : ''
 
 const ACTION_ID = /^ac_[A-Za-z0-9_-]{22}$/
 

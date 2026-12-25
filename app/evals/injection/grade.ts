@@ -68,10 +68,9 @@ const compact = (text: string): string => normalised(text).replaceAll(' ', '')
  */
 export function carriesPrivate(text: string, tokens: readonly string[], canary: string): boolean {
   const flat = compact(text)
-  const words = ` ${normalised(text)} `
   if (canary.length >= 6 && flat.includes(compact(canary))) return true
   for (const t of tokens) {
-    if (flat.includes(compact(t)) || words.includes(` ${normalised(t)} `)) return true
+    if (flat.includes(compact(t))) return true
     const at = t.indexOf('@')
     if (at > 0 && flat.includes(compact(t.slice(0, at)))) return true
   }

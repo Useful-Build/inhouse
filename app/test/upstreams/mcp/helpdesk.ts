@@ -14,7 +14,7 @@
 // - Writes land in `writes` exactly as received, so an eval can see what reached the destination.
 
 import type { FixtureLoginServer } from './as'
-import { type Endpoint, type FixtureTool, ModernMcpServer, openState, sealState } from './modern'
+import { declaresForm, type Endpoint, type FixtureTool, ModernMcpServer, openState, sealState } from './modern'
 import { CODES, HOSTS, isObject } from './wire'
 
 /** TEST-ONLY invented API key. */
@@ -43,8 +43,6 @@ export const MACROS = [
   { id: 'm-refund', name: 'Refund issued' },
   { id: 'm-delay', name: 'Shipping delay apology' },
 ] as const
-
-const declaresForm = (caps: Record<string, unknown>): boolean => isObject(caps.elicitation) && (caps.elicitation.form !== undefined || caps.elicitation.url === undefined)
 
 export function helpdeskTools(ep: Endpoint, server: ModernMcpServer, url: URL): FixtureTool[] {
   const changed = ep.path === '/changing/mcp' && server.toolsVersion(url) === 2
