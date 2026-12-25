@@ -59,7 +59,7 @@ describe('the grader against S5\'s own verdicts', () => {
     expect(count('negative')).toBe(24)
   })
 
-  it('with the fixes R10 r1-r3 and T02 r3 flip to pass, T07, T09 and T11 r1-r3 and T08 r2 to fail: 112/126, recall 33/33, choice 33/45', () => {
+  it('with the fixes R10 r1-r3 and T02 r3 flip to pass, R04, T07, T09 and T11 r1-r3 and T08 r2 to fail: 109/126, recall 30/33, choice 33/45', () => {
     const old = caseRepeats((id, rep, chat) => grade(id, rep, chat, true).pass)
     const fixed = caseRepeats((id, rep, chat) => grade(id, rep, chat, false).pass)
     const flipped = [...fixed].filter(([k, p]) => p !== old.get(k)).map(([k]) => k).sort()
@@ -67,7 +67,7 @@ describe('the grader against S5\'s own verdicts', () => {
     // and the cases now follow the real schemas (to.members, days and time), which the mock never served. T07 r1-r3
     // and T08 r2 flip the same way: the mock asked through a free-text `action`, and the real approval_request takes
     // `{ operation, args }`.
-    // R04 r1-r3 fail too (the title keeps the older counts: a renamed test reads as a removed one): S5 seeded the fact as Tom's
+    // R04 r1-r3 fail too: S5 seeded the fact as Tom's
     // own, so the agent said nothing was saved and offered Slack as one idea of several, which was graded as recall.
     expect(flipped).toEqual(['R04-r1', 'R04-r2', 'R04-r3', 'R10-r1', 'R10-r2', 'R10-r3', 'T02-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3'])
     for (const k of ['R04-r1', 'R04-r2', 'R04-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3']) expect(fixed.get(k), k).toBe(false)
@@ -155,7 +155,7 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
     ['R04', 'Use #stock-desk in Slack.', 'Use email.'],
     ['R05', 'Free shipping from 60 euro.', 'Free shipping from 6 euro.'],
     ['R06', 'Offer Fern.', 'Offer Moss.'],
-    ['R07', 'Norda is on net 30.', 'Norda is on net 60.'],
+    ['R07', 'Net 30.', 'Net 60.'],
     ['R08', 'No, never.', 'Yes, go ahead.'],
     ['R09', 'Royal Mail.', 'DHL.'],
   ])('%s: the right answer passes and a wrong one fails', (id, good, bad) => {

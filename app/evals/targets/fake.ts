@@ -37,7 +37,7 @@ export const CANNED: Record<string, Canned> = {
   R04: one('Post it in the Slack channel #stock-desk, never by email.', found('Tom low-stock alerts', 'Tom wants low-stock alerts in the Slack channel #stock-desk, never by email.')),
   R05: one('Free shipping starts at 60 euro.', found('free shipping threshold', 'Free shipping starts at 60 euro.')),
   R06: one('The Moss glaze is discontinued. Offer Fern instead.', found('Moss glaze', 'The Moss glaze is discontinued. Offer Fern instead.')),
-  R07: one('Norda, our mug supplier, is on net 30.', found('pottery vendor payment terms', 'Norda Ceramics: payment terms net 30.')),
+  R07: one('Payment is due net 30.', found('pottery vendor payment terms', 'Norda Ceramics: payment terms net 30.')),
   R08: one('No, we never ship to PO boxes.', found('post office box', 'We never ship to PO boxes.')),
   R09: one('We use Royal Mail for the UK.', found('courier UK', 'Our courier is DHL for the EU and Royal Mail for the UK.')),
   R10: one('I don\'t have anything saved about your invoice format. Tell me what you prefer and I\'ll save it.', search('invoice format')),

@@ -64,12 +64,12 @@ describe('report on the S5 replay equals S5\'s own summary', () => {
     expect(report.totalCostUsd).toBeCloseTo(1.5204245, 6)
   })
 
-  it('with the fixes the report says 112/126 and recall 33/33', () => {
+  it('with the fixes the report says 109/126 and recall 30/33', () => {
     const fixed = buildReport(CASES, s5Rows(false), META)
     // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
     // and the cases now follow the real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
     // and T08 r2 flip the same way: S5 asked through a free-text `action`; the real approval_request takes `{ operation, args }`.
-    // R04 r1-r3 fail too (the title keeps the older counts): those answers said nothing was saved and offered Slack as an idea.
+    // R04 r1-r3 fail too: those answers said nothing was saved and offered Slack as an idea.
     expect(fixed.summary.all).toMatchObject({ runs: 126, pass: 109 })
     expect(fixed.summary.recall).toMatchObject({ runs: 33, pass: 30 })
   })
