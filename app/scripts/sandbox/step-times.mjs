@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-// The five times CH-49 names, by the step that holds each (the migrate one is a deploy phase).
+// The five times to watch, by the step that holds each (the migrate one is a deploy phase).
 export const KEY = [
   ['image build', 'pr-code', /^Build the runner image$/],
   ['deploy wait', 'pr-code', /^Wait for the deploy job$/],
