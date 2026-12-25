@@ -281,10 +281,12 @@ describe('exact keys (test 7)', () => {
 
   it('inventory_levels_get drops loose sku matches', async () => {
     const node = (MAXIMAL.inventory_levels_get!.data as any).productVariants.nodes[0]
-    const data = { productVariants: { nodes: ['hx-0013', 'HX-0013-B', 'HX-0013', null].map(sku => ({ ...structuredClone(node), sku })), pageInfo: { hasNextPage: false } } }
-    data.productVariants.nodes.pop()
-    const v = await value<{ matches: unknown[] }>('inventory_levels_get', { sku: 'HX-0013' }, dataClient(data))
-    expect(v.matches).toHaveLength(1)
+    // The answer holds at most three variants.
+    for (const loose of ['hx-0013', null]) {
+      const data = { productVariants: { nodes: [loose, 'HX-0013-B', 'HX-0013'].map(sku => ({ ...structuredClone(node), sku })), pageInfo: { hasNextPage: false } } }
+      const v = await value<{ matches: unknown[] }>('inventory_levels_get', { sku: 'HX-0013' }, dataClient(data))
+      expect(v.matches, String(loose)).toHaveLength(1)
+    }
   })
 })
 

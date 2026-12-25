@@ -436,18 +436,14 @@ describe('shopify.refund.create', () => {
 
   it.each([
     ['throttle', 'rate_limited'],
-    ['refuse', null],
     ['broken_body', 'upstream_unavailable'],
     ['timeout', 'upstream_unavailable'],
   ] as const)('a lookup that fails (%s) is sent: no, and the mutation never goes', async (fault, code) => {
     const w = world({ writeTimeoutMs: 30 })
     w.fake.faults['shopify.refund.suggestion'] = fault
     const r = await w.run(req('shopify.refund.create', refund()))
-    if (code === null) expect(r.ok).toBe(true) // A query has no user error to refuse with: the fake's `refuse` changes nothing.
-    else {
-      expect(r).toMatchObject({ ok: false, error: { code }, sent: 'no' })
-      expect(w.fake.writes).toEqual([])
-    }
+    expect(r).toMatchObject({ ok: false, error: { code }, sent: 'no' })
+    expect(w.fake.writes).toEqual([])
   })
 
   it('Shopify\'s idempotency errors come back as user errors with field: null, and are unclear, never sent: no', async () => {

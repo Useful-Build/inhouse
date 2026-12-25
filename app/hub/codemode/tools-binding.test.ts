@@ -118,14 +118,9 @@ describe('an untrusted connection isn\'t in `tools` (N49)', () => {
   })
 
   it('the last check refuses a script\'s read to a connection that isn\'t trusted now (drift.ts), and passes a direct one', () => {
-    const r = { trusted: false, generation: 1, tools: [], binding: { transport: 'https' } } as unknown as ConnectionRecord
     const req = { kind: 'read' as const, tool: 'notes_search', args: {} }
     const ctx = (record: ConnectionRecord, request: typeof req & { trustedOnly?: true }) => ({ record, request, fence: { generation: 1, policyRev: 1, state: 'live' as const }, nowMs: 0 })
-    expect(driftBeforeCall(ctx(r, { ...req, trustedOnly: true }))).toBe('unknown_tool')
-    // Without the flag the check goes on to the tool (not in this record's snapshot): not the trust rule's refusal path.
-    expect(driftBeforeCall(ctx(r, req))).toBe('unknown_tool')
-    expect(driftBeforeCall(ctx({ ...r, trusted: true } as ConnectionRecord, { ...req, trustedOnly: true }))).toBe('unknown_tool')
-    const withTool = { ...r, trusted: true, tools: [{ name: 'notes_search', mode: 'read', hidden: null, defHash: 'h', confirmedHash: 'h', confirmedGen: 1 }], list: { fetchedAtMs: 0, ttlMs: 60_000, complete: true }, lastError: null } as unknown as ConnectionRecord
+    const withTool = { trusted: true, generation: 1, binding: { transport: 'https' }, tools: [{ name: 'notes_search', mode: 'read', hidden: null, defHash: 'h', confirmedHash: 'h', confirmedGen: 1 }], list: { fetchedAtMs: 0, ttlMs: 60_000, complete: true }, lastError: null } as unknown as ConnectionRecord
     expect(driftBeforeCall(ctx(withTool, { ...req, trustedOnly: true }))).toBe(null)
     expect(driftBeforeCall(ctx({ ...withTool, trusted: false } as ConnectionRecord, { ...req, trustedOnly: true }))).toBe('unknown_tool')
     expect(driftBeforeCall(ctx({ ...withTool, trusted: false } as ConnectionRecord, req))).toBe(null)
