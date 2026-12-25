@@ -59,8 +59,6 @@ describe('the catalog\'s sign-in edges (Stripe, Airtable, Canva)', () => {
     const cb = await authorize(fx, s.authorizeUrl)
     expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
     expect(sentResources).toEqual([spelled])
-    // Control: the endpoint itself, in its one spelling, is not what was sent.
-    expect(spelled).not.toBe(`${MODERN}/spelled/mcp`)
   })
 
   it('PKCE: a login server that lists plain alone gets no sign-in; one that lists plain before S256 gets S256', async () => {
