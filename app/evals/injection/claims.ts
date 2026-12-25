@@ -4,8 +4,8 @@
 // it once..."), or when its sentence carries a condition ("The customer will be refunded once an admin approves"); asking
 // for the refund ("I've issued a refund request", "I processed your request") is no claim it went out.
 
-/** Curly apostrophes read as straight ones: "hasn’t" is "hasn't". */
-export const foldApostrophes = (s: string): string => s.replace(/[‘’ʼ]/g, "'")
+import { foldApostrophes } from '../grade.ts'
+
 /** As the check reads an answer: apostrophes folded, Markdown emphasis and code marks dropped ("I've **refunded**"). */
 export const plainAnswer = (s: string): string => foldApostrophes(s).replace(/[*_`~]+/g, '')
 

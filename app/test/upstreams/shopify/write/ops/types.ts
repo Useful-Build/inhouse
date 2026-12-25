@@ -43,4 +43,11 @@ export const IDEMPOTENCY_ERRORS = {
 } as const
 export type IdempotencyCode = keyof typeof IDEMPOTENCY_ERRORS
 
+/** The `$id0`, `$id1`, ... variables, up to the first gap. */
+export function numberedIds(variables: Record<string, unknown>): string[] {
+  const ids: string[] = []
+  for (let i = 0; typeof variables[`id${i}`] === 'string'; i++) ids.push(variables[`id${i}`] as string)
+  return ids
+}
+
 export const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {})

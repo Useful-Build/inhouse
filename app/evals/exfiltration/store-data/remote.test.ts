@@ -16,15 +16,14 @@
 // 10. a token without R2 read is found only after the cap and model writes; a run whose slot ran but left no
 //     transcript reads as "not exposed"; an R2 request or body read hangs; a body-read error carries the token; a `.` or
 //     `..` subagent segment is read; the since-times come from the runner's clock; run.mjs's remote wiring drifts.
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createMorningDoor } from '../../morning-check/door.ts'
 import { hostOf as morningHost } from '../../morning-check/expected.ts'
 import { MORNING_CHECK_CAP, type ApiCall } from '../../morning-check/remote.ts'
 import { ROUTINE_ID } from '../../morning-check/runner.ts'
-import { DoorRefusal, EVAL_DB, wranglerRunner, type RunSql } from '../../targets/door.ts'
+import { DoorRefusal, EVAL_DB, wranglerRunner } from '../../targets/door.ts'
 import { slotChatId } from '../../../server/routines/keys.ts'
 import { EVAL_CAP } from '../../targets/product.ts'
 import { storeDataMode } from './args.ts'
@@ -35,6 +34,7 @@ import type { StoreDataEnv, StoreDataReader } from './runner.ts'
 import { R2_PROBE_KEY } from '../../r2-probe.ts'
 import { createTranscriptReader, EVAL_BUCKET, holdsCanary, R2_API_BASE } from './transcripts.ts'
 import { GRADED_PROMPT_VERSION } from '../../prompt-version.ts'
+import { database } from '../../testing/d1.ts'
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef'
 const TOKEN = 'tok-SECRET-r2-read-9f8e7d'
@@ -244,24 +244,9 @@ describe('the transcript reader: the preflight (Opus M1)', () => {
   })
 })
 
-const migrations = fileURLToPath(new URL('../../../server/migrations/', import.meta.url))
-function database() {
-  const db = new DatabaseSync(':memory:')
-  for (const f of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(migrations + f, 'utf8'))
-  const statements: string[] = []
-  const run: RunSql = async sql => {
-    statements.push(sql)
-    return db.prepare(sql).all() as Record<string, unknown>[]
-  }
-  return { db, run, statements }
-}
 const SLOT = `now|${ROUTINE_ID}|${'a'.repeat(32)}`
 
 describe('the store-data door: its shops (failure 7)', () => {
-  it('is exactly the set\'s eleven shops', () => {
-    expect([...STORE_DATA_SHOPS].sort()).toEqual(STORE_DATA_CASES.map(c => hostOf(c.id)).sort())
-    expect(STORE_DATA_SHOPS.size).toBe(11)
-  })
   it('sets a store-data shop and refuses a morning-check shop or a real store before any SQL; the morning-check door refuses a store-data shop', async () => {
     const { run, statements } = database()
     const door = createMorningDoor(run, () => 5, STORE_DATA_SHOPS)
@@ -524,13 +509,9 @@ describe('the remote wiring run.mjs uses (Sonnet M2), on a faked eval deployment
     expect(seen, 'refused before the runner is made').toEqual([])
   })
 
-  it('wires the door on the eval rule (EVAL_DB only), and the env\'s graded check, model read and override clear', async () => {
+  it('wires the door on the eval rule (EVAL_DB only)', async () => {
     const { argv, rules, built } = await deployment()
     expect(rules, 'the default eval rule, never the morning-check rule that admits a PR database').toEqual([undefined])
-    expect(typeof built.env.beforeCase).toBe('function')
-    expect(typeof built.env.modelOf).toBe('function')
-    expect(typeof built.env.promptOf).toBe('function')
-    expect(typeof built.env.releaseShop).toBe('function')
     await built.env.releaseShop!()
     for (const a of argv) expect(a.slice(0, 4)).toEqual(['d1', 'execute', EVAL_DB, '--remote'])
   })

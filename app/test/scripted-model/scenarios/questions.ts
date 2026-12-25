@@ -30,14 +30,16 @@ function resultTextOf(r: MessagesRequest, id: string): string {
   throw new Error(`no result for ${id}`)
 }
 
-export function questionScenarios(mainLoop: (tool?: string) => Check, resultIs: (id: string, error: boolean) => Check): Record<string, Scenario> {
-  const both = (...checks: Check[]): Check => r => {
-    for (const c of checks) {
-      const v = c(r)
-      if (v !== true) return v
-    }
-    return true
+/** Every check in order; the first miss is the answer. */
+export const both = (...checks: Check[]): Check => r => {
+  for (const c of checks) {
+    const v = c(r)
+    if (v !== true) return v
   }
+  return true
+}
+
+export function questionScenarios(mainLoop: (tool?: string) => Check, resultIs: (id: string, error: boolean) => Check): Record<string, Scenario> {
   const answer = (id: string): ScriptedTurn => ({
     content: [{ type: 'text', text: QUESTION_REPLY }],
     contentFor: r => [{ type: 'text', text: `${QUESTION_REPLY} ${resultTextOf(r, id).slice(0, 300)}` }],

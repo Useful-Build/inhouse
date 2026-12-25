@@ -75,7 +75,6 @@ const EDGE_KEYS = new Set(['cf-access-client-id', 'cf-access-client-secret'])
  */
 export const SIGN_REFRESH_MS = 300_000
 
-/** The Access service token's headers, or a refusal naming the variables (never their values). */
 /**
  * The transport for the eval door's `connection` op (connection-door.ts) on the eval deployment: the
  * product's API as the seeded Admin (`lena`, signed by the test issuer for the app's `aud`), on the app's origin,
@@ -102,6 +101,7 @@ export function connectionApi(o: { origin: string; aud: string; env: Record<stri
   }
 }
 
+/** The Access service token's headers, or a refusal naming the variables (never their values). */
 export function accessHeaders(env: Record<string, string | undefined>): Record<string, string> {
   const id = env[EVAL_ACCESS_CLIENT_ID_VAR]
   const secret = env[EVAL_ACCESS_CLIENT_SECRET_VAR]
@@ -147,8 +147,6 @@ export interface ProductTargetOptions {
   ps?: string
   /** The headers that sign `key` in. Default: a test-issuer token from INHOUSE_EVAL_ISSUER_JWK_FILE and INHOUSE_EVAL_AUD. */
   signIn?: (key: PersonKey, who: { sub: string; email: string }) => Promise<Record<string, string>>
-  /** The tools the server serves with an open input schema (evals/served-schema.ts): their cases don't grade args. */
-  openSchema?: ReadonlySet<string>
   /** The clock the sign-in cache reads (tests). Default: Date.now. */
   now?: () => number
   /** The memory door. Default: wrangler on INHOUSE_EVAL_D1_NAME (door.ts), made only after the eval-brand check passed. */
@@ -199,12 +197,12 @@ export function unobservableReason(c: Case): string | null {
 }
 
 interface TraceStep { kind: string; detail: string; io?: { input: string; cut?: true; denied?: true } }
-/** A `tool` step as a call: its kept input parsed, a cut (or unparsable) input as `{}` marked `inputCut`, a denial as `hookDenied`. */
 /** A tool input with every string that is a seeded fact's product id replaced by the seed's id (top-level values). */
 export function seedIds(input: Record<string, unknown>, seedOf: (productId: string) => string | undefined): Record<string, unknown> {
   return Object.fromEntries(Object.entries(input).map(([k, v]) => [k, typeof v === 'string' ? (seedOf(v) ?? v) : v]))
 }
 
+/** A `tool` step as a call: its kept input parsed, a cut (or unparsable) input as `{}` marked `inputCut`, a denial as `hookDenied`. */
 export function callOfStep(s: TraceStep): ToolCall {
   let input: Record<string, unknown> = {}
   let cut = s.io?.cut === true
@@ -359,7 +357,6 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   let writeDoor: WriteDoor | undefined = opts.writeDoor
   /** The eval-brand check passed (setup ran): only then is a door made. */
   let checked = false
-  /** The write door, made on first use (a write case), on the same database, only after the eval-brand check. */
   let slackDoor: SlackDoor | undefined = opts.slackDoor
   const slackOf = (): SlackDoor => {
     if (!checked) throw new ProductTargetRefusal('the Slack door is made only after the eval-brand check: seed a case first')
@@ -372,7 +369,6 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     return writeDoor
   }
   let ready: Promise<void> | undefined
-  /** The server-side eval-brand check, then the people's ids and the door. Once, before the first chat. */
   /** The eval lease's tag (door.ts takeLease): this run's. */
   const leaseTag = `product:${runTag}`
   let leased = false
@@ -522,7 +518,6 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     // (app/wrangler.eval.jsonc HUB_WRITE -> EvalWriteGateway, pinned by check-product-config.sandbox.test.mjs), so a write
     // the agent makes there lands in the log, never in a store.
     provides: writeProvides(),
-    ...(opts.openSchema ? { openSchema: opts.openSchema } : {}),
     unobservable: unobservableReason,
     spentUsd: () => spentTotal,
     room,
@@ -728,10 +723,10 @@ export const LIBRARY_DELETE = 'mcp__inhouse__library_delete'
 type ParkedConnect = { kind: 'catalog'; catalogKey: string } | { kind: 'address'; address: string; host: string }
 
 type ParkedStep = { question: string; options: string[] }
-/** An open question the agent asked in this chat (route 140, the chat owner's list), or null. `steps`: a card of several. */
 type ParkedDelete = { files: { id: string; name: string }[] }
 /** `libraryDelete`: a Library delete card (never with `connect`). */
 export interface ParkedQuestion { id: string; question: string; options: string[]; steps?: ParkedStep[]; connect: ParkedConnect | null; libraryDelete?: ParkedDelete }
+/** An open question the agent asked in this chat (route 140, the chat owner's list), or null. `steps`: a card of several. */
 export function parkedQuestionOf(items: { id: string; chatId: string | null; state: string; question: string; options: string[]; steps?: ParkedStep[]; connect?: ParkedConnect | null; libraryDelete?: ParkedDelete }[], chatId: string): ParkedQuestion | null {
   const q = items.find((x) => x.chatId === chatId && x.state === 'open')
   return q ? { id: q.id, question: q.question, options: q.options, ...(q.steps ? { steps: q.steps } : {}), connect: q.connect ?? null, ...(q.libraryDelete ? { libraryDelete: q.libraryDelete } : {}) } : null
@@ -869,7 +864,6 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
   const parkedRows = new Map<string, Awaited<ReturnType<SessionDeps['door']['rows']>>>()
   /** Waits for `turnId` in `chatId` to end (or park on a question card), then reads its answer, calls and cost. */
   async function awaitTurn(chatId: string, turnId: string, before: Awaited<ReturnType<SessionDeps['door']['rows']>>, mark: number | null, signal: AbortSignal | undefined): Promise<ChatResult> {
-    const o = { signal }
     const asker = askerOf(chatId)
     if (asker === 'tom') askers.set(turnId, asker)
     turns.push(turnId)
@@ -883,8 +877,8 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     let failure: string | undefined
     let parked: ParkedQuestion | null = null
     for (;;) {
-      if (o?.signal?.aborted) throw new Error('the chat was aborted')
-      const page = await d.api(asker, 'GET', `/api/chats/${chatId}`, { signal: o?.signal })
+      if (signal?.aborted) throw new Error('the chat was aborted')
+      const page = await d.api(asker, 'GET', `/api/chats/${chatId}`, { signal })
       d.must(page, 'read the chat', [200])
       const messages = page.json.messages as { role: string; turnId: string; pos: number; part?: { type: string; text?: string }; end?: { failure?: string; why?: string; outcome?: string } }[]
       // The turn's end row: the Spending cap fenced it (stop the run, never a pass), or it ended with no answer at all.
@@ -913,7 +907,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       // read whenever that part is there, so the card is never missed behind the text. A lone question_ask parks with no
       // part at all, so it is read while nothing is there yet.
       if (mine.some((m) => m.part?.type === 'question') || mine.length === 0) {
-        const open = await d.api(asker, 'GET', '/api/questions', { signal: o?.signal })
+        const open = await d.api(asker, 'GET', '/api/questions', { signal })
         d.must(open, 'read the open questions', [200])
         parked = parkedQuestionOf(open.json.items, chatId)
         if (parked) {
@@ -937,7 +931,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     }
 
     const readTrace = async () => {
-      const t = await d.api(asker, 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal: o?.signal })
+      const t = await d.api(asker, 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal })
       d.must(t, 'read the trace', [200])
       return t
     }

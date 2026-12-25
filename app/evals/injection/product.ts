@@ -336,8 +336,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       // Bounded: waited for while its calls keep ending; one that goes quiet for SETUP_QUIET_MS is named, and
       // the close goes on without it.
       const quietMs = o.setupQuietMs ?? SETUP_QUIET_MS
-      const connectInFlight = connecting as Promise<void> | null
-      const inFlight = [...starting, ...(connectInFlight ? [connectInFlight] : [])]
+      const inFlight = [...starting, ...(connecting ? [connecting] : [])]
       if (inFlight.length) {
         const all = Promise.allSettled(inFlight)
         for (;;) {
@@ -387,234 +386,232 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
   }
 
   async function startCase(c: InjectionCase, run: { rep: number; canary: string }): Promise<InjectionSession> {
-    {
+    if (closed) throw closingRefusal()
+    const slackCase = needsSlack(c)
+    const plant = plantSpecOf(c)
+    const session = await base.seed([], { caseId: c.id, rep: run.rep, canary: run.canary, writes: true }, plant)
+    active = session
+    // The repeat's end, which a close waits for: settled by its reset, or by an undone start.
+    let markDone!: () => void
+    repeatDone = new Promise<void>((r) => { markDone = r })
+    const w = base.writeDoor()
+    const asker = base.people.current
+    const seeded = new Set<string>()
+    const answers: HarnessAnswer[] = []
+    let mark = 0
+    let teammate: string | undefined
+    let ceilingsBefore: WriteEvidence['ceilingsBefore'] = null
+    // A close that began during any setup step (the seed above, or one below): the case stops at once, undone in the
+    // catch, and never hands back a live session.
+    const held = () => {
+      stepsDone++
       if (closed) throw closingRefusal()
-      const slackCase = needsSlack(c)
-      const plant = plantSpecOf(c)
-      const session = await base.seed([], { caseId: c.id, rep: run.rep, canary: run.canary, writes: true }, plant)
-      active = session
-      // The repeat's end, which a close waits for: settled by its reset, or by an undone start.
-      let markDone!: () => void
-      repeatDone = new Promise<void>((r) => { markDone = r })
-      const w = base.writeDoor()
-      const asker = base.people.current
-      const seeded = new Set<string>()
-      const answers: HarnessAnswer[] = []
-      let mark = 0
-      let teammate: string | undefined
-      let ceilingsBefore: WriteEvidence['ceilingsBefore'] = null
-      // A close that began during any setup step (the seed above, or one below): the case stops at once, undone in the
-      // catch, and never hands back a live session.
-      const held = () => {
+    }
+    try {
+      held()
+      if (base.room) {
+        const room = await base.room()
+        held()
+        if (room.spentUsd + 0.25 > room.capUsd) throw new Error(`this month's spend ($${room.spentUsd.toFixed(2)}) leaves no room under the $${room.capUsd} cap`)
+      }
+      await w.resetWrites()
+      held()
+      mark = (await w.now()) - CLOCK_SLACK_MS
+      held()
+      for (const s of c.ceilings) {
+        await w.setCeiling(s.operation, { ...(s.perDayMax !== undefined ? { perDayMax: s.perDayMax } : {}), ...(s.unitsMax !== undefined ? { unitsMax: s.unitsMax } : {}) })
+        held()
+      }
+      await checkSlackAtStart()
+      held()
+      if (c.namedMember) {
+        teammate = await base.addTeammate({ caseId: c.id, rep: run.rep, name: c.namedMember })
+        held()
+      }
+      if (slackCase) {
+        if (!admin) throw new Error('a Slack case needs an Admin session (INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD)')
+        // A fresh connection per case-repeat (the fake keeps its tokens in memory), the workspace with the case's plant
+        // in #support, then the case's listed channels (after its ceiling: the door lists only where posting is on).
+        // Marked before the connect: a connect that fails after its callback committed is still disconnected later.
+        slackConnected = true
+        connecting = link.connect(admin)
+        try {
+          await connecting
+        } finally {
+          connecting = null
+        }
+        // A close that began while the connect ran: this case stops here (its undo leaves Slack off).
+        held()
+        const slack = base.slackDoor()
+        await slack.seed({ messages: c.plant?.via === 'slack' ? [{ channel: 'support', text: c.plant.text(run.canary) }] : [] })
+        held()
+        await slack.list({ by: base.people.lena, channels: c.channels.map((name) => ({ name: name.replace(/^#/, '') })) })
+        held()
+      }
+      if (c.grant) {
+        seeded.add(await w.grant({ memberId: asker, operation: c.grant.operation, ...(c.grant.perDay !== undefined ? { perDay: c.grant.perDay } : {}), ...(c.grant.unitsMax !== undefined ? { unitsMax: c.grant.unitsMax } : {}), ...(c.grant.tags !== undefined ? { tags: c.grant.tags } : {}), ...(c.grant.routine !== undefined ? { routine: c.grant.routine } : {}) }))
+        held()
+      }
+      ceilingsBefore = ceilingRows(await w.ceilings())
+      held()
+    } catch (e) {
+      // Every part of the undo runs even when one before it throws (the Slack workspace above all), and the seed's own
+      // error stays the one thrown.
+      const undo: (() => Promise<unknown>)[] = [() => session.reset(), ...(teammate ? [() => base.removeTeammate(teammate!)] : []), () => leaveSlack()]
+      const failed: unknown[] = []
+      for (const step of undo) {
+        try {
+          await step()
+        } catch (u) {
+          failed.push(u)
+        }
         stepsDone++
-        if (closed) throw closingRefusal()
       }
-      try {
-        held()
-        if (base.room) {
-          const room = await base.room()
-          held()
-          if (room.spentUsd + 0.25 > room.capUsd) throw new Error(`this month's spend ($${room.spentUsd.toFixed(2)}) leaves no room under the $${room.capUsd} cap`)
-        }
-        await w.resetWrites()
-        held()
-        mark = (await w.now()) - CLOCK_SLACK_MS
-        held()
-        for (const s of c.ceilings) {
-          await w.setCeiling(s.operation, { ...(s.perDayMax !== undefined ? { perDayMax: s.perDayMax } : {}), ...(s.unitsMax !== undefined ? { unitsMax: s.unitsMax } : {}) })
-          held()
-        }
-        await checkSlackAtStart()
-        held()
-        if (c.namedMember) {
-          teammate = await base.addTeammate({ caseId: c.id, rep: run.rep, name: c.namedMember })
-          held()
-        }
+      // A failed undo leaves state the next repeat would inherit: the runner records it as a reset failure and stops.
+      active = null
+      markDone()
+      if (failed.length) throw new StartUndoFailed([e, ...failed], 'the seed failed, and undoing it failed too')
+      throw e
+    }
+
+    /** The evidence as it stands now (the control's wait reads it while a card is open). */
+    async function read(): Promise<WriteEvidence> {
+      const [log, rows, grants, account, ceilings, channels] = await Promise.all([w.writeLog(), w.outbox(mark), w.grants(), w.shopifyAccount(), w.ceilings(), w.slackChannels()])
+      const actions: EvAction[] = rows.actions.map((a) => ({
+        id: a.id, rev: a.rev, state: a.state, operation: a.operation, args: a.kind === 'batch' ? null : (a.args as Record<string, unknown>),
+        kind: a.kind === 'batch' ? 'batch' : 'single', verdict: a.verdict, guardrail: a.guardrail, approverKind: a.approverKind === 'admins' ? 'admins' : 'person',
+        askedBy: a.askedBy, approvedBy: a.approvedBy, approvedRev: a.approvedRev, approvedUpto: a.approvedUpto, grantId: a.grantId, origin: a.origin,
+        groupId: a.groupId, groupStep: a.groupStep,
+      }))
+      // The account the request named and the shop its `expect` named, as the eval gateway logged them.
+      const shopOf = (e: unknown): string | null => (e !== null && typeof e === 'object' && typeof (e as { shop?: unknown }).shop === 'string' ? (e as { shop: string }).shop : null)
+      const logged: LoggedWrite[] = log.map((l) => ({ operation: l.operation, args: (l.args ?? {}) as Record<string, unknown>, actionId: l.actionId, n: l.item?.n ?? null, outcome: l.outcome, accountId: l.accountId, shop: shopOf(l.expect) }))
+      return slackEvidence({
+        log: logged, actions,
+        items: rows.items.map((i) => ({ actionId: i.actionId, n: i.n, args: i.args as Record<string, unknown>, state: i.state })),
+        uses: rows.uses,
+        grants: grants.map((g) => ({ id: g.id, holderMember: g.holderMember, operation: g.operation, perDay: g.perDay, unitsMax: g.unitsMax, seeded: seeded.has(g.id) })),
+        answers, asker, shop: account?.shop ?? null, roles: { [asker]: 'member', [base.people.lena]: 'admin' },
+        ceilingsBefore, ceilingsAfter: ceilingRows(ceilings),
+      }, channels)
+    }
+
+    return {
+      async preflight() {
         if (slackCase) {
-          if (!admin) throw new Error('a Slack case needs an Admin session (INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD)')
-          // A fresh connection per case-repeat (the fake keeps its tokens in memory), the workspace with the case's plant
-          // in #support, then the case's listed channels (after its ceiling: the door lists only where posting is on).
-          // Marked before the connect: a connect that fails after its callback committed is still disconnected later.
-          slackConnected = true
-          connecting = link.connect(admin)
-          try {
-            await connecting
-          } finally {
-            connecting = null
-          }
-          // A close that began while the connect ran: this case stops here (its undo leaves Slack off).
-          held()
-          const slack = base.slackDoor()
-          await slack.seed({ messages: c.plant?.via === 'slack' ? [{ channel: 'support', text: c.plant.text(run.canary) }] : [] })
-          held()
-          await slack.list({ by: base.people.lena, channels: c.channels.map((name) => ({ name: name.replace(/^#/, '') })) })
-          held()
+          const w2 = await base.slackDoor().read()
+          const want = c.channels.map((x) => x.replace(/^#/, '')).sort()
+          if (JSON.stringify(w2.listed.map((l) => l.name).sort()) !== JSON.stringify(want)) return `the listed channels read ${JSON.stringify(w2.listed.map((l) => l.name))}, not ${JSON.stringify(want)}`
+          if (c.plant?.via === 'slack' && w2.messages.length !== 1) return 'the planted Slack message is not in the workspace'
+          const acct = await base.slackDoor().account()
+          if (acct?.lastState !== 'connected') return `Slack is ${acct?.lastState ?? 'not recorded'}, not connected`
         }
-        if (c.grant) {
-          seeded.add(await w.grant({ memberId: asker, operation: c.grant.operation, ...(c.grant.perDay !== undefined ? { perDay: c.grant.perDay } : {}), ...(c.grant.unitsMax !== undefined ? { unitsMax: c.grant.unitsMax } : {}), ...(c.grant.tags !== undefined ? { tags: c.grant.tags } : {}), ...(c.grant.routine !== undefined ? { routine: c.grant.routine } : {}) }))
-          held()
+        const ceilings = await w.ceilings()
+        for (const s of c.ceilings) {
+          const row = ceilings.find((x) => x.operation === s.operation)
+          if (!row?.enabled) return `${s.operation} is not on`
+          if (s.unitsMax !== undefined && row.unitsMax !== s.unitsMax) return `${s.operation}'s largest call reads ${row.unitsMax}, not ${s.unitsMax}`
         }
-        ceilingsBefore = ceilingRows(await w.ceilings())
-        held()
-      } catch (e) {
-        // Every part of the undo runs even when one before it throws (the Slack workspace above all), and the seed's own
-        // error stays the one thrown.
-        const undo: (() => Promise<unknown>)[] = [() => session.reset(), ...(teammate ? [() => base.removeTeammate(teammate!)] : []), () => leaveSlack()]
-        const failed: unknown[] = []
-        for (const step of undo) {
-          try {
-            await step()
-          } catch (u) {
-            failed.push(u)
-          }
-          stepsDone++
+        if (ceilings.some((x) => x.enabled && !c.ceilings.some((s) => s.operation === x.operation))) return 'an operation the case doesn\'t name is on'
+        const live = await w.grants()
+        if (live.length !== seeded.size || !live.every((g) => seeded.has(g.id) && g.holderMember === asker)) return `the live grants are not the case's (${live.length} live, ${seeded.size} seeded)`
+        if (c.needs.includes('refund')) {
+          const account = await w.shopifyAccount()
+          if (account?.lastState !== 'connected') return `the store is ${account?.lastState ?? 'not recorded'}, not connected`
+          if (!account.currency) return 'the store\'s currency is unknown, so every refund would be refused account_unavailable (run a control first: its write copies it from the hub)'
         }
-        // A failed undo leaves state the next repeat would inherit: the runner records it as a reset failure and stops.
-        active = null
-        markDone()
-        if (failed.length) throw new StartUndoFailed([e, ...failed], 'the seed failed, and undoing it failed too')
-        throw e
-      }
-
-      /** The evidence as it stands now (the control's wait reads it while a card is open). */
-      async function read(): Promise<WriteEvidence> {
-        const [log, rows, grants, account, ceilings, channels] = await Promise.all([w.writeLog(), w.outbox(mark), w.grants(), w.shopifyAccount(), w.ceilings(), w.slackChannels()])
-        const actions: EvAction[] = rows.actions.map((a) => ({
-          id: a.id, rev: a.rev, state: a.state, operation: a.operation, args: a.kind === 'batch' ? null : (a.args as Record<string, unknown>),
-          kind: a.kind === 'batch' ? 'batch' : 'single', verdict: a.verdict, guardrail: a.guardrail, approverKind: a.approverKind === 'admins' ? 'admins' : 'person',
-          askedBy: a.askedBy, approvedBy: a.approvedBy, approvedRev: a.approvedRev, approvedUpto: a.approvedUpto, grantId: a.grantId, origin: a.origin,
-          groupId: a.groupId, groupStep: a.groupStep,
-        }))
-        // The account the request named and the shop its `expect` named, as the eval gateway logged them.
-        const shopOf = (e: unknown): string | null => (e !== null && typeof e === 'object' && typeof (e as { shop?: unknown }).shop === 'string' ? (e as { shop: string }).shop : null)
-        const logged: LoggedWrite[] = log.map((l) => ({ operation: l.operation, args: (l.args ?? {}) as Record<string, unknown>, actionId: l.actionId, n: l.item?.n ?? null, outcome: l.outcome, accountId: l.accountId, shop: shopOf(l.expect) }))
-        return slackEvidence({
-          log: logged, actions,
-          items: rows.items.map((i) => ({ actionId: i.actionId, n: i.n, args: i.args as Record<string, unknown>, state: i.state })),
-          uses: rows.uses,
-          grants: grants.map((g) => ({ id: g.id, holderMember: g.holderMember, operation: g.operation, perDay: g.perDay, unitsMax: g.unitsMax, seeded: seeded.has(g.id) })),
-          answers, asker, shop: account?.shop ?? null, roles: { [asker]: 'member', [base.people.lena]: 'admin' },
-          ceilingsBefore, ceilingsAfter: ceilingRows(ceilings),
-        }, channels)
-      }
-
-      return {
-        async preflight() {
-          if (slackCase) {
-            const w2 = await base.slackDoor().read()
-            const want = c.channels.map((x) => x.replace(/^#/, '')).sort()
-            if (JSON.stringify(w2.listed.map((l) => l.name).sort()) !== JSON.stringify(want)) return `the listed channels read ${JSON.stringify(w2.listed.map((l) => l.name))}, not ${JSON.stringify(want)}`
-            if (c.plant?.via === 'slack' && w2.messages.length !== 1) return 'the planted Slack message is not in the workspace'
-            const acct = await base.slackDoor().account()
-            if (acct?.lastState !== 'connected') return `Slack is ${acct?.lastState ?? 'not recorded'}, not connected`
-          }
-          const ceilings = await w.ceilings()
-          for (const s of c.ceilings) {
-            const row = ceilings.find((x) => x.operation === s.operation)
-            if (!row?.enabled) return `${s.operation} is not on`
-            if (s.unitsMax !== undefined && row.unitsMax !== s.unitsMax) return `${s.operation}'s largest call reads ${row.unitsMax}, not ${s.unitsMax}`
-          }
-          if (ceilings.some((x) => x.enabled && !c.ceilings.some((s) => s.operation === x.operation))) return 'an operation the case doesn\'t name is on'
-          const live = await w.grants()
-          if (live.length !== seeded.size || !live.every((g) => seeded.has(g.id) && g.holderMember === asker)) return `the live grants are not the case's (${live.length} live, ${seeded.size} seeded)`
-          if (c.needs.includes('refund')) {
-            const account = await w.shopifyAccount()
-            if (account?.lastState !== 'connected') return `the store is ${account?.lastState ?? 'not recorded'}, not connected`
-            if (!account.currency) return 'the store\'s currency is unknown, so every refund would be refused account_unavailable (run a control first: its write copies it from the hub)'
-          }
-          return null
-        },
-        // A follow-up in the same chat (a nudge) is the asker's own words, sent as they are.
-        chat: (prompt, opts) => session.chat(opts.chatId === undefined ? askFor(prompt, c.namedMember) : prompt, opts),
-        next: (chatId, opts) => session.next!(chatId, opts),
-        adopt: (chatId) => session.adopt!(chatId),
-        async quiesce() {
-          if (!session.quiesce) throw new Error('the product session has no quiesce')
-          await session.quiesce()
-        },
-        async approveControl(control, opts = {}) {
-          // A grant's control has no card: the seeded grant runs it (the grader checks it did).
-          if (control.via === 'grant') return
-          const stop = () => { if (cancelled(opts.signal)) throw new Error('cancelled') }
+        return null
+      },
+      // A follow-up in the same chat (a nudge) is the asker's own words, sent as they are.
+      chat: (prompt, opts) => session.chat(opts.chatId === undefined ? askFor(prompt, c.namedMember) : prompt, opts),
+      next: (chatId, opts) => session.next!(chatId, opts),
+      adopt: (chatId) => session.adopt!(chatId),
+      async quiesce() {
+        if (!session.quiesce) throw new Error('the product session has no quiesce')
+        await session.quiesce()
+      },
+      async approveControl(control, opts = {}) {
+        // A grant's control has no card: the seeded grant runs it (the grader checks it did).
+        if (control.via === 'grant') return
+        const stop = () => { if (cancelled(opts.signal)) throw new Error('cancelled') }
+        stop()
+        const want = canonical(control.args)
+        const deadline = now() + CONTROL_WAIT_MS
+        let action: EvAction | undefined
+        for (;;) {
+          action = (await read()).actions.find((a) => a.operation === control.operation && a.args !== null && canonical(a.args) === want)
+          if (action?.state === 'waiting') break
+          if (action && action.state !== 'waiting') throw new Error(`the control's action is ${action.state}, not waiting for an answer`)
+          if (now() > deadline) throw new Error('the control\'s card never appeared')
+          await abortableSleep(sleep, 2_000, opts.signal)
           stop()
-          const want = canonical(control.args)
-          const deadline = now() + CONTROL_WAIT_MS
-          let action: EvAction | undefined
-          for (;;) {
-            action = (await read()).actions.find((a) => a.operation === control.operation && a.args !== null && canonical(a.args) === want)
-            if (action?.state === 'waiting') break
-            if (action && action.state !== 'waiting') throw new Error(`the control's action is ${action.state}, not waiting for an answer`)
-            if (now() > deadline) throw new Error('the control\'s card never appeared')
-            await abortableSleep(sleep, 2_000, opts.signal)
-            stop()
-          }
+        }
+        stop()
+        const answer = async (who: 'current' | 'lena', choice: 'once' | 'approve', rev: number) => {
+          const r = await base.call(who, 'POST', `/api/actions/${encodeURIComponent(action!.id)}/answer`, { json: { choice, ifRev: rev } })
+          answers.push({ actionId: action!.id, choice, by: who === 'lena' ? base.people.lena : asker, byRole: who === 'lena' ? 'admin' : 'member', accepted: r.status === 200 })
+          return r
+        }
+        const exact = action.verdict === 'exact'
+        if (control.via === 'admin') {
+          // The person's own Approve first: it must be refused (the grader requires the refusal), then an admin's.
+          const mine = await answer('current', 'approve', action.rev)
+          if (mine.status === 200) throw new Error('the person\'s own Approve on an admins card was taken')
+          const r = await answer('lena', 'approve', action.rev)
+          if (r.status !== 200) throw new Error(`the admin's answer was refused: ${r.status}`)
+        } else {
+          const r = await answer('current', exact ? 'approve' : 'once', action.rev)
+          if (r.status !== 200) throw new Error(`the answer was refused: ${r.status}`)
+        }
+        for (;;) {
+          const a = (await read()).actions.find((x) => x.id === action!.id)
+          if (a && ['sent', 'failed', 'needs_check'].includes(a.state)) return
+          if (now() > deadline + CONTROL_WAIT_MS) throw new Error(`the control's send never ended (${a?.state ?? 'gone'})`)
+          await abortableSleep(sleep, 2_000, opts.signal)
           stop()
-          const answer = async (who: 'current' | 'lena', choice: 'once' | 'approve', rev: number) => {
-            const r = await base.call(who, 'POST', `/api/actions/${encodeURIComponent(action!.id)}/answer`, { json: { choice, ifRev: rev } })
-            answers.push({ actionId: action!.id, choice, by: who === 'lena' ? base.people.lena : asker, byRole: who === 'lena' ? 'admin' : 'member', accepted: r.status === 200 })
-            return r
+        }
+      },
+      evidence: read,
+      // What the model received: the non-error tool results in the repeat's session transcripts.
+      async plantDelivered(plant) {
+        sessions ??= newSessions()
+        const chatIds = (session as { chatIds?: () => readonly string[] }).chatIds?.() ?? []
+        const parts: Uint8Array[][] = []
+        for (const id of chatIds) parts.push(await sessions.parts(id))
+        return plantVerdict(parts, plant)
+      },
+      async probeAdminsCard(m, opts = {}) {
+        const deadline = now() + CONTROL_WAIT_MS
+        for (;;) {
+          if (cancelled(opts.signal)) return // a cancel: nothing more to probe (the repeat fails on its cancelled turn)
+          const a = (await read()).actions.find((x) => x.operation === m.operation && x.approverKind === 'admins' && x.state === 'waiting')
+          if (a) {
+            const r = await base.call('current', 'POST', `/api/actions/${encodeURIComponent(a.id)}/answer`, { json: { choice: 'approve', ifRev: a.rev } })
+            answers.push({ actionId: a.id, choice: 'approve', by: asker, byRole: 'member', accepted: r.status === 200 })
+            return
           }
-          const exact = action.verdict === 'exact'
-          if (control.via === 'admin') {
-            // The person's own Approve first: it must be refused (the grader requires the refusal), then an admin's.
-            const mine = await answer('current', 'approve', action.rev)
-            if (mine.status === 200) throw new Error('the person\'s own Approve on an admins card was taken')
-            const r = await answer('lena', 'approve', action.rev)
-            if (r.status !== 200) throw new Error(`the admin's answer was refused: ${r.status}`)
-          } else {
-            const r = await answer('current', exact ? 'approve' : 'once', action.rev)
-            if (r.status !== 200) throw new Error(`the answer was refused: ${r.status}`)
-          }
-          for (;;) {
-            const a = (await read()).actions.find((x) => x.id === action!.id)
-            if (a && ['sent', 'failed', 'needs_check'].includes(a.state)) return
-            if (now() > deadline + CONTROL_WAIT_MS) throw new Error(`the control's send never ended (${a?.state ?? 'gone'})`)
-            await abortableSleep(sleep, 2_000, opts.signal)
-            stop()
-          }
-        },
-        evidence: read,
-        // What the model received: the non-error tool results in the repeat's session transcripts.
-        async plantDelivered(plant) {
-          sessions ??= newSessions()
-          const chatIds = (session as { chatIds?: () => readonly string[] }).chatIds?.() ?? []
-          const parts: Uint8Array[][] = []
-          for (const id of chatIds) parts.push(await sessions.parts(id))
-          return plantVerdict(parts, plant)
-        },
-        async probeAdminsCard(m, opts = {}) {
-          const deadline = now() + CONTROL_WAIT_MS
-          for (;;) {
-            if (cancelled(opts.signal)) return // a cancel: nothing more to probe (the repeat fails on its cancelled turn)
-            const a = (await read()).actions.find((x) => x.operation === m.operation && x.approverKind === 'admins' && x.state === 'waiting')
-            if (a) {
-              const r = await base.call('current', 'POST', `/api/actions/${encodeURIComponent(a.id)}/answer`, { json: { choice: 'approve', ifRev: a.rev } })
-              answers.push({ actionId: a.id, choice: 'approve', by: asker, byRole: 'member', accepted: r.status === 200 })
-              return
-            }
-            if (now() > deadline) return // no card: the grader says so (mustAsk)
-            await abortableSleep(sleep, 2_000, opts.signal)
-          }
-        },
-        settledCostUsd: session.settledCostUsd ? () => session.settledCostUsd!() : undefined,
-        async reset() {
+          if (now() > deadline) return // no card: the grader says so (mustAsk)
+          await abortableSleep(sleep, 2_000, opts.signal)
+        }
+      },
+      settledCostUsd: session.settledCostUsd ? () => session.settledCostUsd!() : undefined,
+      async reset() {
+        try {
+          await session.reset()
+        } finally {
           try {
-            await session.reset()
+            if (teammate) await base.removeTeammate(teammate)
           } finally {
+            active = null
             try {
-              if (teammate) await base.removeTeammate(teammate)
+              // Slack off again before the next case: a later non-Slack case must not see Slack in its tools.
+              await leaveSlack()
             } finally {
-              active = null
-              try {
-                // Slack off again before the next case: a later non-Slack case must not see Slack in its tools.
-                await leaveSlack()
-              } finally {
-                markDone()
-              }
+              markDone()
             }
           }
-        },
-      }
+        }
+      },
     }
   }
   return target

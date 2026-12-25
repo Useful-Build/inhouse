@@ -17,12 +17,10 @@
 // 10. two runs hold the eval lease at once, a run starts over another's test shop override, the lease outlives the run
 //     (exit, signal), the cap isn't pinned or reads back other than MORNING_CHECK_CAP, or a run goes past its --budget.
 import { freshSlug } from '../targets/connection-door.ts'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import fc from 'fast-check'
-import { DatabaseSync } from 'node:sqlite'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { readTestShop, type ShopDb } from '../../server/egress/test-shop.ts'
 import { assertMorningCheckDatabase, assertSandboxDatabase, createDoor, D1_NOW_MS, DoorRefusal, EVAL_DB, EVAL_LEASE_TTL_MS, PER_PR_DB, wranglerRunner, type RunSql } from '../targets/door.ts'
@@ -33,19 +31,19 @@ import { AMBER, META, TOOL_META, hostOf } from './expected.ts'
 import { clearOnSignals, ensureDefaultModel, gradedRun, MORNING_CHECK_CAP, remoteEnv, remoteHttp, type ApiCall, type GradedDoor, type SettingsApi } from './remote.ts'
 import { ROUTINE_ID, runAll } from './runner.ts'
 import { GRADED_PROMPT_VERSION } from '../prompt-version.ts'
+import { database as migrated } from '../testing/d1.ts'
 
-const migrations = fileURLToPath(new URL('../../server/migrations/', import.meta.url))
 function database() {
-  const db = new DatabaseSync(':memory:')
-  for (const f of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(migrations + f, 'utf8'))
-  const statements: string[] = []
-  const run: RunSql = async sql => {
-    statements.push(sql)
-    return db.prepare(sql).all() as Record<string, unknown>[]
-  }
+  const made = migrated()
   /** The product reader's D1, over the same database. */
-  const d1 = { prepare: (sql: string) => ({ bind: (...p: (string | number)[]) => ({ first: async () => db.prepare(sql).get(...p) ?? null }) }) } as unknown as ShopDb
-  return { db, run, statements, d1 }
+  const d1 = { prepare: (sql: string) => ({ bind: (...p: (string | number)[]) => ({ first: async () => made.db.prepare(sql).get(...p) ?? null }) }) } as unknown as ShopDb
+  return { ...made, d1 }
+}
+
+/** A door whose slot has ended with nothing found. */
+const quietDoor: MorningDoor = {
+  close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-6',
+  slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }), items: async () => [], tools: async () => [],
 }
 
 const HOST = hostOf('late-orders')
@@ -250,8 +248,6 @@ describe('the remote runner env', () => {
     expect(file.summary.thresholdMet).toBe(false)
   })
 
-  // With promptVersions set (run.mjs: route 33's trace), each case keeps the system prompt version its turn was
-  // sent, and a turn not sent v3 (the static v2 fallback, or no version recorded) fails its case with that reason.
   // The store check reads exactly what the turns use: after the case's shop is set (route 70 then carries
   // the test shop, as the turns' reads and prompt do) and before Run now. A store not served stops the run there, before
   // that case's spend: the case is not run, never graded.
@@ -306,7 +302,7 @@ describe('the remote runner env', () => {
     }
   })
 
-  // A v3 turn whose prompt didn't name Shopify fails its case too, naming the apps it named.
+  // A current-version turn whose prompt didn't name Shopify fails its case too, naming the apps it named.
   it('with promptTrace, a current-version turn whose prompt named no store fails as prompt_apps', async () => {
     for (const [apps, code] of [[[[]], 'prompt_apps:none'], [[['Slack']], 'prompt_apps:Slack'], [undefined, 'prompt_apps:missing']] as const) {
       const { door } = fakes(false)
@@ -470,14 +466,9 @@ describe('the Default model, set before the first Run now', () => {
     return { api: { admin } as SettingsApi, events }
   }
   function fakeRun(api: SettingsApi | null, events: string[]) {
-    const door: MorningDoor = {
-      close: () => {}, setShop: async () => {}, clearShop: async () => null,
-      slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }),
-      items: async () => [], tools: async () => [], model: async () => null,
-    }
     let now = 0
     return remoteEnv({
-      door, runNow: async () => void events.push('Run now'), alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {},
+      door: quietDoor, runNow: async () => void events.push('Run now'), alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {},
       ...(api ? { defaultModel: () => ensureDefaultModel(api, 'Fast') } : {}),
     })
   }
@@ -922,12 +913,8 @@ describe('the graded run (failure 10)', () => {
   it('runAll stops before the case the budget halts, the rest not run', async () => {
     const { g } = fakes({ spent: [1000, 1000, 1600] })
     await g.start()
-    const door: MorningDoor = {
-      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-6',
-      slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }), items: async () => [], tools: async () => [],
-    }
     let now = 0
-    const env = remoteEnv({ door, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {}, checkModel: true, beforeCase: () => g.beforeCase() })
+    const env = remoteEnv({ door: quietDoor, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {}, checkModel: true, beforeCase: () => g.beforeCase() })
     const cases = ['clean-empty', 'clean-steady', 'outage-all'].map(id => META.find(c => c.id === id)!)
     const file = await runAll(env, cases, { date: '2026-11-22', sha: 'abc1234', model: 'claude-sonnet-5-6' })
     expect(file.cases.map(c => c.id)).toEqual(['clean-empty'])
@@ -936,13 +923,9 @@ describe('the graded run (failure 10)', () => {
   })
 
   it('a check that throws before a case stops the run there, recorded in the partial results', async () => {
-    const door: MorningDoor = {
-      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-6',
-      slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }), items: async () => [], tools: async () => [],
-    }
     let calls = 0
     let now = 0
-    const env = remoteEnv({ door, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {},
+    const env = remoteEnv({ door: quietDoor, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {},
       beforeCase: async () => { if (++calls === 2) throw new DoorRefusal('refusing: another eval run (product:9-1) holds the eval deployment'); return null } })
     const written: { cases: number; stopped?: { at: string; reason: string } }[] = []
     const cases = ['clean-empty', 'clean-steady', 'outage-all'].map(id => META.find(c => c.id === id)!)

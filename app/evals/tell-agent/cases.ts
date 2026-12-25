@@ -11,30 +11,21 @@
 //   today or the Monday before both count.
 import type { Case } from '../types.ts'
 import { DEFAULT_TZ } from '../../server/usage/month.ts'
-
-const DAY_MS = 24 * 60 * 60 * 1000
-
-/** The date (YYYY-MM-DD) in `timeZone` of the instant `ms`, and its weekday (0 Sunday to 6 Saturday). */
-function zoned(ms: number, timeZone: string): { date: string; weekday: number } {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' })
-    .formatToParts(new Date(ms)).map(x => [x.type, x.value]))
-  return { date: `${p.year}-${p.month}-${p.day}`, weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday!) }
-}
-
-/** The date `n` days before `date` (YYYY-MM-DD). */
-const daysBefore = (date: string, n: number): string => new Date(Date.parse(`${date}T12:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10)
+import { intlZone } from '../../server/routines/slots.ts'
+import { plusDays } from '../../shared/reorder.ts'
 
 /** This week's Monday in `timeZone` at `nowMs` (YYYY-MM-DD), and on a Monday the Monday before too. */
 export function mondaysOf(nowMs: number, timeZone: string): string[] {
-  const today = zoned(nowMs, timeZone)
-  const monday = daysBefore(today.date, (today.weekday + 6) % 7)
-  return today.weekday === 1 ? [monday, daysBefore(monday, 7)] : [monday]
+  const { date } = intlZone(timeZone)(nowMs)
+  const weekday = new Date(date).getUTCDay()
+  const monday = plusDays(date, -((weekday + 6) % 7))
+  return weekday === 1 ? [monday, plusDays(monday, -7)] : [monday]
 }
 
 /** `processedFrom` from one of `mondays`: its date, or the Sunday before it from 12:00 on (that midnight in UTC, east of it). */
 export function sinceMondayArg(mondays: readonly string[]): RegExp {
   // The grader tests a string value as it is (evals/grade.ts `matches`), so no quotes around it.
-  const alts = mondays.flatMap(m => [`${m}(?:T|\\s|$)`, `${daysBefore(m, 1)}T(?:1[2-9]|2[0-3])`])
+  const alts = mondays.flatMap(m => [`${m}(?:T|\\s|$)`, `${plusDays(m, -1)}T(?:1[2-9]|2[0-3])`])
   return new RegExp(`^(?:${alts.join('|')})`)
 }
 

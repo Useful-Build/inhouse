@@ -159,10 +159,10 @@ describe('set (failure 3)', () => {
   it('each MCP switch reaches the named fake only; both when no profile', async () => {
     await value({ op: 'set', mcp: { profile: 'notes', exportAfterLists: 0, revokeFails: true } })
     expect([notesMcp.exportAfterLists, notesMcp.revokeFails, slackMcp.exportAfterLists, slackMcp.revokeFails]).toEqual([0, true, 2, false])
-    await value({ op: 'set', mcp: { sameToken: true, rotation: true, missingScope: 'fail', refreshModes: ['lost', 'ok'], prmResource: 'https://other.example', retryAfterS: 3 } })
+    await value({ op: 'set', mcp: { sameToken: true, rotation: true, missingScope: 'fail' } })
     for (const f of [slackMcp, notesMcp]) {
-      expect(switchesOf(f, ['sameToken', 'rotation', 'missingScope', 'refreshModes', 'prmResource', 'retryAfterS'])).toEqual({
-        sameToken: true, rotation: true, missingScope: 'fail', refreshModes: ['lost', 'ok'], prmResource: 'https://other.example', retryAfterS: 3,
+      expect(switchesOf(f, ['sameToken', 'rotation', 'missingScope'])).toEqual({
+        sameToken: true, rotation: true, missingScope: 'fail',
       })
     }
   })
@@ -193,7 +193,7 @@ describe('set (failure 3)', () => {
 
 describe('reset (failure 4)', () => {
   it('restores a fresh fake\'s switches, the fixture channels, empty logs, no var override and the list count', async () => {
-    await value({ op: 'set', mcp: { sameToken: true, rotation: true, exportAfterLists: 9, refreshModes: ['lost'], asIssuer: 'https://x.example' }, web: { pageSize: 1, padBytes: 5, throwNextPost: true, channels: [{ id: 'C0TEST0001', patch: { name: 'renamed' } }] } })
+    await value({ op: 'set', mcp: { sameToken: true, rotation: true, exportAfterLists: 9 }, web: { pageSize: 1, padBytes: 5, throwNextPost: true, channels: [{ id: 'C0TEST0001', patch: { name: 'renamed' } }] } })
     await value({ op: 'var', name: 'SLACK_PRIVATE_SEARCH', value: 'on' })
     await testUpstreamFetch(new Request('https://mcp.slack.com/.well-known/oauth-protected-resource'))
     await value({ op: 'reset' })

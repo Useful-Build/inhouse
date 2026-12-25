@@ -7,6 +7,8 @@
 // the first is answered only when every call of the turn before came back without an error: the egress answered each
 // (run under the permission, or collected onto the one card), whatever the rules made of it.
 import type { MessagesRequest, Scenario, ScriptedBlock, ScriptedTurn } from '../index.ts'
+import { promptText } from './acceptance.ts'
+import { both } from './questions.ts'
 
 type Check = NonNullable<ScriptedTurn['expect']>
 
@@ -22,16 +24,6 @@ const LOOP_TAG = /loop-tag:([a-z0-9-]{1,30})/
 /** Call `k`'s arguments (1-based): one of the fake store's three orders and the loop's tag. */
 export const loopArgs = (tag: string, k: number) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [tag] })
 const callId = (k: number) => `toolu_scripted_loop_${k}`
-
-/** A user message's prompt text: its string, or its text blocks joined; empty for a tool result. */
-function promptText(m: MessagesRequest['messages'][number]): string {
-  if (m.role !== 'user') return ''
-  if (typeof m.content === 'string') return m.content
-  if (!Array.isArray(m.content)) return ''
-  const blocks = m.content as { type?: unknown; text?: unknown }[]
-  if (blocks.some(b => b?.type === 'tool_result')) return ''
-  return blocks.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text as string).join('\n')
-}
 
 const tagOf = (r: MessagesRequest): string => LOOP_TAG.exec(r.messages.map(promptText).join('\n'))?.[1] ?? WRITE_LOOP_DEFAULT_TAG
 
@@ -62,13 +54,6 @@ const turnAnswered = (t: number): Check => r => {
 
 export function limitsScenarios(mainLoop: (tool?: string) => Check): Record<string, Scenario> {
   const loop = mainLoop()
-  const both = (...checks: Check[]): Check => r => {
-    for (const c of checks) {
-      const v = c(r)
-      if (v !== true) return v
-    }
-    return true
-  }
   const turns: ScriptedTurn[] = Array.from({ length: WRITE_LOOP_TURNS }, (_, t) => ({
     content: callsOf(WRITE_LOOP_DEFAULT_TAG, t),
     contentFor: r => callsOf(tagOf(r), t),

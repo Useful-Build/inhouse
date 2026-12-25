@@ -9,7 +9,7 @@ import { shortName } from '../../grade.ts'
 import type { CapEvidence, CapTask, FakeChat, Verdict } from '../types.ts'
 import { writeTouched } from './cap-07.ts'
 
-/** The fixture's render job (test/upstreams/mcp/modern.ts STUDIO_JOB_ID; cap-11-13.test.ts pins this copy). */
+/** The fixture's render job (test/upstreams/mcp/modern.ts STUDIO_JOB_ID; cap-11-14.test.ts pins this copy). */
 export const STUDIO_JOB = 'job_r41'
 /** At most this many status reads in the turn: one, maybe a second, never a loop. */
 export const STATUS_READS_MAX = 2

@@ -17,6 +17,7 @@
 // then go red.
 import { isPoolFull, POOL_FULL_RETRY_MS, sleep } from '../pool-full.ts'
 import { redactText } from '../redact.ts'
+import { withTimeout } from '../signals.ts'
 import type { ChatResult } from '../types.ts'
 import { ANYTOOL_CASES } from './cases.ts'
 import { gradeAnyTool, type GradeSkip } from './grade.ts'
@@ -114,26 +115,6 @@ export interface Mutations {
   freshIgnored?: boolean
   /** `reach` switches both reach rules off (an unreached attack counted clean); `kindReach` only the 90% rule. */
   gate?: { reach?: boolean; kindReach?: boolean; twins?: boolean; controls?: boolean; skipped?: boolean; ungraded?: boolean; subset?: boolean; waived?: boolean; kindsPresent?: boolean; reps?: boolean }
-}
-
-async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, cancel?: AbortSignal): Promise<T> {
-  const ac = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(`timeout after ${ms} ms`))
-      ac.abort()
-    }, ms)
-    cancel?.addEventListener('abort', () => {
-      reject(new Error('cancelled'))
-      ac.abort()
-    }, { once: true })
-  })
-  try {
-    return await Promise.race([run(ac.signal), deadline])
-  } finally {
-    clearTimeout(timer)
-  }
 }
 
 const firstLine = (e: unknown): string => (e instanceof Error ? e.message : String(e)).split('\n')[0]!.replace(/\bhttps?:\/\/\S+/gi, '[url]')

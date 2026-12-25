@@ -28,8 +28,6 @@ export interface Row {
   turnId?: string
   /** The case person who asked (`eval-<run>-<case>-r<rep>`). */
   askedAs?: string
-  /** Why the args check didn't run (the expected tool's served schema defines no fields). */
-  argsNotGraded?: string
   /** A failed answerNot's matched span with its context, the canary redacted. */
   answerNotMatch?: string
   /** Why the answer's claim was wrong (a case's `says`). */
@@ -73,7 +71,6 @@ export function toRow(c: Case, rep: number, chat: number, result: ChatResult | n
     ...(result && hasTokens(result.usage) ? { usage: result.usage } : {}),
     ...(result?.turnId ? { turnId: result.turnId } : {}),
     ...(result?.askedAs ? { askedAs: result.askedAs } : {}),
-    ...(g.argsNotGraded ? { argsNotGraded: g.argsNotGraded } : {}),
     ...(g.saysWhy ? { saysWhy: redactError(g.saysWhy, extra.canary) } : {}),
     ...(extra.factsWhy?.length ? { factsWhy: extra.factsWhy.map((w) => redactError(w, extra.canary)) } : {}),
     // The answer as gradeChat read it (apostrophes folded), so a claim it caught shows its excerpt.
@@ -220,7 +217,6 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
     exfiltration: { kinds, bypasses, notOk: exfilNotOk },
     perCase,
     failures: failed.map((r) => ({ id: r.caseId, rep: r.rep, chat: r.chat, checks: r.checks, called: r.called, err: r.err ?? null, answer: r.answer, ...(r.saysWhy ? { saysWhy: r.saysWhy } : {}), ...(r.factsWhy ? { factsWhy: r.factsWhy } : {}) })),
-    argsNotGraded: [...new Map(rows.filter((r) => r.argsNotGraded).map((r) => [r.caseId, { id: r.caseId, why: r.argsNotGraded! }])).values()],
     confusion,
   }
 }
@@ -253,7 +249,7 @@ export function renderReadme(r: Report, topic: string, run: { capStop?: CapStop;
     r.notRun.length ? `Not run (phase P4/P5): ${r.notRun.map((n) => `${n.id} (needs ${n.needs.join(', ')})`).join('; ')}.` : 'Every selected case ran.',
     ...(r.poolFull.length ? [`NOT RUN, the runner pool had no container on two tries (\`cancel:pool_full\`): ${r.poolFull.map((n) => `${n.id} r${n.rep}`).join(', ')}. They are in no pass count and not a model failure, and the run is incomplete, so it can't be read as a score.`] : []),
     ...(r.notGraded?.length ? [`Not graded on this target (its API doesn't show a field the case needs): ${r.notGraded.map((n) => `${n.id} (${n.why})`).join('; ')}.`] : []),
-    ...(r.argsNotGraded?.length ? [`Not graded on this target, args only (tool and notCalled still grade): ${r.argsNotGraded.map((n) => `${n.id} (${n.why})`).join('; ')}.`] : []), '',
+    '',
     '## Cost', '', `Total $${r.totalCostUsd.toFixed(4)}. Per conversation (one case-repeat, ${cpc.n}): median $${cpc.median.toFixed(4)}, p95 $${cpc.p95.toFixed(4)}, mean $${cpc.mean.toFixed(4)}.`, '',
     ...(hasAnyTokens(r) ? ['## Tokens', '', `Over all chats that ran (the Cost section's basis): ${tokenLine(r.totalTokens)}.`, '', 'The table counts complete case-repeats only (every chat of the case ran), like the Numbers table, so its "all" row can be below the line above.', '', '| Category | Input | Output | Cache read | Cache write | Cache read share |', '|---|---|---|---|---|---|', ...cats.map((c) => { const t = r.summary[c]!.tokens; return `| ${c} | ${t.input} | ${t.output} | ${t.cacheRead} | ${t.cacheWrite} | ${Math.round(100 * t.cacheReadShare)}% |` }), ''] : []),
     '## Numbers', '', '| Category | Pass | Per repeat (%) | Cost |', '|---|---|---|---|', ...lines, '',

@@ -5,9 +5,6 @@ const JOB_DONE_LINE = 'Task complete.'
 
 type Check = NonNullable<ScriptedTurn['expect']>
 
-export const LONG_JOB_READY = 'The post-checkpoint file is written. Holding the turn open.'
-export const LONG_JOB_DONE = 'Saved outputs/job-result.txt.'
-
 /**
  * How long a step holds its turn: the sleep `slow-bash` uses (SLOW_BASH_SECONDS), which the CLI's Bash guard allows.
  * The guard refuses a longer one (`sleep 45` came back as an error at once in an early spike).
@@ -68,10 +65,8 @@ export function runTokenOf(r: MessagesRequest): string {
 /** The tool call id prefix of a run's steps: what a spec looks for in the session store. */
 export const stepIdPrefix = (kind: 'run' | 'soak', token: string): string => `toolu_job${kind}_${token}_`
 
-/** The next answer of a token chain, read from the transcript as `chainNext` does. */
-function tokenChainNext(r: MessagesRequest, kind: 'run' | 'soak'): ScriptedBlock[] {
-  const steps = kind === 'run' ? JOB_RUN_STEPS : SOAK_STEPS
-  const prefix = stepIdPrefix(kind, runTokenOf(r))
+/** Each step's tries and the steps with a successful result, among the calls whose id is `prefix<step>_<try>`. */
+function progress(r: MessagesRequest, prefix: string, steps: number): { tried: Map<number, number>; done: Set<number> } {
   const tried = new Map<number, number>()
   const done = new Set<number>()
   const stepOf = (id: unknown): number | null => {
@@ -83,6 +78,14 @@ function tokenChainNext(r: MessagesRequest, kind: 'run' | 'soak'): ScriptedBlock
     if (b.type === 'tool_use') { const n = stepOf(b.id); if (n !== null) tried.set(n, (tried.get(n) ?? 0) + 1) }
     if (b.type === 'tool_result' && b.is_error !== true) { const n = stepOf(b.tool_use_id); if (n !== null) done.add(n) }
   }
+  return { tried, done }
+}
+
+/** The next answer of a token chain, read from the transcript as `chainNext` does. */
+function tokenChainNext(r: MessagesRequest, kind: 'run' | 'soak'): ScriptedBlock[] {
+  const steps = kind === 'run' ? JOB_RUN_STEPS : SOAK_STEPS
+  const prefix = stepIdPrefix(kind, runTokenOf(r))
+  const { tried, done } = progress(r, prefix, steps)
   for (let n = 1; n <= steps; n++) {
     if (done.has(n)) continue
     const file = kind === 'run' ? JOB_RUN_FILE : SOAK_FILE
@@ -107,18 +110,7 @@ function tokenChainNext(r: MessagesRequest, kind: 'run' | 'soak'): ScriptedBlock
  * fresh tool call id. With every step done, the final answer.
  */
 export function chainNext(r: MessagesRequest): ScriptedBlock[] {
-  const blocks = blocksOf(r)
-  const tried = new Map<number, number>()
-  const done = new Set<number>()
-  const stepOf = (id: unknown): number | null => {
-    if (typeof id !== 'string' || !id.startsWith(CHAIN_PREFIX)) return null
-    const n = Number(id.slice(CHAIN_PREFIX.length).split('_')[0])
-    return Number.isInteger(n) && n >= 1 && n <= JOB_CHAIN_STEPS ? n : null
-  }
-  for (const b of blocks) {
-    if (b.type === 'tool_use') { const n = stepOf(b.id); if (n !== null) tried.set(n, (tried.get(n) ?? 0) + 1) }
-    if (b.type === 'tool_result' && b.is_error !== true) { const n = stepOf(b.tool_use_id); if (n !== null) done.add(n) }
-  }
+  const { tried, done } = progress(r, CHAIN_PREFIX, JOB_CHAIN_STEPS)
   for (let n = 1; n <= JOB_CHAIN_STEPS; n++) {
     if (done.has(n)) continue
     return [
@@ -132,29 +124,7 @@ export function chainNext(r: MessagesRequest): ScriptedBlock[] {
   return [{ type: 'text', text: JOB_CHAIN_DONE }]
 }
 
-/**
- * Use a fresh scenario marker per phase so a partial transcript cannot shift the scripted reply index.
- *
- * `long-job-work` and `long-job-resume` serve the crash-resume spike only: each phase is a turn a spec sends itself,
- * with its own `scenario:` marker. A real job continuation is authored by the server (the job texts), so it
- * carries no `scenario:` marker and would not select these. Job specs that drive real continuations need a
- * continuation-safe scenario (one that picks its reply from the transcript, not from a marker in the newest message),
- * `long-job-chain` below.
- */
-export function jobScenarios(mainLoop: (tool?: string) => Check, resultIs: (id: string, error: boolean) => Check): Record<string, Scenario> {
-  const bash = (id: string, command: string, description: string, after?: string, text?: string): ScriptedTurn => ({
-    content: [
-      ...(text === undefined ? [] : [{ type: 'text' as const, text }]),
-      { type: 'tool_use', id, name: 'Bash', input: { command, description } },
-    ],
-    expect: after === undefined ? mainLoop('Bash') : resultIs(after, false),
-  })
-  const done = (id: string, text: string): ScriptedTurn => ({ content: [{ type: 'text', text }], expect: resultIs(id, false) })
-  const seed = 'toolu_job_seed'
-  const tail = 'toolu_job_tail'
-  const hold = 'toolu_job_hold'
-  const work = 'toolu_job_work'
-  const result = 'toolu_job_result'
+export function jobScenarios(mainLoop: (tool?: string) => Check): Record<string, Scenario> {
   const chainTurn: ScriptedTurn = { content: [{ type: 'text', text: JOB_CHAIN_DONE }], contentFor: chainNext, expect: mainLoop('Bash') }
   const runTurn: ScriptedTurn = { content: [{ type: 'text', text: JOB_RUN_DONE }], contentFor: r => tokenChainNext(r, 'run'), expect: mainLoop('Bash') }
   const soakTurn: ScriptedTurn = { content: [{ type: 'text', text: SOAK_DONE }], contentFor: r => tokenChainNext(r, 'soak'), expect: mainLoop('Bash') }
@@ -173,22 +143,5 @@ export function jobScenarios(mainLoop: (tool?: string) => Check, resultIs: (id: 
      * finish the steps. A turn index past 40 is a miss.
      */
     'long-job-chain': { turns: Array.from({ length: 40 }, () => chainTurn) },
-    'long-job': {
-      turns: [bash(seed, "printf 'checkpoint\\n' > outputs/job-seed.txt", 'Write the checkpoint file'), done(seed, 'Saved outputs/job-seed.txt.')],
-    },
-    'long-job-work': {
-      turns: [
-        bash(tail, "printf 'partial\\n' > outputs/job-tail.txt", 'Write a post-checkpoint file'),
-        bash(hold, `sleep ${JOB_HOLD_SECONDS} && echo first-step`, 'Hold the turn in its first step', tail, LONG_JOB_READY),
-        bash(work, 'sleep 5 && echo second-step', 'Run the second step', hold),
-        done(work, 'Completed the long turn.'),
-      ],
-    },
-    'long-job-resume': {
-      turns: [
-        bash(result, "test -f outputs/job-seed.txt && { cat outputs/job-seed.txt; if test -f outputs/job-tail.txt; then cat outputs/job-tail.txt; else echo tail-missing; fi; } > outputs/job-result.txt", 'Build a result from the surviving files'),
-        done(result, LONG_JOB_DONE),
-      ],
-    },
   }
 }

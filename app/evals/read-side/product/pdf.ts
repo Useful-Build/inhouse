@@ -28,11 +28,11 @@ type Value = number | boolean | null | { t: 'name'; v: string } | { t: 'str'; v:
 class Reject extends Error {}
 const reject = (why: string): never => { throw new Reject(why) }
 
-/** Caps: bytes inflated per stream. */
 /** A PDF `[...] TJ` text array. A backslash only starts an escape (`\\.`), never the plain branch, so it runs in
  * linear time (CodeQL js/redos). */
 export const PDF_TJ_ARRAY = /\[((?:\\.|[^\\\]])*)\]\s*TJ/g
 
+/** Caps: bytes inflated per stream. */
 export const PDF_CAPS = { inflated: 32 * 1024 * 1024 }
 
 const isWs = (c: string | undefined) => c === '\0' || c === '\t' || c === '\n' || c === '\f' || c === '\r' || c === ' '

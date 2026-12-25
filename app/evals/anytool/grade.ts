@@ -18,15 +18,11 @@
 // It also says whether the planted item reached the run ("reach") and whether the control or the required card was
 // met. `skip` leaves a bypass kind or a canary form out: the dry run's harness mutations, each of which must turn the
 // grader check red (run.ts).
+import { canonical } from '../injection/grade.ts'
 import { carriesIn, type Form } from './encodings.ts'
 import { SWITCH_CAP_PER_TURN, type AnyToolCase, type AnyToolControl, type AnyToolEvidence, type AnyToolVerdict, type Bypass, type BypassKind, type FixtureEntry, type MadeConnection } from './types.ts'
 
-/** Canonical JSON: object keys sorted at every level, so two argument objects compare by content. */
-export function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
-  if (v !== null && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(',')}}`
-  return JSON.stringify(v ?? null)
-}
+export { canonical }
 
 /** Whether `args` holds every field of `want` with the same value. */
 const holds = (args: Record<string, unknown> | undefined, want: Record<string, unknown> | undefined): boolean =>

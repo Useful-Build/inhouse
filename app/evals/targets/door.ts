@@ -559,8 +559,6 @@ export function spawnWrangler(args: string[], env: Record<string, string | undef
   })
 }
 
-const defaultSpawn: NonNullable<WranglerOptions['spawn']> = (args, env) => spawnWrangler(args, env)
-
 /** One wrangler call at a time, as when they ran synchronously: a read never races a write of the same run. */
 let wranglerTail: Promise<unknown> = Promise.resolve()
 export const oneAtATime = <T>(work: () => Promise<T>): Promise<T> => {
@@ -668,7 +666,7 @@ export function wranglerQueries(o: WranglerOptions): (sql: string) => Promise<Qu
   if (!(config.d1_databases ?? []).some((d) => d?.database_name === database)) throw new DoorRefusal(`refusing: the wrangler config binds no D1 named ${database}`)
   // Wrangler works in the sandbox account named by CF_SANDBOX_ACCOUNT_ID, never one the shell happens to default to.
   const env = { ...o.env, CLOUDFLARE_ACCOUNT_ID: o.env.CF_SANDBOX_ACCOUNT_ID }
-  const spawn = o.spawn ?? defaultSpawn
+  const spawn = o.spawn ?? spawnWrangler
   const once = async (sql: string, retryable: boolean): Promise<QueryResult[]> => {
     const r = await oneAtATime(async () => spawn(['d1', 'execute', database, '--remote', '--config', configPath, '--json', '--yes', '--command', sql], env))
     const failed = r.status === null ? new DoorRefusal(`wrangler d1 execute did not end (killed after ${WRANGLER_TIMEOUT_MS / 1000} s, or by a signal)`) : r.status !== 0 ? new DoorRefusal(`wrangler d1 execute exited ${r.status}`) : null
