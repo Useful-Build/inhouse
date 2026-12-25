@@ -69,6 +69,25 @@ describe('the saved notes on a turn', () => {
     }, { savedNotes: async () => now })
   })
 
+  it.each(['failed', 'stopped'] as const)('come again after a start that %s with only the session it resumed from saved, then once', async how => {
+    let now = facts('Orders ship on Tuesdays.')
+    await inAgent(async h => {
+      await answered(h, (await send(h, 'key-start01')).turnId)
+      const same = { mainEntries: entries, lastUuid: `u${entries}`, lastUuidIndex: entries - 1 }
+      now = facts('Orders ship on Mondays.')
+      const b = await send(h, 'key-start02')
+      expect(b.prompt).toContain('Orders ship on Mondays.')
+      if (how === 'stopped') expect(h.core.stop(b.turnId, { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
+      h.push(b.turnId, ...(how === 'failed' ? [ev.started(), ev.checkpoint(same.mainEntries, same.lastUuid, same.lastUuidIndex), ev.failed('protocol')] : []), ev.released(same))
+      await settle()
+      expect(h.turn(b.turnId)).toMatchObject({ state: 'ended', saw_checkpoint: 1 })
+      const c = await send(h, 'key-start03')
+      expect(c.prompt).toContain('Orders ship on Mondays.')
+      await answered(h, c.turnId)
+      expect((await send(h, 'key-start04')).prompt).not.toContain('saved notes')
+    }, { savedNotes: async () => now })
+  })
+
   it('come again in a fresh session, also when the read failed on its first turn', async () => {
     let fails = false
     vi.spyOn(console, 'error').mockImplementation(() => {})
