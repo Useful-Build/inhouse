@@ -1,7 +1,7 @@
 // Slack's hosted MCP server on the runtime connection model: the brand connects it by address with its own registered
 // Slack app (Slack has no Dynamic Client Registration, so detect answers `signin_needs_app` and an Admin gives the app's
 // client id and secret). Every upstream tool is listed; the review below classes the ones it knows, and any other is a
-// `write` (Off on connect).
+// `write` (Needs approval on connect).
 // Docs read 2026-12-08: https://docs.slack.dev/ai/slack-mcp-server/ (endpoint https://mcp.slack.com/mcp, streamable
 // HTTP, no DCR, user token flow v2_user/authorize then oauth.v2.user.access, one scope group per tool). The resource
 // metadata's `resource` is https://mcp.slack.com, without the endpoint's path. Tool and argument names follow the
@@ -24,7 +24,7 @@
 //   naming one unless `privateSearch` is on, first asks Slack's `conversations.info` and leaves only for a public one;
 // - the workspace: the connection is pinned to the Slack workspace (team) of its first sign-in; a later sign-in to
 //   another one is refused.
-// The send tool is class `send` (Ask each time on connect); every other write is a `write` (Off).
+// The send tool is class `send` (Ask each time on connect); every other write is a `write` (Needs approval).
 import type { McpManifest } from './types'
 
 /** A public channel's id. */

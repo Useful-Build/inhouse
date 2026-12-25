@@ -4,7 +4,6 @@ import type { Random } from '../oauth/protocol'
 import type { Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { ClientCredentialsConfig, ReadProvider, Upstream } from './provider'
-// Stage 1 M4-R1 (N35)
 import { CONNECTION_ACCOUNT_ID } from '../index/schemas'
 import type { ConnectorTransport } from '../connections/call'
 import type { ConnectionHooks, ObjectOps } from '../connections/hooks'
@@ -79,12 +78,9 @@ export type SignInDeps = {
   readProvider: ReadProvider
   /** The connector's scope lists for an account, from the registry. Null: no connector names this account. */
   scopesFor: (accountId: string) => Promise<ConnectorScopes | null>
-  // ---- P5 (p5-w1), optional so H0's test kits compile unchanged ----
   random?: Random
-  // ---- P5 (p5-w4) ----
   /** The hub var `APP_ORIGIN` (the brand's product origin, from the ops repo); never from a request. */
   appOrigin?: () => unknown
-  // ---- Stage 1 M4-R1: connections ----
   /** The call's hooks (connections/hooks.ts); tests pass their own. */
   connectionHooks?: ConnectionHooks
   /** Operations inside a connection's object (connections/hooks.ts `objectOps`). */
@@ -93,13 +89,10 @@ export type SignInDeps = {
   resolvePublic?: ResolvePublic
   /** A connection call's per-request deadline (the SDK's default when absent). */
   callTimeoutMs?: number
-  // ---- Stage 1 M4-O1a ----
   /** The hub var `CONNECT_REDIRECT_URI`, raw (oauth/flow.ts validates). Absent: none. */
   connectReturn?: () => ReturnConfig
-  // ---- Stage 1 M4-O3 ----
   /** The named provider profiles (oauth/providers/). Absent: the shipped list; only tests pass their own. */
   providerProfiles?: readonly ProviderProfile[]
-  // ---- Stage 1 M4-B ----
   /** The built connectors this deployment carries and how to run one over the hub's loader (signin/signin.ts). Absent: none. */
   connectors?: ConnectorTransport
   /** The policies this deployment turns on for connections (manifests/index.ts `enabledPolicies`). Absent: none. */

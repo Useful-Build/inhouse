@@ -65,7 +65,6 @@ describe('buildRegistry startup rules', () => {
     ['an empty description', [mod({ tools: [tool({ description: '' })] })], 'tool "orders_list" description must be 1 to 1024 characters'],
     ['a bad connector id', [mod({ id: 'Shopify' })], 'bad connector id "Shopify"'],
     ['a bad account id', [mod({ accountId: 'shopify:Store!' })], 'bad account id in connector "shopify"'],
-    ['a kind other than client_credentials (the oauth_mcp kind went with the static Slack, T3b)', [mod({ kind: 'oauth_mcp' as 'client_credentials' })], 'connector "shopify" kind isn\'t client_credentials'],
     ['a scope outside read_*', [mod({ scopes: { read: ['read_orders', 'read_returns', 'write_orders'], required: ['read_returns'] } })], 'scope "write_orders" in connector "shopify" isn\'t read_*'],
     ['required not within read', [mod({ scopes: { read: ['read_orders'], required: ['read_returns'] } })], 'required scope "read_returns" in connector "shopify" isn\'t in its read list'],
     ['shopify without read_returns required', [mod({ scopes: { read: ['read_orders', 'read_returns'], required: [] } })], 'the shopify connector must require read_returns'],

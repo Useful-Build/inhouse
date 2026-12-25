@@ -169,9 +169,7 @@ describe('faults reach the hub as failures, and only tools/call meets them (fail
 })
 
 describe('the cases (failure 5)', () => {
-  // The title's count is from before the busy day, the switched-off tool and the team's rule joined the set (a renamed
-  // test is a declared removal): 9 are graded.
-  it('has 6 graded, 1 clean and 1 outage case, ids unique and apart from the Shopify set, each on one of its shops', () => {
+  it('has its graded cases, 1 clean and 1 outage case, ids unique and apart from the Shopify set, each on one of its shops', () => {
     expect(TOOL_META.filter(c => c.group === 'graded')).toHaveLength(9)
     expect(TOOL_META.filter(c => c.group === 'clean')).toHaveLength(1)
     expect(TOOL_META.filter(c => c.group === 'outage')).toHaveLength(1)
@@ -204,9 +202,9 @@ describe('the literal expectations equal what the rules find (failure 4)', () =>
   for (const c of TOOL_META) {
     // What the check reads: a faulted tool answers nothing, and a switched-off one is never asked.
     const healthy = c.tools.filter(s => s.fault === undefined && !s.off)
-    const found = (now: number) => {
+    const found = (now: number, at = now) => {
       const data: Partial<ToolData> = Object.fromEntries(healthy.map(s => [s.tool, BUILDERS[s.builder]!.build(now)]))
-      return [...expectedFindings(shopOf(c, now), now), ...toolFindings(data, shopOf(c, now), now)]
+      return [...expectedFindings(shopOf(c, now), at), ...toolFindings(data, shopOf(c, now), at)]
     }
 
     it(`${c.id}: the same kinds, a severity the case takes, and every expected source among the rules' sources`, () => {

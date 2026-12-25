@@ -15,31 +15,30 @@ const must = <T>(what: string, r: HubResult<T>): T => {
 }
 
 /**
- * Adds Slack under `slug` (once) and signs in as `memberId`; with `defaults` (the default on the first connect), applies the hub's defaults
- * too (reads On, the send Ask, other writes Off). Answers the connection's account id.
+ * Adds Slack (once) and signs in as `memberId`; on the first connect it applies the hub's defaults too (reads On, the send
+ * Ask, other writes Off). Answers the connection's account id.
  */
 export async function connectSlackByAddress(
   gw: Required<ConnectGateway>,
   scope: CallerScope,
-  opts: { slug?: string; memberId?: string; defaults?: boolean; team?: string } = {},
+  opts: { memberId?: string } = {},
 ): Promise<string> {
-  const slug = opts.slug ?? SLACK_SLUG
-  const accountId = `mcp:${slug}`
+  const accountId = SLACK_CONNECTION
   const actor = { memberId: opts.memberId ?? 'mem_test_0001' }
   const existing = await gw.getConnection(scope, { actor, accountId })
   if (!existing.ok) {
     const found = must('detect', await gw.detectConnection(scope, { actor, url: SLACK_MANIFEST.endpoint }))
     if (found.outcome !== 'signin_needs_app') throw new Error(`detect: ${found.outcome}`)
-    must('prepare', await gw.prepareConnection(scope, { actor, slug, binding: { transport: 'https', path: 'signin', destinations: found.destinations, settings: {} } }))
+    must('prepare', await gw.prepareConnection(scope, { actor, slug: SLACK_SLUG, binding: { transport: 'https', path: 'signin', destinations: found.destinations, settings: {} } }))
   }
   if (!existing.ok || existing.value.state === 'waiting_signin') {
     // The brand's own app: given once, and again after a disconnect (which drops every credential).
     must('app', await gw.setConnectionCredential(scope, { actor, accountId, credential: { kind: 'client', clientId: SLACK_TEST.clientId, clientSecret: SLACK_TEST.clientSecret } }))
   }
   const started = must('sign-in start', await gw.startConnectionSignIn(scope, { actor, accountId }))
-  const { code, state } = await mintTestCode(started.authorizeUrl, opts.team !== undefined ? { team: opts.team } : {})
+  const { code, state } = await mintTestCode(started.authorizeUrl)
   must('sign-in return', await gw.completeConnect(scope, { state, code, memberId: actor.memberId, iss: null }))
-  if (opts.defaults ?? !existing.ok) {
+  if (!existing.ok) {
     const tools = must('tools', await gw.listConnectionTools(scope, { actor, accountId }))
     const seen = tools.tools.filter(t => t.hidden === null).map(t => ({ name: t.name, defHash: t.defHash }))
     must('defaults', await gw.applyConnectionDefaults(scope, { actor, accountId, generation: tools.generation, ifRev: tools.policyRev, tools: seen }))

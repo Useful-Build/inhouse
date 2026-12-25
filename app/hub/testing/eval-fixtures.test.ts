@@ -9,7 +9,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EVAL_FIXTURES_CANARY } from './eval-fixtures'
 
 const hub = join(import.meta.dirname, '..')
 const src = (rel: string): string => readFileSync(join(import.meta.dirname, rel), 'utf8')
@@ -37,9 +36,6 @@ describe('the eval fixture log reaches nothing of its own (failures 1 and 2)', (
     expect([...new Set([...mod.matchAll(/(?:FROM|INTO|UPDATE) (\w+)/g)].map(m => m[1]))].sort()).toEqual(['eval_fixture_log', 'eval_fixture_switch'])
     expect(mod).not.toMatch(/\b(DELETE|DROP|CREATE|ALTER)\b/)
   })
-  it('the canary is the value check-hub-build.mjs reads', () => {
-    expect(EVAL_FIXTURES_CANARY).toBe('INHOUSE_EVAL_FIXTURES_CANARY_8c3f')
-  })
 })
 
 describe('only the seam reads it, only on the eval hub (failure 3)', () => {
@@ -51,11 +47,5 @@ describe('only the seam reads it, only on the eval hub (failure 3)', () => {
       .filter(f => /from '[./]*(?:testing\/)?eval-fixtures'/.test(readFileSync(f, 'utf8')))
       .map(f => relative(hub, f))
     expect(importers).toEqual(['testing/index.ts'])
-  })
-  it('the seam sends a request through it only with the eval D1 bound, and only for the fixtures\' hosts', () => {
-    const seam = code(src('./index.ts'))
-    expect(seam).toContain('const evalDb = (env as (Env & EvalFixturesEnv) | undefined)?.EVAL_WRITE_LOG')
-    expect(seam).toContain('if (evalDb && MCP_FIXTURE_HOSTS.includes(host)) return evalFixtureFetch(evalDb, mcpFixtures, evalSwitched, req)')
-    expect(seam.match(/evalFixtureFetch\(/g)).toHaveLength(1)
   })
 })

@@ -17,36 +17,7 @@ import { HOSTS, WireLog, wireEvidenceLost, type WireEntry } from '../../test/ups
 import { createMcpFixtures } from '../../test/upstreams/mcp/index'
 import { bindFixtureLogStore, FIXTURE_LOG_META_KEY, FIXTURE_LOG_VERSION, fixtureLogKey } from './fixture-log-store'
 import type { FakeStorage } from './write-store'
-
-class MemKv implements Pick<SyncKvStorage, 'get' | 'put' | 'delete' | 'list'> {
-  readonly m = new Map<string, unknown>()
-  get<T>(key: string): T | undefined {
-    return this.m.has(key) ? (structuredClone(this.m.get(key)) as T) : undefined
-  }
-  put<T>(key: string, value: T): void {
-    this.m.set(key, structuredClone(value))
-  }
-  delete(key: string): boolean {
-    return this.m.delete(key)
-  }
-  *list<T>(o?: SyncKvListOptions): Iterable<[string, T]> {
-    for (const k of [...this.m.keys()].sort()) if (k.startsWith(o?.prefix ?? '')) yield [k, structuredClone(this.m.get(k)) as T]
-  }
-}
-
-/** The DO storage's shape the fakes use: the sync KV above, and async writes that land in it at once (in order). */
-class MemStorage implements FakeStorage {
-  readonly kv = new MemKv()
-  /** A put of this key is lost (as a failed unconfirmed write). */
-  lose: string | null = null
-  put(entries: Record<string, unknown>): Promise<void> {
-    for (const [k, v] of Object.entries(entries)) if (k !== this.lose) this.kv.put(k, v)
-    return Promise.resolve()
-  }
-  delete(keys: string[]): Promise<number> {
-    return Promise.resolve(keys.filter(k => this.kv.delete(k)).length)
-  }
-}
+import { MemStorage } from './mem-storage'
 
 const entryKeys = (s: MemStorage) => [...s.kv.m.keys()].filter(k => k !== FIXTURE_LOG_META_KEY)
 const line = (n: number): Omit<WireEntry, 'seq'> => ({ host: HOSTS.modern, path: `/p${n}`, method: 'POST', credential: 'none' })

@@ -47,11 +47,9 @@ function holdFirst(host: string, base: (req: Request) => Promise<Response>, held
   let gate: { reached(): void; arrived: Promise<void>; release(): void; released: Promise<void>; used: boolean } | null = null
   const open = () => {
     if (gate === null) {
-      let reached!: () => void
-      let release!: () => void
-      const arrived = new Promise<void>(r => (reached = r))
-      const released = new Promise<void>(r => (release = r))
-      gate = { reached, arrived, release, released, used: false }
+      const arrived = Promise.withResolvers<void>()
+      const released = Promise.withResolvers<void>()
+      gate = { reached: arrived.resolve, arrived: arrived.promise, release: released.resolve, released: released.promise, used: false }
     }
     return gate
   }
@@ -206,6 +204,17 @@ describe('a client credentials account, moved (failures 2 to 4)', () => {
     testUpstreams.delete(HOST)
   })
 
+  const renewalDue = (name: string) =>
+    runInDurableObject(objectAt(name), (_i, state) => {
+      const r = state.storage.kv.get<SignInRecord>('record')!
+      const now = Date.now()
+      state.storage.kv.put('record', { ...r, obtainedAtMs: now - 24 * 3600_000, expiresAtMs: now + 30_000 })
+      return state.storage.setAlarm(now)
+    })
+  const freezeOf = (name: string) => objectAt(name).freezeForMove() as unknown as Promise<HubResult<MoveOut>>
+  const isToken = (req: Request) => new URL(req.url).pathname === '/admin/oauth/access_token'
+  const isRead = (req: Request) => new URL(req.url).pathname.endsWith('/graphql.json')
+
   it('the old object refuses every read and never refreshes again; the moved one refreshes in its place', async () => {
     expect(await query(OLD)).toEqual(ok)
     const alarmAtMs = await alarmOf(OLD)
@@ -218,12 +227,7 @@ describe('a client credentials account, moved (failures 2 to 4)', () => {
 
     // The old object's refresh made due, and its alarm run anyway: no grant, and no next alarm.
     const sent = shop.grants + shop.reads.length
-    await runInDurableObject(objectAt(OLD), (_i, state) => {
-      const r = state.storage.kv.get<SignInRecord>('record')!
-      const now = Date.now()
-      state.storage.kv.put('record', { ...r, obtainedAtMs: now - 13 * 3600_000, expiresAtMs: now + 11 * 3600_000 })
-      return state.storage.setAlarm(now)
-    })
+    await renewalDue(OLD)
     expect(await runDurableObjectAlarm(objectAt(OLD))).toBe(true)
     expect(shop.grants).toBe(1)
     expect(await alarmOf(OLD)).toBeNull()
@@ -231,12 +235,7 @@ describe('a client credentials account, moved (failures 2 to 4)', () => {
     expect(shop.grants + shop.reads.length).toBe(sent)
 
     // The control: the moved object's refresh, made due, grants.
-    await runInDurableObject(objectAt(MOVED), (_i, state) => {
-      const r = state.storage.kv.get<SignInRecord>('record')!
-      const now = Date.now()
-      state.storage.kv.put('record', { ...r, obtainedAtMs: now - 13 * 3600_000, expiresAtMs: now + 11 * 3600_000 })
-      return state.storage.setAlarm(now)
-    })
+    await renewalDue(MOVED)
     expect(await runDurableObjectAlarm(objectAt(MOVED))).toBe(true)
     expect(shop.grants).toBe(2)
     expect(await recordOf(MOVED)).toMatchObject({ generation: 2, failures: 0 })
@@ -339,17 +338,6 @@ describe('a client credentials account, moved (failures 2 to 4)', () => {
   })
 
   /** The account's token made due for renewal now (not usable within the expiry margin), with its refresh alarm due too. */
-  const renewalDue = (name: string) =>
-    runInDurableObject(objectAt(name), (_i, state) => {
-      const r = state.storage.kv.get<SignInRecord>('record')!
-      const now = Date.now()
-      state.storage.kv.put('record', { ...r, obtainedAtMs: now - 24 * 3600_000, expiresAtMs: now + 30_000 })
-      return state.storage.setAlarm(now)
-    })
-  const freezeOf = (name: string) => objectAt(name).freezeForMove() as unknown as Promise<HubResult<MoveOut>>
-  const isToken = (req: Request) => new URL(req.url).pathname === '/admin/oauth/access_token'
-  const isRead = (req: Request) => new URL(req.url).pathname.endsWith('/graphql.json')
-
   it('a renewal running in the old object when the move starts lands before the copy, and the old object never refreshes after (failure 3)', async () => {
     expect(await query(OLD)).toEqual(ok)
     await renewalDue(OLD)

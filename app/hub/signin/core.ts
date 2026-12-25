@@ -9,9 +9,7 @@
 // - Single flight: every path that needs a grant awaits one in-memory promise. It carries no token, only the outcome.
 // - No plaintext token, client secret or upstream body is stored, logged or returned. A token lives in locals only.
 //
-// P5 (p5-w1) added the static OAuth accounts (`oauth_mcp`, Slack's `slack:workspace`); open-tools T3b removed them: the
-// v1 and v2 paths below serve the client-credentials accounts (Shopify) only, and Slack is a connection by address. H0's
-// Shopify path, its records and `#stillCurrent` are unchanged.
+// The v1 and v2 paths below serve the client-credentials accounts (Shopify) only; Slack is a connection by address.
 //
 // Stage 1 M4-R1 adds a connection's record, version 3 (`kind: 'mcp_runtime'`, connections/record.ts), in an
 // `mcp:<slug>` object's same `record` key, and `connectionCall` (connections/call.ts). The two never mix: every v1 and
@@ -34,7 +32,6 @@ import { open } from '../crypto/envelope'
 import { checkReadDocument } from '../scope/graphql'
 import { checkVariables } from '../scope/variables'
 import { FIELD_NOT_ALLOWED, type Upstream } from './provider'
-// P5 (p5-w4), on the brand's Slack connection since open-tools T3b
 import { callWeb, channelInfo, LIST_LIMIT, parseChannel, POSTABLE_CHANNEL, refusalFor, type WebOutcome } from '../connectors/slack/web'
 import { slackRefusal } from '../connectors/slack/connection'
 import type { SlackChannel, SlackPostExpect, SlackPostRequest } from '../connectors/slack/contract'

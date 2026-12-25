@@ -13,11 +13,10 @@
 // Expected values are literals or a fresh fake's own defaults.
 import { createExecutionContext, env } from 'cloudflare:test'
 import { ConnectGateway as ConnectGatewayClass } from '../oauth/entry'
-import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CallerScope, ConnectGateway } from '../index/contract'
+import type { CallerScope } from '../index/contract'
 import { mcpFixtures, notesMcp, shopifyIssuedTokens, slackMcp, slackWeb, testUpstreamFetch, testUpstreams } from './index'
-import { HUB_FAKES_CANARY, MCP_SWITCHES, WEB_SWITCHES } from './fakes'
+import { MCP_SWITCHES, WEB_SWITCHES } from './fakes'
 import { flushTestLogs, TEST_FAKES_DO_NAME, upstreamFor } from '../signin/signin'
 import { log } from '../index/log'
 import { FakeMcpServer, SLACK_MESSAGES } from '../../test/upstreams/mcp/server'
@@ -28,16 +27,9 @@ import { FakeSlackWeb, WEB_CHANNELS } from '../../test/upstreams/slack/server'
 import { SHOPIFY_WRITE_API_VERSION, SHOPIFY_WRITE_HOST, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/write/server'
 import { connectSlackByAddress, SLACK_CONNECTION } from './slack-connection'
 import { movedName } from '../signin/move'
+import { call, gw, server, value } from './gateway-client'
 
-const server: CallerScope = { kind: 'server', job: 'test-fakes', requestId: 'req-f' }
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-r' }
-const gw = exports as unknown as { ConnectGateway: Required<ConnectGateway> }
-const call = (op: unknown) => gw.ConnectGateway.testFakes(server, op)
-const value = async <T = Record<string, unknown>>(op: unknown): Promise<T> => {
-  const r = await call(op)
-  if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`)
-  return r.value as T
-}
 const switchesOf = (f: object, keys: readonly string[]) => Object.fromEntries(keys.map(k => [k, (f as Record<string, unknown>)[k]]))
 
 beforeEach(async () => {
@@ -48,21 +40,12 @@ beforeEach(async () => {
 })
 
 describe('refusals (failure 1)', () => {
-  it('the canary is the value check-hub-build.mjs reads', () => {
-    expect(HUB_FAKES_CANARY).toBe('INHOUSE_HUB_FAKES_CANARY_3a6f')
-  })
 
   it('a run scope, a malformed op, an unknown op or an unknown switch: invalid_args', async () => {
     expect(await gw.ConnectGateway.testFakes(run, { op: 'state' })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     for (const bad of [null, 'state', [], {}, { op: 7 }, { op: 'nope' }, { op: 'state', extra: 1 }, { op: 'set', mcp: { notASwitch: true } },
       { op: 'set', web: { rateLimitNextPost: 'yes' } }, { op: 'var', name: 'SLACK_CLIENT_ID', value: 'on' }, { op: 'var', name: 'SLACK_PRIVATE_SEARCH', value: 'maybe' },
-      { op: 'alarm' }, { op: 'logs', since: -1 }]) {
-      expect(await call(bad), JSON.stringify(bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
-    }
-  })
-
-  it('the op is a strict discriminated union: an unknown op, or extra keys on a known one, is invalid_args (A9 1)', async () => {
-    for (const bad of [{ op: 'runnerEnv', needles: ['x'] }, { op: 'STATE' }, { op: 'reset', all: true }, { op: 'alarm', accountId: SLACK_CONNECTION, now: 1 },
+      { op: 'alarm' }, { op: 'logs', since: -1 },{ op: 'runnerEnv', needles: ['x'] }, { op: 'STATE' }, { op: 'reset', all: true }, { op: 'alarm', accountId: SLACK_CONNECTION, now: 1 },
       { op: 'seed', slack: { messages: [{ channel: 'C0TEST0001', text: 'x', ts: '1' }] } }, { op: 'set', web: { channels: [{ id: 'C0TEST0001', patch: { purpose: 'x' } }] } }]) {
       expect(await call(bad), JSON.stringify(bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     }

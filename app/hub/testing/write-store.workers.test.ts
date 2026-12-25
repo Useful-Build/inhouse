@@ -24,34 +24,7 @@ import {
 } from '../../test/upstreams/shopify/write/server'
 import { TEST_FAKES_DO_NAME, upstreamFor } from '../signin/signin'
 import { bindWriteStore, WRITE_STORE_CORE_KEY, type FakeStorage } from './write-store'
-
-class MemKv implements Pick<SyncKvStorage, 'get' | 'put' | 'delete' | 'list'> {
-  readonly m = new Map<string, unknown>()
-  get<T>(key: string): T | undefined {
-    return this.m.has(key) ? (structuredClone(this.m.get(key)) as T) : undefined
-  }
-  put<T>(key: string, value: T): void {
-    this.m.set(key, structuredClone(value))
-  }
-  delete(key: string): boolean {
-    return this.m.delete(key)
-  }
-  *list<T>(o?: SyncKvListOptions): Iterable<[string, T]> {
-    for (const k of [...this.m.keys()].sort()) if (k.startsWith(o?.prefix ?? '')) yield [k, structuredClone(this.m.get(k)) as T]
-  }
-}
-
-/** The DO storage's shape the fakes use: the sync KV above, and async writes that land in it at once (in order). */
-class MemStorage implements FakeStorage {
-  readonly kv = new MemKv()
-  put(entries: Record<string, unknown>): Promise<void> {
-    for (const [k, v] of Object.entries(entries)) this.kv.put(k, v)
-    return Promise.resolve()
-  }
-  delete(keys: string[]): Promise<number> {
-    return Promise.resolve(keys.filter(k => this.kv.delete(k)).length)
-  }
-}
+import { MemStorage } from './mem-storage'
 
 /** A fresh module instance of the seam and the hook, as an isolate restart builds them. */
 async function restart() {

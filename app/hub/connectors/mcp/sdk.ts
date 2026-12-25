@@ -1,5 +1,5 @@
 // The hub's MCP client over the official SDK: @modelcontextprotocol/client 2.4.0, pinned exactly,
-// protocol only. The hub's one MCP client: Slack and the notes fixture call it through reviewed-call.ts.
+// protocol only. The hub's one MCP client.
 // One operation (a list or a call) is one short-lived Client and transport, closed when it settles.
 //
 // What it relies on in the SDK (read in the package's own source maps on 2026-11-28; src/client/client.ts,
