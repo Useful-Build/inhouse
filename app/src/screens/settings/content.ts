@@ -352,7 +352,7 @@ export function settingsPage(tab: string, env: Env): Page {
     : w.state.facts.map(l => {
       const words = waitingWords(l)
       return {
-        ...R(words.title, [words.detail, l.note, memorySource(l, now)].filter(Boolean).join(' · '), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, l.rev, true)),
+        ...R(words.title, [l.changed && 'Changed since you opened this', words.detail, l.note, memorySource(l, now)].filter(Boolean).join(' · '), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, l.rev, true)),
         can: 'approveMemory' as const,
         ariaLabel: `Approve: ${words.about}`,
         busy: w.state.deciding.has(l.key),

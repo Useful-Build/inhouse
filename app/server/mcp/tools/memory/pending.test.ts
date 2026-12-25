@@ -15,7 +15,8 @@
 // 14. words that wait already read as saved;
 // 15. a waiting answer doesn't say who approves and where, in each of the three answers;
 // 16. an admin's turn replaces or takes back somebody's proposal, or a proposal ends with no line;
-// 17. a rule brought back and changed by whoever saved it names whoever changed it before.
+// 17. a rule brought back and changed by whoever saved it names whoever changed it before;
+// 18. a text is saved with a character nobody can see, or one a language needs is refused.
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -363,7 +364,7 @@ describe('nothing about a team rule changes without a record (failure 12)', () =
     await call(DANA, 'memory_forget', { memory_id: id })
     await press(id)
     expect((await linesSince(db, start)).map(l => [l.action, l.actor_id, l.target_id, JSON.parse(l.args_json)])).toEqual([
-      ['memory.approved', DANA, id, { memoryId: id, rev: 1 }], ['memory.approved', DANA, id, { memoryId: id, rev: 3 }], ['memory.forgotten', DANA, id, { memoryId: id }],
+      ['memory.approved', DANA, id, { memoryId: id, rev: 1 }], ['memory.approved', DANA, id, { memoryId: id, rev: 3 }], ['memory.forgotten', DANA, id, { memoryId: id, proposedBy: DANA }],
     ])
     expect(await row(id)).toMatchObject({ status: 'forgotten', text: 'We close at one' })
   })
@@ -478,7 +479,7 @@ describe('a waiting answer says who approves and where (failure 15)', () => {
         .toBe(`Proposed (memory_id: ${id}). The approved words still count for the team until an admin agrees: "Approved rule ${k}". ${words} In this task, go by what the person told you.`)
       const gone = await approved(`Retired rule ${k}`)
       expect((await call(who, 'memory_forget', { memory_id: gone }, turn)).text)
-        .toBe(`Proposed to the admins (memory_id: ${gone}). The fact still counts until one agrees. Tell the person so in a few words. ${words}`)
+        .toBe(`Proposed to the admins (memory_id: ${gone}). The fact still counts until one agrees.${who === SYSTEM_MEMBER_ID ? '' : ' Tell the person so in a few words.'} ${words}`)
     }
     await answers(DANA, OWN, YOURS)
     await answers(DANA, { personAsking: true, othersRead: true }, ADMIN_DECIDES)
@@ -509,6 +510,25 @@ describe('whose proposal ends, and what is left behind (failures 16 and 17)', ()
     expect(await source()).toBe('Leo told your Inhouse agent in a task')
     await store.setBrandApproved({ id, approved: true, ifRev: (await store.byId(id))!.rev }, at())
     expect(factLine((await store.byId(id))!)).toMatchObject({ text: 'We close at two', source: 'Leo told your Inhouse agent in a task' })
+  })
+})
+
+describe('a saved text shows all it holds (failure 18)', () => {
+  it.each([['a direction override', 'Refunds need \u202Ean OK'], ['a tag character', 'Refunds need an OK\u{E0041}'], ['a zero-width space', 'Refunds\u200B need an OK']])('%s is refused in a save and in a change, for the team and for a person, and nothing is written', async (_what, text) => {
+    const team = await approved('We close at noon')
+    const waiting = idOf(await call(LEO, 'memory_save', { scope: 'brand', text: 'We open at nine' }))
+    const own = idOf(await call(LEO, 'memory_save', { scope: 'person', text: 'Leo wants tables' }))
+    const all = async () => (await db.prepare('SELECT * FROM memories ORDER BY n').all()).results
+    const before = await all()
+    for (const [name, args] of [['memory_save', { scope: 'brand', text }], ['memory_save', { scope: 'person', text }], ...[team, waiting, own].map(memory_id => ['memory_update', { memory_id, text }])] as [string, Record<string, unknown>][]) {
+      const r = await call(LEO, name, args)
+      expect(r).toMatchObject({ isError: true, data: { error: 'hidden_character' } })
+      expect(r.text).toMatch(/^Not (saved|changed): the text holds a character people can't see, or one that changes how the rest reads\. Remove it and try again\.$/)
+    }
+    expect(await all()).toEqual(before)
+  })
+  it.each(['\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645', 'Sign off with \u{1F469}\u200D\u{1F4BB} or \u2764\uFE0F'])('a joiner or an emoji style a language or an emoji needs is saved as written: %s', async text => {
+    for (const scope of ['brand', 'person']) expect(await row(idOf(await call(LEO, 'memory_save', { scope, text })))).toMatchObject({ text })
   })
 })
 

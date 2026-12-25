@@ -3,15 +3,19 @@
 // - A 403 is "refused": no section. Any other failed read is "failed": the section says so, with Retry. A read behind
 //   facts already shown (the list changed elsewhere) that fails leaves them shown.
 // - A decision that settles (done or a conflict) drops its row at once; its buttons wait until the list is read again.
+// - A read that finds a shown row at another revision keeps the row in its place, marks it changed and keeps the revision
+//   it was opened at, so the next press on it is a conflict that names the words as they are now. New rows go below.
 // - Each read has a number: an answer from a read that a later one replaced is dropped, so a decided fact never comes back.
 import { AgentError } from '../../agent/types'
 import type { WaitingMemory } from '../../agent/types'
 import type { ToastTier } from '../../state/store'
 
 export type WaitingStatus = 'unread' | 'ready' | 'failed' | 'refused'
+/** `changed`: its words changed since it was shown. `rev` is then still the one it was shown at. */
+export type ShownMemory = WaitingMemory & { changed?: true }
 export interface WaitingState {
   status: WaitingStatus
-  facts: WaitingMemory[]
+  facts: ShownMemory[]
   /** Facts whose decision is on its way, until the list is read again after it. */
   deciding: ReadonlySet<string>
   /** The latest read is out (Retry waits on it). */
@@ -30,6 +34,14 @@ export function waitingList(d: WaitingDeps) {
   const listeners = new Set<() => void>()
   const set = (next: Partial<WaitingState>) => { state = { ...state, ...next }; listeners.forEach(l => l()) }
   const without = (key: string) => state.facts.filter(f => f.key !== key)
+  /** A fresh list over the rows already shown. */
+  const over = (fresh: WaitingMemory[]): ShownMemory[] => {
+    const kept = state.facts.flatMap(old => {
+      const now = fresh.find(f => f.key === old.key)
+      return now === undefined ? [] : [now.rev === old.rev ? now : { ...now, rev: old.rev, changed: true as const }]
+    })
+    return [...kept, ...fresh.filter(f => !kept.some(k => k.key === f.key))]
+  }
   // A failed memory read already told the person (the client's own notice); nothing more to do here.
   const readMemory = () => { d.refreshMemory().catch(() => undefined) }
 
@@ -37,7 +49,7 @@ export function waitingList(d: WaitingDeps) {
     const mine = ++seq
     if (!quiet) set({ reading: true })
     return d.waitingMemory().then(
-      facts => { if (mine === seq) set({ status: 'ready', facts, reading: false }) },
+      facts => { if (mine === seq) set({ status: 'ready', facts: over(facts), reading: false }) },
       (e: unknown) => {
         if (mine !== seq) return
         const refused = e instanceof AgentError && e.code === 'forbidden'
@@ -56,9 +68,10 @@ export function waitingList(d: WaitingDeps) {
 
   /** What the decision means for the agent from now on. */
   const doneWords = (f: WaitingMemory | undefined, approved: boolean): string => {
-    if (f?.retiring === true) return approved ? 'Approved. Your Inhouse agent no longer uses this.' : 'Rejected. Your Inhouse agent still uses this rule.'
+    const words = f === undefined ? '.' : `: "${f.proposed ?? f.text}"`
+    if (f?.retiring === true) return approved ? `Approved. Your Inhouse agent no longer uses this${words}` : 'Rejected. Your Inhouse agent still uses this rule.'
     if (f?.proposed !== undefined && !approved) return 'Rejected. The rule stays as it was.'
-    return approved ? 'Approved. Your Inhouse agent will use this.' : "Rejected. Your Inhouse agent won't use this."
+    return approved ? `Approved. Your Inhouse agent will use this${words}` : "Rejected. Your Inhouse agent won't use this."
   }
 
   /** `rev`: the row's as it was drawn, so a dialog opened on one proposal never decides a newer one. */
@@ -84,9 +97,9 @@ export function waitingList(d: WaitingDeps) {
           const now = typeof current.proposed === 'string' ? current.proposed : current.retiring === true ? undefined : current.text
           d.toast(typeof now === 'string' ? `Someone changed this. It's now "${now}".` : 'Someone changed this. It has been updated.', { icon: 'info', tier: 'error', key: 'conflict' })
         } else if (current.forgotten === true) {
-          d.toast(decided?.retiring === true ? 'This rule is retired already.' : 'Someone rejected this already.', { icon: 'info', tier: 'error', key: 'conflict' })
+          d.toast(decided?.retiring === true ? 'This rule is retired already.' : 'It was rejected or taken back already.', { icon: 'info', tier: 'error', key: 'conflict' })
         } else if (decided?.retiring === true || (decided?.proposed !== undefined && current.text !== decided.proposed)) {
-          d.toast('Someone rejected this already.', { icon: 'info', tier: 'error', key: 'conflict' })
+          d.toast('It was rejected or taken back already.', { icon: 'info', tier: 'error', key: 'conflict' })
         } else {
           d.toast('Someone approved this already. Your Inhouse agent uses it.', { icon: 'info', tier: 'error', key: 'conflict' })
           readMemory()

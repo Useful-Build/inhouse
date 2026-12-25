@@ -256,8 +256,8 @@ const otherLines = [
   line('photo.removed', {}),
   line('agent.paused', {}),
   line('agent.resumed', {}),
-  /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. */
-  line('memory.forgotten', { memoryId: MemoryIdArgSchema }),
+  /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. `proposedBy`: who asked to retire it, when an admin approved that. */
+  line('memory.forgotten', { memoryId: MemoryIdArgSchema, proposedBy: MemberIdSchema.optional() }),
   line('memory.restored', { memoryId: MemoryIdArgSchema }),
   /**
    * Route 51: one due task revived (or found not quarantined, or not there). `by` names the service that asked: the

@@ -149,8 +149,16 @@ export function answerOf(texts: readonly TextPart[]): TextPart[] {
   return [...drawn, last]
 }
 
-/** `last` goes under the last message. */
-export function answerMessages(parts: readonly TextPart[], last: unknown[]): AnswerMessage[] {
+/** A link to one of the app's own pages (`#/settings/team-memory`) leads there from Slack too: the app's own address, kept as a tool's link is. */
+function withAppLinks(part: TextPart, origin: string): TextPart {
+  const pages: string[] = []
+  const text = part.text.replace(/\]\((#\/[\w/%.~-]*)\)/g, (_link, page: string) => `](${pages[pages.push(`${origin}/${page}`) - 1]})`)
+  return pages.length === 0 ? part : { ...part, text, toolLinks: [...(part.toolLinks ?? []), ...pages] }
+}
+
+/** `last` goes under the last message. `origin`: the app's own. */
+export function answerMessages(answer: readonly TextPart[], last: unknown[], origin: string): AnswerMessage[] {
+  const parts = answer.map(p => withAppLinks(p, origin))
   const messages: { blocks: unknown[]; tables: unknown[]; chars: number; charts: number }[] = []
   const room = (chars: number, chart: boolean) => {
     const at = messages.at(-1)

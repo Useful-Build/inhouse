@@ -1,5 +1,6 @@
 // Team memory approval: routes 77 and 78. Who may call each is the matrix's (Admins); the rules on the fact (brand, waiting, its rev) are the
 // store's, in its one guarded statement, with the decision's audit line in the same batch.
+import { argsCharProblem } from '../../shared/mcp-args-guard.ts'
 import { MemoryIdSchema } from '../../shared/contract/memory.ts'
 import { MemoryApproveInputSchema } from '../../shared/contract/memory-approvals.ts'
 import type { WaitingMemory, WaitingMemoryList } from '../../shared/contract/memory-approvals.ts'
@@ -11,12 +12,19 @@ import { decisionLine, WAITING_MAX } from '../mcp/tools/memory/store.ts'
 import type { DecidedResult, Fact } from '../mcp/tools/memory/store.ts'
 import { z } from 'zod'
 
+/** Beside a fact whose text doesn't show all it holds. */
+const HIDDEN_CHARACTER_NOTE = "Holds a character you can't see. Reject it and have it written again."
 
 /** What waits on a team fact, as route 77 lists it: a new fact, or a proposal beside the approved words. Anything else from the store is a bug: it throws (500), never a quiet row. */
 const waitingLine = (f: Fact): WaitingMemory => {
   if (f.scope !== 'brand' || (f.status !== 'waiting' && f.pending === null)) throw new Error(`route 77: nothing waits on ${f.id}`)
-  const hasContact = personalDataIn(f.pending === null ? f.text : f.pending.text ?? '') !== null
-  return { ...decisionLine(f), kind: 'memory', scope: 'brand', waiting: true, ...(hasContact ? { note: CONTACT_DETAILS_NOTE } : {}) }
+  const text = f.pending === null ? f.text : f.pending.text ?? ''
+  // The memory tools refuse such a character; a fact saved before they did may hold one.
+  const note = [
+    ...(personalDataIn(text) !== null ? [CONTACT_DETAILS_NOTE] : []),
+    ...(argsCharProblem({ text }) !== null ? [HIDDEN_CHARACTER_NOTE] : []),
+  ].join(' ')
+  return { ...decisionLine(f), kind: 'memory', scope: 'brand', waiting: true, ...(note === '' ? {} : { note }) }
 }
 
 const answer = (r: DecidedResult): Response =>

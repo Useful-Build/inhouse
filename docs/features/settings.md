@@ -232,10 +232,14 @@ Settings: Team memory
             an email, phone or street address carry a "Has contact details" note). A team rule changes only when an admin
             presses Approve on the exact words, whoever proposed it: a save, a change or a retirement from any task (an
             admin's own, a routine's, a shared Slack channel's) waits here, and the agent says who approves it, with a
-            link to this page. A proposed change waits beside the approved words, which count for everyone until an admin decides: its row reads "Now: ..."
+            link to this page. A proposed change waits beside the approved words, which count for everyone until an admin
+            decides: its row reads "Now: ..."
             with "Change to: ..." under it, or "Retire: ...", and names who proposed it and when. Rejecting one leaves
             the rule as it was. A decision counts only for what the page showed: if the proposal changed first, the page
-            says so and shows it again. In a task, only whoever proposed a change, in a chat nobody else reads, can
+            says so and shows it again. A row whose words change while the page is open stays in its place and says
+            "Changed since you opened this"; the first press on it decides nothing and says what it is now. An approve
+            names the words it approved. A rule's text with a character nobody can see is refused when the agent saves it,
+            and one saved before carries a note. In a task, only whoever proposed a change, in a chat nobody else reads, can
             replace it or take it back, and that leaves an audit line; anyone else, an admin included, hears that a
             change waits, without its words. Each rule
             names who last changed it and when, and the words before the last change are kept. The admins get one bell a
@@ -252,6 +256,7 @@ Settings: Team memory
             src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
             server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
             server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),
+            src/screens/settings/waiting-list.test.ts (a row that changed, a press on it),
             src/agent/mock.memory-approval.test.ts (the demo)
   Gaps:     no browser test opens this page from the bell or from the agent's link; the ship spec doesn't show a
             routine's team fact waiting (the store's tests prove it); the contact check reads common formats

@@ -13,6 +13,7 @@
 //   matched a row).
 // - Reads go through the one visibility rule (visibility.ts); the routes' owner checks read a fact by id first.
 // - Customer personal data is refused on save and update (personal-data.ts), with a reason the agent can read.
+import { argsCharProblem } from '../../../../shared/mcp-args-guard.ts'
 import type { MemoryLine } from '../../../../shared/contract/memory.ts'
 import { auditInsert } from '../../../db/audit.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from '../../../db/ids.ts'
@@ -65,6 +66,8 @@ export interface CountingFact { scope: MemoryScope; text: string; changedAtMs: n
 /** Why a save or an update was refused. */
 export type WriteRefusal =
   | { refused: 'personal_data'; kind: PersonalDataKind }
+  /** The text holds a character nobody can see or that changes how the rest reads (`argsCharProblem`). */
+  | { refused: 'hidden_character' }
   /** A service member (a routine's run, `m_system`) never saves a person fact every routine would then read. */
   | { refused: 'service_person_fact' }
   /** The run's member isn't an active member any more. */
@@ -134,7 +137,7 @@ export interface MemoryStore {
   /**
    * Route 78: an Admin approves or rejects what waits, at `ifRev`. A new fact: `active` or `forgotten`. A proposal on an
    * approved fact: approved, its words replace the old ones or the fact is retired; rejected, only the proposal goes.
-   * Writes `memory.approved` or `memory.rejected` with the revision decided (`memory.forgotten` for a fact retired), by
+   * Writes `memory.approved` or `memory.rejected` with the revision decided (`memory.forgotten` with who proposed it, for a fact retired), by
    * `at.actorId`, in the same batch.
    */
   setBrandApproved(input: { id: string; approved: boolean; ifRev: number }, at: At): Promise<DecidedResult>
@@ -195,8 +198,6 @@ const fact = (r: FactRow): Fact => ({
 
 /** A switch row that is off: the settings store writes `false` as the text `false`; a reset (`null`) or a missing row is on. */
 const SWITCH_OFF = (owner: string, key: string) => `EXISTS (SELECT 1 FROM settings WHERE owner = ${owner} AND key = '${key}' AND value_json = 'false')`
-/** The words before, kept once words that counted are replaced (a waiting fact's never counted). */
-const KEEP_EARLIER = "earlier_text = CASE WHEN status = 'active' THEN text ELSE earlier_text END"
 const NOTHING_PENDING = 'pending_text = NULL, pending_by = NULL, pending_at_ms = NULL'
 
 /** On the `memories` row aliased `m`: a team fact an admin has to decide on. */
@@ -328,6 +329,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
     async save(input) {
       const { memberId, scope, text, chatId, nowMs, requestId } = input
       if (scope === 'person' && memberId === SYSTEM_MEMBER_ID) return { refused: 'service_person_fact' }
+      if (argsCharProblem({ text }) !== null) return { refused: 'hidden_character' }
       const kind = personalDataIn(text)
       // Card numbers are always refused; email, phone and address are refused for person facts and always wait for an admin on brand facts.
       if (kind && (scope === 'person' || kind === 'card')) return { refused: 'personal_data', kind }
@@ -363,6 +365,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       if (!('fact' in found)) return found
       const current = found.fact
       if (current.scope === 'person' && memberId === SYSTEM_MEMBER_ID) return { refused: 'service_person_fact' }
+      if (argsCharProblem({ text }) !== null) return { refused: 'hidden_character' }
       const kind = personalDataIn(text)
       if (kind && (current.scope === 'person' || kind === 'card')) return { refused: 'personal_data', kind }
       const stamp = writeStamp(requestId)
@@ -493,7 +496,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       const results = await runBatch(db, [
         // `was` is the row at `ifRev`, which the statement holds it to. A rejected proposal leaves the words, and so their date.
         stmt(
-          `UPDATE memories SET status = ?, text = ?, ${newWords === null ? '' : `${KEEP_EARLIER}, changed_by = pending_by, `}${NOTHING_PENDING}, rev = rev + 1, updated_at_ms = ?, req_id = ?
+          `UPDATE memories SET status = ?, text = ?, ${newWords === null ? '' : 'earlier_text = text, changed_by = pending_by, '}${NOTHING_PENDING}, rev = rev + 1, updated_at_ms = ?, req_id = ?
            WHERE id = ? AND scope = 'brand' AND rev = ? AND (status = 'waiting' OR (status = 'active' AND pending_at_ms IS NOT NULL))`,
           retires || (!approved && was.status === 'waiting') ? 'forgotten' : 'active',
           newWords ?? was.text,
@@ -503,7 +506,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
         auditInsert({
           atMs: at.nowMs,
           actorId: at.actorId,
-          args: retires ? { action: 'memory.forgotten', memoryId: id } : { action: approved ? 'memory.approved' : 'memory.rejected', memoryId: id, rev: ifRev },
+          args: retires ? { action: 'memory.forgotten', memoryId: id, proposedBy: was.pending!.by } : { action: approved ? 'memory.approved' : 'memory.rejected', memoryId: id, rev: ifRev },
           target: { kind: 'memory', id },
           requestId: at.requestId,
         }, { table: 'memories', where: 'id = ?', params: [id], stamp }),

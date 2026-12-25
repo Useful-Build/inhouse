@@ -81,11 +81,11 @@ test('Team memory: what waits on the team\'s rules shows beside them; approving 
   // The rule goes on counting as it is until the change is approved.
   await expect(main(page).getByText(old, { exact: true })).toBeVisible()
   await main(page).getByRole('button', { name: `Approve: Change to: ${next}`, exact: true }).click()
-  await expect(toast(page, 'Approved. Your Inhouse agent will use this.')).toBeVisible()
+  await expect(toast(page, `Approved. Your Inhouse agent will use this: "${next}"`)).toBeVisible()
   await expect(main(page).getByText(next, { exact: true })).toBeVisible()
   await expect(main(page).getByText(old, { exact: true })).toHaveCount(0)
   await main(page).getByRole('button', { name: `Approve: Retire: ${retired}`, exact: true }).click()
-  await expect(toast(page, 'Approved. Your Inhouse agent no longer uses this.')).toBeVisible()
+  await expect(toast(page, `Approved. Your Inhouse agent no longer uses this: "${retired}"`)).toBeVisible()
   await expect(main(page).getByText(retired, { exact: true })).toHaveCount(0)
   await expect(main(page).getByRole('heading', { level: 2, name: 'Pending approval' })).toHaveCount(0)
 })

@@ -6,7 +6,8 @@
 //  4. a decided row stays until the re-read, or `deciding` clears before the re-read answers;
 //  5. a read that started before a decision settled answers after it and brings the decided fact back as a ghost row
 //     with its old rev;
-//  6. a second click on a row whose decision is on its way sends a second decision.
+//  6. a second click on a row whose decision is on its way sends a second decision;
+//  7. a read puts other words under a row already shown with no mark, moves the row, or lets a press approve them unseen.
 // Every promise is a deferred the test settles, so the order is the test's, not the event loop's.
 import { describe, expect, it, vi } from 'vitest'
 import { AgentError } from '../../agent/types'
@@ -94,7 +95,7 @@ describe('a decision settles (failures 2 to 4)', () => {
     h.list.decide('a', 2, true)
     expect(h.list.get().deciding.has('a')).toBe(true)
     h.decisions[0].d.resolve(); await flush()
-    expect(h.toasts).toEqual(['Approved. Your Inhouse agent will use this.'])
+    expect(h.toasts).toEqual(['Approved. Your Inhouse agent will use this: "Rule a"'])
     expect(h.list.get().facts.map(f => f.key)).toEqual(['b'])
     expect(h.list.get().deciding.has('a')).toBe(true)
     h.reads[1].resolve([fact('b')]); await flush()
@@ -112,7 +113,7 @@ describe('a decision settles (failures 2 to 4)', () => {
   it('a conflict says what current is: approved already (and memory is read), rejected already, or the new wording', async () => {
     const cases: [Record<string, unknown>, string, number][] = [
       [{ key: 'a', text: 'Rule a', rev: 3 }, 'Someone approved this already. Your Inhouse agent uses it.', 1],
-      [{ key: 'a', text: 'Rule a', rev: 3, forgotten: true }, 'Someone rejected this already.', 0],
+      [{ key: 'a', text: 'Rule a', rev: 3, forgotten: true }, 'It was rejected or taken back already.', 0],
       [{ key: 'a', text: 'Ship by courier', rev: 3, waiting: true }, 'Someone changed this. It\'s now "Ship by courier".', 0],
     ]
     for (const [current, words, reads] of cases) {
@@ -131,8 +132,8 @@ describe('a decision settles (failures 2 to 4)', () => {
     const change = { ...fact('a'), proposed: 'Rule b' }
     const retire = { ...fact('a'), retiring: true as const }
     for (const [f, approved, words] of [
-      [change, true, 'Approved. Your Inhouse agent will use this.'], [change, false, 'Rejected. The rule stays as it was.'],
-      [retire, true, 'Approved. Your Inhouse agent no longer uses this.'], [retire, false, 'Rejected. Your Inhouse agent still uses this rule.'],
+      [change, true, 'Approved. Your Inhouse agent will use this: "Rule b"'], [change, false, 'Rejected. The rule stays as it was.'],
+      [retire, true, 'Approved. Your Inhouse agent no longer uses this: "Rule a"'], [retire, false, 'Rejected. Your Inhouse agent still uses this rule.'],
     ] as const) {
       const h = await ready(f)
       h.list.decide('a', 2, approved)
@@ -140,11 +141,11 @@ describe('a decision settles (failures 2 to 4)', () => {
       expect(h.toasts).toEqual([words])
     }
     for (const [f, current, words] of [
-      [change, { text: 'Rule a', rev: 3 }, 'Someone rejected this already.'],
+      [change, { text: 'Rule a', rev: 3 }, 'It was rejected or taken back already.'],
       [change, { text: 'Rule b', rev: 3 }, 'Someone approved this already. Your Inhouse agent uses it.'],
       [change, { text: 'Rule a', proposed: 'Rule c', rev: 3, waiting: true }, 'Someone changed this. It\'s now "Rule c".'],
       [retire, { text: 'Rule a', rev: 3, forgotten: true }, 'This rule is retired already.'],
-      [retire, { text: 'Rule a', rev: 3 }, 'Someone rejected this already.'],
+      [retire, { text: 'Rule a', rev: 3 }, 'It was rejected or taken back already.'],
       [change, { text: 'Rule a', retiring: true, rev: 3, waiting: true }, 'Someone changed this. It has been updated.'],
     ] as const) {
       const h = await ready(f)
@@ -222,5 +223,41 @@ describe('stale reads and double clicks (failures 5 and 6)', () => {
     expect(h.decisions.map(d => [d.key, d.rev, d.approved])).toEqual([['a', 3, false]])
     h.decisions[0].d.reject(conflict({ ...fact('a', 4), proposed: 'Ship with Evri' })); await flush()
     expect(h.toasts).toEqual(['Someone changed this. It\'s now "Ship with Evri".'])
+  })
+})
+
+describe('a row whose words changed while it was shown (failure 7)', () => {
+  const change = (rev: number, proposed: string) => ({ ...fact('a', rev), proposed })
+  it.each<[string, WaitingMemory, WaitingMemory, string]>([
+    ['a change', change(3, 'Ship with DPD'), change(4, 'Ship with Evri'), 'Someone changed this. It\'s now "Ship with Evri".'],
+    ['a new rule', fact('a', 3, 'Ship with DPD'), fact('a', 4, 'Ship with Evri'), 'Someone changed this. It\'s now "Ship with Evri".'],
+    ['a change that became a retirement', change(3, 'Ship with DPD'), { ...fact('a', 4), retiring: true }, 'Someone changed this. It has been updated.'],
+    ['a retirement that became a change', { ...fact('a', 3), retiring: true }, change(4, 'Ship with Evri'), 'Someone changed this. It\'s now "Ship with Evri".'],
+  ])('%s: marked, in its place, and the first press is a conflict that says what it is now; the next one decides', async (_what, before, after, words) => {
+    const h = harness()
+    h.list.open(); h.reads[0].resolve([before, fact('b')]); await flush()
+    // The server lists the newest first: the changed one, and one more.
+    h.list.changed(); h.reads[1].resolve([fact('c'), fact('b'), after]); await flush()
+    expect(h.list.get().facts).toEqual([{ ...after, rev: 3, changed: true }, fact('b'), fact('c')])
+    // Read again with nothing new: still marked, still at the revision it was opened at.
+    h.list.changed(); h.reads[2].resolve([fact('c'), fact('b'), after]); await flush()
+    const row = h.list.get().facts[0]!
+    expect(row).toEqual({ ...after, rev: 3, changed: true })
+    h.list.decide('a', row.rev, true)
+    expect(h.decisions[0].rev).toBe(3)
+    h.decisions[0].d.reject(conflict({ ...after })); await flush()
+    expect(h.toasts).toEqual([words])
+    h.reads[3].resolve([after, fact('c'), fact('b')]); await flush()
+    const again = h.list.get().facts.find(f => f.key === 'a')!
+    expect(again).toEqual(after)
+    h.list.decide('a', again.rev, true)
+    expect(h.decisions[1].rev).toBe(4)
+  })
+  it('the read after a decision on one row marks another that changed meanwhile', async () => {
+    const h = harness()
+    h.list.open(); h.reads[0].resolve([fact('b'), change(3, 'Ship with DPD')]); await flush()
+    h.list.decide('b', 2, true); h.decisions[0].d.resolve(); await flush()
+    h.reads[1].resolve([change(4, 'Ship with Evri')]); await flush()
+    expect(h.list.get().facts).toEqual([{ ...change(4, 'Ship with Evri'), rev: 3, changed: true }])
   })
 })
