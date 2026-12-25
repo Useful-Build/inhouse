@@ -8,6 +8,7 @@ import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, type H
 import type { HelperName } from '../../../shared/protocol/index.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
+import { TEAM_RULE_LABEL } from '../../../shared/step-later.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
 import { ACTIONS_TOOL_PREFIX, WENT_OUT_FAILED } from './invocations.ts'
 
@@ -392,6 +393,9 @@ function stampedToolLinks(stamp: unknown): string[] {
   return stamp.every((l): l is string => typeof l === 'string' && toolLinkShape(l) === l) ? stamp : []
 }
 
+/** The call says whom a save is for. A change and a retirement name only the fact, so their words stay general. */
+const savesForTeam = (block: Record<string, unknown>): boolean => block.name === 'mcp__inhouse__memory_save' && isRecord(block.input) && block.input.scope === 'brand'
+
 /** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
   if (truncated || message.type !== 'assistant') return []
@@ -415,7 +419,7 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
       const words = stepOf(block.name)
       const starts = !subagent && HELPER_TOOLS.has(block.name) ? startedHelper(block) : undefined
       out.push({
-        kind: 'step', label: words.label, tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}),
+        kind: 'step', label: savesForTeam(block) ? TEAM_RULE_LABEL : words.label, tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}),
         ...(typeof block.id === 'string' ? { toolUseId: block.id } : {}), ...(parent !== undefined ? { parentToolUseId: parent } : {}),
         ...(helperId !== undefined ? { helperId } : {}), ...(starts !== undefined ? { startsHelper: starts } : {}),
       })

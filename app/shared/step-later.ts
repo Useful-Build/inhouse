@@ -109,11 +109,15 @@ export function connectedStep(vendor: string, does: 'read' | 'askRead' | 'change
   return does === 'change' ? `${GETTING_READY}${name}` : `${connectedRead(vendor, tool)} in ${name}`
 }
 
+/** A save meant for the whole team: it waits for an admin's Approve, so it is a proposal and never a save. */
+export const TEAM_RULE_LABEL = 'Proposing a team rule'
+
 const GETTING_READY = 'Getting a change ready in '
 const ASKING_TO_READ = 'Asking to read in '
 /** A change to memory, said without a result: true whether the call worked or was refused. */
 const MEMORY_UNKNOWN: Readonly<Record<string, string>> = {
   [MCP_LABELS.memory_save!]: 'Working on saving a memory',
+  [TEAM_RULE_LABEL]: 'Working on a team rule',
   [MCP_LABELS.memory_update!]: 'Working on changing a memory',
   [MCP_LABELS.memory_forget!]: 'Working on forgetting a memory',
 }

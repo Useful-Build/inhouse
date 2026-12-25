@@ -1973,12 +1973,14 @@ Chat: a job a connected tool started comes back on its own (check-back)
 Chat: the saved notes a task starts with (prompt v29)
   Path:     a fact saved in one task (chat, Settings > Memory or Team memory) -> a new task that never mentions it
   Selector: none: the notes are in what the agent reads, never on the page; the steps "Saving a memory" and "Changing a
-            memory" show when it saves or changes one
+            memory" show when it saves or changes one, "Proposing a team rule" when a save is for the whole team
   Expected: the agent uses what the brand and the person told it before without being reminded. A session's first message
             ends with the saved facts (`server/mcp/tools/memory/notes.ts`), before Inhouse's time line: the person's own
-            first, then the team's, latest change first, each with its month, in up to 6,000 characters; the last line
+            first, then the team's, latest change first, each with its month, in up to 6,000 characters. The person's own
+            take at most half of that before the team's get their room, then what the team's leave; the last line
             counts what isn't shown and `memory_search` finds it. Later messages carry them again only once they changed,
-            and a turn that ended before the agent saw them leaves them to the next one. A routine, and any task in a
+            and a turn that ended before the agent saw them, or saved only the session it resumed from, leaves them to
+            the next one. A routine, and any task in a
             Slack channel (also once the channel is no longer picked), gets the team's facts alone. Waiting facts are
             never in them. A fact holding an id, an email, an order, phone or card number is left out and counted. A fact
             is one line with its square brackets made round, so it can't pass for a line from Inhouse, and it is data: the
