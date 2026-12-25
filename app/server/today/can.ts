@@ -176,16 +176,16 @@ export function cardCan(card: CanCard, f: CanFacts, rows: readonly StopRow[], re
  */
 const REFUSAL_BELIEVED_MS = 86_400_000
 
-/** By built-in change, the permission its newest try (a batch's items too) was refused for. One sent since clears it. */
+/** By built-in change, the permission its newest try (a batch's items too) was refused for. One sent since clears it. Of two refused at one time, the first made (`rowid`) speaks. */
 async function missingPermissions(db: D1Database, operations: readonly string[], sinceMs: number): Promise<Map<string, string>> {
   const rows = await all<{ operation: string; scope: string | null }>(db, stmt(
     `SELECT operation, scope FROM (
-       SELECT a.operation, a.state, COALESCE(json_extract(a.result_json, '$.missingScope'), json_extract(a.result_json, '$.part.missingScope')) AS scope, a.updated_at_ms AS at_ms FROM outbox_actions a
+       SELECT a.operation, a.state, COALESCE(json_extract(a.result_json, '$.missingScope'), json_extract(a.result_json, '$.part.missingScope')) AS scope, a.updated_at_ms AS at_ms, a.rowid AS made FROM outbox_actions a
          WHERE a.kind = 'single' AND a.updated_at_ms > ?1 AND a.operation IN (SELECT value FROM json_each(?2))
        UNION ALL
-       SELECT a.operation, i.state, COALESCE(json_extract(i.result_json, '$.missingScope'), json_extract(i.result_json, '$.part.missingScope')), a.updated_at_ms FROM outbox_actions a JOIN outbox_items i ON i.action_id = a.id
+       SELECT a.operation, i.state, COALESCE(json_extract(i.result_json, '$.missingScope'), json_extract(i.result_json, '$.part.missingScope')), a.updated_at_ms, a.rowid FROM outbox_actions a JOIN outbox_items i ON i.action_id = a.id
          WHERE a.kind = 'batch' AND a.updated_at_ms > ?1 AND a.operation IN (SELECT value FROM json_each(?2)))
-     WHERE state = 'sent' OR scope IS NOT NULL ORDER BY at_ms DESC, scope IS NOT NULL`, sinceMs, JSON.stringify(operations)))
+     WHERE state = 'sent' OR scope IS NOT NULL ORDER BY at_ms DESC, scope IS NOT NULL, made`, sinceMs, JSON.stringify(operations)))
   const newest = new Map<string, string | null>()
   for (const r of rows) if (!newest.has(r.operation)) newest.set(r.operation, r.scope)
   return new Map([...newest].flatMap(([o, scope]) => (scope === null ? [] : [[o, scope] as const])))
