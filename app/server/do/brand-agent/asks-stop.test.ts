@@ -17,7 +17,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { rowOf, world } from '../../outbox/test-support.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
-import { deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { SEC, deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import { d1Reports, deliverTaskId } from './asks.ts'
@@ -562,6 +562,41 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
     h.push(mine, ev.released(null, false))
     await settle()
     await carriesOn(h, turnId, chat)
+  }))
+
+  it.each([{ clock: 'going', ms: SEC }, { clock: 'standing still', ms: 0 }])("Stop on an earlier message's result, put back in the queue behind a message that worked on past the answer and crashed, keeps the session (the clock $clock)", ({ ms }) => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const id = await asked(h, turnId, chat)
+    h.push(turnId, ev.checkpoint(1, 'u1', 0), ev.success(), ev.released(cp(1)))
+    await settle()
+    const asking = await send(h, chat)
+    h.push(asking, ...asksLast, ev.released(cp(2)))
+    await settle()
+    h.push(await answer(h, asking, chat), ...crashed)
+    await settle()
+    const free = h.usage.reserveAnswer
+    h.usage.reserveAnswer = { refused: 'budget_busy' }
+    await settled(id)
+    await asksOf(h).deliver(id)
+    await settle()
+    const back = results(h, chat)[0]!.turn_id
+    expect(h.turn(back)).toMatchObject({ state: 'queued', claimed_at_ms: h.clock.now })
+    h.usage.reserveAnswer = free
+    h.clock.now += SEC
+    const first = await h.submit(chat, 'key-goes-first', { member: by.memberId, priority: 'now' })
+    if ('refused' in first) throw new Error(`submit refused: ${JSON.stringify(first)}`)
+    await settle()
+    h.push(first.turnId, ...worked)
+    // A deploy keeps the result waiting as the message ahead of it crashes.
+    h.core.drain()
+    h.clock.now += ms
+    h.push(first.turnId, ev.failed('session_crashed'), ev.released(null))
+    await settle()
+    expect(h.turn(back).state).toBe('queued')
+    expect(h.core.stop(back, by)).toEqual({ ok: true })
+    await h.core.warmup()
+    await h.tick(SEC)
+    await carriesOn(h, asking, chat)
   }))
 
   it('Cancel while a message works on past the answer keeps the session when that message then crashes', () => inAgent(async h => {

@@ -20,7 +20,7 @@ import type { Actor } from './kit.ts'
 import { auditWhere, readSql, writeSql } from './db.ts'
 import { answerOf, createChat, send, textOf } from './chat-kit.ts'
 import {
-  BRAND_TZ, alarmAndTick, alarmControl, localSlot, memberIdOf, needsLocalD1, needsWatchBuild, retireRoutines, routineRow, seedRoutine, slotWhere, slotsOf, trackRoutine, turnsInChat,
+  BRAND_TZ, alarmAndTick, alarmControl, callOffRunNow, localSlot, memberIdOf, needsLocalD1, needsWatchBuild, retireRoutines, routineRow, seedRoutine, slotWhere, slotsOf, trackRoutine, turnsInChat,
 } from './watch-kit.ts'
 import { expectedNextDaily } from '../support/watch-pure.ts'
 import { ROUTINE_CREATED_ANSWER } from '../../test/scripted-model/scenarios.ts'
@@ -157,6 +157,7 @@ test.describe('routes 52 to 56: who may do what to which routine', () => {
     // Run now is audited once, by the person who pressed it.
     const lines = auditWhere('routine.run_now').filter(l => (JSON.parse(l.args_json) as { routineId: string }).routineId === id)
     expect(lines).toHaveLength(1)
+    await callOffRunNow(request, id)
   })
 
   test('a second Run now while one is open is a conflict that carries the open run: the open run is a claimed row the tick will not touch for an hour, so no timing decides it', async ({ request }) => {

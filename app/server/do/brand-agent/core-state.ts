@@ -95,6 +95,7 @@ export abstract class AgentCoreState {
       },
       answeredCall: chatId => this.answeredCall(chatId),
       gotPast: (chatId, but) => this.gotPast(chatId, but),
+      holdCall: (chatId, stopped) => this.holdCall(chatId, stopped),
       dropAnswered: chatId => this.dropAnswered(chatId, null),
       waitingTurn: chatId => {
         const cs = this.chatState(chatId)
@@ -737,6 +738,22 @@ export abstract class AgentCoreState {
     return this.sql.exec(`SELECT 1 FROM turns t JOIN chat_state c ON c.chat_id = t.chat_id AND c.session_id = t.session_id
       WHERE t.chat_id = ? AND t.query_ran = 1 AND t.parts_n + t.steps_n > 0
         AND json_extract(t.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries AND t.turn_id != ? LIMIT 1`, chatId, but).toArray().length > 0
+  }
+
+  /**
+   * A person ended these turns' task once a turn had worked on past the answered call and crashed. That doesn't end the
+   * answer's task, but the call was theirs to run, should the store have lost the work, so the Stop holds for it: written on
+   * the answer now, since work done after the Stop doesn't count (core-ingest.ts `stoppedPast`). Not for a turn that only
+   * waited, nor for one over before the answer came: the call was never theirs.
+   */
+  protected holdCall(chatId: string, stopped: readonly string[]): void {
+    const answer = this.answeredCall(chatId)
+    if (answer === null || (answer.state !== 'ended' && answer.state !== 'cancelled') || !this.gotPast(chatId)) return
+    const theirs = stopped.some(id => this.sql.exec(`SELECT 1 FROM turns t JOIN chat_state c ON c.chat_id = t.chat_id
+      WHERE t.turn_id = ? AND t.person_stop = 1 AND t.claimed_at_ms IS NOT NULL AND (t.state NOT IN ('ended', 'cancelled')
+        OR t.rowid > (SELECT rowid FROM turns WHERE turn_id = ?)
+        OR (t.session_id = c.session_id AND json_extract(t.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries))`, id, answer.turn_id).toArray().length > 0)
+    if (theirs) this.sql.exec('UPDATE turns SET stopped_past = 1 WHERE turn_id = ?', answer.turn_id)
   }
 
   protected freshSession(chatId: string) {
