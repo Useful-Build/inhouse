@@ -41,6 +41,11 @@ describe('ConnectGateway.cardFacts through Worker exports (workerd)', () => {
         variants: [{ id: 'gid://shopify/ProductVariant/7001', found: true, product: 'Linen shirt', variant: 'M', sku: 'LIN-M' }],
       },
     })
+    // Names are read for the write app's own store only, and only where the read connection is that store's.
+    const stock = { accountId: req.accountId, shop: req.expect.shop, locationId: 'gid://shopify/Location/1' }
+    expect(await gw.ConnectGateway.cardStock!(serverScope, stock)).toMatchObject({ ok: false, error: { code: 'connect_stale' } })
+    expect(await gw.ConnectGateway.cardStock!(serverScope, { ...stock, shop: 'other-store' })).toMatchObject({ ok: false, error: { code: 'connect_stale' } })
+    expect(await gw.ConnectGateway.cardStock!(runScope, stock)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     expect(await gw.ConnectGateway.cardFacts(runScope, req)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     expect(await gw.ConnectGateway.cardFacts(serverScope, { ...req, orderIds: ['gid://shopify/Customer/1'] })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })

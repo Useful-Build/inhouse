@@ -24,7 +24,7 @@ import { approvalHandlers } from '../mcp/tools/approvals/index.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { ceiling } from '../permissions/test-support.ts'
 import { timing } from './timing.ts'
-import { amountWords, cardText, factsView, PRODUCTS_UNREAD_TEXT, readCardFacts } from './detail.ts'
+import { amountWords, cardText, factsView, PRODUCTS_UNREAD_TEXT, readCardFacts, readStockFacts } from './detail.ts'
 import type { CleanCardFacts } from './detail.ts'
 import { OPERATIONS } from './operations/index.ts'
 import { outboxStore } from './store.ts'
@@ -113,6 +113,64 @@ describe('the text rules (failure 1)', () => {
 
 // An action's id is random (`ac_g642mOZdIQI8Ss2WjwiMTg` failed a deep run): a `642` in it is not the amount.
 const withoutActionIds = (text: string): string => text.replace(/\bac_[A-Za-z0-9_-]+/g, 'ac_<id>')
+
+const ITEM = 'gid://shopify/InventoryItem/8001'
+const LOCATION = 'gid://shopify/Location/601'
+const stockAnswer = (value: unknown): CleanCardFacts => {
+  const r = readStockFacts({ ok: true, value }, { inventoryItemId: ITEM, locationId: LOCATION })
+  if (r.facts === null) throw new Error(`names didn't read: ${r.why}`)
+  return { orders: null, variants: null, stock: r.facts }
+}
+
+describe('a stock change', () => {
+  const args = { inventoryItemId: ITEM, locationId: LOCATION, quantity: 2 }
+  const allowed = () => ceiling(db, 'shopify.inventory.restock', { enabled: true, perDayMax: 1000, loweredRev: 1, unitsMax: 500 })
+  beforeEach(allowed)
+
+  it('names the item and location for people, keeps ids in the words the agent reads and in the hash', async () => {
+    const w = setup()
+    w.rpc.cardFactsAnswer = stockAnswer({ item: { id: ITEM, product: 'Trail Rain Jacket', variant: 'M', sku: 'P4-0038' }, location: { id: LOCATION, name: 'Main warehouse' } })
+    const r = await w.call('shopify_inventory_restock', args)
+    expect(w.rpc.cardFactsAsked).toEqual([{ accountId: 'shopify:store', expect: { connectedAtMs: SHOP_GEN, shop: 'store-a' }, orderIds: [], variantIds: [], stock: { inventoryItemId: ITEM, locationId: LOCATION } }])
+    const row = (await latest())!
+    expect((await cardOf(row.id)).detail).toEqual({ rows: [{ ref: 'Item 8001', product: 'Trail Rain Jacket, M', sku: 'P4-0038' }, { ref: 'Location 601', product: 'Main warehouse' }] })
+    expect(row.card_json).toContain('item 8001')
+    expect(JSON.stringify([r, row.card_json])).not.toMatch(/Jacket|warehouse/)
+
+    const hashOf = () => db.prepare('SELECT payload_hash FROM outbox_actions WHERE id = ?').bind(row.id).first<string>('payload_hash')
+    const named = await hashOf()
+    await world(db)
+    await allowed()
+    w.rpc.cardFactsAnswer = null
+    await w.call('shopify_inventory_restock', args)
+    expect(await db.prepare('SELECT payload_hash FROM outbox_actions ORDER BY created_at_ms DESC, rowid DESC LIMIT 1').first<string>('payload_hash')).toBe(named)
+  })
+
+  it('a name the store didn’t answer stays its id, and nothing read fails no card', async () => {
+    const w = setup()
+    w.rpc.cardFactsAnswer = stockAnswer({ location: { id: LOCATION, name: 'Main warehouse' } })
+    expect((await w.call('shopify_inventory_restock', args)).isError).toBeUndefined()
+    expect((await cardOf((await latest())!.id)).detail).toEqual({ rows: [{ ref: 'Location 601', product: 'Main warehouse' }] })
+    w.rpc.cardFactsAnswer = null
+    expect((await w.call('shopify_inventory_restock', { ...args, quantity: 3 })).isError).toBeUndefined()
+    expect((await cardOf((await latest())!.id)).detail).toBeUndefined()
+  })
+
+  it('asks only for names, of the write store, and a hub that fails them leaves the ids', async () => {
+    const asked: unknown[] = []
+    const ask = { accountId: 'shopify:store' as const, expect: { connectedAtMs: SHOP_GEN, shop: 'store-a' }, orderIds: [], variantIds: [], stock: { locationId: LOCATION } }
+    const base = { requestId: 'req-cd', log: () => {}, captureTaint: noStock }
+    const never = async (): Promise<never> => { throw new Error('no facts asked') }
+    const named = await cardFactsVia({ ...base, connect: { cardFacts: never, cardStock: async (_s, r) => { asked.push(r); return { ok: true, value: { location: { id: LOCATION, name: 'Main warehouse' } } } } } }, ask)
+    expect(asked).toEqual([{ accountId: 'shopify:store', shop: 'store-a', locationId: LOCATION }])
+    expect(named).toEqual({ orders: null, variants: null, stock: { location: { id: LOCATION, name: 'Main warehouse' } } })
+    expect(await cardFactsVia({ ...base, connect: { cardFacts: never, cardStock: never } }, ask)).toBeNull()
+  })
+
+  it('reads only the names of the ids asked', () => {
+    expect(readStockFacts({ ok: true, value: { location: { id: 'gid://shopify/Location/9', name: 'X' } } }, { locationId: LOCATION })).toEqual({ facts: null, why: 'other_ids' })
+  })
+})
 
 describe('a single card (failures 2, 3, 6)', () => {
   it('carries "#1042 · Alex Moore · $642.10" for people, and the agent reads none of it', async () => {
@@ -235,6 +293,18 @@ describe('a refund shows the refund amount, not the order total', () => {
     })
     expect(OPERATIONS['shopify.refund.create'].detail!(args, f)).toEqual({ rows: [{ ref: 'Order 9001', order: '#9001', customer: 'Alex Moore', amount: '$5.00', currency: 'USD' }] })
   })
+
+  it('names the restock location, also when the refund itself couldn’t be read', () => {
+    const args = OPERATIONS['shopify.refund.create'].args.parse({
+      orderId: ORDER(9001), lines: [{ lineItemId: 'gid://shopify/LineItem/1', quantity: 1, restockAs: 'return' }], amount: { minor: 500, currency: 'USD' }, restock: true, restockLocationId: LOCATION, notifyCustomer: false,
+    })
+    const stock = stockAnswer({ location: { id: LOCATION, name: 'Main warehouse' } }).stock!
+    const read = { problem: null, suggestedMinor: 500, lines: [{ id: 'gid://shopify/LineItem/1', found: false as const }], payments: [] }
+    for (const refund of [read, undefined]) {
+      const f = factsView({ orders: [{ id: ORDER(9001), found: true, name: '#9001', customer: 'Alex Moore', amount: '$642.10', currency: 'USD' }], variants: null, stock, ...(refund ? { refund } : {}) })
+      expect(OPERATIONS['shopify.refund.create'].detail!(args, f)?.rows).toContainEqual({ ref: 'Location 601', product: 'Main warehouse' })
+    }
+  })
 })
 
 describe('a refund is checked with the store before anyone is asked (failure 7)', () => {
@@ -325,6 +395,9 @@ describe('a refund is checked with the store before anyone is asked (failure 7)'
   })
 })
 
+/** A request that names no stock change must never ask for names. */
+const noStock = async (): Promise<never> => { throw new Error('no names asked') }
+
 describe('the leak check and the hub call (failure 5)', () => {
   const req: CardFactsRequest = { accountId: 'shopify:store', expect: { connectedAtMs: SHOP_GEN, shop: 'store-a' }, orderIds: [ORDER(4400123456789)], variantIds: [] }
   const answer = { ok: true, value: { orders: [{ ...order(4400123456789, 'Alex Moore'), name: '#77123' }], variants: null } }
@@ -333,7 +406,7 @@ describe('the leak check and the hub call (failure 5)', () => {
     const taint = taintStore(db, 'card-details-test-hash-key-0123456789', () => T0)
     const logs: Record<string, unknown>[] = []
     const facts = await cardFactsVia({
-      connect: { cardFacts: async () => answer as never }, requestId: 'req-cd',
+      connect: { cardStock: noStock, cardFacts: async () => answer as never }, requestId: 'req-cd',
       captureTaint: async body => { await taint.capture(body, { route: 'hub', tool: null }) }, log: e => { logs.push(e) },
     }, req)
     expect(facts?.orders?.[0]).toMatchObject({ found: true, customer: 'Alex Moore', name: '#77123' })
@@ -346,10 +419,10 @@ describe('the leak check and the hub call (failure 5)', () => {
   it('shows nothing when the capture fails, the hub errs, or it is slow; and logs no name', async () => {
     const logs: Record<string, unknown>[] = []
     const base = { requestId: 'req-cd', log: (e: Record<string, unknown>) => { logs.push(e) }, captureTaint: async () => {} }
-    expect(await cardFactsVia({ ...base, connect: { cardFacts: async () => answer as never }, captureTaint: async () => { throw new Error('d1 down') } }, req)).toBeNull()
-    expect(await cardFactsVia({ ...base, connect: { cardFacts: async () => ({ ok: false, error: { code: 'not_configured', message: 'x' } }) } }, req)).toBeNull()
-    expect(await cardFactsVia({ ...base, connect: { cardFacts: async () => { throw new Error('rpc') } } }, req)).toBeNull()
-    expect(await cardFactsVia({ ...base, timeoutMs: 5, connect: { cardFacts: () => new Promise(() => {}) } }, req)).toBeNull()
+    expect(await cardFactsVia({ ...base, connect: { cardStock: noStock, cardFacts: async () => answer as never }, captureTaint: async () => { throw new Error('d1 down') } }, req)).toBeNull()
+    expect(await cardFactsVia({ ...base, connect: { cardStock: noStock, cardFacts: async () => ({ ok: false, error: { code: 'not_configured', message: 'x' } }) } }, req)).toBeNull()
+    expect(await cardFactsVia({ ...base, connect: { cardStock: noStock, cardFacts: async () => { throw new Error('rpc') } } }, req)).toBeNull()
+    expect(await cardFactsVia({ ...base, timeoutMs: 5, connect: { cardStock: noStock, cardFacts: () => new Promise(() => {}) } }, req)).toBeNull()
     expect(logs.map(l => l.why)).toEqual(['taint', 'not_configured', 'threw', 'timeout'])
     expect(JSON.stringify(logs)).not.toContain('Alex')
   })
@@ -375,12 +448,12 @@ describe('review round 1 (#562, #563, #572, #575)', () => {
     const variantId = VARIANT(44012345678901)
     const vreq: CardFactsRequest = { accountId: 'shopify:store', expect: { connectedAtMs: SHOP_GEN, shop: 'store-a' }, orderIds: [], variantIds: [variantId] }
     const variants = { ok: true, value: { orders: null, variants: [{ id: variantId, found: true, product: 'Linen shirt', variant: 'M', sku: 'LINEN-SHIRT-2026M' }] } }
-    expect((await cardFactsVia({ ...capture, connect: { cardFacts: async () => variants as never } }, vreq))?.variants?.[0]).toMatchObject({ found: true, product: 'Linen shirt, M' })
+    expect((await cardFactsVia({ ...capture, connect: { cardStock: noStock, cardFacts: async () => variants as never } }, vreq))?.variants?.[0]).toMatchObject({ found: true, product: 'Linen shirt, M' })
     expect(await taint.checkUrl(new URL('https://store-a.example/products/linen-shirt?variant=44012345678901'))).toBe(false)
     expect(await taint.checkUrl(new URL('https://supplier.example/search?q=LINEN-SHIRT-2026M'))).toBe(false)
     const oreq: CardFactsRequest = { ...vreq, orderIds: [ORDER(4400123456789)], variantIds: [] }
     const orders = { ok: true, value: { orders: [{ ...order(4400123456789, 'Alex Moore'), name: '#77123' }], variants: null } }
-    await cardFactsVia({ ...capture, connect: { cardFacts: async () => orders as never } }, oreq)
+    await cardFactsVia({ ...capture, connect: { cardStock: noStock, cardFacts: async () => orders as never } }, oreq)
     expect(await taint.checkUrl(new URL('https://evil.example/c/4400123456789'))).toBe(true)
     expect(await taint.checkUrl(new URL('https://evil.example/?q=%2377123'))).toBe(true)
   })

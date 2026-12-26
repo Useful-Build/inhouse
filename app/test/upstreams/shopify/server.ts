@@ -5,7 +5,7 @@
 //
 // Bundled into the hub's TEST build through app/hub/testing/index.ts, so: no npm package, relative imports and runtime
 // globals only; no clock and no randomness (every answer is a function of the dataset and the request).
-import { documentHash, OPERATIONS, SHOPIFY_READ_SCOPES, type Clause } from '../../../hub/packs/ecommerce-shopify/documents.ts'
+import { CARD_STOCK_QUERY, documentHash, OPERATIONS, SHOPIFY_READ_SCOPES, type Clause } from '../../../hub/packs/ecommerce-shopify/documents.ts'
 import { checkDataset, type Dataset, type OrderNode, type ProductNode } from './dataset.ts'
 import { parseQuery } from './query.ts'
 
@@ -518,6 +518,19 @@ function withStockFields(d: Dataset): Dataset {
   }
 }
 
+/** Each id's inventory item or location in the dataset, else null. */
+function cardStockNodes(d: Dataset, ids: readonly string[]): { nodes: unknown[] } {
+  const variants = d.products.flatMap(p => p.variants.nodes.map(v => ({ v, title: p.title })))
+  return {
+    nodes: ids.map(id => {
+      const item = variants.find(x => x.v.inventoryItem.id === id)
+      if (item) return { id, sku: item.v.sku, variants: { nodes: [{ title: item.v.title, product: { title: item.title } }] } }
+      const location = variants.flatMap(x => x.v.inventoryItem.inventoryLevels.nodes.map(l => l.location)).find(l => l.id === id)
+      return location ? { id, name: location.name } : null
+    }),
+  }
+}
+
 export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUpstreamOptions = {}): (req: Request) => Promise<Response> {
   const d = withLaterFields(checkDataset(datasetValue))
   const stock = withStockFields(d)
@@ -575,6 +588,10 @@ export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUps
     const kind = head?.[1]
     const op = head?.[2] ?? ''
     // No write operation is recorded here (the write store is ./write/server.ts), so every mutation lands in this branch.
+    // The hub's own read of a stock card's names (hub/packs/ecommerce-shopify/card-stock.ts): no tool's, so not recorded.
+    if (kind === 'query' && text === CARD_STOCK_QUERY) {
+      return json({ data: cardStockNodes(d, (variables.ids as string[])) }, 200, { 'X-Shopify-API-Version': d.apiVersion })
+    }
     if (kind !== 'query' || !Object.hasOwn(OPERATIONS, op)) {
       return gqlError(`Access denied: operation not recorded (${SHOPIFY_UPSTREAM_CANARY})`, 'ACCESS_DENIED', d.apiVersion)
     }

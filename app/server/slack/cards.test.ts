@@ -256,6 +256,28 @@ describe('a yes (failures 2 and 6)', () => {
     expect(outcomeText(ended!, 'Ada', null)).toBe('Approved by Ada. 0 of 2 steps are done. 1 was only partly done. 1 didn’t run.')
   })
 
+  it('our hold beside another’s is never said as done, and a part that had left is', async () => {
+    const a = await waits()
+    const part = JSON.stringify({ part: { did: 'held', holds: ['501'], others: true, shipped: true }, ref: 'only part of the order was put on hold' })
+    await db.prepare("UPDATE outbox_actions SET state = 'needs_check', approved_by = ?, result_json = ? WHERE id = ?").bind(ASKER, part, a.id).run()
+    await show(a.id)
+    expect(cardsIn()[0]!.text).toContain('Approved by Ada. Inhouse holds only part of this order. Another app or a person holds some of the rest.')
+    expect(cardsIn()[0]!.text).toContain('Part of it had already shipped.')
+    expect(cardsIn()[0]!.text).not.toContain('Done')
+    expect(buttons().map(b => b.text.text)).toEqual(['Open in Inhouse'])
+  })
+
+  it('a hold that’s done says a part had already shipped, alone or as a step of a fix', async () => {
+    const a = await waits()
+    await db.prepare("UPDATE outbox_actions SET state = 'sent', approved_by = ?, result_json = ? WHERE id = ?").bind(ASKER, JSON.stringify({ ref: 'order 9001 put on hold, part of it had already shipped (hold 501)' }), a.id).run()
+    await show(a.id)
+    expect(cardsIn()[0]!.text).toContain('Approved by Ada. Done. Part of it had already shipped.')
+    expect(buttons().map(b => b.text.text)).toEqual(['Open in Inhouse'])
+    const [done] = await cardsOf(db, [(await rowOf(db, a.id))!], { memberId: ASKER, role: 'member' }, Date.now())
+    const steps = { items: [{ n: 1, result: 'Sent.' }, { n: 2, result: done!.result }] } as unknown as NonNullable<typeof done>['steps']
+    expect(outcomeText({ ...done!, result: 'All 2 steps are done.', steps }, 'Ada', null)).toBe('Approved by Ada. All 2 steps are done. Step 2: part of it had already shipped.')
+  })
+
   it('a change done only in part says which part', async () => {
     const a = await waits()
     await db.prepare("UPDATE outbox_actions SET state = 'sent', approved_by = ?, result_json = ? WHERE id = ?").bind(ASKER, JSON.stringify({ partial: { sent: ['9001'], refused: ['9002'], unclear: [] } }), a.id).run()

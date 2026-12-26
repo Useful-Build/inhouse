@@ -453,7 +453,7 @@ describe('a fix that holds orders', () => {
     await found(['oversold'], NOW)
     const chat = await start('oversold')
     for (const o of [1, 2, 3]) await action(chat, 'sent', order('hold', o))
-    const said = '3 orders on hold, not shipped.'
+    const said = '3 orders on hold. What’s left won’t ship until the holds are released.'
     expect(await resultOf('oversold')).toMatchObject({ line: said })
     expect(await fixResumeNote(db, { chat_id: chat, state: 'sent' }, LATER)).toContain(`Counted from the changes themselves: ${said} `)
     expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(true)
@@ -462,7 +462,15 @@ describe('a fix that holds orders', () => {
     expect(await row(chat)).toMatchObject({ line: said })
     await action(chat, 'sent', order('release_hold', 2))
     expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(true)
-    expect(await row(chat)).toMatchObject({ line: '2 orders on hold, not shipped. 2 other changes done.' })
+    expect(await row(chat)).toMatchObject({ line: '2 orders on hold. What’s left won’t ship until the holds are released. 2 other changes done.' })
+  })
+
+  it.each(['1 order on hold, not shipped.', '1 order on hold. What’s left won’t ship until the hold is released.'])('a later check never confirms a closed fix that reads "%s"', async line => {
+    await found(['oversold'], NOW)
+    const chat = await start('oversold')
+    await db.prepare("UPDATE today_fixes SET closed_at_ms = ?, outcome = 'done', line = ? WHERE chat_id = ?").bind(NOW + 100, line, chat).run()
+    await runBatch(db, await checkedFixes(db, { clear: ['oversold'], claimedAtMs: LATER, clock: '2:00 PM', nowMs: LATER + 1000, tasks: idle }))
+    expect(await row(chat)).toMatchObject({ line })
   })
 
   it('a stopped one the check no longer finds is not confirmed', async () => {
@@ -470,7 +478,7 @@ describe('a fix that holds orders', () => {
     const chat = await start('oversold')
     await action(chat, 'sent', order('hold', 1))
     await runBatch(db, await checkedFixes(db, { clear: ['oversold'], claimedAtMs: NOW + 1000, clock: '2:00 PM', nowMs: NOW + STARTING_MS + 2000, tasks: idle }))
-    expect(await row(chat)).toMatchObject({ line: '1 order on hold, not shipped. The 2:00 PM check didn’t find it any more.' })
+    expect(await row(chat)).toMatchObject({ line: '1 order on hold. What’s left won’t ship until the hold is released. The 2:00 PM check didn’t find it any more.' })
   })
 })
 
@@ -515,7 +523,7 @@ describe('what Results counts as a fix (failure 10)', () => {
     await action(chat, 'sent', hold(1))
     await action(chat, 'sent')
     await settle(chat)
-    expect(await row(chat)).toMatchObject({ outcome: 'done', line: '1 order on hold, not shipped. 1 other change done.' })
+    expect(await row(chat)).toMatchObject({ outcome: 'done', line: '1 order on hold. What’s left won’t ship until the hold is released. 1 other change done.' })
     expect(await fixed()).toEqual([])
     await action(chat, 'sent', hold(1, 'release_hold'))
     await settle(chat, LATER + 1000)

@@ -23,6 +23,7 @@ import { hubWriteTools, type HubWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
 import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
+import type { CardFactsAsk } from '../../outbox/detail.ts'
 import { keepQuote, takeQuote } from './quotes.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import { taintStore } from '../../egress/taint.ts'
@@ -30,7 +31,7 @@ import type { CleanCardFacts } from '../../outbox/detail.ts'
 import { alertSpend } from '../../usage/spend-alert.ts'
 import { alertApprovalWaiting } from '../../notify-slack/alerts-notices.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
-import type { CardFactsRequest, ConnectGateway } from '../../../hub/index/contract.ts'
+import type { ConnectGateway } from '../../../hub/index/contract.ts'
 import { questionWaits } from '../../questions/agent.ts'
 import { AgentCore } from './core.ts'
 import type {
@@ -375,10 +376,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
 
   /** Stage 1 M3 (card details, #488): card-facts.ts. The answer's tokens go to the fetch leak check's store first. */
-  async cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null> {
+  async cardFacts(req: CardFactsAsk): Promise<CleanCardFacts | null> {
     const taint = taintStore(this.env.DB, this.env.AUDIT_HASH_KEY)
     return cardFactsVia({
-      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'cardFacts'>, requestId: `actions-card-facts-${crypto.randomUUID()}`,
+      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'cardFacts' | 'cardStock'>, requestId: `actions-card-facts-${crypto.randomUUID()}`,
       captureTaint: async body => { await taint.capture(body, { route: 'hub', tool: null }) }, log: entry => console.log(entry),
     }, req)
   }

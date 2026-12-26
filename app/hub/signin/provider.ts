@@ -1,7 +1,7 @@
 // The read provider a client credentials account signs in and reads through. The core owns this
 // interface; a pack's connector module carries its `provider` (connectors/index.ts's list), and signin.ts hands it to
 // SignInCore through SignInDeps. The core never imports a provider's file.
-import type { HubErrorCode, HubResult } from '../index/contract.js'
+import type { CardStockFacts, CardStockIds, HubErrorCode, HubResult } from '../index/contract.js'
 
 /** The hub's one way out to an upstream (signin.ts `upstreamFor`; tests pass their own). */
 export type Upstream = (req: Request) => Promise<Response>
@@ -32,6 +32,10 @@ export type ReadProvider = {
    * script wrote widens it here, so the read only ever returns more than asked, never less.
    */
   prepareRead(document: string, variables: Record<string, unknown> | undefined): { document: string; variables: Record<string, unknown> | undefined }
+  /** The provider's own fixed read of the names a stock card shows. Never a caller's document, so `checkFields` isn't asked. */
+  cardStockRead(stock: CardStockIds): { document: string; variables: Record<string, unknown>; apiVersion: string }
+  /** The names that read answered, or null when it doesn't read. */
+  readCardStock(stock: CardStockIds, data: unknown): CardStockFacts | null
   /** The client credentials grant. Never throws on an upstream answer. */
   requestGrant(upstream: Upstream, config: ClientCredentialsConfig, nowMs: () => number): Promise<GrantOk | GrantFail>
   /** One read with the access token. Never throws on an upstream answer; a 401 is `unauthorized`, re-sent once by the core. */

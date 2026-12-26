@@ -208,6 +208,8 @@ const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
 /** The most minor units in one refund (the operation's own bound). */
 const REFUND_MINOR_MAX = 1_000_000_000
 const LINE_GID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/
+const ITEM_GID = /^gid:\/\/shopify\/InventoryItem\/[1-9][0-9]{0,19}$/
+const LOCATION_GID = /^gid:\/\/shopify\/Location\/[1-9][0-9]{0,19}$/
 const distinct = (ids: string[]) => new Set(ids).size === ids.length
 
 export const CardFactsRequestSchema = z.strictObject({
@@ -222,6 +224,14 @@ export const CardFactsRequestSchema = z.strictObject({
     amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(/^[A-Z]{3}$/).refine(c => currencyDigits(c) !== undefined) }),
     restock: z.boolean(),
   }).optional(),
+})
+
+/** `ConnectGateway.cardStock` (contract.ts CardStockRequest). */
+export const CardStockRequestSchema = z.strictObject({
+  accountId: z.literal('shopify:store'),
+  shop: z.string().regex(SHOP_HANDLE),
+  inventoryItemId: z.string().regex(ITEM_GID).optional(),
+  locationId: z.string().regex(LOCATION_GID),
 })
 
 const capped = (bytes: number) => z.string().max(bytes)

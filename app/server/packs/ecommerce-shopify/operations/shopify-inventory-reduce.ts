@@ -3,7 +3,7 @@
 // put back by us, so it's an exact approval every time, never covered by a grant and never collected into a batch (the
 // 6th waiting card in a chat is refused `too_many_waiting`). A member may approve it (section 0 Q2). N24: no grant;
 // 500 stock units at most in one call. Shared shape: ./shopify-inventory.ts.
-import { ReduceArgsSchema, stockCard, stockItemLine, stockItemRow, STOCK_ROW_HEADS, type ReduceArgs } from './shopify-inventory.ts'
+import { ReduceArgsSchema, stockCard, stockItemLine, stockItemRow, stockNames, STOCK_ROW_HEADS, type ReduceArgs } from './shopify-inventory.ts'
 import { shopScope } from './shopify-order-tags.ts'
 import type { OperationEntry } from '../../../outbox/operations/types.ts'
 
@@ -22,6 +22,7 @@ export const shopifyInventoryReduce: OperationEntry<ReduceArgs> & { key: 'shopif
   itemLine: (a, f) => stockItemLine('-', a, f),
   itemRow: a => stockItemRow('-', a),
   rowHeads: STOCK_ROW_HEADS,
+  ...stockNames,
   effects: { money: false, customer: false, destructive: true, access: false, unreviewed: false },
   memberMay: true,
   reversible: false,

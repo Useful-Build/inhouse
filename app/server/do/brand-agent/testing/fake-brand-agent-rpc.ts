@@ -12,7 +12,7 @@ import type { CheckBackAnswer, CheckBackAsk } from '../check-back.ts'
 import type { StoredScriptRun } from '../invocations.ts'
 import type { CleanCardFacts } from '../../../outbox/detail.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../../outbox/spend.ts'
-import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
+import type { CardFactsAsk } from '../../../outbox/detail.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
 import type { ModelAdmitAnswer, ModelAdmitAsk } from '../ports.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/index.ts'
@@ -183,8 +183,8 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   async actionChanged(actionId: string): Promise<void> { this.log('actionChanged', actionId) }
   /** Stage 1 M3 (card details): `cardFacts`'s answer, and the requests it was asked. */
   cardFactsAnswer: CleanCardFacts | null = null
-  cardFactsAsked: CardFactsRequest[] = []
-  async cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null> {
+  cardFactsAsked: CardFactsAsk[] = []
+  async cardFacts(req: CardFactsAsk): Promise<CleanCardFacts | null> {
     this.log('cardFacts')
     this.cardFactsAsked.push(req)
     return this.cardFactsAnswer

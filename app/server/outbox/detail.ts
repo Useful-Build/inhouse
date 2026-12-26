@@ -10,7 +10,7 @@
 // tool result, an audit line or a notice. They're Shopify's text, which a customer can choose (a name): a person reads
 // them as data on a card; the agent never reads them at all.
 import { z } from 'zod'
-import type { CardFactsRequest, RefundAsk, RefundProblem } from '../../hub/index/contract.ts'
+import type { CardFactsRequest, CardStockIds, RefundAsk, RefundProblem } from '../../hub/index/contract.ts'
 import { DETAIL_TEXT_MAX } from '../../shared/contract/actions.ts'
 import type { ActionDetail, ActionDetailRow } from '../../shared/contract/actions.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
@@ -18,7 +18,10 @@ import { cleanChars, removeLinks } from '../../shared/notify/bound.ts'
 import type { OperationEntry } from './operations/types.ts'
 
 /** What an operation asks the store for: its orders' ids, and its variants' (or a whole product's, for its title). */
-export interface FactsWanted { orderIds: string[]; variantIds: string[]; refund?: RefundAsk }
+export interface FactsWanted { orderIds: string[]; variantIds: string[]; refund?: RefundAsk; stock?: CardStockIds }
+
+/** `FactsWanted` for the store: the hub names a stock change's ids in a read of its own (do/brand-agent/card-facts.ts). */
+export type CardFactsAsk = CardFactsRequest & { stock?: CardStockIds }
 
 /** One order's facts, cleaned. */
 export interface OrderFacts { found: true; name: string | undefined; customer: string | undefined; amount: string | undefined; currency: string | undefined }
@@ -43,6 +46,14 @@ export interface CardFactsView {
   variant(id: string): VariantFacts | NotFound | undefined
   /** Absent when no refund was asked about or it wasn't read. */
   refund?: RefundFacts
+  /** A stock change's names, each absent when it wasn't read. */
+  stock?: StockFacts
+}
+
+/** A stock change's item and location as the store names them, cleaned. */
+export interface StockFacts {
+  item?: { id: string; product: string | undefined; sku: string | undefined }
+  location?: { id: string; name: string | undefined }
 }
 
 /**
@@ -53,16 +64,17 @@ export interface CleanCardFacts {
   orders: ({ id: string } & (OrderFacts | NotFound))[] | null
   variants: ({ id: string } & (VariantFacts | NotFound))[] | null
   refund?: RefundFacts
+  stock?: StockFacts
 }
 
 /** Reads the facts for one request; null when the store didn't answer. Never throws. */
-export type CardFactsReader = (req: CardFactsRequest) => Promise<CardFactsView | null>
+export type CardFactsReader = (req: CardFactsAsk) => Promise<CardFactsView | null>
 
 /** The view the entries read over cleaned facts. */
 export function factsView(c: CleanCardFacts): CardFactsView {
   const orders = new Map((c.orders ?? []).map(({ id, ...f }) => [id, f as OrderFacts | NotFound]))
   const variants = new Map((c.variants ?? []).map(({ id, ...f }) => [id, f as VariantFacts | NotFound]))
-  return { order: id => orders.get(id), variant: id => variants.get(id), ...(c.refund ? { refund: c.refund } : {}) }
+  return { order: id => orders.get(id), variant: id => variants.get(id), ...(c.refund ? { refund: c.refund } : {}), ...(c.stock ? { stock: c.stock } : {}) }
 }
 
 /**
@@ -142,6 +154,14 @@ const Answer = z.discriminatedUnion('ok', [
 const DEFAULT_VARIANT = 'Default Title'
 const VARIANT_TEXT_MAX = 60
 
+/** A variant's product and variant as one name, and its SKU, cleaned. */
+const named = (v: { product: string; variant: string; sku: string | null }) => {
+  // A long product name gives way to its variant: two sizes must never read the same.
+  const of = v.variant === DEFAULT_VARIANT ? undefined : cardText(v.variant, VARIANT_TEXT_MAX)
+  const variant = of === undefined ? '' : `, ${of}`
+  const product = cardText(v.product, DETAIL_TEXT_MAX.product - [...variant].length)
+  return { found: true as const, product: product === undefined ? undefined : cardText(`${product}${variant}`, DETAIL_TEXT_MAX.product), sku: v.sku === null ? undefined : cardText(v.sku, DETAIL_TEXT_MAX.sku) }
+}
 /**
  * The hub's answer for `req`, every string cleaned; null when it doesn't parse, is an error, or answers other ids than
  * the ones asked (an answer about anything else is never shown). `why` names the reason for the log (a closed word).
@@ -155,13 +175,6 @@ export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderId
     got === null || (got.length === asked.length && got.every((x, i) => x.id === asked[i]))
   if (!same(req.orderIds, orders) || !same(req.variantIds, variants)
     || (refund !== undefined && !same(req.refund?.lines.map(l => l.lineItemId) ?? [], refund.lines))) return { facts: null, why: 'other_ids' }
-  const named = (v: { product: string; variant: string; sku: string | null }) => {
-    // A long product name gives way to its variant: two sizes must never read the same.
-    const of = v.variant === DEFAULT_VARIANT ? undefined : cardText(v.variant, VARIANT_TEXT_MAX)
-    const variant = of === undefined ? '' : `, ${of}`
-    const product = cardText(v.product, DETAIL_TEXT_MAX.product - [...variant].length)
-    return { found: true as const, product: product === undefined ? undefined : cardText(`${product}${variant}`, DETAIL_TEXT_MAX.product), sku: v.sku === null ? undefined : cardText(v.sku, DETAIL_TEXT_MAX.sku) }
-  }
   return {
     facts: {
       orders: orders === null ? null : orders.map(o => (!o.found ? { id: o.id, found: false as const } : {
@@ -178,6 +191,32 @@ export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderId
         lines: refund.lines.map(l => (l.found ? { id: l.id, ...named(l), left: l.left } : { id: l.id, found: false as const })),
         payments: refund.payments.map(p => ({ ...p, name: cardText(p.name, DETAIL_TEXT_MAX.product) })),
       } } : {}),
+    },
+  }
+}
+
+const StockAnswer = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    value: z.object({
+      item: z.object({ id: z.string(), product: z.string().max(1000), variant: z.string().max(200), sku: z.string().max(200).nullable() }).optional(),
+      location: z.object({ id: z.string(), name: z.string().max(1000) }).optional(),
+    }),
+  }),
+  z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) }),
+])
+
+/** The hub's names for a stock change's ids, cleaned, on the same terms as `readCardFacts`. */
+export function readStockFacts(raw: unknown, ids: CardStockIds): { facts: StockFacts } | { facts: null; why: string } {
+  const parsed = StockAnswer.safeParse(raw)
+  if (!parsed.success) return { facts: null, why: 'malformed' }
+  if (!parsed.data.ok) return { facts: null, why: parsed.data.error.code.replace(/[^a-z_]/g, '').slice(0, 40) || 'hub_error' }
+  const { item, location } = parsed.data.value
+  if ((item !== undefined && item.id !== ids.inventoryItemId) || (location !== undefined && location.id !== ids.locationId)) return { facts: null, why: 'other_ids' }
+  return {
+    facts: {
+      ...(item ? { item: { id: item.id, ...named(item) } } : {}),
+      ...(location ? { location: { id: location.id, name: cardText(location.name, DETAIL_TEXT_MAX.product) } } : {}),
     },
   }
 }
@@ -226,6 +265,18 @@ export function refundLineRow(f: CardFactsView, lineItemId: string, quantity: nu
 export function refundPaymentRows(f: CardFactsView, words: (minor: number) => string): ActionDetailRow[] {
   const payments = f.refund?.payments ?? []
   return payments.length < 2 ? [] : payments.map((p, i) => row({ ref: `Payment ${i + 1}`, product: p.name, amount: words(p.minor) }))
+}
+
+/**
+ * A stock change's rows: its item (product, variant and SKU) and its location, each only when the store named it, so
+ * what wasn't read stays the id. `product` holds a location's name.
+ */
+export function stockRows(f: CardFactsView): ActionDetailRow[] {
+  const { item, location } = f.stock ?? {}
+  return [
+    ...(item?.product === undefined ? [] : [row({ ref: `Item ${gidNumber(item.id)}`, product: item.product, sku: item.sku })]),
+    ...(location?.name === undefined ? [] : [{ ref: `Location ${gidNumber(location.id)}`, product: location.name }]),
+  ]
 }
 
 /** Rows as a detail: only when every id has one (a part-read list is never shown as if whole). */
