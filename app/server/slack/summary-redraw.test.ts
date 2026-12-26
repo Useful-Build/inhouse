@@ -5,7 +5,11 @@
 //  3. two cards handled at once end with one of them shown as open, or a failed edit is never made again;
 //  4. it edits what the brand's connection posted, or a channel Inhouse is off in, or posts a second summary;
 //  5. it says a problem is gone, or fixed, when nothing says so;
-//  6. yesterday's message keeps its buttons, or is edited over and over.
+//  6. yesterday's message keeps its buttons, or is edited over and over;
+//  7. a check that never read the kind (its tool off, a gap, a rule, more found than shown) says it's gone;
+//  8. Today goes back to an earlier card of the kind, and its line stays ticked or its button starts nothing;
+//  9. what's done after midnight counts for the day before;
+//  10. other work in the app keeps a failing edit from waiting, or from ever being given up.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +25,9 @@ import { instantOf, intlZone, nextDate, prevDate } from '../routines/slots.ts'
 import { itemId, SUMMARY_CHAT } from '../today/ids.ts'
 import { brandZone } from '../today/result.ts'
 import { keptLine, problemLine } from '../today/summary.ts'
-import { addSlot } from '../today/test-kit.ts'
+import { addSlot, deliverEnd, hubTool, hubWith, STORE_READS, STORE_TOOLS } from '../today/test-kit.ts'
+import { CATALOG } from '../../shared/catalog.ts'
+import { gapOf, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import { followSummary, handledTitle, slackSummary, slackSummaryTask, SLACK_SUMMARY_KIND, summaryMayDiffer } from './summary-redraw.ts'
 import { summaryAsBot } from './summary.ts'
 import { resetSlack, slackWorld, stores } from './test-support.ts'
@@ -93,7 +99,7 @@ async function posted(lines: string[], o: { bot?: boolean; title?: string } = {}
 let gen = 1000
 const schedulerOf = (sql: SqlStorage) => ({
   schedule: (t: { id: string; kind: string; dueAtMs: number; payload?: unknown }) => void sql.exec("INSERT OR REPLACE INTO due_tasks (id, kind, gen, due_at_ms, payload_json, attempts, state) VALUES (?, ?, ?, ?, ?, 0, 'ready')", t.id, t.kind, ++gen, t.dueAtMs, JSON.stringify(t.payload)),
-  ensure: () => {}, cancel: (id: string) => void sql.exec('DELETE FROM due_tasks WHERE id = ?', id),
+  ensure: (t: { id: string; kind: string; dueAtMs: number; payload?: unknown }) => void sql.exec("INSERT OR IGNORE INTO due_tasks (id, kind, gen, due_at_ms, payload_json, attempts, state) VALUES (?, ?, ?, ?, ?, 0, 'ready')", t.id, t.kind, ++gen, t.dueAtMs, JSON.stringify(t.payload)), cancel: (id: string) => void sql.exec('DELETE FROM due_tasks WHERE id = ?', id),
 })
 type Due = { due_at_ms: number; payload_json: string }
 const dueIn = (sql: SqlStorage) => sql.exec<Due>('SELECT due_at_ms, payload_json FROM due_tasks WHERE id = ?', slackSummaryTask(date)).toArray()[0]
@@ -101,17 +107,20 @@ const due = () => runInDurableObject(brandAgent(env), (_i, s) => dueIn(s.storage
 /** Runs the task if it's due, and what it left running. */
 const run = (o: { hub?: unknown; during?: (sql: SqlStorage) => Promise<void> } = {}) => runInDurableObject(brandAgent(env), async (_i, s) => {
   const { sql } = s.storage
-  const t = dueIn(sql)
+  const t = sql.exec<Due & { gen: number }>('SELECT due_at_ms, payload_json, gen FROM due_tasks WHERE id = ?', slackSummaryTask(date)).toArray()[0]
   if (t === undefined || t.due_at_ms > clock) return
   const after: Promise<unknown>[] = []
   const ctx = { env: { ...w.env, ...(o.hub === undefined ? {} : { HUB_DELIVERY: o.hub }) } as unknown as Env, sql, scheduler: schedulerOf(sql), nowMs: clock, waitUntil: (p: Promise<unknown>) => void after.push(p) } as unknown as TaskContext
   await slackSummary({ id: slackSummaryTask(date), kind: SLACK_SUMMARY_KIND, gen: 1, dueAtMs: t.due_at_ms, attempts: 0, payload: JSON.parse(t.payload_json) }, ctx)
+  // Done, as the scheduler takes it: a task that wasn't scheduled again is over.
+  sql.exec('DELETE FROM due_tasks WHERE id = ? AND gen = ?', slackSummaryTask(date), t.gen)
   await o.during?.(sql)
   await Promise.all(after)
 })
+const told = () => runInDurableObject(brandAgent(env), (_i, s) => summaryMayDiffer(s.storage.sql, schedulerOf(s.storage.sql), clock))
 /** Today's cards changed, as the object hears it, and the time until it's looked at passes. */
 const changed = async () => {
-  await runInDurableObject(brandAgent(env), (_i, s) => summaryMayDiffer(s.storage.sql, schedulerOf(s.storage.sql), clock))
+  await told()
   clock += 3000
   await run()
 }
@@ -207,8 +216,8 @@ describe('a card handled in the app', () => {
     const shut = new Promise<void>(r => { open = r }), started = new Promise<void>(r => { begun = r })
     const held = { slackBot: async (scope: unknown, call: { do: string }) => { if (call.do === 'edit') { begun(); await shut } return hub.slackBot(scope, call) } }
     await aside(over, 'done')
+    await told()
     clock += 3000
-    await runInDurableObject(brandAgent(env), (_i, s) => summaryMayDiffer(s.storage.sql, schedulerOf(s.storage.sql), clock - 3000))
     await run({ hub: held, during: async sql => {
       await started
       await aside(out, 'done')
@@ -279,6 +288,147 @@ describe('a card handled in the app', () => {
     await changed()
     expect(edits()).toBe(2)
   })
+})
+
+describe('only what Today says', () => {
+  const GORGIAS = hubTool('gorgias_list_things', 'mcp:gorgias')
+  const connected = {
+    accountId: 'mcp:gorgias', slug: 'gorgias', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, trusted: false, paused: false, state: 'live', list: null,
+    tools: [{ name: 'list_things', hubName: 'gorgias_list_things', defHash: 'a'.repeat(64), mode: 'read', hidden: null }], owner: null, destinations: { mcp: CATALOG.find(e => e.key === 'gorgias')!.endpoint },
+  }
+  let time = 10
+  /** A later check through its real end. It reads the store, and the helpdesk unless that's `off`. */
+  const check = async (o: { off?: boolean; gaps?: string[]; more?: Key[] } = {}) => {
+    clock += 5 * MIN
+    const s = await addSlot({ claimed: clock, localDate: date, time: `12:${++time}`, calls: [...STORE_READS, ...(o.off ? [] : ['gorgias_list_things'])], toolsOff: o.off ? ['gorgias'] : [] })
+    clock += MIN
+    const connections = { listConnections: async () => ({ ok: true, value: [connected] }), listAccounts: async () => ({ ok: true, value: [] }) }
+    await deliverEnd(s, { coverage: o.gaps ? 'incomplete' : 'complete', gaps: o.gaps ?? [], items: [], more: o.more ?? [], leads: [] }, clock, { hub: hubWith([...STORE_TOOLS, GORGIAS]), connections })
+    await changed()
+  }
+  const TICKETS = problemLine({ key: 'support-backlog', number: 2 })
+
+  it('a check that never read the kind says nothing of it; one that did, and found none, does (failure 7)', async () => {
+    const tickets = await found('support-backlog')
+    await posted([lineOf('support-backlog')], { title: '1 thing needs the team today' })
+    await run()
+    await check({ gaps: PROBLEM_KINDS['support-backlog'].reads.map(gapOf) })
+    await check({ off: true })
+    // Its card is off Today, as the tool is off, and still nobody looked.
+    expect((await stores.today.read(clock)).items.map(i => i.id)).not.toContain(tickets)
+    expect([shows()[0], edits()]).toEqual(['1 thing needs the team today', 0])
+    await check()
+    expect(shows()).toEqual(['Handled today', [`✓ ${TICKETS} · No longer found`, null]])
+  })
+
+  it('nor does one that left the kind out by a rule, or found more kinds than it shows', async () => {
+    await found('oversold')
+    await posted([lineOf('oversold')], { title: '1 thing needs the team today' })
+    await run()
+    const later = await addSlot({ claimed: noon - 10 * MIN, state: 'ended', ended: noon - 9 * MIN, text: 'found 0 things', localDate: date, time: '11:50' })
+    const say = (text: string, leftOut: unknown) => db.prepare('UPDATE routine_slots SET result_text = ?, left_out_json = ? WHERE slot_key = ?').bind(text, leftOut === null ? null : JSON.stringify(leftOut), later.key).run()
+    await say('found 0 things', [{ rule: 'r1', kind: 'oversold', count: 2, sev: '#b23c22' }])
+    await changed()
+    await say('found 18 things; showing 15', null)
+    await changed()
+    expect(edits()).toBe(0)
+    await say('found 0 things', null)
+    await changed()
+    expect(shows()[1]).toEqual([`✓ ${OVER} · No longer found`, null])
+  })
+
+  it('Today going back to an earlier day’s card keeps the line open, on that card, through set aside and Undo (failure 8)', async () => {
+    const yesterday = await addSlot({ claimed: noon - 1440 * MIN, state: 'ended', ended: noon - 1439 * MIN, text: 'found 1 thing', localDate: prevDate(date) })
+    const a = await found('oversold', { localDate: prevDate(date), on: yesterday })
+    await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES ('fx_ab', 'oversold', ?, 'c_ab', ?, 1)").bind(a, ADA).run()
+    const b = await found('oversold')
+    await posted([lineOf('oversold')], { title: '1 thing needs the team today' })
+    await run()
+    expect(shows()[1]).toEqual([OVER, b])
+    await addSlot({ claimed: noon - 10 * MIN, state: 'ended', ended: noon - 9 * MIN, text: 'found 0 things', localDate: date, time: '11:50' })
+    expect((await stores.today.read(clock)).items.map(i => i.id)).toContain(a)
+    await changed()
+    const open = ['1 thing needs the team today', [OVER, a]]
+    expect(shows()).toEqual(open)
+    await aside(a, 'dismissed')
+    await changed()
+    expect(shows()).toEqual(['Handled today', [`✓ ${OVER} · Set aside`, null]])
+    await aside(a, null, 1)
+    await changed()
+    expect(shows()).toEqual(open)
+  })
+})
+
+describe('the day’s end, and work that isn’t the summary’s (failures 9 and 10)', () => {
+  let over: string, midnight: number
+  beforeEach(async () => {
+    over = await found('oversold')
+    await found('out-of-stock')
+    await posted([lineOf('oversold'), lineOf('out-of-stock')], { title: '2 things need the team today' })
+    midnight = instantOf(zone, nextDate(date), '00:00')
+  })
+  /** The other one is fixed just after midnight. */
+  const fixedAfter = async () => { clock = midnight + MIN; await fixed('out-of-stock', 'x', 'done') }
+
+  it('the last edit fails, a fix closes after midnight, and the retry still shows the day as it was', async () => {
+    await run()
+    await aside(over, 'done')
+    await changed()
+    clock = midnight
+    w.slack.failNext.set('chat.update', 'internal_error')
+    await run()
+    await fixedAfter()
+    await run()
+    expect(shows()).toEqual(['1 of 2 handled today', [`✓ ${OVER} · Done`, null], [OUT, null]])
+    expect(await due()).toBeUndefined()
+  })
+
+  it('a first look after midnight only takes the buttons away', async () => {
+    await fixedAfter()
+    await aside(over, 'done')
+    await run()
+    expect(shows()).toEqual(['2 things need the team today', [OVER, null], [OUT, null]])
+    expect(await due()).toBeUndefined()
+  })
+
+  it('an edit that kept failing until midnight still brings what it had seen that day', async () => {
+    await run()
+    clock = midnight - 10_000
+    await aside(over, 'done')
+    w.slack.failNext.set('chat.update', 'internal_error')
+    await changed()
+    await fixedAfter()
+    await run()
+    expect(shows()).toEqual(['1 of 2 handled today', [`✓ ${OVER} · Done`, null], [OUT, null]])
+  })
+
+  it('a read that ends after midnight isn’t the day’s', async () => {
+    clock = midnight - 1
+    await fixed('oversold', over, 'done', clock)
+    const real = w.agent.busyChats
+    await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) SELECT 'fx_slow', 'out-of-stock', id, 'c_slow', ?, 1 FROM today_items WHERE key = 'out-of-stock'").bind(ADA).run()
+    w.agent.busyChats = async ids => { clock = midnight + 1; return real(ids) }
+    await run()
+    expect(shows()).toEqual(['2 things need the team today', [OVER, null], [OUT, null]])
+  })
+
+  it.each([['that day', () => noon], ['on the last edit', () => midnight]])('news every minute neither shortens a failing edit’s waits nor its count of tries (%s)', async (_, from) => {
+    await run()
+    await aside(over, 'done')
+    clock = from()
+    if (clock === noon) { await told(); clock += 3000 }
+    const start = clock
+    while (clock < start + 40 * 3_600_000 && await due() !== undefined) {
+      w.slack.failNext.set('chat.update', 'internal_error')
+      const before = await due()
+      await told()
+      expect((await due())!.due_at_ms).toBe(before!.due_at_ms)
+      clock += MIN
+      await run()
+    }
+    expect(await due()).toBeUndefined()
+    expect(edits()).toBe(30)
+  }, 60_000)
 })
 
 it('what the brand’s connection posted is never edited, and isn’t followed', async () => {
@@ -352,13 +502,14 @@ it('the object looks at a followed summary soon after Today’s cards change, an
     const { sql } = s.storage
     const far = clock + 3_600_000
     const wait = (payload: object) => schedulerOf(sql).schedule({ id: slackSummaryTask(date), kind: SLACK_SUMMARY_KIND, dueAtMs: far, payload })
-    wait({ tries: 4, shown: 'x' })
+    const idle = { tries: 0, view: null, shown: 'x', idle: true, again: false }
+    wait(idle)
     await i.listsChanged(['routines', 'activity'], null)
     expect(dueIn(sql)!.due_at_ms).toBe(far)
     await i.listsChanged(['problems'], null)
-    expect(dueIn(sql)).toEqual({ due_at_ms: clock + 2000, payload_json: JSON.stringify({ tries: 0, shown: 'x' }) })
+    expect(dueIn(sql)).toEqual({ due_at_ms: clock + 2000, payload_json: JSON.stringify({ ...idle, idle: false }) })
     // What the object's own work changes is heard at the same place.
-    wait({ tries: 0, shown: null })
+    wait(idle)
     ;(i as unknown as { core: { changed(l: string[], o: null): void } }).core.changed(['problems'], null)
     expect(dueIn(sql)!.due_at_ms).toBe(clock + 2000)
     schedulerOf(sql).cancel(slackSummaryTask(date))

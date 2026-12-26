@@ -509,6 +509,8 @@ describe("the scenes' data, literal timelines (failures 6 and 7)", () => {
       .toEqual(['unpaid-orders', 'open-returns', 'out-of-stock'])
     // Low stock comes from the server's own reads, so only their gap covers it.
     expect(receiptOf(slot({ slot_key: 's', failure: 'incomplete', result_text: "found 0 things; couldn't read stock levels" }), new Set())!.filter(r => r.state === 'notRead').map(r => r.key)).toEqual(['low-stock'])
+    // Low stock has no unit of the store's own: a store that was skipped, as a paused one is, never reads as clear of it.
+    expect(receiptOf(slot({ slot_key: 'p', failure: 'incomplete', result_text: 'found 0 things' }), new Set(), [{ tool: 'shopify' }])!.filter(r => r.state === 'clear')).toEqual([])
     expect(receiptOf(null, new Set())).toBeNull()
   })
 })
