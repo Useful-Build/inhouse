@@ -78,11 +78,11 @@ export type ToolContext = {
    * field. Left null, nothing is proposed.
    */
   proposals?: ProposalSink
-  /** Where code_run counts its script's failed reads (contract.ts `CallToolValue`). */
+  /** Where code_run says how its script's reads went (contract.ts `CallToolValue`). */
   reads?: ReadSink
 }
 
-export type ReadSink = { failed: number }
+export type ReadSink = { outcomes: CallToolValue['failedReads'] | null }
 
 /** Where a script's proposals land (`clean` stays null unless the script finished cleanly). */
 export type ProposalSink = { clean: ScriptProposal[] | null }
@@ -288,7 +288,7 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
   if (deps.codemode) ctx.codemode = deps.codemode
   if (gateway) ctx.gateway = gateway
   if (sink) ctx.proposals = sink
-  const reads: ReadSink = { failed: 0 }
+  const reads: ReadSink = { outcomes: null }
   ctx.reads = reads
   const result = await t.run(ctx, parsed.data)
   if (!result.ok) {
@@ -310,7 +310,7 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
     return err('result_too_large', name)
   }
   // A script's proposals, in their own field and only when it finished cleanly (the tool says so).
-  return ok({ data: result.value, ...(sink?.clean ? { proposals: sink.clean } : {}), ...(reads.failed > 0 ? { failedReads: reads.failed } : {}) })
+  return ok({ data: result.value, ...(sink?.clean ? { proposals: sink.clean } : {}), ...(reads.outcomes ? { failedReads: reads.outcomes } : {}) })
 }
 
 /** An account switched off for the turn: as if it weren't set up, so its SignIn isn't asked. */

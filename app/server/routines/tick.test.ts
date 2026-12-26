@@ -441,6 +441,8 @@ describe('a routine that asks a question (test 15, section 6b)', () => {
     await db.prepare('UPDATE routines SET enabled = 0 WHERE id = ?').bind(r.id).run()
     const [turn] = h.runs.turns.values()
     h.due.add(turn.submit.onEnd!.id)
+    await h.tick(six(D1) + 7 * 24 * 60 * MIN)
+    expect((await slotsOf(r.id))[0].state).toBe('started')
     await h.tick(six(D1) + 8 * 24 * 60 * MIN + MIN)
     expect((await slotsOf(r.id)).map(s => [s.state, s.reason])).toEqual([['lost', 'timeout']])
   })

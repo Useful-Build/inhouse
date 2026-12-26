@@ -50,7 +50,7 @@ export function readyDeps(w: ConnWorld, o: { shopify?: ScriptClient; modules?: r
 }
 
 /** A `tools` backend for a script that must not reach it. */
-export const noTools: ScriptTools = { call: async () => { throw new Error('reached') } }
+export const noTools: ScriptTools = { name: () => null, call: async () => { throw new Error('reached') } }
 
 /** A Shopify-shaped connector whose one tool reads a GraphQL answer of `size` characters and returns only its length. */
 export const shopifyLike: ConnectorModule = {

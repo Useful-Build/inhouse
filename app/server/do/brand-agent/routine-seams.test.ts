@@ -111,14 +111,45 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
     expect(seen.get(done.a.turnId)).toEqual([end('k-api-done', done.a, done.at, 'done', null)])
   }))
 
-  it('a done end adds the reads that failed inside scripts to those of the tools called directly', () => inSeams(async h => {
+  it('a done end settles the reads inside scripts with the direct ones, in the order of the calls', () => inSeams(async h => {
     const seen = captureEnds(h)
-    const a = ok(await submit(h, chatOf('k-script'), 'k-script')); await settle()
-    h.core.noteFailedReads(a.turnId, 1)
-    h.core.noteFailedReads(a.turnId, 2)
-    h.push(a.turnId, ev.started(), ev.checkpoint(2), ev.success(), released())
-    await settle()
-    expect(seen.get(a.turnId)?.[0]?.payload).toMatchObject({ failedReads: 3 })
+    const use = (id: string, name: string): RunEventBody =>
+      ({ type: 'sdk', truncated: false, message: { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id, name: `mcp__apps__${name}`, input: {} }] } } })
+    const answer = (id: string, isError = false): RunEventBody =>
+      ({ type: 'sdk', truncated: false, message: { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'x' }] } } })
+    /** A call in order: a direct one that works or fails, or a script with what its reads did. */
+    type Call = [name: string, failed: boolean] | { failed?: string[]; worked?: string[] }
+    const failedReads = async (key: string, ...calls: Call[]) => {
+      const a = ok(await submit(h, chatOf(key), key)); await settle()
+      h.push(a.turnId, ev.started()); await settle()
+      for (const [i, c] of calls.entries()) {
+        const id = `tu_${key}_${i}`
+        h.push(a.turnId, use(id, Array.isArray(c) ? c[0] : 'code_run')); await settle()
+        if (!Array.isArray(c)) {
+          h.sql.exec('INSERT INTO tool_invocations (turn_id, tool_use_id, tool_name, input_sha256, at_ms) VALUES (?, ?, ?, ?, ?)', a.turnId, id, 'mcp__apps__code_run', 'same', i)
+          h.core.noteFailedReads(a.turnId, 'same', { failed: c.failed ?? [], worked: c.worked ?? [] })
+        }
+        h.push(a.turnId, answer(id, Array.isArray(c) && c[1])); await settle()
+      }
+      h.push(a.turnId, ev.checkpoint(2), ev.success(), released())
+      await settle()
+      return (seen.get(a.turnId)?.[0]?.payload as { failedReads?: number }).failedReads ?? 0
+    }
+    expect(await failedReads('k-s-kept', { failed: ['desk_search'] }, { worked: ['orders_search'] })).toBe(1)
+    expect(await failedReads('k-s-again', { failed: ['desk_search'] }, { worked: ['desk_search'] })).toBe(0)
+    expect(await failedReads('k-s-direct', { failed: ['desk_search'] }, ['desk_search', false])).toBe(0)
+    expect(await failedReads('k-d-script', ['desk_search', true], { worked: ['desk_search'] })).toBe(0)
+    expect(await failedReads('k-s-before', ['desk_search', false], { failed: ['desk_search'] })).toBe(1)
+    expect(await failedReads('k-s-both', { failed: ['desk_search'] }, ['desk_search', true])).toBe(1)
+  }))
+
+  it('a turn put back to run again drops what its scripts noted', () => inSeams(async h => {
+    const a = ok(await submit(h, chatOf('k-again'), 'k-again')); await settle()
+    h.core.noteFailedReads(a.turnId, 'same', { failed: ['desk_search'], worked: [] })
+    const noted = () => h.sql.exec<{ j: string | null }>('SELECT script_reads_json AS j FROM turns WHERE turn_id = ?', a.turnId).one().j
+    expect(noted()).toContain('desk_search')
+    ;(h.core as unknown as { requeue(t: unknown, counts: boolean, advance: boolean): void }).requeue(h.sql.exec('SELECT * FROM turns WHERE turn_id = ?', a.turnId).one(), false, false)
+    expect(noted()).toBeNull()
   }))
 
   it('a done end counts the app tools whose last answer was an error, never one that worked on a later try or one that is no app read', () => inSeams(async h => {

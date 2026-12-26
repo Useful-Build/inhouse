@@ -3,6 +3,7 @@
 // (`BrandAgentRpc`: the egress, the API handlers, the Runner objects, the health signals). W1's first PR defines them
 // with a fake of each under testing/; W2, W3 and W4 fill the real pool, files and usage ports. Every amount is in
 // micro-USD, every time in epoch ms.
+import type { ScriptReads } from './script-reads.ts'
 import type { AdmitRefusal, Admitted, StoredScriptRun } from './invocations.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
 import type { HubWriteTools } from './write-tools.ts'
@@ -565,8 +566,8 @@ export interface BrandAgentRpc {
    * store didn't answer. Display only.
    */
   cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null>
-  /** Adds the reads a script of this turn had fail to the turn's count, which its end task reads. */
-  noteFailedReads(turnId: string, failed: number): Promise<void>
+  /** Keeps how a script's reads went on its turn, which the turn's end task reads. `inputSha256`: the `code_run` call's. */
+  noteFailedReads(turnId: string, inputSha256: string, reads: ScriptReads): Promise<void>
   /** Keeps a price quote a connected tool's read answered with, on the turn (quotes.ts). */
   keepQuote(turnId: string, quote: SpendQuote): Promise<void>
   /** The quote a call stands for, from this turn's own task and person only, marked used; null when there is none (quotes.ts). */

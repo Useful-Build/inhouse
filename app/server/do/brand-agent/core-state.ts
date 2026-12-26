@@ -1,4 +1,6 @@
 // AgentCore, part 1 of 4: its parts, reads and events, and the fence and endings the later parts call. core.ts is the entry: the class is split in layers, each extending the one before.
+import type { ScriptReads } from './script-reads.ts'
+import { CODE_RUN_TOOL } from './invocations.ts'
 import type { MessagePart, ProposedRule } from '../../../shared/contract/chat.ts'
 import type { QuestionState } from '../../../shared/contract/questions.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
@@ -413,21 +415,41 @@ export abstract class AgentCoreState {
     return { ...(row?.status == null ? {} : { apiStatus: row.status }), ...(row?.own_limit == null ? {} : { ownLimit: row.own_limit }) }
   }
 
-  /** Adds the reads a script of this turn had fail, for its end task (failedReadsOf). */
-  noteFailedReads(turnId: string, failed: number): void {
-    this.sql.exec('UPDATE turns SET script_failed_reads = script_failed_reads + ? WHERE turn_id = ?', failed, turnId)
+  /**
+   * Keeps how one script's reads went, under its `code_run` call, so the turn's end can settle it among the direct reads
+   * in the order the calls were made. The call is the newest of that input: its record is stored before it runs.
+   */
+  noteFailedReads(turnId: string, inputSha256: string, reads: ScriptReads): void {
+    const call = this.sql.exec<{ tool_use_id: string }>(
+      'SELECT tool_use_id FROM tool_invocations WHERE turn_id = ? AND tool_name = ? AND input_sha256 = ? ORDER BY at_ms DESC, rowid DESC LIMIT 1',
+      turnId, CODE_RUN_TOOL, inputSha256).toArray()[0]
+    this.sql.exec("UPDATE turns SET script_reads_json = json_insert(COALESCE(script_reads_json, '[]'), '$[#]', json(?)) WHERE turn_id = ?",
+      JSON.stringify({ call: call?.tool_use_id ?? null, ...reads }), turnId)
   }
 
   /**
-   * How many of the connected apps' read tools the turn called failed with no later call of the same tool that worked, its
-   * helpers' calls included, and how many reads failed that way inside its scripts (the hub counts those per script).
+   * How many of the connected apps' reads the turn made failed with no later one of the same name that worked: its direct
+   * calls (its helpers' too) and the reads inside its scripts, taken in the order of the calls.
    */
   private failedReadsOf(t: TurnRow): number {
-    return t.script_failed_reads + this.sql.exec<{ n: number }>(
-      `SELECT COUNT(DISTINCT json_extract(f.json, '$.tool')) AS n FROM turn_trace f
-        WHERE f.turn_id = ? AND f.outcome = 'error' AND json_extract(f.json, '$.tool') GLOB 'mcp__apps__*'
-          AND NOT EXISTS (SELECT 1 FROM turn_trace w WHERE w.turn_id = f.turn_id AND w.n > f.n AND w.outcome = 'ok'
-            AND json_extract(w.json, '$.tool') = json_extract(f.json, '$.tool'))`, t.turn_id).one().n
+    const notes = new Map((JSON.parse(t.script_reads_json ?? '[]') as (ScriptReads & { call: string | null })[]).map((n, i) => [n.call ?? `unplaced:${i}`, n]))
+    const unread = new Set<string>()
+    const steps = this.sql.exec<{ id: string | null; tool: string; outcome: string | null }>(
+      `SELECT json_extract(json, '$.id') AS id, json_extract(json, '$.tool') AS tool, outcome FROM turn_trace
+        WHERE turn_id = ? AND json_extract(json, '$.tool') GLOB 'mcp__apps__*' ORDER BY n`, t.turn_id).toArray()
+    for (const s of steps) {
+      const name = s.tool.slice('mcp__apps__'.length)
+      if (s.outcome === 'ok') unread.delete(name)
+      else if (s.outcome === 'error') unread.add(name)
+      const note = s.id === null ? undefined : notes.get(s.id)
+      if (!note) continue
+      notes.delete(s.id!)
+      for (const n of note.worked) unread.delete(n)
+      for (const n of note.failed) unread.add(n)
+    }
+    // A note whose call has no step here can't be placed: its failures stand.
+    for (const note of notes.values()) for (const n of note.failed) unread.add(n)
+    return unread.size
   }
 
   /** The actions the chat's turns asked for or were answered with, those of the turns before a question included. */

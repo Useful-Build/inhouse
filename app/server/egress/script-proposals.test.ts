@@ -99,7 +99,7 @@ class BrandAgentFace extends RpcTarget {
   }
 }
 
-type Answer = { data: unknown; failedReads?: number; proposals?: { tool: string; args: unknown }[] }
+type Answer = { data: unknown; failedReads?: { failed: string[]; worked: string[] }; proposals?: { tool: string; args: unknown }[] }
 
 /** A hub whose code_run answers `answer` (each call takes the next one); every call and its options kept. */
 function fakeHub(answers: Answer[]) {
@@ -591,26 +591,30 @@ describe('a script\'s failed reads', () => {
     expect(FAILED_READS_MAX).toBe(HUB_FAILED_READS_MAX)
   })
 
+  const reads = { failed: ['desk_search'], worked: ['graphql'] }
+
   for (const [leg, admit] of [['a plain read', 'no_match'], ['a proposing call', 'ok']] as const) {
-    it(`${leg}: counted on the turn, and the model reads exactly what it read without them`, async () => {
+    it(`${leg}: kept on the turn under the call's input hash, and the model reads exactly what it read without them`, async () => {
       const before = setup([{ data }], { admit })
-      const after = setup([{ data, failedReads: 2 }], { admit })
+      const after = setup([{ data, failedReads: reads }], { admit })
       expect((await after.run()).texts).toEqual((await before.run()).texts)
-      expect(noted(after)).toEqual([[after.turnId, 2]])
+      expect(noted(after)).toEqual([[after.turnId, await auditInputSha256(CODE), reads]])
       expect(noted(before)).toEqual([])
     })
   }
 
-  it('a replay answers from the stored set and counts nothing again', async () => {
-    const s = setup([{ data, failedReads: 1 }])
+  it('a replay answers from the stored set and notes nothing again', async () => {
+    const s = setup([{ data, failedReads: reads }])
     await s.run()
     await s.run()
-    expect(noted(s)).toEqual([[s.turnId, 1]])
+    expect(noted(s)).toHaveLength(1)
   })
 
-  it('a count out of bounds is refused, never recorded', async () => {
-    const s = setup([{ data, failedReads: FAILED_READS_MAX + 1 }], { admit: 'no_match' })
-    expect((await s.run()).isError).toBe(true)
-    expect(noted(s)).toEqual([])
+  it('a list past the bound, or a name that is no read name, is refused, never kept', async () => {
+    for (const bad of [{ failed: Array.from({ length: FAILED_READS_MAX + 1 }, () => 'a'), worked: [] }, { failed: ['query { orders }'], worked: [] }]) {
+      const s = setup([{ data, failedReads: bad }], { admit: 'no_match' })
+      expect((await s.run()).isError).toBe(true)
+      expect(noted(s)).toEqual([])
+    }
   })
 })

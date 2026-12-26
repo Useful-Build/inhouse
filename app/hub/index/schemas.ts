@@ -144,9 +144,12 @@ export const ListToolsOptionsSchema = z.strictObject({ name: ToolNameSchema.opti
 
 // A script's proposals, in their own field of a call's answer (contract.ts CallToolValue).
 export const ScriptProposalSchema = z.strictObject({ tool: ToolNameSchema, args: z.unknown() })
-/** The most failed reads an answer counts. Only "any at all" is read today; the bound keeps a script's loop from growing it. */
+/** The most read names each list of a script's `failedReads` carries, so a script's loop can't grow the answer. */
 export const FAILED_READS_MAX = 100
-export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional(), failedReads: z.int().min(1).max(FAILED_READS_MAX).optional() })
+/** A read's name: a hub tool name, `graphql`, or `graphql:` and a query's short hash. */
+export const READ_NAME = /^[a-z][a-z0-9_:]{0,49}$/
+const readNames = z.array(z.string().regex(READ_NAME)).max(FAILED_READS_MAX)
+export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional(), failedReads: z.strictObject({ failed: readNames, worked: readNames }).optional() })
 
 // The write entrypoint's request and result (contract.ts WriteRequest, WriteResult).
 // Built from WRITE_OPERATIONS' one source, shared/packs/installed.ts; schemas.test.ts checks it equals WRITE_OPERATIONS.

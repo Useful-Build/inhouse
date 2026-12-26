@@ -311,7 +311,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
             `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
   Covered:  server/api/routines.test.ts (route 175 allowed and refused, a stored part of an unknown kind still opening
-            the run), hub/codemode/api.test.ts and server/egress/script-proposals.test.ts (a script's failed reads
+            the run), hub/codemode/api.test.ts and server/egress/script-proposals.test.ts (how a script's reads went
             reaching the turn, the model's text unchanged), server/api/routine-run-report.test.ts (the
             check's run through the real end, then routes 86 and 175 as a Member: the report names the stored cards,
             a working note stays out, failed, invalid, running, lost and older runs, the newest page only),
@@ -334,7 +334,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
             and the run opens with the report as one message naming the stored card)
   Gaps:     the run's own list of approval cards leaves out a card an earlier run made (it is on Approvals, and on that
-            run); a read that fails inside a `code_run` script is counted per script, so a later script that reads it doesn't clear it (the run says it couldn't check), and a request the source refused as wrong (bad arguments or query, an unknown tool) isn't counted inside a script; a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
+            run); inside a `code_run` script a read is told by its tool's name, so one that works clears an earlier failed one of that tool whatever was asked, and a made-up name or bad arguments aren't counted (a Shopify query Shopify refused is cleared by any later one that works, one that failed otherwise only by the same query); a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
             tries to read it, sends nothing and says so only in its text still reads "Nothing to report"; the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
             by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
             were kept says how many cards it found, not which; a one-line finding followed by another step

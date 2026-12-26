@@ -102,8 +102,8 @@ describe('code_run: the module', () => {
   })
 })
 
-describe('code_run: failed reads ride beside the answer', () => {
-  it('counts them outside data, which stays as it was; none sends no field', async () => {
+describe('code_run: how its reads went rides beside the answer', () => {
+  it('names them outside data, which stays as it was', async () => {
     const w = world()
     w.deps.shopifyFor = () => ({ graphql: async () => ({ ok: false, error: { code: 'internal', message: 'x' } }) })
     w.deps.codemode = {
@@ -113,7 +113,7 @@ describe('code_run: failed reads ride beside the answer', () => {
         return { outcome: 'ok', result: 'none', calls: api.calls, bytes: api.bytes, ms: 1, carried: [] }
       },
     }
-    expect(await call(w, runScope('run-1'))).toEqual({ ok: true, value: { data: { result: 'none', calls: 1, ms: 1 }, failedReads: 1 } })
+    expect(await call(w, runScope('run-1'))).toEqual({ ok: true, value: { data: { result: 'none', calls: 1, ms: 1 }, failedReads: { failed: [expect.stringMatching(/^graphql:/)], worked: [] } } })
   })
 })
 

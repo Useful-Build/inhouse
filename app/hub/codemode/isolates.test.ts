@@ -289,7 +289,7 @@ describe('the sandbox gives up on a turn it can\'t get within its deadline (#808
     const asking = new Promise<void>(r => (asked = r))
     const acquire = ledger.acquire.bind(ledger)
     ledger.acquire = (...args) => (asked(), acquire(...args))
-    const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, { call: async () => ({ ok: true, value: null, bytes: 0 }) })
+    const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, { name: () => null, call: async () => ({ ok: true, value: null, bytes: 0 }) })
     const first = sandbox.run(code, api())
     await asking
     await clock.advance(49)

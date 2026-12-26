@@ -1,6 +1,7 @@
 // A fake BrandAgentRpc (p3-design section 12) for the egress's (W3) and the pool's (W2) tests: it records every call
 // and answers what a test sets. Token checks go through a real `RunTokens` when one is given (W3's scope property runs
 // on the real tokens.ts), else through `grants`, a map from token hash to grant.
+import type { ScriptReads } from '../script-reads.ts'
 import type {
   Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentRpc, DeferDecision, RunScope, DrainState, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, PersonDataAnswer, PoolHealth, Refusal, RunsHealth,
   SubmitTurn,
@@ -190,8 +191,8 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   }
   /** The quotes kept, by turn (`keepQuote`); `takeQuote` finds one from the same turn only, marked used as the object does. */
   quotes = new Map<string, KeptQuote[]>()
-  async noteFailedReads(turnId: string, failed: number): Promise<void> {
-    this.calls.push({ method: 'noteFailedReads', args: [turnId, failed] })
+  async noteFailedReads(turnId: string, inputSha256: string, reads: ScriptReads): Promise<void> {
+    this.calls.push({ method: 'noteFailedReads', args: [turnId, inputSha256, reads] })
   }
   async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
     this.log('keepQuote', turnId, quote)
