@@ -317,14 +317,17 @@ export function toolAccess(ctx: Ctx, key: string): string {
   return ['Read only', 'Read, plus drafts you approve', 'Read, drafts and agreed jobs within limits'][ctx.S]!
 }
 
+/** When a login expired: its time today ("at 5:41 AM"), else the day ("on Nov 14"): a bare time on an earlier day reads as today's. */
+const loginExpiredAt = (at: Instant, d: Display): string => daysBefore(at, nowOf(), d) === 0 ? `at ${fmtTime(at, d)}` : `on ${fmtDay(at, d)}`
+
 export function toolView(ctx: Ctx, key: string): ToolView {
   const d = toolDetail(ctx.data, key)
   const state = toolState(ctx, key)
   const d0 = display()
   // `disconnected` means `tools.connection` has this tool (toolState), with when its login failed.
-  const lostAt = state === 'disconnected' ? fmtTime(ctx.data.tools.connection[key]!.since, d0) : ''
+  const lostAt = state === 'disconnected' ? loginExpiredAt(ctx.data.tools.connection[key]!.since, d0) : ''
   // A first login that failed (never connected, so `off`): the same failed-login status and line as a lost one.
-  const failedFirst = state === 'off' && d.loginFailedAt ? fmtTime(d.loginFailedAt, d0) : null
+  const failedFirst = state === 'off' && d.loginFailedAt ? loginExpiredAt(d.loginFailedAt, d0) : null
   const lastRead = ctx.data.tools.lastRead[key] ?? ctx.data.tools.lastRead.default
   const hasLastRead = lastRead.ms > 0
   const readAt = hasLastRead ? fmtTime(lastRead, d0) : ''
@@ -338,7 +341,7 @@ export function toolView(ctx: Ctx, key: string): ToolView {
   const offered = (ab: ToolAbility) => !ctx.noStages || (ab.need <= ctx.S && (ab.key !== 'draft' || !!d.acts))
   return {
     key, name: d.name, state,
-    statusText: failedFirst !== null ? `Disconnected · login expired at ${failedFirst}` : { connecting: 'Being connected', connected: 'Connected', paused: 'Access paused', disconnected: `Disconnected · login expired at ${lostAt}`, off: 'Not connected' }[state],
+    statusText: failedFirst !== null ? `Disconnected · login expired ${failedFirst}` : { connecting: 'Being connected', connected: 'Connected', paused: 'Access paused', disconnected: `Disconnected · login expired ${lostAt}`, off: 'Not connected' }[state],
     // Being connected: on day one, when Today's setup list says it connects; else when it goes live ("Live by Fri, Nov 20").
     listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: !hasLastRead ? 'Connected' : readDay === 'today' ? `Read ${readAt}` : `Read ${readDay}, ${readAt}`, paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
     connectedRow: state === 'connecting' ? 'Not yet' : state === 'off' ? 'Not connected' : sinceLine(d, d0),
@@ -806,7 +809,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       const { key: tool, since: at } = lostTool(ctx)!
       const name = toolDetail(ctx.data, tool).name
       rows.push({ ...base, ...when(morning.at), icon: 'link_off', text: `Couldn't read ${name}: the login expired`, who: 'Skipped', kind: 'problem', trace: morning.trace,
-        iconTone: 'bg-destructive-tint text-destructive', why: `The ${name} login expired at ${fmtTime(at, d0)}.`,
+        iconTone: 'bg-destructive-tint text-destructive', why: `The ${name} login expired ${loginExpiredAt(at, d0)}.`,
         result: "It tried 3 times, then carried on without it. Customer issues may be missing from today's list. Nothing was changed.",
         by: 'Inhouse agent, on schedule.', fix: `Reconnect ${name} in Tools. It reads it again at the next check.` })
     }

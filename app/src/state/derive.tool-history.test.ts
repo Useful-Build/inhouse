@@ -7,8 +7,9 @@
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, StageIndex, ToolDetail, ToolsData } from '../agent/types'
-import { toolState, toolView } from './derive'
-import { setNow } from './display'
+import { fmtDay, fmtTime } from '../lib/format'
+import { activityRows, toolState, toolView } from './derive'
+import { display, setNow } from './display'
 import type { Ctx } from './derive'
 
 const stub = new HttpAgent()
@@ -36,6 +37,7 @@ describe('a tool with a history here', () => {
 
   // A first login that failed (never connected) says so with the page's existing copy, not "Not connected".
   test('a first login that failed (loginFailedAt, nothing connected): off, with the failed-login status and "Needs reconnecting"', () => {
+    setNow(() => Date.UTC(2026, 10, 20, 12, 0, 0))
     const ctx = ctxOf({ details: { shopify: detail({ name: 'Shopify', accountId: 'shopify:store', loginFailedAt: at('2026-11-20T09:00:00.000Z') }) } })
     expect(toolState(ctx, 'shopify')).toBe('off')
     const v = toolView(ctx, 'shopify')
@@ -59,6 +61,7 @@ describe('a tool with a history here', () => {
 
   test('unrecorded lastRead (epoch 0) reads "Connected" on lists and "Not yet" on the tool page', () => {
     // The page leaves the row out for a null, rather than say "Not yet" of a store that is read every day.
+    setNow(() => Date.UTC(2026, 10, 20, 12, 0, 0))
     const connected = ctxOf({
       connected: ['shopify'],
       details: { shopify: detail({ name: 'Shopify', since: at('2026-11-01T09:00:00.000Z') }) },
@@ -92,5 +95,20 @@ describe('a tool with a history here', () => {
       details: { shopify: detail({ name: 'Shopify', since: at('2026-11-01T09:00:00.000Z') }) },
     })
     expect(toolView(today, 'shopify').lastRead).toMatch(/^Today, /)
+  })
+
+  // A login that expired today says its time; one from an earlier day says the day, on the tool chip and in Activity.
+  test('a login that expired today says its time, and one from an earlier day says the day', () => {
+    setNow(() => Date.UTC(2026, 10, 16, 18, 0, 0))
+    const today = at('2026-11-16T12:00:00.000Z')
+    const earlier = at('2026-11-14T08:00:00.000Z')
+    for (const [since, words] of [[today, `at ${fmtTime(today, display())}`], [earlier, `on ${fmtDay(earlier, display())}`]] as const) {
+      const base = ctxOf({ connected: ['shopify'], connection: { shopify: { status: 'disconnected', since } }, details: { shopify: detail({ name: 'Shopify', since: at('2026-11-01T09:00:00.000Z') }) } })
+      expect(toolView(base, 'shopify').statusText).toBe(`Disconnected · login expired ${words}`)
+      const firstFailed = ctxOf({ details: { shopify: detail({ name: 'Shopify', loginFailedAt: since }) } })
+      expect(toolView(firstFailed, 'shopify').statusText).toBe(`Disconnected · login expired ${words}`)
+      const ctx: Ctx = { ...base, data: { ...base.data, activity: { today: [{ at: at('2026-11-16T07:30:00.000Z'), kind: 'read', text: 'Morning check: read {read} tools, {result}', who: 'Read only', why: 'Scheduled routine.', result: 'Nothing was changed.', by: { text: 'Inhouse agent, on schedule.', times: {} }, trace: 'morning' }], earlier: [] } } }
+      expect(activityRows(ctx).find(r => r.text.startsWith("Couldn't read"))?.why).toBe(`The Shopify login expired ${words}.`)
+    }
   })
 })
