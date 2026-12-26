@@ -95,7 +95,7 @@ describe('a built-in tool, a channel and the catalog', () => {
       connected: ['shopify'], beingConnected: ['shopify', 'klaviyo'],
       catalog: [{ k: 'zendesk', name: 'Zendesk', desc: 'Tickets', accountId: 'zendesk:desk' }, { k: 'quickbooks', name: 'QuickBooks', desc: 'Books', accountId: 'qb:books' }],
       details: { shopify: detail('Shopify'), klaviyo: detail('Klaviyo'), zendesk: detail('Zendesk', { loginFailedAt: { iso: '', ms: 1 } }) },
-    }, { failed: { zendesk: '5:41 AM' }, states: { shopify: 'disconnected' } })
+    }, { failed: { zendesk: 'at 5:41 AM' }, states: { shopify: 'disconnected' } })
     expect(connected).toEqual([{ kind: 'tool', key: 'shopify', name: 'Shopify', working: false }])
     expect(notConnected).toEqual([
       { kind: 'tool', key: 'klaviyo', name: 'Klaviyo', status: 'line of klaviyo', reason: null, action: null, remove: false, offered: false },
@@ -106,13 +106,13 @@ describe('a built-in tool, a channel and the catalog', () => {
 
   test("where this client can't sign in a built-in tool, a failed first login offers no button and says who can fix it", () => {
     const catalog = [{ k: 'shopify', name: 'Shopify', desc: 'Store', accountId: 'shopify:store' }]
-    const [row] = list({ catalog }, { signsInBuiltIns: false, failed: { shopify: '5:41 AM' } }).notConnected
-    expect(row).toMatchObject({ status: "Didn't connect", action: null, reason: `Its login failed at 5:41 AM. Inhouse sets up this login. ${SUPPORT_LINE}` })
+    const [row] = list({ catalog }, { signsInBuiltIns: false, failed: { shopify: 'on Nov 14' } }).notConnected
+    expect(row).toMatchObject({ status: "Didn't connect", action: null, reason: `Its login failed on Nov 14. Inhouse sets up this login. ${SUPPORT_LINE}` })
   })
 
   test('a Member gets no button on a failed or offered tool, and a tool with no account to connect gets none either', () => {
     const catalog = [{ k: 'zendesk', name: 'Zendesk', desc: '', accountId: 'zendesk:desk' }, { k: 'shipstation', name: 'ShipStation', desc: '' }]
-    expect(list({ catalog }, { who: 'member', failed: { zendesk: '5:41 AM' } }).notConnected.map(r => r.action)).toEqual([null, null])
+    expect(list({ catalog }, { who: 'member', failed: { zendesk: 'at 5:41 AM' } }).notConnected.map(r => r.action)).toEqual([null, null])
     expect(list({ catalog }).notConnected.map(r => [r.key, r.action?.label ?? null])).toEqual([['shipstation', null], ['zendesk', 'Connect']])
   })
 
