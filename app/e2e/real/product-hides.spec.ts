@@ -1,7 +1,10 @@
 // The product hides what only the demo wires (`demo !== null` at each call site): Attach's "From Google
-// Drive" and "Screenshot of this page", and the account menu's Help and guides. Dropping a
+// Drive" and "Screenshot of this page", the account menu's Help and guides, and an open task's Export. Dropping a
 // guard fails here. Each hidden item is checked next to one that must show, so an empty or closed menu
-// can't pass. The demo shows all of them (e2e/not-connected-stubs.spec.ts, e2e/help-account-menu.spec.ts).
+// can't pass. The demo shows all of them (e2e/not-connected-stubs.spec.ts, e2e/help-account-menu.spec.ts,
+// e2e/chats-manage.spec.ts).
+import { createChat } from '../api/chat-kit.ts'
+import { actor } from '../api/kit.ts'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 
@@ -33,4 +36,14 @@ test("The product's composer and account menu leave out the demo-only items", as
   const account = page.getByRole('menu', { name: 'Account' })
   await expect(account.getByRole('menuitem', { name: 'Your settings' })).toBeVisible()
   await expect(account.getByRole('menuitem', { name: 'Help and guides' })).toHaveCount(0)
+})
+
+test("The product's task menu has no Export", async ({ page, context, request }) => {
+  const id = await createChat(request, actor('admin'), undefined, 'Product hides export')
+  await signInAs(context, 'admin')
+  await open(page, 'admin', `#/chats/${id}`)
+  await page.locator('header').getByRole('button', { name: /^Task actions/ }).click()
+  const menu = page.getByRole('menu', { name: 'Task actions' })
+  await expect(menu.getByRole('menuitem', { name: 'Copy link' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Export' })).toHaveCount(0)
 })

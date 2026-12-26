@@ -1825,7 +1825,7 @@ Chat: See all and management
             tasks match" is only said once every task is read; rename, pin, copy link, delete with Undo, bulk delete
             (Select all takes every task, however many); demo open-chat bar offers
             Export (hidden in product); a reload keeps changes until Reset demo
-  Covered:  e2e/chats-manage.spec.ts, e2e/sample-data.spec.ts,
+  Covered:  e2e/chats-manage.spec.ts, e2e/real/product-hides.spec.ts (no Export), e2e/sample-data.spec.ts,
             src/screens/chat/ChatList.paging.test.ts (an older task found, a failed page and Retry, a list that couldn't
             be read, Select all over 51 tasks), src/agent/http/chat-client.test.ts (the pages, the pins),
             server/api/chats.test.ts (older pinned tasks come with the first page)
