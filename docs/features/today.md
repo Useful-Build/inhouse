@@ -357,7 +357,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
-            today or earlier ("Today, Nov 16", or "Nov 12, passed"); the order covers the delivery and 30 days after, less what is there and coming, raised to the
+            today or earlier ("Today, Nov 16", or "Nov 12, passed"). The words are read on the brand's own day, so a card read after
+            midnight counts from the new day (title, big number, facts, note and the back's other products; a run-out day that
+            has gone says "was due to run out"), while the sum on its back stays as it was counted; the order covers the delivery and 30 days after, less what is there and coming, raised to the
             minimum order and then to whole packs; the cost is that times the unit cost. A product that went a day or more without a sale,
             as when it's sold out or not on sale yet (`paceMayBeLow`; never a slow seller's ordinary gap), may sell
             faster than those 14 days say: the card's back says so, and `supply_get` marks it for the agent to ask first. Amber, or red when any of them
@@ -386,7 +388,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             `supply_get` says who set each saved fact and when. A save is one Activity line under the person's name, needs no approval, and
             works today's card out again. The demo's Busy morning shows the card with every fact
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
-            changes; the card's words with each fact missing; any card fits what Today stores), server/stock/task.test.ts
+            changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
             server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, e2e/ship/worth-it.spec.ts (the reel: S1),
