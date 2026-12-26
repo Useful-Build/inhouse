@@ -315,12 +315,15 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             its list again once (new cards join the end); No covers what it showed too; an approved batch goes out at once, as a
             single card does; while it goes out its card (in its chat and on Approvals, where it stays until it's out) offers a
             quiet "Stop the rest" to the person who asked and the person who approved (nobody else, an Admin included; the
-            server decides, `POST /api/actions/:id/stop` with the card's rev), with the caption "What already went out stays. The
-            rest doesn’t go out." and the toast "Stopped. What already went out stays."; what hadn't gone out is withdrawn, what
-            went out stays, one on its way keeps its result (and may still need a check), and the card ends as "Sent. 20 of 40
+            server decides, `POST /api/actions/:id/stop` with the card's rev), with the caption "What’s out or on its way stays. The
+            rest doesn’t go out." and in its chat the toast "Stopped. What’s out or on its way stays." (Approvals says it in its line
+            instead); what hadn't gone out is withdrawn, what
+            went out stays, one on its way keeps its result (and may still need a check; until then the card stays put as "Stopped"
+            and says "The rest is stopped. What’s already on its way still finishes.", in Slack too), and the card ends as "Sent. 20 of 40
             went out; someone stopped the rest. 20 didn’t run." under "Partly done", or, with none out, "Withdrawn" with "Someone stopped it before
-            any of it went out."; the Slack card and `approval_get` give the same counts; the other of the two people gets one
-            notice with them; a press with nothing left to stop shows the card as it is now; in the demo a batch goes out 20 at
+            any of it went out.", or, with none out and some failed, "It didn’t go out. Someone stopped the rest: 1 failed and 4
+            didn’t run."; the Slack card and `approval_get` give the same counts; the other of the two people gets one
+            notice with them ("An approved change was stopped"); a press with nothing left to stop shows the card as it is now; in the demo a batch goes out 20 at
             a time, so one over 20 can be stopped; a batch that needs a check offers "Check each change", which opens the list with It went out
             and It didn't go out on each unclear item (route 124 with its position), never all at once; the list's
             answers go once the card stops waiting; a batch stopped before all of it ran is "Partly done", stays in view in its
@@ -359,7 +362,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             new card, the 450 approved all go out; axe and screenshots in light and dark; a second batch stopped halfway: the
             store's count is the card's, and an Admin who neither asked nor approved is refused),
             server/outbox/batch/stop-rest.test.ts and the server/outbox/write-safety property tests (a stop at every point of a pass,
-            throttled, with a Pause, a lost pass, a restore, a whole fix's step), src/screens/chat/AskCard.stop.test.ts,
+            throttled, with a Pause, a lost pass, a pass that ends beside it, a whole fix's step), src/screens/chat/AskCard.stop.test.ts,
             src/screens/approvals/board.test.ts,
             src/agent/mock-actions.test.ts and e2e/actions-demo-phone.spec.ts (the demo's batches in their chat and
             Approvals, the table, the sheet and its search, the send on the demo clock, No; both themes),

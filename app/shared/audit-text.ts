@@ -137,7 +137,7 @@ const LAPSED: Record<string, string> = {
   set_aside: 'its problem was set aside on Today',
   over_limit: 'it’s over the limit set in Settings',
   step_stopped: 'a step before it didn’t finish',
-  stopped: 'what hadn’t gone out yet never will',
+  stopped: 'what was already on its way still finishes',
 }
 const NEEDS_CHECK: Record<string, string> = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',

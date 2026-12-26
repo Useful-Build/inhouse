@@ -38,6 +38,7 @@ import type { ClaimRefusal } from '../claim.ts'
 import type { DispatchDeps } from '../dispatch.ts'
 import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
 import type { SendOutcome } from '../hub-call.ts'
+import { resultOf } from '../gate.ts'
 import { notifyAll } from '../notify.ts'
 import type { OutboxNotice } from '../notify.ts'
 import { chatClosed } from '../exists.ts'
@@ -296,12 +297,14 @@ export async function stopBatch(
   const useRev = batch.approved_rev ?? batch.rev
   const newId = newActionId()
   const marked = "FROM outbox_items i WHERE i.action_id = ? AND i.stamp = ? AND i.state = 'pending'"
+  // Whether it applied, and its counts, come from this D1 batch itself: right after it a pass may end the batch or store an item.
+  const applied = stmt(
+    `UPDATE outbox_actions SET stamp = ?, lapsed_reason = CASE WHEN lapsed_reason = 'stopped' THEN 'stopped' ELSE ? END, updated_at_ms = ?${by ? ', rev = rev + 1' : ''}
+     WHERE id = ? AND state = 'sending' AND attempt = ?${by ? ` AND ${by.onlyIf.sql}` : ''} RETURNING id`,
+    stamp, reason, nowMs, batch.id, batch.attempt, ...(by?.onlyIf.params ?? []),
+  )
   const stmts: Stmt[] = [
-    stmt(
-      `UPDATE outbox_actions SET stamp = ?, lapsed_reason = CASE WHEN lapsed_reason = 'stopped' THEN 'stopped' ELSE ? END, updated_at_ms = ?${by ? ', rev = rev + 1' : ''}
-       WHERE id = ? AND state = 'sending' AND attempt = ?${by ? ` AND ${by.onlyIf.sql}` : ''}`,
-      stamp, reason, nowMs, batch.id, batch.attempt, ...(by?.onlyIf.params ?? []),
-    ),
+    applied,
     ...(by ? [by.line(mine)] : []),
     // The items this stop takes: the ones pending now.
     stmt(
@@ -363,24 +366,26 @@ export async function stopBatch(
      WHERE id = ? AND stamp = ?`,
     batch.id, stamp,
   ), withdrawLapsed(stamp, nowMs)) // For a set-aside since the read above.
-  await runBatch(db, stmts)
-  const after = await rowOf(db, batch.id)
-  if (after?.stamp !== stamp) return false
   // #509: counted against what the approval covered (items 1 to `approved_upto`), as endBatchStmts does: items an
   // earlier answer moved on (or that went out from that other card) were never this approval's.
-  const counts = await first<StopCounts>(db, stmt(
+  const counted = stmt(
     `SELECT SUM(action_id = ? AND state = 'sent') AS sent, SUM(action_id = ? AND state IN ('needs_check', 'sending')) AS unclear, SUM(action_id = ? AND state = 'sending') AS going,
-       SUM(action_id = ? AND state = 'failed') AS failed, SUM(stamp = ? AND (state = 'withdrawn' OR action_id <> ?)) AS left
+       SUM(action_id = ? AND state = 'failed') AS failed, SUM(stamp = ? AND (state = 'withdrawn' OR action_id <> ?)) AS left,
+       EXISTS (SELECT 1 FROM outbox_actions WHERE id = ? AND stamp = ?) AS moved
      FROM outbox_items WHERE action_id = ? OR moved_from = ?`,
-    batch.id, batch.id, batch.id, batch.id, stamp, batch.id, batch.id, batch.id,
-  ))
+    batch.id, batch.id, batch.id, batch.id, stamp, batch.id, newId, stamp, batch.id, batch.id,
+  )
+  stmts.push(counted)
+  const results = await runBatch(db, stmts)
+  if (resultOf(stmts, results, applied).results.length === 0) return false
+  const counts = resultOf(stmts, results, counted).results[0] as (StopCounts & { moved: 0 | 1 }) | undefined
+  if (!counts) throw new Error(`outbox: batch ${batch.id} was stopped and its items weren't counted`)
   if (batch.approved_upto === null) throw new Error(`outbox: batch ${batch.id} stopped while sending with no approval`)
-  const left = counts?.left ?? 0
-  const moved = await first<{ id: string }>(db, stmt('SELECT id FROM outbox_actions WHERE id = ? AND stamp = ?', newId, stamp))
+  const { left } = counts
+  const moved = counts.moved === 1
   console.log({ event: 'outbox_batch_stopped', actionId: batch.id, reason, how, left })
   if (by) {
-    if (!counts) throw new Error(`outbox: batch ${batch.id} was stopped with no items`)
-    await notifyAll(d.notify, by.notices({ ...counts, unclear: counts.unclear - counts.going, total: batch.approved_upto }))
+    await notifyAll(d.notify, by.notices({ sent: counts.sent, going: counts.going, failed: counts.failed, left, unclear: counts.unclear - counts.going, total: batch.approved_upto }))
     return true
   }
   // A deleted chat's actions are its owner's own doing: no notice (as its deletion's batch, #444).
@@ -388,7 +393,7 @@ export async function stopBatch(
     const because = batch.group_id !== null ? restNotRunText(reason) : (how === 'withdraw' ? WITHDRAWN_TEXT[reason] : undefined) ?? LAPSE_TEXT[reason]
     await notifyAll(d.notify, [{
       kind: 'approval_lapsed', to: batch.approver, actionId: moved ? newId : cardIdOf(batch), key: batch.group_id !== null ? `stopped:${batch.group_id}` : `stopped:${batch.id}:${batch.attempt}`,
-      body: batchStoppedText({ sent: counts?.sent ?? 0, unclear: counts?.unclear ?? 0, failed: counts?.failed ?? 0, total: batch.approved_upto, left, moved: moved !== null, why: because }),
+      body: batchStoppedText({ sent: counts.sent, unclear: counts.unclear, failed: counts.failed, total: batch.approved_upto, left, moved, why: because }),
     }])
   }
   return true

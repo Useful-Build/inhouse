@@ -212,7 +212,7 @@ describe('a yes (failures 2 and 6)', () => {
 
   describe('says how many were done', () => {
     /** A list of three, answered, its items ended as `states` and any it lost gone to another card. */
-    async function ended(state: 'sent' | 'failed', states: string[], lapsed: string | null = null): Promise<{ text: string; link: Button | undefined }> {
+    async function ended(state: 'sending' | 'sent' | 'failed', states: string[], lapsed: string | null = null): Promise<{ text: string; link: Button | undefined }> {
       for (let k = 1; k <= 5; k++) await waits(k)
       const batch = await waits(100)
       for (const k of [101, 102]) await waits(k)
@@ -236,6 +236,10 @@ describe('a yes (failures 2 and 6)', () => {
       const got = await ended(state, [...states])
       expect([got.text, got.link?.text.text]).toEqual([text, link])
     })
+    it('stopped with one still on its way: it says the rest is stopped, never that it is going out', async () => {
+      expect((await ended('sending', ['sent', 'sending', 'withdrawn'], 'stopped')).text).toBe('The rest is stopped. What’s already on its way still finishes.')
+    })
+
     it('stopped by a person: it says someone stopped the rest, as the card in Inhouse does', async () => {
       const got = await ended('sent', ['sent', 'withdrawn', 'withdrawn'], 'stopped')
       expect([got.text, got.link?.text.text]).toEqual(['1 of 3 done. Someone stopped the rest. 2 didn’t run.', 'Open in Inhouse'])

@@ -110,7 +110,7 @@ export function outcomeText(card: ActionCard, who: string, came: Came): string |
   const said = `Approved by ${who}.`
   switch (card.state) {
     case 'waiting': return null
-    case 'approved': case 'sending': return `${said} It’s going out now.`
+    case 'approved': case 'sending': return `${said} ${card.lapsed ?? 'It’s going out now.'}`
     case 'sent':
       if (card.steps) return `${said} ${card.result ?? ''}`.trim()
       if (card.toolError) return `${said} It didn’t work.`

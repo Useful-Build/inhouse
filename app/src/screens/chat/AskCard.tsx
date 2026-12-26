@@ -383,18 +383,21 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
     return () => clearTimeout(t)
   }, [priceLeft])
 
-  // The going line ("It's going out now.") lifts away as the outcome's words arrive in its place, then leaves the card:
+  // The going line ("It's going out now.", or that the rest is stopped) lifts away as the outcome's words arrive in its place, then leaves the card:
   // it never reads on beside the outcome.
   const phaseNow = card === null ? null : gone ? 'gone' : phaseOf(card)
   const [phaseSeen, setPhaseSeen] = useState(phaseNow)
   const [leaving, setLeaving] = useState<string | null>(null)
+  const goingNow = card !== null && phaseNow === 'going' ? outcomeOf(card, whose) : null
+  const [goingLine, setGoingLine] = useState(goingNow)
+  if (goingNow !== null && goingNow !== goingLine) setGoingLine(goingNow)
   // A line that arrives is drawn off first and turns on a frame later, so its words rise in (a transition needs a start).
   // A card read already settled draws its words at once.
   const [arriving, setArriving] = useState(false)
   if (phaseSeen !== phaseNow) {
     setPhaseSeen(phaseNow)
     setArriving(phaseSeen !== null)
-    setLeaving(card !== null && phaseSeen === 'going' && phaseNow === 'done' ? outcomeOf({ ...card, state: 'approved' }, whose) : null)
+    setLeaving(phaseSeen === 'going' && phaseNow === 'done' ? goingLine : null)
   }
   useEffect(() => {
     if (!arriving) return

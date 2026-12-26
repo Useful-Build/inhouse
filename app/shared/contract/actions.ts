@@ -228,7 +228,7 @@ export const ActionCardSchema = z.object({
    * unclear order has it once a person said whether that one went out, `sent` or `failed` as they said.
    */
   partDone: z.literal(true).optional(),
-  /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */
+  /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed); while `sending`, that the rest of it was stopped. */
   lapsed: z.string().optional(),
   /**
    * A declined card whose approver asked for a change: what they asked for, in their own words.

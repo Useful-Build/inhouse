@@ -6,7 +6,8 @@
 //  5. units aren't given back once; the batch never ends, or ends with no word of who stopped it;
 //  6. the card, the notice and the agent say different counts, or say all of it went out;
 //  7. a stopped step of a whole fix lets the steps behind it run;
-//  8. a restore from a backup taken before the stop forgets the check it owes.
+//  8. a stop that was stored answers as refused, tells nobody, or counts an item twice or not at all, as a pass ends the batch
+//     or stores an item right beside it.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AuditArgsSchema } from '../../../shared/contract/audit.ts'
@@ -15,17 +16,20 @@ import { auditText } from '../../../shared/audit-text.ts'
 import { ceiling } from '../../permissions/test-support.ts'
 import { resumeFacts } from '../../do/brand-agent/asks.ts'
 import { wordsFor } from '../../egress/actions.ts'
+import { renderNotice } from '../../notices/render.ts'
+import type { NoticeRow } from '../../notices/read.ts'
 import { TEXT } from '../../mcp/tools/approvals/words.ts'
 import { cardsOf } from '../card.ts'
 import type { Viewer } from '../card.ts'
-import { cardWith, fixWorld, ME as FIXER, port, rowsOf, stepHub, tag } from '../group/test-support.ts'
+import { aroundBatch, cardWith, fixWorld, ME as FIXER, port, rowsOf, stepHub, tag } from '../group/test-support.ts'
 import { cardRow } from '../group/read.ts'
-import { restoreHoldStmts } from '../restore-hold.ts'
 import { outboxStore } from '../store.ts'
 import { sweepOutbox } from '../sweep.ts'
+import { sendTaskId } from '../send-task.ts'
+import { timing } from '../timing.ts'
 import { ADMIN, ASKER, fresh, notices, OTHER, outbox, requestCtx, rowOf, tagArgs, tagGrant, world } from '../test-support.ts'
 import type { OutboxActionRow, OutboxRequestResult } from '../types.ts'
-import { batchShortfall } from '../words.ts'
+import { batchShortfall, failedWhyForAgent, REST_STOPPED_TEXT } from '../words.ts'
 import { stopRest } from './stop-rest.ts'
 import { afterNthCall, itemHub, itemsOf, pass, wideArgs } from './test-support.ts'
 import type { ItemMode } from './test-support.ts'
@@ -63,9 +67,9 @@ const lines = async (id: string) => (await db.prepare("SELECT actor_id, action, 
   .map(l => { const args = AuditArgsSchema.parse({ action: l.action, ...JSON.parse(l.args_json) as object }); return { by: l.actor_id, args } })
 
 /** A press now, at the row's revision unless one is given. */
-async function stop(id: string, who = ME as { memberId: string; role: 'member' | 'admin' }, ifRev?: number) {
+async function stop(id: string, who = ME as { memberId: string; role: 'member' | 'admin' }, ifRev?: number, on: D1Database = db) {
   const note = notices()
-  const r = await stopRest({ db, requestId: fresh('stop'), nowMs: now, notify: note.notify }, who, id, { ifRev: ifRev ?? (await row(id)).rev })
+  const r = await stopRest({ db: on, requestId: fresh('stop'), nowMs: now, notify: note.notify }, who, id, { ifRev: ifRev ?? (await row(id)).rev })
   return { r, notices: note.list, code: 'refused' in r ? r.refused.code : 'stopped' }
 }
 /** A hub that answers by `mode`, with `then` run once inside its `at`-th call. */
@@ -100,10 +104,12 @@ describe('what a stop does to each item (failures 1 and 5)', () => {
   it('a press while one is on its way: that one keeps its result, the rest are withdrawn, and the pass ends the batch', async () => {
     const b = await approved(5)
     let during2: Awaited<ReturnType<typeof stop>> | null = null
-    const hub = during(2, async () => { during2 = await stop(b.id) })
+    let said: string | undefined
+    const hub = during(2, async () => { during2 = await stop(b.id); said = (await cardFor(b.id)).lapsed })
     await pass(db, b.id, { nowMs: now, hub: hub.gateway })
     expect(during2!.code).toBe('stopped')
     expect(during2!.r).toMatchObject({ action: { state: 'sending' } })
+    expect(said).toBe(REST_STOPPED_TEXT)
     expect(await states(b.id)).toEqual(['sent', 'sent', 'withdrawn', 'withdrawn', 'withdrawn'])
     expect(await row(b.id)).toMatchObject({ state: 'sent', result_json: JSON.stringify({ ref: '2 of 5 went out; someone stopped the rest' }) })
     expect(hub.calls).toHaveLength(2)
@@ -173,12 +179,20 @@ describe('one that comes back after the stop (failure 2)', () => {
     expect(await cardFor(b.id)).toMatchObject({ state: 'sent', result: 'Sent. 1 of 4 went out; someone stopped the rest', batch: { failedCount: 1, notRunCount: 2 } })
   })
 
-  it('the pass lost with one on its way: the sweep makes that one unclear and the batch still ends', async () => {
+  it('the sender gone after the stop with one at the store: the sweep asks a person about that one, and nothing more is sent', async () => {
     const b = await approved(3)
-    const hub = during(1, () => stop(b.id), () => 'hang')
-    void pass(db, b.id, { nowMs: now, hub: hub.gateway, timeoutMs: 50 })
-    await expect.poll(async () => (await row(b.id)).state).toBe('needs_check')
-    expect(await states(b.id)).toEqual(['needs_check', 'withdrawn', 'withdrawn'])
+    let gone = false
+    const hub = during(1, async () => { await stop(b.id); gone = true })
+    const dying = aroundBatch(db, { before: async () => { if (gone) throw new Error('the process is gone') } })
+    await expect(pass(dying, b.id, { nowMs: now, hub: hub.gateway })).rejects.toThrow('D1 failed')
+    expect([(await row(b.id)).state, await states(b.id)]).toEqual(['sending', ['sending', 'withdrawn', 'withdrawn']])
+    now += timing().staleSendingMs
+    const scheduled: string[] = []
+    await sweepOutbox({ db, nowMs: now, state: () => ({ paused: false, pauseGen: 0 }), scheduler: { ensure: t => { scheduled.push(t.id) } }, notify: notices().notify, requestId: fresh('sweep') })
+    expect(scheduled).toEqual([sendTaskId(b.id)])
+    await pass(db, b.id, { nowMs: now, hub: hub.gateway })
+    expect([(await row(b.id)).state, await states(b.id)]).toEqual(['needs_check', ['needs_check', 'withdrawn', 'withdrawn']])
+    expect(hub.calls).toHaveLength(1)
   })
 })
 
@@ -274,7 +288,16 @@ describe('what everyone is told (failures 5 and 6)', () => {
       { by: ASKER, args: { action: 'action.lapsed', actionId: b.id, reason: 'stopped', released: false } },
       { by: 'm_system', args: { action: 'action.sent', actionId: b.id, attempt: 1, items: { sent: 2, failed: 1 } } },
     ])
-    expect(auditText(said[0]!.args, () => null)).toEqual({ what: 'stopped the rest of a bulk change', detail: 'what hadn’t gone out yet never will' })
+    expect(auditText(said[0]!.args, () => null)).toEqual({ what: 'stopped the rest of a bulk change', detail: 'what was already on its way still finishes' })
+  })
+
+  it('the first failed and the rest stopped: the card and the agent say both', async () => {
+    const b = await approved(5)
+    await pass(db, b.id, { nowMs: now, hub: during(1, () => stop(b.id), () => 'no').gateway })
+    const after = await row(b.id)
+    expect(await cardFor(b.id)).toMatchObject({ state: 'failed', result: 'It didn’t go out. Someone stopped the rest: 1 failed and 4 didn’t run.' })
+    const told = 'Someone stopped the rest: 1 failed and 4 didn’t run. Tell the person that, and don’t ask again for the rest unless they want it.'
+    expect([resumeFacts(after, ASKER).failReason, failedWhyForAgent(after)]).toEqual([told, told])
   })
 
   it('the one who pressed gets no notice; the other of the two does, once, counting one still on its way apart', async () => {
@@ -298,8 +321,9 @@ describe('what everyone is told (failures 5 and 6)', () => {
     await db.prepare('UPDATE outbox_actions SET approved_by = ? WHERE id = ?').bind(ADMIN, b.id).run()
     const r = await outboxStore({ db }).stop(BOSS, b.id, { ifRev: (await row(b.id)).rev }, { requestId: fresh('api'), nowMs: now })
     expect(r).toMatchObject({ action: { state: 'sent' } })
-    const bell = await db.prepare("SELECT n.body FROM notices n JOIN notify_sends s ON s.id = n.id WHERE s.system_key LIKE ?").bind(`%stopped_rest:${b.id}%`).all<{ body: string }>()
-    expect(bell.results.map(x => x.body)).toEqual(['The person who approved this stopped the rest. 20 of 25 went out. 5 didn’t run.'])
+    const bell = await db.prepare("SELECT n.* FROM notices n JOIN notify_sends s ON s.id = n.id WHERE s.system_key LIKE ?").bind(`%stopped_rest:${b.id}%`).all<NoticeRow>()
+    expect(bell.results.map(x => { const n = renderNotice({ ...x, unread: 1 }, new Map()); return [n.text, n.body] }))
+      .toEqual([['An approved change was stopped', 'The person who approved this stopped the rest. 20 of 25 went out. 5 didn’t run.']])
   })
 })
 
@@ -320,6 +344,7 @@ describe('a step of a whole fix (failure 7)', () => {
       // The card's own revision isn't the step's.
       expect((await stop(step.id, ME, now1.rev + 1)).code).toBe('conflict')
       r = await stop(step.id, ME, step.rev)
+      expect(await cardFor(card.id)).toMatchObject({ state: 'sending', lapsed: REST_STOPPED_TEXT })
     })
     for (let k = 0; k < 4; k++) await pass(db, card.id, { nowMs: now += 1_000, hub: hub.gateway })
     expect(offered).toEqual([true, 1])
@@ -333,22 +358,59 @@ describe('a step of a whole fix (failure 7)', () => {
   })
 })
 
-describe('a restore (failure 8)', () => {
-  it('from a backup taken before the stop: what was still to go is held for a check, never sent', async () => {
-    const b = await approved(25)
-    await pass(db, b.id, { nowMs: now, hub: itemHub(db, () => 'ok').gateway })
-    const before = await row(b.id)
-    const afterId = (await db.prepare('SELECT MAX(id) AS n FROM audit_log').first<number>('n'))!
-    await stop(b.id)
-    // The row and its items as the backup had them; the audit log kept the stop.
-    await db.prepare("UPDATE outbox_items SET state = 'pending' WHERE action_id = ? AND state = 'withdrawn'").bind(b.id).run()
-    await db.prepare("UPDATE outbox_actions SET state = 'sending', rev = ?, final_at_ms = NULL, result_json = NULL, lapsed_reason = NULL WHERE id = ?").bind(before.rev, b.id).run()
-    const stmts = restoreHoldStmts({ restoreId: 'rs_stop', afterId, gap: false, at: { nowMs: now, actorId: ADMIN, requestId: 'rs' } }, fresh('stamp'))
-    await db.batch(stmts.map(s => db.prepare(s.sql).bind(...s.params)))
-    expect(await row(b.id)).toMatchObject({ state: 'needs_check' })
-    await sweepOutbox({ db, nowMs: now, state: () => ({ paused: false, pauseGen: 0 }), scheduler: { ensure: () => {} }, notify: notices().notify, requestId: fresh('sweep') })
+describe('a pass right beside the stop (failure 8)', () => {
+  /** `n` changes approved by an Admin, so the asker's stop has someone to tell. */
+  const theirs = async (n: number) => {
+    const b = await approved(n)
+    return { id: b.id, byAdmin: () => db.prepare('UPDATE outbox_actions SET approved_by = ? WHERE id = ?').bind(ADMIN, b.id).run() }
+  }
+
+  it('a pass ends the batch the moment the stop is stored: it still answers as stopped, tells the other person once and counts all 40', async () => {
+    const b = await theirs(40)
     const hub = itemHub(db, () => 'ok')
     await pass(db, b.id, { nowMs: now, hub: hub.gateway })
-    expect(hub.calls).toHaveLength(0)
+    await b.byAdmin()
+    let ran = false
+    const beside = aroundBatch(db, { after: async () => {
+      if (ran) return
+      ran = true
+      await pass(db, b.id, { nowMs: now, hub: hub.gateway })
+      expect((await row(b.id)).state).toBe('sent')
+    } })
+    const r = await stop(b.id, ME, undefined, beside)
+    expect(r.r).toMatchObject({ action: { state: 'sent' } })
+    expect(r.notices.map(n => n.body)).toEqual(['The person who asked for this stopped the rest. 20 of 40 went out. 20 didn’t run.'])
+    expect((await lines(b.id)).map(l => l.args.action)).toEqual(['action.lapsed', 'action.sent'])
+  })
+
+  it.each([
+    ['just before', { before: true }, 'The person who asked for this stopped the rest. 1 of 5 went out. 4 didn’t run.'],
+    ['just after', { before: false }, 'The person who asked for this stopped the rest. 1 of 5 went out. 1 was already on the way. 3 didn’t run.'],
+  ])('one comes back throttled %s the stop is stored: every item is counted once', async (_, { before }, body) => {
+    const b = await theirs(5)
+    const fake = itemHub(db, req => (req.item!.n === 1 ? 'ok' : 'throttle'))
+    let reached = () => {}, release = () => {}
+    const atStore = new Promise<void>(r => { reached = r }), let2 = new Promise<void>(r => { release = r })
+    const hub = { runAction: async (req: Parameters<typeof fake.gateway.runAction>[0]) => {
+      const out = fake.gateway.runAction(req)
+      if (req.item!.n === 2) { reached(); await let2 }
+      return out
+    } }
+    const passed = pass(db, b.id, { nowMs: now, hub })
+    await atStore
+    let ran = false
+    const beside = async () => {
+      if (ran) return
+      ran = true
+      release()
+      await passed
+    }
+    const { rev } = await row(b.id)
+    await db.prepare('UPDATE outbox_actions SET asked_by = ?, approved_by = ? WHERE id = ?').bind(ASKER, ADMIN, b.id).run()
+    const r = await stop(b.id, ME, rev, aroundBatch(db, before ? { before: beside } : { after: beside }))
+    expect(r.code).toBe('stopped')
+    expect(r.notices.map(n => n.body)).toEqual([body])
+    expect(await states(b.id)).toEqual(['sent', 'withdrawn', 'withdrawn', 'withdrawn', 'withdrawn'])
+    expect(await row(b.id)).toMatchObject({ state: 'sent', result_json: JSON.stringify({ ref: '1 of 5 went out; someone stopped the rest' }) })
   })
 })

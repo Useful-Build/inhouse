@@ -27,11 +27,11 @@ export type Row = { id: string; section: Section; title: string } & (
 export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 export const requestsText = (n: number): string => `${n} ${n === 1 ? 'request' : 'requests'}`
 
-/** A bulk change on its way out, or about to be: its rest can be stopped from its card, or soon can. */
-const goingInBulk = (a: ActionCard): boolean => a.can.stopRest === true
-  || (a.state === 'approved' && a.batch !== undefined) || (a.steps?.items.some(s => s.batch !== undefined && s.state === 'queued') ?? false)
+/** A bulk change on its way out, or about to be: its rest can be stopped from its card, and stopped, one of it may still be going. */
+const goingInBulk = (a: ActionCard): boolean => ((a.state === 'approved' || a.state === 'sending') && a.batch !== undefined)
+  || (a.steps?.items.some(s => s.batch !== undefined && (s.state === 'queued' || s.state === 'sending')) ?? false)
 
-/** A card answered here leaves the list, unless it came back, didn't go as approved (a person still has to see it) or can still be stopped. */
+/** A card answered here leaves the list, unless it came back, didn't go as approved (a person still has to see it) or goes out in bulk. */
 export const cleared = (a: ActionCard): boolean =>
   a.state !== 'waiting' && !goingInBulk(a) && a.state !== NEEDS_CHECK && !['bad', 'part'].includes(kickerTone(a))
 

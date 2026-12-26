@@ -244,6 +244,10 @@ function missingScopeIn(resultJson: string | null): string | null {
   return typeof scope === 'string' ? scope : null
 }
 
+/** A batch none of which went out, once a person had stopped the rest of it (batch/answer.ts `endBatchStmts`), or null. */
+const stoppedIn = (resultJson: string | null): { failed: number; notRun: number } | null =>
+  (resultJson ? JSON.parse(resultJson) as { stopped?: { failed: number; notRun: number } } : {}).stopped ?? null
+
 /** The missing permission and the step an Admin takes. */
 const missingScopeText = (scope: string): string =>
   `Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`
@@ -276,6 +280,11 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
 function failedBecause(resultJson: string | null): { why: string; agent: string } | null {
   const setting = settingRefusalIn(resultJson)
   if (setting !== null) return REFUSED[setting]
+  const stopped = stoppedIn(resultJson)
+  if (stopped !== null) return {
+    why: `Someone stopped the rest: ${stopped.failed} failed and ${stopped.notRun} didn’t run.`,
+    agent: 'Tell the person that, and don’t ask again for the rest unless they want it.',
+  }
   const scope = missingScopeIn(resultJson)
   return scope === null ? null : {
     why: missingScopeText(scope),
@@ -355,6 +364,9 @@ export function batchStoppedText(p: { sent: number; unclear: number; failed: num
 
 /** What a batch's stored count adds when a person stopped the rest of it: "20 of 40 went out; someone stopped the rest". */
 export const STOPPED_REST = 'someone stopped the rest'
+
+/** What a card says from the stop until what was on its way has ended. */
+export const REST_STOPPED_TEXT = 'The rest is stopped. What’s already on its way still finishes.'
 
 /** Someone stopped the rest of a batch, to the other person it concerns: who did, and what became of it as far as is known now. */
 export function restStoppedText(p: { byAsker: boolean; sent: number; going: number; unclear: number; failed: number; total: number; left: number }): string {

@@ -91,7 +91,7 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
       if (whose !== null) return `Waiting for ${whose}`
       return card.kind === 'exact' ? 'Needs your approval' : 'Your Inhouse agent asks first'
     case 'approved': return 'Approved'
-    case 'sending': return card.purchaseOrder ? 'Being made' : 'Going out now'
+    case 'sending': return card.purchaseOrder ? 'Being made' : restStopped(card) !== undefined ? 'Stopped' : 'Going out now'
     // A batch some of whose items didn’t go out is partly done, not done.
     // A connected tool that answered with an error did nothing the person can count on.
     case 'sent': return card.purchaseOrder ? 'Approved' : card.toolError ? "Didn't work" : partOnly(card) ? 'Partly done' : 'Done'
@@ -141,6 +141,9 @@ export function resultText({ result, batch }: Pick<ActionCard, 'result' | 'batch
   return [`${(result ?? 'Sent').replace(/\.$/, '')}.`, ...(failed ? [`${fmtCount(failed, display())} didn’t go out.`] : []), ...(notRun ? [`${fmtCount(notRun, display())} didn’t run.`] : [])].join(' ')
 }
 
+/** The server's words once the rest of a bulk change was stopped, while what was already on its way finishes. */
+const restStopped = (card: ActionCard): string | undefined => (card.state === 'sending' && (card.batch || card.steps) ? card.lapsed : undefined)
+
 /** How a card that did nothing ends its line: a purchase order is made in Inhouse, so it never "goes out". */
 const nothingText = (card: ActionCard): string => (card.purchaseOrder ? 'No order was made.' : 'Nothing went out.')
 
@@ -152,7 +155,8 @@ export function outcomeOf(card: ActionCard, whose: Whose = null): string | null 
   switch (card.state) {
     case 'waiting': return null
     // An approval goes out at once (no hold since 2026-12-11): approved and sending read the same.
-    case 'approved': case 'sending': return card.purchaseOrder ? "I'm making the order now." : card.steps ? 'The steps are running, one at a time.' : card.batch ? "They're going out now." : "It's going out now."
+    case 'approved': case 'sending':
+      return restStopped(card) ?? (card.purchaseOrder ? "I'm making the order now." : card.steps ? 'The steps are running, one at a time.' : card.batch ? "They're going out now." : "It's going out now.")
     // A batch that went out in part keeps the server's count of what went out and adds how many didn't (its card stays in view: card-fold.ts).
     case 'sent': return resultText(card)
     case 'failed': case NEEDS_CHECK: return card.result ?? null
@@ -381,7 +385,7 @@ export function captionOf(card: ActionCard, key: string, hides: Hides = false): 
     case 'change': return plain('Say what should be different. You get a new card to approve.')
     case 'deny': return plain('Nothing goes out.')
     case 'withdraw': return plain('Takes your request back. Nothing goes out.')
-    case 'stop': return plain(`What already went out stays. ${card.steps ? 'The rest of it, and the steps after it, don’t run.' : 'The rest doesn’t go out.'}`)
+    case 'stop': return plain(`What’s out or on its way stays. ${card.steps ? 'The rest of it, and the steps after it, don’t run.' : 'The rest doesn’t go out.'}`)
     case 'sent': return plain(card.partDone ? 'Marks it as seen. Nothing more goes out.' : 'Marks it as sent.')
     case 'failed': return plain('Marks it as not sent.')
     case CHECK_EACH_KEY: return plain('Opens every change, to say for each whether it went out.')
@@ -506,7 +510,7 @@ export function answeredToast(
   }
   switch (choice) {
     case 'withdraw': return 'Withdrawn. Nothing goes out.'
-    case 'stop': return 'Stopped. What already went out stays.'
+    case 'stop': return 'Stopped. What’s out or on its way stays.'
     case 'once': return "Allowed once. It's going out now."
     case 'always':
       if (cards.answered?.routineChanged) return 'Allowed once. The routine changed, so it will ask again.'

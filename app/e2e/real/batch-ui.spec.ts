@@ -7,7 +7,7 @@
 //  - an approval covered anything but the count and totals the sheet showed: here 3 items join the batch while the sheet
 //    is open, the approval still covers the 450 shown (the server's `upTo` and totals), and the 3 wait on a new card;
 //  - the approved 450 didn't all go out (the fake store's log) or the card didn't settle on "Sent. 450 of 450 went out";
-//  - "Stop the rest" on a second batch, pressed while it goes out, didn't show or press, sent any item after it, lost what had
+//  - "Stop the rest" on a second batch, pressed while it goes out, didn't show or press, claimed any item after it, lost what had
 //    gone, or gave the card a count other than the store's; or anyone but its asker and approver could stop it by the route;
 //  - any screen failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // Seeding: with no permission, the first 5 calls in the chat are waiting single cards; every call after them joins the
@@ -36,21 +36,26 @@ let stopChatId = ''
 /** Call `k`'s arguments: one of the fake store's orders (9001 to 9003) and a tag of its own, so no two share a payload. */
 const callArgs = (k: number) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [`${prefix}-${k}`] })
 
-interface Card { id: string; rev: number; state: string; result?: string; batch?: { itemCount: number; totals: { records: number; units: number } } }
+interface Card { id: string; rev: number; state: string; result?: string; batch?: { itemCount: number; totals: { records: number; units: number }; failedCount?: number; notRunCount?: number } }
+const danasCard = async (request: APIRequestContext, id: string): Promise<Card> => {
+  const r = await call(request, dana, 'GET', `/api/actions/${id}`)
+  expect(r.status, r.text).toBe(200)
+  return r.json as Card
+}
 const danaCards = async (request: APIRequestContext, q: string): Promise<Card[]> => {
   const r = await call(request, dana, 'GET', `/api/actions?${q}`)
   expect(r.status, r.text).toBe(200)
   return r.json.items as Card[]
 }
-const setFault = async (request: APIRequestContext, to: 'succeed' | 'throttle') => {
+const setFault = async (request: APIRequestContext, to: 'succeed' | 'timeout') => {
   const r = await hook(request, { op: 'set', shopifyWrite: { faults: { [TAG_ADD]: to } } })
   expect(r.status, r.text).toBe(200)
 }
-/** This spec's writes the fake store made. */
-const writesOf = async (request: APIRequestContext): Promise<number> => {
+/** How many of this spec's writes the fake store made, or took and never answered. */
+const writesOf = async (request: APIRequestContext, outcome: 'succeed' | 'timeout' = 'succeed'): Promise<number> => {
   const r = await hook(request, { op: 'state' })
   expect(r.status, r.text).toBe(200)
-  return (r.json.shopifyWrite as { writes: { variables: { tags?: string[] }; outcome: string }[] }).writes.filter(w => w.outcome === 'succeed' && w.variables.tags?.some(t => t.startsWith(`${prefix}-`))).length
+  return (r.json.shopifyWrite as { writes: { variables: { tags?: string[] }; outcome: string }[] }).writes.filter(w => w.outcome === outcome && w.variables.tags?.some(t => t.startsWith(`${prefix}-`))).length
 }
 
 test.beforeAll(async ({ request }) => {
@@ -75,12 +80,13 @@ test.beforeAll(async ({ request }) => {
 })
 
 test.afterAll(async ({ request }) => {
+  // First, so nothing below that fails leaves the store not answering the next spec.
+  await setFault(request, 'succeed')
   // Every card this spec left waiting is answered No (a batch with the totals it holds), so no later spec finds one.
   for (const c of (await Promise.all([chatId, stopChatId].filter(id => id !== '').map(id => danaCards(request, `states=waiting&chatId=${id}`)))).flat()) {
     const covers = c.batch ? { upTo: c.batch.itemCount, totals: { records: c.batch.totals.records, units: c.batch.totals.units } } : {}
     await call(request, dana, 'POST', `/api/actions/${c.id}/answer`, { json: { choice: 'deny', ifRev: c.rev, ...covers } })
   }
-  await setFault(request, 'succeed')
   await setCeiling(request, TAG_ADD, false)
 })
 
@@ -147,7 +153,7 @@ test('See all reads the 450 in full; items joining while it is open go to a new 
   await expect(card).toContainText('Sent. 450 of 450 went out')
 })
 
-test('Stop the rest: what went out stays, nothing more goes, and the card counts what the store has', async ({ page, context, request }) => {
+test('Stop the rest: what went out stays, what is left never goes, and the card counts what the store has', async ({ page, context, request }) => {
   test.setTimeout(300_000)
   prefix = `${prefix}-stop`
   stopChatId = await createChat(request, dana)
@@ -163,29 +169,41 @@ test('Stop the rest: what went out stays, nothing more goes, and the card counts
   await openRequest(page, card)
   await expect(card.getByRole('button', { name: 'Stop the rest' })).toHaveCount(0)
   await card.getByRole('button', { name: 'Approve all 200' }).click()
-  // Some of it goes out, then the store takes no more for now: it stays on its way for as long as the press needs.
   await expect.poll(() => writesOf(request), { timeout: 60_000, intervals: [100] }).toBeGreaterThan(0)
-  await setFault(request, 'throttle')
-  const stop = card.getByRole('button', { name: 'Stop the rest' })
-  await expect(stop).toBeEnabled({ timeout: 30_000 })
-  await expect(card.locator('[data-card-caption]')).toHaveText('What already went out stays. The rest doesn’t go out.')
 
   // An Admin who neither asked nor approved is refused, and a member who can't see it isn't told it exists.
-  const now = (await call(request, dana, 'GET', `/api/actions/${id}`)).json as Card
+  const now = await danasCard(request, id)
+  expect(now.state).toBe('sending')
   expectError(await call(request, actor('admin'), 'POST', `/api/actions/${id}/stop`, { json: { ifRev: now.rev } }), 403, 'forbidden', 'not_owner')
   expectError(await call(request, actor('memberB'), 'POST', `/api/actions/${id}/stop`, { json: { ifRev: now.rev } }), 404, 'not_found')
 
+  const stop = card.getByRole('button', { name: 'Stop the rest' })
+  await expect(stop).toBeEnabled({ timeout: 30_000 })
+  await expect(card.locator('[data-card-caption]')).toHaveText('What’s out or on its way stays. The rest doesn’t go out.')
+  // The store takes the next one and never answers: it's on its way until the hub gives up on it, so the press lands meanwhile.
+  await setFault(request, 'timeout')
+  await expect.poll(() => writesOf(request, 'timeout'), { timeout: 30_000, intervals: [100] }).toBe(1)
   await stop.click()
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Stopped. What already went out stays.' })).toBeVisible()
-  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
+  // This page says it in its own line, never as a toast.
+  const finishing = 'The rest is stopped. What’s already on its way still finishes.'
+  await expect(said(page)).toContainText(`Add tags to 200 orders. ${finishing}`)
+  await expect(card.locator('[data-card-outcome]')).toContainText(finishing)
+  await expect(card.locator('[data-card-kicker]')).toHaveText('Stopped')
   await expect(stop).toHaveCount(0)
-  // The store takes writes again, and gets none: every item has ended.
+  // The store takes writes again, and gets none of what was left.
   await setFault(request, 'succeed')
+
+  // Nobody can say whether that one went out, so a person does, in the full list.
+  await expect(card).toHaveAttribute('data-action-card', 'needs_check', { timeout: 60_000 })
+  await card.getByRole('button', { name: 'Check each change' }).click()
+  const sheet = page.locator('[data-batch-sheet]')
+  await readAll(sheet, 200)
+  await sheet.locator('[data-item-state="needs_check"]').getByRole('button', { name: /^It didn't go out/ }).click()
+
   const sent = await writesOf(request)
   expect(sent).toBeGreaterThan(0)
-  expect(sent).toBeLessThan(200)
-  await expect(card).toContainText(`Sent. ${sent} of 200 went out; someone stopped the rest. ${200 - sent} didn’t run.`)
-  const items = [0, 100].map(after => call(request, dana, 'GET', `/api/actions/${id}/items?after=${after}`))
-  const states = (await Promise.all(items)).flatMap(r => (r.json.items as { state: string }[]).map(i => i.state))
-  expect([states.length, states.filter(s => s === 'sent').length, states.filter(s => s === 'withdrawn').length]).toEqual([200, sent, 200 - sent])
+  expect(sent).toBeLessThan(199)
+  expect(await writesOf(request, 'timeout')).toBe(1)
+  await expect(said(page)).toContainText(`Add tags to 200 orders. Sent. ${sent} of 200 went out; someone stopped the rest. 1 didn’t go out. ${199 - sent} didn’t run.`)
+  expect(await danasCard(request, id)).toMatchObject({ state: 'sent', batch: { itemCount: 200, failedCount: 1, notRunCount: 199 - sent } })
 })

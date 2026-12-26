@@ -22,7 +22,7 @@ import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, DAY_PASSED, LAPSE_TEXT, needsCheckText, NO_NAMES, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, DAY_PASSED, LAPSE_TEXT, REST_STOPPED_TEXT, needsCheckText, NO_NAMES, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { readByOthers } from '../slack/shared.ts'
 import { fixChatsOf } from '../today/fixes.ts'
@@ -166,7 +166,8 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     // #507: only a batch left with no item (every one moved on when it stopped) says its changes moved; a moved card its
     // asker then withdrew keeps its items and says nothing of the sort.
     : row.state === 'withdrawn' ? WITHDRAWN_TEXT[reason] ?? (row.kind === 'batch' && row.items_n === 0 ? batchMovedText(LAPSE_TEXT[reason]) : undefined)
-      : row.state === 'waiting' || row.state === 'expired' ? LAPSE_TEXT[reason] : undefined
+      : row.state === 'waiting' || row.state === 'expired' ? LAPSE_TEXT[reason]
+        : row.state === 'sending' && reason === 'stopped' ? REST_STOPPED_TEXT : undefined
   // Stage 1 M3 (card details): a single action's own rows; a batch's are its items' (`firstDetails`, the items route).
   const detail = row.kind === 'batch' ? null : storedDetail(row.detail_json)
   const result = resultText(row, detail, stored.label)
