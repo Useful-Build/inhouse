@@ -426,6 +426,20 @@ describe('the end of a turn (failure 6)', () => {
     expect(inThread(ts)).toHaveLength(1)
   })
 
+  it('a kind of part this server doesn’t know doesn’t hold the answer up, and a broken text part still does', async () => {
+    const { ts, chatId } = await ask()
+    const part = (id: string, json: unknown) => db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, part_json, at_ms) VALUES (?, ?, 'r', ?, ?, 'agent', 'x', ?, 1)")
+      .bind(`${chatId}.${id}`, chatId, turnOf(chatId), ++n * 100 + 90, JSON.stringify(json)).run()
+    await part('newer', { type: 'a-newer-kind', thing: { of: 'its own' } })
+    expect(await ends(chatId, { texts: ['Two run out.'] })).toEqual([])
+    expect(said(ts)).toEqual(['Two run out.'])
+
+    const other = await ask()
+    await db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, part_json, at_ms) VALUES (?, ?, 'r', ?, 1, 'agent', 'x', '{\"type\":\"text\"}', 1)").bind(`${other.chatId}.bad`, other.chatId, turnOf(other.chatId)).run()
+    expect(await ends(other.chatId)).toHaveLength(1)
+    expect(said(other.ts)).toEqual(['Working on it.'])
+  })
+
   it('only its last words are the answer, with the charts it drew on the way', async () => {
     const { ts, chatId } = await ask()
     const chart = '```chart\ntype: bar\ntitle: Left\nSize,Units\nSmall,4\n```'

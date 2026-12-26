@@ -37,6 +37,7 @@ const RAW = [
 /** Reviewed sites: [file, exact text on the line, why it's safe]. Each entry must still match a hit. */
 const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['server/outbox/write-safety/test-support.ts', 'if (!isCrash(err)) throw err', "the write-safety tests' harness: a planted crash is told apart from a real error, which is thrown on unchanged"],
+  ['server/ops/backup-handlers.ts', 'const table = err instanceof BackupError ? err.table : undefined', "a table's name from our own TABLE_RULES (ops/backup/backup.ts, the one place that sets it), never a row's value or an error's text"],
   ['server/seed/run.ts', 'console.error(err instanceof Error ? err.message : err)', 'an operator CLI on a local or deploy-time database, never in the Worker'],
   ['server/seed/first-admin.ts', "err instanceof Error ? err.message : ''", "an operator CLI; the value is the operator's own input"],
   ['server/egress/hub-error-words.ts', 'const flat = e.message.replace(', "a HubError's fixed text (hub/index/errors.ts), returned to the model, never logged"],

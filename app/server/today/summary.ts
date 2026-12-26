@@ -32,6 +32,7 @@ import { GATE_OPEN } from '../outbox/sql.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { pendingRetry } from '../routines/retry.ts'
 import { intlZone } from '../routines/slots.ts'
+import type { ZoneFn } from '../routines/slots.ts'
 import { MORNING_CHECK_ROUTINE, SUMMARY_CHAT } from './ids.ts'
 import { brandZone, isKept, keptWords } from './result.ts'
 import { todayStore } from './store.ts'
@@ -59,6 +60,16 @@ export function problemLine(item: Pick<StoredTodayItem, 'key' | 'number' | 'meas
   return headline?.figure === undefined ? label : `${label}: ${headline.figure} ${headline.words}`
 }
 
+/** A card kept because its tool couldn't be read still needs the team: it says from when, and leaves out its old number. */
+export const keptLine = (key: string, foundMs: number, date: string, zone: ZoneFn): string => `${problemLine({ key, number: null })} (${keptWords(foundMs, date, zone)})`
+
+/** The line about fixes still open from earlier days, or null for none. */
+export const openFixesLine = (n: number): string | null => (n === 0 ? null : n === 1 ? '1 fix from an earlier day is still open.' : `${n} fixes from earlier days are still open.`)
+export const OPEN_FIXES_LINE = /^(?:1 fix from an earlier day is|\d+ fixes from earlier days are) still open\.$/
+/** The fixes it counts. Today keeps an earlier day's card for as long as its fix is open. A card found again today is today's, fix or not. */
+export const openFixesAmong = (cards: readonly { id: string; local_date: string; claimed_at_ms: number; found_claimed_at_ms: number | null }[], date: string, fixes: Readonly<Record<string, unknown>> | undefined): number =>
+  cards.filter(c => c.local_date !== date && !isKept(c) && fixes?.[c.id] !== undefined).length
+
 /** How a check ended: what it couldn't read, in words, or that it gave no result at all. */
 export type CheckEnd = { state: 'read'; unread: readonly string[]; partial: boolean } | { state: 'failed' } | { state: 'not_connected' }
 
@@ -69,7 +80,7 @@ export type CheckEnd = { state: 'read'; unread: readonly string[]; partial: bool
  * line, and a day a rule left out something urgent never reads as a quiet one.
  */
 export function summaryPost(lines: readonly string[], end: CheckEnd, openFixes = 0, leftOut: readonly LeftOutCount[] = []): { title: string; text: string } {
-  const still = openFixes === 0 ? [] : [openFixes === 1 ? '1 fix from an earlier day is still open.' : `${openFixes} fixes from earlier days are still open.`]
+  const still = [openFixesLine(openFixes)].filter(l => l !== null)
   const post = (title: string, text: readonly string[]) => ({ title, text: [...text, ...still].join('\n') || title })
   if (end.state !== 'read') {
     return post("The store wasn't checked today", [end.state === 'failed'
@@ -164,15 +175,12 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
   // A status card has no stored item: `checkEnd` says what it says.
   const cards = today.items.flatMap(i => byId.get(i.id) ?? [])
   const itemOf = (c: (typeof cards)[number]) => StoredTodayItemSchema.parse(JSON.parse(c.item_json))
-  // A card kept because its tool couldn't be read still needs the team: it says from when, and leaves out its old number.
   const kept = cards.filter(isKept)
   const lines = [
     ...cards.filter(c => !isKept(c) && (c.local_date === date || today.fixes?.[c.id] === undefined)).map(c => problemLine(itemOf(c))),
-    ...kept.map(c => `${problemLine({ key: itemOf(c).key, number: null })} (${keptWords(c.found_claimed_at_ms!, date, zone)})`),
+    ...kept.map(c => keptLine(itemOf(c).key, c.found_claimed_at_ms!, date, zone)),
   ]
-  // Today keeps an earlier day's card for as long as its fix is open. A card found again today is today's, fix or not.
-  const openFixes = cards.filter(c => c.local_date !== date && !isKept(c) && today.fixes?.[c.id] !== undefined).length
-  const post = summaryPost(lines, end, openFixes, today.leftOut)
+  const post = summaryPost(lines, end, openFixesAmong(cards, date, today.fixes), today.leftOut)
 
   const requestId = `today-summary-${crypto.randomUUID()}`
   const connect = ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listAccounts'>

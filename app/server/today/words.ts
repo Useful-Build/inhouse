@@ -46,6 +46,9 @@ export function gapsOfSummary(text: string | null): { areas: StoredGap[]; tooMan
   return { areas: STORED_GAPS.filter(a => named.includes(gapWords(a))), tooMany: /more than \d+ things/.test(t) }
 }
 
+/** Whether a run found more kinds than it has cards for (`foundWords`). Which ones, the summary doesn't say. */
+export const foundPastCap = (text: string | null): boolean => /; showing \d+/.test(text ?? '')
+
 /** A summary without its tail of fixed counts: the product's own words (the counts stay in the stored text for the runner). */
 export const stripFixed = (text: string): string => text.replace(/ \(fixed: [^)]*\)$/, '')
 

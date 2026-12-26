@@ -305,7 +305,9 @@ export async function restore(deps: RestoreDeps): Promise<RestoreRecord> {
     }
     for (const r of rules) {
       const t = byName.get(r.name) as TableManifest
-      if (t.mode !== r.mode || JSON.stringify(t.orderBy) !== JSON.stringify(r.orderBy)) throw new RestoreRefusal('tables_mismatch', `${r.name}: mode or key`)
+      // A backup from before a table moved to pages read it whole: the same rows in the same key order.
+      const mode = t.mode === 'snapshot' && r.mode === 'paged' ? r.mode : t.mode
+      if (mode !== r.mode || JSON.stringify(t.orderBy) !== JSON.stringify(r.orderBy)) throw new RestoreRefusal('tables_mismatch', `${r.name}: mode or key`)
       if (JSON.stringify(await tableColumns(target, r.name)) !== JSON.stringify(t.columns)) throw new RestoreRefusal('columns_mismatch', r.name)
     }
     // 3. The target: only rows the backup holds identically (migration 0005's service rows) are allowed, skipped below,

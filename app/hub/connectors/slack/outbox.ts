@@ -72,7 +72,7 @@ function checkSlackAccount(status: HubResult<AccountStatus | null>, expectedConn
 
 /**
  * Executes `slack.channel.post` through `postToSlack`.
- * Returns a safe ref (`#<channelName> (<ts>)`), never an upstream body.
+ * Returns a safe ref (`#<channelName> (<ts>)`), the message's id and who posted it, never an upstream body.
  */
 export async function postSlackOutboxAction(
   signIn: SlackOutboxStub,
@@ -108,15 +108,17 @@ export async function postSlackOutboxAction(
 
   const { bot } = parsed.data
   const asConnection = () => settledAnswer(postToSlack(signIn, accountId, { channelId, title, text, ...(parsed.data.link ? { link: parsed.data.link } : {}) }, { connectedAtMs: req.expect.connectedAtMs }))
+  let byBot = bot !== undefined
   let posted = bot ? await asBot({ channelId, ...bot }) : await asConnection()
   // A plain no, as when the bot was taken out of the channel: the team still gets its summary, without the buttons.
   if (bot && !posted.ok && DEFINITE_SLACK_NO_SEND.has(posted.error.code)) {
     log('hub_delivery', { accountId, code: posted.error.code })
+    byBot = false
     posted = await asConnection()
   }
   if (!posted.ok) {
     const sent = DEFINITE_SLACK_NO_SEND.has(posted.error.code) ? 'no' : 'unknown'
     return { ok: false, error: posted.error, sent }
   }
-  return { ok: true, value: { ref: `#${info.value.name} (${posted.value.ts})`.slice(0, 500) } }
+  return { ok: true, value: { ref: `#${info.value.name} (${posted.value.ts})`.slice(0, 500), post: { ts: posted.value.ts, bot: byBot } } }
 }
