@@ -101,9 +101,8 @@ test('four answers sit on one line at desktop width, on Approvals with their key
   for (let i = 0, n = await requests(page).count(); i < n && !(await at.innerText()).includes(title); i++) await page.keyboard.press('ArrowDown')
   await expect(at).toContainText(title)
   const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
-  await expect(card.locator('[data-answers] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
-  // Their keys shown is the widest the row gets on this page.
-  await expect(card.locator('kbd')).toHaveText(['A', 'C', 'N'])
+  // With their keys shown (each key ends its button's text) the row is the widest it gets on this page.
+  await expect(card.locator('[data-answers] button')).toHaveText(['Allow onceA', 'Always allow', 'Change somethingC', 'NoN'])
   await card.scrollIntoViewIfNeeded()
   await oneLine(card.locator('[data-answers] button'))
 
