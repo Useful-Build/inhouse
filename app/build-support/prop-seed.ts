@@ -63,10 +63,21 @@ fc.configureGlobal(params)
 // A property's failure ends with the command that replays it: this run's seed and budget, and the file (each property's
 // seed derives from the run's seed, the file and the test, so the file alone draws the same inputs). The property's own
 // seed, which fast-check prints above it, replays nothing given as PROP_SEED.
+// @fast-check/vitest runs the beforeEach hooks again before every run of a property after the first, so registering
+// there collected a handler (and its stack) per run. Register once per attempt instead, keyed by the test itself (so
+// describe.each cases and concurrent tests each keep theirs), and forget the test when it finishes: Vitest clears a
+// test's handlers then, and a retry or a repeat reuses the same test, so the next attempt must register again. The
+// endsWith check keeps one Replay line when a retry's handler re-finds the first attempt's error, already appended.
 const mode = JSON.parse(String((inject as (key: string) => unknown)('propMode'))) as Parameters<typeof budgetEnv>[0]
-beforeEach(({ onTestFailed }) => {
-  onTestFailed(({ task }) => {
-    const error = task.result?.errors?.find(e => /Property failed after \d+ tests/.test(e.message ?? ''))
-    if (error) error.message += `\nReplay: ${budgetEnv(mode)}PROP_SEED=${seed} npx vitest run --project ${task.file.projectName} ${task.file.name}`
+const armed = new WeakSet<object>()
+beforeEach(({ onTestFailed, onTestFinished, task }) => {
+  if (armed.has(task)) return
+  armed.add(task)
+  onTestFinished(() => { armed.delete(task) })
+  onTestFailed(({ task: failed }) => {
+    const error = failed.result?.errors?.find(e => /Property failed after \d+ tests/.test(e.message ?? ''))
+    if (!error) return
+    const replay = `\nReplay: ${budgetEnv(mode)}PROP_SEED=${seed} npx vitest run --project ${failed.file.projectName} ${failed.file.name}`
+    if (!error.message.endsWith(replay)) error.message += replay
   })
 })
