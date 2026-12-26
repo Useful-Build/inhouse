@@ -27,20 +27,14 @@ import { parseCsv } from '../api/kit.ts'
 import { originFor, people, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { appOrigin, expect, signIn, test } from '../support/test-build/index.js'
+import { phone, ready, api } from '../support/ship.js'
 
-const phone = () => test.info().project.name === 'ship-phone'
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 /** A settings row by its title (rows are the `py-4` blocks of a settings card). */
 const row = (page: Page, title: string) => main(page).locator('div.py-4').filter({ has: page.getByText(title, { exact: true }) })
-
-/** Waits for the app to have loaded for whoever the context is signed in as: the sidebar's account button, or Menu on a phone. */
-async function ready(page: Page) {
-  if (phone()) await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible()
-  else await expect(page.getByRole('button', { name: /, account and settings$/ })).toBeVisible()
-}
 
 /** Opens the account menu (on a phone the drawer first). */
 async function accountMenu(page: Page) {
@@ -128,14 +122,6 @@ async function findMember(page: Page, email: string): Promise<{ id: string; rev:
   const found = (await allMembers(page)).find(m => m.email === email)
   if (!found) throw new Error(`${email} is not in the member list.`)
   return found
-}
-
-/** A request from inside the page: same origin, so it carries the page's sign-in and its Origin (the API refuses a write without it). */
-async function api(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
-  return page.evaluate(async ([m, p, b]) => {
-    const res = await fetch(p as string, { method: m as string, ...(b === null ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) })
-    return { status: res.status, json: await res.json().catch(() => null) }
-  }, [method, path, body ?? null] as const)
 }
 
 /** The time zones the specs pick between (a Settings > General dropdown: its label, and the id the audit log shows). */

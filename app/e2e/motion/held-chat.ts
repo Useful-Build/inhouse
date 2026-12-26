@@ -71,7 +71,6 @@ function messages(turns: number) {
 
 export interface HeldChat {
   id: string
-  title: string
   /** Lets every held read through, and any later one at once until `hold`. */
   release(): void
   /** Holds every read from now on, until `release`. A chat starts held. */
@@ -109,5 +108,5 @@ export async function heldChat(page: Page, request: APIRequestContext, turns: nu
     const turn = id22('t', n)
     await page.route(`**/api/traces/${turn}`, async route => { traceReads++; await stepsHeld; return route.fulfill({ json: trace(turn) }) })
   }
-  return { id, title, release: () => release(), hold, reads: () => reads, traceReads: () => traceReads, releaseSteps }
+  return { id, release: () => release(), hold, reads: () => reads, traceReads: () => traceReads, releaseSteps }
 }

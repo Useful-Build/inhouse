@@ -333,6 +333,7 @@ test('An unsent Ask Inhouse card returns after Approvals with its chip and quest
   // Sending it starts the task with the card's facts as the quote, and marks the card handled.
   await composer(page).getByRole('button', { name: 'Send' }).click()
   await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
+  const task = page.url()
   const log = page.getByRole('log', { name: 'Conversation' })
   await expect(log.locator('[data-chat-msg]:not([data-answer])').filter({ hasText: DISPUTE_ASK })).toHaveCount(1)
   await expect(log).toContainText(DISPUTE)
@@ -341,6 +342,8 @@ test('An unsent Ask Inhouse card returns after Approvals with its chip and quest
   await expect(hint(page)).toContainText(`Asked Inhouse: ${DISPUTE}.`)
   await page.getByRole('tab', { name: /^Handled today/ }).click()
   await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('ASKED INHOUSE')
+  await dock(page).getByRole('button', { name: 'Open task' }).click()
+  await expect(page).toHaveURL(task)
 })
 
 test('Removing an Ask Inhouse card after visiting a task leaves the card to do', async ({ fx, page }) => {
@@ -478,23 +481,6 @@ test('Handled today: the switch by keyboard, the stamps, Bring back to To do, an
   await expect(todo).toHaveAttribute('aria-selected', 'true')
   await expect(handled).toBeDisabled()
   await expect(ringCards(page)).toHaveCount(6)
-})
-
-test('A card asked about is handled once the question is sent, with its task a click away; opening the composer alone handles nothing', async ({ fx, page }) => {
-  await open(page, fx)
-  await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
-  await expect(field(page)).toHaveValue(DISPUTE_ASK)
-  await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toBeVisible()
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
-  const task = page.url()
-  await page.evaluate(() => { location.hash = '#/today' })
-  await expect(ringCards(page)).toHaveCount(5)
-  await expect(hint(page)).toContainText(`Asked Inhouse: ${DISPUTE}.`)
-  await page.getByRole('tab', { name: /^Handled today/ }).click()
-  await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('ASKED INHOUSE')
-  await dock(page).getByRole('button', { name: 'Open task' }).click()
-  await expect(page).toHaveURL(task)
 })
 
 test('Reduced motion: nothing in the ring, its dock or its line slides or turns', async ({ fx, page }) => {

@@ -10,6 +10,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { JWK } from 'jose'
 import { TEST_ISSUER, mintPerson } from '../../../server/auth/test-issuer-mint.ts'
+import { stripJsonc } from '../../../scripts/check-product-config.mjs'
 
 /** The issuer the Worker trusts in the test build only. */
 export { TEST_ISSUER }
@@ -50,28 +51,6 @@ type AccessConfig = { teamDomain: string; origin: string; aud: string; serviceTo
 
 /** The test build's config source, relative to app/. The build copies its vars into TEST_BUILD_WORKER_CONFIG unchanged. */
 export const TEST_BUILD_CONFIG_SOURCE = 'wrangler.test.jsonc'
-
-/** JSONC to JSON: drops comments outside strings. A trailing comma stays, so JSON.parse fails loud on one. */
-export function stripJsonc(text: string): string {
-  let out = ''
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === '"') {
-      let j = i + 1
-      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1
-      out += text.slice(i, j + 1)
-      i = j
-    } else if (c === '/' && text[i + 1] === '/') {
-      while (i < text.length && text[i] !== '\n') i++
-      out += '\n'
-    } else if (c === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2)
-      if (end === -1) throw new Error('Unterminated /* comment in JSONC.')
-      i = end + 1
-    } else out += c
-  }
-  return out
-}
 
 /**
  * INHOUSE_ACCESS for this run: the test build's own (from wrangler.test.jsonc, so it needs no build), with its origin

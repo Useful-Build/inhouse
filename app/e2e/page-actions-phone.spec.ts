@@ -1,38 +1,13 @@
 // Page actions on a phone (390 px, PR 6): the Usage breakdown stacks so nothing is cut off, and small controls get a 44px hit area.
 import { expect, test, type Fx } from './support/fx.js'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { noSidewaysScroll, atLeast44 } from './support/checks.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({ demo: { ambient: 'Always', animateMark: true } })
   await page.goto('/?demo' + hash)
 }
 
-async function noSidewaysScroll(page: Page) {
-  // Polled: right after a resize or a navigation the layout may not have settled yet. A real overflow still fails.
-  await expect.poll(() => page.evaluate(() => Math.max(...[document.documentElement, document.querySelector('main')!].map(e => e.scrollWidth - e.clientWidth))),
-    { message: 'horizontal overflow in px (page or main)' }).toBeLessThanOrEqual(1)
-}
-
-/**
- * The clickable box of a control: its own box joined with its ::after hit area. The pseudo-element counts only with a
- * real width and height, measured from its computed position and size (an ::after with no horizontal inset is 0 px wide
- * and takes no taps).
- */
-const hitBox = (el: Locator) => el.evaluate(e => {
-  const r = e.getBoundingClientRect()
-  const a = getComputedStyle(e, '::after')
-  const w = parseFloat(a.width), h = parseFloat(a.height)
-  if (a.position !== 'absolute' || !(w > 0) || !(h > 0)) return { w: r.width, h: r.height }
-  // left and top are from the control's padding box (the border is a pixel at most here), then moved by any translate.
-  const m = new DOMMatrixReadOnly(a.transform === 'none' ? undefined : a.transform)
-  const left = parseFloat(a.left) + m.m41, top = parseFloat(a.top) + m.m42
-  return { w: Math.max(r.width, left + w) - Math.min(0, left), h: Math.max(r.height, top + h) - Math.min(0, top) }
-})
-const atLeast44 = async (el: Locator) => {
-  const b = await hitBox(el)
-  expect(b.w, 'hit area width').toBeGreaterThanOrEqual(44)
-  expect(b.h, 'hit area height').toBeGreaterThanOrEqual(44)
-}
 
 test('Phone: Usage breakdown rows stack inside 390 px in every tab, with cost, share and conversations shown', async ({ fx, page }) => {
   await start(page, fx, '#/usage')

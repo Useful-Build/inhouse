@@ -17,7 +17,7 @@ import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, expectConflict, expectError, me, withNewAdmin } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
-import { hook } from './fakes-kit.ts'
+import { hook, removeConnection } from './fakes-kit.ts'
 
 const admin = actor('admin')
 const member = actor('memberA')
@@ -36,31 +36,7 @@ async function prepare(request: APIRequestContext, slug: string, over: Record<st
   expect(r.status, r.text).toBe(201)
   return r.json as Record<string, any>
 }
-async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
-  expect([200, 404], r.text).toContain(r.status)
-}
 const linesFor = (mark: number, id: string) => auditAfter(mark).filter(l => l.target_id === id)
-
-test('a Member can\'t prepare, edit, remove or read', async ({ request }) => {
-  const slug = unique()
-  const id = `mcp:${slug}`
-  const made = await prepare(request, slug)
-  try {
-    const mark = auditMax()
-    expectError(await call(request, member, 'POST', '/api/tools/connections', { json: body(unique()) }), 403, 'forbidden')
-    expectError(await call(request, member, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: made.rev, name: 'Taken over' } }), 403, 'forbidden')
-    expectError(await call(request, member, 'DELETE', `/api/tools/connections/${id}`), 403, 'forbidden')
-    expectError(await call(request, member, 'GET', `/api/tools/connections/${id}`), 403, 'forbidden')
-    // Nothing changed: an Admin reads it as it was, and no line names it.
-    const r = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
-    expect(r.status, r.text).toBe(200)
-    expect(r.json).toMatchObject({ name: 'Probe desk', rev: made.rev })
-    expect(linesFor(mark, id)).toEqual([])
-  } finally {
-    await remove(request, id)
-  }
-})
 
 test('prepare, read, list on the Tools page, edit and remove: the hub\'s word throughout, a tombstone at the end', async ({ request }) => {
   const slug = unique()
@@ -115,7 +91,7 @@ test('prepare, read, list on the Tools page, edit and remove: the hub\'s word th
       ['connection.prepared', adminId, { accountId: id, transport: 'https', path: 'none', generation: again.generation }],
     ])
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -208,7 +184,7 @@ test('an Admin runs the whole ladder on a sign-in: detect, prepare, sign in on t
       ['connection.trusted', adminId], ['tools.pause', adminId], ['connection.removed', adminId],
     ])
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -230,7 +206,7 @@ test('an Admin gives a key and disconnects, each line naming them', async ({ req
     expect(cut.status, cut.text).toBe(200)
     expect(actionsBy(mark, id)).toEqual([['connection.prepared', adminId], ['connection.credential', adminId], ['tools.disconnect', adminId]])
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -264,10 +240,10 @@ test('a Member is refused on every step: the ladder, a read included, the creden
     const tools = await call(request, member, 'GET', `/api/tools/connections/${id}/tools`)
     expect(tools.status, tools.text).toBe(200)
     expect(tools.json).toMatchObject({ generation: 1, tools: [] })
-    expect(await detail(request, id)).toMatchObject({ state: 'waiting_key' })
+    expect(await detail(request, id)).toMatchObject({ state: 'waiting_key', name: 'Help desk', rev: 1 })
     expect(linesFor(mark, id)).toEqual([])
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -298,6 +274,6 @@ test('a sign-in an Admin started can\'t be finished by someone else', async ({ r
     expect((await comeBack(request, await approve(request, again.json.authorizeUrl), admin)).headers.location).toBe('/tools/mcp?connected=1')
     expect(await detail(request, id)).toMatchObject({ state: 'needs_review' })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })

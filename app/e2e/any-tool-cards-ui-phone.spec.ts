@@ -7,31 +7,20 @@
 //    tool marked "members can approve", Stage 2 S-40); the tool page's approvals row ran past the screen;
 //  - any state failed axe (WCAG 2.1 A and AA) in light or dark.
 // Named screenshots of each state go to the run's artifacts.
-import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, fxFor, test, type Theme } from './support/fx.js'
-import { settleAnimations } from './support/settle-animations.js'
+import { expect, test } from './support/fx.js'
+import { checked, startDemo } from './support/checks.js'
 
 const NOTE = 'Hi Maya, your refund of $64.00 for order 4807 has gone back to your card. It should show in 3 to 5 working days. Thanks for your patience, and sorry about the torn seam.'
 
-async function start(page: Page, hash: string, theme: Theme) {
-  await page.clock.install()
-  await fxFor(page, undefined).seed({ scenario: 'Normal', theme })
-  await page.goto('/?demo' + hash)
-}
-/** axe, no sideways scroll, nothing clipped in a text or control we drew, and a named screenshot. */
-async function checked(page: Page, name: string) {
-  await settleAnimations(page)
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-  expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(true)
+/** Nothing clipped in a text or control we drew, besides `checked`'s axe and sideways scroll. */
+const shot = (page: Page, name: string) => checked(page, name, { fullPage: true, also: async () => {
   // A word or a label that runs past its own box is clipped (a long host, an argument's value, a button's words).
   const clipped = await page.locator('main').evaluate(main => [...main.querySelectorAll<HTMLElement>('h1, h2, h3, button, [data-arg-label], [data-arg-value], [data-card-unreviewed], [data-card-tool], [data-tool-notice] p, [data-tool-setup] p, [data-ability] div')]
     .filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
     .map(el => `${el.tagName} ${(el.textContent ?? '').slice(0, 40)}`))
   expect(clipped, `${name} has clipped text`).toEqual([])
-  await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
-}
+} })
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
 const inside = async (page: Page, selector: string) => {
   const width = page.viewportSize()!.width
@@ -43,11 +32,11 @@ const inside = async (page: Page, selector: string) => {
 
 for (const theme of ['light', 'dark'] as const) {
   test(`the Tools list holds both tools connected by address, and the changed tool's page says one thing (${theme})`, async ({ page }) => {
-    await start(page, '#/tools', theme)
+    await startDemo(page, '#/tools', theme)
     await expect(page.locator('[data-mcp-row="mcp:larkdesk"]')).toContainText('Connected')
     await expect(page.locator('[data-mcp-row="mcp:ledgerline"]')).toContainText("Didn't connect")
     await inside(page, '[data-mcp-row]')
-    await checked(page, `demo-tools-by-address-phone-${theme}`)
+    await shot(page, `demo-tools-by-address-phone-${theme}`)
 
     await page.locator('[data-mcp-row="mcp:larkdesk"]').click()
     await expect(h1(page, 'Larkdesk')).toBeVisible()
@@ -55,21 +44,21 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('main').getByRole('tab', { name: 'Permissions' }).click()
     await expect(page.locator('[data-permission="update_ticket"]')).toContainText('Hidden')
     await inside(page, '[data-tool-notice], [data-permission]')
-    await checked(page, `demo-tool-changed-phone-${theme}`)
+    await shot(page, `demo-tool-changed-phone-${theme}`)
   })
 
   test(`a tool being set up fits a phone: the Admin gets the team's card and its button (${theme})`, async ({ page }) => {
-    await start(page, '#/tools/mcp:ledgerline', theme)
+    await startDemo(page, '#/tools/mcp:ledgerline', theme)
     await expect(h1(page, 'Ledgerline')).toBeVisible()
     await expect(page.locator('[data-tool-status]')).toHaveText("Didn't connect")
     await expect(page.locator('[data-tool-setup]')).toContainText("Ledgerline didn't connect")
     await expect(page.locator('[data-tool-setup]').getByRole('button', { name: 'Continue connecting' })).toBeVisible()
     await inside(page, '[data-tool-setup], [data-tool-setup] button')
-    await checked(page, `demo-tool-setup-phone-${theme}`)
+    await shot(page, `demo-tool-setup-phone-${theme}`)
   })
 
   test(`the card for an unreviewed write fits a phone: every input shows as sent, stacked under its name, the note is whole, and both answers show (${theme})`, async ({ page }) => {
-    await start(page, '#/chats/ticket-refund', theme)
+    await startDemo(page, '#/chats/ticket-refund', theme)
     const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
     await expect(card).toBeVisible()
     // No sentence of ours: every input by name and value as sent, the customer's note among them, and none behind Show more.
@@ -87,22 +76,22 @@ for (const theme of ['light', 'dark'] as const) {
     }
     await expect(card.locator('[data-arg-value]').nth(2)).toHaveText(NOTE)
     await inside(page, '[data-action-card], [data-action-card] button')
-    await checked(page, `demo-unreviewed-card-phone-${theme}`)
+    await shot(page, `demo-unreviewed-card-phone-${theme}`)
   })
 
   test(`a script's step in its chat's steps, on a phone (${theme})`, async ({ page }) => {
-    await start(page, '#/chats/ticket-refund', theme)
+    await startDemo(page, '#/chats/ticket-refund', theme)
     const line = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button')
     await expect(line).toContainText('Worked for 9s')
     await line.click()
     await expect(line).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Worked through your data')
-    await checked(page, `demo-script-step-phone-${theme}`)
+    await shot(page, `demo-script-step-phone-${theme}`)
   })
 }
 
 test("View as Member on a phone: Larkdesk is marked \"members can approve\", so the same card offers Approve and No, both on screen", async ({ page }) => {
-  await start(page, '#/approvals', 'light')
+  await startDemo(page, '#/approvals', 'light')
   await page.getByRole('button', { name: /^Demo switches:/ }).click()
   const panel = page.getByRole('dialog', { name: 'Demo switches' })
   await panel.getByRole('radio', { name: 'Member', exact: true }).click()
@@ -114,10 +103,10 @@ test("View as Member on a phone: Larkdesk is marked \"members can approve\", so 
   await expect(card.locator('[data-card-kicker]')).toHaveText('Needs your approval')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
   await inside(page, '[data-action-card], [data-action-card] button')
-  await checked(page, 'demo-unreviewed-card-member-phone')
+  await shot(page, 'demo-unreviewed-card-member-phone')
   // The tool's page says it in plain words, inside the screen.
   await page.evaluate(() => { location.hash = '#/tools/mcp:larkdesk' })
   await expect(page.locator('[data-members-approve]')).toContainText('You approve your own changes in Larkdesk.')
   await inside(page, '[data-members-approve]')
-  await checked(page, 'demo-members-approve-member-phone')
+  await shot(page, 'demo-members-approve-member-phone')
 })

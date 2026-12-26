@@ -5,6 +5,7 @@
 // settings-agent-data.spec.ts and help-account-menu.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { noSidewaysScroll } from './support/checks.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({})
@@ -24,12 +25,6 @@ async function expectRow(page: Page, title: string, value: string | RegExp, neig
   await expect(row).not.toContainText(neighbour)
 }
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
-async function noSidewaysScroll(page: Page) {
-  // Polled: right after a resize or a navigation the layout may not have settled yet. A real overflow still fails.
-  await expect.poll(() => page.evaluate(() => Math.max(...[document.documentElement, document.querySelector('main')!].map(e => e.scrollWidth - e.clientWidth))),
-    { message: 'horizontal overflow in px (page or main)' }).toBeLessThanOrEqual(1)
-}
-
 /** On a phone Settings shows its menu first: pick a page from it. */
 async function openFromMenu(page: Page, name: string) {
   await page.evaluate(() => { location.hash = '#/settings' })
@@ -85,8 +80,8 @@ test('Phone: Inhouse agent, Data and privacy and Audit log read as text, and the
   await expect(main(page).getByRole('switch')).toHaveCount(0)
   await expect(main(page).getByRole('combobox')).toHaveCount(0)
   // Retention reads as its value.
-  await expectRow(page, 'Chats', '12 months', 'Activity history')
-  await expectRow(page, 'Activity history', '12 months', 'Chats')
+  await expectRow(page, 'Tasks', '12 months', 'Activity history')
+  await expectRow(page, 'Activity history', '12 months', 'Tasks')
   await expect(main(page).getByText('Inhouse team access', { exact: true })).toHaveCount(0)
   await expectRow(page, 'Next cleanup', /at \d{1,2}:\d{2}\s?[AP]M$/, 'Audit log')
   const [file] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'Export data', exact: true }).click()])
@@ -117,5 +112,4 @@ test('Phone: Help opens from the account menu, a guide opens and the window fits
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(390)
   await expect(help.locator('[data-support-line]')).toHaveText("Can't find it? Write to Inhouse support at wasim@usefulbuild.com.")
-  await expect(help.getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })

@@ -12,7 +12,6 @@ await qa.step("Library opens on All files", async () => {
   await qa.waitFor(files.getByRole("listitem").first(), "The first card", { timeout: 15000 });
   // The cards' text draws after the list itself: wait for a PDF or deck card, don't race it.
   await qa.waitFor(cards.first(), "A PDF or deck card", { timeout: 15000 });
-  await qa.check("There are PDF or deck cards to judge", async () => (await cards.count()) > 0);
 });
 
 const results = [];
@@ -31,7 +30,6 @@ await qa.step("Each PDF or deck card draws its preview", async () => {
   }
   qa.note(results.join(" | "));
   await qa.check("Every PDF or deck card shows a drawn preview", async () => results.length > 0 && results.every((r) => r.endsWith("drawn")));
-  await pg.getByRole("list", { name: "Files" }).evaluate((l) => l.closest("[data-radix-scroll-area-viewport], .overflow-auto, [class*=overflow]")?.scrollTo?.(0, 0));
   await cards.first().scrollIntoViewIfNeeded();
   await qa.hold(800);
 });

@@ -4,6 +4,7 @@
 // S2 numbers and no edge reads before S1).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { percentile, round } from './speed-send-path.ts'
 
 /** The edge reads before S1 (ms), the data centre then (null: the trace gave none), and S2's `record.start.facts_ms`. */
 export interface Calibration { edge: number[]; colo: string | null | undefined; facts: number[] }
@@ -30,13 +31,8 @@ export function keepFacts(path: string, runs: Record<string, number>[]): void {
   writeFileSync(path, JSON.stringify({ ...readCalibration(path), facts }))
 }
 
-const round = (n: number) => Math.round(n * 10) / 10
 /** The median by nearest rank, rounded, or null for no values. */
-const median = (values: number[]): number | null => {
-  if (values.length === 0) return null
-  const sorted = [...values].sort((a, b) => a - b)
-  return round(sorted[Math.max(0, Math.ceil(sorted.length / 2) - 1)]!)
-}
+const median = (values: number[]): number | null => (values.length ? round(percentile([...values].sort((a, b) => a - b), 50)) : null)
 
 /** The `CAL` line from what was kept and the reads after S10. */
 export function calibrationLine(kept: Calibration, after: { colo: string | null; edge: number[] }) {

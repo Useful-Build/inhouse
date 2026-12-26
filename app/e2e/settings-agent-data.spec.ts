@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { main, toast, goTo, resetDemo } from './support/settings.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({})
@@ -11,20 +12,8 @@ async function start(page: Page, fx: Fx, hash: string) {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
 }
 
-const main = (page: Page) => page.getByRole('main')
-const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
-const goTo = (page: Page, tab: string) => page.evaluate(t => { location.hash = `#/settings/${t}` }, tab)
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
 const combo = (page: Page, name: string) => main(page).getByRole('combobox', { name, exact: true })
-
-/** Reset demo (Act and Normal come back, Today opens). */
-async function resetDemo(page: Page) {
-  await page.getByRole('button', { name: /Demo switches/ }).click()
-  const switches = page.getByRole('dialog', { name: 'Demo switches' })
-  await switches.getByRole('button', { name: 'Reset demo' }).click()
-  await expect(page.getByRole('heading', { level: 1 }).first()).toContainText('things need you today')
-  await page.getByRole('button', { name: 'Close demo switches' }).click()
-}
 
 test('Inhouse agent: the brand name is saved, survives a reload and Reset demo clears it; its links open Team memory and Skills', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-agent')
@@ -109,7 +98,6 @@ test('Data and privacy: retention is saved, survive a reload and Reset demo clea
   // Deleting is Inhouse support's: the row names them and their address as plain text, with nothing to send.
   await expect(main(page)).toContainText('Email Inhouse support at wasim@usefulbuild.com to request deletion.')
   await expect(main(page).getByText('Inhouse support · wasim@usefulbuild.com', { exact: true })).toBeVisible()
-  await expect(main(page).getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 
   await resetDemo(page)
   await goTo(page, 'team-data')

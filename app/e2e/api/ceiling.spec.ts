@@ -83,19 +83,6 @@ test('a member is refused a change, and nothing changes', async ({ request }) =>
   expect(await rowOf(request, OP)).toEqual(before)
 })
 
-test('an admin changes one operation at its rev, with its line, and puts it back', async ({ request }) => {
-  const { memberId } = (await call(request, admin, 'GET', '/api/me')).json as { memberId: string }
-  const start = await rowOf(request, OP, admin)
-  const mark = auditMax()
-  const on = await put(request, admin, OP, { ...values({ perDayMax: 20 }), ifRev: start.rev })
-  expect(on.status, on.text).toBe(200)
-  expect(on.json).toMatchObject({ operation: OP, enabled: true, perDayMax: 20, rev: start.rev! + 1, updatedBy: memberId })
-  const back = await put(request, admin, OP, { ...values({ enabled: false }), ifRev: on.json.rev })
-  expect(back.status, back.text).toBe(200)
-  const lines = auditAfter(mark).filter(l => l.action === 'ceiling.changed')
-  expect(lines.map(l => [l.actor_id, JSON.parse(l.args_json).operation, JSON.parse(l.args_json).new.enabled])).toEqual([[memberId, OP, true], [memberId, OP, false]])
-})
-
 test('an Admin changes one operation at its rev; a stale rev changes nothing; each change has its line', async ({ request }) => {
   const { memberId } = (await call(request, admin, 'GET', '/api/me')).json as { memberId: string }
   const start = await rowOf(request, OP)
@@ -106,8 +93,10 @@ test('an Admin changes one operation at its rev; a stale rev changes nothing; ea
   const stale = expectConflict(await put(request, admin, OP, { ...values({ enabled: false }), ifRev: start.rev }))
   expect(stale).toMatchObject({ enabled: true, perDayMax: 40, rev: start.rev! + 1 })
   expect(await rowOf(request, OP)).toMatchObject({ enabled: true, perDayMax: 40 })
+  const back = await put(request, admin, OP, { ...values({ enabled: false }), ifRev: on.json.rev })
+  expect(back.status, back.text).toBe(200)
   const lines = auditAfter(mark).filter(l => l.action === 'ceiling.changed')
-  expect(lines.map(l => [l.actor_id, JSON.parse(l.args_json).operation, JSON.parse(l.args_json).new.perDayMax])).toEqual([[memberId, OP, 40]])
+  expect(lines.map(l => [l.actor_id, JSON.parse(l.args_json).operation, JSON.parse(l.args_json).new.enabled, JSON.parse(l.args_json).new.perDayMax])).toEqual([[memberId, OP, true, 40], [memberId, OP, false, values({ enabled: false }).perDayMax]])
 })
 
 test('lowering a value raises lowered_rev; raising one does not', async ({ request }) => {

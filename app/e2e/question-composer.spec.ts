@@ -5,11 +5,10 @@
 // didn't leave it waiting on Approvals, an answer from Approvals left it in the composer, the thread didn't say how it
 // ended (folded into its turn's steps), or axe (WCAG 2.1 A and AA) found anything, at 1440 and 1100 px. Units: src/screens/chat/ComposerQuestion.test.ts
 // (keys, Send, conflicts, a retry) and src/screens/chat/ChatQuestion.test.ts (the thread's part).
-import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
-import { settleAnimations } from './support/settle-animations.js'
 import { openRequest, said } from './support/approvals.js'
+import { checked } from './support/checks.js'
 
 const QUESTION = 'Should I post the Wholesale heads-up in #ops-alerts for every wholesale order, or only for orders over $1,000?'
 const OPTIONS = ['Every wholesale order', 'Only over $1,000']
@@ -38,14 +37,6 @@ async function answeredInSteps(page: Page, answer: string) {
   const step = row.locator('[data-fold-card]').filter({ hasText: `Asked you: ${QUESTION}` })
   await expect(step).toHaveCount(1)
   await expect(step.locator('[data-fold-outcome]')).toContainText(`You answered: ${answer}`)
-}
-
-async function checked(page: Page, name: string) {
-  await settleAnimations(page)
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-  expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(true)
-  await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 }
 
 test('the composer asks the waiting question: numbered options above the field, nothing in the thread, at 1440 and 1100 px', async ({ page }) => {

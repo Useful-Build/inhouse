@@ -1,4 +1,4 @@
-// PR 4, the conversation: a new question pinned near the top while the answer grows (UI_BASE_V2 D1), a scroll up that
+// The conversation: a new question pinned near the top while the answer grows (UI_BASE_V2 D1), a scroll up that
 // holds with Jump to latest, the time and model markers, Copy and Edit on your own messages, Regenerate and thumbs on
 // answers, the mode and time in the opened step list, the steps line on an error turn, and markdown answers (a code block
 // with Copy, a wide table that scrolls inside its wrapper).

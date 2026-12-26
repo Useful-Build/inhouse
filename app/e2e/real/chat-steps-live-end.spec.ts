@@ -8,16 +8,15 @@
 //  - the row is missing in a frame after the turn ended, or shows only once the trace is read (it popped in and pushed
 //    the answer down);
 //  - the answer card moves inside its row at any frame from the turn's end until the time is filled in.
-import type { Route, WebSocketRoute } from '@playwright/test'
+import type { Route } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
-import { SOCKET_PING } from '../../shared/contract/keys.ts'
+import { AT, fakeRun } from '../support/clients/run-socket.js'
 
 const RUN = 'r_Plainendaaaaaaaaaaaaaa'
 const TURN = 't_Plainendaaaaaaaaaaaaaa'
-const AT = { iso: '2026-12-11T10:00:00.000Z', ms: Date.UTC(2026, 11, 11, 10, 0, 0) }
 const QUESTION = 'What is our return window?'
 const ANSWER = 'Thirty days from delivery, for any unworn item.'
 /** What route 33 sends for it: the model's one call, no tool. */
@@ -33,27 +32,11 @@ interface Frame { steps: boolean; label: string; offset: number }
 
 for (const outcome of ['done', 'stopped', 'interrupted'] as const) test(`a plain answer shows its steps row the moment its turn ends (${outcome}), and the answer never moves`, async ({ page, context, request }) => {
   const chatId = await createChat(request, actor('memberA'), undefined, `Plain answer, ${outcome}`)
-  await page.route(`**/api/chats/${chatId}/turns`, route => (route.request().method() === 'POST'
-    ? route.fulfill({ json: { runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' } })
-    : route.fallback()))
+  const run = await fakeRun(page, chatId, RUN, TURN)
   // Every trace read held until the test lets it through.
   const held: Route[] = []
   let released = false
   await page.route('**/api/traces/**', async route => { if (released) await route.fulfill({ json: TRACE }); else held.push(route) })
-  let socket: WebSocketRoute | null = null
-  let attachedRun: (() => void) | null = null
-  const attached = new Promise<void>(resolve => { attachedRun = resolve })
-  await page.routeWebSocket(/\/api\/socket/, ws => {
-    socket = ws
-    ws.onMessage(raw => {
-      // The client's heartbeat is a bare word, not a JSON message: a slow test sees one every 25 s.
-      if (String(raw) === SOCKET_PING) return
-      const m = JSON.parse(String(raw)) as { type: string; runId?: string }
-      if (m.type === 'attach' && m.runId === RUN) { ws.send(JSON.stringify({ type: 'attached', runId: RUN, lastSeq: 0 })); attachedRun?.() }
-    })
-  })
-  let seq = 0
-  const frame = (event: Record<string, unknown>) => socket!.send(JSON.stringify({ type: 'frame', frame: { v: 1, chatId, runId: RUN, seq: ++seq, at: AT, event } }))
 
   await signInAs(context, 'dana')
   await open(page, 'dana', `#/chats/${chatId}`)
@@ -78,13 +61,13 @@ for (const outcome of ['done', 'stopped', 'interrupted'] as const) test(`a plain
   const composer = page.locator('[data-composer]')
   await composer.getByRole('textbox').fill(QUESTION)
   await composer.locator('[data-composer-send]').click()
-  await attached
-  frame({ type: 'run.started', runId: RUN, chatId })
-  frame({ type: 'turn.queued', turnId: TURN, messageId: `${TURN}.u`, text: QUESTION, attachments: [], priority: 'next', by: 'm_dana' })
-  frame({ type: 'turn.started', turnId: TURN, model: 'sonnet' })
-  frame({ type: 'part', turnId: TURN, messageId: `${TURN}.0`, part: { type: 'text', text: ANSWER }, model: 'sonnet', at: AT })
-  frame({ type: 'turn.finished', turnId: TURN, outcome })
-  frame({ type: 'run.finished', runId: RUN, turns: 1, durationMs: 4200, cost: { minor: 1, currency: 'USD' } })
+  await run.attached
+  run.frame(chatId, { type: 'run.started', runId: RUN, chatId })
+  run.frame(chatId, { type: 'turn.queued', turnId: TURN, messageId: `${TURN}.u`, text: QUESTION, attachments: [], priority: 'next', by: 'm_dana' })
+  run.frame(chatId, { type: 'turn.started', turnId: TURN, model: 'sonnet' })
+  run.frame(chatId, { type: 'part', turnId: TURN, messageId: `${TURN}.0`, part: { type: 'text', text: ANSWER }, model: 'sonnet', at: AT })
+  run.frame(chatId, { type: 'turn.finished', turnId: TURN, outcome })
+  run.frame(chatId, { type: 'run.finished', runId: RUN, turns: 1, durationMs: 4200, cost: { minor: 1, currency: 'USD' } })
 
   const log = page.getByRole('log', { name: 'Conversation' })
   await expect(log.locator('[data-answer-card]').getByText(ANSWER)).toBeVisible()

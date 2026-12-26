@@ -8,7 +8,7 @@
 //  - the sidebar can't be used while it moves, or something moves in the layout when it lands;
 //  - it shows before it was finished, with reduced motion, after an error or on a returning visit.
 import type { Locator, Page, Route } from '@playwright/test'
-import { open, signInAs, startCollapsed } from '../support/clients/real.js'
+import { open, signInAs, startCollapsed, holdMe } from '../support/clients/real.js'
 import { startSignedInHint } from '../support/clients/signed-in-hint.js'
 import { expect, test } from '../support/test-build/index.js'
 
@@ -34,9 +34,7 @@ async function openHeld(page: Page, answer: (route: Route) => Promise<void> = ro
   await page.clock.install()
   // Paused before the document's first script runs, so not one frame of the drawing goes by unasked.
   await page.clock.pauseAt(Date.now() + 1000)
-  let release!: () => void
-  const held = new Promise<void>(r => { release = r })
-  await page.route('**/api/me', async route => { await held; await answer(route) })
+  const release = await holdMe(page, answer)
   await open(page, 'admin', '#/settings/team-data')
   return release
 }

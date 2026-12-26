@@ -2,6 +2,7 @@
 // becomes a rule only once its sentence is confirmed, the rules are listed with who made them, Undo takes the rule back
 // with the card; and what a rule left out has its own line on Today, where the rule can be removed.
 // The scenario is saved in the browser: the finally puts Normal back.
+// qa-include: lib/demo.js
 const pg = await qa.open("__TARGET__/?demo#/today");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const main = pg.getByRole("main");
@@ -10,16 +11,7 @@ const cards = pg.locator("main [data-finding]");
 const dock = pg.getByRole("toolbar", { name: "Card actions" });
 const hint = pg.locator("[data-ring-hint], [data-list-hint]");
 const rules = pg.getByRole("dialog", { name: "Rules for the check" });
-const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 const LATE = "Paid orders still not shipped";
-
-async function scenario(name) {
-  await pg.getByRole("button", { name: /^Demo switches:/ }).click();
-  const panel = pg.getByRole("dialog", { name: "Demo switches" });
-  await panel.getByRole("button", { name, exact: true }).click();
-  await panel.getByRole("button", { name: "Close demo switches" }).click();
-  await pg.reload();
-}
 
 try {
   let before = 0;

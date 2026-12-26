@@ -6,13 +6,13 @@
 //  - a group's pick doesn't set every tool in it, or Always allow on a write goes without the question first;
 //  - a Member gets a level's menu, or can't read the levels, or the server lets a Member change one (route 169 is 403);
 //  - the tab fails axe (WCAG 2.1 A and AA) or scrolls sideways, in light or dark.
-import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call } from '../api/kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
+import { checkBothThemes } from '../support/checks.js'
 
 const admin = actor('admin')
 const dana = actor('memberA')
@@ -50,21 +50,6 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
   await signInAs(context, who)
   await open(page, who, hash)
   await main(page).getByRole('tab', { name: 'Permissions' }).click()
-}
-
-/** axe in light and dark, no sideways scroll, and a named screenshot of each for the run's artifacts. */
-async function checkBothThemes(page: Page, name: string) {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
-    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
-    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${name} ${scheme}`).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} ${scheme} scrolls sideways`).toBe(true)
-    await page.screenshot({ path: test.info().outputPath(`${name}-${scheme}.png`), fullPage: true })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
 }
 
 test('an Admin sets one tool and a whole group from the Permissions tab; a Member reads the levels and can change none', async ({ page, context, request }) => {

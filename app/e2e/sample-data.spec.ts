@@ -61,7 +61,6 @@ test('Settings: a dropdown opens a real list, the pick survives a reload and Res
 })
 
 test('Settings: a dropdown works from the keyboard and Escape closes it without a change', async ({ page, fx }) => {
-  // The demo's Notifications page (its "Send alerts to" was this check's dropdown) left with decision A13.
   await start(fx, '#/settings/team-spend')
   const send = page.getByRole('combobox', { name: 'Display currency: USD ($)' })
   await send.focus()
@@ -83,14 +82,6 @@ test('Settings: a dropdown works from the keyboard and Escape closes it without 
   await expect(page.getByRole('combobox', { name: 'Display currency: GBP (£)' })).toBeFocused()
 })
 
-// Who approves what left the demo with its stages (decision A13), as it left the product.
-test('Settings: the spending cap dropdowns change their values', async ({ page, fx }) => {
-  await start(fx, '#/settings/team-spend')
-  await page.getByRole('combobox', { name: 'Display currency: USD ($)' }).click()
-  await page.getByRole('option', { name: 'GBP (£)' }).click()
-  await expect(page.getByRole('combobox', { name: 'Display currency: GBP (£)' })).toBeVisible()
-  await shot(page, 'settings-spend')
-})
 
 test('Settings: a text field is editable, saved, shown in the account menu and cleared by Reset demo', async ({ page, fx }) => {
   await start(fx, '#/settings/you-general')
@@ -387,9 +378,6 @@ test('Facts agree across screens: PO-1187, the waiting count and the stuck-order
   const log = page.getByRole('log', { name: 'Conversation' })
   await expect(log).toContainText('stuck over 3 days')
   await expect(log).not.toContainText(/over 2 days/)
-  // No chat says what it can't do "in Watch": the demo has no stages (decision A13).
-  await page.goto('/?demo#/chats/refunds')
-  await expect(log).not.toContainText('in Watch')
 })
 
 test('Activity: every time sits on one line', async ({ page, fx }) => {

@@ -1,6 +1,6 @@
 // Remove a connected tool for good, then connect it again (qa/run.mjs: tools-remove-reconnect.js@Klaviyo). On its page
-// Remove asks first ("Remove Klaviyo?"); Remove takes it off Tools altogether (Not connected holds only unfinished entries; #1909). The
-// connect again starts clean: Review the tools, Confirm and connect, and the Connected step drafts the "What it's for"
+// Remove asks first ("Remove Klaviyo?"); Remove takes it off Tools altogether (no unfinished entry is left, and the catalog row offers Connect again; #1909). The
+// connect again starts clean: the default levels are sent by themselves and the Connected step drafts the "What it's for"
 // line from the tool's own list ("Drafted from Klaviyo's tools.", #1911) with the trust offer ticked (#1186). Done
 // saves, and the tool's page shows the saved line. Only for a vendor that's connected and signs in with the session
 // already open in Aside: a vendor sign-in form stops it (never typed), and then Wasim must connect it again himself.
@@ -21,7 +21,8 @@ const rowsIn = (section) => main.evaluate((m, [v, section]) => {
 }, [VENDOR, section]);
 const connected = async () => (await rowsIn("Connected")).filter((t) => !/Finish connecting|Needs review|Being connected|Waiting on an admin/.test(t)).length;
 const onInhouse = () => new URL(pg.url()).origin === ORIGIN;
-const confirm = pg.getByRole("button", { name: "Confirm and connect" });
+// A first connect sends the default levels by itself, so the next thing after consent is this heading.
+const done = pg.getByRole("heading", { name: `${VENDOR} is connected`, exact: true });
 const signIn = pg.getByRole("button", { name: /^(Sign in|Continue to )/ });
 
 let ready = false, drafted = "";
@@ -51,7 +52,7 @@ if (ready) {
     await qa.check("Only the removed notice, no \"That page doesn't exist\"", async () => !(await pg.getByText("That page doesn't exist", { exact: false }).count()));
     const offered = await rowsIn("Not connected");
     qa.note(`under Not connected: ${JSON.stringify(offered)}`);
-    await qa.check(`${VENDOR} isn't left under Not connected either`, async () => offered.length === 0);
+    await qa.check(`No unfinished ${VENDOR} entry is left under Not connected`, async () => offered.length === 0);
   });
 }
 
@@ -69,7 +70,7 @@ if ((await connected()) === 0) {
     let pressed = false;
     for (const end = Date.now() + 15000; Date.now() < end && onInhouse();) {
       try {
-        if (await confirm.isVisible()) break;
+        if (await done.isVisible()) break;
         if (!pressed && (await signIn.first().isVisible())) { await qa.click(signIn.first(), (await signIn.first().innerText()).trim()); pressed = true; }
       } catch (e) { if (!/context|navigat|detached|closed/i.test(String(e))) throw e; }
       await qa.hold(500);
@@ -89,16 +90,15 @@ if ((await connected()) === 0) {
     const review = main.getByRole("button", { name: `Review tools, ${VENDOR}`, exact: true });
     for (const end = Date.now() + 20000; Date.now() < end;) {
       try {
-        if (await confirm.isVisible()) break;
+        if (await done.isVisible()) break;
         if (onInhouse() && (await review.isVisible())) await qa.click(review, "Review tools");
       } catch (e) { if (!/context|navigat|detached|closed/i.test(String(e))) throw e; }
       await qa.hold(500);
     }
-    await qa.check("Review the tools shows", async () => await confirm.isVisible());
+    await qa.check("It connects", async () => await done.isVisible());
   });
 
-  await qa.step("Confirm: the line is drafted and the trust offer ticked", async () => {
-    await qa.click(confirm, "Confirm and connect");
+  await qa.step("Connected: the line is drafted and the trust offer ticked", async () => {
     const line = pg.getByRole("textbox", { name: "What it's for" });
     await qa.waitFor(line, "What it's for", { timeout: 10000 });
     await qa.waitFor(pg.getByText(`Drafted from ${VENDOR}'s tools.`, { exact: false }), "The drafted line", { timeout: 20000 });

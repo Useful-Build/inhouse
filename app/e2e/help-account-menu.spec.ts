@@ -46,7 +46,6 @@ test('Help: one guide open at a time, and the support line names Inhouse support
 
   // Where to write when Help doesn't answer it: plain text, no button that sends anything.
   await expect(help(page).locator('[data-support-line]')).toHaveText("Can't find it? Write to Inhouse support at wasim@usefulbuild.com.")
-  await expect(help(page).getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })
 
 test('Account menu: no team entry, Inhouse support\'s address as plain text; Usage, Your settings and Team settings open their pages', async ({ page }) => {

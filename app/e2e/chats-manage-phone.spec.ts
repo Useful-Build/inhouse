@@ -1,4 +1,4 @@
-// PR 3, managing chats on a phone (390 px): the row menu shows without hover in the drawer, and Rename works there.
+// Managing chats on a phone (390 px): the row menu shows without hover in the drawer, and Rename works there.
 import { expect, test } from './support/fx.js'
 import { settleAnimations } from './support/settle-animations.js'
 

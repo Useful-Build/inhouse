@@ -1,5 +1,5 @@
 // End-to-end checks for the app as a whole.
-// Each test starts from a clean demo state in a given scenario. The demo has no stages (decision A13), as the product.
+// Each test starts from a clean demo state in a given scenario. The demo has no stages, as the product.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
@@ -124,8 +124,7 @@ test('Chat: "use the price list I uploaded" answers from the Library file', asyn
   await page.screenshot({ path: test.info().outputPath('library-price-answer.png') })
 })
 
-// The demo has no Run stage since decision A13: what the agent handled by itself in Run is gone from it, and Pause is
-// checked from the one view there is, where it lives on the Spending limits page (the top bar shows Resume once paused).
+// Pause lives on the Spending limits page (the top bar shows Resume once paused).
 test('Pause stops routines', async ({ page }) => {
   await start(page, 'Normal', '#/settings/team-spend')
   await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()

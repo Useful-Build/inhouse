@@ -11,15 +11,15 @@
 //  - any of these screens failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // Writes stay off in deployable builds: only the test build's hook turns the operation on. A question needs a
 // container turn to be asked, so the Questions section is proven by component tests and the sandbox (FEATURE_MAP Gaps).
-import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { actor, call, me } from '../api/kit.ts'
-import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
+import { hook, hubCall, requestAction, setCeiling, removePermissions } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { openRequest, said } from '../support/approvals.js'
+import { checkBothThemes } from '../support/checks.js'
 
 const OPERATION = 'shopify.order.tag_add'
 /** One of the fake write store's orders (test/upstreams/shopify/write/server.ts). */
@@ -44,18 +44,6 @@ async function writeFault(request: APIRequestContext, fault: 'succeed' | 'broken
   expect(r.status, r.text).toBe(200)
 }
 
-/** No permission left that the Admin may remove (theirs, or any other's: an admin sees and removes every one). */
-async function removePermissions(request: APIRequestContext) {
-  const admin = actor('admin')
-  const list = await call(request, admin, 'GET', '/api/permissions')
-  expect(list.status, list.text).toBe(200)
-  for (const p of list.json.items as { id: string; rev: number; can: { remove: boolean } }[]) {
-    if (!p.can.remove) continue
-    const r = await call(request, admin, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
-    expect([200, 404], r.text).toContain(r.status)
-  }
-}
-
 // The hub's Shopify account answers a read first (its client-credentials grant gives it its connect date), and M2-D's
 // sync copies that date into D1 on the first request (N9: an action's generation is that date).
 test.beforeAll(async ({ request }) => {
@@ -71,22 +59,6 @@ test.afterEach(async ({ request }) => { await setCeiling(request, OPERATION, fal
 const cardOf = (page: Page, tag: string) => page.locator('[data-action-card]').filter({ hasText: `Tag: ${tag}` })
 /** The card's answers (its Open link, for a chat the viewer may open, sits apart). */
 const answers = (card: ReturnType<typeof cardOf>) => card.locator('[data-card-actions] button')
-
-/** axe on the page as it is, then the same in dark; a named screenshot of each for the run's artifacts. */
-async function checkBothThemes(page: Page, name: string) {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
-    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
-    // Radix and the toasts animate in; axe reads colours mid-animation as low contrast (as a11y.spec.ts waits).
-    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${name} ${scheme}`).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} ${scheme} scrolls sideways`).toBe(true)
-    await page.screenshot({ path: test.info().outputPath(`${name}-${scheme}.png`), fullPage: true })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-}
 
 async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who: Who, hash: string) {
   await signInAs(context, who)

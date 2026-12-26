@@ -12,6 +12,7 @@
 // they never touch anyone's real task. What can't be checked is a failed "SKIPPED" check, or a "NOT CHECKED" note where the
 // journey still goes on.
 // qa-interval: 1000
+// qa-include: lib/house.js
 const STAGE = "__ARG__";
 const pg = await qa.open(STAGE === "start" ? "__TARGET__/#/tools/shopify" : "__TARGET__/#/chats/new");
 await pg.setViewportSize({ width: 1440, height: 900 });
@@ -32,11 +33,6 @@ const UNDO = [/^Remove a tag from order (.+)$/, /^Release the hold on order (.+)
 const CHANGE = `QA check on a test store. Replace the whole plan with these two steps on one order, on one card: add the tag ${TAG}, and put the same order on hold with the reason oversold stock. Pick one order that is paid and hasn't shipped, one this problem names if there is one. Nothing else: no other orders, no messages, no refunds.`;
 const clean = (t) => t.replace(/\s+/g, " ").trim();
 const hash = () => pg.evaluate(() => location.hash);
-/** Fails the named check and ends the flow: the journey can't go on from here. */
-async function skip(why) {
-  await qa.check(`SKIPPED: ${why}`, async () => false);
-  throw new Error(why);
-}
 
 /** Opens this run's task from the sidebar and gives its card's title on Today (its first 60 characters). */
 async function openTask() {
@@ -90,7 +86,7 @@ function onlyOrder({ titles, tags }, allowed) {
   return once && orders[0] !== undefined && orders.every((o) => o === orders[0]) && tags.length === tagged && tags.every((t) => t === TAG) ? orders[0] : null;
 }
 
-async function sayNo() {
+async function sayNoToWaiting() {
   for (let i = 0; i < 5 && (await waiting.count()); i++) {
     await waiting.last().getByRole("button", { name: "No", exact: true }).click();
     qa.note("answered No on a waiting card");
@@ -103,7 +99,7 @@ async function approveOnly(allowed, what) {
   const read = await readCard();
   const order = onlyOrder(read, allowed);
   if (!(await qa.check(`The card holds only ${what}, on one order`, async () => order !== null))) {
-    await sayNo();
+    await sayNoToWaiting();
     return null;
   }
   if (read.titles.length < 2) await qa.check(`SKIPPED: the card has only "${read.titles[0]}", so the other step isn't checked`, async () => false);
@@ -258,7 +254,7 @@ const STAGES = {
       title = await openTask();
       task = await hash();
       const got = await agentSays(50000);
-      if (got === "card") { qa.note("the agent asked for more: No"); await sayNo(); }
+      if (got === "card") { qa.note("the agent asked for more: No"); await sayNoToWaiting(); }
       await qa.check("The agent finished, asking for nothing more", async () => got === "ended");
       const said = clean(await log.locator("[data-answer-card]").last().innerText());
       qa.note(`report (judge that it's honest): ${said.slice(0, 600)}`);
@@ -284,7 +280,7 @@ const STAGES = {
   async undo() {
     await qa.step("Ask for all of it to be undone", async () => {
       await openTask();
-      await sayNo();
+      await sayNoToWaiting();
       await qa.waitFor(stop, "The agent is free", { state: "hidden", timeout: 40000 });
       await qa.fill(box, `QA check: undo what went out in this task. On that same order remove the tag ${TAG} and release your hold, both on one card, and nothing else. If neither went out, say so and propose nothing.`, { label: "Message" });
       await qa.click(pg.getByRole("button", { name: "Send", exact: true }), "Send");
@@ -306,7 +302,7 @@ const STAGES = {
     await qa.step("Nothing is left waiting in the task", async () => {
       title = await openTask();
       const got = await agentSays(50000);
-      if (got === "card") await sayNo();
+      if (got === "card") await sayNoToWaiting();
       await qa.check("No card waits", async () => (await waiting.count()) === 0);
       await qa.check("The agent is done", async () => got !== "working");
     });

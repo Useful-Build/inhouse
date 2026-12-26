@@ -21,7 +21,7 @@ const PRODUCT = 'product'
 /**
  * `vite build --mode product-test` (npm run build:product-test): the TEST BUILD (P2, p2-design section 10). The product
  * build with the test issuer compiled in (`__INHOUSE_TEST_BUILD__`) and wrangler.test.jsonc's local config, served by
- * `wrangler dev` for the `api` and `real` Playwright projects. Never deployed.
+ * `wrangler dev` for the `api` and `real` Playwright projects. Deployed only to the sandbox, by sandbox-test-deploy.yml.
  */
 const PRODUCT_TEST = 'product-test'
 /**

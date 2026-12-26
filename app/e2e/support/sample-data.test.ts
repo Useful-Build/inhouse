@@ -1,14 +1,11 @@
-// The sample data's own checks, in vitest (codebase health round, CH-39). These ran as "Data:" tests in
-// e2e/sample-data.spec.ts: Node reads of the sample files with no page, so they took a Playwright worker and a browser
-// project's slot for work that needs neither. Same checks, same words; they now run with the unit tests.
-// One check is new: no text a person reads names a stage (e2e/demo-no-stages.spec.ts walked the rendered demo for it; the
-// product's own walk is e2e/real/no-stages.spec.ts).
+// The sample data's own checks: Node reads of the sample files with no page, so they run with the unit tests.
 import { expect, test } from 'vitest'
 import { demoCodeText, mockSource, sampleFiles, sampleJson as json } from './sample-reads.js'
 import { stepOf } from '../../shared/step-label.ts'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100
 /** A sample time ("-3d 16:20": days from the demo's Monday, Nov 16, and a local time), as minutes from that Monday's midnight. */
 const offsetMin = (at: string) => {
   const m = /^([+-]?\d+)d (\d\d):(\d\d)$/.exec(at)
@@ -115,7 +112,6 @@ test('Data: no text a person reads holds a 24-hour time, "2025", an old "17 Nov"
 
 test('Data: the month so far has one daily figure a day up to today, and the figures add up', () => {
   const u = json('usage.json')
-  const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100
   // The demo is Mon, Nov 16: sixteen days of November, Nov 1 with nothing spent (the first tool connected on Nov 2).
   expect(u.dailyDollars).toHaveLength(16)
   expect(u.capReached.dailyDollars).toHaveLength(16)
@@ -154,8 +150,8 @@ test("Data: every seeded answer names its own trace, and its steps and seconds a
   for (const a of answers) {
     const key = (a.trace ?? '').split(' ')[0]
     expect(traces[key], `${a.chat}: trace "${a.trace}"`).toBeTruthy()
-    // One trace per answer: two answers on the same steps would show the same seconds for different work. Stage
-    // variants of one turn share it.
+    // One trace per answer: two answers on the same steps would show the same seconds for different work. Answers
+    // in one chat may share it.
     const owner = used.get(key)
     expect(owner === undefined || owner === a.chat, `trace "${key}" is used by ${owner} and ${a.chat}`).toBe(true)
     used.set(key, a.chat)
@@ -201,16 +197,9 @@ test('Data: PO-1187, the stuck-orders window, the cap and Slack each have one va
   expect(tools.channels.map((c: { key: string; need: number }) => [c.key, c.need])).toEqual([['slack', 1]])
   // The Cap reached month spends exactly the cap, and its cost per conversation matches this month's.
   const u = json('usage.json')
-  const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100
   expect(u.capReached.totalDollars).toBe(u.capDollars)
   expect(sum(u.capReached.dailyDollars)).toBe(u.capDollars)
   expect((u.capReached.totalDollars / u.capReached.conversations).toFixed(2)).toBe((u.totalDollars / u.conversations).toFixed(2))
-  // A routine locked in Watch has no skill active in Watch.
-  const skills = json('skills.json').skills as { n: string; need: number }[]
-  for (const r of json('routines.json').routines as { name: string; need: number }[]) {
-    const skill = skills.find(k => r.name.toLowerCase().includes(k.n.toLowerCase()))
-    if (skill) expect(skill.need, `${skill.n} vs the ${r.name} routine`).toBeGreaterThanOrEqual(r.need)
-  }
 })
 
 test('Data: the bell is newest first, no denied text anywhere a person reads, no chat reads a tool before it was connected, and Klaviyo has one date', () => {
@@ -246,7 +235,7 @@ test('Data: the bell is newest first, no denied text anywhere a person reads, no
 
   // Klaviyo goes live on one date, wherever it's said.
   const liveDay = new Date(2026, 10, 16 + dayOf(tools.details.klaviyo.liveBy))
-  const live = `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][liveDay.getDay()]}, Nov ${liveDay.getDate()}`
+  const live = `${WEEKDAYS[liveDay.getDay()]}, Nov ${liveDay.getDate()}`
   const dates = personText().filter(([, , t]) => /klaviyo/i.test(t) && /Nov \d/.test(t)).map(([f, path, t]) => [f, path, /\w{3}, Nov \d{1,2}/.exec(t)?.[0]])
   expect(dates.length).toBeGreaterThan(0)
   expect(dates.filter(([, , d]) => d !== live)).toEqual([])
