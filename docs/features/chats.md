@@ -2204,7 +2204,8 @@ Chat: tool calls wait less (audit record and the hub's per-turn read)
             acting member and a connected tool's listing are read once per turn (5 minutes at most): a tool turned off
             mid-turn can still be called until then, and the argument check runs on every call, against the trust read at
             most 5 minutes earlier in the same turn; a tool not listed is asked again on every call, and a write's approval
-            runs on every call. Either switch off: as before
+            runs on every call. A routine's or store check's turn waits for each audit record to be stored, whatever the
+            switch says. Either switch off: as before
   Covered:  runner/test/run/audit-background.test.ts (write admission on every interleaving, order, the cap, a retry,
             a lost record ending the turn, a write nacked after the session's end, every end path and a crash, a start
             without `auditLate`, a v9 Worker), server/do/brand-agent/core.test.ts (the audit route through the end and a
