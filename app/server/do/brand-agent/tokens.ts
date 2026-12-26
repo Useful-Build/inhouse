@@ -46,6 +46,12 @@ export interface RunGrant {
    */
   personAsking?: true
   /**
+   * The turn's session started with its list of connected tools in the top-level `system` (egress/tool-list.ts), so every
+   * model call of it goes that way. Absent: as the CLI writes it. Never stored with the token: read from the chat's state
+   * on each check.
+   */
+  toolListInSystem?: true
+  /**
    * A prestart token's grant: its tool servers may connect and list their tools and do nothing else (no tool call, and
    * no route but `mcp`, or for a resumed spare's also `store`, read only). Its `turnId` and `runId` are its own (no turn
    * has them), its models empty.

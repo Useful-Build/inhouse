@@ -2364,6 +2364,24 @@ Chat: the prompt cache lasts an hour
             every catalogue card's 1 hour write is 2 times its input), runner/test/run/session.test.ts (`sessionEnv`'s names)
   Gaps:     the cache read share on follow-ups (over 80%) needs real model calls: taken on house after the release, not by a test
 
+Chat: new chats share the list of connected tools in the prompt cache
+  Path:     a new chat, within an hour of another chat with the same connected tools -> its first model call
+  Selector: no screen; a turn's cache read and write tokens in its trace
+  Expected: off for brands today, on for chats started on the eval deployment (`TOOL_LIST_CACHE` in
+            server/speed-switches.ts is `eval`). Nothing a person sees changes except the cost. The CLI writes the names of
+            the connected tools after the person's first words, where no other chat's cache holds them; the egress sends
+            them as the last `system` block instead, word for word, with a 1 hour cache marker of its own. A chat keeps the
+            form its session started with, for its helpers, later messages and new containers too, whatever the switch says
+            later. A tool connected or removed during a chat is announced where the CLI puts it, as before. A request
+            that isn't as expected goes as the CLI wrote it, and is logged (`egress_tool_list`)
+  Covered:  server/egress/tool-list.test.ts (captured requests of the pinned CLI: the move, everything it refuses, names,
+            markers, one form for a chat's whole life, the hold, the cost and the trace),
+            server/do/brand-agent/tool-list-session.test.ts (which chats are marked, and that the mark never changes),
+            runner/test/run/tool-list.test.ts (the pinned CLI itself: a bump that writes the list another way fails)
+  Gaps:     what the real API reads from the cache, and whether the agent picks tools as well as before, need paid runs
+            (evals/results/2026-12-25-10wh-tool-list.md). The first chat in an hour still writes the list, and so does a
+            chat with other tools; after the CLI compacts a chat it writes the list where it did before
+
 Chat: a turn's store check reads only what the turn wrote
   Path:     any turn of a chat that already has stored turns -> the session's start (the SDK loads the transcript) and
             its end (the checkpoint before `released`)

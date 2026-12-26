@@ -527,7 +527,7 @@ export class AgentCore extends AgentCoreIngest {
     const t = this.turn(grant.turnId)
     return {
       ...grant, ...connectionsOffFrom(t?.connections_off_json ?? null), ...(t?.request_id ? { requestId: t.request_id } : {}),
-      ...(t?.source === 'person' && t.job_id === null ? { personAsking: true as const } : {}),
+      ...(t?.source === 'person' && t.job_id === null ? { personAsking: true as const } : {}), ...(this.chatState(grant.chatId)?.tool_list_session === grant.sessionId ? { toolListInSystem: true as const } : {}),
     }
   }
 
