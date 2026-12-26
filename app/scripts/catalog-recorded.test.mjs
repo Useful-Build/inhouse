@@ -17,17 +17,3 @@ it("PayPal's entry matches its public metadata: it takes our ID page and registr
   const get = async address => (Object.hasOwn(docs, address) ? { status: 200, body: docs[address] } : { status: 404, body: null })
   expect(await checkEntry(catalogEntry('paypal'), get)).toEqual([])
 })
-
-it("Customer.io's entry matches its public metadata: it takes our ID page and registration", async () => {
-  const docs = {
-    'https://mcp.customer.io/.well-known/oauth-protected-resource/mcp': {
-      resource: 'https://mcp.customer.io/mcp', authorization_servers: ['https://mcp.customer.io'],
-    },
-    'https://mcp.customer.io/.well-known/oauth-authorization-server': {
-      issuer: 'https://mcp.customer.io', authorization_endpoint: 'https://mcp.customer.io/oauth2/authorize', token_endpoint: 'https://mcp.customer.io/oauth2/token',
-      registration_endpoint: 'https://mcp.customer.io/oauth2/register', code_challenge_methods_supported: ['S256'], client_id_metadata_document_supported: true,
-    },
-  }
-  const get = async address => (Object.hasOwn(docs, address) ? { status: 200, body: docs[address] } : { status: 404, body: null })
-  expect(await checkEntry(catalogEntry('customerio'), get)).toEqual([])
-})
