@@ -101,12 +101,16 @@ const STAGES = {
       await qa.waitFor(waiting, "The card", { timeout: 15000 });
       if (!/from QA Test Supplier/.test(await says(waiting.last()))) await skip("the waiting card isn't the QA order, so it wasn't approved");
       await qa.click(waiting.last().getByRole("button", { name: /^Approve/ }), "Approve");
-      await qa.waitFor(log.getByText(/PO-\d+ is ready\. Nothing was sent to/).first(), "The order is ready, and nothing was sent", { timeout: 30000 });
+      await qa.waitFor(log.locator("[data-md-message]").last(), "Message to send", { timeout: 60000 });
+      await ends(30000);
+      // The answered card has folded into its turn's row: what became of it is read there.
+      const row = log.locator("[data-steps]").last();
+      await qa.click(row.getByRole("button").first(), "The turn's steps");
+      const made = row.locator("[data-fold-outcome]").filter({ hasText: /PO-\d+ is ready(?:, expected [^.]+)?\. Nothing was sent to QA Test Supplier\./ });
+      await qa.waitFor(made, "The order is ready, and nothing was sent", { timeout: 10000 });
     });
     await qa.step("The supplier's message is mine to send", async () => {
       const message = log.locator("[data-md-message]").last();
-      await qa.waitFor(message, "Message to send", { timeout: 60000 });
-      await ends(30000);
       qa.note(`message: ${(await says(message)).slice(0, 700)}`);
       await qa.check("It can be copied", async () => await message.getByRole("button", { name: "Copy message" }).isVisible());
       await qa.check("The file is in the task", async () => (await log.getByText(/PO-\d+ QA Test Supplier\.xlsx/).count()) > 0);
