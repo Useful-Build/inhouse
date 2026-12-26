@@ -33,7 +33,7 @@ export function MemoryCard({ rule }: { rule: ProposedRule }) {
   useAgentData()
   const approves = agent.me()?.can.approveMemory === true
   const openSettings = useUi(s => s.openSettings)
-  const [standing, setStanding] = useState<ProposalStanding | null>(null)
+  const [standing, setStanding] = useState<ProposalStanding | null>(() => agent.memoryStandingNow?.(key, rev) ?? null)
   const [failed, setFailed] = useState(false)
   const [pressed, setPressed] = useState<string | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
