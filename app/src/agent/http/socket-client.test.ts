@@ -177,12 +177,12 @@ describe('the socket\'s address', () => {
 })
 
 describe('live notices', () => {
-  async function live(routes: Routes = reads({ chats: [chatRow('c1')] })) {
+  async function live(routes: Routes = reads({ chats: [chatRow('c1')] }), through: (f: typeof fetch) => typeof fetch = f => f) {
     let clock = 5000
     const sockets: FakeSocket[] = []
     const timers: (() => void)[] = []
     const s = server(routes)
-    const agent = new HttpAgent({ fetch: s.fetch, now: () => clock, origin: '', openSocket: () => { const w = new FakeSocket(); sockets.push(w); return w }, after: fn => timers.push(fn) })
+    const agent = new HttpAgent({ fetch: through(s.fetch), now: () => clock, origin: '', openSocket: () => { const w = new FakeSocket(); sockets.push(w); return w }, after: fn => timers.push(fn) })
     await agent.whenLoaded()
     const started: { runId: string; chatId: string }[] = []
     let caughtUp = 0
@@ -273,6 +273,78 @@ describe('live notices', () => {
     t.sockets[0].say({ type: 'changed', lists: ['chat'] })
     await settle(); await settle()
     expect(t.agent.read().chat.chats.map(c => c.id)).toEqual(['c1', 'c0'])
+  })
+
+  // The page reads its newest chats ahead, so a chat just deleted elsewhere often has a read of its own still out: answered
+  // before the delete, landing whenever the network brings it.
+  describe('a chat deleted elsewhere while an answer about that chat from before the delete is out', () => {
+    const LIST = '/api/chats?limit=50'
+    const page = (o: Record<string, unknown> = {}) => ({ chat: chatRow('c2', { at: iso(3000), ...o }), messages: [], files: [], nextCursor: null, runs: [] })
+    /** c2 and c1 on screen; an answer to a held path is made as its request arrives, and lands on `release`. */
+    async function deleting(routes: Routes = {}) {
+      const gates = new Map<string, () => void>()
+      const holds = new Set<string>()
+      let items: unknown[] = [chatRow('c2', { at: iso(3000) }), chatRow('c1', { at: iso(2000) })]
+      const t = await live({ ...reads(), [`GET ${LIST}`]: () => ({ body: { items, nextCursor: null } }), 'GET /api/chats/c2': { body: page() }, 'POST /api/chats/c2/opened': { body: chatRow('c2', { at: iso(3000) }) }, ...routes }, f => async (input, init) => {
+        const answer = await f(input, init)
+        const path = String(input)
+        if (holds.has(path)) await new Promise<void>(r => { gates.set(path, r) })
+        return answer
+      })
+      t.sockets[0].onopen?.()
+      return {
+        ...t,
+        hold: (path: string) => { holds.add(path) },
+        release: async (path: string) => { holds.delete(path); gates.get(path)!(); await settle(); await settle() },
+        deleteElsewhere: async () => { items = [chatRow('c1', { at: iso(2000) })]; t.sockets[0].say({ type: 'changed', lists: ['chat'] }); await settle(); await settle() },
+        shown: () => t.agent.read().chat.chats.map(c => c.id),
+      }
+    }
+
+    test('the answer lands while the list is read again: the chat goes with that list', async () => {
+      const t = await deleting()
+      t.hold('/api/chats/c2'); t.hold(LIST)
+      const ahead = t.agent.getChat('c2')
+      await settle()
+      await t.deleteElsewhere()
+      await t.release('/api/chats/c2')
+      await ahead
+      await t.release(LIST)
+      expect(t.shown()).toEqual(['c1'])
+    })
+
+    test.each([
+      ['a read of its page', '/api/chats/c2', (a: HttpAgent) => a.getChat('c2')],
+      ['the answer to opening it', '/api/chats/c2/opened', (a: HttpAgent) => a.openedChat('c2')],
+    ] as const)('%s lands after the list dropped the chat: it doesn\'t bring the chat back', async (_what, path, ask) => {
+      const t = await deleting()
+      t.hold(path)
+      const out = ask(t.agent)
+      await settle()
+      await t.deleteElsewhere()
+      expect(t.shown()).toEqual(['c1'])
+      await t.release(path)
+      await out
+      expect(t.shown()).toEqual(['c1'])
+    })
+
+    test('a chat written since stays: a newer rev lands while the list is read, or after it dropped the chat (restored)', async () => {
+      const during = await deleting({ 'GET /api/chats/c2': { body: page({ rev: 3 }) } })
+      during.hold(LIST)
+      await during.deleteElsewhere()
+      await during.agent.getChat('c2')
+      await during.release(LIST)
+      expect(during.shown()).toEqual(['c2', 'c1'])
+
+      const after = await deleting({ 'GET /api/chats/c2': { body: page({ rev: 3 }) } })
+      after.hold('/api/chats/c2')
+      const read = after.agent.getChat('c2')
+      await settle()
+      await after.deleteElsewhere()
+      await after.release('/api/chats/c2')
+      await read
+      expect(after.shown()).toEqual(['c2', 'c1'])
+    })
   })
 
   test.each(['personal', 'brand'] as const)('Undo after a forget still works once the forget\'s own notice has read the %s list without the line', async scope => {
