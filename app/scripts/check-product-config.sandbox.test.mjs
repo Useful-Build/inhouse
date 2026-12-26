@@ -29,6 +29,8 @@
 //     eval hub's, or there as anything but exactly { binding: EVAL_WRITE_LOG, database_name: the eval database }.
 // 14. (P5) a `worker_loaders` passes anywhere but a sandbox hub config, or in one as anything but exactly
 //     [{ "binding": "LOADER" }] (more entries, another binding name, extra keys, a non-list); the product keeps refusing it.
+// 16. an `images` binding passes in any mode but the candidate product's, or there as anything but exactly
+//     { "binding": "IMAGES" }; or the candidate, the product build rehearsed, is refused for it.
 // Oracles: the literal pass fixtures in check-product-config-fixtures/sandbox/ and one literal change per rule below,
 // each with the failure text it must print. A case that passes or refuses a sandbox config (exit 0 or 1) runs the
 // script's own exported checks in this process, as its command line does (`direct`, codebase health round CH-47: about
@@ -326,6 +328,34 @@ describe('check-product-config --sandbox --candidate', () => {
       expect(failureLines(r)).toEqual([expect.stringContaining(text)])
     })
   }
+})
+
+describe('the candidate\'s Images binding (failure 16)', () => {
+  const withImages = (fixture, images) => ({ ...load(fixture), images })
+  test('the candidate passes with exactly the IMAGES binding, and with none', () => {
+    for (const images of [{ binding: 'IMAGES' }, {}]) {
+      const r = run([...CANDIDATE, write(withImages('pass-candidate.json', images))])
+      expect(r.stderr).toBe('')
+      expect(r.status).toBe(0)
+    }
+  })
+  test.each([
+    ['another binding name', { binding: 'PICTURES' }],
+    ['a key beside the binding', { binding: 'IMAGES', remote: true }],
+    ['a list', [{ binding: 'IMAGES' }]],
+    ['a string', 'IMAGES'],
+  ])('the candidate refuses %s', (_, images) => {
+    const r = run([...CANDIDATE, write(withImages('pass-candidate.json', images))])
+    expect(r.status).toBe(1)
+    expect(failureLines(r)).toEqual(['  - images may only be exactly { "binding": "IMAGES" } in the candidate\'s config'])
+  })
+  test.each([
+    ['PR 12', PR12, 'pass-per-pr.json'], ['the eval deployment', EVAL, 'pass-eval.json'], ['the candidate\'s hub', [...CANDIDATE, '--hub'], 'pass-candidate-hub.json'],
+  ])('%s may not hold it', (_, mode, fixture) => {
+    const r = run([...mode, write(withImages(fixture, { binding: 'IMAGES' }))])
+    expect(r.status).toBe(1)
+    expect(failureLines(r)).toEqual([expect.stringContaining('images is set: a sandbox config may not use it')])
+  })
 })
 
 describe('neither mode passes the other\'s config (failure 5)', () => {

@@ -39,8 +39,7 @@ const sitsWhole = (f: LibraryFile) => f.type === 'SVG' || f.ratio === '8/5'
 function Face({ file: f, tile, near, gone }: { file: LibraryFile; tile: RefObject<HTMLElement | null>; near: boolean; gone: boolean }) {
   // A deleted file's bytes and preview answer 404, so its tile is the type's icon.
   if (gone) return <IconFace type={f.type} />
-  const picture = pictureOf(f)
-  if (picture) return <PictureFace src={picture} contain={sitsWhole(f)} />
+  if (pictureOf(f)) return <PictureFace file={f} contain={sitsWhole(f)} />
   if (f.media) return <div aria-hidden="true" className="absolute inset-0 preview-dim"><MediaFace file={f} ratio="16 / 11" /></div>
   if (f.doc) return <PageFace><DocPage doc={f.doc} /></PageFace>
   if (f.table) return <TableFace head={f.table.head} rows={f.table.rows} />

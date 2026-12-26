@@ -5,11 +5,13 @@
 // parents. Every round's ids or keys go in a `progress` entry. A run that left candidates says `more`.
 // D1 binds at most 100 parameters per query (https://developers.cloudflare.com/d1/platform/limits/, read 2026-11-22):
 // rounds stay under it, and so must `limit` (MAX_LIMIT), since a plan counts its units in one IN list.
+import { SMALL_PICTURES_PREFIX } from '../../../server/db/r2-keys.ts'
 import type { KeyedBucket } from '../../../server/db/r2-keys.ts'
 import { all, first, runBatch, stmt } from '../../../server/db/sql.ts'
 import type { SqlValue, Stmt } from '../../../server/db/sql.ts'
+import { libraryStore } from '../../../server/files/store.ts'
 import { RestoreRefusal } from '../../backup/errors.ts'
-import { deleteKeys } from '../../delete/r2.ts'
+import { deleteKeys, listPages } from '../../delete/r2.ts'
 import { DEFAULT_DAYS } from '../../retention/rules.ts'
 import type { PeriodName } from '../../retention/rules.ts'
 import { blockedEndedRuns, countChatRows, countRunRows, deleteChatRows, deleteRunRows, endedRuns, quietChats } from './brand-agent-storage.ts'
@@ -378,17 +380,41 @@ function libraryCondition(ctx: JobContext) {
   }
 }
 
+/**
+ * The small copies whose file isn't live (replaced, deleted or gone), at most `limit`. A copy normally goes with its file;
+ * this takes the rest: a replaced picture's, and one written as its file was going.
+ */
+async function strayCopies(ctx: JobContext, limit: number): Promise<{ keys: string[]; more: boolean }> {
+  const files = libraryStore({ db: ctx.db, bucket: ctx.bucket })
+  const keys: string[] = []
+  for await (const page of listPages(ctx.bucket, SMALL_PICTURES_PREFIX)) {
+    const idOf = (key: string) => key.slice(key.lastIndexOf('/') + 1)
+    const found = await files.byIds(page.map(o => idOf(o.key)))
+    keys.push(...page.map(o => o.key).filter(k => found.get(idOf(k))?.deleted_at_ms !== null))
+    if (keys.length > limit) break
+  }
+  return { keys: keys.slice(0, limit), more: keys.length > limit }
+}
+
+/** Its units are upload ids and, in the room they leave, stray small copies' keys. */
 export const library: RetentionJob = {
   async plan(ctx) {
     const c = libraryCondition(ctx)
     const found = await ids(ctx.db, `SELECT u.id AS id FROM library_uploads u WHERE ${c.where} ORDER BY u.id`, c.params, ctx.limit)
     const marked = found.units.length === 0 ? 0 : await count(ctx.db, stmt(`SELECT COUNT(*) AS n FROM library_marks WHERE source = 'upload' AND file_id IN (${marks(found.units.length)})`, ...found.units))
-    return { counts: { library_uploads: found.units.length, library_marks: marked, 'library/': found.units.length }, units: found.units, cutoffs: c.cutoffs, more: found.more }
+    const stray = found.more ? { keys: [], more: true } : await strayCopies(ctx, ctx.limit - found.units.length)
+    return { counts: { library_uploads: found.units.length, library_marks: marked, 'library/': found.units.length, 'small/': stray.keys.length }, units: [...found.units, ...stray.keys], cutoffs: c.cutoffs, more: found.more || stray.more }
   },
   async run(ctx, plan, round) {
     const c = libraryCondition(ctx)
     const removed: Record<string, number> = {}
-    for (const part of chunks(plan.units, FILES_ROUND)) {
+    const stray = plan.units.filter(u => u.startsWith(SMALL_PICTURES_PREFIX))
+    if (stray.length > 0) {
+      await deleteKeys(ctx.bucket, stray)
+      add(removed, { 'small/': stray.length })
+      await round([{ store: 'small/', keys: stray, count: stray.length }])
+    }
+    for (const part of chunks(plan.units.filter(u => !u.startsWith(SMALL_PICTURES_PREFIX)), FILES_ROUND)) {
       const ups = await all<{ id: string; r2_key: string }>(ctx.db, stmt(`SELECT u.id, u.r2_key FROM library_uploads u WHERE u.id IN (${marks(part.length)}) AND (${c.where})`, ...part, ...c.params))
       if (ups.length === 0) continue
       const keys = ups.map(u => u.r2_key)
@@ -430,4 +456,5 @@ export const SERVED_BY: Readonly<Record<string, string>> = {
   notice_reads: 'notices',
   library_marks: 'library_uploads',
   'library/': 'library_uploads',
+  'small/': 'library_uploads',
 }

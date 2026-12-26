@@ -17,7 +17,7 @@ import { Select } from '../ui/select-field'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { listState } from '../state/derive'
-import { TypeBadge } from './library/Previews'
+import { SmallPicture, TypeBadge } from './library/Previews'
 import { GalleryCard } from './library/GalleryCard'
 import { listedAt } from './library/card-text'
 import { FilterSheet } from './library/FilterSheet'
@@ -410,7 +410,7 @@ function Row({ file: f, phone, selecting, gone, on, onClick, menu }: { file: Lib
   const picture = phone || gone ? undefined : pictureOf(f)
   const Body = onClick ? 'button' : 'div'
   const thumb = picture
-    ? <img src={picture} alt="" loading="lazy" className="block size-9 flex-none rounded-lg object-cover preview-dim" />
+    ? <SmallPicture file={f} className="block size-9 flex-none rounded-lg object-cover preview-dim" />
     : <TypeBadge type={f.type} size={36} />
   return (
     <div role="listitem" className={`group flex items-center gap-1 rounded-lg transition ${on ? 'bg-fill' : 'hover:bg-accent'}`}>

@@ -47,6 +47,8 @@ export const LibraryFileSchema = z.object({
   deletedAt: InstantSchema.optional(),
   /** Images: the picture and its width/height ratio. Audio and video (`media`): the file to play. */
   src: z.string().optional(),
+  /** Images: a small copy of `src` for a card or a row. Absent: they draw `src`. The viewer always opens `src`. */
+  small: z.string().optional(),
   ratio: z.string().optional(),
   /** Images: the text a screen reader reads for the picture; empty when it only decorates the card. */
   alt: z.string().optional(),

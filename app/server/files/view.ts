@@ -22,8 +22,8 @@ const FORMER = 'a former member'
 /** The member id of whoever views (a person), or null for a service. */
 export const viewerOf = (p: Principal): string | null => (p.kind === 'person' ? p.memberId : null)
 
-/** `preview` is the file's text preview, if any (`cut`: only its start); a deleted file (`deleted_at_ms`) never carries one, nor a picture's or a video's `src`. */
-export function libraryFile(row: LibraryRow, viewerId: string | null, preview: { text: string; cut: boolean } | undefined): LibraryFile {
+/** `preview` is the file's text preview, if any (`cut`: only its start); a deleted file (`deleted_at_ms`) never carries one, nor a picture's or a video's `src`. `small`: the picture has a small copy to draw (files/small-picture.ts). */
+export function libraryFile(row: LibraryRow, viewerId: string | null, preview: { text: string; cut: boolean } | undefined, small = false): LibraryFile {
   const video = VIDEOS[row.content_type]
   const { kind, type } = video !== undefined ? { kind: 'media' as const, type: video } : kindOf(row.content_type)
   const base = {
@@ -34,6 +34,7 @@ export function libraryFile(row: LibraryRow, viewerId: string | null, preview: {
     // The trash lists names and metadata only: a withdrawn output's contents never travel through row 62.
     // An SVG's picture comes from its preview (served as SVG with a script-free CSP); the download sends bytes only.
     ...(kind === 'images' && row.deleted_at_ms === null ? { src: row.content_type === 'image/svg+xml' ? libraryPreviewPath(row.id) : libraryDownloadPath(row.id), alt: '' } : {}),
+    ...(small && row.deleted_at_ms === null ? { small: libraryPreviewPath(row.id) } : {}),
     // A video plays from its download: that route answers byte ranges, so the player starts and seeks without the whole file.
     ...(video !== undefined && row.deleted_at_ms === null ? { src: libraryDownloadPath(row.id), media: 'video' as const } : {}),
     // An HTML page shows in the viewer's sandboxed frame.

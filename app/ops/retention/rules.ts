@@ -103,6 +103,7 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
     why: "with its file: an upload's library/ object, then its library_uploads row, then the mark; a chat output's files/ object, then its chat_files row, then the mark",
   },
   'library/': { kind: 'custom', ages: [], withParent: 'library_uploads', why: 'with its library_uploads row (deleted first), never by object age (B9: no lifecycle rule)' },
+  'small/': { kind: 'custom', ages: [], withParent: 'library_uploads', why: 'a small copy goes with its original, and the Library job removes any whose file is not live; never by object age' },
   // The egress record. `egress_fetches_no_update` forbids UPDATE only, so DELETE works.
   egress_fetches: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'n' },
   // Fetch leak-check token digests, expired after 7 days.
@@ -163,6 +164,7 @@ export const retentionGroups: Readonly<Record<string, PeriodName>> = {
   library_uploads: 'trash',
   library_marks: 'trash',
   'library/': 'trash',
+  'small/': 'trash',
   egress_fetches: 'egress',
   egress_taint: 'egressTaint',
   egress_taint_files: 'egressTaint',

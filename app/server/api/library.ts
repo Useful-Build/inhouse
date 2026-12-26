@@ -9,10 +9,11 @@ import { decodeCursor, encodeCursor, readBody, readQuery, storesOf, writer } fro
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { servedType } from '../files-io/caps.ts'
 import { attachmentDisposition, libraryDownloadName, uploadName } from '../files/names.ts'
+import { SMALL_PICTURE_TYPE, hasSmallPicture } from '../files/small-picture.ts'
 import type { LibraryRow, WriteOutcome } from '../files/store.ts'
 import { libraryFile, viewerOf } from '../files/view.ts'
 import { previewHtml } from '../../shared/files/safe-markup.ts'
-import { HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
+import { FILE_RESPONSE_HEADERS, HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
 import { fileResponse } from '../files-io/range.ts'
 
 const KEY = /^(\d{1,16})\.(f_[A-Za-z0-9_-]{22})$/
@@ -21,7 +22,7 @@ async function view(c: ApiCtx, rows: readonly LibraryRow[], text = true): Promis
   const library = storesOf(c).library
   const viewer = viewerOf(c.principal)
   // A deleted file gets no preview: its bytes aren't read at all.
-  return Promise.all(rows.map(async r => libraryFile(r, viewer, text && r.deleted_at_ms === null ? await library.textPreview(r) : undefined)))
+  return Promise.all(rows.map(async r => libraryFile(r, viewer, text && r.deleted_at_ms === null ? await library.textPreview(r) : undefined, library.hasSmallPicture(r))))
 }
 
 /** Row 62, `GET /api/library?cursor&limit&deleted`: a page of listed files, newest first (deleted ones: last deleted first), without their text when `LIBRARY_TEXT_HEADER` says `none`. */
@@ -80,6 +81,9 @@ const PREVIEWS: Readonly<Record<string, { type: string; headers: Readonly<Record
   'image/svg+xml': { type: 'image/svg+xml', headers: SVG_PREVIEW_HEADERS, dests: ['image', 'empty'] },
 }
 
+/** The pictures a card or a row draws small, loaded as a picture (`<img>`) or by a script's fetch. */
+const SMALL_PICTURE_DESTS: readonly string[] = ['image', 'empty']
+
 /**
  * Row 172, `GET /api/library/:id/preview`: an HTML or SVG file's stored (safe) text, to show, with the same
  * object rules as the download (row 64). HTML shows under the preview's stamp (`previewHtml`: PAGE_CSP, browser storage in
@@ -88,15 +92,22 @@ const PREVIEWS: Readonly<Record<string, { type: string; headers: Readonly<Record
  * type, a deleted file or an unknown id is 404, and so is a load the viewer never makes (`Sec-Fetch-Dest` present and
  * not the type's own): a page opened as its own tab has no frame or sandbox attribute around it to stop it sending
  * itself elsewhere, and would show under the brand's address. A request without the header (not a browser) is served.
+ * A PNG or JPEG in the small copies' size range answers its small copy, or the original when there's none to give.
  */
 export async function previewLibraryFile(c: ApiCtx): Promise<Response> {
   const id = FileIdSchema.safeParse(c.params.id)
   if (!id.success) return apiError('not_found')
   const library = storesOf(c).library
   const row = await library.byId(id.data)
+  const dest = c.request.headers.get('sec-fetch-dest')
+  if (row && row.deleted_at_ms === null && hasSmallPicture(row)) {
+    if (dest !== null && !SMALL_PICTURE_DESTS.includes(dest)) return apiError('not_found')
+    const small = await library.smallPicture(row)
+    if (!small) return downloadLibraryFile(c)
+    return new Response(small.body, { status: 200, headers: { 'Content-Type': SMALL_PICTURE_TYPE, 'Content-Length': String(small.size), 'X-Content-Type-Options': 'nosniff', ...FILE_RESPONSE_HEADERS } })
+  }
   const preview = row ? PREVIEWS[row.content_type] : undefined
   if (!row || row.deleted_at_ms !== null || !preview) return apiError('not_found')
-  const dest = c.request.headers.get('sec-fetch-dest')
   if (dest !== null && !preview.dests.includes(dest)) return apiError('not_found')
   const o = await library.readObject(row)
   if (!o) return apiError('not_found')

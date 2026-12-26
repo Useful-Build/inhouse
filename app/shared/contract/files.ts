@@ -27,7 +27,8 @@ export const libraryDownloadPath = (id: string): string => `/api/library/${encod
 /**
  * Route 172, `GET /api/library/:id/preview` an HTML or SVG file's safe text, served to be shown, never as a
  * download: HTML only inside the viewer's sandboxed frame, under the preview's policy and sandbox (PAGE_CSP, PAGE_SANDBOX in
- * shared/files/safe-markup.ts: no network calls, scripts and styles only from the listed CDNs), SVG as a picture. Every other type is 404 there.
+ * shared/files/safe-markup.ts: no network calls, scripts and styles only from the listed CDNs), SVG as a picture. For a
+ * photo it's the small copy a card or a row draws (`small`). Every other type is 404 there.
  */
 export const libraryPreviewPath = (id: string): string => `/api/library/${encodeURIComponent(id)}/preview`
 

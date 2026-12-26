@@ -5,7 +5,7 @@
 // https://developers.cloudflare.com/r2/api/workers/workers-api-reference/ (read 2026-11-20)
 import type { At } from '../../server/db/members.ts'
 import type { PersonDataAnswer } from '../../server/do/brand-agent/ports.ts'
-import { R2_PREFIXES } from '../../server/db/r2-keys.ts'
+import { CHAT_FILES_PREFIX, R2_PREFIXES, libraryKey, smallPictureKey } from '../../server/db/r2-keys.ts'
 import { tables } from '../tables/index.ts'
 import type { TableEntry } from '../tables/types.ts'
 
@@ -81,9 +81,15 @@ export async function* listPages(bucket: R2Bucket, prefix: string): AsyncGenerat
   }
 }
 
-/** Deletes `keys`, 1,000 per call. Refuses, before deleting anything, a key under the backup set or the deletion log. */
+/** The prefixes whose pictures may have a small copy (`small/<key>`). */
+const PICTURE_PREFIXES = [CHAT_FILES_PREFIX, libraryKey('')]
+/**
+ * Deletes `keys`, 1,000 per call, each Library or chat file with its small copy, the copy first: a run cut short still
+ * finds the original, and so the copy. Refuses, before deleting anything, a key under the backup set or the deletion log.
+ */
 export async function deleteKeys(bucket: R2Bucket, keys: readonly string[]): Promise<void> {
   const kept = keys.find(k => KEPT_PREFIXES.some(p => k.startsWith(p)))
   if (kept !== undefined) throw new Error(`ops: refusing to delete ${JSON.stringify(kept)} (the backup set and the deletion log are never deleted by a job)`)
-  for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000))
+  const all = keys.flatMap(k => (PICTURE_PREFIXES.some(p => k.startsWith(p)) ? [smallPictureKey(k), k] : [k]))
+  for (let i = 0; i < all.length; i += 1000) await bucket.delete(all.slice(i, i + 1000))
 }
