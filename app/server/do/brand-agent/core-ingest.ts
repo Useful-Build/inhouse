@@ -74,7 +74,11 @@ export class AgentCoreIngest extends AgentCoreStart {
       // it started from (the store as it is; the chat's next turn resumes with the same `expect`). Every route of the
       // attempt closes first, in this same step; anything else is `damaged`.
       this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
-      if (this.recovers(t)) this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
+      if (this.recovers(t)) {
+        this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
+        // One a person had stopped may have worked on past the answered call only as it let go.
+        if (t.person_stop === 1) this.holdCall(t.chat_id, [t.turn_id])
+      }
       // A person ended this turn before it took an answer in: the checkpoint it began from is as good as after a crash.
       // `storeFinal` drops the session, or keeps it for the long job that lives in the chat.
       else if (t.person_stop !== 1 || t.parts_n + t.steps_n > 0 || !this.answerCalledOff(t.chat_id)) this.damage(t)
@@ -140,14 +144,11 @@ export class AgentCoreIngest extends AgentCoreStart {
   }
 
   /**
-   * A turn had worked on past the answered call and crashed, so a Stop on a later turn didn't end the answer's task. The call
-   * was that later turn's to run, should the store have lost the work, so the Stop holds for the call. Not for the answer of a
-   * long job's task: the job goes on whatever the person stopped beside it.
+   * A Stop was held for the answered call (`holdCall`), though it didn't end the answer's task. Not for the answer of a long
+   * job's task: the job goes on whatever the person stopped beside it.
    */
   private stoppedPast(answer: TurnRow): boolean {
-    return answer.job_id === null && !this.jobs.holdsLiveJob(answer) && this.gotPast(answer.chat_id) && this.sql.exec(
-      `SELECT 1 FROM turns WHERE chat_id = ? AND person_stop = 1 AND claimed_at_ms IS NOT NULL
-        AND rowid > (SELECT rowid FROM turns WHERE turn_id = ?) LIMIT 1`, answer.chat_id, answer.turn_id).toArray().length > 0
+    return answer.stopped_past === 1 && answer.job_id === null && !this.jobs.holdsLiveJob(answer)
   }
 
   /** The `call-lease:<turnId>` task: leases, confirm deadlines, 5-minute waits, the ledger queue (gate.ts). */

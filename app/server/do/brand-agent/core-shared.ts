@@ -89,7 +89,7 @@ export interface TurnRow {
   output_format_json: string | null; on_end_json: string | null; structured_output_json: string | null
   resume_json: string | null; abandoned: string | null; held_json: string | null; prompt_version: number | null; prompt_apps: string | null
   // Stage 1 M1-B (jobs/, schema.ts).
-  job_id: string | null; job_n: number | null; cut_cause: string | null; person_stop: number; recovered: number; source: string | null
+  job_id: string | null; job_n: number | null; cut_cause: string | null; person_stop: number; recovered: number; stopped_past: number; source: string | null
   // The helpers' model, null for a turn with no helpers.
   subagent_model: string | null
   // The typed links not read yet (JSON list), null for none.

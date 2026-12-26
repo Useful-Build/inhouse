@@ -51,7 +51,8 @@ Chat: ask a question
             turn, or on a later one that was to take the answer in, after one that worked past it and crashed, and beside a long job; a shared card), stop-per-task.test.ts beside it (the orders of events a mark on one turn missed: a stored
             answer kept from a job's next step, a running message and the message after a Pause; an answer's turn that never
             starts; a Delete still on its way; a change asked for after the Stop; check-backs; one note; what a Stop leaves
-            alone), stop-per-task.property.test.ts (random orders: nothing of a stopped task acts, the next task is untouched), server/mcp/tools/questions/questions.test.ts (what the
+            alone), stop-per-task.property.test.ts (random orders: nothing of a stopped task acts, the next task is untouched), stop-held-call.test.ts (a Stop
+            after a turn worked past the answer and crashed), server/mcp/tools/questions/questions.test.ts (what the
             agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
