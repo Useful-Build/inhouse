@@ -295,38 +295,33 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   const found = useMemo(() => ({ read: matching(groups.read, words), write: matching(groups.write, words), notUsed: matching(groups.notUsed, words) }), [groups, words])
   const readTool = useCallback<ReadTool>(name => agent.connections.tool(connectionId, name), [connectionId])
 
-  /** A fresh list from the page or a read wins over the levels and revision held after an unread save. */
-  const accept = useCallback((now: ConnectionToolsAnswer) => {
-    held.current = { on: now, rev: now.rev, tools: now.tools }
-    onRead(connectionId, now); setPending(null)
-  }, [connectionId, onRead])
   /** Saves the changes in one confirm, reads the tools again whatever happened, and says what holds now. */
   const save = useCallback(async (changes: Change[]): Promise<void> => {
     setAsking(null)
     if (changes.length === 0) return
     setBusy(true); setUnread(null)
-    const from = held.current.on === snap ? held.current : { on: snap, rev: snap.rev, tools: snap.tools }
+    const from = held.current
     // The rows show the new levels while the save is on its way, built on the levels held from any earlier save whose
     // read failed.
     const sending = { on: snap, rev: from.rev, tools: withLevels(from.tools, changes) }
-    held.current = sending; setPending(sending)
+    setPending(sending)
     // A refused confirm is not the last word: the read below says, tool by tool, what holds.
     let saved = false
     try {
       const { rev } = await agent.connections.confirmTools(connectionId, { generation: snap.generation, ifRev: from.rev, tools: confirmTools(changes) })
       saved = true
       // The confirm moved the revision even if the read after it fails: the next save starts here, with these levels.
-      if (alive.current) { const heldNow = { ...sending, rev }; held.current = heldNow; setPending(heldNow) }
+      if (alive.current) setPending({ ...sending, rev })
     } catch (e) {
       console.warn("Inhouse: the tools' levels were not saved.", e)
       // Refused: the rows go back to the levels as held (or as read) until the read below says what holds.
-      if (alive.current) { held.current = from; setPending(from) }
+      if (alive.current) setPending(from)
     }
     let now: ConnectionToolsAnswer | null = null
     try {
       // As stored: the confirm just wrote it, so nothing is gained by listing the server first.
       now = await agent.connections.tools(connectionId, { stored: true, brief: true })
-      if (alive.current) accept(now)
+      if (alive.current) { onRead(connectionId, now); setPending(null) }
     } catch (e) { console.warn("Inhouse: the tools' levels could not be read again.", e) }
     if (!alive.current) return
     setBusy(false)
@@ -336,14 +331,14 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
     const missed = unchanged(changes, now.tools)
     if (missed.length === 0) showToast(savedToast(changes))
     else showToast(unchangedToast(missed), { icon: 'info', tier: 'error' })
-  }, [connectionId, snap, accept, showToast])
+  }, [connectionId, snap, onRead, showToast])
   /** Retry: reads the levels as stored, after a save whose own read failed. */
   const readAgain = async (): Promise<void> => {
     setUnread(u => (u === null ? null : { ...u, reading: true }))
     try {
       const now = await agent.connections.tools(connectionId, { stored: true, brief: true })
       if (!alive.current) return
-      accept(now); setUnread(null)
+      onRead(connectionId, now); setPending(null); setUnread(null)
     } catch (e) {
       console.warn("Inhouse: the tools' levels could not be read again.", e)
       if (alive.current) setUnread(u => (u === null ? null : { ...u, reading: false }))
