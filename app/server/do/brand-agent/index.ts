@@ -353,7 +353,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     this.asks().endWait(actionId, delivered)
   }
   async askTurnLive(turnId: string): Promise<boolean> {
-    return this.asks().turnLive(turnId)
+    return this.asks().turnWanted(turnId)
   }
   async actionChanged(actionId: string): Promise<void> {
     this.asks().changed(actionId)

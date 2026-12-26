@@ -39,7 +39,7 @@ const MEMBER = { memberId: ASKER, role: 'member' as const }
 const AN_ADMIN = { memberId: ADMIN, role: 'admin' as const }
 
 const port = (now: number) => openOutbox({
-  db, requestId: fresh('sw'), now: () => now, schedule: async () => {},
+  db, requestId: fresh('sw'), now: () => now, turnLive: async () => true, schedule: async () => {},
   facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => connections }),
 })
 /** A call to the Notes tool, by `asker` (an admin unless named), in `turn`, at `nowMs`. */

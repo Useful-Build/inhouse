@@ -1045,7 +1045,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
         trusted: hub.conn.trusted, writeTools: [{ name: MCP_TOOL, mode: 'ask', hubName: 'wsnotes_notes_write', defHash: hub.conn.defHash, inputSchema: { type: 'object' } }],
       }]),
     }),
-    schedule: async () => {},
+    turnLive: async () => true, schedule: async () => {},
   })
   /** Stage 1 M4-W2 (W10): the connection as the test saw it when each connected write was asked for, by action id. */
   const connAsked = new Map<string, ConnState>()
@@ -1796,6 +1796,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
           admit: async () => admission,
           routineAsker: async () => (call.routineAsker ? actor(call.routineAsker) : null),
           noted: async () => {},
+          turnLive: async () => true,
           schedule: async () => {},
         })
         const r = await notificationSend.call(NotificationSendInput.parse(call.args), { memberId: call.memberId, chatId: call.chatId, runId: NOTICE_RUN, turnId: 't_ws', nowMs: now, requestId: fresh('mcp') }, { db, notify: deps })

@@ -603,7 +603,7 @@ function Thread() {
                         <span>{m.text}</span>
                         {stopped && (
                           <Button variant="soft" size="sm" disabled={thinking} className={cn('-my-0.5', phone && TAP)}
-                            onClick={() => regenerate(askedAgain(msgs.slice(msgs.indexOf(stopped.q), b.at + 1)), { text: stopped.q.text, quote: stopped.q.quote, atts: stopped.q.atts })}>
+                            onClick={() => regenerate(askedAgain(msgs.slice(msgs.indexOf(stopped.q), b.at + 1)), { text: stopped.q.text, quote: stopped.q.quote, atts: stopped.q.atts }, true)}>
                             <Icon name="refresh" size={16} />Retry
                           </Button>
                         )}

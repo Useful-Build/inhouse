@@ -50,8 +50,8 @@ export function groupResult({ items, counts: c }: NonNullable<ActionCard['steps'
   ].join(' ')
 }
 
-/** The answered card, every step with it: approved, or said no to and never run. */
-export function answeredGroup(card: ActionCard, state: 'approved' | 'denied', can: ActionCard['can']): ActionCard {
+/** The answered card, every step with it: approved, or said no to or taken back and never run. */
+export function answeredGroup(card: ActionCard, state: 'approved' | 'denied' | 'withdrawn', can: ActionCard['can']): ActionCard {
   const items = card.steps!.items.map(s => ({ ...s, rev: s.rev + 1, state: state === 'approved' ? 'queued' as const : NOT_RUN as typeof NOT_RUN }))
   return { ...card, state, can, rev: card.rev + items.length, steps: withCounts(items) }
 }

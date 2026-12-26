@@ -543,7 +543,7 @@ export interface BrandAgentRpc {
   beginAskWait(turnId: string, actionId: string): Promise<AskWaitAnswer>
   /** A waiter returned; `delivered` when it returned the action's final result inline. */
   endAskWait(actionId: string, delivered: boolean): Promise<void>
-  /** Whether the turn is live and unfenced (the waiter's claim of `report = 'tool'` is made only then). */
+  /** Whether the turn is live and its person hasn't stopped it (asked before a change with no card is stored; the waiter's claim of `report = 'tool'` is made only then). */
   askTurnLive(turnId: string): Promise<boolean>
   /** An action changed outside the object (a route): its `action.updated` and its report, now. */
   actionChanged(actionId: string): Promise<void>

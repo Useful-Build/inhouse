@@ -86,7 +86,7 @@ export function outbox(db: D1Database, now: () => number, scheduled: { id: strin
   return openOutbox({
     db, now, requestId: fresh('req'),
     facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS }),
-    schedule: async (id, atMs) => { scheduled.push({ id, atMs }) },
+    turnLive: async () => true, schedule: async (id, atMs) => { scheduled.push({ id, atMs }) },
   })
 }
 

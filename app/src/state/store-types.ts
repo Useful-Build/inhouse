@@ -301,10 +301,11 @@ export interface UiActions {
   /** See all: the list of every chat. */
   openChatList(): void
   /** `replacesRun`: the run whose answer this replaces (Regenerate, Try again), so the agent doesn't make its routine or skill twice.
+   *  `replacesTurn`: a turn of the question this replaces (an edited one too): its cards still waiting are withdrawn, known after a reload as well.
    *  `fromComposer`: the open composer's Send, which sends its quote and files and clears it. Any other ask (a suggestion,
    *  Try again) sends only its own `quote` and `atts` and leaves the composer's draft, files and quote as they are; a
    *  composer send takes `quote` when it has no reply quote of its own; Today's takes only `quote` (a card attached there). */
-  ask(question: string, opts?: { replacesRun?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[]; priority?: 'now' }): Promise<void>
+  ask(question: string, opts?: { replacesRun?: string; replacesTurn?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[]; priority?: 'now' }): Promise<void>
   /** Stops one chat's answer (the open chat's by default) and notes it in that chat. */
   stopRun(chatId?: string): void
   /** Switches a tool on or off in one chat's composer (`scope`, as `toolsScope` gives it). */
@@ -368,8 +369,9 @@ export interface UiActions {
   /**
    * Asks a question again in place of its answer: the question and answer (`hideIds`) are hidden and the question is
    * asked anew at the end of the chat, with its quote and attachments. The composer's draft, reply and attachments stay.
+   * Its cards still waiting are withdrawn, unless `keepsCards`: a stopped answer's Retry leaves them on the screen, waiting.
    */
-  regenerate(hideIds: string[], question: { text: string; quote?: string; atts?: Attachment[] }): void
+  regenerate(hideIds: string[], question: { text: string; quote?: string; atts?: Attachment[] }, keepsCards?: boolean): void
   /** Thumbs up or down on an answer; the same rating again clears it. */
   rateAnswer(id: string, rating: 'up' | 'down'): void
   /** Question `id`'s answers given so far (`questionSteps`); none forgets them. */

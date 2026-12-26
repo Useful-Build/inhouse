@@ -203,6 +203,15 @@ export class MockAgentRecords extends MockAgentCore {
   questionAsked() { this.persistActions(); this.questionsRev++; this.listeners.forEach(l => l()) }
   loadActions(): Promise<MockActions> { return this.demoActions() }
   loadedActions(): MockActions | null { return this.actionsInstance }
+  takeBackCards(messages: readonly StoredMessage[], turnId: string): void {
+    const at = messages.findIndex(m => m.turnId === turnId)
+    if (at < 0) return
+    // The person's message and all that came under it, up to their next (the server's core-admit.ts `replacedTurns`).
+    const from = messages.findLastIndex((m, i) => i <= at && m.role === 'user')
+    const next = messages.findIndex((m, i) => i > at && m.role === 'user')
+    const ids = messages.slice(Math.max(0, from), next < 0 ? undefined : next).flatMap(m => (m.role === 'agent' && m.part.type === 'ask' ? [m.part.actionId] : []))
+    if (ids.length > 0) void this.acted(a => a.replaced(ids)).then(this.asksChanged)
+  }
   loadJobs(): Promise<MockJobs> { return this.demoJobs() }
   loadedJobs(): MockJobs | null { return this.jobsInstance }
   async job(chatId: string): Promise<Job | null> { return (await this.demoJobs()).job(chatId) }

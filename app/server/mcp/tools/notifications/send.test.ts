@@ -33,7 +33,7 @@ const ADMIN = 'm_ns_admin'
 const CREATOR = 'm_ns_creator'
 
 /** The egress's wiring with a stand-in admission: each call admitted as a fresh main-agent call, or as `next` says. */
-function wiring(o: { admit?: (input: unknown) => NotifyAdmitted | null; routineAsker?: string | null; hub?: HubAccountFacts[] } = {}) {
+function wiring(o: { live?: boolean; admit?: (input: unknown) => NotifyAdmitted | null; routineAsker?: string | null; hub?: HubAccountFacts[] } = {}) {
   const scheduled: { actionId: string; atMs: number }[] = []
   const noted: string[] = []
   const admitted: unknown[] = []
@@ -45,6 +45,7 @@ function wiring(o: { admit?: (input: unknown) => NotifyAdmitted | null; routineA
     },
     routineAsker: async () => (o.routineAsker ? { memberId: o.routineAsker, role: 'member' } : null),
     noted: async (_scope, actionId) => { noted.push(actionId) },
+    turnLive: async () => o.live ?? true,
     schedule: async (actionId, atMs) => { scheduled.push({ actionId, atMs }) },
   }
   return { deps: notifyDeps(w), scheduled, noted, admitted }
@@ -161,6 +162,17 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
 
   // While the operation is off the notice doesn't vanish: the chat owner's
   // bell gets it, and the agent reads that it didn't go to Slack.
+  it('a turn stopped since its call came in: the post a grant covers is not stored, and no bell copy goes instead', async () => {
+    const { scope } = await setup()
+    await markAlerts('C0TEST0001')
+    const w = wiring({ live: false })
+    const r = await send({ to: { channels: ['#ops-alerts'] }, title: 'Low stock', text: `stopped ${scope.chatId}`, format: 'message' }, scope, w.deps)
+    expect(text(r)).toContain('refused: turn_over')
+    expect(await actions()).toEqual([])
+    expect(w.scheduled).toEqual([])
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM notices WHERE body LIKE ?').bind(`%stopped ${scope.chatId}%`).first<number>('n')).toBe(0)
+  })
+
   it('the operation off (no ceiling row, the product\'s state): no card, nothing to Slack; the bell copy, and the agent is told', async () => {
     const { scope } = await setup({ ceiling: false })
     await markAlerts('C0TEST0001')
