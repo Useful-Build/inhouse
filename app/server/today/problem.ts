@@ -8,7 +8,7 @@ import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
 import { CHECK_TOOL_NAMES, gapWords } from '../../shared/contract/today-kinds.ts'
 import { MODEL_STOP_TEXT, NOTHING_SAVED, bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
-import { problemFacts } from '../../shared/reorder.ts'
+import { problemFacts, reorderCard } from '../../shared/reorder.ts'
 import { headlineOf } from '../../shared/today-headline.ts'
 import { WORDS } from '../stock/words.ts'
 import { KIND_REASONS } from '../../shared/contract/today-reasons.ts'
@@ -29,8 +29,13 @@ function leaveOutOf(kind: ProblemKey, sources: readonly { n: string }[]): Proble
   return skus.length === 0 ? undefined : { kind, skus }
 }
 
+const wordsOn = (reorder: NonNullable<StoredTodayItem['reorder']>, today: string) => {
+  const { title, sub, number, found } = reorderCard(reorder, WORDS, today)
+  return { title, sub, number, found }
+}
+
 /**
- * `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
+ * `today`: the brand's local date. `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
  * clock note. `kept`: what a card its tool couldn't be read for since says first (`keptWords`): the detail after it is
  * the older check's. The band, the rule, the question, the fix, the logos, the clock note, the big number's words and the facts row come from fixed
  * tables (shared/today-cards.ts, the kinds table), never from the model's words; a key from before the kinds were
@@ -38,13 +43,15 @@ function leaveOutOf(kind: ProblemKey, sources: readonly { n: string }[]): Proble
  * wears that tool's logo; a cross-tool kind's sources can't say which tool each came from, so they wear none and name
  * the kind's tools.
  */
-export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: number, nowMs: number, kept?: string): Problem {
+export function toProblem(stored: StoredTodayItem, currency: string, createdAtMs: number, nowMs: number, today: string, kept?: string): Problem {
+  // A card to reorder is counted from its check's day and read later, so its words are made again for `today`.
+  const item = stored.reorder === undefined ? stored : { ...stored, ...wordsOn(stored.reorder, today) }
   const cost: Money = item.cost ?? { minor: 0, currency }
   const kind = kindOf(item.key)
   const def = kind === null ? null : PROBLEM_KINDS[kind]
   const tools = def?.tools ?? ['shopify']
   const found = item.found.map(([label, value]) => [label, value] as [string, string])
-  const facts = item.reorder === undefined ? factsOf(found) : problemFacts(item.reorder, WORDS)
+  const facts = item.reorder === undefined ? factsOf(found) : problemFacts({ ...item.reorder, today }, WORDS)
   const headline = kind === null ? undefined : headlineOf(kind, item.number, item.measure)
   const leaveOut = kind === null ? undefined : leaveOutOf(kind, item.sources.filter((_, i) => item.reorder === undefined || !!item.reorder.lines[i]?.sku))
   const source = tools.length === 1 ? { logo: tools[0]!, name: CHECK_TOOL_NAMES[tools[0]!] } : { name: tools.map(t => CHECK_TOOL_NAMES[t]).join(', ') }

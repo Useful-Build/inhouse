@@ -137,6 +137,19 @@ describe("the card's words (failure 5)", () => {
     expect([pairs(r)[2], reorderAction(r), reorderCard(r, WORDS).next, reorderSteps(r, WORDS).stop]).toEqual([third, action, next, stop])
     expect(reorderSteps(r, WORDS).rows.filter(x => x.warn).map(x => x.label)).toHaveLength(Object.keys(gone).length)
   })
+  it('read after its day: the words count from the day they are read, the sum stays', () => {
+    const r = cardOf([line('Ridge 30L Pack', {}, {}), line('Canvas Day Pack', { sold: 42, available: 12, incoming: 0 }, { deliveryDays: null })])
+    const next = reorderCard(r, WORDS, '2026-11-17')
+    expect(next.found.slice(0, 1)).toEqual([['Order by', 'Nov 16, passed']])
+    expect([next.title, next.number, next.sub, next.found.at(-1)]).toEqual([
+      'Ridge 30L Pack runs out Nov 30', 13, 'Kestrel Supply takes 14 days to deliver, so an order placed today lands 1 day after it runs out. 1 other item needs an order too.', ['Canvas Day Pack', '3 days of stock left'],
+    ])
+    expect([reorderCard(r, WORDS, '2026-11-30').title, reorderCard(r, WORDS, '2026-12-01').title, reorderCard(r, WORDS, '2026-12-01').number]).toEqual([
+      'Ridge 30L Pack runs out today', 'Ridge 30L Pack was due to run out Nov 30', 0,
+    ])
+    const back = reorderSteps(r, WORDS, '2026-11-21')
+    expect([back.also, back.rows]).toEqual([[['Canvas Day Pack', '0 days of stock left']], reorderSteps(r, WORDS).rows])
+  })
   it('late, sold in ones, and others that need an order too', () => {
     const lead = line('Trail Cap', { sold: 5, available: 1, incoming: 0 }, { deliveryDays: 6 })
     const r = cardOf([lead, line('Ridge 30L Pack', {}, {}), line('Canvas Day Pack', { sold: 42, available: 12, incoming: 0 }, { deliveryDays: null })], 24)
