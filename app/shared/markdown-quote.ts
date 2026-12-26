@@ -1,7 +1,8 @@
 // The one rewrite of an answer's text before the chat parses it as Markdown. Shared so the answer link check
 // (shared/answer-links.ts) parses exactly the text the renderer does (src/screens/chat/markdown/renderer.tsx).
 
-const FENCE = /^\s{0,3}(`{3,}|~{3,})/
+// Backticks with another one later on the line are inline code, never a fence.
+const FENCE = /^\s{0,3}(`{3,}(?!.*`)|~{3,})/
 // Only "> " (or a bare ">") starts a quote, so ">100 units" stays text. CommonMark would read it as a quote.
 const BARE_QUOTE = /^(\s{0,3})>(?! |\s*$)/
 
