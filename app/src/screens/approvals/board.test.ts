@@ -24,12 +24,12 @@ import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 
-const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), toasts: [] as string[], questions: [] as unknown[], answerQuestion: vi.fn(), held: undefined as Promise<void> | undefined, reads: 0, count: 0, me: { memberId: 'm_Admin', can: { editTechnical: false } }, approvals: new Set<() => void>() }))
+const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), stopAction: vi.fn(), toasts: [] as string[], questions: [] as unknown[], answerQuestion: vi.fn(), held: undefined as Promise<void> | undefined, reads: 0, count: 0, me: { memberId: 'm_Admin', can: { editTechnical: false } }, approvals: new Set<() => void>() }))
 vi.mock('../../agent', () => ({
   demo: null,
   agent: {
     subscribe: () => () => undefined,
-    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, questions: async () => { const read = fake.questions; await fake.held; return read }, answerQuestion: fake.answerQuestion, undoAction: vi.fn(), resolveAction: vi.fn(),
+    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, stopAction: fake.stopAction, questions: async () => { const read = fake.questions; await fake.held; return read }, answerQuestion: fake.answerQuestion, undoAction: vi.fn(), resolveAction: vi.fn(),
     onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     me: () => fake.me,
   },
@@ -259,6 +259,42 @@ describe('from one request to the next', () => {
     expect(row('order 1')!.querySelector('[data-action-card]')).toBe(card)
   })
 
+  test('a bulk change stays while its rest can be stopped, by whoever approved it, then leaves; it is no answer anyone waits for', async () => {
+    const batch = { itemCount: 40, firstLines: [], firstRows: [], totals: { records: 40, units: 40, unitsLabel: 'orders' } }
+    const bulk = tag(1, { kind: 'exact', title: 'Tag 40 orders', askedBy: 'm_Dana', approverKind: 'admins', guardrail: 'bulk', like: undefined, batch, can: { ...NONE, approve: true, deny: true } })
+    const going = { ...bulk, rev: 3, state: 'sending' as const, can: { ...NONE, stopRest: true } }
+    fake.action.mockResolvedValue(going)
+    await start(bulk)
+    await click(answer('approve'))
+    expect(rows()).toEqual(['Tag 40 orders'])
+    await act(async () => { vi.advanceTimersByTime(2500) }); await flush()
+    expect(answer('stop')?.textContent).toBe('Stop the rest')
+    expect(fake.count).toBe(0)
+    // Still there when the page is opened again.
+    expect(rowsOf({ questions: [], settled: new Set(), actions: [going], drafts: [], whose: () => 'Dana', at: null, answered: new Map(), tried: new Set() }).map(r => [r.id, r.section])).toEqual([[bulk.id, 'alone']])
+    fake.action.mockResolvedValue({ ...going, rev: 4, state: 'sent', can: NONE, result: 'Sent. 40 of 40 went out' })
+    await act(async () => { vi.advanceTimersByTime(5000) }); await flush()
+    expect(said()).toContain('Tag 40 orders. Sent. 40 of 40 went out')
+  })
+
+  test('its rest stopped with one still on its way: it stays put, saying so, then says what went out', async () => {
+    const batch = { itemCount: 40, firstLines: [], firstRows: [], totals: { records: 40, units: 40, unitsLabel: 'orders' } }
+    const going = tag(1, { kind: 'exact', title: 'Tag 40 orders', guardrail: 'bulk', like: undefined, batch, rev: 3, state: 'sending', can: { ...NONE, stopRest: true } })
+    const lapsed = 'The rest is stopped. What’s already on its way still finishes.'
+    const finishing = { ...going, rev: 4, can: NONE, lapsed }
+    fake.action.mockResolvedValue(finishing)
+    fake.stopAction.mockResolvedValue(finishing)
+    await start(going)
+    const drawn = row('Tag 40')
+    await click(answer('stop'))
+    expect([rows(), row('Tag 40') === drawn]).toEqual([['Tag 40 orders'], true])
+    expect(said()).toContain(`Tag 40 orders. ${lapsed}`)
+    expect(fake.toasts).toEqual([])
+    fake.action.mockResolvedValue({ ...going, rev: 5, state: 'sent', can: NONE, result: 'Sent. 7 of 40 went out; someone stopped the rest', batch: { ...batch, notRunCount: 33 } })
+    await act(async () => { vi.advanceTimersByTime(5000) }); await flush()
+    expect(rows()).toEqual(['Tag 40 orders'])
+    expect(said()).toContain('Tag 40 orders. Sent. 7 of 40 went out; someone stopped the rest. 33 didn’t run.')
+  })
   test('an approved card that then did not go out is back in the list', async () => {
     await start(refund(1), refund(2))
     fake.action.mockImplementation(async () => settled(refund(1), 'failed', { rev: 3, result: 'It didn’t go out.' }))

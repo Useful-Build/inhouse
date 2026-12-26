@@ -46,6 +46,10 @@ export const readActionItems = (http: Transport, id: string, after: number): Pro
 export const postWithdraw = (http: Transport, k: Contract, id: string, ifRev: number): Promise<ActionCard> =>
   http.call({ method: 'POST', path: `/api/actions/${enc(id)}/withdraw`, schema: 'actionCard', json: k.BODIES.withdrawAction.parse({ ifRev }) })
 
+/** Route 127: stops what's left of a bulk change going out; `id` is the card's, or on a whole fix its step's. */
+export const postStop = (http: Transport, k: Contract, id: string, ifRev: number): Promise<ActionCard> =>
+  http.call({ method: 'POST', path: `/api/actions/${enc(id)}/stop`, schema: 'actionCard', json: k.BODIES.stopAction.parse({ ifRev }) })
+
 /** Route 110: this person's permissions (an admin's: everyone's). */
 export const readPermissions = async (http: Transport): Promise<Permission[]> =>
   (await http.call({ method: 'GET', path: '/api/permissions', schema: 'permissions' }) satisfies PermissionsList).items

@@ -237,6 +237,8 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/actions/:id/items': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/items`, passes: 404 },
   // The asker's withdraw of a waiting card.
   'POST /api/actions/:id/withdraw': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/withdraw`, json: { ifRev: 1 }, passes: 404 },
+  // Stopping the rest of a bulk change going out.
+  'POST /api/actions/:id/stop': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/stop`, json: { ifRev: 1 }, passes: 404 },
   // Brand people only. An answer to a question nobody asked: 404, nothing written.
   'GET /api/questions': { design: d('baseline', PEOPLE), path: '/api/questions', passes: 200 },
   'POST /api/questions/:id/answer': { design: d('baseline', PEOPLE), path: `/api/questions/${NO_QUESTION}/answer`, json: { choice: 'Yes' }, passes: 404 },

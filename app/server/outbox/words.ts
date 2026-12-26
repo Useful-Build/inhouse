@@ -63,6 +63,7 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
   over_limit: 'It’s over the limit set in Settings now, so it can’t be approved as it is.',
   step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
+  stopped: 'Someone stopped it.',
 }
 
 /**
@@ -76,6 +77,7 @@ export const WITHDRAWN_TEXT: Readonly<Partial<Record<LapseReason, string>>> = {
   chat_deleted: 'The task it was asked in was deleted, so this was withdrawn.',
   set_aside: 'Its problem was set aside on Today, so this was withdrawn.',
   over_limit: 'It’s over the limit set in Settings now, so this was withdrawn. Ask the agent to propose it again within the limit.',
+  stopped: 'Someone stopped it before any of it went out.',
 }
 
 /**
@@ -99,6 +101,7 @@ export const SWITCH_WITHDRAWN_TEXT: Readonly<Record<LapseReason, string>> = {
   set_aside: 'Its problem was set aside on Today, so this change didn’t run.',
   over_limit: 'It’s over the limit set in Settings, so this change didn’t run.',
   step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
+  stopped: 'Someone stopped it, so it didn’t run.',
 }
 
 /**
@@ -241,6 +244,10 @@ function missingScopeIn(resultJson: string | null): string | null {
   return typeof scope === 'string' ? scope : null
 }
 
+/** A batch none of which went out, once a person had stopped the rest of it (batch/answer.ts `endBatchStmts`), or null. */
+const stoppedIn = (resultJson: string | null): { failed: number; notRun: number } | null =>
+  (resultJson ? JSON.parse(resultJson) as { stopped?: { failed: number; notRun: number } } : {}).stopped ?? null
+
 /** The missing permission and the step an Admin takes. */
 const missingScopeText = (scope: string): string =>
   `Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`
@@ -273,6 +280,11 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
 function failedBecause(resultJson: string | null): { why: string; agent: string } | null {
   const setting = settingRefusalIn(resultJson)
   if (setting !== null) return REFUSED[setting]
+  const stopped = stoppedIn(resultJson)
+  if (stopped !== null) return {
+    why: `Someone stopped the rest: ${stopped.failed} failed and ${stopped.notRun} didn’t run.`,
+    agent: 'Tell the person that, and don’t ask again for the rest unless they want it.',
+  }
   const scope = missingScopeIn(resultJson)
   return scope === null ? null : {
     why: missingScopeText(scope),
@@ -347,5 +359,22 @@ export function batchStoppedText(p: { sent: number; unclear: number; failed: num
     ...(p.unclear > 0 ? [`${p.unclear} ${p.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
     ...(p.failed > 0 ? [`${p.failed} didn’t go out.`] : []),
     rest, p.why,
+  ].join(' ')
+}
+
+/** What a batch's stored count adds when a person stopped the rest of it: "20 of 40 went out; someone stopped the rest". */
+export const STOPPED_REST = 'someone stopped the rest'
+
+/** What a card says from the stop until what was on its way has ended. */
+export const REST_STOPPED_TEXT = 'The rest is stopped. What’s already on its way still finishes.'
+
+/** Someone stopped the rest of a batch, to the other person it concerns: who did, and what became of it as far as is known now. */
+export function restStoppedText(p: { byAsker: boolean; sent: number; going: number; unclear: number; failed: number; total: number; left: number }): string {
+  return [
+    `The person who ${p.byAsker ? 'asked for' : 'approved'} this stopped the rest. ${p.sent} of ${p.total} went out.`,
+    ...(p.going > 0 ? [`${p.going} ${p.going === 1 ? 'was' : 'were'} already on the way.`] : []),
+    ...(p.unclear > 0 ? [`${p.unclear} ${p.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
+    ...(p.failed > 0 ? [`${p.failed} didn’t go out.`] : []),
+    `${p.left} didn’t run.`,
   ].join(' ')
 }

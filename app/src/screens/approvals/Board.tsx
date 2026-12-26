@@ -99,7 +99,8 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
     back.current = null
   }, [settledAt, hints])
 
-  const tell = (s: Said) => { setLast(s); setSaid(all => [s, ...all]) }
+  // Answered and then stopped, a card is said once.
+  const tell = (s: Said) => { setLast(s); setSaid(all => [s, ...all.filter(x => x.kind !== 'card' || x.id !== s.id)]) }
   const wordsOf = (s: Said): string => {
     switch (s.kind) {
       case 'text': return s.text

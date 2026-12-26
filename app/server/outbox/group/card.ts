@@ -46,6 +46,7 @@ function stepOf(row: StepRow, card: ActionCard): ActionStep {
     ...(card.guardrail !== undefined ? { guardrail: card.guardrail } : {}), ...(card.batch !== undefined ? { batch: card.batch } : {}),
     ...(card.detail !== undefined ? { detail: card.detail } : {}), ...(result !== undefined ? { result } : {}), ...(part !== null || someWentOut(row) ? { partDone: true as const } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}), canResolve: card.can.resolve,
+    ...(card.can.stopRest ? { canStop: true as const } : {}),
   }
 }
 
@@ -75,9 +76,11 @@ export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: read
   // What only a single action says of itself isn't true of the group: each step says its own.
   const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, plain: _p, says: _s, levelTool: _l, movesMoney: _m, like: _k, ...rest } = own
   const result = stepsResult(items)
+  // Its bulk step was stopped with one still on its way: the card says so until that one ends.
+  const lapsed = cards.find(c => c.state === 'sending')?.lapsed ?? own.lapsed
   return {
     ...rest, title: stepsTitle(items.length, items.map(s => s.tool.label)), lines: items.map(s => `${s.n}. ${s.summary}`),
     records: items.reduce((n, s) => n + s.records, 0), reachesCustomer: items.some(s => s.reachesCustomer), reversible: items.every(s => s.reversible),
-    ...(result !== undefined ? { result } : {}), can: { ...own.can, resolve: false }, steps: { items, counts },
+    ...(result !== undefined ? { result } : {}), ...(lapsed !== undefined ? { lapsed } : {}), can: { ...own.can, resolve: false, stopRest: items.some(s => s.canStop) || undefined }, steps: { items, counts },
   }
 }

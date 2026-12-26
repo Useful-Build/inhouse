@@ -17,7 +17,7 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
   afterAll(() => vi.restoreAllMocks())
 
   it('holds W1 to W9 on the batch send path: item crashes, throttles, restores, rules changing mid-batch, every fault', async () => {
-    const sendPath = m3StepArb.filter(s => ['tick', 'dispatch', 'sweep', 'flip', 'late', 'resolve', 'fault', 'undo', 'revoke', 'role', 'account', 'ceiling', 'restore', 'confirm', 'drive', 'answer', 'conn'].includes(s.k))
+    const sendPath = m3StepArb.filter(s => ['tick', 'dispatch', 'sweep', 'flip', 'late', 'resolve', 'fault', 'undo', 'revoke', 'role', 'account', 'ceiling', 'restore', 'confirm', 'drive', 'answer', 'conn', 'stop'].includes(s.k))
     const totals = { effects: 0, items: 0 }
     const reached = noPaths()
     const runs = tierRuns('write-safety.batch-send')

@@ -184,6 +184,8 @@ export const ActionStepSchema = z.object({
   lapsed: z.string().optional(),
   /** This viewer may say whether this unclear step went out. */
   canResolve: z.boolean(),
+  /** A batch going out whose unsent items this viewer may stop: `stop` takes this step's `id` and `rev`. */
+  canStop: z.literal(true).optional(),
 })
 export type ActionStep = z.infer<typeof ActionStepSchema>
 
@@ -226,7 +228,7 @@ export const ActionCardSchema = z.object({
    * unclear order has it once a person said whether that one went out, `sent` or `failed` as they said.
    */
   partDone: z.literal(true).optional(),
-  /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */
+  /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed); while `sending`, that the rest of it was stopped. */
   lapsed: z.string().optional(),
   /**
    * A declined card whose approver asked for a change: what they asked for, in their own words.
@@ -240,8 +242,12 @@ export const ActionCardSchema = z.object({
   permissionId: PermissionIdSchema.optional(),
   /**
    * `withdraw`: the asker may take back a card someone else answers (an admins card).
+   * `stopRest`: a bulk change is going out with items still unsent, and this viewer asked for it or approved it. On a whole
+   * fix, one of its steps is that (`canStop`).
    */
-  can: z.object({ allowOnce: z.boolean(), alwaysAllow: z.boolean(), approve: z.boolean(), deny: z.boolean(), undo: z.boolean(), resolve: z.boolean(), withdraw: z.boolean() }),
+  can: z.object({
+    allowOnce: z.boolean(), alwaysAllow: z.boolean(), approve: z.boolean(), deny: z.boolean(), undo: z.boolean(), resolve: z.boolean(), withdraw: z.boolean(), stopRest: z.boolean().optional(),
+  }),
   /** Offer Always allow first: this person said Allow once 3 times for this operation and scope in 30 days. */
   nudgeAlways: z.boolean(),
   /**
@@ -390,6 +396,9 @@ export const ResolveActionInputSchema = z.object({
 
 /** The asker takes back a waiting card (`can.withdraw`). */
 export const WithdrawActionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
+
+/** Someone stops the rest of a bulk change going out (`can.stopRest`): the card's `id` and `rev`, or on a whole fix its step's (`canStop`). */
+export const StopActionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
 
 // ---------- A batch's items ----------
 

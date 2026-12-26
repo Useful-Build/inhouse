@@ -92,16 +92,19 @@ describe('actions (routes 120 to 124)', () => {
       [`POST /api/actions/${AC}/answer`]: r => ({ body: card({ kind: 'exact', rev: body(r).ifRev + 1, state: 'approved', sendAt: iso(12_000), batch }) }),
       [`POST /api/actions/${AC}/resolve`]: r => ({ body: card({ kind: 'exact', rev: body(r).ifRev + 1, state: 'needs_check', batch }) }),
       [`POST /api/actions/${AC}/withdraw`]: r => ({ body: card({ rev: body(r).ifRev + 1, state: 'withdrawn' }) }),
+      [`POST /api/actions/${AC}/stop`]: r => ({ body: card({ kind: 'exact', rev: body(r).ifRev + 1, state: 'sent', batch: { ...batch, notRunCount: 20 } }) }),
       [`GET /api/actions/${AC}/items?after=100`]: { body: { items: [{ n: 101, line: 'Order 9002 (store-a): add VIP', row: { ref: orderRef(9002), change: 'add VIP' }, state: 'pending' }], next: 101 } },
     })
     expect((await agent.answerAction(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })).batch).toEqual(batch)
     expect((await agent.resolveAction(AC, 4, 'failed', 12)).state).toBe('needs_check')
     expect((await agent.withdrawAction(AC, 7)).state).toBe('withdrawn')
+    expect((await agent.stopAction(AC, 9)).batch?.notRunCount).toBe(20)
     expect(await agent.actionItems(AC, 100)).toEqual({ items: [{ n: 101, line: 'Order 9002 (store-a): add VIP', row: { ref: orderRef(9002), change: 'add VIP' }, state: 'pending' }], next: 101 })
     expect(calls.map(c => [`${c.method} ${c.path}`, body(c)])).toEqual([
       [`POST /api/actions/${AC}/answer`, { choice: 'approve', ifRev: 1, upTo: 450, totals: { records: 450, units: 450 } }],
       [`POST /api/actions/${AC}/resolve`, { outcome: 'failed', ifRev: 4, item: 12 }],
       [`POST /api/actions/${AC}/withdraw`, { ifRev: 7 }],
+      [`POST /api/actions/${AC}/stop`, { ifRev: 9 }],
       [`GET /api/actions/${AC}/items?after=100`, undefined],
     ])
   })

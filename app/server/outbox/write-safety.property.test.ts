@@ -145,6 +145,29 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect([out.admitted, out.effects]).toEqual([1, 1])
   })
 
+  it('a person stopping the rest at every point of a pass, throttled or not, under an approval or a permission: nothing stopped is sent', async () => {
+    let stops = 0
+    for (const size of ['many', 'few'] as const) {
+      for (const shop of ['succeed', 'throttle'] as const) {
+        for (let stopAt = 1; stopAt <= 24; stopAt++) {
+          const out = await runSequence([
+            ...allow(0, 'shop'),
+            askFor(0, 'shop', size),
+            { ...answer('own', 'approve'), newest: true } as Step,
+            { k: 'fault', target: 'shop', shop, slack: 'succeed' },
+            { k: 'tick', ms: 11_000, alarm: { ...SEND, stopAt } },
+            { k: 'tick', ms: 2_000, alarm: SEND },
+            { k: 'sweep', passes: 2 },
+            { k: 'tick', ms: 31_000, alarm: SEND },
+          ], { ceiling: true, m3: true })
+          expect(out.problems, `${size} ${shop} ${stopAt}`).toEqual([])
+          stops += (await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE lapsed_reason = 'stopped'").first<number>('n'))!
+        }
+      }
+    }
+    expect(stops).toBeGreaterThan(20)
+  }, 120_000)
+
   // Stage 1 M4-W2 (N46): the connected tools' write.
   it('M4-W2: a member\'s connected-tool write is an admins card naming `unreviewed`: a member\'s answer loses, an admin\'s goes out once', async () => {
     const out = await runSequence([
