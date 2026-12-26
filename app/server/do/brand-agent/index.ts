@@ -2,6 +2,7 @@
 // W1 (p3-w1.md). The class wires the object's SQLite, its scheduler (the one owner of the alarm), the run tokens and
 // the ports (compose.ts) to the turn engine (core.ts), and answers the RPC surface (`BrandAgentRpc`, ports.ts). Route
 // 34's socket (`fetch`, then the hibernation handlers) runs on the socket hub (sockets.ts, 4.10).
+import type { ScriptReads } from './script-reads.ts'
 import { DurableObject } from 'cloudflare:workers'
 import { apiError } from '../../http.ts'
 import { enabledOperations, promptHubReads, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
@@ -383,6 +384,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     }, req)
   }
 
+  async noteFailedReads(turnId: string, inputSha256: string, reads: ScriptReads): Promise<void> {
+    this.core.noteFailedReads(turnId, inputSha256, reads)
+  }
   async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
     keepQuote(this.ctx.storage.sql, turnId, quote, Date.now())
   }

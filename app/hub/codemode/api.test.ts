@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { CODE_BYTES_MESSAGE, CODE_CALLS_MESSAGE, CODE_CLOSED_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES } from './caps'
 import type { HubResult } from '../index/contract'
+import { FAILED_READS_MAX, READ_NAME } from '../index/schemas'
 import { noTools } from './testing/kit'
 import type { ScriptToolAnswer, ScriptTools } from './types'
 
@@ -233,7 +234,7 @@ describe('S-22: Shopify\'s throttling holds the script\'s later Shopify calls', 
   /** A `tools` backend that records each call and answers at once. */
   const backend = (answer: (server: string) => ScriptToolAnswer = () => ({ ok: true, value: 'v', bytes: 1 })) => {
     const seen: string[] = []
-    const tools: ScriptTools = { call: async server => (seen.push(server), answer(server)) }
+    const tools: ScriptTools = { name: (server, tool) => `${server}_${tool}`, call: async server => (seen.push(server), answer(server)) }
     return { seen, tools }
   }
 
@@ -284,5 +285,127 @@ describe('S-22: Shopify\'s throttling holds the script\'s later Shopify calls', 
     const plain = new ScriptApi(instant(() => 1), '2026-10', { now: () => 0 }, backend(() => ({ ok: false, error: { code: 'rate_limited', message: 'x' }, bytes: 0 })).tools)
     await expect(plain.call('shopify', 'orders_search', {})).rejects.toThrow(/^rate_limited: rate limited by the upstream$/)
     expect(await plain.graphql('{ a }')).toEqual({ data: 1 })
+  })
+})
+
+describe('failedReads: which reads failed and which worked, by name', () => {
+  const tools = (answer: () => ScriptToolAnswer): ScriptTools => ({ name: (server, tool) => (tool === 'nope' ? null : `${server}_${tool}`), call: async () => answer() })
+  const answers = (...list: ScriptToolAnswer[]) => tools(() => list.shift()!)
+  const bad = (code: 'upstream_unavailable' | 'invalid_args' | 'unknown_tool', unread?: true): ScriptToolAnswer => ({ ok: false, error: { code, message: 'x' }, bytes: 0, ...(unread ? { unread } : {}) })
+  const good: ScriptToolAnswer = { ok: true, value: 'v', bytes: 1 }
+  const api = (t: ScriptTools, client: ScriptClient = instant(() => 1)) => new ScriptApi(client, '2026-10', {}, t)
+  const run = (a: ScriptApi, tool: string) => a.call('desk', tool).catch(() => {})
+  /** Shopify answers each query by its text: a code to refuse it with, else data. */
+  const shop = (codes: Record<string, 'upstream_rejected' | 'upstream_unavailable' | undefined>, message = 'x'): ScriptClient => ({
+    graphql: async q => (codes[q] ? { ok: false, error: { code: codes[q]!, message } } : { ok: true, value: { data: 1 } }),
+  })
+  const ask = (a: ScriptApi, q: string, vars?: Record<string, unknown>) => a.graphql(q, vars).catch(() => {})
+
+  it('a script that reads nothing says nothing', () => {
+    expect(api(noTools).reads).toBeNull()
+  })
+
+  it('names each tool under how its last read went, a caught failure included', async () => {
+    const a = api(answers(bad('upstream_unavailable'), good, bad('upstream_unavailable'), good))
+    await run(a, 'search'); await run(a, 'search')
+    expect(a.reads).toEqual({ failed: [], worked: ['desk_search'] })
+    await run(a, 'get'); await run(a, 'list')
+    expect(a.reads).toEqual({ failed: ['desk_get'], worked: ['desk_search', 'desk_list'] })
+  })
+
+  it('the script\'s own mistakes are no read', async () => {
+    const a = api(answers(bad('invalid_args'), bad('unknown_tool')))
+    await run(a, 'search'); await run(a, 'gone'); await run(a, 'nope')
+    await a.call('desk', 'Bad Name').catch(() => {})
+    await a.graphql(7).catch(() => {})
+    expect(a.reads).toBeNull()
+  })
+
+  it('a paused or signed-out connection is a read that failed, whatever its code', async () => {
+    const a = api(answers(bad('unknown_tool', true)))
+    await run(a, 'search')
+    expect(a.reads).toEqual({ failed: ['desk_search'], worked: [] })
+  })
+
+  it('a query Shopify refused as wrong is cleared by any later query that works', async () => {
+    const a = api(noTools, shop({ '{ wrong }': 'upstream_rejected' }))
+    await ask(a, '{ wrong }')
+    expect(a.reads).toEqual({ failed: ['graphql'], worked: [] })
+    await ask(a, '{ right }')
+    expect(a.reads!.failed).toEqual([])
+    expect(a.reads!.worked).toContain('graphql')
+  })
+
+  it('a query that failed otherwise, a denied one included, is cleared only by that same query', async () => {
+    for (const client of [shop({ '{ orders }': 'upstream_unavailable' }), shop({ '{ orders }': 'upstream_rejected' }, 'refused: ACCESS_DENIED')]) {
+      const a = api(noTools, client)
+      await ask(a, '{ orders }'); await ask(a, '{ products }')
+      expect(a.reads!.failed).toEqual([expect.stringMatching(/^graphql:[0-9a-f]{8}$/)])
+      expect(JSON.stringify(a.reads)).not.toContain('orders')
+    }
+    const codes: Record<string, 'upstream_unavailable' | undefined> = { q: 'upstream_unavailable' }
+    const a = api(noTools, shop(codes))
+    await ask(a, 'q', { first: 1 })
+    delete codes.q
+    await ask(a, 'q', { first: 2 })
+    expect(a.reads!.failed).toHaveLength(1)
+    await ask(a, 'q', { first: 1 })
+    expect(a.reads!.failed).toEqual([])
+  })
+
+  it('a read that throws stays failed after the next one works', async () => {
+    let n = 0
+    const a = api(tools(() => { if (n++ === 0) throw new Error('reset'); return good }))
+    await run(a, 'search'); await run(a, 'get')
+    expect(a.reads).toEqual({ failed: ['desk_search'], worked: ['desk_get'] })
+  })
+
+  it('reads in flight or queued when the script is stopped count', async () => {
+    const a = api({ name: (s, t) => `${s}_${t}`, call: async () => good }, new HandClient())
+    void a.graphql('{ a }')
+    const queued = a.call('desk', 'search').catch(() => {})
+    await settle()
+    a.close()
+    expect(a.reads!.failed).toEqual([expect.stringMatching(/^graphql:/), 'desk_search'])
+    void queued
+  })
+
+  it('the call cap leaves its read failed, even when an earlier one of the tool works after', async () => {
+    const a = api(tools(() => good))
+    await Promise.all(Array.from({ length: MAX_CALLS + 1 }, () => run(a, 'search')))
+    expect(a.reads).toEqual({ failed: ['desk_search'], worked: [] })
+  })
+
+  it('the byte cap leaves its read failed', async () => {
+    const a = api(noTools, instant(() => 'x'.repeat(MAX_READ_BYTES)))
+    await ask(a, '{ a }')
+    expect(a.reads!.failed).toHaveLength(1)
+  })
+
+  it('every read a script can make fits in worked, so a rerun of a long one leaves no failure standing', async () => {
+    const a = api(noTools, instant(() => 1))
+    for (let i = 0; i < MAX_CALLS; i++) await ask(a, `{ q${i} }`)
+    expect(a.reads!.worked).toHaveLength(MAX_CALLS + 1)
+  })
+
+  it('a query stopped by the size cap is cleared by a later smaller one that works', async () => {
+    const codes: Record<string, 'result_too_large' | undefined> = { '{ big }': 'result_too_large' }
+    const refused = api(noTools, { graphql: async q => (codes[q] ? { ok: false, error: { code: codes[q]!, message: 'x' } } : { ok: true, value: { data: 1 } }) })
+    await ask(refused, '{ big }')
+    expect(refused.reads!.failed).toEqual(['graphql'])
+    await ask(refused, '{ small }')
+    expect(refused.reads!.failed).toEqual([])
+    // Past the byte cap nothing more goes upstream, in this script: the next one's query clears it.
+    const spent = api(noTools, instant(() => 'x'.repeat(MAX_READ_BYTES)))
+    await ask(spent, '{ crossing }')
+    await ask(spent, '{ after }')
+    expect(spent.reads!.failed).toEqual(['graphql'])
+  })
+
+  it('both lists are bounded, and every name fits the schema', async () => {
+    const a = api(tools(() => bad('upstream_unavailable')))
+    for (let i = 0; i < MAX_CALLS + FAILED_READS_MAX + 10; i++) await run(a, `t${i}`)
+    expect(a.reads!.failed).toHaveLength(FAILED_READS_MAX)
+    expect(a.reads!.failed.every(n => READ_NAME.test(n))).toBe(true)
   })
 })

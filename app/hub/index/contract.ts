@@ -136,10 +136,12 @@ export const SCRIPT_PROPOSALS_MAX = { proposals: 50, records: 500 } as const
 export type ScriptProposal = { tool: string; args: unknown }
 
 /**
+ * `failedReads`: which of a `code_run` script's reads failed and which worked, by name. The model never reads it.
+ *
  * `proposals`: only on a `code_run` call with `options.propose`, and only when the script finished
  * cleanly; in its own field, apart from `data`, so nothing a script returns can be read as one. Absent otherwise.
  */
-export type CallToolValue = { data: unknown; proposals?: ScriptProposal[] }
+export type CallToolValue = { data: unknown; proposals?: ScriptProposal[]; failedReads?: { failed: string[]; worked: string[] } }
 
 /**
  * Why a connection's read tool the per-call check asked for by name isn't listed now: the connection needs a sign-in or

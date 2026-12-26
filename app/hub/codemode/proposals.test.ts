@@ -283,7 +283,7 @@ describe('a proposing script\'s backend calls are bounded (#816 round 1)', () =>
     const list = new ProposalList()
     const backend = scriptTools({ ...deps, connections }, run, list)
     let offered = 0
-    const tools = { call: backend.call, propose: async (server: string, tool: string, args: Record<string, unknown>) => { offered += 1; return backend.propose!(server, tool, args) } }
+    const tools = { name: backend.name, call: backend.call, propose: async (server: string, tool: string, args: Record<string, unknown>) => { offered += 1; return backend.propose!(server, tool, args) } }
     const api = new ScriptApi(deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, tools)
     return { api, lookups: () => n, list, offered: () => offered }
   }
