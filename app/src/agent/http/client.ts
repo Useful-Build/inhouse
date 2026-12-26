@@ -76,12 +76,23 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     if (!opts?.deleted) this.patch({ chats: this.mergeChats(page.items, { pinned: page.pinned }) })
     return page
   }
+  /**
+   * One chat's own answer, merged in when it lands. An answer from before the chat was deleted elsewhere can land after a
+   * list read has dropped it: that one is left out, or the deleted chat would come back. A newer rev was restored since.
+   */
+  private async landChat<T>(id: string, answer: Promise<T>, chatOf: (a: T) => ChatSummary): Promise<T> {
+    const holds = () => this.s.chats.some(c => c.id === id)
+    const held = holds()
+    const a = await answer
+    const chat = chatOf(a)
+    const dropped = held && !holds() && chat.rev <= ((this.confirmed.get(`chat:${id}`) as ChatSummary | undefined)?.rev ?? 0)
+    if (!dropped) this.patch({ chats: this.mergeChats([chat]) })
+    return a
+  }
   getChat = async (id: string, cursor?: string) => {
     // A chat made a moment ago is read after its own save has answered (as a send is), so its history isn't a 404.
     await this.lanes.get(`chat:${id}`)
-    const page = await readChat(this.http, id, cursor)
-    this.patch({ chats: this.mergeChats([page.chat]) })
-    return page
+    return this.landChat(id, readChat(this.http, id, cursor), page => page.chat)
   }
   /**
    * Route 177: the person opened the chat now. Not for a chat made here whose save hasn't answered yet: that save (route
@@ -90,8 +101,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   openedChat = async (id: string): Promise<void> => {
     if (!this.confirmed.has(`chat:${id}`)) return
     await this.lanes.get(`chat:${id}`)
-    const chat = await postOpened(this.http, id)
-    this.patch({ chats: this.mergeChats([chat]) })
+    await this.landChat(id, postOpened(this.http, id), chat => chat)
   }
 
   /** What a refused chat write goes back to: the chat as the server last confirmed it, unless a later write to it is on screen. */

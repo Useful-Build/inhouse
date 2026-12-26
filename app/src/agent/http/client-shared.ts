@@ -168,8 +168,9 @@ export interface ChatPageParts { gone?: { before: Map<string, unknown>; complete
  * Chats as the server sent them, merged into what is held: a record never goes back to an older rev (a write's answer
  * may be newer than a page read before it). On a refresh (`gone`), a held chat missing from the first page was deleted
  * (another tab, another device) when the page covers where it would sort, or is the whole list, and the server had
- * confirmed it before the read began with nothing written to it since. Anything else stays: a chat made a moment ago,
- * not yet saved or saved during the read, and one that is only on a later page.
+ * confirmed it before the read began with nothing written to it since (its rev: another answer about the chat that lands
+ * during the read and says nothing new is no write). Anything else stays: a chat made a moment ago, not yet saved or
+ * saved during the read, and one that is only on a later page.
  *
  * `pinned`: every pinned chat older than that page. They join the list but never say how far the page reaches; on a
  * refresh, a chat the server had confirmed as pinned that is in neither was unpinned (or deleted) elsewhere, so its pin goes.
@@ -180,17 +181,18 @@ export function mergeChatPage(held: ChatSummary[], confirmed: Map<string, unknow
   if (gone) {
     const listed = new Set([...items, ...(pinned ?? [])].map(c => c.id))
     const oldest = items.at(-1)
+    const now = (id: string) => confirmed.get(`chat:${id}`) as ChatSummary
     list = list.filter(h => {
       // One deleted here stays, marked: route 22 lists none, and the trash and Undo read it from this list.
       if (listed.has(h.id) || h.deleted) return true
-      const was = gone.before.get(h.id)
-      if (was === undefined || confirmed.get(`chat:${h.id}`) !== was) return true
+      const was = gone.before.get(h.id) as ChatSummary | undefined
+      if (was === undefined || now(h.id).rev !== was.rev) return true
       return !(gone.complete || (oldest !== undefined && byRecent(h, oldest) < 0))
     })
     if (pinned) list = list.map(h => {
       const was = gone.before.get(h.id) as ChatSummary | undefined
-      if (listed.has(h.id) || h.deleted || !was?.pinned || confirmed.get(`chat:${h.id}`) !== was) return h
-      confirmed.set(`chat:${h.id}`, { ...was, pinned: false })
+      if (listed.has(h.id) || h.deleted || !was?.pinned || now(h.id).rev !== was.rev) return h
+      confirmed.set(`chat:${h.id}`, { ...now(h.id), pinned: false })
       return { ...h, pinned: false }
     })
   }
