@@ -10,9 +10,7 @@
 //  1. never zero reports: each action is `tool` (its waiter returned the final result inline and the turn ended `done`, or
 //     at its limit with its session saved),
 //     `resume` (a resume turn was submitted for it), or `none` (no one to tell: its chat was deleted);
-//  2. a resume turn is only ever submitted with the key `act_<id>`, only for an action whose report is `resume`;
-//  3. while resumes are off (the action texts port is null until M2-G), nothing is submitted and nothing is lost: the
-//     report stays `later` or NULL for M2-G's deliver to claim.
+//  2. a resume turn is only ever submitted with the key `act_<id>`, only for an action whose report is `resume`.
 import { fc } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import type { ActionState } from '../../../shared/contract/actions.ts'
@@ -72,10 +70,9 @@ const world = fc.integer({ min: 1, max: 4 }).chain(n => fc.record({
   /** How many times a resume submit is refused (paused, a full queue) before it goes in. */
   refusals: fc.integer({ min: 0, max: 2 }),
   finalOutcome: fc.constantFrom('done', 'limit', 'failed'),
-  resumes: fc.boolean(),
 }))
 
-async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: number; finalOutcome: 'done' | 'limit' | 'failed'; resumes: boolean }) {
+async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: number; finalOutcome: 'done' | 'limit' | 'failed'}) {
   const store = new MemStore()
   const ids = Array.from({ length: w.n }, (_, i) => `ac_prop${i}`)
   for (const id of ids) store.rows.set(id, { id, state: 'waiting', report: null, turnId: TURN, chatId: 'c_prop', askedBy: 'm_prop', jobId: null })
@@ -107,7 +104,6 @@ async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: num
     turnLive: () => turn.live,
     wait: x => waits.get(x) ?? null,
     gone: async row => w.gone[ids.indexOf(row.id)]!,
-    resumes: w.resumes,
     submitResume: async row => {
       if (refusals > 0) { refusals--; return 'retry' }
       submits.push({ key: resumeKey(row.id), actionId: row.id })
@@ -193,14 +189,6 @@ async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: num
   for (const [i, id] of ids.entries()) {
     const r = store.rows.get(id)!.report
     const mine = submits.filter(x => x.actionId === id)
-    if (!w.resumes) {
-      // 3. Resumes off: nothing submitted, and the report waits for M2-G (or says there's no one / it was told inline).
-      expect(submits).toEqual([])
-      if (r === 'tool') expect(inline.has(id) && (turn.outcome === 'done' || turn.outcome === 'limit'), `${id}: tool without an inline result`).toBe(true)
-      else if (r === 'none') expect(w.gone[i], `${id}: none, but its chat is there`).toBe(true)
-      else expect(r === null || r === 'later', `${id}: ${String(r)} with resumes off`).toBe(true)
-      continue
-    }
     // 1. Never zero reports.
     expect(r, `${id}: no one tells the agent`).not.toBeNull()
     expect(r, `${id}: left at later`).not.toBe('later')
@@ -221,7 +209,7 @@ describe('report (N14): never zero reports; a resume only with the key act_<id>'
   })
 
   it('the cases written out: settle before the waiter registers; the waiter dies; the turn dies mid-claim', async () => {
-    const base = { n: 1, gone: [false], refusals: 0, finalOutcome: 'done' as const, resumes: true }
+    const base = { n: 1, gone: [false], refusals: 0, finalOutcome: 'done' as const }
     await run({ ...base, steps: [{ k: 'settle', i: 0 }, { k: 'register', i: 0 }, { k: 'claim', i: 0, dieBetween: false }, { k: 'poll', i: 0 }] })
     await run({ ...base, steps: [{ k: 'register', i: 0 }, { k: 'claim', i: 0, dieBetween: false }, { k: 'die', i: 0 }, { k: 'settle', i: 0 }, { k: 'deliver', i: 0 }] })
     await run({ ...base, steps: [{ k: 'register', i: 0 }, { k: 'claim', i: 0, dieBetween: true }, { k: 'settle', i: 0 }] })

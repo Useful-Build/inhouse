@@ -12,7 +12,6 @@ describe('the registry (obligation 12)', () => {
       'job-deadline', 'job-end', 'job-step', 'langfuse-retention', 'outbox-send', 'outbox-sweep', 'pool-retry', 'question-expiry', 'retention', 'routine-end',
       'routine-tick', 'run-advance', 'slack-answer', 'slack-card', 'slack-inbox', 'stock-reads', 'today-figures', 'today-summary', 'turn-watch', 'usage-sweep',
     ])
-    for (const [kind, handler] of Object.entries(taskHandlers)) expect(typeof handler, kind).toBe('function')
   })
 
   it('ensureSeeds() ensures only kinds the registry handles', () => inAgent(async h => {

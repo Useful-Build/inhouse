@@ -2,7 +2,8 @@
 // write rows directly: no route writes the ceiling in M2 (N2).
 import type { WriteGateway, WriteRequest, WriteResult } from '../../hub/index/contract.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
-import { account, ceiling, person, resetPermissions } from '../permissions/test-support.ts'
+import { POLICY_REV } from '../permissions/policy.ts'
+import { account, ceiling, insertGrant, person, resetPermissions, tagKey } from '../permissions/test-support.ts'
 import type { HubAccountFacts } from './facts.ts'
 import { outboxFacts } from './facts.ts'
 import type { OutboxNotice } from './notify.ts'
@@ -61,7 +62,16 @@ let n = 0
 export const fresh = (prefix: string): string => `${prefix}_${Date.now().toString(36)}${(++n).toString(36)}`
 
 export const tagArgs = (order: number, tag = 'vip') => ({ orderIds: [`gid://shopify/Order/${order}`], tags: [tag] })
-export { tagKey } from '../permissions/test-support.ts'
+export { tagKey }
+/** The asker's live "Always allow" on the tag operation: `unitsMax` orders a call, `perDay` calls a day. Returns its id. */
+export async function tagGrant(db: D1Database, o: { perDay?: number; unitsMax?: number; tags?: string[] } = {}): Promise<string> {
+  const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
+  await insertGrant(db, {
+    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(o.tags),
+    perDay: o.perDay ?? 50, unitsMax: o.unitsMax ?? 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+  })
+  return id
+}
 
 export function requestCtx(o: Partial<OutboxRequestCtx> & { nowMs: number }): OutboxRequestCtx {
   return {

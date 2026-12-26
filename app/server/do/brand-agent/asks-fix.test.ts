@@ -2,7 +2,6 @@
 //  1. the note leaves out the counts and the re-read once the last change has its result, or an ordinary task gets them;
 //  2. a whole fix on one card resumes the task once a step, before its last step ended, or not at all; the counts go more
 //     than once, or call a step that never ran failed.
-import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ACTION_TEXTS } from '../../prompt/actions.ts'
 import { fixCountedText } from '../../prompt/fix.ts'
@@ -10,11 +9,9 @@ import { cardWith, drain, FIX, fixWorld, ME, port, rowsOf, stepHub, tag } from '
 import type { StepMode } from '../../outbox/group/test-support.ts'
 import { ASKER, fresh, outbox, requestCtx, tagArgs, world } from '../../outbox/test-support.ts'
 import { d1Chat, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { db, SETTINGS } from '../../testing/brand-agent/stop-kit.ts'
 import { fixResult, fixSteps } from '../../today/fix-result.ts'
 import { Asks, deliverTaskId } from './asks.ts'
-
-const db = env.DB
-const SETTINGS = { model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-6' }
 
 beforeEach(async () => { await world(db) })
 

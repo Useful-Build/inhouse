@@ -25,8 +25,7 @@ import { ACTION_WORDS, wordsFor } from '../egress/actions.ts'
 import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { lastLineId, linesSince, personPrincipal, ctx as handlerCtx } from '../db/test-support.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
-import { POLICY_REV } from '../permissions/policy.ts'
-import { channel, insertGrant, person } from '../permissions/test-support.ts'
+import { channel, person } from '../permissions/test-support.ts'
 import { runBatch, stmt } from '../db/sql.ts'
 import { cardOf } from './card.ts'
 import { claimStmt } from './claim.ts'
@@ -38,10 +37,9 @@ import { outboxFacts } from './facts.ts'
 import { openOutbox } from './store.ts'
 import { timing } from './timing.ts'
 import {
-  ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, tagKey, unreleasedUses, world,
+  ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, unreleasedUses, world, tagGrant,
 } from './test-support.ts'
 import type { HubMode } from './test-support.ts'
-import type { OutboxActionRow } from './types.ts'
 import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
 
 afterEach(stopRecordingSpans)
@@ -57,14 +55,7 @@ beforeEach(async () => {
   await world(db)
 })
 
-const grant = async (o: { perDay?: number } = {}) => {
-  const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
-  await insertGrant(db, {
-    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(),
-    perDay: o.perDay ?? 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
-  })
-  return id
-}
+const grant = (o: { perDay?: number } = {}) => tagGrant(db, { perDay: 5, ...o })
 const ask = async (order = 1, o: Partial<Parameters<typeof requestCtx>[0]> = {}, mode: 'tool' | 'ask_only' = 'tool') =>
   outbox(db, clock).request(requestCtx({ nowMs: now, ...o }), { operation: 'shopify.order.tag_add', args: tagArgs(order) }, { mode })
 const waitingId = async (order = 1) => {
@@ -794,6 +785,3 @@ describe('the routes (120 to 124)', () => {
     expect(await rowOf(db, a.id)).toMatchObject({ state: 'waiting', rev: 1 })
   })
 })
-
-/** Keeps the row type in view for the helpers above. */
-export type { OutboxActionRow }

@@ -83,6 +83,13 @@ describe('the send never slows or breaks its caller', () => {
     }
   })
 
+  it('a 200 whose partial result cannot be read ends failed with one line, and never throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const odd = async () => new Response('{"partialSuccess":{"rejectedSpans":{"toString":null}}}', { status: 200 })
+    expect(await exportSpans([root], config, odd)).toBe('failed')
+    expect(warn.mock.calls).toEqual([[{ event: 'trace_export_failed', status: 'threw' }]])
+  })
+
   it('an accepted send is one POST to the Langfuse US endpoint with the key, and logs nothing', async () => {
     const warn = vi.spyOn(console, 'warn')
     const seen: { url: string; init: RequestInit }[] = []

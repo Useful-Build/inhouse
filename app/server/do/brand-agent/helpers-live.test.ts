@@ -6,16 +6,10 @@
 //     helper's own call, or doesn't come after a restart (it is read from SQLite, not memory);
 //  4. a reopened task's trace loses a helper's name, kind or end, so the chat can't draw its rows.
 import { describe, expect, it } from 'vitest'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepsSummaryOf } from '../../../shared/steps-summary.ts'
-import type { Refusal } from './ports.ts'
-import { MEMBER, SEC, T0, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, SEC, T0, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const assistant = (parent: string | null, ...content: Record<string, unknown>[]): RunEventBody =>
   ({ type: 'sdk', truncated: false, message: { type: 'assistant', parent_tool_use_id: parent, message: { content } } })
 const results = (parent: string | null, ...blocks: Record<string, unknown>[]): RunEventBody =>

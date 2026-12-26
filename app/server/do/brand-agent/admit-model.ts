@@ -9,7 +9,6 @@
 // its extend (it rides, gate.ts): answered `unheld`, so the egress sends its first renew beside its request and stops the
 // request when that renew answers `gone` (the ledger refused the extend and the gate cut the call).
 import { modelByApiId } from '../../model/catalog.ts'
-import type { Price } from '../../model/catalog.ts'
 import { clampMaxTokens, priceWorst } from '../../model/pricing.ts'
 import type { InputRate, PriceModifiers } from '../../model/pricing.ts'
 import { MIN_CLAMPED_OUTPUT_TOKENS } from '../../model/request.ts'
@@ -73,7 +72,7 @@ export async function admitModel(p: AdmitModelParts, ask: ModelAdmitAsk): Promis
 async function clampToRoom(gate: ModelGate, turnId: string, worst: ModelCallWorst, clamp: { rate: InputRate; modifiers: PriceModifiers }): Promise<ModelCallWorst> {
   const entry = modelByApiId(worst.model)
   if (!entry || entry.price === null) throw new Error(`no price for ${worst.model}`)
-  const price = entry.price as Price
+  const price = entry.price
   let room: number | null
   try {
     room = await gate.room(turnId, worst.micro)

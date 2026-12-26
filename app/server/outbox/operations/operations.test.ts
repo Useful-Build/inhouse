@@ -227,8 +227,11 @@ describe('slack.channel.post', () => {
     const titled = PostArgsSchema.parse({ channel: '#ops', title: 'Low\nstock https://evil.example', text: 'a\nb' })
     expect(titled).toEqual({ channel: '#ops', title: 'Low stock [link removed]', text: 'a\nb' })
     expect(PostArgsSchema.parse(titled)).toEqual(titled)
-    expect(PostArgsSchema.safeParse({ channel: 'ops', title: 'x'.repeat(121), text: 'hi' }).success).toBe(false)
-    expect(PostArgsSchema.safeParse({ channel: 'ops', title: '\u200b', text: 'hi' }).success).toBe(false)
+    // The refusal names the field that is wrong, so the agent changes that one.
+    const wrong = (title: string, text: string) => PostArgsSchema.safeParse({ channel: 'ops', title, text }).error?.issues.map(i => [i.path.join('.'), i.message])
+    expect(wrong('x'.repeat(121), 'hi')).toEqual([['title', 'too_long']])
+    expect(wrong('\u200b', 'hi')).toEqual([['title', 'empty']])
+    expect(wrong('\u200b', 'x'.repeat(TEXT_MAX + 1))).toEqual([['text', 'too_long']])
     expect(PostArgsSchema.parse({ channel: '#ops', text: 'hi' })).toEqual({ channel: '#ops', text: 'hi' })
     expect(OPERATIONS['slack.channel.post'].card(titled, facts)).toEqual({ title: 'Post to #Ops in Slack', lines: ['Low stock [link removed]', 'a\nb'] })
     const plain = await resolve(facts, { operation: 'slack.channel.post', args: { channel: '#ops', text: 'hi' } })

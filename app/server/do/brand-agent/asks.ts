@@ -16,8 +16,7 @@
 //     * when an action is final, `action-deliver:<id>` claims `resume` when the report is `later`, or NULL with the asking
 //       turn gone, or `tool` whose waiter died without returning the result; and submits one turn into the chat. A
 //       refused submit is tried again later with the same key; one refused for a damaged session waits for Start fresh.
-//  The resume turn's text comes from the action texts port (`ActionTexts`, wired by M2-G): while it is null no resume
-//  turn is sent, and the report stays `later` or NULL; the sweep picks such rows up again once it is wired.
+//  The resume turn's text comes from the action texts port (`ActionTexts`).
 //  M2-G (from #444's review): a resume turn goes in whenever the chat and its owner are there, even when the asking
 //  turn's row is gone (the chat's owner asks) or its model is off (the brand's default model); a turn's end flips every
 //  action that turn asked about or waited on, not only the ones it first made.
@@ -173,8 +172,6 @@ export interface DeliverFacts {
   wait(actionId: string): WaitRecord | null
   /** No one to tell: the chat deleted or missing, the asker removed, the asking turn stopped or its job cancelled. */
   gone(row: ReportRow): Promise<boolean>
-  /** Whether resume turns are on (the action texts port is wired, M2-G). */
-  resumes: boolean
   /**
    * Submits the resume turn with the key `act_<id>`. `retry`: refused for now, try again with the same key. `parked`:
    * refused until the person starts the chat fresh, which delivers it again (`onSessionReset`).
@@ -182,7 +179,7 @@ export interface DeliverFacts {
   submitResume(row: ReportRow): Promise<'submitted' | 'retry' | 'parked' | 'gone'>
 }
 
-export type DeliverOutcome = 'not_final' | 'reported' | 'waiting_turn' | 'waiting_waiter' | 'none' | 'off' | 'submitted' | 'retry' | 'parked'
+export type DeliverOutcome = 'not_final' | 'reported' | 'waiting_turn' | 'waiting_waiter' | 'none' | 'submitted' | 'retry' | 'parked'
 
 /**
  * One delivery pass for one action (the `action-deliver` task). Safe to run any number of times: every change is a
@@ -207,7 +204,6 @@ export async function deliverReport(f: DeliverFacts, actionId: string): Promise<
       await f.store.set(actionId, 'none', [null, 'later'])
       return { outcome: 'none' }
     }
-    if (!f.resumes) return { outcome: 'off' }
     await f.store.set(actionId, 'resume', [null, 'later'])
     row = await f.store.read(actionId)
     if (!row || row.report !== 'resume') return { outcome: row?.report === 'none' ? 'none' : 'reported' }
@@ -286,8 +282,7 @@ export const owedWords = (...of: Parameters<typeof cameOf>): string =>
   cameOf(...of).replace(/\s+/g, ' ').replaceAll('[', '(').replaceAll(']', ')')
 
 export interface AsksDeps {
-  /** Null: no resume turn is sent (M2-G wired it, compose.ts). */
-  texts: ActionTexts | null
+  texts: ActionTexts
   /** Route 29's settings for the asking turn's picker id, read now (as a job's continuation, compose.ts `jobDeps`). */
   settings(pickerId: string): Promise<JobTurnSettings | { refused: 'model_off' | 'invalid' }>
   /**
@@ -340,7 +335,7 @@ export class Asks {
   private readonly p: AsksParts
   constructor(p: AsksParts) { this.p = p }
 
-  private turnLiveNow(turnId: string): boolean {
+  turnLive(turnId: string): boolean {
     const t = this.p.core.turn(turnId)
     return t !== null && t.fenced === 0 && (t.state === 'live' || t.state === 'starting')
   }
@@ -353,8 +348,6 @@ export class Asks {
       removed: id => sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", id).toArray().length > 0,
     }, tool, inputSha256)
   }
-
-  turnLive(turnId: string): boolean { return this.turnLiveNow(turnId) }
 
   /**
    * A request made or found an action for this turn: the turn's `ask` part (once per action) and the chat's
@@ -407,7 +400,7 @@ export class Asks {
     // One live waiter per action: a second (a replay of the same call) doesn't wait, and leaves the report to the first.
     const live = sql.exec<{ action_id: string }>('SELECT action_id FROM ask_waits WHERE action_id = ? AND finished = 0 AND until_ms > ?', actionId, now).toArray()
     if (live.length > 0) return { wait: false, why: 'already_waiting' }
-    if (!this.turnLiveNow(turnId)) return { wait: false, why: 'turn_not_live' }
+    if (!this.turnLive(turnId)) return { wait: false, why: 'turn_not_live' }
     const held = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM ask_waits WHERE turn_id = ? AND finished = 0 AND until_ms > ?', turnId, now).one().n
     if (held >= MAX_WAITS_PER_TURN) return { wait: false, why: 'busy' }
     const untilMs = now + WAIT_MAX_MS + WAIT_AFTER_APPROVAL_MS + WAIT_MARGIN_MS
@@ -503,10 +496,9 @@ export class Asks {
     if (!isFinal(row.state)) this.calledOff({ id: row.id, state: row.state, report: row.report, turnId: row.turn_id, chatId: row.chat_id, askedBy: row.asked_by, jobId: row.job_id })
     const r = await deliverReport({
       store: d1Reports(db), nowMs: now,
-      turnLive: id => this.turnLiveNow(id),
+      turnLive: id => this.turnLive(id),
       wait: id => this.wait(id),
       gone: rr => this.gone(rr),
-      resumes: this.p.deps.texts !== null,
       submitResume: rr => this.submitResume(rr, row),
     }, actionId)
     if (r.outcome !== 'not_final' && r.outcome !== 'waiting_turn') console.log({ event: 'action_report', actionId, outcome: r.outcome })
@@ -677,7 +669,6 @@ export class Asks {
   /** The resume turn's words: `off`, only the change asked for since the person ended the task. Else the action's outcome, or once any step of a whole fix ran, every step's; then, once, what its fix came to. */
   private async resumeText(row: OutboxActionRow, owner: string, off: boolean): Promise<string> {
     const { db, deps: { texts } } = this.p
-    if (!texts) throw new Error('asks: a resume claimed with no action texts')
     if (off) return `${JOB_NOTE_PREFIX} ${cameOf(...await this.owedOf(row, owner))}`
     const facts = resumeFacts(row, owner)
     const card = JSON.parse(row.card_json) as StoredCard
@@ -748,7 +739,7 @@ export class Asks {
       sql.exec("INSERT INTO flags (key, value) VALUES ('asks_cursor_id', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", nextId)
     }
     // Final actions nobody has reported yet (`later`, or NULL): each pass gives them their deliver task again, so a row
-    // left while the texts port was null, or whose task was lost, is reported once the port is wired. Each
+    // whose task was lost is still reported. Each
     // delivery moves the row on (`resume` or `none`), or waits on its live turn, so the set drains. A whole fix whose
     // first step ended is none of these while another of its steps is open: it has nothing to report yet. The first line of
     // the WHERE is word for word the index's (0950): `state IN` the final ones would read every finished row instead.

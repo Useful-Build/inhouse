@@ -15,15 +15,13 @@ import { alarmPort, createScheduler } from '../do/brand-agent/scheduler.ts'
 import type { TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { DELIVER_KIND, withDelivery } from '../do/brand-agent/asks.ts'
 import type { WriteGateway } from '../../hub/index/contract.ts'
-import { POLICY_REV } from '../permissions/policy.ts'
-import { insertGrant } from '../permissions/test-support.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { AccountOrder, sendAction, outboxSendWith } from './dispatch.ts'
 import type { Detach } from './dispatch.ts'
 import { SEND_KIND, sendTaskId } from './send-task.ts'
 import { sweepOutbox } from './sweep.ts'
 import { timing } from './timing.ts'
-import { ASKER, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, tagKey, unreleasedUses, world } from './test-support.ts'
+import { fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, unreleasedUses, world, tagGrant } from './test-support.ts'
 
 const db = env.DB
 /** Far past the wall clock, so the runtime never fires an alarm of its own: only `runDurableObjectAlarm` does. */
@@ -37,11 +35,7 @@ beforeEach(() => world(db))
 
 /** `n` approved rows for the same shop (orders 1 to n), under one grant. */
 async function approvedRows(n: number): Promise<string[]> {
-  const g = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
-  await insertGrant(db, {
-    id: g, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(),
-    perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
-  })
+  await tagGrant(db, { perDay: 5 })
   const ids: string[] = []
   for (let k = 1; k <= n; k++) {
     const r = await outbox(db, () => T).request(requestCtx({ nowMs: T }), { operation: 'shopify.order.tag_add', args: tagArgs(k) }, { mode: 'tool' })

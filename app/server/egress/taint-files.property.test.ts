@@ -18,6 +18,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { argGuard } from './arg-guard.ts'
 import { digestToken, TAINT_TTL_MS, TaintOverflowError, taintStore, type TaintStore, type TaintStoreOptions } from './taint.ts'
+import { percentEncodeAll, toBase64Url, toHex, type TokenType, TYPES } from './testing/token-shapes.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
@@ -29,9 +30,6 @@ const HOUR = 60 * 60 * 1000
 const SMALL: TaintStoreOptions = { perReadTokens: 3, fileMaxTokens: 60, filterMaxTokens: 150 }
 const CSV = { route: 'files', contentType: 'text/csv' } as const
 const JSON_FILE = { route: 'files', contentType: 'application/json' } as const
-
-type TokenType = 'email' | 'digits' | 'order' | 'mixed'
-const TYPES: readonly TokenType[] = ['email', 'digits', 'order', 'mixed']
 
 /** The i-th token of a type in a family (`fam`): distinct across i, families and types, every one a real token shape. */
 function tokenOf(type: TokenType, fam: string, i: number): string {
@@ -60,14 +58,6 @@ function fileOf(fam: string, count: number, json: boolean): { body: string; toke
   if (json) return { body: JSON.stringify({ rows: tokens.map((t, i) => ({ n: i, v: t })) }), tokens }
   return { body: ['row,value', ...tokens.map((t, i) => `${i},${t}`)].join('\n'), tokens }
 }
-
-const toBase64Url = (s: string): string => {
-  let bin = ''
-  for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b)
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-const toHex = (s: string): string => [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, '0')).join('')
-const percentEncodeAll = (s: string): string => [...new TextEncoder().encode(s)].map(b => `%${b.toString(16).padStart(2, '0').toUpperCase()}`).join('')
 
 type Way = 'query' | 'pct2' | 'path-b64url' | 'host-hex' | 'fragment' | 'args'
 const WAYS: readonly Way[] = ['query', 'pct2', 'path-b64url', 'host-hex', 'fragment', 'args']

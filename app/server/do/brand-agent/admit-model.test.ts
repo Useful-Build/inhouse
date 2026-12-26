@@ -14,20 +14,15 @@
 //     while storage is down, or renews its own lease with no money held; a reach trusted long after other turns spent the
 //     room, or kept from a read taken while the turn's own write was out.
 import { describe, expect, it } from 'vitest'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { admitModel } from './admit-model.ts'
 import { createAgentTables } from './schema.ts'
-import type { LeaseAnswer, ModelAdmitAnswer, ModelAdmitCall, ModelCallUsage, ModelCallWorst, Refusal } from './ports.ts'
+import type { LeaseAnswer, ModelAdmitAnswer, ModelAdmitCall, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { LEDGER_RETRY_MS, REACH_FRESH_MS } from './gate.ts'
-import { SEC, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { SEC, ev, inAgent, settle, ok, deferred } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const SONNET = 'claude-sonnet-5-6'
 const W = (micro: number, maxTokens = 32_000): ModelCallWorst => ({ model: SONNET, inputTokens: 1000, maxTokens, modifiers: {}, micro })
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
@@ -60,11 +55,10 @@ const ridesRefused = (h: Harness, turnId: string) => h.sql.exec(
 
 /** The ledger's extends held until the returned call lets them through (each still asked, in `h.usage.calls`, once through). */
 const holdExtends = (h: Harness) => {
-  let out!: () => void
-  const through = new Promise<void>(r => { out = r })
+  const through = deferred()
   const extend = h.usage.extend.bind(h.usage)
-  h.usage.extend = async (...a) => { await through; return extend(...a) }
-  return out
+  h.usage.extend = async (...a) => { await through.promise; return extend(...a) }
+  return through.resolve
 }
 /** A ride's word, read once it came (undefined while its extend is out). */
 const held = (h: Harness, turnId: string, callId: string) => {
@@ -205,10 +199,9 @@ describe('the loose byte bound (failures 2 and 3)', () => {
     await settle()
     expect(c0.v).toMatchObject({ granted: true })
     // c0 ends; its close goes to the ledger and is held there, so the next calls wait in the queue behind it.
-    let out!: () => void
-    const held = new Promise<void>(r => { out = r })
+    const held = deferred()
     const close = h.usage.close.bind(h.usage)
-    h.usage.close = async (...a) => { await held; return close(...a) }
+    h.usage.close = async (...a) => { await held.promise; return close(...a) }
     expect(await h.core.releaseModelCall(t, 'c0', { usage: U(0), cut: false })).toEqual({ ok: true })
     await settle()
     const burst = ['c1', 'c2', 'c3', 'c4'].map(id => ask(h, t, id, { kind: 'bytes', worst: W(400_000) }))
@@ -216,7 +209,7 @@ describe('the loose byte bound (failures 2 and 3)', () => {
     // c1 sees $2.00 (a quarter $0.50), c2 $1.60 less c1's $0.40 waiting ($0.40, it fits); c3 sees $1.20 and c4 $1.20: counted.
     expect(burst.map(b => b.v)).toEqual([undefined, undefined, expect.objectContaining({ count: true }), expect.objectContaining({ count: true })])
     expect(['c1', 'c2', 'c3', 'c4'].map(id => row(h, t, id)?.state)).toEqual(['waiting', 'waiting', undefined, undefined])
-    out()
+    held.resolve()
     await settle()
     expect(burst.slice(0, 2).map(b => b.v)).toEqual([expect.objectContaining({ granted: true }), expect.objectContaining({ granted: true })])
   }))
@@ -398,10 +391,9 @@ describe('a loose call rides beside its extend (failure 8)', () => {
     const reachOf = () => h.sql.exec<{ r: number }>('SELECT ledger_reach_micro AS r FROM turns WHERE turn_id = ?', t).one().r
     const before = reachOf()
     // c0's close lands in the ledger (the hold back to $0.25), and its answer is held on the way back.
-    let out!: () => void
-    const back = new Promise<void>(r => { out = r })
+    const back = deferred()
     const close = h.usage.close.bind(h.usage)
-    h.usage.close = async (...a) => { const x = await close(...a); await back; return x }
+    h.usage.close = async (...a) => { const x = await close(...a); await back.promise; return x }
     expect(await h.core.releaseModelCall(t, 'c0', { usage: U(0), cut: false })).toEqual({ ok: true })
     await settle()
     // c1 reads a room that already has c0's hold back, while the turn still counts its $0.65 hold.
@@ -409,7 +401,7 @@ describe('a loose call rides beside its extend (failure 8)', () => {
     await settle()
     expect(ledgerOps(h)).toContain('headroom')
     expect(reachOf()).toBe(before)
-    out()
+    back.resolve()
     await settle()
     expect(c1.v).toMatchObject({ granted: true })
   }))

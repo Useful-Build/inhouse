@@ -19,10 +19,10 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
-import { MEMBER, MIN, SEC, d1Chat, deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, SEC, d1Chat, deferred, ev, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { asksOf } from '../../testing/brand-agent/stop-kit.ts'
-import type { InternalSubmit, Refusal } from './ports.ts'
+import type { InternalSubmit } from './ports.ts'
 import type { TaskHandler } from './scheduler.ts'
 import { internalSubmit } from './task-ops.ts'
 import { createAgentTables } from './schema.ts'
@@ -31,11 +31,6 @@ const SYSTEM = { kind: 'service' as const, memberId: 'm_system' }
 const testEnd: TaskHandler = async () => ({ done: true })
 const HANDLERS = { 'test-end': testEnd }
 const inSeams = (fn: (h: Harness) => Promise<void>) => inAgent(fn, { handlers: HANDLERS })
-
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 
 /** A routine-like submit: the system member, the test's end kind, optional format. */
 function submit(h: Harness, chatId: string, key: string, o: Partial<InternalSubmit> & { text?: string } = {}) {

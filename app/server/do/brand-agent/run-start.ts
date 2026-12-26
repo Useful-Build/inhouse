@@ -9,7 +9,8 @@ import type { ChatEvent } from '../../../shared/contract/runs.ts'
 import type { FileRefusalReason } from '../../../shared/contract/attachments.ts'
 import { safeError } from '../../safe-error.ts'
 import type { Settled } from './start-read.ts'
-import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
+import { randomId, SYSTEM_MEMBER_ID } from '../../db/ids.ts'
+import { sha256Hex } from '../../egress/http.ts'
 import { HELPER_AGENTS } from '../../prompt/agents.ts'
 
 /** A turn's attachment as stored: the input row's id, name and path (from `files.inputsOf`, never the client's names). */
@@ -65,7 +66,7 @@ export interface StartInput {
   titleFrom?: string
   /**
    * The audit route stays open until the run's `released` (`LAST_ROUTES` holds `audit`: the `AUDIT_BACKGROUND` switch),
-   * so the start says `auditLate: true`. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
+   * so a person's start says `auditLate: true`. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
    */
   auditLate?: boolean
   /**
@@ -203,19 +204,8 @@ export function noFilesOf(turnId: string, held: Settled<boolean>): { noFiles?: t
   return held.ok && !held.value ? { noFiles: true } : {}
 }
 
-const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-
 /** `r_` or `t_` and 128 random bits (p3-design 0). */
-export const newId = (prefix: 'r_' | 't_'): string => prefix + base64url(crypto.getRandomValues(new Uint8Array(16)))
-
-/**
- * The fields of a send the payload hash covers (design 4.3; A2, 2026-11-20): the caller's input as sent. Not
- * `clientTurnKey` (the key itself), the principal, or anything the server resolves or mints (route 29's model id,
- * effort and settings, timestamps, ids), so a byte-for-byte re-submit after a settings change is still a dedupe.
- * `effort`, `outputFormat` and `onEnd` are hashed when the caller sends them: only `TaskContext.runs.submit` does (its
- * caller resolved the effort itself, route 29's settings function); route 29 sends none of the three.
- */
-export const PAYLOAD_FIELDS = ['text', 'quote', 'attachments (ids, in order)', 'model', 'effort', 'priority', 'outputFormat', 'onEnd', 'connectionsOff (sorted, when any)'] as const
+export const newId = (prefix: 'r_' | 't_'): string => randomId(prefix)
 
 export interface SubmitPayload {
   text: string
@@ -229,10 +219,13 @@ export interface SubmitPayload {
   connectionsOff?: readonly string[]
 }
 
-/** JSON with every object's keys sorted and `undefined` dropped: the protocol's one canonical form (Stage 1, N14). */
-export { canonicalJson }
-
-/** `payload_hash`: the SHA-256 (hex) of the canonical JSON of `PAYLOAD_FIELDS` as the caller sent them. */
+/**
+ * `payload_hash`: the SHA-256 (hex) of the canonical JSON of the fields below (design 4.3): the caller's input as sent. Not
+ * `clientTurnKey` (the key itself), the principal, or anything the server resolves or mints (route 29's model id,
+ * effort and settings, timestamps, ids), so a byte-for-byte re-submit after a settings change is still a dedupe.
+ * `effort`, `outputFormat` and `onEnd` are hashed when the caller sends them: only `TaskContext.runs.submit` does (its
+ * caller resolved the effort itself, route 29's settings function); route 29 sends none of the three.
+ */
 export async function submitPayloadHash(input: SubmitPayload): Promise<string> {
   const payload = {
     text: input.text, quote: input.quote, attachments: input.attachments.map(a => a.fileId), model: input.model,
@@ -240,6 +233,5 @@ export async function submitPayloadHash(input: SubmitPayload): Promise<string> {
     // Only when some are off, so a send with none hashes as every send before the field did.
     connectionsOff: connectionsOffOf(input.connectionsOff),
   }
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(payload)))
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(canonicalJson(payload))
 }

@@ -8,20 +8,14 @@
 //  6. the agent's history tools read the server's own notes back as something the person said.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { chatStore } from '../../db/chats.ts'
 import { historyStore } from '../../mcp/tools/history/store.ts'
-import { MEMBER, d1Chat, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, d1Chat, ev, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
-import { CARRY_ON, fakeJobDeps, jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
-import type { RunEventBody } from '../../../shared/protocol/index.ts'
-import type { Refusal, SubmitTurn } from './ports.ts'
+import { CARRY_ON, fakeJobDeps, jobsOf, wireJobs, cp, maxTurns } from '../../testing/brand-agent/job-kit.ts'
+import type { SubmitTurn } from './ports.ts'
 import { storedProjection } from './projection.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 let CHAT = ''
 let chats = 0
 beforeEach(() => { CHAT = `c_m1d${++chats}_${Math.random().toString(36).slice(2, 8)}` })
@@ -31,8 +25,6 @@ const turn = (key: string): SubmitTurn => ({
   sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [],
   input: { clientTurnKey: key, text: `question ${key}`, priority: 'next', model: 'sonnet', attachments: [] },
 })
-const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
-const maxTurns = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), ev.text('working'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
 const ids = (h: Harness, turnId: string) => storedProjection(h.sql, turnId)!.rows.map(r => r.id)
 
 /** A root that hit its limit and became a job, and its first continuation, submitted (not yet run). */

@@ -135,8 +135,7 @@ describe('fail closed (failures 4, 5)', () => {
   })
 
   it('the binding\'s answer is copied out and its disposer run; an answer that isn\'t data answers no account', async () => {
-    const dispose = (Symbol as unknown as { dispose?: symbol }).dispose
-    if (dispose === undefined) return
+    const { dispose } = Symbol as unknown as { dispose: symbol }
     let disposed = 0
     const answer = { ok: true, value: [shopify()], [dispose]: () => { disposed++ } }
     expect(await read(answer)).toEqual([{ accountId: SHOP, connector: 'shopify', paused: false, label: 'Shopify' }])

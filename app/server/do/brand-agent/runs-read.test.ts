@@ -10,18 +10,12 @@
 //     the watchdog should have ended; `session_damaged` misses damage in the last 24 h; a quarantined task isn't red.
 import { describe, expect, it, vi } from 'vitest'
 import { createAgentTables } from './schema.ts'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import type { Refusal } from './ports.ts'
-import { MEMBER, OTHER, SEC, T0, d1Chat, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, OTHER, SEC, T0, d1Chat, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import type { TraceStep } from '../../../shared/contract/trace.ts'
 import { ACTION_WORDS } from '../../egress/actions.ts'
 import { SERVER_TURN_SOURCES, serverTurnTitle } from '../../../shared/server-turn-text.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const uses = (...calls: [string, string][]): RunEventBody =>
   ({ type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: calls.map(([id, name]) => ({ type: 'tool_use', id, name, input: {} })) } } })
 const results = (...blocks: Record<string, unknown>[]): RunEventBody =>
@@ -189,17 +183,11 @@ describe('route 33: the trace', () => {
   it('failedTools: a tool whose every call failed; not one that worked once, nor one whose outcome never came', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-failed-tools'))
     await settle()
-    const use = (id: string, name: string) => ({ type: 'tool_use', id, name, input: {} })
-    const back = (id: string, isError: boolean) => ({ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'x' })
     h.push(a.turnId,
       ev.started(),
-      { type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [
-        use('tu_1', 'mcp__apps__returns_search'), use('tu_2', 'mcp__apps__returns_search'), use('tu_3', 'mcp__apps__orders_search'),
-        use('tu_4', 'mcp__apps__orders_search'), use('tu_5', 'mcp__apps__products_search'), use('tu_6', 'mcp__apps__refunds_search'),
-      ] } } },
-      { type: 'sdk', truncated: false, message: { type: 'user', message: { content: [
-        back('tu_1', true), back('tu_2', true), back('tu_3', true), back('tu_4', false), back('tu_5', false),
-      ] } } },
+      uses(['tu_1', 'mcp__apps__returns_search'], ['tu_2', 'mcp__apps__returns_search'], ['tu_3', 'mcp__apps__orders_search'],
+        ['tu_4', 'mcp__apps__orders_search'], ['tu_5', 'mcp__apps__products_search'], ['tu_6', 'mcp__apps__refunds_search']),
+      results(...([['tu_1', true], ['tu_2', true], ['tu_3', true], ['tu_4', false], ['tu_5', false]] as const).map(([id, isError]) => ({ tool_use_id: id, is_error: isError, content: 'x' }))),
     )
     await settle()
     expect(h.core.failedTools(a.turnId)).toEqual(['mcp__apps__returns_search'])
@@ -427,8 +415,7 @@ describe('route 33: the trace', () => {
     const a = ok(await h.submit('c1', 'key-trc-ms01'))
     await settle()
     h.clock.now = T0 + 1 * SEC
-    const msg = (ids: string[]): RunEventBody => ({ type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: ids.map(id => ({ type: 'tool_use', id, name: 'Read', input: {} })) } } })
-    h.push(a.turnId, ev.started(), msg(['tu_1', 'tu_2']))
+    h.push(a.turnId, ev.started(), uses(['tu_1', 'Read'], ['tu_2', 'Read']))
     h.clock.now = T0 + 2 * SEC
     h.push(a.turnId, { ...ev.success(), timing: { marks: { user: 0, end: 1000 }, sdk: {}, tools: [{ id: 'tu_1', at: 0, ms: 400 }, { id: 'tu_2', at: 0, ms: 4_500 }] } } as RunEventBody)
     await settle()
@@ -580,9 +567,7 @@ describe('the runs signal', () => {
     expect(h.core.runsHealth(0)).toEqual(green)
   }))
 
-  // #159 round 1 (Opus F8, Sonnet L5): an admin switching a model off and a brand busy at its cap aren't failures, and
-  // the ratio needs at least 5 turns in the hour.
-  // #159 round 1 (Opus F8, Sonnet L5) and round 2 (Opus high): an admin switching a model off and a brand busy at its cap
+  // An admin switching a model off and a brand busy at its cap
   // aren't failures; red at 3 failures in the hour whatever the volume (a total outage at low volume), and over 20% once
   // at least 5 turns ended.
   it('runs_failed: red at 3 failures or over 20% of 5+ turns; model_off and budget_busy left out', () => inAgent(async h => {
