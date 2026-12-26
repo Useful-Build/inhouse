@@ -142,11 +142,10 @@ export function PreviewLoading({ className }: { className?: string }) {
   )
 }
 
-/** The start of a text or code file, in a quiet mono block. `lines` cuts it for a card. */
-export function CodeBlock({ text, lines, className = '' }: { text: string; lines?: number; className?: string }) {
-  const shown = lines ? text.split('\n').slice(0, lines).join('\n') : text
+/** The start of a text or code file, in a quiet mono block. */
+export function CodeBlock({ text, className = '' }: { text: string; className?: string }) {
   return (
-    <pre className={cn('m-0 overflow-hidden rounded-xl bg-muted px-3.5 py-3 font-mono text-2xs leading-[1.6] wrap-anywhere whitespace-pre-wrap text-foreground-2', className)}>{shown}</pre>
+    <pre className={cn('m-0 overflow-hidden rounded-xl bg-muted px-3.5 py-3 font-mono text-2xs leading-[1.6] wrap-anywhere whitespace-pre-wrap text-foreground-2', className)}>{text}</pre>
   )
 }
 

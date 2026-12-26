@@ -1,4 +1,4 @@
-// The real client's one way to the Worker (p2-design.md sections 4 and 11): same-origin `fetch`, JSON in and out, every
+// The real client's one way to the Worker: same-origin `fetch`, JSON in and out, every
 // answer turned into a value that parsed through its shared schema or an `AgentError`. No retries. A body that doesn't
 // parse is an `unknown` error with the schema's message logged, never passed on.
 import type { z } from 'zod'

@@ -1,4 +1,4 @@
-// The chat socket (p3-design 3, route 34, and 4.10): one per tab, opened with the first run followed and closed with the
+// The chat socket (route 34): one per tab, opened with the first run followed and closed with the
 // last, or kept open while `keep(true)` holds it (live updates, while someone is signed in). Its live notices go to
 // `onNotice`; a reconnect after a drop or a lease's end calls `onReopen`, so what was missed is read again. Each followed
 // run has a `RunFeed`, so the events leave in order and once whatever the connection does. Plain
@@ -146,7 +146,7 @@ export class ChatSocket {
   /** Keeps the socket open with no run followed (true), or lets it close with the last run (false). */
   keep(on: boolean): void {
     this.kept = on
-    if (on) void this.ensure(false)
+    if (on) void this.ensure()
     else if (this.subs.size === 0) this.shut()
   }
 
@@ -162,7 +162,6 @@ export class ChatSocket {
   attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq = 0, onRefused?: (code: AgentErrorCode) => void, onLive?: (frames: LiveFrame[]) => void): () => void {
     // The page can't read this server: nothing is followed until a reload.
     if (this.state === 'reload') return () => undefined
-    const first = !this.parts
     const sub: Sub = { feed: new RunFeed(runId, { accepts: v => this.parts?.accepts(v) ?? false, parseEvent: r => this.parts?.parseEvent(r) ?? null, logSkip: s => this.parts?.logSkip?.(s) }, fromSeq), onFrame, askedFrom: null }
     if (onRefused) sub.onRefused = onRefused
     if (onLive) sub.onLive = onLive
@@ -170,7 +169,7 @@ export class ChatSocket {
     crumb('run.attach', { id: runId })
     // A socket that is open follows the new run at once; one that isn't attaches every run when it opens.
     if (this.ws && this.opened) this.attachFrom(runId, sub, sub.feed.contiguous)
-    void this.ensure(first)
+    void this.ensure()
     return () => this.detach(runId, sub)
   }
 
@@ -258,7 +257,7 @@ export class ChatSocket {
     this.o.onShut?.()
   }
 
-  private async ensure(_first: boolean) {
+  private async ensure() {
     if (this.ws || this.connecting || this.timer !== null || this.reauthing) return
     this.connecting = true
     const epoch = this.epoch

@@ -1,6 +1,6 @@
 // The demo's agent actions. Ways they could break, written first:
 //  - a scenario that hides them still lists one, or answers for one;
-//  - an approval goes out before its 10 second hold on the demo clock, never goes out, or Undo after it still works;
+//  - an approval doesn't go out at once, or goes out twice;
 //  - a batch answer without what it covers, or with totals the card never showed, goes through;
 //  - the list pages skip or repeat items, or end early;
 //  - a No leaves items pending, or Reset demo leaves an answered card answered.

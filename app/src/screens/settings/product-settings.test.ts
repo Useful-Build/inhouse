@@ -6,7 +6,7 @@
 //     from both builds), or the demo loses a product page;
 //  3. the limits section keeps its "Approvals and limits" name with only the Spending cap left in it;
 //  4. Pause Inhouse agent is missing from the page that keeps the Spending cap (nothing else in the product can pause at
-//     Act or Run), or still sits on Run limits;
+//     Act or Run);
 //  5. the Brand name row is missing or writes under another key, the delete row offers a button instead of naming Inhouse
 //     support, or the demo's
 //     sidebar ignores a saved Brand name (the product reads it from `b:name`, the demo must too);
@@ -15,26 +15,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Can } from '../../agent/types'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
 const { settingsPage } = await import('./content')
-const { SECTIONS, SETTINGS_PAGES, TEAM_SETTINGS_TAB, menuFor, pageShown, settingsTabs } = await import('./menu')
+const { SECTIONS, TEAM_SETTINGS_TAB, menuFor, settingsTabs } = await import('./menu')
 const { settingRow } = await import('../../../shared/contract/settings-table')
 const { allowance } = await import('./allowance')
 const { mayPause } = await import('../../lib/product-flow')
 const { CAN_KEYS } = await import('../../../shared/contract/keys')
 type Env = Parameters<typeof settingsPage>[1]
 
-const noop = () => {}
-const env = (product: boolean, over: Partial<Env> = {}): Env => ({
-  agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-  me: agent.me(), invite: noop, removeMember: noop, product, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
-  ...over,
-})
+const env = (product: boolean, over: Partial<Env> = {}) => testEnv(agent, { product, ...over })
 const rows = (tab: string, e: Env) => settingsPage(tab, e).sections.flatMap(s => s.rows)
 const titles = (tab: string, e: Env) => rows(tab, e).map(r => r.title)
 const noTools = { connected: [], channels: [] }
@@ -54,7 +47,6 @@ describe('rows only the demo shows (failure 1)', () => {
   it('the product keeps the rest of each page; no build has the Notifications page or its chat-app switch', () => {
     expect(titles('you-general', env(true))).toEqual(expect.arrayContaining(['Photo', 'Name', 'Email', 'Role', 'Theme', 'Time zone']))
     expect(titles('team-data', env(true))).toEqual(expect.arrayContaining(['Team sign-in', 'Export workspace data']))
-    expect(titles('team-data', env(true)), 'one door: no support access row').not.toContain('Inhouse team access')
     // A link to the Notifications page renders the default page, never its rows.
     for (const product of [true, false]) {
       expect(titles('you-notif', env(product))).toEqual(titles('you-general', env(product)))
@@ -63,24 +55,19 @@ describe('rows only the demo shows (failure 1)', () => {
 })
 
 describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
-  const ids = (product: boolean) => menuFor(noTools, product).flatMap(s => s.pages).map(p => p.id)
+  const ids = menuFor(noTools).flatMap(s => s.pages).map(p => p.id)
   it('no build has Who approves what, Run limits, Notifications or Stage and plan (M2-I; the demo since A13)', () => {
     for (const id of ['team-approvals', 'team-limits', 'you-notif', 'team-plan']) {
-      for (const product of [true, false]) {
-        expect(ids(product), id).not.toContain(id)
-        expect(settingsTabs(product), id).not.toContain(id)
-      }
+      expect(ids, id).not.toContain(id)
+      expect(settingsTabs, id).not.toContain(id)
     }
-    // The demo has every page the product has, What the agent can do too (the demo catch-up's PR 3).
-    expect(settingsTabs(true)).toEqual(SETTINGS_PAGES.map(p => p.id))
-    expect(settingsTabs(false)).toEqual(SETTINGS_PAGES.map(p => p.id))
-    expect(ids(true)).toEqual(expect.arrayContaining(['you-general', 'you-memory', 'you-permissions', 'team-agent', 'team-modes', 'team-memory', 'team-spend', 'team-members', 'team-data', 'team-audit']))
+    expect(ids).toEqual(expect.arrayContaining(['you-general', 'you-memory', 'you-permissions', 'team-agent', 'team-modes', 'team-memory', 'team-spend', 'team-members', 'team-data', 'team-audit']))
   })
   // The product has no stages. Its Env is the Act view it is pinned to (store.ts `useCtx`). The audit log is
   // history: a line written before the retirement keeps its words, so it isn't read here.
   it('no Settings page, title or section names a stage, in the product or the demo', () => {
     const slack = { connected: ['slack'], channels: [] }
-    for (const product of [true, false]) for (const sec of menuFor(slack, product)) {
+    for (const product of [true, false]) for (const sec of menuFor(slack)) {
       expect(sec.label, sec.id).not.toMatch(/\bstages?\b/i)
       for (const { id, label } of sec.pages.filter(p => p.id !== 'team-audit')) {
         const page = settingsPage(id, env(product))
@@ -93,39 +80,31 @@ describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
   })
   it("the account menu's Team settings opens a page each build has (no Stage and plan)", () => {
     expect(TEAM_SETTINGS_TAB).toBe('team-agent')
-    for (const product of [true, false]) expect(settingsTabs(product)).toContain(TEAM_SETTINGS_TAB)
+    expect(settingsTabs).toContain(TEAM_SETTINGS_TAB)
   })
   it('Always allowed is in both builds (Stage 1 M2-H; the demo since its sample permissions)', () => {
-    for (const product of [true, false]) {
-      expect(ids(product)).toContain('you-permissions')
-      expect(settingsTabs(product)).toContain('you-permissions')
-      expect(pageShown('you-permissions', product)).toBe(true)
-    }
+    expect(ids).toContain('you-permissions')
+    expect(settingsTabs).toContain('you-permissions')
   })
   it('the section that holds the Spending cap is called Spending, in both builds', () => {
-    for (const product of [true, false]) {
-      const limits = menuFor(noTools, product).find(s => s.id === 'limits')!
-      expect(limits.label).toBe('Spending')
-      expect(limits.pages.map(p => p.id)).toEqual(['team-spend'])
-    }
+    const limits = menuFor(noTools).find(s => s.id === 'limits')!
+    expect(limits.label).toBe('Spending')
+    expect(limits.pages.map(p => p.id)).toEqual(['team-spend'])
     expect(SECTIONS.find(s => s.id === 'limits')!.label).toBe('Spending')
   })
   it('Slack notices still shows only with Slack, in both builds', () => {
-    for (const product of [true, false]) {
-      expect(ids(product)).not.toContain('team-slack')
-      expect(menuFor({ connected: ['slack'], channels: [] }, product).flatMap(s => s.pages).map(p => p.id)).toContain('team-slack')
-    }
+    expect(ids).not.toContain('team-slack')
+    expect(menuFor({ connected: ['slack'], channels: [] }).flatMap(s => s.pages).map(p => p.id)).toContain('team-slack')
   })
 })
 
 describe('Pause Inhouse agent (failure 4)', () => {
-  it('is on the Spending cap page in both builds, and no longer on Run limits', () => {
+  it('is on the Spending cap page in both builds', () => {
     for (const product of [true, false]) {
       const pause = rows('team-spend', env(product)).find(r => r.title === 'Pause Inhouse agent')
       expect(pause, `spending cap, product ${product}`).toBeDefined()
       expect(pause!.kind).toBe('button')
       expect(pause!.need).toBe(1)
-      expect(titles('team-limits', env(product))).not.toContain('Pause Inhouse agent')
     }
   })
   it('does what the old row did: Pause or Resume at once', () => {
@@ -158,10 +137,10 @@ describe('Pause row permissions (failure 7)', () => {
     // `editBrandSettings` is the can key with the same class and allow list as pause and resume (access-matrix rows 10, 36, 37;
     // server/auth/pause-can.test.ts fails if they drift).
     expect(pause.can).toBe('editBrandSettings')
-    expect(allowance(pause, canOf(['editBrandSettings']), true).control).toBe(true)
-    expect(allowance(pause, canOf(['invite']), true).control).toBe(false)
-    expect(allowance(pause, canOf([]), true).control).toBe(false)
-    expect(allowance(pause, undefined, false).control).toBe(true)
+    expect(allowance(pause, canOf(['editBrandSettings']), true)).toBe(true)
+    expect(allowance(pause, canOf(['invite']), true)).toBe(false)
+    expect(allowance(pause, canOf([]), true)).toBe(false)
+    expect(allowance(pause, undefined, false)).toBe(true)
   })
   it("the top bar's Pause and Resume button follows the same key: Admin and Inhouse yes, a Member and an unknown person in the product no", () => {
     expect(mayPause(canOf(['editBrandSettings']), true)).toBe(true)

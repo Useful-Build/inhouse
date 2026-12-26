@@ -7,8 +7,7 @@
 // card, and keeps its element from live to the end (`turnSlots`); a proposed team rule comes last (`rulesLast`). Once its question is answered or its approval settled, a
 // card leaves the thread, live or ended, and its question and how it ended show as steps in the row (`cards`).
 import type { ChatMessage } from '../../agent/types'
-import type { LiveKind } from './status'
-import type { ChatView, TurnStep } from './view'
+import type { TurnStep } from './view'
 import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label'
 
 export type AgentMsg = Extract<ChatMessage, { role: 'agent' }>
@@ -124,16 +123,6 @@ export function rowNotesOf(ms: readonly AgentMsg[], steps: readonly TurnStep[], 
   })
   const notes = texts.filter((_, i) => held[i])
   return { notes, steps: notes.length === 0 ? [...steps] : steps.map(s => ({ ...s, after: held.slice(0, s.after).filter(Boolean).length })) }
-}
-
-/**
- * Whether a live turn's newest stored text part may be the answer: only while it is still the newest thing the run said.
- * A step after it, a block of live words after it, or a live state since (a tool call the model has started to write, or
- * its next model call) makes it a note. Notes now wear the answer card's look too (Chats.tsx `NOTE`), so this no longer
- * changes how the part looks; it keeps the two roles named apart.
- */
-export function mayBeAnswer(v: Pick<ChatView, 'writing'> | undefined, live: LiveKind): boolean {
-  return v?.writing === true && live === null
 }
 
 /** The answer's words for Copy, Reply and a report: the answer card's text, not the progress notes folded above it. */

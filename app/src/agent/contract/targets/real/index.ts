@@ -66,8 +66,6 @@ function routeOf(method: WriteMethod, args: unknown[]): { verbs: string[]; path:
     case 'inviteMember': return { verbs: ['POST'], path: '/api/members/invites' }
     case 'setMemberRole': return { verbs: ['PUT'], path: `/api/members/${enc(args[0])}/role` }
     case 'removeMember': return { verbs: ['DELETE'], path: `/api/members/${enc(args[0])}` }
-    case 'deleteFiles': return { verbs: ['POST'], path: '/api/library/delete' }
-    case 'restoreFiles': return { verbs: ['POST'], path: '/api/library/restore' }
     default: return watchRoute(method, args) ?? connectorRoute(method, args) ?? memorySkillsRoute(method, args)
   }
 }

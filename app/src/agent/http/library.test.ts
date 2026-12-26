@@ -60,11 +60,10 @@ describe('delete and restore', () => {
     expect(bodyOf(calls, '/api/library/restore')).toEqual([{ items: [{ id: F('f2'), ifRev: 2 }] }])
     expect(agent.listFiles().map(f => [f.id, f.rev])).toEqual([[F('f2'), 3], [F('f1'), 1]])
   })
-  test('a refusal puts the files back; a conflict keeps them and takes the revisions it carries', async () => {
+  test('a refusal puts the files back', async () => {
     const refused = await loaded({ ...reads({ library: [file('f1', 1)] }), 'POST /api/library/delete': refusal(503, 'unavailable') })
     await expect(refused.agent.deleteFiles([F('f1')])).rejects.toMatchObject({ code: 'unavailable' })
     expect(refused.agent.listFiles().map(f => [f.id, f.rev])).toEqual([[F('f1'), 1]])
-
   })
   test("a conflict reads the Library again: a file someone else deleted doesn't come back as a ghost", async () => {
     let lists = 0

@@ -292,29 +292,6 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
   try {
     const out = await capture()
-    // 693: the 12 strings of the demo's batch chat and its trace joined the 681 captured before them.
-    // 694: the demo catch-up dropped the 36 Watch and Run strings (the `@watch`, `@run` and
-    // `@watch.firstDay` variants, the Watch-only trace) and added 37: the order-tags chat, its three traces and the
-    // bell's three approval notices. The stuck chat's routine card moved from turn 4 to turn 3 (the Watch turn before
-    // it is gone), its strings unchanged.
-    // 688: a review took the agent-made PO, customer email and ShipBob note out of the Library (3 files, 6
-    // strings), moved the PO-1187 file to Dana's uploads (its date is now Nov 2) and reworded the Monday reorder routine's
-    // last run and the approval notice in the bell (the Summit Fleece reorder became a refund); one key renamed.
-    // 819: added the 4 job/web chats (8), 2 job bell notices (2) and 12 job/helper/web traces (121) to the 688 strings.
-    // 882: the demo catch-up added the 4 chats it seeded (8), the question's bell notice (1) and 6 traces (54) to the 819.
-    // 894: added the ticket chat (2), the changed tool's bell notice (1) and its trace (9) to the 882.
-    // 896: added the sample HTML dashboard to the Library (its list date and viewer date).
-    // 905: added the late purchase orders trace (9), the demo's answer with a table between its notes.
-    // 915: added the demo's Library answer trace (10) to the 905.
-    // 913: the demo's audit log lost the support sign-in entry (its time and its duration).
-    // 922: added the two team routines (8) and the Activity line of the one that drafted (1). The morning check now runs
-    // four times a day from 7:30 AM, so its schedule, its Activity line and its three findings moved to that check's time.
-    // 916: the morning check's trace lost its three steps in tools the check has no kinds for (Amazon, Xero, Meta Ads: 6).
-    // 917: the Black Friday trace gained its third read, the stock on hand.
-    // 926: added the trace of a change that goes out under Always allow (9).
-    // 925: the Kestrel answer's steps read ShipBob's receiving log only (its purchase order step, 1, is gone).
-    // 934: added the trace of the answer that proposes a team rule (9).
-    expect(Object.keys(out).length).toBe(934)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()

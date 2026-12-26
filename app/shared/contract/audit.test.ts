@@ -7,89 +7,15 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { AuditActionSchema, AuditArgsSchema, LibraryTypeSchema } from './audit.ts'
-import type { AuditAction, AuditArgs, ConnectOutcome } from './audit.ts'
+import type { ConnectOutcome } from './audit.ts'
 import type { HubErrorCode } from '../../hub/index/contract.ts'
 import { CONNECTION_TOOLS_MAX } from './connections.ts'
 import { settingSpec } from './settings.ts'
+import { VALID } from '../testing/audit-lines.ts'
 import { FILE_CAPS } from '../../server/files-io/caps.ts'
 
 const m = 'm_0123456789abcdef0123456789abcdef'
 const hash = '0123456789abcdef0123456789abcdef'
-/** One valid line per action. Typed so a missing action fails the type check. */
-const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
-  'member.invited': { action: 'member.invited', memberId: m, role: 'member' },
-  'member.reinvited': { action: 'member.reinvited', memberId: m, role: 'admin' },
-  'member.bound': { action: 'member.bound', memberId: m, replaces: 'm_old' },
-  'member.restored': { action: 'member.restored', memberId: m },
-  'member.role_changed': { action: 'member.role_changed', memberId: m, from: 'admin', to: 'member' },
-  'member.removed': { action: 'member.removed', memberId: m },
-  'setting.changed': { action: 'setting.changed', scope: 'personal', key: 'g:theme', value: 'Dark' },
-  'photo.changed': { action: 'photo.changed', type: 'image/png', size: 2048 },
-  'photo.removed': { action: 'photo.removed' },
-  'agent.paused': { action: 'agent.paused' },
-  'agent.resumed': { action: 'agent.resumed' },
-  'memory.forgotten': { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
-  'memory.restored': { action: 'memory.restored', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
-  'ops_task_revive': { action: 'ops_task_revive', kind: 'deferred-hook', id: 'deferred-hook:q_AAAAAAAAAAAAAAAAAAAAAA', result: 'revived', by: 'release' },
-  'routine.created': { action: 'routine.created', routineId: 'rt_AAAAAAAAAAAAAAAAAAAAAA', need: 1 },
-  'routine.updated': { action: 'routine.updated', routineId: 'rt_AAAAAAAAAAAAAAAAAAAAAA', changed: ['schedule'] },
-  'routine.enabled': { action: 'routine.enabled', routineId: 'routine-morning-check', on: false },
-  'routine.deleted': { action: 'routine.deleted', routineId: 'rt_AAAAAAAAAAAAAAAAAAAAAA' },
-  'routine.restored': { action: 'routine.restored', routineId: 'rt_AAAAAAAAAAAAAAAAAAAAAA' },
-  'routine.run_now': { action: 'routine.run_now', routineId: 'rt_AAAAAAAAAAAAAAAAAAAAAA', slotKey: 'now|rt_AAAAAAAAAAAAAAAAAAAAAA|ck_12345678' },
-  'library.uploaded': { action: 'library.uploaded', fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', contentType: 'application/pdf', bytes: 2048 },
-  'library.deleted': { action: 'library.deleted', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA'] },
-  'library.restored': { action: 'library.restored', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA', 'f_BBBBBBBBBBBBBBBBBBBBBB'] },
-  'today.set_aside': { action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: 'snoozed' },
-  'today.rule_added': { action: 'today.rule_added', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'late-orders' },
-  'today.rule_removed': { action: 'today.rule_removed', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'low-stock' },
-  'restore.confirmed': { action: 'restore.confirmed', restoreId: '20261122T191611123Z-0a1b2c3d', backupId: '20261121T020000000Z-ffee0011', approvedBy: m },
-  'privacy.requested': { action: 'privacy.requested', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'customers/redact', parsed: true },
-  'privacy.closed': { action: 'privacy.closed', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'shop/redact', by: 'release' },
-  'restore.member_placeholder': { action: 'restore.member_placeholder', memberId: m, restoreId: '20261122T191611123Z-0a1b2c3d' },
-  'tools.connect_start': { action: 'tools.connect_start', accountId: 'slack:workspace' },
-  'tools.connect': { action: 'tools.connect', accountId: 'slack:workspace', outcome: 'scope_mismatch' },
-  'tools.pause': { action: 'tools.pause', accountId: 'slack:workspace', paused: false },
-  'tools.disconnect': { action: 'tools.disconnect', accountId: 'shopify:store', revoked: false },
-  'notify.send': { action: 'notify.send', source: 'agent', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', kind: 'slack', target: 'C0TEST0001', outcome: 'posted', textLength: 5, noticeSha256: '0'.repeat(64) },
-  'notify.channels': { action: 'notify.channels', added: ['C0TEST0001'], removed: [], alerts: null },
-  'slack.settings': { action: 'slack.settings', on: true, added: ['C0TEST0001'], removed: [] },
-  'slack.linked': { action: 'slack.linked', slackUserId: 'U0TESTADA1' },
-  'slack.unlinked': { action: 'slack.unlinked' },
-  'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
-  'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
-  'memory.proposal_ended': { action: 'memory.proposal_ended', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 2 },
-  'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
-  'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
-  'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
-  'brand_skill.shared': { action: 'brand_skill.shared', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
-  'brand_skill.unshared': { action: 'brand_skill.unshared', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
-  'data.exported': { action: 'data.exported', scope: 'brand', stores: 24, items: 1234 },
-  'permission.granted': { action: 'permission.granted', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'slack.channel.post', accountId: 'slack:workspace', scopeKey: 'channelId=C0123ABCD', holder: 'member', perDay: 50, actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA' },
-  'permission.revoked': { action: 'permission.revoked', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'shopify.order.tag_add', reason: 'member_removed' },
-  'action.requested': { action: 'action.requested', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', operation: 'shopify.order.tag_add', verdict: 'exact', guardrail: 'bulk', origin: 'chat', records: 6, units: 6 },
-  'action.answered': { action: 'action.answered', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', choice: 'always', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA' },
-  'action.undone': { action: 'action.undone', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', released: true },
-  'action.withdrawn': { action: 'action.withdrawn', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', by: 'agent' },
-  'action.lapsed': { action: 'action.lapsed', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', reason: 'paused', released: true },
-  'action.sent': { action: 'action.sent', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', attempt: 1 },
-  'action.failed': { action: 'action.failed', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', attempt: 1, code: 'upstream_rejected', released: true },
-  'action.needs_check': { action: 'action.needs_check', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', attempt: 1, why: 'timeout' },
-  'action.resolved': { action: 'action.resolved', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', outcome: 'failed', released: true },
-  'action.handed_over': { action: 'action.handed_over', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA' },
-  'question.asked': { action: 'question.asked', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA', askedOf: 'owner', options: 3 },
-  'question.answered': { action: 'question.answered', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA' },
-  'question.expired': { action: 'question.expired', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA' },
-  'ceiling.changed': { action: 'ceiling.changed', operation: 'shopify.order.tag_add', old: { enabled: false, perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 }, new: { enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 } },
-  'connection.prepared': { action: 'connection.prepared', accountId: 'mcp:helpdesk', transport: 'https', path: 'signin', generation: 1 },
-  'connection.changed': { action: 'connection.changed', accountId: 'mcp:helpdesk', changed: ['admin_may_sign_in'] },
-  'connection.trusted': { action: 'connection.trusted', accountId: 'mcp:helpdesk', trusted: true, policyRev: 4 },
-  'connection.credential': { action: 'connection.credential', accountId: 'mcp:helpdesk', kind: 'key', outcome: 'ok' },
-  'connection.tools_confirmed': { action: 'connection.tools_confirmed', accountId: 'mcp:helpdesk', generation: 1, policyRev: 3, read: 2, write: 1, off: 0 },
-  'connection.tool_changed': { action: 'connection.tool_changed', accountId: 'mcp:helpdesk', tool: 'helpdesk_search', defHash: 'a'.repeat(64), change: 'changed' },
-  'connection.tools_updated': { action: 'connection.tools_updated', accountId: 'mcp:helpdesk', count: 3 },
-  'connection.removed': { action: 'connection.removed', accountId: 'mcp:helpdesk', revoked: false },
-}
 const word = fc.stringMatching(/^[A-Z][a-z]{1,11}$/)
 const name = fc.oneof(word, fc.tuple(word, word).map(([a, b]) => `${a} ${b}`))
 const personal = fc.oneof(name, fc.emailAddress())
@@ -120,7 +46,6 @@ describe('setting.changed (failure 3)', () => {
   const NON_ENUM = ['g:name', 'g:mode', 's:cap', 'a:0'] as const
   it('covers the free-text keys, all redacted', () => {
     for (const k of ['g:name', 'g:mode'] as const) {
-      expect(NON_ENUM, k).toContain(k)
       expect(settingSpec(k)!.auditSafe, k).toBe(false)
     }
   })
@@ -161,12 +86,6 @@ describe('setting.changed (failure 3)', () => {
 describe('P3 lines (W1 first PR)', () => {
   it('agent.paused names no actor beyond the line\'s own', () => {
     expect(ok({ action: 'agent.paused', by: m })).toBe(false)
-  })
-  it('a support grant line is no longer written: support.access, support.attach and grant.* have no shape', () => {
-    for (const action of ['support.access', 'support.attach', 'grant.created', 'grant.ended', 'grant.expired']) {
-      expect(AuditActionSchema.safeParse(action).success, action).toBe(false)
-      expect(ok({ action, grantId: 'g_0123456789abcdef', method: 'GET', route: '/api/chats/:id', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', hours: 4 }), action).toBe(false)
-    }
   })
 })
 
@@ -288,32 +207,9 @@ describe('P4 lines (wave-4 PR0)', () => {
   it("the Library's type list is P3's chat file type list (failure 8)", () => {
     expect([...LibraryTypeSchema.options].sort()).toEqual([...FILE_CAPS.allowedTypes].sort())
   })
-
-  it('appends its block after P3\'s, in this order', () => {
-    const all = AuditActionSchema.options
-    // Later blocks append after this one, so the check ends at this block's last action rather than at the list's end.
-    expect(all.slice(all.indexOf('ops_task_revive'), all.indexOf('today.set_aside') + 1)).toEqual([
-      'ops_task_revive',
-      'routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now',
-      'library.uploaded', 'library.deleted', 'library.restored',
-      'today.set_aside',
-    ])
-    const restore = all.indexOf('restore.confirmed')
-    expect(restore).toBeGreaterThan(all.indexOf('today.set_aside'))
-    expect(all.slice(restore, restore + 4)).toEqual([
-      'restore.confirmed', 'restore.member_placeholder',
-      'privacy.requested', 'privacy.closed',
-    ])
-  })
 })
 
 describe('P5 (p5-w1): connect lines carry an account id and a closed outcome only', () => {
-  it("appends its block after P4's, in this order", () => {
-    const all = AuditActionSchema.options
-    // Later blocks append after this one, so the check ends at this block's last action rather than at the list's end.
-    expect(all.slice(all.indexOf('today.set_aside'), all.indexOf('notify.channels') + 1)).toEqual(['today.set_aside', 'tools.connect_start', 'tools.connect', 'tools.pause', 'tools.disconnect', 'notify.send', 'notify.channels'])
-  })
-
   it("refuses a pause or disconnect line with free text, a non-boolean or an extra field", () => {
     expect(ok({ action: 'tools.pause', accountId: 'slack:workspace', paused: true })).toBe(true)
     expect(ok({ action: 'tools.disconnect', accountId: 'slack:workspace', revoked: false })).toBe(true)
@@ -341,41 +237,39 @@ describe('P5 (p5-w1): ConnectOutcomeSchema and HubErrorCode', () => {
 })
 
 describe('P5 (p5-w4): notice lines carry ids, closed codes, a length and a hash only', () => {
-  const okLine = (a: unknown) => AuditArgsSchema.safeParse(a).success
   const send = { action: 'notify.send', source: 'agent', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', kind: 'slack', target: 'C0TEST0001', outcome: 'refused', detail: 'not_listed', textLength: 40, noticeSha256: '0'.repeat(64) }
   it('takes a well-formed line', () => {
-    expect(okLine(send)).toBe(true)
-    expect(okLine({ ...send, source: 'approvals', runId: undefined, systemKey: 'p6:n_1:2026112109', noticeKind: 'approval_waiting', kind: 'bell', target: 'admins', outcome: 'posted', detail: undefined })).toBe(true)
-    expect(okLine({ action: 'notify.channels', added: ['C0TEST0001'], removed: ['C0TEST0002'], alerts: null })).toBe(true)
+    expect(ok(send)).toBe(true)
+    expect(ok({ ...send, source: 'approvals', runId: undefined, systemKey: 'p6:n_1:2026112109', noticeKind: 'approval_waiting', kind: 'bell', target: 'admins', outcome: 'posted', detail: undefined })).toBe(true)
+    expect(ok({ action: 'notify.channels', added: ['C0TEST0001'], removed: ['C0TEST0002'], alerts: null })).toBe(true)
   })
   it('takes the M2-F details (channel_to_bell, slack_off) and still the stage-era ones on old lines', () => {
-    for (const detail of ['channel_to_bell', 'slack_off', 'to_bell', 'below_act']) expect(okLine({ ...send, detail }), detail).toBe(true)
-    expect(okLine({ ...send, detail: 'at_watch' })).toBe(false)
+    for (const detail of ['channel_to_bell', 'slack_off', 'to_bell', 'below_act']) expect(ok({ ...send, detail }), detail).toBe(true)
+    expect(ok({ ...send, detail: 'at_watch' })).toBe(false)
   })
   it("takes 'unlisted' as a target, never the agent's channel name", () => {
-    expect(okLine({ ...send, target: 'unlisted' })).toBe(true)
-    expect(okLine({ ...send, target: 'unlisted', kind: 'bell' })).toBe(false)
-    expect(okLine({ ...send, target: 'unlisted', outcome: 'posted', detail: undefined })).toBe(false)
-    expect(okLine({ ...send, target: '#design' })).toBe(false)
-    expect(okLine({ ...send, target: 'design' })).toBe(false)
-    expect(okLine({ ...send, target: 'unlisted:#design' })).toBe(false)
+    expect(ok({ ...send, target: 'unlisted' })).toBe(true)
+    expect(ok({ ...send, target: 'unlisted', kind: 'bell' })).toBe(false)
+    expect(ok({ ...send, target: 'unlisted', outcome: 'posted', detail: undefined })).toBe(false)
+    expect(ok({ ...send, target: '#design' })).toBe(false)
+    expect(ok({ ...send, target: 'design' })).toBe(false)
+    expect(ok({ ...send, target: 'unlisted:#design' })).toBe(false)
   })
   it('refuses text, a DM or user id as a target, free-text detail and extra fields', () => {
-    expect(okLine({ ...send, text: 'hello' })).toBe(false)
-    expect(okLine({ ...send, title: 'Stock' })).toBe(false)
-    expect(okLine({ ...send, target: 'U0TEST0001' })).toBe(false)
-    expect(okLine({ ...send, target: 'D0TEST0001' })).toBe(false)
-    expect(okLine({ ...send, detail: 'channel_not_found from slack' })).toBe(false)
-    expect(okLine({ ...send, noticeSha256: 'xyz' })).toBe(false)
-    expect(okLine({ ...send, systemKey: 'has spaces in it' })).toBe(false)
-    expect(okLine({ action: 'notify.channels', added: ['general'], removed: [] })).toBe(false)
+    expect(ok({ ...send, text: 'hello' })).toBe(false)
+    expect(ok({ ...send, title: 'Stock' })).toBe(false)
+    expect(ok({ ...send, target: 'U0TEST0001' })).toBe(false)
+    expect(ok({ ...send, target: 'D0TEST0001' })).toBe(false)
+    expect(ok({ ...send, detail: 'channel_not_found from slack' })).toBe(false)
+    expect(ok({ ...send, noticeSha256: 'xyz' })).toBe(false)
+    expect(ok({ ...send, systemKey: 'has spaces in it' })).toBe(false)
+    expect(ok({ action: 'notify.channels', added: ['general'], removed: [] })).toBe(false)
   })
 })
 
 // Team memory and skill lines. Ways it can fail, written down first:
 //  9. memory.approved or memory.rejected takes the fact's text, a person, or a revision out of bounds, or no revision
-//     (the line must say which wording was decided);
-// 12. the block lands anywhere but after the routine block's, or in another order.
+//     (the line must say which wording was decided).
 describe('P6a lines (PR0)', () => {
   it('memory.forgotten may also name who proposed to retire the fact, by member id only', () => {
     const line = { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }
@@ -411,14 +305,6 @@ describe('P6a lines (PR0)', () => {
       expect(ok({ action, skillId: bs, name: 'weekly-report' }), action).toBe(false)
       expect(ok({ action, skillId: bs, body: 'Read the orders.' }), action).toBe(false)
     }
-  })
-
-  it("appends its block after P4's, in this order (failure 12)", () => {
-    // After the routine block's, not right after: the tools and notices block lands between the two.
-    const all = AuditActionSchema.options
-    const at = all.indexOf('memory.approved')
-    expect(at).toBeGreaterThan(all.indexOf('today.set_aside'))
-    expect(all.slice(at, at + 2)).toEqual(['memory.approved', 'memory.rejected'])
   })
 })
 

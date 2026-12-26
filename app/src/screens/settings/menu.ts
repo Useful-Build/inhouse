@@ -52,29 +52,19 @@ type SlackSignals = { connected: readonly string[]; channels: readonly { key: st
 /** Whether the brand has Slack connected (a tool it reads, or its chat channel). Slack notifications shows only then. */
 export const hasSlack = (tools: SlackSignals): boolean => tools.connected.includes('slack') || tools.channels.some(c => c.key === 'slack')
 
-/**
- * The pages only the product offers: none. The demo has no pages of its own and leaves none out: it shows what the
- * product does, so Who approves what, Run limits, Notifications and Stage and plan are gone
- * from both (the stored `a:<n>`, `l:*` and `stage` settings stay, unread by any page), and
- * Actions and limits is in both (an Admin edits it, as in the product).
- */
-const PRODUCT_ONLY_PAGES: readonly string[] = []
-/** Whether a page is offered: the demo leaves out the product-only pages. */
-export const pageShown = (id: string, product: boolean): boolean => product || !PRODUCT_ONLY_PAGES.includes(id)
 /** Where the account menu's Team settings opens: the first team page. */
 export const TEAM_SETTINGS_TAB = 'team-agent'
-/** The ids a `#/settings/<id>` link may name. */
-export const settingsTabs = (product: boolean): string[] => SETTINGS_PAGES.filter(p => pageShown(p.id, product)).map(p => p.id)
+/** The ids a `#/settings/<id>` link may name. Settings stored for pages that are gone (`a:<n>`, `l:*`, `stage`) stay, unread by any page. */
+export const settingsTabs: string[] = SETTINGS_PAGES.map(p => p.id)
 
 /**
- * The menu as this brand sees it: Slack notifications only with Slack connected, and in the demo (`product` false) no
- * product-only pages (there are none now).
+ * The menu as this brand sees it: Slack notifications only with Slack connected.
  * `role`: the viewer's (unknown while signing in): a member has no Actions and limits (route 150 lets only admins read it).
  */
-export const menuFor = (tools: SlackSignals, product = false, role?: string | null): SettingsSection[] => {
+export const menuFor = (tools: SlackSignals, role?: string | null): SettingsSection[] => {
   const slack = hasSlack(tools)
   return SECTIONS.map(s => {
-    const pages = s.pages.filter(p => (slack || p.id !== 'team-slack') && pageShown(p.id, product)
+    const pages = s.pages.filter(p => (slack || p.id !== 'team-slack')
       && !(role === 'member' && p.id === 'team-ceiling'))
     return { ...s, pages }
   })

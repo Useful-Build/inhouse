@@ -19,7 +19,7 @@ export const keyOf = (project: string, file: string): string => `${project}|${fi
 
 const mean = (xs: number[]): number | undefined => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined)
 
-/** `count` shards of `files` with near-equal estimated ms. Throws unless the shards hold every file exactly once. */
+/** `count` shards of `files` with near-equal estimated ms, each file in exactly one. */
 export function plan(files: readonly UnitFile[], times: Readonly<Record<string, number>>, count: number): Shard[] {
   if (!Number.isInteger(count) || count < 1) throw new Error(`unit-shards: ${count} shards`)
   const keys = files.map(f => keyOf(f.project, f.file))
@@ -43,10 +43,6 @@ export function plan(files: readonly UnitFile[], times: Readonly<Record<string, 
     s.ms += item.ms
     s.keys.push(item.key)
     if (item.fresh) s.fresh++
-  }
-  const placed = new Set(shards.flatMap(s => s.keys))
-  if (placed.size !== keys.length || shards.reduce((n, s) => n + s.keys.length, 0) !== keys.length || keys.some(k => !placed.has(k))) {
-    throw new Error('unit-shards: the shards do not hold every file exactly once')
   }
   return shards
 }

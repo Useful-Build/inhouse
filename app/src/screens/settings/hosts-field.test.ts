@@ -5,21 +5,14 @@
 //  - the row isn't there for an Admin, or saves something other than a mode value.
 // The expected values are written out here.
 import { describe, expect, it, vi } from 'vitest'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
 const { settingsPage } = await import('./content')
 const { webFetchMode, WEBFETCH_MODES } = await import('../../../shared/contract/settings-table')
-type Env = Parameters<typeof settingsPage>[1]
 
-const noop = () => {}
-const envWith = (mode: unknown): Env => ({
-  agent: { ...agent.getSnapshot(), settings: { ...agent.getSnapshot().settings, 't:webfetch_mode': mode as string } }, data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-  me: agent.me(), invite: noop, removeMember: noop, product: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
-})
+const envWith = (mode: unknown) => testEnv(agent, { agent: { ...agent.getSnapshot(), settings: { ...agent.getSnapshot().settings, 't:webfetch_mode': mode as string } }, product: true })
 const agentPage = (mode: unknown) => settingsPage('team-agent', envWith(mode))
 const reachRow = (mode: unknown) => agentPage(mode).sections.flatMap(s => s.rows).find(r => r.key === 't:webfetch_mode')!
 

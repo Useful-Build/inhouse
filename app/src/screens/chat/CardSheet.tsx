@@ -37,8 +37,6 @@ export interface CardSheetProps {
   buttons: readonly CardButton[]
   /** A row or a value is still folded behind Show all (ask-card.ts `captionOf`). */
   hides?: Hides
-  /** What Always allow covers: the card's own line, which its caption shows (kept so the panel's props stay the card's). */
-  always: string | null
   /** Starts a press on a button, as the card's own do (so an answer names the words that were on screen). */
   pressStart: (key: string) => HTMLAttributes<HTMLButtonElement>
   children: ReactNode

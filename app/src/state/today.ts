@@ -82,11 +82,8 @@ export function todayCards(ctx: Ctx): TodayCards {
   return { live, handled }
 }
 
-/** A list read in UI copy: "Stripe", "Stripe and Klaviyo", "Stripe, Klaviyo and Slack" (no Oxford comma). */
-export function listWords(words: readonly string[]): string {
-  if (words.length <= 1) return words[0] ?? ''
-  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
-}
+/** A list read in UI copy: "Stripe", "Stripe and Klaviyo", "Stripe, Klaviyo and Slack". */
+export { listNames as listWords } from './derive'
 
 /** A board-length chip: the question cut at a word under `max` characters, with an ellipsis. */
 export function chipText(text: string, max = 46): string {

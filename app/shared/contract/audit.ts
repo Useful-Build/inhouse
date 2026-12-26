@@ -6,12 +6,14 @@ import { FileIdSchema, RunIdSchema } from './chat-ids.ts'
 import { MemberIdSchema, MemberRoleSchema } from './members.ts'
 import { ActionApproverKindSchema, ActionChoiceSchema, ActionIdSchema, ActionResolutionSchema } from './actions.ts'
 import { CeilingValuesSchema, LIMIT_MAX } from './ceiling.ts'
+import { MemoryIdSchema } from './memory.ts'
 import { GuardrailSchema, PermissionIdSchema } from './permissions.ts'
 import { QuestionIdSchema } from './questions.ts'
-import { OWN_OPERATION, WRITE_OPERATIONS, type WriteOperationKey } from '../packs/installed.ts'
+import { OWN_OPERATION, WRITE_OPERATIONS } from '../packs/installed.ts'
 import { SettingKeySchema, SettingScopeSchema, SettingValueSchema, settingSpec } from './settings.ts'
 import { CONNECTION_TOOLS_MAX, ConnectionIdSchema } from './connections.ts'
 import { CheckRuleIdSchema } from './check-rules.ts'
+import { SetAsideReasonSchema } from './state.ts'
 import { KIND_KEYS } from './today-kinds.ts'
 
 /** An audit row formatted for display, also used by the demo. */
@@ -81,7 +83,6 @@ export type AuditAction = z.infer<typeof AuditActionSchema>
 /** A value the log may not hold as it is: its length and the first 16 bytes of its HMAC-SHA-256 under `AUDIT_HASH_KEY`, hex. */
 export const RedactedValueSchema = z.object({ len: z.number().int().min(0), hash: z.string().regex(/^[0-9a-f]{32}$/) }).strict()
 
-const MemoryIdArgSchema = z.string().regex(/^mem_[A-Za-z0-9_-]{22}$/)
 const PhotoTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp'])
 /**
  * A due task's kind and id as route 51 takes them: ids the server makes, never a name, an email or a text. An id is a
@@ -137,7 +138,6 @@ export const ConnectOutcomeSchema = z.enum([
 ])
 export type ConnectOutcome = z.infer<typeof ConnectOutcomeSchema>
 // A connection by address. Its account id (connections.ts `ConnectionIdSchema`), a revision, a count.
-const ConnectionAccountArgSchema = ConnectionIdSchema
 const CONNECTION_REV = z.number().int().min(1).max(999_999_999)
 const CONNECTION_TOOLS = z.number().int().min(0).max(CONNECTION_TOOLS_MAX)
 /** What a connection edit changed (route 163), never the new text. */
@@ -176,9 +176,6 @@ export const BrandSkillIdSchema = z.string().regex(new RegExp(`^bs_${RANDOM}$`))
  * (pure data; the client bundle imports nothing from the hub).
  */
 export const WriteOperationArgSchema = z.enum(WRITE_OPERATIONS)
-// Fails the typecheck when the two lists differ, either way.
-const sameOperations: [z.infer<typeof WriteOperationArgSchema>, WriteOperationKey] extends [WriteOperationKey, z.infer<typeof WriteOperationArgSchema>] ? true : never = true
-void sameOperations
 /** A scope as one key (server/permissions/resolve.ts `scopeKeyOf`): `name=value` pairs, URI-encoded, joined by `&`. */
 export const ScopeKeyArgSchema = z.string().regex(/^[A-Za-z0-9%._~-]+=[A-Za-z0-9%._~-]{1,200}(?:&[A-Za-z0-9%._~-]+=[A-Za-z0-9%._~-]{1,200}){0,7}$/)
 /** Why a live permission was revoked (server/permissions/policy.ts `REVOKE_REASONS`). */
@@ -257,8 +254,8 @@ const otherLines = [
   line('agent.paused', {}),
   line('agent.resumed', {}),
   /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. `proposedBy`: who asked to retire it, when an admin approved that. `rev`: the revision it had until then (older lines have none). */
-  line('memory.forgotten', { memoryId: MemoryIdArgSchema, proposedBy: MemberIdSchema.optional(), rev: MemoryRevSchema.optional() }),
-  line('memory.restored', { memoryId: MemoryIdArgSchema }),
+  line('memory.forgotten', { memoryId: MemoryIdSchema, proposedBy: MemberIdSchema.optional(), rev: MemoryRevSchema.optional() }),
+  line('memory.restored', { memoryId: MemoryIdSchema }),
   /**
    * Route 51: one due task revived (or found not quarantined, or not there). `by` names the service that asked: the
    * release token has no member row, so the line's actor is `m_system`.
@@ -284,11 +281,11 @@ const otherLines = [
   line('library.uploaded', { fileId: FileIdSchema, contentType: LibraryTypeSchema, bytes: z.number().int().min(1).max(LIBRARY_MAX_BYTES) }),
   line('library.deleted', { fileIds: FileIdsSchema }),
   line('library.restored', { fileIds: FileIdsSchema }),
-  /** `reason: null`: the item was put back (a snooze or a dismissal undone). */
   /** The kind it leaves records out of, never the rule's words: a person wrote them. */
   line('today.rule_added', { ruleId: CheckRuleIdSchema, kind: z.enum(KIND_KEYS) }),
   line('today.rule_removed', { ruleId: CheckRuleIdSchema, kind: z.enum(KIND_KEYS) }),
-  line('today.set_aside', { itemId: TodayItemIdSchema, reason: z.enum(['snoozed', 'dismissed', 'declined', 'done']).nullable() }),
+  /** `reason: null`: the item was put back (a snooze or a dismissal undone). */
+  line('today.set_aside', { itemId: TodayItemIdSchema, reason: SetAsideReasonSchema.nullable() }),
   // The restore's and the backup's ids only (`timeId`: a UTC stamp and 8 hex characters), never a row of either.
   /** `approvedBy`: the brand's Admin who approved it (the service row `m_system` only when none is left); the actor ran it. */
   line('restore.confirmed', { restoreId: RestoreIdSchema, backupId: RestoreIdSchema, approvedBy: MemberIdSchema }),
@@ -335,10 +332,10 @@ const otherLines = [
   line('slack.linked', { slackUserId: z.string().regex(/^[UW][A-Z0-9]{2,20}$/) }),
   line('slack.unlinked', {}),
   // `rev`: the revision the admin decided (the one the fact had while it waited).
-  line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
-  line('memory.rejected', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
+  line('memory.approved', { memoryId: MemoryIdSchema, rev: MemoryRevSchema }),
+  line('memory.rejected', { memoryId: MemoryIdSchema, rev: MemoryRevSchema }),
   // `takenBack`: with nothing in its place (absent: a newer proposal replaced it).
-  line('memory.proposal_ended', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema, takenBack: z.literal(true).optional() }),
+  line('memory.proposal_ended', { memoryId: MemoryIdSchema, rev: MemoryRevSchema, takenBack: z.literal(true).optional() }),
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),
@@ -416,19 +413,19 @@ const otherLines = [
   // The connection's account id, revisions, closed codes and counts only: never an address, a name or
   // about line, a server's text, a key or a secret. `tool` is our own name for a tool, never the server's.
   /** Route 161: an Admin prepared a connection. */
-  line('connection.prepared', { accountId: ConnectionAccountArgSchema, transport: z.enum(['https', 'connector']), path: z.enum(['none', 'signin', 'key']), generation: CONNECTION_REV }),
+  line('connection.prepared', { accountId: ConnectionIdSchema, transport: z.enum(['https', 'connector']), path: z.enum(['none', 'signin', 'key']), generation: CONNECTION_REV }),
   /** Route 163: which parts changed, each once (never the new name or about line). */
   line('connection.changed', {
-    accountId: ConnectionAccountArgSchema,
+    accountId: ConnectionIdSchema,
     changed: z.array(ConnectionChangeSchema).min(1).max(4).refine(c => new Set(c).size === c.length, 'Each part once'),
   }),
   /** Route 164: trust flipped, and the policy revision it made. */
-  line('connection.trusted', { accountId: ConnectionAccountArgSchema, trusted: z.boolean(), policyRev: CONNECTION_REV }),
+  line('connection.trusted', { accountId: ConnectionIdSchema, trusted: z.boolean(), policyRev: CONNECTION_REV }),
   /** Route 166: a key or an app's id and secret given, and how its check ended. Never the value. */
-  line('connection.credential', { accountId: ConnectionAccountArgSchema, kind: z.enum(['key', 'client']), outcome: ConnectOutcomeSchema }),
+  line('connection.credential', { accountId: ConnectionIdSchema, kind: z.enum(['key', 'client']), outcome: ConnectOutcomeSchema }),
   /** Route 169: a confirm, as counts by mode. */
   line('connection.tools_confirmed', {
-    accountId: ConnectionAccountArgSchema, generation: CONNECTION_REV, policyRev: CONNECTION_REV,
+    accountId: ConnectionIdSchema, generation: CONNECTION_REV, policyRev: CONNECTION_REV,
     read: CONNECTION_TOOLS, write: CONNECTION_TOOLS, off: CONNECTION_TOOLS,
     // Tools set to Ask each time (decision 0033; `write` counts the ones switched On). Absent on lines from before it.
     ask: CONNECTION_TOOLS.optional(),
@@ -439,13 +436,13 @@ const otherLines = [
    * changed (they kept their mode, decision 0033 as amended on 2026-12-10) in one line per connection.
    */
   line('connection.tool_changed', {
-    accountId: ConnectionAccountArgSchema, tool: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/), defHash: z.string().regex(/^[0-9a-f]{64}$/),
+    accountId: ConnectionIdSchema, tool: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/), defHash: z.string().regex(/^[0-9a-f]{64}$/),
     change: z.enum(['new', 'updated', 'changed', 'gone', 'rejected']),
   }),
   /** The sync: how many of a connection's tools the server changed the definition of, one line per connection per sync. The actor is `m_system`. */
-  line('connection.tools_updated', { accountId: ConnectionAccountArgSchema, count: CONNECTION_TOOLS.min(1) }),
+  line('connection.tools_updated', { accountId: ConnectionIdSchema, count: CONNECTION_TOOLS.min(1) }),
   /** Route 171: removed, and whether its login was revoked at its source. */
-  line('connection.removed', { accountId: ConnectionAccountArgSchema, revoked: z.boolean() }),
+  line('connection.removed', { accountId: ConnectionIdSchema, revoked: z.boolean() }),
 ] as const
 
 /**

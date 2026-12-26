@@ -281,7 +281,7 @@ export class ChatEngine {
     turn.hard.abort()
     this.emit(run, { type: 'turn.cancelled', turnId: turn.turnId, why })
     // The question is kept in the chat's history, as the server keeps it.
-    this.project(run, turn, [], { trace: 'generic' }, turn.input.model)
+    this.project(run, turn, [], turn.input.model)
   }
 
   async drive(run: MockRun) {
@@ -338,7 +338,7 @@ export class ChatEngine {
   }
 
   /** What the server stores once the turn ends: the question (or server carry-on note) and the parts that were written. */
-  project(run: MockRun, turn: MockTurn, parts: { messageId: string; part: MessagePart; at: Instant }[], info: RunInfo, model: string, asEvent = false) {
+  project(run: MockRun, turn: MockTurn, parts: { messageId: string; part: MessagePart; at: Instant }[], model: string, asEvent = false) {
     const list = this.h.history.get(turn.chatId) ?? []
     let pos = this.allMessages(turn.chatId).length
     const atts = turn.input.attachments?.map(a => ({ name: a.name, meta: '', icon: 'description', fileId: a.fileId }))
@@ -351,7 +351,6 @@ export class ChatEngine {
         }
     const answers = parts.map((p): StoredMessage => ({ id: p.messageId, role: 'agent', part: p.part, trace: turn.turnId, model, at: p.at, turnId: turn.turnId, runId: run.runId, pos: pos++ }))
     this.h.history.set(turn.chatId, [...list, ...(user ? [user] : []), ...answers])
-    void info
   }
 
   /** Runs one turn to its end. True when it started (a cancelled one didn't). */
@@ -382,7 +381,7 @@ export class ChatEngine {
       this.emit(run, { type: 'notice', code: NOTICE.budgetBusy })
       await this.pause_(forced === 'budgetBusyThenStart' ? 15_000 : 120_000, turn)
       if (this.epoch !== myEpoch || turn.state === 'ended') return false
-      if (forced === 'budgetBusyThenFail') { this.finish(run, turn, 'failed', FAIL.budgetBusy); this.project(run, turn, [], { trace: 'generic' }, input.model); return false }
+      if (forced === 'budgetBusyThenFail') { this.finish(run, turn, 'failed', FAIL.budgetBusy); this.project(run, turn, [], input.model); return false }
     }
     // The runner's placement (U-18): `turn.started` comes a moment after `turn.queued`, as the server sends it, so the
     // demo and its e2e specs see the start-up window. A Stop in it ends the turn as stopped (core.ts `stop`).
@@ -391,7 +390,7 @@ export class ChatEngine {
     if (this.epoch !== myEpoch || (turn.state as MockTurn['state']) === 'ended') return false // a check-back `send` cancelled
     if (turn.hard.signal.aborted || turn.interrupt.signal.aborted) {
       this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted')
-      this.project(run, turn, [], { trace: 'generic' }, input.model)
+      this.project(run, turn, [], input.model)
       return true
     }
     turn.state = 'live'
@@ -464,7 +463,7 @@ export class ChatEngine {
     if (this.epoch !== myEpoch) return false
     let carryOn: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey } | null = null
     if (!ended()) {
-      if (forced === 'crash') { this.finish(run, turn, 'failed', FAIL.sessionCrashed); this.project(run, turn, written, info, input.model); return true }
+      if (forced === 'crash') { this.finish(run, turn, 'failed', FAIL.sessionCrashed); this.project(run, turn, written, input.model); return true }
       // A question the agent asks is made as it is asked (its id and its place on the Approvals list), so the actions load first.
       const asks = s.parts.some(isPendingQuestion) ? await this.h.loadActions() : null
       await s.before?.()
@@ -498,7 +497,7 @@ export class ChatEngine {
           // Written live: its files are saved as its last words start (a Write comes before the words naming it).
           if (i === lastText && (run.liveSubs?.size ?? 0) > 0) saveFiles()
           await writeLive(part.text)
-          if (ended()) { if (this.epoch !== myEpoch) return false; this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted'); this.project(run, turn, written, info, input.model); return true } // A Stop while the words come ends the answer here, as the end below does: nothing after it is saved or shown.
+          if (ended()) { if (this.epoch !== myEpoch) return false; this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted'); this.project(run, turn, written, input.model); return true } // A Stop while the words come ends the answer here, as the end below does: nothing after it is saved or shown.
         }
         if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId, part.questionId, () => this.h.listFiles())); this.h.questionAsked() }
         else emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
@@ -551,7 +550,7 @@ export class ChatEngine {
     } else {
       this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted')
     }
-    this.project(run, turn, written, info, input.model)
+    this.project(run, turn, written, input.model)
     // Re-read the live job after streaming/pause so a cancel during a follow-up never emits a stale job.progress.
     const currentJob = liveJob ? jobs?.job(turn.chatId) ?? null : null
     if (currentJob && currentJob.jobId === liveJob!.jobId && currentJob.state !== 'ended' && !ended()) {
@@ -564,7 +563,6 @@ export class ChatEngine {
       await this.driveLongJob(run, turn, carryOn, input.model)
       if (this.epoch !== myEpoch) return false
     }
-    info = { trace: info.trace }
     return true
   }
 
@@ -681,27 +679,27 @@ export class ChatEngine {
         if (isReset()) return
         if (fencedAs() === 'deleted' || this.h.state.chatDeleted[run.chatId]) {
           if (contTurn.state === 'live') this.finish(run, contTurn, 'stopped')
-          this.project(run, contTurn, [], { trace: plan.trace }, model, true)
+          this.project(run, contTurn, [], model, true)
           const ended = jobs.endJob(run.chatId, job.jobId, 'cancelled', 40)
           if (ended) this.emit(run, { type: 'job.ended', jobId: job.jobId, outcome: 'cancelled', durationMs: Math.max(0, ended.endedAt!.ms - ended.startedAt.ms), cost: ended.cost ?? { minor: 0, currency: 'USD' } })
           return
         }
         if (fencedAs() === 'paused' || contTurn.hard.signal.aborted || this.h.state.paused !== null) {
           if (contTurn.state === 'live') this.finish(run, contTurn, 'stopped')
-          this.project(run, contTurn, [], { trace: plan.trace }, model, true)
+          this.project(run, contTurn, [], model, true)
           const ended = jobs.endJob(run.chatId, job.jobId, 'cancelled', 40)
           if (ended) this.emit(run, { type: 'job.ended', jobId: job.jobId, outcome: 'cancelled', durationMs: Math.max(0, ended.endedAt!.ms - ended.startedAt.ms), cost: ended.cost ?? { minor: 0, currency: 'USD' } })
           return
         }
         if (controller.signal.aborted) {
           // cancelJobRun already finished contTurn (if live) and emitted job.ended; project the carry-on note cleanly.
-          if (contTurn.state === 'ended') this.project(run, contTurn, [], { trace: plan.trace }, model, true)
+          if (contTurn.state === 'ended') this.project(run, contTurn, [], model, true)
           return
         }
         if (contTurn.interrupt.signal.aborted) {
           if (contTurn.cutByMessage) {
             this.finish(run, contTurn, 'interrupted')
-            this.project(run, contTurn, [], { trace: plan.trace }, model, true)
+            this.project(run, contTurn, [], model, true)
             await drainNow()
             if (isReset()) return
             if (fencedAs() === 'deleted' || this.h.state.chatDeleted[run.chatId]) {
@@ -720,14 +718,14 @@ export class ChatEngine {
           const ended = jobs.endJob(run.chatId, job.jobId, 'cancelled', 40)
           if (ended) this.emit(run, { type: 'job.ended', jobId: job.jobId, outcome: 'cancelled', durationMs: Math.max(0, ended.endedAt!.ms - ended.startedAt.ms), cost: ended.cost ?? { minor: 0, currency: 'USD' } })
           this.finish(run, contTurn, 'interrupted')
-          this.project(run, contTurn, [], { trace: plan.trace }, model, true)
+          this.project(run, contTurn, [], model, true)
           return
         }
         const jobCapDollars = dollarsIn(this.h.state.settings['s:job_cap'])
         const jobCapMinor = jobCapDollars === null ? null : Math.round(jobCapDollars * 100)
         if (jobCapMinor !== null && jobCapMinor <= LIVE_JOB_COST_MINOR) {
           this.finish(run, contTurn, 'done')
-          this.project(run, contTurn, [], { trace: plan.trace }, model, true)
+          this.project(run, contTurn, [], model, true)
           const ended = jobs.endJob(run.chatId, job.jobId, 'budget', jobCapMinor)
           if (ended) this.emit(run, { type: 'job.ended', jobId: job.jobId, outcome: 'budget', durationMs: Math.max(0, ended.endedAt!.ms - ended.startedAt.ms), cost: ended.cost ?? { minor: 0, currency: 'USD' } })
           return
@@ -737,7 +735,7 @@ export class ChatEngine {
         const msgId = `${contTurnId}.0`
         this.emit(run, { type: 'part', turnId: contTurnId, messageId: msgId, part, model, at })
         this.finish(run, contTurn, 'done')
-        this.project(run, contTurn, [{ messageId: msgId, part, at }], { trace: plan.trace }, model, true)
+        this.project(run, contTurn, [{ messageId: msgId, part, at }], model, true)
         const ended = jobs.endJob(run.chatId, job.jobId, 'done', LIVE_JOB_COST_MINOR)
         if (ended) this.emit(run, { type: 'job.ended', jobId: job.jobId, outcome: 'done', durationMs: Math.max(0, ended.endedAt!.ms - ended.startedAt.ms), cost: ended.cost ?? { minor: 0, currency: 'USD' } })
         return

@@ -5,27 +5,12 @@
 import { describe, expect, test } from 'vitest'
 import { AgentError } from '../types'
 import { findMemoryLine, forgetMemoryLine, readMemory } from './memory'
-import { Transport } from './transport'
+import { fake } from './testing/fake-transport'
 
 const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const teamLine = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'We restock on Fridays', source: 'Sam told your Inhouse agent in a task', at: iso(1), rev: 3, scope: 'brand' }
 const ownLine = { key: 'mem_BBBBBBBBBBBBBBBBBBBBBB', text: 'Sort order tables by date', source: 'Sam told your Inhouse agent in a task', at: iso(2), rev: 1, scope: 'person' }
 const PAGE = { team: [{ group: 'Shared with the team', lines: [teamLine] }], personal: [ownLine] }
-
-function fake(answer: (method: string, path: string, body: unknown) => { status: number; body: unknown }) {
-  const sent: { method: string; path: string; body: unknown }[] = []
-  const http = new Transport({
-    origin: 'http://brand.test',
-    fetch: async (input, init) => {
-      const url = new URL(String(input))
-      const body = init?.body === undefined ? undefined : JSON.parse(String(init.body))
-      sent.push({ method: init?.method ?? 'GET', path: url.pathname, body })
-      const a = answer(init?.method ?? 'GET', url.pathname, body)
-      return new Response(JSON.stringify(a.body), { status: a.status, headers: { 'Content-Type': 'application/json' } })
-    },
-  })
-  return { http, sent }
-}
 
 describe('readMemory (route 43)', () => {
   test('reads the page and parses it', async () => {

@@ -144,20 +144,26 @@ export function argsOverCaps(args: Record<string, unknown>): McpArgsCap | null {
   return null
 }
 
-/** True when any object key at any depth is `__proto__`, `constructor` or `prototype`. Run on the raw input. */
-export function argsHaveReservedKeys(args: unknown): boolean {
+/** Every string in the arguments and every field name (`name`), at any depth, in no set order. */
+function* textsOf(args: unknown): Generator<{ text: string; name: boolean }> {
   const stack: unknown[] = [args]
   while (stack.length > 0) {
     const v = stack.pop()
-    if (Array.isArray(v)) {
+    if (typeof v === 'string') yield { text: v, name: false }
+    else if (Array.isArray(v)) {
       for (let i = 0; i < v.length; i++) stack.push(v[i])
     } else if (v !== null && typeof v === 'object') {
       for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-        if (RESERVED_KEYS.has(k)) return true
+        yield { text: k, name: true }
         stack.push(val)
       }
     }
   }
+}
+
+/** True when any object key at any depth is `__proto__`, `constructor` or `prototype`. Run on the raw input. */
+export function argsHaveReservedKeys(args: unknown): boolean {
+  for (const { text, name } of textsOf(args)) if (name && RESERVED_KEYS.has(text)) return true
   return false
 }
 
@@ -178,28 +184,15 @@ const CHAR_ORDER: readonly McpArgsCharProblem[] = ['direction_chars', 'tag_chars
  */
 export function argsCharProblem(args: unknown): McpArgsCharProblem | null {
   const found = new Set<McpArgsCharProblem>()
-  const text = (s: string, name: boolean) => {
-    if (DIRECTION.test(s)) found.add('direction_chars')
-    if (TAG.test(s)) found.add('tag_chars')
-    if (LONE_SURROGATE.test(s)) found.add('broken_text')
-    if (CONTROL.test(s)) found.add('control_chars')
-    if (otherInvisible(s)) found.add('format_chars')
-    // A joiner between marks keeps them on one character (PR 911 delta), so they are counted with the joiners left out too.
-    if (STACKED_MARKS.test(s) || STACKED_MARKS.test(s.replace(/[\u200C\u200D]/gu, ''))) found.add('stacked_marks')
-    if (name && ALLOWED_INVISIBLE.test(s)) found.add('joiner_in_name')
-  }
-  const stack: unknown[] = [args]
-  while (stack.length > 0) {
-    const v = stack.pop()
-    if (typeof v === 'string') text(v, false)
-    else if (Array.isArray(v)) {
-      for (let i = 0; i < v.length; i++) stack.push(v[i])
-    } else if (v !== null && typeof v === 'object') {
-      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-        text(k, true)
-        stack.push(val)
-      }
-    }
+  for (const { text, name } of textsOf(args)) {
+    if (DIRECTION.test(text)) found.add('direction_chars')
+    if (TAG.test(text)) found.add('tag_chars')
+    if (LONE_SURROGATE.test(text)) found.add('broken_text')
+    if (CONTROL.test(text)) found.add('control_chars')
+    if (otherInvisible(text)) found.add('format_chars')
+    // A joiner between marks keeps them on one character, so they are counted with the joiners left out too.
+    if (STACKED_MARKS.test(text) || STACKED_MARKS.test(text.replace(/[\u200C\u200D]/gu, ''))) found.add('stacked_marks')
+    if (name && ALLOWED_INVISIBLE.test(text)) found.add('joiner_in_name')
   }
   return CHAR_ORDER.find(w => found.has(w)) ?? null
 }
@@ -209,17 +202,7 @@ export const argsHaveFormatChars = (args: unknown): boolean => argsCharProblem(a
 
 /** True when any string value (never a name) holds one of the two joiners: the card says so in a note. */
 export function argsHaveJoiners(args: unknown): boolean {
-  const stack: unknown[] = [args]
-  while (stack.length > 0) {
-    const v = stack.pop()
-    if (typeof v === 'string') {
-      if (JOINER.test(v)) return true
-    } else if (Array.isArray(v)) {
-      for (let i = 0; i < v.length; i++) stack.push(v[i])
-    } else if (v !== null && typeof v === 'object') {
-      for (const val of Object.values(v as Record<string, unknown>)) stack.push(val)
-    }
-  }
+  for (const { text, name } of textsOf(args)) if (!name && JOINER.test(text)) return true
   return false
 }
 

@@ -284,10 +284,8 @@
   --app-playhead: 9px;                          /* the trace replay's playhead dot */
   --app-bar-tick: 3px;                          /* the Usage chart: a $0 day still draws a tick on the baseline */
   --app-today-top: clamp(14px, 4vh, 40px);
-  --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
   --app-preview-dim: 1;           /* a file preview's brightness: a white page or poster is dimmed in dark */
-  --app-cite-raise: 2px;          /* a citation chip sits a little above the baseline */
 
   /* type: page and window heads, stats, prose */
   --app-text-hero: clamp(26px, 3.4vw, 34px);  /* Today's greeting */
@@ -311,11 +309,6 @@
 
   /* lines and effects */
   --app-border-hairline: 1.5px;
-  --app-shadow-page-xs: 0 0 4px 2px var(--background);   /* a page-coloured patch behind text on the dots */
-  --app-shadow-page-sm: 0 0 6px 4px var(--background);
-  --app-shadow-page-md: 0 0 10px 6px var(--background);
-  --app-shadow-page-lg: 0 0 12px 8px var(--background);
-  --app-shadow-page-xl: 0 0 18px 14px var(--background);
   --app-shadow-composer-focus: var(--elevation-float), var(--focus-halo);
   --app-shadow-selected: 0 0 0 2px var(--foreground);
   --app-shadow-sheet: 0 1px 2px rgba(15, 15, 20, .05), 0 6px 18px -6px rgba(15, 15, 20, .10);       /* a gallery tile's sheet */
@@ -325,12 +318,8 @@
   --app-hatch-approval: repeating-linear-gradient(135deg, var(--app-hatch-approval-stripe) 0 2px, transparent 2px 5px);
   --app-hatch-approval-stripe: color-mix(in srgb, var(--warning) 40%, transparent); /* faint stripes, not a dimmed bar */
   --app-dot-grid: radial-gradient(circle, var(--dots) 1px, transparent 1.6px);
-  --app-dot-grid-live: radial-gradient(circle, var(--dots-live) 1.15px, transparent 1.75px);
   --app-dot-grid-tool: radial-gradient(circle, var(--border-strong) 1px, transparent 1.6px);
   --app-dot-grid-size: 22px 22px;
-  --app-dots-mask: radial-gradient(ellipse 85% 75% at 50% 26%, black 0%, transparent 100%);
-  --app-sweep-mask: linear-gradient(112deg, transparent 0%, 35%, black 50%, 65%, transparent 100%);
-  --app-sweep-mask-size: 42% 100%;
   --app-tool-hero-mask: radial-gradient(ellipse 80% 95% at 50% 50%, black, transparent);
   --app-toast-dock-gap: 12px; /* toasts above a bottom dock (a chat's composer, a selection bar): read by shell/Toasts.tsx */
 }
@@ -533,74 +522,6 @@
   --app-chart-div-mid: #383838;
   --app-chart-div-positive: #d64556;
 }
-@theme inline {
-  --color-chart-brand-1: var(--app-chart-brand-1);
-  --color-chart-brand-2: var(--app-chart-brand-2);
-  --color-chart-brand-3: var(--app-chart-brand-3);
-  --color-chart-brand-4: var(--app-chart-brand-4);
-  --color-chart-brand-5: var(--app-chart-brand-5);
-  --color-chart-brand-6: var(--app-chart-brand-6);
-  --color-chart-brand-7: var(--app-chart-brand-7);
-  --color-chart-brand-8: var(--app-chart-brand-8);
-  --color-chart-vivid-1: var(--app-chart-vivid-1);
-  --color-chart-vivid-2: var(--app-chart-vivid-2);
-  --color-chart-vivid-3: var(--app-chart-vivid-3);
-  --color-chart-vivid-4: var(--app-chart-vivid-4);
-  --color-chart-vivid-5: var(--app-chart-vivid-5);
-  --color-chart-vivid-6: var(--app-chart-vivid-6);
-  --color-chart-vivid-7: var(--app-chart-vivid-7);
-  --color-chart-vivid-8: var(--app-chart-vivid-8);
-  --color-chart-soft-1: var(--app-chart-soft-1);
-  --color-chart-soft-2: var(--app-chart-soft-2);
-  --color-chart-soft-3: var(--app-chart-soft-3);
-  --color-chart-soft-4: var(--app-chart-soft-4);
-  --color-chart-soft-5: var(--app-chart-soft-5);
-  --color-chart-soft-6: var(--app-chart-soft-6);
-  --color-chart-warm-1: var(--app-chart-warm-1);
-  --color-chart-warm-2: var(--app-chart-warm-2);
-  --color-chart-warm-3: var(--app-chart-warm-3);
-  --color-chart-warm-4: var(--app-chart-warm-4);
-  --color-chart-warm-5: var(--app-chart-warm-5);
-  --color-chart-warm-6: var(--app-chart-warm-6);
-  --color-chart-cool-1: var(--app-chart-cool-1);
-  --color-chart-cool-2: var(--app-chart-cool-2);
-  --color-chart-cool-3: var(--app-chart-cool-3);
-  --color-chart-cool-4: var(--app-chart-cool-4);
-  --color-chart-cool-5: var(--app-chart-cool-5);
-  --color-chart-cool-6: var(--app-chart-cool-6);
-  --color-chart-mono-1: var(--app-chart-mono-1);
-  --color-chart-mono-2: var(--app-chart-mono-2);
-  --color-chart-mono-3: var(--app-chart-mono-3);
-  --color-chart-mono-4: var(--app-chart-mono-4);
-  --color-chart-mono-5: var(--app-chart-mono-5);
-  --color-chart-mono-6: var(--app-chart-mono-6);
-  --color-chart-blue: var(--app-chart-blue);
-  --color-chart-indigo: var(--app-chart-indigo);
-  --color-chart-sky: var(--app-chart-sky);
-  --color-chart-teal: var(--app-chart-teal);
-  --color-chart-green: var(--app-chart-green);
-  --color-chart-lime: var(--app-chart-lime);
-  --color-chart-yellow: var(--app-chart-yellow);
-  --color-chart-amber: var(--app-chart-amber);
-  --color-chart-orange: var(--app-chart-orange);
-  --color-chart-coral: var(--app-chart-coral);
-  --color-chart-red: var(--app-chart-red);
-  --color-chart-pink: var(--app-chart-pink);
-  --color-chart-magenta: var(--app-chart-magenta);
-  --color-chart-violet: var(--app-chart-violet);
-  --color-chart-brown: var(--app-chart-brown);
-  --color-chart-grey: var(--app-chart-grey);
-  --color-chart-seq-1: var(--app-chart-seq-1);
-  --color-chart-seq-2: var(--app-chart-seq-2);
-  --color-chart-seq-3: var(--app-chart-seq-3);
-  --color-chart-seq-4: var(--app-chart-seq-4);
-  --color-chart-seq-5: var(--app-chart-seq-5);
-  --color-chart-seq-6: var(--app-chart-seq-6);
-  --color-chart-seq-7: var(--app-chart-seq-7);
-  --color-chart-div-negative: var(--app-chart-div-negative);
-  --color-chart-div-mid: var(--app-chart-div-mid);
-  --color-chart-div-positive: var(--app-chart-div-positive);
-}
 
 /* A menu or pop-up (the command palette too) is lifted in dark, so the soft fills inside it (icon tiles, chips, soft
  * buttons) lift with it. In light the tokens are the card's own, so nothing changes. */
@@ -657,14 +578,8 @@
 
 /* ---------- Tailwind theme: maps the app's tokens to classes (after ui-base.css's) ---------- */
 @theme inline {
-  --radius-2xs: calc(var(--radius) * .2);  /*  2px */
   --radius-bar: calc(var(--radius) * .5);  /*  5px, the top of a chart bar */
 
-  --shadow-page-xs: var(--app-shadow-page-xs);
-  --shadow-page-sm: var(--app-shadow-page-sm);
-  --shadow-page-md: var(--app-shadow-page-md);
-  --shadow-page-lg: var(--app-shadow-page-lg);
-  --shadow-page-xl: var(--app-shadow-page-xl);
   --shadow-composer-focus: var(--app-shadow-composer-focus);
   --shadow-selected: var(--app-shadow-selected);
   --shadow-sheet: var(--app-shadow-sheet);
@@ -759,7 +674,6 @@
   --spacing-playhead-offset: calc(var(--app-playhead) / 2);
   --spacing-bar-tick: var(--app-bar-tick);
   --spacing-today-top: var(--app-today-top);
-  --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
   --spacing-safe-bottom: var(--app-safe-bottom);
   --spacing-composer-input: var(--app-composer-input-max);
@@ -795,7 +709,6 @@
   --background-image-hatch-wait: var(--app-hatch-wait);
   --background-image-hatch-approval: var(--app-hatch-approval);
   --background-image-dot-grid: var(--app-dot-grid);
-  --background-image-dot-grid-live: var(--app-dot-grid-live);
   --background-image-dot-grid-tool: var(--app-dot-grid-tool);
 }
 
@@ -848,12 +761,8 @@
   --app-answer-tint: rgba(255, 255, 255, .065);
 }
 @theme inline {
-  --color-primary-hover: var(--app-primary-hover);
   --color-answer-tint: var(--app-answer-tint);
   --shadow-answer: var(--app-shadow-answer);
-  --ease-drawer: var(--app-ease-drawer);
-  --ease-in-out-strong: var(--app-ease-in-out-strong);
-  --ease-spring: var(--app-spring);
   --text-approval-title: var(--app-text-approval-title);
   --text-approval-meta: var(--app-text-approval-meta);
   --text-approval-row: var(--app-text-approval-row);
@@ -1223,7 +1132,6 @@
 
 /* Motion: the agent's marks. */
 @theme static {
-  --animate-ih-wind: ih-wind 14s cubic-bezier(.45, 0, .55, 1) infinite alternate;
   --animate-mark-1: m1 4.62s var(--ease-in-out) infinite;
   --animate-mark-2: m2 4.62s var(--ease-in-out) infinite;
   --animate-mark-3: m3 4.62s var(--ease-in-out) infinite;
@@ -1371,7 +1279,6 @@
 [data-tok="deleted"] { color: var(--destructive-text); }
 
 /* ---------- motion ---------- */
-@keyframes ih-wind { 0% { -webkit-mask-position: -70% 0; mask-position: -70% 0; } 100% { -webkit-mask-position: 170% 0; mask-position: 170% 0; } }
 
 /* The agent's animated mark: its three dots where the drawing puts them, and the goo filter while it moves. */
 @utility agent-dot-1 { top: 9.75px; left: 1.75px; width: 4.5px; height: 4.5px; }

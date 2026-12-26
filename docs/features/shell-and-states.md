@@ -454,7 +454,7 @@ Account menu
             (`shared/support-contact.ts`)" as plain text, not a link or an item; Help and guides is hidden in the
             product build; Sign out says it isn't connected in the demo
   Covered:  e2e/help-account-menu.spec.ts, e2e/visual.spec.ts, e2e/sample-data.spec.ts, e2e/phone.spec.ts,
-            e2e/overlays-keyboard.spec.ts, src/lib/product-flow.test.ts, e2e/real/product-hides.spec.ts (no Help and
+            e2e/overlays-keyboard.spec.ts, e2e/real/product-hides.spec.ts (no Help and
             guides in the product's account menu)
 
 Help and guides
@@ -463,10 +463,9 @@ Help and guides
   Expected: one guide open at a time and its text shows; under the guides, "Can't find it? Write to Inhouse support at
             the support address (`shared/support-contact.ts`)." as plain text; by keyboard it opens quiet and Escape
             gives focus back; on a phone it fits 390; hidden from the account menu in the product build
-            (`src/lib/product-flow.ts`)
   Covered:  e2e/help-account-menu.spec.ts, e2e/sample-data.spec.ts, e2e/overlays-keyboard.spec.ts,
             e2e/cross-screen.spec.ts, e2e/no-persona.spec.ts, e2e/settings-pages-phone.spec.ts,
-            src/lib/product-flow.test.ts, e2e/real/product-hides.spec.ts
+            e2e/real/product-hides.spec.ts
 
 Problem panel
   Path:     Today or Approvals -> a card, or an Activity line's Review the draft
@@ -681,7 +680,7 @@ The product without stages (Stage 1 M2-I)
             card's window, every chat, every tool page, every skill page read from its list and every routine panel,
             #725), e2e/real/product-settings.spec.ts, src/state/no-stages.test.ts,
             src/screens/settings/product-settings.test.ts, src/screens/settings/slack-page.test.ts,
-            src/screens/skills.test.ts, src/lib/product-flow.test.ts, server/api/tools.test.ts,
+            src/screens/skills.test.ts, server/api/tools.test.ts,
             server/api/tools-accounts.test.ts, server/routines/store.test.ts
   Gaps:     no test-build spec reads Today's headline over a real morning-check card (it needs a container turn):
             e2e/ship/watch.spec.ts S1 does, on the sandbox

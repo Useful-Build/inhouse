@@ -98,7 +98,7 @@ const meta = () => [host.querySelector('[data-card-tool]')?.textContent, host.qu
 const tick = async (ms: number) => { for (let i = 0; i < ms / 1000; i++) await act(async () => { vi.advanceTimersByTime(1000) }) }
 const press = async (name: string) => {
   const b = [...host.querySelectorAll('button')].find(x => label(x) === name)
-  if (!b) throw new Error(`no button ${label}: ${buttons().join(', ')}`)
+  if (!b) throw new Error(`no button ${name}: ${buttons().join(', ')}`)
   await act(async () => { b.click() })
   await flush()
 }

@@ -1,7 +1,7 @@
 // The Memory and Team memory pages over HTTP: route 43 reads both lists, routes
 // 44 and 45 forget a line or undo that. No zod here (the entry's size budget, schemas.ts): the transport parses each
 // answer with the lazily loaded schemas, and a body is built from them by the caller's `Contract`.
-// The client (client.ts, wired by its owner) keeps each line's last `rev` and sends it as `ifRev`; a `conflict` carries
+// The client (client.ts) keeps each line's last `rev` and sends it as `ifRev`; a `conflict` carries
 // the line as it is now in `current`.
 import type { MemoryData, MemoryLine } from '../../../shared/contract/memory'
 import type { ProposalStanding, WaitingMemoryList } from '../../../shared/contract/memory-approvals'

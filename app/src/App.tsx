@@ -71,7 +71,7 @@ const returnWordsChunk = chunk(() => import('./screens/tools/connect/return-word
 const slackWordsChunk = chunk(() => import('./screens/tools/slack/words'))
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
-// Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
+// Once the shell has painted and the browser is idle, these load in the background, so a first visit finds its chunk
 // already there and the page renders at once (U-10: the chunk remembers its module). Library, Usage and Settings stay on first visit: they are the big ones.
 /** How many chats at the top of Recent tasks are read ahead at idle: the read-ahead keep's size (state/history-keep.ts). */
 const WARM_CHATS = KEEP_AHEAD
@@ -202,8 +202,6 @@ function RouteFocus({ slug }: { slug: string }) {
 // On a phone, #/settings alone is the settings menu, so Back from a settings page returns to it.
 const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu = false, skill = '', connect = '') =>
   '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
-/** The pages a `#/settings/<id>` link may name: the product has no "Who approves what" or "Run limits", so a link to one lands on General. */
-const SETTINGS_TABS = settingsTabs(demo === null)
 const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', results: 'Results', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
@@ -389,7 +387,7 @@ function useHashRoute() {
       notFound('Skills')
       return
     }
-    if (page === 'settings' && !SETTINGS_TABS.includes(setTab)) {
+    if (page === 'settings' && !settingsTabs.includes(setTab)) {
       hashBar.replace(toHash('settings', appKey, SETTINGS_DEFAULT, chatKey))
       useUi.getState().patch({ setTab: SETTINGS_DEFAULT })
       notFound(settingsLabel(SETTINGS_DEFAULT))
@@ -522,7 +520,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   // The tab's title names the page ("Usage · Inhouse"), a tool or a settings page by its own name.
   // Settings pages read "<Page> · Settings · Inhouse". A layout effect runs before RouteFocus's effect, so the title is
   // already the new page's when its h1 takes focus.
-  const label = page === 'app' ? toolName(tools, appKey) ?? 'Tools' : page === 'connect' ? 'Connect a tool' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(SETTINGS_TABS.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
+  const label = page === 'app' ? toolName(tools, appKey) ?? 'Tools' : page === 'connect' ? 'Connect a tool' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(settingsTabs.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
   useLayoutEffect(() => { document.title = `${label} · Inhouse` }, [label])
   const focusKey = PAGE_SLUG[page] + (page === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
 

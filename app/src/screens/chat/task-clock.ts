@@ -69,6 +69,3 @@ export function taskStart(chatId: string, task: TaskAnchor | null, now = Date.no
   set({ anchor: task.anchor, start })
   return start
 }
-
-/** A running task's time (lib/format.ts, shared with the helper rows outside Today's first load). */
-export { elapsedText } from '../../lib/format'

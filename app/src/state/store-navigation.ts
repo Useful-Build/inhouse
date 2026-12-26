@@ -2,7 +2,6 @@
 import { rememberTrigger } from '../ui/dialogs'
 import type { SetUi, GetUi, UiState, UiActions } from './store-types'
 
-// ---------- navigation (PR 5) ----------
 const SIDEBAR_KEY = 'inhouse.ui.sidebar.v1'
 /** The saved sidebar choice: collapsed or not. Blocked storage means expanded. */
 const loadSideCollapsed = (): boolean => {
@@ -11,7 +10,6 @@ const loadSideCollapsed = (): boolean => {
 
 export function sidebar(set: SetUi, get: GetUi): Pick<UiState & UiActions, 'palette' | 'sideCollapsed' | 'toggleSidebar'> {
   return {
-    // ---------- navigation (PR 5) ----------
     // Outside initialUi, so Reset demo keeps the sidebar as the person left it.
     palette: false,
     sideCollapsed: loadSideCollapsed(),

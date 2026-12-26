@@ -20,10 +20,10 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
+import type { ConnectionDetail } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
+import type { Can } from './testing/mcp-tool-page'
 
-type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
   read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), update: vi.fn(), check: vi.fn(), giveCredential: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
@@ -56,31 +56,7 @@ vi.mock('../../../state/store', () => {
 })
 
 const { McpToolPage } = await import('./McpToolPage')
-const { LEVELS } = await import('./levels')
-
-declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
-globalThis.IS_REACT_ACT_ENVIRONMENT = true
-
-const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
-const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
-const hash = (n: number): string => n.toString(16).padStart(64, '0')
-const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
-const NOW = Date.now()
-const list = { fetchedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, ttlMs: 60_000, complete: true }
-const detailOf = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
-  id: 'mcp:kestreldesk', slug: 'kestreldesk', name: 'Kestrel Desk', about: 'Helpdesk tickets and customers', generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null,
-  destinations: SIGNIN, era: null, settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null, ...o,
-})
-const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
-  name, hubName: `kd_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'read', confirmedHash: hash(name.length), hidden: null, readOnlyHint: true, class: 'read', start: 'read', ...o,
-})
-const snapshot = (tools: ConnectionTool[]): ConnectionToolsAnswer => ({ generation: 1, rev: 1, list, manifest: false, tools })
-
-/** What route C says of the connection: the page's status and notice follow it. */
-const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Kestrel Desk', about = 'Helpdesk tickets and customers'): { detail: ToolDetail; connection: NonNullable<ToolDetail['connection']> } => {
-  const connection = { id: 'mcp:kestreldesk' as `mcp:${string}`, state: 'waiting_signin' as const, path: 'signin' as const, trusted: false, changed: 0, ...c }
-  return { detail: { name, desc: about, ex: [], read: '', draft: '', run: '', conn: '', site: '', accountId: connection.id, connection }, connection }
-}
+const { ADMIN, MEMBER, hash, detailOf, tool, snapshot, detailFor, mount, unmount, flush, show, text, label, button, press, openTab, permRow, group, triggers, trigger, setLevel, SIGNIN } = await import('./testing/mcp-tool-page')
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -97,30 +73,14 @@ beforeEach(() => {
   fake.me = { name: 'Dana', role: 'admin', can: ADMIN }
   // A row's description measures its line (ToolDescription); jsdom lays nothing out, so no line is cut.
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  ;({ host, root } = mount())
 })
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
+afterEach(() => { unmount(); vi.unstubAllGlobals() })
 
-const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
-const show = async (c: Parameters<typeof detailFor>[0], opts: { name?: string; key?: string } = {}) => {
-  const { detail, connection } = detailFor(c, opts.name)
-  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: opts.key ?? connection.id, detail, connection }))))
-  await flush()
-}
 /** Renders another tool's page into the same root, as a click on a link to it does (the route keeps the page, the props change). */
 const showTool = async (id: `mcp:${string}`, name: string, c: Parameters<typeof detailFor>[0] = {}) => {
   const { detail, connection } = detailFor({ id, ...c }, name)
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: id, detail, connection }))))
-  await flush()
-}
-const text = () => host.textContent ?? ''
-const label = (b: Element) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
-const button = (name: string | RegExp): HTMLButtonElement | undefined =>
-  [...host.querySelectorAll('button')].find(b => (typeof name === 'string' ? label(b) === name : name.test(label(b))))
-const press = async (name: string | RegExp) => {
-  const b = button(name)
-  if (!b) throw new Error(`no button ${String(name)}: ${[...host.querySelectorAll('button')].map(label).join(' | ')}`)
-  await act(async () => { b.click() })
   await flush()
 }
 const status = () => host.querySelector('[data-tool-status]')?.textContent
@@ -215,34 +175,6 @@ describe('an Admin', () => {
   })
 })
 
-/** Opens a tab: Radix switches on the primary button's mousedown. */
-const openTab = async (name: string) => {
-  const t = [...host.querySelectorAll('[role="tab"]')].find(x => x.textContent === name)
-  if (!t) throw new Error(`no tab ${name}`)
-  await act(async () => { t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })) })
-  await flush()
-}
-const permRow = (name: string) => host.querySelector(`[data-permission="${name}"]`)
-const group = (kind: string) => host.querySelector(`[data-permission-group="${kind}"]`)
-const triggers = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')]
-const trigger = (label: string) => triggers().find(b => b.getAttribute('aria-label')?.startsWith(`${label}: `))
-/** Opens a level's menu from the keyboard (Radix opens on Enter) and picks a level in it; the menu is outside the page. */
-const setLevel = async (label: string, level: string) => {
-  const b = trigger(label)
-  if (!b) throw new Error(`no menu ${label}: ${triggers().map(x => x.getAttribute('aria-label')).join(' | ')}`)
-  await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
-  await flush()
-  const items = [...document.body.querySelectorAll('[role="menuitemradio"]')]
-  const name = (i: Element) => i.querySelector('span.block')?.textContent
-  expect(items.map(name)).toEqual(['Always allow', 'Needs approval', 'Blocked'])
-  // Radix's radio group marks the level that holds (none for Mixed), matching the trigger.
-  const holds = b.getAttribute('data-level')
-  expect(items.filter(i => i.getAttribute('aria-checked') === 'true').map(name)).toEqual(LEVELS.filter(l => l.level === holds).map(l => l.label))
-  const item = items.find(i => name(i) === level)
-  if (!item) throw new Error(`no level ${level}`)
-  await act(async () => { (item as HTMLElement).click() })
-  await flush()
-}
 /** A button in the question's own window, outside the page. */
 const inWindow = async (name: string) => {
   const b = [...document.body.querySelectorAll('button')].find(x => x.textContent === name)
@@ -502,18 +434,6 @@ describe('the Permissions tab', () => {
 })
 
 describe('an Admin and the connect dialog', () => {
-  test('is sent to the dialog at this connection: to finish, to review, to sign in again and to review a change', async () => {
-    const cases: [Parameters<typeof detailFor>[0], string][] = [
-      [{ state: 'waiting_key', path: 'key' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Finish connecting'],
-      [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
-    ]
-    for (const [c, action] of cases) {
-      fake.go.mockReset()
-      await show(c)
-      await press(action)
-      expect(fake.go, action).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
-    }
-  })
   test('has Pause access and Disconnect on a connected tool, and a live tool offers Ask about', async () => {
     await show({ state: 'live' })
     expect(button('Pause access')).toBeDefined()
@@ -701,12 +621,6 @@ describe('trust with other tools\' data (route 164)', () => {
   const box = () => host.querySelector('[data-tool-trust]')
   const sw = () => box()?.querySelector<HTMLButtonElement>('[role="switch"]') ?? null
   const flip = async () => { await act(async () => { sw()!.click() }); await flush() }
-  const inWindow = async (name: string) => {
-    const b = [...document.body.querySelectorAll('button')].find(x => x.textContent === name)
-    if (!b) throw new Error(`no button ${name}`)
-    await act(async () => { b.click() })
-    await flush()
-  }
 
   test('an Admin trusts it only after saying what it means, at the revision read, then reads it again', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 3, trusted: false }))

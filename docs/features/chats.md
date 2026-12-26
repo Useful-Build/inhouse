@@ -293,8 +293,7 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             src/screens/chat/parts.test.ts (the work row has no tooltip),
             src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
             "Worked for" words; property: every part once and in order, no card in the answer card, no answer card
-            around a question with no words; `mayBeAnswer`: the
-            newest text is a note once Thinking, words or a step follow it, property over what follows),
+            around a question with no words),
             runner/test/run/live.test.ts (Thinking when a tool call starts after words in a call, once, never a helper's), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
             or ahead on hover or press with no second read; a failed read keeps the row, with Retry; a plain answer
@@ -1030,8 +1029,8 @@ Chat: Google Drive and Slack stubs
   Expected: demo-only Attach items (`From Google Drive`, `Screenshot of this page`) and `Send to Slack` in the demo say
             "<What> isn't connected in this demo." and change nothing; the approver's "Ask Leo" left with the drafts
             that carried it (they're findings since #726, and the product has no approver note). In the product build
-            `From Google Drive` and `Screenshot of this page` are hidden (`src/lib/product-flow.ts`)
-  Covered:  e2e/not-connected-stubs.spec.ts, src/lib/product-flow.test.ts, e2e/real/product-hides.spec.ts (the product's
+            `From Google Drive` and `Screenshot of this page` are hidden
+  Covered:  e2e/not-connected-stubs.spec.ts, e2e/real/product-hides.spec.ts (the product's
             Attach menu has Upload files and neither stub)
 
 Chat: Dictate
@@ -1067,7 +1066,7 @@ Chat: answer actions
             menu keeps them; in the demo the menu has Send to #channel (when a channel is connected) and Delete, and the
             row includes Good/Bad answer thumbs (a thumb only marks the answer: Bad answer opens nothing); a row whose
             menu would be empty (the product on desktop with no channel) has no More button; in the product build
-            per-message `Delete` and `Good answer` / `Bad answer` are hidden (`src/lib/product-flow.ts`); the phone row
+            per-message `Delete` and `Good answer` / `Bad answer` are hidden; the phone row
             is Copy and More; markdown renders on Streamdown, loaded as its own chunk once the browser is idle (until it
             is there the text shows as plain lines): `#` is an h2 (no h1), a single newline is a line break, `>100`
             stays text, raw HTML shows as text, a fenced block is the base Code Block (a keyboard-scrollable region
@@ -1330,7 +1329,7 @@ Chat: answer actions
             both host settings, and the run that failed on main replayed by its seed, -203137931; P1b: fixed cases and a
             property that no run of characters the page draws across inline elements is an address carrying a token,
             both host settings), server/do/brand-agent/typed-links.test.ts (`chatTypedLinks`),
-            src/lib/product-flow.test.ts. Chat tests parts.test.ts, markdown-links.test.ts and
+            and the chat tests parts.test.ts, markdown-links.test.ts and
             markdown-links.property.test.ts cover WebFetch settings, the streaming gate, link parsing and exact-host
             matching; `src/screens/chat/markdown/` holds `streamed.property.test.ts` (any prefix of a document renders
             and keeps the link rules; live and done look the same), `markdown.differential.test.ts` (the old renderer's
@@ -1515,7 +1514,7 @@ Chat: chart cards
             last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a stack's negative
             end, a negative sideways value clear of its name, shares that are small or have no value, days in two years, a crowded legend
             keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest),
-            shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
+            shared/chart-block.test.ts (`chartBlockCsv`, a pie or funnel that repeats a label is
             refused, also as a property), shared/chart-block.property.test.ts (labels with unquoted commas, rows that read two
             ways), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
             viewer layer, over a routine run's sheet), src/agent/mock-charts.test.ts (the
@@ -1827,12 +1826,12 @@ Chat: See all and management
             tasks match" is only said once every task is read; rename, pin, copy link, delete with Undo, bulk delete
             (Select all takes every task, however many); demo open-chat bar offers
             Export (hidden in product); a reload keeps changes until Reset demo
-  Covered:  e2e/chats-manage.spec.ts, e2e/sample-data.spec.ts, src/lib/product-flow.test.ts,
+  Covered:  e2e/chats-manage.spec.ts, e2e/real/product-hides.spec.ts (no Export), e2e/sample-data.spec.ts,
             src/screens/chat/ChatList.paging.test.ts (an older task found, a failed page and Retry, a list that couldn't
             be read, Select all over 51 tasks), src/agent/http/chat-client.test.ts (the pages, the pins),
             server/api/chats.test.ts (older pinned tasks come with the first page)
-  Gaps:     the product-side hide isn't checked in a browser (the product-flow helpers are plain flags, so dropping a
-            guard at its call site fails no test); a task past the first page deleted in another tab stays listed until
+  Gaps:     the product-side hide isn't checked in a browser (dropping its guard in TopBar.tsx fails no
+            test); a task past the first page deleted in another tab stays listed until
             a reload
 
 Chat: links

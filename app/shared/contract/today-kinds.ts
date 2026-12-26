@@ -8,11 +8,6 @@ export const SEVERITIES = ['#b97a14', '#b23c22'] as const
 /** The areas of Shopify's eight kinds: all a card drew before the check read other tools. */
 export const SHOPIFY_AREAS = ['Orders', 'Stock', 'Money'] as const
 export const AREAS = [...SHOPIFY_AREAS, 'Marketing', 'Support'] as const
-/**
- * The gap a run's summary named for an overflow before a result named its extra kinds (`found more than 15 things;
- * showing 15`, and the run marked incomplete): read back from those rows only. Never in the wire schema, never written now.
- */
-export const TOO_MANY = 'too_many'
 export const ITEMS_MAX = 15
 
 export type Severity = (typeof SEVERITIES)[number]

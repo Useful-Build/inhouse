@@ -198,7 +198,7 @@ describe('a long list in a call', () => {
     'a sum the call carries at the top is read before anything inside a list', (args, amount) => {
       const { lines } = neededFirst(argumentLines({ ...args, amount }))
       const listed = lines.findIndex(l => /\[\d+\]/.test(l.split(': ')[0]!))
-      if (listed >= 0) expect(lines.indexOf(`amount: ${amount}`)).toBeLessThan(listed)
+      if (listed >= 0) expect(lines.slice(0, listed)).toContain(`amount: ${amount}`)
     })
 })
 

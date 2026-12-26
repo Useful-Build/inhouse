@@ -8,7 +8,7 @@
 //  - a chip whose File is gone (a reload) is sent as if it were kept.
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { describe, expect, test } from 'vitest'
-import { UploadCancelled } from '../../agent/http/files'
+import { UploadCancelled } from '../../agent/http/transport'
 import { AgentError } from '../../agent/types'
 import type { Attachment } from '../../agent/types'
 import { AbortSet, attemptUpload, uploadPending } from './upload'

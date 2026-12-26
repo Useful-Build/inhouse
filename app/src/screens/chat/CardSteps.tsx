@@ -1,6 +1,6 @@
 // A settled question or approval as steps in its turn's opened row (bubbles.ts `cards`): what the agent asked, with the
 // tool and a way to its details (a batch's full list, a single card's panel, the files of a Library delete card), then how it ended. Part of the lists chunk (StepsLists.tsx), so it loads on demand.
-import { Suspense, lazy, useState, type ReactNode } from 'react'
+import { Suspense, useState, type ReactNode } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard } from '../../agent/types'
 import { fmtCount } from '../../lib/format'
@@ -10,21 +10,13 @@ import { useCtx, useUi } from '../../state/store'
 import { Button } from '../../ui'
 import { Trace, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
 import { hasSettledDetails, showsFullList } from './ask-card'
-import { SettledCardDetails } from './AskCard'
+import { BatchSheet, NO_ANSWER, SettledCardDetails } from './AskCard'
 import type { AgentMsg } from './bubbles'
 import { cardFoldOf } from './card-fold'
 import { actionFoldWords, questionFoldWords, type FoldWords } from './fold-words'
 import { NO_CHANGE } from './change-slot'
 import { cardTitle } from './item-detail'
 import { LibraryDeleteBody } from '../approvals/LibraryDeleteBody'
-
-const BatchSheet = lazy(async () => {
-  const m = await import('./BatchSheet')
-  return m === undefined ? new Promise<never>(() => {}) : { default: m.BatchSheet }
-})
-
-/** A settled card's sheet offers no answer (BatchSheet shows them only while the card waits or needs a check). */
-const NO_ANSWER = () => { throw new Error('Inhouse: a settled card has no answer to send.') }
 
 const LINE = 'w-full gap-2.5 px-1 py-0.5 text-sm'
 const DETAIL = 'h-auto px-0 py-0 text-sm text-brand-text'

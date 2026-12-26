@@ -17,8 +17,8 @@ import { starterCard, leadCard } from '../../shared/picks'
 import { NO_TODAY_SCENE } from '../../shared/today-cards'
 import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
-import { checkStatus, MORNING_CHECK, storeDisconnected, todayKind, type CheckCause, type TodayKind } from './today'
-import { chipText, handledToday, listWords, sceneMeter, sceneOf, stillAsk, stoppedAt, worthALook, type SceneInput } from './today-scene'
+import { checkStatus, chipText, handledToday, listWords, MORNING_CHECK, sceneOf, storeDisconnected, todayKind, type CheckCause, type SceneInput, type TodayKind } from './today'
+import { sceneMeter, stillAsk, stoppedAt, worthALook } from './today-scene'
 import { dayCards } from './today-day'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }

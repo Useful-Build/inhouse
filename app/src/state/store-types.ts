@@ -263,7 +263,6 @@ export interface UiState {
   /** Phone: Settings shows its menu alone, not the selected page. Desktop shows both and ignores it. */
   setMenu: boolean
 
-  // ---------- navigation (PR 5) ----------
   /** The command palette (⌘K) is open. */
   palette: boolean
   /** Desktop: the sidebar is the icon rail. A UI preference saved per browser; the phone drawer ignores it. */
@@ -275,7 +274,6 @@ export interface UiActions {
   patch(p: Partial<UiState>): void
   go(page: Page, extra?: Partial<UiState>): void
   openTool(key: string): void
-  /** A skill's page, by the skill's name. */
   /** Opens a skill's page by its link slug (`skillSlugs`). */
   openSkill(key: string): void
   openSettings(tab: string): void
@@ -362,7 +360,6 @@ export interface UiActions {
   resetSession(chatId: string): void
   /** Deletes with an Undo toast. Deleting the open chat opens the newest one left, or a new chat. */
   deleteChats(ids: string[]): void
-  // ---------- navigation (PR 5) ----------
   /** Desktop: collapse the sidebar to its icon rail, or expand it. Saved per browser. */
   toggleSidebar(): void
 
@@ -383,7 +380,7 @@ export type GetUi = StoreApi<UiState & UiActions>['getState']
 export const own = <T,>(o: Record<string, T>, key: string): T | undefined => (Object.hasOwn(o, key) ? o[key] : undefined)
 export const without = <T,>(o: Record<string, T>, key: string): Record<string, T> => { const { [key]: _gone, ...rest } = o; return rest }
 
-// ---------- composer drafts (PR 4) ----------
+// ---------- composer drafts ----------
 // Each composer keeps its own text and files: Today, and every chat by id. The open one lives in todayDraft,
 // chatDraft and atts (what the screens and ask() read); the others wait in `drafts` until their composer opens again.
 
@@ -451,4 +448,3 @@ export const composerActions = (set: (f: (s: UiState) => Partial<UiState>) => vo
   })),
   switchTool: (scope, key, on) => set(s => ({ toolOff: { ...s.toolOff, [scope]: { ...s.toolOff[scope], [key]: !on } } })),
 })
-// ---------- end composer drafts ----------

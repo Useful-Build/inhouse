@@ -14,7 +14,6 @@ import { chatRow, iso, openLibrary, reads, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 const NOW = 10_000
-/** A support grant live at NOW (route 16's shape). */
 const F = (k: string) => `f_${k.padEnd(22, 'x')}`
 const file = (k: string) => ({
   id: F(k), name: `${k}.csv`, type: 'CSV', kind: 'documents', place: 'chats', from: 'From a task by Ann Lee', by: 'Inhouse agent', madeByAgent: true,

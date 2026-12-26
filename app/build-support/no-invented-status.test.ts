@@ -3,24 +3,10 @@
 //  1. "Reading your question" anywhere in src/, server/ or shared/ (W6: the status line's words come from the run).
 //  2. Unchecked facts in src/shell and src/state (U-16): "this morning", "changed nothing", "about two minutes".
 //  3. A refusal that blames a team setting for a product rule (U-20): "your team doesn't allow", "raise the limit in Settings".
-import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { readApp, sourceFiles } from './source-scan.ts'
 
-const APP = fileURLToPath(new URL('..', import.meta.url))
-const SHIPPED = /\.(ts|tsx|json)$/
-const isTest = (f: string) => /\.test\.|[/\\]testing[/\\].*\.test\.|\.spec\./.test(f)
-
-function files(dir: string): string[] {
-  const out: string[] = []
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name)
-    if (statSync(p).isDirectory()) { if (name !== 'node_modules') out.push(...files(p)) } else if (SHIPPED.test(name) && !isTest(p)) out.push(p)
-  }
-  return out
-}
-const hits = (roots: string[], re: RegExp) => roots.flatMap(r => files(join(APP, r))).filter(f => re.test(readFileSync(f, 'utf8'))).map(f => relative(APP, f))
+const hits = (roots: string[], re: RegExp) => roots.flatMap(r => sourceFiles(r, /\.(tsx?|json)$/)).filter(f => re.test(readApp(f)))
 
 describe('words the app never makes up', () => {
   it('no "Reading your question" placeholder in the app, the server, the shared code or the fixtures', () => {

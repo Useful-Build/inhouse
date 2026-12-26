@@ -13,8 +13,6 @@ import { rehypeBlockedLinkAddress, rehypeLowercaseSchemes, rehypeNumberBlocks, r
 import { endsInOpenFence, hostPrefixes, keepBareGreaterThan, pageType, stripFrontmatter } from './policy'
 import type { Look } from './policy'
 
-export type { Look }
-
 // The default plugins, filtered rather than rebuilt so a new Streamdown release's change to them shows up here:
 // `raw` (HTML passthrough) goes, and `harden` is set up per call below. Whatever else the default holds stays.
 const { raw: _raw, harden, ...keptRehype } = defaultRehypePlugins

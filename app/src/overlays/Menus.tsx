@@ -2,7 +2,6 @@ import { Fragment, useId, useLayoutEffect, useRef, useState, useSyncExternalStor
 import type { ReactNode } from 'react'
 import { agent, demo } from '../agent'
 import type { AgentNotification } from '../agent'
-import { showHelpAndGuides } from '../lib/product-flow'
 import { TEAM_SETTINGS_TAB } from '../screens/settings/menu'
 import { useAgentData, useAgentState, useUi } from '../state/store'
 import { endSession } from '../state/store-session'
@@ -158,7 +157,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
   const role = me ? ROLE_NAMES[me.role] : meta.role
   const email = me ? me.email ?? '' : meta.email
   const go = useUi(s => s.go)
-  type Item = [icon: string, label: string, run: () => void, trailing?: ReactNode]
+  type Item = [icon: string, label: string, run: () => void]
   // A window an item opens gives focus back to the button that opened this menu, not to the menu item about to close:
   // focus that button first, so the window remembers it as its trigger.
   const focusTrigger = () => document.querySelector<HTMLElement>('button[aria-haspopup="menu"][aria-expanded="true"]')?.focus()
@@ -168,7 +167,8 @@ export function AccountMenu({ children }: { children: ReactNode }) {
     ['history', 'Activity', () => go('activity')],
     ['monitoring', 'Usage', () => go('usage')],
   ], [
-    ...(showHelpAndGuides(demo !== null) ? [['menu_book', 'Help and guides', () => { focusTrigger(); openPop('help') }] as Item] : []),
+    // The demo alone has guides.
+    ...(demo !== null ? [['menu_book', 'Help and guides', () => { focusTrigger(); openPop('help') }] as Item] : []),
   ], [
     // The product signs out through Access (`signOutUrl()`); the demo has no sign-in.
     ['logout', 'Sign out', () => {
@@ -223,9 +223,9 @@ export function AccountMenu({ children }: { children: ReactNode }) {
         {groups.filter(items => items.length > 0).map((items, g) => (
           <Fragment key={items[0][1]}>
             {g > 0 && <DropdownMenuSeparator className="mx-1.5" />}
-            {items.map(([icon, t, fn, trailing]) => (
+            {items.map(([icon, t, fn]) => (
               <MenuItem key={t} className="gap-2.75 py-0" onSelect={fn}>
-                <Icon name={icon} size={18} className="text-foreground-3" />{t}{trailing && ' '}{trailing}
+                <Icon name={icon} size={18} className="text-foreground-3" />{t}
               </MenuItem>
             ))}
           </Fragment>

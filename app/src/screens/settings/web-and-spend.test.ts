@@ -9,6 +9,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it, vi } from 'vitest'
 import type { Can } from '../../agent/types'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
@@ -16,16 +17,8 @@ const { checkField, settingsPage } = await import('./content')
 const { allowance, mayEditWebsites } = await import('./allowance')
 const { settingSpec } = await import('../../../shared/contract/settings')
 const { CAN_KEYS } = await import('../../../shared/contract/keys')
-type Env = Parameters<typeof settingsPage>[1]
 
-const noop = () => {}
-const env = (product: boolean): Env => ({
-  agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-  me: agent.me(), invite: noop, removeMember: noop, product, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
-})
+const env = (product: boolean) => testEnv(agent, { product })
 const rows = (tab: string, product: boolean) => settingsPage(tab, env(product)).sections.flatMap(s => s.rows)
 const canOf = (on: readonly string[]): Can => Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can
 /** What `me().can` says for each role (server/auth: an Admin edits brand and technical settings). */
@@ -50,7 +43,7 @@ describe('the web switches (failures 1 and 2)', () => {
   }
   it('an Admin flips both and edits the website list, a Member none', () => {
     const r = rows('team-agent', true)
-    const control = (title: string, can: Can) => allowance(r.find(x => x.title === title)!, can, true).control
+    const control = (title: string, can: Can) => allowance(r.find(x => x.title === title)!, can, true)
     for (const title of ['Search the web', 'Read web pages']) {
       expect(control(title, ADMIN), `admin ${title}`).toBe(true)
       expect(control(title, MEMBER), `member ${title}`).toBe(false)
@@ -87,8 +80,8 @@ describe('the spend fields (failures 3 to 5)', () => {
     const r = rows('team-spend', true)
     for (const key of ['s:cap', 's:job_cap']) {
       const row = r.find(x => x.key === key)!
-      expect(allowance(row, ADMIN, true).control, key).toBe(true)
-      expect(allowance(row, MEMBER, true).control, key).toBe(false)
+      expect(allowance(row, ADMIN, true), key).toBe(true)
+      expect(allowance(row, MEMBER, true), key).toBe(false)
     }
   })
   it('the spend bar is the first thing on the Spending cap page: this month\'s spend and the cap', () => {

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { escapeClosesMenuOnly } from '../ui/dialogs'
 import { agent, demo } from '../agent'
-import { draftView } from '../state/derive'
+import { draftView, listNames } from '../state/derive'
 import { askAboutFinding } from '../state/today'
 import type { Ctx } from '../state/derive'
 import { daysBefore, fmtMoney, fmtTime, fmtWeekdayAt, hasAmount } from '../lib/format'
@@ -19,8 +19,6 @@ import { TAP } from '../ui/fields'
 import { foundView } from '../../shared/today-cards'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 
-/** "A", "A and B", "A, B and C" (no Oxford comma). */
-const andList = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
 const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const sentence = (s: string) => /[.!?]$/.test(s) ? s : `${s}.`
 
@@ -89,7 +87,7 @@ export function ProblemPanel() {
   const second = watch || dv.mode === 'handled' ? sentence(p.sub) : `Your Inhouse agent drafted a fix: ${lower1(sentence(dv.draftTitle))}`
 
   const found = foundView(p.found, p.sources)
-  const tools = andList(p.sources.map(s => s.name).filter((v, i, a) => a.indexOf(v) === i))
+  const tools = listNames(p.sources.map(s => s.name).filter((v, i, a) => a.indexOf(v) === i))
   const marks = p.sources.map(s => ({ key: s.logo ?? s.icon ?? s.name, logo: s.logo, icon: s.icon }))
     .filter((m, i, all) => all.findIndex(o => o.key === m.key) === i)
   const foundList = 'rows' in found

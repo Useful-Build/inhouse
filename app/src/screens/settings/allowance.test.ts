@@ -16,34 +16,34 @@ describe('allowance', () => {
     const can = canOf(on)
     const scope = settingRow(key)!.scope
     const want = scope === 'personal' ? true : scope === 'brand' ? can.editBrandSettings : can.editTechnical
-    expect(allowance(row({ key }), can).control).toBe(want)
+    expect(allowance(row({ key }), can)).toBe(want)
   })
   test.prop([fc.subarray([...CAN_KEYS])])('a row naming a key follows that key, whatever its setting says', on => {
     const can = canOf(on)
-    for (const k of CAN_KEYS) expect(allowance(row({ key: 'p:m_x', can: k }), can).control).toBe(can[k])
+    for (const k of CAN_KEYS) expect(allowance(row({ key: 'p:m_x', can: k }), can)).toBe(can[k])
   })
   test.prop([fc.boolean(), fc.boolean()])('a model row: its switch and its effort both follow technical, whether the model is on or off', (tech, on) => {
     const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn: on }), canOf(tech ? ['editTechnical'] : []))
-    expect(a).toEqual({ control: tech, effort: tech, switch: tech })
+    expect(a).toBe(tech)
   })
   test('an Admin (editTechnical) gets the switch and the effort picker on a model, on or off', () => {
     for (const switchOn of [true, false]) {
       const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn }), canOf(['editTechnical', 'editBrandSettings', 'invite']), true)
-      expect(a, String(switchOn)).toEqual({ control: true, effort: true, switch: true })
+      expect(a, String(switchOn)).toBe(true)
     }
   })
   const PERSONAL = Object.keys(EXACT_ROWS).filter(k => EXACT_ROWS[k].scope === 'personal')
   test.prop([fc.constantFrom(...PERSONAL), fc.subarray([...CAN_KEYS]), fc.constantFrom('select', 'text', 'toggle') as fc.Arbitrary<Row['kind']>])(
     'a person gets a control on any personal key, whatever `can` says', (key, on, kind) => {
-      expect(allowance(row({ key, kind }), canOf(on), true).control).toBe(true)
+      expect(allowance(row({ key, kind }), canOf(on), true)).toBe(true)
     },
   )
   test.prop([fc.subarray([...CAN_KEYS])])('the photo row: the upload is a person\'s', on => {
-    expect(allowance(row({ kind: 'photo' }), canOf(on), true).control).toBe(true)
+    expect(allowance(row({ kind: 'photo' }), canOf(on), true)).toBe(true)
   })
   test('without me() the demo takes nothing away, and the product allows nothing', () => {
-    expect(allowance(row({ key: 'stage' }), undefined)).toEqual({ control: true, effort: true, switch: true })
-    expect(allowance(row({ key: 'stage' }), undefined, true)).toEqual({ control: false, effort: false, switch: false })
+    expect(allowance(row({ key: 'stage' }), undefined)).toBe(true)
+    expect(allowance(row({ key: 'stage' }), undefined, true)).toBe(false)
   })
 })
 

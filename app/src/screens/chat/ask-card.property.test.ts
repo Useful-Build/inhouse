@@ -1,10 +1,9 @@
-// What an action's card offers and how its hold counts down (Stage 1 M2-H, N15, N18). Invariants, written first:
+// What an action's card offers. Invariants, written first:
 //  1. A button shows only where the card's `can` allows it, and in the state it belongs to: an answer only while waiting,
-//     Undo only in the hold, the two "Needs a check" answers only there. A card with every `can` false offers nothing.
+//     the two "Needs a check" answers only there. A card with every `can` false offers nothing.
 //  2. Always allow is never offered on an exact card (its `can.alwaysAllow` is false there) and never twice; when the
 //     server nudges it, it comes first and is the primary; otherwise Allow once is the primary.
-//  3. The hold's countdown comes from the server's clock: at the moment of reading it is `sendAt - serverNow`, whatever the
-//     browser's clock says; it never grows as time passes, never goes below 0, and is null outside the hold.
+//  3. There is no hold: an approved card offers no button and reads as going out now.
 //  4. The words never carry an em or en dash.
 //  5. Every answer the card offers has a caption that says what it does.
 import { fc, test } from '@fast-check/vitest'
@@ -23,7 +22,6 @@ const cardArb: fc.Arbitrary<ActionCard> = fc.record({
   can: fc.record({ allowOnce: fc.boolean(), alwaysAllow: fc.boolean(), approve: fc.boolean(), deny: fc.boolean(), undo: fc.boolean(), resolve: fc.boolean(), withdraw: fc.boolean() }),
   nudgeAlways: fc.boolean(),
   serverNow: fc.integer({ min: 1_700_000_000_000, max: 1_900_000_000_000 }),
-  hold: fc.integer({ min: -5000, max: 20_000 }),
   records: fc.integer({ min: 0, max: 5000 }),
   reachesCustomer: fc.boolean(),
   reversible: fc.boolean(),
@@ -37,7 +35,7 @@ const cardArb: fc.Arbitrary<ActionCard> = fc.record({
   id: 'ac_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, kind: r.kind, state: r.state, title: 'Add a tag to order 9001', lines: ['Tag: vip'],
   tool: { accountId: 'shopify:store', label: 'Shopify' }, records: r.records, reachesCustomer: r.reachesCustomer, reversible: r.reversible,
   ...(r.guardrail ? { guardrail: r.guardrail } : {}), chatId: null, askedBy: 'm_A', askedAt: instant(r.serverNow - 1000),
-  ...(r.state === 'approved' ? { sendAt: instant(r.serverNow + r.hold) } : {}), serverNow: instant(r.serverNow),
+  serverNow: instant(r.serverNow),
   ...(r.result ? { result: r.result } : {}), ...(r.lapsed ? { lapsed: r.lapsed } : {}),
   ...(r.alwaysCovers ? { alwaysCovers: r.alwaysCovers } : {}), ...(r.level ? { levelTool: { name: 'create_issue', defHash: 'h' } } : {}),
   // Only a card that went out, or waits to be seen, can be done in part.
@@ -86,7 +84,7 @@ describe('buttons follow can and state (1, 2)', () => {
 })
 
 describe('no hold: an approved card goes out at once (3)', () => {
-  test.prop([cardArb])('an approved card offers no button, whatever its can says, and shows no countdown', card => {
+  test.prop([cardArb])('an approved card offers no button, whatever its can says', card => {
     const approved = { ...card, state: 'approved' as const }
     expect(buttonsOf(approved)).toEqual([])
   })

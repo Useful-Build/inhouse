@@ -2,7 +2,6 @@
 // the screen passes them to prepare itself. This mirrors the hub's `MANIFESTS` (hub/connectors/mcp/manifests/index.ts): the build-support test
 // connect-known-servers.test.ts keeps the two equal. No imports, so the test reads it as it is.
 
-/** A known server's settings, matched by its exact endpoint. Mirrors the hub's `MANIFESTS`: known-servers.test.ts keeps them equal. */
 export interface KnownServer { endpoint: string; settings: Readonly<Record<string, string>> }
 export const KNOWN_SERVERS: readonly KnownServer[] = [
   { endpoint: 'https://mcp.slack.com/mcp', settings: {} },

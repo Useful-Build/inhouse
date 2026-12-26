@@ -1,4 +1,4 @@
-// The Watch parts of the real target, in the style of chat.ts and members.ts: which Watch methods the
+// The Watch parts of the real target, in the style of members.ts: which Watch methods the
 // real client serves over HTTP, the route a forced failure of each lands on, where each Watch resource is read from, how the
 // reset puts the routines back, and how a routine is changed behind the client. `index.ts` wires it (`SERVED`,
 // `READ_PATH`, `routeOf`, `reset`, `writeElsewhere`).
@@ -10,7 +10,7 @@
 import type { ResourceKey } from '../../../types'
 import type { Signer } from './me'
 
-/** The Watch methods the real client serves over HTTP besides the five Library ones already in index.ts's SERVED. */
+/** The Watch methods the real client serves over HTTP besides the Library ones already in index.ts's SERVED. */
 export const WATCH_SERVED = ['listNotifications', 'setAside'] as const
 
 /**
@@ -56,7 +56,6 @@ export function watchRoute(method: string, args: unknown[]): { verbs: string[]; 
     }
     case 'markNoticesRead': return { verbs: ['POST'], path: '/api/notifications/read' }
     case 'uploadFiles': return { verbs: ['POST'], path: '/api/library/uploads' }
-    // The Library's deletes and restores are index.ts's own cases first; here too, so a test that forces one needs no copy.
     case 'deleteFiles': return { verbs: ['POST'], path: '/api/library/delete' }
     case 'restoreFiles': return { verbs: ['POST'], path: '/api/library/restore' }
     case 'setAside': return { verbs: ['PUT'], path: `/api/today/${enc(args[0])}/aside` }
@@ -130,6 +129,14 @@ export const watchBuild = (): boolean => proc?.env.E2E_WATCH_BUILD === '1'
 /** The local D1 the test build under `wrangler dev --persist-to` keeps (`.wrangler/test-build`, as e2e/api/db.ts reads it). */
 export const persistDir = (): string => proc?.env.CONTRACT_PERSIST_DIR ?? `${proc?.cwd() ?? '.'}/.wrangler/test-build`
 
+/** node:sqlite's database class, and the `.sqlite` files under `dir` as they are at each call (a poll reads the folder again). */
+export async function localDbs(dir: string) {
+  const { DatabaseSync } = await node<Sqlite>('node:sqlite')
+  const { readdirSync } = await node<Fs>('node:fs')
+  const files = (): string[] => readdirSync(dir, { recursive: true, withFileTypes: true }).filter(d => d.isFile() && d.name.endsWith('.sqlite')).map(d => `${d.parentPath}/${d.name}`)
+  return { DatabaseSync, files }
+}
+
 // The morning check's notice template, written as parts: the icon check reads a quoted snake_case name in src/ as an icon name.
 // The slots table's name, as parts for the same reason (the icon check reads a quoted snake_case name as an icon).
 const SLOTS = ['routine', 'slots'].join('_')
@@ -144,13 +151,11 @@ const NOTICE_SQL =
  * Returns the notice's id. Fails loud when no local D1 with a `notices` table is found.
  */
 export async function seedUnreadNotice(o: { dir?: string; now?: number } = {}): Promise<string> {
-  const { DatabaseSync } = await node<Sqlite>('node:sqlite')
-  const { readdirSync } = await node<Fs>('node:fs')
   const dir = o.dir ?? persistDir()
-  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(d => d.isFile() && d.name.endsWith('.sqlite')).map(d => `${d.parentPath}/${d.name}`)
+  const { DatabaseSync, files } = await localDbs(dir)
   const at = o.now ?? Date.now()
   const id = `contract-unread-${at}-${Math.floor(Math.random() * 1e9)}`
-  for (const file of files) {
+  for (const file of files()) {
     const probe = new DatabaseSync(file, { readOnly: true })
     let hasTable = false
     try {
@@ -181,14 +186,13 @@ export async function seedUnreadNotice(o: { dir?: string; now?: number } = {}): 
  * slot keys, once the deadline passes (the tick's own sweep closes a lost end after 45 minutes; the deadline is shorter).
  */
 export async function settleRuns(o: { dir?: string; timeoutMs?: number; intervalMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> } = {}): Promise<void> {
-  const { DatabaseSync } = await node<Sqlite>('node:sqlite')
-  const { readdirSync } = await node<Fs>('node:fs')
   const dir = o.dir ?? persistDir()
+  const { DatabaseSync, files } = await localDbs(dir)
   const now = o.now ?? (() => Date.now())
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)))
   const deadline = now() + (o.timeoutMs ?? 600_000)
   const open = (): string[] => {
-    for (const file of readdirSync(dir, { recursive: true, withFileTypes: true }).filter(d => d.isFile() && d.name.endsWith('.sqlite')).map(d => `${d.parentPath}/${d.name}`)) {
+    for (const file of files()) {
       const db = new DatabaseSync(file, { readOnly: true })
       try {
         db.prepare('PRAGMA busy_timeout = 10000').run()
@@ -219,14 +223,13 @@ const POKE_ID = 'routine-poke'
  * wait for. (File-level isolation for the live contract suite lives in `vitest.config.ts`: `fileParallelism: !process.env.CONTRACT_REAL_ORIGIN`.)
  */
 export async function settleTick(o: { dir?: string; timeoutMs?: number; intervalMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> } = {}): Promise<void> {
-  const { DatabaseSync } = await node<Sqlite>('node:sqlite')
-  const { readdirSync } = await node<Fs>('node:fs')
   const dir = o.dir ?? persistDir()
+  const { DatabaseSync, files } = await localDbs(dir)
   const now = o.now ?? (() => Date.now())
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)))
   const deadline = now() + (o.timeoutMs ?? 30_000)
   const pending = (): boolean => {
-    for (const file of readdirSync(dir, { recursive: true, withFileTypes: true }).filter(d => d.isFile() && d.name.endsWith('.sqlite')).map(d => `${d.parentPath}/${d.name}`)) {
+    for (const file of files()) {
       const db = new DatabaseSync(file, { readOnly: true })
       try {
         db.prepare('PRAGMA busy_timeout = 10000').run()
