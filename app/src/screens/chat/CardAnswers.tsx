@@ -64,6 +64,10 @@ export function CardAnswers({ card, captions, hides, hints = false, answers, pla
   }
 
   const held = busy || unread || going
+  // Four answers with their keys on Approvals are a few px wider than the card, so No wraps alone. Only their
+  // quiet answers lose side padding: the words, the gaps and the primary stay as they are, and two or three
+  // answers are untouched.
+  const tight = answers.length >= 4
   const keys = answers.map(a => a.key)
   // Only answers still drawn count: answers that changed under the pointer (a read took one away) leave nothing on.
   const onCur = on.cur !== null && keys.includes(on.cur) ? on.cur : null
@@ -89,7 +93,7 @@ export function CardAnswers({ card, captions, hides, hints = false, answers, pla
               data-cur={isCur || undefined} data-from-end={fromEnd || undefined} data-arrow={arrow || undefined}
               data-pressed={((going || busy) && a.key === pressed) || undefined}
               className={cn('relative isolate inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-base font-medium whitespace-nowrap text-foreground-2',
-                a.primary && 'bg-primary px-4 font-semibold text-primary-foreground shadow-answer', tap)}
+                a.primary && 'bg-primary px-4 font-semibold text-primary-foreground shadow-answer', tight && !a.primary && 'px-2.5', tap)}
               {...pressStart?.(a.key)}
               onPointerEnter={() => enter(a.key)} onPointerLeave={away}
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}
