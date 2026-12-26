@@ -17,14 +17,20 @@ const value = fc.tuple(fc.integer({ min: -2_000_000_000, max: 2_000_000_000 }), 
 // Counts: mostly small (a handful of orders, where a half tick shows), sometimes a brand's billions.
 const count = fc.oneof({ arbitrary: fc.integer({ min: -12, max: 12 }), weight: 4 }, { arbitrary: fc.integer({ min: -2_000_000_000, max: 2_000_000_000 }), weight: 1 })
 
-/** The step between ticks is 1, 2 or 5 times a power of ten, and every tick is a whole number of steps. */
+/**
+ * The step between ticks is 1, 2 or 5 times a power of ten, and the ticks are whole numbers of that step, one apart. Each
+ * tick is held to the exact step, not to one tick minus another: that difference carries the ticks' float error, which
+ * grows past any fixed limit when the ticks are many steps from 0 (0.05 apart at 16,205).
+ */
 const round = (ticks: number[]) => {
-  const step = ticks[1] - ticks[0]
-  const power = 10 ** Math.floor(Math.log10(step))
-  const mantissa = step / power
-  expect([1, 2, 5, 10].some(m => Math.abs(mantissa - m) < 1e-6)).toBe(true)
-  for (let i = 1; i < ticks.length; i++) expect(Math.abs(ticks[i] - ticks[i - 1] - step)).toBeLessThan(step * 1e-6)
-  for (const t of ticks) expect(Math.abs(t / step - Math.round(t / step))).toBeLessThan(1e-6)
+  const rough = (ticks[ticks.length - 1] - ticks[0]) / (ticks.length - 1)
+  const power = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 5, 10].map(m => m * power).reduce((a, b) => (Math.abs(b - rough) < Math.abs(a - rough) ? b : a))
+  const first = Math.round(ticks[0] / step)
+  ticks.forEach((t, i) => {
+    const exact = (first + i) * step
+    expect(Math.abs(t - exact)).toBeLessThanOrEqual(4 * Number.EPSILON * Math.abs(exact))
+  })
 }
 
 describe('valueAxis', () => {
@@ -61,6 +67,14 @@ describe('valueAxis', () => {
     expect(valueAxis(0, 0, true, true).ticks).toEqual([0, 1, 2])
     expect(valueAxis(-1, 0, true, true).ticks).toEqual([-2, -1, 0])
     expect(valueAxis(5, 5, false, true).ticks.every(Number.isInteger)).toBe(true)
+  })
+
+  test('a narrow range far from 0 has round ticks', () => {
+    const { ticks } = valueAxis(16204.95, 16205.19511, false)
+    expect(ticks).toEqual([16204.95, 16205, 16205.05, 16205.1, 16205.15, 16205.2])
+    round(ticks)
+    expect(() => round([0, 187.5, 375])).toThrow()
+    expect(() => round([16204.95, 16205, 16205.06])).toThrow()
   })
 
   test('the usual cases read the way a person would draw them', () => {
