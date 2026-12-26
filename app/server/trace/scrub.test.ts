@@ -1,6 +1,7 @@
 import { describe, expect, it, test } from 'vitest'
 import { DEEP, doublingRatioTurned } from '../../shared/testing/wall-clock.ts'
-import { CREDENTIAL_WORDS, OAUTH_NAMES, scrubDeep, scrubSecrets, secretSpans } from './scrub.ts'
+import { scrubDeep, scrubSecrets, secretSpans } from './scrub.ts'
+import { CREDENTIAL_WORDS, OAUTH_NAMES } from './scrub-names.ts'
 
 const scrub = (text: string, known: readonly string[] = []): string => scrubSecrets(text, known)
 

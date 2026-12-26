@@ -10,35 +10,15 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { schemaOf, statementsOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
 const db = e.RESTORE_DB
-/** A statement without its comment lines, on one line. */
-const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
 const m0895 = migrations.find(m => m.name.startsWith('0895_'))
-const statements = (m0895?.queries ?? []).map(clean).filter(q => q.length > 0)
+const statements = statementsOf(m0895)
 
 const ADDED = { permission_grants: ['routine_id', 'instruction_sha'], outbox_actions: ['routine_id', 'instruction_sha'] } as const
-
-type Entry = { type: string; name: string; tbl_name: string; sql: string | null }
-async function schemaOf() {
-  const entries = (await db.prepare(
-    "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY type, name",
-  ).all<Entry>()).results
-  const tables = []
-  for (const t of entries.filter(x => x.type === 'table')) {
-    const q = (sql: string) => db.prepare(sql).bind(t.name).all<Record<string, unknown>>().then(r => r.results)
-    tables.push({
-      name: t.name,
-      columns: await q('SELECT name, type, "notnull", dflt_value, pk, hidden FROM pragma_table_xinfo(?) ORDER BY cid'),
-      foreignKeys: await q('SELECT "table", "from", "to", on_update, on_delete FROM pragma_foreign_key_list(?) ORDER BY id, seq'),
-      indexes: await q('SELECT name, "unique", origin, partial FROM pragma_index_list(?) ORDER BY name'),
-    })
-  }
-  const others = entries.filter(x => x.type !== 'table').map(x => ({ ...x, sql: x.sql === null ? null : clean(x.sql) }))
-  return { tables, others }
-}
 
 const GRANT = (id: string, holder: string, scopeKey: string) => db.prepare(
   `INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day, units_max,
@@ -71,12 +51,12 @@ beforeAll(async () => {
   ])
   await db.prepare("UPDATE permission_grants SET revoked_at_ms = 9, revoked_by = 'm_0895', revoke_reason = 'removed' WHERE id = 'pg_0895AAAAAAAAAAAAAAAAAA'").run()
   await GRANT('pg_0895BBBBBBBBBBBBBBBBBB', 'm_0895', 'shop=store-a').run()
-  schemaBefore = await schemaOf()
+  schemaBefore = await schemaOf(db)
   rowsBefore = await rows()
   const mine = migrations.filter(m => m.name.startsWith('0895_'))
   expect(mine.map(m => m.name)).toEqual(['0895_routine_grants.sql'])
   await applyD1Migrations(db, mine)
-  schemaAfter = await schemaOf()
+  schemaAfter = await schemaOf(db)
   rowsAfter = await rows()
 })
 

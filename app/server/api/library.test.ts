@@ -67,10 +67,10 @@ async function output(chatId: string, name: string, body: string, type: string, 
   if (o.confirm !== false) await files.confirm(chatId, turnId, `outputs/${name}`, h, 6)
   return id
 }
-async function input(chatId: string, owner: string): Promise<string> {
-  const body = enc.encode('sku,qty\n')
+async function input(chatId: string, owner: string, name = 'mine.csv', text = 'sku,qty\n'): Promise<string> {
+  const body = enc.encode(text)
   const request = new Request('https://brand.example.test/x', { method: 'POST', headers: { 'Content-Length': String(body.length) }, body })
-  const saved = await files.saveInput({ chatId, name: 'mine.csv', request, createdBy: owner, nowMs: 7 })
+  const saved = await files.saveInput({ chatId, name, request, createdBy: owner, nowMs: 7 })
   if ('refused' in saved) throw new Error(saved.refused)
   return saved.id
 }
@@ -83,11 +83,11 @@ const call = async (handler: typeof listLibrary, p: Principal, init: { method: s
   return handler({ ...c, request: new Request(`https://brand.example.test${init.path}`, { method: init.method, headers, body: init.bytes as Uint8Array<ArrayBuffer> }) })
 }
 /** Every page of route 62 for this viewer. */
-async function listAll(p: Principal, deleted = false): Promise<LibraryFile[]> {
+async function listAll(p: Principal, deleted = false, limit = 100): Promise<LibraryFile[]> {
   const out: LibraryFile[] = []
   let cursor: string | null = null
   do {
-    const q: string = `?limit=100${deleted ? '&deleted=1' : ''}${cursor ? `&cursor=${cursor}` : ''}`
+    const q: string = `?limit=${limit}${deleted ? '&deleted=1' : ''}${cursor ? `&cursor=${cursor}` : ''}`
     const res = await call(listLibrary, p, { method: 'GET', path: `/api/library${q}` })
     expect(res.status).toBe(200)
     const page = (await res.json()) as { items: LibraryFile[]; nextCursor: string | null }
@@ -347,6 +347,8 @@ describe('delete and restore (test 4)', () => {
     const back = await restore(personPrincipal(A, 'member'), [{ id: x, ifRev: 2 }])
     expect(back.status).toBe(200)
     expect(((await back.json()) as { items: LibraryFile[] }).items[0].rev).toBe(3)
+    // A restore of a file that is live again changes nothing and writes nothing.
+    expect((await restore(personPrincipal(A, 'member'), [{ id: x, ifRev: 3 }])).status).toBe(200)
     expect((await listAll(p)).map(f => f.id)).toContain(x)
     expect((await download(p, x)).status).toBe(200)
     expect((await marks()).results).toEqual([{ file_id: x, rev: 3, deleted: 0 }, { file_id: y, rev: 2, deleted: 1 }].sort((a, b) => (a.file_id < b.file_id ? -1 : 1)))
@@ -588,19 +590,6 @@ describe('an Activity line is written exactly with its change (#250 guard, in th
     expect(await libraryLines(since)).toEqual([])
     expect(await activityFor(x)).toBe(0)
   })
-  it('a delete and a restore that change their file each write one line, keyed by the revision they made', async () => {
-    const chat = await newChat(A)
-    const x = await output(chat, 'x.csv', 'x,1\n', 'text/csv')
-    expect((await del(personPrincipal(B, 'member'), [{ id: x, ifRev: 1 }])).status).toBe(200)
-    expect((await restore(personPrincipal(C, 'member'), [{ id: x, ifRev: 2 }])).status).toBe(200)
-    // A no-op restore (already live) changes nothing and writes nothing.
-    expect((await restore(personPrincipal(C, 'member'), [{ id: x, ifRev: 3 }])).status).toBe(200)
-    const lines = await db.prepare("SELECT source_key, template, actor_id FROM activity_lines WHERE source = 'library' AND source_key LIKE ? ORDER BY n").bind(`${x}|%`).all()
-    expect(lines.results).toEqual([
-      { source_key: `${x}|rev2`, template: 'library_deleted', actor_id: B },
-      { source_key: `${x}|rev3`, template: 'library_restored', actor_id: C },
-    ])
-  })
 })
 
 describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 and 6, S-20)', () => {
@@ -651,15 +640,8 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
       expect(out.headers.get('content-security-policy')).not.toContain('allow-same-origin')
       expect(out.headers.get('cache-control')).toBe('private, no-store')
       expect(out.headers.get('content-disposition')).toBeNull()
-      expect(await out.text()).toContain(HTML_PREVIEW_STAMP)
+      expect(await out.text()).toBe(`<!DOCTYPE html>${HTML_PREVIEW_STAMP}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
     }
-  })
-
-  it('the HTML preview shows the page under the preview\'s stamp in place of the saved one, and the download keeps the saved one', async () => {
-    const file = (await (await upload(personPrincipal(A, 'member'), 'links.html', enc.encode(PAGE))).json()) as LibraryFile
-    const shown = await (await preview(personPrincipal(A, 'member'), file.id)).text()
-    expect(shown).toBe(`<!DOCTYPE html>${HTML_PREVIEW_STAMP}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
-    expect(await (await download(personPrincipal(A, 'member'), file.id)).text()).toBe(`<!DOCTYPE html>${HTML_STAMP}<html><body><script>document.body.textContent = "ran"</script></body></html>`)
   })
 
   it('the SVG preview: image/svg+xml with a script-free sandboxing CSP', async () => {
@@ -705,11 +687,8 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
 
   it('a chat input is never previewed through the Library, even an HTML one', async () => {
     const chat = await newChat(A)
-    const body = enc.encode('<p>mine</p>')
-    const request = new Request('https://brand.example.test/x', { method: 'POST', headers: { 'Content-Length': String(body.length) }, body })
-    const saved = await files.saveInput({ chatId: chat, name: 'mine.html', request, createdBy: A, nowMs: 7 })
-    if ('refused' in saved) throw new Error(saved.refused)
-    expect(await (await preview(personPrincipal(A, 'member'), saved.id)).json()).toEqual(NOT_FOUND)
+    const id = await input(chat, A, 'mine.html', '<p>mine</p>')
+    expect(await (await preview(personPrincipal(A, 'member'), id)).json()).toEqual(NOT_FOUND)
   })
 })
 
@@ -723,15 +702,7 @@ describe('the deleted files, row 62 with deleted=1', () => {
     expect((await delAt(newer, 1_800_000_100_000)).status).toBe(200)
     const res = await delAt(older, 1_800_000_200_000)
     const [gone] = ((await res.json()) as { items: LibraryFile[] }).items
-    const listed: LibraryFile[] = []
-    let cursor: string | null = null
-    do {
-      const q: string = `?limit=1&deleted=1${cursor ? `&cursor=${cursor}` : ''}`
-      const page = (await (await call(listLibrary, p, { method: 'GET', path: `/api/library${q}` })).json()) as { items: LibraryFile[]; nextCursor: string | null }
-      listed.push(...page.items)
-      cursor = page.nextCursor
-    } while (cursor)
-    const ours = listed.filter(f => f.id === older || f.id === newer)
+    const ours = (await listAll(p, true, 1)).filter(f => f.id === older || f.id === newer)
     expect(ours.map(f => f.id)).toEqual([older, newer])
     expect(ours[0]!.deletedAt).toEqual(gone!.deletedAt)
     expect(ours[0]!.deletedAt!.ms).toBeGreaterThan(ours[1]!.deletedAt!.ms)

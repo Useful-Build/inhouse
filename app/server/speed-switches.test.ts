@@ -1,7 +1,7 @@
 // The speed switches (speed-switches.ts): every switch on by default, the runner's env names and values, and the
 // keep-warm setting read strictly (a typo is a config error, never a quiet default).
 import { describe, expect, it } from 'vitest'
-import { RUNNER_KEEP_WARM_DEFAULT, SPEED_SWITCHES, runnerKeepWarm, runnerSwitchEnv } from './speed-switches.ts'
+import { SPEED_SWITCHES, runnerKeepWarm, runnerSwitchEnv } from './speed-switches.ts'
 
 describe('the speed switches', () => {
   it('are all on, and the container gets each runner switch as 1 or 0 under its env name', () => {
@@ -11,17 +11,9 @@ describe('the speed switches', () => {
   })
 
   it('RUNNER_KEEP_WARM: unset is always; a known mode is itself; anything else throws', () => {
-    expect(RUNNER_KEEP_WARM_DEFAULT).toBe('always')
     expect(runnerKeepWarm(undefined)).toBe('always')
     expect(runnerKeepWarm('')).toBe('always')
     for (const m of ['always', 'on-open', 'off'] as const) expect(runnerKeepWarm(m)).toBe(m)
     expect(() => runnerKeepWarm('Always')).toThrow('RUNNER_KEEP_WARM must be one of always, on-open, off')
-  })
-})
-
-describe('HUB_PRELOAD_READS', () => {
-  it('ships on, so the main search tools are listed as loaded up front', async () => {
-    const { HUB_PRELOAD_READS } = await import('./speed-switches.ts')
-    expect(HUB_PRELOAD_READS).toBe(true)
   })
 })

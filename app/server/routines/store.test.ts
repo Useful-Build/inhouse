@@ -6,7 +6,7 @@ import fc from 'fast-check'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { allRoutines, createRoutine, deleteRoutine, readRoutine, restoreRoutine, resultWords, routineRuns, runNow, runOutcome, updateRoutine } from './store.ts'
 import type { SlotState } from './rows.ts'
-import { MIN, addPerson, at, db, fresh, insertRoutine, insertSlot, routine, setStage, setZone } from './test-kit.ts'
+import { MIN, addPerson, at, db, fresh, insertRoutine, insertSlot, routine, setZone } from './test-kit.ts'
 import { MAX_TEAM_ROUTINES, ROUTINE_RUN_OUTCOMES } from '../../shared/contract/keys.ts'
 
 const ALEX = 'm_w2_store_alex'
@@ -33,7 +33,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   await fresh()
   await setZone('America/New_York')
-  await setStage('Act')
 })
 
 describe('a write and its Activity line, in one batch', () => {

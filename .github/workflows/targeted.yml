@@ -31,7 +31,7 @@
 #   `seed: ...`): that's the derived one, and as prop_seed it draws other inputs and can pass.
 # - grep (kind=unit): Vitest's -t (not with project=all).
 # - switches (kind=unit only): vitest.config.ts's unit-internals switches, off unless named (CH-46; space-separated):
-#   workers=<2..8>, node_no_isolate, deps_optimizer=<pkg>,<pkg>..., server_pure. Each run's summary row has its wall
+#   workers=<2..8>, node_no_isolate, deps_optimizer=<pkg>,<pkg>.... Each run's summary row has its wall
 #   time and peak memory, and its metrics (scripts/unit-metrics-vitest-reporter.mjs) sit beside its inventory.
 # Every input is checked against a strict pattern in the check job and reaches a script only through env. Read-only
 # token (contents, and actions to read the failed run and its artifacts), no secrets, no environment. Always
@@ -93,7 +93,7 @@ on:
         type: string
         default: ""
       switches:
-        description: kind=unit only. Unit-internals switches, for example "workers=3 server_pure" (CH-46; none by default)
+        description: kind=unit only. Unit-internals switches, for example "workers=3 node_no_isolate" (CH-46; none by default)
         required: false
         type: string
         default: ""

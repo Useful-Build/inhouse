@@ -1,25 +1,20 @@
 // Long jobs: routes 100 and 101. A job is its chat owner's: another person's chat or job is
 // 404 before the object check, as routes 29 to 31 answer a turn. The BrandAgent keeps the job (jobs/engine.ts); these
 // read it and cancel it.
-import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { JobIdSchema } from '../../shared/contract/jobs.ts'
 import type { ChatJob } from '../../shared/contract/jobs.ts'
 import { apiError, apiJson } from '../http.ts'
-import { storesOf } from '../db/handler-kit.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import type { Handler } from '../routes.ts'
+import { ownChat } from './chats.ts'
 import { actorOf } from './runs.ts'
 
 /** Route 100, `GET /api/chats/:id/job`: `{ job }`, the chat's newest job (null when it has none), so a reload shows it. */
 export const getChatJob: Handler = async c => {
-  const by = actorOf(c.principal)
-  if (!by) return apiError('forbidden')
-  const chatId = ChatIdSchema.safeParse(c.params.id)
-  if (!chatId.success) return apiError('not_found')
-  const chat = await storesOf(c).chats.ownerOf(chatId.data)
-  if (!chat || chat.ownerId !== by.memberId || chat.deleted) return apiError('not_found')
-  c.access.requireObject({ ownerId: chat.ownerId })
-  const body: ChatJob = { job: await brandAgent(c.env).chatJob(chatId.data) }
+  const own = await ownChat(c)
+  if ('error' in own) return own.error
+  if (own.deleted) return apiError('not_found')
+  const body: ChatJob = { job: await brandAgent(c.env).chatJob(own.chatId) }
   return apiJson(body)
 }
 

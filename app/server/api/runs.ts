@@ -11,7 +11,7 @@ import { SendTurnInputSchema, TurnIdSchema } from '../../shared/contract/runs.ts
 import type { ActiveRuns } from '../../shared/contract/runs.ts'
 import { DEFAULT_MAX_TURNS, MAX_TURNS, parseHostlist, webFetchMode, webFetchOn, webSearchOn } from '../../shared/contract/settings-table.ts'
 import { apiError, apiJson } from '../http.ts'
-import { readCapped, storesOf, writer } from '../db/handler-kit.ts'
+import { readBody, storesOf, writer } from '../db/handler-kit.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { mayReadRoutineTrace } from '../routines/store.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
@@ -33,16 +33,6 @@ export function actorOf(p: Principal): Actor | null {
   if (p.kind === 'person') return { kind: 'person', memberId: p.memberId }
   if (p.kind === 'service' && p.name === 'smoke') return { kind: 'service', memberId: p.memberId }
   return null
-}
-
-async function readJson(request: Request, max: number): Promise<unknown> {
-  const bytes = await readCapped(request, max)
-  if (bytes === null) return undefined
-  try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-  } catch {
-    return undefined
-  }
 }
 
 export const refused = (r: { refused: { code: Parameters<typeof apiError>[0]; reason?: string } }) =>
@@ -96,11 +86,8 @@ export function pickSubagentModel(turn: CatalogModel, settings: SettingsView, ca
 /**
  * Route 29's model and settings resolution, the one function the route and a due-task handler
  * call: unknown model → `invalid`; switched off or unpriced → `forbidden`/`model_off`; the effort and side model from
- * the catalogue and `tm:<id>:*`; `maxTurns` from `t:max_turns` (else `DEFAULT_MAX_TURNS`); WebFetch's hosts from `t:webfetch` in `list` mode (a
- * stored value that breaks the rule: none, fail closed); any public host, null, in `open` mode (`webFetchMode`: only when
- * stored so, by an Admin; no mode is the list); none while `t:webfetch_on` is off); web search only when
- * `t:websearch` is stored true (`webSearchOn`; new brands seed it on, missing row stays off); the helpers' model (`pickSubagentModel`). The web switches are brand settings (an
- * Admin's) and the rest technical, so both scopes are read.
+ * the catalogue and `tm:<id>:*`; `maxTurns` from `t:max_turns` (else `DEFAULT_MAX_TURNS`); the rest as `ResolvedTurn`
+ * says. The web switches are brand settings (an Admin's) and the rest technical, so both scopes are read.
  */
 export async function resolveTurnSettings(
   settingsStore: Pick<Stores['settings'], 'list'>, pickerId: string, catalog: readonly CatalogModel[] = CATALOG,
@@ -126,7 +113,6 @@ export async function resolveTurnSettings(
   const on = webFetchOn(settings['t:webfetch_on'])
   const listMode = webFetchMode(settings['t:webfetch_mode']) !== 'open'
   const webFetchDomains = !on || wrongType ? [] : !listMode ? null : (hosts ?? [])
-  // A host list that breaks the rule is no host and no typed link either (fail closed).
   const webFetchTyped = on && listMode && hosts !== null
   const webSearch = webSearchOn(settings['t:websearch'])
   const subagentModel = pickSubagentModel(resolved.model, settings as SettingsView, catalog)
@@ -140,13 +126,13 @@ export function sendTurnWith(catalog: readonly CatalogModel[]): Handler {
     if (!by) return apiError('forbidden')
     const chatId = ChatIdSchema.safeParse(c.params.id)
     if (!chatId.success) return apiError('not_found')
-    const body = SendTurnInputSchema.safeParse(await readJson(c.request, SEND_BODY_MAX_BYTES))
-    if (!body.success) return apiError('invalid')
+    const body = await readBody(c.request, SendTurnInputSchema, SEND_BODY_MAX_BYTES)
+    if ('error' in body) return body.error
     const stores = storesOf(c)
     // A new chat's first turn carries the chat's title and doesn't wait for the chat's own save (route 23): it saves the
     // chat with that route's insert, which leaves a chat that is there as it is. So a save and a turn racing for one id make
     // one row, and another person's id stays theirs and answers 404 below. The title is the chat's, never the turn's.
-    const { title, ...input } = body.data
+    const { title, ...input } = body.ok
     // The chat's owner and the brand's settings are read together (`START_PARALLEL`): the settings are the brand's, not
     // the chat's, so reading them early tells no one anything. They are judged in this order either way: a chat that
     // isn't the caller's is 404 whatever the settings read says.

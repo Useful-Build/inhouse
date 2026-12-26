@@ -30,7 +30,7 @@ import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { routes } from '../routes.ts'
-import { FakeScheduler, MIN, at, db, fresh, harness, insertRoutine, routine, setStage, setZone, slotsOf } from '../routines/test-kit.ts'
+import { FakeScheduler, MIN, at, db, fresh, harness, insertRoutine, routine, setZone, slotsOf } from '../routines/test-kit.ts'
 import { RETRY_MS } from '../routines/tick.ts'
 import { runNow } from '../routines/store.ts'
 import { checkRuleStore } from './rules-store.ts'
@@ -167,7 +167,6 @@ describe('the rules a slot is made with (failure 4)', () => {
   beforeEach(async () => {
     await fresh()
     await setZone('America/New_York')
-    await setStage('Act')
     await insertRoutine(routine({ id: ROUTINE, origin: 'system', kind: 'morning_check', prompt_ref: 'morning-check', need: 0, creator_id: 'm_system', checked_until_ms: SIX - MIN }))
   })
   const add = async (kind: ProblemKey, words: string) => {

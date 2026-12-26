@@ -10,17 +10,15 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { entriesOf, statementsOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { DB: D1Database; RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
 const db = e.RESTORE_DB
-const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
 const m0907 = migrations.find(m => m.name.startsWith('0907_'))
-const statements = (m0907?.queries ?? []).map(clean).filter(q => q.length > 0)
+const statements = statementsOf(m0907)
 type Row = Record<string, unknown>
-const schema = async (d: D1Database) => (await d.prepare(
-  "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY type, name",
-).all<{ type: string; name: string; sql: string }>()).results
+const schema = (d: D1Database) => entriesOf(d)
 const OLD = 'account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, rev'
 
 const connection = (slug: string) => db.prepare(

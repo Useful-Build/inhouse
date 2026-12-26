@@ -9,13 +9,12 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { schemaOf, statementsOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
-/** A statement without its comment lines, on one line. */
-const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
 const m0841 = migrations.find(m => m.name.startsWith('0841_'))
-const statements = (m0841?.queries ?? []).map(clean).filter(q => q.length > 0)
+const statements = statementsOf(m0841)
 
 /** What 0840 added, written out from it. */
 const TABLES = ['proactive_gate', 'watch_checks', 'findings', 'proactive_briefs', 'proactive_slack_channels', 'proactive_runs', 'usage_calls', 'usage_pool_days']
@@ -26,27 +25,6 @@ const COLUMNS = [
   'chats.unattended',
 ]
 const INDEXES = ['outbox_actions_reverses', 'watch_checks_due', 'findings_check', 'proactive_runs_open', 'usage_calls_day']
-
-type Entry = { type: string; name: string; tbl_name: string; sql: string | null }
-/** The schema as the database holds it: every table, index, trigger and view, with each table's columns, keys and indexes. */
-async function schemaOf(db: D1Database) {
-  const entries = (await db.prepare(
-    "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY type, name",
-  ).all<Entry>()).results
-  const tables = []
-  for (const t of entries.filter(x => x.type === 'table')) {
-    const q = (sql: string) => db.prepare(sql).bind(t.name).all().then(r => r.results)
-    tables.push({
-      name: t.name,
-      sql: t.sql === null ? null : clean(t.sql),
-      columns: await q('SELECT name, type, "notnull", dflt_value, pk, hidden FROM pragma_table_xinfo(?) ORDER BY cid'),
-      foreignKeys: await q('SELECT "table", "from", "to", on_update, on_delete FROM pragma_foreign_key_list(?) ORDER BY id, seq'),
-      indexes: await q('SELECT name, "unique", origin, partial FROM pragma_index_list(?) ORDER BY name'),
-    })
-  }
-  const others = entries.filter(x => x.type !== 'table').map(x => ({ ...x, sql: x.sql === null ? null : clean(x.sql) }))
-  return { tables, others }
-}
 
 let before: Awaited<ReturnType<typeof schemaOf>>
 let after: Awaited<ReturnType<typeof schemaOf>>

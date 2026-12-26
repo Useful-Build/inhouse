@@ -9,7 +9,6 @@
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ToolInfo } from '../../hub/index/contract.ts'
 import { CATALOG } from '../../shared/catalog.ts'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS } from '../../shared/contract/settings-table.ts'
 import type { CheckOffTool } from '../../shared/contract/settings-table.ts'
@@ -17,29 +16,21 @@ import { TodayAnswerSchema } from '../../shared/contract/today.ts'
 import { CHECK_TOOL_NAMES, KIND_KEYS, PROBLEM_KINDS, READ_UNITS, gapOf, unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
-import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
-import { routineEnd } from '../routines/end.ts'
-import { endTaskId } from '../routines/keys.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
-import { quietStock } from '../stock/testing/support.ts'
-import { STORE_READS, STORE_TOOLS } from './test-kit.ts'
+import { ROUTINE, STORE_READS, STORE_TOOLS, addSlot as kitSlot, deliverEnd, hubTool, hubWith } from './test-kit.ts'
 import { checkToolsOffNow } from './check.ts'
 import { todayStore } from './store.ts'
 import { gapsOfSummary, toolsOfSummary } from './words.ts'
 
 const db = env.DB
-const ROUTINE = 'routine-morning-check'
-const DAY = '2026-06-01'
 const at = (iso: string) => Date.parse(iso)
 const NOW = at('2026-06-01T15:00:00Z') // 11:00 on June 1 in New York (the default zone)
 
 /** The address that earns each tool its logo, from the catalog: how the hub's list tells the check which tool a connection is. */
 const ENDPOINT = Object.fromEntries(CHECK_OFF_TOOLS.map(t => [t, CATALOG.find(e => e.key === t)?.endpoint])) as Record<CheckOffTool, string | undefined>
-const hubTool = (name: string, connector: string): ToolInfo => ({ name, connector, description: 'x', inputSchema: {} })
 const toolOf = (t: CheckOffTool) => hubTool(`${t}_list_things`, `mcp:${t}`)
 type Hub = { listTools: () => Promise<unknown> }
-const hubWith = (tools: ToolInfo[]): Hub => ({ listTools: async () => ({ ok: true as const, value: tools }) })
 
 type State = 'live' | 'paused' | 'login' | 'down'
 /** A brand-wide connection of `tool` as the hub lists it, in a state the check reads or can't. */
@@ -57,33 +48,16 @@ const item = (key: ProblemKey) => ({
 })
 const result = (keys: readonly ProblemKey[], over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items: keys.map(item), leads: [], ...over })
 
-let n = 0
-/** A Run now of the check made with `off` switched off, and the hub calls its turn made (each an allowed call, in order). */
-async function addSlot(claimed: number, calls: readonly string[], off: readonly string[]) {
-  const id = ++n
-  const key = `now|${ROUTINE}|off${String(id).padStart(10, '0')}`
-  const turnId = `t_off_${id}`
-  const chatId = `rc_off${id}`
+/** A Run now of the check made with `toolsOff` switched off, and the hub calls its turn made. */
+async function addSlot(claimed: number, calls: readonly string[], toolsOff: readonly string[]) {
   // One open Run now per routine: an earlier one of this test becomes a scheduled run.
   await db.prepare("UPDATE routine_slots SET kind = 'scheduled', local_time = '06:00' WHERE routine_id = ? AND kind = 'manual'").bind(ROUTINE).run()
-  await db.prepare(
-    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, turn_id)
-     VALUES (?, ?, 'manual', ?, NULL, 'America/New_York', ?, ?, 'started', ?, ?, 'p', ?, 1, 'm_system', ?, ?)`,
-  ).bind(key, ROUTINE, DAY, claimed, claimed + 600_000, chatId, `rs_off${id}`, JSON.stringify(off.length > 0 ? { toolsOff: off } : {}), claimed, turnId).run()
-  for (const [i, tool] of calls.entries()) {
-    await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, ?, 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', ?)")
-      .bind(turnId, i, chatId, `mcp__apps__${tool}`, claimed + i).run()
-  }
-  await quietStock(claimed)
-  return { key, turnId, runId: `r_off_${id}` }
+  return kitSlot({ claimed, kind: 'manual', calls, toolsOff })
 }
 
 const scheduler = new FakeScheduler()
-const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, hub: Hub, connections: Connections, end: Pick<TurnEndPayload, 'outcome' | 'failure'> = { outcome: 'done', failure: null }) => {
-  const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', ...end, structuredOutput: structured }
-  const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: db, HUB: hub, HUB_CONNECT: connections } as unknown as Env, scheduler, agent: { changed: () => {} } })
-}
+const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, hub: Hub, connections: Connections, end: Partial<TurnEndPayload> = {}) =>
+  deliverEnd(s, structured, nowMs, { hub, connections, end, scheduler })
 const read = async () => TodayAnswerSchema.parse(await todayStore({ db }).read(NOW))
 const slotRow = (key: string) => db.prepare('SELECT failure, result_text, skipped_tools_json, report_text FROM routine_slots WHERE slot_key = ?').bind(key)
   .first<{ failure: string | null; result_text: string | null; skipped_tools_json: string | null; report_text: string | null }>()

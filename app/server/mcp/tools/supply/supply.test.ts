@@ -270,6 +270,18 @@ describe('supply_get', () => {
     expect(await call('supply_get', { skus: ['cap', 'NOPE'] })).toMatchObject({ total: 2, not_found: ['NOPE'] })
     expect(await call('supply_get', { supplier: 'kestrel supply', limit: 1 })).toMatchObject({ total: 2, products: [{}] })
   })
+  it('tells a SKU that sold but comes from another supplier, or from none known, apart from one with no sales', async () => {
+    const r = await call('supply_get', { skus: ['ridge-30', 'CAP', 'NOPE'], supplier: 'Nobody' })
+    expect(r).toMatchObject({ total: 0, not_found: ['NOPE'] })
+    expect(r.not_from_supplier).toHaveLength(3)
+    expect(r.not_from_supplier).toEqual(expect.arrayContaining([{ sku: 'RIDGE-30', supplier: 'Kestrel Supply' }, { sku: 'CAP', supplier: 'Fieldhouse Goods' }, { sku: 'CAP', supplier: null }]))
+    expect(r.message).toContain('No product sold in that time with these SKUs: NOPE.')
+    expect(r.message).toMatch(/aren't known to come from Nobody: [^.]*RIDGE-30/)
+    // One product of a shared SKU is from the supplier, so the SKU was answered.
+    const cap = await call('supply_get', { skus: ['CAP'], supplier: 'Fieldhouse Goods' })
+    expect(cap).toMatchObject({ total: 1 })
+    expect(cap).not.toHaveProperty('not_from_supplier')
+  })
   it('says the store has not been read in full, rather than a plan from part of it', async () => {
     await db.prepare("DELETE FROM stock_sales_days WHERE local_date = '2026-11-08'").run()
     expect(await call('supply_get', {})).toEqual({ error: 'not_read', message: NOT_READ_TEXT })
@@ -327,6 +339,15 @@ describe('purchase_order_close', () => {
     await db.batch([7, 8].map(n => db.prepare("INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (?, ?, 'Kestrel Supply', 'USD', '2026-11-30', 'm_supply', 1)").bind(n, `ac_${n}`)))
     for (const n of [7, 8]) await call('purchase_order_close', { order: `PO-${n}`, why: 'cancelled' })
     expect((await db.prepare('SELECT fields_json FROM activity_lines ORDER BY rowid').all()).results).toEqual([{ fields_json: '{"number":7}' }, { fields_json: '{"number":8}' }])
+  })
+  it('an order whose Activity line fails to write stays open, and closing it again leaves the line', async () => {
+    await db.prepare("INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (7, 'ac_7', 'Kestrel Supply', 'USD', '2026-11-30', 'm_supply', 1)").run()
+    await db.prepare("CREATE TRIGGER no_lines BEFORE INSERT ON activity_lines BEGIN SELECT RAISE(ABORT, 'planted'); END").run()
+    try { await expect(call('purchase_order_close', { order: 'PO-7', why: 'arrived' })).rejects.toThrow('planted') }
+    finally { await db.prepare('DROP TRIGGER no_lines').run() }
+    expect(await db.prepare('SELECT closed_at_ms FROM purchase_orders').first()).toEqual({ closed_at_ms: null })
+    expect(await call('purchase_order_close', { order: 'PO-7', why: 'arrived' })).toMatchObject({ order: 'PO-7' })
+    expect((await db.prepare('SELECT fields_json FROM activity_lines').all()).results).toEqual([{ fields_json: '{"number":7}' }])
   })
   it('says which open orders have no count, and that a person says when they came in', async () => {
     await db.batch([7, 8].flatMap(n => [

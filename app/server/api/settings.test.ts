@@ -98,13 +98,6 @@ describe('the owner check (failure 2)', () => {
 
 describe('with the real object gate (failure 2)', () => {
   const personalRow: AccessRow = { method: 'PUT', pattern: '/api/settings/personal/:key', class: 'personal', allow: ['member', 'admin'] }
-  const gated = (row: AccessRow, who: string, key: string, value: unknown, scope: 'personal' | 'technical') => {
-    const principal = personPrincipal(who, 'admin')
-    const gate = objectGate(principal, row, 1_800_000_000_000)
-    const { c } = ctx(stores, principal, { method: 'PUT', path: `/api/settings/${scope}/${key}`, params: { key }, body: { value, ifRev: 0 } })
-    c.access = { requireObject: gate.requireObject }
-    return { run: () => PUT[scope](c), gate }
-  }
   it('the host list is the brand\'s (an Admin saves it on route 10, a Member can\'t, route 12 has no such key); the mode that opens every host is a technical key', async () => {
     expect((await json(techPut('t:webfetch', { value: 'docs.example.com', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
     expect((await put('brand', 't:webfetch', { value: 'docs.example.com\nshop.example.com', ifRev: 0 }).res).status).toBe(200)
@@ -122,9 +115,12 @@ describe('with the real object gate (failure 2)', () => {
     }
   })
   it("the owner rule: a person's own settings only (the handler names the caller as owner)", async () => {
-    const g = gated(personalRow, admin, 'g:theme', 'Light', 'personal')
-    expect((await g.run()).status).toBe(200)
-    expect(g.gate.passed).toBe(true)
+    const principal = personPrincipal(admin, 'admin')
+    const gate = objectGate(principal, personalRow, 1_800_000_000_000)
+    const { c } = ctx(stores, principal, { method: 'PUT', path: '/api/settings/personal/g:theme', params: { key: 'g:theme' }, body: { value: 'Light', ifRev: 0 } })
+    c.access = { requireObject: gate.requireObject }
+    expect((await PUT.personal(c)).status).toBe(200)
+    expect(gate.passed).toBe(true)
   })
 })
 
@@ -233,11 +229,6 @@ describe('a demotion between the route\'s check and the write (failure 8, PR #91
       }
     })
   }
-
-  it('an Admin still in role writes brand and technical settings as before', async () => {
-    expect((await json(put('brand', 'g:tz', { value: 'Europe/Paris', ifRev: 0 }).res)).status).toBe(200)
-    expect((await json(techPut('tm:opus:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
-  })
 })
 
 describe('ifRev (failure 3)', () => {

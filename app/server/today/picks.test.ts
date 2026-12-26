@@ -16,20 +16,13 @@ import { PicksSchema } from '../../shared/contract/picks.ts'
 import type { Picks } from '../../shared/contract/picks.ts'
 import { TodayAnswerSchema } from '../../shared/contract/today.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
-import type { DueTask } from '../do/brand-agent/scheduler.ts'
-import { routineEnd } from '../routines/end.ts'
-import { endTaskId } from '../routines/keys.ts'
 import { FakeScheduler, wrapD1 } from '../routines/test-kit.ts'
-import { quietStock } from '../stock/testing/support.ts'
-import { SHOPIFY, STORE_TOOLS, hubWith, storeCalls, tool } from './test-kit.ts'
+import { DAY, SHOPIFY, STORE_TOOLS, addSlot, deliverEnd, hubWith, n, tool } from './test-kit.ts'
 import { todayStore } from './store.ts'
 
 const db = env.DB
-const ROUTINE = 'routine-morning-check'
-const DAY = '2026-06-01'
 const at = (iso: string) => Date.parse(iso)
 const NOW = at('2026-06-01T15:00:00Z') // 11:00 on June 1 in New York (the default zone)
-
 
 /** One of a connection's tools as the hub lists it, offered for reading unless `over` says otherwise. */
 const hubTool = (name: string, over: Record<string, unknown> = {}) => ({ name, hubName: `x_${name}`, defHash: 'a'.repeat(64), mode: 'read', hidden: null, ...over })
@@ -63,29 +56,9 @@ const storeSales = () => db.prepare('INSERT OR REPLACE INTO today_summaries (loc
 /** The leads as stored: the sales change's figure is the code's, from the day's figures. */
 const STORED_LEADS = LEADS.map(l => (l.kind === 'sales-change' ? { ...l, fact: '$112 in the last 7 days, up from $100 the 7 days before' } : l))
 
-let n = 0
-async function addSlot(over: { claimed: number; kind?: 'scheduled' | 'manual'; storeCall?: boolean }) {
-  const id = ++n
-  const kind = over.kind ?? 'scheduled'
-  const key = kind === 'scheduled' ? `${ROUTINE}|${DAY}|06:00` : `now|${ROUTINE}|pick${String(id).padStart(8, '0')}`
-  const turnId = `t_picks_${id}`
-  await db.prepare(
-    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, turn_id)
-     VALUES (?, ?, ?, ?, ?, 'America/New_York', ?, ?, 'started', ?, ?, 'p', '{}', 1, 'm_system', ?, ?)`,
-  ).bind(key, ROUTINE, kind, DAY, kind === 'scheduled' ? '06:00' : null, over.claimed, over.claimed + 600_000, `rc_picks${id}`, `rs_picks${id}`, over.claimed, turnId).run()
-  if (over.storeCall !== false) {
-    await storeCalls(turnId, `rc_picks${id}`)
-  }
-  await quietStock(over.claimed)
-  return { key, turnId, runId: `r_picks_${id}` }
-}
-
 const scheduler = new FakeScheduler()
-const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}, hub: { listTools: () => Promise<unknown> } = SHOPIFY, d1: D1Database = db, connections: Connections = NONE) => {
-  const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
-  const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: d1, HUB: hub, HUB_CONNECT: connections } as unknown as Env, scheduler, agent: { changed: () => {} } })
-}
+const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, end: Partial<TurnEndPayload> = {}, hub: { listTools: () => Promise<unknown> } = SHOPIFY, d1: D1Database = db, connections: Connections = NONE) =>
+  deliverEnd(s, structured, nowMs, { hub, connections, end, d1, scheduler })
 
 const rows = async () => (await db.prepare('SELECT slot_key, run_id, leads_json, picks_json FROM today_picks ORDER BY slot_key').all<{ slot_key: string; run_id: string; leads_json: string; picks_json: string }>()).results
 const served = async (nowMs = NOW): Promise<Picks | null> => TodayAnswerSchema.parse(await todayStore({ db }).read(nowMs)).picks
@@ -245,7 +218,7 @@ describe('only the newest valid run (failure 3)', () => {
 
 describe('leads only from what was read (failure 4)', () => {
   it('a complete claim from a turn with no store call stores picks without its leads', async () => {
-    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), storeCall: false })
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), calls: [] })
     await deliver(s, result({ items: [] }), at('2026-06-01T10:03:00Z'))
     const [row] = await rows()
     expect(JSON.parse(row!.leads_json)).toEqual([])
@@ -280,7 +253,7 @@ describe('leads only from what was read (failure 4)', () => {
   })
 
   it('no store call clears the leads whatever the claimed coverage (an incomplete claim with no gap on them too)', async () => {
-    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), storeCall: false })
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), calls: [] })
     await deliver(s, result({ coverage: 'incomplete', gaps: ['returns'], items: [], leads: [lead('repeat-customers')] }), at('2026-06-01T10:03:00Z'))
     expect(await storedLeads()).toEqual([])
     expect((await db.prepare('SELECT failure, result_text FROM routine_slots WHERE slot_key = ?').bind(s.key).first())).toMatchObject({ failure: 'incomplete' })

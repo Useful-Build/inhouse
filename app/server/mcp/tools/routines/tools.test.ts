@@ -68,7 +68,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   await fresh()
   await setZone('America/New_York')
-  await setStage('Act')
 })
 
 describe('legacy stage settings do not gate routines', () => {

@@ -17,7 +17,7 @@ import { outbox, requestCtx, resetOutbox, tagArgs, world } from '../outbox/test-
 import { routineRun } from '../permissions/test-support.ts'
 import { noticeReader } from '../notices/read.ts'
 import { renderNotice } from '../notices/render.ts'
-import { Crash, MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setStage, setZone, slotsOf, wrapD1 } from './test-kit.ts'
+import { Crash, MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setZone, slotsOf, wrapD1 } from './test-kit.ts'
 import type { FakeTurn, Harness } from './test-kit.ts'
 
 const CREATOR = 'm_w2_end_creator'
@@ -45,7 +45,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   await fresh()
   await setZone('America/New_York')
-  await setStage('Act')
   broken = false
 })
 

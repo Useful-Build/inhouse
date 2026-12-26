@@ -12,19 +12,12 @@
 import fc from 'fast-check'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
-import { endTaskId } from '../routines/keys.ts'
-import { routineEnd } from '../routines/end.ts'
-import { FakeScheduler } from '../routines/test-kit.ts'
-import { quietStock } from '../stock/testing/support.ts'
-import { SHOPIFY, storeCalls } from './test-kit.ts'
+import { DAY, ROUTINE, SHOPIFY, addSlot as kitSlot, deliverEnd } from './test-kit.ts'
 import { itemId } from './ids.ts'
 import { todayStore } from './store.ts'
 
 const db = env.DB
-const ROUTINE = 'routine-morning-check'
-const DAY = '2026-06-01' // a Monday: 06:00, 13:00 and 18:00 in New York (the default zone)
 const at = (iso: string) => Date.parse(iso)
 const MEMBER = 'm_checks_member'
 
@@ -48,26 +41,10 @@ const nameOfTitle = (t: string) => t.replace('Title of ', '') as Name
 
 /** The day's scheduled times in New York (EDT, UTC-4) as claimed instants. */
 const TIMES = [['06:00', '2026-06-01T10:00:00Z'], ['13:00', '2026-06-01T17:00:00Z'], ['18:00', '2026-06-01T22:00:00Z']] as const
-let n = 0
-async function addSlot(time: string, claimedIso: string, localDate = DAY) {
-  const id = ++n
-  const key = `${ROUTINE}|${localDate}|${time}`
-  const turnId = `t_checks_${id}`
-  const claimed = at(claimedIso)
-  await db.prepare(
-    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, turn_id)
-     VALUES (?, ?, 'scheduled', ?, ?, 'America/New_York', ?, ?, 'started', ?, ?, 'p', '{}', 1, 'm_system', ?, ?)`,
-  ).bind(key, ROUTINE, localDate, time, claimed, claimed + 600_000, `rc_checks${id}`, `rs_checks${id}`, claimed, turnId).run()
-  await storeCalls(turnId, `rc_checks${id}`)
-  await quietStock(claimed)
-  return { key, turnId, runId: `r_checks_${id}`, claimed }
-}
+const addSlot = (time: string, claimedIso: string) => kitSlot({ time, claimed: at(claimedIso) })
 type Slot = Awaited<ReturnType<typeof addSlot>>
-const deliver = (s: Slot, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}) => {
-  const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
-  const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [] }) } } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
-}
+const deliver = (s: Slot, structured: unknown, nowMs: number, end: Partial<TurnEndPayload> = {}) =>
+  deliverEnd(s, structured, nowMs, { hub: SHOPIFY, connections: { listConnections: async () => ({ ok: true, value: [] }) }, end })
 type Run = { kind: 'complete' | 'incomplete' | 'failed' | 'invalid'; found: Name[]; gaps: (typeof AREAS)[number][] }
 async function runAt(i: number, r: Run): Promise<Slot> {
   const [time, iso] = TIMES[i]

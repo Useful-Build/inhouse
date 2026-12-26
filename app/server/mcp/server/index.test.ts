@@ -4,7 +4,7 @@
 //     through, `initialize` not negotiating (echo a version it speaks, else its newest);
 //  2. `tools/list` not exactly the approved 20, or the always-loaded seven wrong (names and the seven are literals here, from
 //     agent-tools, never read from the registry), or a tool without an object input schema;
-//  3. an unbuilt tool doing anything but a typed `not_available_yet`; an unknown tool not a protocol error; bad
+//  3. an unknown tool not a protocol error; bad
 //     arguments not a tool error the agent can read;
 //  4. a routine's run (the system row) saving a "person" fact;
 //  5. a description that promises what the server doesn't do (history over routine runs; notifications by email).
@@ -42,25 +42,6 @@ const THE_20 = [
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
 const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'routine_create', 'history_search', 'notification_send', 'check_back']
-const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list', 'history_search', 'history_read',
-  // The routine tools.
-  'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
-  // The notification_send tool.
-  'notification_send',
-  // The member_find tool (its own tests: tools/team/member-find.test.ts).
-  'member_find',
-  // Brand skills.
-  'skill_save',
-  // The approval tools (their own tests: tools/approvals/tools.test.ts).
-  'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
-  // The Library tools (their own tests: tools/library/).
-  'library_search', 'library_get', 'library_delete',
-  // The question tool and the connect card (their own tests: tools/questions/).
-  'question_ask', 'connect_propose',
-  // The check-back (its own tests: tools/check-back/).
-  'check_back',
-  // The supply tools (their own tests: tools/supply/).
-  'supply_get', 'supply_save', 'purchase_order_close']
 
 const post = (body: string, headers: Record<string, string> = {}, scope = SCOPE) =>
   handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers } }), scope, { db, now: () => NOW })
@@ -150,16 +131,6 @@ describe('tools/list (failure 2)', () => {
 })
 
 describe('tools/call (failure 3)', () => {
-  it('every unbuilt tool answers a typed not_available_yet, and writes nothing', async () => {
-    const before = await db.prepare('SELECT COUNT(*) AS n FROM memories').first<number>('n')
-    for (const name of THE_20.filter(n => !BUILT.includes(n))) {
-      const r = await call(name, { anything: 1 })
-      expect(r.isError, name).toBe(true)
-      expect(dataOf(r), name).toEqual({ error: 'not_available_yet' })
-      expect(r.content[0].text, name).toContain(`${name} isn't available yet`)
-    }
-    expect(await db.prepare('SELECT COUNT(*) AS n FROM memories').first<number>('n')).toBe(before)
-  })
   it('an unknown tool is a protocol error (-32602); bad arguments are a tool error the agent reads', async () => {
     expect((await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'memory_delete', arguments: {} } })).body).toEqual({ jsonrpc: '2.0', id: 3, error: { code: -32602, message: 'Unknown tool: memory_delete' } })
     expect((await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: {} })).body).toEqual({ jsonrpc: '2.0', id: 3, error: { code: -32602, message: 'Unknown tool: (no name)' } })

@@ -15,9 +15,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TodayFixSchema } from '../../shared/contract/today.ts'
 import { openStores } from '../db/stores.ts'
 import { ctx, person, personPrincipal, reset } from '../db/test-support.ts'
+import { PRICED_CATALOG } from '../testing/priced-catalog.ts'
 import { checkBackTaskId } from '../do/brand-agent/check-back.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
-import { CATALOG } from '../model/catalog.ts'
 import { fixText } from '../prompt/fix.ts'
 import type { HandlerContext } from '../routes.ts'
 import { STARTING_MS } from '../today/fixes.ts'
@@ -27,9 +27,7 @@ import { startFixWith } from './today.ts'
 
 const db = env.DB
 const stores = openStores(env)
-const route = startFixWith(CATALOG.map(m => ({
-  ...m, price: { tiers: [{ uptoInputTokens: null, input: 1, output: 1, cacheWrite5m: 1, cacheWrite1h: 1, cacheRead: 1 }], fastModeMultiplier: null, geoMultipliers: {}, webSearchPerUse: 1 },
-})))
+const route = startFixWith(PRICED_CATALOG)
 let u = 0
 let alice: string
 let bob: string

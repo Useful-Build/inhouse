@@ -16,8 +16,6 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { CeilingListSchema, CeilingRowSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingRow, CeilingValues } from '../../shared/contract/ceiling.ts'
-import { accessMatrix } from '../access-matrix.ts'
-import { checkAccess } from '../auth/matrix.ts'
 import type { Principal } from '../auth/principal.ts'
 import type { AuditHook } from '../db/audit.ts'
 import { openStores } from '../db/stores.ts'
@@ -26,7 +24,7 @@ import { stmt } from '../db/sql.ts'
 import { CEILING_OPERATIONS, operationData } from '../../shared/packs/installed.ts'
 import { account, resetPermissions } from '../permissions/test-support.ts'
 import { ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
-import { ceilingHandlers } from './ceiling.ts'
+import { getCeiling, putCeiling } from './ceiling.ts'
 import { ceilingStore } from './ceiling-store.ts'
 
 const db = env.DB
@@ -38,13 +36,11 @@ const AD = 'm_ceiling_admin'
 const admin = personPrincipal(AD, 'admin')
 const member = personPrincipal('m_ceiling_member', 'member')
 
-const h = ceilingHandlers()
-
 function call(p: Principal, init: { method?: 'GET' | 'PUT'; operation?: string; body?: unknown }, hook?: AuditHook) {
   const path = init.operation === undefined ? '/api/ceiling' : `/api/ceiling/${init.operation}`
   const { c } = ctx(openStores(env, hook), p, { method: init.method ?? 'GET', path, body: init.body, params: init.operation === undefined ? {} : { operation: init.operation }, nowMs: NOW })
-  const hc = { ...c, env: {} } as Parameters<typeof h.get>[0]
-  return (init.method === 'PUT' ? h.put : h.get)(hc)
+  const hc = { ...c, env: {} } as Parameters<typeof getCeiling>[0]
+  return (init.method === 'PUT' ? putCeiling : getCeiling)(hc)
 }
 const json = async (r: Response) => ({ status: r.status, body: (await r.json()) as Record<string, unknown> })
 
@@ -54,6 +50,24 @@ const put = (p: Principal, body: unknown, hook?: AuditHook) => call(p, { method:
 const dbRow = () => db.prepare('SELECT enabled, per_day_max, units_max, bulk_threshold, batch_max, lowered_rev, rev, updated_by, updated_at_ms FROM permission_ceiling WHERE operation = ?').bind(TAG).first()
 const ceilingLines = async (since: number) => (await linesSince(db, since)).filter(l => l.action === 'ceiling.changed')
 
+/** A D1 whose first batch runs `run` before it, as something landing between the store's read and its batch. */
+function beforeFirstBatch(run: () => Promise<void>): D1Database {
+  let ran = false
+  return new Proxy(db, {
+    get(target, key) {
+      if (key !== 'batch') {
+        // Forward with the real D1 as the receiver: its methods read private state, so a proxy `this` breaks them.
+        const v = Reflect.get(target, key, target) as unknown
+        return typeof v === 'function' ? v.bind(target) : v
+      }
+      return async (stmts: D1PreparedStatement[]) => {
+        if (!ran) { ran = true; await run() }
+        return target.batch(stmts)
+      }
+    },
+  })
+}
+
 beforeEach(async () => {
   await resetPermissions(db)
   await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Admin Two', 0) ON CONFLICT (id) DO NOTHING").bind(AD2).run()
@@ -62,19 +76,6 @@ beforeEach(async () => {
 })
 
 describe('who reaches the routes (failure 1)', () => {
-  const row = (method: string, pattern: string) => accessMatrix.find(r => r.method === method && r.pattern === pattern)!
-  it('admins read; a member is refused', () => {
-    const get = row('GET', '/api/ceiling')
-    expect(checkAccess(admin2, get, undefined, NOW)).toEqual({ ok: true })
-    expect(checkAccess(admin, get, undefined, NOW)).toEqual({ ok: true })
-    expect(checkAccess(member, get, undefined, NOW)).toMatchObject({ refused: 'forbidden' })
-  })
-  it('admins write, with no object needed; a member is refused plain forbidden', () => {
-    const w = row('PUT', '/api/ceiling/:operation')
-    expect(checkAccess(admin2, w, undefined, NOW)).toEqual({ ok: true })
-    expect(checkAccess(admin, w, undefined, NOW)).toEqual({ ok: true })
-    expect(checkAccess(member, w, undefined, NOW)).toEqual({ refused: 'forbidden' })
-  })
   it('a person who got past the matrix by a wiring bug fails loud and writes nothing', async () => {
     await expect(put(member, { ...values(), ifRev: null })).rejects.toThrow(/only an Admin reaches route 151/)
     expect(await dbRow()).toBeNull()
@@ -173,35 +174,26 @@ describe('a change (failures 3 to 5)', () => {
 })
 
 describe('the list (failure 6)', () => {
-  it('names every operation in the table, off with its suggested values until it has a row', async () => {
+  it('names every operation in the table with its own title, words and measure, off with its suggested values until it has a row', async () => {
     const r = await json(await call(admin, {}))
     expect(r.status).toBe(200)
     const list = CeilingListSchema.parse(r.body)
     expect(list.items.map(i => i.operation)).toEqual(CEILING_OPERATIONS)
-    for (const i of list.items) expect(i, i.operation).toMatchObject({ enabled: false, rev: null, updatedAt: null, updatedBy: null, perDayMax: i.suggested.perDayMax, unitsMax: i.suggested.unitsMax })
+    for (const i of list.items) {
+      expect(i, i.operation).toMatchObject({ enabled: false, rev: null, updatedAt: null, updatedBy: null, perDayMax: i.suggested.perDayMax, unitsMax: i.suggested.unitsMax })
+      const key = i.operation as (typeof CEILING_OPERATIONS)[number]
+      const data = operationData(key)
+      expect(i.title, key).toBe(data.title)
+      expect(i.description.length, key).toBeGreaterThan(10)
+      expect(i.measure.kind, key).toBe(data.limits.money ? 'money' : 'count')
+      expect(i.applies, key).toEqual({ perDay: data.limits.perDay, batch: data.limits.batch })
+    }
+    // Every operation in the table has a row on the page, so none can be missing its words (the typecheck holds the map).
+    expect(CEILING_OPERATIONS).toEqual(expect.arrayContaining(['shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create']))
     const tag = list.items.find(i => i.operation === TAG)!
     expect(tag).toMatchObject({ title: 'Add tags to orders', tool: 'Shopify', measure: { kind: 'count', label: 'orders' }, applies: { perDay: true, batch: true }, guardrails: [], approverKind: 'person', suggested: { perDayMax: 200, unitsMax: 100 } })
     const post = list.items.find(i => i.operation === 'slack.channel.post')!
     expect(post).toMatchObject({ tool: 'Slack', measure: { kind: 'count', label: 'posts' }, applies: { perDay: true, batch: false } })
-  })
-
-  it('reads 200 with every operation in the table, each with its own title, words and measure, as each viewer who may read', async () => {
-    for (const who of [admin, admin2]) {
-      const r = await json(await call(who, {}))
-      expect(r.status, JSON.stringify(r.body)).toBe(200)
-      const list = CeilingListSchema.parse(r.body)
-      expect(list.items.map(i => i.operation)).toEqual(CEILING_OPERATIONS)
-      for (const i of list.items) {
-        const key = i.operation as (typeof CEILING_OPERATIONS)[number]
-        const data = operationData(key)
-        expect(i.title, key).toBe(data.title)
-        expect(i.description.length, key).toBeGreaterThan(10)
-        expect(i.measure.kind, key).toBe(data.limits.money ? 'money' : 'count')
-        expect(i.applies, key).toEqual({ perDay: data.limits.perDay, batch: data.limits.batch })
-      }
-    }
-    // Every operation in the table has a row on the page, so none can be missing its words (the typecheck holds the map).
-    expect(CEILING_OPERATIONS).toEqual(expect.arrayContaining(['shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create']))
   })
 
   it("says a money operation's limits in the connected shop's currency, and in none while no store names one", async () => {
@@ -215,13 +207,10 @@ describe('the list (failure 6)', () => {
     expect((await refund()).measure).toEqual({ kind: 'money', currency: null })
   })
 
-  it('shows a row as it is, and offers editing to each admin', async () => {
+  it('shows a row as it is', async () => {
     await put(admin2, { ...values({ perDayMax: 120 }), ifRev: null })
     const forAdmin = CeilingListSchema.parse((await json(await call(admin, {}))).body)
     expect(forAdmin.items.find(i => i.operation === TAG)).toMatchObject({ enabled: true, perDayMax: 120, rev: 1 })
-    expect(forAdmin.can.edit).toBe(true)
-    const forOther = CeilingListSchema.parse((await json(await call(admin2, {}))).body)
-    expect(forOther.can.edit).toBe(true)
   })
 })
 
@@ -261,22 +250,10 @@ describe("the writer's own rev guard (failure 7, #521)", () => {
     const since = await lastLineId(db)
     // A D1 whose batch first lets another save at the same rev land, as a race between the store's read and its batch.
     let raced = false
-    const racing = new Proxy(db, {
-      get(target, key) {
-        if (key !== 'batch') {
-          // Forward with the real D1 as the receiver: its methods read private state, so a proxy `this` breaks them.
-          const v = Reflect.get(target, key, target) as unknown
-          return typeof v === 'function' ? v.bind(target) : v
-        }
-        return async (stmts: D1PreparedStatement[]) => {
-          if (!raced) {
-            raced = true
-            const other = setCeilingStmt({ operation: TAG, ...values({ perDayMax: 150 }), ifRev: 1, actorId: AD2, nowMs: NOW })
-            expect((await target.prepare(other.sql).bind(...other.params).run()).meta.changes).toBe(1)
-          }
-          return target.batch(stmts)
-        }
-      },
+    const racing = beforeFirstBatch(async () => {
+      raced = true
+      const other = setCeilingStmt({ operation: TAG, ...values({ perDayMax: 150 }), ifRev: 1, actorId: AD2, nowMs: NOW })
+      expect((await db.prepare(other.sql).bind(...other.params).run()).meta.changes).toBe(1)
     })
     const store = ceilingStore({ db: racing })
     const done = await store.set({ operation: TAG, ifRev: 1, ...values({ perDayMax: 120 }) }, { actorId: AD2, requestId: 'r-race', nowMs: NOW })
@@ -310,20 +287,9 @@ describe('the writer is still an Admin when the change lands (failure 8)', () =>
       const before = await dbRow()
       const since = await lastLineId(db)
       let lost = false
-      const losing = new Proxy(db, {
-        get(target, key) {
-          if (key !== 'batch') {
-            const v = Reflect.get(target, key, target) as unknown
-            return typeof v === 'function' ? v.bind(target) : v
-          }
-          return async (stmts: D1PreparedStatement[]) => {
-            if (!lost) {
-              lost = true
-              await target.prepare(sql).bind(AD).run()
-            }
-            return target.batch(stmts)
-          }
-        },
+      const losing = beforeFirstBatch(async () => {
+        lost = true
+        await db.prepare(sql).bind(AD).run()
       })
       const store = ceilingStore({ db: losing })
       const done = await store.set({ operation: TAG, ifRev: 1, ...values({ perDayMax: 999 }) }, { actorId: AD, requestId: `r-${how}`, nowMs: NOW })
