@@ -91,7 +91,8 @@ it.runIf(process.env.PROP_SEED_PLANT === '1')(PLANTED, () => {
 it.skipIf(process.env.PROP_SEED_NESTED === '1')('a property\'s failure ends with the command that replays it', () => {
   const env: Record<string, string | undefined> = { ...process.env, PROP_SEED: '-1488903755', PROP_SEED_PLANT: '1', PROP_SEED_NESTED: '1', NO_COLOR: '1', FORCE_COLOR: '0' }
   for (const k of ['VITE_PROP_RUNS', 'PROP_TIER', 'PROP_SHARE', 'TEST_INVENTORY_OUT', 'PLANTED_FAULT', 'PROP_BUDGET_PRINTED']) delete env[k]
-  const r = spawnSync(process.execPath, [VITEST, 'run', '--project', 'node', 'build-support/prop-seed.test.ts', '-t', PLANTED], {
+  // One reporter: on GitHub, Vitest adds a second that prints each error again, and the replay is counted below.
+  const r = spawnSync(process.execPath, [VITEST, 'run', '--reporter=default', '--project', 'node', 'build-support/prop-seed.test.ts', '-t', PLANTED], {
     cwd: APP, encoding: 'utf8', timeout: NESTED_MS, killSignal: 'SIGKILL', env,
   })
   const out = `${r.stdout}\n${r.stderr}`
