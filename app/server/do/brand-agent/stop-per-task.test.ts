@@ -203,6 +203,25 @@ describe('the rest of the task (failure 2)', () => {
 })
 
 describe("the message that took in an earlier task's answer (failure 2)", () => {
+  it("a long job files a change and runs out of budget at the answer to its question: Stop on the message that was to take the answer in ends that change's follow-up too", () => inAgent(async h => {
+    const { chat, id, step } = await jobStep(h, true)
+    const reserve = h.usage.reserve.bind(h.usage)
+    h.usage.reserve = async t => (t.jobId === undefined ? reserve(t) : { refused: 'job_budget' })
+    const mine = await send(h, chat)
+    const what = aQuestion()
+    await asks(h, step, what, 2)
+    await answered(h, step, what)
+    await h.tick(0)
+    // The job ended by itself, so its own row doesn't say the person stopped it: only the marks on its turns do.
+    expect(jobsOf(h)).toMatchObject([{ state: 'ended', outcome: 'budget' }])
+    expect(liveIn(h, chat)).toBe(mine)
+    expect(h.core.stop(mine, by)).toEqual({ ok: true })
+    await settled(id)
+    await asksOf(h).deliver(id)
+    await settle()
+    expect(results(h, chat)).toEqual([])
+  }))
+
   it("a crashed answer's turn, then their message is given the answer and writes: Stop on it ends the earlier task's change too", () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const card = await asked(h, turnId, chat)

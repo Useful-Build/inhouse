@@ -333,11 +333,13 @@ export const MORNING_CHECK_ANSWER = {
   items: [
     {
       key: 'late-orders', sev: '#b97a14', area: 'Orders', title: 'Orders waiting to ship', sub: 'Unfulfilled for more than 3 days',
-      cost: { minor: 13681, currency: 'USD' }, number: null, costNote: 'Value of the orders waiting', next: 'Ship the oldest orders today',
+      cost: { minor: 13681, currency: 'USD' }, number: null, measure: null, costNote: 'Value of the orders waiting', next: 'Ship the oldest orders today',
       found: [['Orders', '1']], sources: [{ n: '#1001', text: 'Lite Trekking Poles, unfulfilled' }], since: null,
     },
   ],
   leads: [{ kind: 'sales-change', tool: 'shopify', fact: '$1,368 this week against $1,140 last week.', value: '20%' }],
+  more: [],
+  ignored: [],
 }
 
 /** The `late-orders` scenario's answer: a table of at most LATE_ORDERS_BOUND rows, then the sources it read. */
@@ -358,7 +360,7 @@ export const LATE_ORDERS_TEXT = [
  * The `morning-check` scenario's result when its read failed (the case's shop answers errors, as the graded set's
  * `outage-all` does): nothing read, so no items, and every area a gap (shared/contract/today.ts GAP_AREAS).
  */
-export const MORNING_CHECK_OUTAGE_ANSWER = { coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [], leads: [] }
+export const MORNING_CHECK_OUTAGE_ANSWER = { coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [], leads: [], more: [], ignored: [] }
 
 /**
  * The code mode script the `connectors-codemode` scenario runs: a literal copy of the measured "lowest stock" reference script

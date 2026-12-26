@@ -48,6 +48,8 @@ function backend(o: { refuseTurns?: boolean; holdFirstCreate?: boolean; failFirs
   const missing = () => new Response(JSON.stringify({ error: { code: 'not_found' } }), { status: 404 })
   const chats = new Map<string, { id: string; title: string }>()
   const creates: string[] = []
+  /** Chats the server has that the list's first page doesn't hold. */
+  const older = new Map<string, { id: string; title: string }>()
   const base = server(reads())
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input), 'http://x.test')
@@ -63,6 +65,12 @@ function backend(o: { refuseTurns?: boolean; holdFirstCreate?: boolean; failFirs
     }
     if (at === 'GET /api/chats?limit=50') return answer({ items: [...chats.values()].map(c => chatRow(c.id, { title: c.title })), nextCursor: null })
     if (at === 'GET /api/runs/active') return answer({ runs: [] })
+    // Route 24: a chat the server has, or a 404.
+    const read = /^GET \/api\/chats\/([^/?]+)$/.exec(at)
+    if (read) {
+      const c = chats.get(read[1]!) ?? older.get(read[1]!)
+      return c ? answer({ chat: chatRow(c.id, { title: c.title }), messages: [], files: [], nextCursor: null, runs: [] }) : missing()
+    }
     if (o.refuseTurns && /^POST \/api\/chats\/[^/]+\/turns$/.test(at)) return new Response(JSON.stringify({ error: { code: 'unavailable', message: 'The agent is paused.' } }), { status: 503 })
     const file = /^POST \/api\/chats\/([^/]+)\/attachments$/.exec(at)
     if (file) {
@@ -80,7 +88,7 @@ function backend(o: { refuseTurns?: boolean; holdFirstCreate?: boolean; failFirs
     if (turn) return answer({ runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' })
     return base.fetch(input, init)
   }
-  return { fetch, chats, creates, files }
+  return { fetch, chats, older, creates, files }
 }
 
 /** A socket that answers an attach with the whole run: a short answer, then the run's end. */
@@ -182,6 +190,44 @@ test('a chat started here and deleted in another tab leaves the lists, and stays
   await page.ui().ask('Another question', { fromComposer: true })
   await page.answered()
   expect(page.listed().map(c => c.id)).toEqual([page.ui().chatId])
+})
+
+test('the open chat this tab started, deleted in another tab, is marked gone', async () => {
+  const be = backend()
+  const page = await load(be)
+  page.ui().go('today')
+  await page.ui().ask(Q, { fromComposer: true })
+  const id = page.ui().chatId as string
+  await page.answered()
+
+  be.chats.delete(id)
+  page.chatsChanged()
+  await vi.waitFor(() => expect(page.ui().history[id]?.gone).toBe(true))
+})
+
+test('the open chat this tab did not start: deleted elsewhere it is gone, merely off the first page it stays open', async () => {
+  const be = backend()
+  be.chats.set('c_deleted', { id: 'c_deleted', title: 'Deleted' })
+  be.chats.set('c_older', { id: 'c_older', title: 'Older' })
+  const page = await load(be)
+  const open = async (id: string) => {
+    page.ui().openChat(id)
+    page.ui().loadHistory(id)
+    await page.until(s => s.history[id]?.state === 'ready')
+  }
+  await open('c_older')
+  be.older.set('c_older', be.chats.get('c_older')!)
+  be.chats.delete('c_older')
+  page.chatsChanged()
+  // Dropped by the list, then put back by its own read.
+  await vi.waitFor(() => expect(page.listed().map(c => c.id)).toEqual(expect.arrayContaining(['c_older', 'c_deleted'])))
+  expect(page.ui().history.c_older?.gone).toBeUndefined()
+
+  await open('c_deleted')
+  be.chats.delete('c_deleted')
+  page.chatsChanged()
+  await vi.waitFor(() => expect(page.ui().history.c_deleted?.gone).toBe(true))
+  expect(page.listed().map(c => c.id)).not.toContain('c_deleted')
 })
 
 test('a reload before the server answered the create keeps the chat and its question, and creates it once', async () => {

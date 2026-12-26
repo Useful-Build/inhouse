@@ -10,7 +10,7 @@ export function postTurn(http: Transport, k: Contract, chatId: string, input: Ch
   const body = k.BODIES.sendTurn.safeParse({
     clientTurnKey: input.clientTurnKey, text: input.text, ...(input.quote !== undefined ? { quote: input.quote } : {}),
     ...(input.priority !== undefined ? { priority: input.priority } : {}), model: input.model,
-    ...(input.replacesRun !== undefined ? { replacesRun: input.replacesRun } : {}), ...(input.attachments ? { attachments: input.attachments } : {}),
+    ...(input.replacesRun !== undefined ? { replacesRun: input.replacesRun } : {}), ...(input.replacesTurn !== undefined ? { replacesTurn: input.replacesTurn } : {}), ...(input.attachments ? { attachments: input.attachments } : {}),
     ...(input.connectionsOff?.length ? { connectionsOff: input.connectionsOff } : {}), ...(title !== undefined ? { title } : {}),
   })
   if (!body.success) return Promise.reject(new AgentError('invalid', "That message can't be sent. Check it and try again."))

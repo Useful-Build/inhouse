@@ -187,6 +187,7 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
   const r = await openOutbox({
     db, requestId, now: () => nowMs,
     facts: outboxFacts({ db, hubAccounts: () => hubAccountFacts({ connect, db, nowMs, requestId, log: entry => console.log(entry) }) }),
+    turnLive: async () => true, // The check's own post, made once its turn is over: no Stop ends it.
     schedule: async (actionId, atMs) => { ctx.scheduler.schedule({ id: sendTaskId(actionId), kind: SEND_KIND, dueAtMs: atMs }) },
   }).request(
     {

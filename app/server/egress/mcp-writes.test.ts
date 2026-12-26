@@ -402,7 +402,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
 
     // Defense-in-depth: direct `outbox.request` (bypassing `connectedCall`) still refuses via `McpCallArgsSchema`.
     const port = openOutbox({
-      db, requestId: fresh('p'), now: () => T0, schedule: async () => {},
+      db, requestId: fresh('p'), now: () => T0, turnLive: async () => true, schedule: async () => {},
       facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
     })
     for (const [bad] of badPayloads) {
@@ -587,7 +587,7 @@ describe('no switch and no ceiling row: the confirmed tool and its own OK decide
 
   it('a proposal straight to the outbox makes its exact card whatever is left over, and a ceiling row never stands in for its OK', async () => {
     const port = () => openOutbox({
-      db, requestId: fresh('p'), now: () => T0, schedule: async () => {},
+      db, requestId: fresh('p'), now: () => T0, turnLive: async () => true, schedule: async () => {},
       facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
     })
     const proposal = { operation: 'mcp.tool.call' as const, args: { connection: 'mcp:notes', tool: 'notes_write', arguments: ARGS } }

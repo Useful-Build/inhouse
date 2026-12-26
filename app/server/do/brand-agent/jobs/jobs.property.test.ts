@@ -89,8 +89,11 @@ function endEvents(how: End, entries: number): RunEventBody[] {
 const liveTurn = (h: Harness) => h.turns().find(t => t.chat_id === CHAT && t.state === 'live')
 const activeTurn = (h: Harness) => [...h.turns()].reverse().find(t => t.chat_id === CHAT && ['queued', 'starting', 'live'].includes(t.state))
 
-/** What the checks remember between steps: each ended job's turn ids when it was first seen ended. */
-interface Memory { endedTurns: Map<string, string[]>; startedAtEnd: Map<string, Set<string>>; budgetRefused: Set<string>; states: Map<string, string> }
+/**
+ * What the checks remember between steps: each ended job's turn ids when it was first seen ended, and of each turn a stop
+ * marked, whether its job had been seen ended before the mark.
+ */
+interface Memory { endedTurns: Map<string, string[]>; startedAtEnd: Map<string, Set<string>>; budgetRefused: Set<string>; states: Map<string, string>; overAtMark: Map<string, boolean> }
 
 /** Every state change a run made (`job running -> waiting`, `job new -> running`), and every way a job ended. */
 const changes = new Set<string>()
@@ -104,6 +107,8 @@ function check(h: Harness, mem: Memory, deps: ReturnType<typeof wireJobs>) {
     if (j.state === 'ended') changes.add(`ended: ${j.outcome}`)
     mem.states.set(j.job_id, j.state)
     const own = turns.filter(t => t.job_id === j.job_id)
+    const over = mem.endedTurns.has(j.job_id)
+    for (const t of own) if (t.person_stop === 1 && !mem.overAtMark.has(t.turn_id)) mem.overAtMark.set(t.turn_id, over)
     // 0. A turn holding one of the job's end tasks is the job's own (a question's resume included): its hold, its cost,
     // Cancel and the cap all reach it through `job_id`.
     const step = `job-step:${j.job_id}:`
@@ -146,9 +151,11 @@ function check(h: Harness, mem: Memory, deps: ReturnType<typeof wireJobs>) {
         && (!['ended', 'cancelled'].includes(t.state) || j.state === 'waiting'))
       expect(due.has(next) || held, `job ${j.job_id} (${j.state}) has no way to its step ${j.pending_n}`).toBe(true)
     }
-    // 4. A person's stop never continues the job.
+    // 4. A person's stop never continues the job. A stop marks every turn its task has, so one on a later turn of the task
+    // also marks the turns of a job that was over by then: those carried on before the stop, not after it, and 2 refuses
+    // any turn or start of that job from its end on.
     for (const t of own) {
-      if (t.person_stop === 1) expect(own.filter(o => (o.job_n as number) > (t.job_n as number)), `job ${j.job_id} continued after a stop`).toEqual([])
+      if (t.person_stop === 1 && mem.overAtMark.get(t.turn_id) === false) expect(own.filter(o => (o.job_n as number) > (t.job_n as number)), `job ${j.job_id} continued after a stop`).toEqual([])
     }
     // 5. One `job.ended` per job, exactly once it ended; at most one notice.
     const ended = events.filter(e => e.type === 'job.ended' && e.jobId === j.job_id)
@@ -180,7 +187,7 @@ const runJobs = (limit: boolean, rest: Op[]) => inAgent(async h0 => {
     // The job budget spent out: the ledger refuses every job turn's start hold from now on (`job_budget`, N5).
     const budget = { spent: false }
     const reserve = h.usage.reserve.bind(h.usage)
-    const mem: Memory = { endedTurns: new Map(), startedAtEnd: new Map(), budgetRefused: new Set(), states: new Map() }
+    const mem: Memory = { endedTurns: new Map(), startedAtEnd: new Map(), budgetRefused: new Set(), states: new Map(), overAtMark: new Map() }
     h.usage.reserve = async t => {
       if (!budget.spent || t.jobId === undefined) return reserve(t)
       mem.budgetRefused.add(t.jobId)
@@ -214,6 +221,8 @@ const runJobs = (limit: boolean, rest: Op[]) => inAgent(async h0 => {
           h.push(t.turn_id, ev.started())
           await h.tick(CUT_MS + SEC)
           if (h.turn(t.turn_id).state !== 'live') break
+          // Seen just before the stop, so a job the clock ended here isn't taken for one the stop ended.
+          check(h, mem, deps)
           void (o.act === 'stop' ? h.core.stop(t.turn_id, by) : h.core.interrupt(t.turn_id, by))
           if (h.turn(t.turn_id).state === 'live') h.push(t.turn_id, ev.tool('Bash'), ev.checkpoint(++entries, `u${entries}`, entries - 1), ev.finished('error_during_execution'), ev.released({ mainEntries: entries, lastUuid: `u${entries}`, lastUuidIndex: entries - 1 }))
           break
@@ -307,6 +316,7 @@ const FIXED: [string, boolean, Op[]][] = [
   ['past the cap', true, [{ op: 'tick', ms: 3 * 60 * MIN }]],
   ['the owner gone: the next turn is refused', true, [{ op: 'member', active: false }, { op: 'end', how: 'max_turns' }]],
   ['three SDK errors in a row: failed', true, [{ op: 'end', how: 'sdk_error' }, { op: 'end', how: 'sdk_error' }, { op: 'end', how: 'sdk_error' }]],
+  ['the budget spent at the answer, then a Stop on the message behind it', true, [{ op: 'budgetLow' }, { op: 'send', prio: 'next' }, { op: 'end', how: 'deferred' }, { op: 'answer' }, { op: 'cutRace', act: 'stop' }, { op: 'cancel' }]],
   ['a Pause while it runs: cancelled', true, [{ op: 'pause' }, { op: 'end', how: 'max_turns' }]],
 ]
 /** The changes and ends one random run of the property made (150 runs, 2026-12-05); `stuck` and `taken_over` it never makes. */

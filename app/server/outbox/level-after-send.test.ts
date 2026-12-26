@@ -34,7 +34,7 @@ const NOTES: ConnectionWriteTools = {
 }
 const AN_ADMIN = { memberId: ADMIN, role: 'admin' as const }
 const port = (now: number) => openOutbox({
-  db, requestId: fresh('lv'), now: () => now, schedule: async () => {},
+  db, requestId: fresh('lv'), now: () => now, turnLive: async () => true, schedule: async () => {},
   facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
 })
 /** A member's write to the notes tool, the way it came; its card's id. */

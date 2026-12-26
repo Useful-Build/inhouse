@@ -210,7 +210,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const chats = await runChats([...items, ...kept].map(i => i.item.routineRun))
     const problems = [...[...items, ...kept].map(i => {
       const chat = chats.get(i.item.routineRun)
-      return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs, isKept(i.row) ? keptWords(i.row.found_claimed_at_ms!, today, zone) : undefined), ...(chat === undefined ? {} : { runChatId: chat }) }
+      return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs, today, isKept(i.row) ? keptWords(i.row.found_claimed_at_ms!, today, zone) : undefined), ...(chat === undefined ? {} : { runChatId: chat }) }
     }), ...cards]
     // A later find: first stored by a run of today that isn't the day's first valid one (a row from before 0900 has no
     // first slot and carries no mark; neither does yesterday's run, nor a card of an earlier day kept for a tool that

@@ -360,6 +360,59 @@ describe('Undo of Regenerate', () => {
     await run(60_000)
     expect(sent[2]).toBeUndefined()
   })
+
+  test('names a turn of the replaced question, after a reload too; a stopped answer\'s Retry and a first question name none', async () => {
+    const l = await load()
+    const turns: (string | undefined)[] = []
+    const real = l.mock.send.bind(l.mock)
+    vi.spyOn(l.mock, 'send').mockImplementation(async (chatId, input) => { turns.push(input.replacesTurn); return real(chatId, input) })
+    void l.ui().ask(Q)
+    await run(60_000)
+    const ids = l.ui().extras.map(m => m.id)
+    const turn = ids[0]!.slice(0, -2)
+    l.ui().regenerate(ids, { text: Q })
+    await run(60_000)
+    // After a reload the page knows no run, but the messages' own ids still name the turn.
+    l.ui().patch({ views: {} })
+    l.ui().regenerate(ids, { text: Q })
+    await run(60_000)
+    l.ui().regenerate(ids, { text: Q }, true)
+    await run(60_000)
+    expect(turns).toEqual([undefined, turn, turn, undefined])
+  })
+
+  test('Try again on a failed answer names its turn', async () => {
+    const l = await load()
+    l.mock.scriptNextTurn('crash')
+    void l.ui().ask(Q)
+    await run(60_000)
+    const failed = l.ui().extras.find(m => m.role === 'agent' && m.part.type === 'error') as { id: string; trace: string }
+    const send = vi.spyOn(l.mock, 'send')
+    l.ui().retryAnswer(failed.id, failed.trace, Q)
+    await run(60_000)
+    expect(send.mock.calls.map(c => c[1].replacesTurn)).toEqual([failed.trace])
+  })
+
+  test('an edited earlier question takes back its own card, also after an Undo; the later question\'s still waits', async () => {
+    const l = await load()
+    const cards = async () => Object.fromEntries((await l.mock.actions()).filter(c => c.chatId === 'order-tags').map(c => [c.id, c.state]))
+    const before = await cards()
+    const page = await l.mock.getChat('order-tags')
+    expect(before).toMatchObject({ ac_demoWholesaleTag000000: 'waiting' })
+    l.ui().openChat('order-tags')
+    await run(1000)
+    const turn = 't_demoOrderTags000000002'
+    const hide = page.messages.map(m => m.id).filter(id => id.startsWith(`${turn}.`))
+    expect(hide).toHaveLength(3)
+    l.ui().regenerate(hide, { text: 'Tag order 4513 as Wholesale.' })
+    await run(100)
+    expect(await cards()).toEqual({ ...before, ac_demoWholesaleTag000000: 'withdrawn' })
+    // Undo brings the old question back with its card as it is now: withdrawn.
+    l.ui().runToastUndo(l.ui().toasts.find(t => t.text === 'Asking again')!.id)
+    await run(60_000)
+    expect(Object.keys(l.ui().hidden)).toEqual([])
+    expect(await cards()).toEqual({ ...before, ac_demoWholesaleTag000000: 'withdrawn' })
+  })
 })
 
 describe('Stop while the turn waits on the budget', () => {

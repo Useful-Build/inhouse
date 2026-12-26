@@ -506,6 +506,16 @@ export class MockActions {
     return this.view(row)
   }
 
+  /** A question asked again in place of the one these cards came with: the ones still waiting are taken back, each whole (server/outbox/replaced.ts). */
+  replaced(ids: readonly string[]) {
+    for (const row of this.rows.map(r => this.settled(r)).filter(r => ids.includes(r.card.id) && r.card.state === 'waiting' && r.card.askedBy === this.h.meId)) {
+      const { waitingFor: _w, lapsed: _l, ...card } = row.card
+      row.card = row.group ? answeredGroup(card, 'withdrawn', NONE) : { ...card, state: 'withdrawn', rev: card.rev + 1, can: NONE }
+      row.items = row.items.map(i => ({ ...i, state: 'withdrawn' as const }))
+      row.finalAtMs = this.h.now(); this.h.changed({ actionId: row.card.id, rev: row.card.rev })
+    }
+  }
+
   /** A tool removed (route 171): its cards waiting, or approved and not out yet, are withdrawn, as the server's remove does. */
   connectionRemoved(accountId: string) {
     for (const row of this.rows.map(r => this.settled(r)).filter(r => r.card.tool.accountId === accountId && (r.card.state === 'waiting' || r.card.state === 'approved'))) {

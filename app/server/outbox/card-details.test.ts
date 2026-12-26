@@ -58,7 +58,7 @@ function setup() {
   rpc.admitActionAnswer = (): Admitted => ({ toolUseId: fresh('toolu'), turnId, runId: 'r_cd', chatId: CHAT, ownerId: ASKER, jobId: null, replay: false })
   // A job's turn never waits, so the route answers at once.
   rpc.askWaitAnswer = { wait: false, why: 'turn_not_live' }
-  rpc.askTurnLiveAnswer = false
+  rpc.askTurnLiveAnswer = true
   rpc.hubAccountsAnswer = [{ accountId: 'shopify:store', connector: 'shopify', paused: false, label: 'Shopify (Store A)' }, { accountId: 'mcp:teamslack', connector: 'slack', paused: false, label: 'Slack' }]
   const deps: ActionsRouteDeps = { db, rpc, now: () => T0, requestId: () => fresh('req'), log: () => {}, sleep: async () => {} }
   const call = (name: string, args: Record<string, unknown>) => callAction(grantOf(turnId), name, args, deps)

@@ -30,8 +30,9 @@ import { ceiling, insertGrant } from '../permissions/test-support.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, requestCtx, tagKey, world } from '../outbox/test-support.ts'
 import { timing } from '../outbox/timing.ts'
 import { outboxFacts } from '../outbox/facts.ts'
+import { REFUSAL_TEXT } from '../outbox/words.ts'
 import { FAILED_READS_MAX, handleHub, type ReadGatewayLike } from './hub.ts'
-import { FAILED_READS_MAX as HUB_FAILED_READS_MAX } from '../../hub/index/contract.ts'
+import { FAILED_READS_MAX as HUB_FAILED_READS_MAX } from '../../hub/index/schemas.ts'
 import { HubTurnCache } from './hub.ts'
 import { ACTION_WORDS } from './actions.ts'
 import { handleEgress } from './index.ts'
@@ -235,6 +236,16 @@ describe('under the threshold (failure 2)', () => {
     expect(all[0]).toMatchObject({ kind: 'single', state: 'approved', verdict: 'run', send_at_ms: T0 + timing().holdMs, tool_use_id: `${s.toolUseId}#1` })
     expect(out.proposals!.proposals[0]).toMatchObject({ n: 1, status: 'approved', approval_id: all[0]!.id })
     expect(s.rpc.calls.filter(c => c.method === 'poke')).toHaveLength(1)
+  })
+
+  it.each([['covered by a permission', true], ['asked on cards', false]])('a Stop after the first of three changes leaves the other two unmade (%s)', async (_name, covered) => {
+    if (covered) await grant()
+    const w = setup([{ data: null, proposals: [1, 2, 3].map(n => ({ tool: 'shopify_order_tag_add', args: { orderIds: [`gid://shopify/Order/${n}`], tags: ['vip'] } })) }])
+    w.rpc.actionChanged = async () => { w.rpc.askTurnLiveAnswer = false }
+    const { proposals } = await w.run()
+    expect(await rows()).toHaveLength(1)
+    expect(proposals!.proposals.map(p => p.status)).toEqual([covered ? 'approved' : 'waiting', 'refused', 'refused'])
+    expect(proposals!.proposals[2]!.message).toBe(REFUSAL_TEXT.turn_over)
   })
 
   it('a revoked grant lets nothing run: the proposal waits on a card', async () => {
@@ -473,7 +484,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const write = (text: string) => ({ tool: 'notes_notes_write', args: { folder: 'ops', text } })
     // Control: the same admin's own call to the same tool runs on its switch (approved at the insert, no card).
     const own = await openOutbox({
-      db, requestId: fresh('req'), now: () => T0, schedule: async () => {},
+      db, requestId: fresh('req'), now: () => T0, turnLive: async () => true, schedule: async () => {},
       facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES(true, 'write')] }),
     }).request(
       requestCtx({ nowMs: T0, asker: { memberId: ASKER, role: 'admin' }, chatId: 'c_k3_own', invocation: { runId: 'r_k3', turnId: 't_k3_own', toolUseId: fresh('tu') } }),
