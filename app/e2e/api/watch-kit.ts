@@ -160,10 +160,10 @@ export async function slotWhere(id: string, what: string, ok: (s: SlotRow) => bo
  */
 export async function callOffRunNow(request: APIRequestContext, id: string): Promise<void> {
   await slotWhere(id, 'the Run now to start its turn', s => s.turn_id !== null)
-  for (const path of ['/api/pause', '/api/resume']) {
-    const r = await call(request, actor('admin'), 'POST', path, { json: {} })
-    expect(r.status, r.text).toBe(200)
-  }
+  // Resumed before either answer is checked: a failed pause must not leave the brand paused for the specs after it.
+  const paused = await call(request, actor('admin'), 'POST', '/api/pause', { json: {} })
+  const resumed = await call(request, actor('admin'), 'POST', '/api/resume', { json: {} })
+  for (const r of [paused, resumed]) expect(r.status, r.text).toBe(200)
 }
 
 /** Soft-deletes (and switches off) every routine this spec seeded, so no later pass touches them. */

@@ -173,7 +173,8 @@ test('an upgrade sent to any host but the app\'s is 401, even with that host\'s 
 })
 
 /**
- * Opens a socket as `who` and reads the frames off the wire; the answer gives the server's Close code, null until it comes.
+ * Opens a socket as `who` and reads the frames off the wire; the answer gives the server's Close code, null until it comes,
+ * and throws if the connection fails or ends without one.
  * Not a `Tab`: Node's WebSocket tells of a close only when the TCP connection ends, and the local runtime holds that open,
  * long after both Close frames, until the BrandAgent object has been idle for 10 s. A turn waiting for a runner is retried
  * every 5 s, so then it never came.
@@ -182,6 +183,7 @@ async function openToClose(who: Parameters<typeof mint>[0]): Promise<() => numbe
   const base = appOrigin()
   const headers = { ...UPGRADE, 'Cf-Access-Jwt-Assertion': await mint(who), Origin: base }
   let code: number | null = null
+  let lost: Error | null = null
   await new Promise<void>((resolve, reject) => {
     const req = (base.startsWith('https:') ? httpsRequest : httpRequest)(`${base}/api/socket?v=1`, { headers })
     req.on('error', reject)
@@ -198,21 +200,27 @@ async function openToClose(who: Parameters<typeof mint>[0]): Promise<() => numbe
           const end = start + (long ? held.readUInt16BE(2) : held[1]! & 0x7f)
           if (held.length < end) return
           if ((held[0]! & 0x0f) === 8) {
-            code = held.readUInt16BE(start)
+            const status = held.subarray(start, Math.min(end, start + 2))
+            // 1005 is the protocol's word for a Close with no code.
+            code = status.length === 2 ? status.readUInt16BE() : 1005
             // The reply the protocol asks for: the same code back (masked, with a zero key).
-            socket.end(Buffer.from([0x88, 0x82, 0, 0, 0, 0, held[start]!, held[start + 1]!]))
+            socket.end(Buffer.from([0x88, 0x80 | status.length, 0, 0, 0, 0, ...status]))
           }
           held = held.subarray(end)
         }
       }
-      socket.on('error', () => undefined)
+      socket.on('error', e => { lost ??= e })
+      socket.on('close', () => { lost ??= new Error('the connection ended without a Close frame') })
       socket.on('data', read)
       read(head)
       resolve()
     })
     req.end()
   })
-  return () => code
+  return () => {
+    if (code === null && lost !== null) throw lost
+    return code
+  }
 }
 
 async function currentRev(request: Parameters<typeof call>[0], id: string): Promise<number> {
