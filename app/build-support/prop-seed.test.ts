@@ -4,7 +4,7 @@ import { it as fcIt } from '@fast-check/vitest'
 import fc from 'fast-check'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, inject, it, test } from 'vitest'
+import { TestRunner, describe, expect, inject, it, test } from 'vitest'
 import { budgetEnv, deriveSeed } from './derive-seed.ts'
 
 /** The first `n` integers one property draws, read through fc.assert as a test runs it. */
@@ -24,6 +24,40 @@ describe(FIXED, () => {
     expect(fixedBodies).toBe(1)
     expect(fc.readConfigureGlobal().numRuns).toBeUndefined()
   })
+})
+
+// @fast-check/vitest runs the beforeEach hooks again before every run of a property after the first, so the replay
+// hook must register once per test, not once per run: a handler holds a stack, and a failing property that shrinks
+// for long collected one per run until the worker ran out of heap. The run count is the point here, not a budget.
+// Vitest clears a test's handler list when an attempt ends, so the count is read mid-test, on the last run.
+function handlerCount(): number {
+  const running = TestRunner.getCurrentTest()
+  return (running as unknown as { onFailed?: unknown[] }).onFailed?.length ?? 0
+}
+const MANY_RUNS = 3_000
+let manyCalls = 0
+let manyHandlers = 0
+const MANY = 'a passing property with a few thousand runs ends with one replay handler'
+fcIt.prop([fc.integer()], { numRuns: MANY_RUNS })(MANY, () => {
+  manyCalls++
+  manyHandlers = handlerCount()
+  return true
+})
+it(`${MANY}: the count at its last run`, () => {
+  expect(manyCalls).toBe(MANY_RUNS)
+  expect(manyHandlers).toBe(1)
+})
+
+const EACH_RUNS = 40
+const eachHandlers = new Map<number, number>()
+describe.each([1, 2])('a property inside describe.each, case %s', n => {
+  fcIt.prop([fc.integer()], { numRuns: EACH_RUNS })(`case ${n} ends with one replay handler`, () => {
+    eachHandlers.set(n, handlerCount())
+    return true
+  })
+})
+it('each case of a property inside describe.each ends with one replay handler', () => {
+  expect([...eachHandlers.entries()].sort((a, b) => a[0] - b[0])).toEqual([[1, 1], [2, 1]])
 })
 
 // The same check in a deep share, from every run (a PR's and the queue's too): a nested run of the tests above at
@@ -65,6 +99,7 @@ it.skipIf(process.env.PROP_SEED_NESTED === '1')('a property\'s failure ends with
   expect(r.status, out).toBe(1)
   expect(out).toContain('Property failed after')
   expect(out).toContain('Replay: PROP_SEED=-1488903755 npx vitest run --project node build-support/prop-seed.test.ts')
+  expect(out.split('Replay: ').length - 1).toBe(1)
 }, NESTED_MS + 30_000)
 
 test('the replay names the budget a run had', () => {
