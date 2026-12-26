@@ -1,0 +1,104 @@
+// One chat used for two hours on a simulated clock: the real root and real session processes (the keep-session fixture),
+// asked as the Worker asks: a session ahead after each answer and at the first key. Counts what each message found.
+// Run: copy to app/runner/test/run/zz-bench.test.ts, then BENCH_OUT=<file> BENCH_SIDE=<name> npx vitest run test/run/zz-bench.test.ts
+import { appendFileSync } from 'node:fs'
+import { afterEach, it } from 'vitest'
+import { PROTOCOL_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
+import { COLD_WHY_HEADER, PRESTART_TOKEN_HEADER, PRESTART_STAMP_HEADER } from '../../../shared/protocol/spare.ts'
+import { protocolHeaders, postRun, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { spawnFixture } from './support/test-seams.ts'
+
+const MIN = 60_000
+function jumpClock() {
+  let offset = 0
+  const now = () => Date.now() + offset
+  const live = new Map<number, { at: number; fn: () => void; h: NodeJS.Timeout }>()
+  let id = 0
+  let logged = () => 0
+  const arm = (k: number, at: number, fn: () => void) => live.set(k, { at, fn, h: setTimeout(() => { live.delete(k); fn() }, Math.max(0, at - now())) })
+  return {
+    now,
+    watch: (n: () => number) => void (logged = n),
+    timers: { now, setTimeout: (fn: () => void, ms: number) => (arm(++id, now() + ms, fn), id), clearTimeout: (h: unknown) => { clearTimeout(live.get(h as number)?.h); live.delete(h as number) } },
+    /** Moves on, each timer at its own moment; a real pause after one that ended something lets it exit. */
+    async jump(ms: number) {
+      const end = now() + ms
+      for (;;) {
+        const next = [...live].filter(([, t]) => t.at <= end).sort(([, a], [, b]) => a.at - b.at)[0]
+        if (!next) break
+        offset += Math.max(0, next[1].at - now())
+        clearTimeout(next[1].h)
+        live.delete(next[0])
+        const was = logged()
+        next[1].fn()
+        if (logged() > was) await new Promise((r) => setTimeout(r, 40))
+      }
+      offset += Math.max(0, end - now())
+      for (const [k, t] of [...live]) { clearTimeout(t.h); arm(k, t.at, t.fn) }
+      await new Promise((r) => setTimeout(r, 40))
+    },
+  }
+}
+
+const roots: TestRoot[] = []
+afterEach(async () => { for (const r of roots.splice(0)) await r.close() })
+const STAMP = 'a'.repeat(64)
+
+async function twoHours(gapMin: number, leadS: number, asks: boolean) {
+  const c = jumpClock()
+  let up = 0, spawned = 0, peak = 0, heldMs = 0
+  const base = spawnFixture('keep-session.ts')
+  const root = await startTestRoot((user, env) => {
+    const child = base(user, env)
+    const at = c.now()
+    spawned++
+    peak = Math.max(peak, ++up)
+    child.once('exit', () => { up--; heldMs += c.now() - at })
+    return child
+  }, { sessionKeep: true, sessionPrestart: true, timers: c.timers, runTimeoutMs: 100 * 60 * MIN })
+  roots.push(root)
+  c.watch(() => root.logs.length)
+  const first = runStart({ prompt: 'one', keepSession: true, toolStamp: STAMP })
+  const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _ti, toolStamp: _s, ...launch } = first
+  const count = (type: string) => root.logs.filter((l) => l.type === type).length
+  const ask = async (expect: RunStart['expect']) => {
+    if (!asks) return
+    const [s, r] = [count('spare_started'), count('spare_refreshed')]
+    const res = await fetch(`${root.url}/spares`, { method: 'POST', headers: { ...protocolHeaders, [PRESTART_TOKEN_HEADER]: 'tok_prestart_0123456789', [PRESTART_STAMP_HEADER]: STAMP }, body: JSON.stringify({ ...launch, expect }) })
+    if (((await res.json()) as { started?: boolean }).started && count('spare_refreshed') === r) await waitFor(() => count('spare_started') > s, 'the session ahead').catch((e: unknown) => { throw new Error(JSON.stringify(root.logs.slice(-6)), { cause: e }) })
+  }
+  const cold: string[] = []
+  let sends = 0, bad = 0
+  let entries = 0
+  const send = async (s: RunStart) => {
+    const before = spawned
+    const ev = await postRun(root, s, PROTOCOL_VERSION, { [COLD_WHY_HEADER]: '1' })
+    const end = ev.at(-1) as Extract<RunEvent, { type: 'finished' }>
+    sends++
+    if (end.type !== 'finished') bad++
+    if (spawned > before) cold.push(String(end.timing?.cold_why))
+    const cp = (root.egress.events.get(s.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+    entries = cp.mainEntries
+    return cp
+  }
+  let cp = await send(first)
+  for (let i = 0; i < Math.floor(120 / gapMin); i++) {
+    await ask(cp)
+    await c.jump(gapMin * MIN - leadS * 1000)
+    await ask(cp)
+    await c.jump(leadS * 1000)
+    cp = await send({ ...first, runId: runStart().runId, resume: true, expect: { ...cp }, prompt: `m${i}` })
+  }
+  // Nobody comes back: what the last answer leaves, and that it ends.
+  const used = spawned
+  await ask(cp)
+  await c.jump(60 * MIN)
+  await waitFor(() => up === 0, 'every process to end')
+  return { sends, coldFollowUps: cold.length - 1, why: Object.fromEntries(Object.entries(Object.groupBy(cold.slice(1), (w) => w)).map(([k, v]) => [k, v!.length])), bad, entries, processes: used, afterLast: spawned - used, peak, heldMin: Math.round(heldMs / MIN) }
+}
+
+it('a chat used for two hours', async () => {
+  for (const [lead, asks] of [[10, true], [60, true], [10, false]] as const) {
+    for (const gap of [1, 2, 5, 7, 11, 14]) appendFileSync(process.env.BENCH_OUT!, JSON.stringify({ side: process.env.BENCH_SIDE, gapMin: gap, firstKeyBeforeSendS: lead, asks, ...(await twoHours(gap, lead, asks)) }) + '\n')
+  }
+}, 1_200_000)

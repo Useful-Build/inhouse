@@ -118,7 +118,8 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
   // A job that ended while it waited for an answer: this turn has asked its question already, so only the end is new.
   const endedWaiting = t.deferred === 1 && o.outcome !== null
   const asks = t.deferred === 1 && !endedWaiting
-  const rows = endedWaiting ? [] : await all<{ part_json: string }>(d.db, stmt("SELECT part_json FROM chat_messages WHERE turn_id = ? AND role = 'agent' AND part_json IS NOT NULL ORDER BY pos", t.turn_id))
+  // Messages and questions are indexed by chat, not by turn, and a job never leaves its chat.
+  const rows = endedWaiting ? [] : await all<{ part_json: string }>(d.db, stmt("SELECT part_json FROM chat_messages WHERE chat_id = ? AND turn_id = ? AND role = 'agent' AND part_json IS NOT NULL ORDER BY pos", t.chat_id, t.turn_id))
   const texts = answerOf(rows.map(r => MessagePartSchema.parse(JSON.parse(r.part_json))).filter((p): p is TextPart => p.type === 'text')
     .map(p => ({ ...p, text: withoutJobDoneLine(p.text) })).filter(p => p.text.trim() !== ''))
   const files = await all<{ id: string; name: string; bytes: number; r2_key: string }>(d.db, stmt(
@@ -127,11 +128,11 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
   const jobGoesOn = t.job_id !== null && o.outcome === null
   const notSaved = jobGoesOn ? [] : (await all<{ name: string }>(d.db, stmt(
     `SELECT json_extract(m.extra_json, '$.refused.name') AS name FROM chat_messages m
-     WHERE m.turn_id IN (SELECT value FROM json_each(?)) AND m.role = 'event' AND json_extract(m.extra_json, '$.refused') IS NOT NULL
+     WHERE m.chat_id = ? AND m.turn_id IN (SELECT value FROM json_each(?)) AND m.role = 'event' AND json_extract(m.extra_json, '$.refused') IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM chat_files f WHERE f.chat_id = m.chat_id AND f.kind = 'output' AND f.state = 'saved'
          AND f.path = 'outputs/' || json_extract(m.extra_json, '$.refused.name') AND f.created_at_ms > m.at_ms)
-     GROUP BY name ORDER BY MIN(m.pos)`, JSON.stringify(o.turns)))).map(r => r.name)
-  const question = asks ? await first<QuestionRow>(d.db, stmt('SELECT * FROM questions WHERE turn_id = ?', t.turn_id)) : null
+     GROUP BY name ORDER BY MIN(m.pos)`, t.chat_id, JSON.stringify(o.turns)))).map(r => r.name)
+  const question = asks ? await first<QuestionRow>(d.db, stmt('SELECT * FROM questions WHERE chat_id = ? AND turn_id = ?', t.chat_id, t.turn_id)) : null
   // The task waits on its question, which is still on its way to the table. One it gave up on never gets there.
   if (asks && question === null && o.waits) throw new TryAgain('question')
 

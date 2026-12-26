@@ -4,6 +4,8 @@
   Lane 4 list and the ledger; ledger item R1)
 - Amended: 2026-12-22, items 1, 2, 4, 5, 7, the consequences and the rollback: the limits, and what else the code does now (see
   [the amendment](#amendment-2026-12-22))
+- Amended: 2026-12-25, item 1: a new chat's page asks again while its first message is being written (see
+  [the second amendment](#amendment-2026-12-25))
 - Plan: [Speed, P12](../history/2026-12-10-speed/plan.md#p12-start-ahead-on-open-and-typing)
 - Builds on: [0035](0035-session-kept-between-messages.md)
 
@@ -66,7 +68,7 @@ reaches the model and the store (`runner/test/store/spare-startup.test.ts`).
 ## Consequences
 
 - A new chat's first message in a warm container can skip the user, the skills, the spawn and the CLI's start, when it
-  comes within 60 s of the signal and on the default model the page opened with.
+  comes within 60 s of the last signal and on the default model the page opened with.
 - One signal per 30 s per person: new chats opened back to back within 30 s mostly start fresh. The bench's S2 is two
   scenarios: `S2-spare` (one run per 30 s, each typed after its page's signal went out) and `S2-fresh` (back to back).
   The timing record says what became of each first message's signal (`prestart`: the Worker's outcome, or `none` when
@@ -98,6 +100,20 @@ Where this differs from the text above, this is what the code does. How to verif
   when nothing else waits. This replaces "a spare never ends a kept process to get in" and "a full table or the session
   pool ends a spare before any kept process".
 - **Memory.** While anything waits, under 3 GiB free (`KEEP_FREE_BYTES`) ends waiting sessions and starts none ahead.
+
+## Amendment, 2026-12-25
+
+- **Asked again while typing.** A new chat's page says its id on every change that leaves text in the composer, at most
+  once per 35 s, not on the first key only. A repeat on the same launch gives the waiting session a fresh 60 s (item 4),
+  so a message that takes minutes to write still finds it. A started chat's page asks as before: its session waits 15
+  minutes.
+- **35 s from the tab, 30 s at the server.** With both at 30 s, a signal that travelled faster than the one before it
+  arrived early and was dropped, and steady typing spent the person's allowance as fast as it came back.
+- **The 60 s limit stays.** A pause of over 60 s after the last signal still ends the session; the next key asks for
+  a new one. A model picked while typing goes with the next signal, and gets a session once the old one has ended.
+- **What it costs.** A place is held for as long as the message is being written, not 60 s. Four people writing new
+  tasks for minutes hold all 4 (`SPARE_MAX`), and a fifth starts fresh; before, their places came free after 60 s.
+  Numbers: `app/evals/results/2026-12-25-10wh-typing-keeps-session.md`.
 
 ## Rollback
 

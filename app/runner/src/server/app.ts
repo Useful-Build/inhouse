@@ -31,7 +31,7 @@ import { createSpares } from './spare-start.ts'
 import { coldCode, createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
 import { newerFieldsRefusal } from './start-version.ts'
-import { keepable, keptAfterTurn } from '../session/keep.ts'
+import { KEEP_MIN_LEFT_MS, keepable, keptAfterTurn } from '../session/keep.ts'
 import { prestartLists, RunLists, type KeptLists } from './kept-tools.ts'
 import { postAudit } from './audit-post.ts'
 import { safeError } from '../safe-error.ts'
@@ -662,7 +662,7 @@ export function createRoot(deps: RootDeps): Root {
   /** Keeps the run's idle process for the chat's next start; false when it can't be kept (stopping, no checkpoint, its cap). */
   function park(live: LiveRun, config: RunConfig, user: SessionUser, handle: SessionHandle, spawnedAt: number, lists: KeptLists): boolean {
     if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return false
-    const state = keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now(), lists })
+    const state = keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now(), lists, minLeftMs: deps.sessionPrestart === true ? KEEP_MIN_LEFT_MS : 0 })
     if (state === null) return false
     kept.park({ chatId: config.chatId, person: chats.get(config.chatId), runId: live.runId, user, handle, state })
     // The process is the kept table's now: nothing of this run reaches it any more.

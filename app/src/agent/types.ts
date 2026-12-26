@@ -375,6 +375,8 @@ export interface AgentClient {
   // library
   /** The Library's page is on screen until the returned function runs: only then is `listFiles` read, and kept fresh. The demo's files are always there. */
   showLibrary(): () => void
+  /** Resolves when the read this visit to the Library makes is in (or failed): one per `showLibrary`, however late its page asks. */
+  libraryVisit(): Promise<void>
   /** Every file in the Library that wasn't deleted, newest first, as last read (`showLibrary`). Stable between changes. Follows the demo scenario. */
   listFiles(): LibraryFile[]
   /**
@@ -455,7 +457,7 @@ export interface AgentClient {
   loadMore(list: 'audit' | 'members' | 'chats'): Promise<void>
   /** Reads a resource again after its read failed (`read().resources[resource].status` is `error`). */
   retry(resource: ResourceKey): Promise<void>
-  /** Reads an earlier month's usage (one of `read().usage.months`) into `read().usageMonths`; at once when it's there. Rejects with the read's `AgentError`, no notice. The demo holds every month. */
+  /** Reads an earlier month's usage (one of `read().usage.months`) into `read().usageMonths`; at once when it's there, joining a read already on its way. Rejects with the read's `AgentError`, no notice. The demo holds every month. */
   loadUsageMonth(month: string): Promise<void>
   /** Reads the Memory pages' lines again, without the page showing as loading: a fact the agent saved since the last read shows. One read at a time (an open while one runs joins it). Nothing to read in the demo. */
   refreshMemory(): Promise<void>

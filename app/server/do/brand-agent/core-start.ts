@@ -447,7 +447,7 @@ export class AgentCoreStart extends AgentCoreState {
     if (!cs || cs.session === 'none' || cs.session_id === null) {
       // The id its chat's `prepare` held, if any: the spare was started under it.
       sessionId = takeReserved(this.sql, t.chat_id, t.owner_id) ?? this.d.newSessionId?.() ?? crypto.randomUUID()
-      this.sql.exec("UPDATE chat_state SET session_id = ?, session = 'none' WHERE chat_id = ?", sessionId, t.chat_id)
+      this.sql.exec("UPDATE chat_state SET session_id = ?, session = 'none', tool_list_session = ? WHERE chat_id = ?", sessionId, this.toolListCache ? sessionId : null, t.chat_id)
     } else if (cs.session === 'resumable' && cs.checkpoint_main_entries !== null && cs.checkpoint_main_entries >= 1) {
       sessionId = cs.session_id
       expect = { mainEntries: cs.checkpoint_main_entries, lastUuid: cs.checkpoint_last_uuid, lastUuidIndex: cs.checkpoint_last_uuid_index }

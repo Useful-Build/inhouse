@@ -19,6 +19,7 @@ import { beforeEach, describe, expect } from 'vitest'
 import { PROBLEM_KINDS, TodayAnswerSchema } from '../../shared/contract/today.ts'
 import type { ProblemKey } from '../../shared/contract/today.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
+import { readsTogether } from '../testing/reads-together.ts'
 import { settleFix } from './fix-close.ts'
 import { STARTING_MS } from './fixes.ts'
 import { itemId } from './ids.ts'
@@ -40,30 +41,8 @@ const busy = new Set<string>()
 const agent = { busyChats: async (ids: string[]) => ids.filter(id => busy.has(id)) }
 const today = todayStore({ db, tasks: agent })
 
-/**
- * The same D1 for reading Today only: the reads asked for in one moment go as one batch, so the two viewers' reads after
- * every step, some 20 statements each, cost one trip where they cost many. The steps' own writes and races use `db`.
- */
-function readsTogether(): D1Database {
-  type Asked = { st: D1PreparedStatement; done: (r: D1Result) => void; failed: (e: unknown) => void }
-  let asked: Asked[] = []
-  const send = async () => {
-    const now = asked
-    asked = []
-    try {
-      const results = await db.batch(now.map(a => a.st))
-      now.forEach((a, i) => a.done(results[i]!))
-    } catch (e) {
-      for (const a of now) a.failed(e)
-    }
-  }
-  const all = (st: D1PreparedStatement) => new Promise<D1Result>((done, failed) => {
-    if (asked.push({ st, done, failed }) === 1) queueMicrotask(() => { void send() })
-  })
-  const read = (st: D1PreparedStatement) => ({ bind: (...values: unknown[]) => read(st.bind(...values)), all: () => all(st), first: async () => (await all(st)).results[0] ?? null })
-  return { prepare: (sql: string) => read(db.prepare(sql)) } as unknown as D1Database
-}
-const looks = todayStore({ db: readsTogether(), tasks: agent })
+// The two viewers' reads after every step, some 20 statements each. The steps' own writes and races use `db`.
+const looks = todayStore({ db: readsTogether(db), tasks: agent })
 
 /** A gap in the reads of one kind and not the other's. */
 const GAP: Record<Kind, string> = { 'late-orders': 'orders', oversold: 'products' }

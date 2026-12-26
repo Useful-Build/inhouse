@@ -219,7 +219,7 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
   }
   if (againMs !== null && state.run < MAX_RUNS) {
     console.log({ event: 'stock_reads_rearmed', run: state.run, why })
-    ctx.scheduler.schedule({ id: task.id, kind: STOCK_TASK, dueAtMs: now + againMs, payload: { ...state, run: state.run + 1 } satisfies StockState })
+    ctx.scheduler.schedule({ id: task.id, kind: STOCK_TASK, dueAtMs: now + againMs, payload: { ...state, run: state.run + 1 } satisfies StockState }, task)
     return { done: true }
   }
   // A brand with no store has nothing to read.

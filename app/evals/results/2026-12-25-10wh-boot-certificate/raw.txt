@@ -1,0 +1,17 @@
+public CAs: 148, openssl: 4.1.0
+old first start: processes 919, store 4fe3920d32fd
+old restart, same certificate: processes 620, store 4fe3920d32fd
+old restart, another certificate: processes 620, store 0fc5f77f6bda, found by its hash link: no
+new first start: processes 17, store 4fe3920d32fd
+new restart, same certificate: processes 17, store 4fe3920d32fd
+new restart, another certificate: processes 17, store ecacfb8c192d, found by its hash link: yes
+old ms 6762
+new ms 352
+old ms 7697
+new ms 116
+old ms 6149
+new ms 339
+old ms 19026
+new ms 395
+old ms 13963
+new ms 95

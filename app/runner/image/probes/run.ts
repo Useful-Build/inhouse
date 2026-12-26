@@ -21,6 +21,8 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync } from 'node:fs'
+import { createServer } from 'node:https'
+import type { AddressInfo } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -2036,6 +2038,53 @@ async function probeZombieLeader() {
 }
 
 /**
+ * The intercept certificate step of the image's entrypoint, on the image's own trust store (CI has no intercept, so the
+ * container started without one). A server whose certificate a made-up CA signed is refused to a session user before the
+ * step (the control) and trusted after it, by Python and by OpenSSL, through the hash links and the bundle. Then
+ * Debian's own tool redoes the whole store, and must find nothing to change.
+ */
+async function probeInterceptCa() {
+  const u = userNamed('s56')
+  const dir = '/tmp/intercept-ca'
+  const made = await runCommand('bash', [
+    '-c',
+    `set -e; mkdir -m 0755 ${dir}; cd ${dir}; ` +
+      `openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 2 -subj "/CN=Probe Containers CA"; ` +
+      `openssl req -newkey rsa:2048 -nodes -keyout leaf.key -out leaf.csr -subj /CN=localhost; ` +
+      `printf 'subjectAltName=DNS:localhost\\n' > leaf.ext; ` +
+      `openssl x509 -req -in leaf.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 -extfile leaf.ext -out leaf.crt; chmod 0644 leaf.crt`,
+  ])
+  if (made.code !== 0) throw new Error(`making the certificates: ${made.out}`)
+  const server = createServer({ key: readFileSync(`${dir}/leaf.key`), cert: readFileSync(`${dir}/leaf.crt`) }, (_req, res) => res.end('TLS_OK'))
+  await once(server.listen(0, '127.0.0.1'), 'listening')
+  const { port } = server.address() as AddressInfo
+  const ask = async () => {
+    const as = { uid: u.uid, gid: u.gid, cwd: '/tmp' }
+    const python = await runCommand('python3', ['-c', `import urllib.request; print(urllib.request.urlopen("https://localhost:${port}", timeout=8).read().decode())`], as)
+    const links = await runCommand('openssl', ['verify', '-no-CAfile', '-CApath', '/etc/ssl/certs', `${dir}/leaf.crt`], as)
+    const bundle = await runCommand('openssl', ['verify', '-no-CApath', '-CAfile', '/etc/ssl/certs/ca-certificates.crt', `${dir}/leaf.crt`], as)
+    return { python: python.out.trim() === 'TLS_OK', links: links.code === 0, bundle: bundle.code === 0, said: python.out.trim().slice(-120) }
+  }
+  const store = async () => (await runCommand('bash', ['-c', 'set -e; cd /etc/ssl/certs; stat -c "%a %n" ca-certificates.crt; sha256sum ca-certificates.crt; find . -type l -printf "%p %l\\n" | LC_ALL=C sort'])).out
+  try {
+    const before = await ask()
+    const step = await runCommand('/opt/inhouse/bin/entrypoint.sh', ['true'], { env: { PATH: process.env.PATH!, INHOUSE_CA_FILE: `${dir}/ca.crt` } })
+    const after = await ask()
+    record(
+      'intercept-ca.trusted',
+      step.code === 0 && !before.python && !before.links && !before.bundle && after.python && after.links && after.bundle,
+      `step ${step.code} ${step.out.trim()}, before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`,
+    )
+    const ours = await store()
+    const debian = await runCommand('update-ca-certificates', ['--fresh'], { env: { PATH: process.env.PATH! } })
+    const theirs = await store()
+    record('intercept-ca.same-store-as-debian', debian.code === 0 && ours.includes('cloudflare-containers-ca.pem') && ours === theirs, `${ours.split('\n').length} lines, tool: ${debian.out.trim()}`)
+  } finally {
+    server.close()
+  }
+}
+
+/**
  * What the sandbox needs from the platform, checked before any agent probe so one clear line says so when it's missing:
  * a session user's command inside bubblewrap must be able to make a user namespace that holds capabilities. The CLI's
  * seccomp helper does exactly that, for its own PID and mount namespace, and every sandboxed command dies without it
@@ -2110,6 +2159,7 @@ await step('slow-tool', probeSlowTool)
 await step('sysv', probeSysV)
 await step('closed-folder', probeClosedFolder)
 await step('zombie-leader', probeZombieLeader)
+await step('intercept-ca', probeInterceptCa)
 
 const h = await health()
 record('root.still-healthy', h?.ok === true && h.live === 0 && h.quarantinedUsers === 0, JSON.stringify(h))

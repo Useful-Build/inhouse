@@ -77,7 +77,9 @@ its launch (model, effort, prompt, tools, skills, limits, the per-turn ceiling) 
 (decision [0035](decisions/0035-session-kept-between-messages.md)). At most 16 per container, the sessions started ahead
 (below) counted. A routine's or store check's session is never kept (nobody writes there next): its start has no
 `keepSession`. Kept sessions don't count in `/health` `live`, and between turns they have no token. One process runs at most 20
-turns and lives at most 30 minutes.
+turns and lives at most 30 minutes: one still waiting then is ended (`old`), and with `SESSION_PRESTART` on one with 5
+minutes or less left at an answer's end (`KEEP_MIN_LEFT_MS`) is ended there, so the Worker's ask after the answer, or the
+chat's next first key, starts its successor before the next message.
 
 **Whose place goes.** When a new task's session or a finished turn needs a place and all 16 are taken, one waiting process
 ends, as at its idle limit; its chat's next message starts fresh. It is taken from the person who holds the most places
@@ -98,7 +100,7 @@ means `/proc/meminfo` can't be read (`error`: the read's error code, when it thr
 went (a few ms after `user`). The root logs `kept_session_ended` with `why` each time one ends: `idle` (15 minutes passed),
 `full` (another turn's process needed its place), `displaced` (a new task's session did), `memory` (above), `pool` (a new run needed its user), `another launch`, `another checkpoint`, `another session`, `not a
 resume`, `not keepable` (also: the start had no `keepSession`, the Worker's switch is off), `budget` (its SDK budget had
-less than a ceiling left), `old` (20 turns or 30 minutes), `dead` (it was dying when a start came), `replaced`,
+less than a ceiling left), `old` (its 30 minutes passed), `dead` (it was dying when a start came), `replaced`,
 `called while idle`, `exited` and `stop` (a deploy drain). A run of `called while idle` or `exited` lines means a CLI is acting between turns: turn the switch
 off and look. `kept_wipe_failed` means a turn's user left something in the shared temp folders that its wipe couldn't
 remove: that process wasn't kept, and its release wiped (or quarantined) the user.
@@ -110,7 +112,8 @@ kept process and keeps nothing more. Processes kept in chats nobody writes to en
 ## Sessions started ahead (`SESSION_PRESTART`)
 
 **What.** While a new chat's page is open the browser says so on its socket (`prepare`: the chat id it made and the
-composer's model, nothing typed), on page open and on the first key. When a runner is already up, the Worker asks its
+composer's model, nothing typed), on page open and while the person types (at most once per 35 s a chat; a started
+chat's: on page open and on the first key). When a runner is already up, the Worker asks its
 container to start a spare session process for the chat, and holds the id for that person for 60 s once the container
 says it started one (a skip, a refusal or a failed ask holds nothing): the CLI started
 with the chat's first launch and a prestart token that lets its tool servers connect and list, nothing else (decision
@@ -467,6 +470,14 @@ switch off, the newer code still settles the loose calls already open as loose, 
 A loose call may also ride: granted as its extend goes to the ledger (`model_calls.ride`), and cut by the gate if the
 ledger refuses or storage is down for its extend. The switch off ends rides too (only the one check asks for them); a rollback to a Worker from before
 rides leaves a ride already out uncut when its extend is refused, so it runs to its end unheld (one call per turn).
+
+**The tool list in `system` (`TOOL_LIST_CACHE`).** To back it out, release with the switch `off`
+(`app/server/speed-switches.ts`): chats started after it go as the CLI writes them, and a chat already started with the
+list in `system` keeps that form, which is why the code stays. Never remove the code, or roll back to a Worker from before
+it, while such chats are in use: that Worker sends them the CLI's way, and the API refuses a request whose earlier part
+changed (400). The pinned CLI answered a scripted refusal like that by dropping the chat's old thinking and asking
+again, once per chat, so the chat went on without its earlier reasoning and wrote its cache again; the real API's
+refusal wasn't tried. So turn it `on` only in a release after the first one with this code.
 
 **The store's delta check (`STORE_DELTA_CHECK`).** To back it out, release with the switch off
 (`app/server/speed-switches.ts`): new starts stop saying `storeDelta`, so every turn's checkpoint loads the whole stored

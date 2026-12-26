@@ -21,6 +21,7 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { createOutputCollector, generationSpan, inputOfRequest, outputOfMessage } from '../trace/generation.ts'
 import { PreSendError } from './gateway.ts'
 import type { CallMeta } from './gateway.ts'
+import { moveToolList } from './tool-list.ts'
 import { mapUpstreamError, messagesError, modelRequestHeaders, ownLimitError, parseJson, readCapped, responseHeaders } from './http.ts'
 
 /** The largest request body the model route takes (8.2). */
@@ -79,8 +80,23 @@ export async function modelRoute(request: Request, path: string, grant: RunGrant
 
   const headers = modelRequestHeaders(request.headers)
   if (!(headers instanceof Headers)) return messagesError(400, 'invalid_request_error', `anthropic-beta ${headers.refusedBeta.slice(0, 80)} is not allowed`)
-  if (isCount) return cliCount(body, headers, grant, d)
-  return messages(request, body, model, headers, grant, price, webSearch, d, { token_ms: tokenMs, settings_ms: settingsMs })
+  const sent = inChatForm(body as Record<string, unknown>, grant, d)
+  if (isCount) return cliCount(sent, headers, grant, d)
+  return messages(request, sent, model, headers, grant, price, webSearch, d, { token_ms: tokenMs, settings_ms: settingsMs })
+}
+
+/**
+ * The request in the form its chat started with: the tool list in `system` for a session marked so, else untouched. The
+ * text is the same either way, so the byte bound, the cache rate and the hold taken on the CLI's own form still cover it. A
+ * marked chat's request that keeps the CLI's form, or moves without a marker of its own, is logged: rare after the CLI
+ * compacts a chat, and on every call it means a new CLI writes the list another way, so the saving is gone.
+ */
+function inChatForm(body: Record<string, unknown>, grant: RunGrant, d: EgressDeps): Record<string, unknown> {
+  if (grant.toolListInSystem !== true) return body
+  const list = moveToolList(body)
+  const why = list.moved ? (list.marked ? null : 'no_marker') : list.why
+  if (why !== null && why !== 'side_call') d.log({ event: 'egress_tool_list', route: 'model', why, turnId: grant.turnId })
+  return list.body
 }
 
 /** The CLI's own `count_tokens`: unpriced, at most 50 per turn (the BrandAgent counts), then 400. */
@@ -287,7 +303,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   let bound: Bound = 'bytes'
   let { callId, a } = await ask(countFirst ? { kind: 'check' } : { kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) })
   if ('count' in a) {
-    const counted = await countProjection(insp.projection, headers, metaOf(a.grant), d)
+    const counted = await countProjection(a.grant.toolListInSystem ? moveToolList(insp.projection).body : insp.projection, headers, metaOf(a.grant), d)
     countMs = Math.max(0, d.now() - since)
     since = d.now()
     if (counted === 'unavailable') return countUnanswered()
@@ -332,7 +348,8 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
     asked_max_tokens: (body as { max_tokens: number }).max_tokens,
   }
   const clamped = worst.maxTokens !== insp.maxTokens
-  const sent = clamped ? { ...insp.body, max_tokens: worst.maxTokens } : insp.body
+  const formed = inChatForm(insp.body, grant, d)
+  const sent = clamped ? { ...formed, max_tokens: worst.maxTokens } : formed
   const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent, bound }
   // Confirmed in the one call: a caller gone by now is released `unsent` by the lease's run, at zero.
   const lease = new CallLease(request, grant.turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace, { kind: bound, rate: insp.rate, searchUses: insp.searchUses }, a.unheld === true)

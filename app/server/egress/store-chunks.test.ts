@@ -15,6 +15,7 @@ import { runs } from '../../shared/testing/prop-runs.ts'
 import { sessionKey, sessionPrefix } from '../db/r2-keys.ts'
 import { STORE_CHUNK_MAX_BYTES, STORE_CHUNK_PARTS, STORE_LOAD_MAX_BYTES, STORE_READ_AHEAD, storeRoute } from './store.ts'
 import { GRANT, harness } from './testing/harness.ts'
+import { memoryBucket } from './testing/memory-bucket.ts'
 import { countingBucket, type Key } from './testing/store-session.ts'
 
 const bucket = env.FILES
@@ -23,36 +24,6 @@ const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('
 /** Part ids leave room below each one (`counter` 500000) for a late append between two parts. */
 const part = (n: number, counter = 500_000) => `${String(1_700_000_000_000 + n * 10).padStart(15, '0')}-${String(counter).padStart(6, '0')}`
 let chats = 0
-
-/**
- * R2 in memory, for the property's many runs: keys listed in order (pages of `limit`, 1,000 at most), an object's etag
- * the MD5 of its bytes (as R2's for a single upload), and a put's `sha256` checked as R2 checks it. Test code only.
- */
-function memoryBucket(): R2Bucket {
-  const objects = new Map<string, { text: string; etag: string; size: number }>()
-  const md5 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('MD5', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('')
-  return {
-    async put(key: string, text: string, o?: R2PutOptions) {
-      if (typeof o?.sha256 === 'string' && o.sha256 !== (await sha(text))) throw new Error('put: sha256 mismatch')
-      objects.set(key, { text, etag: await md5(text), size: new TextEncoder().encode(text).length })
-      return null
-    },
-    async get(key: string) {
-      const o = objects.get(key)
-      return o === undefined ? null : { key, etag: o.etag, size: o.size, text: async () => o.text }
-    },
-    async delete(keys: string | string[]) {
-      for (const k of typeof keys === 'string' ? [keys] : keys) objects.delete(k)
-    },
-    async list(o?: R2ListOptions) {
-      const keys = [...objects.keys()].filter(k => k.startsWith(o?.prefix ?? '')).sort()
-      const from = o?.cursor === undefined ? 0 : Number(o.cursor)
-      const page = keys.slice(from, from + Math.min(o?.limit ?? 1000, 1000))
-      const truncated = from + page.length < keys.length
-      return { objects: page.map(key => ({ key, etag: objects.get(key)!.etag, size: objects.get(key)!.size })), truncated, cursor: truncated ? String(from + page.length) : undefined, delimitedPrefixes: [] }
-    },
-  } as unknown as R2Bucket
-}
 
 /**
  * One chat's main transcript, its store route over `r2` (work after an answer held until `later`), and its parts as

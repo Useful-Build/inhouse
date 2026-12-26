@@ -17,7 +17,7 @@ import { Select } from '../ui/select-field'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { listState } from '../state/derive'
-import { TypeBadge } from './library/Previews'
+import { SmallPicture, TypeBadge } from './library/Previews'
 import { GalleryCard } from './library/GalleryCard'
 import { listedAt } from './library/card-text'
 import { FilterSheet } from './library/FilterSheet'
@@ -115,7 +115,7 @@ export function Library() {
   // The list kept from an earlier visit may be older than the file a link names: nothing is called missing before the read
   // this visit started is in.
   const [fresh, setFresh] = useState(false)
-  useEffect(() => { void agent.refresh('library').then(() => setFresh(true)) }, [])
+  useEffect(() => { void agent.libraryVisit().then(() => setFresh(true)) }, [])
   // A link to a file that doesn't exist (typed, or deleted since) falls back to the list and says so. A scenario with no
   // files at all (First day) just closes the viewer: the file was never there to lose.
   const libraryLoading = listState(data, 'library') === 'loading'
@@ -410,7 +410,7 @@ function Row({ file: f, phone, selecting, gone, on, onClick, menu }: { file: Lib
   const picture = phone || gone ? undefined : pictureOf(f)
   const Body = onClick ? 'button' : 'div'
   const thumb = picture
-    ? <img src={picture} alt="" loading="lazy" className="block size-9 flex-none rounded-lg object-cover preview-dim" />
+    ? <SmallPicture file={f} className="block size-9 flex-none rounded-lg object-cover preview-dim" />
     : <TypeBadge type={f.type} size={36} />
   return (
     <div role="listitem" className={`group flex items-center gap-1 rounded-lg transition ${on ? 'bg-fill' : 'hover:bg-accent'}`}>
