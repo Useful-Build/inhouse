@@ -10,7 +10,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { RunStartFields, RunTiming } from '../../../shared/protocol/index.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
-import { KEEP_BUDGET_TURNS, KEEP_MAX_AGE_MS, KEEP_MAX_TURNS, keepable, keptAfterTurn, launchDiff, launchKey, takeRefusal, type KeptState } from '../../src/session/keep.ts'
+import { KEEP_BUDGET_TURNS, KEEP_MAX_AGE_MS, KEEP_MAX_TURNS, KEEP_MIN_LEFT_MS, keepable, keptAfterTurn, launchDiff, launchKey, takeRefusal, type KeptState } from '../../src/session/keep.ts'
 import { runStart } from '../run/support/root-client.ts'
 
 const SID = '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11'
@@ -132,6 +132,15 @@ describe('takeRefusal', () => {
     expect(keptAfterTurn(kept, c, PROTOCOL, turn)).toMatchObject({ turns: KEEP_MAX_TURNS - 1, bornAt: NOW - 5000, spentUsd: expect.closeTo(0.6) })
     expect(keptAfterTurn({ ...kept, turns: KEEP_MAX_TURNS - 1 }, c, PROTOCOL, turn)).toBeNull()
     expect(keptAfterTurn({ ...kept, bornAt: NOW - KEEP_MAX_AGE_MS }, c, PROTOCOL, turn)).toBeNull()
+  })
+
+  it('a process with less than `minLeftMs` of its age left at a turn\'s end is not parked; without it, any age left will do', () => {
+    const c = config()
+    const turn = { checkpoint: { ...CHECKPOINT }, costUsd: 0.2, spawnedAt: NOW, now: NOW, lists: {} }
+    const left = (ms: number) => keptFor(c, { bornAt: NOW - KEEP_MAX_AGE_MS + ms })
+    expect(keptAfterTurn(left(KEEP_MIN_LEFT_MS + 1), c, PROTOCOL, { ...turn, minLeftMs: KEEP_MIN_LEFT_MS })).not.toBeNull()
+    expect(keptAfterTurn(left(KEEP_MIN_LEFT_MS), c, PROTOCOL, { ...turn, minLeftMs: KEEP_MIN_LEFT_MS })).toBeNull()
+    expect(keptAfterTurn(left(1), c, PROTOCOL, turn)).not.toBeNull()
   })
 
   test.prop([fc.double({ min: 0, max: 10, noNaN: true }), fc.double({ min: 0.01, max: 2, noNaN: true })])(

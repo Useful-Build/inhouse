@@ -2,7 +2,8 @@
 // fail, written first: a kept process outlives `KEEP_IDLE_MS`, or ends before it; the table holds more than `KEEP_MAX`,
 // or ends the newest rather than the oldest; a user is released while its process may still run; a start for the chat
 // gets a process the rules refuse, or one that is dying already; a chat's next start allocates while its kept process is
-// still being ended; a second park for a chat leaves the first running; a taken process is ended by later parks.
+// still being ended; a second park for a chat leaves the first running; a taken process is ended by later parks; one past
+// its age waits on, keeping the chat from a session ahead, or its age ends it once a start has it.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { createKeptTable } from '../../src/server/kept.ts'
@@ -181,5 +182,48 @@ describe('the kept table', () => {
     expect(t.take(nextStart('a'), 11, true, BOTH)).toBeNull()
     await t.settled('a')
     expect(log.map((l) => l.why)).toEqual(['old'])
+  })
+
+  /** Chat `a`'s process, `age` old when its turn ends now. */
+  function aged(age: number, over: Partial<ReturnType<typeof fakeProcess>> = {}) {
+    const r = table()
+    r.clock.advance(age)
+    const p = fakeProcess('a', 20001)
+    r.t.park({ ...p, ...over })
+    return { ...r, p }
+  }
+
+  it('an idle process ends as `old` at its age limit, not a moment before, and the chat may then have a session ahead', async () => {
+    const { t, clock, log, released, p } = aged(KEEP_MAX_AGE_MS - 600_000)
+    clock.advance(600_000 - 1)
+    expect([p.killed(), t.roomForSpare('a', undefined)]).toEqual([false, 'chat_busy'])
+    clock.advance(1)
+    expect(p.killed()).toBe(true)
+    await t.settled('a')
+    expect([released, log.map((l) => l.why), t.roomForSpare('a', undefined)]).toEqual([['a'], ['old'], null])
+    // Nothing of it is left to end later.
+    clock.advance(KEEP_IDLE_MS)
+    expect(log).toHaveLength(1)
+  })
+
+  it('a start just before the age limit keeps its process, however long its turn runs; one in the same tick after it waits for the end', async () => {
+    const before = aged(KEEP_MAX_AGE_MS - 1)
+    expect(before.t.take(nextStart('a'), 11, true, BOTH)?.handle).toBe(before.p.handle)
+    before.clock.advance(KEEP_MAX_AGE_MS)
+    expect([before.p.killed(), before.log]).toEqual([false, []])
+
+    let exit!: () => void
+    const exited = new Promise<void>((r) => (exit = r))
+    const after = aged(KEEP_MAX_AGE_MS - 1, { handle: { kill: () => {}, exited, alive: true } as unknown as SessionHandle })
+    after.clock.advance(1)
+    expect(after.t.take(nextStart('a'), 11, true, BOTH)).toBeNull()
+    let free = false
+    const settled = after.t.settled('a').then(() => (free = true))
+    await after.settle()
+    // Still exiting: its user isn't free, for this start or a session ahead.
+    expect([free, after.released, after.t.roomForSpare('a', undefined)]).toEqual([false, [], 'chat_busy'])
+    exit()
+    await settled
+    expect([after.released, after.log.map((l) => l.why)]).toEqual([['a'], ['old']])
   })
 })

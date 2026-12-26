@@ -35,6 +35,11 @@ export const KEEP_IDLE_MS = 15 * 60_000
 /** The most turns one process runs, and the longest it lives from its spawn: past either, the next start is fresh. */
 export const KEEP_MAX_TURNS = 20
 export const KEEP_MAX_AGE_MS = 30 * 60_000
+/**
+ * The least of that age a process must have left at a turn's end to be kept, while sessions may be started ahead: with
+ * less it ends now, and the Worker's ask right after the answer starts the next one while nobody waits.
+ */
+export const KEEP_MIN_LEFT_MS = 5 * 60_000
 
 /** The fields that belong to one turn, not to the session's launch: every other field must match for a kept process. */
 export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live', 'toolStamp', 'noFiles'] as const satisfies readonly (keyof RunConfig)[]
@@ -112,18 +117,19 @@ export type KeptState = {
  * A kept process's state after a clean turn on it (`before`: its state when this turn took it; none for a process spawned
  * for the turn at `spawnedAt`), or null when it is at its turn, age or budget cap: the next start on its launch (the same
  * per-turn ceiling) would only be refused (`old`, `budget`), so it is ended now rather than hold its user while idle.
+ * `minLeftMs`: the age it must have left (none said: any).
  */
 export function keptAfterTurn(
   before: KeptState | undefined,
   config: RunConfig,
   protocol: number,
-  turn: { checkpoint: KeptState['checkpoint']; costUsd: number; spawnedAt: number; now: number; lists: KeptLists },
+  turn: { checkpoint: KeptState['checkpoint']; costUsd: number; spawnedAt: number; now: number; lists: KeptLists; minLeftMs?: number },
 ): KeptState | null {
   const turns = (before?.turns ?? 0) + 1
   const bornAt = before?.bornAt ?? turn.spawnedAt
   const spentUsd = (before?.spentUsd ?? 0) + turn.costUsd
   const capUsd = before?.capUsd ?? config.maxBudgetUsd * KEEP_BUDGET_TURNS
-  if (turns >= KEEP_MAX_TURNS || turn.now - bornAt >= KEEP_MAX_AGE_MS || spentUsd + config.maxBudgetUsd > capUsd) return null
+  if (turns >= KEEP_MAX_TURNS || turn.now - bornAt >= KEEP_MAX_AGE_MS - (turn.minLeftMs ?? 0) || spentUsd + config.maxBudgetUsd > capUsd) return null
   return {
     sessionId: config.sessionId,
     launch: launchKey(config, protocol),
