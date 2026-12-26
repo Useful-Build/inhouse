@@ -3,7 +3,6 @@
 // before its clip), in words for someone who doesn't build software, so it rests the pointer (`look`) on what matters.
 import { expect, test, type Fx } from '../support/fx.js'
 import type { Locator, Page } from '@playwright/test'
-import { openRequest } from '../support/approvals.js'
 
 const VIP = 'Tag 450 orders as “VIP”'
 const WHOLESALE = 'Add a tag to order 4512'
@@ -32,19 +31,20 @@ test('S1: You stop a bulk change halfway, and the card says what went out and wh
   await look(card.getByRole('heading', { name: VIP, exact: true }))
   await card.getByRole('button', { name: /^Approve\b/ }).click()
   // The demo sends 20 at a time over about nine seconds, so nothing else is rested on before the press.
-  await card.getByRole('button', { name: 'Stop the rest', exact: true }).click()
+  await card.getByRole('button', { name: 'Stop the rest' }).click()
 
   await expect(card).toContainText(/Sent\. \d+ of 450 went out; someone stopped the rest\./)
   await expect(card).toContainText(/\d+ didn’t run\./)
-  await expect(card.getByRole('button', { name: 'Stop the rest', exact: true })).toHaveCount(0)
-  await look(card.getByText(/someone stopped the rest/))
+  await expect(card.getByRole('button', { name: 'Stop the rest' })).toHaveCount(0)
+  await look(card.locator('[data-card-outcome]'))
 })
 
 test('S2: You edit a question, and the approval the old answer was waiting for is taken back', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
-  const waiting = request(page, WHOLESALE)
-  await openRequest(page, waiting)
-  await look(waiting.getByRole('heading', { name: WHOLESALE, exact: true }))
+  // It waits as a row of the card that answers every "Wholesale" tag at once.
+  const waiting = page.getByRole('button', { name: `Open the task: ${WHOLESALE}` })
+  await expect(waiting).toBeVisible()
+  await look(waiting)
 
   await go(page, '#/chats/order-tags')
   await expect(cardIn(page, WHOLESALE)).toBeVisible()
