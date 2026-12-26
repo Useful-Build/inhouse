@@ -413,9 +413,17 @@ export abstract class AgentCoreState {
     return { ...(row?.status == null ? {} : { apiStatus: row.status }), ...(row?.own_limit == null ? {} : { ownLimit: row.own_limit }) }
   }
 
-  /** How many of the connected apps' read tools the turn called failed with no later call of the same tool that worked, its helpers' calls included. */
+  /** Adds the reads a script of this turn had fail, for its end task (failedReadsOf). */
+  noteFailedReads(turnId: string, failed: number): void {
+    this.sql.exec('UPDATE turns SET script_failed_reads = script_failed_reads + ? WHERE turn_id = ?', failed, turnId)
+  }
+
+  /**
+   * How many of the connected apps' read tools the turn called failed with no later call of the same tool that worked, its
+   * helpers' calls included, and how many reads failed that way inside its scripts (the hub counts those per script).
+   */
   private failedReadsOf(t: TurnRow): number {
-    return this.sql.exec<{ n: number }>(
+    return t.script_failed_reads + this.sql.exec<{ n: number }>(
       `SELECT COUNT(DISTINCT json_extract(f.json, '$.tool')) AS n FROM turn_trace f
         WHERE f.turn_id = ? AND f.outcome = 'error' AND json_extract(f.json, '$.tool') GLOB 'mcp__apps__*'
           AND NOT EXISTS (SELECT 1 FROM turn_trace w WHERE w.turn_id = f.turn_id AND w.n > f.n AND w.outcome = 'ok'

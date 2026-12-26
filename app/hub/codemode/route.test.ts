@@ -102,6 +102,21 @@ describe('code_run: the module', () => {
   })
 })
 
+describe('code_run: failed reads ride beside the answer', () => {
+  it('counts them outside data, which stays as it was; none sends no field', async () => {
+    const w = world()
+    w.deps.shopifyFor = () => ({ graphql: async () => ({ ok: false, error: { code: 'internal', message: 'x' } }) })
+    w.deps.codemode = {
+      bumpCounter: w.deps.codemode!.bumpCounter,
+      run: async (_code, api) => {
+        await api.graphql('{ shop { name } }').catch(() => {})
+        return { outcome: 'ok', result: 'none', calls: api.calls, bytes: api.bytes, ms: 1, carried: [] }
+      },
+    }
+    expect(await call(w, runScope('run-1'))).toEqual({ ok: true, value: { data: { result: 'none', calls: 1, ms: 1 }, failedReads: 1 } })
+  })
+})
+
 describe('S-25: code mode with a trusted connection and no ready Shopify', () => {
   /** A connections half listing `tools` (trusted or not), each read answering at once. */
   const connections = (tools: ConnectionReadTool[]): ConnectionReads => ({

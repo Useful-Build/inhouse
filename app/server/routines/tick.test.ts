@@ -420,6 +420,31 @@ describe('a routine that asks a question (test 15, section 6b)', () => {
     expect((await slotsOf(r.id)).map(s => [s.state, s.reason])).toEqual([['lost', 'no_end']])
   })
 
+  it('a run whose end is still to run isn\'t lost; once nothing is due for it, it is', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN }))
+    await h.tick(six(D1))
+    const [turn] = h.runs.turns.values()
+    h.due.add(turn.submit.onEnd!.id)
+    await h.tick(six(D1) + 50 * MIN)
+    expect((await slotsOf(r.id))[0].state).toBe('started')
+    expect(await linesOf(r.id)).toEqual([])
+    await h.end(turn, six(D1) + 51 * MIN)
+    expect((await slotsOf(r.id)).map(s => [s.state, s.outcome])).toEqual([['ended', 'done']])
+    expect((await linesOf(r.id)).map(l => l.template)).toEqual(['routine_ran'])
+  })
+
+  it('the backstop closes a run whose end is still due after 8 days', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN }))
+    await h.tick(six(D1))
+    await db.prepare('UPDATE routines SET enabled = 0 WHERE id = ?').bind(r.id).run()
+    const [turn] = h.runs.turns.values()
+    h.due.add(turn.submit.onEnd!.id)
+    await h.tick(six(D1) + 8 * 24 * 60 * MIN + MIN)
+    expect((await slotsOf(r.id)).map(s => [s.state, s.reason])).toEqual([['lost', 'timeout']])
+  })
+
   it('backstop: still waiting at 8 days plus a minute is lost (timeout); a late end still moves it to ended', async () => {
     const h = harness()
     const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN, enabled: 1 }))

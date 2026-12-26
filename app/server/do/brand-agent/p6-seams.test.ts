@@ -630,6 +630,27 @@ describe('TaskContext.chats.status (P4, B2; failure 6)', () => {
   })
 })
 
+describe('TaskContext.tasks.due', () => {
+  it('a task still to run is due; a quarantined one and an unknown id aren\'t', () => {
+    const seen: boolean[] = []
+    return inAgent(async h => {
+      h.sched.schedule({ id: 'later', kind: 'probe', dueAtMs: h.clock.now + 60 * SEC })
+      h.sched.schedule({ id: 'dead', kind: 'probe', dueAtMs: h.clock.now + 60 * SEC })
+      h.sql.exec("UPDATE due_tasks SET state = 'quarantined' WHERE id = 'dead'")
+      h.sched.schedule({ id: 'probe', kind: 'probe', dueAtMs: h.clock.now })
+      await h.tick(SEC)
+      expect(seen).toEqual([true, false, false])
+    }, {
+      handlers: {
+        probe: async (_t, ctx) => {
+          for (const id of ['later', 'dead', 'never']) seen.push(ctx.tasks.due(id))
+          return { done: true }
+        },
+      },
+    })
+  })
+})
+
 describe('personData (P8 C1; failure 7)', () => {
   /** One person's finished turn with a trace step, a file confirm still queued, and a second member's alike. */
   async function twoMembers(h: Harness, tag: string) {

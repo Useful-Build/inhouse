@@ -134,11 +134,17 @@ export const SCRIPT_PROPOSALS_MAX = { proposals: 50, records: 500 } as const
  */
 export type ScriptProposal = { tool: string; args: unknown }
 
+/** The most failed reads an answer counts. Only "any at all" is read today; the bound keeps a script's loop from growing it. */
+export const FAILED_READS_MAX = 100
+
 /**
+ * `failedReads`: only on a `code_run` answer whose script had reads fail with no later success of the same tool. It's
+ * beside `data`, never in it: the model doesn't read it, and a product Worker that doesn't know it drops it.
+ *
  * `proposals`: only on a `code_run` call with `options.propose`, and only when the script finished
  * cleanly; in its own field, apart from `data`, so nothing a script returns can be read as one. Absent otherwise.
  */
-export type CallToolValue = { data: unknown; proposals?: ScriptProposal[] }
+export type CallToolValue = { data: unknown; proposals?: ScriptProposal[]; failedReads?: number }
 
 /**
  * Why a connection's read tool the per-call check asked for by name isn't listed now: the connection needs a sign-in or

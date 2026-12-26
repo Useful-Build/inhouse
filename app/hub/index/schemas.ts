@@ -5,7 +5,7 @@ import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
-import { CARD_FACTS_CAPS, CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
+import { CARD_FACTS_CAPS, CONNECTION_CAPS, FAILED_READS_MAX, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
 
 const id = z.string().min(1).max(200)
 /** A caller's request id, as `CallerScope.requestId` takes it: carried on into a connection's own call, for its span. */
@@ -144,7 +144,7 @@ export const ListToolsOptionsSchema = z.strictObject({ name: ToolNameSchema.opti
 
 // A script's proposals, in their own field of a call's answer (contract.ts CallToolValue).
 export const ScriptProposalSchema = z.strictObject({ tool: ToolNameSchema, args: z.unknown() })
-export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional() })
+export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional(), failedReads: z.int().min(1).max(FAILED_READS_MAX).optional() })
 
 // The write entrypoint's request and result (contract.ts WriteRequest, WriteResult).
 // Built from WRITE_OPERATIONS' one source, shared/packs/installed.ts; schemas.test.ts checks it equals WRITE_OPERATIONS.

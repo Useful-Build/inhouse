@@ -190,6 +190,9 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   }
   /** The quotes kept, by turn (`keepQuote`); `takeQuote` finds one from the same turn only, marked used as the object does. */
   quotes = new Map<string, KeptQuote[]>()
+  async noteFailedReads(turnId: string, failed: number): Promise<void> {
+    this.calls.push({ method: 'noteFailedReads', args: [turnId, failed] })
+  }
   async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
     this.log('keepQuote', turnId, quote)
     this.quotes.set(turnId, [...(this.quotes.get(turnId) ?? []), { ...quote, atMs: this.now() }])

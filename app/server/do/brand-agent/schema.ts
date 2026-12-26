@@ -116,6 +116,7 @@ export function createAgentTables(sql: SqlStorage): void {
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, stopped_past INTEGER NOT NULL DEFAULT 0, source TEXT,
     subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER, asked_job_id TEXT, quotes_json TEXT, held_prompt INTEGER NOT NULL DEFAULT 0,
+    script_failed_reads INTEGER NOT NULL DEFAULT 0,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0, ledger_reach_micro INTEGER, ledger_reach_at_ms INTEGER,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
@@ -134,6 +135,8 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('subagent_model')) sql.exec('ALTER TABLE turns ADD COLUMN subagent_model TEXT')
   // Prompt v9's column, the same way (NULL on an older turn: read as on).
   if (!have.has('web_fetch_on')) sql.exec('ALTER TABLE turns ADD COLUMN web_fetch_on TEXT')
+  // The reads the turn's scripts had fail, the same way (0 on an older turn: none counted).
+  if (!have.has('script_failed_reads')) sql.exec('ALTER TABLE turns ADD COLUMN script_failed_reads INTEGER NOT NULL DEFAULT 0')
   if (!have.has('refused_more')) sql.exec('ALTER TABLE turns ADD COLUMN refused_more INTEGER NOT NULL DEFAULT 0')
   // S-29's column, the same way (NULL on an older turn: no typed link).
   if (!have.has('web_fetch_typed_json')) sql.exec('ALTER TABLE turns ADD COLUMN web_fetch_typed_json TEXT')

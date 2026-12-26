@@ -111,6 +111,7 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
     const out = await codemode.run(code, api)
     // The script has ended: a write it never awaited can't land in the list after this.
     proposals?.freeze()
+    if (ctx.reads) ctx.reads.failed = api.failedReads
     // Only a script that finished cleanly proposes anything: a timeout, an error or a bad return drops the list.
     if (ctx.proposals && proposals && out.outcome === 'ok') ctx.proposals.clean = proposals.proposals
     // What this run read, and what its warm isolate may carry from earlier runs of the same code (isolates.ts): an

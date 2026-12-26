@@ -77,7 +77,7 @@ export interface TurnRow {
   turn_id: string; run_id: string; chat_id: string; owner_id: string; ord: number; client_key: string; payload_hash: string
   gen: number; state: TurnState; priority: 'now' | 'next' | 'later'; text: string; quote: string | null
   attachments_json: string; model: string; picker_id: string; side_model: string; effort: string; max_turns: number
-  web_fetch_json: string | null; web_fetch_on: string | null; refused_more: number; cap_cut: number; cheaper_on: number; web_search: string | null; answer_position: 'starting' | 'queued'; runner: string | null; runner_last_seq: number
+  web_fetch_json: string | null; web_fetch_on: string | null; refused_more: number; script_failed_reads: number; cap_cut: number; cheaper_on: number; web_search: string | null; answer_position: 'starting' | 'queued'; runner: string | null; runner_last_seq: number
   session_id: string | null; last_push_ms: number | null; last_progress_ms: number | null
   starting_deadline_ms: number | null; placed: number; pool_queued: number; query_ran: number; reserved: number
   interrupt_asked: number; budget_wait_since_ms: number | null; requeues: number; fenced: number

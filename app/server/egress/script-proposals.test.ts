@@ -30,7 +30,8 @@ import { ceiling, insertGrant } from '../permissions/test-support.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, requestCtx, tagKey, world } from '../outbox/test-support.ts'
 import { timing } from '../outbox/timing.ts'
 import { outboxFacts } from '../outbox/facts.ts'
-import { handleHub, type ReadGatewayLike } from './hub.ts'
+import { FAILED_READS_MAX, handleHub, type ReadGatewayLike } from './hub.ts'
+import { FAILED_READS_MAX as HUB_FAILED_READS_MAX } from '../../hub/index/contract.ts'
 import { HubTurnCache } from './hub.ts'
 import { ACTION_WORDS } from './actions.ts'
 import { handleEgress } from './index.ts'
@@ -78,6 +79,7 @@ class BrandAgentFace extends RpcTarget {
   scriptRun(...a: Parameters<ScriptRpc['scriptRun']>) { return this.#fake.scriptRun(...a) }
   keepScriptRun(...a: Parameters<ScriptRpc['keepScriptRun']>) { return this.#fake.keepScriptRun(...a) }
   markScriptPlain(...a: Parameters<ScriptRpc['markScriptPlain']>) { return this.#fake.markScriptPlain(...a) }
+  noteFailedReads(...a: Parameters<ScriptRpc['noteFailedReads']>) { return this.#fake.noteFailedReads(...a) }
   beginAskWait(...a: Parameters<ScriptRpc['beginAskWait']>) { return this.#fake.beginAskWait(...a) }
   endAskWait(...a: Parameters<ScriptRpc['endAskWait']>) { return this.#fake.endAskWait(...a) }
   askTurnLive(...a: Parameters<ScriptRpc['askTurnLive']>) { return this.#fake.askTurnLive(...a) }
@@ -96,7 +98,7 @@ class BrandAgentFace extends RpcTarget {
   }
 }
 
-type Answer = { data: unknown; proposals?: { tool: string; args: unknown }[] }
+type Answer = { data: unknown; failedReads?: number; proposals?: { tool: string; args: unknown }[] }
 
 /** A hub whose code_run answers `answer` (each call takes the next one); every call and its options kept. */
 function fakeHub(answers: Answer[]) {
@@ -107,7 +109,7 @@ function fakeHub(answers: Answer[]) {
     callTool: async (_scope: CallerScope, name: string, _args: unknown, options?: CallToolOptions) => {
       calls.push({ name, options })
       const a = answers[Math.min(calls.length - 1, answers.length - 1)]!
-      return { ok: true, value: options?.propose ? a : { data: a.data } }
+      return { ok: true, value: options?.propose ? a : { data: a.data, ...(a.failedReads === undefined ? {} : { failedReads: a.failedReads }) } }
     },
   }
   return { hub, calls, lists }
@@ -567,5 +569,37 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const out = await s.run()
     expect(out.proposals!.proposals.every(p => p.status === 'refused' && p.message === SCRIPT_WORDS.tooManyRecords)).toBe(true)
     expect(await rows()).toEqual([])
+  })
+})
+
+describe('a script\'s failed reads', () => {
+  const data = { result: { orders: 0 }, calls: 2, ms: 5 }
+  const noted = (s: ReturnType<typeof setup>) => s.rpc.calls.filter(c => c.method === 'noteFailedReads').map(c => c.args)
+
+  it('the bound is the hub contract\'s', () => {
+    expect(FAILED_READS_MAX).toBe(HUB_FAILED_READS_MAX)
+  })
+
+  for (const [leg, admit] of [['a plain read', 'no_match'], ['a proposing call', 'ok']] as const) {
+    it(`${leg}: counted on the turn, and the model reads exactly what it read without them`, async () => {
+      const before = setup([{ data }], { admit })
+      const after = setup([{ data, failedReads: 2 }], { admit })
+      expect((await after.run()).texts).toEqual((await before.run()).texts)
+      expect(noted(after)).toEqual([[after.turnId, 2]])
+      expect(noted(before)).toEqual([])
+    })
+  }
+
+  it('a replay answers from the stored set and counts nothing again', async () => {
+    const s = setup([{ data, failedReads: 1 }])
+    await s.run()
+    await s.run()
+    expect(noted(s)).toEqual([[s.turnId, 1]])
+  })
+
+  it('a count out of bounds is refused, never recorded', async () => {
+    const s = setup([{ data, failedReads: FAILED_READS_MAX + 1 }], { admit: 'no_match' })
+    expect((await s.run()).isError).toBe(true)
+    expect(noted(s)).toEqual([])
   })
 })

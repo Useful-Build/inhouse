@@ -10,7 +10,7 @@ import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { CODE_BYTES_MESSAGE, CODE_CALLS_MESSAGE, CODE_CLOSED_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES } from './caps'
-import type { HubResult } from '../index/contract'
+import { FAILED_READS_MAX, type HubResult } from '../index/contract'
 import { noTools } from './testing/kit'
 import type { ScriptToolAnswer, ScriptTools } from './types'
 
@@ -284,5 +284,72 @@ describe('S-22: Shopify\'s throttling holds the script\'s later Shopify calls', 
     const plain = new ScriptApi(instant(() => 1), '2026-10', { now: () => 0 }, backend(() => ({ ok: false, error: { code: 'rate_limited', message: 'x' }, bytes: 0 })).tools)
     await expect(plain.call('shopify', 'orders_search', {})).rejects.toThrow(/^rate_limited: rate limited by the upstream$/)
     expect(await plain.graphql('{ a }')).toEqual({ data: 1 })
+  })
+})
+
+describe('failedReads: tools whose read failed with no later success of the same tool', () => {
+  const tools = (answer: () => ScriptToolAnswer): ScriptTools => ({ call: async () => answer() })
+  const answers = (...list: ScriptToolAnswer[]) => tools(() => list.shift()!)
+  const bad = (code: 'internal' | 'invalid_args' | 'unknown_tool'): ScriptToolAnswer => ({ ok: false, error: { code, message: 'x' }, bytes: 0 })
+  const good: ScriptToolAnswer = { ok: true, value: 'v', bytes: 1 }
+  const api = (tools: ScriptTools, client: ScriptClient = instant(() => 1)) => new ScriptApi(client, '2026-10', {}, tools)
+  const run = (a: ScriptApi, tool: string) => a.call('desk', tool).catch(() => {})
+
+  it('counts each tool once, a caught failure included', async () => {
+    const a = api(answers(bad('internal'), bad('internal'), bad('internal')))
+    await run(a, 'search'); await run(a, 'search'); await run(a, 'get')
+    expect(a.failedReads).toBe(2)
+  })
+
+  it('a later success of the same tool clears it; another tool\'s doesn\'t', async () => {
+    const a = api(answers(bad('internal'), good, bad('internal'), good))
+    await run(a, 'search'); await run(a, 'search')
+    expect(a.failedReads).toBe(0)
+    await run(a, 'get'); await run(a, 'search')
+    expect(a.failedReads).toBe(1)
+  })
+
+  it('the script\'s own mistakes are no failed read', async () => {
+    const a = api(answers(bad('invalid_args'), bad('unknown_tool')))
+    await run(a, 'search'); await run(a, 'nope')
+    await a.call('desk', 'Bad Name').catch(() => {})
+    await a.graphql(7).catch(() => {})
+    expect(a.failedReads).toBe(0)
+  })
+
+  it('a connected tool\'s own error answer counts', async () => {
+    const a = api(answers({ ok: true, value: { texts: ['no'], dropped: 0, isError: true }, bytes: 1, source: 'mcp:desk' }))
+    await run(a, 'search')
+    expect(a.failedReads).toBe(1)
+  })
+
+  it('shop.graphql counts as one tool, and the byte cap and the call cap leave their reads unread', async () => {
+    let fail = true
+    const client: ScriptClient = { graphql: async () => (fail ? { ok: false, error: { code: 'internal', message: 'x' } } : { ok: true, value: { data: 1 } }) }
+    const a = api(noTools, client)
+    await a.graphql('{ a }').catch(() => {})
+    expect(a.failedReads).toBe(1)
+    fail = false
+    await a.graphql('{ a }')
+    expect(a.failedReads).toBe(0)
+    for (let i = 0; i < MAX_CALLS; i++) await a.graphql('{ a }').catch(() => {})
+    expect(a.failedReads).toBe(1)
+    const big = api(noTools, instant(() => 'x'.repeat(MAX_READ_BYTES)))
+    await big.graphql('{ a }').catch(() => {})
+    expect(big.failedReads).toBe(1)
+  })
+
+  it('a read still unanswered when the script is stopped counts', async () => {
+    const a = api(noTools, new HandClient())
+    void a.graphql('{ a }')
+    await settle()
+    a.close()
+    expect(a.failedReads).toBe(1)
+  })
+
+  it('is bounded', async () => {
+    const a = api(tools(() => bad('internal')))
+    for (let i = 0; i < MAX_CALLS + FAILED_READS_MAX + 10; i++) await run(a, `t${i}`)
+    expect(a.failedReads).toBe(FAILED_READS_MAX)
   })
 })

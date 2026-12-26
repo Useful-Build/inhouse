@@ -382,6 +382,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     }, req)
   }
 
+  async noteFailedReads(turnId: string, failed: number): Promise<void> {
+    this.core.noteFailedReads(turnId, failed)
+  }
   async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
     keepQuote(this.ctx.storage.sql, turnId, quote, Date.now())
   }

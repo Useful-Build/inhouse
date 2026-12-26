@@ -111,6 +111,16 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
     expect(seen.get(done.a.turnId)).toEqual([end('k-api-done', done.a, done.at, 'done', null)])
   }))
 
+  it('a done end adds the reads that failed inside scripts to those of the tools called directly', () => inSeams(async h => {
+    const seen = captureEnds(h)
+    const a = ok(await submit(h, chatOf('k-script'), 'k-script')); await settle()
+    h.core.noteFailedReads(a.turnId, 1)
+    h.core.noteFailedReads(a.turnId, 2)
+    h.push(a.turnId, ev.started(), ev.checkpoint(2), ev.success(), released())
+    await settle()
+    expect(seen.get(a.turnId)?.[0]?.payload).toMatchObject({ failedReads: 3 })
+  }))
+
   it('a done end counts the app tools whose last answer was an error, never one that worked on a later try or one that is no app read', () => inSeams(async h => {
     const seen = captureEnds(h)
     const calls = (...uses: [string, string][]): RunEventBody =>

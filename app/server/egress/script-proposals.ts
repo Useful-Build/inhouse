@@ -38,7 +38,7 @@ import { safeError } from '../safe-error.ts'
 import { approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, laterNoteFor, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
 
 /** The actions route's deps plus BrandAgent's stored sets. */
-export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun' | 'markScriptPlain'> }
+export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun' | 'markScriptPlain' | 'noteFailedReads'> }
 
 /** What the agent reads about its script's proposals (server words only). */
 export const SCRIPT_WORDS = {
@@ -134,7 +134,7 @@ export async function requestProposals(
   // `bind` (M4-E's AT13: the first proposal's card was made, then the set failed with `{"error":"internal"}`).
   const rpc: ScriptRouteDeps['rpc'] = {
     admitAction: (...a) => d.rpc.admitAction(...a), scriptRun: (...a) => d.rpc.scriptRun(...a), keepScriptRun: (...a) => d.rpc.keepScriptRun(...a),
-    markScriptPlain: (...a) => d.rpc.markScriptPlain(...a),
+    markScriptPlain: (...a) => d.rpc.markScriptPlain(...a), noteFailedReads: (...a) => d.rpc.noteFailedReads(...a),
     askNoted: (...a) => d.rpc.askNoted(...a), beginAskWait: (...a) => d.rpc.beginAskWait(...a), endAskWait: (...a) => d.rpc.endAskWait(...a),
     askTurnLive: (...a) => d.rpc.askTurnLive(...a), actionChanged: (...a) => d.rpc.actionChanged(...a), poke: (...a) => d.rpc.poke(...a),
     cardFacts: (...a) => d.rpc.cardFacts(...a), takeQuote: (...a) => d.rpc.takeQuote(...a),
