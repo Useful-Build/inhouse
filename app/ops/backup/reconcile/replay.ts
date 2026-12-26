@@ -282,7 +282,6 @@ export async function replayDeletionLog(deps: ReplayDeps, record: RestoreRecord)
       planned.push({ run, stores, steps: planPerson(personDeps, run, stores) })
     } else {
       const cutoffStores = [...new Set((run.cutoffs ?? []).map(c => c.store))]
-      for (const s of cutoffStores) pointOf(s)
       const stores = storesReached(run, cutoffStores, pointOf)
       const agentPoint = deps.registry.some(e => e.name === 'BrandAgent') ? recovered.get('BrandAgent') : undefined
       const steps = planRetention(deps, run, stores, agentPoint)

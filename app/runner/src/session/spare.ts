@@ -10,7 +10,8 @@
 import type { Options, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { Launch, RunConfig } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
-import { canonical, launchKey } from './keep.ts'
+import { canonicalJson } from '../../../shared/protocol/index.ts'
+import { launchKey } from './keep.ts'
 import type { QueryFn } from './core.ts'
 
 /** The SDK's `startup()` as the session uses it (src/session/main.ts passes the real one). */
@@ -26,7 +27,7 @@ export const spareSetup = (launch: Launch, expect: RunConfig['expect']): Launch 
  */
 export function spareRunRefusal(launch: Launch, expect: RunConfig['expect'], config: RunConfig): string | null {
   if (launchKey(launch, 0) !== launchKey(config, 0)) return "a first run on another launch than the spare's"
-  if (expect !== null && (!config.resume || canonical(config.expect) !== canonical(expect))) return "a run on another checkpoint than the resumed spare's"
+  if (expect !== null && (!config.resume || canonicalJson(config.expect) !== canonicalJson(expect))) return "a run on another checkpoint than the resumed spare's"
   return null
 }
 

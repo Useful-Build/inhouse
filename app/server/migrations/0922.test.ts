@@ -5,12 +5,11 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { expect, it } from 'vitest'
+import { entriesOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const db = e.RESTORE_DB
-const schema = async () => (await db.prepare(
-  "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY type, name",
-).all<{ type: string; name: string; sql: string }>()).results
+const schema = () => entriesOf(db)
 const columns = async () => (await db.prepare("SELECT name, type, \"notnull\" AS required FROM pragma_table_info('outbox_actions')").all<{ name: string; type: string; required: number }>()).results
 const insert = (id: string, extra = '', values = '') => db.prepare(`INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
     policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms${extra})

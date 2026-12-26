@@ -5,12 +5,12 @@ import { quiet } from '../in-flight.ts'
 import { skillFiles } from '../../brand-skills/store.ts'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import type { ChatEvent, SendTurnInput } from '../../../shared/contract/runs.ts'
+import type { ChatEvent, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEvent, RunEventBody } from '../../../shared/protocol/index.ts'
 import { homeObject } from '../../../shared/home-region.ts'
 import { AgentCore } from '../../do/brand-agent/core.ts'
 import type { CoreDeps, TurnRow } from '../../do/brand-agent/core.ts'
-import type { SubmitTurn } from '../../do/brand-agent/ports.ts'
+import type { Refusal, SubmitTurn } from '../../do/brand-agent/ports.ts'
 import { createAgentTables } from '../../do/brand-agent/schema.ts'
 import { createScheduler, registrySeeds } from '../../do/brand-agent/scheduler.ts'
 import { taskContext } from '../../do/brand-agent/task-ops.ts'
@@ -43,6 +43,12 @@ export function deferred<T = void>(): Deferred<T> {
 
 /** Lets every queued microtask run and every storage call end (no time passes on the fake clock). */
 export const settle = quiet
+
+/** The admitted turn, or a throw naming why it was refused. */
+export const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
+  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
+  return r
+}
 
 export interface Harness {
   core: AgentCore

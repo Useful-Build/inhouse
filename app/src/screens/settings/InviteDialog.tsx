@@ -1,10 +1,11 @@
 // Invite a member: name, work email, job title and role. Saved through `inviteMember`; a refusal shows here and keeps what was typed.
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import type { MemberRole } from '../../agent/types'
 import { useUi } from '../../state/store'
 import { Button, Window, WindowHeader } from '../../ui'
+import { useEscape } from '../../ui/fields'
 import { Select } from '../../ui/select-field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -20,14 +21,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const showToast = useUi(s => s.showToast)
-  // The window leaves Escape to the screens, so the dialog listens for it here.
-  const close = useRef(onClose)
-  useEffect(() => { close.current = onClose })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  useEscape(onClose)
 
   const send = async () => {
     const who = name.trim()

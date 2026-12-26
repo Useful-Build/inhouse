@@ -40,13 +40,12 @@
 //   `owner` refuses such a record (the strict schema), so it is unavailable there, never everyone's (fails closed).
 import { z } from 'zod'
 import type {
-  ConnectionBindingInput, ConnectionDestinations, ConnectionEra, ConnectionKeyPlace, ConnectionListFreshness, ConnectionPath, ConnectionState,
-  ConnectionSummary, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, ConnectionView, HubErrorCode, ToolRefusal,
+  ConnectionBindingInput, ConnectionDestinations, ConnectionListFreshness, ConnectionState, ConnectionSummary, ConnectionToolMode, ConnectionView,
 } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
 import type { Envelope } from '../crypto/envelope'
 import { bindingRefusal, hrefOf } from './destinations'
-import { ICON_TYPES, type IconType } from './icon-fetch'
+import { ICON_TYPES } from './icon-fetch'
 import { knownLogoForEndpoint } from '../../shared/known-logo'
 import { MAX_SCOPES, SCOPE_TOKEN, scopeTokens } from '../oauth/http'
 import {
@@ -56,149 +55,26 @@ import {
 } from '../index/schemas'
 
 /** What the hub reaches and how. Settings are policy, not binding: a settings change bumps `policyRev` only. */
-export type ConnectionBinding = {
-  transport: ConnectionTransport
-  path: ConnectionPath
-  /** A built connector's id (`transport: 'connector'`), else null. */
-  connector: string | null
-  /** An address's destinations, by purpose, each exact; null for a built connector. */
-  destinations: ConnectionDestinations | null
-  /** Where a key goes; only on the `key` path. */
-  key: ConnectionKeyPlace | null
-  /** Learned from the first answer; not part of what a change of binding compares. */
-  era: ConnectionEra | null
-  settings: Record<string, string>
-}
+export type ConnectionBinding = z.infer<typeof BindingSchema>
 
 /**
  * The tool's own icon (`data`: its bytes as base64, `hash`: a short hash of them, the product's address for it), or
  * that none was found; `atMs`: when it was fetched or tried. `from: 'server'`: the server handed it over in its own
  * handshake (icon.ts `keepServerIcon`), so its list keeps it current and it is never fetched for.
  */
-export type ConnectionIcon =
-  | { kind: 'icon'; type: IconType; data: string; hash: string; atMs: number; from?: 'server' }
-  | { kind: 'none'; atMs: number }
+export type ConnectionIcon = z.infer<typeof IconSchema>
 
 /** One tool of the snapshot. `confirmedGen`: the generation the mode was confirmed in. */
-export type ConnectionToolRecord = {
-  name: string
-  hubName: string
-  title: string | null
-  description: string
-  inputSchema: Record<string, unknown>
-  readOnlyHint: boolean | null
-  defHash: string
-  mode: ConnectionToolMode
-  confirmedHash: string | null
-  confirmedGen: number | null
-  hidden: ConnectionToolHidden | null
-  /** Why it is `rejected`; absent for any other tool, and on a record stored before the reason was kept. */
-  rejectedWhy?: ToolRefusal
-  /**
-   * The server added it after connect and a list set it to Needs approval (snapshot.ts `nextTools`): `ask`, at the hash
-   * and generation it arrived in, by no Admin's word. An Admin's confirm of it drops the mark.
-   */
-  added?: true
-  /**
-   * The server added it after connect (it was `added`), and an Admin has confirmed it since: unlike `added`, a confirm
-   * keeps this. Its read-only hint is the server's word alone, so it never classes the tool a read (defaults.ts
-   * `classOn`); only a reviewed manifest can.
-   */
-  addedLate?: true
-  /** The `policyRev` its mode or confirm last changed at, other than from Ask each time to On (`withRevs`). Absent: taken as the record's `policyRev`. */
-  rev?: number
-}
+export type ConnectionToolRecord = z.infer<typeof ToolSchema>
 
-export type ConnectionRecord = {
-  v: 4
-  kind: 'mcp_runtime'
-  accountId: string
-  slug: string
-  removed: false
-  generation: number
-  policyRev: number
-  /** The `policyRev` trust, pause or the settings last changed at (`withRevs`). Absent: taken as `policyRev`. */
-  sharedRev?: number
-  binding: ConnectionBinding
-  /** A key, sealed under field `key`. */
-  key: Envelope | null
-  /** A hand-registered app's secret or a registration, sealed under field `client`. */
-  client: Envelope | null
-  /** A sign-in's tokens, sealed under `token` and `refresh`. */
-  token: Envelope | null
-  refresh: Envelope | null
-  tools: ConnectionToolRecord[]
-  list: ConnectionListFreshness | null
-  trusted: boolean
-  paused: boolean
-  state: ConnectionState
-  preparedBy: string
-  preparedAtMs: number
-  lastError: { code: HubErrorCode; atMs: number } | null
-  /**
-   * Set once a prepare's index write succeeded and was marked here (gateway.ts). A prepare the cap refused may abandon
-   * the record only while this is false, so a later prepare that joined and listed it is never tombstoned.
-   */
-  listed: boolean
-  /**
-   * The workspace its first sign-in named (Slack's `team.id`), for a server whose manifest pins it (manifests/types.ts
-   * `pinTeam`). Once set it never changes: a sign-in to another workspace is refused (oauth/flow.ts). Absent: none yet.
-   */
-  workspace?: string
-  /**
-   * When its current login began: set by a sign-in saved on a record holding no login (the first, or the first after a
-   * disconnect or a refused renewal), always later than the one before; a sign-in again over a live login keeps it. It is
-   * the connection's connect time (AccountStatus `connectedAt`), so a disconnect followed by a sign-in moves it, and every
-   * grant and approved card dated to the old login goes stale (open-tools T3b, the brand's Slack). Absent: never signed in.
-   */
-  signedInAtMs?: number
-  /**
-   * A personal connection's owner: only their runs list or call it, and only they manage it (`mayUse`). Set by its
-   * prepare, never changed. Absent: everyone's.
-   */
-  owner?: string
-  /** How many tools the last stored list named past the snapshot cap (none of their text is kept). Absent: none. */
-  notStored?: number
-  /**
-   * The scopes a call was refused for (a 403 `insufficient_scope`'s `scope`), scope tokens only, at most 40: the next
-   * sign-in asks for them beside the rest (oauth/flow.ts). Absent: none asked.
-   */
-  stepUp?: string[]
-  /** The generation (sign-in) the last refusal was made under: the view asks for a new sign-in only while that one is current. */
-  stepUpGen?: number
-  /**
-   * When a read last succeeded (the answer of a `read` call), at most once a `LAST_READ_STEP_MS`: the tool page's "Last read".
-   * Absent: never read.
-   */
-  lastReadAtMs?: number
-  /**
-   * The hand-registered app's client ID, in the clear beside its sealed `client` envelope, so an Admin's page names the
-   * app without opening anything sealed. An ID isn't a secret (the provider shows it on every sign-in page); the secret
-   * stays sealed. It goes when the envelope goes. Absent: no app registered by hand (or one saved before this was kept).
-   */
-  appClientId?: string
-  /** The tool's own icon, or that none was found (icon.ts). Absent: never tried. */
-  icon?: ConnectionIcon
-}
+export type ConnectionRecord = z.infer<typeof ConnectionRecordSchema>
 
 /**
  * What a remove leaves: the last generation and policy revision, so neither is ever reused, and no credential.
  * `abandoned`: a prepare the index refused (the cap) before anything was listed or held. Either kind may be prepared
  * again, its generation continuing past the tombstone's.
  */
-export type ConnectionTombstone = {
-  v: 4
-  kind: 'mcp_runtime'
-  accountId: string
-  slug: string
-  removed: true
-  reason: 'removed' | 'abandoned'
-  generation: number
-  policyRev: number
-  removedAtMs: number
-  /** Whether what it held was revoked (or there was nothing to revoke). */
-  revoked: boolean
-}
+export type ConnectionTombstone = z.infer<typeof ConnectionTombstoneSchema>
 
 export type StoredConnection = ConnectionRecord | ConnectionTombstone
 /** A version 3 record or tombstone as stored before version 4 (`upgraded` reads it as version 4). */
@@ -222,9 +98,13 @@ const IconSchema = z.discriminatedUnion('kind', [
 const BindingSchema = z.strictObject({
   transport: ConnectionTransportSchema,
   path: ConnectionPathSchema,
+  /** A built connector's id (`transport: 'connector'`), else null. */
   connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
+  /** An address's destinations, by purpose, each exact; null for a built connector. */
   destinations: ConnectionDestinationsSchema.nullable(),
+  /** Where a key goes; only on the `key` path. */
   key: z.strictObject({ header: z.string().min(1).max(64), prefix: z.string().max(32) }).nullable(),
+  /** Learned from the first answer; not part of what a change of binding compares. */
   era: ConnectionEraSchema.nullable(),
   settings,
 }).refine(b => (b.transport === 'https') === (b.destinations !== null) && (b.transport === 'connector') === (b.connector !== null), 'transport and its target')
@@ -242,15 +122,25 @@ const ToolSchema = z.strictObject({
   confirmedHash: z.string().regex(DEF_HASH).nullable(),
   confirmedGen: gen.nullable(),
   hidden: ConnectionToolHiddenSchema.nullable(),
+  /** Why it is `rejected`; absent for any other tool, and on a record stored before the reason was kept. */
   rejectedWhy: ToolRefusalSchema.optional(),
+  /**
+   * The server added it after connect and a list set it to Needs approval (snapshot.ts `nextTools`): `ask`, at the hash
+   * and generation it arrived in, by no Admin's word. An Admin's confirm of it drops the mark.
+   */
   added: z.literal(true).optional(),
+  /**
+   * The server added it after connect (it was `added`), and an Admin has confirmed it since: unlike `added`, a confirm
+   * keeps this. Its read-only hint is the server's word alone, so it never classes the tool a read (defaults.ts
+   * `classOn`); only a reviewed manifest can.
+   */
   addedLate: z.literal(true).optional(),
+  /** The `policyRev` its mode or confirm last changed at, other than from Ask each time to On (`withRevs`). Absent: taken as the record's `policyRev`. */
   rev: gen.optional(),
 })
   // The mark is only ever Needs approval at a confirmed hash: a list can't set a tool to Always allow or On.
   .refine(t => t.added === undefined || (t.mode === 'ask' && t.confirmedHash !== null && t.confirmedGen !== null), 'an added tool asks')
 
-/** The stored record, strictly: every field, nothing more (a record is written whole). */
 /** A pinned workspace: a Slack team id. */
 const WORKSPACE_ID = /^T[A-Z0-9]{2,30}$/
 /** A hand-registered app's client ID: route 166's rule for it (schemas.ts `ConnectionCredentialSchema`). */
@@ -264,10 +154,14 @@ export const ConnectionRecordSchema = z.strictObject({
   removed: z.literal(false),
   generation: gen,
   policyRev: gen,
+  /** The `policyRev` trust, pause or the settings last changed at (`withRevs`). Absent: taken as `policyRev`. */
   sharedRev: gen.optional(),
   binding: BindingSchema,
+  /** A key, sealed under field `key`. */
   key: envelope,
+  /** A hand-registered app's secret or a registration, sealed under field `client`. */
   client: envelope,
+  /** A sign-in's tokens, sealed under `token` and `refresh`. */
   token: envelope,
   refresh: envelope,
   tools: z.array(ToolSchema).max(CONNECTION_CAPS.snapshotTools),
@@ -278,15 +172,49 @@ export const ConnectionRecordSchema = z.strictObject({
   preparedBy: MemberIdSchema,
   preparedAtMs: z.int().nonnegative(),
   lastError: z.strictObject({ code: HubErrorCodeSchema, atMs: z.int().nonnegative() }).nullable(),
+  /**
+   * Set once a prepare's index write succeeded and was marked here (gateway.ts). A prepare the cap refused may abandon
+   * the record only while this is false, so a later prepare that joined and listed it is never tombstoned.
+   */
   listed: z.boolean(),
+  /**
+   * The workspace its first sign-in named (Slack's `team.id`), for a server whose manifest pins it (manifests/types.ts
+   * `pinTeam`). Once set it never changes: a sign-in to another workspace is refused (oauth/flow.ts). Absent: none yet.
+   */
   workspace: z.string().regex(WORKSPACE_ID).optional(),
+  /**
+   * When its current login began: set by a sign-in saved on a record holding no login (the first, or the first after a
+   * disconnect or a refused renewal), always later than the one before; a sign-in again over a live login keeps it. It is
+   * the connection's connect time (AccountStatus `connectedAt`), so a disconnect followed by a sign-in moves it, and every
+   * grant and approved card dated to the old login goes stale (open-tools T3b, the brand's Slack). Absent: never signed in.
+   */
   signedInAtMs: z.int().nonnegative().optional(),
+  /**
+   * A personal connection's owner: only their runs list or call it, and only they manage it (`mayUse`). Set by its
+   * prepare, never changed. Absent: everyone's.
+   */
   owner: MemberIdSchema.optional(),
+  /** How many tools the last stored list named past the snapshot cap (none of their text is kept). Absent: none. */
   notStored: z.int().min(1).optional(),
+  /**
+   * The scopes a call was refused for (a 403 `insufficient_scope`'s `scope`), scope tokens only, at most 40: the next
+   * sign-in asks for them beside the rest (oauth/flow.ts). Absent: none asked.
+   */
   stepUp: z.array(z.string().regex(SCOPE_TOKEN)).min(1).max(MAX_SCOPES).optional(),
+  /** The generation (sign-in) the last refusal was made under: the view asks for a new sign-in only while that one is current. */
   stepUpGen: z.int().min(1).optional(),
+  /**
+   * When a read last succeeded (the answer of a `read` call), at most once a `LAST_READ_STEP_MS`: the tool page's "Last read".
+   * Absent: never read.
+   */
   lastReadAtMs: z.int().nonnegative().optional(),
+  /**
+   * The hand-registered app's client ID, in the clear beside its sealed `client` envelope, so an Admin's page names the
+   * app without opening anything sealed. An ID isn't a secret (the provider shows it on every sign-in page); the secret
+   * stays sealed. It goes when the envelope goes. Absent: no app registered by hand (or one saved before this was kept).
+   */
   appClientId: z.string().regex(APP_CLIENT_ID).optional(),
+  /** The tool's own icon, or that none was found (icon.ts). Absent: never tried. */
   icon: IconSchema.optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
@@ -303,6 +231,7 @@ export const ConnectionTombstoneSchema = z.strictObject({
   generation: gen,
   policyRev: gen,
   removedAtMs: z.int().nonnegative(),
+  /** Whether what it held was revoked (or there was nothing to revoke). */
   revoked: z.boolean(),
 }).refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
 

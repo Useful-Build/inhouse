@@ -69,9 +69,3 @@ export function openResults(dir: string, date: string, sha: string): { path: str
     },
   }
 }
-
-export function writeResults(dir: string, file: ResultFile): string {
-  const out = openResults(dir, file.date, file.sha)
-  out.write(file)
-  return out.path
-}

@@ -31,7 +31,6 @@ import type { TurnRow } from './core-shared.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
 import type { Refusal, SubmitTurn } from './ports.ts'
 import { checkBackKey, checkBackKeyParts, turnOff } from './called-off.ts'
-export { checkBackKey, checkBackKeyParts } from './called-off.ts'
 import { connectionsOffFrom } from './run-start.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from './scheduler.ts'
 

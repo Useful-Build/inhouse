@@ -3,13 +3,13 @@
 import { CAN_KEYS } from '../../../../shared/contract/keys'
 
 export const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-const can = (on: boolean) => Object.fromEntries(CAN_KEYS.map(k => [k, on]))
+export const can = (on: boolean) => Object.fromEntries(CAN_KEYS.map(k => [k, on]))
 // Capital S: a quoted snake_case name in src/ reads as an icon name to scripts/check-icons.mjs (test files are skipped, this one isn't).
 export const ME_ID = 'm_Sam'
 export const me = (o: Record<string, unknown> = {}) => ({ memberId: ME_ID, name: 'Sam Mercer', email: 'sam@example.test', role: 'admin', can: can(true), photoUrl: null, ...o })
 export const record = (key: string, value: unknown, rev: number) => ({ key, value, rev, updatedAt: null, updatedBy: null })
 
-export type Req = { method: string; path: string; headers: Record<string, string>; body: string | undefined }
+export type Req = { method: string; path: string; headers: Record<string, string>; body: string | undefined; credentials: string | undefined }
 export type Answer = { status?: number; body?: unknown; text?: string }
 export type Routes = Record<string, Answer | ((r: Req) => Answer)>
 
@@ -17,7 +17,10 @@ export function server(routes: Routes) {
   const calls: Req[] = []
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input), 'http://x.test')
-    const req: Req = { method: init?.method ?? 'GET', path: decodeURIComponent(url.pathname) + url.search, headers: (init?.headers ?? {}) as Record<string, string>, body: typeof init?.body === 'string' ? init.body : undefined }
+    const req: Req = {
+      method: init?.method ?? 'GET', path: decodeURIComponent(url.pathname) + url.search, headers: (init?.headers ?? {}) as Record<string, string>,
+      body: typeof init?.body === 'string' ? init.body : undefined, credentials: init?.credentials,
+    }
     calls.push(req)
     const route = routes[`${req.method} ${req.path}`]
     if (!route) throw new Error(`no answer for ${req.method} ${req.path}`)

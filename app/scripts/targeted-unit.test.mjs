@@ -43,26 +43,20 @@ describe('the whole suite and the A/B switches (CH-46)', () => {
     expect(inputs).toEqual({ project: 'all', files: [], grep: undefined, repeat: 5, outDir: 'out', switches: { UNIT_MAX_WORKERS: '3' } })
     expect(vitestArgs(inputs)).toEqual(['vitest', 'run', ...REPORTERS])
     expect(requiredSelectors(inputs)).toEqual(['node', 'server'])
-    expect(requiredSelectors({ ...inputs, switches: { UNIT_SERVER_PURE: '1' } })).toEqual(['node', 'server', 'server-pure'])
   })
 
   test('each switch maps to the variable vitest.config.ts reads, and nothing is on by default', () => {
     expect(parseSwitches()).toEqual({})
-    expect(parseSwitches(' workers=4  node_no_isolate deps_optimizer=fast-check,zod server_pure ')).toEqual({
-      UNIT_MAX_WORKERS: '4', UNIT_NODE_NO_ISOLATE: '1', UNIT_DEPS_OPTIMIZER: 'fast-check,zod', UNIT_SERVER_PURE: '1',
+    expect(parseSwitches(' workers=4  node_no_isolate deps_optimizer=fast-check,zod ')).toEqual({
+      UNIT_MAX_WORKERS: '4', UNIT_NODE_NO_ISOLATE: '1', UNIT_DEPS_OPTIMIZER: 'fast-check,zod',
     })
   })
 
   test.each([
     ['isolate', /unknown switch/], ['workers', /needs a value/], ['workers=1', /needs a value/], ['workers=3=4', /unknown switch/],
-    ['server_pure=1', /takes no value/], ['deps_optimizer=Bad Name', /unknown switch|needs a value/], ['deps_optimizer=a,,b', /needs a value/],
+    ['node_no_isolate=1', /takes no value/], ['deps_optimizer=Bad Name', /unknown switch|needs a value/], ['deps_optimizer=a,,b', /needs a value/],
     ['workers=2 workers=3', /given twice/],
   ])('refuses %s', (text, message) => {
     expect(() => parseSwitches(text)).toThrow(message)
-  })
-
-  test('a server file run with server_pure runs both server projects', () => {
-    expect(vitestArgs({ project: 'server', files: ['server/a.test.ts'], switches: { UNIT_SERVER_PURE: '1' } }))
-      .toEqual(['vitest', 'run', '--project=server', '--project=server-pure', ...REPORTERS, 'server/a.test.ts'])
   })
 })

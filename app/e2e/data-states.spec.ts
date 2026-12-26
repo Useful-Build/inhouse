@@ -1,5 +1,5 @@
-// PR 3, data states and what flows from them (H10, M16, M17, M39, D6): First day and Loading open every page without a
-// crash, a console error or another state's data (the demo has no stages since decision A13); pausing and disconnecting
+// Data states and what flows from them: First day and Loading open every page without a
+// crash, a console error or another state's data; pausing and disconnecting
 // a tool change the Tools count, the tool page and the composer alike; a $50 cap shows the banner without changing what
 // was spent; Slack is a connected channel. Screenshots of each state go to the report.
 import { expect, fxFor, test } from './support/fx.js'

@@ -1,13 +1,12 @@
-// The runners' warm-up before any spec sends a turn (sandbox-test-deploy.yml's pr-code; p3-design sections 3 and 7):
+// The runners' warm-up before any spec sends a turn (sandbox-test-deploy.yml's pr-code):
 // drain, wait until nothing is live, starting or ending, warm up every 5 s until 200, then undrain only if the drain is
 // still on. Signed as the test build's release service with pr-code's test-issuer key, through the PR's own helpers:
 //   node <main checkout>/app/scripts/sandbox/warm.mjs <the PR's app folder>     (TEST_ISSUER_PRIVATE_JWK_FILE, BASE_URL)
 // main's code (pr-code checks this folder out from the dispatched commit beside the PR), so a PR from before a change
 // here still gets it. Node builtins only: main's checkout has no node_modules.
 //
-// CH-49 (codebase-health, 2026-12-05): a fresh deployment can answer its first requests with a 5xx, or not at all. Run
-// 46964816648's first drain answered 500 {"error":{"code":"unknown"}} 0.8 s after the deploy job ended, and the same
-// head went green on the next dispatch. So the first drain is polled until it answers 200, with a deadline, and the
+// A fresh deployment can answer its first requests with a 5xx, or not at all, and the same head goes green on the next
+// dispatch. So the first drain is polled until it answers 200, with a deadline, and the
 // deadline fails with the last answer as its reason. A 4xx is the call itself being wrong (sign-in, access), never a
 // slow start, so it fails at once. Every answer is printed, and each phase's time.
 //

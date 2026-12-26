@@ -7,13 +7,12 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { statementsOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
-/** A statement without its comment lines, on one line. */
-const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
 const m0880 = migrations.find(m => m.name.startsWith('0880_'))
-const statements = (m0880?.queries ?? []).map(clean).filter(q => q.length > 0)
+const statements = statementsOf(m0880)
 const db = e.RESTORE_DB
 
 const COLUMNS = 'id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms, rev, req_id'

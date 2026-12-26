@@ -14,7 +14,7 @@ import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
-import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
+import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world, tagGrant } from '../outbox/test-support.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, askerFor, callAction, connectedCall, handleActions, runOf, sentResult, wordsFor } from './actions.ts'
@@ -141,14 +141,7 @@ describe('a write with no permission: a card, a wait, the answer (failure 1)', (
 })
 
 describe('permissions: a covering grant runs through the hold; a spent day gives an exact card (failure 2)', () => {
-  const grant = async (perDay = 50) => {
-    const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
-    await insertGrant(db, {
-      id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(['sale']),
-      perDay, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
-    })
-    return id
-  }
+  const grant = (perDay = 50) => tagGrant(db, { perDay, tags: ['sale'] })
 
   it('approved under the grant at once; it is sent and the result comes back', async () => {
     const g = await grant()

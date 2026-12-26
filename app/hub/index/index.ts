@@ -22,11 +22,11 @@ import { flushTestLogs, loadRegistry, readyGatewayDeps, signInFor } from '../sig
 import { codeModeFor } from '../codemode/run'
 import { decideTestShop } from './test-shop'
 import { settledAnswer } from '../../shared/rpc-answer'
-import { safeError } from '../../server/safe-error'
 import { installTracing, markOutcome, withSpan } from '../../server/trace/span'
 import { connectionDeps } from '../oauth/entry'
 import { reencryptConnections, teardownConnections } from '../connections/gateway'
 import { connectionReads } from '../connections/read'
+import { guarded, scopeFields } from './guarded'
 
 // Custom spans (server/trace/span.ts) on, for this Worker and every Durable Object and entrypoint it exports.
 installTracing(tracing)
@@ -52,9 +52,6 @@ export default {
   },
 } satisfies ExportedHandler<Env>
 
-const scopeFields = (scope: CallerScope) =>
-  scope.kind === 'run' ? { runId: scope.runId, requestId: scope.requestId } : { requestId: scope.requestId }
-
 type HubEnv = Env & { INHOUSE_TEST_BUILD?: string }
 
 /**
@@ -67,19 +64,6 @@ async function shopFor(env: HubEnv, options: unknown): Promise<HubResult<{ shop:
     return decideTestShop(options, true, host => testUpstreams.has(host))
   }
   return decideTestShop(options, false, () => false)
-}
-
-/** `fn`'s answer; a throw is `internal`, logged by name under the caller's request id when its scope parses. */
-async function guarded<T>(env: Env, fn: () => Promise<HubResult<T>>, scope?: unknown): Promise<HubResult<T>> {
-  try {
-    return await fn()
-  } catch (e) {
-    const parsed = CallerScopeSchema.safeParse(scope)
-    log('hub_internal', { code: 'internal', outcome: safeError(e), ...(parsed.success ? scopeFields(parsed.data) : {}) })
-    return err('internal')
-  } finally {
-    await flushTestLogs(env)
-  }
 }
 
 /** The accounts (connections and built-in tools) a run's scope switched off for its turn; none for any other caller. */
@@ -136,7 +120,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // `propose` (checked by shopFor's strict parse) lets a code_run script record writes as proposals;
       // they come back in their own field (registry.ts), never inside `data`.
       const propose = (options as CallToolOptions | undefined)?.propose === true
-      // Code mode over env.LOADER, read only by shopify_script_run. Its reads go through the same shopifyFor,
+      // Code mode over env.LOADER, read only by code_run. Its reads go through the same shopifyFor,
       // so a test shop (shopFor) holds for scripts too and the hub's SHOPIFY_SHOP is never read while one is set.
       // Also the tools connected by address (connections/read.ts), each run inside its own object.
       // As the run's acting member (a script's reads and proposals too): someone else's personal connection is not there.

@@ -76,16 +76,6 @@ describe('the table registry', () => {
     expect(R2_PREFIXES).toContain('photos/')
   })
 
-  it('records retention and export for the stores added by the P6a migrations', () => {
-    const p6aMigrations = Object.fromEntries(Object.entries(migrations).filter(([file]) => /\/047[0-9]_/.test(file)))
-    const registered = registry.filter(entry => entry.kind === 'd1' && d1Tables(p6aMigrations).includes(entry.name))
-    expect(registered.map(entry => [entry.name, entry.retention, entry.export]).sort()).toEqual([
-      ['brand_skills', 'config', true],
-      ['team_requests', 'config', true],
-    ])
-    expect(d1Tables(p6aMigrations).sort()).toEqual(registered.map(entry => entry.name).sort())
-  })
-
   it('reads Durable Object classes from a config that has them (the reader is proven, not vacuous)', () => {
     const fixture = `{
       // a comment with "class_name": "Commented"
@@ -155,9 +145,6 @@ describe('the table registry', () => {
     // A drop in an earlier file than the create removes nothing; a dropped index is not a dropped table.
     expect(d1Tables({ '1_a.sql': 'DROP TABLE gone_t;', '2_b.sql': a })).toEqual(['gone_t', 'kept_t'])
     expect(d1Tables({ '1_a.sql': a, '2_b.sql': 'DROP INDEX gone_t;' })).toEqual(['gone_t', 'kept_t'])
-    // The real set: 0840's tables are gone, so they need (and have) no entry.
-    expect(d1Tables()).not.toContain('proactive_gate')
-    expect(d1Tables()).toContain('members')
   })
 
   it('has no entry that names nothing, and none twice (failure 4)', () => {

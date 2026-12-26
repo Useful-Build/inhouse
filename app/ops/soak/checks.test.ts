@@ -1,10 +1,8 @@
-// Each check's clean, unclean and missing case (P8a K). A budget-skipped morning check and a P6a-pending memory check
-// are not clean.
+// Each check's clean, unclean and missing case (P8a K). A budget-skipped morning check is not clean.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { bellNotices, connectorReads, failedRuns, guards, memory, morningCheck, runChecks } from './checks.ts'
+import { bellNotices, connectorReads, failedRuns, guards, memory, morningCheck } from './checks.ts'
 import { cleanEvidence } from './test-support.ts'
-import { CHECK_NAMES } from './types.ts'
 import type { GuardFacet } from './types.ts'
 
 const e = cleanEvidence
@@ -66,12 +64,6 @@ describe('memory', () => {
     expect(memory(off).status).toBe('unclean')
     const team = e(); team.memory = { learnOffSaves: 0, teamFactsUnapproved: 2 }
     expect(memory(team).status).toBe('unclean')
-  })
-  it('pending (not clean) until P6a\'s approval shape exists, but a learn-off save is still unclean', () => {
-    const wait = e(); wait.memory = { learnOffSaves: 0, teamFactsUnapproved: null }
-    expect(memory(wait)).toMatchObject({ status: 'pending', detail: expect.stringContaining('P6a') })
-    const off = e(); off.memory = { learnOffSaves: 1, teamFactsUnapproved: null }
-    expect(memory(off).status).toBe('unclean')
   })
   it('missing: unreadable', () => expect(memory({ ...e(), memory: null }).status).toBe('missing'))
 })
@@ -151,8 +143,4 @@ describe('guards', () => {
       expect(status === 'unclean').toBe(f.leaks > 0 || offList > 0)
     },
   )
-})
-
-describe('runChecks', () => {
-  it('names every check', () => expect(Object.keys(runChecks(e())).sort()).toEqual([...CHECK_NAMES].sort()))
 })

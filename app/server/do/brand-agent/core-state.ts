@@ -6,7 +6,7 @@ import type { ChatEvent, SendTurnResult, TurnFile, TurnTiming, WorkerEnd } from 
 import type { BrandAgentPorts, OnEnd, Refusal, SubmitTurn, TurnEndPayload } from './ports.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
 import type { Read } from './start-read.ts'
-import type { OutputFormat, OwnLimit } from '../../../shared/protocol/index.ts'
+import type { OwnLimit } from '../../../shared/protocol/index.ts'
 import type { TurnOutcome } from './map-events.ts'
 import { PARSE_BUDGET, parseBudget, type ParseBudget } from '../../../shared/answer-links.ts'
 import { agentStrings, drawEvent, fitRow } from '../../../shared/typed-links-drawn.ts'
@@ -20,10 +20,9 @@ import { callsMicro } from './turn-calls.ts'
 import { safeError } from '../../safe-error.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { JobEngine } from './jobs/engine.ts'
-import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
 import { answerOff } from './called-off.ts'
-import { ACTIVE, finishedEvent, parkedTurnIdOf, questionIdOf, resumeKeyOf, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
+import { ACTIVE, finishedEvent, parkedTurnIdOf, questionIdOf, resumeKeyOf, endPayload, GRACE_MS, FIRST_ROUTES, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Resume, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
@@ -35,8 +34,8 @@ export type ReserveAnswer = Awaited<ReturnType<BrandAgentPorts['usage']['reserve
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
-export abstract class AgentCoreState extends AgentCoreStatics {
-  abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; askedJobId?: Extra['askedJobId']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal>
+export abstract class AgentCoreState {
+  abstract submitTurn(t: SubmitTurn, extra?: Omit<Extra, 'resume'>): Promise<SendTurnResult | Refusal>
   abstract advance(runId: string): string | null
   protected abstract byKey(chatId: string, key: string): TurnRow | null
   protected abstract requeue(t: TurnRow, counts: boolean, advanceNow?: boolean): void
@@ -62,7 +61,6 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   beforeStep?: (step: 'files' | 'model' | 'prompt' | 'reserve' | 'mint' | 'place', turnId: string) => Promise<void>
 
   constructor(deps: CoreDeps) {
-    super()
     this.d = deps
     this.sql = deps.sql
     this.gate = new ModelGate({
@@ -83,10 +81,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       sql: deps.sql, scheduler: deps.scheduler, now: deps.now, usage: deps.ports.usage,
       turn: id => this.turn(id),
       emitChat: (chatId, event) => {
-        const run = this.sql.exec<{ run_id: string }>(
-          "SELECT run_id FROM runs WHERE chat_id = ? ORDER BY state = 'live' DESC, started_at_ms DESC LIMIT 1", chatId).toArray()[0]
-        if (!run) throw new Error('job event for a chat with no run')
-        this.emit(run.run_id, null, event)
+        if (!this.chatEvent(chatId, event)) throw new Error('job event for a chat with no run')
       },
       stop: t => this.fence(t, { outcome: 'stopped' }),
       drop: t => this.dropWaiting(t),
@@ -766,7 +761,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     if (theirs) this.sql.exec('UPDATE turns SET stopped_past = 1 WHERE turn_id = ?', answer.turn_id)
   }
 
-  private freshSession(chatId: string) {
+  protected freshSession(chatId: string) {
     this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
       checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, chatId)
   }

@@ -11,10 +11,10 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, ToolDetail } from '../../../agent/types'
+import type { ConnectionToolsAnswer } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
+import type { Can } from './testing/mcp-tool-page'
 
-type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
   read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), update: vi.fn(), check: vi.fn(), giveCredential: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(), remove: vi.fn(),
   draftAbout: vi.fn(),
@@ -48,31 +48,7 @@ vi.mock('../../../state/store', () => {
 })
 
 const { McpToolPage } = await import('./McpToolPage')
-const { LEVELS } = await import('./levels')
-
-declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
-globalThis.IS_REACT_ACT_ENVIRONMENT = true
-
-const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
-const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
-const hash = (n: number): string => n.toString(16).padStart(64, '0')
-const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
-const NOW = Date.now()
-const list = { fetchedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, ttlMs: 60_000, complete: true }
-const detailOf = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
-  id: 'mcp:kestreldesk', slug: 'kestreldesk', name: 'Kestrel Desk', about: 'Helpdesk tickets and customers', generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null,
-  destinations: SIGNIN, era: null, settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null, ...o,
-})
-const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
-  name, hubName: `kd_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'read', confirmedHash: hash(name.length), hidden: null, readOnlyHint: true, class: 'read', start: 'read', ...o,
-})
-const snapshot = (tools: ConnectionTool[]): ConnectionToolsAnswer => ({ generation: 1, rev: 1, list, manifest: false, tools })
-
-/** What route C says of the connection: the page's status and notice follow it. */
-const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Kestrel Desk', about = 'Helpdesk tickets and customers'): { detail: ToolDetail; connection: NonNullable<ToolDetail['connection']> } => {
-  const connection = { id: 'mcp:kestreldesk' as `mcp:${string}`, state: 'waiting_signin' as const, path: 'signin' as const, trusted: false, changed: 0, ...c }
-  return { detail: { name, desc: about, ex: [], read: '', draft: '', run: '', conn: '', site: '', accountId: connection.id, connection }, connection }
-}
+const { ADMIN, MEMBER, hash, NOW, list, detailOf, tool, snapshot, detailFor, mount, unmount, flush, show, text, button, press, openTab, permRow, group, trigger, setLevel, SIGNIN } = await import('./testing/mcp-tool-page')
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -89,54 +65,9 @@ beforeEach(() => {
   fake.me = { name: 'Dana', role: 'admin', can: ADMIN }
   // A row's description measures its line (ToolDescription); jsdom lays nothing out, so no line is cut.
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  ;({ host, root } = mount())
 })
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
-
-const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
-const show = async (c: Parameters<typeof detailFor>[0], opts: { name?: string; key?: string } = {}) => {
-  const { detail, connection } = detailFor(c, opts.name)
-  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: opts.key ?? connection.id, detail, connection }))))
-  await flush()
-}
-const text = () => host.textContent ?? ''
-const label = (b: Element) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
-const button = (name: string | RegExp): HTMLButtonElement | undefined =>
-  [...host.querySelectorAll('button')].find(b => (typeof name === 'string' ? label(b) === name : name.test(label(b))))
-const press = async (name: string | RegExp) => {
-  const b = button(name)
-  if (!b) throw new Error(`no button ${String(name)}: ${[...host.querySelectorAll('button')].map(label).join(' | ')}`)
-  await act(async () => { b.click() })
-  await flush()
-}
-
-const openTab = async (name: string) => {
-  const t = [...host.querySelectorAll('[role="tab"]')].find(x => x.textContent === name)
-  if (!t) throw new Error(`no tab ${name}`)
-  await act(async () => { t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })) })
-  await flush()
-}
-const permRow = (name: string) => host.querySelector(`[data-permission="${name}"]`)
-const group = (kind: string) => host.querySelector(`[data-permission-group="${kind}"]`)
-const triggers = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')]
-const trigger = (label: string) => triggers().find(b => b.getAttribute('aria-label')?.startsWith(`${label}: `))
-/** Opens a level's menu from the keyboard (Radix opens on Enter) and picks a level in it; the menu is outside the page. */
-const setLevel = async (label: string, level: string) => {
-  const b = trigger(label)
-  if (!b) throw new Error(`no menu ${label}: ${triggers().map(x => x.getAttribute('aria-label')).join(' | ')}`)
-  await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
-  await flush()
-  const items = [...document.body.querySelectorAll('[role="menuitemradio"]')]
-  const name = (i: Element) => i.querySelector('span.block')?.textContent
-  expect(items.map(name)).toEqual(['Always allow', 'Needs approval', 'Blocked'])
-  // Radix's radio group marks the level that holds (none for Mixed), matching the trigger.
-  const holds = b.getAttribute('data-level')
-  expect(items.filter(i => i.getAttribute('aria-checked') === 'true').map(name)).toEqual(LEVELS.filter(l => l.level === holds).map(l => l.label))
-  const item = items.find(i => name(i) === level)
-  if (!item) throw new Error(`no level ${level}`)
-  await act(async () => { (item as HTMLElement).click() })
-  await flush()
-}
+afterEach(() => { unmount(); vi.unstubAllGlobals() })
 
 /** Types into a field as a person does (React reads the native value setter's change). */
 const typeInto = async (input: HTMLInputElement, value: string) => {
@@ -550,7 +481,7 @@ describe('Remove', () => {
 
     // The app leaves the page once removed (Tools keys it by tool): a fresh page for the failure.
     for (const f of [fake.remove, fake.go, fake.toast]) f.mockReset()
-    act(() => root.unmount()); root = createRoot(host)
+    unmount(); ({ host, root } = mount())
     await show({ id: 'mcp:larkdesk', state: 'live' }, { name: 'Larkdesk' })
     fake.remove.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
     await confirmRemove()
@@ -586,7 +517,7 @@ test('a connected tool that needs one more permission signs in again: at once, o
   expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
   expect(fake.go).not.toHaveBeenCalled()
   expect(takeSignInAgain('kestreldesk')).toBe(false)
-  act(() => root.unmount()); root = createRoot(host)
+  unmount(); ({ host, root } = mount())
   fake.leave.mockClear()
   fake.read.mockResolvedValue(detailOf({ state: 'live', destinations: { ...SIGNIN, token: 'https://tokens.example.net/token' } }))
   await show({ state: 'live', stepUp: true })

@@ -1,8 +1,6 @@
-// The BrandAgent's composition root (p3-design section 12): the real pool, files and usage ports, one anchor per owner.
-// Each owner fills only its own anchor, in its own PR; nobody edits another's. W1's first PR typed each anchor with its
-// port (ports.ts) and made it return the fake under testing/; each owner then returns its real port there. The pool
-// lives in the BrandAgent, so its anchor also gets the object's parts (its SQLite, scheduler, clock and placement hooks).
-import type { BrandAgentParts, BrandAgentPorts, FileLedgerPort, OnDeferredHook, PauseHook, RunnerPoolPort, UsageLedgerPort } from './ports.ts'
+// The BrandAgent's composition root: the real pool, files and usage ports. The pool gets the object's parts (its SQLite,
+// scheduler, clock and placement hooks) because it lives there.
+import type { BrandAgentParts, BrandAgentPorts, FileLedgerPort, OnDeferredHook, PauseHook } from './ports.ts'
 import { createUsageLedger } from '../../usage/ledger.ts'
 import { fileStore } from '../../files-io/store.ts'
 import type { StoredFile } from '../../files-io/store.ts'
@@ -26,20 +24,13 @@ import { questionOnDeferred } from '../../questions/ask.ts'
 /** The ports the BrandAgent runs on, built once per object from its env. */
 export function composePorts(env: Env, parts: BrandAgentParts): BrandAgentPorts {
   return {
-    pool: poolPort(env, parts),
-
+    pool: runnerPool(env, parts),
     files: filesPort(env),
-
-    usage: usagePort(env),
+    // Its `settle` also takes the runner's cost as a 4th argument (stored, never added).
+    usage: createUsageLedger({ db: env.DB }),
   }
 }
 
-// ---------- W2's anchor (p3-w2.md): RunnerPoolPort ----------
-function poolPort(env: Env, parts: BrandAgentParts): RunnerPoolPort {
-  return runnerPool(env, parts)
-}
-
-// ---------- W3's anchor (p3-w3.md): FileLedgerPort ----------
 function filesPort(env: Env): FileLedgerPort {
   const files = fileStore({ db: env.DB, bucket: env.FILES })
   const chatFile = (f: StoredFile): ChatFile =>
@@ -64,42 +55,17 @@ function filesPort(env: Env): FileLedgerPort {
   }
 }
 
-// ---------- W4's anchor (p3-w4.md): UsageLedgerPort ----------
-// The D1 ledger (usage/ledger.ts). Its `settle` also takes the runner's cost as a 4th argument (stored, never added).
-function usagePort(env: Env): UsageLedgerPort {
-  return createUsageLedger({ db: env.DB })
-}
-
-// ---------- P6's anchor (p6-design section 14, asks 3 and 4): pause hooks and onDeferred ----------
-// P6 W1 (the pause hook, T10) and P6 W3 (`onDeferred`) fill only this function, lines only, in wave 5 (A4, 2026-11-20).
-
-/** What P6 hooks into the BrandAgent. */
-export interface P6Hooks {
-  pause: PauseHook[]
-  onDeferred: OnDeferredHook | null
-}
-
-export function p6Hooks(env: Env, parts: BrandAgentParts): P6Hooks {
+/** Wires the outbox's gate and the asked questions onto the engine (index.ts, once per object). */
+export function wireP6(core: { registerPauseHook(h: PauseHook): void; setOnDeferred(h: OnDeferredHook): void }, env: Env, parts: Pick<BrandAgentParts, 'sql'>): void {
   // The outbox's lag record (the gate health signal), created once here so its reads do no DDL.
   createLagTable(parts.sql)
-  return {
-    // The outbox's gate kept in step with the object's pause flag on every Pause and Resume.
-    pause: [outboxPauseHook({ db: env.DB, sql: parts.sql, notify: outboxNotifier(env) })],
-    // A deferred `question_ask` asks its question (server/questions/ask.ts).
-    onDeferred: questionOnDeferred,
-  }
+  // The outbox's gate kept in step with the object's pause flag on every Pause and Resume.
+  core.registerPauseHook(outboxPauseHook({ db: env.DB, sql: parts.sql, notify: outboxNotifier(env) }))
+  // A deferred `question_ask` asks its question (server/questions/ask.ts).
+  core.setOnDeferred(questionOnDeferred)
 }
 
-/** Registers P6's hooks on the engine (index.ts, once per object): each pause hook in order, `onDeferred` when set. */
-export function wireP6(core: { registerPauseHook(h: PauseHook): void; setOnDeferred(h: OnDeferredHook | null): void }, hooks: P6Hooks): void {
-  for (const h of hooks.pause) core.registerPauseHook(h)
-  if (hooks.onDeferred !== null) core.setOnDeferred(hooks.onDeferred)
-}
-
-// ---------- M1-B's anchor (Stage 1, N3): the job engine's ports ----------
-// M1-P wired the job texts (N20, prompt/job.ts): with them a person's turn that hits a limit becomes a job, and the
-// 25-minute cut (JOB_CUT_MS) is on.
-
+/** The job engine's ports: with the texts, a person's turn that hits a limit becomes a job, and the 25-minute cut (JOB_CUT_MS) is on. */
 export function jobDeps(env: Env): JobDeps {
   return {
     texts: JOB_TEXTS,
@@ -118,10 +84,7 @@ export function jobDeps(env: Env): JobDeps {
   }
 }
 
-// ---------- M2-D's anchor (Stage 1, N14): the asks' ports ----------
-// M2-G wired the action texts (N20, prompt/actions.ts): with them an action's result that comes after the asking turn
-// ended is sent into the chat as one resume turn.
-
+/** The asks' ports: with the texts, an action's result that comes after its asking turn ended goes into the chat as one resume turn. */
 export function asksDeps(env: Env): AsksDeps {
   return {
     texts: ACTION_TEXTS,

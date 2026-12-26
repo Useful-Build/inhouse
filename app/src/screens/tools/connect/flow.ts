@@ -4,14 +4,18 @@ import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAn
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { CONNECTION_NAME, catalogEntryFor, personalSlugOf, slugOfName } from '../../../../shared/catalog'
 import { knownNameForEndpoint } from '../../../../shared/known-logo'
-export { KNOWN_SERVERS, settingsFor } from './known-servers'
-export type { KnownServer } from './known-servers'
+export { settingsFor } from './known-servers'
 
 /**
- * Slugs no connection may take, as the shared contract's list: connect.test.ts keeps the two equal. `slack` stays: it is the
+ * Slugs no connection may take, as the shared contract's list: flow.test.ts keeps the two equal. `slack` stays: it is the
  * brand's own server in a script (`tools.slack` and its compiled post), so a connection slug `slack` would share its names.
  */
 export const RESERVED_SLUGS: readonly string[] = ['shopify', 'slack', 'code', 'inhouse', 'member', 'index']
+
+/** Two addresses that are the same one, as a URL reads them. */
+export const sameAddress = (a: string, b: string): boolean => {
+  try { return new URL(a).href === new URL(b).href } catch { return false }
+}
 
 /** A connection's account id, `mcp:<slug>`. */
 export const idOfSlug = (slug: string): string => `mcp:${slug}`

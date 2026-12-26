@@ -1,4 +1,4 @@
-// What each close code of the chat socket means (p3-design 4.10), against a literal table. Ways this can fail, written first:
+// What each close code of the chat socket means, against a literal table. Ways this can fail, written first:
 // a code mapped to the wrong action, or an unknown code (4403 too, since one door ended support grants) that does anything
 // but reconnect.
 import { describe, expect, test } from 'vitest'

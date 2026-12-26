@@ -250,7 +250,6 @@ function bufferOrStreamMcp(
   const chunks: Buffer[] = []
   let size = 0
   let callerGone = false
-  let switched = false
 
   const onClose = () => {
     if (res.writableFinished) return
@@ -259,23 +258,21 @@ function bufferOrStreamMcp(
   res.on('close', onClose)
 
   const onData = (chunk: Buffer) => {
-    if (callerGone || switched) return
+    if (callerGone) return
     size += chunk.length
     if (size > maxBody) {
-      switched = true
       cleanup()
       tooLarge()
       return
     }
     chunks.push(chunk)
     if (size > retryCap) {
-      switched = true
       cleanup()
       forwardStream(deps, path, req, res, token, route, uid, maxBody, tooLarge, chunks, size)
     }
   }
   const onEnd = () => {
-    if (callerGone || switched) return
+    if (callerGone) return
     cleanup()
     const body = Buffer.concat(chunks, size)
     const delays = isRetryableMcpHandshake(body) ? (deps.mcpRetryDelaysMs ?? MCP_HANDSHAKE_RETRY_DELAYS_MS) : []
@@ -328,7 +325,6 @@ function forwardBuffered(
   })
 
   const attempt = (index: number) => {
-    if (callerGone) return
     const headers = buildForwardHeaders(req, initialToken)
     headers['content-length'] = String(body.length)
     let settled = false
@@ -350,7 +346,6 @@ function forwardBuffered(
       const delay = retryDelaysMs[nextIndex - 1] ?? 0
       retryTimer = setTimeout(() => {
         retryTimer = undefined
-        if (callerGone) return
         const freshToken = deps.tokenForUid(uid, tokenRoute, route)
         if (freshToken === null) {
           refuseLogged(deps, res, route, uid, noTokenReason(route))

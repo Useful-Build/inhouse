@@ -1,6 +1,5 @@
 // Fails when app/ and app/runner/ pin different zod majors. The Worker-runner protocol schemas in app/shared/protocol/
 // are parsed by the app's zod in the Worker and by the runner's own zod in the container, so both must be one major.
-// While the app has no zod yet (before P1's shared schema), only the runner's pin is checked.
 import { readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -53,7 +52,7 @@ export function zodMajorProblem(appPkg, runnerPkg) {
   if (runner.major === null) return 'the runner has no zod dependency'
   const app = pinnedMajor(appPkg, 'app')
   if ('problem' in app) return app.problem
-  if (app.major === null) return null
+  if (app.major === null) return 'the app has no zod dependency'
   if (app.major !== runner.major) return `zod major differs: app ${app.major}, runner ${runner.major}`
   return null
 }
@@ -63,11 +62,10 @@ if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathS
   const read = (/** @type {string} */ rel) => JSON.parse(readFileSync(new URL(rel, import.meta.url), 'utf8'))
   const appPkg = read('../../package.json')
   const runnerPkg = read('../package.json')
-  // The harness (app/runner/harness/) parses the same protocol with its own zod, so it must pin the runner's major too.
-  const problem = zodMajorProblem(appPkg, runnerPkg) ?? zodMajorProblem(runnerPkg, read('../harness/package.json'))?.replaceAll('runner', 'harness').replaceAll('app', 'runner')
+  const problem = zodMajorProblem(appPkg, runnerPkg)
   if (problem) {
     console.error(`check-zod-major: ${problem}`)
     process.exit(1)
   }
-  console.log(zodRanges(appPkg).length === 0 ? 'check-zod-major: ok (the app has no zod yet)' : 'check-zod-major: ok')
+  console.log('check-zod-major: ok')
 }

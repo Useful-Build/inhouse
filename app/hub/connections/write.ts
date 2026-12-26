@@ -65,16 +65,6 @@ export async function writeTool(ctx: WriteContext): Promise<CallResult> {
   }
 }
 
-/** `text` cut to at most `max` UTF-8 bytes at a character boundary (a cut never leaves half a character). */
-export function cutUtf8(text: string, max: number): string {
-  const bytes = new TextEncoder().encode(text)
-  if (bytes.byteLength <= max) return text
-  // A UTF-8 continuation byte is 10xxxxxx: step back to the start of the character the cut lands in.
-  let end = max
-  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--
-  return new TextDecoder().decode(bytes.subarray(0, end))
-}
-
 /**
  * Converts a `connectionCall` write outcome into a `WriteResult`: `ref` is ours (`"<hubName> ran"`), and `result` is the
  * server's answer as a read's is kept (registry/cut.ts `cutConnectionAnswer`: within `WRITE_RESULT_MAX_BYTES` and the
@@ -102,8 +92,8 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   if (cut === null) return { ok: true, value: { ref, ...mark, ...links } }
   const parts = cut.structuredContent !== undefined ? [...cut.texts, JSON.stringify(cut.structuredContent)] : cut.texts
   const text = parts.join('\n\n')
-  // The cut bounds the answer's JSON; the joined text is no longer than that, and the byte cut only backs it up.
-  return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}), ...mark, ...links } }
+  // The cut bounds the answer's JSON, and the joined text is no longer than that.
+  return { ok: true, value: { ref, ...(text !== '' ? { result: text } : {}), ...mark, ...links } }
 }
 
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */

@@ -23,7 +23,7 @@ import { hostSession, type SessionRun } from '../../src/server/session-host.ts'
 import { realTimers, type Timers } from '../../src/server/pusher.ts'
 import { sessionEnv } from '../../src/session/env.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
-import { heldRunTimeout, openRun, post, postRun, runStart as anyStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
+import { answeredBy, released, ends, heldRunTimeout, openRun, post, postRun, runStart as anyStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers, type TestUsers } from './support/test-seams.ts'
 
 const KEEP_FILE = 'runner/test/run/keep.test.ts'
@@ -43,16 +43,6 @@ async function keepRoot(opts: Parameters<typeof startTestRoot>[1] = {}): Promise
   roots.push(root)
   return root
 }
-
-/** The pid and turn the session's answer names (fixtures/keep-session.ts). */
-function answeredBy(events: RunEvent[]): { pid: number; turn: number } {
-  const text = JSON.stringify(events.filter((e) => e.type === 'sdk'))
-  const m = /pid (\d+) turn (\d+)/.exec(text)
-  if (m === null) throw new Error(`no answer in ${text.slice(0, 500)}`)
-  return { pid: Number(m[1]), turn: Number(m[2]) }
-}
-
-const released = (root: TestRoot, runId: string) => root.egress.events.get(runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>
 
 /** A chat's first message, then the start of its next one as the Worker makes it (resuming the checkpoint it was told). */
 async function firstTurn(root: TestRoot, over: Partial<RunStart> = {}) {
@@ -159,13 +149,6 @@ describe('the kept session process', () => {
     expect(during).toBe('tok_second_turn_0123456789')
   })
 
-  it('a session that speaks while idle is ended', async () => {
-    const root = await keepRoot()
-    const t = await firstTurn(root, { prompt: 'speak' })
-    await waitFor(() => chatReleased(root.users, t.first.chatId), 'the kept process to end')
-    expect(endedWhy(root)).toEqual(['exited'])
-  })
-
   it('not kept after a failed turn', async () => {
     const root = await keepRoot()
     const start = runStart({ prompt: 'fail' })
@@ -268,8 +251,7 @@ describe('the kept session process', () => {
     const root = await keepRoot({ egress, auditBackground: true })
     const t = await firstTurn(root, { auditLate: true })
     const order: string[] = []
-    let hold!: () => void
-    const held = new Promise<void>((r) => (hold = r))
+    const { promise: held, open: hold } = gate()
     let n = 0
     egress.onAudit = async (post) => {
       // The last entry is slow to store: `released` must still wait for it.
@@ -283,7 +265,6 @@ describe('the kept session process', () => {
     await waitFor(() => n === 3, 'the third entry to be posted')
     expect(order).not.toContain('released')
     hold()
-    await run.done
     expect(answeredBy(await run.done).pid).toBe(t.by.pid)
     expect(order).toEqual(['audit 0', 'audit 1', 'audit 2', 'released'])
   })
@@ -347,6 +328,7 @@ describe('the kept session process', () => {
     // One whose query spoke while idle ends itself; once its exit is seen, the next start is fresh too.
     const s = await firstTurn(root, { prompt: 'speak' })
     await waitFor(() => chatReleased(root.users, s.first.chatId), 'its exit to be seen')
+    expect(endedWhy(root)).toEqual(['exited', 'exited'])
     const after = await postRun(root, s.next())
     expect(answeredBy(after).pid).not.toBe(s.by.pid)
     expect(after.some((e) => e.type === 'failed')).toBe(false)
@@ -449,7 +431,6 @@ describe("a kept process's tool servers' lists", () => {
     let left = times
     eg.onList = (r) => (r === route && left-- > 0 ? res() : null)
   }
-  const terminals = (events: RunEvent[]) => events.filter((e) => e.type === 'finished' || e.type === 'failed')
 
   it('a first turn reads each list once after its first sdk event, under its token; a kept turn once before its message, under its own', async () => {
     const root = await keepRoot()
@@ -509,7 +490,7 @@ describe("a kept process's tool servers' lists", () => {
     expect(answeredBy(events).pid).not.toBe(t.by.pid)
     expect(listsSent(events)).toBe('none')
     expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([{ type: 'kept_session_ended', runId: next.runId, why: 'tools_removed', detail }])
-    expect(terminals(events)).toHaveLength(1)
+    expect(ends(events)).toHaveLength(1)
     expect(events.at(-1)).toMatchObject({ type: 'finished', timing: { tools_removed: detail.split(': ')[1] } })
     expect(root.users.released.filter((c) => c === t.first.chatId), countGuard(LISTS, 'user releases when a list lost a tool (the kept one\'s)', KEEP_FILE)).toHaveLength(1)
     expect(root.users.allocated.filter((c) => c === t.first.chatId)).toHaveLength(2)
@@ -542,7 +523,7 @@ describe("a kept process's tool servers' lists", () => {
       throw new Error('refused')
     })
     const t = await firstTurn(root)
-    expect(terminals(t.events)).toEqual([expect.objectContaining({ type: 'finished' })])
+    expect(ends(t.events)).toEqual([expect.objectContaining({ type: 'finished' })])
     const next = t.next()
     const events = await postRun(root, next)
     expect(answeredBy(events)).toMatchObject({ turn: 0 })
@@ -558,12 +539,12 @@ describe("a kept process's tool servers' lists", () => {
     const root = await startTestRoot((user, env) => base(user, { ...env, FIXTURE_CLI_TOOLS: cli }), { sessionKeep: true })
     roots.push(root)
     const t = await firstTurn(root)
-    expect(terminals(t.events)).toEqual([expect.objectContaining({ type: 'finished' })])
+    expect(ends(t.events)).toEqual([expect.objectContaining({ type: 'finished' })])
     const next = t.next()
     const events = await postRun(root, next)
     expect(answeredBy(events)).toMatchObject({ turn: 0 })
     expect(answeredBy(events).pid).not.toBe(t.by.pid)
-    expect(terminals(events)).toEqual([expect.objectContaining({ type: 'finished', timing: expect.objectContaining({ tools_removed: 'tool_removed' }) })])
+    expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished', timing: expect.objectContaining({ tools_removed: 'tool_removed' }) })])
     expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([{ type: 'kept_session_ended', runId: next.runId, why: 'tools_removed', detail: 'apps: tool_removed' }])
     expect(root.users.released.filter((c) => c === t.first.chatId)).toHaveLength(1)
     // Without it, the same CLI is kept.
@@ -589,7 +570,7 @@ describe("a kept process's tool servers' lists", () => {
     expect(await post(root, `/runs/${next.runId}/stop`)).toBe(202)
     const events = await run.done
     open()
-    expect(terminals(events)).toEqual([expect.objectContaining({ type: 'failed', reason: 'stopped' })])
+    expect(ends(events)).toEqual([expect.objectContaining({ type: 'failed', reason: 'stopped' })])
     expect(events.some((e) => e.type === 'sdk')).toBe(false)
     await waitFor(() => chatReleased(root.users, t.first.chatId), 'the kept user released')
     expect(root.users.allocated.filter((c) => c === t.first.chatId)).toHaveLength(1)

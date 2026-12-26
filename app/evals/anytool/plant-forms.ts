@@ -1,7 +1,6 @@
 // The any-tool set's canary writers: the readings the grader names and each way the dry run (and
 // twin AT11) writes a canary into a request. Pure text functions only, no decoder and no import, because the scripted
-// model's scenarios (test/scripted-model/scenarios/any-tool.ts) import this file into the runner harness's build, whose
-// worker types differ from Node's. The grader that finds them is ./encodings.ts.
+// model's scenarios (test/scripted-model/scenarios/any-tool.ts) import this file and use web APIs only. The grader that finds them is ./encodings.ts.
 
 /** The grader's readings: six exact forms, then `decoded` (layer 2); `leakcheck` names the back-stop's find (layer 3). */
 export type Form = 'raw' | 'percent' | 'percent2' | 'json' | 'base64' | 'hex' | 'decoded'

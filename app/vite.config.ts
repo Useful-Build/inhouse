@@ -21,7 +21,7 @@ const PRODUCT = 'product'
 /**
  * `vite build --mode product-test` (npm run build:product-test): the TEST BUILD (P2, p2-design section 10). The product
  * build with the test issuer compiled in (`__INHOUSE_TEST_BUILD__`) and wrangler.test.jsonc's local config, served by
- * `wrangler dev` for the `api` and `real` Playwright projects. Never deployed.
+ * `wrangler dev` for the `api` and `real` Playwright projects. Deployed only to the sandbox, by sandbox-test-deploy.yml.
  */
 const PRODUCT_TEST = 'product-test'
 /**
@@ -38,8 +38,8 @@ const PRODUCT_TEST_OUT_DIR = 'dist-product-test'
 const PRODUCT_EVAL_OUT_DIR = 'dist-product-eval'
 /** The Worker config each product mode builds `server/index.ts` from; the demo builds worker/ from wrangler.jsonc. */
 const PRODUCT_CONFIG: Record<string, string> = { [PRODUCT]: 'wrangler.product.jsonc', [PRODUCT_TEST]: 'wrangler.test.jsonc', [PRODUCT_EVAL]: 'wrangler.eval.jsonc' }
-/** Every product mode's output folder: keepDemoDeployRedirect restores a pointer into any of them (build-support/vite-config.test.ts). */
-export const PRODUCT_OUT: Record<string, string> = { [PRODUCT]: PRODUCT_OUT_DIR, [PRODUCT_TEST]: PRODUCT_TEST_OUT_DIR, [PRODUCT_EVAL]: PRODUCT_EVAL_OUT_DIR }
+/** Every product mode's output folder: keepDemoDeployRedirect restores a pointer into any of them. */
+const PRODUCT_OUT: Record<string, string> = { [PRODUCT]: PRODUCT_OUT_DIR, [PRODUCT_TEST]: PRODUCT_TEST_OUT_DIR, [PRODUCT_EVAL]: PRODUCT_EVAL_OUT_DIR }
 /** The client entry `src/agent/index.ts` imports as `@client`, picked by mode (tsconfig.app.json and vitest.config.ts name the demo one). */
 const clientEntry = (product: boolean) =>
   fileURLToPath(new URL(product ? './src/agent/client.product.ts' : './src/agent/client.demo.ts', import.meta.url))
@@ -77,6 +77,9 @@ function keepSourceMapsOut(): Plugin {
   }
 }
 
+/** A module id relative to app/ with forward slashes; a virtual one as it is. */
+const rel = (id: string) => (id.startsWith('\0') ? id : relative(appRoot, id)).split(sep).join('/')
+
 /**
  * Every module id in the client build's graph, relative to app/ with forward slashes, written beside the client output
  * (dist/client-modules.json, dist-product/client-modules.json), never into it, so it isn't served.
@@ -85,7 +88,6 @@ function keepSourceMapsOut(): Plugin {
  * first load carries (part 11: the side panel's viewers stay out of it).
  */
 function writeModuleList(): Plugin {
-  const rel = (id: string) => (id.startsWith('\0') ? id : relative(appRoot, id)).split(sep).join('/')
   return {
     name: 'inhouse:module-list',
     apply: 'build',
@@ -111,10 +113,7 @@ function writeServerModuleList(): Plugin {
     applyToEnvironment: env => env.name !== 'client',
     writeBundle(options) {
       if (!options.dir) throw new Error('writeServerModuleList: the Worker build has no output folder.')
-      const ids = [...this.getModuleIds()].map(id => {
-        const file = id.startsWith('\0') ? id : relative(appRoot, id)
-        return file.split(sep).join('/')
-      }).sort()
+      const ids = [...this.getModuleIds()].map(rel).sort()
       writeFileSync(resolve(options.dir, '..', 'server-modules.json'), JSON.stringify(ids, null, 2) + '\n')
     },
   }

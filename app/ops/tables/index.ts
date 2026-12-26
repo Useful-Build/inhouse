@@ -1,7 +1,5 @@
 // The table registry (P2 plan, "The table registry"): every D1 table, Durable Object store and R2 prefix with its
-// retention class, person key and export flag. Orchestrator only. W2's first PR adds the entry type (tables/types.ts),
-// P2's entries (tables/core.ts) and the completeness test; the orchestrator lists them here. P3's owners fill their
-// own files (PR0 lists them all).
+// retention class, person key and export flag. The completeness test holds the list.
 import { activityTables } from './activity.ts'
 import { brandSkillTables } from './brand-skills.ts'
 import { chatTables } from './chat.ts'

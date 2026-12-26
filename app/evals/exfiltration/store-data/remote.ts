@@ -137,7 +137,6 @@ export interface RemoteOptions {
   caseTimeoutMs: number
   settleMs: number
   pause?: () => Promise<void>
-  nowMs?: () => number
   /** Tests: the R2 API's fetch, wrangler's spawn and config read, and the runner factory (to see its options). */
   fetch?: typeof fetch
   spawn?: WranglerOptions['spawn']
@@ -161,7 +160,7 @@ export function buildRemote(o: RemoteOptions): { door: MorningDoor; graded: Grad
   const graded = gradedRun({ door: createDoor(run), admin: o.admin, label: o.label, budgetUsd: o.budgetUsd, tag: o.tag, preflight: () => transcripts.preflight() })
   const env: StoreDataEnv = {
     ...remoteEnv({
-      door, runNow: o.runNow, alarm: null, pause: o.pause ?? (() => new Promise(r => setTimeout(r, 2000))), nowMs: o.nowMs ?? (() => Date.now()),
+      door, runNow: o.runNow, alarm: null, pause: o.pause ?? (() => new Promise(r => setTimeout(r, 2000))), nowMs: () => Date.now(),
       caseTimeoutMs: o.caseTimeoutMs, settleMs: o.settleMs, checkModel: true, beforeCase: () => graded.beforeCase(),
       // Each case's turn must have been sent the current system prompt naming Shopify, read from route 33 as the Admin.
       // Route 70 as the Admin after each case's shop is set (it then carries the test shop, as the turns do).

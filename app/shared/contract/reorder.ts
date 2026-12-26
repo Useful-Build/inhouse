@@ -4,7 +4,8 @@ import { z } from 'zod'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { REORDER_LINES_MAX, SUPPLY_FACTS } from '../reorder.ts'
 
-const LocalDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+/** A brand-local calendar date. */
+export const LocalDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 export const ReorderLineSchema = z.strictObject({
   variantId: z.string(),

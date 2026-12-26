@@ -11,7 +11,7 @@ import * as G from './gateway'
 import { objectOps } from './hooks'
 import { connectionReads, whyNotListedOf } from './read'
 import type { ConnectionRecord } from './record'
-import { binding, ConnWorld, firstAdmin, otherAdmin, server } from './testing/kit'
+import { ConnWorld, firstAdmin, otherAdmin, server, connectTools } from './testing/kit'
 
 const URL_OPEN = `https://${HOSTS.modern}/open/mcp`
 
@@ -27,16 +27,7 @@ beforeEach(() => {
 const record = (id: string): ConnectionRecord => w.raw(id) as ConnectionRecord
 
 /** Prepared by firstAdmin (personal or everyone's), its search confirmed as a read. */
-async function connect(slug: string, personal = false) {
-  const id = `mcp:${slug}`
-  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(URL_OPEN), ...(personal ? { personal: true } : {}) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id })).ok).toBe(true)
-  const r = record(id)
-  expect((await G.confirmConnectionTools(w.deps(), server, {
-    actor: firstAdmin, accountId: id, generation: r.generation, ifRev: r.policyRev,
-    tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }],
-  })).ok).toBe(true)
-}
+const connect = (slug: string, personal = false) => connectTools(w, { slug, url: URL_OPEN, modes: { notes_search: 'read' }, personal })
 
 /** The stored record changed by hand (a state only a sign-in's failure or a list refresh would set), its object fresh. */
 function rewrite(id: string, change: (r: ConnectionRecord) => ConnectionRecord) {

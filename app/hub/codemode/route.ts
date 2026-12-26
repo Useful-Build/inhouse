@@ -2,13 +2,12 @@
 // `id: 'shopify'` and the Shopify account and scope lists with the Shopify connector, so with Shopify connected its
 // readiness, pause and configuration are the account's. Through `orTrustedConnection`, code mode is also listed and runs
 // while a trusted connection lists a read tool, whatever Shopify's state; then `shop.graphql` refuses with Shopify's own
-// code (not_configured, paused, ...) and `tools` holds what is ready (Slack's tools, trusted connections'). Untrusted
+// code (not_configured, paused, ...) and `tools` holds the trusted connections' tools. Untrusted
 // connections are never in `tools`. With neither Shopify ready nor a trusted connection, both stay hidden and refused.
-// The orchestrator adds `codeModeConnector` to connectors/index.ts beside `shopifyConnector`.
 //
 // The model's code runs in a Dynamic Worker with no network (run.ts). It reaches `shop.graphql`, which goes through the
 // Shopify SignIn exactly as the six tools do (the read-only check and the level 1 allowlist, packs/ecommerce-shopify/scope/fields.ts, run there
-// before a token is opened), and `tools.<server>.<tool>(args)` (tools-binding.ts: Shopify's and Slack's read tools and
+// before a token is opened), and `tools.<server>.<tool>(args)` (tools-binding.ts: Shopify's read tools and
 // trusted connections only), with the caps held across everything it reaches (api.ts). Raw pages never leave the hub;
 // only the script's small return value does. A script failure is a successful tool result carrying the script's own
 // error text (the model needs it to fix its code); a cap is a rate_limited error with its fixed message. Its answer,

@@ -24,15 +24,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function load() {
-  vi.resetModules()
-  const store = await import('../state/store')
-  const { agent } = await import('./index')
-  await import('../screens/chat/run')
-  await (agent as unknown as MockAgent).preload()
-  return { store, mock: agent as unknown as MockAgent, ui: () => store.useUi.getState() }
-}
-
 async function loadCold() {
   vi.resetModules()
   const store = await import('../state/store')
@@ -41,16 +32,16 @@ async function loadCold() {
   return { store, mock: agent as unknown as MockAgent, ui: () => store.useUi.getState() }
 }
 
+async function load() {
+  const loaded = await loadCold()
+  await loaded.mock.preload()
+  return loaded
+}
+
+/** Its own copy of the storage first, so a late write from the page before can't reach this one. */
 async function reloadWithStorage(warm = false) {
-  const savedStorage = new Map(storage)
-  vi.resetModules()
-  storage = savedStorage
-  const store = await import('../state/store')
-  const { agent } = await import('./index')
-  await import('../screens/chat/run')
-  const mock = agent as unknown as MockAgent
-  if (warm) await mock.preload()
-  return { store, mock, ui: () => store.useUi.getState() }
+  storage = new Map(storage)
+  return warm ? load() : loadCold()
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0)

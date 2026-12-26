@@ -77,8 +77,7 @@ export const lostTool = (ctx: Ctx): { key: string; since: Instant } | null => {
  */
 export const isFirstDay = (data: AgentData): boolean =>
   data.status === 'ready' && FIRST_DAY_LISTS.every(k => listState(data, k) === 'ready') && noToolsYet(data)
-/** What day one is judged on: until all three are read, it is loading, not day one. */
-/** The lists Today stands on: the tools, what the check found and the routines. */
+/** The lists Today stands on: the tools, what the check found and the routines. Until all three are read it is loading, not day one. */
 export const FIRST_DAY_LISTS = ['tools', 'problems', 'routines'] as const satisfies readonly ResourceKey[]
 
 /**
@@ -127,26 +126,10 @@ export function emptyToolsNote(data: AgentData, connected: number): { kind: 'non
   return null
 }
 
-/**
- * The tool an Admin is connecting now (it has a `liveBy` date), with that date as shown ("Fri, Nov 20"), or null:
- * none is, or it's day one, when nothing is live yet and Today lists the setup instead.
- */
-export const goingLive = (ctx: Ctx): { name: string; by: string } | null => {
-  if (isFirstDay(ctx.data)) return null
-  for (const key of Object.keys(ctx.data.tools.details)) {
-    const d = toolDetail(ctx.data, key)
-    if (d.liveBy && toolState(ctx, key) === 'connecting') return { name: d.name, by: fmtWeekday(d.liveBy, display()) }
-  }
-  return null
-}
-/** When a tool being set up should connect, as Today's setup list and its row on Tools say it. */
+/** When a tool being set up should connect, as its row on Tools says it. */
 const SETUP_DUE: Record<ToolSetup['due'], string> = { today: 'Connecting today', tomorrow: 'Tomorrow', 'this-week': 'This week' }
 /** When a tool being set up should connect ("Connecting today"), or null when it has no setup entry. */
 export const setupDue = (data: AgentData, key: string): string | null => Object.hasOwn(data.tools.setup, key) ? SETUP_DUE[data.tools.setup[key].due] : null
-export interface SetupRow { key: string; name: string; when: string }
-/** Day one's setup list: the tools being connected that have a setup entry, in that order, each with when it should connect. */
-export const setupRows = (data: AgentData): SetupRow[] =>
-  data.tools.beingConnected.filter(key => Object.hasOwn(data.tools.setup, key)).map(key => ({ key, name: toolDetail(data, key).name, when: SETUP_DUE[data.tools.setup[key].due] }))
 /** The connected tools the agent can read right now, in display order: not paused, not disconnected. */
 export const readingTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) === 'connected')
 /**
@@ -170,7 +153,7 @@ export interface VendorTool { vendor: string; key: string; name: string }
 /** A connected vendor none of whose tools can be read now: paused, or every connection with its logo paused or lost. */
 export interface StoppedTool extends VendorTool { paused: boolean; lost: 'login' | 'key' | 'down' | null }
 /**
- * The tools by vendor, as the server names them in the day's picks (server/today/picks.ts `readableConnectionTools`): a
+ * The tools by vendor, as the server names them in the day's picks (server/today/picks.ts `starterToolsOf`): a
  * built-in tool by its own key, and a tool connected by address by the logo its address earns (`mcp:<slug>` with logo
  * `stripe` is Stripe). Readable: a built-in tool connected and read now, or a connection that has worked, is live and
  * isn't paused. Stopped: a vendor that is connected but has no readable entry (paused, its login ended or down). One
@@ -374,7 +357,7 @@ const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 /** Names as a sentence lists them: "Shopify, Amazon and Meta Ads" (no Oxford comma). */
-export const listNames = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+export const listNames = (names: readonly string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 
 /** Up to this many tools, the new task names them all; past it, it names `WORK_IN_NAMED` and counts the rest. */
 export const WORK_IN_ALL = 4
@@ -512,13 +495,6 @@ export function lookIds(ctx: Ctx): string[] {
   return visibleProblems(ctx).filter(p => !ctx.agent.approved[p.id] && !hasDraft(p) && !isHandled(ctx, p)).map(p => p.id)
 }
 
-/**
- * Whether Approvals shows its drafts section ("Waiting for you"): from Act, but not while only the agent's actions or
- * questions wait on this person (`asks`) and no draft does, so "Waiting for you 0" and "All caught up" never
- * sit under a waiting card (the product is pinned to Act). The demo has no actions or questions.
- */
-export const showDraftsSection = (ctx: Ctx, asks: number): boolean => ctx.S >= 1 && !(asks > 0 && pendingIds(ctx).length === 0)
-
 export function pendingIds(ctx: Ctx): string[] {
   const { S, agent } = ctx
   if (flags(ctx).noData) return []
@@ -621,48 +597,6 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   return { ...copy, headline, headSub, greeting: f.isFirst ? `Welcome, ${first}.` : `Good ${partOfDay(nowOf(), display())}, ${first}.` }
 }
 
-export type Tone = 'grey' | 'blue' | 'amber' | 'ink'
-
-export interface IssueCard {
-  problem: Problem
-  status: string
-  statusIcon: string
-  tone: Tone
-  /** Black button: one-tap Approve for low risk, Review (opens the panel) for money or customers. */
-  primary: 'Approve' | 'Review' | null
-  /** Grey button, shown only when there is no primary. */
-  quiet: 'Ask Inhouse' | 'Undo' | 'Review' | null
-  /** Run: what a waiting draft's card says on its draft sheet besides the draft ("Paused · emails wait for you"). */
-  sheetNote: string | null
-  handled: boolean
-  dimmed: boolean
-}
-
-export function issueCards(ctx: Ctx): IssueCard[] {
-  const { S, agent } = ctx
-  const cards = visibleProblems(ctx).map((p): IssueCard => {
-    const sens = !!(p.draft.money || p.draft.customer)
-    const at = agent.approved[p.id]
-    if (at) {
-      return { problem: p, status: `Approved by ${firstName(byName(ctx.data, at.by))} at ${fmtTime(at.at, display())}${p.draft.rev || agent.sent[p.id] ? '' : ' · going out'}`, statusIcon: 'check_circle', tone: 'ink', primary: null, quiet: null, sheetNote: null, handled: false, dimmed: true }
-    }
-    // No real draft (the server's morning-check placeholder) reads as Watch at any stage, as in the review window: no Approve.
-    if (S === 0 || (!hasDraft(p) && !isHandled(ctx, p))) return { problem: p, status: `Suggested: ${p.next}`, statusIcon: 'lightbulb', tone: 'grey', primary: null, quiet: 'Ask Inhouse', sheetNote: null, handled: false, dimmed: false }
-    if (isHandled(ctx, p)) return { problem: p, status: 'Handled by Inhouse agent', statusIcon: 'check_circle', tone: 'blue', primary: null, quiet: 'Undo', sheetNote: null, handled: true, dimmed: true }
-    if (S === 2 && agent.undone[p.id] && !p.wait) return { problem: p, status: 'Undone · back to you', statusIcon: 'undo', tone: 'grey', primary: null, quiet: 'Review', sheetNote: 'Undone · back to you', handled: false, dimmed: false }
-    const part = ranByAgent(ctx, p) && p.partial
-    return {
-      problem: p,
-      status: part ? p.partialShort! : (S === 2 || sens) && p.wait ? `Drafted · ${p.wait}` : 'Drafted · ready to approve',
-      statusIcon: S === 2 || sens ? 'front_hand' : 'edit_note',
-      tone: S === 2 || sens ? 'amber' : 'blue',
-      primary: sens ? 'Review' : 'Approve', quiet: null, sheetNote: part ? p.partialShort! : null, handled: false, dimmed: false,
-    }
-  })
-  if (S === 2) cards.sort((a, b) => Number(a.handled) - Number(b.handled))
-  return cards
-}
-
 export type DraftMode = 'watch' | 'waiting' | 'approved' | 'handled'
 
 export interface DraftView {
@@ -763,11 +697,10 @@ export const riskLabel = (dv: DraftView): string | null => {
  */
 export const lowRiskIds = (ctx: Ctx): string[] => {
   const pending = new Set(pendingIds(ctx))
-  return issueCards(ctx).filter(c => c.primary === 'Approve' && pending.has(c.problem.id)).map(c => c.problem.id)
+  return ctx.data.problems
+    .filter(p => pending.has(p.id) && !p.draft.money && !p.draft.customer && !(ctx.S === 2 && ctx.agent.undone[p.id] && !p.wait))
+    .map(p => p.id)
 }
-
-/** The money at stake on a problem's card, in its minor unit: what the money sort compares. */
-export const amountOf = (p: Problem) => p.cost.minor
 
 // ---------- Activity ----------
 
@@ -945,10 +878,7 @@ export function chatMessages(ctx: Ctx, chatId: string): ChatMessage[] {
 }
 
 /** "6:00 AM", "8:00 AM and 2:00 PM", "6:00 AM, 10:00 AM and 2:00 PM": times of a day, no comma before "and". */
-const clocksOf = (times: ClockTime[]) => {
-  const t = times.map(c => fmtClock(c, display()))
-  return t.length < 2 ? t.join('') : `${t.slice(0, -1).join(', ')} and ${t[t.length - 1]}`
-}
+const clocksOf = (times: ClockTime[]) => listNames(times.map(c => fmtClock(c, display())))
 
 /**
  * "Every weekday at 6:00 AM" style schedule sentence: Daily, Weekdays, Weekly (`day` names the days: "Monday" or "Monday,

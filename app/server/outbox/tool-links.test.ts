@@ -15,11 +15,6 @@ import { outcomeOf } from './hub-call.ts'
 import { openOutbox } from './store.ts'
 import { ADMIN, HUB_FACTS, fresh, notices, requestCtx, rowOf, world } from './test-support.ts'
 
-declare global {
-  var __INHOUSE_HUB_TEST__: boolean
-}
-globalThis.__INHOUSE_HUB_TEST__ = false
-
 const db = env.DB
 const T0 = 1_800_000_000_000
 const HOLD_OVER = T0 + 20_000

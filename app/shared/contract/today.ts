@@ -14,7 +14,7 @@ import { LeftOutSchema, RuleWordsSchema } from './check-rules.ts'
 import { CHECK_RULES_MAX } from './today-reasons.ts'
 import { AREAS, CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, MEASURES, SEVERITIES } from './today-kinds.ts'
 
-export { AREAS, CHECK_TOOLS, GAP_AREAS, GAPS, ITEMS_MAX, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, SEVERITIES, TOO_MANY } from './today-kinds.ts'
+export { AREAS, CHECK_TOOLS, GAP_AREAS, GAPS, ITEMS_MAX, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, SEVERITIES } from './today-kinds.ts'
 export type { CheckTool, DueStyle, ProblemKey, StoredGap, UnitKey } from './today-kinds.ts'
 
 /** A stored item's key: a kind, or (on rows saved before the kinds were enforced) any slug the old schema took. */
@@ -389,7 +389,6 @@ export const SetAsideBodySchema = z.strictObject({
   ifRev: z.number().int().min(0),
 }).refine(body => !body.asked || body.reason === 'done').refine(body => body.why === undefined || body.reason === 'dismissed')
 
-/** The wire limits that go into a field's description, because the model can't be held to them (p4-w3.md section 2). */
 type Json = Record<string, unknown>
 const KEEP = new Set(['type', 'enum', 'required', 'additionalProperties', 'properties', 'items', 'description'])
 

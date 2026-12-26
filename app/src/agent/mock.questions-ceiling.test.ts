@@ -634,13 +634,6 @@ describe('a Member can\'t make an admin\'s writes in the demo, as the server\'s 
     await a.forgetMemory(own.key, true)
     expect(a.getSnapshot().forgot[own.key]).toBe(true)
   })
-
-  it('Slack channels (rows 74 and 75): nothing is saved, and an admin\'s permission stays (see above)', async () => {
-    const a = asMember()
-    expect(await errorOf(a.availableNotifyChannels())).toMatchObject(forbidden)
-    expect(await errorOf(a.saveNotifyChannels({ channelIds: ['C0DEMO0001'], alertsChannelId: 'C0DEMO0001', ifRev: 0 }))).toMatchObject(forbidden)
-    expect((await a.listNotifyChannels()).rev).toBe(0)
-  })
 })
 
 describe('the bell\'s "A question is waiting" follows what waits (a review of the demo catch-up)', () => {

@@ -4,6 +4,7 @@ Wave 0 spike for P3 ([plan](../history/2026-11-19-p3-agent-chat.md), S6). Questi
 runner image under `wrangler dev`, with the SDK sandbox on and one OS user per session? Three legs were planned: the
 Mac, a GitHub runner, and the ship job's Playwright container. Code: the runner harness (`app/runner/harness/`) with
 the scripted model, and the check `app/runner/harness/s6-check.mjs` (PR #102). No model calls, no secrets.
+Both were deleted in December 2026; git history has them.
 
 ## Verdicts
 
@@ -35,7 +36,7 @@ arm64 image isn't an option without patching wrangler.
 
 Verdict at that time: blocked on Rosetta 2 (or an arm64 runner image). Rosetta 2 is now installed: see "Leg 1 re-run with
 Rosetta 2" below for what changed (Q2 still applies). Not a code bug. Rosetta 2 translates user code only, so
-pipes and namespaces reach the real kernel; then the same `s6-check.mjs` can run unchanged under the heavy lock.
+pipes and namespaces reach the real kernel; then the same `s6-check.mjs` could run unchanged under the heavy lock.
 
 ### Leg 1 re-run with Rosetta 2 (2026-11-20, runs mac-5 and mac-6)
 

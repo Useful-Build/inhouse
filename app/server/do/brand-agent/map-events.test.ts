@@ -5,7 +5,8 @@
 //  3. a subagent's text becomes part of the answer; a tool call isn't a step; a truncated message is mapped.
 import { ACTION_WORDS } from '../../egress/actions.ts'
 import { describe, expect, it } from 'vitest'
-import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { capUtf8 } from '../../../shared/cap-utf8.ts'
+import { TOOL_ERROR_MAX_BYTES, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME, GENERIC_LABEL, stepLabel } from '../../../shared/step-label.ts'

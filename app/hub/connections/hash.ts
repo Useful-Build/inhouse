@@ -69,6 +69,11 @@ export function canonical(value: unknown, key: string | null = null, data = fals
 /** The canonical JSON text of a value. */
 export const canonicalJson = (value: unknown): string => JSON.stringify(canonical(value))
 
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+  return [...digest].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
 /** The definition's hash: 64 lowercase hex characters. `mark`: a built connector's read or write mark. */
 export async function definitionHash(def: HashedDefinition, mark?: 'read' | 'write'): Promise<string> {
   const hashed: Record<string, unknown> = Object.assign(Object.create(null) as Record<string, unknown>, {
@@ -79,6 +84,5 @@ export async function definitionHash(def: HashedDefinition, mark?: 'read' | 'wri
     outputSchema: def.outputSchema,
     ...(mark !== undefined ? { mark } : {}),
   })
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(hashed))))
-  return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(canonicalJson(hashed))
 }

@@ -2,25 +2,14 @@
 // memory row went missing (so the check passes on nothing), the Forget rows are empty, or the change opened some other
 // row too (the literal list below is every row that still needs Act or Run).
 import { expect, it, vi } from 'vitest'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
 const { settingsPage } = await import('./content')
 const { SETTINGS_PAGES } = await import('./menu')
-type Env = Parameters<typeof settingsPage>[1]
 
-function rows() {
-  const data = agent.read()
-  const noop = () => {}
-  const notify: Env['notify'] = { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop }
-  const env: Env = {
-    agent: agent.getSnapshot(), data, spent: data.usage.total, phone: false,
-    openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-    me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify,
-  }
-  return SETTINGS_PAGES.flatMap(p => settingsPage(p.id, env).sections.flatMap(s => s.rows))
-}
+const rows = () => SETTINGS_PAGES.flatMap(p => settingsPage(p.id, testEnv(agent)).sections.flatMap(s => s.rows))
 
 it('the memory rows need no stage', () => {
   const all = rows()

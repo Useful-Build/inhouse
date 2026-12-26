@@ -22,12 +22,8 @@
 // the container probe reruns on each pin.
 import type { AgentDefinition, HookCallbackMatcher, HookInput, HookJSONOutput } from '@anthropic-ai/claude-agent-sdk'
 import { HELPER_NAMES, type HelperAgents, type HelperName } from '../../../shared/protocol/index.ts'
+import { ACTIONS_SERVER, APPS_SERVER } from '../session/mcp-servers.ts'
 import { INHOUSE_MCP_SERVER } from './lists.ts'
-
-/** The hub's read tools' server (`mcp__apps__<tool>`); the name is mcp-servers.ts's `APPS_SERVER`. */
-const APPS = 'apps'
-/** The write tools' server (`mcp__actions__<tool>`); the name is mcp-servers.ts's `ACTIONS_SERVER`. */
-const ACTIONS = 'actions'
 
 /** The Agent tool. The engine still reports it as `Task` in places (init), so both names count. */
 export const AGENT_TOOL_NAMES: readonly string[] = ['Agent', 'Task']
@@ -73,7 +69,7 @@ export function helperTools(name: HelperName, webSearch: boolean): string[] {
       ...(webSearch ? ['WebSearch'] : []),
       'WebFetch',
       'ToolSearch',
-      `mcp__${APPS}__*`,
+      `mcp__${APPS_SERVER}__*`,
       ...RESEARCHER_INHOUSE_TOOLS.map((t) => `mcp__${INHOUSE_MCP_SERVER}__${t}`),
     ]
   }
@@ -100,7 +96,7 @@ export function helperDefinitions(agents: HelperAgents, subagentModel: string, w
     description: agents[name].description,
     prompt: agents[name].prompt,
     tools: helperTools(name, webSearch),
-    disallowedTools: ['Agent', `mcp__${ACTIONS}`],
+    disallowedTools: ['Agent', `mcp__${ACTIONS_SERVER}`],
     model,
     background: false,
   })

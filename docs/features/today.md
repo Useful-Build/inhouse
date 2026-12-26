@@ -374,7 +374,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             levels" (no bell or alert when that is all it missed); a paused store keeps it too, and a store that isn't
             connected any more loses its stored sales and stock, never what a person said.
             `supply_get` gives any chat or routine the same plan, what's due first, up to 100 products an answer and the rest
-            page by page (`skip`); the card's button has the agent read every page before it asks or orders. Sales and stock always come from one
+            page by page (`skip`); the card's button has the agent read every page before it asks or orders. Asked for SKUs
+            of one supplier, it tells one that sold but isn't known to come from them apart from one with no sales. Sales and stock always come from one
             read: until a check has both, it answers from the read before, as of that day. A read of an earlier day says how many
             days old it is and that later sales and deliveries aren't in it, and one more than 3 days old makes no purchase order
             until a store check reads the stock again. `supply_save` keeps what a

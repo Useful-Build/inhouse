@@ -27,7 +27,7 @@ vi.mock('../../state/store', () => {
 })
 // The fold's own reads are card-fold.test.ts's: here only what a settled card's step shows.
 vi.mock('../chat/card-fold', () => ({ cardFoldOf: () => ({ kind: 'question', question: fake.folded }) }))
-vi.mock('../chat/AskCard', () => ({ SettledCardDetails: () => null }))
+vi.mock('../chat/AskCard', () => ({ SettledCardDetails: () => null, NO_ANSWER: () => undefined }))
 const { QuestionCard } = await import('./QuestionCard')
 const { LibraryDeleteBody } = await import('./LibraryDeleteBody')
 const { CardSteps } = await import('../chat/CardSteps')

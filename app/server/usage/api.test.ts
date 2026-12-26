@@ -21,6 +21,11 @@ import { db, resetUsage, setSetting, turnIn } from './test-fixtures.ts'
 const stores = openStores(env)
 const ledger = createUsageLedger({ db })
 const NOW = Date.UTC(2026, 10, 15, 12, 0)
+const settle = async (t: string, o: Parameters<typeof turnIn>[1], micro: number) => {
+  await ledger.reserve(turnIn(t, o))
+  await ledger.settle(t, micro, NOW)
+}
+const sum = (rows: { spent: { minor: number } }[]) => rows.reduce((n, r) => n + r.spent.minor, 0)
 
 const read = async (query = '') => {
   const res = await getUsage(ctx(stores, personPrincipal('m_u_ada', 'member'), { path: `/api/usage${query}`, nowMs: NOW }).c)
@@ -39,10 +44,6 @@ beforeAll(async () => {
   for (const [id, name] of [['m_u_ada', 'Ada Example'], ['m_u_ben', 'Ben Example']]) {
     await db.prepare("INSERT INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', 'member', 'active', ?, ?, 1)")
       .bind(id, name, `${id}@example.com`).run()
-  }
-  const settle = async (t: string, o: Parameters<typeof turnIn>[1], micro: number) => {
-    await ledger.reserve(turnIn(t, o))
-    await ledger.settle(t, micro, NOW)
   }
   // Nov 1, 00:30 GMT: day 1 in London.
   // On the model id Fast ran on before: its own row, still labelled Fast.
@@ -138,10 +139,6 @@ describe('route 42', () => {
     await insertSlot({ routine_id: morning.id, local_date: '2026-08-10', claimed_at_ms: aug, chat_id: 'rc_aug_1', turn_id: 't_a2' })
     await insertSlot({ routine_id: morning.id, local_date: '2026-08-11', claimed_at_ms: aug, chat_id: 'rc_aug_2', turn_id: 't_a3' })
     await insertSlot({ routine_id: sweep.id, local_date: '2026-08-10', claimed_at_ms: aug, chat_id: 'rc_aug_3', turn_id: 't_a4' })
-    const settle = async (t: string, o: Parameters<typeof turnIn>[1], micro: number) => {
-      await ledger.reserve(turnIn(t, o))
-      await ledger.settle(t, micro, NOW)
-    }
     await settle('t_a1', { memberId: 'm_u_ada', chatId: 'c_aug_q', nowMs: aug }, 800_000)
     await settle('t_a2', { memberId: 'm_system', chatId: 'rc_aug_1', nowMs: aug }, 600_000)
     await settle('t_a3', { memberId: 'm_system', chatId: 'rc_aug_2', nowMs: aug }, 200_000)
@@ -164,7 +161,6 @@ describe('route 42', () => {
       { name: 'Sonnet 5.6', sub: 'Fast', spent: usd(160), conversations: 3 },
       { name: 'Haiku 5.5', sub: 'Instant', spent: usd(40), conversations: 1 },
     ])
-    const sum = (rows: { spent: { minor: number } }[]) => rows.reduce((n, r) => n + r.spent.minor, 0)
     expect(sum(u.breakdown.person) + sum(u.breakdown.job)).toBe(u.total.minor)
     expect(sum(u.breakdown.model)).toBe(u.total.minor)
     // The month a routine runs in is a month with usage: it is offered in the picker.
@@ -178,10 +174,6 @@ describe('route 42', () => {
     const jul = Date.UTC(2026, 6, 10, 12)
     const digest = await insertRoutine(routine({ name: 'Digest', creator_id: 'm_u_ada', checked_until_ms: jul }))
     await insertSlot({ routine_id: digest.id, local_date: '2026-07-10', claimed_at_ms: jul, chat_id: 'rc_jul_1', turn_id: 't_j2' })
-    const settle = async (t: string, o: Parameters<typeof turnIn>[1], micro: number) => {
-      await ledger.reserve(turnIn(t, o))
-      await ledger.settle(t, micro, NOW)
-    }
     await settle('t_j1', { memberId: 'm_u_ada', chatId: 'c_jul_q', nowMs: jul }, 500_000)
     await settle('t_j2', { memberId: 'm_system', chatId: 'rc_jul_1', nowMs: jul }, 300_000)
     await settle('t_j3', { memberId: 'm_system', chatId: 'rc_jul_2', nowMs: jul }, 200_000)
@@ -191,7 +183,6 @@ describe('route 42', () => {
       { name: 'Digest', sub: '1 run', spent: usd(30), conversations: 1 },
       { name: 'Other routines', sub: '1 run', spent: usd(20), conversations: 1 },
     ])
-    const sum = (rows: { spent: { minor: number } }[]) => rows.reduce((n, r) => n + r.spent.minor, 0)
     expect(sum(u.breakdown.person) + sum(u.breakdown.job)).toBe(u.total.minor)
     expect(sum(u.breakdown.model)).toBe(u.total.minor)
   })

@@ -7,14 +7,13 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { entriesOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const db = e.RESTORE_DB
 const mine = e.TEST_MIGRATIONS.filter(m => m.name.startsWith('0920_'))
 type Schema = { type: string; name: string; sql: string }[]
-const schema = async (): Promise<Schema> => (await db.prepare(
-  "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY type, name",
-).all<{ type: string; name: string; sql: string }>()).results
+const schema = (): Promise<Schema> => entriesOf(db)
 let before: Schema
 let after: Schema
 

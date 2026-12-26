@@ -1,4 +1,4 @@
-// Brand-local days and exact sums for the hub figure reads (Today build 2, PR 2). Pure functions: the three tools
+// Brand-local days and exact sums for the hub figure reads. Pure functions: the three tools
 // (tools/figures-*.ts) and their property tests share them. A "day" is a calendar date in the brand's IANA zone (`g:tz`),
 // so a day is 23, 24 or 25 hours long across a daylight saving change, and every instant belongs to exactly one day.
 import { z } from 'zod'
@@ -101,15 +101,14 @@ export class DayTotals {
   readonly #days = new Map<string, { minor: bigint; count: number }>()
   readonly #currencies = new Set<string>()
 
-  /** Adds one record on `date`; `money` is omitted for a count with no amount. */
-  add(date: string, money?: { minor: number; currency: string }): void {
+  /** Adds one record on `date`. */
+  add(date: string, money: { minor: number; currency: string }): void {
     let d = this.#days.get(date)
     if (d === undefined) {
       d = { minor: 0n, count: 0 }
       this.#days.set(date, d)
     }
     d.count++
-    if (money === undefined) return
     this.#currencies.add(money.currency)
     d.minor += BigInt(money.minor)
   }

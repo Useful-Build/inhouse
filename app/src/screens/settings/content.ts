@@ -6,7 +6,7 @@ import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN, REASON } from '../../../shared/contract/error-codes'
 import type { WaitingState } from './waiting-list'
 import { EFFORTS, defaultModeId, modeEffortKey, modeOnKey, thinkingModes, usageCap } from '../../state/derive'
-import type { Pop, ToastTier } from '../../state/store'
+import type { ToastTier } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
 import { plainSpaces } from '../../agent/clock'
@@ -115,16 +115,13 @@ const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted']
 
 export { SECTIONS, SETTINGS_PAGES, hasSlack, menuFor } from './menu'
-import { hasSlack, pageShown } from './menu'
+import { hasSlack } from './menu'
 
 export interface Env {
   agent: AgentState
   data: AgentData
   /** Spent so far this month, from the agent's data (a cap never rescales it). */
   spent: Money
-  /** On a phone the page is read-only, so a hint about changing a setting is left out. */
-  phone: boolean
-  openPop: (pop: Pop) => void
   openSettings: (tab: string) => void
   newChat: (prefill?: string) => void
   goSkills: () => void
@@ -494,6 +491,6 @@ export function settingsPage(tab: string, env: Env): Page {
   }
   // Built only when it's asked for, from what Settings.tsx read.
   if (tab === 'team-slack' && hasSlack(data.tools)) return slackPage(env.notify, env.me?.role ?? null, env.openSettings)
-  // A page the product leaves out never renders, even for the frame before a deep link to it is redirected (App.tsx).
-  return Object.hasOwn(pages, tab) && pageShown(tab, env.product) ? pages[tab] : pages['you-general']
+  // A page that is gone never renders, even for the frame before a deep link to it is redirected (App.tsx).
+  return Object.hasOwn(pages, tab) ? pages[tab] : pages['you-general']
 }

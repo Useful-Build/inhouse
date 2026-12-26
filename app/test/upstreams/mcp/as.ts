@@ -235,8 +235,6 @@ export class FixtureLoginServer {
   fetchClientDocument: (req: Request) => Promise<Response> = async () => new Response('no client document fetcher', { status: 599 })
   /** Access token lifetime, seconds. */
   expiresInS = 3600
-  /** Per-profile override for renewal outcome (e.g. 'ok' after a 503/429 outage clears in tests). */
-  renewalOverride = new Map<ProfileId, ProfileSpec['renewal'] | 'ok'>()
   // ---- logs (no secret values) ----
   clientDocFetches: { url: string; outcome: 'ok' | 'fetch_failed' | 'bad_document' | 'redirect_not_listed' | 'turned_away' }[] = []
   registrations: { profile: string; applicationType: string | null; outcome: 'created' | 'refused' }[] = []
@@ -260,7 +258,6 @@ export class FixtureLoginServer {
     this.registrations = []
     this.tokenRequests = []
     this.revoked = []
-    this.renewalOverride.clear()
     this.codes.clear()
     this.tokens.clear()
     this.refreshes.clear()
@@ -288,11 +285,6 @@ export class FixtureLoginServer {
     const t = this.tokens.get(token)
     if (!t || t.revoked || this.now() >= t.expiresAtMs) return null
     return t
-  }
-
-  /** Revokes every token issued so far (a test's "the login was ended at the service"). */
-  revokeAll(): void {
-    for (const t of this.tokens.values()) t.revoked = true
   }
 
   #id(prefix: string): string {
@@ -563,13 +555,11 @@ export class FixtureLoginServer {
   }
 
   async #refreshGrant(id: ProfileId, p: ProfileSpec, form: URLSearchParams, clientId: string, log: (o: string) => void): Promise<Response> {
-    const override = this.renewalOverride.get(id)
-    if (override !== 'ok' && p.clientFault === 'refresh') {
+    if (p.clientFault === 'refresh') {
       log('incorrect_client_credentials')
       return this.#tokenError(p, 401, 'incorrect_client_credentials')
     }
-    const renewal = override === 'ok' ? undefined : (override ?? p.renewal)
-    switch (renewal) {
+    switch (p.renewal) {
       case 'invalid_grant':
         log('invalid_grant')
         return this.#tokenError(p, 400, 'invalid_grant')

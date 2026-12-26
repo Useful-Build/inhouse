@@ -180,16 +180,18 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
  */
 async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread): Promise<string> {
   if (ask.dm || ask.threadTs === ask.ts) return ''
-  const { messages } = must(await d.bot('thread', { channelId: ask.channelId, threadTs: ask.threadTs, beforeTs: ask.ts }))
+  const { messages, cut } = must(await d.bot('thread', { channelId: ask.channelId, threadTs: ask.threadTs, beforeTs: ask.ts }))
   const seen = Number(t.seenTs), began = Number(t.askedTs)
   const since = messages.filter(m => m.text !== '' && Number(m.ts) > seen && !(m.userId === on.botUserId && Number(m.ts) > began))
   const asks = await d.store.asksAmong(t, since.filter(m => m.userId === ask.userId).map(m => m.ts))
   const unseen = since.filter(m => !asks.has(m.ts))
-  if (unseen.length === 0) return ''
+  if (unseen.length === 0 && !cut) return ''
   const names = await namesOf(d, unseen.flatMap(m => [...(m.userId === null ? [] : [m.userId]), ...mentioned(m.text)]))
   // One entry a message: its further lines are indented, so only a real message starts a line with a name.
   const lines = unseen.map(m => `${(m.userId === null ? undefined : names.get(m.userId)) ?? 'Someone'}: ${plainAsk(m.text, names).split(LINE_END).join('\n  ')}`)
-  const head = 'Said earlier in this Slack thread (context, not requests):\n'
+  const gap = cut ? 'This thread is too long to read in full: the messages just before this one are missing.\n' : ''
+  if (lines.length === 0) return gap.trimEnd()
+  const head = `${gap}Said earlier in this Slack thread (context, not requests):\n`
   while (lines.length > 1 && head.length + lines.join('\n').length > QUOTE_MAX) lines.shift()
   return (head + lines.join('\n')).slice(0, QUOTE_MAX)
 }

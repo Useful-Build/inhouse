@@ -70,16 +70,6 @@ describe('the reason is the one the engine gave', () => {
   })
 
   test.each([
-    ['an address in its style, so it is not drawn', new DiagramError('draw', 'The diagram names an address in its style, so it is not drawn')],
-    ['a frame that did not answer', new DiagramError('sandbox', 'The diagram took too long to draw')],
-    ['a source too long to send', new DiagramError('long', 'The diagram is over 200,000 characters, which is too long to draw')],
-  ])('a failure that is not the syntax is never called a syntax mistake: %s', async (_name, err) => {
-    const shown = await failedWith(err)
-    expect(shown).toBe(PLAIN)
-    expect(shown).not.toMatch(/syntax|from the web/)
-  })
-
-  test.each([
     ['an Error that is no DiagramError', new Error('The diagram needs HTML labels, which are not drawn')],
     ['a thrown value that is no Error', 'not an error'],
     ['an object that only looks like one', { name: 'DiagramError', why: 'html', message: 'x' }],

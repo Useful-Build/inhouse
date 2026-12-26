@@ -27,7 +27,7 @@ import { MAX_RESULT_BYTES } from '../registry/registry'
 import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ConnectionRecord } from './record'
 import { freshForCall, LIST_TTL } from './snapshot'
-import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
+import { binding, ConnWorld, deferred, firstAdmin, server, answering } from './testing/kit'
 
 afterEach(stopRecordingSpans)
 
@@ -425,8 +425,6 @@ describe('callFresh as the read path uses it (#791)', () => {
     const stale = { list: { ...newer.list, ttlMs: 0 }, lastError: null }
     expect(freshForCall(stale, token, 1000 + LIST_TTL.callGraceMs - 1)).toBe(true)
     expect(freshForCall(stale, token, 1000 + LIST_TTL.callGraceMs)).toBe(false)
-    // Without `untilMs` (an older token), the stored list's ttl decides, as before.
-    expect(freshForCall({ list: { fetchedAtMs: 1500, ttlMs: 60_000, complete: true }, lastError: null }, { fetchedAtMs: 1000 }, 1000 + 60_000 + LIST_TTL.callGraceMs - 1)).toBe(true)
     // A newer list's own ttl (longer than the grace of 140 s) never stretches the token's deadline.
     const long = 2 * LIST_TTL.callGraceMs
     expect(freshForCall({ list: { fetchedAtMs: 1500, ttlMs: long, complete: true }, lastError: null }, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1500 + long)).toBe(false)
@@ -442,24 +440,12 @@ it('a call\'s grace outlasts a read\'s longest path, so a slow answer that lands
 })
 
 describe('S-21: a direct read past the cap is cut, never refused whole', () => {
-  const isCall = async (req: Request) => (await req.clone().text()).includes('"tools/call"')
-  /** The fixture's own answer, its text replaced with `text` and a `structuredContent` added. */
-  const bigAnswer = (text: string) => async (req: Request, next: Upstream) => {
-    const call = await isCall(req)
-    const res = await next(req)
-    if (!call) return res
-    const body = (await res.json()) as { result: Record<string, unknown> }
-    body.result.content = [{ type: 'text', text }]
-    body.result.structuredContent = { note: 'the same page as JSON' }
-    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }
-
   it('a 300 KB page comes back as its first part within the cap and the cut line; a script\'s read gets it whole', async () => {
     const url = `${MODERN}/open/mcp`
     await prepare('notes', url)
     await confirm('notes', { notes_search: 'read' })
     const page = 'Supplier terms, clause by clause. '.repeat(9_000)
-    through = bigAnswer(page)
+    through = answering({ content: [{ type: 'text', text: page }], structuredContent: { note: 'the same page as JSON' } })
     const r = await reads().call('notes_notes_search', { query: 'fern' })
     expect(r.ok, JSON.stringify(r).slice(0, 200)).toBe(true)
     if (!r.ok) return
@@ -477,16 +463,6 @@ describe('S-21: a direct read past the cap is cut, never refused whole', () => {
 })
 
 describe("a tool's own error and its non-text parts reach the reader", () => {
-  const isCall = async (req: Request) => (await req.clone().text()).includes('"tools/call"')
-  /** The fixture's own answer (so the call reached it), its result's fields replaced with `fields`. */
-  const answering = (fields: Record<string, unknown>) => async (req: Request, next: Upstream) => {
-    const call = await isCall(req)
-    const res = await next(req)
-    if (!call) return res
-    const body = (await res.json()) as { result: Record<string, unknown> }
-    Object.assign(body.result, fields)
-    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }
   const ready = async () => {
     const url = `${MODERN}/open/mcp`
     await prepare('notes', url)

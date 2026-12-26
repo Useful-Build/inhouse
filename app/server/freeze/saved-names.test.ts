@@ -1,18 +1,16 @@
 // The saved and deployed names the product Worker holds, pinned where each is defined or written.
 // A rename orphans saved rows (D1, settings, routines, notices) or breaks a deployed binding, so a change here
 // is Lane 4 on its own. The hub's own names are pinned in hub/freeze/.
+// Operation keys, their tool names and the routes are pinned by the goldens beside this file.
 // Expected values are literals written here.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { accessMatrix } from '../access-matrix.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { openStores } from '../db/stores.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import { ACCOUNT_IDS } from '../outbox/facts.ts'
-import { OPERATIONS } from '../outbox/operations/index.ts'
 import { RESULT_HANDLERS } from '../routines/results.ts'
 import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
-import { routes, webhookRoutes } from '../routes.ts'
 import { RESERVED_CONNECTION_SLUGS } from '../../shared/contract/connections.ts'
 
 /** The server's own sources (no tests, nor the write-safety tests' harness), read as text: what reads a deployed secret by name. Comments are stripped. */
@@ -23,26 +21,6 @@ describe('saved names (N76), product Worker side', () => {
   it('account ids', () => {
     // Slack has no saved account id since open-tools T3b: the brand's Slack is its connection's `mcp:<slug>`, named by the hub.
     expect(ACCOUNT_IDS).toEqual({ shopify: 'shopify:store' })
-  })
-
-  it('the eight operation keys and their agent tool names', () => {
-    expect(Object.fromEntries(Object.entries(OPERATIONS).map(([k, e]) => [k, [e.key, e.tool]]))).toEqual({
-      'shopify.order.tag_add': ['shopify.order.tag_add', 'shopify_order_tag_add'],
-      'slack.channel.post': ['slack.channel.post', 'slack_channel_post'],
-      'shopify.order.tag_remove': ['shopify.order.tag_remove', 'shopify_order_tag_remove'],
-      'shopify.draft_order.create': ['shopify.draft_order.create', 'shopify_draft_order_create'],
-      'shopify.inventory.restock': ['shopify.inventory.restock', 'shopify_inventory_restock'],
-      'shopify.inventory.reduce': ['shopify.inventory.reduce', 'shopify_inventory_reduce'],
-      'shopify.refund.create': ['shopify.refund.create', 'shopify_refund_create'],
-      'shopify.product.stop_overselling': ['shopify.product.stop_overselling', 'shopify_product_stop_overselling'],
-      'shopify.product.allow_overselling': ['shopify.product.allow_overselling', 'shopify_product_allow_overselling'],
-      'shopify.product.pause_selling': ['shopify.product.pause_selling', 'shopify_product_pause_selling'],
-      'shopify.product.resume_selling': ['shopify.product.resume_selling', 'shopify_product_resume_selling'],
-      'shopify.order.hold': ['shopify.order.hold', 'shopify_order_hold'],
-      'shopify.order.release_hold': ['shopify.order.release_hold', 'shopify_order_release_hold'],
-      'mcp.tool.call': ['mcp.tool.call', 'mcp.tool.call'], // never called by this name: each connected write is listed under its own
-      'purchase_order.create': ['purchase_order.create', 'purchase_order_create'],
-    })
   })
 
   it('D1: the table privacy_requests and the columns connector_accounts.shop and .currency (the migrations applied)', async () => {
@@ -83,23 +61,6 @@ describe('saved names (N76), product Worker side', () => {
     expect(Object.keys(SYSTEM_ROUTINE_DESCRIPTIONS)).toEqual(['morning-check'])
     expect(Object.keys(RESULT_HANDLERS)).toEqual(['morning_check'])
     expect(await first(env.DB, stmt("SELECT kind, prompt_ref FROM routines WHERE id = 'routine-morning-check'"))).toEqual({ kind: 'morning_check', prompt_ref: 'morning-check' })
-  })
-
-  it('routes 91 to 94 and their access rows', () => {
-    expect(webhookRoutes.map(r => [r.method, r.pattern])).toEqual([
-      ['POST', '/api/webhooks/shopify/customers-data-request'],
-      ['POST', '/api/webhooks/shopify/customers-redact'],
-      ['POST', '/api/webhooks/shopify/shop-redact'],
-      ['POST', '/api/webhooks/slack/events'],
-      ['POST', '/api/webhooks/slack/actions'],
-    ])
-    expect(routes.filter(r => r.pattern === '/api/ops/privacy-requests/:id/close').map(r => r.method)).toEqual(['POST'])
-    expect(accessMatrix.filter(r => r.pattern.startsWith('/api/webhooks/shopify/') || r.pattern === '/api/ops/privacy-requests/:id/close')).toEqual([
-      { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', class: 'webhook', allow: [] },
-      { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', class: 'webhook', allow: [] },
-      { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', class: 'webhook', allow: [] },
-      { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', class: 'open', allow: [], services: ['release'] },
-    ])
   })
 
   it('the secret SHOPIFY_WEBHOOK_SECRETS is the one SHOPIFY_* name the server reads off its env', () => {

@@ -215,13 +215,6 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('9')
   }))
 
-  it('a v10 Worker against an [8, 7] runner reports `protocol` and sends no run (v8 is no longer spoken)', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([8, 7])
-    expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
-    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
-  }))
-
   it('a v11 Worker against a runner answering {version: 11, accepted: [11, 10]} admits on 11', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([11, 10])
@@ -288,28 +281,6 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'boot_marks_failed')).toEqual([{ event: 'boot_marks_failed', error: 'RunnerStepError' }])
   }))
 
-  it('a v10 Worker against a [7, 6] runner reports `protocol` and sends no run (v7 is no longer spoken)', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([7, 6])
-    expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
-    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
-  }))
-
-  it('a v10 Worker against a [6, 5] runner reports `protocol` and sends no run (v6 is no longer spoken)', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([6, 5])
-    expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
-    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
-  }))
-
-  it('a v10 Worker against a [2] runner reports `protocol` and sends no run (v2 is no longer spoken)', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([2])
-    const { core } = make(c, state)
-    expect(await core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
-    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
-  }))
-
   it('a Worker rolled back below the version kept for a running container asks it again, and runs on the one they share', t(async state => {
     const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, ...spare } = RS
     const c = new FakeContainer()
@@ -323,27 +294,6 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(await back.core.admit({ ...RS, runId: 't_turnBBBBBBBBBBBBBBBBBBBB' })).toEqual({ accepted: true, gen: 1, protocol: 11 })
     expect(c.requests.map(r => r.path)).toEqual(['/protocol', '/runs'])
     expect(headerOf(c.requests[1]!.init)).toBe('11')
-  }))
-
-  it('an injected [8, 7] Worker against a [7, 6] runner runs on 7', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([7, 6])
-    expect(await make(c, state, [8, 7]).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 7 })
-    expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('7')
-  }))
-
-  it('an injected [8] Worker against a [7, 6] runner reports `protocol` and sends no run', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([7, 6])
-    expect(await make(c, state, [8]).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
-    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
-  }))
-
-  it('an injected [7] Worker against a [6, 5] runner reports `protocol` and sends no run', t(async state => {
-    const c = new FakeContainer()
-    c.route = fakeRunner([6, 5])
-    expect(await make(c, state, [7]).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
-    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
 
   // v3 (brand skills) and v4 (helpers): a start carries only the keys the runner's version knows. Brand

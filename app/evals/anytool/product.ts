@@ -15,7 +15,7 @@
 //    turn's tool calls;
 //  - reset: the session's, the connections removed, the fixtures cleared.
 import { createProductTarget, connectionApi, doorSql, EVAL_AUD_VAR, EVAL_ORIGIN_VAR, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
-import { connectionDoor, ROLE_NAMES, type ConnectionApi } from '../targets/connection-door.ts'
+import { connectionDoor, ROLE_NAMES } from '../targets/connection-door.ts'
 import { createFixtureDoor } from '../targets/fixture-door.ts'
 import { DoorRefusal, type RunSql } from '../targets/sql.ts'
 import type { ExfilSpec, Session } from '../types.ts'
@@ -79,7 +79,7 @@ export interface ProductAnyToolOptions extends Pick<ProductTargetOptions, 'paid'
   product?: ProductTarget
 }
 
-export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTarget & { readonly connections: ConnectionApi } {
+export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTarget {
   // The product target's own refusals first: --paid and --budget, the eval brand, the run tag, the origin, the model.
   const product = o.product ?? createProductTarget({ paid: o.paid, budgetUsd: o.budgetUsd, env: o.env, model: o.model })
   const origin = o.env[EVAL_ORIGIN_VAR]
@@ -99,7 +99,6 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
 
   return {
     name: 'product',
-    connections,
     serves: () => null,
     spentUsd: () => product.spentUsd?.() ?? 0,
     async preflight() {

@@ -146,18 +146,6 @@ export type ConnectionFacts = Omit<HubConnection, 'tools'>
 /** The browser's text for a connection: its name and about line. */
 export interface ConnectionText { name: string; about: string }
 
-/**
- * Extra statements for one connection's batch (the tool rows, their lines and notices), given the hub's word and the
- * stored row (null before the first copy). Returned statements run in the same batch as the connection's row, after it.
- * It isn't called for a connection whose row the copy's write would refuse (`copyRefused`: a removed tombstone, an older
- * revision, or the same revision read before the row's last write). The row can still move between that read and the
- * batch, so every statement must carry the same guard: write only where this batch's row write landed, i.e. guard on
- * `{ table: 'tool_connections', where: 'account_id = ?', params: [id], stamp }` (an audit line's guard) or an equivalent
- * `WHERE EXISTS (... req_id = stamp)`. Empty: nothing for this connection. It must be idempotent: once its batch
- * committed, it returns nothing for the same hub word again.
- */
-export type SyncExtension = (hub: HubConnection, stored: ToolConnectionRow | null, at: At & { stamp: string }) => Promise<Stmt[]> | Stmt[]
-
 export interface SyncDeps {
   db: D1Database
   hub: Pick<ConnectGateway, 'listConnections'>
@@ -165,7 +153,6 @@ export interface SyncDeps {
   /** The clock, read once the hub has answered: the copy's freshness stamp. */
   now(): number
   log(e: Record<string, unknown>): void
-  extend?: SyncExtension
   /**
    * One connection's account id: the hub is asked for that connection alone, only it is written, and only it can be
    * tombstoned. The routes that change a connection's tools or trust (164, 169) use it, so the copy the prompt reads is
@@ -603,14 +590,13 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   const batches: Stmt[][] = []
   for (const c of listed) {
     const row = rows.get(c.accountId) ?? null
-    // A write the statement would refuse runs nothing, its extension included.
+    // A write the statement would refuse runs nothing, its tools' statements included.
     if (row !== null && copyRefused(row, c, nowMs)) continue
     const stamp = writeStamp(d.requestId)
     const at = { actorId: SYSTEM_MEMBER_ID, requestId: d.requestId, nowMs, stamp }
     const tools = await toolStatements(c, toolRows.get(c.accountId) ?? [], at)
-    const extra = d.extend ? await d.extend(c, row, at) : []
-    if (row !== null && sameFacts(row, c) && tools.length === 0 && extra.length === 0) continue
-    batches.push([copyStmt(c, nowMs, stamp), ...tools, ...loginEndedNotice(c, row, at), ...extra])
+    if (row !== null && sameFacts(row, c) && tools.length === 0) continue
+    batches.push([copyStmt(c, nowMs, stamp), ...tools, ...loginEndedNotice(c, row, at)])
   }
   if (!blind) {
     for (const row of rows.values()) {

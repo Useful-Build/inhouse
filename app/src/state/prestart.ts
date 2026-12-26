@@ -20,14 +20,10 @@ export const PREPARE_EVERY_MS = 35_000
 const lastAt = new Map<string, number>()
 
 /**
- * A new chat's page opened, or its question is being typed. `modelSel`: the composer's pick (null: the default). False when
- * there is no model to say yet (the app shows before the models are read), so a caller may try again once they are.
+ * A chat's page opened, or its question is being typed: `chatId` null for a new chat's (the id its first question will
+ * use). `modelSel`: the composer's pick (null: the default). False when there is no model to say yet (the app shows before
+ * the models are read), so a caller may try again once they are.
  */
-export function prepareNewChat(modelSel: string | null, nowMs = Date.now()): boolean {
-  return prepareChatAhead(null, modelSel, nowMs)
-}
-
-/** A chat's page opened, or its question is being typed: `chatId` null for a new chat's (the id its first question will use). */
 export function prepareChatAhead(chatId: string | null, modelSel: string | null, nowMs = Date.now()): boolean {
   if (agent.prepareChat === undefined) return true
   const id = chatId ?? pendingChatId()

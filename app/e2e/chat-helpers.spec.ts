@@ -9,6 +9,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
+import { advanceUntil } from './support/checks.js'
 
 const ASK = 'Use helpers to find why refunds are up'
 const NAMES = ['Read refund reasons', 'Pull Klaviyo flows', 'Compare last 4 weeks']
@@ -18,15 +19,6 @@ const line = (page: Page) => log(page).locator('[data-thinking][data-status="hel
 const toggle = (page: Page) => line(page).locator('[data-helpers-head]')
 const words = (page: Page) => toggle(page).locator('[data-slot=trace-title]')
 const faces = (rows: Locator) => rows.locator('svg[data-face]').evaluateAll(els => els.map(e => `${e.getAttribute('data-face')} ${e.getAttribute('data-state')}`))
-
-/** Moves the paused clock a beat at a time until `done` holds (chat-writing.spec.ts `advanceUntil`). */
-async function advanceUntil(page: Page, done: () => Promise<boolean>, message: string) {
-  await expect.poll(async () => {
-    if (await done()) return true
-    await page.clock.runFor(200)
-    return done()
-  }, { intervals: [25], timeout: 20_000, message }).toBe(true)
-}
 
 async function send(page: Page, theme?: 'light' | 'dark') {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -39,7 +31,7 @@ async function send(page: Page, theme?: 'light' | 'dark') {
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
   await field.fill(ASK)
   await page.keyboard.press('Enter')
-  await advanceUntil(page, async () => (await words(page).count()) > 0 && (await words(page).innerText()) === 'Inhouse asked 3 helpers to look into this', 'all three helpers asked')
+  await advanceUntil(page, async () => (await words(page).count()) > 0 && (await words(page).innerText()) === 'Inhouse asked 3 helpers to look into this', 200, 'all three helpers asked', 20_000)
 }
 
 test.afterEach(async ({ page }) => { await page.clock.resume() })
@@ -54,7 +46,7 @@ test('the status line names the helpers, opens to their rows and folds them into
   await expect(rows.locator('[data-helper-name]')).toHaveText(NAMES)
   await expect(rows.first()).toHaveAttribute('data-helper', 'working')
   // One character each, in its row only, picked by the tool its first step called (none yet for the newest).
-  await advanceUntil(page, async () => (await faces(rows)).at(-1) === 'math working', "the third helper's first step")
+  await advanceUntil(page, async () => (await faces(rows)).at(-1) === 'math working', 200, "the third helper's first step", 20_000)
   expect(await faces(rows)).toEqual(['store working', 'talk working', 'math working'])
   await page.screenshot({ path: test.info().outputPath('helpers-open-1440.png') })
 
@@ -64,7 +56,7 @@ test('the status line names the helpers, opens to their rows and folds them into
   await toggle(page).click()
 
   // The second helper doesn't finish: its row says so, the line counts it back and its dots play a seam.
-  await advanceUntil(page, async () => (await rows.nth(1).getAttribute('data-helper')) === 'failed', 'the second helper ends')
+  await advanceUntil(page, async () => (await rows.nth(1).getAttribute('data-helper')) === 'failed', 200, 'the second helper ends', 20_000)
   await expect(rows.nth(1).locator('[data-helper-step]')).toHaveText("Didn't finish")
   await expect(rows.nth(1).locator('svg[data-face]')).toHaveAttribute('data-state', 'stopped')
   await expect(words(page)).toHaveText('1 of 3 helpers have reported back')
@@ -77,7 +69,7 @@ test('the status line names the helpers, opens to their rows and folds them into
   expect(await log(page).locator('[data-slot=bubble-content]').count(), 'nothing was sent').toBe(asked)
   await expect(page.getByRole('list', { name: 'Queued messages' })).toHaveCount(0)
 
-  await advanceUntil(page, async () => (await rows.first().getAttribute('data-helper')) === 'done', 'the first helper is done')
+  await advanceUntil(page, async () => (await rows.first().getAttribute('data-helper')) === 'done', 200, 'the first helper is done', 20_000)
   await expect(rows.first().locator('[data-helper-step]')).toHaveText('Refunds are mostly sizing, led by the Trail Shell Jacket in M and L.')
   await expect(rows.first().getByRole('button', { name: /Try again/ })).toHaveCount(0)
   // A row opens to what it did, in the past tense.
@@ -86,7 +78,7 @@ test('the status line names the helpers, opens to their rows and folds them into
 
   // The answer starts: the helpers fold into the steps row, characters and all, which opens to them in their final states.
   const steps = log(page).locator('[data-answer]').filter({ hasText: 'Refunds are up because of sizing' }).locator('[data-steps]')
-  await advanceUntil(page, async () => (await steps.count()) > 0, 'the steps row shows')
+  await advanceUntil(page, async () => (await steps.count()) > 0, 200, 'the steps row shows', 20_000)
   await expect(line(page)).toHaveCount(0)
   await expect(steps.locator('[data-steps-label]')).toHaveText("3 helpers looked into it · 1 couldn't finish")
   expect(await faces(steps.locator('[data-crew]'))).toEqual(['store done', 'talk stopped', 'math done'])
@@ -106,7 +98,7 @@ test('a stop turns every helper still working to Stopped, and the steps row says
 
   await page.locator('[data-composer]').getByRole('button', { name: 'Stop' }).click()
   const steps = log(page).locator('[data-answer]').last().locator('[data-steps]')
-  await advanceUntil(page, async () => (await steps.count()) > 0, 'the steps row shows')
+  await advanceUntil(page, async () => (await steps.count()) > 0, 200, 'the steps row shows', 20_000)
   await expect(steps.locator('[data-steps-label]')).toHaveText('Stopped · 3 helpers')
   await steps.locator('[data-steps-label]').click()
   await expect(steps.locator('[data-helper="working"]')).toHaveCount(0)
@@ -115,7 +107,7 @@ test('a stop turns every helper still working to Stopped, and the steps row says
 
   // Opened again after a reload, it still says it stopped.
   await page.reload()
-  await advanceUntil(page, async () => (await steps.count()) > 0, 'the stored steps row shows')
+  await advanceUntil(page, async () => (await steps.count()) > 0, 200, 'the stored steps row shows', 20_000)
   await expect(steps.locator('[data-steps-label]')).toHaveText('Stopped · 3 helpers')
   // Each keeps its character, and its row opens to its steps.
   const crew = await faces(steps.locator('[data-crew]'))
@@ -133,7 +125,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`${theme}: the helper rows pass axe while one works and one didn't finish`, async ({ page }) => {
     await send(page, theme)
     const rows = line(page).locator('[data-helper]')
-    await advanceUntil(page, async () => (await rows.nth(1).getAttribute('data-helper')) === 'failed', 'the second helper ends')
+    await advanceUntil(page, async () => (await rows.nth(1).getAttribute('data-helper')) === 'failed', 200, 'the second helper ends', 20_000)
     // axe waits on timers of its own, which the paused clock would hold forever.
     await page.clock.resume()
     const { violations } = await new AxeBuilder({ page }).include('[role=log]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()

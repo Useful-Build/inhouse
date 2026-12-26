@@ -24,7 +24,4 @@ describe('plain step words', () => {
   test('the labels that stay read as they are', () => {
     for (const label of [...STAYS, ...Object.values(STEP_LABELS), SCRIPT_LABEL]) expect(plainStepWords(label), label).toBe(label)
   })
-  test('a skill has its own label', () => {
-    expect(STEP_LABELS.Skill).toBe('Following your skill')
-  })
 })

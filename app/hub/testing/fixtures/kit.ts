@@ -1,5 +1,5 @@
 // Helpers for M4-F's fixture tests. Test-only: under hub/testing/, never in a deployable bundle.
-import { authorizationServerOf, clientDocument, endpointBaseOf, FIXTURE_APP, FIXTURE_REDIRECT_URIS, issuerOf, pkcePair, type ProfileId, PROFILES, type ProfileSpec } from '../../../test/upstreams/mcp/as'
+import { clientDocument, endpointBaseOf, FIXTURE_APP, FIXTURE_REDIRECT_URIS, pkcePair, type ProfileId, PROFILES, type ProfileSpec } from '../../../test/upstreams/mcp/as'
 import { createMcpFixtures, type McpFixtures } from '../../../test/upstreams/mcp/index'
 import { modernRequest } from '../../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../../test/upstreams/mcp/wire'
@@ -49,7 +49,7 @@ export async function listAll(fx: McpFixtures, url: string, headers: Record<stri
   return out
 }
 
-export type SignedIn = { access: string; refresh: string; tokenAnswer: Record<string, unknown>; callback: URL; issuer: string }
+export type SignedIn = { access: string; refresh: string; tokenAnswer: Record<string, unknown>; callback: URL }
 
 /**
  * A whole sign-in at one profile, the way basic/authorization's flow lays it out: authorize (PKCE S256, `resource`,
@@ -83,20 +83,12 @@ export async function signIn(fx: McpFixtures, profile: ProfileId, opts: { resour
   const tok = await fx.fetch(new Request(`${ep}/token`, { method: 'POST', headers, body: form }))
   const tokenAnswer = (await tok.json()) as Record<string, unknown>
   if (tok.status !== 200 || typeof tokenAnswer.access_token !== 'string') throw new Error(`token answered ${tok.status}: ${JSON.stringify(tokenAnswer)}`)
-  return { access: tokenAnswer.access_token, refresh: tokenAnswer.refresh_token as string, tokenAnswer, callback, issuer: issuerOf(profile) }
+  return { access: tokenAnswer.access_token, refresh: tokenAnswer.refresh_token as string, tokenAnswer, callback }
 }
 
-/** A renewal at one profile with the pre-registered app (Basic, or the body for E12). */
-export function refresh(fx: McpFixtures, profile: ProfileId, refreshToken: string, opts: { secretIn?: 'basic' | 'body'; client?: 'cimd' | 'app' } = {}): Promise<Response> {
+/** A renewal at one profile with the pre-registered app (Basic). */
+export function refresh(fx: McpFixtures, profile: ProfileId, refreshToken: string): Promise<Response> {
   const form = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken })
-  const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded' }
-  if (opts.client === 'cimd') form.set('client_id', CLIENT_DOC_URL)
-  else if ((opts.secretIn ?? 'basic') === 'basic') headers.Authorization = `Basic ${btoa(`${FIXTURE_APP.clientId}:${FIXTURE_APP.clientSecret}`)}`
-  else {
-    form.set('client_id', FIXTURE_APP.clientId)
-    form.set('client_secret', FIXTURE_APP.clientSecret)
-  }
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `Basic ${btoa(`${FIXTURE_APP.clientId}:${FIXTURE_APP.clientSecret}`)}` }
   return fx.fetch(new Request(`${endpointBaseOf(profile)}/token`, { method: 'POST', headers, body: form }))
 }
-
-export { authorizationServerOf, issuerOf }

@@ -2,15 +2,16 @@
 // messages, each its own turn. The harness is the session tests' own (support/session-harness.ts).
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { monotonicMs } from '../../src/protocol/local.ts'
 import type { QueryFn } from '../../src/session/core.ts'
 import { KEEP_BUDGET_TURNS } from '../../src/session/keep.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
 import { fakeEgress, listedTool, type FakeEgress } from './support/fake-egress.ts'
-import { assistant, config, connectedMcp, deferredResult, harness, result, toolUse, types, waitForTicks } from './support/session-harness.ts'
+import { assistant, config, connectedMcp, deferredResult, harness, result, toolUse, types, said, terminals } from './support/session-harness.ts'
 import { gate, testQueryGuards } from './support/test-seams.ts'
+import { waitFor } from './support/root-client.ts'
 
 describe('runSession: a kept process (the root said `keep`)', () => {
   // A kept process takes the chat's next messages on one streaming query. Ways it could fail, written first:
@@ -26,10 +27,6 @@ describe('runSession: a kept process (the root said `keep`)', () => {
   //   list gained none, reads the lists itself (the root does), lets a message go in while the CLI holds a tool the root
   //   no longer read, or after a reconnect that threw; or it keeps the last one's files (one deleted from the chat, one
   //   never saved), tool calls, live words or timing.
-  const said = (m: SDKUserMessage) => {
-    const c = m.message.content
-    return typeof c === 'string' ? c : (c as { type: string; text?: string }[]).map((b) => b.text ?? '').join('')
-  }
   const turnEnd = (numTurns: number, total: number, over: Record<string, unknown> = {}) => ({ ...(result as object), num_turns: numTurns, total_cost_usd: total, ...over }) as unknown as SDKMessage
   type Answer = (i: number, text: string, p: Parameters<QueryFn>[0]) => AsyncGenerator<SDKMessage>
   /** One query over the run's messages: `answer` writes each message's turn. */
@@ -53,8 +50,6 @@ describe('runSession: a kept process (the root said `keep`)', () => {
   }
   const idles = (h: ReturnType<typeof harness>) => h.sent.filter((m) => m.type === 'idle').length
   const run = (over: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({ type: 'run', config: config({ prompt: 'one', maxBudgetUsd: 2, maxTurns: 8, ...over }), keep: true, ...extra })
-  const terminals = (h: ReturnType<typeof harness>) => h.events().filter((e: { type: string }) => e.type === 'finished' || e.type === 'failed')
-
   it('two messages, one query: each its own turn and cost; the budget covers KEEP_BUDGET_TURNS ceilings, maxTurns stays per turn', async () => {
     const q = keptQuery(async function* (i) {
       yield assistant
@@ -62,10 +57,10 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     })
     const h = harness(q.query)
     h.deliver(run())
-    await waitForTicks(() => idles(h) === 1)
+    await waitFor(() => idles(h) === 1)
     expect(types(h.events())).toEqual(['sdk', 'sdk', 'checkpoint', 'finished'])
     h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined }))
-    await waitForTicks(() => idles(h) === 2)
+    await waitFor(() => idles(h) === 2)
     expect(q.calls, countGuard('for a kept turn (a chat\'s second message)', 'session starts (one query per kept process; a start loads the whole session)', 'runner/test/run/session-kept.test.ts')).toHaveLength(1)
     expect(q.texts).toEqual(['one', 'two'])
     expect(q.calls[0]!.options.maxBudgetUsd).toBe(2 * KEEP_BUDGET_TURNS)
@@ -99,9 +94,9 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     const h = harness(q.query, testQueryGuards, { egress })
     const caps = { maxFileBytes: 1000, maxFilesPerTurn: 1, maxRestoreBytes: 1000, allowedTypes: ['text/plain'] }
     h.deliver(run({ fileCaps: caps }))
-    await waitForTicks(() => idles(h) === 1)
+    await waitFor(() => idles(h) === 1)
     h.deliver(run({ prompt: 'two', runId: 'r2', fileCaps: caps }, { keep: undefined }))
-    await waitForTicks(() => idles(h) === 2)
+    await waitFor(() => idles(h) === 2)
     expect(h.events().filter((e: { type: string }) => e.type === 'file_saved').map((e: { path: string }) => e.path)).toEqual(['outputs/turn-0.txt', 'outputs/turn-1.txt'])
     expect(h.events().some((e: { type: string }) => e.type === 'file_refused')).toBe(false)
     h.close()
@@ -132,7 +127,7 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     })
     const h = harness(q.query)
     h.deliver(run())
-    await waitForTicks(() => h.events().some((e: { type: string }) => e.type === 'sdk'))
+    await waitFor(() => h.events().some((e: { type: string }) => e.type === 'sdk'))
     h.deliver(what === 'interrupt' ? { type: 'interrupt' } : { type: 'stop', endWithinMs: 5000 })
     open()
     await h.done
@@ -148,7 +143,7 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     })
     const h = harness(q.query)
     h.deliver(run())
-    await waitForTicks(() => idles(h) === 1)
+    await waitFor(() => idles(h) === 1)
     open()
     await h.done
     expect(h.logs).toContainEqual({ type: 'kept_session_ended', why: 'the query sent system while idle' })
@@ -158,7 +153,7 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     })
     const h2 = harness(q2.query)
     h2.deliver(run())
-    await waitForTicks(() => idles(h2) === 1)
+    await waitFor(() => idles(h2) === 1)
     h2.deliver({ type: 'interrupt' })
     await h2.done
     expect(h2.logs).toContainEqual({ type: 'kept_session_ended', why: 'a message from the root while idle' })
@@ -205,10 +200,10 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     const egress = fakeEgress()
     const k = keptOverServers(egress)
     k.h.deliver(run({ actions: true }))
-    await waitForTicks(() => idles(k.h) === 1)
+    await waitFor(() => idles(k.h) === 1)
     expect(k.servers()).toEqual([...ALL])
     k.h.deliver(run({ prompt: 'two', runId: 'r2', actions: true }, { keep: undefined, toolLists: listsNow(egress, ALL) }))
-    await waitForTicks(() => idles(k.h) === 2)
+    await waitFor(() => idles(k.h) === 2)
     const file = 'runner/test/run/session-kept.test.ts'
     expect(k.cli().reconnects, countGuard('before a kept turn\'s message goes in', 'tool server reconnects (each is 3 requests in a row to the Worker, one server after another)', file)).toEqual([])
     expect(k.reads.n, countGuard('before a kept turn\'s message goes in', 'tool list reads by the session (the root reads them)', file)).toBe(0)
@@ -226,10 +221,10 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     const egress = fakeEgress()
     const k = keptOverServers(egress, over)
     k.h.deliver(run({ actions: true }))
-    await waitForTicks(() => idles(k.h) === 1)
+    await waitFor(() => idles(k.h) === 1)
     change(egress)
     k.h.deliver(run({ prompt: 'two', runId: 'r2', actions: true }, { keep: undefined, toolLists: listsNow(egress, ALL, gained) }))
-    await waitForTicks(() => idles(k.h) === 2)
+    await waitFor(() => idles(k.h) === 2)
     expect(k.trace).toEqual(['message one', 'reconnect apps', 'message two'])
     expect(k.h.logs).toContainEqual({ type: 'mcp_reconnected', servers: `apps (${why})` })
     expect(timings(k.h).at(-1).reconnects).toBe(1)
@@ -242,7 +237,7 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     const egress = fakeEgress()
     const k = keptOverServers(egress)
     k.h.deliver(run())
-    await waitForTicks(() => idles(k.h) === 1)
+    await waitFor(() => idles(k.h) === 1)
     egress.mcpTools['/hub/'] = []
     k.h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, toolLists: listsNow(egress, ['inhouse', 'apps']) }))
     await k.h.done
@@ -255,7 +250,7 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     const egress = fakeEgress()
     const k = keptOverServers(egress)
     k.h.deliver(run())
-    await waitForTicks(() => idles(k.h) === 1)
+    await waitFor(() => idles(k.h) === 1)
     k.h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined }))
     await k.h.done
     expect(terminals(k.h).at(-1)).toMatchObject({ type: 'failed', reason: 'sdk_error', message: 'a kept run came without its tool lists' })
@@ -275,10 +270,10 @@ describe('runSession: a kept process (the root said `keep`)', () => {
       },
     }))
     k.h.deliver(run())
-    await waitForTicks(() => idles(k.h) === 1)
+    await waitFor(() => idles(k.h) === 1)
     down = 'once'
     k.h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, toolLists: listsNow(egress, ['inhouse', 'apps']) }))
-    await waitForTicks(() => idles(k.h) === 2)
+    await waitFor(() => idles(k.h) === 2)
     expect(k.trace).toEqual(['message one', 'reconnect apps', 'message two'])
     expect(k.h.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'apps (failed)' })
     down = 'throws'
@@ -304,10 +299,10 @@ describe('runSession: a kept process (the root said `keep`)', () => {
       },
     }))
     k.h.deliver(run())
-    await waitForTicks(() => idles(k.h) === 1)
+    await waitFor(() => idles(k.h) === 1)
     egress.mcpTools['/hub/']!.push(listedTool('desk_search'))
     k.h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, toolLists: listsNow(egress, ['inhouse', 'apps'], ['apps']) }))
-    await waitForTicks(() => reconnecting)
+    await waitFor(() => reconnecting)
     k.h.deliver({ type: 'stop', endWithinMs: 2000 })
     open()
     await k.h.done
@@ -329,10 +324,10 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     )
     const h = harness(q.query, testQueryGuards, proxied)
     h.deliver(run())
-    await waitForTicks(() => idles(h) === 1)
+    await waitFor(() => idles(h) === 1)
     const before = h.events().length
     h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, toolLists: { inhouse: { names: [], gained: true }, apps: { names: [], gained: false } } }))
-    await waitForTicks(() => reconnects > 0)
+    await waitFor(() => reconnects > 0)
     speak()
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))
     reconnect()
@@ -363,7 +358,7 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     // run's timing would show marks past `started`.
     const started = monotonicMs()
     h.deliver(run({}, { live: true, t0: 0 }))
-    await waitForTicks(() => idles(h) === 1)
+    await waitFor(() => idles(h) === 1)
     const framesBefore = h.sent.filter((m) => m.type === 'live').length
     h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, live: true, t0: monotonicMs() + 1_000_000 }))
     await h.done
@@ -393,13 +388,13 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     // One file per turn: b.txt is refused, never saved.
     const caps = { maxFileBytes: 1000, maxFilesPerTurn: 1, maxRestoreBytes: 1000, allowedTypes: ['text/plain'] }
     h.deliver(run({ fileCaps: caps }))
-    await waitForTicks(() => idles(h) === 1)
+    await waitFor(() => idles(h) === 1)
     expect(h.events().filter((e: { type: string }) => e.type === 'file_saved').map((e: { path: string }) => e.path)).toEqual(['outputs/a.txt'])
     expect([...egress.files.keys()]).toEqual(['outputs/a.txt'])
     // The person deletes a.txt from the chat before the next message.
     egress.files.delete('outputs/a.txt')
     h.deliver(run({ prompt: 'two', runId: 'r2', fileCaps: caps }, { keep: undefined }))
-    await waitForTicks(() => idles(h) === 2)
+    await waitFor(() => idles(h) === 2)
     expect(seen).toEqual([[], true])
     expect(h.logs).toContainEqual({ type: 'files_swept', removed: 2 })
     h.close()
@@ -421,7 +416,7 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     })
     const h = harness(q.query, testQueryGuards, { egress })
     h.deliver(run())
-    await waitForTicks(() => appending && h.events().some((e: { type: string }) => e.type === 'sdk'))
+    await waitFor(() => appending && h.events().some((e: { type: string }) => e.type === 'sdk'))
     h.deliver({ type: 'interrupt' })
     open()
     await h.done

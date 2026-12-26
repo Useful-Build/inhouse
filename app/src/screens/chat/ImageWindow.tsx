@@ -12,6 +12,7 @@ import Video from 'yet-another-react-lightbox/plugins/video'
 import Zoom from 'yet-another-react-lightbox/plugins/zoom'
 import 'yet-another-react-lightbox/styles.css'
 import { svgSize } from '@/lib/svg-size'
+import { useOwnEscape } from '@/lib/use-own-escape'
 import { IconButton, Window } from '../../ui'
 
 /** One picture or video the viewer shows. `src` is a same-origin address; `download` saves the file (or says why not). */
@@ -86,13 +87,7 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
     }
     return () => ctl.abort()
   }, [svgs])
-  // The app's windows leave Escape to the screens (ui/index.tsx `Window`); this one is the picture's own, so it listens
-  // itself, and first: the sheet, panel or file window under it stays open.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  useOwnEscape(onClose)
   const current = items[at] ?? items[0]
   // A picture is laid out once, at its real shape: the lightbox waits for every SVG's size.
   const ready = items.every(m => m.kind !== 'svg' || m.src in sizes)

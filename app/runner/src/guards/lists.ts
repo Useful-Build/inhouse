@@ -77,10 +77,6 @@ export const BUILT_IN_PLUGINS_OFF = [
 export const PLUGIN_NAME = 'inhouse'
 
 /**
- * Our own skills, plugin-qualified (Q7: one per file type, PDF, Word, spreadsheet; P6a W3; slides from strictness plan
- * S-10, 2026-12-03; about-inhouse from Today build 2 PR 4, 2026-12-05). Each one added here must exist under image/plugin/skills/.
+ * The skills the agent may use: ours only, plugin-qualified. Each one added here must exist under image/plugin/skills/.
  */
 export const OUR_SKILLS: readonly string[] = ['inhouse:pdf', 'inhouse:word', 'inhouse:spreadsheet', 'inhouse:slides', 'inhouse:skill-creator', 'inhouse:about-inhouse', 'inhouse:skill-scanner']
-
-/** The skills the agent may use: ours only. */
-export const ALLOWED_SKILLS: readonly string[] = OUR_SKILLS

@@ -4,53 +4,14 @@
 // - a cut answer reaches the runner as a clean `success` (is_error false), so the chat shows it as a finished answer;
 // - the CLI asks for no continuation, so one cut call is the whole answer;
 // - when every continuation is cut too, the result isn't the error the server maps (subtype `success`, is_error true).
-import { spawn, execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import http from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createScriptedModel, type MessagesRequest, type ScriptedTurn } from '../../../test/scripted-model/index.ts'
+import { printed, serve, tempDirs } from './support/cli-harness.ts'
 
-const runner = fileURLToPath(new URL('../../', import.meta.url))
-let bundle: string
-let tmp: string[] = []
-const temp = (p: string) => {
-  const d = mkdtempSync(join(tmpdir(), p))
-  tmp.push(d)
-  return d
-}
-
-beforeAll(() => {
-  // Inside the runner, so the external SDK resolves from its node_modules.
-  const out = mkdtempSync(join(runner, 'node_modules', '.max-tokens-test-'))
-  tmp.push(out)
-  bundle = join(out, 'max-tokens-session.mjs')
-  execFileSync(
-    join(runner, 'node_modules/.bin/esbuild'),
-    ['test/run/fixtures/max-tokens-session.ts', '--bundle', '--platform=node', '--format=esm', `--outfile=${bundle}`, '--external:@anthropic-ai/claude-agent-sdk', '--log-level=warning'],
-    { cwd: runner, stdio: 'pipe' },
-  )
-})
-afterAll(() => {
-  for (const d of tmp) rmSync(d, { recursive: true, force: true })
-  tmp = []
-})
-
-/** Serves a `fetch`-shaped handler on loopback. */
-async function serve(handle: (req: Request) => Promise<Response>): Promise<{ url: string; close: () => void }> {
-  const server = http.createServer(async (req, res) => {
-    const chunks: Buffer[] = []
-    for await (const c of req) chunks.push(c as Buffer)
-    const r = await handle(new Request(`http://local${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body: req.method === 'GET' ? undefined : Buffer.concat(chunks) }))
-    res.writeHead(r.status, Object.fromEntries(r.headers))
-    res.end(Buffer.from(await r.arrayBuffer()))
-  })
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.closeAllConnections() }
-}
+const sessionFile = fileURLToPath(new URL('./fixtures/max-tokens-session.ts', import.meta.url))
+const temp = tempDirs()
 
 /** The CLI's continuation after an answer cut at `max_tokens` (CLI 2.1.328's output-limit recovery). */
 const CONTINUE = 'Output token limit hit.'
@@ -65,7 +26,7 @@ async function session(turns: ScriptedTurn[]): Promise<{ lines: Record<string, u
   const srv = await serve((req) => model.handle(req, 'cut'))
   try {
     const work = temp('max-tokens-work-')
-    const child = spawn(process.execPath, [bundle], {
+    const child = spawn(process.execPath, [sessionFile], {
       cwd: work, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         PATH: process.env.PATH!, HOME: work, CLAUDE_CONFIG_DIR: temp('max-tokens-config-'), ANTHROPIC_BASE_URL: `${srv.url}/model`,
@@ -73,12 +34,7 @@ async function session(turns: ScriptedTurn[]): Promise<{ lines: Record<string, u
         DISABLE_AUTOUPDATER: '1', WORK_DIR: work,
       },
     })
-    let out = ''
-    let err = ''
-    child.stdout!.on('data', (d: Buffer) => (out += d.toString('utf8')))
-    child.stderr!.on('data', (d: Buffer) => (err += d.toString('utf8')))
-    await new Promise<void>((r) => child.on('close', () => r()))
-    if (out === '') throw new Error(`no output; stderr: ${err.slice(-2000)}`)
+    const out = await printed(child)
     expect(model.misses).toEqual([])
     return { lines: out.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>), asked: model.log.filter((e) => e.path.endsWith('/v1/messages')).length }
   } finally {
@@ -86,7 +42,7 @@ async function session(turns: ScriptedTurn[]): Promise<{ lines: Record<string, u
   }
 }
 
-describe('an answer cut at max_tokens, as the pinned CLI handles it (S-45 round 1)', () => {
+describe('an answer cut at max_tokens, as the pinned CLI handles it', () => {
   it('cut once: the CLI asks the model to continue, and the answer ends whole (a clean success, not a cut one)', async () => {
     const { lines, asked } = await session([cut('Part one', false), { content: [{ type: 'text', text: ' and the rest.' }], stopReason: 'end_turn', expect: (r) => lastUserText(r).includes(CONTINUE) || 'no continuation' }])
     expect(asked).toBe(2)

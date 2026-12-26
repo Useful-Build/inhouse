@@ -1,5 +1,5 @@
 // qa-interval: 100
-// qa/house/today-composer.js adapted to UI polish 3's rule: Today arrives with the composer at rest as a pill; the Model
+// Today arrives with the composer at rest as a pill; the Model
 // menu at rest keeps it at rest; a click on the field opens it; presses inside the open box off the field (the strip
 // beside the tools, the line over them) keep it open on every frame; a press outside rests it; New Task's box is as wide
 // as Today's open one; a question sent from Today opens the task it starts. Sends one QA question.

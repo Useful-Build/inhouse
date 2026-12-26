@@ -3,7 +3,6 @@
 // transition table), so a state only moves forward.
 import { recordActivity } from '../activity/store.ts'
 import type { ActivityGuard } from '../activity/store.ts'
-import { ACTIVITY_TEMPLATES } from '../activity/templates.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
 import type { FieldValues } from '../activity/fields.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
@@ -140,7 +139,7 @@ export function slotLine(
   db: D1Database, l: { template: ActivityTemplateId; fields?: FieldValues; key: string; runId: string | null; atMs: number }, guard?: ActivityGuard,
 ): D1PreparedStatement {
   return recordActivity(db, {
-    template: l.template, fields: l.fields ?? {}, kind: ACTIVITY_TEMPLATES[l.template].kind, atMs: l.atMs, ...(l.runId ? { trace: l.runId } : {}),
+    template: l.template, fields: l.fields ?? {}, atMs: l.atMs, ...(l.runId ? { trace: l.runId } : {}),
   }, { source: 'routine-slot', key: l.key }, guard)
 }
 

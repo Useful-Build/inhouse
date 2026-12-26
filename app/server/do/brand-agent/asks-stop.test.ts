@@ -22,7 +22,7 @@ import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import { d1Reports, deliverTaskId } from './asks.ts'
 import { resumeKey } from './called-off.ts'
-import { db, by, cp, maxTurns, asksOf, send, liveTurn, asked, settled, waited, reportOf, finish, stopped, results, jobResultTurn } from '../../testing/brand-agent/stop-kit.ts'
+import { db, by, cp, maxTurns, intoJob, asksOf, send, liveTurn, asked, settled, waited, reportOf, finish, stopped, results, jobResultTurn } from '../../testing/brand-agent/stop-kit.ts'
 
 beforeEach(async () => { await world(db) })
 
@@ -123,11 +123,8 @@ describe('a cancelled job, asked before its turn became the job (failure 2)', ()
     const t = await liveTurn(h)
     const id = await asked(h, t.turnId, t.chat)
     expect((await rowOf(db, id))!.job_id).toBeNull()
-    h.push(t.turnId, ...maxTurns(3))
-    await settle()
-    await h.tick(0)
-    const step = h.turns().find(x => x.chat_id === t.chat && x.state === 'live')!
-    return { ...t, id, jobId: jobsOf(h)[0]!.job_id, step: step.turn_id }
+    const step = await intoJob(h, t.turnId, t.chat, 3)
+    return { ...t, id, jobId: jobsOf(h)[0]!.job_id, step }
   }
 
   it.each(['denied', 'sent'] as const)('its card, %s after Cancel, starts no turn', state => inAgent(async h => {
@@ -251,7 +248,7 @@ describe("Stop on a turn that carries a task on (failure 5)", () => {
   }))
 
   it('it holds up the chain: a result of a result', () => inAgent(async h => {
-    const { chat, y, first } = await carrying(h)
+    const { chat, x, y, first } = await carrying(h)
     const z = await asked(h, first, chat, 3)
     await d1Reports(db).set(z, 'later', [null])
     await finish(h, first, 3)
@@ -263,7 +260,7 @@ describe("Stop on a turn that carries a task on (failure 5)", () => {
     await stopped(h, second.turn_id, 4)
     await settled(y)
     await asksOf(h).deliver(y)
-    expect(results(h, chat).map(t => t.client_key)).toEqual([resumeKey(results(h, chat)[0]!.client_key.slice(4)), resumeKey(z)])
+    expect(results(h, chat).map(t => t.client_key)).toEqual([resumeKey(x), resumeKey(z)])
   }))
 
   it("it ends the task's long job too, and an interrupt stays an interrupt", () => inAgent(async h => {
@@ -356,10 +353,7 @@ describe('a card two turns asked for (failure 6)', () => {
   it("a cancelled job's card asked for again in a new message answers to that message", () => inAgent(async h => {
     wireJobs(h)
     const { turnId, chat } = await liveTurn(h)
-    h.push(turnId, ...maxTurns(3))
-    await settle()
-    await h.tick(0)
-    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    const step = await intoJob(h, turnId, chat, 3)
     const jobId = jobsOf(h)[0]!.job_id
     const id = await asked(h, step, chat)
     await db.prepare("UPDATE outbox_actions SET job_id = ?, report = 'later' WHERE id = ?").bind(jobId, id).run()
@@ -384,10 +378,7 @@ describe('a Stop that lands while a result turn is being submitted (failure 8)',
     await d1Reports(db).set(id, 'later', [null])
     let live = turnId
     if (how === 'Cancel') {
-      h.push(turnId, ...maxTurns(3))
-      await settle()
-      await h.tick(0)
-      live = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+      live = await intoJob(h, turnId, chat, 3)
     }
     await settled(id)
     const gate = deferred()
@@ -464,10 +455,7 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
   ])("one queued behind a long job's question starts fresh after Cancel, the answer's turn $at", ({ released, started }) => inAgent(async h => {
     wireJobs(h)
     const { turnId, chat } = await liveTurn(h)
-    h.push(turnId, ...maxTurns(1))
-    await settle()
-    await h.tick(0)
-    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    const step = await intoJob(h, turnId, chat, 1)
     const mine = await send(h, chat)
     h.push(step, ...asksLast, ...(released ? [ev.released(cp(2))] : []))
     await settle()
@@ -534,10 +522,7 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
   async function jobAnswered(h: Harness) {
     wireJobs(h)
     const { turnId, chat } = await liveTurn(h)
-    h.push(turnId, ...maxTurns(1))
-    await settle()
-    await h.tick(0)
-    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    const step = await intoJob(h, turnId, chat, 1)
     h.push(step, ...asksLast, ev.released(cp(2)))
     await settle()
     return { chat, step, resumed: await answer(h, step, chat), jobId: jobsOf(h)[0]!.job_id }
@@ -673,10 +658,7 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
     wireJobs(h)
     const { turnId, chat } = await liveTurn(h)
     const id = await asked(h, turnId, chat)
-    h.push(turnId, ...maxTurns(1))
-    await settle()
-    await h.tick(0)
-    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    const step = await intoJob(h, turnId, chat, 1)
     h.push(step, ...asksLast, ev.released(cp(2)))
     await settle()
     const resumed = await answer(h, step, chat)
@@ -713,10 +695,7 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
   ])("a long job the question isn't part of keeps its session when the answer's turn is stopped $at", ({ state, started }) => inAgent(async h => {
     wireJobs(h)
     const { turnId, chat } = await liveTurn(h)
-    h.push(turnId, ...maxTurns(3))
-    await settle()
-    await h.tick(0)
-    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    const step = await intoJob(h, turnId, chat, 3)
     const mine = await send(h, chat)
     h.push(step, ...maxTurns(8))
     await settle()

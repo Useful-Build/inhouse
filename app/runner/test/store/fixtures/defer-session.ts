@@ -7,14 +7,12 @@ import { query } from '@anthropic-ai/claude-agent-sdk'
 import { createStoreAdapter } from '../../../src/store/adapter.ts'
 import { resumePrompt, streamingPrompt } from '../../../src/session/core.ts'
 import { HELPER_ENV } from '../../../src/guards/agents.ts'
+import { cliEnv } from '../../run/support/cli-env.ts'
 ;(process.report as typeof process.report & { excludeNetwork: boolean }).excludeNetwork = true
 
 const env = process.env as Record<string, string>
 const adapter = createStoreAdapter({ fetch, proxyUrl: env.STORE_URL! })
-const cliEnv: Record<string, string> = { ...HELPER_ENV, MCP_CONNECTION_NONBLOCKING: '0', MCP_CONNECT_TIMEOUT_MS: '15000' }
-for (const k of ['PATH', 'HOME', 'CLAUDE_CONFIG_DIR', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'DISABLE_AUTOUPDATER']) {
-  if (env[k] !== undefined) cliEnv[k] = env[k]
-}
+const childEnv = cliEnv({ ...HELPER_ENV, MCP_CONNECTION_NONBLOCKING: '0', MCP_CONNECT_TIMEOUT_MS: '15000' })
 const out = (o: unknown) => process.stdout.write(`${JSON.stringify(o)}\n`)
 
 let endInput!: () => void
@@ -24,7 +22,7 @@ const q = query({
   prompt,
   options: {
     cwd: env.WORK_DIR!,
-    env: cliEnv,
+    env: childEnv,
     model: 'claude-sonnet-5-6',
     settingSources: [],
     permissionMode: 'dontAsk',

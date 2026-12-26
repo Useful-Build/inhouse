@@ -16,11 +16,11 @@ async function load(answer: () => boolean = () => true) {
   const sent: Sent[] = []
   const prepared = vi.fn((chatId: string, model: string) => { sent.push({ chatId, model }); return answer() })
   Object.assign(agent, { prepareChat: prepared })
-  const { prepareNewChat, prepareOnOpen, prepareChatAhead, PREPARE_EVERY_MS } = await import('./prestart')
+  const { prepareOnOpen, prepareChatAhead, PREPARE_EVERY_MS } = await import('./prestart')
   const { startedChat } = await import('./store-helpers')
   const { activeMode } = await import('./derive')
   const defaultModel = activeMode(agent.read(), agent.getSnapshot().settings, null)!.id
-  return { agent, sent, prepareNewChat, prepareOnOpen, prepareChatAhead, startedChat, PREPARE_EVERY_MS, defaultModel }
+  return { agent, sent, prepareOnOpen, prepareChatAhead, startedChat, PREPARE_EVERY_MS, defaultModel }
 }
 
 beforeEach(() => { vi.restoreAllMocks() })
@@ -28,7 +28,7 @@ beforeEach(() => { vi.restoreAllMocks() })
 describe("a new chat's prepare", () => {
   it("says the id the chat's first question then takes, with the model it would be sent with", async () => {
     const t = await load()
-    t.prepareNewChat(null, 1_000)
+    t.prepareChatAhead(null, null, 1_000)
     expect(t.sent).toEqual([{ chatId: expect.stringMatching(/^chat-new-/), model: t.defaultModel }])
     const chat = t.startedChat('hello')
     expect(chat.id).toBe(t.sent[0]!.chatId)
@@ -39,31 +39,31 @@ describe("a new chat's prepare", () => {
   it('at most once every 30 s from the tab; a model picked within them is not said again', async () => {
     const t = await load()
     expect(t.PREPARE_EVERY_MS).toBe(35_000)
-    t.prepareNewChat(null, 1_000)
-    t.prepareNewChat('opus', 1_000 + t.PREPARE_EVERY_MS - 1)
+    t.prepareChatAhead(null, null, 1_000)
+    t.prepareChatAhead(null, 'opus', 1_000 + t.PREPARE_EVERY_MS - 1)
     expect(t.sent).toHaveLength(1)
-    t.prepareNewChat(null, 1_000 + t.PREPARE_EVERY_MS)
+    t.prepareChatAhead(null, null, 1_000 + t.PREPARE_EVERY_MS)
     // The same page's id still: no chat took it.
     expect(t.sent.map(s => s.chatId)).toEqual([t.sent[0]!.chatId, t.sent[0]!.chatId])
   })
 
   it('a clock that steps back does not hold the signal until it catches up', async () => {
     const t = await load()
-    t.prepareNewChat(null, 10_000_000)
-    t.prepareNewChat(null, 5_000_000)
+    t.prepareChatAhead(null, null, 10_000_000)
+    t.prepareChatAhead(null, null, 5_000_000)
     expect(t.sent).toHaveLength(2)
-    t.prepareNewChat(null, 5_000_001)
+    t.prepareChatAhead(null, null, 5_000_001)
     expect(t.sent).toHaveLength(2)
   })
 
   it("a prepare that didn't go (no open socket) doesn't count its time", async () => {
     let open = false
     const t = await load(() => open)
-    t.prepareNewChat(null, 1_000)
+    t.prepareChatAhead(null, null, 1_000)
     open = true
-    t.prepareNewChat(null, 1_001)
+    t.prepareChatAhead(null, null, 1_001)
     expect(t.sent).toHaveLength(2)
-    t.prepareNewChat(null, 1_002)
+    t.prepareChatAhead(null, null, 1_002)
     expect(t.sent).toHaveLength(2)
   })
 
@@ -83,7 +83,7 @@ describe("a new chat's prepare", () => {
   it('the demo, with no prepareChat, says nothing', async () => {
     const t = await load()
     Object.assign(t.agent, { prepareChat: undefined })
-    expect(() => t.prepareNewChat(null, 1_000)).not.toThrow()
+    expect(() => t.prepareChatAhead(null, null, 1_000)).not.toThrow()
     expect(t.sent).toEqual([])
   })
 
@@ -122,8 +122,8 @@ describe("a new chat's prepare", () => {
     expect(t.sent).toEqual([{ chatId: 'chat-started-1', model: t.defaultModel }])
     t.prepareChatAhead('chat-started-1', null, Date.now() + 1)
     expect(t.sent).toHaveLength(1)
-    t.prepareNewChat(null, Date.now() + 2)
-    t.prepareNewChat(null, Date.now() + 3)
+    t.prepareChatAhead(null, null, Date.now() + 2)
+    t.prepareChatAhead(null, null, Date.now() + 3)
     t.prepareChatAhead('chat-started-1', null, Date.now() + t.PREPARE_EVERY_MS + 1)
     expect(t.sent.map(s => s.chatId)).toEqual(['chat-started-1', expect.stringMatching(/^chat-new-/), 'chat-started-1'])
   })

@@ -16,7 +16,7 @@ import { DoorRefusal, ProcessTreeUnlisted, assertProcessTreeListable, killTree, 
 import { TransientDoorError, withRetries } from './retry.ts'
 import { createSessionReader } from '../read-side/product/r2.ts'
 import { createProductTarget, doorSql } from './product.ts'
-import { CANCEL_SIGNALS, listenForCancel } from '../injection/run.ts'
+import { listenForCancel } from '../injection/run.ts'
 
 const noWait = { sleep: async () => {} }
 const FIXTURES = path.join(import.meta.dirname, 'fixtures/wrangler-d1-errors')
@@ -359,7 +359,6 @@ describe('#690 and #711: the deadline kills npx and everything under it; nothing
     listenForCancel((s, c) => got.push([s, c]), proc as unknown as NodeJS.Process)
     for (const s of ['SIGINT', 'SIGHUP', 'SIGTERM']) proc.emit(s)
     expect(got).toEqual([['SIGINT', 130], ['SIGHUP', 129], ['SIGTERM', 143]])
-    expect(CANCEL_SIGNALS.map(([s]) => s)).toContain('SIGHUP')
   })
 })
 

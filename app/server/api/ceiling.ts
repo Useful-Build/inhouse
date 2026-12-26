@@ -13,35 +13,27 @@ import type { Handler } from '../routes.ts'
 /** Who route 151 lets through: an Admin. */
 export const mayChange = (p: Principal): boolean => p.kind === 'person' && p.role === 'admin'
 
-/** The two handlers. */
-export function ceilingHandlers(): { get: Handler; put: Handler } {
-  return {
-    /** Route 150: every operation's row; `can.edit` for whoever may change it (route 151), display only. */
-    async get(c) {
-      const list: CeilingList = { items: await storesOf(c).ceiling.list(), can: { edit: mayChange(c.principal) } }
-      return apiJson(CeilingListSchema.parse(list))
-    },
-    /**
-     * Route 151: the operation's whole row at `ifRev`. 404 for a key that names no operation on the ceiling; 403 once
-     * the caller is no longer an Admin; 409 with the row as it is now when stale.
-     */
-    async put(c) {
-      // The matrix lets only an Admin through (row 151); anything else here is a wiring bug.
-      if (!mayChange(c.principal)) throw new Error('ceiling: only an Admin reaches route 151')
-      // Only an operation on the ceiling: `mcp.tool.call` has no row (each tool's mode governs it), so it is not found.
-      const operation = c.params.operation ?? ''
-      if (!isCeilingOperation(operation)) return apiError('not_found')
-      const body = await readBody(c.request, UpdateCeilingInputSchema)
-      if ('error' in body) return body.error
-      const { ifRev, ...values } = body.ok
-      const done = await storesOf(c).ceiling.set({ operation, ifRev, ...values }, writer(c))
-      if ('notWriter' in done) return apiError('forbidden')
-      if ('conflict' in done) return apiError('conflict', { current: done.conflict })
-      return apiJson(done.ok)
-    },
-  }
+/** Route 150: every operation's row; `can.edit` for whoever may change it (route 151), display only. */
+export const getCeiling: Handler = async c => {
+  const list: CeilingList = { items: await storesOf(c).ceiling.list(), can: { edit: mayChange(c.principal) } }
+  return apiJson(CeilingListSchema.parse(list))
 }
 
-const handlers = ceilingHandlers()
-export const getCeiling: Handler = handlers.get
-export const putCeiling: Handler = handlers.put
+/**
+ * Route 151: the operation's whole row at `ifRev`. 404 for a key that names no operation on the ceiling; 403 once
+ * the caller is no longer an Admin; 409 with the row as it is now when stale.
+ */
+export const putCeiling: Handler = async c => {
+  // The matrix lets only an Admin through (row 151); anything else here is a wiring bug.
+  if (!mayChange(c.principal)) throw new Error('ceiling: only an Admin reaches route 151')
+  // Only an operation on the ceiling: `mcp.tool.call` has no row (each tool's mode governs it), so it is not found.
+  const operation = c.params.operation ?? ''
+  if (!isCeilingOperation(operation)) return apiError('not_found')
+  const body = await readBody(c.request, UpdateCeilingInputSchema)
+  if ('error' in body) return body.error
+  const { ifRev, ...values } = body.ok
+  const done = await storesOf(c).ceiling.set({ operation, ifRev, ...values }, writer(c))
+  if ('notWriter' in done) return apiError('forbidden')
+  if ('conflict' in done) return apiError('conflict', { current: done.conflict })
+  return apiJson(done.ok)
+}

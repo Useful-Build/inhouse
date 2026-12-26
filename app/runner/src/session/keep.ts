@@ -4,7 +4,7 @@
 // turns (src/session/core.ts). Decision record: docs/decisions (the kept session's lifetime).
 import type { Launch, RunConfig } from '../protocol/local.ts'
 import type { SpareStart } from '../../../shared/protocol/spare.ts'
-import type { ResumeExpect } from '../../../shared/protocol/index.ts'
+import { canonicalJson, type ResumeExpect } from '../../../shared/protocol/index.ts'
 import type { KeptLists } from '../server/kept-tools.ts'
 
 /**
@@ -44,19 +44,6 @@ export const KEEP_MIN_LEFT_MS = 5 * 60_000
 /** The fields that belong to one turn, not to the session's launch: every other field must match for a kept process. */
 export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live', 'toolStamp', 'noFiles'] as const satisfies readonly (keyof RunConfig)[]
 
-/** JSON with object keys in sorted order, so two equal values always give the same text. */
-export function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
-  if (v !== null && typeof v === 'object') {
-    return `{${Object.keys(v as Record<string, unknown>)
-      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`)
-      .join(',')}}`
-  }
-  return JSON.stringify(v)
-}
-
 /**
  * The launch a session process was started with: everything in the run config but the turn's own fields (model, effort,
  * system prompt, web settings, helpers, skills, output format, file caps, the actions server, the per-turn ceiling, the
@@ -66,7 +53,7 @@ export function canonical(v: unknown): string {
 export function launchKey(config: Launch | SpareStart, protocol: number): string {
   const launch: Record<string, unknown> = { ...config, protocol }
   for (const f of TURN_FIELDS) delete launch[f]
-  return canonical(launch)
+  return canonicalJson(launch)
 }
 
 /** The most names `launchDiff` gives, and the shape of each: what the Worker's timing record takes (`launch_differs`). */
@@ -82,7 +69,7 @@ export function launchDiff(launch: string, config: Launch | RunConfig, protocol:
   const a = JSON.parse(launch) as Record<string, unknown>
   const b = JSON.parse(launchKey(config, protocol)) as Record<string, unknown>
   const names = [...new Set([...Object.keys(a), ...Object.keys(b)])]
-    .filter((k) => LAUNCH_DIFF_NAME.test(k) && canonical(a[k]) !== canonical(b[k]))
+    .filter((k) => LAUNCH_DIFF_NAME.test(k) && canonicalJson(a[k]) !== canonicalJson(b[k]))
     .sort()
     .slice(0, LAUNCH_DIFF_MAX)
   return names.length === 0 ? 'unknown' : names.join(',')
@@ -173,7 +160,7 @@ export function spareRefusal(spare: SpareState, config: RunConfig, protocol: num
   if (spare.expect === undefined && (config.resume || config.expect !== null || config.prompt === '')) return 'not a first run'
   if (spare.expect !== undefined) {
     if (!config.resume || config.expect === null || config.prompt === '') return 'not a resume'
-    if (canonical(config.expect) !== canonical(spare.expect)) return 'another checkpoint'
+    if (canonicalJson(config.expect) !== canonicalJson(spare.expect)) return 'another checkpoint'
   }
   if (launchKey(config, protocol) !== spare.launch) return 'another launch'
   if (keep !== spare.keep) return 'another keep'

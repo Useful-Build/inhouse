@@ -6,8 +6,6 @@
 // them on every container start (`runnerSwitchEnv`), so the container always runs with the Worker's switches.
 import { RUNNER_SWITCH_ENV } from '../shared/protocol/index.ts'
 
-export { RUNNER_SWITCH_ENV }
-
 export type SpeedSwitch =
   | 'STREAM_LIVE'
   | 'START_PARALLEL'

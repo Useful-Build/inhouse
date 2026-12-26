@@ -4,41 +4,17 @@
 //   follow-up after a short pause reads the whole prompt again at full price (the control run shows the default);
 // - the CLI asks for the hour but the request carries no marker the model route prices at the 1 hour write rate;
 // - sessionEnv() stops carrying the pair.
-import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createScriptedModel } from '../../../test/scripted-model/index.ts'
 import { PROMPT_CACHE_ENV, sessionEnv } from '../../src/session/env.ts'
+import { printed, tempDirs } from './support/cli-harness.ts'
 
-const runner = fileURLToPath(new URL('../../', import.meta.url))
-let bundle: string
-let tmp: string[] = []
-const temp = (p: string) => {
-  const d = mkdtempSync(join(tmpdir(), p))
-  tmp.push(d)
-  return d
-}
-
-beforeAll(() => {
-  // Inside the runner, so the external SDK resolves from its node_modules.
-  const out = mkdtempSync(join(runner, 'node_modules', '.prompt-cache-test-'))
-  tmp.push(out)
-  bundle = join(out, 'prompt-cache-session.mjs')
-  execFileSync(
-    join(runner, 'node_modules/.bin/esbuild'),
-    ['test/run/fixtures/prompt-cache-session.ts', '--bundle', '--platform=node', '--format=esm', `--outfile=${bundle}`, '--external:@anthropic-ai/claude-agent-sdk', '--log-level=warning'],
-    { cwd: runner, stdio: 'pipe' },
-  )
-})
-afterAll(() => {
-  for (const d of tmp) rmSync(d, { recursive: true, force: true })
-  tmp = []
-})
+const session = fileURLToPath(new URL('./fixtures/prompt-cache-session.ts', import.meta.url))
+const temp = tempDirs()
 
 interface Seen { headers: Record<string, string>; body: unknown }
 
@@ -71,7 +47,7 @@ async function turn(extra: Record<string, string>): Promise<Seen[]> {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   try {
     const work = temp('prompt-cache-work-')
-    const child = spawn(process.execPath, [bundle], {
+    const child = spawn(process.execPath, [session], {
       cwd: work, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         PATH: process.env.PATH!, HOME: work, CLAUDE_CONFIG_DIR: temp('prompt-cache-config-'),
@@ -79,12 +55,7 @@ async function turn(extra: Record<string, string>): Promise<Seen[]> {
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', DISABLE_AUTOUPDATER: '1', WORK_DIR: work, ...extra,
       },
     })
-    let out = ''
-    let err = ''
-    child.stdout!.on('data', (d: Buffer) => (out += d.toString('utf8')))
-    child.stderr!.on('data', (d: Buffer) => (err += d.toString('utf8')))
-    await new Promise<void>((r) => child.on('close', () => r()))
-    if (out === '') throw new Error(`no output; stderr: ${err.slice(-2000)}`)
+    const out = await printed(child)
     expect(JSON.parse(out.trim().split('\n').at(-1)!)).toEqual({ subtype: 'success', is_error: false })
     expect(model.misses).toEqual([])
     return seen

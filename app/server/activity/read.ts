@@ -5,12 +5,12 @@ import type { LineRow } from './render.ts'
 import { CREATOR_PERSONAL } from '../routines/run-access.ts'
 
 /**
- * A line as read, with the creator of the routine whose run its trace is, looked up by the trace as route 33 does
- * (`routineRunOf`: a slot naming that run or turn in the routine principal's chat), else null. By the trace, not the
- * line's key: a lost run's line is keyed `<slot_key>|lost`. `trace_run`: that run's routine, chat and what
- * `mayReadRunChat` reads, as JSON, so the line opens the run's report for a viewer who may read it.
+ * A line as read, with the run its trace is (`trace_run`), looked up by the trace as route 33 does (`routineRunOf`: a
+ * slot naming that run or turn in the routine principal's chat), else null. By the trace, not the line's key: a lost
+ * run's line is keyed `<slot_key>|lost`. As JSON: its routine, chat, creator and what `mayReadRunChat` reads, so the line
+ * opens the run's report for a viewer who may read it.
  */
-export type ReadLine = LineRow & { trace_creator: string | null; trace_run: string | null }
+export type ReadLine = LineRow & { trace_run: string | null }
 
 export interface ActivityPageResult {
   rows: ReadLine[]
@@ -27,8 +27,6 @@ export function activityReader({ db }: { db: D1Database }) {
       const b = page.before ?? { atMs: Number.MAX_SAFE_INTEGER, n: Number.MAX_SAFE_INTEGER }
       const found = await all<ReadLine>(db, stmt(
         `SELECT a.n, a.id, a.at_ms, a.kind, a.min_stage, a.template, a.fields_json, a.actor_id, a.subject_id, a.trace,
-           (SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id
-             WHERE c.owner_id = 'm_system' AND (s.run_id = a.trace OR s.turn_id = a.trace) LIMIT 1) AS trace_creator,
            (SELECT json_object('routine_id', s.routine_id, 'chat_id', s.chat_id, 'turn_id', s.turn_id, 'creator_id', s.creator_id,
                 'creator_personal', ${CREATOR_PERSONAL}) FROM routine_slots s JOIN chats c ON c.id = s.chat_id
              WHERE c.owner_id = 'm_system' AND (s.run_id = a.trace OR s.turn_id = a.trace) LIMIT 1) AS trace_run

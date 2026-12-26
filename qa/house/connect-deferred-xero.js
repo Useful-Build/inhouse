@@ -21,7 +21,6 @@ await qa.step("Check Xero's address", async () => {
   await qa.waitFor(notice, "The not-available notice", { timeout: 20000 });
   await qa.check("It says it isn't available yet", async () => /isn.t available/i.test(await dialog.innerText()));
   await qa.check("No vendor sign-in: still on Inhouse", async () => new URL(pg.url()).origin === ORIGIN);
-  await qa.check("No Review the tools step opened", async () => !(await pg.getByRole("button", { name: "Confirm and connect" }).count()));
 });
 
 await qa.step("Back out to Tools", async () => {

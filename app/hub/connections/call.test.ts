@@ -235,20 +235,27 @@ describe('the last check and the send have no await between them', () => {
   })
 })
 
-describe('a write: sent is no only when no tools/call left', () => {
-  async function liveWithWriteTool() {
-    await prepare()
-    const listed = await w.core(ID).connectionCall(ID, LIST)
-    const def = listed.ok && listed.value.kind === 'list' ? listed.value.tools.find(t => t.name === 'notes_write')! : null
-    expect(def).not.toBeNull()
-    const r = record()
-    put({ ...r, state: 'live', tools: [{ name: def!.name, hubName: 'helpdesk_notes_write', title: null, description: '', inputSchema: def!.inputSchema as Record<string, unknown>, readOnlyHint: null, defHash: 'a'.repeat(64), mode: 'write', confirmedHash: 'a'.repeat(64), confirmedGen: r.generation, hidden: null }] })
-    w.hooks.beforeCall = () => null
-    w.hooks.write = ctx => ctx.send()
-    fx.log.clear()
-    const now = record()
-    return { kind: 'write', tool: 'notes_write', args: { folder: 'inbox', text: 'hello' }, expect: { generation: now.generation, defHash: 'a'.repeat(64), policyRev: now.policyRev, authority: 'approval' } } as const
+async function liveWithTwoTools() {
+  await prepare()
+  const listed = await w.core(ID).connectionCall(ID, LIST)
+  const defs = listed.ok && listed.value.kind === 'list' ? listed.value.tools : []
+  const tool = (name: string, mode: 'read' | 'write', hash: string): ConnectionToolRecord => {
+    const def = defs.find(t => t.name === name)!
+    return { name, hubName: `helpdesk_${name}`, title: null, description: '', inputSchema: def.inputSchema as Record<string, unknown>, readOnlyHint: null, defHash: hash, mode, confirmedHash: hash, confirmedGen: record().generation, hidden: null }
   }
+  put({ ...record(), state: 'live', tools: [tool('notes_write', 'write', 'a'.repeat(64)), tool('notes_search', 'read', 'b'.repeat(64))] })
+  w.hooks.beforeCall = () => null
+  w.hooks.write = ctx => ctx.send()
+  fx.log.clear()
+  const now = record()
+  return {
+    write: { kind: 'write', tool: 'notes_write', args: { folder: 'inbox', text: 'hello' }, expect: { generation: now.generation, defHash: 'a'.repeat(64), policyRev: now.policyRev, authority: 'approval' } } as const,
+    read: { kind: 'read', tool: 'notes_search', args: { query: 'fern' } } as const,
+  }
+}
+const liveWithWriteTool = async () => (await liveWithTwoTools()).write
+
+describe('a write: sent is no only when no tools/call left', () => {
   const toolCalls = () => reached(OPEN).filter(e => e.rpc === 'tools/call').length
 
   it('the control: one POST, the result, one mcp_call line with the tool and its class only', async () => {
@@ -342,24 +349,6 @@ describe('a write: sent is no only when no tools/call left', () => {
 // Ways it could break: a confirm of another tool still stops a call in flight (the old rule), or the narrower
 // rule lets through a change that concerns the call: its own tool's mode or definition, the trust, the settings, a pause.
 describe('a read or a write in flight stops only on a change that concerns it', () => {
-  async function liveWithTwoTools() {
-    await prepare()
-    const listed = await w.core(ID).connectionCall(ID, LIST)
-    const defs = listed.ok && listed.value.kind === 'list' ? listed.value.tools : []
-    const tool = (name: string, mode: 'read' | 'write', hash: string): ConnectionToolRecord => {
-      const def = defs.find(t => t.name === name)!
-      return { name, hubName: `helpdesk_${name}`, title: null, description: '', inputSchema: def.inputSchema as Record<string, unknown>, readOnlyHint: null, defHash: hash, mode, confirmedHash: hash, confirmedGen: record().generation, hidden: null }
-    }
-    put({ ...record(), state: 'live', tools: [tool('notes_write', 'write', 'a'.repeat(64)), tool('notes_search', 'read', 'b'.repeat(64))] })
-    w.hooks.beforeCall = () => null
-    w.hooks.write = ctx => ctx.send()
-    fx.log.clear()
-    const now = record()
-    return {
-      write: { kind: 'write', tool: 'notes_write', args: { folder: 'inbox', text: 'hello' }, expect: { generation: now.generation, defHash: 'a'.repeat(64), policyRev: now.policyRev, authority: 'approval' } } as const,
-      read: { kind: 'read', tool: 'notes_search', args: { query: 'fern' } } as const,
-    }
-  }
   /** Runs `change` at the call's first address check (before its tools/call leaves), then lets the call go on. */
   const during = (change: () => unknown) => {
     let done = false

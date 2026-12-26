@@ -11,9 +11,6 @@ import { vendorTools } from './derive'
 import { checkClock, toolName } from './today-day'
 import { STORE } from './today'
 
-// The scene names, `sceneOf`, the day's handled rows and the words helpers live in ./today.ts: the header reads them on Today's first load.
-export { bandOfCard, chipText, handledToday, listWords, sceneOf, type HandledReason, type HandledRow, type SceneInput, type SceneName } from './today'
-
 // ---------- the clear day ----------
 
 /**

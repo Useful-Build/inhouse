@@ -4,7 +4,7 @@
 // GITHUB_TOKEN (optional, for the API rate limit; the app repo is public).
 // It lists the account's Workers, custom domains, D1 databases, R2 buckets, container applications and registry images,
 // finds every PR a per-PR name belongs to (app repo's names.mjs), reads each PR's state from GitHub, and deletes exactly the closed PRs' names
-// (lib/teardown.mjs). A closed PR that a sandbox-test-deploy run is still working on (queued, waiting or in progress)
+// (teardown.mjs). A closed PR that a sandbox-test-deploy run is still working on (queued, waiting or in progress)
 // is kept for the next sweep, so a deployment is never deleted under its own run. A PR whose state it can't read, or
 // every closed PR when the deploy runs can't be listed, is kept, and the run then exits 1 after the safe deletions, so
 // the failure is seen. Every deletion and every skip is logged. Exit 0 done, 1 a deletion, a read or a PR state failed,
@@ -160,9 +160,6 @@ export async function runCleanupDeletions(cf, deletions, { app, zone, dryRun, lo
   }
   return failed
 }
-
-/** 1 when any PR's state couldn't be read (its resources were kept; the run fails so someone looks), else 0. */
-export const cleanupExitCode = plan => (plan.kept.some(k => k.state === 'unknown') ? 1 : 0)
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).then(code => { process.exitCode = code }, err => {

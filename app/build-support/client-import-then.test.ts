@@ -10,14 +10,16 @@ import { describe, expect, it } from 'vitest'
 const FILES = ['client.ts', 'client-shared.ts', 'client-reads.ts', 'client-writes.ts']
 const lines = FILES.flatMap(f => readFileSync(new URL(`../src/agent/http/${f}`, import.meta.url), 'utf8').split('\n').map((l, i) => [`${f}:${i + 1}`, l] as const))
 
+const CHAINED = /\bimport\(\s*['"][^'"]+['"]\s*\)\s*\.then\(/
+
 describe('the HTTP client loads its lazy modules in a statement of their own', () => {
   it('no `import(...).then(` chains a call onto the import (the one allowed: files.ts\'s refusal wording, which cannot reject)', () => {
     expect(lines.filter(([, l]) => /\bimport\(\s*['"]/.test(l)).length, 'the lazy imports were read').toBeGreaterThan(0)
-    const chained = lines.filter(([, l]) => /\bimport\(\s*['"][^'"]+['"]\s*\)\s*\.then\(/.test(l) && !l.includes('uploadRefusalText'))
+    const chained = lines.filter(([, l]) => CHAINED.test(l) && !l.includes('uploadRefusalText'))
     expect(chained.map(([at, l]) => `${at}: ${l.trim().slice(0, 100)}`)).toEqual([])
   })
   it('the check sees a chained import (control)', () => {
-    expect(/\bimport\(\s*['"][^'"]+['"]\s*\)\s*\.then\(/.test("detect: url => import('./connections').then(m => this.plain(() => m.detectAddress(this.http, url))),")).toBe(true)
-    expect(/\bimport\(\s*['"][^'"]+['"]\s*\)\s*\.then\(/.test("detect: async url => { const m = await import('./connections'); return this.plain(() => m.x()) },")).toBe(false)
+    expect(CHAINED.test("detect: url => import('./connections').then(m => this.plain(() => m.detectAddress(this.http, url))),")).toBe(true)
+    expect(CHAINED.test("detect: async url => { const m = await import('./connections'); return this.plain(() => m.x()) },")).toBe(false)
   })
 })

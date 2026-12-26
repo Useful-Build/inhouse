@@ -1,7 +1,6 @@
 import sys, os
 out = sys.argv[1]
 from reportlab.pdfgen import canvas
-from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, Image as RLImage
 from reportlab.lib.styles import getSampleStyleSheet
 c = canvas.Canvas(f"{out}/rl-canvas.pdf"); c.drawString(100,750,"Refund report: live stream upstream (x)"); c.linkURL("https://example.com/a",(100,700,200,720)); c.showPage(); c.save()
@@ -37,6 +36,5 @@ wb=openpyxl.Workbook(); ws=wb.active; ws.append(["a",1]); ws.append(["b",2]); ws
 ws.add_image(XImg(f"{out}/img.png"),"F2"); ch=BarChart(); ch.add_data(Reference(ws,min_col=2,min_row=1,max_row=2)); ws.add_chart(ch,"H2")
 dv=DataValidation(type="list",formula1='"x,y"'); ws.add_data_validation(dv); dv.add("E1")
 wb.defined_names["tot"]=DefinedName("tot",attr_text="Sheet!$B$1:$B$2")
-ws.add_table(openpyxl.worksheet.table.Table(displayName="T1",ref="A1:B2")) if False else None
 ws2=wb.create_sheet("S2"); ws2["A1"]="x"
 wb.save(f"{out}/ox.xlsx")

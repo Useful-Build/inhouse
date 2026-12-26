@@ -62,7 +62,7 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     ...PROMPT_CACHE_ENV,
     // Wait for `inhouse` and `apps` MCP servers to finish connecting before turn 0. The runner passes prompts as a
     // stream (`--input-format stream-json`), where the CLI defaults to non-blocking MCP startup and `inhouse` marks
-    // only six tools to load up front using per-tool metadata (leaving the other 14 deferred); without this, a slow connect
+    // only a few tools to load up front using per-tool metadata (the rest are deferred); without this, a slow connect
     // drops every `mcp__inhouse__*` tool from turn 0.
     // Both are on the env-vars page (code.claude.com/docs/en/env-vars, read 2026-12-21): `MCP_CONNECT_TIMEOUT_MS` is how
     // long blocking startup waits for the connection batch before it snapshots the tool list (default 5000), and applies

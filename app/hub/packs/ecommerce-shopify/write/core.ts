@@ -9,7 +9,8 @@ import { open, sameEnvelope, seal, type Envelope } from '../../../crypto/envelop
 import type { KeyRing, KeyRingResult } from '../../../crypto/keyring'
 import { log } from '../../../index/log'
 import { checkGrantedScopes, describeScopeMismatch } from '../../../scope/scopes'
-import { EXPIRY_MARGIN_MS, type SyncStore } from '../../../signin/core'
+import { sha256Hex } from '../../../connections/hash'
+import { EXPIRY_MARGIN_MS, type SyncStore } from '../../../signin/core-shared'
 import { requestGrant, type ShopifyConfig, type Upstream } from '../signin/provider'
 import { ordersDoc, readOrders, readVariants, SHOPIFY_WRITE_CARD_SCOPES, variantsDoc } from './card-facts'
 import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
@@ -75,10 +76,7 @@ type CurrencyFailure = { v: 2; cred: string; atMs: number }
  * The write app's credentials as a tag: SHA-256 of the store, client id and secret, so the secret itself is never
  * stored. A failed read is remembered only while the credentials are the ones it was tried with.
  */
-async function credentialTag(c: ShopifyConfig): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${c.shop}\n${c.clientId}\n${c.clientSecret}`))
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
-}
+const credentialTag = (c: ShopifyConfig): Promise<string> => sha256Hex(`${c.shop}\n${c.clientId}\n${c.clientSecret}`)
 
 const SHOP_CURRENCY_QUERY = `query ShopCurrency {
   shop {

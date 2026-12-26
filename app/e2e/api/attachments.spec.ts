@@ -1,13 +1,11 @@
-// Chat files (p3-design sections 3 and 8.5, routes 39 to 41). The chat is seeded straight into D1 (no route makes one yet:
-// W1's chat routes are still PR0's 503), so these run on the local test build and skip on a deployed one, as db.ts does.
+// Chat files (p3-design sections 3 and 8.5, routes 39 to 41).
 // Oracles: the matrix and design 8.5 (owner only for an attachment, another member's chat is 404, the Admin is no
 // exception, the download's headers, HTML and SVG are never stored). Outputs (any person on the
 // brand, BD11) need a file a container run saved, so they wait for PR 2 and the Q2 deployment.
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, call, expectError, me } from './kit.ts'
-import { writeSql } from './db.ts'
+import { actor, call, expectError } from './kit.ts'
 import { answerOf, createChat, needsContainer, send, Tab, textOf } from './chat-kit.ts'
 import { NOT_SAVED_ANSWER, WRITE_OUTSIDE_CONTENT } from '../../test/scripted-model/scenarios.ts'
 import { KEPT_INPUT, KEPT_INPUT_ALTERED, KEPT_REPORT, KEPT_REPORT_REPLACED } from '../../test/scripted-model/scenarios/kept-files.ts'
@@ -18,30 +16,14 @@ const admin = actor('admin')
 const smoke = actor('smoke')
 test.describe.configure({ mode: 'serial' })
 
-const chatIds: string[] = []
-async function seedChat(request: APIRequestContext, who: typeof dana): Promise<string> {
-  const id = `e2e-att-${randomUUID().slice(0, 12)}`
-  const now = Date.now()
-  writeSql('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?)', id, (await me(request, who)).memberId, 'Attachment spec', now, now)
-  chatIds.push(id)
-  return id
-}
 const CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`
 /** What the stamp adds after the CSP: no DNS prefetch, and WebRTC taken away before the page's own script. */
 const STAMP = `${CSP_META}<meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
 const upload = (request: APIRequestContext, who: typeof dana, chatId: string, name: string, body: string | Buffer, extra: Record<string, string> = {}) =>
   call(request, who, 'POST', `/api/chats/${chatId}/attachments`, { bytes: Buffer.from(body), headers: { 'X-File-Name': encodeURIComponent(name), ...extra } })
 
-test.afterAll(() => {
-  if (process.env.E2E_TEST_BUILD_REMOTE) return // nothing was seeded: writeSql skips there, and a skip inside a hook is not relied on
-  for (const id of chatIds) {
-    writeSql('DELETE FROM chat_files WHERE chat_id = ?', id)
-    writeSql('DELETE FROM chats WHERE id = ?', id)
-  }
-})
-
 test('the owner uploads a CSV, sees it listed first-hand and downloads the same bytes with the safe headers', async ({ request }) => {
-  const chatId = await seedChat(request, dana)
+  const chatId = await createChat(request, dana)
   const bytes = Buffer.from('sku,qty\nmug,12\n')
   const up = await upload(request, dana, chatId, 'stock list.csv', bytes)
   expect(up.status, up.text).toBe(201)
@@ -66,7 +48,7 @@ test('the owner uploads a CSV, sees it listed first-hand and downloads the same 
 })
 
 test('two uploads with one name never collide: each has its own path', async ({ request }) => {
-  const chatId = await seedChat(request, dana)
+  const chatId = await createChat(request, dana)
   const a = await upload(request, dana, chatId, 'same.csv', 'a,1\n')
   const b = await upload(request, dana, chatId, 'same.csv', 'b,2\n')
   expect([a.status, b.status]).toEqual([201, 201])
@@ -76,7 +58,7 @@ test('two uploads with one name never collide: each has its own path', async ({ 
 })
 
 test('a GIF is accepted and served back byte for byte as image/gif; a .gif that is not a GIF is refused and nothing is kept', async ({ request }) => {
-  const chatId = await seedChat(request, dana)
+  const chatId = await createChat(request, dana)
   const gif = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b])
   const up = await upload(request, dana, chatId, 'anim.gif', gif)
   expect(up.status, up.text).toBe(201)
@@ -93,7 +75,7 @@ test('a GIF is accepted and served back byte for byte as image/gif; a .gif that 
 })
 
 test('"Invoice #1042.pdf" is accepted and kept as "Invoice No. 1042.pdf"; a backslash or a dot segment is still refused', async ({ request }) => {
-  const chatId = await seedChat(request, dana)
+  const chatId = await createChat(request, dana)
   const pdf = Buffer.from('%PDF-1.7\n%e2e\n')
   const up = await upload(request, dana, chatId, 'Invoice #1042.pdf', pdf)
   expect(up.status, up.text).toBe(201)
@@ -109,7 +91,7 @@ test('"Invoice #1042.pdf" is accepted and kept as "Invoice No. 1042.pdf"; a back
 })
 
 test('another member, the Admin and smoke get 404 on someone else\'s chat and its input file', async ({ request }) => {
-  const chatId = await seedChat(request, dana)
+  const chatId = await createChat(request, dana)
   const up = await upload(request, dana, chatId, 'private.csv', 'x,1\n')
   expect(up.status).toBe(201)
   for (const who of [leo, admin]) {
@@ -129,7 +111,7 @@ test('a chat that does not exist is 404 for an upload and a list', async ({ requ
 })
 
 test('HTML is kept with the no-network CSP stamped in and SVG cleaned; a GIF and a bad name are refused', async ({ request }) => {
-  const chatId = await seedChat(request, dana)
+  const chatId = await createChat(request, dana)
   // The stamp and the clean-up, written here from the S-20 decision (app/shared/files/safe-markup.ts is the code).
   const kept: [string, string, string, string][] = [
     ['page.html', '<html><script>1</script>', 'text/html', `${STAMP}<html><script>1</script>`],
@@ -165,7 +147,7 @@ test('a file over the 50 MiB cap is refused and nothing is kept', { tag: '@remot
   // connection of a client still sending ("Network connection lost", a 500 to the spec). Locally the refusal is proven by
   // server/api/attachments.test.ts (too_large, no byte read, nothing kept); here only a deployed test build runs it.
   test.skip(!process.env.E2E_TEST_BUILD_REMOTE, "wrangler dev's proxy drops an early refusal of a large body; covered by attachments.test.ts locally")
-  const chatId = await seedChat(request, dana)
+  const chatId = await createChat(request, dana)
   const r = await upload(request, dana, chatId, 'big.csv', Buffer.alloc(50 * 1024 * 1024 + 1, 0x61))
   expect(r.status, r.text.slice(0, 200)).toBe(400)
   expect(r.json.error.code).toBe('invalid')

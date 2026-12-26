@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { CONNECTION_NAME } from '../catalog.ts'
 import { CONNECTION_TOOLS_MAX, DETECT_SCOPES_MAX, SCOPE_TOKEN } from './connection-limits.ts'
+import { RowIfRevSchema } from './permissions.ts'
 import type {
   ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome, ToolClass, ToolStart,
 } from '../../hub/index/contract.ts'
@@ -59,7 +60,6 @@ export const DefHashSchema = z.string().regex(/^[0-9a-f]{64}$/)
 export const ServerToolNameSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)
 /** Ours: `<slug>_<tool>`, at most 50. */
 const HubToolNameSchema = z.string().regex(/^[a-z][a-z0-9_]{0,49}$/)
-const IfRevSchema = z.number().int().min(1).max(999_999_999)
 const SettingsSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(200)).refine(r => Object.keys(r).length <= 20, 'At most 20 settings')
 
 /** Every address a connection may reach, by purpose. The screen names them for the person connecting to confirm. */
@@ -158,7 +158,7 @@ export type ConnectionDetail = z.infer<typeof ConnectionDetailSchema>
 
 // ---- Route 163: `PUT /api/tools/connections/:id`. Each field left out stays as it is. ----
 export const UpdateConnectionInputSchema = z.object({
-  ifRev: IfRevSchema,
+  ifRev: RowIfRevSchema,
   name: ConnectionNameSchema.optional(),
   about: ConnectionAboutSchema.optional(),
   settings: SettingsSchema.optional(),
@@ -174,7 +174,7 @@ export const ConnectionAboutDraftSchema = z.object({ about: ConnectionAboutSchem
 export type ConnectionAboutDraft = z.infer<typeof ConnectionAboutDraftSchema>
 
 // ---- Route 164: `PUT /api/tools/connections/:id/trusted` ----
-export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: IfRevSchema }).strict()
+export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: RowIfRevSchema }).strict()
 export const ConnectionTrustedResultSchema = z.object({ trusted: z.boolean(), rev: z.number().int().min(1) })
 export type ConnectionTrustedInput = z.infer<typeof ConnectionTrustedInputSchema>
 export type ConnectionTrustedResult = z.infer<typeof ConnectionTrustedResultSchema>
@@ -255,13 +255,13 @@ export type ConnectionToolsAnswer = z.infer<typeof ConnectionToolsAnswerSchema>
 export const ConfirmToolsInputSchema = z.union([
   z.object({
     generation: z.number().int().min(1),
-    ifRev: IfRevSchema,
+    ifRev: RowIfRevSchema,
     tools: z.array(z.object({ name: ServerToolNameSchema, defHash: DefHashSchema, mode: z.enum(['read', 'write', 'ask', 'off']) }).strict())
       .min(1).max(CONNECTION_TOOLS_MAX).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
   }).strict(),
   z.object({
     generation: z.number().int().min(1),
-    ifRev: IfRevSchema,
+    ifRev: RowIfRevSchema,
     defaults: z.array(z.object({ name: ServerToolNameSchema, defHash: DefHashSchema }).strict())
       .min(1).max(CONNECTION_TOOLS_MAX).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
   }).strict(),

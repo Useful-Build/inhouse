@@ -17,7 +17,7 @@ vi.hoisted(() => {
 })
 const { agent } = await import('../agent')
 const { AgentError } = await import('../agent/types')
-const { draftView, hasDraft, issueCards, pendingIds } = await import('./derive')
+const { draftView, hasDraft, lowRiskIds, pendingIds } = await import('./derive')
 const { useUi } = await import('./store')
 type Ctx = Parameters<typeof draftView>[0]
 type Problem = Ctx['data']['problems'][number]
@@ -59,11 +59,18 @@ describe('a problem with no real draft', () => {
   test('the Today card offers no Approve and the approval queue leaves it out, at every stage', () => {
     for (const S of [1, 2] as const) {
       const ctx = ctxWith(S, [p, ...sample.problems])
-      expect(issueCards(ctx).find(c => c.problem.id === p.id)?.primary ?? null, `S${S}`).toBeNull()
+      expect(lowRiskIds(ctx), `S${S}`).not.toContain(p.id)
       expect(pendingIds(ctx), `S${S}`).not.toContain(p.id)
     }
     // A real draft still waits for approval at Act.
-    expect(pendingIds(ctxWith(1, sample.problems))).toContain(sample.problems.find(hasDraft)!.id)
+    const act = ctxWith(1, sample.problems)
+    expect(pendingIds(act)).toContain(sample.problems.find(hasDraft)!.id)
+    // One tap approves only a waiting draft that spends no money and reaches no customer.
+    const real = sample.problems.find(hasDraft)!
+    const draftOf = (over: Partial<Problem['draft']>): Problem => ({ ...real, draft: { ...real.draft, money: undefined, customer: undefined, ...over } })
+    expect(lowRiskIds(ctxWith(1, [draftOf({})]))).toEqual([real.id])
+    expect(lowRiskIds(ctxWith(1, [draftOf({ money: true })]))).toEqual([])
+    expect(lowRiskIds(ctxWith(1, [draftOf({ customer: true })]))).toEqual([])
   })
 
   test('approved stays approved even with an empty draft', () => {

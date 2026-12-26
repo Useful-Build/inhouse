@@ -7,14 +7,10 @@
 // - the tool list differs between the turns of one conversation (a moving head breaks the prompt cache), or a marked tool
 //   can't be called (the CLI's list and the server's disagree).
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import http from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createScriptedModel, type MessagesRequest } from '../../../test/scripted-model/index.ts'
+import { printed, serve, tempDirs } from './support/cli-harness.ts'
 
 const session = fileURLToPath(new URL('./fixtures/preload-session.ts', import.meta.url))
 const TOOL = 'mcp__apps__orders_search'
@@ -24,28 +20,8 @@ const entry = (name: string, preload: boolean) => ({
   ...(preload ? { _meta: { 'anthropic/alwaysLoad': true } } : {}),
 })
 
-let tmp: string[] = []
-afterAll(() => {
-  for (const d of tmp) rmSync(d, { recursive: true, force: true })
-  tmp = []
-})
-const temp = (p: string) => {
-  const d = mkdtempSync(join(tmpdir(), p))
-  tmp.push(d)
-  return d
-}
+const temp = tempDirs()
 
-async function serve(handle: (req: Request) => Promise<Response>): Promise<{ url: string; close: () => void }> {
-  const server = http.createServer(async (req, res) => {
-    const chunks: Buffer[] = []
-    for await (const c of req) chunks.push(c as Buffer)
-    const r = await handle(new Request(`http://local${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body: req.method === 'GET' ? undefined : Buffer.concat(chunks) }))
-    res.writeHead(r.status, Object.fromEntries(r.headers))
-    res.end(Buffer.from(await r.arrayBuffer()))
-  })
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.closeAllConnections() }
-}
 
 /** One run: the apps server lists `orders_search` (marked or not) and `order_get` (never marked); the model calls the search, then answers. */
 async function run(preload: boolean) {
@@ -79,12 +55,7 @@ async function run(preload: boolean) {
         DISABLE_AUTOUPDATER: '1', PROMPT: 'any late orders?', WORK_DIR: temp('preload-work-'), MCP_URL: `${mcp.url}/mcp/`,
       },
     })
-    let out = ''
-    let err = ''
-    child.stdout!.on('data', (d: Buffer) => (out += d.toString('utf8')))
-    child.stderr!.on('data', (d: Buffer) => (err += d.toString('utf8')))
-    await new Promise<void>((r) => child.on('close', () => r()))
-    if (out.trim() === '') throw new Error(`no output; stderr: ${err.slice(-3000)}`)
+    const out = await printed(child)
     return { asked, model, result: JSON.parse(out.trim().split('\n').at(-1)!) as { result: string } }
   } finally {
     mcp.close()

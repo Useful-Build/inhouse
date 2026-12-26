@@ -9,7 +9,7 @@ import type { Me, MemberRecord } from '../../../types'
 
 /** serve.ts puts the run's private key and the brand app's `aud` in the environment (`process` isn't typed in this program). */
 const env: Record<string, string | undefined> = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
-const need = (name: string): string => {
+export const need = (name: string): string => {
   const v = env[name]
   if (!v) throw new Error(`The real contract target needs ${name} in the environment: run it through e2e/support/test-build/serve.ts.`)
   return v

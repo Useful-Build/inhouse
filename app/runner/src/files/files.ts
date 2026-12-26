@@ -24,6 +24,7 @@ import { join, relative, resolve, sep } from 'node:path'
 import { FileListing, type FileCaps, type RunEventBody } from '../../../shared/protocol/index.ts'
 import { badProxyPath } from '../proxy/server.ts'
 import type { Fetch } from '../store/adapter.ts'
+import { INPUTS, OUTPUTS } from '../guards/paths.ts'
 import { NotFollowed, chunksOf, closeDir, inDir, list, lstatIn, openBelow, openChild, openDir, openFileIn, readPrefix, type Dir } from './safe-dir.ts'
 import { badFileName, rewriteHash } from '../../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../../shared/protocol/file-refusals.ts'
@@ -33,8 +34,6 @@ import { MARKUP_MAX_BYTES, MARKUP_TYPES, safeMarkup } from '../../../shared/file
 import { PPTX_TYPE, PREVIEW_MAX_BYTES, PREVIEW_OF_HEADER, PREVIEW_TYPE } from '../../../shared/files/preview.ts'
 import type { Preview, PreviewResult } from './convert.ts'
 
-export const INPUTS = 'inputs'
-export const OUTPUTS = 'outputs'
 /** The most entries walked under `outputs/` at a run's end; past it the rest aren't looked at (logged). */
 export const OUTPUTS_MAX_WALK = 10_000
 /** `file_refused` events sent per run; past it they're counted, and one `file_refused_more` says how many. */
@@ -334,7 +333,7 @@ export function createFiles(deps: {
         await dropStale(dir, name)
         return { kind: 'over_budget' }
       }
-      // A text file with more tokens than the leak check can track for it, or too big for it to read whole, isn't served
+      // A text file with more tokens than the leak check can track for it, or too big for it to read whole, isn't served.
       // Left out, not a failed run, so one large CSV can't stop every later turn. Any other refusal
       // still fails the restore. A stale copy goes either way.
       if (got.status === FILE_TOO_MANY_TOKENS.status) {
@@ -346,8 +345,6 @@ export function createFiles(deps: {
           await dropStale(dir, name)
           return { kind }
         }
-        await dropStale(dir, name)
-        throw new Error(`file download: ${got.status}`)
       }
       if (!got.ok) {
         await dropStale(dir, name)

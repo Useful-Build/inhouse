@@ -62,8 +62,7 @@ describe('the client: routines', () => {
   })
 
   test('the switch: optimistic, sent with the routine\'s rev, the answer\'s rev used next', async () => {
-    let n = 0
-    const { agent, calls } = await loaded({ ...reads({ routines: LIST }), 'PUT /api/routines/rt_a/enabled': (r: Req) => ({ body: state(def('rt_a', (body(r).ifRev as number) + 1 + 0 * ++n), body(r).on as boolean) }) })
+    const { agent, calls } = await loaded({ ...reads({ routines: LIST }), 'PUT /api/routines/rt_a/enabled': (r: Req) => ({ body: state(def('rt_a', (body(r).ifRev as number) + 1), body(r).on as boolean) }) })
     const p = agent.setToggle('r:rt_a', false)
     expect(agent.getSnapshot().toggles['r:rt_a']).toBe(false)
     await p

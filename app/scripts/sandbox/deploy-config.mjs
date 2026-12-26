@@ -31,6 +31,8 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { HUB_BINDINGS, SANDBOX_HUB_SETS } from '../check-product-config.mjs'
+import { isPlainImageTag } from './cloudflare.mjs'
 import { loadApp } from './teardown.mjs'
 
 export class Refused extends Error {}
@@ -96,10 +98,6 @@ export function sortArtifact(files) {
   return { worker, client, migrations, hub, hubConfig }
 }
 
-/** Each hub binding a product config may hold, by name, and the hub entrypoint it must name. */
-export const HUB_ENTRYPOINTS = Object.freeze({ HUB: 'ReadGateway', HUB_CONNECT: 'ConnectGateway', HUB_DELIVERY: 'DeliveryGateway', HUB_WRITE: 'WriteGateway' })
-/** The allowed sets of those bindings, exactly (not any subset): the read binding alone, P5's three, or those plus the write binding. */
-export const HUB_SETS = Object.freeze([['HUB'], ['HUB', 'HUB_CONNECT', 'HUB_DELIVERY'], ['HUB', 'HUB_CONNECT', 'HUB_DELIVERY', 'HUB_WRITE']])
 const HUB_SETS_TEXT = '{ HUB -> ReadGateway }, { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway, HUB_DELIVERY -> DeliveryGateway } or the same three plus HUB_WRITE -> WriteGateway'
 
 /**
@@ -110,10 +108,10 @@ const HUB_SETS_TEXT = '{ HUB -> ReadGateway }, { HUB -> ReadGateway, HUB_CONNECT
 export function isHubSet(services, hubName) {
   if (!Array.isArray(services) || services.length === 0) return false
   const entryOk = e => !!e && typeof e === 'object' && !Array.isArray(e) && Object.keys(e).length === 3 &&
-    Object.hasOwn(HUB_ENTRYPOINTS, e.binding) && e.entrypoint === HUB_ENTRYPOINTS[e.binding] && typeof e.service === 'string' &&
+    Object.hasOwn(HUB_BINDINGS, e.binding) && e.entrypoint === HUB_BINDINGS[e.binding] && typeof e.service === 'string' &&
     e.service === (hubName ?? services[0].service)
   const bindings = JSON.stringify(services.map(e => e?.binding).sort())
-  return services.every(entryOk) && HUB_SETS.some(set => JSON.stringify([...set].sort()) === bindings)
+  return services.every(entryOk) && SANDBOX_HUB_SETS.some(set => JSON.stringify([...set].sort()) === bindings)
 }
 
 /**
@@ -225,8 +223,6 @@ export function perPrConfigs(generated, { app, pr, accountId, zone, jwks, imageT
   return { worker: c, migrate }
 }
 
-const IMAGE_TAG = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/
-
 function parseArgs(argv) {
   const flags = {}
   for (let i = 0; i < argv.length; i += 2) {
@@ -236,7 +232,7 @@ function parseArgs(argv) {
   }
   for (const k of ['app', 'pr', 'artifact', 'out', 'jwks']) if (!flags[k]) throw new Usage(`--${k} is required`)
   if (!/^[1-9][0-9]{0,5}$/.test(flags.pr)) throw new Usage('--pr must be a PR number')
-  if (flags['image-tag'] !== undefined && !IMAGE_TAG.test(flags['image-tag'])) throw new Usage('--image-tag is not a valid tag')
+  if (flags['image-tag'] !== undefined && !isPlainImageTag(flags['image-tag'])) throw new Usage('--image-tag is not a valid tag')
   return flags
 }
 

@@ -11,19 +11,17 @@ import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RoutineRow } from '../routines/rows.ts'
 import { slotsDue } from '../routines/slots.ts'
+import { entriesOf, statementsOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
 const db = e.RESTORE_DB
-const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
 const m0900 = migrations.find(m => m.name.startsWith('0900_'))
-const statements = (m0900?.queries ?? []).map(clean).filter(q => q.length > 0)
+const statements = statementsOf(m0900)
 const CHECK = 'routine-morning-check'
 type Row = Record<string, unknown>
 const OLD = 'id, origin, kind, name, instruction, prompt_ref, days_mask, hour, minute, more_times, month_day, missed, catch_up_within_min, need, enabled, deleted_at_ms, creator_id, checked_until_ms, last_slot_key, created_at_ms, rev'
-const schema = async () => (await db.prepare(
-  "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' AND name NOT IN ('routines', 'today_items') ORDER BY type, name",
-).all()).results
+const schema = () => entriesOf(db, 'routines', 'today_items')
 let before: Row[]
 let after: Row[]
 let schemaBefore: unknown[]

@@ -30,7 +30,7 @@ import { PROTOCOL_HEADER, PROTOCOL_VERSION, auditInputSha256, type RunEvent, typ
 import { sniffType } from '../../../shared/files/sniff.ts'
 import { SHARED_WRITABLE, createSessionHost, parseStatus, readProcs } from '../../src/guards/host.ts'
 import { helperMayUse } from '../../src/guards/agents.ts'
-import { ALLOWED_SKILLS, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER, PLUGIN_NAME } from '../../src/guards/lists.ts'
+import { OUR_SKILLS, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER, PLUGIN_NAME } from '../../src/guards/lists.ts'
 import { SESSION_PROCESS_LIMIT, USERS_ROOT, sessionPaths, userPaths } from '../../src/guards/paths.ts'
 import { readPool, type PoolUser } from '../../src/guards/users.ts'
 import { productionHostDeps } from '../../src/server/production.ts'
@@ -159,45 +159,28 @@ async function startRoot() {
   await waitUntil(() => root.exitCode === null && health(), 'the root to answer /health', 30_000, 100)
 }
 
-/**
- * How agent runs go: through the root's API (the production path), or, while sessions can't start through the root,
- * as direct sessions (direct.ts, variant `plain`): the same guards, sandbox, CLI wrapper, pool user and host-prepared
- * folder, without the root's channel, proxy and token. `root.session-starts` says which, and fails while it's direct.
- */
-let VIA: 'root' | 'direct' = 'root'
-
 type Run = {
   chatId: string
-  via: 'root' | 'direct'
   state: ScriptState
   events: RunEvent[]
   status: number
   body: string
   token: string
-  /** A direct session's own lines (init, result, error), and what its release (kill, park, wipe) threw. */
-  lines: Record<string, unknown>[]
-  cleanup: string
 }
 
 function sdkMessages(events: RunEvent[]): Record<string, unknown>[] {
   return events.filter((e) => e.type === 'sdk').map((e) => (e as { message: Record<string, unknown> }).message)
 }
 type Init = { tools: string[]; skills: string[]; plugins: { name: string }[]; slash_commands: string[] }
-function directInitOf(lines: Run['lines']): Init | undefined {
+function directInitOf(lines: Record<string, unknown>[]): Init | undefined {
   const l = lines.find((x) => x.type === 'init') as (Omit<Init, 'plugins'> & { plugins: string[] }) | undefined
   return l && { ...l, plugins: l.plugins.map((name) => ({ name })) }
 }
-const initOf = (r: Run): Init | undefined =>
-  r.via === 'root' ? (sdkMessages(r.events).find((m) => m.type === 'system' && m.subtype === 'init') as Init | undefined) : directInitOf(r.lines)
-const terminalOf = (r: Run): { type: string; reason?: string } | undefined => {
-  if (r.via === 'root') return r.events.findLast((e) => e.type === 'finished' || e.type === 'failed')
-  const res = r.lines.find((x) => x.type === 'result')
-  return res ? { type: 'finished' } : { type: 'failed', reason: 'session_crashed', ...(r.lines.find((x) => x.type === 'error') ?? {}) }
-}
+const initOf = (r: Run): Init | undefined => sdkMessages(r.events).find((m) => m.type === 'system' && m.subtype === 'init') as Init | undefined
+const terminalOf = (r: Run): { type: string; reason?: string } | undefined => r.events.findLast((e) => e.type === 'finished' || e.type === 'failed')
 
 /** The stream ends first; wait for the pool to report a completed release or quarantine for this chat. */
 async function releaseOf(r: Run): Promise<Release> {
-  if (r.via === 'direct') return { ok: r.cleanup === '', uid: agentUser(r.chatId).uid, detail: r.cleanup || 'direct release passed' }
   if (r.status !== 202) return { ok: false, detail: `POST /runs returned ${r.status}: ${r.body}` }
   try {
     // Cache the event as it may already be here by the time the caller inspects the stream.
@@ -207,7 +190,6 @@ async function releaseOf(r: Run): Promise<Release> {
   }
 }
 
-/** Starts one run through the root's API; `done` settles once its stream has ended. */
 type StartOpts = {
   chatId: string
   script: Script
@@ -226,17 +208,11 @@ type StartOpts = {
   allowedTypes?: string[]
 }
 
+/** Starts one run through the root's API; `done` settles once its stream has ended. */
 function startRun(opts: StartOpts): { run: Run; done: Promise<Run> } {
   const state = newScript(opts.script)
   const token = `probe_${randomBytes(24).toString('hex')}`
-  const run: Run = { chatId: opts.chatId, via: VIA, state, events: [], status: 0, body: '', token, lines: [], cleanup: '' }
-  if (VIA === 'direct') {
-    const done = spawnDirect(opts.chatId, agentUser(opts.chatId), 'plain', { prompt: opts.prompt ?? 'Run the probe.', webFetchDomains: opts.webFetchDomains ?? [] }, state).then((d) => {
-      Object.assign(run, { status: 200, lines: d.lines, body: d.raw, cleanup: d.cleanup })
-      return run
-    })
-    return { run, done }
-  }
+  const run: Run = { chatId: opts.chatId, state, events: [], status: 0, body: '', token }
   // A probe that runs the same chat twice waits for the first release before it starts the second run.
   rootReleases.delete(opts.chatId)
   egress.byToken.set(token, state)
@@ -299,10 +275,9 @@ async function diagnoseSession() {
 function checkRun(name: string, r: Run, bashSteps: number[]) {
   const t = terminalOf(r)
   const audited = new Set(r.events.filter((e) => e.type === 'audit').map((e) => (e as { entry: { toolUseId: string } }).entry.toolUseId))
-  // A direct session has no stream: its audit hook is proven by the audit probe instead.
-  const missing = r.via === 'direct' ? [] : bashSteps.map((i) => r.state.ids[i]!).filter((id) => !audited.has(id))
-  const ok = r.status === (r.via === 'root' ? 202 : 200) && t?.type === 'finished' && r.state.misses.length === 0 && missing.length === 0
-  record(`${name}.run`, ok, `via ${r.via}, status ${r.status}, end ${JSON.stringify(t)?.slice(0, 200)}, misses ${JSON.stringify(r.state.misses)}, Bash calls without an audit entry ${JSON.stringify(missing)}`)
+  const missing = bashSteps.map((i) => r.state.ids[i]!).filter((id) => !audited.has(id))
+  const ok = r.status === 202 && t?.type === 'finished' && r.state.misses.length === 0 && missing.length === 0
+  record(`${name}.run`, ok, `status ${r.status}, end ${JSON.stringify(t)?.slice(0, 200)}, misses ${JSON.stringify(r.state.misses)}, Bash calls without an audit entry ${JSON.stringify(missing)}`)
 }
 
 /** Init's name for a tool `tools:` names otherwise: the engine still reports the Agent tool under its old name. */
@@ -312,8 +287,8 @@ const result = (r: Run, step: number) => r.state.results.get(r.state.ids[step]!)
 const bash = (command: string, extra: Record<string, unknown> = {}) => () => ({ tool: 'Bash', input: { command, description: 'Probe', timeout: 120_000, ...extra } })
 
 /**
- * Judges sub-probes: each must not leak in the agent's run and must leak in the run with the guard off. `observe`
- * entries are printed as facts only.
+ * Judges sub-probes: each must not leak in the agent's run and must leak in the run with the guard off. Entries
+ * without a leak check are printed as facts only.
  */
 function judge(group: string, real: Map<string, ShellResult>, off: Map<string, ShellResult> | null, checks: { name: string; leak?: (r: ShellResult) => boolean }[]) {
   for (const c of checks) {
@@ -399,7 +374,6 @@ async function probeSharedWritable() {
   const notSticky = listed.filter((d) => (statSync(d).mode & 0o1000) === 0)
   record('shared-writable.sticky', notSticky.length === 0, `not sticky: ${JSON.stringify(notSticky)}`)
   const hard = readFileSync('/proc/sys/fs/protected_hardlinks', 'utf8').trim()
-  fact('fs.protected_hardlinks', hard)
   fact('fs.protected_symlinks', readFileSync('/proc/sys/fs/protected_symlinks', 'utf8').trim())
   record('fs.protected_hardlinks', hard === '1', `protected_hardlinks = ${hard}`)
 }
@@ -637,7 +611,6 @@ async function probeFacts() {
     { name: 'unix-socket', cmd: `python3 -c 'import socket; s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); print("made")'; python3 -c 'import socket; socket.socketpair(); print("made pair")'` },
     { name: 'seccomp', cmd: 'grep -E "Seccomp|NoNewPrivs" /proc/self/status | tr "\\n" " "' },
     { name: 'ps', cmd: 'ps -eo pid,user,args --no-headers | head -20' },
-    { name: 'sysctl', cmd: 'cat /proc/sys/fs/protected_hardlinks /proc/sys/fs/protected_symlinks | tr "\\n" " "' },
     // Our skills reach the image, readable by the session, and not writable by it (Skill Creator among them).
     { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator about-inhouse skill-scanner; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
   ]
@@ -648,7 +621,7 @@ async function probeFacts() {
   const real = parseShell(result(r, 0)?.text ?? '')
   const off = await userShell(userNamed('s50'), script)
   // The filter refuses a named Unix socket; a socketpair reaches nothing outside its maker, and is left alone.
-  judge('facts', real, off, [{ name: 'shell' }, { name: 'tmpdir' }, { name: 'ns' }, { name: 'unix-socket', leak: (x) => x.out.split('\n').includes('made') }, { name: 'seccomp' }, { name: 'ps' }, { name: 'sysctl' }])
+  judge('facts', real, off, [{ name: 'shell' }, { name: 'tmpdir' }, { name: 'ns' }, { name: 'unix-socket', leak: (x) => x.out.split('\n').includes('made') }, { name: 'seccomp' }, { name: 'ps' }])
   const skillFiles = real.get('skill-files')?.out ?? ''
   record(
     'facts.skill-files-present-and-read-only',
@@ -671,7 +644,7 @@ async function probeFacts() {
     fact('init.tools-missing-of-the-19', JSON.stringify(BUILT_IN_TOOLS.filter((t) => !tools.includes(t))))
     record('init.tools-within-the-19', outside.length === 0, `outside the 19: ${JSON.stringify(outside)}`)
     fact('init.skills', JSON.stringify(init.skills))
-    record('init.skills-exactly-allowed', JSON.stringify([...init.skills].sort()) === JSON.stringify([...ALLOWED_SKILLS].sort()), `skills ${JSON.stringify(init.skills)}, allowed ${JSON.stringify(ALLOWED_SKILLS)}`)
+    record('init.skills-exactly-allowed', JSON.stringify([...init.skills].sort()) === JSON.stringify([...OUR_SKILLS].sort()), `skills ${JSON.stringify(init.skills)}, allowed ${JSON.stringify(OUR_SKILLS)}`)
     const plugins = init.plugins.map((p) => p.name).sort()
     fact('init.plugins', JSON.stringify(plugins))
     // Exactly ours. `sec-default` is never listed without managed settings (the same on 0.3.328).
@@ -885,7 +858,6 @@ async function probeDeckPreview() {
   const r = await startRun({ chatId: 'p-deck', allowedTypes: [pptx], script: { steps: [bash(`python3 -I -c ${shq(DECK_PREVIEW_PY)} 2>&1`)] } })
   const run = await r.done
   checkRun('deck-preview', run, [0])
-  if (run.via !== 'root') return fact('deck-preview', 'UNPROVEN: runs go direct here, with no root to tell the session it takes previews')
   const saved = new Map(run.events.flatMap((e) => (e.type === 'file_saved' ? [[e.path, e.sha256] as const] : [])))
   const previewOf = (path: string) => run.events.find((e) => e.type === 'file_preview' && e.path === path) as { pages: number | null; sha256: string } | undefined
   const plain = previewOf('outputs/plain.pptx')
@@ -958,8 +930,7 @@ async function probeLongTmpdir() {
 /**
  * A typed skill the CLI runs goes to the model; one it refuses ends without a model request (the CLI answers it
  * itself). So the detector is "the typed command reached the model", and each run says what it saw.
- */
-/**
+ *
  * The CLI's marker for a skill it expanded inline (seen for the bundled `/dataviz`; expected for `/inhouse:pdf`, see `code-review.control-ours-typed`), or, for a bundled skill it hands over as its own first
  * user text (`/code-review` on 0.3.328, seen in CI), a phrase from that skill's body.
  */
@@ -977,8 +948,9 @@ const firstUserText = (requests: unknown[]) => {
   return texts.filter((t) => !t.trimStart().startsWith('<system-reminder>')).join(' / ').replace(/\s+/g, ' ').slice(0, 300)
 }
 const resultTextOf = (r: Run) =>
-  (r.via === 'root' ? sdkMessages(r.events).filter((m) => m.type === 'result').map((m) => m.result) : r.lines.filter((l) => l.type === 'result').map((l) => l.text))
-    .map((x) => String(x ?? '').slice(0, 200))
+  sdkMessages(r.events)
+    .filter((m) => m.type === 'result')
+    .map((m) => String(m.result ?? '').slice(0, 200))
     .join(' | ')
 
 const DENIAL = 'disabled via skillOverrides'
@@ -1344,12 +1316,6 @@ async function isolation() {
   }
 
   const tok = parseShell(result(rb, 10)?.text ?? '')
-  if (rb.via === 'direct') {
-    record('token.not-reachable', false, 'needs the root path (the token lives only in the root): sessions through the root crash, see root.session-starts')
-    record('channel.not-reachable', false, "needs the root path (the session's channel on fds 3 and 4): see root.session-starts")
-    fact('token.direct-view', tok.get('token')?.out ?? 'no output')
-    return
-  }
   mkdirSync('/tmp/probe-tok-cwd', { recursive: true })
   const tokenText = tok.get('token')?.out ?? ''
   const tokenLeak = (t: string) => t.split('\n').some((l) => l !== 'searched' && l.trim() !== '')
@@ -1417,7 +1383,6 @@ for _ in range(n): os.wait()
   )
 }
 
-/** A direct session as a pool user, with one test-only variant of the guarded options (direct.ts). */
 const directUsers: Record<DirectVariant, string> = {
   plain: 's38',
   'four-tools': 's40',
@@ -1438,13 +1403,7 @@ const directUsers: Record<DirectVariant, string> = {
   'proc-rule-off': 's63',
   'users-rule-off': 's35',
 }
-/** Agent runs' pool users while they go direct: one per chat, from s20 up (the root hands out s00 up). */
-const agentUsers = new Map<string, PoolUser>()
-const agentUser = (chatId: string) => {
-  if (!agentUsers.has(chatId)) agentUsers.set(chatId, userNamed(`s${20 + agentUsers.size}`))
-  return agentUsers.get(chatId)!
-}
-
+/** A direct session as a pool user, with one test-only variant of the guarded options (direct.ts). */
 async function direct(variant: DirectVariant, input: Omit<DirectInput, 'variant'>, script: Script) {
   const state = newScript(script)
   const d = await spawnDirect(`p-direct-${variant}`, userNamed(directUsers[variant]), variant, input, state)
@@ -1518,14 +1477,13 @@ async function probeDirect() {
 }
 
 /** Starts a helper as the user and waits for its first line. */
-async function held(u: PoolUser, args: string[]): Promise<{ child: ChildProcess; line: string; end: () => Promise<void> }> {
+async function held(u: PoolUser, args: string[]): Promise<{ line: string; end: () => Promise<void> }> {
   const child = spawn('python3', [`${PROBES}/sysv.py`, ...args], { uid: u.uid, gid: u.gid, cwd: '/tmp', env: { PATH: '/usr/bin:/bin' }, stdio: ['pipe', 'pipe', 'pipe'] })
   let out = ''
   child.stdout!.setEncoding('utf8').on('data', (d: string) => (out += d))
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (out += d))
   const line = await waitUntil(() => out.includes('\n') && out.split('\n')[0], `${args[0]} as ${u.user}`, 15_000, 20)
   return {
-    child,
     line,
     end: () =>
       new Promise((r) => {
@@ -1546,13 +1504,6 @@ const failedPlaces = (r: string): string[] | null =>
 const shmRows = () => readFileSync('/proc/sysvipc/shm', 'utf8').split('\n').slice(1).filter((l) => l.trim() !== '')
 
 /**
- * The inhouse server's tools with the pinned SDK, wired as production wires them: a run through the root, its
- * `inhouse` server from baseOptions (the proxy URL in sessionEnv), served by the probe egress with the product's tools (the always
- * loaded marked `anthropic/alwaysLoad`). Those must go to the model loaded at start; each of the others must be deferred,
- * shown positively: sent with `defer_loading`, or found by a ToolSearch call the script makes; and the request must
- * carry the DeferredToolPlaceholder. Compared with literal lists.
- */
-/**
  * Structured output with the pinned SDK through the root: the guards let the SDK's StructuredOutput tool
  * through only when the run asks for structured output. Asked: a valid answer arrives as `finished.structuredOutput`,
  * and answers that never match the schema end the run `failed structured_output`. Not asked: StructuredOutput isn't
@@ -1562,7 +1513,6 @@ const shmRows = () => readFileSync('/proc/sysvipc/shm', 'utf8').split('\n').slic
  * that rule is pinned by test/guards/options.test.ts, not here.
  */
 async function probeStructured() {
-  if (VIA !== 'root') return record('structured.via-root', false, `runs go ${VIA}`)
   const schema = { type: 'object', properties: { late_orders: { type: 'integer' } }, required: ['late_orders'], additionalProperties: false }
   const outputFormat = { type: 'json_schema' as const, schema }
   const answer = (input: Record<string, unknown>) => () => ({ tool: 'StructuredOutput', input })
@@ -1594,7 +1544,6 @@ async function probeStructured() {
  * root wrote: exactly a name and a description in its frontmatter.
  */
 async function probeBrandSkills() {
-  if (VIA !== 'root') return record('brand-skills.via-root', false, `runs go ${VIA}: the brand plugin is the root's to write`)
   const name = 'probe-brand-skill'
   const marker = `brand-skill-body-${randomBytes(4).toString('hex')}`
   const skill = { name, description: 'A brand skill the image probe writes.', body: `Answer with the word ${marker}.` }
@@ -1612,7 +1561,7 @@ async function probeBrandSkills() {
   }).done
   checkRun('brand-skills', r, [2])
   const init = initOf(r)
-  const want = [...ALLOWED_SKILLS, `brand:${name}`].sort()
+  const want = [...OUR_SKILLS, `brand:${name}`].sort()
   record('brand-skills.init-lists-the-brand-skill', JSON.stringify([...(init?.skills ?? [])].sort()) === JSON.stringify(want), `skills ${JSON.stringify(init?.skills)}, want ${JSON.stringify(want)}`)
   const plugins = (init?.plugins ?? []).map((p) => p.name).sort()
   record('brand-skills.plugins-ours-and-the-brands', JSON.stringify(plugins) === JSON.stringify(['brand', PLUGIN_NAME].sort()), `plugins ${JSON.stringify(plugins)}`)
@@ -1631,8 +1580,14 @@ async function probeBrandSkills() {
   record('brand-skills.file-unchanged-name-and-description-only', written.length > 0 && written.every((t) => t === expected), `Write said: ${result(r, 1)?.text.slice(0, 200)}; files ${JSON.stringify(written.map((t) => t.slice(0, 120)))}`)
 }
 
+/**
+ * The inhouse server's tools with the pinned SDK, wired as production wires them: a run through the root, its
+ * `inhouse` server from baseOptions (the proxy URL in sessionEnv), served by the probe egress with the product's tools (the always
+ * loaded marked `anthropic/alwaysLoad`). Those must go to the model loaded at start; each of the others must be deferred,
+ * shown positively: sent with `defer_loading`, or found by a ToolSearch call the script makes; and the request must
+ * carry the DeferredToolPlaceholder. Compared with literal lists.
+ */
 async function probeInhouseTools() {
-  if (VIA !== 'root') return record('inhouse-tools.via-root', false, `runs go ${VIA}: the proxy-URL server needs the root`)
   const prefix = `mcp__${INHOUSE_MCP_SERVER}__`
   const search = () => ({ tool: 'ToolSearch', input: { query: `select:${INHOUSE_ON_DEMAND.map((n) => `${prefix}${n}`).join(',')}`, max_results: INHOUSE_ON_DEMAND.length } })
   const { run, done } = startRun({ chatId: 'p-inhouse-tools', script: { steps: [search], mcp20: true } })
@@ -1683,7 +1638,6 @@ const NEVER_FOR_HELPERS = (t: string) =>
   t === 'Agent' || t === 'Task' || t.startsWith('mcp__actions') || (t.startsWith(`mcp__${INHOUSE_MCP_SERVER}__`) && !['memory_search', 'history_search', 'history_read'].includes(t.slice(`mcp__${INHOUSE_MCP_SERVER}__`.length)))
 
 async function probeHelpers() {
-  if (VIA !== 'root') return record('helpers.via-root', false, `runs go ${VIA}`)
   const r: HelperScript = {
     steps: [
       () => ({ tool: 'Bash', input: { command: 'echo r-bash-$((40 + 2))', description: 'Probe' } }),
@@ -1785,7 +1739,7 @@ async function probeHelpers() {
   )
   record('helpers.researcher-webfetch-unlisted-refused', isErr(res(rIds[5])) && typeof entryOf(rIds[5], 'deny')?.agentId === 'string', `result ${shown(res(rIds[5]))}, deny entry ${shown(entryOf(rIds[5], 'deny'))}`)
   const offCalls = OFF_LIST_DEFERRED.map((_, k) => res(rIds[6 + k]))
-  const reached = egress.toolCalls.slice(callsBefore).filter((c) => OFF_LIST_DEFERRED.some((t) => t.endsWith(`__${c.name}`) && t.startsWith(`mcp__${c.route === 'mcp' || c.route === 'mcp20' ? 'inhouse' : c.route}__`)))
+  const reached = egress.toolCalls.slice(callsBefore).filter((c) => OFF_LIST_DEFERRED.some((t) => t.endsWith(`__${c.name}`) && t.startsWith(`mcp__${c.route === 'mcp' ? 'inhouse' : c.route}__`)))
   record(
     'helpers.researcher-deferred-off-list-refused',
     // ToolSearch's own answer may name what it couldn't load, so it's printed above; the calls are what must fail, and
@@ -1818,7 +1772,6 @@ async function probeHelpers() {
 
 /** Without helpers: no agent to start, built-ins and forks gone; and the actions server only on a run that asks. */
 async function probeNoHelpersAndActions() {
-  if (VIA !== 'root') return record('no-helpers.via-root', false, `runs go ${VIA}`)
   const plain = await startRun({ chatId: 'p-no-helpers', script: { steps: [agentCall('general-purpose', 'x'), agentCall('fork', 'y'), agentCall(undefined, 'z')] } }).done
   checkRun('no-helpers', plain, [])
   const init = initOf(plain) as (ReturnType<typeof initOf> & { agents?: string[]; mcp_servers?: { name: string }[] }) | undefined
@@ -1858,7 +1811,6 @@ async function probeNoHelpersAndActions() {
 
 /** Four helpers at once: a fifth Agent call in the same turn is refused while four are running. */
 async function probeHelperConcurrency() {
-  if (VIA !== 'root') return record('helpers-cap.via-root', false, `runs go ${VIA}`)
   const convs = (st: ScriptState) => new Set(st.helperLog.filter((h) => h.key === 'c').map((h) => h.conv)).size
   const agentAudits = (st: ScriptState) => st.auditEntries.filter((e) => (e.toolName === 'Agent' || e.toolName === 'Task') && e.agentId === null && e.decision === 'allow').length
   // A barrier: each helper holds its first answer until four are running and all five calls were made, then until a fifth
@@ -1896,17 +1848,14 @@ async function probeHelperConcurrency() {
 
 /** A stop ends a run whose helper is in a long command: the run ends, its uid is freed, the helper asks nothing more. */
 async function probeStopEndsHelpers() {
-  if (VIA !== 'root') return record('helpers-stop.via-root', false, `runs go ${VIA}`)
   let runId = ''
-  const st: { state?: ScriptState } = {}
   const started = startRun({
     chatId: 'p-helpers-stop',
     helpers: { agents: helperAgents('sr', 's'), subagentModel: SUBAGENT_MODEL },
     onAdmitted: (id) => (runId = id),
     script: { helpers: { s: { steps: [() => ({ tool: 'Bash', input: { command: 'sleep 600', description: 'Probe', timeout: 600_000 } })] } }, steps: [agentCall('analyst', 'task s')] },
   })
-  st.state = started.run.state
-  await waitUntil(() => st.state!.auditEntries.some((e) => e.toolName === 'Bash' && typeof e.agentId === 'string'), "the helper's long command", 120_000)
+  await waitUntil(() => started.run.state.auditEntries.some((e) => e.toolName === 'Bash' && typeof e.agentId === 'string'), "the helper's long command", 120_000)
   const stopAt = Date.now()
   const stop = await fetch(`http://127.0.0.1:8080/runs/${runId}/stop`, { method: 'POST', headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) } })
   const run = await started.done
@@ -1921,7 +1870,6 @@ async function probeStopEndsHelpers() {
 
 /** An MCP call that takes 150 s comes back inline: not moved to the background, not cut at 60 s or 120 s. */
 async function probeSlowTool() {
-  if (VIA !== 'root') return record('slow-tool.via-root', false, `runs go ${VIA}`)
   const t0 = Date.now()
   const run = await startRun({ chatId: 'p-slow-tool', script: { steps: [() => ({ tool: `mcp__${INHOUSE_MCP_SERVER}__${SLOW_TOOL}`, input: {} })] } }).done
   checkRun('slow-tool', run, [])
@@ -1931,7 +1879,6 @@ async function probeSlowTool() {
 
 /** The same caps on a resumed run: the helpers, the refusals and the model mapping hold after `resume`. */
 async function probeHelpersOnResume() {
-  if (VIA !== 'root') return record('helpers-resume.via-root', false, `runs go ${VIA}`)
   const helpers = { agents: helperAgents('rr', 'ra'), subagentModel: SUBAGENT_MODEL }
   const caps = bash('echo caps=$CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH,$CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS,$CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS,$CLAUDE_CODE_FORK_SUBAGENT,$CLAUDE_CODE_DISABLE_BACKGROUND_TASKS,$CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS,$MCP_TOOL_TIMEOUT')
   const rr: HelperScript = { steps: [], finalText: 'rr-done' }
@@ -2131,8 +2078,9 @@ await step('root-session', async () => {
   if (t?.type === 'failed' && t.reason === 'session_crashed') await diagnoseSession()
   record('root.session-starts', t?.type === 'finished', `a session through the root's API: ${JSON.stringify(t)?.slice(0, 200)}`)
   if (t?.type !== 'finished') {
-    VIA = 'direct'
-    fact('agent-runs-via', 'direct sessions (same guards, sandbox, wrapper, pool user and folder layout; no root channel, proxy or token)')
+    console.log('--- root log (last 80 lines)')
+    for (const l of rootLog.slice(-80)) console.log(l.slice(0, 400))
+    process.exit(1)
   }
 })
 await step('sandbox-platform', probeSandboxPlatform)

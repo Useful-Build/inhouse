@@ -2,7 +2,6 @@
 // Runs at 1440 and 390. Screenshots go to VERIFY_DIR (or e2e-artifacts/).
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
 import { atRest } from './states.js'
 import { settleAnimations } from './support/settle-animations.js'
 
@@ -55,7 +54,7 @@ for (const width of [1440, 390]) {
     if (phone) test.beforeEach(({ page }) => page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
       const st = document.createElement('style'); st.textContent = '*::-webkit-scrollbar { display: none }'; document.head.append(st)
     })))
-    const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await atRest(page); await page.screenshot({ path: `${OUT}/${name}-${width}.png` }) }
+    const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: `${OUT}/${name}-${width}.png` }) }
 
     test('Settings: every dropdown list fits, across all pages', async ({ page }) => {
       test.setTimeout(180_000)
@@ -76,13 +75,12 @@ for (const width of [1440, 390]) {
           await b.click()
           const list = page.getByRole('listbox')
           await expect(list).toHaveCount(1)
-          const r = await fits(list, `${id} dropdown ${i} (${await b.getAttribute('aria-label')})`)
+          await fits(list, `${id} dropdown ${i} (${await b.getAttribute('aria-label')})`)
           opened++
           const w = await list.evaluate(el => el.getBoundingClientRect().width)
           if (w > widest) { widest = w; widestPage = id; widestIdx = i }
           await page.keyboard.press('Escape')
           await expect(list).toHaveCount(0)
-          void r
         }
       }
       // On a phone only Your settings has dropdowns (Theme, Language, Text size, Time zone). 14 on desktop since the
@@ -117,9 +115,7 @@ for (const width of [1440, 390]) {
     test('Today, account menu, composer menus and message menu fit', async ({ page }) => {
       test.setTimeout(120_000)
       await start(page, '#/today')
-      // Today has no sort (Today redesign, build 1): one list, urgent first, then newest.
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-      await expect(page.getByRole('combobox', { name: /^Sort cards/ })).toHaveCount(0)
 
       // On a phone the composer is slim: Tools read and Model live inside "+" (Attach), so only that one opens.
       const composerMenus = phone ? [['Attach', 'attach']] as const : [['Attach', 'attach'], ['Tools read', 'tools'], ['Model', 'model']] as const
@@ -187,14 +183,14 @@ test.describe('1440x700', () => {
       expect(r.top, `${id}: list top inside its area`).toBeGreaterThanOrEqual(r.area.top - 1)
       expect(r.bottom, `${id}: list bottom inside its area`).toBeLessThanOrEqual(r.area.bottom + 1)
       if (r.up) upward++
-      if (id === 'you-general') await shot700(page, 'settings-lowest-dropdown-1440x700')
+      if (id === 'you-general') await shotAs(page, 'settings-lowest-dropdown-1440x700')
       await page.keyboard.press('Escape')
       await expect(list).toHaveCount(0)
     }
     expect(upward, 'at least one lowest dropdown opened upward').toBeGreaterThan(0)
   })
 })
-const shot700 = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await atRest(page); await page.screenshot({ path: `${OUT}/${name}.png` }) }
+const shotAs = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: `${OUT}/${name}.png` }) }
 
 // A short window: the notifications pop-up stays inside the window (16px clear of its foot), its header stays put, and
 // its list scrolls under the header to the last notification.
@@ -206,7 +202,7 @@ test.describe('1440x560', () => {
     const pop = page.getByRole('dialog', { name: 'Notifications' })
     const header = pop.getByRole('heading', { name: 'Notifications' })
     await expect(pop.getByText('Mark all as read')).toBeVisible()
-    await shot560(page, 'notifications-1440x560')
+    await shotAs(page, 'notifications-1440x560')
     const box = await pop.evaluate(el => ({ bottom: el.getBoundingClientRect().bottom, vh: window.innerHeight }))
     expect(box.bottom, 'the pop-up ends 16px above the window\'s foot').toBeLessThanOrEqual(box.vh - 16 + 0.5)
     const headerTop = (await header.boundingBox())!.y
@@ -220,7 +216,7 @@ test.describe('1440x560', () => {
     expect(r.top, 'the last line starts inside the list').toBeGreaterThanOrEqual(-1)
     expect(r.under, 'the last line ends inside the list').toBeLessThanOrEqual(1)
     expect((await header.boundingBox())!.y, 'the header stays put while the list scrolls').toBe(headerTop)
-    await shot560(page, 'notifications-1440x560-end')
+    await shotAs(page, 'notifications-1440x560-end')
   })
   test('Notifications: a keyboard focus ring on a line draws whole inside the scrolling list', async ({ page }) => {
     await start(page, '#/today')
@@ -239,4 +235,3 @@ test.describe('1440x560', () => {
     for (const side of ['top', 'left', 'right', 'bottom'] as const) expect(r[side], `the ring's ${side} edge is inside the list`).toBeGreaterThanOrEqual(-0.5)
   })
 })
-const shot560 = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await atRest(page); await page.screenshot({ path: `${OUT}/${name}.png` }) }

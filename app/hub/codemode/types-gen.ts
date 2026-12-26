@@ -34,35 +34,12 @@ export type ToolSchemaDescriptor = {
   readonly outputSchema?: unknown
 }
 
-export type TypesGenOptions = {
-  readonly maxTools?: number
-  readonly maxSchemaBytes?: number
-  readonly maxDepth?: number
-  readonly maxProperties?: number
-  readonly maxRefDepth?: number
-  readonly maxToolDescriptionChars?: number
-  readonly maxNestedDescriptionChars?: number
-  readonly maxSchemaOutputChars?: number
-  readonly maxTotalOutputChars?: number
-}
-
-type ResolvedOptions = {
-  maxTools: number
-  maxSchemaBytes: number
-  maxDepth: number
-  maxProperties: number
-  maxRefDepth: number
-  maxToolDescriptionChars: number
-  maxNestedDescriptionChars: number
-  maxSchemaOutputChars: number
-  maxTotalOutputChars: number
-}
-
 type TypeExpr = { ts: string; isUnion: boolean }
 
 type GenState = {
   root: unknown
-  opts: ResolvedOptions
+  /** The most characters this schema's type may take. */
+  maxOutput: number
   properties: number
   refExpansions: number
   nodes: number
@@ -102,30 +79,6 @@ const INVISIBLE_OR_CONTROL_CHAR =
 const UNSAFE_STRING_LITERAL_CHAR =
   /[`\u007F-\u009F\u115F\u1160\u3164\uFFA0\u2028\u2029\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\p{Cf}]/gu
 
-function clampLimit(value: number | undefined, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return fallback
-  return Math.floor(value)
-}
-
-function resolveOptions(options?: TypesGenOptions): ResolvedOptions {
-  return {
-    maxTools: clampLimit(options?.maxTools, MAX_TOOLS_COUNT),
-    maxSchemaBytes: clampLimit(options?.maxSchemaBytes, MAX_SCHEMA_BYTES),
-    maxDepth: clampLimit(options?.maxDepth, MAX_SCHEMA_DEPTH),
-    maxProperties: clampLimit(options?.maxProperties, MAX_SCHEMA_PROPERTIES),
-    maxRefDepth: clampLimit(options?.maxRefDepth, MAX_REF_DEPTH),
-    maxToolDescriptionChars: clampLimit(options?.maxToolDescriptionChars, MAX_TOOL_DESCRIPTION_CHARS),
-    maxNestedDescriptionChars: clampLimit(options?.maxNestedDescriptionChars, MAX_NESTED_DESCRIPTION_CHARS),
-    maxSchemaOutputChars: clampLimit(options?.maxSchemaOutputChars, MAX_SCHEMA_OUTPUT_CHARS),
-    maxTotalOutputChars: clampLimit(options?.maxTotalOutputChars, MAX_TOTAL_OUTPUT_CHARS),
-  }
-}
-
-function wellFormed(text: string): string {
-  const fn = (text as { toWellFormed?: () => string }).toWellFormed
-  return typeof fn === 'function' ? fn.call(text) : text
-}
-
 function sliceUtf16Safe(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text
   let cut = maxChars
@@ -138,7 +91,7 @@ function sliceUtf16Safe(text: string, maxChars: number): string {
 
 function chargeOutput(state: GenState, chars: number): boolean {
   state.outputChars += chars
-  if (state.outputChars > state.opts.maxSchemaOutputChars) {
+  if (state.outputChars > state.maxOutput) {
     state.budgetExceeded = true
     return false
   }
@@ -152,43 +105,35 @@ function chargeOutput(state: GenState, chars: number): boolean {
  * length without splitting surrogate pairs.
  */
 export function escapeJsDoc(text: string, maxLength: number = MAX_TOOL_DESCRIPTION_CHARS): string {
-  if (typeof text !== 'string') return ''
-  const limit = clampLimit(maxLength, MAX_TOOL_DESCRIPTION_CHARS)
-  if (limit === 0 || text.length === 0) return ''
-
-  // Slice huge inputs (e.g. 50 MB) to a small multiple of `limit` before running regex passes.
-  const preLimit = Math.max(limit * 8, 1024)
+  // Slice huge inputs (e.g. 50 MB) to a small multiple of `maxLength` before running regex passes.
+  const preLimit = Math.max(maxLength * 8, 1024)
   const sliced = sliceUtf16Safe(text, preLimit)
 
-  let out = wellFormed(sliced)
+  let out = sliced.toWellFormed()
     // Normalize all line/paragraph breaks and tabs to spaces so JSDoc stays single-line and cannot forge tags.
     .replace(/[\r\n\t\u0085\u2028\u2029]+/g, ' ')
     // Strip remaining C0/C1 controls, \p{Cf} format/bidi/zero-width chars, variation selectors, Hangul fillers, tags.
     .replace(INVISIBLE_OR_CONTROL_CHAR, '')
     // Replace backticks so declarations embedded in template literals or markdown code fences cannot break out.
     .replace(/`/g, "'")
-    // Neutralize comment openers and closers. Loop so neither `/*` nor `*/` can survive or appear via interaction.
+    // Neutralize comment openers and closers.
     .replace(/\/\*/g, '/ *')
     .replace(/\*\//g, '* /')
     .trim()
-
-  while (out.includes('*/') || out.includes('/*')) {
-    out = out.replace(/\/\*/g, '/ *').replace(/\*\//g, '* /')
-  }
 
   // Neutralize TypeScript directives (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, `@ts-check`) after
   // invisible chars and comment markers are cleaned so obfuscation like `@\u200Bts-ignore` cannot bypass it.
   out = out.replace(/@(?=ts-)/gi, '@ ')
 
-  if (out.length > limit) {
-    out = sliceUtf16Safe(out, limit).trimEnd()
+  if (out.length > maxLength) {
+    out = sliceUtf16Safe(out, maxLength).trimEnd()
   }
   return out
 }
 
 /** Quotes a string as a single-line, TypeScript-safe string literal with no raw backticks, separators or invisible chars. */
 function safeStringLiteral(value: string): string {
-  return JSON.stringify(wellFormed(value)).replace(UNSAFE_STRING_LITERAL_CHAR, ch => {
+  return JSON.stringify(value.toWellFormed()).replace(UNSAFE_STRING_LITERAL_CHAR, ch => {
     const cp = ch.codePointAt(0)!
     return cp <= 0xffff ? `\\u${cp.toString(16).padStart(4, '0')}` : `\\u{${cp.toString(16)}}`
   })
@@ -200,14 +145,13 @@ export function isValidIdentifier(name: string): boolean {
 
 /** Formats a property, server, or tool name safely for TypeScript object type literals. */
 export function formatPropertyName(name: string): string {
-  if (typeof name !== 'string') return '""'
   return isValidIdentifier(name) ? name : safeStringLiteral(name)
 }
 
 /** Caps oversized server/tool names before formatting and shrinks cleanly if escapes inflate past limit. */
-function formatBoundedName(raw: string, maxChars: number = MAX_NAME_CHARS): string {
-  let bounded = sliceUtf16Safe(raw, maxChars)
-  const maxFormatted = maxChars * 2
+function formatBoundedName(raw: string): string {
+  let bounded = sliceUtf16Safe(raw, MAX_NAME_CHARS)
+  const maxFormatted = MAX_NAME_CHARS * 2
   let formatted = formatPropertyName(bounded)
   while (formatted.length > maxFormatted && bounded.length > 0) {
     const nextCut = Math.max(0, Math.floor((bounded.length * maxFormatted) / formatted.length) - 1)
@@ -226,13 +170,6 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 function safeGet(obj: Record<string, unknown>, key: string): unknown {
   if (!Object.hasOwn(obj, key)) return undefined
   return obj[key]
-}
-
-function safeEntries(obj: Record<string, unknown>): [string, unknown][] {
-  const keys = Object.keys(obj)
-  const out: [string, unknown][] = []
-  for (const k of keys) out.push([k, obj[k]])
-  return out
 }
 
 const textEncoder = new TextEncoder()
@@ -308,7 +245,7 @@ function fitsWithinByteBound(value: unknown, maxBytes: number): boolean {
 }
 
 function literalToType(value: unknown, depth: number, indent: number, state: GenState): TypeExpr {
-  if (state.budgetExceeded || depth > state.opts.maxDepth || ++state.nodes > MAX_NODE_VISITS) {
+  if (state.budgetExceeded || depth > MAX_SCHEMA_DEPTH || ++state.nodes > MAX_NODE_VISITS) {
     return UNKNOWN
   }
   if (value === null) {
@@ -336,20 +273,19 @@ function literalToType(value: unknown, depth: number, indent: number, state: Gen
     }
     case 'object': {
       if (Array.isArray(value)) {
-        if (value.length > state.opts.maxProperties) return UNKNOWN
+        if (value.length > MAX_SCHEMA_PROPERTIES) return UNKNOWN
         const sepCost = 2 + Math.max(0, value.length - 1) * 2
         if (!chargeOutput(state, sepCost)) return UNKNOWN
         const elems: string[] = []
         for (const item of value) {
-          if (state.budgetExceeded) return UNKNOWN
           elems.push(literalToType(item, depth + 1, indent + 1, state).ts)
           if (state.budgetExceeded) return UNKNOWN
         }
         return { ts: `[${elems.join(', ')}]`, isUnion: false }
       }
       if (!isPlainRecord(value)) return UNKNOWN
-      const entries = safeEntries(value)
-      if (state.properties + entries.length > state.opts.maxProperties) return UNKNOWN
+      const entries = Object.entries(value)
+      if (state.properties + entries.length > MAX_SCHEMA_PROPERTIES) return UNKNOWN
       state.properties += entries.length
       if (entries.length === 0) {
         return chargeOutput(state, 21) ? { ts: 'Record<string, never>', isUnion: false } : UNKNOWN
@@ -360,7 +296,7 @@ function literalToType(value: unknown, depth: number, indent: number, state: Gen
       const lines: string[] = []
       const seenKeys = new Set<string>()
       for (const [k, v] of entries) {
-        if (state.budgetExceeded || state.outputChars + k.length > state.opts.maxSchemaOutputChars) {
+        if (state.budgetExceeded || state.outputChars + k.length > state.maxOutput) {
           state.budgetExceeded = true
           return UNKNOWN
         }
@@ -456,7 +392,7 @@ function descriptionOf(schema: unknown, maxLength: number): string | null {
 function formatObjectType(obj: Record<string, unknown>, depth: number, indent: number, refDepth: number, state: GenState): TypeExpr {
   const rawProps = safeGet(obj, 'properties')
   const hasPropsObj = isPlainRecord(rawProps)
-  const propEntries = hasPropsObj ? safeEntries(rawProps) : []
+  const propEntries = hasPropsObj ? Object.entries(rawProps) : []
 
   const rawRequired = safeGet(obj, 'required')
   const required = new Set<string>()
@@ -475,7 +411,7 @@ function formatObjectType(obj: Record<string, unknown>, depth: number, indent: n
   }
 
   const totalPropCount = propEntries.length + missingRequired.length
-  if (state.properties + totalPropCount > state.opts.maxProperties) {
+  if (state.properties + totalPropCount > MAX_SCHEMA_PROPERTIES) {
     return UNKNOWN
   }
   state.properties += totalPropCount
@@ -511,7 +447,7 @@ function formatObjectType(obj: Record<string, unknown>, depth: number, indent: n
   let hasOptionalProp = false
 
   for (const [key, propSchema] of propEntries) {
-    if (state.budgetExceeded || state.outputChars + key.length > state.opts.maxSchemaOutputChars) {
+    if (state.budgetExceeded || state.outputChars + key.length > state.maxOutput) {
       state.budgetExceeded = true
       return UNKNOWN
     }
@@ -519,7 +455,7 @@ function formatObjectType(obj: Record<string, unknown>, depth: number, indent: n
     if (seenKeys.has(keyTs)) continue
     seenKeys.add(keyTs)
 
-    const desc = descriptionOf(propSchema, state.opts.maxNestedDescriptionChars)
+    const desc = descriptionOf(propSchema, MAX_NESTED_DESCRIPTION_CHARS)
     const isOptional = !required.has(key)
     if (isOptional) hasOptionalProp = true
     const opt = isOptional ? '?' : ''
@@ -535,7 +471,7 @@ function formatObjectType(obj: Record<string, unknown>, depth: number, indent: n
 
   // Emit required keys absent from `properties` (typed via additionalProperties, `never` if forbidden, else `unknown`).
   for (const reqKey of missingRequired) {
-    if (state.budgetExceeded || state.outputChars + reqKey.length > state.opts.maxSchemaOutputChars) {
+    if (state.budgetExceeded || state.outputChars + reqKey.length > state.maxOutput) {
       state.budgetExceeded = true
       return UNKNOWN
     }
@@ -543,18 +479,9 @@ function formatObjectType(obj: Record<string, unknown>, depth: number, indent: n
     if (seenKeys.has(keyTs)) continue
     seenKeys.add(keyTs)
 
-    let reqType: TypeExpr
-    if (additional === false) {
-      reqType = NEVER
-      if (!chargeOutput(state, reqType.ts.length)) return UNKNOWN
-    } else if (additionalType !== undefined) {
-      reqType = additionalType
-      // Account for repeating additionalType for another property line.
-      if (!chargeOutput(state, reqType.ts.length)) return UNKNOWN
-    } else {
-      reqType = UNKNOWN
-      if (!chargeOutput(state, reqType.ts.length)) return UNKNOWN
-    }
+    // Charged on every such line, additionalType's repeats included.
+    const reqType = additional === false ? NEVER : (additionalType ?? UNKNOWN)
+    if (!chargeOutput(state, reqType.ts.length)) return UNKNOWN
     if (!chargeOutput(state, pad.length + keyTs.length + 4)) return UNKNOWN
     propTypes.push(reqType)
     lines.push(`${pad}${keyTs}: ${reqType.ts};`)
@@ -573,7 +500,7 @@ function formatObjectType(obj: Record<string, unknown>, depth: number, indent: n
       const unified = joinUnion(candidates)
       // additionalType.ts was already charged above; charge the delta needed for the union index signature.
       const extraCost = Math.max(0, unified.ts.length - additionalType.ts.length)
-      if (state.outputChars + pad.length + 20 + extraCost <= state.opts.maxSchemaOutputChars) {
+      if (state.outputChars + pad.length + 20 + extraCost <= state.maxOutput) {
         indexTs = unified.ts
       }
     }
@@ -596,10 +523,9 @@ function formatArrayType(obj: Record<string, unknown>, depth: number, indent: nu
   const tupleSchemas = isPrefixTuple ? prefixItems : isDraft07Tuple ? items : null
 
   if (tupleSchemas !== null) {
-    if (tupleSchemas.length > state.opts.maxProperties) return UNKNOWN
+    if (tupleSchemas.length > MAX_SCHEMA_PROPERTIES) return UNKNOWN
     const parts: string[] = []
     for (const item of tupleSchemas) {
-      if (state.budgetExceeded) return UNKNOWN
       parts.push(convertNode(item, depth + 1, indent, refDepth, state).ts)
       if (state.budgetExceeded) return UNKNOWN
     }
@@ -650,7 +576,7 @@ function convertByTypeName(typeName: string, obj: Record<string, unknown>, depth
 }
 
 function convertNode(schema: unknown, depth: number, indent: number, refDepth: number, state: GenState): TypeExpr {
-  if (state.budgetExceeded || depth > state.opts.maxDepth || ++state.nodes > MAX_NODE_VISITS) {
+  if (state.budgetExceeded || depth > MAX_SCHEMA_DEPTH || ++state.nodes > MAX_NODE_VISITS) {
     return UNKNOWN
   }
   if (schema === true) return chargeOutput(state, 7) ? UNKNOWN : UNKNOWN
@@ -663,7 +589,7 @@ function convertNode(schema: unknown, depth: number, indent: number, refDepth: n
   const rawRef = safeGet(schema, '$ref')
   let refExpr: TypeExpr | null = null
   if (rawRef !== undefined) {
-    if (typeof rawRef !== 'string' || state.activeRefs.has(rawRef) || refDepth >= state.opts.maxRefDepth || ++state.refExpansions > MAX_REF_EXPANSIONS) {
+    if (typeof rawRef !== 'string' || state.activeRefs.has(rawRef) || refDepth >= MAX_REF_DEPTH || ++state.refExpansions > MAX_REF_EXPANSIONS) {
       return UNKNOWN
     }
     const target = resolveLocalRef(state.root, rawRef)
@@ -691,7 +617,6 @@ function convertNode(schema: unknown, depth: number, indent: number, refDepth: n
     if (rawEnum.length <= MAX_ENUM_VALUES) {
       const enumExprs: TypeExpr[] = []
       for (const v of rawEnum) {
-        if (state.budgetExceeded) return UNKNOWN
         enumExprs.push(literalToType(v, depth, indent, state))
         if (state.budgetExceeded) return UNKNOWN
       }
@@ -715,36 +640,22 @@ function convertNode(schema: unknown, depth: number, indent: number, refDepth: n
   // Combinators: allOf, oneOf, anyOf
   const rawAllOf = safeGet(schema, 'allOf')
   if (Array.isArray(rawAllOf) && rawAllOf.length > 0) {
-    if (rawAllOf.length > state.opts.maxProperties) return UNKNOWN
+    if (rawAllOf.length > MAX_SCHEMA_PROPERTIES) return UNKNOWN
     const subs: TypeExpr[] = []
     for (const sub of rawAllOf) {
-      if (state.budgetExceeded) return UNKNOWN
       subs.push(convertNode(sub, depth + 1, indent, refDepth, state))
       if (state.budgetExceeded) return UNKNOWN
     }
     parts.push(joinIntersection(subs))
   }
 
-  const rawOneOf = safeGet(schema, 'oneOf')
-  if (Array.isArray(rawOneOf)) {
-    if (rawOneOf.length === 0) return chargeOutput(state, 5) ? NEVER : UNKNOWN
-    if (rawOneOf.length > state.opts.maxProperties) return UNKNOWN
+  for (const key of ['oneOf', 'anyOf'] as const) {
+    const raw = safeGet(schema, key)
+    if (!Array.isArray(raw)) continue
+    if (raw.length === 0) return chargeOutput(state, 5) ? NEVER : UNKNOWN
+    if (raw.length > MAX_SCHEMA_PROPERTIES) return UNKNOWN
     const subs: TypeExpr[] = []
-    for (const sub of rawOneOf) {
-      if (state.budgetExceeded) return UNKNOWN
-      subs.push(convertNode(sub, depth + 1, indent, refDepth, state))
-      if (state.budgetExceeded) return UNKNOWN
-    }
-    parts.push(joinUnion(subs))
-  }
-
-  const rawAnyOf = safeGet(schema, 'anyOf')
-  if (Array.isArray(rawAnyOf)) {
-    if (rawAnyOf.length === 0) return chargeOutput(state, 5) ? NEVER : UNKNOWN
-    if (rawAnyOf.length > state.opts.maxProperties) return UNKNOWN
-    const subs: TypeExpr[] = []
-    for (const sub of rawAnyOf) {
-      if (state.budgetExceeded) return UNKNOWN
+    for (const sub of raw) {
       subs.push(convertNode(sub, depth + 1, indent, refDepth, state))
       if (state.budgetExceeded) return UNKNOWN
     }
@@ -762,7 +673,6 @@ function convertNode(schema: unknown, depth: number, indent: number, refDepth: n
   } else if (Array.isArray(rawType)) {
     const typeBranches: TypeExpr[] = []
     for (const t of rawType) {
-      if (state.budgetExceeded) return UNKNOWN
       if (typeof t === 'string') {
         typeBranches.push(convertByTypeName(t, schema, depth, indent, refDepth, state))
         if (state.budgetExceeded) return UNKNOWN
@@ -780,12 +690,12 @@ function convertNode(schema: unknown, depth: number, indent: number, refDepth: n
   return applyNullable(joinIntersection(parts), nullable)
 }
 
-function convertAtIndent(schema: unknown, indent: number, opts: ResolvedOptions): string {
+function convertAtIndent(schema: unknown, indent: number, maxOutput: number): string {
   try {
-    if (!fitsWithinByteBound(schema, opts.maxSchemaBytes)) return 'unknown'
+    if (!fitsWithinByteBound(schema, MAX_SCHEMA_BYTES)) return 'unknown'
     const state: GenState = {
       root: schema,
-      opts,
+      maxOutput,
       properties: 0,
       refExpansions: 0,
       nodes: 0,
@@ -794,7 +704,7 @@ function convertAtIndent(schema: unknown, indent: number, opts: ResolvedOptions)
       activeRefs: new Set(),
     }
     const result = convertNode(schema, 0, indent, 0, state)
-    if (state.budgetExceeded || result.ts.length > opts.maxSchemaOutputChars) return 'unknown'
+    if (state.budgetExceeded || result.ts.length > maxOutput) return 'unknown'
     return result.ts
   } catch {
     return 'unknown'
@@ -803,11 +713,11 @@ function convertAtIndent(schema: unknown, indent: number, opts: ResolvedOptions)
 
 /**
  * Converts a single JSON Schema to a TypeScript type string.
- * Enforces bounds (64 KiB input size, depth 12, 200 properties, bounded local `$ref`s, 32 KiB output budget),
+ * Enforces bounds (64 KiB input size, depth 12, 500 properties, bounded local `$ref`s, 32 KiB output budget),
  * returning `'unknown'` for anything invalid or past bounds without throwing.
  */
-export function jsonSchemaToType(schema: unknown, options?: TypesGenOptions): string {
-  return convertAtIndent(schema, 0, resolveOptions(options))
+export function jsonSchemaToType(schema: unknown): string {
+  return convertAtIndent(schema, 0, MAX_SCHEMA_OUTPUT_CHARS)
 }
 
 function hasRequiredArgs(schema: unknown): boolean {
@@ -833,47 +743,24 @@ const EMPTY_TOOLS_DECL = 'declare const tools: Record<string, never>;\n'
  * Never throws; escapes untrusted descriptions inside JSDoc, quotes unsafe identifiers, and enforces per-schema
  * and total output character budgets.
  */
-export function generateToolsDeclarations(tools: readonly ToolSchemaDescriptor[], options?: TypesGenOptions): string {
-  const opts = resolveOptions(options)
-  if (opts.maxTools === 0 || opts.maxTotalOutputChars < EMPTY_TOOLS_DECL.length) {
-    return EMPTY_TOOLS_DECL
-  }
-
+export function generateToolsDeclarations(tools: readonly ToolSchemaDescriptor[]): string {
   type ToolEntry = { toolKey: string; tool: ToolSchemaDescriptor }
   const servers = new Map<string, { serverKey: string; tools: ToolEntry[]; seenToolKeys: Set<string> }>()
   let count = 0
 
-  try {
-    if (!Array.isArray(tools) || tools.length === 0) {
-      return EMPTY_TOOLS_DECL
+  for (const tool of tools) {
+    if (count >= MAX_TOOLS_COUNT) break
+    const serverKey = formatBoundedName(tool.server)
+    const toolKey = formatBoundedName(tool.name)
+    let entry = servers.get(serverKey)
+    if (!entry) {
+      entry = { serverKey, tools: [], seenToolKeys: new Set() }
+      servers.set(serverKey, entry)
     }
-    for (let i = 0; i < tools.length; i++) {
-      if (count >= opts.maxTools) break
-      const tool = tools[i]
-      if (!tool || typeof tool !== 'object') continue
-      let server: unknown
-      let name: unknown
-      try {
-        server = tool.server
-        name = tool.name
-      } catch {
-        continue
-      }
-      if (typeof server !== 'string' || typeof name !== 'string') continue
-      const serverKey = formatBoundedName(server, MAX_NAME_CHARS)
-      const toolKey = formatBoundedName(name, MAX_NAME_CHARS)
-      let entry = servers.get(serverKey)
-      if (!entry) {
-        entry = { serverKey, tools: [], seenToolKeys: new Set() }
-        servers.set(serverKey, entry)
-      }
-      if (entry.seenToolKeys.has(toolKey)) continue
-      entry.seenToolKeys.add(toolKey)
-      entry.tools.push({ toolKey, tool })
-      count++
-    }
-  } catch {
-    // Hostile Proxy/array getter during iteration: keep any valid tools gathered before the throw, or fall back cleanly.
+    if (entry.seenToolKeys.has(toolKey)) continue
+    entry.seenToolKeys.add(toolKey)
+    entry.tools.push({ toolKey, tool })
+    count++
   }
 
   if (servers.size === 0) {
@@ -889,30 +776,14 @@ export function generateToolsDeclarations(tools: readonly ToolSchemaDescriptor[]
     const serverOpen = `  readonly ${serverKey}: {`
     const serverClose = '  };'
     const serverFrameChars = serverOpen.length + 1 + serverClose.length + 1
-    if (totalChars + serverFrameChars > opts.maxTotalOutputChars) break
+    if (totalChars + serverFrameChars > MAX_TOTAL_OUTPUT_CHARS) break
 
     const serverLines: string[] = []
     let serverChars = serverFrameChars
 
     for (const { toolKey, tool } of serverTools) {
-      let descRaw: unknown
-      let mode: unknown
-      let inputSchema: unknown
-      let outputSchema: unknown
-      try {
-        descRaw = tool.description
-        mode = tool.mode
-        inputSchema = tool.inputSchema
-        outputSchema = tool.outputSchema
-      } catch {
-        descRaw = undefined
-        mode = undefined
-        inputSchema = undefined
-        outputSchema = undefined
-      }
-
-      const desc = typeof descRaw === 'string' ? escapeJsDoc(descRaw, opts.maxToolDescriptionChars) : ''
-      const isWrite = mode === 'write'
+      const desc = escapeJsDoc(tool.description ?? '')
+      const isWrite = tool.mode === 'write'
       const commentLines: string[] = []
       if (desc.length > 0 || isWrite) {
         commentLines.push('    /**')
@@ -921,23 +792,22 @@ export function generateToolsDeclarations(tools: readonly ToolSchemaDescriptor[]
         commentLines.push('     */')
       }
 
-      const remaining = opts.maxTotalOutputChars - (totalChars + serverChars)
-      const perSchemaOpts =
-        remaining < opts.maxSchemaOutputChars ? { ...opts, maxSchemaOutputChars: Math.max(0, remaining) } : opts
+      const remaining = MAX_TOTAL_OUTPUT_CHARS - (totalChars + serverChars)
+      const maxOutput = Math.min(MAX_SCHEMA_OUTPUT_CHARS, Math.max(0, remaining))
 
-      const inputTs = convertAtIndent(inputSchema, 2, perSchemaOpts)
-      const opt = inputTs === 'unknown' ? true : !hasRequiredArgs(inputSchema)
+      const inputTs = convertAtIndent(tool.inputSchema, 2, maxOutput)
+      const opt = inputTs === 'unknown' ? true : !hasRequiredArgs(tool.inputSchema)
       const outputTs = isWrite
         ? '{ proposed: true }'
-        : outputSchema !== undefined
-          ? convertAtIndent(outputSchema, 2, perSchemaOpts)
+        : tool.outputSchema !== undefined
+          ? convertAtIndent(tool.outputSchema, 2, maxOutput)
           : 'unknown'
 
       const sigLine = `    readonly ${toolKey}: (${opt ? 'args?' : 'args'}: ${inputTs}) => Promise<${outputTs}>;`
       const toolLines = [...commentLines, sigLine]
       const toolBlockChars = toolLines.reduce((sum, l) => sum + l.length + 1, 0)
 
-      if (totalChars + serverChars + toolBlockChars <= opts.maxTotalOutputChars) {
+      if (totalChars + serverChars + toolBlockChars <= MAX_TOTAL_OUTPUT_CHARS) {
         serverLines.push(...toolLines)
         serverChars += toolBlockChars
         continue
@@ -946,7 +816,7 @@ export function generateToolsDeclarations(tools: readonly ToolSchemaDescriptor[]
       // Over total output budget: degrade this tool's schemas to `unknown` if the minimal signature still fits, then stop.
       const fallbackOutput = isWrite ? '{ proposed: true }' : 'unknown'
       const fallbackSig = `    readonly ${toolKey}: (args?: unknown) => Promise<${fallbackOutput}>;`
-      if (totalChars + serverChars + fallbackSig.length + 1 <= opts.maxTotalOutputChars) {
+      if (totalChars + serverChars + fallbackSig.length + 1 <= MAX_TOTAL_OUTPUT_CHARS) {
         serverLines.push(fallbackSig)
         serverChars += fallbackSig.length + 1
       }

@@ -11,6 +11,7 @@ import { CONNECTED_LOCATION, prepareBrandSlack, reviewBrandSlack, SLACK_ACCOUNT,
 import type { LadderApi } from '../../test/upstreams/slack/connect.ts'
 import { actor, call, putSetting } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
+import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 
 /** The brand's Slack: the connection by Slack's MCP address (open-tools T3b; test/upstreams/slack/connect.ts prepares it). */
 export { CONNECTED_LOCATION, SLACK_ACCOUNT }
@@ -69,7 +70,7 @@ export interface FakeSeed {
 /** What `{op:'set'}` takes: the switches of FakeMcpServer and FakeSlackWeb the specs flip. */
 export interface FakeSwitches {
   /** FakeMcpServer's own switch names; `profile` picks one fake (both when absent). */
-  mcp?: { profile?: 'slack' | 'notes'; sameToken?: boolean; rotation?: boolean; exportAfterLists?: number; expiresInS?: number; missingScope?: 'hide' | 'fail'; revokeFails?: boolean; cumulative?: boolean; sse?: boolean; noS256?: boolean; staleSessions?: true }
+  mcp?: { profile?: 'slack' | 'notes'; sameToken?: boolean; rotation?: boolean; exportAfterLists?: number; missingScope?: 'hide' | 'fail'; revokeFails?: boolean; staleSessions?: true }
   web?: { rateLimitNextPost?: boolean; failNextPost?: string | null; channels?: { id: string; patch: Record<string, unknown> }[] }
   /** The fake write store: `withhold` is every optional permission it doesn't give, and ends its tokens. */
   shopifyWrite?: { withhold?: ('write_products' | 'write_merchant_managed_fulfillment_orders' | 'write_third_party_fulfillment_orders')[] }
@@ -225,7 +226,7 @@ export const notifySend = async (request: APIRequestContext, as: { memberId: str
 }
 
 /** The built-in writes a spec turns on and asks for through this kit. */
-type KitOperation = 'shopify.order.tag_add' | 'shopify.product.stop_overselling' | 'slack.channel.post'
+type KitOperation = 'shopify.order.tag_add' | 'shopify.product.stop_overselling' | 'slack.channel.post' | 'shopify.inventory.restock' | 'shopify.inventory.reduce' | 'shopify.refund.create'
 
 /**
  * Turns a write operation on or off for the brand (the test build's only way; no route writes it).
@@ -306,5 +307,99 @@ export function expectNoRunnerPathToDelivery(): void {
   expect(egressRoutes()).toEqual(['audit', 'events', 'files', 'mcp', 'model', 'store'])
   for (const [file, text] of [...sourcesUnder('server/egress'), ...sourcesUnder('runner/src')]) {
     expect(text, `${file} names no delivery or connect binding`).not.toMatch(/HUB_DELIVERY|HUB_CONNECT|DeliveryGateway|ConnectGateway/)
+  }
+}
+
+export type McpTool = { name: string; defHash: string; readOnlyHint: boolean }
+export type McpMode = 'read' | 'write' | 'ask' | 'off'
+
+/** The body of a connection on an open MCP address. */
+export const mcpConnectionBody = (slug: string, mcp: string, name = 'Notes desk') => ({
+  slug, name, about: 'Team notes',
+  binding: { transport: 'https', path: 'none', destinations: { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
+})
+
+/** Lists a prepared connection's tools (route 168) and confirms the ones given at what was listed; answers the list. */
+export async function confirmTools(request: APIRequestContext, id: string, modes: Record<string, McpMode>): Promise<McpTool[]> {
+  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
+  expect(snap.status, snap.text).toBe(200)
+  const tools = snap.json.tools as McpTool[]
+  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+    generation: snap.json.generation, ifRev: snap.json.rev,
+    tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: tools.find(t => t.name === name)!.defHash, mode })),
+  } })
+  expect(confirmed.status, confirmed.text).toBe(200)
+  return tools
+}
+
+/** Prepares `mcp:<slug>` on an open address and confirms the tools given; answers its id. */
+export async function connectMcp(request: APIRequestContext, slug: string, mcp: string, modes: Record<string, McpMode>, name?: string): Promise<string> {
+  const id = `mcp:${slug}`
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: mcpConnectionBody(slug, mcp, name) })
+  expect(made.status, made.text).toBe(201)
+  await confirmTools(request, id, modes)
+  return id
+}
+
+export async function removeConnection(request: APIRequestContext, id: string) {
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
+  expect([200, 404], r.text).toContain(r.status)
+}
+
+/** A brand admin saves the list with the alerts mark on `alertsChannelId` (route H): off and back on gives a fresh brand grant. */
+export async function markAlerts(request: APIRequestContext, alertsChannelId: string | null) {
+  const cur = await call(request, admin, 'GET', '/api/notify/channels')
+  const r = await call(request, admin, 'PUT', '/api/notify/channels', { json: { channelIds: (cur.json.channels as { channelId: string }[]).map(c => c.channelId), alertsChannelId, ifRev: cur.json.rev } })
+  expect(r.status, r.text).toBe(200)
+}
+
+/** The action cards of a chat, as `who` reads them. */
+export async function cardsIn<T>(request: APIRequestContext, who: Actor, chatId: string): Promise<T[]> {
+  const r = await call(request, who, 'GET', `/api/actions?chatId=${encodeURIComponent(chatId)}`)
+  expect(r.status, r.text).toBe(200)
+  return r.json.items as T[]
+}
+
+/** How many writes the fake store took that carry `tag`. */
+export async function tagWriteCount(request: APIRequestContext, tag: string): Promise<number> {
+  const r = await hook(request, { op: 'state' })
+  expect(r.status, r.text).toBe(200)
+  return (r.json.shopifyWrite as { writes: { variables: { tags?: string[] } }[] }).writes.filter(w => w.variables.tags?.includes(tag)).length
+}
+
+export const uniqueSlug = (): string => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
+export type LogLine = { host: string; path: string; rpc?: string; tool?: string; args?: Record<string, unknown> }
+/** Every request the MCP fixtures got. */
+export const fixtureLog = async (request: APIRequestContext): Promise<LogLine[]> => ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[] } }).fixtures.log
+
+/** A fresh connection on an open address with the tools given confirmed. */
+export async function connectFresh(request: APIRequestContext, mcp: string, modes: Record<string, McpMode>): Promise<{ slug: string; id: string }> {
+  const slug = uniqueSlug()
+  return { slug, id: await connectMcp(request, slug, mcp, modes) }
+}
+
+/** Removes the permissions on `operation` that `who` may remove, so no later spec finds one. */
+export async function removeOwnPermissions(request: APIRequestContext, who: Actor, operation: string) {
+  const perms = await call(request, who, 'GET', '/api/permissions')
+  expect(perms.status, perms.text).toBe(200)
+  for (const p of perms.json.items as { id: string; rev: number; operation: string; can: { remove: boolean } }[]) {
+    if (p.operation !== operation || !p.can.remove) continue
+    const r = await call(request, who, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
+    expect(r.status, r.text).toBe(200)
+  }
+}
+
+/** A connection on the modern fixture's open address with `notes_write` set to `mode`; answers its id. */
+export const connectNotes = (request: APIRequestContext, slug: string, name = 'Notes desk', mode: McpMode = 'write') =>
+  connectMcp(request, slug, `https://${HOSTS.modern}/open/mcp`, { notes_write: mode }, name)
+
+/** No permission left that an admin may remove (their own or anyone's: an admin sees every one). */
+export async function removePermissions(request: APIRequestContext) {
+  const list = await call(request, admin, 'GET', '/api/permissions')
+  expect(list.status, list.text).toBe(200)
+  for (const p of list.json.items as { id: string; rev: number; can: { remove: boolean } }[]) {
+    if (!p.can.remove) continue
+    const r = await call(request, admin, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
+    expect([200, 404], r.text).toContain(r.status)
   }
 }

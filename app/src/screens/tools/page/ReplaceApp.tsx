@@ -1,10 +1,11 @@
 // An Admin replaces the app a sign-in uses (route 166's `client`): the one question, with the new app's ID and secret
 // under it. A login held under the old app ends there (the hub moves the tool to Sign in again), and its tools and
 // permissions stay. The secret is write-only: it empties as it's sent, and nothing shows it back.
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button, Window } from '../../../ui'
+import { useEscape } from '../../../ui/fields'
 import { credentialProblem } from '../connect/flow'
 import { SecretField } from '../connect/FoundStep'
 import { BusyLabel } from './BusyLabel'
@@ -24,16 +25,11 @@ export function ReplaceApp({ name, signedIn, onCancel, onSave }: {
   const idBad = credentialProblem(id.trim(), 512)
   const secretBad = credentialProblem(secret, 4096)
   const held = busy || id.trim() === '' || idBad !== null || secretBad !== null
-  // The window leaves Escape to the screens (as Confirm does): it cancels, unless the app is on its way.
-  const cancel = useRef(() => { if (!busy) onCancel() })
-  useEffect(() => { cancel.current = () => { if (!busy) onCancel() } })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') cancel.current() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  // Escape cancels, unless the app is on its way.
+  const cancel = () => { if (!busy) onCancel() }
+  useEscape(cancel)
   return (
-    <Window onClose={() => cancel.current()} label={`Replace ${name}'s app`} size="sm" layer="confirm" initialFocus="#replace-client-id">
+    <Window onClose={cancel} label={`Replace ${name}'s app`} size="sm" layer="confirm" initialFocus="#replace-client-id">
       <form data-replace-app className="px-5.5 pt-5.5 pb-5" onSubmit={e => {
         e.preventDefault()
         if (held) return

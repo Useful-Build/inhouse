@@ -16,14 +16,9 @@
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { accessMatrix } from '../access-matrix.ts'
-import { api } from '../api.ts'
-import type { ApiParts } from '../api.ts'
-import { checkAccess } from '../auth/matrix.ts'
 import type { Principal } from '../auth/principal.ts'
-import { openStores } from '../db/stores.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
-import { routes } from '../routes.ts'
+import { sendAs as send, signedIn as person } from '../testing/send-as.ts'
 import { recordActivity } from '../activity/store.ts'
 import { addNotice } from '../notices/store.ts'
 import { insertRoutine, insertSlot, routine } from '../routines/test-kit.ts'
@@ -36,20 +31,9 @@ const D = 'm_ab_d'
 const ADMIN = 'm_ab_admin'
 const NAMES = { [A]: 'Ada Fixture-One', [B]: 'Bo Fixture-Two', [D]: 'Di Fixture-Three', [ADMIN]: 'Cy Fixture-Four' }
 
-const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
 const monitor = (): Principal => ({ kind: 'service', name: 'monitor', requestId: `req-${Math.random()}` })
 const WHO = { a: person(A, 'member'), b: person(B, 'member'), d: person(D, 'member'), admin: person(ADMIN, 'admin') }
 
-const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
-async function send(principal: Principal, method: 'GET' | 'POST', path: string, body?: unknown) {
-  const parts: ApiParts = { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => openStores(e), routes, accessMatrix, changed: async () => {} }
-  const req = new Request(`http://brand.localhost:8787${path}`, {
-    method, body: body === undefined ? undefined : JSON.stringify(body),
-    headers: body === undefined ? {} : { 'Content-Type': 'application/json', Origin: 'http://brand.localhost:8787' },
-  })
-  const res = await api(parts, req, env, ctx, 'req-test')
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> }
-}
 type Item = { id: string; unread: boolean; person?: string; text: string }
 const bell = async (p: Principal) => (await send(p, 'GET', '/api/notifications')).body.items as Item[]
 const readRows = async (member: string) => (await db.prepare('SELECT notice_id FROM notice_reads WHERE member_id = ? ORDER BY notice_id').bind(member).all<{ notice_id: string }>()).results.map(r => r.notice_id)
@@ -128,7 +112,7 @@ describe('read state is on the server (failure 2)', () => {
 
 describe('Activity paging (failure 3)', () => {
   const total = (n: number) => db.batch(Array.from({ length: n }, (_, i) => recordActivity(db,
-    { template: 'morning_check_ran', fields: { items: i }, kind: 'read', atMs: NOW + Math.floor(i / 2) * 1000 }, { source: 'routine-slot', key: `k${i}` })))
+    { template: 'morning_check_ran', fields: { items: i }, atMs: NOW + Math.floor(i / 2) * 1000 }, { source: 'routine-slot', key: `k${i}` })))
   type Line = { result: string; at: { ms: number } }
   test.prop([fc.integer({ min: 0, max: 15 }), fc.integer({ min: 1, max: 9 })], { numRuns: 15 })('every line once, newest first, ties included', async (count, limit) => {
     await db.prepare('DELETE FROM activity_lines').run()
@@ -184,8 +168,8 @@ describe('names render at read, from ids (failure 5)', () => {
   const dump = async () => JSON.stringify([(await db.prepare('SELECT * FROM activity_lines ORDER BY n').all()).results, (await db.prepare('SELECT * FROM notices ORDER BY id').all()).results])
   it('a pseudonymised member reads A former member, with no UPDATE of either table, and no name is ever stored', async () => {
     await db.batch([
-      recordActivity(db, { template: 'routine_made', fields: {}, kind: 'change', actorId: A, atMs: NOW }, { source: 'routine', key: 'made-a' }),
-      recordActivity(db, { template: 'library_uploaded', fields: { files: 2 }, kind: 'change', actorId: B, atMs: NOW + 1 }, { source: 'library', key: 'up-b' }),
+      recordActivity(db, { template: 'routine_made', fields: {}, actorId: A, atMs: NOW }, { source: 'routine', key: 'made-a' }),
+      recordActivity(db, { template: 'library_uploaded', fields: { files: 2 }, actorId: B, atMs: NOW + 1 }, { source: 'library', key: 'up-b' }),
       db.prepare("INSERT INTO notices (id, audience, template, fields_json, icon, person_id, at_ms, link_json, source) VALUES ('n_person_a', 'team', 'morning_check_found', '{\"items\":1}', 'x', ?, 9000, '{\"to\":\"page\",\"page\":\"today\"}', 'morning-check')").bind(A),
     ])
     const lines = async () => ((await send(WHO.admin, 'GET', '/api/activity')).body.items as { text: string; who: string; actorId?: string }[]).map(l => [l.text, l.who, l.actorId])
@@ -203,7 +187,7 @@ describe('names render at read, from ids (failure 5)', () => {
     await expect(db.prepare("UPDATE activity_lines SET actor_id = NULL WHERE actor_id = ?").bind(A).run()).rejects.toThrow(/append-only/)
   })
   it('a removed member who is not deleted keeps their name', async () => {
-    await db.batch([recordActivity(db, { template: 'routine_deleted', fields: {}, kind: 'change', actorId: D, atMs: NOW }, { source: 'routine', key: 'del-d' })])
+    await db.batch([recordActivity(db, { template: 'routine_deleted', fields: {}, actorId: D, atMs: NOW }, { source: 'routine', key: 'del-d' })])
     await db.prepare("UPDATE members SET status = 'removed', removed_at_ms = ? WHERE id = ?").bind(NOW, D).run()
     expect(((await send(WHO.a, 'GET', '/api/activity')).body.items as { who: string }[])[0].who).toBe(NAMES[D])
   })
@@ -221,7 +205,7 @@ describe('Activity: a routine run\'s Steps (failure 7)', () => {
       await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'A routine run', 0, 0)").bind(chatId).run()
       const runId = `r_ab${String(items).padStart(2, '0')}${Math.random().toString(36).slice(2, 10)}`.padEnd(24, 'A')
       const slot = await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW, creator_id: creator, chat_id: chatId, run_id: runId })
-      await db.batch([recordActivity(db, { template: 'morning_check_ran', fields: { items }, kind: 'read', trace: runId, atMs: NOW + items }, { source: 'routine-slot', key: slot.slot_key })])
+      await db.batch([recordActivity(db, { template: 'morning_check_ran', fields: { items }, trace: runId, atMs: NOW + items }, { source: 'routine-slot', key: slot.slot_key })])
       return { runId, slotKey: slot.slot_key }
     }
     const lines = { [A]: await lineOf(A, 1), [ADMIN2]: await lineOf(ADMIN2, 2), m_system: await lineOf('m_system', 3) }
@@ -242,7 +226,7 @@ describe('Activity: a routine run\'s Steps (failure 7)', () => {
     await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'A routine run', 0, 0)").bind(chatId).run()
     const runId = `r_ablost${Math.random().toString(36).slice(2, 10)}`.padEnd(24, 'A')
     const slot = await insertSlot({ routine_id: r.id, local_date: '2026-06-02', claimed_at_ms: NOW, creator_id: A, chat_id: chatId, run_id: runId, state: 'lost' })
-    await db.batch([recordActivity(db, { template: 'routine_lost', fields: {}, kind: 'problem', trace: runId, atMs: NOW + 10 }, { source: 'routine-slot', key: `${slot.slot_key}|lost` })])
+    await db.batch([recordActivity(db, { template: 'routine_lost', fields: {}, trace: runId, atMs: NOW + 10 }, { source: 'routine-slot', key: `${slot.slot_key}|lost` })])
     const lost = async (p: Principal) => ((await send(p, 'GET', '/api/activity')).body.items as { result: string; trace?: string }[])
       .filter(l => l.result === 'Its result was not saved').map(l => l.trace ?? null)
     expect(await lost(WHO.a)).toEqual([runId])

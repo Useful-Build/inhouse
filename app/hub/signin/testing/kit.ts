@@ -96,7 +96,6 @@ export class FakeShop {
   /** Wraps each delivery (fast-check's scheduler, in interleaving tests). */
   deliver: <T>(p: Promise<T>, label: string) => Promise<T> = p => p
   hosts = new Set<string>()
-  apiVersionHeader: string | null = null
 
   constructor(now: () => number) {
     this.now = now
@@ -132,7 +131,7 @@ export class FakeShop {
     } else if (this.readMode.kind === 'response') {
       res = Promise.resolve(this.readMode.make())
     } else {
-      const version = this.apiVersionHeader ?? url.pathname.split('/')[3] ?? ''
+      const version = url.pathname.split('/')[3] ?? ''
       res = Promise.resolve(
         new Response(JSON.stringify({ data: { shop: { name: 'Example Fixture' } } }), {
           status: 200,
@@ -177,9 +176,9 @@ export type Harness = {
   config: { value: ShopifyConfig | null }
 }
 
-export function harness(opts: { store?: MemStore; ring?: { json: string | undefined }; clock?: { ms: number }; secret?: string } = {}): Harness {
+export function harness(opts: { ring?: { json: string | undefined }; clock?: { ms: number }; secret?: string } = {}): Harness {
   const clock = opts.clock ?? { ms: START_MS }
-  const store = opts.store ?? new MemStore()
+  const store = new MemStore()
   const alarm = new FakeAlarm()
   const shop = new FakeShop(() => clock.ms)
   const ring = opts.ring ?? { json: ringJson(['k1'], 'k1') }

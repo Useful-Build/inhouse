@@ -35,11 +35,31 @@ export function SecretField({ id, label, value, onChange, hint, problem, aside, 
   )
 }
 
-function Row({ k, children, joined }: { k: string; children: ReactNode; /** Follows another row with no gap between (the line above is that row's). */ joined?: boolean }) {
+export function Row({ k, children, joined }: { k: string; children: ReactNode; /** Follows another row with no gap between (the line above is that row's). */ joined?: boolean }) {
   return (
     <div className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-divider py-2.5 text-sm ${joined ? '' : 'first:border-t'}`}>
       <dt className="w-28 flex-none text-muted-foreground">{k}</dt>
       <dd className="m-0 min-w-0 flex-1 text-pretty wrap-anywhere">{children}</dd>
+    </div>
+  )
+}
+
+/** The two fields that name the tool and say what it's for, each with the reason it can't be saved. */
+export function NameFields({ name, about, onChange, className }: { name: string; about: string; onChange: (name: string, about: string) => void; className: string }) {
+  const nameBad = nameProblem(name)
+  const aboutBad = aboutProblem(about)
+  return (
+    <div className={className}>
+      <div>
+        <Label htmlFor="connect-name" className="mb-1.5 block text-sm font-strong">Name</Label>
+        <Input id="connect-name" autoComplete="off" value={name} aria-invalid={nameBad !== null} aria-describedby={nameBad ? 'connect-name-problem' : undefined} onChange={e => onChange(e.target.value, about)} />
+        {nameBad && <p id="connect-name-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{nameBad}</p>}
+      </div>
+      <div>
+        <Label htmlFor="connect-about" className="mb-1.5 block text-sm font-strong">What it's for</Label>
+        <Input id="connect-about" autoComplete="off" value={about} aria-invalid={aboutBad !== null} aria-describedby={aboutBad ? 'connect-about-problem' : undefined} onChange={e => onChange(name, e.target.value)} />
+        {aboutBad && <p id="connect-about-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{aboutBad}</p>}
+      </div>
     </div>
   )
 }
@@ -64,18 +84,7 @@ export function Details({ name, about, onChange }: { name: string; about: string
         </Row>
       </dl>
       {open && (
-        <div className="grid gap-3.5 border-b border-divider py-3">
-          <div>
-            <Label htmlFor="connect-name" className="mb-1.5 block text-sm font-strong">Name</Label>
-            <Input id="connect-name" autoComplete="off" value={name} aria-invalid={nameBad !== null} aria-describedby={nameBad ? 'connect-name-problem' : undefined} onChange={e => { setToggled(true); onChange(e.target.value, about) }} />
-            {nameBad && <p id="connect-name-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{nameBad}</p>}
-          </div>
-          <div>
-            <Label htmlFor="connect-about" className="mb-1.5 block text-sm font-strong">What it's for</Label>
-            <Input id="connect-about" autoComplete="off" value={about} aria-invalid={aboutBad !== null} aria-describedby={aboutBad ? 'connect-about-problem' : undefined} onChange={e => { setToggled(true); onChange(name, e.target.value) }} />
-            {aboutBad && <p id="connect-about-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{aboutBad}</p>}
-          </div>
-        </div>
+        <NameFields className="grid gap-3.5 border-b border-divider py-3" name={name} about={about} onChange={(n, a) => { setToggled(true); onChange(n, a) }} />
       )}
     </>
   )

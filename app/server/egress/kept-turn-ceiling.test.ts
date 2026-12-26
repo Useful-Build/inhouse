@@ -8,11 +8,11 @@
 //  1. the chat's second turn (the one a kept process serves) is admitted past its own per-turn ceiling;
 //  2. it gets less than a fresh turn would (the first turn's spend counted against it), so keeping cuts a turn short.
 import { describe, expect, it } from 'vitest'
-import { harness as egressHarness, egressRequest, GRANT, NO_CAPTURE } from './testing/harness.ts'
-import type { Harness as EgressHarness } from './testing/harness.ts'
+import { egressRequest, NO_CAPTURE } from './testing/harness.ts'
 import { handleEgress } from './index.ts'
 import { fullAnswer, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../testing/brand-agent/core-harness.ts'
+import { wired } from '../testing/brand-agent/egress-core.ts'
 
 /** Sonnet's per-turn ceiling here: $0.50. The runner's kept query would get 5 of them, $2.50, from the SDK. */
 const CEILING = 500_000
@@ -24,16 +24,6 @@ async function turnOn(h: Harness, key: string): Promise<string> {
   await settle()
   expect(h.turn(a.turnId).state).toBe('live')
   return a.turnId
-}
-
-/** The egress with its BrandAgent calls answered by the core (the real gate, room and ledger queue). */
-async function wired(h: Harness, turnId: string): Promise<EgressHarness> {
-  const e = await egressHarness({}, { ...GRANT, turnId })
-  e.rpc.admitModelCall = (t, c, w) => h.core.admitModelCall(t, c, w)
-  e.rpc.renewModelCall = async (t, c, u) => h.core.renewModelCall(t, c, u)
-  e.rpc.releaseModelCall = async (t, c, end) => h.core.releaseModelCall(t, c, end)
-  e.rpc.modelRoom = (t, w) => h.core.modelRoom(t, w)
-  return e
 }
 
 /** One model call as a CLI makes it: a short message, up to 10,000 tokens out, all of them used. */

@@ -44,18 +44,8 @@ const page = async (request: APIRequestContext, who: Actor, query = ''): Promise
   expect(r.status, r.text).toBe(200)
   return r.json
 }
-/** Every page of the Library (`deleted` for the trash), following `nextCursor`; the query's own `?` and `&` are handled here (allPages appends its own `?limit`). */
-const pagesOf = async (request: APIRequestContext, who: Actor, deleted = false, limit = 100): Promise<File_[]> => {
-  const items: File_[] = []
-  let cursor: string | null = null
-  do {
-    const r = await call(request, who, 'GET', `/api/library?limit=${limit}${deleted ? '&deleted=1' : ''}${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`)
-    expect(r.status, r.text).toBe(200)
-    items.push(...r.json.items)
-    cursor = r.json.nextCursor
-  } while (cursor !== null)
-  return items
-}
+/** Every page of the Library (`deleted` for the trash). */
+const pagesOf = async (request: APIRequestContext, who: Actor, deleted = false) => (await allPages<File_>(request, who, `/api/library${deleted ? '?deleted=1' : ''}`, 100)).items
 const ids = async (request: APIRequestContext, who: Actor) => (await pagesOf(request, who)).map(f => f.id)
 const write = (request: APIRequestContext, who: Actor, to: 'delete' | 'restore', items: { id: string; ifRev: number }[]) => call(request, who, 'POST', `/api/library/${to}`, { json: { items } })
 

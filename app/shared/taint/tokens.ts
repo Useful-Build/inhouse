@@ -362,12 +362,6 @@ function decodePercentOnce(s: string): string {
   }
 }
 
-/** Two rounds of percent-decoding, preserving original case. */
-export function decodePercentTwoRounds(s: string): string {
-  const r1 = decodePercentOnce(s)
-  return r1 === s ? r1 : decodePercentOnce(r1)
-}
-
 /** Decodes base64 or base64url (with or without `=` padding) to UTF-8; a dangling sixth-bit character is dropped. */
 function decodeBase64(s: string): string | null {
   let std = s.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/')
@@ -599,7 +593,7 @@ function scanArgString(raw: string, sink: Sink, nest: number): void {
     const bare = f.replace(ALLOWED_INVISIBLE_ALL, '')
     if (bare === f) continue
     forms.add(bare)
-    // A joiner inside a percent escape (`%4‍0`) hides it until the joiner is out (PR 911 delta): decode the bare form too.
+    // A joiner inside a percent escape (`%4‍0`) hides it until the joiner is out: decode the bare form too.
     const bare1 = decodePercentOnce(bare)
     forms.add(bare1)
     forms.add(decodePercentOnce(bare1))

@@ -2,21 +2,12 @@
 // `state` carries the fixtures' log, `set` revokes a fixture key, `reset` undoes both. Ways it can fail: the hook reads
 // another fixtures instance than the seam serves; a revoke outlives `reset`; an unknown key name is applied.
 import { env } from 'cloudflare:test'
-import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { CallerScope, ConnectGateway } from '../../index/contract'
 import { modernRequest } from '../../../test/upstreams/mcp/modern'
 import { REST_BASE, REST_KEY } from '../../../test/upstreams/rest/server'
 import { upstreamFor } from '../../signin/signin'
+import { call, value } from '../gateway-client'
 
-const server: CallerScope = { kind: 'server', job: 'test-fakes', requestId: 'req-m4f' }
-const gw = exports as unknown as { ConnectGateway: Required<ConnectGateway> }
-const call = (op: unknown) => gw.ConnectGateway.testFakes(server, op)
-const value = async <T = Record<string, unknown>>(op: unknown): Promise<T> => {
-  const r = await call(op)
-  if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`)
-  return r.value as T
-}
 // Every request goes through the hub's own upstream path, so the singleton test-fakes DO serves it: only that DO may
 // write the fixtures' log it keeps in its storage (../fixture-log-store.ts).
 const fetchUpstream = async (req: Request) => (await upstreamFor(env))(req)
@@ -58,10 +49,9 @@ describe('the fixtures in the test-fakes hook', () => {
     expect(await list(url)).toEqual(before)
   })
 
-  it('revokeLogins ends every fixture login; clockMs moves the fixtures clock; reset restores both', async () => {
+  it('clockMs moves the fixtures clock; reset restores both', async () => {
     await value({ op: 'set', fixtures: { clockMs: 1_000 } })
     expect((await value<{ fixtures: { clockMs: number } }>({ op: 'state' })).fixtures.clockMs).toBe(1_000)
-    await value({ op: 'set', fixtures: { revokeLogins: true } })
     await value({ op: 'reset' })
     expect((await value<{ fixtures: { clockMs: number } }>({ op: 'state' })).fixtures.clockMs).toBe(Date.UTC(2026, 10, 28, 9, 0, 0))
   })

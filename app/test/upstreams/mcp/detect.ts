@@ -15,7 +15,7 @@
 // A detect probe's request log (index.ts `log`) shows each line it sent: the control for "no cross-origin redirect
 // followed, no credential, no registration, no tool call".
 
-import { HOSTS, json } from './wire'
+import { HOSTS, json } from './wire.ts'
 
 export type DetectOutcome = 'open' | 'signin' | 'signin_needs_app' | 'key' | 'blocked' | 'not_mcp'
 

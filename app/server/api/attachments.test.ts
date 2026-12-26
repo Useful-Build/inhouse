@@ -107,8 +107,7 @@ describe('route 39: a # in the name (S-14)', () => {
     const body = (await res.json()) as { fileId: string; path: string; name: string }
     expect(body.name).toBe('Invoice No. 1042.pdf')
     expect(body.path).toBe(`inputs/${body.fileId}-Invoice No. 1042.pdf`)
-    const list = await call(listChatFiles, personPrincipal(OWNER, 'member'), { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
-    expect(((await list.json()) as { items: { name: string }[] }).items.map(i => i.name)).toEqual(['Invoice No. 1042.pdf'])
+    expect(((await (await list(personPrincipal(OWNER, 'member'), chatId)).json()) as { items: { name: string }[] }).items.map(i => i.name)).toEqual(['Invoice No. 1042.pdf'])
     const got = await call(getFile, personPrincipal(OWNER, 'member'), { method: 'GET', path: `/api/files/${body.fileId}`, params: { fileId: body.fileId } })
     expect(got.headers.get('content-disposition')).toContain('filename="Invoice No. 1042.pdf"')
   })
@@ -124,11 +123,10 @@ describe('route 40 (failure 2)', () => {
   it("the owner's list; another person's is 404", async () => {
     const chatId = await newChat()
     await upload(chatId, '# a', 'a.md')
-    const list = (p: Principal) => call(listChatFiles, p, { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
-    const own = await list(personPrincipal(OWNER, 'member'))
+    const own = await list(personPrincipal(OWNER, 'member'), chatId)
     expect(own.status).toBe(200)
     expect(((await own.json()) as { items: { name: string }[] }).items.map(i => i.name)).toEqual(['a.md'])
-    expect((await list(personPrincipal(OTHER, 'admin'))).status).toBe(404)
+    expect((await list(personPrincipal(OTHER, 'admin'), chatId)).status).toBe(404)
   })
 
   // One door (plan 2.5): an Admin gets the same 404 as a Member on a Member's chat files and on another Admin's.
@@ -136,13 +134,9 @@ describe('route 40 (failure 2)', () => {
     for (const owner of [OWNER, ADMIN2]) {
       const chatId = await newChat(owner)
       expect((await upload(chatId, '# a', 'a.md', owner)).status).toBe(201)
-      const list = async (p: Principal) => {
-        const res = await call(listChatFiles, p, { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
-        return { status: res.status, body: await res.json() }
-      }
-      const asMember = await list(personPrincipal(OTHER, 'member'))
+      const asMember = await answer(list(personPrincipal(OTHER, 'member'), chatId))
       expect(asMember, owner).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
-      expect(await list(personPrincipal(ADMIN, 'admin')), owner).toEqual(asMember)
+      expect(await answer(list(personPrincipal(ADMIN, 'admin'), chatId)), owner).toEqual(asMember)
     }
   })
 })
@@ -163,7 +157,6 @@ describe('route 41 (failures 3, 4)', () => {
     const upRes = await upload(chatId, 'sku,qty\n', encodeURIComponent('stock "Q1".csv'))
     expect(upRes.status).toBe(201)
     const up = (await upRes.json()) as { fileId: string }
-    const get = (p: Principal, fileId: string) => call(getFile, p, { method: 'GET', path: `/api/files/${fileId}`, params: { fileId } })
     expect((await get(personPrincipal(OTHER, 'admin'), up.fileId)).status).toBe(404)
     const res = await get(personPrincipal(OWNER, 'member'), up.fileId)
     expect(res.status).toBe(200)
@@ -234,10 +227,7 @@ describe("routes 40 and 41: a routine run's chat (one door)", () => {
       return fileId
     }
     const ask = (chatId: string, fileId: string) => ({
-      list: async (p: Principal) => {
-        const res = await call(listChatFiles, p, { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
-        return { status: res.status, body: await res.json() }
-      },
+      list: (p: Principal) => answer(list(p, chatId)),
       read: async (p: Principal) => {
         const res = await call(getFile, p, { method: 'GET', path: `/api/files/${fileId}`, params: { fileId } })
         return { status: res.status, body: await res.text() }
@@ -270,6 +260,8 @@ async function savedOutput(chatId: string, path: string, body: string, type: str
   await files.confirm(chatId, turnId, path, h, 2)
   return id
 }
+const list = (p: Principal, chatId: string) => call(listChatFiles, p, { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
+const answer = async (asked: Promise<Response>) => { const res = await asked; return { status: res.status, body: await res.json() } }
 const get = (p: Principal, fileId: string) => call(getFile, p, { method: 'GET', path: `/api/files/${fileId}`, params: { fileId } })
 
 describe('route 41: a byte range', () => {

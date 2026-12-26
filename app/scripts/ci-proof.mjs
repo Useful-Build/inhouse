@@ -53,6 +53,7 @@ import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { api } from './e2e-shards.mjs'
 
 export const WORKFLOW = '.github/workflows/ci.yml'
 /** The jobs a whole-suite run runs, by display name (a matrix job is `<name> (<leg>)`). */
@@ -285,14 +286,7 @@ export const gitAt = cwd => ({
   },
 })
 
-async function api(route) {
-  const res = await fetch(`${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${process.env.GITHUB_REPOSITORY}/${route}`, {
-    headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(FETCH_MS),
-  })
-  if (!res.ok) throw new Error(`GET ${route}: ${res.status} ${(await res.text()).slice(0, 200)}`)
-  return res.json()
-}
+const read = route => api(route, { token: process.env.GH_TOKEN, signal: AbortSignal.timeout(FETCH_MS) })
 
 /**
  * The proof job's answers for this run, as $GITHUB_OUTPUT lines (the header lists them); each decision is logged.
@@ -330,5 +324,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (!res.ok) throw new Error(`GET ${OIDC_ISSUER}/.well-known/jwks: ${res.status}`)
     return res.json()
   }
-  appendFileSync(out, await answers({ event, mqBase, sha, full: FULL === 'true' }, { repo, read: api, git: gitAt(process.cwd()), readRecord, jwks }))
+  appendFileSync(out, await answers({ event, mqBase, sha, full: FULL === 'true' }, { repo, read, git: gitAt(process.cwd()), readRecord, jwks }))
 }

@@ -21,9 +21,10 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { ALWAYS_LOAD_META_KEY } from '../../../server/mcp/registry.ts'
 import { createScriptedModel, type MessagesRequest, type Scenario } from '../../../test/scripted-model/index.ts'
 import { runSession, type QueryFn } from '../../src/session/core.ts'
-import { config, waitForTicks } from './support/session-harness.ts'
-import { fakeEgress, PROXY_URL } from './support/fake-egress.ts'
+import { config } from './support/session-harness.ts'
 import { testQueryGuards } from './support/test-seams.ts'
+import { fakeEgress, PROXY_URL } from './support/fake-egress.ts'
+import { waitFor } from './support/root-client.ts'
 
 const dirs: string[] = []
 const servers: http.Server[] = []
@@ -134,7 +135,7 @@ async function twoTurns(o: { call: boolean; between?: (s: Stub) => void; second?
   const a = session(s, egress, legacy)
   const one = config({ prompt: 'one', actions: true, maxTurns: 8 })
   a.deliver({ type: 'run', config: one, keep: true })
-  await waitForTicks(() => a.idles() === 1 || a.ends().some((e) => e.type === 'failed'))
+  await waitFor(() => a.idles() === 1 || a.ends().some((e) => e.type === 'failed'))
   const first = { initialize: count(s.mcp, 'initialize'), list: count(s.mcp, 'tools/list'), discover: count(s.mcp, 'server/discover'), models: s.modelTools.length }
   o.between?.(s)
   let b = a
@@ -145,11 +146,11 @@ async function twoTurns(o: { call: boolean; between?: (s: Stub) => void; second?
     // what this pins is the tools its CLI gives the model, so it starts the chat anew.
     b = session(s, egress, legacy)
     b.deliver({ type: 'run', config: config({ ...one, prompt: 'two', runId: 'run-two', sessionId: '0d5c3b9e-6f41-4a2e-8b7d-1c9e2f3a4b5c' }) })
-    await waitForTicks(() => b.ends().length === 1)
+    await waitFor(() => b.ends().length === 1)
   } else {
     const toolLists = Object.fromEntries((Object.keys(ROUTES) as Route[]).map((r) => [ROUTES[r], { names: s.lists[r], gained: o.gained?.includes(r) ?? false }]))
     a.deliver({ type: 'run', config: config({ ...one, prompt: 'two', runId: 'run-two' }), toolLists })
-    await waitForTicks(() => a.idles() === 2 || a.ends().length === 2)
+    await waitFor(() => a.idles() === 2 || a.ends().length === 2)
   }
   b.close()
   await b.done

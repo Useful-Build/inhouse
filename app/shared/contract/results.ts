@@ -6,10 +6,9 @@ import { ActionIdSchema } from './actions.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { MemberIdSchema } from './members.ts'
+import { LocalDateSchema } from './reorder.ts'
 import { SEVERITIES } from './today-kinds.ts'
 
-/** A brand-local calendar date. */
-const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 /** `2026-12` for a month, or `week-2026-12-14` for the week that starts on that Monday. */
 export const RESULTS_PERIOD = /^(\d{4}-(0[1-9]|1[0-2])|week-\d{4}-\d{2}-\d{2})$/
 export const ResultsPeriodSchema = z.string().regex(RESULTS_PERIOD)
@@ -28,8 +27,8 @@ export const ResultsFoundSchema = z.object({
   /** The title of its first card, as Today showed it to the team. */
   title: z.string(),
   sev: z.enum(SEVERITIES),
-  first: DateSchema,
-  last: DateSchema,
+  first: LocalDateSchema,
+  last: LocalDateSchema,
   /** No check has found it gone yet. */
   open: z.boolean(),
   run: RunRefSchema.optional(),
@@ -92,8 +91,8 @@ export const ResultsFixSchema = z.object({
 export const ResultsAnswerSchema = z.object({
   period: ResultsPeriodSchema,
   /** The first day of the period and the day after its last, in the brand's zone. */
-  from: DateSchema,
-  to: DateSchema,
+  from: LocalDateSchema,
+  to: LocalDateSchema,
   /** The first month there is anything to show for, for the picker; null with no check yet. */
   firstMonth: z.string().regex(/^\d{4}-\d{2}$/).nullable(),
   /** The checks of the period that gave a result. */

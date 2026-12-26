@@ -12,13 +12,11 @@ import { expect, fxFor, test } from './support/fx.js'
 import type { ElementHandle, Frame, Page } from '@playwright/test'
 import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, DRAWN_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
 import { FETCH_PROBE_PATH, NAV_PROBE_HOST, NAV_PROBE_PATH, SCRIPT_PROBE_PARAM } from './support/csp-probes.js'
+import { bootPolicy, drawingFrame } from './support/diagram.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const cards = (page: Page) => log(page).locator('[data-md-diagram]')
 const wrapper = (page: Page) => page.locator('iframe[data-diagram-frame]')
-/** The policy the drawing page is written with (src/screens/chat/markdown/diagram-policy.ts), written out. */
-const bootPolicy = (script: string) => `default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; ` +
-  "connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
 /** The wrapper page's policy, its header (diagram-policy.ts WRAPPER_POLICY), written out. */
 const WRAPPER_POLICY = `${bootPolicy("'self'")}; frame-ancestors 'self'`
 
@@ -59,13 +57,6 @@ async function ask(page: Page, question: string, count: number) {
   // The log can read as not busy before the answer has started, so the cards get the answer's whole time to come.
   await expect(cards(page)).toHaveCount(before + count, { timeout: 30_000 })
   for (let i = before; i < before + count; i++) await expect(cards(page).nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
-}
-
-/** The drawing frame (inside the app's wrapper page), where Mermaid runs. */
-async function drawingFrame(page: Page): Promise<Frame> {
-  const outer = await wrapper(page).elementHandle()
-  const inner = await (await outer!.contentFrame())!.locator('iframe').elementHandle()
-  return (await inner!.contentFrame())!
 }
 
 test('Diagram frame (every engine): one of each type draws in one sandboxed srcdoc frame that stays up, its page locked', async ({ page }) => {

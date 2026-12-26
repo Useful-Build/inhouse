@@ -13,7 +13,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ALLOWED_SKILLS, BUILT_IN_TOOLS, OUR_SKILLS, PLUGIN_NAME } from '../runner/src/guards/lists.ts'
+import { BUILT_IN_TOOLS, OUR_SKILLS, PLUGIN_NAME } from '../runner/src/guards/lists.ts'
 import { OUR_SKILL_CHANGES, SKILLS } from '../server/skills/list.ts'
 import { RESERVED_SKILL_NAMES } from '../shared/protocol/brand-skills.ts'
 import { ourSkillPage } from '../server/skills/pages.ts'
@@ -27,7 +27,7 @@ const ALLOWED_TOOLS = ['Bash', 'Read', 'Write', 'Edit']
 
 describe('the skills list', () => {
   it("the page's list is exactly the runner's allowed skills (plugin prefix dropped)", () => {
-    expect(SKILLS.map(s => s.n).sort()).toEqual(ALLOWED_SKILLS.map(s => s.replace(`${PLUGIN_NAME}:`, '')).sort())
+    expect(SKILLS.map(s => s.n).sort()).toEqual(OUR_SKILLS.map(s => s.replace(`${PLUGIN_NAME}:`, '')).sort())
     expect(SKILLS.map(s => s.n).sort()).toEqual(['about-inhouse', 'pdf', 'skill-creator', 'skill-scanner', 'slides', 'spreadsheet', 'word'])
   })
   it('every entry shows on the product with no stage tag', () => {
@@ -133,8 +133,10 @@ describe('each SKILL.md', () => {
   })
 })
 
-/** The skill's own `safe_cell`, run here as a port of the documented rule (the regex is copied from the file, checked below). */
-const NUMBER = /^[+-]?\$?\d[\d,]*(\.\d+)?%?$/
+/** The skill's own `safe_cell`, run here as a port of the documented rule (the regex is read from the file). */
+const pattern = /NUMBER = re\.compile\(r"([^"]+)"\)/.exec(text('spreadsheet'))?.[1]
+if (pattern === undefined) throw new Error("the spreadsheet skill's safe_cell has no NUMBER pattern")
+const NUMBER = new RegExp(`^(?:${pattern})$`)
 const safeCell = (v: string): string => {
   if (v === '') return v
   if (['=', '@', '\t', '\r'].includes(v[0]!)) return `'${v}`

@@ -1,4 +1,4 @@
-// The turn engine's numbers, row types and small helpers, and AgentCore's static members (core.ts is the entry).
+// The turn engine's numbers, row types and small helpers (core.ts is the entry).
 import type { ChatEvent, TurnTiming } from '../../../shared/contract/runs.ts'
 import type { Actor, BrandAgentPorts, DeferDecision, OnEnd, Refusal, TurnEndPayload } from './ports.ts'
 import type { OutputFormat } from '../../../shared/protocol/index.ts'
@@ -17,10 +17,10 @@ import type { TurnWeb } from '../../prompt/web.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 
-// ---------- numbers (p3-design 1.3, 4.3, 4.4, 4.6, 4.11) ----------
 /** A turn's ids as its spans carry them. */
 export const turnAttrs = (t: TurnRow) => ({ 'inhouse.turn_id': t.turn_id, 'inhouse.run_id': t.run_id, 'inhouse.chat_id': t.chat_id, 'inhouse.request_id': t.request_id ?? undefined })
 
+// ---------- numbers (p3-design 1.3, 4.3, 4.4, 4.6, 4.11) ----------
 export const STARTING_DEADLINE_MS = 3 * 60_000
 export const WATCH_EVERY_MS = 60_000
 /** No push for this long on a live turn: ask the runner. */
@@ -296,12 +296,9 @@ export function finishedEvent(t: TurnRow, o: TurnOutcome, timing?: TurnTiming, w
   return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }), ...(timing === undefined ? {} : { timing }), ...(waits ? { waits: true as const } : {}) }
 }
 
-export class AgentCoreStatics {
-
-  /**
-   * The most characters of drawn text one send holds for events it draws late (`typedToGrant`), each at most
-   * `DRAWN_MAX`: they are written back only once the cursor over the events is done. Past it the rest wait for the next
-   * send, as they do past the send's parse budget.
-   */
-  protected static readonly LATE_DRAWN_MAX = 8_000_000
-}
+/**
+ * The most characters of drawn text one send holds for events it draws late (`typedToGrant`), each at most `DRAWN_MAX`:
+ * they are written back only once the cursor over the events is done. Past it the rest wait for the next send, as they do
+ * past the send's parse budget.
+ */
+export const LATE_DRAWN_MAX = 8_000_000

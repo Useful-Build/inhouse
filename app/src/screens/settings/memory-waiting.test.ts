@@ -4,6 +4,7 @@
 // is read as anything but plain text; the demo (no waiting facts) changes; a Member gets a Forget on a team rule, which only an
 // Admin may forget, or loses it on their own.
 import { expect, it, vi } from 'vitest'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
@@ -20,18 +21,8 @@ const list = (facts: typeof WAITING, o: { status?: W['state']['status']; decidin
 })
 
 function page(o: Partial<Env> = {}, approve = true, tab = 'team-memory') {
-  const data = agent.read()
-  const noop = () => {}
   const me = agent.me()
-  const notify: Env['notify'] = { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop }
-  const env: Env = {
-    agent: agent.getSnapshot(), data, spent: data.usage.total, phone: false,
-    openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-    me: me && { ...me, can: { ...me.can, approveMemory: approve } }, invite: noop, removeMember: noop, product: false,
-    loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify, ...o,
-  }
-  return settingsPage(tab, env)
+  return settingsPage(tab, testEnv(agent, { me: me && { ...me, can: { ...me.can, approveMemory: approve } }, ...o }))
 }
 
 it('an approver sees "Pending approval" first, one row per fact with its text, who and when, Approve and Reject', () => {
@@ -128,7 +119,7 @@ it("Forget on a team rule is an Admin's; a person's own is always theirs", () =>
     const can = { ...agent.me()!.can, approveMemory: approve }
     const rows = page({}, approve, tab).sections.flatMap(s => s.rows).filter(r => r.value === 'Forget')
     expect(rows.length).toBeGreaterThan(0)
-    return [...new Set(rows.map(r => allowance(r, can, true).control))]
+    return [...new Set(rows.map(r => allowance(r, can, true)))]
   }
   expect(forgets('team-memory', false)).toEqual([false])
   expect(forgets('team-memory', true)).toEqual([true])

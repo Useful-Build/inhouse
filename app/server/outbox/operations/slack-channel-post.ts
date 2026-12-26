@@ -28,22 +28,21 @@ export const PostArgsSchema = z.strictObject({
     ctx.addIssue({ code: 'custom', path: [field], message: 'too_long' })
     return true
   }
-  if (a.title === undefined) {
-    const bounded = boundBody(a.text, { escape: false, max: TEXT_MAX })
-    if (!bounded.ok) {
-      ctx.addIssue({ code: 'custom', path: ['text'], message: bounded.reason })
-      return z.NEVER
-    }
-    if (overHub('text', bounded.text, TEXT_MAX)) return z.NEVER
-    return { channel: a.channel, text: bounded.text }
-  }
-  // `report` keeps the text's line breaks, as `boundBody` does; the title is always one line.
-  const bounded = boundNotice({ title: a.title, text: a.text, format: 'report' }, { escape: false })
-  if (!bounded.ok) {
-    ctx.addIssue({ code: 'custom', path: ['text'], message: bounded.reason })
+  const body = boundBody(a.text, { escape: false, max: TEXT_MAX })
+  if (!body.ok) {
+    ctx.addIssue({ code: 'custom', path: ['text'], message: body.reason })
     return z.NEVER
   }
-  if (overHub('text', bounded.text, TEXT_MAX) || overHub('title', bounded.title, TITLE_MAX)) return z.NEVER
+  if (overHub('text', body.text, TEXT_MAX)) return z.NEVER
+  if (a.title === undefined) return { channel: a.channel, text: body.text }
+  // `report` keeps the text's line breaks, as `boundBody` does; the title is always one line. The text passed above, so
+  // a refusal here is the title's.
+  const bounded = boundNotice({ title: a.title, text: a.text, format: 'report' }, { escape: false })
+  if (!bounded.ok) {
+    ctx.addIssue({ code: 'custom', path: ['title'], message: bounded.reason })
+    return z.NEVER
+  }
+  if (overHub('title', bounded.title, TITLE_MAX)) return z.NEVER
   return { channel: a.channel, text: bounded.text, title: bounded.title }
 })
 export type PostArgs = z.output<typeof PostArgsSchema>

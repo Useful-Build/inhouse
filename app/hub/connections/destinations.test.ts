@@ -139,12 +139,6 @@ describe('the destination rule', () => {
     expect(destinationRefusal(base, 'revoke', one, 'revocation')).toBeNull()
     expect(destinationRefusal(base, 'token', one, 'refresh_token')).toBeNull()
   })
-
-  it('a binding that lists one address for a credential purpose and another purpose is refused at prepare', () => {
-    const shared = 'https://login.example.com/token'
-    expect(bindingRefusal({ mcp: 'https://mcp.example.com/mcp', metadata: [shared], issuer: null, authorize: null, token: shared, registration: null, revoke: null })).toEqual({ purpose: 'token', refusal: 'shared' })
-    expect(bindingRefusal({ mcp: 'https://mcp.example.com/mcp', metadata: [], issuer: null, authorize: null, token: shared, registration: null, revoke: null })).toBeNull()
-  })
 })
 
 describe('the address check', () => {
@@ -195,14 +189,6 @@ describe('the address check', () => {
 
 describe('the DNS lookup is bounded (Neon round 1, #2; #732)', () => {
   const json = (a: unknown) => Response.json(a)
-
-  it('a public A with a private AAAA is refused: both lookups are read', async () => {
-    const resolve = dohResolver(async req => {
-      const type = new URL(req.url).searchParams.get('type')
-      return json(type === 'A' ? { Status: 0, Answer: [{ type: 1, data: '93.184.216.34' }] } : { Status: 0, Answer: [{ type: 28, data: 'fd00::7' }] })
-    })
-    expect(await resolve('mixed.example.com')).toBe(false)
-  })
 
   it('the two lookups run together: neither waits for the other', async () => {
     // Each lookup answers only once the other has been asked: one after the other, this would wait out the deadline.

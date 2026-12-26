@@ -6,12 +6,11 @@
 //  4. an Activity line is hidden in the product because of the stage it was written for, or shown in the demo below it;
 //  5. Today in the product says "approved" or "caught up" over the morning check's cards, which nobody approved (their
 //     drafts are placeholders, server/today/problem.ts);
-//  6. a tool's page in the product claims drafting while no write operation on it is enabled, or hides it once one is;
-//  7. Approvals shows "Waiting for you 0" and "All caught up" under an action that waits.
+//  6. a tool's page in the product claims drafting while no write operation on it is enabled, or hides it once one is.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { ActivityLine, AgentData, Instant, StageIndex, ToolDetail } from '../agent/types'
-import { PRODUCT_STAGE, STAGE_TAGS, activityRows, lookIds, showDraftsSection, stageLocked, todayCopy, toolAccess, toolView } from './derive'
+import { PRODUCT_STAGE, STAGE_TAGS, activityRows, lookIds, stageLocked, todayCopy, toolAccess, toolView } from './derive'
 import { cardProblem } from '../../server/today/problem'
 import type { Ctx } from './derive'
 import { setNow } from './display'
@@ -89,16 +88,6 @@ describe("Today over the morning check's cards (placeholder drafts)", () => {
   })
   test('the demo has none to look at: its Act copy is unchanged', () => {
     expect(lookIds(ctxOf(1, false, { problems: [item] }))).toEqual([])
-  })
-})
-
-describe('Approvals: the drafts section beside the agent\'s actions', () => {
-  test('hidden while only actions or questions wait; shown with none, or with a draft, or in the demo', () => {
-    const ctx = ctxOf(1, true, { problems: [] })
-    expect(showDraftsSection(ctx, 1)).toBe(false)
-    expect(showDraftsSection(ctx, 0)).toBe(true)
-    expect(showDraftsSection(ctxOf(1, false, { problems: [] }), 0)).toBe(true)
-    expect(showDraftsSection(ctxOf(0, false, { problems: [] }), 0)).toBe(false)
   })
 })
 

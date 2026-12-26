@@ -16,11 +16,9 @@
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { MEMBER, MIN, OTHER, SEC, T0, deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, OTHER, SEC, T0, deferred, ev, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { SocketPrincipal } from './sockets.ts'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import type { Refusal } from './ports.ts'
 import { hashRunToken } from './tokens.ts'
 import type { FakeSocket } from './testing/fake-socket.ts'
 import { runAuthoritySweep } from './authority.ts'
@@ -35,10 +33,6 @@ const admin: SocketPrincipal = { ...owner, memberId: 'm_admin', role: 'admin' }
 const admin2: SocketPrincipal = { ...owner, memberId: 'm_admin2', role: 'admin' }
 const smoke: SocketPrincipal = { kind: 'smoke', memberId: 'm_smoke', role: null, expMs: null }
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 /** A live run of `MEMBER` in chat c1 with seqs 1-3 stored: run.started, turn.queued, turn.started. */
 async function liveRun(h: Harness, chat = 'c1', key = 'key-sock1') {
   const a = ok(await h.submit(chat, key))
@@ -708,8 +702,7 @@ describe('live frames (the live lane)', () => {
     expect(h.core.liveFrames(hash, { turnId: 't_other', frames: [text(0, 'Hi', 0)] })).toEqual({ refused: 'scope' })
     h.push(a.turnId, ev.checkpoint(1), ev.success())
     v2.take()
-    const after = h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'Hi', 2)] })
-    expect('refused' in after || !after.followed).toBe(true)
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'Hi', 2)] })).toEqual({ followed: false })
     expect(v2.take()).toEqual([])
   }))
 

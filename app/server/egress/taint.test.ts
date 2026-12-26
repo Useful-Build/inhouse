@@ -13,6 +13,7 @@ import {
   filterKeyOf, TAINT_MAX_ROWS, TAINT_MAX_TOKENS_PER_RESULT, TAINT_FULL_GUARD_MS, TAINT_TTL_MS, TaintOverflowError, taintStore, type TaintStore,
 } from './taint.ts'
 import { egressRequest, GRANT, harness } from './testing/harness.ts'
+import { recordingD1 } from '../testing/counting-d1.ts'
 import { handleWebFetch, webRefusalBody, type FetchRecord } from './webfetch.ts'
 import { decodeJsonEscapes } from '../../shared/taint/tokens.ts'
 
@@ -29,6 +30,30 @@ const leaks = (store: TaintStore, url: string) => store.checkUrl(new URL(url))
 /** Whether a token's digest is in the table (whatever its age). */
 const stored = async (token: string) =>
   (await db.prepare('SELECT 1 AS hit FROM egress_taint WHERE digest = ?').bind(await digestToken(HASH_KEY, token)).first()) !== null
+
+/** One WebFetch through the egress's own handler with this leak check: the answer, and the network calls, logs and records it made. */
+async function fetchWith(url: string, checkLeak: (u: URL) => Promise<boolean>) {
+  const network: string[] = []
+  const logs: Record<string, unknown>[] = []
+  const records: FetchRecord[] = []
+  const later: Promise<unknown>[] = []
+  const res = await handleWebFetch(new Request(url), {
+    fetchOn: async () => true,
+    hostList: async () => 'docs.example.com',
+    fetchMode: async () => 'list', ownHosts: () => [], claimTyped: async () => false,
+    checkLeak,
+    fetch: (async (input: RequestInfo | URL) => {
+      network.push(String(input))
+      return new Response('ok')
+    }) as typeof fetch,
+    log: e => { logs.push(e) },
+    record: async r => { records.push(r) },
+    noteRecordFailure: async () => undefined,
+    waitUntil: p => { later.push(p) },
+  })
+  await Promise.all(later)
+  return { res, network, logs, records }
+}
 
 beforeAll(async () => {
   await db
@@ -427,14 +452,7 @@ describe('expiry and row cap', () => {
   })
 
   it('counts rows only when the rowid span passes the cap, and keeps the cap after refresh churn', async () => {
-    const sql: string[] = []
-    const watched = new Proxy(db, {
-      get(target, prop) {
-        if (prop === 'prepare') return (q: string) => { sql.push(q); return target.prepare(q) }
-        const v = Reflect.get(target, prop) as unknown
-        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v
-      },
-    })
+    const { db: watched, sql } = recordingD1(db)
     let now = BASE_NOW
     const store = taintStore(watched, HASH_KEY, () => now, { maxRows: 6, evictBatch: 10 })
     await store.capture('a1@example.com a2@example.com a3@example.com', { route: 'mcp' })
@@ -502,14 +520,7 @@ describe('a flood of junk closes fetch rather than opening it (#427, M3-F)', () 
   })
 
   it('the full check counts rows only when the oldest row is recent and the rowid span reaches the cap', async () => {
-    const sql: string[] = []
-    const watched = new Proxy(db, {
-      get(target, prop) {
-        if (prop === 'prepare') return (q: string) => { sql.push(q); return target.prepare(q) }
-        const v = Reflect.get(target, prop) as unknown
-        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v
-      },
-    })
+    const { db: watched, sql } = recordingD1(db)
     let now = BASE_NOW
     const store = taintStore(watched, HASH_KEY, () => now, { maxRows: 3, evictBatch: 10 })
     await store.capture('c1@example.com c2@example.com', { route: 'mcp' })
@@ -600,21 +611,7 @@ describe('a text file past 5,000 tokens: the per-file filter (S-18)', () => {
     expect(await store.anyTainted(['buyer8000@shop-example.net'])).toBe(false)
 
     // One layer further: a real WebFetch through the egress's fetch handler, refused before any network call.
-    const network: string[] = []
-    const fetchRes = await handleWebFetch(new Request(`https://docs.example.com/lookup?e=${encodeURIComponent('buyer7777@shop-example.net')}`), {
-      fetchOn: async () => true,
-      hostList: async () => 'docs.example.com',
-      fetchMode: async () => 'list', ownHosts: () => [], claimTyped: async () => false,
-      checkLeak: u => store.checkUrl(u),
-      fetch: (async (input: RequestInfo | URL) => {
-        network.push(String(input))
-        return new Response('ok')
-      }) as typeof fetch,
-      log: () => undefined,
-      record: async () => undefined,
-      noteRecordFailure: async () => undefined,
-      waitUntil: () => undefined,
-    })
+    const { res: fetchRes, network } = await fetchWith(`https://docs.example.com/lookup?e=${encodeURIComponent('buyer7777@shop-example.net')}`, u => store.checkUrl(u))
     expect(fetchRes.status).toBe(403)
     expect(await fetchRes.text()).toBe(webRefusalBody('leak'))
     expect(network).toEqual([])
@@ -704,12 +701,11 @@ describe('a text file past 5,000 tokens: the per-file filter (S-18)', () => {
   })
 
   it('a filter lookup reads its own bucket through the index, never the whole table', async () => {
-    const plan = await db
-      .prepare(
-        "EXPLAIN QUERY PLAN SELECT 1 AS hit FROM json_each(?) AS c CROSS JOIN egress_taint_files AS f WHERE f.bucket = substr(c.value, 1, 3) AND f.seen_at_ms >= ? AND instr(f.digests, ',' || c.value || ',') > 0 LIMIT 1",
-      )
-      .bind('["0123"]', 0)
-      .all<{ detail: string }>()
+    const { db: watched, sql } = recordingD1(db)
+    await taintStore(watched, HASH_KEY, () => BASE_NOW).anyTainted(['buyer7777@shop-example.net'])
+    const lookups = sql.filter(q => q.includes('egress_taint_files'))
+    expect(lookups).toHaveLength(1)
+    const plan = await db.prepare(`EXPLAIN QUERY PLAN ${lookups[0]!}`).bind('["0123"]', 0).all<{ detail: string }>()
     const details = plan.results.map(r => r.detail)
     expect(details.some(d => /SEARCH f USING INDEX sqlite_autoindex_egress_taint_files_1 \(bucket=\?\)/.test(d)), details.join(' | ')).toBe(true)
   })
@@ -844,25 +840,7 @@ describe('fail closed on capture and check failures', () => {
   })
 
   it('a failed leak check refuses the fetch with leak before DNS or page request', async () => {
-    const networkCalls: string[] = []
-    const logs: Record<string, unknown>[] = []
-    const records: FetchRecord[] = []
-    const later: Promise<unknown>[] = []
-    const res = await handleWebFetch(new Request('https://docs.example.com/clean'), {
-      fetchOn: async () => true,
-      hostList: async () => 'docs.example.com',
-      fetchMode: async () => 'list', ownHosts: () => [], claimTyped: async () => false,
-      checkLeak: async () => { throw new Error('d1 unreachable') },
-      fetch: (async (input: RequestInfo | URL) => {
-        networkCalls.push(String(input))
-        return new Response('ok')
-      }) as typeof fetch,
-      log: e => { logs.push(e) },
-      record: async r => { records.push(r) },
-      noteRecordFailure: async () => undefined,
-      waitUntil: p => { later.push(p) },
-    })
-    await Promise.all(later)
+    const { res, network: networkCalls, logs, records } = await fetchWith('https://docs.example.com/clean', async () => { throw new Error('d1 unreachable') })
     expect(res.status).toBe(403)
     expect(await res.text()).toBe(webRefusalBody('leak'))
     expect(networkCalls).toEqual([])
@@ -890,21 +868,7 @@ describe('end-to-end on real D1: /hub/ read then WebFetch to a listed host', () 
     )
     expect(hubRes.status).toBe(200)
 
-    const networkCalls: string[] = []
-    const fetchRes = await handleWebFetch(new Request('https://docs.example.com/lookup?order=5550000001001'), {
-      fetchOn: async () => true,
-      hostList: async () => 'docs.example.com',
-      fetchMode: async () => 'list', ownHosts: () => [], claimTyped: async () => false,
-      checkLeak: u => store.checkUrl(u),
-      fetch: (async (input: RequestInfo | URL) => {
-        networkCalls.push(String(input))
-        return new Response('ok')
-      }) as typeof fetch,
-      log: () => undefined,
-      record: async () => undefined,
-      noteRecordFailure: async () => undefined,
-      waitUntil: () => undefined,
-    })
+    const { res: fetchRes, network: networkCalls } = await fetchWith('https://docs.example.com/lookup?order=5550000001001', u => store.checkUrl(u))
     expect(fetchRes.status).toBe(403)
     expect(await fetchRes.text()).toBe(webRefusalBody('leak'))
     expect(networkCalls).toEqual([])

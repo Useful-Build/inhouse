@@ -441,8 +441,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     // A wait given up before this turn was final (r1): the chat state is what the abandonment left; nothing parks again.
     if (fresh.abandoned !== null) return
     if (cp.mainEntries === 0) {
-      this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
-        checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, t.chat_id)
+      this.freshSession(t.chat_id)
       return
     }
     // A deferral the chat waits on, unless its resume was already admitted (the parked turn's late `released`).
@@ -551,7 +550,6 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.endTurn(t, true)
   }
 
-  /** File confirms, one at a time per turn, each idempotent by `(turnId, seq)` (4.2.6). */
   /**
    * The runner's short title for a new chat, kept in D1 when it cleans to a title and the turn's start asked for one
    * (`titleFrom`): a runner can't name a chat the Worker didn't ask it to. The person's tabs read the chat list again.
@@ -590,6 +588,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     return true
   }
 
+  /** File confirms, one at a time per turn, each idempotent by `(turnId, seq)` (4.2.6). */
   async drainEffects(turnId: string): Promise<void> {
     if (this.draining.has(turnId)) return
     this.draining.add(turnId)

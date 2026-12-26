@@ -38,6 +38,21 @@ export function SearchBox({ value, onChange, placeholder, label, className }: {
 }
 
 /**
+ * Escape for a question or a dialog: the window leaves it to the screens, so each listens for it here. One listener for
+ * its life: the screen re-renders while Escape is on its way to the window, and a listener swapped in mid-dispatch would
+ * miss it.
+ */
+export function useEscape(onEscape: () => void): void {
+  const latest = useRef(onEscape)
+  useEffect(() => { latest.current = onEscape })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') latest.current() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
+
+/**
  * The one question before a change that takes something away (Delete, Replace, removing a role): a title, a line on
  * what happens and Cancel or the action. Cancel has focus first, and Escape cancels.
  */
@@ -46,16 +61,7 @@ export function Confirm({ label, title, children, action, onCancel, onConfirm, c
   /** On close, focus this instead of what opened the question. */
   closeFocus?: () => HTMLElement | null
 }) {
-  // The window leaves Escape to the screens, so the question listens for it here.
-  // One listener for the question's life: the screen re-renders while Escape is on its way to the window, and a
-  // listener swapped in mid-dispatch would miss it.
-  const cancel = useRef(onCancel)
-  useEffect(() => { cancel.current = onCancel })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') cancel.current() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  useEscape(onCancel)
   return (
     <Window onClose={onCancel} label={label} size="sm" layer="confirm" initialFocus="[data-cancel]" closeFocus={closeFocus}>
       <div className="px-5.5 pt-5.5 pb-5">

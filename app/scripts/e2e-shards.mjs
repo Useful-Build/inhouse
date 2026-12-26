@@ -26,11 +26,10 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { args, UsageError } from './test-inventory.mjs'
 
 export const TIMINGS_FORMAT = 'e2e-timings/1'
 const INVENTORY_FORMAT = 'test-inventory/1'
-
-class UsageError extends Error {}
 
 /**
  * Every test in a Playwright JSON report (a run's, or `--list`'s), in report order: project, file, title path, ms, and
@@ -133,12 +132,14 @@ export function guard(listed, shards) {
 const readJson = file => {
   try { return JSON.parse(readFileSync(file, 'utf8')) } catch (e) { throw new UsageError(`${file}: ${e.message}`) }
 }
-const output = (k, v) => { if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`) }
+export const output = (k, v) => { if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`) }
 const writeTimings = (file, data) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ format: TIMINGS_FORMAT, ...data }) + '\n') }
 
-async function api(route) {
+/** GET `route` under this repo's API; an answer that isn't ok throws. */
+export async function api(route, { token = process.env.GITHUB_TOKEN, signal } = {}) {
   const res = await fetch(`${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${process.env.GITHUB_REPOSITORY}/${route}`, {
-    headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
+    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
+    signal,
   })
   if (!res.ok) throw new Error(`GET ${route}: ${res.status} ${(await res.text()).slice(0, 200)}`)
   return res.json()
@@ -172,18 +173,6 @@ export function durationsOf(reports) {
   const tests = {}
   for (const r of reports) for (const t of testsOf(r)) tests[keyOf(t)] = Math.max(tests[keyOf(t)] ?? 0, t.ms)
   return tests
-}
-
-function args(argv) {
-  const out = { _: [] }
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (!a.startsWith('--')) { out._.push(a); continue }
-    const v = argv[++i]
-    if (v === undefined) throw new UsageError(`${a} needs a value`)
-    out[a.slice(2)] = v
-  }
-  return out
 }
 
 export async function main(argv, log = console.log) {

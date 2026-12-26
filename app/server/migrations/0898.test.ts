@@ -17,33 +17,13 @@ import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { MEMBERS_APPROVE_KEY } from '../permissions/members-approve.ts'
+import { schemaOf, statementsOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
 const db = e.RESTORE_DB
-/** A statement without its comment lines, on one line. */
-const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
 const m0898 = migrations.find(m => m.name.startsWith('0898_'))
-const statements = (m0898?.queries ?? []).map(clean).filter(q => q.length > 0)
-
-type Entry = { type: string; name: string; tbl_name: string; sql: string | null }
-async function schemaOf() {
-  const entries = (await db.prepare(
-    "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY type, name",
-  ).all<Entry>()).results
-  const tables = []
-  for (const t of entries.filter(x => x.type === 'table')) {
-    const q = (sql: string) => db.prepare(sql).bind(t.name).all<Record<string, unknown>>().then(r => r.results)
-    tables.push({
-      name: t.name,
-      columns: await q('SELECT name, type, "notnull", dflt_value, pk, hidden FROM pragma_table_xinfo(?) ORDER BY cid'),
-      foreignKeys: await q('SELECT "table", "from", "to", on_update, on_delete FROM pragma_foreign_key_list(?) ORDER BY id, seq'),
-      indexes: await q('SELECT name, "unique", origin, partial FROM pragma_index_list(?) ORDER BY name'),
-    })
-  }
-  const others = entries.filter(x => x.type !== 'table').map(x => ({ ...x, sql: x.sql === null ? null : clean(x.sql) }))
-  return { tables, others }
-}
+const statements = statementsOf(m0898)
 
 const ACTION = (id: string, operation: string, accountId: string) => db.prepare(
   `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
@@ -73,12 +53,12 @@ beforeAll(async () => {
     ACTION('ac_0898_desk', 'mcp.tool.call', 'mcp:desk'),
     ACTION('ac_0898_shop', 'shopify.order.tag_add', 'shopify:store'),
   ])
-  schemaBefore = await schemaOf()
+  schemaBefore = await schemaOf(db)
   rowsBefore = await rows()
   const mine = migrations.filter(m => m.name.startsWith('0898_'))
   expect(mine.map(m => m.name)).toEqual(['0898_outbox_mark_rev.sql'])
   await applyD1Migrations(db, mine)
-  schemaAfter = await schemaOf()
+  schemaAfter = await schemaOf(db)
   rowsAfter = await rows()
 })
 

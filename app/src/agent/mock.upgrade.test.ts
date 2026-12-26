@@ -72,9 +72,10 @@ describe('an old value that cannot convert is dropped and reported (failure 2), 
   })
 
   test('the stored demo from before the seam loads with nothing dropped, except the reorder it approved: that is a finding now (issue 747), dropped without a warning', () => {
-    const s = load({}).getSnapshot()
+    const agent = load({})
     expect(warn).not.toHaveBeenCalled()
-    expect(s.approved).toEqual({})
+    expect(agent.getSnapshot().approved).toEqual({})
+    expect(agent.me()?.memberId).toBe('m_sam')
   })
 })
 
@@ -170,13 +171,6 @@ describe('a demo saved before C2 and C9 loads with ids, roles and photos on the 
     expect(agent.getSnapshot().settings).toEqual({ 'a:0': 'm_leo', 'a:1': 'anyone' })
     expect(agent.read().people.approvalRules.slice(0, 3).map(r => r.approver)).toEqual(['m_leo', 'anyone', 'anyone'])
     expect(warned()).toContain('settings.a:2')
-  })
-
-  test('the pre-seam fixture loads: its old reorder approval is gone (issue 747) and nothing is warned', () => {
-    const agent = load({})
-    expect(agent.getSnapshot().approved).toEqual({})
-    expect(agent.me()?.memberId).toBe('m_sam')
-    expect(warn).not.toHaveBeenCalled()
   })
 
   test('a name or id nobody has in a record becomes the signed-in member, with one warning each; an unknown approver id is dropped', () => {

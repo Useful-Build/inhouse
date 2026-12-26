@@ -31,7 +31,7 @@ import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
 import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, TOOL_STAMP_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
 import { SessionMessage } from '../../src/protocol/local.ts'
-import { heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { expectOneEnd, heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { LOCAL_LINE_MAX_BYTES } from '../../src/protocol/ndjson.ts'
 import { API_MAX_CONNECTIONS } from '../../src/server/app.ts'
@@ -59,14 +59,6 @@ const groupAlive = (pid: number) => {
     if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false
     throw e
   }
-}
-
-function expectOneEnd(events: RunEvent[]) {
-  expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i))
-  expect(events[0]?.type).toBe('started')
-  const ends = events.filter((e) => e.type === 'finished' || e.type === 'failed')
-  expect(ends).toHaveLength(1)
-  expect(events.at(-1)).toBe(ends[0])
 }
 
 async function stillServes() {
@@ -550,11 +542,46 @@ describe('streams', () => {
     async (runs) => {
       // Only the timeout racers run on a root with a short time limit; the rest stay on the default root's long one, so
       // a finish or stop racer on a loaded machine can't be cut off by the timeout meant for the held runs.
-      // Their timeouts fire once every one of them is armed, so none fires before its run has started.
+      // Their timeouts fire once every one is armed and has sent its `n` events (held mid-run), so none fires early.
       const timeout = heldRunTimeout()
       const timed = await startTestRoot(spawnFixture('fake-session.ts'), { runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers, stopGraceMs: 50 })
       try {
-        await raceRuns((r) => (r.end === 'timeout' ? timed : root), runs, timeout)
+        const rootFor = (r: { end: string }) => (r.end === 'timeout' ? timed : root)
+        const prompt = (r: { n: number; end: string }) =>
+          r.end === 'crash' ? `crash-after:${r.n}` : r.end === 'timeout' ? `finish-on-stop:${r.n}` : `race:${r.n}`
+        const opened = runs.map((r) => {
+          const start = runStart({ prompt: prompt(r) })
+          return { r, start, run: openRun(rootFor(r), start) }
+        })
+        const timedOut = opened.filter((o) => o.r.end === 'timeout')
+        const fired = waitFor(
+          () => timeout.armed() === timedOut.length && timedOut.every(({ r, run }) => run.events.filter((e) => e.type === 'sdk').length === r.n),
+          'every timeout racer armed and held mid-run',
+        ).then(() => timeout.fireAll())
+        await Promise.all(
+          opened.map(async ({ r, start, run }) => {
+            if (r.end !== 'stop') return
+            await waitFor(() => run.events.length >= Math.min(r.stopAfter, r.n) + 1 || run.events.some((e) => e.type === 'finished' || e.type === 'failed'))
+            expect([202, 404]).toContain(await post(rootFor(r), `/runs/${start.runId}/stop`))
+          }),
+        )
+        await fired
+        const streams = await Promise.all(opened.map((o) => o.run.done))
+        streams.forEach((events, i) => {
+          const { r, start } = opened[i]!
+          expectOneEnd(events)
+          expect(events.every((e) => e.runId === start.runId)).toBe(true)
+          const last = events.at(-1)!
+          if (r.end === 'finish') expect(last.type).toBe('finished')
+          if (r.end === 'crash') expect(last).toMatchObject({ type: 'failed', reason: 'session_crashed' })
+          if (r.end === 'stop') expect(last.type === 'finished' || (last.type === 'failed' && last.reason === 'stopped')).toBe(true)
+          // Held mid-run until the timeout's stop, which makes it send finished: the root's timeout came first and stands.
+          if (r.end === 'timeout') {
+            expect(last).toMatchObject({ type: 'failed', reason: 'timeout' })
+            expect(events.filter((e) => e.type === 'sdk')).toHaveLength(r.n)
+          }
+        })
+        await waitFor(() => root.liveCount() === 0)
         await waitFor(() => timed.liveCount() === 0)
       } finally {
         await timed.close()
@@ -562,48 +589,6 @@ describe('streams', () => {
     },
     60_000,
   )
-
-  type Racer = { n: number; end: string; stopAfter: number }
-  /** The timeout racers' held timeouts fire once every one is armed and has sent its `n` events (held mid-run). */
-  async function raceRuns(rootFor: (r: Racer) => TestRoot, runs: Racer[], timeout: ReturnType<typeof heldRunTimeout>) {
-    {
-      const prompt = (r: { n: number; end: string }) =>
-        r.end === 'crash' ? `crash-after:${r.n}` : r.end === 'timeout' ? `finish-on-stop:${r.n}` : `race:${r.n}`
-      const opened = runs.map((r) => {
-        const start = runStart({ prompt: prompt(r) })
-        return { r, start, run: openRun(rootFor(r), start) }
-      })
-      const timedOut = opened.filter((o) => o.r.end === 'timeout')
-      const fired = waitFor(
-        () => timeout.armed() === timedOut.length && timedOut.every(({ r, run }) => run.events.filter((e) => e.type === 'sdk').length === r.n),
-        'every timeout racer armed and held mid-run',
-      ).then(() => timeout.fireAll())
-      await Promise.all(
-        opened.map(async ({ r, start, run }) => {
-          if (r.end !== 'stop') return
-          await waitFor(() => run.events.length >= Math.min(r.stopAfter, r.n) + 1 || run.events.some((e) => e.type === 'finished' || e.type === 'failed'))
-          expect([202, 404]).toContain(await post(rootFor(r), `/runs/${start.runId}/stop`))
-        }),
-      )
-      await fired
-      const streams = await Promise.all(opened.map((o) => o.run.done))
-      streams.forEach((events, i) => {
-        const { r, start } = opened[i]!
-        expectOneEnd(events)
-        expect(events.every((e) => e.runId === start.runId)).toBe(true)
-        const last = events.at(-1)!
-        if (r.end === 'finish') expect(last.type).toBe('finished')
-        if (r.end === 'crash') expect(last).toMatchObject({ type: 'failed', reason: 'session_crashed' })
-        if (r.end === 'stop') expect(last.type === 'finished' || (last.type === 'failed' && last.reason === 'stopped')).toBe(true)
-        // Held mid-run until the timeout's stop, which makes it send finished: the root's timeout came first and stands.
-        if (r.end === 'timeout') {
-          expect(last).toMatchObject({ type: 'failed', reason: 'timeout' })
-          expect(events.filter((e) => e.type === 'sdk')).toHaveLength(r.n)
-        }
-      })
-      await waitFor(() => root.liveCount() === 0)
-    }
-  }
 
   /** A slow egress: every push of `runId` waits until `open()`. */
   function holdPushes(root: TestRoot, runId: string) {
@@ -613,6 +598,18 @@ describe('streams', () => {
       return null
     }
     return held
+  }
+  /** Waits until the run is stalled: its channel paused, the root holding the same bytes poll after poll. */
+  function stalled(root: TestRoot, runId: string, channel: ReturnType<typeof channelOf>, check?: (buffered: number) => void) {
+    let quiet = 0
+    let last = -1
+    return waitFor(() => {
+      const buffered = root.bufferedBytes(runId)!
+      check?.(buffered)
+      quiet = channel.isPaused() && buffered === last ? quiet + 1 : 0
+      last = buffered
+      return quiet >= 100
+    }, 'the run stalled behind the slow egress')
   }
   /** Bytes the root may hold past the push buffer's cap: what one read of the channel brings in (lines up to the cap). */
   const PUSH_SLACK = 2 * LOCAL_LINE_MAX_BYTES + 64 * 1024
@@ -632,17 +629,11 @@ describe('streams', () => {
       await waitFor(() => slow.egress.pushes.some((p) => p.runId === start.runId), 'the first batch sent')
       const out = channelOf(spawned[0]!)
       // Then it stays stalled: paused, and holding no more than the buffer's cap and one read's worth.
-      let quiet = 0
-      let last = -1
-      await waitFor(() => {
-        const buffered = slow.bufferedBytes(start.runId)
+      await stalled(slow, start.runId, out, (buffered) => {
         expect(buffered).not.toBeNull()
-        expect(buffered!).toBeLessThanOrEqual(PUSH_BUFFER_MAX_BYTES + PUSH_SLACK)
+        expect(buffered).toBeLessThanOrEqual(PUSH_BUFFER_MAX_BYTES + PUSH_SLACK)
         expect(out.readableLength).toBeLessThanOrEqual(out.readableHighWaterMark + LOCAL_LINE_MAX_BYTES)
-        quiet = out.isPaused() && buffered === last ? quiet + 1 : 0
-        last = buffered!
-        return quiet >= 100
-      }, 'the run stalled behind the slow egress')
+      })
       // The session is held up writing, not done; one batch went, and no other while it waits for its ack.
       expect(spawned[0]!.exitCode).toBeNull()
       expect(slow.egress.pushes.filter((p) => p.runId === start.runId)).toHaveLength(1)
@@ -682,14 +673,7 @@ describe('streams', () => {
       await waitFor(() => spawned.length === 1 && channelOf(spawned[0]!).isPaused(), 'the root paused the session')
       // Stalled: the root holds the same bytes, poll after poll. A session that didn't wait would have run its loop to
       // the end by now (its sends only queue in its own memory); one that waits is held at a full channel.
-      let quiet = 0
-      let last = -1
-      await waitFor(() => {
-        const buffered = slow.bufferedBytes(start.runId)!
-        quiet = channelOf(spawned[0]!).isPaused() && buffered === last ? quiet + 1 : 0
-        last = buffered
-        return quiet >= 100
-      }, 'the run stalled behind the slow egress')
+      await stalled(slow, start.runId, channelOf(spawned[0]!))
       expect(stderr).not.toContain('drain: sent all')
       held.open()
       const events = await run.done
@@ -729,14 +713,7 @@ describe('streams', () => {
       // Paused before the timeout fires: once the run has ended, the root never pauses again, so this would fail.
       await waitFor(() => spawned.length === 1 && channelOf(spawned[0]!).isPaused(), 'the root paused the session')
       const child = spawned[0]!
-      let quiet = 0
-      let last = -1
-      await waitFor(() => {
-        const buffered = slow.bufferedBytes(start.runId)!
-        quiet = channelOf(child).isPaused() && buffered === last ? quiet + 1 : 0
-        last = buffered
-        return quiet >= 100
-      }, 'the run stalled behind the slow egress')
+      await stalled(slow, start.runId, channelOf(child))
       const exited = new Promise<[number | null, NodeJS.Signals | null]>((r) => child.once('exit', (code, signal) => r([code, signal])))
       if (how === 'a 410') held.open()
       else {
@@ -877,7 +854,7 @@ describe('the run token stays in the root', () => {
     expect(root.tokenForUid(uid)).toBeNull()
   })
 
-  // N6: the proxy's /actions/ (which rides the mcp token) is open only to a run whose start asked for the actions server.
+  // the proxy's /actions/ (which rides the mcp token) is open only to a run whose start asked for the actions server.
   it.each([
     [undefined, false],
     [false, false],
@@ -927,29 +904,14 @@ describe('protocol version', () => {
     expect(res.status).toBe(426)
   })
 
-  // Below SPEED_VERSION is no longer spoken, so the start is refused before its fields are read; the fields' own
-  // refusal (`newerFieldsRefusal`) is held by test/run/start-version.test.ts.
-  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'])('a start below SPEED_VERSION carrying %s is refused (426): no Worker at that version is spoken to', async (field) => {
-    const start = { ...runStart({ prompt: 'echo:m:1' }), [field]: true }
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(SPEED_VERSION - 1) }, body: JSON.stringify(start) })
-    expect(res.status).toBe(426)
-    await res.body?.cancel()
-  })
-
-  it("a start below the tool stamp's version carrying one is refused (400): no Worker at that version sends it", async () => {
-    const start = { ...runStart({ prompt: 'echo:m:1' }), toolStamp: 'a'.repeat(64) }
-    const v = TOOL_STAMP_VERSION - 1
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(v) }, body: JSON.stringify(start) })
+  it.each([
+    ['toolStamp', 'a'.repeat(64), TOOL_STAMP_VERSION],
+    ['noFiles', true, NO_FILES_VERSION],
+  ])('a start below the version %s came in, carrying it, is refused (400): no Worker at that version sends it', async (field, value, from) => {
+    const start = { ...runStart({ prompt: 'echo:m:1' }), [field]: value }
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(from - 1) }, body: JSON.stringify(start) })
     expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: `a v${v} start carries toolStamp, which comes only from v${TOOL_STAMP_VERSION}` })
-  })
-
-  it('a start below NO_FILES_VERSION carrying noFiles is refused (400): no Worker at that version sends it', async () => {
-    const start = { ...runStart({ prompt: 'echo:m:1' }), noFiles: true as const }
-    const v = NO_FILES_VERSION - 1
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(v) }, body: JSON.stringify(start) })
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: `a v${v} start carries noFiles, which comes only from v${NO_FILES_VERSION}` })
+    expect(await res.json()).toEqual({ error: `a v${from - 1} start carries ${field}, which comes only from v${from}` })
   })
 
   it('a non-canonical spelling of the current version gets 426', async () => {

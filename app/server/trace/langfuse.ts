@@ -10,7 +10,6 @@ export const ROOT_KEY = 'turn'
 // Langfuse Cloud refuses requests over 5 MB; staying under 4 MB leaves room for the envelope and any re-encoding.
 export const MAX_REQUEST_BYTES = 4 * 1024 * 1024
 export const MAX_ATTRIBUTE_BYTES = 1024 * 1024
-export const REQUEST_TIMEOUT_MS = 5_000
 
 export type ObservationType = 'agent' | 'generation' | 'tool' | 'span' | 'event'
 export type AttributeValue = string | number | boolean
@@ -228,7 +227,6 @@ async function post(body: string, authHeader: string, fetchImpl: typeof fetch): 
         'x-langfuse-ingestion-version': '4',
       },
       body,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
   } catch (err) {
     return abortedOrNetwork(err instanceof DOMException ? err.name : undefined)

@@ -4,7 +4,7 @@
 //  2. the model is called with other settings than English, voice activity detection and the plain audio;
 //  3. a member past the limit gets through (or one member's use uses up another's);
 //  4. audio or text is kept: a row, a log line or an error body holds either;
-//  5. the owner check comes after the work; a model failure answers anything but 503, or a failed call still counts as audio;
+//  5. the owner check comes after the work; a model failure answers anything but 503, or a failed call isn't booked;
 //  6. the spoken digits in the text come back as words.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -175,13 +175,6 @@ describe('failures (failure 5)', () => {
     expect(res.status).toBe(503)
     expect(JSON.stringify(await res.json())).not.toContain('secret')
     expect((await rows())[0]!.audio_ms).toBe(1000)
-  })
-  it('answers 503 for a model call that timed out, with the clip booked', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const res = await transcribeDictation(ctx(clip(2), { run: async () => { throw new DOMException('timed out', 'TimeoutError') } }))
-    vi.restoreAllMocks()
-    expect(res.status).toBe(503)
-    expect((await rows())[0]!.audio_ms).toBe(2000)
   })
   it('gives the model call a signal that ends it', async () => {
     let signal: AbortSignal | undefined

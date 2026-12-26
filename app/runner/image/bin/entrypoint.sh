@@ -56,9 +56,8 @@ if complete; then
   awk 1 "$base_bundle" "$crt" > "$certs_dir/ca-certificates.crt.new"
   chmod 0644 "$certs_dir/ca-certificates.crt.new"
   mv -f "$certs_dir/ca-certificates.crt.new" "$certs_dir/ca-certificates.crt"
-  store=system
   export NODE_EXTRA_CA_CERTS="$crt"
-  printf '{"type":"intercept_ca","found":true,"systemStore":"%s"}\n' "$store"
+  printf '{"type":"intercept_ca","found":true,"systemStore":"system"}\n'
 else
   printf '{"type":"intercept_ca","found":false}\n'
 fi

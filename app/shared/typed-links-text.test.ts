@@ -30,26 +30,10 @@ import { describe, expect, test, vi } from 'vitest'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './protocol/typed-links.ts'
 import { parseCost } from './answer-links.ts'
 import { maskedSpans, trimTail, typedBudget, TYPED_MAX_DEPTH, TYPED_PARSE_BUDGET, typedLinkSpans, typedLinksOf } from './typed-links-text.ts'
+import { parserWork } from './testing/parser-work.ts'
 import { DEEP, doublingRatio } from './testing/wall-clock.ts'
 
-/** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
-const parsed = vi.hoisted(() => ({ calls: 0, chars: 0 }))
-vi.mock('mdast-util-from-markdown', async real => {
-  const m = await real<typeof import('mdast-util-from-markdown')>()
-  const counted = (value: string, ...rest: unknown[]) => {
-    parsed.calls++
-    parsed.chars += value.length
-    return (m.fromMarkdown as (...a: unknown[]) => unknown)(value, ...rest)
-  }
-  return { ...m, fromMarkdown: counted as unknown as typeof m.fromMarkdown }
-})
-/** Counts the parser's work in `run` alone. */
-const parserWork = <T>(run: () => T): { out: T; calls: number; chars: number } => {
-  parsed.calls = 0
-  parsed.chars = 0
-  const out = run()
-  return { out, calls: parsed.calls, chars: parsed.chars }
-}
+vi.mock('mdast-util-from-markdown', async real => (await import('./testing/parser-work.ts')).countedParser(await real()))
 
 describe('typedLinksOf', () => {
   it.each([

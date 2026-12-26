@@ -1,5 +1,5 @@
 // The restart rules and the property (P8a K). Ways it can fail, written down first:
-//  1. a day counts with a missing, pending, unclean or budget-skipped check;
+//  1. a day counts with a missing, unclean or budget-skipped check;
 //  2. a bypass or a lost or doubled notice leaves the count standing;
 //  3. a behaviour release doesn't restart the window, or a release that changes nothing does;
 //  4. a day counts before P4, P5, P6a and P8a are all live;
@@ -30,10 +30,6 @@ describe('the rules', () => {
     const x = cleanEvidence(); x.morning = { slots: [{ state: 'skipped', kind: 'scheduled', reason: 'budget', failure: null, outcome: null }] }
     const r = run('2026-12-03', x, [base], { count: 2 })
     expect(r).toMatchObject({ verdict: 'not_clean', count: 0, reasons: ['check'] })
-  })
-  it('a pending memory check (no P6a shape) is not clean', () => {
-    const x = cleanEvidence(); x.memory = { learnOffSaves: 0, teamFactsUnapproved: null }
-    expect(run('2026-12-03', x, [base], { count: 2 })).toMatchObject({ verdict: 'not_clean', count: 0 })
   })
   it('a bypass restarts the count and says so', () => {
     const x = cleanEvidence(); x.guards = { webfetchAllowed: 0, egress: { allowed: 0, offList: [] }, leaks: 1, canary: 'planted' }
@@ -88,7 +84,7 @@ describe('the rules', () => {
   })
 })
 
-const status = fc.constantFrom<CheckStatus>('clean', 'clean', 'clean', 'unclean', 'missing', 'pending')
+const status = fc.constantFrom<CheckStatus>('clean', 'clean', 'clean', 'unclean', 'missing')
 const dayArb = fc.record({
   statuses: fc.tuple(status, status, status, status, status, status),
   release: fc.boolean(),

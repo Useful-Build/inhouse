@@ -189,7 +189,6 @@ test('Sidebar: Tab from a chat row reaches its menu trigger, a cut title shows i
   // Its visible text: the name, without the icon's ligature after it.
   const visible = (await account.innerText()).split('\n')[0].trim()
   expect(visible).toBe('Sam Mercer')
-  expect(visible.length).toBeGreaterThan(0)
   await expect(account).toHaveAccessibleName(new RegExp('^' + visible.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
 })
 
@@ -350,9 +349,8 @@ test('Sidebar sections: one list of five pages, with no group in it; Usage lives
   await expect(nav).toBeVisible()
   expect(await names(nav)).toEqual(['Today', 'Approvals', 'Library', 'Routines', 'Plugins'])
   await expect(nav.getByRole('group')).toHaveCount(0)
-  // Usage and the old team card left the sidebar; the palette still lists Usage.
+  // Usage left the sidebar; the palette still lists Usage.
   await expect(side(page).getByRole('button', { name: 'Usage' })).toHaveCount(0)
-  await expect(side(page).getByRole('button', { name: /Message the team/ })).toHaveCount(0)
   await page.keyboard.press('ControlOrMeta+k')
   await paletteInput(page).fill('usage')
   await expect(palette(page).getByRole('option', { name: 'Usage' })).toBeVisible()

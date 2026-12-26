@@ -10,17 +10,15 @@
 //  6. the shipped job ports still have no texts, so no turn is ever promoted.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { HelperAgents, RunStart } from '../../../shared/protocol/index.ts'
 import { HELPER_AGENTS } from '../../prompt/agents.ts'
 import { JOB_TEXTS } from '../../prompt/job.ts'
 import { JOB_CARRIED_ON_TEXT, chatStore } from '../../db/chats.ts'
-import { MEMBER, d1Chat, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, d1Chat, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
-import { fakeJobDeps, jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
-import type { RunEventBody } from '../../../shared/protocol/index.ts'
+import { fakeJobDeps, jobsOf, wireJobs, cp, maxTurns } from '../../testing/brand-agent/job-kit.ts'
 import { jobDeps } from './compose.ts'
-import type { ModelCallUsage, ModelCallWorst, Refusal, SubmitTurn } from './ports.ts'
+import type { ModelCallUsage, ModelCallWorst, SubmitTurn } from './ports.ts'
 import { storedProjection } from './projection.ts'
 import { createAgentTables } from './schema.ts'
 import { createRunTokensTable, hashRunToken } from './tokens.ts'
@@ -29,10 +27,6 @@ import { SCENARIOS } from '../../../test/scripted-model/scenarios.ts'
 import { HELPER_ANSWER, HELPER_MARKER, HELPER_REPORT, HELPER_USAGE } from '../../../test/scripted-model/scenarios/subagents.ts'
 import { scenarioStart } from '../../egress/gateway.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 let CHAT = ''
 let chats = 0
 beforeEach(() => { CHAT = `c_m1p${++chats}_${Math.random().toString(36).slice(2, 8)}` })
@@ -47,8 +41,6 @@ const opusTurn = (key: string, subagentModel?: string): SubmitTurn => ({
 const placedStarts = (h: Harness) => h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart)
 const W = (model: string, micro: number): ModelCallWorst => ({ model, inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro })
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
-const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
-const maxTurns = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), ev.text('working'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
 
 describe('the helpers on a turn (failure 1)', () => {
   it('a turn with a helpers\' model starts with both helpers and that model, and its grant lets the model through', () => inAgent(async h => {

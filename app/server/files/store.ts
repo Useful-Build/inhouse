@@ -158,7 +158,7 @@ export function libraryStore({ db, bucket, images }: { db: D1Database; bucket: P
   }
 
   const personLine = (template: ActivityTemplateId, fields: Record<string, number>, at: At, key: string, guard?: ActivityGuard) =>
-    recordActivity(db, { template, fields, kind: 'change', actorId: at.actorId, atMs: at.nowMs }, { source: 'library', key }, guard)
+    recordActivity(db, { template, fields, actorId: at.actorId, atMs: at.nowMs }, { source: 'library', key }, guard)
 
   /** Delete (`deleted`) or restore (`live`) the files, against their revisions. */
   async function mark(to: 'deleted' | 'live', items: readonly { id: string; ifRev: number }[], at: At): Promise<WriteOutcome> {

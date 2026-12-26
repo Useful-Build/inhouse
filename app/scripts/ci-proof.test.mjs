@@ -329,7 +329,7 @@ describe('answers: what the proof job writes for the jobs after it', () => {
 })
 
 // ci.yml's jobs by display name (`name:`, its matrix suffix cut, else the job id), with each job's `if:`.
-function ciJobIds() {
+function ciJobs() {
   const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const jobs = []
   for (const line of yml.slice(yml.indexOf('\njobs:\n')).split('\n')) {
@@ -341,7 +341,6 @@ function ciJobIds() {
   }
   return jobs
 }
-const ciJobs = ciJobIds
 
 // A job renamed in ci.yml but not here would make every lookup refuse (a silent loss of every hit, never a false one).
 test('every FULL_JOBS name is a job in ci.yml', () => {
@@ -362,7 +361,7 @@ test('every job a proof skips is in FULL_JOBS', () => {
 test('every job ci needs is gated on the proof, but changes, proof and fast', () => {
   const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const needs = yml.slice(yml.indexOf('\n  ci:\n')).match(/^ {4}needs: \[(.*)\]$/m)[1].split(', ')
-  const byId = Object.fromEntries(ciJobIds().map(j => [j.id, j]))
+  const byId = Object.fromEntries(ciJobs().map(j => [j.id, j]))
   for (const id of needs.filter(n => !['changes', 'proof', 'fast'].includes(n))) expect(byId[id]?.gated, id).toBe(true)
 })
 

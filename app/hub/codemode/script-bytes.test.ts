@@ -2,7 +2,7 @@
 // fixtures, with the answers bent on the way back (`through`). Each answer is charged every byte read off the wire, before
 // any shaping, retries and refusals included. Ways it could go wrong:
 //  - a lost, oversize or malformed answer (or a stream cut short) read but not charged, so a retry or a loop reads past
-//    the 4 MiB total;
+//    MAX_READ_BYTES;
 //  - the budget running out during the handshake, or before a retry, reported as an outage or a malformed answer (and the
 //    script not marked spent, or the era cache dropped);
 //  - a stale list's refresh inside a script run on the list's own budget and charged nothing, or a script's refresh that
@@ -14,22 +14,17 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { CONNECTION_CAPS, type CallerScope } from '../index/contract'
 import { ok } from '../index/errors'
 import { mcpFetch, type Upstream, type WireEvent } from '../oauth/http'
-import { buildRegistry, type HubConnector, type ReadyGatewayDeps } from '../registry/registry'
-import { connectors } from '../connectors/index'
 import { EraCache, sdkCallTool, type SdkDeps } from '../connectors/mcp/sdk'
-import * as G from '../connections/gateway'
 import { objectOps } from '../connections/hooks'
-import { connectionReads } from '../connections/read'
-import type { ConnectionRecord } from '../connections/record'
-import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
+import { ConnWorld } from '../connections/testing/kit'
 import { CODE_BYTES_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { MAX_READ_BYTES } from './caps'
+import { connectTools, id, readyDeps, recordOf } from './testing/kit'
 import { scriptTools } from './tools-binding'
 
 const MODERN = `https://${HOSTS.modern}`
 const OPEN = `${MODERN}/open/mcp`
 const run: CallerScope = { kind: 'run', runId: 'run-bytes', principalId: 'p-1', requestId: 'req-bytes' }
-const id = (slug: string) => `mcp:${slug}`
 const enc = new TextEncoder()
 const MiB = 1024 * 1024
 
@@ -44,27 +39,13 @@ beforeEach(() => {
   w.ops = objectOps
 })
 
-const record = (slug: string): ConnectionRecord => w.raw(id(slug)) as ConnectionRecord
 const toolCalls = () => fx.log.for(HOSTS.modern, '/open/mcp').filter(e => e.rpc === 'tools/call')
 
-async function connect(slug = 'opn'): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(OPEN) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug) })).ok).toBe(true)
-  const r = record(slug)
-  expect((await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug), generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }] })).ok).toBe(true)
-  expect((await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id(slug), trusted: true, ifRev: record(slug).policyRev })).ok).toBe(true)
-}
+const connect = () => connectTools(w, { slug: 'opn', url: OPEN, reads: ['notes_search'] })
 
-function apiFor(shopify: ScriptClient = { graphql: async () => ok({ data: null }) }): ScriptApi {
-  const deps: ReadyGatewayDeps = {
-    registry: buildRegistry(connectors as readonly HubConnector[]),
-    isConfigured: () => true,
-    shopifyFor: () => shopify,
-    nowMs: () => w.clock.ms,
-    isReady: async () => ({ ready: true }),
-    connections: connectionReads(w.deps(), undefined),
-  }
-  return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))
+function apiFor(shopify?: ScriptClient): ScriptApi {
+  const deps = readyDeps(w, shopify ? { shopify } : {})
+  return new ScriptApi(deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, scriptTools(deps, run))
 }
 
 const isCall = async (req: Request) => (await req.clone().text()).includes('"tools/call"')
@@ -204,7 +185,7 @@ describe('a stale list\'s refresh inside a script is held to its budget and char
     w.clock.ms += LIST_TTL_MS + 1
     await expect(api.call('opn', 'notes_search', { query: 'fern' })).rejects.toThrow(CODE_BYTES_MESSAGE)
     expect(toolCalls()).toEqual([])
-    expect(record('opn')).toMatchObject({ state: 'live', lastError: null })
+    expect(recordOf(w, 'opn')).toMatchObject({ state: 'live', lastError: null })
     // The control: a fresh script reads (the refresh on its own budget stores the list).
     expect(await apiFor().call('opn', 'notes_search', { query: 'fern' })).toMatchObject({ dropped: 0 })
   })
@@ -252,7 +233,7 @@ describe('a script\'s refresh, refused or not stored, is still the script\'s (#8
     w.clock.ms += LIST_TTL_MS + 1
     await api.call('opn', 'notes_search', { query: 'fern' })
     expect(bent).toBe(true)
-    expect(record('opn').notStored).toBeGreaterThan(0)
+    expect(recordOf(w, 'opn').notStored).toBeGreaterThan(0)
     expect(api.bytes).toBe(wire)
     expect(toolCalls()).toHaveLength(1)
   })

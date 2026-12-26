@@ -24,6 +24,7 @@ import { handleEgress } from './index.ts'
 import { taintStore, type TaintSource, type TaintStore } from './taint.ts'
 import { egressRequest, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
 import { toolLinkStore } from './tool-links.ts'
+import { percentEncodeAll, toBase64Url, toHex } from './testing/token-shapes.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
@@ -34,14 +35,6 @@ const RUNS = runs('answer-links.route')
 beforeEach(async () => {
   await db.batch([db.prepare('DELETE FROM egress_taint'), db.prepare('DELETE FROM egress_taint_files'), db.prepare('DELETE FROM connection_tokens')])
 })
-
-const toBase64Url = (s: string): string => {
-  let bin = ''
-  for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b)
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-const toHex = (s: string): string => [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, '0')).join('')
-const percentEncodeAll = (s: string): string => [...new TextEncoder().encode(s)].map(b => `%${b.toString(16).padStart(2, '0').toUpperCase()}`).join('')
 
 /** A token of each kind the leak check captures from a record, a file or a message. */
 const token = fc.oneof(

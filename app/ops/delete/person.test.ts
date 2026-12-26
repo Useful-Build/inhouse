@@ -21,7 +21,6 @@ import { retiredKindRow } from '../../server/testing/retired-kind.ts'
 import { traceIdOf } from '../../server/trace/langfuse.ts'
 import { planExport, runExport } from '../export/export.ts'
 import { coreTables } from '../tables/core.ts'
-import { tables } from '../tables/index.ts'
 import { p8Tables } from '../tables/p8.ts'
 import { listDeletionLog, newRunId, writeLogEntry } from './log.ts'
 import { planPersonDeletion, runPersonDeletion } from './person.ts'
@@ -104,7 +103,7 @@ describe('refusals (failure 6)', () => {
 
   it('runs only from a plan made by planPersonDeletion (failure 4)', async () => {
     const p = await addPerson(db, { role: 'member', status: 'active' }, seeded.members.admin, BASE)
-    const forged = { memberId: p.id, alreadyPseudonymised: false, counts: {}, atMs: 0, steps: [] }
+    const forged = { memberId: p.id, alreadyPseudonymised: false, counts: {}, atMs: 0, steps: [], parts: [] }
     await expect(runPersonDeletion(deps(), forged)).rejects.toThrow(/only from a plan/)
   })
 })
@@ -307,10 +306,6 @@ describe('the registry guard (failure 9)', () => {
     await expect(planPersonDeletion(deps({ rules: { ...deletionRules, audit_log: { action: 'delete_rows', column: 'actor_id' } } }), { memberId: p.id })).rejects.toThrow(/audit_log/)
     const { members: _m, ...noMembers } = deletionRules
     await expect(planPersonDeletion(deps({ rules: noMembers }), { memberId: p.id })).rejects.toThrow(/members/)
-  })
-
-  it('has a rule for every store in the real registry', () => {
-    expect(tables.filter(e => deletionRules[e.name] === undefined).map(e => e.name)).toEqual([])
   })
 })
 

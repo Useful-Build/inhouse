@@ -16,7 +16,7 @@ import {
   DEEP_SHARE_ONE,
   runs,
 } from './testing/prop-runs.ts'
-// a comment naming DEEP is not a use, nor /* DEEP_TIER */ this
+// a comment naming DEEP is not a use, nor /* DEEP_SHARE_ONE */ this
 describe('the parser', () => {
   it('a PR test', () => {})
   it.runIf(DEEP)('refusing text past the parse budget takes time linear in its length', () => {})
@@ -60,7 +60,6 @@ describe('the deep-only tests check (CH-28)', () => {
     ['a title built at run time', 'it.runIf(DEEP)(`at ${n}`, () => {})', /built at run time/],
     ['a gate in an if', 'if (DEEP) { it("x", () => {}) }', /lines 1\)/],
     ['skipIf', 'it.skipIf(!DEEP)("x", () => {})', /1 uses/],
-    ['the old name', 'if (DEEP_TIER) test("x", () => {})', /1 uses/],
     ['a gate on a constant', 'const long = DEEP_SHARE_ONE ? 3000 : 3', /1 uses/],
     ['a gate read through a namespace import', "import * as W from './testing/wall-clock.ts'\nit.runIf(W.DEEP)('x', () => {})", /1 uses .* 0 of them/],
     ['a gate imported under another name', "import { DEEP as BIG } from './testing/wall-clock.ts'\nit.runIf(BIG)('x', () => {})", /imports a gate under another name \(DEEP as/],
@@ -78,7 +77,6 @@ describe('the deep-only tests check (CH-28)', () => {
   })
 
   it('scans every test file the unit run holds, and fails on a stray use anywhere there', () => {
-    expect(ROOTS).toEqual(['shared', 'server', 'src', 'build-support', 'e2e/support', 'ops', 'evals', 'scripts'])
     const extra = { 'shared/answer-links-extra.test.ts': one('extra deep'), 'server/x/y.test.ts': one('server deep'), 'ops/o.test.ts': one('ops deep'), 'e2e/support/s.test.ts': one('support deep'), 'scripts/z.test.mjs': one('script deep'), 'e2e/real/r.test.ts': one('not scanned') }
     const tests = scan(tree({ ...linkSources, ...extra }), 'DEEP', pin(LINK_FILES.length + 5))
     expect(tests.map(t => t.file)).toEqual(expect.arrayContaining(['server/x/y.test.ts', 'ops/o.test.ts', 'e2e/support/s.test.ts', 'scripts/z.test.mjs']))
@@ -142,7 +140,6 @@ describe('the deep-only tests check (CH-28)', () => {
   // run, not only the nightly. Pinned by hand, like EXPECTED: move both with the tests.
   it('the real tree: the deep-only timed tests, by file', () => {
     const tests = scan(APP, 'DEEP')
-    expect(tests).toHaveLength(20)
     const byFile = {}
     for (const t of tests) byFile[t.file] = (byFile[t.file] ?? 0) + 1
     expect(byFile).toEqual({

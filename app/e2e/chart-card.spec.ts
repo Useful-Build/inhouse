@@ -42,6 +42,18 @@ const drawnAs = async (c: Locator, type: string) => {
   await expect(c.locator('svg').first()).toBeVisible()
 }
 
+/** While its fence was open the card held the drawn chart's height. */
+async function expectNoJump(page: Page, title: string) {
+  const heights = await page.evaluate(() => (window as unknown as { chartHeights: { title: string; state: string; h: number }[] }).chartHeights)
+  const mine = heights.filter(x => x.title === title)
+  const streaming = mine.filter(x => x.state === 'drawing').at(-1)
+  // The last drawn record: the drawn chart, not a box held while the card's code loaded.
+  const ready = mine.filter(x => x.state === 'ready').at(-1)
+  expect(streaming, `${title} streamed`).toBeDefined()
+  expect(ready, `${title} drew`).toBeDefined()
+  expect(Math.abs(streaming!.h - ready!.h), `${title}: ${streaming!.h} streaming, ${ready!.h} drawn`).toBeLessThan(1)
+}
+
 test('Chart card: every type draws, before a tool step too, and the streaming box is the drawn height', async ({ page }) => {
   await ask(page)
   await drawnAs(card(page, 'Returning customers grew every month this autumn'), 'area')
@@ -57,15 +69,7 @@ test('Chart card: every type draws, before a tool step too, and the streaming bo
   await drawnAs(row.locator('[data-md-chart]').filter({ hasText: 'Web orders dipped midweek' }), 'line')
 
   // While each fence was open the card held the drawn card's height: no jump when the chart arrived.
-  const heights = await page.evaluate(() => (window as unknown as { chartHeights: { title: string; state: string; h: number }[] }).chartHeights)
-  for (const title of ['Returning customers grew every month this autumn', BAR]) {
-    const mine = heights.filter(x => x.title === title)
-    const streaming = mine.filter(x => x.state === 'drawing').at(-1)
-    // The last drawn record: the drawn chart, not a box held while the card's code loaded.
-    const ready = mine.filter(x => x.state === 'ready').at(-1)
-    expect(streaming, `${title} streamed`).toBeDefined()
-    expect(Math.abs(streaming!.h - ready!.h), `${title}: ${streaming!.h} streaming, ${ready!.h} drawn`).toBeLessThan(1)
-  }
+  for (const title of ['Returning customers grew every month this autumn', BAR]) await expectNoJump(page, title)
 })
 
 test('Chart card: a long legend stays one row, keeps the card height, and holds the rest behind +N more', async ({ page }) => {
@@ -88,13 +92,7 @@ test('Chart card: a long legend stays one row, keeps the card height, and holds 
   expect(moreText).toMatch(/^\+\d+ more$/)
   const hidden = Number(/\d+/.exec(moreText)![0])
   expect(hidden).toBeGreaterThan(0)
-  const heights = await page.evaluate(() => (window as unknown as { chartHeights: { title: string; state: string; h: number }[] }).chartHeights)
-  const mine = heights.filter(x => x.title === title)
-  const streaming = mine.filter(x => x.state === 'drawing').at(-1)
-  const ready = mine.filter(x => x.state === 'ready').at(-1)
-  expect(streaming, 'the long-legend card streamed').toBeDefined()
-  expect(ready, 'the long-legend card drew').toBeDefined()
-  expect(Math.abs(streaming!.h - ready!.h), `${streaming!.h} streaming, ${ready!.h} drawn`).toBeLessThan(1)
+  await expectNoJump(page, title)
   await expect(legend.getByRole('button', { name: `Show ${hidden} more series` })).toBeVisible()
   // Paging with "+N more" brings every entry fully into view in turn, and each one toggles by pointer there.
   const entries = legend.locator('button[aria-pressed]')

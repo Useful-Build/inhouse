@@ -34,14 +34,6 @@ describe('the timing record', () => {
     expect(timing.tools[0]!.at).toBeGreaterThanOrEqual(m.first_text!)
   })
 
-  // v9 is no longer spoken (v11 accepts [11, 10]): a v9 Worker's start is refused before a run starts, so no v9 stream
-  // ever carries a timing.
-  it('a v9 Worker gets no run, so no timing: its start is refused (426)', async () => {
-    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: '9' }, body: JSON.stringify(runStart({ prompt: 'timed' })) })
-    expect(res.status).toBe(426)
-    await res.body?.cancel()
-  })
-
   it('GET /boot answers a v10 and a v11 Worker with the container start, and a v9 one (no longer spoken) with 426', async () => {
     const at = (v: number) => fetch(`${root.url}/boot`, { headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(v) } })
     for (const v of [10, 11]) {

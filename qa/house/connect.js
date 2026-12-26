@@ -1,7 +1,7 @@
 // A real vendor connect, one run per vendor (qa/run.mjs: connect.js@Klaviyo, @Customer.io):
 // resume its unfinished entry (or start one from its address), pass the vendor's consent with the
-// session already open in Aside, Review the tools with the defaults left as they come, Confirm and
-// connect, see its Overview and Permissions, then remove any extra unfinished entry for it so one
+// session already open in Aside, let it connect with the default levels (a first connect has no
+// review), see its Permissions, then remove any extra unfinished entry for it so one
 // is left. A vendor that's already connected is reported SKIPPED as a failed check: disconnect it
 // on house first to test the connect. Stops at a vendor sign-in form: a flow never types a password
 // or code (ask Wasim to sign in to the vendor in Aside, then run it again).
@@ -22,7 +22,8 @@ const connectedCount = () => main.evaluate((m, v) => {
   return grid ? [...grid.querySelectorAll("button")].map((b) => b.textContent.replace(/\s+/g, " ").trim())
     .filter((t) => t.startsWith(v) && !/Finish connecting|Needs review|Being connected|Waiting on an admin|Not connected/.test(t)).length : 0;
 }, VENDOR);
-const confirm = pg.getByRole("button", { name: "Confirm and connect" });
+// A first connect sends the default levels by itself, so the next thing after consent is this heading.
+const done = pg.getByRole("heading", { name: `${VENDOR} is connected`, exact: true });
 const signIn = pg.getByRole("button", { name: /^(Sign in|Continue to )/ });
 const v = VENDOR.replace(".", "\\.");
 // A vendor's row names itself first; an unfinished one also says what it waits for.
@@ -50,9 +51,9 @@ await qa.step(`Start ${VENDOR}'s connect`, async () => {
 });
 
 if (!already) {
-  await qa.step("Vendor consent, then back to Review the tools", async () => {
-    // Any of: the review screen, a "Sign in at <host>" step to press, or the vendor's own page.
-    for (const end = Date.now() + 12000; Date.now() < end && onInhouse() && !(await confirm.isVisible());) {
+  await qa.step("Vendor consent, then connected", async () => {
+    // Any of: the Connected step, a "Sign in at <host>" step to press, or the vendor's own page.
+    for (const end = Date.now() + 12000; Date.now() < end && onInhouse() && !(await done.isVisible());) {
       if (await signIn.isVisible()) await qa.click(signIn.first(), (await signIn.first().innerText()).trim());
       else await qa.hold(500);
     }
@@ -63,14 +64,14 @@ if (!already) {
       await qa.waitFor(allow, "The vendor's consent button", { timeout: 8000 });
       await qa.click(allow, "Allow");
     }
-    // Back on Inhouse it may land on Review the tools, on Tools with the entry now "Needs review", or
+    // Back on Inhouse it may land on the connect dialog, on Tools with the entry now "Needs review", or
     // on the tools-read error. The page navigates under the wait, so each look is retried (capped at 20 s).
     const failed = pg.getByText("We couldn't read the tools");
     const review = main.getByRole("button", { name: `Review tools, ${VENDOR}`, exact: true });
     let reason = "";
     for (const end = Date.now() + 20000; Date.now() < end;) {
       try {
-        if (await confirm.isVisible()) break;
+        if (await done.isVisible()) break;
         if (await failed.isVisible()) { reason = ((await pg.getByText(/^Reason /).first().innerText().catch(() => "")) || "no reason shown").replace(/\s+/g, " "); break; }
         if (onInhouse() && (await review.isVisible())) await qa.click(review, "Review tools");
       } catch (e) {
@@ -79,24 +80,14 @@ if (!already) {
       await qa.hold(500);
     }
     if (reason) qa.note(`Inhouse couldn't read ${VENDOR}'s tools: ${reason}`);
-    if (reason || !(await confirm.isVisible())) throw new Error(reason ? `Inhouse couldn't read ${VENDOR}'s tools (${reason})` : "Review the tools never showed within 20 s");
-  });
-
-  await qa.step("Review the tools, defaults left as they come", async () => {
-    const text = await main.innerText();
-    await qa.check("It lists tools (no 'offers no tools we can list')", async () => !/offers no tools we can list/i.test(text));
-    await qa.check("No version_unsupported", async () => !/version_unsupported/i.test(text));
-    for (const head of await main.getByRole("heading", { name: /^(Read-only|Write\/delete) tools/ }).allInnerTexts()) qa.note(head.replace(/\s+/g, " "));
-    await qa.check("Confirm and connect is in view", async () => { const b = await confirm.boundingBox(); return !!b && b.y + b.height <= 900; });
-    await qa.click(confirm, "Confirm and connect");
+    if (reason || !(await done.isVisible())) throw new Error(reason ? `Inhouse couldn't read ${VENDOR}'s tools (${reason})` : `"${VENDOR} is connected" never showed within 20 s`);
   });
 
   await qa.step(`${VENDOR} is connected: Overview and Permissions`, async () => {
-    // The connect page ends on its "Connected" step, with "Open <Vendor>" to its own page.
-    const open = main.getByRole("button", { name: `Open ${VENDOR}`, exact: true });
-    await qa.waitFor(open, "The Connected step", { timeout: 10000 });
-    await qa.check("The connect page says it's connected", async () => /Your Inhouse agent can read/.test(await main.innerText()));
-    await qa.click(open, `Open ${VENDOR}`);
+    const text = await pg.getByRole("dialog").innerText();
+    await qa.check("No version_unsupported", async () => !/version_unsupported/i.test(text));
+    await qa.check("The connect page says what it can use", async () => new RegExp(`Your Inhouse agent can use \\d+ ${v} tools?`).test(text));
+    await qa.click(pg.getByRole("button", { name: "Review each tool" }), "Review each tool");
     const tabs = pg.getByRole("tablist", { name: VENDOR });
     await qa.waitFor(tabs, `${VENDOR}'s page`, { timeout: 6000 });
     await qa.click(tabs.getByRole("tab", { name: "Permissions" }), "Permissions");

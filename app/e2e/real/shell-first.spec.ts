@@ -20,7 +20,7 @@ import type { Page } from '@playwright/test'
 import { createChat } from '../api/chat-kit.ts'
 import { actor, call } from '../api/kit.ts'
 import { storeChatSnapshot, storedChatSnapshot } from '../support/clients/chat-snapshot.js'
-import { open, people, signInAs } from '../support/clients/real.js'
+import { open, people, signInAs, holdMe } from '../support/clients/real.js'
 import { framesWhere, sampleFramesFromLoad, stateOf, stateRuns, statesForward } from '../support/frames.js'
 import type { FrameSample } from '../support/frames.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -55,14 +55,6 @@ async function chatWithWords(page: Page, request: Parameters<typeof createChat>[
   const body = { ...real.json, messages: [{ id: `${TURN}.u`, role: 'user', text: WORDS, turnId: TURN, runId: RUN, pos: 0, at }] }
   await page.route(`**/api/chats/${id}`, route => (route.request().method() === 'GET' ? route.fulfill({ json: body }) : route.fallback()))
   return { id, title }
-}
-
-/** Holds every `/api/me` from now on until the returned function is called. */
-async function holdMe(page: Page): Promise<() => void> {
-  let release!: () => void
-  const held = new Promise<void>(r => { release = r })
-  await page.route('**/api/me', async route => { await held; await route.continue() })
-  return release
 }
 
 /** Holds every read of the chat list (`GET /api/chats`) from now on until the returned function is called. */

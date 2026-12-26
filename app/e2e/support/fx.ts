@@ -2,7 +2,7 @@
 // mock's storage keys or its sample strings. Specs opt in with: import { expect, test } from './support/fx.js'
 // `test` is the CSP guard's test (../csp.ts) plus `fx`, so every spec that uses it keeps the guard.
 //
-// `Fx` below is what a client must provide. clients/mock.ts implements it for the demo; P2 adds clients/real.ts.
+// `Fx` below is what a client must provide. clients/mock.ts implements it for the demo.
 import type { Page, Response } from '@playwright/test'
 import { expect, test as base } from '../csp.js'
 import { mockClient } from './clients/mock.js'

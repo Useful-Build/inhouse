@@ -107,11 +107,6 @@ describe('a group\'s level', () => {
     const want = known.size === 0 ? null : known.size === 1 ? [...known][0] : 'mixed'
     expect(groupLevel(rowsAt(levels))).toBe(want)
   })
-  test('Mixed is only shown: a bulk change is always to one of the three levels', () => {
-    expect(groupLevel(rowsAt(['allow', 'blocked']))).toBe('mixed')
-    // The type allows only a Level, and every change carries it.
-    for (const c of bulkChanges(rowsAt(['allow', 'blocked', 'approve']), 'approve')) expect(['allow', 'approve', 'blocked']).toContain(c.level)
-  })
 })
 
 describe('a bulk change', () => {

@@ -261,7 +261,6 @@ export type SettingValue = string | boolean | null
 export const guard = <T,>(p: Promise<T>): Promise<T> => { p.catch(() => undefined); return p }
 export const rejected = <T,>(): Promise<T> => guard(Promise.reject<T>(new AgentError('unavailable', UNAVAILABLE)))
 
-export const PENDING = 'pending'
 /** Base64 to bytes, or null for text that isn't base64 (the caller refuses it: `atob` throws on it). */
 export const decode = (b64: string): Uint8Array | null => {
   try { return Uint8Array.from(atob(b64), c => c.charCodeAt(0)) } catch { return null }

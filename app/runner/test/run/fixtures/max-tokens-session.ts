@@ -2,15 +2,13 @@
 // Prints one JSON line per assistant message and one for the result, and one when the SDK throws after an error result.
 // Env: PATH, HOME, CLAUDE_CONFIG_DIR, ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, the CLI's quiet switches, WORK_DIR.
 import { query } from '@anthropic-ai/claude-agent-sdk'
+import { cliEnv } from '../support/cli-env.ts'
 
 const env = process.env as Record<string, string>
-const cliEnv: Record<string, string> = {}
-for (const k of ['PATH', 'HOME', 'CLAUDE_CONFIG_DIR', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'DISABLE_AUTOUPDATER']) {
-  if (env[k] !== undefined) cliEnv[k] = env[k]
-}
+const childEnv = cliEnv()
 const out = (o: unknown) => process.stdout.write(`${JSON.stringify(o)}\n`)
 
-const q = query({ prompt: 'Write the long answer.', options: { cwd: env.WORK_DIR!, env: cliEnv, model: 'claude-sonnet-5-6', settingSources: [], permissionMode: 'dontAsk', allowedTools: ['Read'] } })
+const q = query({ prompt: 'Write the long answer.', options: { cwd: env.WORK_DIR!, env: childEnv, model: 'claude-sonnet-5-6', settingSources: [], permissionMode: 'dontAsk', allowedTools: ['Read'] } })
 try {
   for await (const m of q) {
     if (m.type === 'assistant') out({ assistant: m.message.content, ...(m.error === undefined ? {} : { error: m.error }) })

@@ -1,6 +1,5 @@
 // The hub from the runner (P4 H1, W1; acceptance 4 and 5; p4-w6.md section 4). Four groups:
-//   1. configs: the product Worker has exactly one hub binding, `ReadGateway`, in both the product and the test config
-//      (a pure file check; the same rule `scripts/check-product-config.mjs` runs in CI);
+//   1. configs: each hub entrypoint is bound once and never ServerGateway (as `scripts/check-product-config.mjs` runs in CI);
 //   2. the write refusal at the hub (5): a scripted turn sends a GraphQL mutation through `mcp__apps__fixture_query`, the
 //      tool result is an error with `write_refused`, and the product Worker's and the hub's log lines say so;
 //   3. no public route: the hub's default export answers 404 to every method;

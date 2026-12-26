@@ -1,6 +1,5 @@
 // How retention ages each `retention_period` store, by store name. The job throws by name on a `retention_period`
-// entry with no rule here, so a store a later phase registers can't be skipped silently. P2 has no such store; C1 adds
-// P3 to P5's, F1 P6 and P7's.
+// entry with no rule here, so a store a later phase registers can't be skipped silently.
 import type { TableEntry } from '../tables/types.ts'
 
 /**

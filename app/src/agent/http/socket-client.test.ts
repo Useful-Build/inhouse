@@ -1,7 +1,6 @@
 // The real client's socket, with the real schemas and a fake WebSocket: what the app sees on each close code, written
 // first (the socket's own mechanics are in stream/socket.test.ts):
 //  - a frame that doesn't parse as an event reaching the app, or one that does being lost;
-//  - 4403 that leaves the chats or the memory on screen, or reconnects;
 //  - 4401 that doesn't ask who is signed in, or that treats "offline" as signed out;
 //  - sign out that leaves the socket open;
 //  - a run's end that doesn't read the spending again.

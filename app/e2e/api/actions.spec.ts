@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
-import { actor, call, expectConflict, expectError, me, newIdentity, personActor } from './kit.ts'
+import { actor, call, expectConflict, expectError, me, newIdentity, personActor, allPages } from './kit.ts'
 import { Tab } from './chat-kit.ts'
 import { auditMax, readSql } from './db.ts'
 import { CHANNEL, ensureDisconnected, fakeState, freshConnect, hook, hubCall, requestAction, setCeiling, setListedChannels, SHOPIFY_ACCOUNT, sourcesUnder } from './fakes-kit.ts'
@@ -101,13 +101,8 @@ async function removedMemberSocket(request: APIRequestContext): Promise<{ code: 
   expect(invited.status, invited.text).toBe(201)
   expect((await call(request, personActor(who), 'GET', '/api/me')).status).toBe(200)
   const tab = await Tab.open(personActor(who))
-  let page = (await call(request, admin, 'GET', '/api/members?limit=100')).json as { items: { id: string; rev: number }[]; nextCursor: string | null }
-  let rev: number | null = null
-  for (let k = 0; k < 100 && rev === null; k++) {
-    rev = page.items.find(m => m.id === invited.json.id)?.rev ?? null
-    if (rev === null && page.nextCursor !== null) page = (await call(request, admin, 'GET', `/api/members?limit=100&cursor=${encodeURIComponent(page.nextCursor)}`)).json
-    else if (rev === null) break
-  }
+  const { items } = await allPages<{ id: string; rev: number }>(request, admin, '/api/members', 100)
+  const rev = items.find(m => m.id === invited.json.id)?.rev ?? null
   expect(rev, 'the invited member is listed').not.toBeNull()
   const removed = await call(request, admin, 'DELETE', `/api/members/${invited.json.id}?ifRev=${rev}`)
   expect(removed.status, removed.text).toBe(200)
@@ -164,7 +159,6 @@ test('a request copies the hub\'s connect date and write store into D1, and the 
   // The scope is the shop and the call's one exact tag set, `tags` the first 128 bits of SHA-256 over the set
   // lower-cased, sorted and joined by commas (32 hex characters), worked out here on its own from the tag sent.
   const tagsKey = createHash('sha256').update(t.normalize('NFC').toLowerCase()).digest('hex').slice(0, 32)
-  expect(tagsKey).toMatch(/^[0-9a-f]{32}$/)
   expect(readSql('SELECT account_gen, scope_json, tool_use_id IS NOT NULL AS invoked FROM outbox_actions WHERE id = ?', id))
     .toEqual([{ account_gen: since, scope_json: JSON.stringify({ shop: SHOP, tags: tagsKey }), invoked: 1 }])
   await setCeiling(request, TAG_ADD, false)

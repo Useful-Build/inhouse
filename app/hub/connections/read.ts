@@ -6,7 +6,7 @@
 //   `write`, `off`, changed, gone or rejected tool is never listed. The text listed is the stored, confirmed text (the
 //   snapshot), never a live answer's; listing never calls the server. Every connection's tools share one answer's room
 //   (list-budget.ts): a connection past it is listed cut (each tool by name, with our words and an open schema), never left out.
-// - With a name (the egress's per-call "listed now" check, contract.ts `M4CallOptions.name`), the one connection is read
+// - With a name (the egress's per-call "listed now" check, contract.ts `CallToolOptions.name`), the one connection is read
 //   from the name's slug and only that object is asked: a slug has no `_`, so `<slug>_<tool>` names exactly one.
 // - A call resolves our name to the server's inside the connection's own object, checks it is a confirmed read now, and
 //   goes through snapshot.ts `callFresh` (a stale list is refreshed first) and so through connectionCall: the fence, pause,

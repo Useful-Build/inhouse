@@ -3,9 +3,10 @@
 // that `checkAccess` reads, so the UI never offers an action the server refuses.
 import { z } from 'zod'
 import { CAN_KEYS } from './keys.ts'
+import { MemberRoleSchema } from './members.ts'
 
 /** The two roles (decision log, "Roles"). Approver is not a role: approving is a job per rule, by member id. */
-export const RoleSchema = z.enum(['member', 'admin'])
+export const RoleSchema = MemberRoleSchema
 export type Role = z.infer<typeof RoleSchema>
 
 /**

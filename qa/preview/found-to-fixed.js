@@ -4,6 +4,7 @@
 // left. (c) Settings: the Slack morning summary asks before it is on, and Actions and limits lists 12 Shopify actions.
 // The demo keeps fixes and the summary in memory, so the reload after each scenario switch starts from a clean day. The
 // scenario itself is saved: the finally puts Normal back.
+// qa-include: lib/demo.js
 const pg = await qa.open("__TARGET__/?demo#/today");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const main = pg.getByRole("main");
@@ -14,13 +15,6 @@ const waiting = log.locator('[data-action-card="waiting"]');
 const texts = async (loc) => (await loc.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
 const answers = () => texts(waiting.locator("[data-card-actions] button"));
 
-async function scenario(name) {
-  await pg.getByRole("button", { name: /^Demo switches:/ }).click();
-  const panel = pg.getByRole("dialog", { name: "Demo switches" });
-  await panel.getByRole("button", { name, exact: true }).click();
-  await panel.getByRole("button", { name: "Close demo switches" }).click();
-  await pg.reload();
-}
 async function turnTo(title) {
   if ((await front.getAttribute("aria-label")) !== title) await qa.click(pg.getByRole("group", { name: "Cards by band" }).getByRole("button", { name: title, exact: true }), title);
   await qa.waitFor(pg.locator(`main article[data-front][aria-label="${title}"]`), "It's in front", { timeout: 4000 });

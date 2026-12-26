@@ -30,7 +30,7 @@ export interface Fixtures {
   questions: {
     /** A question the agent answers with text and a table. */
     table: string
-    /** A question that asks for an approval (a draft) in Act and is refused in Watch (it can't approve there). */
+    /** A question that asks for an approval (a draft). */
     approval: string
     /** A question the agent has no script for: it answers with what it can do and the suggested questions. */
     offScript: string

@@ -4,14 +4,13 @@
 // signin/signin.ts, which imports cloudflare:workers, so its cases are in seam.workers.test.ts. No cast on the seam.
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { operationsOf, CORE_OPERATIONS } from '../../shared/packs/installed.ts'
 import { ECOMMERCE_SHOPIFY } from '../../shared/packs/ecommerce-shopify/pack.ts'
 import {
   PACK_WRITE_KEYS, writeHandlerTableOf, writeSideForAccount, writeSideForKey, writeSideTableOf,
   type PackWriteHandler, type PackWriteHandlers, type PackWriteSide, type PackWriteKey,
 } from '../outbox-entry/pack-writes'
 import { buildRegistry, type ConnectorModule } from '../registry/registry'
-import { PACK_CONNECTORS, CODE_MODE_HOST } from './installed'
+import { PACK_CONNECTORS } from './installed'
 import { SHOPIFY_WRITE_HANDLERS, shopifyWriteSide } from './ecommerce-shopify/write/hooks'
 import { WRITE_HANDLERS, WRITE_SIDES, writeSideFor, writeSideOfAccount } from './writes'
 
@@ -125,17 +124,10 @@ describe('the connector registry with a toy pack', () => {
     expect(() => buildRegistry([{ ...toyConnector, scopes: { read: ['write_toys'], required: [] } }])).toThrow(/isn't read_\*/)
     expect(() => buildRegistry([toyConnector, { ...toyConnector, id: 'toyb', tools: [], scopes: { read: ['read_other'], required: [] } }])).toThrow(/disagree on the scopes/)
   })
-
-  it('the installed list holds Shopify, and code mode\'s host is one of its connectors', () => {
-    expect(PACK_CONNECTORS.map(c => c.id)).toEqual(['shopify'])
-    expect(PACK_CONNECTORS).toContain(CODE_MODE_HOST)
-  })
 })
 
 describe('the data half agrees with the hub\'s write keys', () => {
-  it('every pack write key is one of Shopify\'s declared keys, and none is a core key', () => {
-    const data = operationsOf(CORE_OPERATIONS, [ECOMMERCE_SHOPIFY]).map(o => o.key)
+  it('every pack write key is one of Shopify\'s declared keys', () => {
     expect([...PACK_WRITE_KEYS].sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())
-    for (const k of PACK_WRITE_KEYS) expect(data).toContain(k)
   })
 })

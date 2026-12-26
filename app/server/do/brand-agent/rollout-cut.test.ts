@@ -7,7 +7,7 @@
 //     or a run that made a call that can propose a write (a re-run could write twice).
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import { MIN, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MIN, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { InternalSubmit, Refusal } from './ports.ts'
 import type { TaskHandler } from './scheduler.ts'
@@ -16,11 +16,6 @@ import { CODE_RUN_TOOL, recordInvocation } from './invocations.ts'
 
 const testEnd: TaskHandler = async () => ({ done: true })
 const inRoutines = (fn: (h: Harness) => Promise<void>) => inAgent(fn, { handlers: { 'test-end': testEnd } })
-
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 
 /** A routine's submit: the system member, an end task, as server/routines/render.ts sends it. */
 function routine(h: Harness, key: string): Promise<SendTurnResult | Refusal> {

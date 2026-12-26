@@ -29,10 +29,6 @@ export type ShopifyUpstreamOptions = {
   credentials?: { clientId: string; clientSecret: string }
 }
 
-/** No write operation is registered here (the write store is ./write/server.ts): every mutation answers ACCESS_DENIED. */
-export type WriteHandler = (dataset: Dataset, variables: Record<string, unknown>) => unknown
-export const WRITE_OPERATIONS = new Map<string, WriteHandler>()
-
 // ---------------------------------------------------------------------------------------------------------------
 // A small parser for the selection sets of our own documents (no npm graphql here). Anything it can't read is an
 // error, which the fake answers as a GraphQL error.
@@ -431,10 +427,10 @@ function execute(d: Dataset, granted: readonly string[], fields: Field[], variab
 // ---------------------------------------------------------------------------------------------------------------
 // HTTP.
 
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
 
-const gqlError = (message: string, code: string, version: string) =>
+export const gqlError = (message: string, code: string, version: string) =>
   json({ errors: [{ message, extensions: { code } }] }, 200, { 'X-Shopify-API-Version': version })
 
 /**
@@ -578,7 +574,7 @@ export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUps
     const head = /^\s*(query|mutation|subscription)\b\s*([_A-Za-z][_0-9A-Za-z]*)?/.exec(text)
     const kind = head?.[1]
     const op = head?.[2] ?? ''
-    if (kind === 'mutation' && WRITE_OPERATIONS.has(op)) return json({ data: WRITE_OPERATIONS.get(op)!(d, variables) }, 200, { 'X-Shopify-API-Version': d.apiVersion })
+    // No write operation is recorded here (the write store is ./write/server.ts), so every mutation lands in this branch.
     if (kind !== 'query' || !Object.hasOwn(OPERATIONS, op)) {
       return gqlError(`Access denied: operation not recorded (${SHOPIFY_UPSTREAM_CANARY})`, 'ACCESS_DENIED', d.apiVersion)
     }

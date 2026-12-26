@@ -7,11 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
-import * as G from './gateway'
 import { objectOps } from './hooks'
 import type { ConnectionRecord } from './record'
-import { callFresh, LIST_TTL } from './snapshot'
-import { binding, ConnWorld, firstAdmin, server } from './testing/kit'
+import { LIST_TTL } from './snapshot'
+import { ConnWorld, connectTools, freshRead as kitFreshRead } from './testing/kit'
 
 const URL_2025 = `https://${HOSTS.legacy}/mcp`
 const ID = 'mcp:helpdesk'
@@ -31,17 +30,9 @@ afterEach(() => vi.restoreAllMocks())
 const record = (): ConnectionRecord => w.raw(ID) as ConnectionRecord
 const count = (rpc: string) => fx.log.for(HOSTS.legacy, '/mcp').filter(e => e.rpc === rpc).length
 const read = () => w.core(ID).connectionCall(ID, { kind: 'read', tool: 'notes_read', args: { id: 'secret-n1' } })
-const freshRead = () => {
-  const core = w.core(ID)
-  return callFresh({ read: () => record(), now: () => w.clock.ms, call: req => core.connectionCall(ID, req), commit: () => null }, { kind: 'read', tool: 'notes_read', args: { id: 'n1' } })
-}
+const freshRead = () => kitFreshRead(w, ID, 'notes_read', { id: 'n1' })
 
-async function live(): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding(URL_2025, { path: 'none' }) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })).ok).toBe(true)
-  const tool = record().tools.find(t => t.name === 'notes_read')!
-  expect(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: record().generation, ifRev: record().policyRev, tools: [{ name: tool.name, defHash: tool.defHash, mode: 'read' }] })).toMatchObject({ ok: true })
-}
+const live = () => connectTools(w, { slug: 'helpdesk', url: URL_2025, modes: { notes_read: 'read' } })
 
 describe('two reads on a stale list share one list', () => {
   it('parallel reads list once and both are sent; the next stale read lists again', async () => {

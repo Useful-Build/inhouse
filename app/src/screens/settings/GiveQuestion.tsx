@@ -2,19 +2,12 @@
 // channel for alerts gives the agent a standing permission). `Confirm` (ui/fields.tsx) with its action drawn as a
 // normal one, not in the destructive colour (DESIGN.md). Its own file, in the Settings chunk: ui/fields.tsx loads with
 // Today, under its size budget.
-import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Window } from '../../ui'
+import { useEscape } from '../../ui/fields'
 
 export function GiveQuestion({ title, children, action, onCancel, onConfirm }: { title: string; children: ReactNode; action: string; onCancel: () => void; onConfirm: () => void }) {
-  // The window leaves Escape to the screens, so the question listens for it here, once for its life (as Confirm does).
-  const cancel = useRef(onCancel)
-  useEffect(() => { cancel.current = onCancel })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') cancel.current() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  useEscape(onCancel)
   return (
     <Window onClose={onCancel} label={title} size="sm" layer="confirm" initialFocus="[data-cancel]">
       <div className="px-5.5 pt-5.5 pb-5">

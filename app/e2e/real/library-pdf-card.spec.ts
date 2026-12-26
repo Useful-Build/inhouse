@@ -3,20 +3,11 @@
 // or the page stopped drawing. The upload is deleted after the test so the gallery isn't left with a file.
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
-import { open, originFor, signInAs } from '../support/clients/real.js'
+import { open, signInAs } from '../support/clients/real.js'
+import { trackUploads } from '../support/uploads.js'
 
-const uploaded: { id: string; rev: number }[] = []
-const keepUpload = (page: Page) => page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/library/uploads')
-  .then(async r => { const { id, rev } = await r.json() as { id: string; rev: number }; uploaded.push({ id, rev }) })
-test.afterEach(async ({ page }) => {
-  const items = uploaded.splice(0).map(u => ({ id: u.id, ifRev: u.rev }))
-  if (items.length === 0) return
-  const origin = originFor('dana')
-  const r = await page.request.post(`${origin}/api/library/delete`, { headers: { Origin: origin }, data: { items } })
-  expect(r.status(), await r.text()).toBe(200)
-})
+const keepUpload = trackUploads(test)
 
 const PDF = readFileSync(new URL('../../public-demo/library/weekly-summary.pdf', import.meta.url))
 

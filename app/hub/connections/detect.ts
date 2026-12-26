@@ -225,10 +225,6 @@ class Run {
     this.limits = limits
   }
 
-  canGet(): boolean {
-    return this.gets < this.limits.gets
-  }
-
   /** One hop and its body read, under one deadline. `own`: the address the person pasted (else one a server named). */
   async request<T>(o: { method: 'GET' | 'POST'; url: string; own: boolean; headers: Record<string, string>; body?: string }, read: (res: Response, signal: AbortSignal) => Promise<T>): Promise<T> {
     // A budget past its limit is a bug in this module, not a server's doing: it throws, and nothing is sent.
@@ -333,7 +329,6 @@ async function resourceDoc(run: Run, target: URL, named: string | null, onBad: '
     ? [named]
     : [`${target.origin}/.well-known/oauth-protected-resource${target.pathname === '/' ? '' : target.pathname}`, ...(target.pathname === '/' ? [] : [`${target.origin}/.well-known/oauth-protected-resource`])]
   for (const raw of addresses) {
-    if (!run.canGet()) break
     const address = namedAddress(raw, true)!
     const d = await run.doc(address)
     if (d.v === 'bad') {
@@ -379,7 +374,7 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
   if (resource !== null && resourceAddress !== null) {
     // The resource is the endpoint or a same-origin path prefix of it, or exactly the one a reviewed manifest names.
     const named = typeof resource.resource === 'string' ? resource.resource : null
-    const covers = named !== null && (resourceCovers(named, target.href) || (manifest?.resource !== undefined && hrefOrNull(named) === hrefOrNull(manifest.resource)))
+    const covers = named !== null && (resourceCovers(named, target.href) || (manifest?.resource !== undefined && hrefOf(named) === hrefOf(manifest.resource)))
     if (!covers) throw new Stop('metadata_mismatch')
     const servers = resource.authorization_servers
     if (!Array.isArray(servers) || typeof servers[0] !== 'string') throw new Stop('metadata_unreadable')
@@ -398,7 +393,6 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
   let doc: Obj | null = null
   let docAddress: string | null = null
   for (const address of documentAddresses) {
-    if (!run.canGet()) break
     const checked = namedAddress(address, true)!
     const d = await run.doc(checked)
     if (d.v === 'bad') throw new Stop('metadata_unreadable')
@@ -411,7 +405,7 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
       // the origin's own issuer, which no metadata named, in its one spelling with or without the `/`).
       const same = resource !== null
         ? d.body.issuer === issuerRaw || (new URL(issuerRaw).pathname === '/' && issuerRaw.endsWith('/') && d.body.issuer === issuerRaw.slice(0, -1))
-        : typeof d.body.issuer === 'string' && hrefOrNull(d.body.issuer) === hrefOrNull(issuerRaw)
+        : typeof d.body.issuer === 'string' && hrefOf(d.body.issuer) === hrefOf(issuerRaw)
       if (!same) throw new Stop('metadata_mismatch')
       if (resource === null) issuerRaw = d.body.issuer as string
       doc = d.body
@@ -460,14 +454,6 @@ export const originLoginDocument = (endpoint: string): string => `${new URL(endp
 export function boundResourceMetadata(d: Pick<ConnectionDestinations, 'mcp' | 'metadata'>): string | null {
   if (d.metadata.length === 1 && hrefOf(d.metadata[0]!) === hrefOf(originLoginDocument(d.mcp))) return null
   return d.metadata[0] ?? null
-}
-
-function hrefOrNull(raw: string): string | null {
-  try {
-    return new URL(raw).href
-  } catch {
-    return null
-  }
 }
 
 /** What a refusal verdict stands for, when it's one that ends detect with no sign-in question; null otherwise. */

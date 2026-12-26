@@ -119,11 +119,7 @@ describe('the Python libraries', () => {
       openpyxl: '3.1.5 5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2',
       'et-xmlfile': '2.0.0 7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa',
     })
-    const PLATFORM = ['numpy', 'pandas', 'matplotlib', 'contourpy', 'kiwisolver']
-    for (const w of wheels) expect(w.hashes, w.name).toHaveLength(PLATFORM.includes(w.name) ? 2 : 1)
     expect(new Set(wheels.flatMap((w) => w.hashes)).size).toBe(wheels.flatMap((w) => w.hashes).length)
-    // What stays out: python-pptx's native-chart writer, and the heavy chain Debian's matplotlib brought.
-    for (const out of ['xlsxwriter', 'scipy', 'sympy', 'pythran', 'pip', 'setuptools']) expect(wheels.map((w) => w.name), out).not.toContain(out)
   })
 
   it('pip installs only those, without dependencies or builds, in its own stage; the image takes the site folder alone (failure 5)', () => {

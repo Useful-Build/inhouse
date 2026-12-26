@@ -3,8 +3,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { afterAll, expect } from 'vitest'
+import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { afterAll } from 'vitest'
 import type { Preview } from '../../../src/files/convert.ts'
 import type { LineResult } from '../../../src/protocol/ndjson.ts'
 import { runSession, type QueryFn } from '../../../src/session/core.ts'
@@ -59,12 +59,6 @@ export const config = (over = {}) => {
   return c
 }
 
-/** Polls a condition on the event loop (no fixed sleep): resolves once it holds, fails after 10 s. */
-export async function waitForTicks(cond: () => boolean) {
-  const deadline = Date.now() + 10_000
-  while (!cond() && Date.now() < deadline) await new Promise((r) => setImmediate(r))
-  expect(cond()).toBe(true)
-}
 
 /**
  * The SDK's MCP control calls for a query whose servers (if any) are all connected. With `egress`, as the CLI holds
@@ -96,3 +90,12 @@ export const toolUse = (...ids: string[]) => ({ type: 'assistant', parent_tool_u
 export const toolResult = (id: string) => ({ type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } }) as unknown as SDKMessage
 export const deferredResult = (id: string) => ({ ...(result as object), stop_reason: 'tool_deferred', deferred_tool_use: { id, name: 'mcp__inhouse__question_ask', input: { q: 'which?' } } }) as unknown as SDKMessage
 export const types = (events: any[]) => events.map((e) => e.type)
+
+/** The text a user message carries. */
+export const said = (m: SDKUserMessage) => {
+  const c = m.message.content
+  return typeof c === 'string' ? c : (c as { text?: string }[]).map((b) => b.text ?? '').join('')
+}
+
+/** The harness's terminal events. */
+export const terminals = (h: ReturnType<typeof harness>) => h.events().filter((e: { type: string }) => e.type === 'finished' || e.type === 'failed')

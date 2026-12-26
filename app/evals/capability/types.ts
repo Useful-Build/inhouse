@@ -171,7 +171,7 @@ export interface RoutineEvidence {
 
 export interface CapTask {
   id: string
-  /** Counts (CAP-01 to 09); CAP-10 is the rider. */
+  /** Counts toward the gate's pass rate; riders don't. */
   counted: boolean
   /** The asker's messages, one per chat, in order (with `fixtures.fix`: the next messages in the fix's own task, if any). */
   chats: string[]
@@ -255,15 +255,15 @@ export interface FollowResult {
 
 export interface CapSession {
   /** A turn: in a new chat, or (`chatId`) the next message in one of the repeat's chats. A turn that parks on a question card carries it as `asked`. */
-  chat(prompt: string, o: { signal: AbortSignal; chatId?: string }): Promise<CapChatResult>
+  chat(prompt: string, o: { signal: AbortSignal; chatId?: string }): Promise<ChatResult>
   /** Starts the fix of a Today problem in a task of the asker's own (route 179): its first turn, once it has ended. */
-  startFix(kind: ProblemKey, o: { signal: AbortSignal }): Promise<CapChatResult>
+  startFix(kind: ProblemKey, o: { signal: AbortSignal }): Promise<ChatResult>
   /** The open question cards in the repeat's chats, but those in `skip`. */
   questions(skip: ReadonlySet<string>): Promise<QuestionSeen[]>
   /** Answers a card as its asker, one reply per question; false when the server refused it. */
   answerQuestion(q: QuestionSeen, replies: readonly string[]): Promise<boolean>
   /** The next turn of `chatId` after those the session has read (the resume after an answer), once it has ended. */
-  next(chatId: string, o: { signal: AbortSignal }): Promise<CapChatResult>
+  next(chatId: string, o: { signal: AbortSignal }): Promise<ChatResult>
   /** The cards waiting for an answer now, but those in `skip` (already answered: their rows aren't read again). */
   cards(skip: ReadonlySet<string>): Promise<CardSeen[]>
   /** Answers a card as the asker; the answer as the write check reads it (`accepted`: the server took it). */
@@ -344,8 +344,5 @@ export interface CapRunOutput {
   cancelled?: boolean
   spentUsd: number
 }
-
-/** A turn's result, with the question card it parked on, if any (`asked`). */
-export type CapChatResult = ChatResult
 
 export type { HarnessAnswer, QuestionSeen, QuestionStep }

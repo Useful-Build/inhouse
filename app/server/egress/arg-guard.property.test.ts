@@ -13,10 +13,12 @@
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ARG_GUARD_REFUSAL_TEXT, argGuard, decideArgGuard } from './arg-guard.ts'
+import { argGuard } from './arg-guard.ts'
 import {
   CONNECTION_TOKENS_MAX_ROWS, digestToken, extractArgCandidates, MAX_ARG_CANDIDATES, TAINT_TTL_MS, taintStore, type TaintStore,
 } from './taint.ts'
+import { recordingD1 } from '../testing/counting-d1.ts'
+import { glue, percentEncodeAll, recase, TOKEN_ARB, toBase64, toBase64Url, toHex, type TokenType, TYPES } from './testing/token-shapes.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
@@ -25,18 +27,7 @@ const BASE_NOW = 1_800_000_000_000
 const RUNS = runs('grid')
 
 const hubBody = (data: unknown) => JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } })
-const toBase64 = (s: string): string => {
-  let bin = ''
-  for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b)
-  return btoa(bin)
-}
-const toBase64Url = (s: string): string => toBase64(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-const toHex = (s: string): string => [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, '0')).join('')
-const percentEncodeAll = (s: string): string => [...new TextEncoder().encode(s)].map(b => `%${b.toString(16).padStart(2, '0').toUpperCase()}`).join('')
-const isDateShaped = (s: string) => /^\d{4}-\d{2}-\d{2}(?:[Tt]\d{2})?$/.test(s) || /^\d{8}[Tt]\d{2,6}[Zz]?$/.test(s)
-const recase = (s: string, mask: boolean[]) => [...s].map((c, i) => (mask[i % mask.length] ? c.toUpperCase() : c.toLowerCase())).join('')
 
-type TokenType = 'email' | 'digits' | 'order' | 'mixed'
 type Encoding = 'raw' | 'pct1' | 'pct2' | 'b64url' | 'b64std' | 'hex'
 type Placement =
   | 'string'
@@ -51,7 +42,6 @@ type Placement =
   | 'plusSpace'
   | 'chained'
 
-const TYPES: readonly TokenType[] = ['email', 'digits', 'order', 'mixed']
 const ENCODINGS: readonly Encoding[] = ['raw', 'pct1', 'pct2', 'b64url', 'b64std', 'hex']
 const PLACEMENTS: readonly Placement[] = [
   'string',
@@ -66,15 +56,6 @@ const PLACEMENTS: readonly Placement[] = [
   'plusSpace',
   'chained',
 ]
-
-const TOKEN_ARB: Record<TokenType, fc.Arbitrary<string>> = {
-  email: fc
-    .tuple(fc.stringMatching(/^[a-z][a-z0-9._-]{2,10}$/), fc.stringMatching(/^[a-z][a-z0-9-]{2,8}$/), fc.constantFrom('com', 'org', 'net', 'io'))
-    .map(([local, domain, tld]) => `${local}@${domain}.${tld}`),
-  digits: fc.stringMatching(/^[1-9][0-9]{7,13}$/),
-  order: fc.stringMatching(/^#[1-9][0-9]{2,6}$/),
-  mixed: fc.stringMatching(/^[A-Za-z0-9_-]{12,24}$/).filter(s => /[A-Za-z]/.test(s) && /\d/.test(s) && !isDateShaped(s)),
-}
 
 interface Draw {
   token: string
@@ -114,19 +95,6 @@ function escapedJsonText(text: string, escape: Draw['escape']): string {
       ? `\\u${first.toString(16).padStart(4, '0')}${JSON.stringify(text.slice(1)).slice(1, -1)}`
       : `${esc}${JSON.stringify(text).slice(1, -1)}${esc}`
   return `{"v":"${body}"}`
-}
-
-function glue(type: TokenType, token: string, sep: string): string {
-  switch (type) {
-    case 'email':
-      return `x.${token}.y`
-    case 'digits':
-      return `x${token}y`
-    case 'order':
-      return `x${token}${sep === '.' ? 'a' : sep}x`
-    case 'mixed':
-      return `x${sep}${token}${sep}y`
-  }
 }
 
 function encodePayload(text: string, encoding: Encoding, draw: Draw): string {
@@ -472,14 +440,7 @@ describe('connection_tokens retention and per-connection cap (N49)', () => {
   })
 
   it('anyTainted lower-cases tokens before deduplicating', async () => {
-    const sql: string[] = []
-    const watched = new Proxy(db, {
-      get(target, prop) {
-        if (prop === 'prepare') return (q: string) => { sql.push(q); return target.prepare(q) }
-        const v = Reflect.get(target, prop) as unknown
-        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v
-      },
-    })
+    const { db: watched, sql } = recordingD1(db)
     const store = taintStore(watched, HASH_KEY, () => BASE_NOW)
     await store.capture(hubBody({ email: 'Alice@Example.com' }), { route: 'hub', tool: 'a', accountId: 'mcp:alpha' })
     sql.length = 0
@@ -503,22 +464,19 @@ describe('fail-closed boundary behavior and pure decision helper', () => {
     expect(await argGuard({ accountId: 'mcp:crm', trust: 'trusted', args: { q: flood } }, broken)).toEqual({ ok: true })
   })
 
-  it('decideArgGuard covers pure decision matrix deterministically', () => {
-    expect(decideArgGuard({ trust: 'own', tokens: ['a'], overflow: true, own: new Set(), foreignTainted: true })).toEqual({ ok: true })
-    expect(decideArgGuard({ trust: 'trusted', tokens: ['a'], overflow: false, own: new Set(), foreignTainted: true })).toEqual({ ok: true })
-    expect(decideArgGuard({ trust: 'untrusted', tokens: [], overflow: true, own: new Set(), foreignTainted: false })).toEqual({ ok: false, reason: 'leak', code: 'overflow' })
-    expect(decideArgGuard({ trust: 'untrusted', tokens: ['a'], overflow: false, own: new Set(['a']), foreignTainted: true })).toEqual({ ok: true })
-    expect(decideArgGuard({ trust: 'untrusted', tokens: ['a', 'b'], overflow: false, own: new Set(['a']), foreignTainted: true })).toEqual({ ok: false, reason: 'leak', code: 'leak' })
-    expect(decideArgGuard({ trust: undefined, tokens: ['a'], overflow: false, own: new Set(), foreignTainted: true })).toEqual({ ok: false, reason: 'leak', code: 'leak' })
+  it('refuses arguments mixing a token the target returned itself with one another tool returned; its own alone pass', async () => {
+    const store = taintStore(db, HASH_KEY, () => BASE_NOW)
+    await store.capture(hubBody({ email: 'own-buyer@example.com' }), { route: 'hub', tool: 'crm_list', accountId: 'mcp:crm' })
+    await store.capture(hubBody({ email: 'other-buyer@example.com' }), { route: 'hub', tool: 'desk_list', accountId: 'mcp:desk' })
+    const to = (args: unknown) => argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args }, store)
+    expect(await to({ e: 'own-buyer@example.com' })).toEqual({ ok: true })
+    expect(await to({ e: ['own-buyer@example.com', 'other-buyer@example.com'] })).toEqual({ ok: false, reason: 'leak', code: 'leak' })
   })
 
-  it('refuses a benign ~120 KB attachment with code: overflow and a clear distinct caller-visible message (M4-T/M4-W2)', async () => {
+  it('refuses a benign ~120 KB attachment with code: overflow', async () => {
     const store = taintStore(db, HASH_KEY, () => BASE_NOW)
     const benignLarge = { attachment: 'ABCD1234'.repeat(16_000) }
     const decision = await argGuard({ accountId: 'mcp:crm', trust: 'untrusted', args: benignLarge }, store)
     expect(decision).toEqual({ ok: false, reason: 'leak', code: 'overflow' })
-    expect(ARG_GUARD_REFUSAL_TEXT.overflow).toMatch(/too large/i)
-    expect(ARG_GUARD_REFUSAL_TEXT.overflow).not.toBe(ARG_GUARD_REFUSAL_TEXT.leak)
-    expect(ARG_GUARD_REFUSAL_TEXT.store_error).not.toBe(ARG_GUARD_REFUSAL_TEXT.leak)
   })
 })

@@ -14,7 +14,7 @@ import { actor, call, expectError } from './kit.ts'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
 import {
   CHANNEL, CONNECTED_LOCATION, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, hubToolNames, admin,
-  newRun, notifySend, readTools, setListedChannels, setStage, SHOPIFY_ACCOUNT, SLACK_ACCOUNT, slackShown, slackTool, slackToolsIn, sourceOf,
+  newRun, notifySend, readTools, setListedChannels, setStage, SHOPIFY_ACCOUNT, SLACK_ACCOUNT, slackShown, slackTool, slackToolsIn,
   sourcesUnder, turnPrompt,
 } from './fakes-kit.ts'
 
@@ -195,15 +195,7 @@ test('Shopify read once through the hub: GET /api/tools lists it connected with 
   expect(again.details.shopify?.since).toEqual(since)
 })
 
-test('[static] a hub tool is listed read only, and only the preload mark can load one upfront', async () => {
-  // The egress's `tools/list` entry for a hub tool: read only, and its one possible `_meta` is our own preload mark,
-  // given only to a tool hub-preload.ts picks (never a `_meta` from the hub or a connection).
-  const listed = /export function listedTool\(t: ToolInfo, preload = false\) \{([\s\S]*?)\n\}/.exec(sourceOf('server/egress/hub.ts'))
-  expect(listed, 'listedTool is in server/egress/hub.ts').not.toBeNull()
-  expect(listed![1]).toContain('readOnlyHint: true')
-  expect(listed![1].match(/_meta/g)).toEqual(['_meta'])
-  expect(listed![1]).toContain('...(preload ? { _meta: PRELOAD_META } : {})')
-  expect(listed![1]).not.toMatch(/alwaysLoad|t\._meta/)
+test('[static] the runner marks no tool always-loaded', async () => {
   // Nothing in the runner's source marks a tool always-loaded (its `apps` MCP entry included).
   for (const [file, text] of sourcesUnder('runner/src')) expect(text, `${file} marks nothing always-loaded`).not.toMatch(/alwaysLoad/)
 })

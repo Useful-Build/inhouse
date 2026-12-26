@@ -16,7 +16,7 @@ import { LONG_LABEL } from '../long-label'
 import { LIBRARY_NOTE } from '../page/view'
 import { Fact, Facts, StepList, StepsFrame } from './ConnectDialog'
 import type { RailStep } from './ConnectDialog'
-import { SecretField } from './FoundStep'
+import { NameFields, Row, SecretField } from './FoundStep'
 import { aboutProblem, appWhere, credentialProblem, keyPlaceLine, keyPlaceProblem, keyWhere, nameProblem, shortAddress } from './flow'
 import type { WhoUses } from './flow'
 import { scopeLines, scopeSummary } from './scope-words'
@@ -167,18 +167,7 @@ export function NameFact({ name, about, onChange }: { name: string; about: strin
         )}
       </div>
       {open && onChange !== undefined && (
-        <div className="grid gap-3 pt-1 pb-3">
-          <div>
-            <Label htmlFor="connect-name" className="mb-1.5 block text-sm font-strong">Name</Label>
-            <Input id="connect-name" autoComplete="off" value={name} aria-invalid={nameBad !== null} aria-describedby={nameBad ? 'connect-name-problem' : undefined} onChange={e => { setToggled(true); onChange(e.target.value, about) }} />
-            {nameBad && <p id="connect-name-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{nameBad}</p>}
-          </div>
-          <div>
-            <Label htmlFor="connect-about" className="mb-1.5 block text-sm font-strong">What it's for</Label>
-            <Input id="connect-about" autoComplete="off" value={about} aria-invalid={aboutBad !== null} aria-describedby={aboutBad ? 'connect-about-problem' : undefined} onChange={e => { setToggled(true); onChange(name, e.target.value) }} />
-            {aboutBad && <p id="connect-about-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{aboutBad}</p>}
-          </div>
-        </div>
+        <NameFields className="grid gap-3 pt-1 pb-3" name={name} about={about} onChange={(n, a) => { setToggled(true); onChange(n, a) }} />
       )}
     </div>
   )
@@ -362,12 +351,12 @@ export function KeyView({ frame, name, host, busy, instead, place, onPlace, back
         </div>
         {/* Separate lists with the edit panel between them: a definition list holds only its terms and values. */}
         <dl className="m-0 mt-6">
-          <KeyRow k="Sent as">
+          <Row k="Sent as">
             <span className="flex items-center gap-2">
               <span className="min-w-0 flex-1 font-mono text-sm wrap-anywhere text-foreground">{place ? keyPlaceLine(place) : 'Where the tool expects it'}</span>
               {place && onPlace && <Button variant="ghost" size="sm" aria-expanded={editing} aria-label={editing ? 'Done editing where the key goes' : 'Edit where the key goes'} onClick={() => setEditing(e => !e)}>{editing ? 'Done' : 'Edit'}</Button>}
             </span>
-          </KeyRow>
+          </Row>
         </dl>
         {editing && place && onPlace && (
           <div className="grid grid-cols-2 gap-3.5 py-3">
@@ -382,18 +371,9 @@ export function KeyView({ frame, name, host, busy, instead, place, onPlace, back
             {bad && <p role="alert" className="col-span-2 text-sm text-destructive-text">{bad}</p>}
           </div>
         )}
-        {host !== null && <dl className="m-0"><KeyRow k="Only sent to" joined={!editing}><span className="font-mono text-sm text-foreground">{host}</span></KeyRow></dl>}
+        {host !== null && <dl className="m-0"><Row k="Only sent to" joined={!editing}><span className="font-mono text-sm text-foreground">{host}</span></Row></dl>}
         {children}
       </form>
     </StepsFrame>
-  )
-}
-
-function KeyRow({ k, children, joined }: { k: string; children: ReactNode; /** Follows another row with no gap between. */ joined?: boolean }) {
-  return (
-    <div className={cn('flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-divider py-2.5 text-sm', !joined && 'first:border-t')}>
-      <dt className="w-28 flex-none text-muted-foreground">{k}</dt>
-      <dd className="m-0 min-w-0 flex-1 text-pretty wrap-anywhere">{children}</dd>
-    </div>
   )
 }

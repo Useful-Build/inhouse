@@ -23,7 +23,7 @@ import type { InternalSubmit, Refusal } from '../do/brand-agent/ports.ts'
 import { internalSubmit } from '../do/brand-agent/task-ops.ts'
 import { questionWaits, waitingQuestionOf } from './agent.ts'
 import { expiryTaskId, questionOnDeferred } from './ask.ts'
-import { p6Hooks } from '../do/brand-agent/compose.ts'
+import { wireP6 } from '../do/brand-agent/compose.ts'
 import { WAITS_BATCH, answerQuestion, openQuestions, settledQuestion } from './flow.ts'
 import type { QuestionAgent } from './flow.ts'
 import { questionStore } from './store.ts'
@@ -447,8 +447,7 @@ describe('expiry (failure 5)', () => {
 
 describe('the product build asks (failure 7)', () => {
   it("the product build's hook (compose.ts) asks: the question, its waiting notice, its expiry, and the chat waits on it", () => inAgent(async h => {
-    const hook = p6Hooks(env, { sql: h.sql, scheduler: h.sched, now: () => h.clock.now, hooks: { retryPlacement: () => {}, placementExpired: () => {} } }).onDeferred!
-    h.core.setOnDeferred(hook)
+    wireP6(h.core, env, { sql: h.sql })
     await d1Chat('c-on', MEMBER)
     const a = await ask(h, 'c-on', { question: 'Which?', options: OPTIONS })
     const id = qid(a.turnId)

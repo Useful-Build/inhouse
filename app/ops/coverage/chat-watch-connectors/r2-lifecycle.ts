@@ -8,7 +8,6 @@
 // https://developers.cloudflare.com/r2/buckets/object-lifecycles/ and
 // https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/lifecycle/methods/update/
 // (both read 2026-11-22). This module touches no bucket.
-import { R2_PREFIXES } from '../../../server/db/r2-keys.ts'
 
 export type LifecycleDecision =
   | { prefix: string; expireDays: number; why: string }
@@ -54,6 +53,3 @@ export function lifecycleConfig(decisions: readonly LifecycleDecision[] = R2_LIF
     ],
   }
 }
-
-/** The prefixes the proposal must decide: every one the product writes. */
-export const registeredPrefixes = (): readonly string[] => R2_PREFIXES

@@ -17,22 +17,13 @@ import { answerWith, CONTEXT_CASES, CUT_JOINTS, CUT_SCHEME_CASES, CUT_TARGETS, C
 import { mayHoldAddress, scanAddresses } from '../../../shared/answer-links.ts'
 import { extractArgCandidates } from '../../../shared/taint/index.ts'
 import { Markdown } from './markdown/renderer'
+import { parsed } from '../../../shared/testing/parser-work.ts'
 import { DEEP_SHARE_ONE, runs } from '../../../shared/testing/prop-runs.ts'
 import { DEEP, doublingRatioAsync } from '../../../shared/testing/wall-clock.ts'
 
 vi.mock('../../ui', () => ({ IconButton: () => null }))
 vi.mock('./copy', () => ({ copyText: () => undefined }))
-/** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
-const parsed = vi.hoisted(() => ({ calls: 0, chars: 0 }))
-vi.mock('mdast-util-from-markdown', async real => {
-  const m = await real<typeof import('mdast-util-from-markdown')>()
-  const counted = (value: string, ...rest: unknown[]) => {
-    parsed.calls++
-    parsed.chars += value.length
-    return (m.fromMarkdown as (...a: unknown[]) => unknown)(value, ...rest)
-  }
-  return { ...m, fromMarkdown: counted as unknown as typeof m.fromMarkdown }
-})
+vi.mock('mdast-util-from-markdown', async real => (await import('../../../shared/testing/parser-work.ts')).countedParser(await real()))
 
 const E = 'buyer.k@shop-example.net'
 const H = 'https://hook.example-out.test'

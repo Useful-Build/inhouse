@@ -3,24 +3,16 @@
 // grants, an admin sees and removes any. No route creates a grant: "Always allow" is the outbox's answer, and no
 // route creates a brand grant.
 import { PermissionIdSchema, PermissionsListSchema, PermissionSchema, RemovePermissionInputSchema } from '../../shared/contract/permissions.ts'
-import { readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
+import { personViewer, readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { apiError, apiJson } from '../http.ts'
-import type { Viewer } from '../permissions/grants.ts'
 import { z } from 'zod'
-
-/** The person asking. The matrix lets only brand people through; anything else is a wiring bug. */
-function viewerOf(c: ApiCtx): Viewer {
-  const p = c.principal
-  if (p.kind !== 'person') throw new Error('permissions: only a brand person reaches these routes')
-  return { memberId: p.memberId, role: p.role }
-}
 
 /** Route 110, `GET /api/permissions`: `{ items }`, newest first. */
 export async function listPermissions(c: ApiCtx): Promise<Response> {
   const query = readQuery(c.request, z.object({}).strict())
   if ('error' in query) return query.error
-  return apiJson(PermissionsListSchema.parse({ items: await storesOf(c).permissions.list(viewerOf(c)) }))
+  return apiJson(PermissionsListSchema.parse({ items: await storesOf(c).permissions.list(personViewer(c)) }))
 }
 
 /**
@@ -32,7 +24,7 @@ export async function removePermission(c: ApiCtx): Promise<Response> {
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, RemovePermissionInputSchema)
   if ('error' in body) return body.error
-  const done = await storesOf(c).permissions.remove({ id: id.data, ifRev: body.ok.ifRev }, viewerOf(c), writer(c))
+  const done = await storesOf(c).permissions.remove({ id: id.data, ifRev: body.ok.ifRev }, personViewer(c), writer(c))
   if ('ok' in done) return apiJson(PermissionsListSchema.parse({ items: done.ok }))
   if ('conflict' in done) return apiError('conflict', { current: PermissionSchema.parse(done.conflict) })
   return apiError('not_found')

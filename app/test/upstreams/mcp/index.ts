@@ -117,10 +117,6 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
     hasToolsVersion(address: string): boolean {
       return modern.versionKey(address) !== null || helpdesk.versionKey(address) !== null
     },
-    /** Ends every login at the login server (every token it issued is refused from now on). */
-    revokeLogins(): void {
-      as.revokeAll()
-    },
     /** Moves the fixtures' clock (only when no `now` was injected). */
     setClock(ms: number): void {
       clockMs = ms

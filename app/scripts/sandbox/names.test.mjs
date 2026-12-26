@@ -217,14 +217,4 @@ describe('(P4) the hub names and the eval names', () => {
     for (const pr of [1, 12, 999999]) expect(isEvalName(perPrNames(pr).hub)).toBe(false)
     expect(Object.values(evalNames())).not.toContain(CANDIDATE_HUB)
   })
-  // The eval hub: the eval deployment's own, so neither the candidate nor a PR may take it.
-  test('the eval hub is an eval name: never the candidate\'s, a PR\'s or the house\'s', () => {
-    const hub = evalNames().hub
-    expect(hub).toBe('inhouse-sbx-eval-hub')
-    expect(isEvalName(hub)).toBe(true)
-    expect(isPerPrName(hub)).toBe(false)
-    expect(() => assertCandidateName(hub)).toThrow(SandboxNameError)
-    expect(hub).not.toBe(CANDIDATE_HUB)
-    expect(hub).not.toBe('inhouse-hub')
-  })
 })

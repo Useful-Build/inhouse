@@ -9,7 +9,7 @@ import { StoredMessageSchema } from './chats.ts'
 import { CursorSchema } from './paging.ts'
 import { TurnFileSchema } from './runs.ts'
 import { ROUTINE_RUNS_MAX, ROUTINE_RUN_OUTCOMES } from './keys.ts'
-import { RoutineDefSchema, RoutineOpenQuestionSchema, RoutineRunSchema } from './routine.ts'
+import { RoutineDefSchema, RoutineOpenQuestionSchema } from './routine.ts'
 
 /**
  * A Run now's client key: the turn key's shape with no `.`, so the run's slot key (`now|<routineId>|<clientKey>`) and its
@@ -40,7 +40,6 @@ export const RoutineEnabledInputSchema = z.strictObject({ on: z.boolean(), ifRev
 
 /** Route 54, `POST /api/routines/:id/run`: a Run now, idempotent by `clientKey`. Answers `RoutineRun` (no trace yet). */
 export const RoutineRunInputSchema = z.strictObject({ clientKey: z.string().regex(ROUTINE_CLIENT_KEY) })
-export const RoutineRunAnswerSchema = RoutineRunSchema
 
 /** Routes 55 and 56, `POST /api/routines/:id/delete` and `/restore`: against the routine's `rev`. Answer `RoutineState`. */
 export const RoutineRevInputSchema = z.strictObject({ ifRev: z.number().int().min(1) })

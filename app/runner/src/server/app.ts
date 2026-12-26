@@ -106,14 +106,10 @@ export type RootDeps = {
    */
   storeDelta?: boolean
   timers?: Timers
-  /** The push linger (250 ms; tests may change it). */
-  pushLingerMs?: number
   /** How long a run may go with nothing pushed before a heartbeat (30 s; tests set it apart from the flush). */
   pushHeartbeatMs?: number
   /** The intercept CA's path for the sessions (the entrypoint's NODE_EXTRA_CA_CERTS), when there is one. */
   extraCaCerts?: string
-  /** The push buffer's cap (tests shrink it). */
-  pushMaxBytes?: number
   /** After a stop (or a run's end) the session gets this long to exit before its process group is killed. */
   stopGraceMs: number
   /** A run still going after this long ends with `timeout`. */
@@ -128,8 +124,6 @@ export type RootDeps = {
   boot?: () => BootMarks
   /** The `STREAM_LIVE` switch (src/switches.ts): runs with a Worker at `SPEED_VERSION` stream their words. Absent is off. */
   streamLive?: boolean
-  /** The live lane's linger (50 ms; tests may change it). */
-  liveLingerMs?: number
   /**
    * The `SESSION_KEEP` switch (src/switches.ts): a chat's session process stays alive after a clean turn and takes the
    * chat's next one (src/server/kept.ts). Absent is off, and then nothing is kept.
@@ -301,7 +295,7 @@ export function createRoot(deps: RootDeps): Root {
     if (token === null && kept.hasUid(uid)) kept.dropUid(uid, 'called while idle')
     const spare = token === null ? kept.prestartOf(uid) : undefined
     if (token === null) return spare !== undefined && ((route === 'mcp' && (asked !== 'actions' || spare.actions)) || (route === 'store' && spare.store)) ? spare.token : null
-    const idler = token === null ? undefined : [...runs.values()].find((r) => r.uid === uid && r.idle)
+    const idler = [...runs.values()].find((r) => r.uid === uid && r.idle)
     if (idler !== undefined) {
       deps.log({ type: 'kept_session_ended', runId: idler.runId, why: 'called while idle' })
       idler.handle?.kill()
@@ -309,20 +303,14 @@ export function createRoot(deps: RootDeps): Root {
     }
     // The `actions` server only for a run whose start asked for it (N6): the session has no such server otherwise, and
     // nothing else on the uid may reach the write tools' route.
-    if (token !== null && asked === 'actions' && ![...runs.values()].find((r) => r.uid === uid)!.actions) return null
+    if (asked === 'actions' && ![...runs.values()].find((r) => r.uid === uid)!.actions) return null
     // Once the run's terminal event has gone out (its timeout, say), no file is saved for it: one uploaded now would
     // have no `file_saved`. The store stays open, so the session's checkpoint still lands.
-    if (token !== null && route === 'files' && [...runs.values()].find((r) => r.uid === uid)!.stream?.ended) return null
+    if (route === 'files' && [...runs.values()].find((r) => r.uid === uid)!.stream?.ended) return null
     return token
   }
 
-  const release = async (live: LiveRun, user: SessionUser) => {
-    try {
-      await deps.users.release(live.chatId, user)
-    } catch (e) {
-      deps.log({ type: 'session_user_release_failed', runId: live.runId, error: safeError(e) })
-    }
-  }
+  const release = (live: LiveRun, user: SessionUser) => keptRelease(live.chatId, user, live.runId)
 
   const unlist = (live: LiveRun) => {
     runs.delete(live.runId)
@@ -455,9 +443,7 @@ export function createRoot(deps: RootDeps): Root {
       egressUrl: deps.egressUrl,
       fetch: deps.fetch,
       timers,
-      lingerMs: deps.pushLingerMs,
       heartbeatMs: deps.pushHeartbeatMs,
-      maxBytes: deps.pushMaxBytes,
       log: deps.log,
       heartbeat: () => void stream.emit({ type: 'heartbeat' }),
       onStop: () => {
@@ -477,7 +463,7 @@ export function createRoot(deps: RootDeps): Root {
     // The live lane, only toward a Worker that takes it (`SPEED_VERSION`), while the runner's switch is on and the start
     // says the Worker's is (`live`, read per start). It ends with the run's terminal event: nothing live is made after it.
     const liveLane = deps.streamLive === true && config.live === true && live.protocol >= SPEED_VERSION
-      ? createLiveLane({ runId: config.runId, token: runToken, egressUrl: deps.egressUrl, fetch: deps.fetch, timers, log: deps.log, onQueued: () => pusher.hurry(), lingerMs: deps.liveLingerMs })
+      ? createLiveLane({ runId: config.runId, token: runToken, egressUrl: deps.egressUrl, fetch: deps.fetch, timers, log: deps.log, onQueued: () => pusher.hurry() })
       : null
     const stream = new RunStream(config.runId, (e) => {
       if (e.type === 'finished') live.turnCostUsd = e.costUsd

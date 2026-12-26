@@ -3,7 +3,7 @@
 // base that tries to set one of them is refused (thrown), never merged.
 import { isIP } from 'node:net'
 import { basename, join } from 'node:path'
-import type { HookCallbackMatcher, HookEvent, Options } from '@anthropic-ai/claude-agent-sdk'
+import type { HookCallbackMatcher, Options } from '@anthropic-ai/claude-agent-sdk'
 import type { RunConfig } from '../protocol/local.ts'
 import { ACTIONS_SERVER, APPS_SERVER, mcpServerUrls, type McpServerName } from '../session/mcp-servers.ts'
 import type { QueryGuards, RunContext } from '../session/seam.ts'
@@ -12,8 +12,8 @@ import { auditHook, deniedEntry, recordToolCall } from './audit.ts'
 import { deferHook } from './defer.ts'
 import { outputsHook, type OutputsRules } from './outputs.ts'
 import { BRAND_PLUGIN_NAME } from '../../../shared/protocol/brand-skills.ts'
-import { LOCAL_NAMES, LOCAL_SUFFIXES, hasReservedLabel, isLocalHostName } from '../../../shared/protocol/webfetch-hosts.ts'
-import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER } from './lists.ts'
+import { LOCAL_NAMES, hasReservedLabel, isLocalHostName } from '../../../shared/protocol/webfetch-hosts.ts'
+import { BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER, OUR_SKILLS } from './lists.ts'
 import { CLI_WRAPPER, PLUGIN_DIR, RUNNER_DIR, USERS_ROOT, WORK_ROOT, userPaths, validSessionKey, type UserPaths } from './paths.ts'
 import { POOL_SIZE, poolUserName } from './users.ts'
 import { typedOnlyHosts, webFetchAllowRules, webFetchHook } from './webfetch.ts'
@@ -59,10 +59,7 @@ export type QueryGuardDeps = {
   pluginDir?: string
   /** The CLI the SDK starts (the wrapper that sets the session's process limit). */
   cliPath?: string
-  auditTimeoutMs?: number
 }
-
-export { LOCAL_NAMES, LOCAL_SUFFIXES }
 
 /**
  * A WebFetch domain must be a public DNS name, written as the URL parser writes it: never an IP literal (in any form
@@ -143,7 +140,7 @@ export function guardedOptions(
   for (const [k, v] of Object.entries(HELPER_ENV)) if (base.env?.[k] !== v) throw new GuardConfigError(`${k} must be ${v}`)
   if (base.env?.CLAUDE_CODE_SUBAGENT_MODEL_FORCE !== undefined) throw new GuardConfigError('CLAUDE_CODE_SUBAGENT_MODEL_FORCE must not be set (a helper runs on its own model)')
   const servers = Object.keys(base.mcpServers ?? {})
-  // `actions` (M2's write tools) only on a run that asked for it (N6); nothing sends that in Stage 1 (N2).
+  // `actions` (the write tools) only on a run that asked for it.
   const allowedServers: string[] = [INHOUSE_MCP_SERVER, APPS_SERVER, ...(config.actions === true ? [ACTIONS_SERVER] : [])]
   if (servers.some((s) => !allowedServers.includes(s))) throw new GuardConfigError(`only the ${allowedServers.map((s) => `"${s}"`).join(', ')} MCP servers are allowed on this run`)
   // Ours are the root's proxy over http, each at its own route (`/mcp/`, `/hub/`, `/actions/`): never a program to run,
@@ -222,12 +219,9 @@ export function guardedOptions(
     enabledPlugins: Object.fromEntries(BUILT_IN_PLUGINS_OFF.map((p) => [p, false])),
   }
 
-  const ours: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {
-    PreToolUse: preToolUseHooks(domains, hostAddresses, run, cwd, { tmpDir: own.tmp, allowedTypes: config.fileCaps.allowedTypes }, deps.auditTimeoutMs, { agents: config.agents, webSearch }, typed),
-  }
-  const hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>> = { ...base.hooks }
-  for (const [event, matchers] of Object.entries(ours) as [HookEvent, HookCallbackMatcher[]][]) {
-    hooks[event] = [...matchers, ...(base.hooks?.[event] ?? [])]
+  const hooks: Options['hooks'] = {
+    ...base.hooks,
+    PreToolUse: [...preToolUseHooks(domains, hostAddresses, run, cwd, { tmpDir: own.tmp, allowedTypes: config.fileCaps.allowedTypes }, undefined, { agents: config.agents, webSearch }, typed), ...(base.hooks?.PreToolUse ?? [])],
   }
 
   return {
@@ -260,7 +254,7 @@ export function guardedOptions(
     settings,
     // Ours, plus the brand's own (`brand:<name>`, written root-owned by the root before this session started; their
     // frontmatter holds only a name and a description, so a brand skill can't widen anything set here).
-    skills: [...ALLOWED_SKILLS, ...brandSkills.map((n) => `${BRAND_PLUGIN_NAME}:${n}`)],
+    skills: [...OUR_SKILLS, ...brandSkills.map((n) => `${BRAND_PLUGIN_NAME}:${n}`)],
     plugins: [
       { type: 'local', path: deps.pluginDir, skipMcpDiscovery: true },
       ...(brandSkills.length > 0 ? [{ type: 'local' as const, path: own.brandPlugin, skipMcpDiscovery: true }] : []),

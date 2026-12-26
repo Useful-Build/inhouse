@@ -10,7 +10,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OWN_OPERATION } from '../../../shared/packs/installed.ts'
 import { ASKER, rowOf, world } from '../../outbox/test-support.ts'
-import { ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import { ACTION_TEXTS } from '../../prompt/actions.ts'
@@ -20,7 +20,7 @@ import { resumeKey } from './called-off.ts'
 import { CheckBacks } from './check-back.ts'
 import type { CheckBackCore } from './check-back.ts'
 import { createAgentTables } from './schema.ts'
-import { SETTINGS, db, by, cp, maxTurns, asksOf, send, liveTurn, filed, asked, settled, waited, told, finish, stopped, wireOwed, results } from '../../testing/brand-agent/stop-kit.ts'
+import { SETTINGS, db, by, cp, maxTurns, intoJob, asksOf, send, liveTurn, filed, asked, settled, waited, told, finish, stopped, wireOwed, results } from '../../testing/brand-agent/stop-kit.ts'
 
 beforeEach(async () => { await world(db) })
 
@@ -121,10 +121,7 @@ describe('a change that went out around a Stop (failure 7)', () => {
     const { turnId, chat } = await liveTurn(h)
     const id = await asked(h, turnId, chat)
     await d1Reports(db).set(id, 'later', [null])
-    h.push(turnId, ...maxTurns(3))
-    await settle()
-    await h.tick(0)
-    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    const step = await intoJob(h, turnId, chat, 3)
     h.core.cancelJob(jobsOf(h)[0]!.job_id, by)
     h.push(step, ev.released(cp(5)))
     await settle()
@@ -323,13 +320,12 @@ describe('a change that went out around a Stop (failure 7)', () => {
 
   it('one that settles while the start waits for its hold is told as it is by then, once', () => inAgent(async h => {
     const { chat, id } = await around(h)
-    let release = () => {}
-    const held = new Promise<void>(go => { release = go })
-    h.core.beforeStep = async step => { if (step === 'reserve') await held }
+    const held = deferred()
+    h.core.beforeStep = async step => { if (step === 'reserve') await held.promise }
     const next = await send(h, chat)
     expect(h.turn(next)).toMatchObject({ state: 'starting', start_json: null })
     await settled(id)
-    release()
+    held.resolve()
     await settle()
     expect(told(h, next)).toEqual([LINE(await titleOf(id), 'went out (vip)')])
     await finish(h, next, 3)
@@ -447,10 +443,7 @@ describe('"Change something" on a card a Stop left open (failure 9)', () => {
     wireOwed(h)
     const { turnId, chat } = await liveTurn(h)
     const x = await asked(h, turnId, chat, 1)
-    h.push(turnId, ...maxTurns(3))
-    await settle()
-    await h.tick(0)
-    const step = h.turns().find(t => t.chat_id === chat && t.state === 'live')!.turn_id
+    const step = await intoJob(h, turnId, chat, 3)
     const y = await asked(h, step, chat, 2)
     h.core.cancelJob(jobsOf(h)[0]!.job_id, by)
     h.push(step, ev.released(cp(5)))

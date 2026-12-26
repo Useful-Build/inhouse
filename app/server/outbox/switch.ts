@@ -15,8 +15,6 @@ import { SWITCH_APPROVER } from '../permissions/policy.ts'
 import { HALFWAY } from './group/sql.ts'
 import type { Exists } from './sql.ts'
 
-export { SWITCH_APPROVER }
-
 /**
  * The volume cap for one connection: at most 10 switch writes in one turn and 100 in any 24 hours. Past either, the
  * call is an exact card with guardrail `count`. Every switch row counts once inserted, whatever became of it (Undone,

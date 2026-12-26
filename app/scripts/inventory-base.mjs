@@ -21,6 +21,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { FETCH_MS, WORKFLOW, listRefusal } from './ci-proof.mjs'
+import { api } from './e2e-shards.mjs'
 
 /** The scripts that decide which ids a checkout collects or its run reports, relative to app/. */
 export const COLLECTOR = ['scripts/test-ids.mjs', 'scripts/vitest-collect.mjs', 'scripts/test-inventory.mjs', 'scripts/test-inventory-vitest-reporter.mjs']
@@ -33,17 +34,10 @@ export function sourceRuns(runs, base) {
   return ok.sort((a, b) => b.id - a.id)
 }
 
-async function api(route) {
-  const res = await fetch(`${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${process.env.GITHUB_REPOSITORY}/${route}`, {
-    headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(FETCH_MS),
-  })
-  if (!res.ok) throw new Error(`GET ${route}: ${res.status} ${(await res.text()).slice(0, 200)}`)
-  return res.json()
-}
+const readApi = route => api(route, { signal: AbortSignal.timeout(FETCH_MS) })
 
 /** `{ run, why }`: the run to take the base's ids from (null: collect them here) and the reason, for the log. */
-export async function decide(base, { read = api, collectorDiffers, idsRun = '' } = {}) {
+export async function decide(base, { read = readApi, collectorDiffers, idsRun = '' } = {}) {
   if (collectorDiffers) return { run: null, why: `this change edits the collector or the workflow (${WATCHED.join(', ')}), so the base is listed with this head's copy` }
   try {
     const passed = sourceRuns((await read(`actions/workflows/ci.yml/runs?head_sha=${base}&status=success&per_page=100`)).workflow_runs, base)

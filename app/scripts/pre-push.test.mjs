@@ -84,6 +84,17 @@ describe('the Vitest static title parser', () => {
     ])
   })
 
+  test('an options object before or after the callback keeps the describe title', () => {
+    const inside = "{ test('x', () => {}) }"
+    expect(parseVitestTitles(`describe('d', { timeout: 5, on: () => {} }, () => ${inside})\ntest('after', () => {})`)).toEqual(['d > x', 'after'])
+    expect(parseVitestTitles(`describe('d', { timeout: 5 }, function () ${inside})`)).toEqual(['d > x'])
+    expect(parseVitestTitles(`describe('d', () => ${inside}, { timeout: 5 })`)).toEqual(['d > x'])
+  })
+
+  test('code point escapes read as their characters, in strings and templates', () => {
+    expect(parseVitestTitles("test('a\\u2019s \\x41 \\u{1F600}', fn)\ntest(`b\\u2019s`, fn)")).toEqual(['a\u2019s A \u{1F600}', 'b\u2019s'])
+  })
+
   test('a describe with a dynamic or table title contributes no titles', () => {
     expect(parseVitestTitles("describe(`x ${y}`, () => { test('hidden', () => {}) })")).toEqual([])
     expect(parseVitestTitles("describe.each([1])('d %i', () => { test('hidden', () => {}) })")).toEqual([])

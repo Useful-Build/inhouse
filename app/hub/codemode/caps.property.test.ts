@@ -10,12 +10,12 @@
 import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
-import { z } from 'zod'
 import type { CallerScope } from '../index/contract'
 import { hubError, ok } from '../index/errors'
-import { buildRegistry, type ConnectionReadResult, type ConnectorModule, type ReadyGatewayDeps, type ScriptReadOptions } from '../registry/registry'
+import { buildRegistry, type ConnectionReadResult, type ReadyGatewayDeps, type ScriptReadOptions } from '../registry/registry'
 import { CODE_BYTES_MESSAGE, CODE_CALLS_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { MAX_CALLS, MAX_READ_BYTES } from './caps'
+import { shopifyLike } from './testing/kit'
 import { scriptTools } from './tools-binding'
 
 const run: CallerScope = { kind: 'run', runId: 'run-prop', principalId: 'p-1', requestId: 'req-prop' }
@@ -41,23 +41,6 @@ class Upstreams {
       this.inFlight--
     }
   }
-}
-
-/** A Shopify-shaped connector whose tool reads one GraphQL answer of `size` characters and returns only its length. */
-const shopifyLike: ConnectorModule = {
-  id: 'shopify',
-  accountId: 'shopify:store',
-  scopes: { read: ['read_orders', 'read_returns'], required: ['read_returns'] },
-  tools: [{
-    name: 'orders_count',
-    description: 'Counts.',
-    mode: 'read',
-    input: z.strictObject({ size: z.number().int().min(0) }),
-    async run(ctx, { size }: { size: number }) {
-      const r = await ctx.shopify.graphql('{ orders { id } }', { size })
-      return r.ok ? ok({ n: String(r.value.data).length }) : r
-    },
-  }],
 }
 
 function world(up: Upstreams) {

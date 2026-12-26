@@ -22,7 +22,7 @@ import type { AuditEntry, AuditPost, RunEvent, RunStart } from '../../../shared/
 import { proposesWrite } from '../../../shared/protocol/writes.ts'
 import { AUDIT_BACKGROUND_MAX, AUDIT_RETRY_MS, createAuditSender } from '../../src/server/app.ts'
 import { AUDIT_LOST_MESSAGE } from '../../src/server/session-host.ts'
-import { heldRunTimeout, openRun, post, postRun, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { ends, heldRunTimeout, openRun, post, postRun, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { gate, spawnFixture } from './support/test-seams.ts'
 
 /** A start from a Worker whose audit route stays open until `released` (its `AUDIT_BACKGROUND` switch on). */
@@ -30,7 +30,6 @@ const bg = (over: Partial<RunStart> = {}) => runStart({ auditLate: true, ...over
 const turns = async (k: number) => {
   for (let i = 0; i < k; i++) await new Promise((r) => setImmediate(r))
 }
-const ends = (events: RunEvent[]) => events.filter((e) => e.type === 'finished' || e.type === 'failed')
 const sdk = (events: RunEvent[], type: string) => events.flatMap((e) => (e.type === 'sdk' && e.message.type === type ? [e.message as Record<string, unknown>] : []))
 
 /** Calls of every kind: the four that can propose a write, and reads (built-in and connected). */
@@ -296,21 +295,14 @@ describe('audit entries in the background', () => {
   // A post the Worker refuses tells the two apart at once: a background entry's call was acked already (and the run
   // fails at its end), a waiting call is nacked and the run finishes.
   it.each([
-    { what: 'a v10 start without auditLate (the Worker switch off) waits for each 204', version: 10, background: false },
-    { what: 'a v10 start with auditLate sends its entries in the background', version: 10, background: true },
-  ])('$what', async ({ version, background }) => {
+    { what: 'a v10 start without auditLate (the Worker switch off) waits for each 204', background: false },
+    { what: 'a v10 start with auditLate sends its entries in the background', background: true },
+  ])('$what', async ({ background }) => {
     root.egress.onAudit = () => new Response('down', { status: 500 })
     const start = background ? bg({ prompt: 'tools:Bash:finish' }) : runStart({ prompt: 'tools:Bash:finish' })
-    const events = await openRun(root, start, version).done
+    const events = await openRun(root, start, 10).done
     expect(sdk(events, 'acked').map((m) => m.reply)).toEqual([background ? { type: 'audit_ack', id: 0 } : { type: 'audit_nack', id: 0, error: 'the Worker did not record the entry' }])
     expect(ends(events)).toEqual([background ? expect.objectContaining({ type: 'failed', message: AUDIT_LOST_MESSAGE }) : expect.objectContaining({ type: 'finished' })])
-  })
-
-  // v9 is no longer spoken, so the start is refused before its fields are read; below SPEED_VERSION the fields' own
-  // refusal (`newerFieldsRefusal`) is held by test/run/start-version.test.ts.
-  it('a v9 start that carries auditLate is refused', async () => {
-    const refused = openRun(root, bg({ prompt: 'tools:Bash:finish' }), 9)
-    await Promise.all([expect(refused.admitted).rejects.toThrow('POST /runs 426'), expect(refused.done).rejects.toThrow(), expect(refused.released).rejects.toThrow()])
   })
 })
 

@@ -27,8 +27,8 @@ import { questionIdOf } from '../core-shared.ts'
 import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
-import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
-import { MAX_BUSY, MAX_IDLE, MAX_INFRA_RETRIES, MAX_UNFINISHED, PERSON_MESSAGE_ENDS_JOB, endsWithDoneLine, idle, judge, promotable } from './rules.ts'
+import { randomId, SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
+import { MAX_BUSY, MAX_IDLE, MAX_INFRA_RETRIES, MAX_UNFINISHED, endsWithDoneLine, idle, judge, promotable } from './rules.ts'
 import type { CutCause, JobDeps, JobRow, StoredProgress } from './types.ts'
 import { jobNoticeId } from './notice.ts'
 
@@ -48,9 +48,8 @@ export const endTaskId = (jobId: string): string => `job-end:${jobId}`
 export const jobTurnKey = (jobId: string, n: number): string => `job_${jobId}_${n}`
 export const STEP_KIND = 'job-step'
 
-const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 /** `j_` + 128 random bits (JobIdSchema). */
-export const newJobId = (): string => `j_${base64url(crypto.getRandomValues(new Uint8Array(16)))}`
+export const newJobId = (): string => randomId('j_')
 
 /** What a continuation's submit carries into `admit()`. */
 export interface JobSubmit { jobId: string; gen: number; n: number }
@@ -163,7 +162,7 @@ export class JobEngine {
     const cs = this.h.sql.exec<{ session: string }>('SELECT session FROM chat_state WHERE chat_id = ?', t.chat_id).toArray()[0]
     const personQueued = this.h.sql.exec("SELECT 1 FROM turns WHERE run_id = ? AND state = 'queued' AND source = 'person' LIMIT 1", t.run_id).toArray().length > 0
     const ok = promotable(t, {
-      textsWired: this.deps?.texts != null, session: cs?.session ?? null, personQueued, jobLive: this.liveJobOf(t.chat_id) !== null, paused: this.h.paused(),
+      textsWired: this.deps !== null, session: cs?.session ?? null, personQueued, jobLive: this.liveJobOf(t.chat_id) !== null, paused: this.h.paused(),
       deleted: this.h.chatDeleted(t.chat_id), ownerRemoved: this.h.memberRemoved(t.owner_id),
       askedJobOutcome: t.asked_job_id === null ? null : this.job(t.asked_job_id)?.outcome ?? null,
     })
@@ -238,10 +237,6 @@ export class JobEngine {
     if (deadline !== job.deadline_ms) this.h.scheduler.schedule({ id: deadlineTaskId(jobId), kind: 'job-deadline', dueAtMs: deadline })
   }
 
-  /** A person's own message in the chat (route 29, in `admit()`'s step): Q4 = B leaves the job running. */
-  personMessage(chatId: string): void {
-    if (PERSON_MESSAGE_ENDS_JOB) this.endWhere('chat_id = ?', [chatId], 'taken_over')
-  }
   private jobOfStep(onEnd: OnEnd): string | null {
     if (onEnd.kind !== STEP_KIND) return null
     const m = /^job-step:(j_[A-Za-z0-9_-]{22}):\d+$/.exec(onEnd.id)
@@ -271,8 +266,8 @@ export class JobEngine {
 
   /** When the server cuts this live turn (N3: every person's turn and every job turn, never a routine's), or null. */
   cutAt(t: TurnRow): number | null {
-    // Off until jobs are on (M1-P wires the texts): a cut with nothing to carry on would only end the turn early.
-    if (this.deps?.texts == null) return null
+    // Off while the engine has no ports: a cut with nothing to carry on would only end the turn early.
+    if (this.deps === null) return null
     if (t.owner_id === SYSTEM_MEMBER_ID || t.fenced === 1 || t.started_at_ms === null || t.state !== 'live') return null
     if (t.cut_cause !== null && t.interrupt_asked === 1) return null
     return t.started_at_ms + jobCutMs()
@@ -442,10 +437,6 @@ export class JobEngine {
     if (!job || job.state !== 'running' || job.pending_n !== n) return { done: true }
     const deps = this.deps
     if (deps === null) return { retryAtMs: this.h.now() + backoffMs(attempts), error: 'no job ports' }
-    if (deps.texts === null) {
-      this.endJob(jobId, 'failed')
-      return { done: true }
-    }
     if (job.judged_n < n) {
       const judged = this.judgeLast(job, n)
       if (judged === 'ended' || judged === 'later') return { done: true }

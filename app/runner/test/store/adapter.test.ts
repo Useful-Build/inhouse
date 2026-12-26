@@ -168,6 +168,13 @@ describe('checkpoint and repair', () => {
     expect(loads).toBe(2)
   })
 
+  it('a load whose answer is cut short is in the timing record, as a failed call', async () => {
+    const calls: [string, number | null][] = []
+    const a = createStoreAdapter({ fetch: () => Promise.resolve(new Response('{"entries":[', { status: 200 })), proxyUrl: PROXY_URL, onCall: (op, status) => calls.push([op, status]) })
+    await expect(a.store.load(key)).rejects.toThrow('cut short')
+    expect(calls).toContainEqual(['load', null])
+  })
+
   it('a turn that wrote nothing: its one load is made again too', async () => {
     const egress = fakeEgress()
     egress.parts.set(JSON.stringify([key.projectKey, key.sessionId, null]), new Map([['000000000000001-000000', [{ type: 'user', uuid: 'old' }]]]))

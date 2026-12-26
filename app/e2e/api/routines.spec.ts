@@ -2,7 +2,7 @@
 // master plan decision 8). Five groups:
 //   1. the routes: who may do what to which routine (Dana made it, Leo is another Member, the Admin),
 //      `ifRev` conflicts answering the current record, Run now idempotent by `clientKey`;
-//   2. a legacy Watch setting doesn't prevent creating a team routine, scheduling it, or running a routine now;
+//   2. a chat creates a team routine and its scheduled slot runs;
 //   3. slots against the real scheduler: the BrandAgent's alarm driven through route 67's controls, with routines whose
 //      times are set relative to the spec's own start (the clock can't be moved);
 //   4. the next run the page shows for a schedule in the brand's zone (`next` is computed, not waited for);
@@ -20,9 +20,8 @@ import type { Actor } from './kit.ts'
 import { auditWhere, readSql, writeSql } from './db.ts'
 import { answerOf, createChat, send, textOf } from './chat-kit.ts'
 import {
-  BRAND_TZ, P4_ROUTES, alarmAndTick, alarmControl, callOffRunNow, localSlot, memberIdOf, needsLocalD1, needsWatchBuild, retireRoutines, routineRow, seedRoutine, setStage, slotWhere, slotsOf, trackRoutine, turnsInChat,
+  BRAND_TZ, alarmAndTick, alarmControl, callOffRunNow, localSlot, memberIdOf, needsLocalD1, needsWatchBuild, retireRoutines, routineRow, seedRoutine, slotWhere, slotsOf, trackRoutine, turnsInChat,
 } from './watch-kit.ts'
-import { caseFor } from './cases.ts'
 import { expectedNextDaily } from '../support/watch-pure.ts'
 import { ROUTINE_CREATED_ANSWER } from '../../test/scripted-model/scenarios.ts'
 
@@ -54,17 +53,6 @@ test.describe('routes 52 to 56: who may do what to which routine', () => {
   })
   test.afterAll(() => {
     retireRoutines()
-  })
-
-  test('every P4 routine route without a JWT, or with a garbage one, is 401 unauthorized', async ({ request }) => {
-    for (const key of P4_ROUTES.filter(k => k.includes('/api/routines'))) {
-      const [method, pattern] = key.split(' ') as [string, string]
-      const c = caseFor({ method, pattern })
-      for (const token of [null, 'not-a-jwt']) {
-        const r = await call(request, dana, method, c.path, { token, ...(c.json === undefined ? {} : { json: c.json }) })
-        expectError(r, 401, 'unauthorized')
-      }
-    }
   })
 
   test('the list: each person sees the routine, and `canManage` says who may switch it (Dana made it; the morning check is the system\'s)', async ({ request }) => {
@@ -263,28 +251,15 @@ test.describe('route 86: a routine\'s own recent runs', () => {
   })
 })
 
-test.describe('routines with a legacy Watch setting', () => {
+test.describe('a routine made in a chat', () => {
   needsWatchBuild()
   test.describe.configure({ mode: 'serial', timeout: 600_000 })
 
-  test.afterAll(async ({ request }) => {
-    await setStage(request, 'Watch')
+  test.afterAll(() => {
     retireRoutines()
   })
 
-  test('the morning check can still run now', async ({ request }) => {
-    await setStage(request, 'Watch')
-
-    const key = runKey()
-    const run = await call(request, dana, 'POST', `/api/routines/${MORNING_CHECK}/run`, { json: { clientKey: key } })
-    expect(run.status, run.text).toBe(200)
-    // The run starts through the tick and ends: `started` is the proof it was submitted, `ended` frees the next Run now.
-    const slot = `now|${MORNING_CHECK}|${key}`
-    await expect.poll(() => slotsOf(MORNING_CHECK).find(s => s.slot_key === slot)?.state, { timeout: 300_000, message: 'the morning check\'s manual slot to end' }).toBe('ended')
-  })
-
   test('a chat creates a team routine and its scheduled slot runs', async ({ request }) => {
-    await setStage(request, 'Watch')
     const chat = await createChat(request, dana)
     const sent = await send(request, dana, chat, 'scenario:routine-create please set up a daily stock check')
     const answer = await answerOf(request, dana, chat, sent.turnId)
@@ -306,28 +281,9 @@ test.describe('routines with a legacy Watch setting', () => {
     const seeded = await alarmControl(request, { action: 'seedCursor', routineId: id, checkedUntilMs: Date.now() - 5 * 60_000 })
     expect(seeded.status, seeded.text).toBe(200)
     await alarmAndTick(request)
-    const slot = await slotWhere(id, 'the team routine starts with Watch still stored', s => s.kind === 'scheduled' && s.turn_id !== null, 300_000)
+    const slot = await slotWhere(id, 'the team routine starts', s => s.kind === 'scheduled' && s.turn_id !== null, 300_000)
     expect(slot.turn_id).toMatch(/^t_/)
     expect(slotsOf(id)).toHaveLength(1)
-  })
-})
-
-test.describe('a team routine runs now with a legacy Watch setting', () => {
-  needsLocalD1()
-  test.describe.configure({ mode: 'serial' })
-  test.afterAll(async ({ request }) => {
-    await setStage(request, 'Watch')
-    retireRoutines()
-  })
-
-  test('a member can request Run now regardless of the stored stage', async ({ request }) => {
-    await setStage(request, 'Watch')
-    const id = seedRoutine({ creatorId: await memberIdOf(request, dana), hour: 6, minute: 0, instruction: 'scenario:hello E2E staged', need: 1 })
-    const key = runKey()
-    const run = await call(request, leo, 'POST', `/api/routines/${id}/run`, { json: { clientKey: key } })
-    expect(run.status, run.text).toBe(200)
-    expect(slotsOf(id)).toEqual([expect.objectContaining({ slot_key: `now|${id}|${key}`, kind: 'manual' })])
-    await callOffRunNow(request, id)
   })
 })
 
@@ -337,7 +293,6 @@ test.describe('slots against the real scheduler and binding (acceptance 1)', () 
   let danaId: string
 
   test.beforeAll(async ({ request }) => {
-    await setStage(request, 'Watch')
     danaId = await memberIdOf(request, dana)
   })
   test.afterAll(() => retireRoutines())
