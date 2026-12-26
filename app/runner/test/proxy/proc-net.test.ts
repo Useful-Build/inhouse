@@ -152,8 +152,12 @@ describe('readPeerUid', () => {
     expect(await lookup([[row(1001), row(1001)]])).toEqual({ uid: 1001, reads: 1, logs: [] })
   })
 
-  it('rows that disagree on the uid: null, however often they are read', async () => {
-    expect(await lookup([[row(1001), row(1002)]])).toEqual({ uid: null, reads: 4, logs: [{ type: 'proxy_peer_unknown', matches: 2, tries: 4, connected: true }] })
+  it('rows that disagree on the uid: null from that one read', async () => {
+    expect(await lookup([[row(1001), row(1002)], [row(1001)]])).toEqual({ uid: null, reads: 1, logs: [{ type: 'proxy_peer_unknown', matches: 2, tries: 1, connected: true }] })
+  })
+
+  it('a client end that is listed but not established (FIN_WAIT2): null from that one read', async () => {
+    expect(await lookup([[row(1001, 5)], [row(1001)]])).toEqual({ uid: null, reads: 1, logs: [{ type: 'proxy_peer_unknown', matches: 0, tries: 1, connected: true }] })
   })
 
   it("the connection goes during the retries: null, though its port is by then another user's", async () => {

@@ -198,7 +198,7 @@ export function coalescedReader(read: () => Promise<TcpEntry[]>): () => Promise<
 
 export const readTcpTables = coalescedReader(readTcpTableFiles)
 
-/** The waits before each fresh read when a read doesn't settle who the peer is: four reads in all, 17 ms of waiting. */
+/** The waits before each fresh read when a read lists no client end at all: four reads in all, 17 ms of waiting. */
 const PEER_RETRY_DELAYS_MS = [2, 5, 10]
 
 /**
@@ -210,20 +210,23 @@ const stillConnected = (socket: AcceptedSocket) => socket._handle?.getpeername?.
 
 /**
  * The peer's uid, or null when it can't be told (logged with counts only). The kernel prints its tables in pieces, so
- * while other sockets open and close, one read can miss a live connection or list it twice: a read that finds no
- * peer, or rows that disagree, is followed by a fresh one, a fixed number of times. Any uid found is the answer, never
- * looked up again. It counts only if the connection is still up after the read, so the row can't be a later one's.
+ * while other sockets open and close, one read can miss a live connection: a read that lists no client end for it, in any
+ * state, is followed by a fresh one, a fixed number of times. Once an end is listed that read decides: its uid, or null
+ * when no end is established or the rows disagree. A uid counts only if the connection is still up after the read, so the
+ * row can't be a later one's.
  */
 export async function readPeerUid(socket: AcceptedSocket, log: (entry: Record<string, unknown>) => void, read: () => Promise<TcpEntry[]> = readTcpTables): Promise<number | null> {
   const conn = connOf(socket)
   let matches = 0
   let tries = 0
   let connected = conn !== null
-  while (conn !== null && connected && tries <= PEER_RETRY_DELAYS_MS.length) {
+  let listed = false
+  while (conn !== null && connected && !listed && tries <= PEER_RETRY_DELAYS_MS.length) {
     if (tries > 0) await new Promise((r) => setTimeout(r, PEER_RETRY_DELAYS_MS[tries - 1]))
     const entries = await read()
     tries++
     matches = peerRows(entries, conn).length
+    listed = clientEnds(entries, conn)?.length !== 0
     connected = stillConnected(socket)
     const uid = findPeerUid(entries, conn)
     if (connected && uid !== null) return uid
