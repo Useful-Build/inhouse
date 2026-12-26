@@ -112,13 +112,24 @@ function isTyped(c: AddressCandidate, typed: ReadonlySet<string>): boolean {
 
 const NO_LINKS: ReadonlySet<string> = new Set()
 
+/** The chat lowercases a link's scheme before it reads it as a tool link (`HTTPS://` draws as `https://`). */
+const lowerScheme = (href: string) => href.replace(/^([a-z][a-z0-9+.-]*):/i, (_, scheme: string) => `${scheme.toLowerCase()}:`)
+
+/** The address as the chat's stamp holds it, or '' when the link can never be a tool link. */
+const linkShape = (href: string): string => toolLinkShape(lowerScheme(href)) ?? ''
+
 /**
- * A place's forms the page draws, given the tool links the chat draws as links of their own (`drawn`): a form read from
- * a link's shown address (`AddressForm.shown`) is left out when the chat draws that link as a link, so its address is
- * never shown (text touching a tool link's closing bracket reads as one run with it only in that address).
+ * A place's forms the page never draws, given the tool links the chat draws as links of their own (`drawn`): a form read
+ * from a link's shown address (`AddressForm.shown`) is left out when the chat draws that link as a link, so its address
+ * is never shown (text touching a tool link's closing bracket reads as one run with it only in that address). A run whose
+ * link is touched by another shown address (`AddressForm.touched`) is left out only when that link and every link whose
+ * shown address touches its label are drawn as links: none of their addresses is shown then.
  */
+const hiddenForm = (f: AddressForm, drawn: ReadonlySet<string>): boolean =>
+  f.shown !== undefined ? drawn.has(linkShape(f.shown))
+    : f.touched !== undefined && drawn.has(linkShape(f.touched)) && f.touchers !== undefined && f.touchers.every(t => drawn.has(linkShape(t)))
 const drawnForms = (c: AddressCandidate, drawn: ReadonlySet<string>): AddressForm[] =>
-  drawn.size === 0 ? c.forms : c.forms.filter(f => f.shown === undefined || !drawn.has(toolLinkShape(f.shown) ?? ''))
+  drawn.size === 0 ? c.forms : c.forms.filter(f => !hiddenForm(f, drawn))
 
 /**
  * A place's addresses when every form of it is spelled exactly as the URL parser writes it (a bare origin may leave off
@@ -157,13 +168,14 @@ const isTool = (c: AddressCandidate, tool: ReadonlySet<string>, drawn: ReadonlyS
 
 /**
  * The tool links a text's block is stamped with, which the chat draws as links: distinct, in order, at most
- * `TOOL_LINKS_MAX`. A form read from a link's shown address counts for none at first; then each round leaves out the
- * shown addresses of the links the last round stamped, until the stamp holds: so a run left out is one the chat never
- * draws. The stamp only shrinks, so this ends within one round per link.
+ * `TOOL_LINKS_MAX`. The stamp starts at its most and only shrinks: a form read from a link's shown address counts for
+ * none at first; then each round leaves out only the shown addresses the chat draws none of with the links the last
+ * round stamped (a link stamped and every other link whose shown address touches its label), until the stamp holds. The
+ * stamp only shrinks, so this ends within one round per link.
  */
 function toolLinksIn(candidates: readonly AddressCandidate[], tool: ReadonlySet<string>): ReadonlySet<string> {
   if (tool.size === 0) return NO_LINKS
-  const unshown = candidates.map(c => ({ ...c, forms: c.forms.filter(f => f.shown === undefined) }))
+  const unshown = candidates.map(c => ({ ...c, forms: c.forms.filter(f => f.shown === undefined && f.touched === undefined) }))
   let drawn: ReadonlySet<string> = stamp(unshown, tool, NO_LINKS)
   for (;;) {
     const next = new Set([...stamp(candidates, tool, drawn)].filter(h => drawn.has(h)))
@@ -177,8 +189,13 @@ const stamp = (candidates: readonly AddressCandidate[], tool: ReadonlySet<string
 /** One check: an address and the spelling the answer used for it. */
 const checkKey = (f: AddressForm & { url: URL }) => `${f.url.href}\n${f.text}`
 
-/** The chat lowercases a link's scheme before it reads it as a tool link (`HTTPS://` draws as `https://`). */
-const lowerScheme = (href: string) => href.replace(/^([a-z][a-z0-9+.-]*):/i, (_, scheme: string) => `${scheme.toLowerCase()}:`)
+/**
+ * Whether the chat would draw a run through both a stamped link and another link's shown address touching its label
+ * (`AddressForm.touched`): the link's address is stamped, and some shown address touching its label is not stamped (so
+ * the chat may draw it). A label that names the web keeps no list, and the run is never left out.
+ */
+const touchedByDrawn = (f: AddressForm, drawn: ReadonlySet<string>): boolean =>
+  f.touched !== undefined && drawn.has(linkShape(f.touched)) && (f.touchers === undefined || f.touchers.some(t => !drawn.has(linkShape(t))))
 
 /**
  * Every place's forms read as checked clean: typed, approved, a tool link, or each form's address and spelling checked and passed.
@@ -186,7 +203,7 @@ const lowerScheme = (href: string) => href.replace(/^([a-z][a-z0-9+.-]*):/i, (_,
  * (`AddressForm.touched`): the run the chat draws there, through both, is one no scan reads.
  */
 const passed = (c: AddressCandidate, typed: ReadonlySet<string>, approved: ReadonlySet<string>, tool: ReadonlySet<string>, drawn: ReadonlySet<string>, verdicts: ReadonlyMap<string, boolean>) =>
-  !c.forms.some(f => f.touched !== undefined && drawn.has(toolLinkShape(lowerScheme(f.touched)) ?? ''))
+  !c.forms.some(f => touchedByDrawn(f, drawn))
   && (isTyped(c, typed) || isApproved(c, approved) || isTool(c, tool, drawn) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false))
 
 /**
