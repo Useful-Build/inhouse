@@ -12,9 +12,8 @@ import type { CeilingFacts, CeilingOperationKey, ConnectedAccountFacts, Connecti
 import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { knownZone } from '../routines/brand.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
-import type { CardFactsReader, CardFactsView } from './detail.ts'
+import type { CardFactsAsk, CardFactsReader, CardFactsView } from './detail.ts'
 import type { TakeQuote } from './spend.ts'
-import type { CardFactsRequest } from '../../hub/index/contract.ts'
 import { OPERATIONS } from './operations/index.ts'
 import type { OperationConnector, OperationEntry } from './operations/types.ts'
 
@@ -70,7 +69,7 @@ export interface OutboxFacts {
    * Stage 1 M3 (card details, #488): what the card shows beside the ids, read from the store (detail.ts); null when the
    * caller has no reader (absent) or the store didn't answer. Display only.
    */
-  cardFacts?(req: CardFactsRequest): Promise<CardFactsView | null>
+  cardFacts?(req: CardFactsAsk): Promise<CardFactsView | null>
   /** The quote a connected tool's call stands for, marked used (spend.ts). Absent: every spend's price is unknown. */
   takeQuote?: TakeQuote
 }
@@ -214,7 +213,7 @@ export function outboxFacts(d: {
 export async function cardFactsFor(facts: OutboxFacts, entry: OperationEntry, r: Resolved, shop: string | null): Promise<CardFactsView | null> {
   if (!facts.cardFacts || !entry.facts || !entry.detail || entry.connector !== 'shopify' || shop === null || r.accountId !== ACCOUNT_IDS.shopify) return null
   const wanted = entry.facts(r.args)
-  if (wanted.orderIds.length === 0 && wanted.variantIds.length === 0) return null
+  if (wanted.orderIds.length === 0 && wanted.variantIds.length === 0 && wanted.stock === undefined) return null
   return facts.cardFacts({ accountId: ACCOUNT_IDS.shopify, expect: { connectedAtMs: r.accountGen, shop }, ...wanted })
 }
 

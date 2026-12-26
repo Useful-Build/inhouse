@@ -19,6 +19,7 @@ import { cardRow, stepsOfOne } from '../outbox/group/read.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
 import { orderNamesOf, partDoneText } from '../outbox/words.ts'
+import { isStockRow, withStockNames } from '../../shared/stock-names.ts'
 import { safeError } from '../safe-error.ts'
 import { slackBotOf } from './bot.ts'
 import { linkButton, plain, section, taskUrl } from './messages.ts'
@@ -65,25 +66,25 @@ const withOrderNames = (s: string, at: RegExp, detail: ActionCard['detail'] | nu
 }
 // Only where our own words put an order's id: the same digits in a tag or a note stay as they are.
 const IN_TITLE = /(\border )(\d+)/, IN_LINE = /^(Orders?:? )(\d+(?:, \d+)*)/
-const titleOf = (c: Pick<CardPart, 'title' | 'detail'>, said?: Set<string>) => withOrderNames(c.title, IN_TITLE, c.detail, said)
+const titleOf = (c: Pick<CardPart, 'title' | 'detail'>, said?: Set<string>) => withStockNames(withOrderNames(c.title, IN_TITLE, c.detail, said), c.detail)
 
 /** Everything the card says it does, as its card in Inhouse. Never a customer's name: a channel reads this. */
 function whatItDoes(card: ActionCard): string[] {
   /** What the store calls each row, but for an order `said` has by its name already. */
-  const namesIn = (d: ActionCard['detail'] | null, said: ReadonlySet<string>) => (d?.rows ?? []).filter(r => !said.has(r.ref.replace(/^Order /, '')))
+  const namesIn = (d: ActionCard['detail'] | null, said: ReadonlySet<string>) => (d?.rows ?? []).filter(r => !isStockRow(r) && !said.has(r.ref.replace(/^Order /, '')))
     .flatMap(r => { const name = r.notFound ? 'not found in the store' : r.order ?? (r.product !== undefined && r.ref.startsWith('Payment ') ? `${r.product}, ${r.amount}` : r.product); return name === undefined ? [] : [{ ref: r.ref, name }] })
   const listOf = (c: CardPart) => {
     const { batch } = c
     if (batch === undefined) {
       const said = new Set<string>()
       titleOf(c, said)
-      const lines = c.lines.map(l => withOrderNames(l, IN_LINE, c.detail, said))
+      const lines = c.lines.map(l => withStockNames(withOrderNames(l, IN_LINE, c.detail, said), c.detail))
       return [...lines, ...namesIn(c.detail, said).map(n => `${n.ref}: ${n.name}`), ...(c.detail?.note === undefined ? [] : [c.detail.note])]
     }
     const more = batch.itemCount - batch.firstLines.length
     const lines = batch.firstLines.map((l, i) => {
       const said = new Set<string>(), d = batch.firstDetails?.[i] ?? null
-      return [withOrderNames(l, IN_LINE, d, said), ...namesIn(d, said).map(n => n.name), ...[d?.note ?? []].flat()].join(' · ')
+      return [withStockNames(withOrderNames(l, IN_LINE, d, said), d), ...namesIn(d, said).map(n => n.name), ...[d?.note ?? []].flat()].join(' · ')
     })
     return more > 0 ? [...lines, `And ${count(more)} more.`] : lines
   }

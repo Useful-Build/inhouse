@@ -3,6 +3,7 @@
 // cleaned by the server (server/outbox/detail.ts): shown as plain text in their own slots, never as Inhouse's words.
 import type { ActionCard, ActionDetail, ActionDetailRow, ActionItemRow } from '../../../shared/contract/actions'
 import { spendTitle } from '../../../shared/spend'
+import { isStockRow, withStockNames } from '../../../shared/stock-names'
 
 /**
  * A row as drawn. `ref`: the record (the order's name when the store gave it, else the server's own ref); `main`: who
@@ -25,6 +26,7 @@ export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowVi
   if (!detail) return plain
   if (detail.rows.length === 0) return detail.note ? { ...plain, note: detail.note } : plain
   const rows = detail.rows
+  if (rows.every(isStockRow)) return { ref: withStockNames(row.ref, detail), main: withStockNames(row.change, detail), ...(row.amount ? { amount: row.amount } : {}) }
   if (rows.every(isOrder)) {
     const who = rows.map(r => (r.notFound ? NOT_IN_STORE : r.customer)).filter((x): x is string => !!x)
     const amount = rows.length === 1 ? rows[0]!.amount ?? row.amount : row.amount
@@ -45,7 +47,8 @@ export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowVi
  * the note is there (`detailNote`).
  */
 export function detailRows(detail: ActionDetail): RowView[] {
-  return detail.rows.map(r => (isOrder(r)
+  // A stock change's names are read in its own words (title and lines).
+  return detail.rows.filter(r => !isStockRow(r)).map(r => (isOrder(r)
     ? { ref: r.order ?? r.ref, main: r.notFound ? NOT_IN_STORE : r.customer ?? '', ...(r.amount ? { amount: r.amount } : {}) }
     : isPayment(r) ? { ref: '', main: `To ${r.product ?? r.ref}`, ...(r.amount ? { amount: r.amount } : {}) }
     : { ref: '', main: productText(r), ...(r.sku ? { sub: r.sku } : {}) }))
@@ -59,7 +62,7 @@ export function plainLines(card: Pick<ActionCard, 'lines' | 'detail'>): string[]
   const named = new Map(card.detail?.rows.map(r => [r.ref, r] as const))
   return card.lines
     .filter(l => { const id = /^\d+ × line (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Line ${id}`) })
-    .map(l => l.replace(/\d+ × line (\d+)/g, (own, id: string) => { const r = named.get(`Line ${id}`); return r ? productText(r) : own }))
+    .map(l => withStockNames(l.replace(/\d+ × line (\d+)/g, (own, id: string) => { const r = named.get(`Line ${id}`); return r ? productText(r) : own }), card.detail))
 }
 
 /** The words a search over a row reads beyond the item's own: the order names, customers and products. */
@@ -74,10 +77,13 @@ export const detailWords = (detail?: ActionDetail | null): string[] =>
  * name is that same number ("#4512" for order 4512), which the title already says. A variant or a product reads by its
  * name the same way ("Stop overselling Linen shirt, M").
  */
-export function cardTitle(card: Pick<ActionCard, 'title' | 'detail' | 'spend'>): string {
+export function cardTitle(card: Pick<ActionCard, 'title' | 'detail' | 'spend' | 'batch'>): string {
   // A spend with a price that still stands says it first. The server's own title never holds one: it would go out of date.
   if (card.spend?.price !== undefined) return spendTitle(card.spend, { credits: card.spend.price.credits }) ?? card.title
-  const all = card.detail?.rows ?? []
+  // A batch of one keeps that call's own title; its rows are the first item's.
+  const detail = card.detail ?? (card.batch?.itemCount === 1 ? card.batch.firstDetails?.[0] : undefined)
+  if (detail?.rows.some(isStockRow) && !detail.rows.some(isOrder)) return withStockNames(card.title, detail)
+  const all = detail?.rows ?? []
   // A refund's order comes with its lines' rows.
   const rows = all.some(isOrder) ? all.filter(isOrder) : all
   const row = rows.length === 1 ? rows[0] : undefined

@@ -256,6 +256,7 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
   already: { why: 'It was already set that way in Shopify.', agent: NOTHING_LEFT },
   changed: { why: 'Its current setting in Shopify isn’t the one this change starts from.', agent: 'Read it again before you propose anything about it.' },
   already_held: { why: 'The order was already on hold in Shopify.', agent: NOTHING_LEFT },
+  held_elsewhere: { why: 'Another app or a person holds this order or part of it in Shopify, and Inhouse doesn’t. It can ship when that hold ends.', agent: 'Tell the person that, and never that Inhouse holds it.' },
   nothing_to_hold: { why: 'The order has nothing left to ship: it already shipped or was cancelled.', agent: 'Tell the person: a hold can’t stop it now.' },
   cannot_hold: { why: 'Shopify doesn’t let what’s left of this order be held now. It may already be on its way out.', agent: 'Tell the person, so they can reach whoever ships it.' },
   no_hold: { why: 'Inhouse has no hold on this order. A hold from a person or another app has to be released in Shopify.', agent: 'Tell the person that.' },

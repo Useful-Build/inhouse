@@ -114,7 +114,7 @@ export async function checkedFixes(db: D1Database, p: { clear: readonly ProblemK
   if (confirms.length === 0) return closes
   return [stmt(
     `UPDATE today_fixes AS f SET line = f.line || ? WHERE f.kind IN (SELECT value FROM json_each(?)) AND f.outcome IN ('done', 'cleared')
-       AND f.closed_at_ms < ? AND f.closed_at_ms > ? AND f.line NOT LIKE '% check%' AND f.line NOT LIKE '%on hold, not shipped.%'
+       AND f.closed_at_ms < ? AND f.closed_at_ms > ? AND f.line NOT LIKE '% check%' AND f.line NOT LIKE '%on hold, not shipped.%' AND f.line NOT LIKE '%What’s left won’t ship%'
        AND NOT EXISTS (SELECT 1 FROM today_fixes o WHERE o.kind = f.kind AND (o.closed_at_ms IS NULL OR o.closed_at_ms > f.closed_at_ms))
        AND NOT EXISTS (SELECT 1 FROM today_items i WHERE i.key = f.kind AND i.found_claimed_at_ms > f.closed_at_ms)`,
     confirmed, JSON.stringify(confirms), p.claimedAtMs, p.nowMs - FIXED_SHOWN_MS), ...closes]

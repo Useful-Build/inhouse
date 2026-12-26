@@ -17,9 +17,10 @@ export const fakeOrderParts: FakeWriteOp<'shopify.order.parts'> = {
   key: 'shopify.order.parts',
   kind: 'query',
   name: 'OrderFulfillmentParts',
-  document: () => `query OrderFulfillmentParts($id: ID!, $parts: Int!, $partLines: Int!, $orderLines: Int!, $displayable: Boolean!) {
+  document: () => `query OrderFulfillmentParts($id: ID!, $parts: Int!, $partLines: Int!, $orderLines: Int!, $shipments: Int!, $displayable: Boolean!) {
     order(id: $id) {
       id
+      fulfillments(first: $shipments) { status }
       lineItems(first: $orderLines) { nodes { quantity nonFulfillableQuantity unfulfilledQuantity } pageInfo { hasNextPage } }
       fulfillmentOrders(first: $parts, displayable: $displayable) {
         nodes {
@@ -39,6 +40,8 @@ export const fakeOrderParts: FakeWriteOp<'shopify.order.parts'> = {
     return {
       order: {
         id: v.id,
+        // A closed part is one that has shipped.
+        fulfillments: all.filter(p => p.status === 'CLOSED').map(() => ({ status: 'SUCCESS' })),
         lineItems: page(all.map(p => ({ quantity: Math.max(p.units, 1), nonFulfillableQuantity: 0, unfulfilledQuantity: p.units }))),
         fulfillmentOrders: page(visible(fake).filter(p => p.orderId === v.id).map(p => ({
           id: p.id, status: p.status, assignedLocation: { location: p.locationGone ? null : { isFulfillmentService: p.shipper === 'third_party' } },

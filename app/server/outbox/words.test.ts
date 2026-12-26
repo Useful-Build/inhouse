@@ -58,6 +58,8 @@ describe('failedText', () => {
     expect(failedText('{"already":true}')).toBe('It didn’t go out. It was already set that way in Shopify.')
     expect(failedText('{"changed":true}')).toBe('It didn’t go out. Its current setting in Shopify isn’t the one this change starts from.')
     expect(failedText('{"already_held":true}')).toBe('It didn’t go out. The order was already on hold in Shopify.')
+    expect(failedText('{"held_elsewhere":true}')).toBe('It didn’t go out. Another app or a person holds this order or part of it in Shopify, and Inhouse doesn’t. It can ship when that hold ends.')
+    expect(failedForAgent('{"held_elsewhere":true}')).toContain('never that Inhouse holds it')
     expect(failedText('{"nothing_to_hold":true}')).toBe('It didn’t go out. The order has nothing left to ship: it already shipped or was cancelled.')
     expect(failedText('{"no_hold":true}')).toMatch(/Inhouse has no hold on this order/)
     expect(failedText('{"shipping_changed":true}')).toBe('It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.')

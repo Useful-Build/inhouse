@@ -6,6 +6,7 @@ import type { ReadProvider } from '../../signin/provider'
 import { API_VERSION, parseShopifyConfig, requestGrant, sendRead } from './signin/provider'
 import { checkShopifyFields } from './scope/fields'
 import { widenSearchBounds } from './scope/widen-bounds'
+import { cardStockRead, readCardStock } from './card-stock'
 
 export const shopifyReadProvider: ReadProvider = {
   readConfig: parseShopifyConfig,
@@ -14,4 +15,6 @@ export const shopifyReadProvider: ReadProvider = {
   prepareRead: widenSearchBounds,
   requestGrant,
   sendRead,
+  cardStockRead,
+  readCardStock,
 }

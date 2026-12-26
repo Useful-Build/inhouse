@@ -800,7 +800,7 @@ Today: a problem being fixed (product contract)
             location, units, day), so it never proposes them again unless the person says they're different items. It also asks for the whole fix on one card, what stops the problem and what it already
             touched; for a new card with the whole fix when the person asks for a change; after a fix that stopped, for what was
             done, what failed and what never ran, and one new card for only what may be asked for again; and to call an order on hold "on hold, not
-            shipped", never fixed or done. The answer is `{ taskId }`; while the fix is working or waiting the starter's next
+            shipped", never fixed or done (the prompt's words; Today's line below no longer claims nothing shipped). The answer is `{ taskId }`; while the fix is working or waiting the starter's next
             click only opens the same task, and someone else's gets a 409 whose `current` is the fix as they may see it. A bad body, a model that's off or a paused
             brand is refused with nothing claimed.
             `fixes` holds each open fix by its card's id: `state`, `by` (a member id), `startedAt` (the
@@ -828,8 +828,8 @@ Today: a problem being fixed (product contract)
             agent's words: `fixes[id].result` and, for a fix that closed by its result in the last day, `fixed` hold a
             `verdict` and a `line` of counts only ("38 of 40 done. 2 were declined."), the same for everyone. Only
             `verdict: 'done'` ("All 40 changes done.") may be shown as done or fixed, and never for orders a fix put on hold:
-            those read "3 orders on hold, not shipped.", each order counted once however many tries it took, by the newest answer about it ("2 of 3 orders", "No order is confirmed on hold.", then "2 other
-            changes done." beside them), are never "Confirmed", and count as ordinary changes once released. A screen
+            those read "3 orders on hold. What’s left won’t ship until the holds are released." ("Part of it had already shipped." or "Part of 2 of them had already shipped." after it when the hold found a shipment), each order counted once however many tries it took, by the newest answer about it ("2 of 3 orders", "No order is confirmed on hold.", then "2 other
+            changes done." beside them), are never "Confirmed", never count an order only someone else holds, and count as ordinary changes once released. A screen
             shows the `line` for them, whatever the verdict. A setting that was already right
             is named as that, and closes the fix as `cleared`. A change sent back with "Change
             something" counts as sent back until the task proposes anything after it, then not at all; a plain No stays declined.

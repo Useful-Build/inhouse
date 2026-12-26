@@ -15,3 +15,6 @@ export function orderPartOf(code: string, message: string | undefined): OrderPar
   const m = code === 'upstream_rejected' && message !== undefined ? MESSAGE.exec(message) : null
   return m === null ? null : { did: m[1] as OrderPart['did'], holds: m[2]!.split(','), ...(m[3] !== undefined ? { missingScope: m[3] } : {}) }
 }
+
+/** The words a hold's ref carries when some of the order had already left: Today reads them back from the stored ref. */
+export const PART_ALREADY_SHIPPED = 'part of it had already shipped'

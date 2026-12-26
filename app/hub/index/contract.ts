@@ -210,6 +210,8 @@ export interface ConnectGateway {
    * the agent.
    */
   cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>>
+  /** A stock card's names, read over the read connection (it alone holds `read_locations`), for the write app's store. As `cardFacts`. */
+  cardStock(scope: CallerScope, req: CardStockRequest): Promise<HubResult<CardStockFacts>>
 
   // ---- Each is answered by a hook (connections/hooks.ts) ----
   // A `server` scope only, as every method here. `req.actor` is who acts, as the product checked them (an Admin: who
@@ -551,6 +553,17 @@ export type CardFactsRequest = {
   refund?: RefundAsk
 }
 
+/** A stock change's item and location; a refund's restock names the location alone. */
+export type CardStockIds = { inventoryItemId?: string | undefined; locationId: string }
+
+export type CardStockRequest = CardStockIds & { accountId: 'shopify:store'; shop: string }
+
+/** The names read for `CardStockIds`: each absent when the store didn't answer for it. */
+export type CardStockFacts = {
+  item?: { id: string; product: string; variant: string; sku: string | null }
+  location?: { id: string; name: string }
+}
+
 /**
  * How a restocked line goes back, as the person approves it: a `cancel` of units that haven't shipped, or a `return` of
  * units that have.
@@ -617,7 +630,7 @@ export type CardPaymentFacts = { name: string; minor: number; manual: boolean }
 export type CardRefundFacts = { problem: RefundProblem | null; suggestedMinor: number | null; lines: CardLineFacts[]; payments: CardPaymentFacts[] }
 
 /** The longest string `cardFacts` answers, in UTF-8 bytes of its JSON (as the read tools' caps). */
-export const CARD_FACTS_CAPS = { orderName: 40, customer: 120, product: 120, variant: 40, sku: 64, payment: 60 } as const
+export const CARD_FACTS_CAPS = { orderName: 40, customer: 120, product: 120, variant: 40, sku: 64, payment: 60, location: 60 } as const
 
 // ---- Notices to listed Slack channels ----
 

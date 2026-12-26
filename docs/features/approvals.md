@@ -234,7 +234,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             allow for this routine", a grant for that routine only; not seeded, so no demo spec's counts or baselines
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
-            A refund that puts items back in stock, and a stock change, name the location by its number (#2658). That
+            A stock change's card, rows and Slack message name its item ("Trail Rain Jacket, M (P4-0038)") and location by
+            the store's names, and a refund's restock line names the location; the hub reads them over the read connection
+            when the card is made, the words the agent reads keep the ids, and a name that can't be read stays the id. That
             refund's card also says which items haven't shipped, so are cancelled, and which have, so are counted as
             returned (a refund with both names the items of each); if that changes, a line that shipped only in part
             included, before it goes out, nothing is sent and the card says why (a card asked for before
@@ -391,6 +393,10 @@ Approvals: hold an order and release our hold
             told a hold is never for a late order. Shopify is asked to notify no one. The order's parts (Shopify splits an
             order by who ships it) are read again right before it goes out, and nothing is sent when the order is already on
             hold, has nothing left to ship, can't be held now or, for a release, has no hold of ours; the card says which.
+            When all of it is on hold and some of it only by another app or a person, the card says they hold it, Inhouse
+            doesn't and it can ship when that hold ends. Where only some parts are theirs, ours go on the rest and the
+            result says their part can ship when their hold ends. A hold on an order with a shipment behind it says part
+            of it had already shipped.
             When only part of it is held (a part was refused, is on its way out or is behind a permission the store hasn't
             given, or gave only to read) the card is "Partly done": "Only part of this order is on hold. The rest may still
             ship." (a release: "Inhouse’s hold came off only part of this order. The rest may still be on hold."), with the
@@ -400,7 +406,9 @@ Approvals: hold an order and release our hold
             One of the two fulfillment permissions is enough for the parts it covers. The card has no "Reaches customers"
             chip, Settings says "because it affects a customer" and the activity log's request line says "needs an exact
             approval, it affects a customer". In the demo, a settled card shows an order held for a fraud warning
-  Covered:  hub/outbox-entry/shopify-order-hold.test.ts, hub/outbox-entry/shopify-ops.test.ts,
+  Covered:  hub/outbox-entry/shopify-order-hold.test.ts (another's hold, a part already shipped), hub/outbox-entry/shopify-ops.test.ts,
+            hub/packs/ecommerce-shopify/card-stock.test.ts, server/outbox/card-details.test.ts (a stock change's names),
+            src/screens/chat/item-detail.test.ts,
             server/outbox/hub-call.test.ts, server/outbox/words.test.ts, server/outbox/operations/operations.test.ts,
             server/outbox/demo-parity.test.ts, server/outbox/part-done.test.ts,
             server/mcp/tools/approvals/tools.test.ts, src/screens/chat/ask-card.test.ts,

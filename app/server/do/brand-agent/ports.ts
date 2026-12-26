@@ -9,7 +9,7 @@ import type { HubWriteTools } from './write-tools.ts'
 import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
-import type { CardFactsRequest } from '../../../hub/index/contract.ts'
+import type { CardFactsAsk } from '../../outbox/detail.ts'
 import type { AuditEntry, OutputFormat, OwnLimit, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
@@ -564,7 +564,7 @@ export interface BrandAgentRpc {
    * through the object's ConnectGateway, its tokens captured for the leak check, cleaned (card-facts.ts). Null when the
    * store didn't answer. Display only.
    */
-  cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null>
+  cardFacts(req: CardFactsAsk): Promise<CleanCardFacts | null>
   /** Keeps a price quote a connected tool's read answered with, on the turn (quotes.ts). */
   keepQuote(turnId: string, quote: SpendQuote): Promise<void>
   /** The quote a call stands for, from this turn's own task and person only, marked used; null when there is none (quotes.ts). */
