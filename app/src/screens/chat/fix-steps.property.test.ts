@@ -123,7 +123,7 @@ describe('a step’s own words', () => {
     n: 1, id: id(1), rev: 2, state: 'done', title: 'Restock', lines: ['Location: 601'], summary: 'Restock', tool: { accountId: 'shopify:x', label: 'Shopify' },
     records: 1, reachesCustomer: false, reversible: true, canResolve: false, ...o,
   })
-  test.prop([fc.constant(null)], { numRuns: 1 })('names a stock location, and says a done hold found a part already gone', () => {
+  test('names a stock location, and says a done hold found a part already gone', () => {
     expect(stepLine(step({ detail: { rows: [{ ref: 'Location 601', product: 'Main warehouse' }] } }))).toBe('Location: Main warehouse')
     expect(stepStatus({ state: 'sent' }, step({ result: 'Sent. order 1042 put on hold, part of it had already shipped' })).why).toBe('Part of it had already shipped.')
   })

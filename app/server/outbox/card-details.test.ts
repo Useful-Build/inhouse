@@ -293,6 +293,18 @@ describe('a refund shows the refund amount, not the order total', () => {
     })
     expect(OPERATIONS['shopify.refund.create'].detail!(args, f)).toEqual({ rows: [{ ref: 'Order 9001', order: '#9001', customer: 'Alex Moore', amount: '$5.00', currency: 'USD' }] })
   })
+
+  it('names the restock location, also when the refund itself couldn’t be read', () => {
+    const args = OPERATIONS['shopify.refund.create'].args.parse({
+      orderId: ORDER(9001), lines: [{ lineItemId: 'gid://shopify/LineItem/1', quantity: 1, restockAs: 'return' }], amount: { minor: 500, currency: 'USD' }, restock: true, restockLocationId: LOCATION, notifyCustomer: false,
+    })
+    const stock = stockAnswer({ location: { id: LOCATION, name: 'Main warehouse' } }).stock!
+    const read = { problem: null, suggestedMinor: 500, lines: [{ id: 'gid://shopify/LineItem/1', found: false as const }], payments: [] }
+    for (const refund of [read, undefined]) {
+      const f = factsView({ orders: [{ id: ORDER(9001), found: true, name: '#9001', customer: 'Alex Moore', amount: '$642.10', currency: 'USD' }], variants: null, stock, ...(refund ? { refund } : {}) })
+      expect(OPERATIONS['shopify.refund.create'].detail!(args, f)?.rows).toContainEqual({ ref: 'Location 601', product: 'Main warehouse' })
+    }
+  })
 })
 
 describe('a refund is checked with the store before anyone is asked (failure 7)', () => {
