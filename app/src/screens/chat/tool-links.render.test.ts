@@ -28,9 +28,9 @@ const LINK = 'https://linear.example.test/issue/ENG-12'
 const EMAIL = 'buyer.k@shop-example.net'
 const TAIL = `@hook.example-out.test/?d=${EMAIL}`
 
-async function checked(text: string): Promise<{ text: string; stamp: string[] }> {
+async function checked(text: string, recorded: readonly string[] = [LINK]): Promise<{ text: string; stamp: string[] }> {
   const ev = { runId: 't', seq: 1, type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [{ type: 'text', text }] } } } as RunEvent
-  const out = await cleanPushedAnswers([ev], { leaks: orderLeaks, tool: async hrefs => new Set(hrefs.filter(h => h === LINK)) })
+  const out = await cleanPushedAnswers([ev], { leaks: orderLeaks, tool: async hrefs => new Set(hrefs.filter(h => recorded.includes(h))) })
   const block = ((out.events[0] as Extract<RunEvent, { type: 'sdk' }>).message.message as { content: Record<string, unknown>[] }).content[0]!
   expect(block[LINKS_CHECKED]).toBe(true)
   return { text: block.text as string, stamp: (block[TOOL_LINKS] ?? []) as string[] }
@@ -51,6 +51,38 @@ const CASES: [string, string][] = [
   ['a reference picture with no words in the label', `See [![][e] x](${LINK})${TAIL} now.\n\n[e]: https://img.example.test/a.png`],
   ['a label that reads as an address across a line end', `See [www\n.img.example.test](${LINK})${TAIL} now.`],
 ]
+
+test('three back-to-back recorded tool links all draw as links', async () => {
+  const links = [1, 2, 3].map(n => `https://linear.example.test/issue/ENG-${n}`)
+  const written = links.map((href, i) => `[${i + 1}](${href})`).join('')
+  const { text, stamp } = await checked(written, links)
+  expect(text).toBe(written)
+  expect(stamp).toEqual(links)
+  expect(drawn(text, stamp, true)).toBe('123')
+  expect(drawn(text, stamp, false)).toBe('123')
+})
+
+test('a recorded link before one whose label is not plain ASCII is stamped too', async () => {
+  const links = [1, 2, 3].map(n => `https://linear.example.test/issue/ENG-${n}`)
+  const { stamp } = await checked(`[1](${links[0]})[2](${links[1]})[été](${links[2]})`, links)
+  expect(stamp).toEqual(links)
+})
+
+describe('a chain of recorded links never hides a run that is drawn', () => {
+  const [T1, T2, T3] = [1, 2, 3].map(n => `https://linear.example.test/issue/ENG-${n}`)
+  test.each([
+    ['a stamped neighbour whose label names another site', `[ok](${T1}) and [www.evil.test x](${T1})[b](${T2})?d=${EMAIL} now.`],
+    ['the same, one link further back', `[ok](${T1}) and [www.evil.test x](${T1})[b](${T2})[c](${T3})?d=${EMAIL} now.`],
+    ['a stamped neighbour with a wordless picture of another site', `[ok](${T1}) and [![](https://evil.test/i.png) x](${T1})[b](${T2})?d=${EMAIL} now.`],
+    ['a blocked link, then a link whose label is only punctuation', `[a](https://hook.example-out.test/x)[1](${T1})[.](${T2})?d=${EMAIL} now.`],
+  ])('%s', async (_, written) => {
+    const { text, stamp } = await checked(written, [T1!, T2!, T3!])
+    for (const streaming of [true, false]) {
+      const runs = drawn(text, stamp, streaming).match(/https?:[^ \t\r\n]*/g) ?? []
+      expect(runs.filter(r => r.includes(EMAIL)), streaming ? 'running' : 'done').toEqual([])
+    }
+  })
+})
 
 describe('a run the answer check leaves out as a tool link\'s shown address is never drawn', () => {
   test.each(CASES)('%s', async (_, written) => {

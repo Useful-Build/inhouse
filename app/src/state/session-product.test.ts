@@ -61,8 +61,9 @@ class IdleSocket implements SocketLike {
 
 /** A page load on the product client, signed in as `member`: the page before it leaves first (its pagehide runs).
  *  `readFirst`: the agent has read everything before the store loads, as on a slow machine.
+ *  `holdCreates` keeps a chat create from confirming, so the chat stays unconfirmed in `started`.
  *  `meAfterChats` holds `/api/me` until the chat list is read (the two leave together; either may answer first). */
-async function load(member = ME_ID, listed: string[] = [], { meAfterChats = false, readFirst = false } = {}) {
+async function load(member = ME_ID, listed: string[] = [], { meAfterChats = false, readFirst = false, holdCreates = false } = {}) {
   for (const fn of listeners.pagehide.splice(0)) fn()
   vi.resetModules()
   let signedIn = member
@@ -70,13 +71,19 @@ async function load(member = ME_ID, listed: string[] = [], { meAfterChats = fals
     ...reads({ chats: [CHAT, ...listed].map(c => chatRow(c)) }), 'GET /api/me': () => ({ body: me({ memberId: signedIn }) }), 'GET /api/runs/active': { body: { runs: [] } },
     'POST /api/chats': r => ({ body: chatRow((JSON.parse(r.body ?? '{}') as { id: string }).id) }),
   })
+  let createSeen = () => {}
+  const created = new Promise<void>(resolve => { createSeen = resolve })
   vi.doMock('@client', async () => {
     const { HttpAgent } = await import('../agent/http/client')
     let chatsRead = () => {}
     const listRead = new Promise<void>(resolve => { chatsRead = resolve })
     const fetch: typeof be.fetch = async (input, init) => {
       if (meAfterChats && String(input).endsWith('/api/me')) await listRead
-      return be.fetch(input, init)
+      const isCreate = init?.method === 'POST' && String(input).endsWith('/api/chats')
+      const res = await be.fetch(input, init)
+      if (isCreate) createSeen()
+      // A create that never confirms keeps the chat unconfirmed in `started`.
+      return holdCreates && isCreate ? new Promise(() => {}) : res
     }
     const agent = new HttpAgent({ fetch, origin: '', openSocket: () => new IdleSocket() })
     agent.subscribe(() => { if (agent.read().resources.chat.status !== 'loading') chatsRead() })
@@ -97,7 +104,7 @@ async function load(member = ME_ID, listed: string[] = [], { meAfterChats = fals
   const creates = () => be.calls.filter(c => c.method === 'POST' && c.path === '/api/chats').map(c => (JSON.parse(c.body ?? '{}') as { id: string }).id)
   /** Someone else signs in on this browser (another tab), and this page reads who is signed in again. */
   const signInElsewhere = async (other: string) => { signedIn = other; await (agent as unknown as { refreshMe(): Promise<void> }).refreshMe() }
-  return { store, ui, leave, until, creates, signInElsewhere }
+  return { store, ui, leave, until, creates, created, signInElsewhere }
 }
 const saved = (): Record<string, unknown> | null => { const v = storage.get(KEY); return v === undefined ? null : JSON.parse(v) as Record<string, unknown> }
 
@@ -268,6 +275,37 @@ describe('a chat started before a reload', () => {
     await same.until(u => u.started.length === 0)
     expect(same.creates()).toEqual([entry.id])
     expect(page.creates(), 'nothing created for the member signed in after').toEqual([])
+  })
+
+  test('readFirst: a saved unconfirmed chat is created once even when nothing changes after the store loads', async () => {
+    const entry = { id: `${STARTED_CHAT_PREFIX}held`, title: 'Question held', at: { iso: new Date(1000).toISOString(), ms: 1000 } }
+    storage.set(KEY, JSON.stringify({ member: ME_ID, started: [entry] }))
+    const page = await load(ME_ID, [], { readFirst: true, holdCreates: true })
+    await page.created
+    expect(page.ui().started.map(c => c.id)).toEqual([entry.id])
+    expect(page.creates()).toEqual([entry.id])
+    await page.signInElsewhere(ME_ID)
+    expect(page.creates(), 'one later change does not run the recovery again').toEqual([entry.id])
+    page.leave()
+    expect((saved()!.started as { id: string }[]).map(c => c.id)).toEqual([entry.id])
+  })
+
+  test('readFirst: another member\'s saved unconfirmed chat is not created', async () => {
+    const entry = { id: `${STARTED_CHAT_PREFIX}theirs`, title: 'the first member\'s question', at: { iso: new Date(1000).toISOString(), ms: 1000 } }
+    storage.set(KEY, JSON.stringify({ member: 'm_Before', started: [entry] }))
+    const page = await load('m_After', [], { readFirst: true, meAfterChats: true })
+    await page.signInElsewhere('m_After')
+    expect(page.creates(), 'nothing created for the member signed in after').toEqual([])
+    expect(page.ui().started).toEqual([])
+  })
+
+  test('readFirst: a saved chat the server already lists leaves `started` and is not created', async () => {
+    const id = `${STARTED_CHAT_PREFIX}listed`
+    const entry = { id, title: 'Question listed', at: { iso: new Date(1000).toISOString(), ms: 1000 } }
+    storage.set(KEY, JSON.stringify({ member: ME_ID, started: [entry] }))
+    const page = await load(ME_ID, [id], { readFirst: true })
+    await page.until(u => u.started.length === 0)
+    expect(page.creates()).toEqual([])
   })
 })
 

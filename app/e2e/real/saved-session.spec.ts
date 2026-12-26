@@ -47,6 +47,9 @@ test('the saved session keeps no chat text, a reload creates nothing and keeps t
   // A draft in the chat after the answer: its save is one made with the question and the answer on screen.
   await composer.getByRole('textbox').fill(DRAFT)
   await expect.poll(async () => ((await savedSession(page))?.drafts as Record<string, { text: string }> | undefined)?.[chatId]?.text).toBe(DRAFT)
+  // The saved session holds a started chat's title until the server confirms its create; wait for that before
+  // reading the session, or the question is still there as the title.
+  await expect.poll(async () => (await savedSession(page))?.started, { message: 'the chat create is confirmed' }).toEqual([])
   const raw = await storedSession(page)
   expect(raw, 'the question is not saved').not.toContain('parkas sold')
   expect(raw, 'the answer is not saved').not.toContain(ANSWER)

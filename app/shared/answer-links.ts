@@ -108,6 +108,13 @@ export interface AddressForm {
    * here forms, so egress removes the place whenever it draws this link as a tool link.
    */
   touched?: string
+  /**
+   * Every other link's shown address that touches this link's label, once each, nearest first. Absent when this link's
+   * label or one of theirs may name a web address (the chat may then draw that link's address even when it is stamped),
+   * or past `JAMMED_MAX` of them, so the run is never left out by the stamp. Egress reads them with the
+   * stamp: the run is left out only when every one of these links is stamped too (none of their addresses is drawn).
+   */
+  touchers?: readonly string[]
 }
 /** A place in the text that holds an address: the span to replace when one of its forms leaks, and every form to check. */
 export interface AddressCandidate { start: number; end: number; forms: AddressForm[] }
@@ -1389,17 +1396,25 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       const page = parts.join('').replaceAll(LINK_REMOVED, ' '.repeat(LINK_REMOVED.length))
       if (!WEB.test(page)) continue
       /**
-       * Whether another link's shown address touches the label of the link whose shown address is piece `a`, with nothing
-       * between that ends an address: the chat can draw that one's address and this link as a tool link (its label alone),
-       * one run that neither drawing here forms.
+       * Every other link's shown address that touches the label of the link whose shown address is piece `a`, with nothing
+       * between that ends an address, nearest first: the chat can draw that one's address and this link as a tool link
+       * (its label alone), one run that neither drawing here forms. A shown address in the way is passed over, since a
+       * link the chat stamps shows no address, and its label is what touches what follows.
        */
-      const afterShown = (a: number): boolean => {
+      const shownBefore = (a: number): Piece[] => {
+        const found: Piece[] = []
         // Back from before the space the renderer draws ahead of the address: the label, then what touches it.
-        for (let j = starts[a]! - 2; j >= 0 && !endsAddress(page.charCodeAt(j)); j--) {
+        for (let j = starts[a]! - 2; j >= 0 && !endsAddress(page.charCodeAt(j));) {
           charge(1)
-          if (owner[j] !== a && kept[owner[j]!]!.shown) return true
+          const i = owner[j]!
+          if (i !== a && kept[i]!.shown) {
+            found.push(kept[i]!)
+            j = starts[i]! - 2
+          } else {
+            j--
+          }
         }
-        return false
+        return found
       }
       const bare = bareAddresses(page, charge)
       for (const l of bare.spans) {
@@ -1443,8 +1458,14 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         // own host) still draws as a tool link, its picture dropped, joined to the other link's address.
         if (from.shown) {
           const shown = from.text.slice(1, -1)
-          if (afterShown(a)) forms = forms.map(f => ({ ...f, touched: shown }))
-          else if (!labelNamesWeb(from.node)) forms = forms.map(f => ({ ...f, shown }))
+          const touchers = shownBefore(a)
+          if (touchers.length > 0) {
+            const others = [...new Set(touchers.map(p => p.text.slice(1, -1)))]
+            // A stamped link whose label may read as a web address can still draw its address, so no list is kept when
+            // this link's label or a toucher's does. Nor past `JAMMED_MAX` addresses: egress reads the list per link.
+            const mark = others.length > JAMMED_MAX || [from, ...touchers].some(p => labelNamesWeb(p.node)) ? { touched: shown } : { touched: shown, touchers: others }
+            forms = forms.map(f => ({ ...f, ...mark }))
+          } else if (!labelNamesWeb(from.node)) forms = forms.map(f => ({ ...f, shown }))
         }
         placeAt(start, end, forms)
       }
@@ -1477,7 +1498,7 @@ export function mergeCandidates(found: readonly AddressCandidate[], charge: (ste
       last.end = c.end
     }
     for (const f of c.forms) {
-      const key = `${f.url === null ? '' : f.url.href}\n${f.text}\n${f.shown ?? ''}\n${f.touched ?? ''}`
+      const key = `${f.url === null ? '' : f.url.href}\n${f.text}\n${f.shown ?? ''}\n${f.touched ?? ''}\n${f.touchers?.join('\n') ?? ''}`
       if (seen.has(key)) continue
       seen.add(key)
       last.forms.push(f)

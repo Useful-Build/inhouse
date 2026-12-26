@@ -307,6 +307,15 @@ describe('P1b: an address that runs from one node into the next is a place', () 
   it('the check\'s own mark ends a run: an address before a removed link is read as it was before the removal', () => {
     expect(found(`[1](https://a.example.test/p)${LINK_REMOVED}[3](https://c.example.test/p)`).map(p => p.urls)).toEqual([['https://a.example.test/p'], ['https://c.example.test/p']])
   })
+  it('a run from a link\'s shown address lists every other shown address touching its label, nearest first, and a space ends it', () => {
+    const A = 'https://a.example.test/1'
+    const B = 'https://b.example.test/2'
+    const C = 'https://c.example.test/3'
+    const touched = (text: string) => [...new Map(addressCandidates(text).flatMap(c => c.forms).filter(f => f.touched !== undefined).map(f => [f.touched!, f.touchers])).entries()]
+    expect(touched(`[1](${A})[2](${B})[3](${C})tail`)).toEqual([[B, [A]], [C, [B, A]]])
+    expect(touched(`[1](${A}) [2](${B})tail`)).toEqual([])
+    expect(addressCandidates(`[1](${A}) [2](${B})tail`).flatMap(c => c.forms).some(f => f.shown === B)).toBe(true)
+  })
 })
 
 // Wall-clock guards here are held as a ratio, and run in the deep tier only (shared/testing/wall-clock.ts). Each

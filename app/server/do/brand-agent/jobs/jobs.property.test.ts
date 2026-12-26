@@ -9,7 +9,8 @@
 //  3. no job turn starts past the job's deadline, and none the job budget refused ever starts;
 //  4. a person's stop or interrupt (which may race the server cut) never continues the job, and never starts one;
 //  5. at most one `job.ended` per job and exactly one once it ended; at most one notice per job;
-//  6. liveness: a job that hasn't ended has its cap's task and a way to its next step; one the budget refused has ended;
+//  6. liveness: a running job has its cap's task and a waiting one doesn't, and either has a way to its next step; one
+//     the budget refused has ended;
 //  0. every turn that holds one of a job's end tasks (a question's resume too) is that job's own turn.
 // At the end the chat is driven to rest (questions and turns answered, the clock past every deadline): every job has ended, with
 // exactly one `job.ended` and exactly one notice.
@@ -141,11 +142,12 @@ function check(h: Harness, mem: Memory, deps: ReturnType<typeof wireJobs>) {
     }
     // A job whose budget refused a turn's start hold has ended (at rest after its step ran): nothing carries it on.
     if (mem.budgetRefused.has(j.job_id)) expect(j.state, `job ${j.job_id} carried on past its budget`).toBe('ended')
-    // 6. Liveness: a job that hasn't ended has its cap's task, and its next step is either due or held by a turn whose
-    // end will ensure it (a live turn, or the parked turn of a waiting job). A lost continuation fails here, not at the cap.
+    // 6. Liveness: a running job has its cap's task (a waiting one has none, so nothing wakes for it), and its next step
+    // is either due or held by a turn whose end will ensure it (a live turn, or the parked turn of a waiting job). A lost
+    // continuation fails here, not at the cap.
     if (j.state !== 'ended') {
       const due = new Set(h.dueTasks().map(d => d.id))
-      expect(due.has(`job-deadline:${j.job_id}`), `job ${j.job_id} has no cap task`).toBe(true)
+      expect(due.has(`job-deadline:${j.job_id}`), `job ${j.job_id} (${j.state}) has a cap task`).toBe(j.state === 'running')
       const next = `${step}${j.pending_n}`
       const held = turns.some(t => t.on_end_json !== null && (JSON.parse(t.on_end_json) as { id: string }).id === next
         && (!['ended', 'cancelled'].includes(t.state) || j.state === 'waiting'))

@@ -6,7 +6,7 @@
 //  - the answers' keys showed before a key was used, or came up under a mouse press, which then missed its button.
 // Every other key, group and late card case: src/screens/approvals/board.test.ts.
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
 import { openRequest, requests, said } from './support/approvals.js'
 import { settleAnimations } from './support/settle-animations.js'
@@ -85,6 +85,33 @@ test('from the keyboard: the arrows move from card to card, C asks for a change,
   await page.keyboard.press('n')
   await expect(said(page)).toContainText(`${title}. You said no. Nothing went out.`)
   await expect(badge(page)).toContainText('15')
+})
+
+test('four answers sit on one line at desktop width, on Approvals with their keys shown and in the task they came from', async ({ page }) => {
+  const oneLine = async (answers: Locator) => {
+    await expect.poll(async () => {
+      const tops = await answers.evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)))
+      return { count: tops.length, oneTop: new Set(tops).size === 1 }
+    }).toEqual({ count: 4, oneTop: true })
+  }
+  await start(page)
+  await page.keyboard.press('ArrowDown')
+  const at = page.locator('[data-request]:focus')
+  const title = 'Add a tag to order 4466'
+  for (let i = 0, n = await requests(page).count(); i < n && !(await at.innerText()).includes(title); i++) await page.keyboard.press('ArrowDown')
+  await expect(at).toContainText(title)
+  const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+  // With their keys shown (each key ends its button's text) the row is the widest it gets on this page.
+  await expect(card.locator('[data-answers] button')).toHaveText(['Allow onceA', 'Always allow', 'Change somethingC', 'NoN'])
+  await card.scrollIntoViewIfNeeded()
+  await oneLine(card.locator('[data-answers] button'))
+
+  await page.goto('/?demo#/chats/order-tags')
+  const inTask = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Add a tag to order 4512', exact: true }) })
+  await expect(inTask).toBeVisible()
+  await inTask.scrollIntoViewIfNeeded()
+  await expect(inTask.locator('[data-answers] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
+  await oneLine(inTask.locator('[data-answers] button'))
 })
 
 test('after the keyboard was used, a mouse press on another card still answers it', async ({ page }) => {

@@ -1596,7 +1596,7 @@
           "detail": "Question in the task"
         },
         {
-          "label": "Using one of your tools",
+          "label": "Looking for a teammate",
           "kind": "tool",
           "startSeconds": 0.2,
           "endSeconds": 0.8,

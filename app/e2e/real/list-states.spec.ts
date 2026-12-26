@@ -18,9 +18,20 @@ async function hold(page: Page, glob: string) {
   return release
 }
 
+/** Holds `/api/today` until the returned release is called, then answers an empty day so no earlier spec's card shows. */
+async function holdToday(page: Page) {
+  let release!: () => void
+  const held = new Promise<void>(r => { release = r })
+  await page.route(url => url.pathname === '/api/today', async route => {
+    await held
+    await route.fulfill({ json: { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } })
+  })
+  return release
+}
+
 test('Today never shows the day-one screen while its lists are read: the skeleton does', async ({ page, context }) => {
   await signInAs(context, 'admin')
-  const releases = await Promise.all(['**/api/tools', '**/api/today*', '**/api/routines*'].map(g => hold(page, g)))
+  const releases = await Promise.all([hold(page, '**/api/tools'), holdToday(page), hold(page, '**/api/routines*')])
   // Watch the whole time, not only at the end: the flash was a moment long.
   await page.addInitScript(() => {
     const w = window as unknown as { sawSetup: boolean }
@@ -40,7 +51,7 @@ test('Today never shows the day-one screen while its lists are read: the skeleto
 
 test('Today keeps one composer docked at its foot while its lists are read, and settling keeps the composer, its text and its focus', async ({ page, context }) => {
   await signInAs(context, 'admin')
-  const releases = await Promise.all(['**/api/tools', '**/api/today*', '**/api/routines*'].map(g => hold(page, g)))
+  const releases = await Promise.all([hold(page, '**/api/tools'), holdToday(page), hold(page, '**/api/routines*')])
   await open(page, 'admin', '#/today')
   const box = page.getByRole('textbox', { name: 'Ask Inhouse' })
   const docked = page.locator('[data-today-frame] > [data-bottom-dock] [data-composer]')
@@ -50,7 +61,7 @@ test('Today keeps one composer docked at its foot while its lists are read, and 
     await box.fill('half a question')
     await page.evaluate(() => { (window as unknown as { composerEl: Element | null }).composerEl = document.querySelector('[data-composer]') })
   } finally { releases.forEach(r => r()) }
-  // The test brand has no cards: it settles on a scene, with the composer where it was.
+  // The empty Today answers no cards: it settles on a scene, with the composer where it was.
   await expect(page.locator('[data-today-scene]')).toBeVisible()
   await expect(docked).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { composerEl: Element | null }).composerEl === document.querySelector('[data-composer]')), 'the same composer').toBe(true)

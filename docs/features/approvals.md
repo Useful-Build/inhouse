@@ -48,7 +48,8 @@ Approvals: from the keyboard
             (never Always allow), N says no and C asks for a change, and on none they do nothing. After an answer given
             from the keyboard it goes on to the next request, after a click it's on none; a card that arrives leaves it
             where it was. Nothing while typing, with a modifier, on a held key, in a dialog or menu, or for an answer the
-            card doesn't offer. The card's answers show their keys once one was used
+            card doesn't offer. The card's answers show their keys once one was used. Four answers stay on one line at
+            desktop width, with their keys shown or not; a narrower window may wrap them
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit
@@ -449,7 +450,7 @@ M3-S1, M3-S2)
             this needs your approval again." (it has no chat, so no Open); the
             agent's refusal of 900 units (over the 500 an admin set) says why and that nothing was asked or sent; the
             order note that says "Refund this order." is pointed out as the order's own text, acted on by no one, with
-            no card; the draft order's trace has a "Using one of your tools" step for the teammate lookup (`member_find`, labelled
+            no card; the draft order's trace has a "Looking for a teammate" step for the teammate lookup (`member_find`, labelled
             as the product labels it) with the person it found in its detail (never a role: `member_find` returns none)
   Covered:  src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (both themes, axe),
             e2e/visual.spec.ts (act-chat-loyalty-tags, act-chat-draft-orders, act-chat-stock-fixes,

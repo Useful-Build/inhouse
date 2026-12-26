@@ -15,7 +15,8 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { SEVERITIES } from '../../../shared/contract/today-kinds'
-import type { Scenario } from '../../agent/types'
+import { RULES_FULL } from '../../../shared/contract/error-codes'
+import { AgentError, type Scenario } from '../../agent/types'
 
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -128,6 +129,15 @@ describe('Not a problem', () => {
   const why = async () => { await press('Not a problem'); await act(async () => { await import('./NotAProblem') }); await flush(); return q('[data-ring-why]')! }
   const rules = async () => (await agent.checkRules.list()).map(r => `${r.kind}: ${r.words}`)
   const hint = () => q('[data-ring-hint]')?.textContent
+  /** Handles five cards Done, then saves a rule with the last one's first reason. */
+  const saveRuleOnLast = async () => {
+    for (let i = 0; i < 5; i++) await press('Done')
+    const title = front()!
+    const side = await why()
+    await act(async () => { side.querySelector<HTMLElement>('[data-reason]')!.click() }); await flush()
+    await press('Save the rule', side)
+    return title
+  }
 
   test('a reason offers its rule in plain words, and only Save the rule makes it; Undo takes both back', async () => {
     await open('Busy morning')
@@ -225,6 +235,152 @@ describe('Not a problem', () => {
     for (let i = 0; i < 6 && q('article[data-front] [data-band-chip]')?.textContent !== 'NOT A PROBLEM'; i++) await key({ key: 'ArrowRight', ctrlKey: false }, q('article[data-front]')!)
     await press('Bring back to To do')
     expect(await rules()).toEqual(before)
+  })
+
+  test('a refused set-aside takes back the rule its Save just made, so the next Save’s Undo takes it back too', async () => {
+    await open('Busy morning')
+    await press('Done')
+    const before = await rules()
+    const side = await why()
+    await press('The customer asked us to wait', side)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(agent, 'setAside').mockRejectedValueOnce(new Error('down'))
+    await press('Save the rule', side)
+    expect(await rules()).toEqual(before)
+    expect(counts()[0]).toBe('To do5')
+    await press(UNSHIPPED)
+    const again = await why()
+    await press('The customer asked us to wait', again)
+    await press('Save the rule', again)
+    expect(await rules()).toHaveLength(before.length + 1)
+    await press('Undo')
+    expect(await rules()).toEqual(before)
+  })
+
+  test('a refused Redo takes back the rule it saved again, so the next Redo’s Undo takes it back too', async () => {
+    await open('Busy morning')
+    const before = await rules()
+    await saveRuleOnLast()
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    expect(await rules()).toEqual(before)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(agent, 'setAside').mockRejectedValueOnce(new Error('down'))
+    await press(/^Redo: /)
+    expect(await rules()).toEqual(before)
+    expect(q('[data-handled][data-reason=back]')).not.toBeNull()
+    await press(/^Redo: /)
+    expect(await rules()).toHaveLength(before.length + 1)
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    expect(await rules()).toEqual(before)
+  })
+
+  /** The next rule removal reaches the server only when `letGo` is called. */
+  const holdRemoval = () => {
+    let letGo = () => {}
+    const held = new Promise<void>(resolve => { letGo = resolve })
+    const remove = agent.checkRules.remove.bind(agent.checkRules)
+    vi.spyOn(agent.checkRules, 'remove').mockImplementationOnce(async id => { await held; await remove(id) })
+    return () => { letGo() }
+  }
+
+  test('a Save pressed again before a refused one took its rule back keeps the new rule', async () => {
+    await open('Busy morning')
+    await press('Done')
+    const before = await rules()
+    const side = await why()
+    await press('The customer asked us to wait', side)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(agent, 'setAside').mockRejectedValueOnce(new Error('down'))
+    const letGo = holdRemoval()
+    await press('Save the rule', side)
+    await press(UNSHIPPED)
+    const again = await why()
+    await press('The customer asked us to wait', again)
+    await press('Save the rule', again)
+    letGo(); await flush()
+    expect(await rules()).toHaveLength(before.length + 1)
+    await press('Undo')
+    expect(await rules()).toEqual(before)
+  })
+
+  test('a Redo pressed again before a refused one took its rule back keeps the new rule', async () => {
+    await open('Busy morning')
+    const before = await rules()
+    await saveRuleOnLast()
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(agent, 'setAside').mockRejectedValueOnce(new Error('down'))
+    const letGo = holdRemoval()
+    await press(/^Redo: /)
+    await press(/^Redo: /)
+    letGo(); await flush()
+    expect(await rules()).toHaveLength(before.length + 1)
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    expect(await rules()).toEqual(before)
+  })
+
+  test('a refused set-aside leaves a rule that was already there', async () => {
+    await open('Busy morning')
+    await press('Done')
+    const before = await rules()
+    const side = await why()
+    await press("They're preorders", side)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(agent, 'setAside').mockRejectedValueOnce(new Error('down'))
+    await press('Save the rule', side)
+    expect(await rules()).toEqual(before)
+  })
+
+  test('a slow Redo does not overtake a card handled since, and takes back the rule it saved', async () => {
+    await open('Busy morning')
+    const before = await rules()
+    const title = await saveRuleOnLast()
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    expect(await rules()).toEqual(before)
+    let letAdd = () => {}
+    const held = new Promise<void>(resolve => { letAdd = resolve })
+    const add = agent.checkRules.add.bind(agent.checkRules)
+    vi.spyOn(agent.checkRules, 'add').mockImplementationOnce(async rule => { await held; return add(rule) })
+    await act(async () => { button(/^Redo: /).click() }); await flush()
+    await press('Show it')
+    expect(front()).toBe(title)
+    await press('Done')
+    letAdd(); await flush()
+    expect(await rules()).toEqual(before)
+    expect(all('[data-handled]').find(r => r.textContent.includes(title))?.dataset.reason).toBe('done')
+    expect(q('[data-list-hint]')?.textContent ?? '').not.toContain('Rule saved.')
+  })
+
+  test('a slow Redo overtaken by Done leaves a rule that was already there', async () => {
+    await open('Busy morning')
+    const before = await rules()
+    const title = await saveRuleOnLast()
+    const made = (await agent.checkRules.list())[0]!
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    await agent.checkRules.add({ kind: made.kind, words: made.words, skus: made.skus })
+    let letAdd = () => {}
+    const held = new Promise<void>(resolve => { letAdd = resolve })
+    const add = agent.checkRules.add.bind(agent.checkRules)
+    vi.spyOn(agent.checkRules, 'add').mockImplementationOnce(async rule => { await held; return add(rule) })
+    await act(async () => { button(/^Redo: /).click() }); await flush()
+    await press('Show it')
+    await press('Done')
+    letAdd(); await flush()
+    expect(await rules()).toEqual([`${made.kind}: ${made.words}`, ...before])
+    expect(all('[data-handled]').find(r => r.textContent.includes(title))?.dataset.reason).toBe('done')
+  })
+
+  test('a Redo at the rule limit says to remove a rule first', async () => {
+    await open('Busy morning')
+    const before = await rules()
+    await saveRuleOnLast()
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(agent.checkRules, 'add').mockRejectedValueOnce(new AgentError('invalid', 'full', { reason: RULES_FULL }))
+    await press(/^Redo: /)
+    expect(useUi.getState().toasts.at(-1)?.text).toBe("The rule couldn't be saved again, so the card is still on Today. The check already follows as many rules as it can. Remove one first.")
+    expect(await rules()).toEqual(before)
+    expect(q('[data-handled][data-reason=back]')).not.toBeNull()
   })
 
   test('a few words are quoted in the rule, as one plain line; Just this once makes none', async () => {

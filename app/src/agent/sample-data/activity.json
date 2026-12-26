@@ -61,11 +61,11 @@
       "run": { "routine": "Weekly numbers report", "run": 0 }
     },
     {
-      "at": "-3d 06:00",
+      "at": "-3d 07:30",
       "kind": "read",
       "text": "Morning check: read 3 tools, found 3 things",
       "who": "Read only",
-      "why": "Scheduled routine, every weekday at 6:00 AM.",
+      "why": "Scheduled routine, every day at 7:30 AM and three more times on weekdays.",
       "result": "Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
       "trace": "morning",
@@ -82,11 +82,11 @@
       "trace": "draft"
     },
     {
-      "at": "-4d 06:00",
+      "at": "-4d 07:30",
       "kind": "read",
       "text": "Morning check: read 2 tools, found 4 things",
       "who": "Read only",
-      "why": "Scheduled routine, every weekday at 6:00 AM.",
+      "why": "Scheduled routine, every day at 7:30 AM and three more times on weekdays.",
       "result": "Gorgias was connected later that day, so it was not read. Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
       "trace": "morning",

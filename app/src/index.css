@@ -4,7 +4,10 @@
  * app's fonts, its override block and its own --app-* role tokens, classes and helpers (see DESIGN_APP.md).
  * No hex or rgba values anywhere else in src/ (npm run lint:tokens checks it).
  */
-@import "tailwindcss";
+/* Only src/ holds the client's classes: automatic detection would also read server code, tests and docs, where a
+ * bracketed marker can become a CSS rule or break the build. */
+@import "tailwindcss" source(none);
+@source "./";
 @import "tw-animate-css";
 @import "./ui-base.css";
 
