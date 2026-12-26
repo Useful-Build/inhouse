@@ -109,6 +109,18 @@ describe('the sample data shows only what the product can do', () => {
     const steps = Object.values((traces as unknown as { traces: Record<string, { steps: { label: string; detail?: string }[] }> }).traces).flatMap(t => t.steps)
     expect(steps.filter(s => /\bwaits for\b/i.test(`${s.label} ${s.detail ?? ''}`))).toEqual([])
   })
+  test('every Morning check row in Activity runs at the routine\'s time and says its schedule; the Amazon payout check keeps its own', () => {
+    type Row = { at: string; why: string; text: string }
+    const rows = [...(activity as { today: Row[] }).today, ...(activity as { earlier: Row[] }).earlier]
+    const routine = (name: string) => (routines as { routines: { name: string; time?: string; times?: string[] }[] }).routines.find(r => r.name === name)!
+    const morning = rows.filter(r => r.text.startsWith('Morning check'))
+    expect(morning.length).toBeGreaterThan(0)
+    for (const r of morning) {
+      expect(r.at.endsWith(routine('Morning check').times?.[0] ?? routine('Morning check').time!), r.text).toBe(true)
+      expect(r.why).toBe(morning[0]!.why)
+    }
+    for (const r of rows.filter(r => r.text.startsWith('Amazon payout check'))) expect(r.at.endsWith(routine('Amazon payout check').time!), r.text).toBe(true)
+  })
   test('no word names a stage', () => {
     expect(ALL.filter(([, s]) => STAGE_NAME.test(s) || STAGE_WORD.test(s)).map(([p, s]) => `${p}: ${s.slice(0, 120)}`)).toEqual([])
   })

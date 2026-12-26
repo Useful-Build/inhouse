@@ -2,8 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../agent'
 import { mayPause } from '../lib/product-flow'
 import { LOGIN_BY_US } from '../../shared/support-contact'
-import { capStatus, flags, lostTool, toolDetail } from '../state/derive'
-import { fmtTime } from '../lib/format'
+import { capStatus, flags, loginExpiredAt, lostTool, toolDetail } from '../state/derive'
 import { display } from '../state/display'
 import { chatEntries, openChatKey, useAgentState, useCtx, useUi } from '../state/store'
 import { own } from '../state/store-types'
@@ -134,7 +133,7 @@ export function Banner() {
   // Only a built-in tool is ever `lost`. Where the app can't start its login, the banner says who does and offers nothing.
   const signsIn = agent.signsInBuiltIns()
   const b = lost
-    ? { cls: 'bg-warning-tint text-warning-on-tint', icon: 'link_off', title: `${lostName} is disconnected.`, text: `The login expired at ${fmtTime(lost.since, display())}. Your Inhouse agent can't read ${lostName}${signsIn ? ` until it's reconnected.` : `. ${LOGIN_BY_US}`}`, ...(signsIn ? { cta: 'Reconnect', go: () => openTool(lost.key) } : {}) }
+    ? { cls: 'bg-warning-tint text-warning-on-tint', icon: 'link_off', title: `${lostName} is disconnected.`, text: `The login expired ${loginExpiredAt(lost.since, display())}. Your Inhouse agent can't read ${lostName}${signsIn ? ` until it's reconnected.` : `. ${LOGIN_BY_US}`}`, ...(signsIn ? { cta: 'Reconnect', go: () => openTool(lost.key) } : {}) }
     : f.cap
       ? { cls: 'bg-destructive-tint text-destructive-text', icon: 'savings', title: 'Spending limit reached.', text: capStatus(ctx).bannerText, cta: 'Raise spending limit', go: () => openSettings('team-spend') }
       : null

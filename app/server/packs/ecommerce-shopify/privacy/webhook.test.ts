@@ -253,10 +253,15 @@ describe('one request is one row (failure 10)', () => {
   })
   it('once closed, the same request may open again', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { webhookId } = await deliver('shop/redact')
-    await privacyRequestStore(db).close(await requestIdFor(webhookId), { nowMs: Date.now(), requestId: 'r-close' })
+    // These two webhook ids hash in descending order, so one millisecond for both would reverse the row order.
+    const start = 1_767_000_000_000
+    let now = start
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const { webhookId } = await deliver('shop/redact', { webhookId: 'wh-order-2-first' })
+    await privacyRequestStore(db).close(await requestIdFor(webhookId), { nowMs: now, requestId: 'r-close' })
     // The identical body (a shop's second uninstall, say) is a new request once the first is closed.
-    expect((await deliver('shop/redact')).res?.status).toBe(200)
+    now = start + 1
+    expect((await deliver('shop/redact', { webhookId: 'wh-order-2-second' })).res?.status).toBe(200)
     expect((await requests()).map(r => r.status)).toEqual(['closed', 'open'])
   })
 })
