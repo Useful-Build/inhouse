@@ -324,7 +324,8 @@ Today: the store's figures (product, Today build 2 PR 3)
             big for one check fills over several. Once a day, after the new day and the summary are written, it reads the older
             days' sales again, newest first, so an order cancelled since its day was stored leaves them, and writes the summary
             again; whatever stops that keeps the rows there were. The day's picks are dealt after that run, so they agree with the
-            figures it ends with. Stored refunds are never read again: an order past 60 days
+            figures it ends with. A check that ends well keeps what its picks were dealt from, so a later check that fails still
+            leaves the sales change to be picked again. Stored refunds are never read again: an order past 60 days
             answers no longer, and its refund would vanish. A paused hub writes nothing; a tool or argument the hub refuses as
             ours (`invalid_args`, `unknown_tool`) throws. `summary` is the newest one up to 7 days old, else null; with
             no Shopify or a disconnected one the check clears it and the stored days (another shop reads its own), a paused
@@ -986,7 +987,9 @@ Today: Not a problem, and the check's rules
             to remove one, with See the rules. The line under the dock then says "Rule saved. The 11:30 AM check follows it."
             with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved).
             After the last card the same line stands under the day's list, or under a running check. The list's Undo and Handled
-            today's Bring back take the rule back the same way, and the list's Redo saves it again
+            today's Bring back take the rule back the same way, and the list's Redo saves it again. If setting the card aside
+            is refused, the rule that press made is taken back (one already there stays). A Redo overtaken by a newer answer
+            on its card takes its just-saved rule back and changes nothing; at 40 rules it says to remove one first
             What the shown check left out is always on Today, whatever it shows: "Left out by your rule: 2 late orders" under the ring, a
             list or a scene, in red when an urgent one is in it; a press opens the rules. On a clear day the
             receipt says "Left out by your rule" on that kind's row, never that it passed, and nothing on the page says all clear,
