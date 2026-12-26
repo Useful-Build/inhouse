@@ -12,8 +12,11 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { CONNECTION_CAPS } from '../../hub/index/contract.ts'
+import { EXACT_ROWS } from '../../shared/contract/settings-table.ts'
+import { SLACK_CHANNELS_MAX } from '../../shared/contract/slack.ts'
+import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX } from '../../shared/protocol/skill-caps.ts'
 import { READ_PAGE_ROWS, SNAPSHOT_MAX_ROWS } from './format.ts'
-import { TABLE_RULES } from './tables.ts'
+import { PATTERN_SETTINGS_ASSUMED, PEOPLE_ASSUMED, SERVICE_MEMBERS, TABLE_RULES, canonicalTables } from './tables.ts'
 
 const db = env.DB
 const serverSources = import.meta.glob<string>(['../../server/**/*.ts', '!../../server/**/*.test.ts', '!../../server/testing/**', '!../../server/**/test-*.ts'], { query: '?raw', import: 'default', eager: true })
@@ -77,6 +80,51 @@ describe('read pages (failure 6)', () => {
   it('reads the tables with unbounded text columns at most 500 rows a page, and no table more than 5,000', () => {
     for (const name of ['chat_messages', 'routine_slots', 'today_items', 'notices']) expect(TABLE_RULES.find(r => r.name === name)?.pageRows, name).toBeLessThanOrEqual(500)
     for (const r of TABLE_RULES) expect(r.pageRows ?? READ_PAGE_ROWS, r.name).toBeLessThanOrEqual(5_000)
+  })
+})
+
+describe('tables read whole', () => {
+  const whole = TABLE_RULES.filter(r => r.mode === 'snapshot')
+  const largest = (name: string) => TABLE_RULES.find(r => r.name === name)!.maxRows!
+
+  it('each states its largest size, within what one snapshot holds, and no paged table does', () => {
+    for (const r of TABLE_RULES) {
+      if (r.mode !== 'snapshot') { expect(r.maxRows, r.name).toBeUndefined(); continue }
+      expect(r.maxRows, r.name).toBeGreaterThan(0)
+      expect(r.maxRows, r.name).toBeLessThanOrEqual(SNAPSHOT_MAX_ROWS)
+    }
+  })
+
+  it('a table of one row has the database hold it to one', async () => {
+    for (const r of whole.filter(x => x.maxRows === 1)) {
+      const sql = (await db.prepare("SELECT sql FROM sqlite_master WHERE name = ?").bind(r.name).first<{ sql: string }>())!.sql
+      expect(sql, r.name).toMatch(/CHECK\s*\(\s*id\s*=\s*1\s*\)/i)
+    }
+  })
+
+  it('the code\'s own caps fit the stated sizes', () => {
+    expect(SLACK_CHANNELS_MAX).toBeLessThanOrEqual(largest('slack_channels'))
+    expect(BRAND_TEAM_SKILLS_MAX + PEOPLE_ASSUMED * BRAND_PRIVATE_SKILLS_MAX).toBeLessThanOrEqual(largest('brand_skills'))
+    const keys = (scope: string) => Object.values(EXACT_ROWS).filter(x => x.scope === scope).length
+    expect(PEOPLE_ASSUMED * keys('personal') + keys('brand') + keys('technical') + PATTERN_SETTINGS_ASSUMED).toBeLessThanOrEqual(largest('settings'))
+  })
+
+  it('the service rows a migration makes are counted in members', async () => {
+    const service = await db.prepare("SELECT COUNT(*) AS n FROM members WHERE kind = 'service'").first<number>('n')
+    expect(service).toBe(SERVICE_MEMBERS)
+    expect(largest('members')).toBe(PEOPLE_ASSUMED + SERVICE_MEMBERS)
+  })
+
+  it('bounds by rowid only a table that has one', async () => {
+    const rules = TABLE_RULES.map(r => (r.name === 'slack_channels' ? { ...r, mode: 'paged' as const, maxRows: undefined, createdColumn: 'rowid' } : r))
+    await expect(canonicalTables(db, undefined, rules)).rejects.toThrow('backup: mode_rule (slack_channels: has no rowid)')
+  })
+
+  // A key with no stable creation time is read with no bound, so a child added mid-read could miss its parent.
+  it('a table paged with no creation column is no other table\'s parent', () => {
+    for (const r of TABLE_RULES.filter(x => x.createdColumn === null)) {
+      expect(TABLE_RULES.filter(x => x.after?.includes(r.name)).map(x => x.name), r.name).toEqual([])
+    }
   })
 })
 

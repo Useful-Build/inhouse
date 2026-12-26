@@ -1764,7 +1764,9 @@ Chat: queue and edit
             message queued behind it. Send now keeps the model the message was queued with, after a reload too; one
             refused because that model was turned off goes on the one picked since. Send now, Edit and Remove on a
             message the server holds count once: its buttons are off until the server has taken it out of its queue,
-            and come back if that fails (nothing is sent then). Escape in an edit restores the draft. Asked again after
+            and come back if that fails (nothing is sent then). A message taken out of the queue leaves nothing in the task,
+            no question and no "You stopped your Inhouse agent.", live and after a reload; one stopped while it was being
+            answered keeps both. Escape in an edit restores the draft. Asked again after
             a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and files. Send now ends the
             answer it replaces even before that one started (still getting its runner, or back in the queue after a
             start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step
@@ -1782,7 +1784,8 @@ Chat: queue and edit
             src/screens/chat/queued-chip.test.ts (the line about lost files and quote),
             server/do/brand-agent/core.test.ts and server/do/brand-agent/jobs/engine.test.ts (a now message before the
             turn it replaces went live), server/questions/questions.test.ts, src/screens/chat/view.test.ts and
-            src/state/chat-run.test.ts (a message queued behind a question)
+            src/state/chat-run.test.ts (a message queued behind a question), src/screens/chat/view.test.ts and
+            server/do/brand-agent/projection.test.ts (a message taken out of the queue shows nothing)
   Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own; the
             chip's missing Send now while a question waits has no browser test; the demo sends a queued message right
             after the question instead of holding it
@@ -1903,17 +1906,20 @@ Chat: a proposed team rule
             after it, and so does one whose rule an Admin removed.
             A failed read says so with Try again in the buttons' place. A turn
             the person stopped keeps its card, and an Admin still decides on it: the proposal waits whatever became of the
-            turn. A person's own saved facts never show a card
+            turn. A person's own saved facts never show a card. In the demo the card is drawn as it stands from its first
+            frame, so opening the task moves no row
   Covered:  e2e/memory-approve.spec.ts (an Admin approves and reloads; a Member has no buttons), e2e/visual.spec.ts
             (`act-chat-team-rule`), src/screens/chat/MemoryCard.test.ts (each state, the press, late and failed reads,
             line breaks, no read once settled), src/screens/chat/open-messages.test.ts (one card per proposal),
             src/screens/chat/bubbles.test.ts (the card under the answer, live and ended),
             server/api/memory-approvals.test.ts (how a proposal stands, and who is given the words),
             server/mcp/tools/memory/tools.test.ts and server/do/brand-agent/proposed-rule.test.ts (the card a tool call
-            sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts
+            sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts,
+            e2e/motion/switch.spec.ts (the demo task opens without a row moving)
   Gaps:     no product browser spec (it needs a container turn that proposes a rule); proposals made before the card
             existed show none; how a settled one ended is read from `audit_log`, which has no index on `target_id`, so
-            that read grows with the log; the demo proposes no rule from a typed "Remember that"
+            that read grows with the log; the demo proposes no rule from a typed "Remember that"; in the product the card
+            reads how it stands after the thread shows, so an Admin's can grow as its buttons come in
 
 Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo PR 2, the demo)
   Path:     a product chat whose question became a long job, or the demo's seeded job chats (`catalog-audit`,

@@ -146,8 +146,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'customerio', name: 'Customer.io', line: 'Customers, segments, campaigns and messages.',
     endpoint: 'https://mcp.customer.io/mcp',
     signIn: { issuer: 'https://mcp.customer.io', authorize: 'https://mcp.customer.io/oauth2/authorize', token: 'https://mcp.customer.io/oauth2/token', registration: 'https://mcp.customer.io/oauth2/register' },
-    client: 'dcr', first: false, seesAsOne: false,
-    source: { url: 'https://docs.customer.io/ai/mcp/get-started/', read: READ, note: 'An account admin turns it on first, in Settings > AI.' },
+    client: 'cimd+dcr', first: false, seesAsOne: false,
+    source: { url: 'https://docs.customer.io/ai/mcp/get-started/', read: '2026-12-26', note: 'An account admin turns it on first, in Settings > AI.' },
   },
   {
     key: 'square', name: 'Square', line: 'Orders, payments, catalog and customers.',

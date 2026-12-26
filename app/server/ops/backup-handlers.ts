@@ -2,7 +2,7 @@
 // start, then it keeps its time), run at 01:30 UTC. Rules it keeps:
 // - re-arm first: the next slot is scheduled before any work, so a throw neither quarantines the task nor stops the
 //   schedule (the task's own commit then lands on an old generation and matches no row);
-// - never `retryAtMs`: it answers `done`, and a failure is a log line (`backup_failed`, the error's name and code only)
+// - never `retryAtMs`: it answers `done`, and a failure is a log line (`backup_failed`: the error's name and code, and the table's name when it's too big)
 //   that the freshness signal shows (the newest complete backup's age);
 // - one retry on `fk_closure`: a routine run ending inside the backup's read window can re-point a today item at a
 //   slot claimed after the point, which fails the closure check in normal use. A second failure is `backup_failed`.
@@ -46,7 +46,8 @@ export function createBackupTask(run: BackupRun = backup): TaskHandler {
           console.warn({ event: 'backup_retry', taskId: task.id, code })
           continue
         }
-        console.error({ event: 'backup_failed', taskId: task.id, error: safeError(err), code, attempt })
+        const table = err instanceof BackupError ? err.table : undefined
+        console.error({ event: 'backup_failed', taskId: task.id, error: safeError(err), code, ...(table === undefined ? {} : { table }), attempt })
         return { done: true }
       }
     }

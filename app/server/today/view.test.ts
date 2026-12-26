@@ -266,7 +266,7 @@ describe('the Problem mapping', () => {
   it('maps a literal item to a literal Problem that ProblemSchema parses', () => {
     // `draftedAt` is when the row was first stored, not the latest run's time (Today build 2). The band, the rule, the
     // clock note and the facts come from the fixed tables: red is now, and the item started 2 days and 21 hours ago.
-    const p = toProblem(item, 'USD', at('2026-06-01T10:01:00Z'), at('2026-06-02T10:00:00Z'))
+    const p = toProblem(item, 'USD', at('2026-06-01T10:01:00Z'), at('2026-06-02T10:00:00Z'), '2026-06-02')
     expect(p).toEqual({
       id: 'p_AAAAAAAAAAAAAAAAAAAAAA', sev: '#b23c22', area: 'Orders', title: '4 orders are late', sub: 'Past their ship date', logos: ['shopify'],
       cost: { minor: 119000, currency: 'USD' }, costNote: 'in orders at risk', next: 'Email the 4 customers', doneText: 'Nothing done yet', trace: 'r_run1',
@@ -278,12 +278,12 @@ describe('the Problem mapping', () => {
     expect(ProblemSchema.safeParse(p).success).toBe(true)
   })
   it('a rule from a stock card is about the SKUs it names whole: a cut one names no product, and with none left there is no rule', () => {
-    const about = (...ns: string[]) => toProblem({ ...item, key: 'oversold', area: 'Stock', sources: ns.map(n => ({ n, text: '' })) }, 'USD', foundAt.ms, foundAt.ms).leaveOut
+    const about = (...ns: string[]) => toProblem({ ...item, key: 'oversold', area: 'Stock', sources: ns.map(n => ({ n, text: '' })) }, 'USD', foundAt.ms, foundAt.ms, '2026-06-02').leaveOut
     expect(about('MUG-01', ' MUG-01', 'A-VERY-LONG-S…', 'CAP-02')).toEqual({ kind: 'oversold', skus: ['MUG-01', 'CAP-02'] })
     expect(about('A-VERY-LONG-S…')).toBeUndefined()
   })
   it('leads with the kind\'s own words: its number, or its money; no model word reaches them', () => {
-    const lead = (over: object) => toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms).headline
+    const lead = (over: object) => toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms, '2026-06-02').headline
     expect(lead({ key: 'oversold', area: 'Stock', number: 4 })).toEqual({ figure: '4', words: 'units short' })
     expect(lead({ key: 'oversold', area: 'Stock', number: 1 })).toEqual({ figure: '1', words: 'unit short' })
     expect(lead({ key: 'deliverability-drop', area: 'Money', number: 2.8 })).toEqual({ figure: '2.8%', words: 'bounced' })
@@ -291,26 +291,26 @@ describe('the Problem mapping', () => {
   })
   it('an item stored before cards led with a number, one with none, and one of a kind now unknown carry no headline: the card shows its money or nothing', () => {
     for (const over of [{ key: 'oversold' }, { key: 'refund-spike' }, { key: 'old-slug', number: 4 }]) {
-      const p = toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms)
+      const p = toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms, '2026-06-02')
       expect(p, JSON.stringify(over)).not.toHaveProperty('headline')
       expect(ProblemSchema.safeParse(p).success).toBe(true)
     }
     // This check's own item with no number it can show says so, so the page doesn't take its money for the lead.
     for (const over of [{ key: 'oversold', number: null }, { key: 'oversold', number: 0 }, { key: 'flow-stopped', number: null }, { key: 'deliverability-drop', number: null }]) {
-      const p = toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms)
+      const p = toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms, '2026-06-02')
       expect(p.headline, JSON.stringify(over)).toBeNull()
       expect(p.cost).toEqual({ minor: 119000, currency: 'USD' })
       expect(ProblemSchema.parse(p).headline).toBeNull()
     }
   })
   it('a null cost is zero in the brand currency with an empty note', () => {
-    const p = toProblem({ ...item, cost: null }, 'GBP', foundAt.ms, foundAt.ms)
+    const p = toProblem({ ...item, cost: null }, 'GBP', foundAt.ms, foundAt.ms, '2026-06-02')
     expect(p.cost).toEqual({ minor: 0, currency: 'GBP' })
     expect(p.costNote).toBe('')
     expect(ProblemSchema.safeParse(p).success).toBe(true)
   })
   it('an item with no start has no clock note; a key from before the kinds has no rule, and no found rows means no facts', () => {
-    const p = toProblem({ ...item, key: 'old-slug', sev: '#b97a14', area: 'Stock', since: null, found: [] }, 'USD', foundAt.ms, foundAt.ms)
+    const p = toProblem({ ...item, key: 'old-slug', sev: '#b97a14', area: 'Stock', since: null, found: [] }, 'USD', foundAt.ms, foundAt.ms, '2026-06-02')
     expect(p).toMatchObject({ band: 'week', due: null })
     expect(p).not.toHaveProperty('rule')
     expect(p).not.toHaveProperty('facts')
@@ -567,10 +567,10 @@ describe('more tools than the store (failures 8 to 11)', () => {
       id: 'p_BBBBBBBBBBBBBBBBBBBBBB', sev: '#b97a14' as const, area: 'Money' as const, title: '2 disputes due', sub: 'The first in 4 days', cost: null, costNote: '',
       next: 'Answer the disputes', found: [], sources: [{ n: 'dp_1', text: 'Due Jun 5' }], since: null, foundAt, routineRun: 'r_run2',
     }
-    const p = toProblem({ ...base, key: 'dispute-deadline' }, 'USD', foundAt.ms, foundAt.ms)
+    const p = toProblem({ ...base, key: 'dispute-deadline' }, 'USD', foundAt.ms, foundAt.ms, '2026-06-02')
     expect(p).toMatchObject({ logos: ['stripe'], fix: 'Send the evidence in Stripe before the deadline.', actionKind: 'chat', sources: [{ n: 'dp_1', logo: 'stripe', name: 'Stripe', text: 'Due Jun 5' }], band: 'today' })
     expect(ProblemSchema.safeParse(p).success).toBe(true)
-    const cross = toProblem({ ...base, key: 'fulfillment-wismo-risk', area: 'Orders' }, 'USD', foundAt.ms, foundAt.ms)
+    const cross = toProblem({ ...base, key: 'fulfillment-wismo-risk', area: 'Orders' }, 'USD', foundAt.ms, foundAt.ms, '2026-06-02')
     expect(cross.logos).toEqual(['shipbob', 'shopify', 'gorgias'])
     expect(cross.sources).toEqual([{ n: 'dp_1', name: 'ShipBob, Shopify, Gorgias', text: 'Due Jun 5' }])
     expect(cross).not.toHaveProperty('fix')
