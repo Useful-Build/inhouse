@@ -101,7 +101,7 @@ test.describe('an earlier month of spending', () => {
     clear()
     writeSql('INSERT INTO usage_months (month, cap_micro, spent_micro) VALUES (?, ?, ?)', MONTH, 100_000_000, 12_340_000)
   })
-  test.afterEach(() => { if (!process.env.E2E_TEST_BUILD_REMOTE) clear() })
+  test.afterEach(() => { if (process.env.E2E_TEST_BUILD_REMOTE === undefined) clear() })
 
   test('is read when it is picked, and once though it is left and picked again before the answer is in', async ({ page }) => {
     const asked: string[] = []

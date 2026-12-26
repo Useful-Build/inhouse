@@ -870,7 +870,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             the team's own app and a key instead: ConnectTool.test.ts ("the team's own app and an API key instead": the
             callback address and Copy, the permissions and See all with a hostile one as text, the refused app's step 2
             with the ID kept and the secret focused, Change the app, the key in place of a new or waiting sign-in at the
-            generation read, never for a key or a built connector), demo-app.test.ts (the demo's GitHub from the
+            generation read, never for a key or a built connector), demo.test.ts (the demo's GitHub from the
             address to Connected), mock.connections.test.ts (the demo's turned-away first app and the move to a key),
             scope-words.test.ts, flow.test.ts ("the steps window's words"), hub/connections/registered-app.test.ts,
             hub/oauth/app-retry.test.ts, shared/contract/detect-answer.test.ts, hub/connections/index.test.ts ("a
