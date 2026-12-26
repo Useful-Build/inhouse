@@ -193,6 +193,9 @@ describe('each kind of change', () => {
     [[hold('1'), hold('1', 'expired')], 'done', '1 order on hold. What’s left won’t ship until the hold is released.'],
     // Shopify says our hold is gone.
     [[hold('1'), base('failed', { hold: { order: '1', release: true }, holdRefused: 'no_hold' })], 'partly', '1 of 2 done. 1 didn’t go out.'],
+    // Released since: nothing is on hold, and both are changes made.
+    [[hold('1'), release('1')], 'done', 'All 2 changes done.'],
+    [[hold('1'), release('1', 'denied')], 'partly', '1 order on hold. What’s left won’t ship until the hold is released. 0 of 1 other change done. 1 was declined.'],
     // Someone else's hold is not ours.
     [[hold('1', 'failed', { holdRefused: 'held_elsewhere' })], 'nothing', 'No order is confirmed on hold. 1 didn’t go out.'],
     [[hold('1'), hold('1', 'failed', { holdRefused: 'held_elsewhere' })], 'nothing', 'No order is confirmed on hold. 1 didn’t go out.'],
@@ -201,9 +204,6 @@ describe('each kind of change', () => {
     // A part that had left before the hold is said.
     [[hold('1', 'sent', { shipped: true })], 'done', '1 order on hold. What’s left won’t ship until the hold is released. Part of it had already shipped.'],
     [[hold('1', 'sent', { shipped: true }), hold('2')], 'done', '2 orders on hold. What’s left won’t ship until the holds are released. Part of 1 of them had already shipped.'],
-    // Released since: nothing is on hold, and both are changes made.
-    [[hold('1'), release('1')], 'done', 'All 2 changes done.'],
-    [[hold('1'), release('1', 'denied')], 'partly', '1 order on hold. What’s left won’t ship until the hold is released. 0 of 1 other change done. 1 was declined.'],
   ] as [FixStep[], string, string][])('holds %#: %s', (steps, verdict, line) => {
     expect(fixResult(steps)).toMatchObject({ verdict, line })
   })
