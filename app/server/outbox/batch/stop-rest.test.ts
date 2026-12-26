@@ -16,6 +16,7 @@ import { auditText } from '../../../shared/audit-text.ts'
 import { ceiling } from '../../permissions/test-support.ts'
 import { resumeFacts } from '../../do/brand-agent/asks.ts'
 import { wordsFor } from '../../egress/actions.ts'
+import { ACTION_TEXTS } from '../../prompt/actions.ts'
 import { renderNotice } from '../../notices/render.ts'
 import type { NoticeRow } from '../../notices/read.ts'
 import { TEXT } from '../../mcp/tools/approvals/words.ts'
@@ -289,6 +290,22 @@ describe('what everyone is told (failures 5 and 6)', () => {
       { by: 'm_system', args: { action: 'action.sent', actionId: b.id, attempt: 1, items: { sent: 2, failed: 1 } } },
     ])
     expect(auditText(said[0]!.args, () => null)).toEqual({ what: 'stopped the rest of a bulk change', detail: 'what was already on its way still finishes' })
+  })
+
+  it('stopped part way, the agent carries on only with what does not depend on it; one that went out whole, with all of it', async () => {
+    const note = async (at: number) => {
+      const b = await approved(5)
+      await pass(db, b.id, { nowMs: now, hub: during(at, () => stop(b.id)).gateway })
+      const after = await row(b.id)
+      return ACTION_TEXTS.result({ title: 'Tag 5 orders', lines: [], state: after.state, ...resumeFacts(after, ASKER), laterWait: false })
+    }
+    const part = await note(2)
+    expect(part).toContain('"Tag 5 orders" was only partly done. 2 of 5 went out; someone stopped the rest. Tell the person exactly that, never that all of it was done')
+    expect(part).toContain("carry on now with the parts that don't depend on this action")
+    await world(db)
+    const whole = await note(9)
+    expect(whole).toContain('went out (5 of 5 went out)')
+    expect(whole).toContain('carry on with the rest of it now')
   })
 
   it('the first failed and the rest stopped: the card and the agent say both', async () => {

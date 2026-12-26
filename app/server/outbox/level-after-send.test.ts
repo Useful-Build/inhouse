@@ -316,14 +316,14 @@ describe('a whole fix with a step whose tool became a read (L4)', () => {
 
 describe('a use already approved when its tool became a read (L5)', () => {
   /** The hub's own write call against the tool as a read, and the level the send then finds. */
-  const sendAsRead = async (id: string, listed: Level) => {
+  const sendAsRead = async (id: string, listed: Level, hubConnect: unknown = null) => {
     const hub = await hubCode()
     const record = { binding: { destinations: null }, generation: 7, policyRev: NOTES.policyRev + 1, paused: false, tools: [tool('read')] }
     const gateway = await hubVia(r => hub.writeCallOp({ accountId: 'mcp:notes', read: () => record, now: () => HOLD_OVER }, r))
     revs += 1
     await sendAction(id, {
       db, nowMs: HOLD_OVER, hub: gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000,
-      nowReads: row => isReadNow({ DB: db, HUB_CONNECT: hubList({ notes: listed }, revs) }, row, () => {}),
+      nowReads: row => isReadNow({ DB: db, HUB_CONNECT: hubConnect ?? hubList({ notes: listed }, revs) }, row, () => {}),
     })
     return (await rowOf(db, id))!
   }
@@ -335,6 +335,17 @@ describe('a use already approved when its tool became a read (L5)', () => {
     expect(cardOf(row, AN_ADMIN, HOLD_OVER).result).toBe('It didn’t go out. This tool now runs without asking, so your Inhouse agent can use it right away.')
     expect(await cardWords(db, row, 'Ada', false)).toContain('call the same tool again')
     expect(await endOf(sibling)).toEqual(WITHDRAWN)
+  })
+  it.each([
+    ['fails', { ok: false, error: { code: 'upstream_unavailable' } }],
+    ['cannot read the connection', { ok: true, value: [{ accountId: 'mcp:notes', unreadable: 'internal' }] }],
+    ['no longer names it', { ok: true, value: [] }],
+  ])('an old copy that says read is never taken for the reason when the fresh read %s', async (_how, answer) => {
+    await copy({ notes: 'read' })
+    const id = await ask()
+    await port(T0 + 1).answer(AN_ADMIN, id, { choice: 'approve', ifRev: 1 })
+    const row = await sendAsRead(id, 'read', { listConnections: async () => answer })
+    expect([row.state, row.error_code, row.result_json]).toEqual(['failed', 'unknown_tool', null])
   })
   it('refused for any other reason, it says only that it didn’t go out', async () => {
     const id = await ask()

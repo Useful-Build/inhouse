@@ -93,14 +93,17 @@ export const nowReadsStepsText = (every: boolean): string => every
   ? 'The tools in these steps now run without asking, so this approval isn’t needed. Your Inhouse agent can use them right away.'
   : 'A tool in these steps now runs without asking, so this was withdrawn and nothing changed. Ask the agent to propose the other steps again.'
 const CALL_IT = "If it's still right for the task, call the same tool again: it runs at once, with no card."
+const CALL_ALL = 'If the steps are still right for the task, call their tools yourself: they run at once, with no card.'
+const CALL_SOME = 'If the steps are still right for the task, make those calls yourself (they run at once, with no card) and ask for the other steps again.'
+/** The same words for a task the person ended: what came of the change, never to make it again. */
+export const withoutCallAgain = (words: string): string => [CALL_IT, CALL_ALL, CALL_SOME].reduce((w, next) => w.replaceAll(` ${next}`, ''), words)
 /** What the agent does after such a withdrawal, or null for any other end. `steps`: a whole fix's. */
 export function nowReadsForAgent(row: MaybeRead, steps: readonly (MaybeRead & { group_step: number })[] | null): string | null {
   if (steps === null) return nowReads(row) ? `That tool now runs without asking, so no approval is needed. ${CALL_IT}` : null
   const free = steps.filter(nowReads).map(s => s.group_step)
   if (free.length === 0) return null
   return `The ${free.length === 1 ? 'tool in step' : 'tools in steps'} ${free.join(', ')} now ${free.length === 1 ? 'runs' : 'run'} without asking, so the whole card was withdrawn and no step ran. `
-    + (free.length === steps.length ? "If the steps are still right for the task, call their tools yourself: they run at once, with no card."
-      : 'If the steps are still right for the task, make those calls yourself (they run at once, with no card) and ask for the other steps again.')
+    + (free.length === steps.length ? CALL_ALL : CALL_SOME)
 }
 
 /**
@@ -382,6 +385,12 @@ export function batchShortfall(row: { kind: string; state: string; result_json: 
   if (row.kind !== 'batch' || row.state !== 'sent' || row.result_json === null) return null
   const { ref } = JSON.parse(row.result_json) as { ref?: string }
   return ref === undefined || /^(\d+) of \1 went out$/.test(ref) ? null : ref
+}
+
+/** The same to the turn that carries the task on, as a change only partly done: what depends on all of it can't go ahead. */
+export function shortfallForAgent(row: Parameters<typeof batchShortfall>[0]): string | null {
+  const short = batchShortfall(row)
+  return short === null ? null : partToAgent(`${short}.`)
 }
 
 /**

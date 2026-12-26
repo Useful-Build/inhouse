@@ -325,7 +325,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             without the button, and says "The rest is stopped. What’s already on its way still finishes.", in Slack too), and the card ends as "Sent. 20 of 40
             went out; someone stopped the rest. 20 didn’t run." under "Partly done", or, with none out, "Withdrawn" with "Someone stopped it before
             any of it went out.", or, with none out and some failed, "It didn’t go out. Someone stopped the rest: 1 failed and 4
-            didn’t run."; the Slack card and `approval_get` give the same counts; the other of the two people gets one
+            didn’t run."; the Slack card and `approval_get` give the same counts, and the agent goes on only with what doesn't depend on all of it; the other of the two people gets one
             notice with them ("An approved change was stopped"); a press with nothing left to stop shows the card as it is now; in the demo a batch goes out 20 at
             a time, so one over 20 can be stopped; a batch that needs a check offers "Check each change", which opens the list with It went out
             and It didn't go out on each unclear item (route 124 with its position), never all at once; the list's
@@ -565,10 +565,11 @@ demo's Larkdesk ticket chat)
             write tool is set to Always allow. A read-only tool set to Always allow, from a card or its Permissions tab, runs
             without asking, so its other waiting cards are withdrawn at once, for everyone who asked, wherever they show
             (the task, Approvals, Slack): "This tool now runs without asking, so this approval isn’t needed. Your Inhouse
-            agent can use it right away.", and the agent is told to call the tool again. A whole fix with such a step goes
+            agent can use it right away.", and the agent is told to call the tool again
+            (only what came of it when the person had stopped that task). A whole fix with such a step goes
             whole, saying the other steps are to be proposed again (or, when every step's tool runs without asking, that
             no approval is needed). One approved at that same moment isn't withdrawn: it goes out, or says it didn't
-            because the tool now runs without asking. Any other change of the level still stops them (the card says it
+            because the tool now runs without asking (said only when the hub confirms that just then). Any other change of the level still stops them (the card says it
             didn't go out). A level changed while the agent is still working holds from its
             next call in the same task: a tool now on Always allow runs with no card (a read-only one as a read, though
             the agent still calls it as the action it listed), and a read now on Needs approval doesn't run: the agent is told

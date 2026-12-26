@@ -37,7 +37,7 @@ import type { StepRow } from '../../outbox/group/read.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
-import { failedForAgent, mayCallAgain, nowReadsForAgent, partForAgent } from '../../outbox/words.ts'
+import { failedForAgent, mayCallAgain, nowReadsForAgent, partForAgent, shortfallForAgent, withoutCallAgain } from '../../outbox/words.ts'
 import { changeAskedWords } from '../../prompt/change-asked.ts'
 import { JOB_NOTE_PREFIX } from '../../prompt/job.ts'
 import { ORDER_NEXT, outcome } from '../../prompt/outcome.ts'
@@ -250,11 +250,11 @@ export interface ActionTexts {
  * (egress/actions.ts `sentResult`, the waiter's envelope), to the person who asked only, so the resume points there only
  * when it runs as them, and otherwise says it can't be read. `byAdmin`: an admin answers the card, not the person who asked.
  */
-export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note' | 'approver_kind'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; byAdmin: boolean } {
+export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note' | 'approver_kind' | 'kind'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; byAdmin: boolean } {
   const readable = owner === row.asked_by
   const byAdmin = row.approver_kind === 'admins'
   const failed = { failCode: row.state === 'failed' ? row.error_code : null, failReason: row.state === 'failed' ? failedForAgent(row.result_json) : null }
-  const part = row.state === 'needs_check' ? null : partForAgent(row.state, row.result_json)
+  const part = row.state === 'needs_check' ? null : shortfallForAgent(row) ?? partForAgent(row.state, row.result_json)
   if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, part, readable, changeNote: row.change_note, byAdmin }
   const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
   const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable
@@ -281,7 +281,7 @@ function cameOf(row: OutboxActionRow, steps: readonly StepRow[] | null, owner: s
 
 /** The same in a turn's line: with no square bracket or line break, as a title holds words the agent chose, and could otherwise end this line and open another. */
 export const owedWords = (...of: Parameters<typeof cameOf>): string =>
-  cameOf(...of).replace(/\s+/g, ' ').replaceAll('[', '(').replaceAll(']', ')')
+  withoutCallAgain(cameOf(...of)).replace(/\s+/g, ' ').replaceAll('[', '(').replaceAll(']', ')')
 
 export interface AsksDeps {
   texts: ActionTexts
@@ -678,7 +678,7 @@ export class Asks {
   /** The resume turn's words: `off`, only the change asked for since the person ended the task. Else the action's outcome, or once any step of a whole fix ran, every step's; then, once, what its fix came to. */
   private async resumeText(row: OutboxActionRow, owner: string, off: boolean): Promise<string> {
     const { db, deps: { texts } } = this.p
-    if (off) return `${JOB_NOTE_PREFIX} ${cameOf(...await this.owedOf(row, owner))}`
+    if (off) return `${JOB_NOTE_PREFIX} ${withoutCallAgain(cameOf(...await this.owedOf(row, owner)))}`
     const facts = resumeFacts(row, owner)
     const card = JSON.parse(row.card_json) as StoredCard
     const now = this.p.now()
