@@ -6,7 +6,8 @@
 //  4. the reload creates the chat again (the product's server has it from its first create on), or the saved session
 //     still lists it as started (the chat screen would treat a stored chat as new);
 //  5. a reload before the server answered the create loses the chat, or the question asked in it;
-//  6. a create that failed is never sent again: every Try again asks in a chat the server doesn't have.
+//  6. a create that failed is never sent again: every Try again asks in a chat the server doesn't have;
+//  7. deleted in another tab, it stays in the lists of the tab that started it until a reload.
 // The ship spec S5 is the end-to-end proof of the same thing.
 // Each step waits for the store to reach the state it checks, never for a count of timer turns: the send loads the chat
 // code and the client's schemas on first use, and those imports take as long as the machine makes them.
@@ -113,9 +114,10 @@ async function load(be: ReturnType<typeof backend>) {
   for (const fn of pagehide.splice(0)) fn()
   vi.resetModules()
   let open = () => ''
+  const sockets: RunSocket[] = []
   vi.doMock('@client', async () => {
     const { HttpAgent } = await import('../agent/http/client')
-    const agent = new HttpAgent({ fetch: be.fetch, origin: '', openSocket: () => new RunSocket(() => open()) })
+    const agent = new HttpAgent({ fetch: be.fetch, origin: '', openSocket: () => { const w = new RunSocket(() => open()); sockets.push(w); return w } })
     return { default: { agent, demo: null, now: () => Date.now() } }
   })
   const { agent } = await import('../agent')
@@ -135,7 +137,9 @@ async function load(be: ReturnType<typeof backend>) {
   })
   /** Every answer this page follows has ended. */
   const answered = () => until(s => Object.keys(s.runs).length === 0)
-  return { store, agent, ui, listed, answered, until, bootCreates }
+  /** The server's notice that the chat list changed elsewhere. */
+  const chatsChanged = () => sockets.at(-1)!.onmessage?.({ data: JSON.stringify({ type: 'changed', lists: ['chat'] }) })
+  return { store, agent, ui, listed, answered, until, bootCreates, chatsChanged }
 }
 
 test('one question from Today makes one chat, listed once, before and after a reload', async () => {
@@ -158,6 +162,26 @@ test('one question from Today makes one chat, listed once, before and after a re
   expect(again.listed().map(c => [c.id, c.title]), 'listed once after the reload').toEqual([[id, TITLE]])
   expect([...be.chats.keys()], 'one chat on the server').toEqual([id])
   expect(be.creates, 'one create, before the reload: the reload made none').toEqual([id])
+})
+
+test('a chat started here and deleted in another tab leaves the lists, and stays gone when another is started', async () => {
+  const be = backend()
+  const page = await load(be)
+  page.ui().go('today')
+  await page.ui().ask(Q, { fromComposer: true })
+  const id = page.ui().chatId as string
+  await page.answered()
+  expect(page.listed().map(c => c.id)).toEqual([id])
+
+  be.chats.delete(id)
+  page.chatsChanged()
+  await vi.waitFor(() => expect(page.agent.read().chat.chats, 'the list was read again').toEqual([]))
+  expect(page.listed()).toEqual([])
+
+  page.ui().newChat()
+  await page.ui().ask('Another question', { fromComposer: true })
+  await page.answered()
+  expect(page.listed().map(c => c.id)).toEqual([page.ui().chatId])
 })
 
 test('a reload before the server answered the create keeps the chat and its question, and creates it once', async () => {
