@@ -40,6 +40,8 @@ export interface Host {
   loadActions(): Promise<MockActions>
   questionAsked(): void
   loadedActions(): MockActions | null
+  /** The cards still waiting of the question `turnId` is part of are taken back: another is asked in its place. `messages`: the chat's. */
+  takeBackCards(messages: readonly StoredMessage[], turnId: string): void
   /** A run the server opened by itself (a check-back's), told to whoever follows live notices, as the server's `run.started`. */
   announceRun(run: { runId: string; chatId: string }): void
   /** A run ended: a fix it worked on may stand somewhere else now. */

@@ -186,7 +186,7 @@ export const WriteRequestSchema = z.strictObject({
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional() }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), post: z.strictObject({ ts: z.string().max(40), bot: z.boolean() }).optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])

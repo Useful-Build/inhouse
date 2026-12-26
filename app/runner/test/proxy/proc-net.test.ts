@@ -4,13 +4,17 @@
 // - a v4-mapped IPv6 entry doesn't match the IPv4 address Node gives;
 // - a garbage or header line parses, or throws;
 // - the lookup matches the proxy's own (root-owned) socket, a listening socket, or one of several ambiguous entries;
-// - the API's peer check lets a session user's local process in, or a local peer it can't see, or shuts the Worker out.
+// - the API's peer check lets a session user's local process in, or a local peer it can't see, or shuts the Worker out;
+// - one read that misses the caller refuses it for good, or a caller found with another uid is looked up again;
+// - an answer is taken for a connection that has gone, whose port may by then be another user's.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
-import { coalescedReader, decideApiPeer, readTcpTableFiles, decodeAddress, findPeerUid, hostAddresses, normaliseAddress, parseProcNetTcp, type TcpEntry } from '../../src/proxy/proc-net.ts'
+import { coalescedReader, decideApiPeer, readTcpTableFiles, decodeAddress, findPeerUid, hostAddresses, normaliseAddress, parseProcNetTcp, readPeerUid, type TcpEntry } from '../../src/proxy/proc-net.ts'
 
 const HEADER = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode'
 const hex = (n: number, w: number) => n.toString(16).toUpperCase().padStart(w, '0')
@@ -112,6 +116,83 @@ describe('findPeerUid', () => {
       expect(findPeerUid(entries, c)).toBe(u)
     },
   )
+})
+
+describe('readPeerUid', () => {
+  const proxy = { address: '127.0.0.1', port: 8081 }
+  const client = { address: '127.0.0.1', port: 53924 }
+  const proxySide: TcpEntry = { local: proxy, remote: client, state: 1, uid: 0 }
+  const row = (uid: number, state = 1): TcpEntry => ({ local: client, remote: proxy, state, uid })
+  /** Reads `tables` in turn (the last one again once they run out) for a connection that is up until `up` says not. */
+  const lookup = async (tables: TcpEntry[][], up: (reads: number) => boolean = () => true) => {
+    let reads = 0
+    const logs: Record<string, unknown>[] = []
+    const socket = { localAddress: '127.0.0.1', localPort: 8081, remoteAddress: '127.0.0.1', remotePort: 53924, _handle: { getpeername: () => (up(reads) ? 0 : -107) } }
+    const uid = await readPeerUid(socket, (e) => logs.push(e), async () => [proxySide, ...tables[Math.min(reads++, tables.length - 1)]!])
+    return { uid, reads, logs }
+  }
+
+  it('found on the first read: one read, nothing logged', async () => {
+    expect(await lookup([[row(1001)]])).toEqual({ uid: 1001, reads: 1, logs: [] })
+  })
+
+  it('the first read misses it and the second has it: its uid', async () => {
+    expect(await lookup([[], [row(1001)]])).toEqual({ uid: 1001, reads: 2, logs: [] })
+  })
+
+  it('never found: null after a fixed number of reads, logged with counts only', async () => {
+    expect(await lookup([[]])).toEqual({ uid: null, reads: 4, logs: [{ type: 'proxy_peer_unknown', matches: 0, tries: 4, connected: true }] })
+  })
+
+  it.each([0, 1002])('found as another user (%i): that uid from one read, never a second look', async (other) => {
+    expect(await lookup([[row(other)], [row(1001)]])).toEqual({ uid: other, reads: 1, logs: [] })
+  })
+
+  it('the same row listed twice is one', async () => {
+    expect(await lookup([[row(1001), row(1001)]])).toEqual({ uid: 1001, reads: 1, logs: [] })
+  })
+
+  it('rows that disagree on the uid: null from that one read', async () => {
+    expect(await lookup([[row(1001), row(1002)], [row(1001)]])).toEqual({ uid: null, reads: 1, logs: [{ type: 'proxy_peer_unknown', matches: 2, tries: 1, connected: true }] })
+  })
+
+  it('a client end that is listed but not established (FIN_WAIT2): null from that one read', async () => {
+    expect(await lookup([[row(1001, 5)], [row(1001)]])).toEqual({ uid: null, reads: 1, logs: [{ type: 'proxy_peer_unknown', matches: 0, tries: 1, connected: true }] })
+  })
+
+  it("the connection goes during the retries: null, though its port is by then another user's", async () => {
+    expect(await lookup([[], [row(1002)]], (reads) => reads < 2)).toEqual({ uid: null, reads: 2, logs: [{ type: 'proxy_peer_unknown', matches: 1, tries: 2, connected: false }] })
+  })
+
+  it('a failed read throws at once (the proxy refuses on it)', async () => {
+    let reads = 0
+    const socket = { localAddress: '127.0.0.1', localPort: 8081, remoteAddress: '127.0.0.1', remotePort: 53924, _handle: { getpeername: () => 0 } }
+    await expect(readPeerUid(socket, () => {}, async () => (reads++, Promise.reject(new Error('no table'))))).rejects.toThrow('no table')
+    expect(reads).toBe(1)
+  })
+
+  it('a real connection the caller has reset is gone, even while Node still holds its socket as open', async () => {
+    // Paused, as a request's socket is while its body waits: Node isn't reading, so it doesn't see the reset.
+    const server = net.createServer({ pauseOnConnect: true })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const caller = net.connect((server.address() as net.AddressInfo).port, '127.0.0.1')
+    const [accepted] = (await once(server, 'connection')) as [net.Socket]
+    try {
+      const table = async (): Promise<TcpEntry[]> => [
+        { local: { address: '127.0.0.1', port: accepted.remotePort! }, remote: { address: '127.0.0.1', port: accepted.localPort! }, state: 1, uid: 1001 },
+      ]
+      expect(await readPeerUid(accepted, () => {}, table)).toBe(1001)
+      const gone = once(caller, 'close')
+      caller.resetAndDestroy()
+      await gone
+      expect(accepted.destroyed).toBe(false)
+      expect(await readPeerUid(accepted, () => {}, table)).toBeNull()
+    } finally {
+      accepted.destroy()
+      server.close()
+    }
+  })
 })
 
 describe('decideApiPeer (who may call the root API on 8080)', () => {

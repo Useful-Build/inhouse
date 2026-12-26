@@ -1,7 +1,7 @@
 // One hub call and what its answer means (N11), shared by a single action's send (dispatch.ts) and a batch item's
 // (batch/send.ts). Only the dispatcher's modules import this; the binding itself is read in dispatch.ts alone.
 import { z } from 'zod'
-import type { WriteRequest } from '../../hub/index/contract.ts'
+import type { SlackPosted, WriteRequest } from '../../hub/index/contract.ts'
 import { ActionFailCodeSchema } from '../../shared/contract/audit.ts'
 import type { NeedsCheckWhySchema } from '../../shared/contract/audit.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
@@ -41,9 +41,10 @@ const utf8Bytes = (s: string) => new TextEncoder().encode(s).byteLength
  * connected tool's own answer text (at most 128 KiB), outside data the outbox stores apart from the ref and hands only
  * to the turn that waits on it (egress/actions.ts), never to a card, a resume turn or the audit log. `links`: the
  * answer's tool links (shared/protocol/tool-links.ts), recorded for the chat that asked and never stored with the row.
+ * `post`: which Slack message a post is, kept for the morning summary alone (dispatch.ts `sentJson`).
  */
 const ResultSchema = z.union([
-  z.object({ ok: z.literal(true), value: z.object({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES).optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional() }) }),
+  z.object({ ok: z.literal(true), value: z.object({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES).optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), post: z.object({ ts: z.string().max(40), bot: z.boolean() }).optional() }) }),
   z.object({
     ok: z.literal(false),
     error: z.object({ code: ActionFailCodeSchema, retryAfterMs: z.number().int().min(0).max(86_400_000).optional(), message: z.string().max(4_000).optional() }),
@@ -53,7 +54,7 @@ const ResultSchema = z.union([
 
 export type SendOutcome =
   | { kind: 'not_claimed' }
-  | { kind: 'sent'; ref: string; result?: string; toolError?: true; links?: string[] }
+  | { kind: 'sent'; ref: string; result?: string; toolError?: true; links?: string[]; post?: SlackPosted }
   /** `missingScope`: the permission the store hasn't given, when the hub named one. `setting`: why a setting's or a hold's write wasn't sent. */
   | { kind: 'failed'; code: string; retryAfterMs?: number; missingScope?: string; setting?: SettingRefusal }
   /** `partial`: a multi-order call the hub says went out in part, its groups by order number. `part`: one order held or released in part. */
@@ -82,7 +83,7 @@ export function outcomeOf(answer: HubAnswer): SendOutcome {
   const parsed = ResultSchema.safeParse(answer.value)
   if (!parsed.success) return { kind: 'needs_check', why: 'bad_result' }
   const r = parsed.data
-  if (r.ok) return { kind: 'sent', ref: safeRef(r.value.ref), ...(r.value.result !== undefined ? { result: r.value.result } : {}), ...(r.value.isError ? { toolError: true as const } : {}), ...(r.value.links !== undefined ? { links: r.value.links } : {}) }
+  if (r.ok) return { kind: 'sent', ref: safeRef(r.value.ref), ...(r.value.result !== undefined ? { result: r.value.result } : {}), ...(r.value.isError ? { toolError: true as const } : {}), ...(r.value.links !== undefined ? { links: r.value.links } : {}), ...(r.value.post !== undefined ? { post: r.value.post } : {}) }
   if (r.sent !== 'no') {
     const partial = partialOf(r.error.code, r.error.message)
     const part = orderPartOf(r.error.code, r.error.message)

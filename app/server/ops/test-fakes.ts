@@ -275,7 +275,8 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
         askNoted: (turnId, actionId) => stub.askNoted(turnId, actionId),
         beginAskWait: (turnId, actionId) => stub.beginAskWait(turnId, actionId),
         endAskWait: (actionId, delivered) => stub.endAskWait(actionId, delivered),
-        askTurnLive: turnId => stub.askTurnLive(turnId),
+        // The real object never heard of this made-up turn, so it would say it's over and a change with no card would be refused.
+        askTurnLive: async () => true,
         actionChanged: actionId => stub.actionChanged(actionId),
         poke: p => stub.poke(p),
         hubAccounts: () => stub.hubAccounts(),
@@ -370,6 +371,8 @@ async function notifyOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'notify'
         rpc: {
           // The stand-in admission (as `action`'s): a fresh main-agent call of this made-up turn.
           admitAction: async () => ({ toolUseId: `toolu_fakes_${tail()}`, turnId: scope.turnId, runId: scope.runId, chatId: scope.chatId, ownerId: member.id, jobId: null, replay: false }),
+          // As `action`'s: the real object never heard of this turn.
+          askTurnLive: async () => true,
           poke: p => stub.poke(p),
         },
         log: entry => console.log(entry),
@@ -493,7 +496,8 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
       askNoted: (turnId, actionId) => stub.askNoted(turnId, actionId),
       beginAskWait: (turnId, actionId) => stub.beginAskWait(turnId, actionId),
       endAskWait: (actionId, delivered) => stub.endAskWait(actionId, delivered),
-      askTurnLive: turnId => stub.askTurnLive(turnId),
+      // The real object never heard of this made-up turn, so it would say it's over and a change with no card would be refused.
+      askTurnLive: async () => true,
       actionChanged: actionId => stub.actionChanged(actionId),
       poke: p => stub.poke(p),
       hubAccounts: () => stub.hubAccounts(),

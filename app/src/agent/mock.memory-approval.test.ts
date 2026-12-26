@@ -90,6 +90,8 @@ describe('the mock: team memory approval', () => {
     const [change] = await a.waitingMemory()
     expect(rule).toEqual({ key: change.key, rev: change.rev, text: change.proposed, was: change.text })
     expect(await a.memoryProposal(rule.key, rule.rev)).toEqual({ state: 'waiting', now: change })
+    // Known at once too, so the card's first draw is its final one.
+    expect(a.memoryStandingNow(rule.key, rule.rev)).toEqual({ state: 'waiting', now: change })
     await a.reviewMemory(rule.key, rule.rev, true)
     expect(await new MockAgent().memoryProposal(rule.key, rule.rev)).toEqual({ state: 'approved' })
   })

@@ -441,6 +441,7 @@ function portOf(d: ActionsRouteDeps, grant: RunGrant, hubAccounts: ActionsRouteD
       db: d.db, hubAccounts, cardFacts: cardFactsReader(d.rpc),
       ...(connections !== null ? { connections: async () => connections, takeQuote: (turnId, key) => d.rpc.takeQuote(turnId, key) } : {}),
     }),
+    turnLive: turnId => d.rpc.askTurnLive(turnId),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   })
 }

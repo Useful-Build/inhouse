@@ -81,7 +81,7 @@ const ADMIN2 = 'm_ma_admin2'
 const ANOTHER_ADMIN = { memberId: ADMIN2, role: 'admin' as const }
 
 const port = (now: number) => openOutbox({
-  db, requestId: fresh('ma'), now: () => now, schedule: async () => {},
+  db, requestId: fresh('ma'), now: () => now, turnLive: async () => true, schedule: async () => {},
   facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES, DESK] }),
 })
 /** A write to `account`'s tool asked by `asker` (default the member), at `nowMs`; its id. */
@@ -372,7 +372,7 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
     const facts = outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES, DESK] })
     let read = false
     const racing = openOutbox({
-      db, requestId: fresh('race'), now: () => T0, schedule: async () => {},
+      db, requestId: fresh('race'), now: () => T0, turnLive: async () => true, schedule: async () => {},
       facts: { ...facts, decideFacts: async (r, ctx) => { const f = await facts.decideFacts(r, ctx); expect(f.membersApprove).toEqual(['mcp:notes']); await markVia(null); read = true; return f } },
     })
     const made = await racing.request(requestCtx({ nowMs: T0, asker: MEMBER }), { operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: { text: 'race' } } }, { mode: 'tool' })
@@ -394,7 +394,7 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
     })
     const facts = outboxFacts({ db: spy, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES, DESK] })
     const reads = () => seen.filter(q => q.includes('FROM settings') && !q.includes('mas.')).length
-    const viaSpy = openOutbox({ db, requestId: fresh('spy'), now: () => T0, schedule: async () => {}, facts })
+    const viaSpy = openOutbox({ db, requestId: fresh('spy'), now: () => T0, turnLive: async () => true, schedule: async () => {}, facts })
     const tag = await viaSpy.request(requestCtx({ nowMs: T0 }), { operation: 'shopify.order.tag_add', args: tagArgs(4471) }, { mode: 'tool' })
     expect(tag.outcome).not.toBe('refused')
     expect(reads()).toBe(0)

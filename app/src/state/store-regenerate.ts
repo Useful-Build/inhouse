@@ -1,7 +1,7 @@
 // Asking a question again in place of its answer (Regenerate, an edited question), and the Undo that brings the old answer back.
 import { agent } from '../agent'
 import type { shownIds } from './store-sends'
-import { TURN_ID, hideIds, logFailure, unhideIds } from './store-helpers'
+import { TURN_ID, hideIds, logFailure, turnOfId, unhideIds } from './store-helpers'
 import { openChatKey, own } from './store-types'
 import type { ChatAdds, GetUi, SetUi, UiActions } from './store-types'
 
@@ -17,7 +17,7 @@ interface Deps {
 }
 
 export function regenerateAction(get: GetUi, set: SetUi, { ids, dropEdit, stopLive, parkRun, updateChat, showToast, pending }: Deps): UiActions['regenerate'] {
-  return (hideIdList, question) => {
+  return (hideIdList, question, keepsCards = false) => {
     const open = openChatKey(get(), agent.read())
     if (open === null) throw new Error('regenerate: no chat is open.')
     // An edit open here ends first, so the composer kept below is the one from before it (F).
@@ -28,6 +28,9 @@ export function regenerateAction(get: GetUi, set: SetUi, { ids, dropEdit, stopLi
     const replaces = s0.extras.find(m => m.role === 'agent' && hideIdList.includes(m.id) && TURN_ID.test(m.trace))
     // The run that wrote it, when this page saw it (a run id, which is all the agent takes); after a reload nothing here knows it, so none is sent.
     const replacesRun = replaces?.role === 'agent' ? own(s0.views, chatId)?.turns[replaces.trace]?.runId || undefined : undefined
+    // Any turn of the question it takes the place of, from the messages' own ids, so also after a reload: the cards hidden
+    // with it are withdrawn. They stay withdrawn after an Undo (the new question's card may have gone out by then), and say so.
+    const replacesTurn = keepsCards ? undefined : hideIdList.map(turnOfId).find(t => t !== undefined)
     // The routine the replaced run made, if it still stands: if the new answer makes none, the agent deletes it, and Undo
     // brings it back (one the person had deleted already stays deleted). Only that run's: a later turn's routine is
     // hidden with the tail but stays live, so the person can delete it themselves, and Undo mustn't bring that back.
@@ -36,7 +39,7 @@ export function regenerateAction(get: GetUi, set: SetUi, { ids, dropEdit, stopLi
     // The question goes with its own quote and files; the composer's draft stays as it is.
     set(s => ({ hidden: hideIds(s.hidden, hideIdList) }))
     // It takes the old answer's place, so it goes ahead of a message still waiting to be sent.
-    void get().ask(question.text, { replacesRun, quote: question.quote, atts: question.atts, ...(pending(chatId) ? { priority: 'now' as const } : {}) })
+    void get().ask(question.text, { replacesRun, replacesTurn, quote: question.quote, atts: question.atts, ...(pending(chatId) ? { priority: 'now' as const } : {}) })
     // ask() has added the question before its first await: it is the newest message of the open chat.
     const askedFirst = get().extras.at(-1)?.id
     // Undo brings the old turn back and drops the new question with whatever it answered so far, wherever the chat is now.

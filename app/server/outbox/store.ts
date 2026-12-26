@@ -24,7 +24,7 @@ import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
-import { chatClosed, existsNow, matchesOrderRecord, refusal } from './exists.ts'
+import { chatClosed, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
 import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
@@ -54,6 +54,8 @@ export interface OutboxDeps {
    * stands, and the sweep finds an approved row whose task was lost within `lostTaskMs` of its hold.
    */
   schedule: (actionId: string, atMs: number) => Promise<void>
+  /** Whether the asking turn still runs (exists.ts `turnOver`): a `request` that would store a change with no card throws without it. */
+  turnLive?: (turnId: string) => Promise<boolean>
   /** Tests only: swaps an audit statement (an invalid one proves the change rolls back with it). */
   hook?: AuditHook
 }
@@ -457,6 +459,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // batch (one item a proposal), whatever the verdict, when the kind collects; never an admins card.
       if (collectAll === true && entry.coalesces && !(v.verdict === 'exact' && v.approver === 'admins')) return collectAs('bulk')
 
+      if (v.verdict === 'run' && (await turnOver(d.turnLive, ctx))) return refusedRequest('turn_over')
       if (v.verdict === 'run' && 'authority' in v) {
         // Decision 0033: the switch is the approval. The row goes in approved, only where the gate is open, the asker may
         // still use the tool (an Admin, or the set "Members can use changes" holds it now) and the connection has room

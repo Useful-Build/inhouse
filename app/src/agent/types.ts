@@ -205,6 +205,8 @@ export interface ChatSendInput {
   /** The picker's model id (`fable`, `opus`, ...). */
   model: string
   replacesRun?: string
+  /** A turn of the question this one replaces: its cards still waiting are withdrawn. */
+  replacesTurn?: string
   attachments?: AttachmentRef[]
   /** The tools connected by address (`mcp:<slug>`) switched off for this message: its turn neither lists nor calls them. */
   connectionsOff?: string[]
@@ -363,6 +365,11 @@ export interface AgentClient {
    * `me().can.approveMemory` only: what waits there now, which `reviewMemory` may then decide.
    */
   memoryProposal(key: string, rev: number): Promise<ProposalStanding>
+  /**
+   * The same answer with no wait, where the client holds it (the demo): the card's first draw then has its final height,
+   * so a thread that has scrolled to its end doesn't move again. Absent or undefined: `memoryProposal` says.
+   */
+  memoryStandingNow?(key: string, rev: number): ProposalStanding | undefined
   /** A settings dropdown or text field. Null puts it back to the default. Rejects with `invalid` for a key or value the settings registry (shared/contract/settings.ts) refuses. */
   setSetting(key: string, value: string | null): Promise<void>
   /** A member's photo as a data URL. Null removes it, so initials show; Reset demo brings the sample photo back. */

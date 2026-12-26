@@ -595,6 +595,48 @@ describe('review round 1', () => {
     expect(liveTurn(h)).toBeUndefined()
   }))
 
+  it('the budget runs out at the answer to a job\'s question, then a Stop racing the cut on the message behind it, then Cancel: the job gets no new turn, start or placement', () => inAgent(async h => {
+    setTimings({ JOB_CUT_MS: MIN })
+    try {
+      const { deps, jobId } = await startJob(h)
+      h.pool.statusAnswer = { state: 'live', containerGone: false }
+      const reserve = h.usage.reserve.bind(h.usage)
+      h.usage.reserve = async t => (t.jobId === undefined ? reserve(t) : { refused: 'job_budget' })
+      await h.submit(CHAT, 'key-behind')
+      h.push(liveTurn(h)!.turn_id, ...deferredEnd(5))
+      await settle()
+      const question = questionOf(h)
+      await h.core.resumeDeferred(CHAT, 'allow', question)
+      await settle()
+      await h.tick(0)
+      const jobTurns = () => h.turns().filter(t => t.job_id === jobId).map(t => [t.turn_id, t.source, t.state, t.started_at_ms !== null, t.placed])
+      const before = jobTurns()
+      expect(before.map(t => t.slice(1))).toEqual([['person', 'ended', true, 1], ['job', 'ended', true, 1], ['question', 'cancelled', false, 0]])
+      expect(jobsOf(h)).toMatchObject([{ state: 'ended', outcome: 'budget' }])
+      const behind = liveTurn(h)!
+      expect(behind).toMatchObject({ source: 'person', job_id: null })
+      h.push(behind.turn_id, ev.started())
+      await h.tick(MIN + SEC)
+      expect(h.turn(behind.turn_id)).toMatchObject({ state: 'live', cut_cause: 'job_cut' })
+      const placed = h.placed()
+
+      expect(h.core.stop(behind.turn_id, by)).toEqual({ ok: true })
+      h.core.cancelJob(jobId, by)
+      // What could carry it on: the answer sent again, a restart, the stopped turn let go, the job's old cap.
+      await h.core.resumeDeferred(CHAT, 'allow', question)
+      await h.tick(GRACE_MS + SEC)
+      const again = h.restart()
+      wireJobs(again, deps)
+      await again.tick(9 * HOUR)
+      await settle()
+      expect(jobTurns()).toEqual(before)
+      expect(h.placed()).toEqual(placed)
+      expect(jobsOf(h)).toMatchObject([{ job_id: jobId, state: 'ended', outcome: 'budget' }])
+    } finally {
+      setTimings({})
+    }
+  }))
+
   it('every turn of a job is in the job\'s own chat: a step sent to another chat of the same person is refused', () => inAgent(async h => {
     const { rootId, jobId } = await startJob(h)
     const step = liveTurn(h)!

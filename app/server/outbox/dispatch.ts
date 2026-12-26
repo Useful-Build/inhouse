@@ -50,6 +50,7 @@ import type { OutboxActionRow } from './types.ts'
 import { storedDetail } from './batch/rows.ts'
 import type { SlackMessage } from '../slack/messages.ts'
 import { summaryAsBot } from '../slack/summary.ts'
+import type { SummaryItem, SummaryPost } from '../slack/summary.ts'
 import { SUMMARY_CHAT } from '../today/ids.ts'
 import { needsCheckText, ORDER_NEEDS_CHECK_TEXT, orderNamesOf } from './words.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
@@ -175,9 +176,11 @@ function callOf(d: Pick<DispatchDeps, 'hub' | 'own' | 'requestId'>, row: OutboxA
  * A sent row's `result_json`: the safe ref and, for a connected tool's write, the tool's own answer text (outside data,
  * at most 128 KiB; ops/tables registers its retention and deletion). Only the turn waiting on the row reads `result`.
  * `toolError`: the tool ran and answered with an error of its own, so the row is sent (never sent again) but didn't succeed.
+ * `items`: the morning summary's lines, kept with the message they're in, so it can be edited as its cards are handled
+ * (slack/summary-redraw.ts). No reader of an action shows them.
  */
-const sentJson = (o: Extract<SendOutcome, { kind: 'sent' }>): string =>
-  JSON.stringify({ ref: o.ref, ...(o.result !== undefined ? { result: o.result } : {}), ...(o.toolError ? { toolError: true } : {}) })
+const sentJson = (o: Extract<SendOutcome, { kind: 'sent' }>, items: SummaryPost['items'] | undefined): string =>
+  JSON.stringify({ ref: o.ref, ...(o.result !== undefined ? { result: o.result } : {}), ...(o.toolError ? { toolError: true } : {}), ...(items !== undefined && o.post !== undefined ? { post: { ...o.post, items } satisfies SummaryPost } : {}) })
 
 /**
  * A sent call's tool links, recorded for the chat that asked. Before the row says `sent`: the turn waiting on it reads
@@ -198,7 +201,7 @@ async function recordToolLinks(d: Pick<DispatchDeps, 'toolLinks'>, row: Pick<Out
  * Stores one result for the claim's attempt: from `sending`, or (a late result) from an unresolved `needs_check`. A
  * late `needs_check` is stored only when it says which part was done (`sendOne`): what's known replaces what wasn't. Returns whether it applied.
  */
-async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' | 'toolLinks'>, row: OutboxActionRow, outcome: SendOutcome, nowMs: number, late: boolean): Promise<boolean> {
+async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' | 'toolLinks'>, row: OutboxActionRow, outcome: SendOutcome, nowMs: number, late: boolean, items?: (SummaryItem | null)[]): Promise<boolean> {
   if (outcome.kind === 'not_claimed') return false
   const stamp = writeStamp(d.requestId)
   const mine = stamped(row.id, stamp)
@@ -209,7 +212,7 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' |
   if (outcome.kind === 'sent') {
     stmts.push(
       stmt(`UPDATE outbox_actions SET state = 'sent', rev = rev + 1, result_json = ?, error_code = NULL, final_at_ms = ?, updated_at_ms = ?, stamp = ?
-            WHERE id = ? AND attempt = ? AND ${from}`, sentJson(outcome), nowMs, nowMs, stamp, row.id, row.attempt),
+            WHERE id = ? AND attempt = ? AND ${from}`, sentJson(outcome, items), nowMs, nowMs, stamp, row.id, row.attempt),
       actionLine({ ...who, args: { action: 'action.sent', actionId: row.id, attempt: row.attempt } }, mine),
     )
   } else if (outcome.kind === 'failed') {
@@ -286,7 +289,8 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
   const who = { atMs: nowMs, actorId: SYSTEM, requestId: d.requestId }
   // The request's shape is checked before the claim (M2-G, #454 review): a row writeRequest can't build (a Shopify
   // action with no shop in its scope, which resolve never makes) fails loud while still `approved`, never in `sending`.
-  const bot = row.chat_id === SUMMARY_CHAT ? await summaryAsBot(db, row) : null
+  const summary = row.chat_id === SUMMARY_CHAT ? await summaryAsBot(db, row) : null
+  const bot = summary?.message ?? null
   if (callOf(d, row, bot) === null) {
     // No write binding in this build: a definite failure, nothing sent.
     const stamp = writeStamp(d.requestId)
@@ -344,7 +348,7 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
   const finish = async (): Promise<SendOutcome> => {
     const answer = await answering
     const outcome = outcomeOf(answer)
-    if (!(await storeResult(d, claimed, outcome, nowMs, false))) {
+    if (!(await storeResult(d, claimed, outcome, nowMs, false, summary?.items))) {
       // Nothing else moves a `sending` row within the permit's deadline; if this fires, something did. Loud, not silent.
       console.error({ event: 'outbox_result_not_stored', actionId, attempt: claimed.attempt, outcome: outcome.kind })
     }
@@ -354,7 +358,7 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
       const lateResult = settled.then(async a => {
         const o = outcomeOf(a)
         if (o.kind === 'sent' || o.kind === 'failed' || (o.kind === 'needs_check' && o.part !== undefined)) {
-          const stored = await storeResult(d, claimed, o, Date.now(), true)
+          const stored = await storeResult(d, claimed, o, Date.now(), true, summary?.items)
           console.log({ event: 'outbox_late_result', actionId, attempt: claimed.attempt, outcome: o.kind, stored })
         }
       }).catch((err: unknown) => console.error({ event: 'outbox_late_result_failed', actionId, error: safeError(err) }))

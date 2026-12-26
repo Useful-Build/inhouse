@@ -659,7 +659,10 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             a quick write within moments (every 2 s while a person decides a card). A switch row is never a card: refused with no row when the gate is closed at the request
             (paused, the tool not On), withdrawn (the asker told) when it can't be claimed (a Pause before the claim, the
             mark taken off, the asker demoted or removed, a stale sweep). A member without the mark gets the admins
-            card; nothing changes for Ask each time. The volume cap: after 10 switch calls in one turn, or 100 in a day,
+            card; nothing changes for Ask each time. A change that needs no card (On, "Always allow", or a Slack post an
+            alerts channel allows) is stored only if its turn still runs right then: a Stop that lands while its details
+            are read leaves nothing to go out, and when that can't be told the call fails with nothing stored. A script
+            stops asking at the change where its turn was stopped. The volume cap: after 10 switch calls in one turn, or 100 in a day,
             per connection (one undone from before #1570 counts), the next call is a `count` card for the asker. A person's routine
             runs On tools as its creator; a system routine's call is refused (no one to ask). The tool's answer is kept
             up to 128 KiB in `result_json`, cut as a read's answer is, its structured content kept beside its text,
