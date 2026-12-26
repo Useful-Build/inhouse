@@ -382,6 +382,26 @@ describe('failedReads: which reads failed and which worked, by name', () => {
     expect(a.reads!.failed).toHaveLength(1)
   })
 
+  it('every read a script can make fits in worked, so a rerun of a long one leaves no failure standing', async () => {
+    const a = api(noTools, instant(() => 1))
+    for (let i = 0; i < MAX_CALLS; i++) await ask(a, `{ q${i} }`)
+    expect(a.reads!.worked).toHaveLength(MAX_CALLS + 1)
+  })
+
+  it('a query stopped by the size cap is cleared by a later smaller one that works', async () => {
+    const codes: Record<string, 'result_too_large' | undefined> = { '{ big }': 'result_too_large' }
+    const refused = api(noTools, { graphql: async q => (codes[q] ? { ok: false, error: { code: codes[q]!, message: 'x' } } : { ok: true, value: { data: 1 } }) })
+    await ask(refused, '{ big }')
+    expect(refused.reads!.failed).toEqual(['graphql'])
+    await ask(refused, '{ small }')
+    expect(refused.reads!.failed).toEqual([])
+    // Past the byte cap nothing more goes upstream, in this script: the next one's query clears it.
+    const spent = api(noTools, instant(() => 'x'.repeat(MAX_READ_BYTES)))
+    await ask(spent, '{ crossing }')
+    await ask(spent, '{ after }')
+    expect(spent.reads!.failed).toEqual(['graphql'])
+  })
+
   it('both lists are bounded, and every name fits the schema', async () => {
     const a = api(tools(() => bad('upstream_unavailable')))
     for (let i = 0; i < MAX_CALLS + FAILED_READS_MAX + 10; i++) await run(a, `t${i}`)

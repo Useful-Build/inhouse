@@ -319,7 +319,7 @@ const nameListMirror = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), error: HubErrorMirror }),
 ])
 /** The product's copy of the hub contract's bound (product code never imports the hub's values). */
-export const FAILED_READS_MAX = 100
+export const FAILED_READS_MAX = 201
 const readNames = z.array(z.string().regex(/^[a-z][a-z0-9_:]{0,49}$/)).max(FAILED_READS_MAX)
 /** How a script's reads went, beside `data` so the model never reads it. Absent from a hub deployed before it. */
 const failedReadsMirror = z.object({ failed: readNames, worked: readNames }).optional()

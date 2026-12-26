@@ -243,8 +243,13 @@ export class ScriptApi {
 
   async #send(query: string, variables: Record<string, unknown> | undefined, read: Read): Promise<{ data: unknown }> {
     if (this.#closed) throw this.#refusedClosed()
+    // A query stopped by a size cap is asked again smaller, in other text: any later query that works clears it.
+    const tooLarge = (): Error => {
+      read.name = 'graphql'
+      return new Error(CODE_BYTES_MESSAGE)
+    }
     // Nothing left to read (the total reached, or crossed): nothing more goes upstream.
-    if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(CODE_BYTES_MESSAGE)
+    if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw tooLarge()
     const held = this.#shopifyHeld()
     if (held) throw held
     const r = await this.#client.graphql(query, variables, this.#apiVersion)
@@ -254,14 +259,14 @@ export class ScriptApi {
       if (SCRIPT_MISTAKES.has(r.error.code)) this.#open.delete(read)
       // A query refused as wrong is corrected in other text, so any later query that works clears it. A missing
       // permission isn't the query's fault: only the same query working clears that.
-      else if (r.error.code === 'upstream_rejected' && !r.error.message.includes('ACCESS_DENIED')) read.name = 'graphql'
+      else if (r.error.code === 'result_too_large' || (r.error.code === 'upstream_rejected' && !r.error.message.includes('ACCESS_DENIED'))) read.name = 'graphql'
       this.#noteShopify(r.error)
       throw new Error(this.#shopifyText(r.error))
     }
     this.#bytes += jsonBytes(r.value.data)
     if (this.#bytes > MAX_READ_BYTES) {
       this.#spent = true
-      throw new Error(CODE_BYTES_MESSAGE)
+      throw tooLarge()
     }
     this.#got(read, 'graphql')
     return { data: r.value.data }
