@@ -16,6 +16,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { atRest, fontsReady } from './states.js'
 import { dock, turnTo } from './support/today-ring.js'
+import { composerHeight, watchQuiet, seenQuietFlex, expectQuietRest } from './support/composer.js'
 
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
 /** The card's one short question (the sample data's), which Ask Inhouse puts in the box; its facts go as the quote. */
@@ -33,27 +34,9 @@ const tools = (page: Page) => box(page).getByRole('button', { name: /^Tools read
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' })
 const ringStage = (page: Page) => page.locator('[data-ring-stage]')
-const ringHint = (page: Page) => page.locator('[data-ring-hint]')
 const restNote = (page: Page) => box(page).locator('[data-composer-rest-note]')
 const modelPicker = (page: Page) => box(page).getByRole('button', { name: /^Model/ })
 
-/** Records every `data-composer-flex` change on Today's composer during one control flow. */
-async function watchQuiet(page: Page) {
-  await box(page).evaluate(el => {
-    const seen: string[] = []
-    ;(window as unknown as { seenQuietFlex: string[] }).seenQuietFlex = seen
-    new MutationObserver(() => seen.push(el.getAttribute('data-composer-flex') ?? '')).observe(el, { attributes: true, attributeFilter: ['data-composer-flex'] })
-  })
-}
-const seenQuietFlex = (page: Page) => page.evaluate(() => (window as unknown as { seenQuietFlex: string[] }).seenQuietFlex)
-
-/** The pill at rest during a quiet control flow: 56px high, the hint line live and never a frame open. */
-async function expectQuietRest(page: Page) {
-  await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
-  await expect.poll(() => height(page)).toBe(56)
-  await expect(ringHint(page)).toHaveJSProperty('inert', false)
-  expect(await seenQuietFlex(page), 'never flickered open').toEqual([])
-}
 
 async function uploadFiles(page: Page, names: string[]) {
   await box(page).getByRole('button', { name: 'Attach' }).click()
@@ -118,8 +101,6 @@ async function place(page: Page, part: Locator) {
   const r = (n: number) => Math.round(n * 10) / 10
   return { left: r(p.x - b.x - 1), right: r(b.x + b.width - 1 - (p.x + p.width)), bottom: r(b.y + b.height - 1 - (p.y + p.height)), width: r(p.width), height: r(p.height) }
 }
-/** The box's height once its morph has finished. */
-async function height(page: Page) { await atRest(page); return (await box(page).boundingBox())!.height }
 const radius = (page: Page) => box(page).evaluate(el => getComputedStyle(el).borderTopLeftRadius)
 
 for (const theme of ['dark', 'light'] as const) {
@@ -132,7 +113,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     // At rest: the board's pill, no tools stack.
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
-    await expect.poll(() => height(page)).toBe(56)
+    await expect.poll(() => composerHeight(page)).toBe(56)
     expect(await radius(page)).toBe('28px')
     await expect(tools(page)).toHaveCount(0)
     await expect.poll(() => place(page, plus)).toMatchObject({ left: 8, bottom: 7, width: 40, height: 40 })
@@ -148,7 +129,7 @@ for (const theme of ['dark', 'light'] as const) {
     // Clicked into: 110px, radius 24, the + outlined, the tools stack beside it.
     await todayField(page).click()
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
-    await expect.poll(() => height(page)).toBe(110)
+    await expect.poll(() => composerHeight(page)).toBe(110)
     expect(await radius(page)).toBe('24px')
     await expect(tools(page)).toBeVisible()
     await expect.poll(() => place(page, plus)).toMatchObject({ left: 12, bottom: 8, width: 34, height: 34 })
@@ -165,7 +146,7 @@ for (const theme of ['dark', 'light'] as const) {
     // Focus leaving with the field empty closes it.
     await page.locator('h1').click()
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
-    await expect.poll(() => height(page)).toBe(56)
+    await expect.poll(() => composerHeight(page)).toBe(56)
   })
 }
 
@@ -204,11 +185,7 @@ test('A press anywhere inside the open box keeps it open: the gap over the bar, 
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
   await atRest(page)
   // Every state the box passes through, so a flicker (rest for a frame, then open again) can't slip between two reads.
-  await box(page).evaluate(el => {
-    const seen: string[] = []
-    ;(window as unknown as { seenFlex: string[] }).seenFlex = seen
-    new MutationObserver(() => seen.push(el.getAttribute('data-composer-flex') ?? '')).observe(el, { attributes: true, attributeFilter: ['data-composer-flex'] })
-  })
+  await watchQuiet(page)
   const b = (await box(page).boundingBox())!
   const t = (await tools(page).boundingBox())!
   const send = (await box(page).getByRole('button', { name: 'Send' }).boundingBox())!
@@ -219,7 +196,7 @@ test('A press anywhere inside the open box keeps it open: the gap over the bar, 
     await expect(todayField(page)).toBeFocused()
   }
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
-  expect(await page.evaluate(() => (window as unknown as { seenFlex: string[] }).seenFlex)).toEqual([])
+  expect(await seenQuietFlex(page)).toEqual([])
   // A press outside still closes it.
   await page.locator('h1').click()
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
@@ -300,11 +277,7 @@ test('Closing Attach from an open empty box keeps it open, by Escape and by choo
   await todayField(page).click()
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
   // Watch every value from here: closing a menu must never collapse the box.
-  await box(page).evaluate(el => {
-    const seen: string[] = []
-    ;(window as unknown as { seenMenuFlex: string[] }).seenMenuFlex = seen
-    new MutationObserver(() => seen.push(el.getAttribute('data-composer-flex') ?? '')).observe(el, { attributes: true, attributeFilter: ['data-composer-flex'] })
-  })
+  await watchQuiet(page)
   const attach = box(page).getByRole('button', { name: 'Attach' })
   await attach.click()
   await expect(page.getByRole('menu')).toBeVisible()
@@ -319,7 +292,7 @@ test('Closing Attach from an open empty box keeps it open, by Escape and by choo
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
   await expect(attach).toBeFocused()
-  expect(await page.evaluate(() => (window as unknown as { seenMenuFlex: string[] }).seenMenuFlex)).toEqual([])
+  expect(await seenQuietFlex(page)).toEqual([])
 })
 
 test('At rest, the model picker by pointer and by keyboard keeps the pill collapsed and updates the label', async ({ fx, page }) => {
@@ -464,7 +437,7 @@ for (const theme of ['dark', 'light'] as const) {
     // The field grows as the box opens, so it can sit a little down until the open settles.
     await expect.poll(() => todayField(page).evaluate(el => el.scrollTop)).toBe(0)
     expect(await todayField(page).evaluate(el => { const t = el as HTMLTextAreaElement; return t.selectionStart === t.value.length && t.selectionEnd === t.value.length })).toBe(true)
-    await expect.poll(() => height(page)).toBe(146)
+    await expect.poll(() => composerHeight(page)).toBe(146)
     await expect.poll(() => place(page, chip)).toMatchObject({ left: 14, bottom: 106, height: 28 })
     await shot(page, `composer-about-${theme}`)
 
@@ -477,7 +450,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(chip).toHaveCount(0)
     await expect(todayField(page)).toHaveValue('')
     await expect(todayField(page)).toBeFocused()
-    await expect.poll(() => height(page)).toBe(110)
+    await expect.poll(() => composerHeight(page)).toBe(110)
 
     // Asked again and sent: the task it started opens, and Today's box is empty when the person comes back.
     await askAbout(page, OVERSELL)
@@ -498,7 +471,7 @@ for (const theme of ['dark', 'light'] as const) {
     await open(page, fx, theme, '#/chats/new')
     const field = page.getByRole('textbox', { name: 'Message Inhouse' })
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
-    await expect.poll(() => height(page)).toBe(110)
+    await expect.poll(() => composerHeight(page)).toBe(110)
     await expect(tools(page)).toBeVisible()
     await page.getByRole('heading', { name: 'What should we work on today?' }).click()
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
@@ -524,5 +497,5 @@ test('Reduced motion: the box and its parts jump, with no morph', async ({ fx, p
   await todayField(page).click()
   // No transition runs: the open height is there at once.
   expect(await box(page).evaluate(el => el.getAnimations().length)).toBe(0)
-  await expect.poll(() => height(page)).toBe(110)
+  await expect.poll(() => composerHeight(page)).toBe(110)
 })

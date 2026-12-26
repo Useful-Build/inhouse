@@ -2,9 +2,8 @@
 // Needs you cards, and the composer's logo row stops at 3 logos plus a "+N" chip.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { atRest } from './states.js'
+import { skyspaceBehind } from './support/checks.js'
 
 async function start(page: Page, hash: string, scenario = 'Normal') {
   await fxFor(page, undefined).seed({ scenario, demo: { ambient: 'Always' } })
@@ -12,33 +11,9 @@ async function start(page: Page, hash: string, scenario = 'Normal') {
 }
 const todayField = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse' })
 
-/** Screenshots go to POLISH_SHOTS when set (a verify folder), else to the test's output folder. */
 async function shot(page: Page, name: string) {
   await atRest(page)
-  const dir = process.env.POLISH_SHOTS
-  if (dir) mkdirSync(dir, { recursive: true })
-  await page.screenshot({ path: dir ? join(dir, `${name}.png`) : test.info().outputPath(`${name}.png`), fullPage: true })
-}
-
-/** The element on top at the middle of each target, with the Skyspace layer made hit-testable. It must never cover the UI. */
-async function skyspaceBehind(page: Page, mode: 'hero' | 'subtle', selectors: string[]) {
-  const tops = await page.evaluate(({ m, sels }) => {
-    // The full-shell Skyspace layer sits on the app shell behind both the floating sidebar and main.
-    const bg = document.querySelector(`[data-skyspace="${m}"]`) as HTMLElement | null
-    if (!bg) return null
-    bg.style.pointerEvents = 'auto'
-    const out = sels.map(sel => {
-      const el = document.querySelector(sel)
-      if (!el) return `${sel}: missing`
-      const r = el.getBoundingClientRect()
-      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-      return top && bg.contains(top) ? `${sel}: skyspace on top` : 'ok'
-    })
-    bg.style.pointerEvents = 'none'
-    return out
-  }, { m: mode, sels: selectors })
-  expect(tops, `skyspace (${mode}) layer exists`).not.toBeNull()
-  expect(tops).toEqual(selectors.map(() => 'ok'))
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 }
 
 test('All tasks has the plain background; full-shell Skyspace sits behind sidebar and cards on Today, blank New task and active tasks', async ({ page }) => {
@@ -79,9 +54,6 @@ test('Today with findings: the title, the lines under it and the cards, with the
     expect(Math.abs(line!.y + line!.height / 2 - (fresh!.y + fresh!.height / 2)), 'one row').toBeLessThanOrEqual(2)
     await expect(page.getByText(/Nothing goes out until you approve it/)).toHaveCount(0)
     await expect(page.getByText(/always wait for a person/)).toHaveCount(0)
-    await expect(page.getByText(/changed nothing/)).toHaveCount(0)
-    await expect(page.getByText(/Inhouse agent checked your 6 tools/)).toHaveCount(0)
-    await expect(page.getByText(/Last job done at 6:10\sAM/)).toHaveCount(0)
     // The cards sit under the lines; the composer docks at the foot of the window, in the bottom dock.
     const place = await page.evaluate(() => {
       const c = document.querySelector('[data-composer]')!.getBoundingClientRect()

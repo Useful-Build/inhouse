@@ -11,32 +11,18 @@ import type { AccountStatus, CardFactsRequest, HubResult, RefundAsk } from '../.
 import { CARD_FACTS_CAPS } from '../../../index/contract'
 import { CardFactsSchema, hubResultSchema } from '../../../index/schemas'
 import { ok } from '../../../index/errors'
-import { parseKeyRing } from '../../../crypto/keyring'
-import { MemStore, ringJson, START_MS } from '../../../signin/testing/kit'
-import { ShopifyWriteCore } from './core'
+import { START_MS } from '../../../signin/testing/kit'
 import { decideRefund, refundFacts } from './ops/refund-create'
 import { SHOPIFY_WRITE_ACCOUNT } from './provider'
-import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET } from '../../../../test/upstreams/shopify/write/server'
+import { writeAccountStatus, writeConfig, writeCore } from './testing/kit'
+import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../../../test/upstreams/shopify/write/server'
 
 const ORDER = (n: number) => `gid://shopify/Order/${n}`
 const VARIANT = (n: number) => `gid://shopify/ProductVariant/${n}`
 
-const status = (overrides: Partial<AccountStatus> = {}): AccountStatus => ({
-  accountId: SHOPIFY_WRITE_ACCOUNT, state: 'active', kid: 'k1', expiresAt: { iso: new Date(START_MS + 3600_000).toISOString(), ms: START_MS + 3600_000 },
-  scopes: ['read_orders'], lastError: null, paused: false, kind: 'client_credentials', connectedBy: null,
-  connectedAt: { iso: new Date(START_MS).toISOString(), ms: START_MS }, revokeFailedAt: null, needsReconnect: false, ...overrides,
-})
-
 function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: () => string } = {}) {
   const fake = createShopifyWriteUpstream()
-  const core = new ShopifyWriteCore({
-    store: new MemStore(),
-    now: () => START_MS,
-    upstream: async () => fake.fetch,
-    keyring: async () => parseKeyRing(ringJson(['k1'], 'k1')),
-    config: () => ({ shop: opts.shop?.() ?? SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }),
-    accountStatus: opts.status ?? (async () => ok(status())),
-  })
+  const core = writeCore(fake, { config: () => writeConfig({ shop: opts.shop?.() ?? SHOPIFY_WRITE_SHOP }), accountStatus: opts.status })
   const facts = async (r: Partial<CardFactsRequest>) => {
     const res = await core.cardFacts({ accountId: SHOPIFY_WRITE_ACCOUNT, expect: { connectedAtMs: START_MS, shop: SHOPIFY_WRITE_SHOP }, orderIds: [], variantIds: [], ...r })
     // Every answer is what the contract's schema takes.
@@ -119,8 +105,8 @@ describe('cardFacts', () => {
   it('reads nothing for another store, a stale connection or a paused account', async () => {
     for (const [name, w, code] of [
       ['another store', world({ shop: () => 'example-other' }), 'connect_stale'],
-      ['a stale connection', world({ status: async () => ok(status({ connectedAt: { iso: new Date(START_MS + 1).toISOString(), ms: START_MS + 1 } })) }), 'connect_stale'],
-      ['a paused account', world({ status: async () => ok(status({ paused: true })) }), 'paused'],
+      ['a stale connection', world({ status: async () => ok(writeAccountStatus({ connectedAt: { iso: new Date(START_MS + 1).toISOString(), ms: START_MS + 1 } })) }), 'connect_stale'],
+      ['a paused account', world({ status: async () => ok(writeAccountStatus({ paused: true })) }), 'paused'],
     ] as const) {
       const r = await w.facts({ orderIds: [ORDER(9001)] })
       expect(r, name).toMatchObject({ ok: false, error: { code } })

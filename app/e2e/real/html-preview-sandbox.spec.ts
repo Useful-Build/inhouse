@@ -9,24 +9,15 @@
 // and every one of those violations is the result this spec wants. The app's own page is checked for none below.
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import type { Page, Request } from '@playwright/test'
+import type { Request } from '@playwright/test'
 import { open, originFor, signInAs } from '../support/clients/real.js'
+import { trackUploads } from '../support/uploads.js'
 
 /**
- * The files a test here uploaded, deleted after it: the Library's gallery runs each HTML file's page in its card, so a
+ * The files a test here uploaded are deleted after it: the Library's gallery runs each HTML file's page in its card, so a
  * hostile page left behind would break the CSP on a later spec's visit to the Library (the CSP guard fails that spec).
  */
-const uploaded: { id: string; rev: number }[] = []
-/** Waits for the upload's answer, so its file can be deleted after the test. */
-const keepUpload = (page: Page) => page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/library/uploads')
-  .then(async r => { const { id, rev } = await r.json() as { id: string; rev: number }; uploaded.push({ id, rev }) })
-test.afterEach(async ({ page }) => {
-  const items = uploaded.splice(0).map(u => ({ id: u.id, ifRev: u.rev }))
-  if (items.length === 0) return
-  const origin = originFor('dana')
-  const r = await page.request.post(`${origin}/api/library/delete`, { headers: { Origin: origin }, data: { items } })
-  expect(r.status(), await r.text()).toBe(200)
-})
+const keepUpload = trackUploads(test)
 
 const META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
 

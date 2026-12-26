@@ -15,7 +15,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { LATE_DONE, LATE_STARTED, LATE_TAG, LATE_TITLE, LATE_WAITING } from '../../test/scripted-model/scenarios/acceptance.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
 import { readSql } from './db.ts'
-import { hook, hubCall, setCeiling } from './fakes-kit.ts'
+import { hubCall, setCeiling, cardsIn, tagWriteCount } from './fakes-kit.ts'
 import { actor, call } from './kit.ts'
 
 const dana = actor('memberA')
@@ -43,16 +43,7 @@ test('zero grants: no migration or seed turns an operation on or makes a permiss
 })
 
 interface Card { id: string; rev: number; state: string; kind: string; askedAt: { ms: number } }
-const cardsOf = async (request: APIRequestContext, chatId: string): Promise<Card[]> => {
-  const r = await call(request, dana, 'GET', `/api/actions?chatId=${encodeURIComponent(chatId)}`)
-  expect(r.status, r.text).toBe(200)
-  return r.json.items as Card[]
-}
-const lateWrites = async (request: APIRequestContext): Promise<number> => {
-  const r = await hook(request, { op: 'state' })
-  expect(r.status, r.text).toBe(200)
-  return (r.json.shopifyWrite as { writes: { variables: { tags?: string[] } }[] }).writes.filter(w => w.variables.tags?.includes(LATE_TAG)).length
-}
+const cardsOf = (request: APIRequestContext, chatId: string) => cardsIn<Card>(request, dana, chatId)
 interface Msg { role: string; turnId: string; pos: number; at: { ms: number }; part?: { type: string; text?: string } }
 const messagesOf = async (request: APIRequestContext, chatId: string): Promise<Msg[]> => {
   const r = await call(request, dana, 'GET', `/api/chats/${chatId}`)
@@ -83,7 +74,7 @@ test.describe('the 2-minute wait and the late answer (sandbox)', () => {
   test('nobody answers for 2 minutes: the call returns "waiting" and nothing goes out; a late Allow once sends it once and resumes the chat', { tag: '@remote' }, async ({ request }) => {
     needsContainer()
     test.setTimeout(600_000)
-    const before = await lateWrites(request)
+    const before = await tagWriteCount(request, LATE_TAG)
     const chat = await createChat(request, dana)
     const sent = await send(request, dana, chat, 'scenario:action-late-answer tag order 9001')
 
@@ -99,7 +90,7 @@ test.describe('the 2-minute wait and the late answer (sandbox)', () => {
     const writtenAt = Math.max(...stored.filter(m => m.turnId === sent.turnId && m.role === 'agent').map(m => m.at.ms))
     expect(writtenAt - card!.askedAt.ms).toBeGreaterThanOrEqual(WAIT_MAX_MS)
     expect((await cardsOf(request, chat)).map(c => [c.id, c.state])).toEqual([[card!.id, 'waiting']])
-    expect(await lateWrites(request)).toBe(before)
+    expect(await tagWriteCount(request, LATE_TAG)).toBe(before)
     // The turn's stored messages carry the card's `ask` part.
     expect(stored.filter(m => m.turnId === sent.turnId && m.part?.type === 'ask').length).toBe(1)
 
@@ -108,7 +99,7 @@ test.describe('the 2-minute wait and the late answer (sandbox)', () => {
     expect(allowed.status, allowed.text).toBe(200)
     expect(allowed.json).toMatchObject({ state: 'approved', title: LATE_TITLE })
     await expect.poll(async () => (await cardsOf(request, chat))[0]?.state, { timeout: 90_000, intervals: [1_000], message: 'the card goes out' }).toBe('sent')
-    expect(await lateWrites(request)).toBe(before + 1)
+    expect(await tagWriteCount(request, LATE_TAG)).toBe(before + 1)
 
     // The server sends the result into the chat as one resume turn, and the agent answers it. The scripted turn accepts
     // only Inhouse's note that names the card and says it went out (scenarios/acceptance.ts `resumeNote`).
@@ -119,6 +110,6 @@ test.describe('the 2-minute wait and the late answer (sandbox)', () => {
     }, { timeout: 240_000, intervals: [2_000], message: 'the resume turn\'s answer' }).toEqual([LATE_DONE])
     // One resume turn, and nothing sent again.
     expect(new Set(resumed.map(m => m.turnId)).size).toBe(1)
-    expect(await lateWrites(request)).toBe(before + 1)
+    expect(await tagWriteCount(request, LATE_TAG)).toBe(before + 1)
   })
 })

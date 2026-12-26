@@ -67,3 +67,18 @@ function clause(c: Clause): string {
 export function buildQuery(clauses: readonly Clause[]): string | undefined {
   return clauses.length === 0 ? undefined : clauses.map(clause).join(' ')
 }
+
+/** One page's variables: the page size asked for or the tool's own, the query, and the cursor when there is one. */
+export function pageVariables(i: { first?: number | undefined; after?: string | undefined }, defaultFirst: number, clauses: readonly Clause[]): Record<string, unknown> {
+  const query = buildQuery(clauses)
+  return { first: i.first ?? defaultFirst, ...(query === undefined ? {} : { query }), ...(i.after === undefined ? {} : { after: i.after }) }
+}
+
+/** Orders that can hold a refund. */
+export const REFUNDED_ORDERS: Clause = {
+  kind: 'any',
+  of: [
+    { kind: 'eq', field: 'financial_status', value: 'refunded' },
+    { kind: 'eq', field: 'financial_status', value: 'partially_refunded' },
+  ],
+}

@@ -2,6 +2,7 @@
 // right of the chat, with its header buttons and the resize line between them, and the panel shows
 // the page itself (its frame's own text and table), so a blank panel fails.
 // qa-interval: 1000
+// qa-include: lib/house.js
 const pg = await qa.open("__TARGET__/#/chats/new");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const box = pg.getByRole("textbox", { name: "Message Inhouse" });
@@ -11,9 +12,7 @@ const panels = pg.getByRole("region", { name: /^File: / });
 
 await qa.step("Ask for an HTML dashboard file", async () => {
   await qa.waitFor(box, "The composer", { timeout: 8000 });
-  await qa.fill(box, "QA check: make a small HTML dashboard file named qa-dashboard.html with a title and a simple table of 3 rows, and save it.", { label: "Message" });
-  await qa.click(pg.getByRole("button", { name: "Send" }), "Send");
-  await qa.waitFor(stop, "The agent starts", { timeout: 15000 });
+  await ask(pg, "QA check: make a small HTML dashboard file named qa-dashboard.html with a title and a simple table of 3 rows, and save it.");
 });
 
 await qa.step("The file opens by itself in the side panel", async () => {

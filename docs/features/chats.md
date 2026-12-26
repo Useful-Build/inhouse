@@ -2177,7 +2177,7 @@ Chat: frame checks for switching, opening, reloading, coming back and sending
             action's card, a diagram and a turn with no steps summary, the rows most often drawn late. A send keeps the new
             question within 2 px while its answer is written under it; once the turn ends, or ends after Stop, no row moves
             or grows more than 2 px and the layout shifts at most 0.02 (its card, steps row and Sources are there from that
-            frame). A budget a flow misses today has today's worst value as its ceiling (each spec's `MISSED_TODAY`) until
+            frame). A budget a flow misses today has today's worst value as its ceiling (`budget`'s last argument) until
             the item that fixes it sets the budget back
   Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts, e2e/motion/send.spec.ts,
             e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,

@@ -31,27 +31,26 @@ async function fitWidth(width, height) {
 
 // One width per run (@1440, @1100), and a slow capture: a resize that lands on a capture leaves every later one timing out.
 await qa.hold(2500);
-for (const [width, height] of [[Number("__ARG__"), "__ARG__" === "1100" ? 800 : 900]]) {
-  await fitWidth(width, height);
-  for (const [hash, title] of SCREENS) {
-    await qa.step(`${hash} at ${width}`, async () => {
-      await pg.goto(`__TARGET__/#/${hash}`);
-      await qa.waitFor(pg.getByRole("heading", { level: 1, ...(title ? { name: title, exact: true } : {}) }).first(), `${title ?? "Today"} renders`, { timeout: 10000 });
-      await qa.check(`The page is ${width} px wide`, async () => (await pg.evaluate(() => window.innerWidth)) === width);
-      await qa.check("No raw markdown, symbols or tags", async () => !RAW.test(await main.innerText()));
-      await qa.check("Nothing runs off the side", async () => await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-      await qa.hold(2500);
-    });
-  }
-  await qa.step(`A chat at ${width}`, async () => {
-    const chat = pg.getByRole("group", { name: "Recent tasks" }).getByRole("button").first();
-    await qa.click(chat, "The first recent chat");
-    const log = pg.getByRole("log", { name: "Conversation" });
-    await qa.waitFor(log, "The chat", { timeout: 10000 });
+const width = Number("__ARG__"), height = width === 1100 ? 800 : 900;
+await fitWidth(width, height);
+for (const [hash, title] of SCREENS) {
+  await qa.step(`${hash} at ${width}`, async () => {
+    await pg.goto(`__TARGET__/#/${hash}`);
+    await qa.waitFor(pg.getByRole("heading", { level: 1, ...(title ? { name: title, exact: true } : {}) }).first(), `${title ?? "Today"} renders`, { timeout: 10000 });
     await qa.check(`The page is ${width} px wide`, async () => (await pg.evaluate(() => window.innerWidth)) === width);
-    await qa.check("No raw markdown, symbols or tags", async () => !RAW.test(await log.innerText()));
+    await qa.check("No raw markdown, symbols or tags", async () => !RAW.test(await main.innerText()));
     await qa.check("Nothing runs off the side", async () => await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-    await qa.check("See all sits with the recent chats", async () => await pg.getByRole("button", { name: "See all" }).isVisible());
     await qa.hold(2500);
   });
 }
+await qa.step(`A chat at ${width}`, async () => {
+  const chat = pg.getByRole("group", { name: "Recent tasks" }).getByRole("button").first();
+  await qa.click(chat, "The first recent chat");
+  const log = pg.getByRole("log", { name: "Conversation" });
+  await qa.waitFor(log, "The chat", { timeout: 10000 });
+  await qa.check(`The page is ${width} px wide`, async () => (await pg.evaluate(() => window.innerWidth)) === width);
+  await qa.check("No raw markdown, symbols or tags", async () => !RAW.test(await log.innerText()));
+  await qa.check("Nothing runs off the side", async () => await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await qa.check("See all sits with the recent chats", async () => await pg.getByRole("button", { name: "See all" }).isVisible());
+  await qa.hold(2500);
+});

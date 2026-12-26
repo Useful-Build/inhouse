@@ -18,7 +18,7 @@ import { returnsSearch } from './tools/returns-search'
 import { stockLevelsPage } from './tools/stock-levels-page'
 import { stockSalesPage } from './tools/stock-sales-page'
 
-/** Read and required are the same list (OC 1): a grant passes only with exactly these. No write_*, no read_customers. */
+/** Read and required are the same list: a grant passes only with exactly these. No write_*, no read_customers. */
 export const shopifyConnector: ConnectorModule = {
   id: 'shopify',
   accountId: 'shopify:store',

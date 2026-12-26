@@ -170,7 +170,7 @@ export async function allPages<T>(
   let pages = 0
   do {
     const q: string = `limit=${limit}${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`
-    const r = await call(request, who, 'GET', `${path}?${q}`)
+    const r = await call(request, who, 'GET', `${path}${path.includes('?') ? '&' : '?'}${q}`)
     expect(r.status, r.text).toBe(200)
     items.push(...r.json.items)
     cursor = r.json.nextCursor
@@ -255,6 +255,13 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** A setting's rev as the scope's list shows it (0: never set). */
+/** A setting's value now (undefined when never set). */
+export async function settingValue(request: APIRequestContext, who: Actor, scope: 'personal' | 'brand' | 'technical', key: string): Promise<unknown> {
+  const r = await call(request, who, 'GET', `/api/settings/${scope}`)
+  expect(r.status, r.text).toBe(200)
+  return (r.json.items as { key: string; value: unknown }[]).find(i => i.key === key)?.value
+}
+
 export async function settingRev(request: APIRequestContext, who: Actor, scope: 'personal' | 'brand' | 'technical', key: string): Promise<number> {
   const r = await call(request, who, 'GET', `/api/settings/${scope}`)
   expect(r.status, r.text).toBe(200)
@@ -310,4 +317,22 @@ export type ImageType = keyof typeof SIGNATURES
 export function imageBytes(type: ImageType, size = 64): Buffer {
   const head = SIGNATURES[type]
   return Buffer.concat([head, Buffer.alloc(Math.max(0, size - head.length), 0x2a)])
+}
+
+/**
+ * The brand's default model is Fast, read back as a Member. Nothing seeds it, so it is Opus, and the scripted model
+ * answers only Fast: a routine's turn takes the default, and an Opus request is a miss. An Admin writes it; left Fast by
+ * design, for the specs that run after.
+ */
+export async function ensureFastDefault(request: APIRequestContext): Promise<void> {
+  const read = async () => {
+    const r = await call(request, actor('memberA'), 'GET', '/api/settings/technical')
+    expect(r.status, r.text).toBe(200)
+    return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
+  }
+  if ((await read()) !== 'Fast') {
+    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
+    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
+  }
+  expect(await read(), 'the default model reads back as Fast').toBe('Fast')
 }

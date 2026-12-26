@@ -1,29 +1,17 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
-import { createShopifyUpstream, SHOPIFY_UPSTREAM_CANARY, TEST_CLIENT_ID, TEST_CLIENT_SECRET, type Fault } from '../../../test/upstreams/shopify/server'
+import { createShopifyUpstream, SHOPIFY_UPSTREAM_CANARY, type Fault } from '../../../test/upstreams/shopify/server'
 import { currentDocumentHashes, INVENTORY_LEVELS_GET, ORDERS_SEARCH, PRODUCTS_SEARCH, SHOPIFY_READ_SCOPES } from './documents'
-import { call, fakeClient, handDataset } from './test-kit'
+import { call, fakeClient, grant, handDataset, token } from './test-kit'
 import { FINANCIAL_STATUSES, FULFILLMENT_STATUSES, RETURN_STATUSES, variablesFor as ordersVariables } from './tools/orders-search'
 import { variablesFor as productsVariables } from './tools/products-search'
 
-// Test 6 of the brief's section 9: the recorded upstream's semantics, refusals, grant and faults.
+// The recorded upstream's semantics, refusals, grant and faults.
 
 const HOST = 'https://example-fixture.myshopify.com'
 type Upstream = ReturnType<typeof createShopifyUpstream>
 
-async function grant(up: Upstream, secret = TEST_CLIENT_SECRET): Promise<Response> {
-  return up(
-    new Request(`${HOST}/admin/oauth/access_token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: TEST_CLIENT_ID, client_secret: secret }).toString(),
-    }),
-  )
-}
-async function token(up: Upstream): Promise<string> {
-  return ((await (await grant(up)).json()) as { access_token: string }).access_token
-}
 async function post(up: Upstream, tok: string, query: string, variables: Record<string, unknown> = {}, version = '2026-10') {
   const res = await up(
     new Request(`${HOST}/admin/api/${version}/graphql.json`, {

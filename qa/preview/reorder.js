@@ -3,26 +3,17 @@
 // named, not guessed. Its button leads to one purchase order, answered alone; the yes makes a file and a message to send,
 // and nothing goes to the supplier. The scenario and the answers are saved in the browser: each scenario starts from a
 // reset, and the finally puts Normal back.
+// qa-include: lib/demo.js
 const pg = await qa.open("__TARGET__/?demo#/today");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const front = pg.locator("main article[data-front]");
 const dock = pg.getByRole("toolbar", { name: "Card actions" });
 const log = pg.getByRole("log", { name: "Conversation" });
 const waiting = log.locator('[data-action-card="waiting"]');
-const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
-
-async function scenario(name) {
-  await pg.getByRole("button", { name: /^Demo switches:/ }).click();
-  const panel = pg.getByRole("dialog", { name: "Demo switches" });
-  await panel.getByRole("button", { name: "Reset demo" }).click();
-  await panel.getByRole("button", { name, exact: true }).click();
-  await panel.getByRole("button", { name: "Close demo switches" }).click();
-  await pg.reload();
-}
 
 const CARD = "Canvas Day Pack runs out Nov 20";
 try {
-  await scenario("Busy morning");
+  await scenario("Busy morning", { reset: true });
   await qa.step("The card says when to order, how many and the cost", async () => {
     await qa.waitFor(front, "The front card", { timeout: 15000 });
     await qa.click(pg.getByRole("group", { name: "Cards by band" }).getByRole("button", { name: CARD, exact: true }), CARD);
@@ -65,5 +56,5 @@ try {
   });
 } finally {
   await pg.goto("__TARGET__/?demo#/today");
-  await scenario("Normal");
+  await scenario("Normal", { reset: true });
 }

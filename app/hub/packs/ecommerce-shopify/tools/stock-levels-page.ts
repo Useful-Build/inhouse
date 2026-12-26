@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { CAPS, LIMITS, STOCK_INCOMING, STOCK_LEVELS_PAGE } from '../documents'
+import { CAPS, LIMITS, STOCK_INCOMING, STOCK_LEVELS_PAGE, VARIANT_GID } from '../documents'
 import { cap, capNullable, currencyExponent, enumValue, fail, money, PrecisionError, runQuery, within, zHasNext, zId, zInt, type Cut, type Money } from '../shape'
-import { VARIANT_GID } from './stock-sales-page'
 
 const L = LIMITS.stock
 

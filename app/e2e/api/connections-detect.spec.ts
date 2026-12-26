@@ -20,6 +20,7 @@ import { HOSTS, wireEvidenceLost } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, expectError } from './kit.ts'
 import { fakeState } from './fakes-kit.ts'
 import { auditAfter, auditMax } from './db.ts'
+import { DETECT_ADDRESSES, DETECT_KEY_VARIANTS, DETECT_HOSTILE } from '../../test/upstreams/mcp/detect.ts'
 
 const admin = actor('admin')
 const member = actor('memberA')
@@ -27,18 +28,6 @@ const member = actor('memberA')
 const unique = () => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
 const MODERN = `https://${HOSTS.modern}`
 const REASONS = Object.keys(CONNECT_REASON_TEXT)
-// The fixtures' addresses, written out (test/upstreams/mcp/detect.ts holds the same list; this project can't import it).
-const DETECT_ADDRESSES = {
-  open: `${MODERN}/open/mcp`, signin: `${MODERN}/mcp`, signin_needs_app: `${MODERN}/as/noreg/mcp`, key: `${MODERN}/key/mcp`,
-  blocked: `https://${HOSTS.blocked}/mcp`, not_mcp: `https://${HOSTS.rest}/api/v1`,
-} as const
-const DETECT_KEY_VARIANTS = { bearerChallenge: `${MODERN}/key-bearer/mcp`, noChallenge: `${MODERN}/key-none/mcp` } as const
-const DETECT_HOSTILE = {
-  redirectSameOrigin: { url: `${MODERN}/moved/mcp` },
-  redirectCrossOrigin: { url: `https://${HOSTS.redirect}/mcp` },
-  privateMetadata: { url: `${MODERN}/private-meta/mcp` },
-  legacyOpen: { url: `https://${HOSTS.legacy}/mcp` },
-} as const
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
 
 type LogLine = { seq: number; host: string; path: string; method: string; credential: string; rpc?: string; tool?: string; status?: number; location?: string }
@@ -73,7 +62,7 @@ test('the six addresses report the six outcomes, each answer exactly as the cont
     ['signin_needs_app', { outcome: 'signin_needs_app', reason: null, era: null, connector: null }],
     ['key', { outcome: 'key', reason: null, era: null, connector: null }],
     ['blocked', { outcome: 'blocked', reason: 'firewall_page', era: null, connector: null }],
-    // The REST fixture's host is the example built connector's one host (connector-kit/example/entry.ts), so on the test build it is named.
+    // The REST fixture's host is the example built connector's one host (connector-kit/example/entry.ts), so on the test build it is named. (A port and an unlisted host are the hub's detect.test.ts.)
     ['not_mcp', { outcome: 'not_mcp', reason: 'not_mcp', era: null, connector: 'fixture-rest' }],
   ] as const
   for (const [name, expected] of cases) expect(await detected(request, DETECT_ADDRESSES[name]), name).toMatchObject(expected)
@@ -83,13 +72,6 @@ test('the six addresses report the six outcomes, each answer exactly as the cont
   expect((await detected(request, DETECT_ADDRESSES.blocked)).destinations).toEqual({ mcp: `https://${HOSTS.blocked}/mcp`, ...NO_ADDRESSES })
   for (const url of Object.values(DETECT_KEY_VARIANTS)) expect(await detected(request, url), url).toMatchObject({ outcome: 'key' })
   expect(await detected(request, DETECT_HOSTILE.legacyOpen.url)).toMatchObject({ outcome: 'open', era: 'legacy' })
-})
-
-test('a built connector is named only for an address with no MCP server on a host it lists; an MCP answer and a firewall page name none', async ({ request }) => {
-  // The control: the REST fixture's host is named. (A port and an unlisted host are the hub's detect.test.ts.)
-  expect((await detected(request, `https://${HOSTS.rest}/api/v1`)).connector).toBe('fixture-rest')
-  expect((await detected(request, `${MODERN}/open/mcp`)).connector).toBeNull()
-  expect((await detected(request, DETECT_ADDRESSES.blocked)).connector).toBeNull()
 })
 
 test('a redirect to another origin is `blocked` and never followed; the log holds the one request', async ({ request }) => {

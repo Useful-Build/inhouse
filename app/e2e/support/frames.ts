@@ -9,7 +9,7 @@
 // and never reads as a jump the person didn't see.
 //
 // The checks below are pure (e2e/support/frames.test.ts runs them in the unit suite), so a scenario reads as its budget:
-// `firstFrameAfter`, `framesWhere`, `stateRuns` and `statesForward`, `maxRowShift`, `maxRowGrowth`, `layoutShiftAfter`, `fps`.
+// `firstFrameAfter`, `framesWhere`, `stateRuns` and `statesForward`, `maxRowShift`, `maxRowGrowth`, `layoutShiftAfter`.
 // The selectors are the app's contract with these checks: a change that drops one of them must move it here.
 import { writeFileSync } from 'node:fs'
 import type { Page, TestInfo } from '@playwright/test'
@@ -277,8 +277,3 @@ export function layoutShiftAfter(run: FrameRun, t: number): number {
   return run.shifts.filter(s => !s.hadRecentInput && s.t >= t).reduce((a, s) => a + s.value, 0)
 }
 
-/** Frames a second over the run. */
-export function fps(frames: readonly FrameSample[]): number {
-  if (frames.length < 2) return 0
-  return (frames.length - 1) / ((frames.at(-1)!.t - frames[0]!.t) / 1000)
-}

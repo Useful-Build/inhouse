@@ -30,6 +30,9 @@ test.afterAll(async ({ request }) => { await fakeReset(request); await ensureDis
 
 const START = `/api/tools/connections/${encodeURIComponent(SLACK_ACCOUNT)}/signin/start`
 
+/** The test hub's brand return address (wrangler.hub.test.jsonc), written out by hand. */
+const BRAND_RETURN = 'https://brand.example.com/api/connect/callback'
+
 test('a full connect with the fake Slack ends active, and no token is in any answer, header or log line', async ({ request }) => {
   await ensureDisconnected(request)
   const before = await fakeState(request)
@@ -38,6 +41,7 @@ test('a full connect with the fake Slack ends active, and no token is in any ans
   // Route 165 answers exactly the address, its host and its expiry; route 69 is a redirect with no body.
   expect(Object.keys(c.start.json).sort()).toEqual(['authorizeUrl', 'expiresAt', 'host'])
   expect(c.callback.text).toBe('')
+  expect(new URL(c.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
 
   const tools = await readTools(request)
   expect(slackShown(tools), 'the brand\'s Slack is a usable channel').toBe(true)
@@ -105,14 +109,6 @@ test('a Member gets 403 on routes 165 and 69, and reaches no hub', async ({ requ
   expect(await readTools(request)).toEqual(tools)
 })
 
-/** The test hub's brand return address (wrangler.hub.test.jsonc), written out by hand. */
-const BRAND_RETURN = 'https://brand.example.com/api/connect/callback'
-
-test('an Admin connects Slack: the sign-in comes back to the brand\'s host, and the connect ends active', async ({ request }) => {
-  const c = await freshConnect(request, { starter: admin })
-  expect(new URL(c.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
-  expect(slackShown(await readTools(request))).toBe(true)
-})
 
 test('workspace_mismatch: a sign-in to another team than the one the connection is pinned to is refused, and the received token is revoked', async ({ request }) => {
   await fakeSet(request, { mcp: { sameToken: false } })

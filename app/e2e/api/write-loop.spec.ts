@@ -26,7 +26,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { WRITE_LOOP_DONE } from '../../test/scripted-model/scenarios/limits.ts'
 import { answerOf, createChat, send, textOf } from './chat-kit.ts'
-import { hook, hubCall, requestAction, setCeiling } from './fakes-kit.ts'
+import { hook, hubCall, requestAction, setCeiling, removeOwnPermissions } from './fakes-kit.ts'
 import { actor, call, me } from './kit.ts'
 
 const SELF = 'api/write-loop.spec.ts'
@@ -87,22 +87,12 @@ const waitingIn = async (request: APIRequestContext, chatId: string): Promise<Ba
   return r.json.items as BatchCard[]
 }
 
-const removeTagPermissions = async (request: APIRequestContext) => {
-  const perms = await call(request, dana, 'GET', '/api/permissions')
-  expect(perms.status, perms.text).toBe(200)
-  for (const p of perms.json.items as { id: string; rev: number; operation: string; can: { remove: boolean } }[]) {
-    if (p.operation !== TAG_ADD || !p.can.remove) continue
-    const r = await call(request, dana, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
-    expect(r.status, r.text).toBe(200)
-  }
-}
-
 test.beforeAll(async ({ request }) => {
   if (!asked) return
   // The Shopify account answers a read (its grant), so the hub calls it active and the write path can use it.
   expect((await hubCall(request, 'callTool', 'orders_search', { first: 1 })).ok).toBe(true)
   // A killed run may have left a permission behind: the loop starts from the one it makes itself.
-  await removeTagPermissions(request)
+  await removeOwnPermissions(request, dana, TAG_ADD)
   const set = await hook(request, { op: 'set', shopifyWrite: { faults: { [TAG_ADD]: 'succeed' } } })
   expect(set.status, set.text).toBe(200)
   const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled: true, perDayMax: 200, room: true, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
@@ -112,7 +102,7 @@ test.beforeAll(async ({ request }) => {
 test.afterAll(async ({ request }) => {
   if (!asked) return
   await setCeiling(request, TAG_ADD, false)
-  await removeTagPermissions(request)
+  await removeOwnPermissions(request, dana, TAG_ADD)
 })
 
 test('the agent\'s loop of 500 allowed writes stops at the limit and becomes one card; approving 200 sends 200, the rest wait', async ({ request }) => {

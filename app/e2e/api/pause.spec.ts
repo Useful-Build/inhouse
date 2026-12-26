@@ -1,7 +1,6 @@
 // Pause and resume (p3-design sections 3 and 4.11, routes 35 to 37; acceptance 9). Oracles: an Admin pauses and resumes; a Member can read the state but not change it; nothing new is admitted while
 // paused (a send is `forbidden` with reason `paused`, section 4.3); resuming starts nothing; each change writes its audit
-// line. No container needed: a paused send is refused before any run. What a container run adds (a live turn stopped by a
-// pause) needs a scenario that stays live, which the scripted model doesn't have yet; the PR body says so.
+// line. No container needed: a paused send is refused before any run (a live turn stopped by a pause is live-turns.spec.ts).
 import { expect, test } from '@playwright/test'
 import { actor, call, expectError, me } from './kit.ts'
 import { readSql } from './db.ts'
@@ -16,7 +15,11 @@ const state = async (request: Parameters<typeof call>[0], who = dana) => {
   expect(r.status, r.text).toBe(200)
   return r.json as { paused: boolean; at: { iso: string; ms: number } | null; by: string | null }
 }
-const resume = async (request: Parameters<typeof call>[0]) => expect((await call(request, admin, 'POST', '/api/resume', { json: {} })).status).toBe(200)
+const resume = async (request: Parameters<typeof call>[0]) => {
+  const r = await call(request, admin, 'POST', '/api/resume', { json: {} })
+  expect(r.status, r.text).toBe(200)
+  expect(r.json.paused).toBe(false)
+}
 
 test.beforeAll(async ({ request }) => { await resume(request) })
 test.afterAll(async ({ request }) => { await resume(request) })
@@ -55,16 +58,6 @@ test('while paused a send is refused with reason paused, and resuming starts no 
   expect((await call(request, dana, 'GET', `/api/chats/${chat}`)).json).toMatchObject({ messages: [], runs: [] })
 })
 
-test('an Admin pauses and resumes, as the actor of the change', async ({ request }) => {
-  const adminId = (await me(request, admin)).memberId
-  const paused = await call(request, admin, 'POST', '/api/pause', { json: {} })
-  expect(paused.status, paused.text).toBe(200)
-  expect(paused.json).toMatchObject({ paused: true, by: adminId })
-  expect((await state(request)).by).toBe(adminId)
-  const resumed = await call(request, admin, 'POST', '/api/resume', { json: {} })
-  expect(resumed.status, resumed.text).toBe(200)
-  expect(resumed.json.paused).toBe(false)
-})
 
 test('each pause and each resume writes its audit line with the actor (local database only)', async ({ request }) => {
   const adminId = (await me(request, admin)).memberId
