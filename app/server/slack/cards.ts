@@ -18,6 +18,7 @@ import type { StoredCard } from '../outbox/card.ts'
 import { cardRow, stepsOfOne } from '../outbox/group/read.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
+import { PART_SHIPPED_LINE, saysShipped } from '../../shared/order-part.ts'
 import { orderNamesOf, partDoneText } from '../outbox/words.ts'
 import { isStockRow, withStockNames } from '../../shared/stock-names.ts'
 import { safeError } from '../safe-error.ts'
@@ -106,6 +107,12 @@ const cameText = (c: Extract<Came, { of: number }>) => {
   return [`${count(c.done)} of ${count(c.of)} done.`, ...(c.inPart > 0 ? [`${count(c.inPart)} only in part.`] : []), ...(c.failed > 0 ? [`${count(c.failed)} didn’t go through.`] : []), ...(left > 0 ? [`${count(left)} didn’t run.`] : [])].join(' ')
 }
 
+/** What a hold found already gone, which "Done" and a whole fix's count don't say: by step on a fix. */
+function shippedLines(card: ActionCard): string[] {
+  if (card.steps) return card.steps.items.filter(s => saysShipped(s.result)).map(s => `Step ${s.n}: part of it had already shipped.`)
+  return card.state === 'sent' && saysShipped(card.result) ? [PART_SHIPPED_LINE] : []
+}
+
 /** Who answered it and what came of it. Null while it waits. */
 export function outcomeText(card: ActionCard, who: string, came: Came): string | null {
   const said = `Approved by ${who}.`
@@ -113,12 +120,14 @@ export function outcomeText(card: ActionCard, who: string, came: Came): string |
     case 'waiting': return null
     case 'approved': case 'sending': return `${said} It’s going out now.`
     case 'sent':
-      if (card.steps) return `${said} ${card.result ?? ''}`.trim()
+      if (card.steps) return [said, card.result ?? '', ...shippedLines(card)].join(' ').trim()
       if (card.toolError) return `${said} It didn’t work.`
       if (came !== null) return `${said} ${'part' in came ? came.part : cameText(came)}`
-      return `${said} ${card.records > 1 ? `${count(card.records)} of ${count(card.records)} done.` : 'Done.'}`
-    case 'failed': return `${said} ${card.steps ? card.result ?? '' : came !== null ? 'part' in came ? came.part : cameText(came) : card.result ?? 'It didn’t go through.'}`.trim()
-    case 'needs_check': return `${said} It isn’t clear whether all of it was done. Check it in Inhouse.`
+      return [said, card.records > 1 ? `${count(card.records)} of ${count(card.records)} done.` : 'Done.', ...shippedLines(card)].join(' ')
+    case 'failed': return card.steps ? [said, card.result ?? '', ...shippedLines(card)].join(' ').trim() : `${said} ${came !== null ? 'part' in came ? came.part : cameText(came) : card.result ?? 'It didn’t go through.'}`.trim()
+    // A part that's known to be done is said as that: only an outcome no one knows is unclear.
+    case 'needs_check': return !card.steps && came !== null && 'part' in came ? `${said} ${came.part}`
+      : [said, 'It isn’t clear whether all of it was done. Check it in Inhouse.', ...shippedLines(card)].join(' ')
     case 'denied': return card.changeNote === undefined ? `${who} said no. Nothing changed.` : `${who} asked for a change. Nothing changed yet.`
     case 'undone': case 'withdrawn': return card.lapsed ?? 'This was taken back. Nothing changed.'
     case 'expired': return card.lapsed ?? 'No one answered in 7 days. Nothing changed.'
@@ -137,7 +146,7 @@ export function cardMessage(o: { card: ActionCard; came: Came; appOnly: string |
   if (outcome !== null) {
     const counted = o.came !== null && 'of' in o.came && ['sent', 'failed'].includes(card.state) ? o.came : null
     const look = counted !== null && counted.failed > 0 && counted.done + counted.failed === counted.of ? `See the ${count(counted.failed)} in Inhouse`
-      : ['failed', 'needs_check'].includes(card.state) || (counted !== null && counted.done < counted.of) || (o.came !== null && 'part' in o.came) || card.toolError ? 'Open in Inhouse' : null
+      : ['failed', 'needs_check'].includes(card.state) || (counted !== null && counted.done < counted.of) || (o.came !== null && 'part' in o.came) || card.toolError || shippedLines(card).length > 0 ? 'Open in Inhouse' : null
     return { text: plain(`${title}. ${outcome}`), blocks: [head, section(outcome), ...(look === null ? [] : [linkButton(look, page)])] }
   }
   if (appOnly !== null) {

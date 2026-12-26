@@ -150,7 +150,7 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
   }),
   detail: (a, f) => {
     const order = orderRow(f, a.orderId, { words: moneyWords(a.amount), currency: a.amount.currency })
-    if (f.refund === undefined) return order === undefined ? null : { rows: [order], note: UNCHECKED_NOTE }
+    if (f.refund === undefined) return order === undefined ? null : { rows: [order, ...stockRows(f)], note: UNCHECKED_NOTE }
     const found = detailOf([order, ...a.lines.map(l => refundLineRow(f, l.lineItemId, l.quantity)), ...refundPaymentRows(f, minor => moneyWords({ minor, currency: a.amount.currency }))])
     const rows = found === null ? null : { rows: [...found.rows, ...stockRows(f)] }
     const note = byHandNote(a, f)

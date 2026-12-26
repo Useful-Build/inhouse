@@ -11,7 +11,7 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { operationEntry } from './operations/index.ts'
 import type { OperationConnector, WriteOperationKey } from './operations/types.ts'
 import { missingScopeOf } from '../../shared/missing-scope.ts'
-import { orderPartOf } from '../../shared/order-part.ts'
+import { orderPartOf, REF_MAX } from '../../shared/order-part.ts'
 import type { OrderPart } from '../../shared/order-part.ts'
 import { partialOf } from '../../shared/partial-send.ts'
 import { settingRefusalOf } from '../../shared/setting-refusal.ts'
@@ -70,8 +70,8 @@ export const partialJson = (o: SendOutcome): string | null =>
 export const failedJson = (o: Extract<SendOutcome, { kind: 'failed' }>): string | null =>
   o.missingScope !== undefined ? JSON.stringify({ missingScope: o.missingScope }) : o.setting !== undefined ? JSON.stringify({ [o.setting]: true }) : null
 
-/** A safe ref as the card shows it: no control characters, at most 200 characters. */
-const safeRef = (ref: string) => ref.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 200)
+/** A safe ref as the card shows it: no control characters, at most `REF_MAX` characters. */
+const safeRef = (ref: string) => ref.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, REF_MAX)
 
 export type HubAnswer = { value: unknown } | { thrown: true } | { timeout: true }
 

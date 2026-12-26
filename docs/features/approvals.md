@@ -393,10 +393,12 @@ Approvals: hold an order and release our hold
             told a hold is never for a late order. Shopify is asked to notify no one. The order's parts (Shopify splits an
             order by who ships it) are read again right before it goes out, and nothing is sent when the order is already on
             hold, has nothing left to ship, can't be held now or, for a release, has no hold of ours; the card says which.
-            When all of it is on hold and some of it only by another app or a person, the card says they hold it, Inhouse
-            doesn't and it can ship when that hold ends. Where only some parts are theirs, ours go on the rest and the
-            result says their part can ship when their hold ends. A hold on an order with a shipment behind it says part
-            of it had already shipped.
+            When all of it is on hold and some of it only by another app or a person, the card says they hold some or all
+            of what's left, Inhouse has no hold on that and it can ship when their hold ends. Where only some parts are
+            theirs, ours go on the rest and the order is only partly held: "Inhouse holds only part of this order.
+            Another app or a person holds some of the rest. What Inhouse doesn’t hold may still ship." A hold on an
+            order with a shipment behind it says part of it had already shipped, on the card, a whole fix's step and in
+            Slack.
             When only part of it is held (a part was refused, is on its way out or is behind a permission the store hasn't
             given, or gave only to read) the card is "Partly done": "Only part of this order is on hold. The rest may still
             ship." (a release: "Inhouse’s hold came off only part of this order. The rest may still be on hold."), with the
@@ -406,7 +408,7 @@ Approvals: hold an order and release our hold
             One of the two fulfillment permissions is enough for the parts it covers. The card has no "Reaches customers"
             chip, Settings says "because it affects a customer" and the activity log's request line says "needs an exact
             approval, it affects a customer". In the demo, a settled card shows an order held for a fraud warning
-  Covered:  hub/outbox-entry/shopify-order-hold.test.ts (another's hold, a part already shipped), hub/outbox-entry/shopify-ops.test.ts,
+  Covered:  hub/outbox-entry/shopify-order-hold.test.ts (another's hold, a part already shipped, the longest ref), server/slack/cards.test.ts, src/screens/chat/fix-steps.property.test.ts, src/screens/approvals/LikeGroup.test.ts, hub/outbox-entry/shopify-ops.test.ts,
             hub/packs/ecommerce-shopify/card-stock.test.ts, server/outbox/card-details.test.ts (a stock change's names),
             src/screens/chat/item-detail.test.ts,
             server/outbox/hub-call.test.ts, server/outbox/words.test.ts, server/outbox/operations/operations.test.ts,

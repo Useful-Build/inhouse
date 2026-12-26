@@ -196,6 +196,8 @@ describe('each kind of change', () => {
     // Someone else's hold is not ours.
     [[hold('1', 'failed', { holdRefused: 'held_elsewhere' })], 'nothing', 'No order is confirmed on hold. 1 didn’t go out.'],
     [[hold('1'), hold('1', 'failed', { holdRefused: 'held_elsewhere' })], 'nothing', 'No order is confirmed on hold. 1 didn’t go out.'],
+    // Ours beside someone else's is part of the order: a check until it's seen, then only partly on hold.
+    [[hold('1', 'needs_check', { inPart: true })], 'needs_check', 'No order is confirmed on hold. 1 needs a check.'],
     // A part that had left before the hold is said.
     [[hold('1', 'sent', { shipped: true })], 'done', '1 order on hold. What’s left won’t ship until the hold is released. Part of it had already shipped.'],
     [[hold('1', 'sent', { shipped: true }), hold('2')], 'done', '2 orders on hold. What’s left won’t ship until the holds are released. Part of 1 of them had already shipped.'],

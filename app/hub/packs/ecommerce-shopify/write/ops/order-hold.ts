@@ -5,7 +5,8 @@
 // Holding: every open part that isn't on hold gets one hold of ours. Refused, `sent: 'no'`, when nothing is left to ship
 // (`nothing_to_hold`), when every open part is on hold (`already_held`, or `held_elsewhere` when one of them has no hold
 // of ours) or when Shopify offers no hold for the rest (`cannot_hold`, a part someone is already shipping). A hold on an
-// order with a shipment behind it says part had shipped. Releasing: only holds this app placed under our handle, always by
+// order with a shipment behind it says part had shipped. A part held only by someone else makes our hold on the rest
+// part of the order, never all of it. Releasing: only holds this app placed under our handle, always by
 // their ids (without ids Shopify releases everyone's); `no_hold` when there are none and every part was seen.
 //
 // Part of an order never reads as done. Shopify silently leaves out the fulfillment orders the grant has no permission for
@@ -32,7 +33,7 @@ import { z } from 'zod'
 import type { WriteResult } from '../../../../index/contract'
 import { hubError } from '../../../../index/errors'
 import { writeErr, type MutationDoc } from '../provider'
-import { PART_ALREADY_SHIPPED } from '../../../../../shared/order-part'
+import { PART_ALREADY_SHIPPED, REF_MAX } from '../../../../../shared/order-part'
 import { rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
 
 const ORDER_GID = /^gid:\/\/shopify\/Order\/([1-9]\d{0,19})$/
@@ -171,15 +172,20 @@ function hiddenBehind(order: Order, open: readonly Part[], granted: readonly str
 }
 
 const number = (gid: string) => gid.slice(gid.lastIndexOf('/') + 1)
-/** The holds as the action's result records them: at most five by id, so the ref stays within what a card stores. */
-const recorded = (ids: readonly string[]) =>
-  `(${ids.length === 1 ? 'hold' : 'holds'} ${ids.slice(0, 5).map(number).join(', ')}${ids.length > 5 ? ` and ${ids.length - 5} more` : ''})`
+/** `words` with the holds after them: at most five by id, and fewer where the ref would otherwise be cut inside one. */
+function recorded(words: string, ids: readonly string[]): string {
+  const listed = (n: number) =>
+    `${words} (${ids.length === 1 ? 'hold' : 'holds'} ${ids.slice(0, n).map(number).join(', ')}${ids.length > n ? ` and ${ids.length - n} more` : ''})`
+  let n = Math.min(ids.length, 5)
+  while (n > 1 && listed(n).length > REF_MAX) n -= 1
+  return listed(n)
+}
 
 /** What the parts' answers add up to: all done, none sent, some (never done) or unclear. */
-function added(p: { did: 'held' | 'released'; holds: readonly string[]; unclear: boolean; whole: boolean; missing: string | null; ref: string }): WriteResult {
+function added(p: { did: 'held' | 'released'; holds: readonly string[]; unclear: boolean; whole: boolean; others?: boolean; shipped?: boolean; missing: string | null; ref: string }): WriteResult {
   if (p.holds.length === 0) return p.unclear ? writeErr('upstream_unavailable', 'unknown') : writeErr('upstream_rejected', 'no')
   if (p.whole) return { ok: true, value: { ref: p.ref } }
-  return writeErr('upstream_rejected', 'unknown', `part ${p.did}; holds ${p.holds.map(number).join(',')}${p.missing === null ? '' : `; missing ${p.missing}`}`)
+  return writeErr('upstream_rejected', 'unknown', `part ${p.did}; holds ${p.holds.map(number).join(',')}${p.others ? '; others' : ''}${p.shipped ? '; shipped' : ''}${p.missing === null ? '' : `; missing ${p.missing}`}`)
 }
 
 /** One aliased root field per part, its id in `$id<n>`. */
@@ -201,7 +207,7 @@ export const orderHold: ShopifyWriteOp<OrderHoldArgs, ToHold> & { key: 'shopify.
       const free = open.filter(p => p.status !== 'ON_HOLD')
       const missing = free.every(p => writable(p, granted)) ? hiddenBehind(order, open, granted) : lacking(granted)
       const ids = free.filter(p => writable(p, granted) && p.supportedActions.some(s => s.action === 'HOLD')).map(p => p.id)
-      // A part held by someone else only can ship when their hold ends.
+      // A part held only by someone else can ship when their hold ends, whatever ours do.
       const others = open.some(p => p.status === 'ON_HOLD' && oursOn(p).length === 0)
       const shipped = order.fulfillments.some(f => f.status === 'SUCCESS')
       if (ids.length > 0) return { ok: true, value: { ids, before: free.length < open.length, others, shipped, rest: ids.length < free.length, missing } }
@@ -230,8 +236,9 @@ ${roots(looked.ids, n => `fulfillmentOrderHold(id: $id${n}, fulfillmentHold: $ho
     const holds = looked.ids.flatMap((_, n) => (outcomes[n] === 'done' ? [zPlaced.parse((data[`p${n}`] as { fulfillmentHold: unknown }).fulfillmentHold).id] : []))
     return added({
       did: 'held', holds, unclear: outcomes.includes('unclear'), missing: looked.missing,
-      whole: holds.length === looked.ids.length && !looked.rest && looked.missing === null,
-      ref: `order ${number(a.orderId)} put on hold${looked.others ? ', another app or a person holds part of it, so that part can ship when their hold ends' : looked.before ? ', part of it already was' : ''}${looked.shipped ? `, ${PART_ALREADY_SHIPPED}` : ''} ${recorded(holds)}`,
+      whole: holds.length === looked.ids.length && !looked.rest && !looked.others && looked.missing === null,
+      others: looked.others, shipped: looked.shipped,
+      ref: recorded(`order ${number(a.orderId)} put on hold${looked.before ? ', part of it already was' : ''}${looked.shipped ? `, ${PART_ALREADY_SHIPPED}` : ''}`, holds),
     })
   },
 }
@@ -289,7 +296,7 @@ ${roots(looked.parts.map(p => p.id), n => `fulfillmentOrderReleaseHold(id: $id${
     return added({
       did: 'released', holds, unclear: outcomes.includes('unclear'), missing: looked.missing,
       whole: released.length === looked.parts.length && looked.missing === null,
-      ref: `Inhouse hold released on order ${number(a.orderId)}${others ? ', another hold still stops it' : ''} ${recorded(holds)}`,
+      ref: recorded(`Inhouse hold released on order ${number(a.orderId)}${others ? ', another hold still stops it' : ''}`, holds),
     })
   },
 }

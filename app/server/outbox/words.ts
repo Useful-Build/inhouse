@@ -1,5 +1,6 @@
 // The outbox's words (N11, N14, N18): what the agent reads when a request is refused, and what a card says about a
 // lapse or an outcome. Server words only: never connector output, never the model's text.
+import { PART_SHIPPED_LINE } from '../../shared/order-part.ts'
 import type { OrderPart } from '../../shared/order-part.ts'
 import { failedWhy } from '../../shared/audit-text.ts'
 import { OWN_OPERATION } from '../../shared/packs/installed.ts'
@@ -180,8 +181,10 @@ export function partText(resultJson: string | null, names: OrderNames = NO_NAMES
   if (stored.partial !== undefined) return stored.partial.unclear.length > 0 ? null : partialSeenText('sent', resultJson, names)
   const p = stored.part
   if (p === undefined) return null
-  const did = p.did === 'held' ? 'Only part of this order is on hold. The rest may still ship.' : 'Inhouse’s hold came off only part of this order. The rest may still be on hold.'
-  return p.missingScope === undefined ? did : `${did} ${missingScopeText(p.missingScope)}`
+  const did = p.did === 'released' ? 'Inhouse’s hold came off only part of this order. The rest may still be on hold.'
+    : p.others ? 'Inhouse holds only part of this order. Another app or a person holds some of the rest. What Inhouse doesn’t hold may still ship.'
+      : 'Only part of this order is on hold. The rest may still ship.'
+  return [did, ...(p.shipped ? [PART_SHIPPED_LINE] : []), ...(p.missingScope === undefined ? [] : [missingScopeText(p.missingScope)])].join(' ')
 }
 
 /** What was done of an action or an item that did only part of what was approved, once that is known: null while a person still has to say, and for any other. */
@@ -256,7 +259,7 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
   already: { why: 'It was already set that way in Shopify.', agent: NOTHING_LEFT },
   changed: { why: 'Its current setting in Shopify isn’t the one this change starts from.', agent: 'Read it again before you propose anything about it.' },
   already_held: { why: 'The order was already on hold in Shopify.', agent: NOTHING_LEFT },
-  held_elsewhere: { why: 'Another app or a person holds this order or part of it in Shopify, and Inhouse doesn’t. It can ship when that hold ends.', agent: 'Tell the person that, and never that Inhouse holds it.' },
+  held_elsewhere: { why: 'Another app or a person holds some or all of what’s left of this order in Shopify, and Inhouse has no hold on that. It can ship when their hold ends.', agent: 'Tell the person exactly that, and never that Inhouse holds all of it.' },
   nothing_to_hold: { why: 'The order has nothing left to ship: it already shipped or was cancelled.', agent: 'Tell the person: a hold can’t stop it now.' },
   cannot_hold: { why: 'Shopify doesn’t let what’s left of this order be held now. It may already be on its way out.', agent: 'Tell the person, so they can reach whoever ships it.' },
   no_hold: { why: 'Inhouse has no hold on this order. A hold from a person or another app has to be released in Shopify.', agent: 'Tell the person that.' },

@@ -4,7 +4,7 @@
 //
 // Docs read 2026-12-26 (Admin GraphQL 2026-10):
 // - https://shopify.dev/docs/api/admin-graphql/latest/queries/nodes (null for an id with no node)
-// - https://shopify.dev/docs/api/admin-graphql/latest/objects/InventoryItem (`variants`, `sku`; `read_inventory`)
+// - https://shopify.dev/docs/api/admin-graphql/latest/objects/InventoryItem (`variants`, `sku`; `read_inventory`, and `read_products` for the variants)
 // - https://shopify.dev/docs/api/admin-graphql/latest/objects/Location (`name`; `read_locations`)
 import { z } from 'zod'
 import { CARD_FACTS_CAPS, type CardStockFacts, type CardStockIds } from '../../index/contract'
