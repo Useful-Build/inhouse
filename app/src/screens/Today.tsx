@@ -21,7 +21,7 @@ import {
   todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
 import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, toolRowsSayIt, type HandledCard } from '../state/today-day'
-import { leaveList, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
+import { leaveList, rulesGone, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
 import type { AttachedCard } from '../state/store-types'
 import { mac } from '../shell/nav'
 import { useWaiting } from '../shell/asks-count'
@@ -375,7 +375,7 @@ function DeskToday() {
                   hint={<><span className="flex-none">{`${handledRing.front + 1} of ${handled.length} handled.${frontHandled?.result ? '' : ' Bring any of them back to To do.'}`}</span>{v.left}</>} />
               ) : shown === 'todo' ? (
                 <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
-                  why={whyAbout && <Suspense fallback={null}><WhySide key={front!.id} about={whyAbout} open={asking} onAnswer={a => act('dismissed', a)}
+                  why={whyAbout && <Suspense fallback={null}><WhySide key={front!.id} about={whyAbout} open={asking} rulesGone={rulesGone} onAnswer={a => act('dismissed', a)}
                     onBack={() => { todoRing.flip(); panel.current?.querySelector<HTMLElement>('[role=toolbar] [aria-pressed]')?.focus() }} /></Suspense>}
                   onHow={() => { setWhy(null); todoRing.flip() }}
                   dock={front && <CardDock p={front} asked={about?.id === front.id} why={asking} onAct={act} onAsk={() => ask(front)} />}

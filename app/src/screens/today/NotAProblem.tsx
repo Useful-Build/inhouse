@@ -10,7 +10,6 @@ import { CHECK_RULES_MAX, JUST_THIS_ONCE, KIND_REASONS, RULE_SKUS_MAX, RULE_WORD
 import { logFailure } from '../../state/store-helpers'
 import { useUi } from '../../state/store'
 import type { SavedRule } from '../../state/today-day'
-import { rulesGone } from '../../state/today-visit'
 import { Button, Icon } from '../../ui'
 
 /** What the person settled on: `why` when they said, and the rule they saved with it. */
@@ -21,10 +20,12 @@ const refusal = (e: unknown): { text: string; full: boolean } =>
   e instanceof AgentError && e.reason === RULES_FULL ? { text: `The check already follows ${CHECK_RULES_MAX} rules, the most it can. Remove one first.`, full: true }
     : { text: "The rule couldn't be saved. Try again.", full: false }
 
-export function WhySide({ about, open, onBack, onAnswer }: {
+export function WhySide({ about, open, rulesGone, onBack, onAnswer }: {
   about: NonNullable<Problem['leaveOut']>
   /** The card faces the person with this side. */
   open: boolean
+  /** Today's `rulesGone`, handed in: imported here, the bundler would split it out of Today's first load as one more file. */
+  rulesGone: () => Promise<void>
   onBack: () => void
   onAnswer: (answer: WhyAnswer) => void
 }) {
