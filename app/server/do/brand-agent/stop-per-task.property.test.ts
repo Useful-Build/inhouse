@@ -141,7 +141,7 @@ async function run(h0: Harness, ops: readonly Op[]) {
         if (await arrives(a)) break
         if (!a.late) held = a.asking
         // One given after a Stop and held back is the same as one given once the deploy is over.
-        else { h.pool.undrain(); h.sched.cancel(`deferred-resume:${qid(a.asking)}`) }
+        else { await h.core.warmup(); h.sched.cancel(`deferred-resume:${qid(a.asking)}`) }
         break
       }
       case 'letGo': if (t?.deferred_json) h.push(t.turn_id, ev.success(), ev.released(cp(entries))); break
@@ -200,7 +200,8 @@ async function run(h0: Harness, ops: readonly Op[]) {
     await settle()
     await runnersLetGo()
     if (held !== null && op !== 'answerHeld') {
-      h.pool.undrain()
+      // The deploy is over as it is for real: its warm-up starts whatever each run had waiting, not only this answer.
+      await h.core.warmup()
       await h.tick(MIN)
       held = null
     }
@@ -266,6 +267,15 @@ describe('a stopped task stays stopped', () => {
 
   it("a stopped task's card is answered and becomes a long job, a message beside it asks for that task's change again and is stopped: the job runs on", () =>
     inAgent(h => run(h, ['file', 'askHeld', 'stop', 'answer', 'limit', 'message', 'limit', 'share', 'settle', 'stop']), withCheckBacks))
+
+  it("a change that a long job and a message both asked for asked in its turn and was answered, a message that was to take the answer in is stopped, and a later one works on: Cancel on the job leaves the other message's answer", () =>
+    inAgent(h => run(h, ['file', 'limit', 'message', 'limit', 'share', 'done', 'settle', 'limit', 'ask', 'answer', 'message', 'crash', 'stop', 'now', 'file', 'cancel']), withCheckBacks))
+
+  it("the same, and Stop ends the job before the later message works on: that work leaves the other message's answer", () =>
+    inAgent(h => run(h, ['file', 'limit', 'message', 'limit', 'share', 'done', 'settle', 'limit', 'ask', 'answer', 'message', 'crash', 'stop', 'stop', 'now', 'file', 'message']), withCheckBacks))
+
+  it("a deploy holds back an answer of a long job's task and the job is cancelled: a message that waited behind the question runs once the deploy is over", () =>
+    inAgent(h => run(h, ['file', 'file', 'limit', 'settle', 'limit', 'ask', 'answer', 'settle', 'message', 'ask', 'answerHeld', 'cancel', 'checkBack']), withCheckBacks))
 
   it('nothing of it acts or speaks, and the next task is untouched, over random orders of events', () => checkTimeBoxed('stop per task',
     fc.asyncProperty(fc.constantFrom(...BEGIN), fc.array(opArb, { minLength: 1, maxLength: 10 }), (begin, ops) => inAgent(h => run(h, [...begin, ...ops]), withCheckBacks)), { numRuns: 100, floor: 100, budgetMs: 120_000 }), 150_000)

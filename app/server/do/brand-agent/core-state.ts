@@ -735,13 +735,13 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   }
 
   /**
-   * A turn begun from the chat's checkpoint, other than `but`, did something after the call it ends in: the call run again
-   * adds no part or step of its own.
+   * A turn begun from the chat's checkpoint, other than `but` and claimed by `byMs`, did something after the call it ends in:
+   * the call run again adds no part or step of its own.
    */
-  protected gotPast(chatId: string, but = ''): boolean {
+  protected gotPast(chatId: string, but = '', byMs = Number.MAX_SAFE_INTEGER): boolean {
     return this.sql.exec(`SELECT 1 FROM turns t JOIN chat_state c ON c.chat_id = t.chat_id AND c.session_id = t.session_id
       WHERE t.chat_id = ? AND t.query_ran = 1 AND t.parts_n + t.steps_n > 0
-        AND json_extract(t.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries AND t.turn_id != ? LIMIT 1`, chatId, but).toArray().length > 0
+        AND json_extract(t.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries AND t.turn_id != ? AND t.claimed_at_ms <= ? LIMIT 1`, chatId, but, byMs).toArray().length > 0
   }
 
   private freshSession(chatId: string) {
