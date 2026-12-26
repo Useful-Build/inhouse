@@ -69,7 +69,9 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   // page that has one (a routine run's has none: the card is drawn there). Once the live list no longer holds it, it is read again (settled).
   const composerAsks = useContext(ComposerAsksContext)
   const waiting = useWaitingQuestions()
-  const inComposer = composerAsks && read.state === 'card' && read.question.state === 'open' && !isChoiceCard(read.question) && !isSkipped(questionId)
+  // The composer may have its list before this card's own read lands: nothing is loading then either.
+  const asked = read.state === 'card' ? read.question : read.state === 'loading' ? waiting?.find(q => q.id === questionId) : undefined
+  const inComposer = composerAsks && asked?.state === 'open' && !isChoiceCard(asked) && !isSkipped(questionId)
   useEffect(() => {
     if (inComposer && waiting !== null && !waiting.some(q => q.id === questionId)) load()
   }, [inComposer, waiting, questionId, load])

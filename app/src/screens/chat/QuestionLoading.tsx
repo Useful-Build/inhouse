@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { CONFIRMATION_SHEET } from '../../ui/agent'
 
 /** How long a question may take before the page says it is loading. */
-export const SLOW_MS = 500
+export const SLOW_MS = 1000
 
 export function QuestionLoading({ now = false }: { now?: boolean }) {
   const [slow, setSlow] = useState(now)

@@ -417,7 +417,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             not read yet is left out of an ended turn until it is known (never shown and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
             again, a far row back in view) draws as it was last read from its first frame and reads itself again behind
-            it on every mount, so "Loading the action." and "Loading the question." (this one only after half a second) show only for a card neither read
+            it on every mount, so "Loading the action." and "Loading the question." (this one only after a second, and never once the composer asks the question) show only for a card neither read
             in this tab nor carried by its page (and the action's loading card holds a usual card's height, 320 px); a question card drawn that way
             holds its answers until its read lands; an approval drawn that way
             keeps its buttons in place but they send nothing until a read sent after the last change heard (an
@@ -1799,7 +1799,7 @@ Chat: runs in the background
             end (it fades in over 220ms, at once with reduced motion) and the title in ink, until the task is opened;
             the open task never gets one; the server keeps when the person last opened each task (`openedAt` on the
             chat list, route 177 `POST /api/chats/:id/opened`, written once per open and again when the open task's
-            turn ends, never per render), so a task whose last answer ended after that carries the dot on every device,
+            turn ends, never per render), so a task whose last answer ended after that (by when its end was shown, not when it was stored) carries the dot on every device,
             a turn that ends with no tab open included, and opening it on one device clears it on the others at their
             next list read (the write tells their tabs to read it); a task started here counts as opened as it's
             saved (no separate write); a task on screen in a hidden tab isn't being read: a turn ending there marks it,
