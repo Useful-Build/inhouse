@@ -494,6 +494,42 @@ describe('the sales change from the stored figures (failure 6)', () => {
       expect(await rows()).toEqual(after)
     })
 
+    it('a failed turn\'s end that replaces the figures task keeps the first check\'s sales re-pick, dealt once', async () => {
+      const s = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS])
+      await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([...STORE_TOOLS]), listing([]))
+      const failed = await addSlot(at('2026-06-01T12:30:00Z'), [])
+      await deliver(failed, null, at('2026-06-01T12:33:00Z'), hubWith([...STORE_TOOLS]), listing([]), { outcome: 'failed', failure: 'session_crashed' })
+      // The failed end schedules the task with no re-pick inputs of its own.
+      expect(figuresTasks().at(-1)!.payload).toEqual({ slotKey: failed.key })
+      await runFigures()
+      const rows = () => db.prepare('SELECT slot_key, run_id, leads_json FROM today_picks ORDER BY slot_key').all<Record<string, string>>().then(r => r.results)
+      const after = await rows()
+      expect(after.map(r => [r.slot_key, r.run_id])).toEqual([[s.key, s.runId], [`${s.key}#sales`, s.runId]])
+      expect(JSON.parse(after[1]!.leads_json!)).toEqual([{ kind: 'sales-change', tool: 'shopify', fact: '$140 in the last 7 days, up from $70 the 7 days before', value: '100.0%' }])
+      expect(await pickIds()).toContain('lead:sales-change')
+      // A retry, and another failed end's figures run, deal nothing new.
+      await runFigures()
+      const later = await addSlot(at('2026-06-01T13:00:00Z'), [])
+      await deliver(later, null, at('2026-06-01T13:03:00Z'), hubWith([...STORE_TOOLS]), listing([]), { outcome: 'failed', failure: 'session_crashed' })
+      await runFigures()
+      expect(await rows()).toEqual(after)
+    })
+
+    it("a newer check that asked for no re-pick keeps its own picks when a failed end runs the figures task", async () => {
+      const first = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS])
+      await deliver(first, result([]), at('2026-06-01T12:03:00Z'), hubWith([...STORE_TOOLS]), listing([]))
+      const second = await addSlot(at('2026-06-01T12:30:00Z'), [...STORE_READS])
+      await deliver(second, result([], { coverage: 'incomplete', gaps: ['orders'] }), at('2026-06-01T12:33:00Z'), hubWith([...STORE_TOOLS]), listing([]))
+      expect(figuresTasks().at(-1)!.payload).toEqual({ slotKey: second.key })
+      const failed = await addSlot(at('2026-06-01T13:00:00Z'), [])
+      await deliver(failed, null, at('2026-06-01T13:03:00Z'), hubWith([...STORE_TOOLS]), listing([]), { outcome: 'failed', failure: 'session_crashed' })
+      await runFigures()
+      const keys = (await db.prepare('SELECT slot_key FROM today_picks ORDER BY slot_key').all<{ slot_key: string }>()).results.map(r => r.slot_key)
+      expect(keys).toEqual([first.key, second.key])
+      expect(JSON.parse((await db.prepare('SELECT leads_json FROM today_picks WHERE slot_key = ?').bind(second.key).first<string>('leads_json'))!)).toEqual([])
+      expect(await pickIds()).not.toContain('lead:sales-change')
+    })
+
     it("an older check that ends after it, overtaken, leaves its figures task and its re-deal in place", async () => {
       const morning = await addSlot(at('2026-06-01T10:00:00Z'), [...STORE_READS])
       await db.prepare("UPDATE routine_slots SET kind = 'scheduled', local_time = '06:00' WHERE slot_key = ?").bind(morning.key).run()
