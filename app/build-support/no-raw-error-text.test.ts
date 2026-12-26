@@ -83,6 +83,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['server/ops/test-fakes.ts', "return refuse(400, 'invalid', r.error.message)", 'a typed hub refusal returned by the release-only test hook'],
   ['server/ops/test-fakes.ts', "body.error?.message ?? 'no result'", 'a typed MCP refusal returned by the release-only test hook'],
   ['hub/codemode/api.ts', "const withField = hubError('invalid_args', FIELD_NOT_ALLOWED).message", 'a fixed hub contract string'],
+  ['hub/codemode/api.ts', "r.error.message.includes('ACCESS_DENIED')", "a HubResult's HubError text (not a caught error), which holds Shopify's error codes only; tested for one code, nothing of it kept"],
   ['hub/codemode/api.ts', 'e.message === withField', 'compares a HubResult message to fixed text, returning only fixed text'],
   ['hub/codemode/sandbox.ts', "settled = { kind: 'error', error }", 'passes to the bounded errorText returned to the calling model only'],
   ['hub/codemode/script.ts', 'const m = (e as { message?: unknown }).message', 'a bounded script failure returned to the calling model, never logged'],

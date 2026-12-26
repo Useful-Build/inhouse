@@ -206,6 +206,7 @@ export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposal
         return proposals.add(w.hubName, args)
       },
     } : {}),
+    name: (server, tool) => ownTool(deps, server, tool) ?? connectionTool(deps, server, tool),
     async call(server: string, tool: string, args: Record<string, unknown>, budget: ScriptBudget): Promise<ScriptToolAnswer> {
       const own = ownTool(deps, server, tool)
       if (own !== null) {
@@ -225,7 +226,10 @@ export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposal
       if (!r.ok) {
         const bytes = r.bytes ?? 0
         // A read held to the bytes left that came back too large ran past them (its cap was what was left).
-        return { ok: false, error: r.error, bytes, ...(r.error.code === 'result_too_large' ? { overBudget: true as const } : {}) }
+        // A paused or signed-out connection answers `unknown_tool` too; the hub's reason tells it from a made-up name.
+        const why = r.error.code === 'unknown_tool' ? (await deps.connections.whyNotListed?.(name))?.why : undefined
+        const unread = why !== undefined && why !== 'write_now'
+        return { ok: false, error: r.error, bytes, ...(r.error.code === 'result_too_large' ? { overBudget: true as const } : {}), ...(unread ? { unread: true as const } : {}) }
       }
       const { bytes, ...answer } = r.value
       // A script's read always reports what it read (read.ts); an answer without it is refused, never charged a guess.

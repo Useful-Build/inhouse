@@ -53,7 +53,8 @@ Routines: runs that miss their time
             start or stopped with no end rings its maker's bell once ("<routine> missed its time", "<routine> couldn't
             start", "<routine> didn't run: the spending limit was reached", "<routine> stopped before it finished", the
             last one opening the run, the others Routines): one notice for all the times an outage covered, none for a
-            time a late or newer run took the place of, none while the agent is paused, and none for a built-in check;
+            time a late or newer run took the place of, none while the agent is paused, and none for a built-in check; a run whose turn has ended isn't called lost while
+            its end is still to run (after 8 days it is, whatever is due);
             Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
             it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
             `routine_list` tells the agent the same
@@ -309,7 +310,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
             routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
             `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
-  Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/api/routine-run-report.test.ts (the
+  Covered:  server/api/routines.test.ts (route 175 allowed and refused, a stored part of an unknown kind still opening
+            the run), hub/codemode/api.test.ts and server/egress/script-proposals.test.ts (how a script's reads went
+            reaching the turn, the model's text unchanged), server/api/routine-run-report.test.ts (the
             check's run through the real end, then routes 86 and 175 as a Member: the report names the stored cards,
             a working note stays out, failed, invalid, running, lost and older runs, the newest page only),
             shared/check-report.test.ts (the fixed words, and a card's words never drawing as markdown),
@@ -331,7 +334,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
             and the run opens with the report as one message naming the stored card)
   Gaps:     the run's own list of approval cards leaves out a card an earlier run made (it is on Approvals, and on that
-            run); a read that fails inside a `code_run` script isn't counted, so such a run can still read "Nothing to report"; a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
+            run); inside a `code_run` script a read is told by its tool's name, so one that works clears an earlier failed one of that tool whatever was asked, and a made-up name or bad arguments aren't counted (a Shopify query Shopify refused or too large is cleared by any later one that works, and one that failed otherwise, a missing permission included, only by the same query); a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
             tries to read it, sends nothing and says so only in its text still reads "Nothing to report"; the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
             by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
             were kept says how many cards it found, not which; a one-line finding followed by another step

@@ -34,12 +34,15 @@ export type ScriptBudget = { bytes: number; ms: number }
  */
 export type ScriptToolAnswer =
   | { ok: true; value: unknown; bytes: number; source?: string; proposed?: true }
-  | { ok: false; error: HubError; bytes: number; overBudget?: true; fixed?: string }
+  | { ok: false; error: HubError; bytes: number; overBudget?: true; fixed?: string; unread?: true }
+// `unread`: the refusal reads as a wrong name, but the source is there and can't be read (paused, signed out, gone).
 // `proposed`: the call recorded a write proposal (nothing went upstream; not one of the script's
 // calls). `fixed`: one of tools-binding.ts's own fixed messages (the proposal caps), shown as is.
 
 /** The backend of a script's `tools` (tools-binding.ts `scriptTools`). */
 export type ScriptTools = {
+  /** Our name for the tool `tools.<server>.<tool>` would read, or null when no tool can have that name. */
+  name(server: string, tool: string): string | null
   call(server: string, tool: string, args: Record<string, unknown>, budget: ScriptBudget): Promise<ScriptToolAnswer>
   /**
    * Present only on a call that may propose. Null when the name is no write a script may propose

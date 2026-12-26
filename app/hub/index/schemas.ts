@@ -1,6 +1,7 @@
 // zod mirrors of contract.ts. Every gateway argument is parsed with these at the entrypoint; bad input is
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
+import { MAX_CALLS } from '../codemode/caps.ts'
 import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
@@ -144,7 +145,15 @@ export const ListToolsOptionsSchema = z.strictObject({ name: ToolNameSchema.opti
 
 // A script's proposals, in their own field of a call's answer (contract.ts CallToolValue).
 export const ScriptProposalSchema = z.strictObject({ tool: ToolNameSchema, args: z.unknown() })
-export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional() })
+/**
+ * The most read names each list of a script's `failedReads` carries. Every name in `worked` must fit, or a failure a
+ * rerun cleared is left standing: one per call a script may make, and `graphql`.
+ */
+export const FAILED_READS_MAX = MAX_CALLS + 1
+/** A read's name: a hub tool name, `graphql`, or `graphql:` and a query's short hash. */
+export const READ_NAME = /^[a-z][a-z0-9_:]{0,49}$/
+const readNames = z.array(z.string().regex(READ_NAME)).max(FAILED_READS_MAX)
+export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional(), failedReads: z.strictObject({ failed: readNames, worked: readNames }).optional() })
 
 // The write entrypoint's request and result (contract.ts WriteRequest, WriteResult).
 // Built from WRITE_OPERATIONS' one source, shared/packs/installed.ts; schemas.test.ts checks it equals WRITE_OPERATIONS.
