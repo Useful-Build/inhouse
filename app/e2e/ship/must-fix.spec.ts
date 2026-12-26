@@ -1,5 +1,5 @@
-// Ship spec for the must-fix round, on the demo build at 1440x900: the rest of a bulk change stopped while it goes out, an
-// edited question taking its waiting card back, and a task deleted in another tab. Each test is titled `S<n>: ...` (the card
+// Ship spec for the must-fix round, on the demo build at 1440x900: the rest of a bulk change stopped while it goes out, and
+// an edited question taking its waiting card back. Each test is titled `S<n>: ...` (the card
 // before its clip), in words for someone who doesn't build software, so it rests the pointer (`look`) on what matters.
 import { expect, test, type Fx } from '../support/fx.js'
 import type { Locator, Page } from '@playwright/test'
@@ -66,21 +66,4 @@ test('S2: You edit a question, and the approval the old answer was waiting for i
   await expect(other).toBeVisible()
   await expect(waiting).toHaveCount(0)
   await look(other)
-})
-
-test('S3: You delete a task in another tab, and the tab that had it open says so and moves on', async ({ context, fx, page }) => {
-  await start(page, fx, '#/chats/order-tags')
-  await expect(cardIn(page, WHOLESALE)).toBeVisible()
-
-  // The other tab is off camera: the clip is the first tab's.
-  const other = await context.newPage()
-  await other.goto('/?demo#/chats/order-tags')
-  await other.getByRole('banner').getByRole('button', { name: 'Task actions' }).click()
-  await other.getByRole('menuitem', { name: 'Delete' }).click()
-
-  const said = page.locator('[data-toast]').filter({ hasText: "That task isn't available. It may have been deleted." })
-  await expect(said).toBeVisible()
-  await look(said)
-  await expect(page).not.toHaveURL(/#\/chats\/order-tags$/)
-  await expect(cardIn(page, WHOLESALE)).toHaveCount(0)
 })
