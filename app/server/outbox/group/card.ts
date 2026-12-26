@@ -1,7 +1,7 @@
 // The card of a whole fix, from its steps' own cards (card.ts builds each as if it stood alone, so a step says exactly what
 // its own card would): what each step is and came to, the group's counts, and what the card says of all of them together.
 import type { ActionCard, ActionStep, ActionStepState } from '../../../shared/contract/actions.ts'
-import { alreadyText, orderNamesOf, partDoneText, stepNotRunText } from '../words.ts'
+import { alreadyText, NOW_READS_TEXT, nowReads, nowReadsStepsText, orderNamesOf, partDoneText, stepNotRunText } from '../words.ts'
 import type { OrderNames } from '../words.ts'
 import type { LapseReason } from '../sql.ts'
 import type { StepRow } from './read.ts'
@@ -20,8 +20,8 @@ export function stepState(row: Pick<StepRow, 'state' | 'done'>): ActionStepState
 }
 
 /** Why a step that was stopped didn't run; undefined for one that ran, or that a person declined or took back. */
-export const stepLapsed = (row: Pick<StepRow, 'state' | 'lapsed_reason'>): string | undefined =>
-  row.state === 'withdrawn' && row.lapsed_reason !== null ? stepNotRunText(row.lapsed_reason as LapseReason) : undefined
+export const stepLapsed = (row: Pick<StepRow, 'state' | 'lapsed_reason' | 'operation'>): string | undefined =>
+  nowReads(row) ? NOW_READS_TEXT : row.state === 'withdrawn' && row.lapsed_reason !== null ? stepNotRunText(row.lapsed_reason as LapseReason) : undefined
 
 /**
  * What was done of a step that did only part of what was approved, once that is all there is to know of it; null for any
@@ -77,7 +77,7 @@ export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: read
   const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, plain: _p, says: _s, levelTool: _l, movesMoney: _m, like: _k, ...rest } = own
   const result = stepsResult(items)
   // Its bulk step was stopped with one still on its way: the card says so until that one ends.
-  const lapsed = cards.find(c => c.state === 'sending')?.lapsed ?? own.lapsed
+  const lapsed = cards.find(c => c.state === 'sending')?.lapsed ?? (rows.some(nowReads) ? nowReadsStepsText(rows.every(nowReads)) : own.lapsed)
   return {
     ...rest, title: stepsTitle(items.length, items.map(s => s.tool.label)), lines: items.map(s => `${s.n}. ${s.summary}`),
     records: items.reduce((n, s) => n + s.records, 0), reachesCustomer: items.some(s => s.reachesCustomer), reversible: items.every(s => s.reversible),

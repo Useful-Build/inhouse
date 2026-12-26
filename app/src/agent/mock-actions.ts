@@ -525,14 +525,14 @@ export class MockActions {
   }
 
   /** A tool removed (route 171): its cards waiting, or approved and not out yet, are withdrawn, as the server's remove does. */
-  connectionRemoved(accountId: string) {
-    for (const row of this.rows.map(r => this.settled(r)).filter(r => r.card.tool.accountId === accountId && (r.card.state === 'waiting' || r.card.state === 'approved'))) {
+  connectionRemoved(id: string) { this.over(id, ['waiting', 'approved'], raw.withdrawn.account_changed) }
+  /** A connection's tools that are reads now (route 169) run without asking: its waiting cards for one are withdrawn (server/outbox/now-reads.ts). */ toolsRead(id: string, reads: ReadonlySet<string>) { if (reads.has(raw.closeTicket.tool)) this.over(id, ['waiting'], raw.withdrawn.now_reads) }
+  private over(id: string, states: ActionCard['state'][], lapsed: string) {
+    for (const row of this.rows.map(r => this.settled(r)).filter(r => r.card.tool.accountId === id && states.includes(r.card.state))) {
       const { waitingFor: _w, ...card } = row.card
-      row.card = { ...card, state: 'withdrawn', rev: card.rev + 1, can: NONE, lapsed: raw.withdrawn.account_changed }
-      row.sendAtMs = null; row.finalAtMs = this.h.now(); this.h.changed({ actionId: row.card.id, rev: row.card.rev })
+      Object.assign(row, { card: { ...card, state: 'withdrawn', rev: card.rev + 1, can: NONE, lapsed }, sendAtMs: null, finalAtMs: this.h.now() }); this.h.changed({ actionId: card.id, rev: card.rev + 1 })
     }
   }
-
   items(id: string, after: number): ActionItemsPage {
     const step = this.present().map(r => this.settled(r)).flatMap(r => r.group?.steps ?? []).find(s => s.card.id === id)
     const row = step ?? this.settled(this.find(id))

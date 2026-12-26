@@ -381,6 +381,17 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     expect(resume.text).not.toContain('Folder is locked')
   }))
 
+  it("a card withdrawn, or refused as it went out, because its tool runs without asking now: the resume says to call it again, never not to", () => inAgent(async h => {
+    for (const [state, lapsed, result] of [['withdrawn', 'permission_removed', null], ['failed', null, '{"nowReads":true}']] as const) {
+      const { turnId, chat, id } = await claimed(h)
+      await db.prepare("UPDATE outbox_actions SET state = ?, operation = 'mcp.tool.call', account_id = 'mcp:notes', verdict = 'exact', lapsed_reason = ?, result_json = ?, error_code = 'unknown_tool' WHERE id = ?").bind(state, lapsed, result, id).run()
+      const { text } = await resumeAfterFailure(h, { turnId, chat, id }, ACTION_TEXTS)
+      expect(text).toContain('now runs without asking')
+      expect(text).toContain("If it's still right for the task, call the same tool again: it runs at once, with no card. If the task it was part of isn't finished, carry on with it now")
+      expect(text).not.toContain("Don't try the action again")
+    }
+  }))
+
   it('the resume points to approval_get exactly when it carries a tool answer, and only when the resume runs as the person who asked', () => {
     const base = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, change_note: null, approver_kind: 'person' } as const
     for (const state of ['sent', 'failed', 'needs_check'] as const) {

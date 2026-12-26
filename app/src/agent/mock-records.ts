@@ -78,7 +78,14 @@ export class MockAgentRecords extends MockAgentCore {
     return {
       detect: url => step(c => c.detect(url)),
       prepare: input => step(c => c.prepare(input)),
-      confirmTools: (id, input) => step(c => c.confirmTools(id, input)),
+      // As route 169: a tool that is a read now runs without asking, so its waiting cards are withdrawn.
+      confirmTools: (id, input) => step(c => ({ r: c.confirmTools(id, input), tools: c.tools(id).tools })).then(async ({ r, tools }) => {
+        const a = await this.demoActions()
+        a.toolsRead(id, new Set(tools.filter(t => t.mode === 'read' && t.hidden === null).map(t => t.name)))
+        this.persistActions()
+        this.approvalsListeners.forEach(l => l())
+        return this.asksChanged(r)
+      }),
       setTrusted: (id, input) => step(c => c.setTrusted(id, input)),
       startSignIn: id => step(c => c.startSignIn(id)).then(
         s => s ?? this.rejected('unavailable', "Signing in isn't available in this demo.", false),

@@ -551,8 +551,14 @@ demo's Larkdesk ticket chat)
             was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
             approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
             settles leaves the tool on Needs approval. The tool's other waiting cards still go out once approved when a
-            write tool is set to Always allow; any other change of its level, and Always allow on a read-only tool, still
-            stops them (the card says it didn't go out). A level changed while the agent is still working holds from its
+            write tool is set to Always allow. A read-only tool set to Always allow, from a card or its Permissions tab, runs
+            without asking, so its other waiting cards are withdrawn at once, for everyone who asked, wherever they show
+            (the task, Approvals, Slack): "This tool now runs without asking, so this approval isn’t needed. Your Inhouse
+            agent can use it right away.", and the agent is told to call the tool again. A whole fix with such a step goes
+            whole, saying the other steps are to be proposed again (or, when every step's tool runs without asking, that
+            no approval is needed). One approved at that same moment isn't withdrawn: it goes out, or says it didn't
+            because the tool now runs without asking. Any other change of the level still stops them (the card says it
+            didn't go out). A level changed while the agent is still working holds from its
             next call in the same task: a tool now on Always allow runs with no card (a read-only one as a read, though
             the agent still calls it as the action it listed), and a read now on Needs approval doesn't run: the agent is told
             which action to call, or that it can use it from the person's next message
@@ -565,9 +571,12 @@ demo's Larkdesk ticket chat)
             act-approvals), src/screens/chat/allow-tool.test.ts ("Always allow this tool": who gets it, the level only
             after the use settles, the read-only mode, a tool not on Needs approval, a level set meanwhile, a refused
             approval or level), server/outbox/level-after-send.test.ts (sent before the level at the
-            pinned revision; a level set before the claim makes the hub refuse the use; no `levelTool` on a script's or an
+            pinned revision; a level set before the claim makes the hub refuse the use; a tool that became a read: which
+            cards are withdrawn, their words on the card, in Slack and to the agent, a whole fix, one approved at the same
+            moment; no `levelTool` on a script's or an
             `approval_request` card), server/egress/actions-egress.test.ts, server/egress/actions.test.ts and
-            server/egress/hub-not-listed.test.ts (a level changed mid-task: the next call), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
+            server/egress/hub-not-listed.test.ts (a level changed mid-task: the next call), server/api/tool-connections/copy-sync.test.ts
+            (route 169 withdraws a read's waiting cards and tells their tasks), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
             with the value it sent; how many stay in view; the fold and the joiner note), src/screens/chat/AskCard.inputs.test.ts
             (the rows in view, the "Show N more" count and the caption at 7, 8, 9 and 41 inputs), src/screens/chat/AskCard.test.ts (the fold, Show all,

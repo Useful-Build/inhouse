@@ -18,8 +18,8 @@ import type { HandlerEnv } from '../../routes.ts'
 export type ConnectionsGateway = Pick<ConnectGateway, 'prepareConnection' | 'getConnection' | 'updateConnection' | 'removeConnection' | 'listConnections'>
 
 export type ConnectionsCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_CONNECT'> }
-/** Route 171 (and its removed-member and read-the-list retries): it also nudges BrandAgent for the cards it withdraws. */
-export type RemoveConnectionsCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_CONNECT' | 'BRAND_AGENT'> }
+/** Routes 169 and 171 (and 171's removed-member and read-the-list retries): they also nudge BrandAgent for the cards they withdraw. */
+export type WithdrawingCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_CONNECT' | 'BRAND_AGENT'> }
 
 /**
  * The binding as the hub's contract (`wrangler types` types it a bare `Service`, as api/connect.ts says); every answer
@@ -163,8 +163,9 @@ export function detailOf(v: ConnectionView, text: ConnectionText): ConnectionDet
  * turn builds on it. The full sync's rules apply (`only` narrows it to this connection). The hub's change is already made,
  * so a failure here can't fail the route (the caller would see an error for a change that happened, and retry into a
  * stale-revision refusal): it is logged by its code, and the turn-start, sweep or Tools-page sync catches the copy up.
+ * Answers the cards the sync withdrew (a tool that became a read: outbox/now-reads.ts).
  */
-export async function refreshCopy(c: ConnectionsCtx, accountId: string, job: string): Promise<void> {
+export async function refreshCopy(c: ConnectionsCtx, accountId: string, job: string): Promise<string[]> {
   try {
     const r = await storesOf(c).toolConnections.sync({
       hub: gatewayOf(c), requestId: c.requestId, only: accountId,
@@ -172,8 +173,10 @@ export async function refreshCopy(c: ConnectionsCtx, accountId: string, job: str
       now: () => Math.max(c.nowMs, Date.now()),
       log: e => console.error({ ...e, requestId: c.requestId }),
     })
-    if (!r.ok) console.error({ event: 'tool_connection_refresh_failed', job, accountId, requestId: c.requestId, code: r.code })
+    if (r.ok) return r.withdrawn
+    console.error({ event: 'tool_connection_refresh_failed', job, accountId, requestId: c.requestId, code: r.code })
   } catch (err) {
     console.error({ event: 'tool_connection_refresh_failed', job, accountId, requestId: c.requestId, error: safeError(err) })
   }
+  return []
 }

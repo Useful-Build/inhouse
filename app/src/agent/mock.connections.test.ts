@@ -518,3 +518,25 @@ describe('removing a tool in the demo, as route 171', () => {
     })
   })
 })
+
+describe('a tool set to run without asking in the demo, as route 169', () => {
+  it('a tool that became a read withdraws its waiting cards, with why, for either view; one that still changes things keeps them', async () => {
+    const a = new MockAgent()
+    a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
+    // The page's check makes the sample connection one the demo can change.
+    await a.connections.check(LARK)
+    const cards = async () => (await a.actions()).filter(c => c.tool.accountId === LARK)
+    const set = async (mode: 'read' | 'write') => {
+      const snap = await a.connections.tools(LARK)
+      const tool = snap.tools.find(t => t.name === 'close_ticket')!
+      await a.connections.confirmTools(LARK, { generation: snap.generation, ifRev: snap.rev, tools: [{ name: tool.name, defHash: tool.defHash, mode }] })
+    }
+    await set('write')
+    expect((await cards()).map(c => c.state)).toEqual(['waiting'])
+    await set('read')
+    const over = { state: 'withdrawn', can: { approve: false, deny: false, withdraw: false }, lapsed: 'This tool now runs without asking, so this approval isn’t needed. Your Inhouse agent can use it right away.' }
+    expect(await cards()).toMatchObject([over])
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    expect(await cards()).toMatchObject([over])
+  })
+})
