@@ -101,6 +101,10 @@ export async function exportSpans(spans: readonly TraceSpan[], config: ExportCon
   }
   try {
     return await sendSpans(spans, config, bounded)
+  } catch {
+    // An answer sendSpans can't read (a `rejectedSpans` that isn't a number or text) ends here, never in the caller.
+    console.warn({ event: 'trace_export_failed', status: 'threw' })
+    return 'failed'
   } finally {
     clearTimeout(timer)
   }
