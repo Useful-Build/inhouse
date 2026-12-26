@@ -19,6 +19,8 @@ import { alarmControl } from './watch-kit.ts'
 const leo = actor('memberB')
 /** The turn starts a container, reads once and answers: minutes at most, with room for a cold start. */
 const RUN_MS = 420_000
+/** How long an earlier Run now may take to end first: inside the test's slack over RUN_MS, so this run keeps its own time. */
+const CLEAR_MS = 90_000
 
 test('a run of the built-in check opens with its report as one message', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
@@ -46,7 +48,7 @@ test('a run of the built-in check opens with its report as one message', { tag: 
     prior = await history()
     const active = prior.filter(r => r.manual && r.outcome === 'running')
     expect(active, `no manual run may be waiting or running; the history: ${JSON.stringify(prior)}`).toEqual([])
-  }).toPass({ timeout: RUN_MS, intervals: [3_000] })
+  }).toPass({ timeout: CLEAR_MS, intervals: [3_000] })
   const before = new Set(prior.map(idOf))
 
   const run = await call(request, leo, 'POST', `/api/routines/${ROUTINE_ID}/run`, { json: { clientKey: randomBytes(16).toString('hex') } })
