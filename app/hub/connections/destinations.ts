@@ -26,6 +26,7 @@
 // `Status` 0 is success; `Answer[]` carries a numeric `type` (1 A, 28 AAAA, 5 CNAME) and `data`.
 import { addressVerdict } from '../../server/egress/ip'
 import type { ConnectionDestinations } from '../index/contract'
+import { readCapped } from '../oauth/http'
 
 /** What a request carries. `none`: no credential at all (metadata, discovery, an open server). */
 export type CredentialClass = 'key' | 'access_token' | 'client_secret' | 'refresh_token' | 'code' | 'revocation' | 'none'
@@ -219,9 +220,9 @@ export function dohResolver(f: (req: Request) => Promise<Response>, bounds: { ti
     const ask = async (type: 'A' | 'AAAA'): Promise<boolean> => {
       const res = await Promise.race([f(new Request(`${DOH_URL}?name=${encodeURIComponent(host)}&type=${type}`, { headers: { accept: 'application/dns-json' }, redirect: 'manual', signal: controller.signal })), aborted])
       if (!res.ok) throw new Error('refused')
-      const text = await Promise.race([cappedText(res, maxBytes), aborted])
-      if (text === null) throw new Error('refused')
-      const body = JSON.parse(text) as { Status?: unknown; Answer?: { type?: unknown; data?: unknown }[] }
+      const read = await Promise.race([readCapped(res, maxBytes), aborted])
+      if (read.kind !== 'ok') throw new Error('refused')
+      const body = JSON.parse(read.text) as { Status?: unknown; Answer?: { type?: unknown; data?: unknown }[] }
       if (body.Status !== 0) throw new Error('refused')
       let any = false
       for (const a of Array.isArray(body.Answer) ? body.Answer : []) {
@@ -244,34 +245,5 @@ export function dohResolver(f: (req: Request) => Promise<Response>, bounds: { ti
       // A lookup still out after the other refused the host is stopped.
       controller.abort()
     }
-  }
-}
-
-/** A body read to at most `maxBytes` (null past it, or on a broken or non-UTF-8 body). */
-async function cappedText(res: Response, maxBytes: number): Promise<string | null> {
-  if (!res.body) return ''
-  const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    total += value.byteLength
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => undefined)
-      return null
-    }
-    chunks.push(value)
-  }
-  const all = new Uint8Array(total)
-  let at = 0
-  for (const c of chunks) {
-    all.set(c, at)
-    at += c.byteLength
-  }
-  try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(all)
-  } catch {
-    return null
   }
 }

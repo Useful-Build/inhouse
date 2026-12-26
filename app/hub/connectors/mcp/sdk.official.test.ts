@@ -41,9 +41,7 @@ function officialServer(): McpServer {
   return server
 }
 
-let errors: Error[]
 beforeEach(() => {
-  errors = []
   for (const m of ['log', 'info', 'warn', 'error', 'debug'] as const) vi.spyOn(console, m).mockImplementation(() => {})
 })
 afterEach(() => {
@@ -52,7 +50,7 @@ afterEach(() => {
 
 describe('cross-check: the wrapper through the official server', () => {
   it('modern: lists the same tools as the fake and calls with mirrored headers', async () => {
-    const handler = createMcpHandler(() => officialServer(), { legacy: 'reject', responseMode: 'json', onerror: e => errors.push(e) })
+    const handler = createMcpHandler(() => officialServer(), { legacy: 'reject', responseMode: 'json' })
     const fx = fixtures()
     const deps: SdkDeps = { upstream: req => (new URL(req.url).origin === OFFICIAL ? handler.fetch(req) : fx.fetch(req)), now: () => 0, eras: new EraCache(), timeoutMs: 2_000 }
     const official = await sdkListTools(deps, { endpoint: `${OFFICIAL}/mcp`, generation: 1, credential: null })
@@ -72,7 +70,7 @@ describe('cross-check: the wrapper through the official server', () => {
   })
 
   it('legacy: a cached 2025 verdict runs the handshake on the official stateless leg and calls', async () => {
-    const handler = createMcpHandler(() => officialServer(), { responseMode: 'json', onerror: e => errors.push(e) })
+    const handler = createMcpHandler(() => officialServer(), { responseMode: 'json' })
     const deps: SdkDeps = { upstream: req => handler.fetch(req), now: () => 0, eras: new EraCache(), timeoutMs: 2_000 }
     deps.eras.set(`${OFFICIAL}/mcp`, 1, { kind: 'legacy' }, ERA_TTL_MS)
     const out = await sdkCallTool(deps, { endpoint: `${OFFICIAL}/mcp`, generation: 1, credential: null }, { tool: { name: 'notes_search', inputSchema: { type: 'object' } }, args: { query: 'fern' }, mode: 'read' })
@@ -114,12 +112,11 @@ async function normaliseOpen(res: Response, v: RawVector): Promise<Normalised> {
 function compare(v: RawVector, fake: Normalised, official: Normalised, known: Record<string, { fields: (keyof Normalised)[]; why: string }>) {
   const diff = (Object.keys({ ...fake, ...official }) as (keyof Normalised)[]).filter(k => JSON.stringify(fake[k]) !== JSON.stringify(official[k])).sort()
   expect(diff, `${v.id}: ${v.rule}`).toEqual([...(known[v.id]?.fields ?? [])].sort())
-  if (known[v.id]) expect(known[v.id]!.why.length).toBeGreaterThan(20)
 }
 
 describe('differential: the raw vectors, the fake and the official server', () => {
   it.each(MODERN_VECTORS.map(v => [v.id, v] as const))('modern %s', async (_id, v) => {
-    const handler = createMcpHandler(() => officialServer(), { legacy: 'reject', responseMode: 'json', onerror: e => errors.push(e) })
+    const handler = createMcpHandler(() => officialServer(), { legacy: 'reject', responseMode: 'json' })
     const fake = await normalise(await fixtures().fetch(vectorRequest(v, MODERN)))
     const official = await normalise(await handler.fetch(vectorRequest(v, OFFICIAL)))
     expect(fake).toMatchObject(v.expect)

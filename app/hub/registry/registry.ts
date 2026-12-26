@@ -100,9 +100,8 @@ export type ToolDef<I> = {
   run(ctx: ToolContext, input: I): Promise<HubResult<unknown>>
 }
 
-/** The connector kind (client credentials). `kind` may be left out: it defaults to `client_credentials`. */
+/** One connector: its account and scopes (client credentials) and its tools. */
 export type ConnectorModule = {
-  kind?: 'client_credentials'
   id: string
   accountId: string
   apiVersion?: string
@@ -159,7 +158,6 @@ export function buildRegistry(modules: readonly HubConnector[]): Registry {
   const tools = new Map<string, RegisteredTool>()
   const scopesByAccount = new Map<string, string>()
   for (const m of modules) {
-    if (m.kind !== undefined && m.kind !== 'client_credentials') throw new Error(`hub registry: connector "${String(m.id)}" kind isn't client_credentials`)
     if (typeof m.id !== 'string' || !ACCOUNT_ID.test(m.id)) throw new Error(`hub registry: bad connector id "${String(m.id)}"`)
     if (typeof m.accountId !== 'string' || !ACCOUNT_ID.test(m.accountId)) throw new Error(`hub registry: bad account id in connector "${m.id}"`)
     const read = [...(m.scopes?.read ?? [])]

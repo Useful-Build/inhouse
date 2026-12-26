@@ -9,7 +9,8 @@ import type { KeyRing } from '../crypto/keyring'
 import { checkGrantedScopes, describeScopeMismatch } from '../scope/scopes'
 import { createRenewalTracker } from '../oauth/flow'
 import { isStoredConnection, type StoredConnection } from '../connections/record'
-import { isConnectionAccount, RECORD, PENDING, COUNTER, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, MAX_COUNTER_TTL_MS, REJECTED_COOLDOWN_MS, usable, refreshDueAt, backoffFor, sha256Hex, type SignInRecord, type SignInDeps, type GrantOutcome, type Acquired } from './core-shared'
+import { isConnectionAccount, RECORD, PENDING, COUNTER, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, MAX_COUNTER_TTL_MS, REJECTED_COOLDOWN_MS, usable, refreshDueAt, backoffFor, type SignInRecord, type SignInDeps, type GrantOutcome, type Acquired } from './core-shared'
+import { sha256Hex } from '../connections/hash'
 
 export class SignInCoreRecord {
   protected readonly d: SignInDeps

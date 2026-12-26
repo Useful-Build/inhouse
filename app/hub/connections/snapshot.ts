@@ -38,7 +38,7 @@ import type { ConnectionListFreshness, ConnectionState, ConnectionTool, Connecti
 import { CONNECTION_CAPS } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { HUB_TOOL_NAME, ServerToolNameSchema, TOOL_TEXT_MAX } from '../index/schemas'
-import { canonicalJson, definitionHash } from './hash'
+import { canonicalJson, definitionHash, sha256Hex } from './hash'
 import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
@@ -50,13 +50,13 @@ import { classedBy, classOf, classOn, manifestOf, manifestStart, shownOf, starts
 /**
  * The admission bounds. Hard caps against a pathological or hostile definition (local `$ref` only, bounded size, depth,
  * properties and hops), sized so real servers' tools fit: Slack's official server writes long tool and parameter
- * descriptions (search syntax, message formatting), and the old 1024 and 200 rejected 13 of its 16 tools.
+ * descriptions (search syntax, message formatting).
  * The whole snapshot is bounded apart (CONNECTION_CAPS.snapshotBytes, record.ts `withSnapshot`).
  *
  * `schemaBytes` is what bounds a schema's cost: the prompt and code-mode declarations it becomes, what the record stores
  * and the walk here. The property count only refuses a schema made of thousands of tiny entries. Measured on the vendors'
  * API documents: Mailchimp's campaign create and edit take 232 and 231 entries (41 segment condition types of about 4
- * fields each) in about 43 KB, and 200 left both out; Klaviyo's widest tool inside the byte and depth bounds takes 105.
+ * fields each) in about 43 KB; Klaviyo's widest tool inside the byte and depth bounds takes 105.
  */
 export const TOOL_BOUNDS = {
   /** A schema's canonical JSON, in UTF-8 bytes. */
@@ -82,7 +82,7 @@ export const LIST_TTL = {
    * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits). A `tools/call` may take
    * MCP_CALL_TIMEOUT_MS (60 s) and the answer is checked against this when it lands, so the grace covers a read's
    * longest path: a handshake and a call, then on a session the server lost a new handshake and the call once more
-   * (2 x (20 s + 60 s)), and a margin. It was 30 s, under the 20 s request timeout.
+   * (2 x (20 s + 60 s)), and a margin.
    */
   callGraceMs: 2 * (MCP_TIMEOUT_MS + MCP_CALL_TIMEOUT_MS) + 10_000,
   /** Route 168 lists again at most this often, even for a list that is never fresh (a `ttlMs` of 0). */
@@ -210,14 +210,11 @@ export function schemaRefusal(schema: unknown): ToolRefusal | null {
   return visit(schema, 1)
 }
 
-/** Whether a schema keeps the bounds (`schemaRefusal`). */
-export const schemaWithinBounds = (schema: unknown): boolean => schemaRefusal(schema) === null
-
 /**
  * Why a listed tool can't be stored with its text, or null. The name is checked apart (`nextTools`). A tool's
  * `outputSchema` is never judged: the hub never stores it, never shows it to the model or a reviewer, and never
- * validates an answer against it (sdk.ts), so a large one no longer rejects a real tool. It still counts in the
- * definition's hash (hash.ts), so confirms made before this stay valid.
+ * validates an answer against it (sdk.ts), so a large one rejects no tool. It still counts in the
+ * definition's hash (hash.ts).
  */
 export function toolRefusal(t: Tool): ToolRefusal | null {
   if (typeof t.description !== 'string' && t.description !== undefined) return 'schema_shape'
@@ -227,17 +224,9 @@ export function toolRefusal(t: Tool): ToolRefusal | null {
   return schemaRefusal(t.inputSchema) ?? (t.inputSchema.type !== 'object' ? 'schema_shape' : null)
 }
 
-/** Whether a listed tool may be stored with its text (`toolRefusal`). */
-export const toolWithinBounds = (t: Tool): boolean => toolRefusal(t) === null
-
 // ---------- names ----------
 
 const NAME_LIMIT = 50
-
-async function sha256Hex(text: string): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('')
-}
 
 /** `<slug>_<tool>`, lower case, anything outside `[a-z0-9]` an underscore (before any cut). */
 export const baseHubName = (slug: string, tool: string): string => `${slug}_${tool.toLowerCase().replace(/[^a-z0-9]/g, '_')}`
@@ -309,13 +298,7 @@ export async function readList(list: ListRead, marked = false): Promise<ListedTo
         out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), rejected: true, why: 'schema_shape' })
         continue
       }
-      let why: ToolRefusal | null
-      try {
-        why = excluded ? 'header_rule' : toolRefusal(t)
-      } catch {
-        // Anything the walk can't read is outside the bounds, never a failed list.
-        why = 'schema_shape'
-      }
+      const why: ToolRefusal | null = excluded ? 'header_rule' : toolRefusal(t)
       out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), ...(why === null ? { rejected: false } : { rejected: true, why }) })
     }
   }
@@ -521,9 +504,9 @@ export const shouldRefreshForRead = (r: ConnectionRecord, nowMs: number): boolea
 /**
  * The list a call started on: one a refresh made for it stored, or one usable when it began, by its fetch time.
  * `untilMs`: how long it lets this call out, fixed when the call started (from that list's own freshness,
- * never from a newer list's `ttlMs`). Absent on a token made before it existed: the stored list's `ttlMs` then.
+ * never from a newer list's `ttlMs`).
  */
-export type Refreshed = { fetchedAtMs: number; untilMs?: number }
+export type Refreshed = { fetchedAtMs: number; untilMs: number }
 
 /**
  * Whether a call may use the stored list: fresh for a call (`isFreshForCall`), or the list the call started on (one a
@@ -538,8 +521,7 @@ export function freshForCall(r: Pick<ConnectionRecord, 'list' | 'lastError'>, re
   if (!refreshed || r.list === null || !r.list.complete || r.lastError !== null) return false
   // The stored list is the one the call started on or a newer one (another call's refresh may store one while
   // this call is in flight); the hash checks run against it. Until the deadline the call started with.
-  const until = refreshed.untilMs ?? refreshed.fetchedAtMs + r.list.ttlMs + LIST_TTL.callGraceMs
-  return r.list.fetchedAtMs >= refreshed.fetchedAtMs && nowMs < until
+  return r.list.fetchedAtMs >= refreshed.fetchedAtMs && nowMs < refreshed.untilMs
 }
 
 /** A call's token for the list it starts on, its deadline fixed now from that list's own freshness. */
@@ -554,8 +536,8 @@ type RefreshCtx = Pick<ObjectOpContext, 'read' | 'call' | 'now' | 'commit'>
  */
 const STOPPED_FAILURES: ReadonlySet<HubErrorCode> = new Set(['needs_key', 'credentials_rejected', 'key_unavailable', 'scope_mismatch', 'invalid_args'])
 
-/** A refresh's outcome: the record as it is after, and whether this refresh stored a complete list itself. */
 /**
+ * A refresh's outcome: the record as it is after, and whether this refresh stored a complete list itself.
  * `bytes`: what a script's refresh read, stored or not. `tooLarge`: the refresh was refused as too large for the
  * script's budget (its answer may have been refused unread, by its Content-Length, so `bytes` can be 0).
  */

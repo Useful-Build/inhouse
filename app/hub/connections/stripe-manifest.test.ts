@@ -82,7 +82,7 @@ describe("Stripe's generic read", () => {
     // JSON inside JSON inside a string, each level encoded again, read at every decoding: bounded, whatever it holds.
     let nest = 'x'
     for (let i = 0; i < 6; i++) nest = encodeURIComponent(JSON.stringify({ a: nest, b: nest, c: nest }))
-    expect([null, 'expand']).toContain(read({ params: nest }))
+    expect(read({ params: nest })).toBeNull()
     expect(read({ items: Array.from({ length: 5000 }, (_, i) => `item ${i}`) })).toBe('expand')
     expect(read({ items: Array.from({ length: 500 }, (_, i) => `item ${i}`) })).toBeNull()
   })

@@ -4,7 +4,7 @@
 // (the check's two lists, the snapshot, a confirm, a read, a replacement, a server that answers `mcp` with a redirect to
 // a listed address), every request that left and carries a key does so in the key's own header, to the one exact `mcp`
 // address, as a POST; no key is in a url or a body; and no request at all goes to any other listed address.
-// Plants (the PR body): a key attached to every listed address; a redirect followed with its headers; the key in a url.
+// Plants: a key attached to every listed address; a redirect followed with its headers; the key in a url.
 import { fc, test } from '@fast-check/vitest'
 import { expect, vi } from 'vitest'
 import { HELPDESK_KEY } from '../../test/upstreams/mcp/helpdesk'

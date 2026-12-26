@@ -5,35 +5,26 @@
 // call count is the fixture's own.
 // Ways it can fail (each turns a test here red): an error's text thrown away for a bare code; an error with nothing to
 // say passed on as an empty answer; a write that answered an error sent again; a kept part out of order.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, LEGACY, MODERN } from '../../testing/fixtures/kit'
-import { EraCache, sdkCallTool, type McpTarget, type SdkDeps } from './sdk'
+import { EraCache, sdkCallTool, type SdkDeps } from './sdk'
+import { def, expectSilentConsole, target, WRITE } from '../../testing/fixtures/sdk-kit'
 
 let fx: McpFixtures
 let deps: SdkDeps
-const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const
-let spies: ReturnType<typeof vi.spyOn>[]
 
 beforeEach(() => {
   fx = fixtures()
   deps = { upstream: fx.fetch, now: () => 1_000_000, eras: new EraCache(), timeoutMs: 2_000 }
-  spies = CONSOLE.map(m => vi.spyOn(console, m).mockImplementation(() => {}))
 })
 
-afterEach(() => {
-  // Nothing of a server's answer, an error's text least of all, is written to the console.
-  for (const [i, s] of spies.entries()) expect(s, `console.${CONSOLE[i]}`).not.toHaveBeenCalled()
-  vi.restoreAllMocks()
-})
+expectSilentConsole()
 
-const target = (endpoint: string): McpTarget => ({ endpoint, generation: 1, credential: null })
 const calls = (url: string) => {
   const u = new URL(url)
   return fx.log.for(u.host, u.pathname).filter(e => e.method === 'POST' && e.rpc === 'tools/call').length
 }
-const def = (name: string, inputSchema: Record<string, unknown> = { type: 'object' }) => ({ name, inputSchema: inputSchema as { type: 'object' } })
-const WRITE = def('notes_write', { type: 'object', properties: { folder: { type: 'string', 'x-mcp-header': 'Folder' }, text: { type: 'string' } }, required: ['folder', 'text'] })
 
 describe("a tool's own answer: its error and its parts", () => {
   /** Each fixture's `tools/call` reaches it (the count is the fixture's), and is answered with `result` instead. */

@@ -12,28 +12,18 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { FakeMcpServer, MCP_CORE_VERSION, mintTestCode, SLACK_TEST } from '../../test/upstreams/mcp/server'
+import { s256 } from '../../test/upstreams/mcp/wire'
 import { bindMcpStore, mcpStoreKey } from './mcp-store'
-
-class MemKv implements Pick<SyncKvStorage, 'get' | 'put'> {
-  readonly m = new Map<string, unknown>()
-  get<T>(key: string): T | undefined {
-    return this.m.has(key) ? (structuredClone(this.m.get(key)) as T) : undefined
-  }
-  put<T>(key: string, value: T): void {
-    this.m.set(key, structuredClone(value))
-  }
-}
+import { MemKv } from './mem-storage'
 
 const VERIFIER = 'test-verifier-0123456789-0123456789-0123456789'
-const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-const challenge = async () => b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(VERIFIER))))
 const SCOPES = ['search:read.public', 'channels:read', 'channels:history', 'users:read', 'chat:write']
 const WORKSPACE = { channels: [{ id: 'C0EVAL0002', name: 'support', private: false }], messages: [{ channel: 'C0EVAL0002', ts: '1764000000.000100', user: 'U0TEST0002', text: 'the planted message' }] }
 
 /** The connect's token request, as the hub sends it after the callback: answers the access (and refresh) token. */
 async function connect(fake: FakeMcpServer): Promise<{ access: string; refresh?: string }> {
   const authorize = new URL('https://slack.com/oauth/v2_user/authorize')
-  authorize.search = new URLSearchParams({ client_id: SLACK_TEST.clientId, redirect_uri: SLACK_TEST.redirectUri, code_challenge: await challenge(), scope: SCOPES.join(','), state: 's' }).toString()
+  authorize.search = new URLSearchParams({ client_id: SLACK_TEST.clientId, redirect_uri: SLACK_TEST.redirectUri, code_challenge: await s256(VERIFIER), scope: SCOPES.join(','), state: 's' }).toString()
   const { code } = await mintTestCode(authorize.toString())
   const res = await fake.fetch(new Request('https://slack.com/api/oauth.v2.user.access', {
     method: 'POST',

@@ -8,7 +8,8 @@ import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/in
 import { LIST_TTL_MS, MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { FIXTURE_DOMAIN, HOSTS } from '../../test/upstreams/mcp/wire'
 import { err } from '../index/errors'
-import { WRITE_RESULT_MAX_BYTES, WriteResultSchema, WriteToolInfoSchema } from '../index/schemas'
+import { WRITE_RESULT_MAX_BYTES } from '../index/contract'
+import { WriteResultSchema, WriteToolInfoSchema } from '../index/schemas'
 import { MCP_MAX_BYTES, type Upstream } from '../oauth/http'
 import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
@@ -16,7 +17,7 @@ import { objectOps, type ConnectionHooks } from './hooks'
 import { checkRecord, isWriteMode, withCredential, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { binding, ConnWorld, deferred, firstAdmin, run, server } from './testing/kit'
 import { LIST_DEADLINE_MS } from './list-budget'
-import { cutUtf8, writeResultOf, writeTool, writeToolsOf } from './write'
+import { writeResultOf, writeTool, writeToolsOf } from './write'
 
 // The node project ships the deployable manifests (none); these tests also see the fixtures', as the workers project does,
 // so `/lossy-known/mcp` is a server a manifest knows and `/lossy/mcp` one it doesn't.
@@ -776,50 +777,7 @@ describe('listWriteTools (N46)', () => {
   })
 
   it('writeToolsOf lists 1 callable write tool when live, listed and unpaused; empty for every non-live state, unlisted or paused', () => {
-    const hash = 'a'.repeat(64)
-    const liveRec: ConnectionRecord = {
-      v: 4,
-      kind: 'mcp_runtime',
-      accountId: 'mcp:slug',
-      slug: 'slug',
-      removed: false,
-      generation: 1,
-      policyRev: 2,
-      binding: {
-        transport: 'https',
-        path: 'none',
-        connector: null,
-        destinations: { mcp: MODERN_OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
-        key: null,
-        era: 'modern',
-        settings: {},
-      },
-      key: null,
-      client: null,
-      token: null,
-      refresh: null,
-      tools: [{
-        name: 'notes_write',
-        hubName: 'slug_notes_write',
-        title: null,
-        description: 'Add a note.',
-        inputSchema: { type: 'object', properties: {} },
-        readOnlyHint: false,
-        defHash: hash,
-        mode: 'write',
-        confirmedHash: hash,
-        confirmedGen: 1,
-        hidden: null,
-      }],
-      list: null,
-      trusted: false,
-      paused: false,
-      state: 'live',
-      preparedBy: 'mem_test',
-      preparedAtMs: 1,
-      lastError: null,
-      listed: true,
-    }
+    const liveRec = writeToolsRecord({ generation: 1, listed: true, paused: false, trusted: false, state: 'live', policyRev: 2, tools: [tool('a'.repeat(64), 1)] })
     // Positive control: live, listed, unpaused with 1 callable write tool lists 1.
     expect(writeToolsOf(liveRec)).toHaveLength(1)
     // Every non-live state lists nothing.
@@ -834,18 +792,6 @@ describe('listWriteTools (N46)', () => {
 })
 
 describe('exhaustive matrix and properties (fast-check)', () => {
-  it('the result cut keeps whole characters: a prefix of the text, within the bytes, and as long as fits', () => {
-    const bytes = (t: string) => new TextEncoder().encode(t).byteLength
-    fc.assert(fc.property(fc.string({ unit: 'binary', maxLength: 200 }), fc.nat(400), (text, max) => {
-      const cut = cutUtf8(text, max)
-      const chars = [...text]
-      const kept = [...cut].length
-      expect(bytes(cut)).toBeLessThanOrEqual(max)
-      expect(chars.slice(0, kept).join('')).toBe(cut)
-      if (kept < chars.length) expect(bytes(chars.slice(0, kept + 1).join(''))).toBeGreaterThan(max)
-    }))
-  })
-
   it('write invariant across all 140 era x gate x outcome combinations: refused => 0 POSTs & sent: no; sent => 1 POST & (ok iff clean, else sent: unknown)', async () => {
     const eras = ['modern', 'legacy'] as const
     // `older_hash`: pinned to a definition the server has since updated. The approval follows the tool, so it is sent.
@@ -983,19 +929,6 @@ describe('exhaustive matrix and properties (fast-check)', () => {
   it('a write tool confirmed in an earlier generation, for the hash it has now, is still a write tool', () => {
     // The property's shrunk counterexample from seed -770369067: a new sign-in or key moved the connection to
     // generation 2, and the tool confirmed in generation 1 keeps its confirm, as decision 0033 says.
-    const tool = (hash: string, confirmedGen: number): ConnectionToolRecord => ({
-      name: 't_one',
-      hubName: 'slug_t_one',
-      title: null,
-      description: 'desc',
-      inputSchema: { type: 'object', properties: {} },
-      readOnlyHint: null,
-      defHash: hash,
-      mode: 'write',
-      confirmedHash: hash,
-      confirmedGen,
-      hidden: null,
-    })
     checkWriteToolsOf({
       generation: 2,
       listed: true,
@@ -1018,6 +951,20 @@ type WriteToolsCase = {
   policyRev: number
   tools: ConnectionToolRecord[]
 }
+
+const tool = (hash: string, confirmedGen: number): ConnectionToolRecord => ({
+  name: 't_one',
+  hubName: 'slug_t_one',
+  title: null,
+  description: 'desc',
+  inputSchema: { type: 'object', properties: {} },
+  readOnlyHint: null,
+  defHash: hash,
+  mode: 'write',
+  confirmedHash: hash,
+  confirmedGen,
+  hidden: null,
+})
 
 function writeToolsRecord({ generation, listed, paused, trusted, state, policyRev, tools }: WriteToolsCase): ConnectionRecord {
   return {

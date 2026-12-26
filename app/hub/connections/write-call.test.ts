@@ -19,7 +19,7 @@ import { mcpWriteVia, runWriteAction, type WriteGatewayDeps } from '../outbox-en
 import * as G from './gateway'
 import { objectOps } from './hooks'
 import type { ConnectionRecord } from './record'
-import { binding, ConnWorld, firstAdmin, server } from './testing/kit'
+import { ConnWorld, firstAdmin, server, confirmModes, connectTools } from './testing/kit'
 import type { McpWriteInput } from './write-call'
 
 const MODERN_OPEN = `https://${HOSTS.modern}/open/mcp`
@@ -42,15 +42,7 @@ const reached = (url: string) => fx.log.for(new URL(url).host, new URL(url).path
 const toolCalls = (url: string) => reached(url).filter(e => e.rpc === 'tools/call').length
 
 async function prepareAndConfirm(url: string) {
-  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding(url, { path: 'none' }) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })).ok).toBe(true)
-  const r = record()
-  const hash = (name: string) => r.tools.find(t => t.name === name)!.defHash
-  const confirmed = await G.confirmConnectionTools(w.deps(), server, {
-    actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev,
-    tools: [{ name: 'notes_write', defHash: hash('notes_write'), mode: 'write' }, { name: 'notes_search', defHash: hash('notes_search'), mode: 'read' }],
-  })
-  expect(confirmed.ok).toBe(true)
+  await connectTools(w, { slug: 'helpdesk', url, modes: { notes_write: 'write', notes_search: 'read' } })
   fx.log.clear()
   fx.modern.writes.length = 0
   fx.legacy.writes.length = 0
@@ -102,10 +94,7 @@ describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY
     expect(await via(now)).toEqual({ ok: false, error: expect.objectContaining({ code: 'definition_changed' }), sent: 'no' })
     // A confirm that moves this tool's level (On to Ask each time, which an approval may still use) stops it too.
     const r = record()
-    const again = await G.confirmConnectionTools(w.deps(), server, {
-      actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev,
-      tools: [{ name: 'notes_write', defHash: r.tools.find(t => t.name === 'notes_write')!.defHash, mode: 'ask' }],
-    })
+    const again = await confirmModes(w, ID, { notes_write: 'ask' })
     expect(again.ok).toBe(true)
     const beforeConfirm = { ...now, expect: { ...now.expect, policyRev: r.policyRev } }
     expect(await via(beforeConfirm)).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
@@ -124,21 +113,14 @@ describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY
 
   it("a level change refuses only its own tool's held writes; a trust flip, pause or settings change refuses every tool's", async () => {
     await prepareAndConfirm(url)
-    const confirm = async (tools: { name: string; mode: 'read' | 'write' | 'ask' | 'off' }[]) => {
-      const r = record()
-      const res = await G.confirmConnectionTools(w.deps(), server, {
-        actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev,
-        tools: tools.map(t => ({ ...t, defHash: r.tools.find(x => x.name === t.name)!.defHash })),
-      })
-      expect(res.ok).toBe(true)
-    }
+    const confirm = async (modes: Parameters<typeof confirmModes>[2]) => expect((await confirmModes(w, ID, modes)).ok).toBe(true)
     // A second write tool on the same connection.
-    await confirm([{ name: 'notes_read', mode: 'ask' }])
+    await confirm({ notes_read: 'ask' })
     const pinned = (tool: string): McpWriteInput => input({ tool, expect: { ...input().expect, defHash: record().tools.find(t => t.name === tool)!.defHash } })
     // Two writes held at today's revision, one per tool; then an Admin moves notes_write to Ask each time.
     const heldX = pinned('notes_write')
     const heldY = { ...pinned('notes_read'), args: { id: 'n1' } }
-    await confirm([{ name: 'notes_write', mode: 'ask' }])
+    await confirm({ notes_write: 'ask' })
     expect(await via(heldX), 'the changed tool').toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
     expect(toolCalls(url)).toBe(0)
     expect(await via(heldY), 'the other tool').toMatchObject({ ok: true })
@@ -152,15 +134,7 @@ describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY
 
   it('a switch send goes only while the tool is On, an approval while On or Ask each time; Off sends neither', async () => {
     await prepareAndConfirm(url)
-    const setMode = async (mode: 'write' | 'ask' | 'off') => {
-      const r = record()
-      const hash = (name: string) => r.tools.find(t => t.name === name)!.defHash
-      const res = await G.confirmConnectionTools(w.deps(), server, {
-        actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev,
-        tools: [{ name: 'notes_write', defHash: hash('notes_write'), mode }, { name: 'notes_search', defHash: hash('notes_search'), mode: 'read' }],
-      })
-      expect(res.ok).toBe(true)
-    }
+    const setMode = async (mode: 'write' | 'ask' | 'off') => expect((await confirmModes(w, ID, { notes_write: mode, notes_search: 'read' })).ok).toBe(true)
     const send = (authority: 'switch' | 'approval') => { const i = input(); return via({ ...i, expect: { ...i.expect, authority } }) }
     await setMode('ask')
     expect(record().tools.find(t => t.name === 'notes_write')!.mode).toBe('ask')

@@ -11,6 +11,7 @@
 // - The hub trusts nothing the sandbox returns: a string of at most MAX_RETURN_BYTES (UTF-8), parsed here. The wrapper
 //   refuses a non-string or over-long return before it crosses; the hub's check stays.
 import { COMPATIBILITY_DATE, MAX_ERROR_CHARS, MAX_RETURN_BYTES } from './caps'
+import { sha256Hex } from '../connections/hash'
 
 export const BAD_RETURN = 'script must return a small JSON value'
 
@@ -73,11 +74,6 @@ export default {
 
 export const codeUserModule = (code: string): string => `export default async (shop, tools) => {\n${code}\n}\n`
 
-
-async function sha256Hex(text: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  return [...digest].map(b => b.toString(16).padStart(2, '0')).join('')
-}
 
 /** code_run's loader id: a pure function of the code and CODE_WRAPPER_VERSION. */
 export const codeScriptId = async (code: string): Promise<string> => `cr1-${await sha256Hex(`code_run\n${CODE_WRAPPER_VERSION}\n${code}`)}`

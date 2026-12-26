@@ -422,7 +422,6 @@ export class SignInCoreConnections extends SignInCoreRecord {
     return this.slackRecord(accountId) === null ? ok(null) : this.connectionStatus(accountId)
   }
 
-  /** What connectionCall gets from this object (connections/call.ts). */
   /**
    * One synchronous re-read, check and put. `call`: a call's write (afterCall), held to the whole call fence, pause
    * included. `op`: an operation on the record (objectOps), held to the record's half only, so it works while paused.
@@ -471,7 +470,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
   }
 
   /**
-   * An operation a later package runs inside this object (connections/hooks.ts `objectOps`); `not_built` until one does.
+   * An operation of connections/hooks.ts `objectOps`, run inside this object; `not_built` for a name it doesn't hold.
    * `as`: the member it acts for (a run's acting member, or the Admin who manages). Every operation (a list, a read, a
    * write, a confirm, a sign-in, a key, a trust flip, a check) on a personal connection runs only for its owner; to
    * anyone else, a system routine's run included, the connection is not there (`unknown_tool`), before the operation
