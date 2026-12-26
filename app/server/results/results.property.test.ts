@@ -21,7 +21,8 @@ import { ResultsAnswerSchema } from '../../shared/contract/results.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { itemId } from '../today/ids.ts'
 import { itemUpsert } from '../today/result.ts'
-import { addSlot } from '../today/test-kit.ts'
+import { slotRows } from '../today/test-kit.ts'
+import { readsTogether } from '../testing/reads-together.ts'
 import { stopBatch } from '../outbox/batch/send.ts'
 import { itemHub, pass } from '../outbox/batch/test-support.ts'
 import { ASKER, fresh, notices, outbox, requestCtx, rowOf, world } from '../outbox/test-support.ts'
@@ -31,6 +32,8 @@ import { resultsStore } from './store.ts'
 
 const db = env.DB
 const store = resultsStore({ db })
+/** The store for the recount, which reads eight answers of six statements each after every story. */
+const recounted = resultsStore({ db: readsTogether(db) })
 const DAY = 86_400_000
 const HOUR = 3_600_000
 const ZONES = ['America/New_York', 'Europe/Berlin', 'Pacific/Auckland'] as const
@@ -43,7 +46,9 @@ type Kind = keyof typeof GAP
 const KINDS = Object.keys(GAP) as Kind[]
 /** Noon UTC on a Monday near a month's end, so stories cross both a week and a month. */
 const START = Date.parse('2026-06-22T12:00:00Z')
-const localDate = (ms: number, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' }).format(ms)
+// One a zone: making a formatter costs far more than using it, and the recount asks for tens of thousands of dates.
+const DATES = new Map(ZONES.map(tz => [tz as string, new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' })]))
+const localDate = (ms: number, tz: string) => DATES.get(tz)!.format(ms)
 
 /** `left`: a team's rule left more of the kind out. `leftOut`: it left out all there was. */
 type Saw = { how: 'found'; records: string[]; left: boolean } | { how: 'clear' } | { how: 'unread' } | { how: 'leftOut' }
@@ -87,45 +92,47 @@ beforeEach(async () => {
   await db.batch([[ANA, 'member'], [BO, 'admin'], [CY, 'member']].map(([id, role]) =>
     db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', ?, 'active', ?, 1)").bind(id, role, id)))
 })
-async function clean(tz: string): Promise<void> {
-  await db.batch(['today_fixes', 'today_items', 'tool_calls', 'routine_slots', 'outbox_items', 'outbox_actions'].map(t => db.prepare(`DELETE FROM ${t}`)))
-  await db.prepare('DELETE FROM chats WHERE owner_id IN (?, ?)').bind(ANA, BO).run()
-  await db.batch(Object.entries(TASK_OF).map(([who, id]) => db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Task', 1, 1)").bind(id, who)))
-  await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:tz', ?, 1, 1, ?, 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(JSON.stringify(tz), BO).run()
-}
+const clean = (tz: string) => db.batch(cleaning(tz))
+const cleaning = (tz: string): D1PreparedStatement[] => [
+  ...['today_fixes', 'today_items', 'tool_calls', 'routine_slots', 'outbox_items', 'outbox_actions'].map(t => db.prepare(`DELETE FROM ${t}`)),
+  db.prepare('DELETE FROM chats WHERE owner_id IN (?, ?)').bind(ANA, BO),
+  ...Object.entries(TASK_OF).map(([who, id]) => db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Task', 1, 1)").bind(id, who)),
+  db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:tz', ?, 1, 1, ?, 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(JSON.stringify(tz), BO),
+]
 
 let n = 0
-async function addSteps(a: Action, at: number): Promise<string> {
+// Each adds its card's rows to `rows` and gives its id.
+function addSteps(rows: D1PreparedStatement[], a: Action, at: number): string {
   const ids = a.steps!.map(() => `ac_${String(++n).padStart(22, '0')}`)
   for (const [i, s] of a.steps!.entries()) {
     // A card nobody answered has every step waiting, and one that only ever waited lost no approval.
     const lapsed = a.by !== null && s.state === 'lapsed'
-    await db.prepare(
+    rows.push(db.prepare(
       `INSERT INTO outbox_actions (id, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash,
           records, units, card_json, approved_by, approved_at_ms, lapsed_reason, expires_at_ms, created_at_ms, updated_at_ms, kind, items_n, group_id, group_step)
         VALUES (?, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, 'h', 1, 1, ?, ?, ?, ?, 9e15, ?, ?, 'single', 0, ?, ?)`,
     ).bind(ids[i], a.by === null ? 'waiting' : lapsed ? 'withdrawn' : s.state, a.asked, a.approver, TASK_OF[a.asked]!, s.refund === null ? 'shopify.order.tag_add' : 'shopify.refund.create',
       JSON.stringify(s.refund === null ? {} : { amount: { minor: s.refund, currency: 'USD' } }), JSON.stringify({ title: `Secret ${ids[i]}`, lines: [], label: 'Shopify', ...(s.reads ? { reads: true } : {}) }),
-      lapsed ? null : a.by, lapsed || a.by === null ? null : at, lapsed ? 'paused' : null, at, at, ids[0], i + 1).run()
+      lapsed ? null : a.by, lapsed || a.by === null ? null : at, lapsed ? 'paused' : null, at, at, ids[0], i + 1))
   }
   return ids[0]!
 }
-async function addAction(a: Action, at: number): Promise<string> {
-  if (a.steps !== null) return addSteps(a, at)
+function addAction(rows: D1PreparedStatement[], a: Action, at: number): string {
+  if (a.steps !== null) return addSteps(rows, a, at)
   const id = `ac_${String(++n).padStart(22, '0')}`
   const batch = a.items !== null
   const args = JSON.stringify(a.refund !== null && !batch ? { amount: { minor: a.refund, currency: 'USD' } } : {})
   const operation = a.refund !== null && !batch ? 'shopify.refund.create' : 'shopify.order.tag_add'
-  await db.prepare(
+  rows.push(db.prepare(
     `INSERT INTO outbox_actions (id, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash,
         records, units, card_json, approved_by, approved_at_ms, result_json, expires_at_ms, created_at_ms, updated_at_ms, kind, items_n, approved_upto)
       VALUES (?, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, 'h', 1, 1, ?, ?, ?, ?, 9e15, ?, ?, ?, ?, ?)`,
   ).bind(id, a.by === null ? 'waiting' : batch ? batchState(a) : a.state, a.asked, a.approver, TASK_OF[a.asked]!, operation, args, JSON.stringify({ title: `Secret ${id}`, lines: [], label: 'Shopify', ...(a.reads ? { reads: true } : {}) }), a.by, a.by === null ? null : at,
-    a.toolError && a.state === 'sent' ? '{"toolError":true}' : null, at, at, batch ? 'batch' : 'single', a.items?.length ?? 0, batch ? Math.min(a.upto, a.items!.length) : null).run()
+    a.toolError && a.state === 'sent' ? '{"toolError":true}' : null, at, at, batch ? 'batch' : 'single', a.items?.length ?? 0, batch ? Math.min(a.upto, a.items!.length) : null))
   for (const [i, state] of (a.items ?? []).entries()) {
-    await db.prepare(
+    rows.push(db.prepare(
       `INSERT INTO outbox_items (item_id, action_id, n, chat_id, args_json, payload_hash, line, records, units, state, created_at_ms, updated_at_ms) VALUES (?, ?, ?, 'c_res', '{}', 'h', 'l', 1, 1, ?, ?, ?)`,
-    ).bind(`oi_res${++n}`, id, i + 1, state, at, at).run()
+    ).bind(`oi_res${++n}`, id, i + 1, state, at, at))
   }
   return id
 }
@@ -141,7 +148,8 @@ const refundsOf = (a: Action): number[] => (a.steps !== null ? a.steps.flatMap(s
 
 describe('Results', () => {
   test.prop([story, fc.constantFrom(...ZONES)], { numRuns: runs('default') })('every number is a recount of the records, in any period', async (steps, tz) => {
-    await clean(tz)
+    // The story's rows, written in one batch once it's told: a trip for each would be nearly all this test's time.
+    const rows = cleaning(tz)
     let now = START
     /** What the story says of each kind, in order: what every check that gave a result saw. */
     const seen: { at: number; date: string; saw: Record<Kind, Saw> }[] = []
@@ -152,13 +160,15 @@ describe('Results', () => {
       const date = localDate(now, tz)
       if (s.do === 'check') {
         const gaps = KINDS.filter(k => s.saw[k].how === 'unread').map(k => GAP[k])
-        const slot = await addSlot({
+        // Results reads no stock, so the slot comes without the stock reads.
+        const slot = slotRows({
           claimed: now, kind: 'manual', localDate: date, state: 'ended', ended: now + 1000,
           failure: s.failed ? 'run_failed' : gaps.length > 0 ? 'incomplete' : null, text: gaps.length > 0 ? `found 1 thing; couldn't read ${gaps.join(', ')}` : 'found 1 thing',
         })
         const left = KINDS.filter(k => { const one = s.saw[k]; return one.how === 'leftOut' || (one.how === 'found' && one.left) })
           .map(kind => ({ rule: `cr_${'a'.repeat(22)}`, kind, count: 1, sev: PROBLEM_KINDS[kind].sevs[0] }))
-        if (left.length > 0) await db.prepare('UPDATE routine_slots SET left_out_json = ? WHERE slot_key = ?').bind(JSON.stringify(left), slot.key).run()
+        rows.push(...slot.rows)
+        if (left.length > 0) rows.push(db.prepare('UPDATE routine_slots SET left_out_json = ? WHERE slot_key = ?').bind(JSON.stringify(left), slot.key))
         if (s.failed) continue
         for (const key of KINDS) {
           const one = s.saw[key]
@@ -167,10 +177,10 @@ describe('Results', () => {
             id: await itemId(key, date), key: key as ProblemKey, sev: PROBLEM_KINDS[key].sevs[0]!, area: PROBLEM_KINDS[key].area, title: `${key} ${date}`, sub: '', cost: null, costNote: '', next: 'Next', found: [],
             sources: one.records.map(r => ({ n: r, text: '' })), since: null, foundAt: { iso: new Date(now).toISOString(), ms: now }, routineRun: slot.runId,
           }
-          await itemUpsert(db, { slot_key: slot.key, local_date: date, claimed_at_ms: now }, slot.runId, item, now).run()
+          rows.push(itemUpsert(db, { slot_key: slot.key, local_date: date, claimed_at_ms: now }, slot.runId, item, now))
         }
         seen.push({ at: now, date, saw: s.saw })
-      } else if (s.do === 'action') actions.push({ id: await addAction(s.a, now), at: now, a: s.a })
+      } else if (s.do === 'action') actions.push({ id: addAction(rows, s.a, now), at: now, a: s.a })
       else {
         // A fix is started from a card, so its kind was found: the newest day's card, as that day's last find left it.
         const from = seen.findLast(c => c.saw[s.kind].how === 'found')
@@ -178,12 +188,12 @@ describe('Results', () => {
         if (from === undefined || card?.how !== 'found') continue
         const id = `fx_res${++n}`
         const chat = `c_${String(n).padStart(22, '0')}`
-        await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Fix', 1, 1)").bind(chat, ANA).run()
-        await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, fixed_at_ms, outcome, line, records_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '1 change done.', ?)")
-          .bind(id, s.kind, await itemId(s.kind, from.date), chat, ANA, now - 1, now, s.finished ? now : null, s.outcome, s.kept ? JSON.stringify(card.records) : null).run()
+        rows.push(db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Fix', 1, 1)").bind(chat, ANA), db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, fixed_at_ms, outcome, line, records_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '1 change done.', ?)")
+          .bind(id, s.kind, await itemId(s.kind, from.date), chat, ANA, now - 1, now, s.finished ? now : null, s.outcome, s.kept ? JSON.stringify(card.records) : null))
         if (s.finished) fixes.push({ id, kind: s.kind, at: now, chat, records: s.kept ? card.records : null })
       }
     }
+    await db.batch(rows)
     // Recount: the problems of each kind, one per unbroken run. Between two finds of one day the card can't say it was gone.
     const problems = KINDS.flatMap(kind => {
       const out: { kind: Kind; first: string; last: string; open: boolean }[] = []
@@ -204,7 +214,11 @@ describe('Results', () => {
     })
 
     const periods = ['2026-06', '2026-07', '2026-08', 'week-2026-06-22', 'week-2026-06-29', 'week-2026-07-06']
-    const answers = await Promise.all(periods.map(async p => ResultsAnswerSchema.parse(await store.read(p, { memberId: ANA, role: 'member' }, now))))
+    const [answers, other, admins] = await Promise.all([
+      Promise.all(periods.map(async p => ResultsAnswerSchema.parse(await recounted.read(p, { memberId: ANA, role: 'member' }, now)))),
+      recounted.read('2026-06', { memberId: CY, role: 'member' }, now),
+      recounted.read('2026-06', { memberId: BO, role: 'admin' }, now),
+    ])
     for (const r of answers) {
       const inside = (at: number) => localDate(at, tz) >= r.from && localDate(at, tz) < r.to
       expect(r.checks).toBe(seen.filter(c => inside(c.at)).length)
@@ -249,9 +263,8 @@ describe('Results', () => {
     expect(months.reduce((t, r) => t + r.changes.approved, 0)).toBe(actions.filter(x => x.a.by?.startsWith('m_') === true).reduce((t, { a }) => t + outcomesOf(a).length, 0))
     expect(months.reduce((t, r) => t + r.fixes.length, 0)).toBe(fixes.length)
     // Someone else's task and card are never named, and an Admin may open every card.
-    const other = (await store.read('2026-06', { memberId: CY, role: 'member' }, now))!
-    expect(other.fixes.every(f => f.taskId === null) && other.changes.rows.every(c => c.taskId === null && !c.what.startsWith('Secret'))).toBe(true)
-    expect((await store.read('2026-06', { memberId: BO, role: 'admin' }, now))!.changes.rows.every(c => !c.what.startsWith('A change'))).toBe(true)
+    expect(other!.fixes.every(f => f.taskId === null) && other!.changes.rows.every(c => c.taskId === null && !c.what.startsWith('Secret'))).toBe(true)
+    expect(admins!.changes.rows.every(c => !c.what.startsWith('A change'))).toBe(true)
   })
 
   test('a check just before the 7 days end never outweighs the one just after (failure 5)', () => {

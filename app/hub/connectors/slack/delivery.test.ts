@@ -72,8 +72,19 @@ const hostile = fc.array(fc.oneof(fc.constantFrom(...HOSTILE), fc.string({ maxLe
 describe('test 3: the hub re-checks whatever the server sent', () => {
   // A text that only repeats its title is one line, its link beside it.
   const repeated = 'https://evil.example.com/x'
+  // Connecting is nearly all of a run's time, and this is about what is posted after it. So Slack is connected once, and
+  // each run gets a new world (its own fakes and objects) over a copy of what that connection stored: nothing a run does
+  // reaches the next. A stored value is never changed in place (`MemStore` clones on the way in and out).
+  let first: Promise<DeliveryWorld> | undefined
+  const connectedCopy = async (): Promise<DeliveryWorld> => {
+    const from = (await (first ??= connected())).w
+    const w = deliveryWorld()
+    w.w.ringJson = from.ringJson
+    for (const [id, store] of from.stores) w.w.store(id).map = new Map(store.map)
+    return w
+  }
   test.prop([hostile, hostile, fc.boolean()], { numRuns: 120, examples: [[repeated, repeated, true]] })('no URL, mention or raw < reaches chat.postMessage', async (title, text, withLink) => {
-    const w = await connected()
+    const w = await connectedCopy()
     const r = await postToSlack(w.stub, SLACK, { channelId: 'C0TEST0001', title: title.slice(0, 40), text, ...(withLink ? { link: { kind: 'chat' as const, id: 'chat_1' } } : {}) })
     if (!r.ok) {
       // Only the bounds may refuse here, and then nothing was posted.
