@@ -60,10 +60,12 @@ export class AgentCoreStart extends AgentCoreAdmit {
       if ('missing' in found) return refuse('invalid')
       files = found.files
     }
-    // Before the turn is there to start, and only for a send that would go in: one refused takes nothing back.
+    // Before the turn is there to start, and only for a send that would go in: one refused takes nothing back. The turn isn't
+    // claimed first: a reset during the write would leave it to start with the old cards still waiting.
     if (extra === undefined && t.input.replacesTurn !== undefined) {
-      const no = this.admitRefusal(t) ?? await this.withdrawReplacedCards(t, t.input.replacesTurn)
-      if (no) return no
+      const back = this.admitRefusal(t) ?? await this.withdrawReplacedCards(t, t.input.replacesTurn)
+      if ('refused' in back) return back
+      return this.admit(t, hash, files, extra, back.tookBack)
     }
     return this.admit(t, hash, files, extra)
   }
@@ -78,8 +80,8 @@ export class AgentCoreStart extends AgentCoreAdmit {
     return this.answerOf(prior)
   }
 
-  /** The admission and the claim, in one synchronous step. */
-  protected admit(t: SubmitTurn, hash: string, files: ChatFile[], extra?: Extra): SendTurnResult | Refusal {
+  /** The admission and the claim, in one synchronous step. `tookBack`: as `admitRefusal`'s. */
+  protected admit(t: SubmitTurn, hash: string, files: ChatFile[], extra?: Extra, tookBack = false): SendTurnResult | Refusal {
     const prior = this.byKey(t.chatId, t.input.clientTurnKey)
     if (prior) return this.replay(prior, hash, t.by.memberId)
     if (extra?.admitIf !== undefined && !extra.admitIf()) return refuse('conflict')
@@ -88,7 +90,7 @@ export class AgentCoreStart extends AgentCoreAdmit {
       const stale = this.jobs.admitRefusal(extra.job, t.chatId)
       if (stale) return stale
     }
-    const no = this.admitRefusal(t, extra)
+    const no = this.admitRefusal(t, extra, tookBack)
     if (no) return no
     const member = t.by.memberId
     const cs = this.chatState(t.chatId)
@@ -177,6 +179,8 @@ export class AgentCoreStart extends AgentCoreAdmit {
     // While a turn exists the authority sweep runs every 5 minutes (4.10).
     sweepBy(this.sql, this.d.scheduler, now + SWEEP_EVERY_MS)
     const claimed = this.advance(runId)
+    // The brand was paused while the cards were taken back: the turn is cancelled as Pause cancels a queued one, its question kept.
+    if (tookBack && this.paused()) this.fence(this.turn(turnId)!, { cancel: 'paused' })
     const position = claimed === turnId ? 'starting' : 'queued'
     this.sql.exec('UPDATE turns SET answer_position = ? WHERE turn_id = ?', position, turnId)
     return { runId, turnId, messageId: `${turnId}.u`, position }

@@ -140,14 +140,17 @@ export const noWaitingDup = (from: { chatId: string; origin: string }, payloadHa
   return { sql: `SELECT 1 WHERE NOT EXISTS (${held.sql})`, params: held.params }
 }
 
-export type OneCallBatch = { kind: 'run'; grantId: string; tz: string } | { kind: 'exact' }
+/** `over`: whether the asking turn is over (exists.ts `turnOver`), asked right before the write. */
+export type OneCallBatch = { kind: 'run'; grantId: string; tz: string; over: () => Promise<boolean> } | { kind: 'exact' }
 
 /**
  * Way 1: the call's own batch. `run`: approved under the grant, its one use reserved for all its units first, the row only
  * where that use exists and the gate is open (the use goes again in the same batch otherwise). `exact`: a waiting `bulk`
- * card. Returns the row, or null when the insert didn't apply (the caller reads why).
+ * card. Returns the row, null when the insert didn't apply (the caller reads why), or `turn_over`, with nothing written.
  */
-export async function oneCallBatch(d: BatchRequestDeps, c: Call, how: OneCallBatch): Promise<OutboxActionRow | null> {
+export async function oneCallBatch(d: BatchRequestDeps, c: Call, how: { kind: 'exact' }): Promise<OutboxActionRow | null>
+export async function oneCallBatch(d: BatchRequestDeps, c: Call, how: OneCallBatch): Promise<OutboxActionRow | 'turn_over' | null>
+export async function oneCallBatch(d: BatchRequestDeps, c: Call, how: OneCallBatch): Promise<OutboxActionRow | 'turn_over' | null> {
   const items = await splitItems(c)
   const id = newActionId()
   const stamp = writeStamp(d.requestId)
@@ -168,6 +171,7 @@ export async function oneCallBatch(d: BatchRequestDeps, c: Call, how: OneCallBat
     },
   }, mine))
   if (how.kind === 'run') {
+    if (await how.over()) return 'turn_over'
     await runBatch(d.db, [
       reserveUseSql({ actionId: id, actionRev: 1, grantId: how.grantId, day: dayOfUse(d.nowMs, how.tz), units: c.r.units, atMs: d.nowMs }),
       row('approved', 'run', null, how.grantId, [unreleasedUse(id, 1), { sql: GATE_OPEN, params: [] }]),

@@ -32,6 +32,11 @@ describe('the payload hash (failure 1)', () => {
     for (const h of hashes) expect(h).not.toBe(base)
     expect(new Set(hashes).size).toBe(changed.length)
   })
+  it('covers the turn a send replaces, and a send that replaces none hashes as it always has', async () => {
+    const [none, one, two] = await Promise.all([undefined, 't_one', 't_two'].map(replacesTurn => submitPayloadHash({ ...BASE, replacesTurn })))
+    expect(none).toBe(await submitPayloadHash(BASE))
+    expect(new Set([none, one, two]).size).toBe(3)
+  })
   it('through the engine: the same input dedupes even after a settings change; a changed field is key_reused', () => inAgent(async h => {
     const first = await h.submit('c1', 'key-hash1', { text: 'same' })
     // A different resolved model, effort and turn budget (a settings change), the caller's input byte-for-byte equal.

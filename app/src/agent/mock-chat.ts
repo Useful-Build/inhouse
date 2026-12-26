@@ -196,7 +196,7 @@ export class ChatEngine {
     const bad = this.sendRefusal(input)
     if (bad) return bad
     // The same key and payload answers the same turn; the same key with another payload is refused. Checked before any other rule.
-    const hash = JSON.stringify([input.text, input.quote ?? null, input.priority ?? 'next', input.model, input.replacesRun ?? null, input.attachments ?? []])
+    const hash = JSON.stringify([input.text, input.quote ?? null, input.priority ?? 'next', input.model, input.replacesRun ?? null, input.replacesTurn ?? null, input.attachments ?? []])
     const keyed = this.sendKeys.get(`${chatId}/${input.clientTurnKey}`)
     if (keyed) return keyed.hash === hash ? Promise.resolve(keyed.result) : this.h.rejected(CONFLICT, 'That key was already used for another message.', true, { reason: REASON.keyReused })
     if (this.h.state.paused !== null) return this.h.rejected(FORBIDDEN, 'Your Inhouse agent is paused.', true, { reason: REASON.paused })

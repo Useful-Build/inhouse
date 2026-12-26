@@ -217,6 +217,7 @@ export interface SubmitPayload {
   outputFormat?: unknown
   onEnd?: unknown
   connectionsOff?: readonly string[]
+  replacesTurn?: string
 }
 
 /**
@@ -232,6 +233,8 @@ export async function submitPayloadHash(input: SubmitPayload): Promise<string> {
     effort: input.effort, priority: input.priority, outputFormat: input.outputFormat, onEnd: input.onEnd,
     // Only when some are off, so a send with none hashes as every send before the field did.
     connectionsOff: connectionsOffOf(input.connectionsOff),
+    // Another target takes back other cards, so it's another send.
+    replacesTurn: input.replacesTurn,
   }
   return sha256Hex(canonicalJson(payload))
 }

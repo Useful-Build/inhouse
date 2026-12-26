@@ -1,5 +1,6 @@
 // A Stop that lands between a write call's admission and its store, when the change needs no card. Ways it can fail:
 //  1. it is stored approved after the Stop, so it goes out (one record, or several, which are stored as a list);
+//     The last read before the write counts too, and it isn't the details' (the brand's time zone, for the grant's day);
 //  2. nobody can say whether the turn still runs, and it is stored anyway.
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
@@ -28,8 +29,8 @@ function setup() {
   rpc.askWaitAnswer = { wait: false, why: 'busy' }
   rpc.askTurnLiveAnswer = true
   rpc.hubAccountsAnswer = [...HUB_FACTS]
-  const call = (orders: readonly number[]) => callAction(GRANT, 'shopify_order_tag_add', { orderIds: orders.map(o => `gid://shopify/Order/${o}`), tags: ['vip'] },
-    { db, rpc, now: () => T0, requestId: () => fresh('req'), log: () => {}, sleep: async () => {} })
+  const call = (orders: readonly number[], d1: D1Database = db) => callAction(GRANT, 'shopify_order_tag_add', { orderIds: orders.map(o => `gid://shopify/Order/${o}`), tags: ['vip'] },
+    { db: d1, rpc, now: () => T0, requestId: () => fresh('req'), log: () => {}, sleep: async () => {} })
   return { rpc, call }
 }
 const stored = async () => (await db.prepare('SELECT (SELECT COUNT(*) FROM outbox_actions) + (SELECT COUNT(*) FROM permission_uses) AS n').first<number>('n'))!
@@ -46,6 +47,25 @@ it.each([['one order', [1]], ['two orders', [1, 2]]])('a Stop while the details 
   // Still running, the same call is stored approved.
   const still = setup()
   expect((await still.call(orders)).structuredContent).toMatchObject({ status: 'approved' })
+})
+
+it.each([['one order', [1]], ['two orders', [1, 2]]])('a Stop while the time zone is read stores nothing (%s)', async (_name, orders) => {
+  const { rpc, call } = setup()
+  let read = 0
+  const slow = {
+    batch: (s: D1PreparedStatement[]) => db.batch(s),
+    prepare: (q: string) => {
+      if (q.includes("'g:tz'")) {
+        read++
+        rpc.askTurnLiveAnswer = false
+      }
+      return db.prepare(q)
+    },
+  } as unknown as D1Database
+  expect((await call(orders, slow)).structuredContent).toMatchObject({ error: 'turn_over' })
+  expect(read).toBe(1)
+  expect(await stored()).toBe(0)
+  expect(rpc.calls.map(c => c.method)).not.toContain('poke')
 })
 
 it('when nobody can say whether the turn still runs, the call fails and nothing is stored', async () => {
