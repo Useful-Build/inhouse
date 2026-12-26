@@ -67,8 +67,8 @@ export interface PersonDeletionPlan {
   readonly counts: Readonly<Record<string, number>>
   readonly atMs: number
   readonly steps: readonly Step[]
-  /** C1's custom parts the run does (none when absent). */
-  readonly parts?: readonly CustomPart[]
+  /** C1's custom parts the run does. */
+  readonly parts: readonly CustomPart[]
 }
 
 type Step = { entry: TableEntry; rule: Extract<DeletionRule, { action: 'pseudonymise' | 'delete_rows' | 'delete_objects' }> }
@@ -131,7 +131,7 @@ async function check(db: D1Database, memberId: string, lastAdmin: boolean): Prom
 }
 
 /** The notices part: the person's member notices, and their reads that the `notice_reads` step (if any) leaves. */
-function noticeStatements(memberId: string, readsStep: boolean) {
+export function noticeStatements(memberId: string, readsStep: boolean) {
   const theirs = 'SELECT id FROM notices WHERE audience_member_id = ?'
   const readsWhere = `notice_id IN (${theirs})${readsStep ? ' AND member_id <> ?' : ''}`
   const readsParams = readsStep ? [memberId, memberId] : [memberId]
@@ -241,8 +241,7 @@ const only = (c: Readonly<Record<string, number>>, agent: boolean) => Object.fro
 export async function runPersonDeletion(deps: DeletionDeps, plan: PersonDeletionPlan, testing: DeletionTesting = {}): Promise<PersonDeletionResult> {
   if (!issued.has(plan)) throw new Error('person deletion: runs only from a plan made by planPersonDeletion')
   const { db, bucket, at } = deps
-  const { memberId, steps } = plan
-  const parts = plan.parts ?? []
+  const { memberId, steps, parts } = plan
   const checked = await check(db, memberId, false)
   if ('refused' in checked) return checked
   const counted = await countAll(deps, steps, parts, memberId, checked.row)
@@ -300,10 +299,8 @@ export async function runPersonDeletion(deps: DeletionDeps, plan: PersonDeletion
   // bind one parameter however many chats the person has, but the batch is one transaction, and D1 caps a query's time
   // (https://developers.cloudflare.com/d1/platform/limits/, read 2026-11-22). A person with very many chats may need it
   // chunked by chats; nothing calls this job yet, and F1's entry point (a due task) is where that chunking would go.
-  const rowSteps = steps.filter(s => s.rule.action === 'delete_rows')
-  const batch: { store: string; stmt: ReturnType<typeof stmt> }[] = rowSteps.map(({ entry: e, rule }) => ({
-    store: e.name, stmt: stmt(`DELETE FROM ${ident(e.name)} WHERE ${ident((rule as { column: string }).column)} = ?`, memberId),
-  }))
+  const batch: { store: string; stmt: ReturnType<typeof stmt> }[] = steps.flatMap(({ entry: e, rule }) =>
+    (rule.action === 'delete_rows' ? [{ store: e.name, stmt: stmt(`DELETE FROM ${ident(e.name)} WHERE ${ident(rule.column)} = ?`, memberId) }] : []))
   if (parts.includes('notices')) for (const st of noticeStatements(memberId, readsStepIn(steps)).run) batch.push({ store: 'notices', stmt: st })
   if (parts.includes('questions')) for (const st of questionStatements(memberId).run) batch.push({ store: 'questions', stmt: st })
   if (parts.includes('outbox')) for (const st of outboxStatements(memberId).run) batch.push({ store: 'outbox_actions', stmt: st })

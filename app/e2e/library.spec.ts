@@ -390,7 +390,7 @@ test('the sample HTML dashboard opens in the viewer\'s sandboxed frame and its o
 })
 
 test('a page that can\'t be loaded says so and keeps Download in reach, with no server answer in a frame', async ({ page }) => {
-  // Review round 1 (Sonnet): a 404 or a lapsed sign-in showed the server's JSON in a white frame.
+  // A 404 or a lapsed sign-in showed the server's JSON in a white frame.
   await page.route('**/library/weekly-numbers-dashboard.html', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":{"code":"not_found"}}' }))
   await start(page)
   await cards(page).filter({ hasText: 'weekly-numbers-dashboard.html' }).first().click()

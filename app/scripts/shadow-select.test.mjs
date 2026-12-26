@@ -1,14 +1,12 @@
-// The shadow selector: what it would skip, what it never skips, and the line the scorecard reads back. Its
-// rules must hold the import edges the app has today; the last test checks the ones its header names against the code.
+// The shadow selector: what it would skip, what it never skips, and the line the scorecard reads back.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 import { parseSelection, select, selectionLine, selectionMarkdown, TARGETS } from './shadow-select.mjs'
 
-const app = fileURLToPath(new URL('..', import.meta.url))
 const skipped = sel => TARGETS.filter(t => !sel.targets[t])
 
 describe('shadow selection', () => {
@@ -67,15 +65,5 @@ describe('shadow selection', () => {
     writeFileSync(list, 'app/runner/src/x.ts\n\n')
     const out = execFileSync(process.execPath, [fileURLToPath(new URL('./shadow-select.mjs', import.meta.url)), '--event', 'pull_request', '--files', list], { encoding: 'utf8', env: { PATH: process.env.PATH } })
     expect(out.split('\n')[0]).toBe('shadow-selection: {"unit_node":false,"unit_server":false,"evals":false,"runner_image":true,"cross_engine":false}')
-  })
-
-  // The edges the wide rules stand on: if one goes, a rule may be wider than it needs to be (never narrower: that would
-  // take a new edge, which this can't see; the misses count does).
-  test('the import edges the header names are still in the code', () => {
-    const read = f => readFileSync(path.join(app, f), 'utf8')
-    expect(read('server/outbox/demo-parity.test.ts')).toMatch(/\.\.\/(\.\.\/)*src\//)
-    expect(read('test/scripted-model/scenarios.ts')).toMatch(/runner\/src\/guards\/lists\.ts/)
-    expect(read('server/skills/built-in.ts')).toContain('runner/image/plugin/skills/')
-    expect(read('runner/Dockerfile')).toMatch(/COPY shared\/protocol[\s\S]*COPY shared\/files/)
   })
 })

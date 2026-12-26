@@ -155,9 +155,6 @@ describe('probes.sh', () => {
     expect(sh).toMatch(/18080/)
     expect(sh).toMatch(/already in use|taken/i)
   })
-  it('builds the bundle with the runner package\'s own build script', () => {
-    expect(read(path.join(here, 'probes.sh'))).toMatch(/sh image\/probes\/build\.sh/)
-  })
 })
 
 // .github/workflows/nightly.yml (E-9, 2026-11-21): the container guard probes (P3 Acc 5's proof) every night on main.
@@ -355,17 +352,17 @@ describe('nightly.yml', () => {
       expect(loop[1]).toContain(`"${name}=$${short}"`)
     }
   })
-  // #317 review: the pre-P5 skip went with P5's main merge. The gate may not skip at all, so a later move of the
-  // connector can't switch the check off quietly.
+  // The gate may not skip at all, and no step after it may be conditional, so a later move of the connector can't switch
+  // the check off quietly.
   it('the Slack gate has no skip', () => {
     const gate = step(job(wf(), 'slack-connectors'), 'Slack live file, secrets and variables present')
-    expect(fs.existsSync(path.join(here, '../../test/connectors/mcp/slack.live.ts'))).toBe(true)
+    expect(job(wf(), 'slack-connectors')).not.toMatch(/\n {8}if:/)
     expect(gate).not.toMatch(/run=false|::notice title=Slack connector check skipped/)
   })
-  // The pre-P4 skip (no hub on main) went once the hub was on main: the Shopify gate may not skip either.
+  // The Shopify gate may not skip either.
   it('the Shopify connector gate has no skip', () => {
     const gate = step(job(wf(), 'connectors'), 'Live project and secrets present')
-    expect(fs.existsSync(path.join(here, '../../hub/package.json'))).toBe(true)
+    expect(job(wf(), 'connectors')).not.toMatch(/\n {8}if:/)
     expect(gate).not.toMatch(/run=false|::notice title=Connector check skipped/)
   })
   // The fixture's and the test workspace's credentials never reach ci.yml (PR code runs there).

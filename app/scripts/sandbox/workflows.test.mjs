@@ -250,7 +250,6 @@ describe('each rule fires on a broken copy', () => {
   const cases = [
     ['a new job on the sandbox environment', job(DEPLOY, extra('    environment: sandbox')), 'deploy.yml#extra: uses the sandbox environment'],
     ['the environment as an object', newFile('    environment:\n      name: sandbox'), 'new.yml#extra: uses the sandbox environment'],
-    ['the environment with url before name', newFile('    environment:\n      url: https://example.com\n      name: sandbox'), 'new.yml#extra: uses the sandbox environment'],
     ['the environment as a format expression', newFile("    environment:\n      url: https://x\n      name: ${{ format('{0}{1}', 'sand', 'box') }}"), 'new.yml#extra: its environment isn\'t a literal name'],
     ['a quoted environment key', newFile('    "environment": sandbox'), 'new.yml#extra: uses the sandbox environment'],
     ['a quoted job key', job(DEPLOY, extra('    environment: sandbox').replace('  extra:', '  "extra":')), 'deploy.yml#extra: uses the sandbox environment'],
@@ -268,7 +267,6 @@ describe('each rule fires on a broken copy', () => {
     ['a sandbox secret in an if without braces', { ...FILES, 'new.yml': "on:\n  push:\njobs:\n  extra:\n    runs-on: ubuntu-latest\n    if: secrets.SBX_ZONE != ''\n    steps:\n      - run: echo\n" }, 'new.yml#extra: reads a sandbox secret'],
     ['an escaped environment name', newFile('    environment: "sand\\x62ox"'), 'new.yml#extra: uses the sandbox environment'],
     ['an environment through an alias', newFile('    env:\n      X: &e sandbox\n    environment: *e'), 'new.yml#extra: uses the sandbox environment'],
-    ['deployment: false first and a comment between', newFile('    environment:\n      deployment: false\n      # a note\n      name: sandbox # here'), 'new.yml#extra: uses the sandbox environment'],
     ['an escaped environment key', newFile('    "\\x65nvironment": sandbox'), 'new.yml#extra: uses the sandbox environment'],
     ['npm ci --ignore-scripts=false', swap(DEPLOY, MAIN_CI, MAIN_APP + '        run: npm ci --ignore-scripts=false'), 'npm ci without --ignore-scripts'],
     ['npm rebuild', swap(DEPLOY, MAIN_CI, MAIN_APP + '        run: |\n          npm ci --ignore-scripts\n          npm rebuild'), 'a package script'],

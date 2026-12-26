@@ -1,4 +1,4 @@
-// The P5 import boundary (p5-orchestrator.md section 2, approved as an orchestrator line in #251): app/server/egress/**
+// The egress import boundary: app/server/egress/**
 // may not import app/server/api/connect.ts, app/server/api/tools.ts, app/server/notify-slack/** or the hub's
 // ConnectGateway or DeliveryGateway types. The rule is oxlint's `no-restricted-imports` in .oxlintrc.json, scoped to
 // that folder by an override. This test runs the real config over a scratch tree laid out like app/: each forbidden
@@ -37,11 +37,11 @@ describe('the P5 import boundary', () => {
       'server/egress/c.ts': "import { postToSlack } from '../notify-slack/post.ts'\nexport const c = postToSlack\n",
       'server/egress/d.ts': "import type { ConnectGateway } from '../../hub/index/contract.ts'\nexport const d: ConnectGateway | null = null\n",
       'server/egress/deep/e.ts': "import type { DeliveryGateway } from '../../../hub/index/contract.ts'\nexport const e: DeliveryGateway | null = null\n",
-      // P5 W4 (B2, 2026-11-21): the notifications tool's handler and its delivery types are off limits too.
+      // The notifications tool's handler and its delivery types are off limits too.
       'server/egress/f.ts': "import { notificationSend } from '../mcp/tools/notifications/send.ts'\nexport const f = notificationSend\n",
       'server/egress/g.ts': "import { handlers } from '../mcp/tools/notifications/index.ts'\nexport const g = handlers\n",
       'server/egress/h.ts': "import type { PostNoticeRequest } from '../../hub/index/contract.ts'\nexport const h: PostNoticeRequest | null = null\n",
-      // Review round 1: deliveryOf from deps.ts, and the folder itself (its index).
+      // deliveryOf from deps.ts, and the folder itself (its index).
       'server/egress/i.ts': "import { deliveryOf } from '../mcp/tools/notifications/deps.ts'\nexport const i = deliveryOf\n",
       'server/egress/j.ts': "import { handlers } from '../mcp/tools/notifications'\nexport const j = handlers\n",
       // The pack rule's negations can't live in this override (oxlint treats a negated match as allowed for the whole
@@ -97,7 +97,6 @@ describe('the outbox dispatcher boundary', () => {
 // over a scratch tree for each root. A new registry file needs a negation line in the core group of .oxlintrc.json.
 const ROOTS = ['server', 'hub', 'shared', 'src', 'worker', 'runner']
 const PACK_ROOTS = ['server', 'hub', 'shared']
-const ALL = ROOTS
 /** Whether `file` (a path under the scratch app/) has a restricted-import hit. */
 const hitsIn = (r, file) => lines(r.out).some(l => l.startsWith(`${file}:`))
 const imp = (spec, name = 'x') => `import { ${name} } from '${spec}'\nexport const v = ${name}\n`
@@ -117,7 +116,7 @@ describe('the M7 pack import rule: forbidden', () => {
     }
     // Every root's core may not reach into another root's packs either (the scratch tree is checked as one app/).
     for (const other of PACK_ROOTS) if (other !== root) files[`${root}/cross-${other}.ts`] = imp(`../${other}/packs/p/a.ts`)
-    const r = lint(files, ALL)
+    const r = lint(files, ROOTS)
     expect(r.status).toBe(1)
     for (const f of Object.keys(files)) expect(hitsIn(r, f), f).toBe(true)
   })
@@ -142,7 +141,7 @@ describe('the M7 pack import rule: forbidden', () => {
       [`${root}/packs/p/a/b/c/e/f/g.ts`]: imp('../../../../../../installed.ts'),
       [`${root}/packs/p/n.ts`]: imp('../installed.ts?raw'),
     }
-    const r = lint(files, ALL)
+    const r = lint(files, ROOTS)
     expect(r.status).toBe(1)
     for (const f of Object.keys(files)) expect(hitsIn(r, f), f).toBe(true)
   })
@@ -156,7 +155,7 @@ describe('the M7 pack import rule: look-alike folders', () => {
       'server/outbox/packs/fake/bridge.ts': imp('../../../packs/real/a.ts'),
       'hub/x/packs/y/bridge.ts': imp('../../../packs/real/a.ts'),
     }
-    const r = lint(files, ALL)
+    const r = lint(files, ROOTS)
     expect(r.status).toBe(1)
     for (const f of Object.keys(files)) expect(hitsIn(r, f), f).toBe(true)
   })
@@ -179,7 +178,7 @@ describe('the M7 pack import rule: allowed', () => {
       [`${root}/packs/p/operations/e.ts`]: imp('./d.ts'),
       [`${root}/packs/p/routines/f.ts`]: imp('../operations/d.ts'),
       [`${root}/packs/p/types-user.ts`]: imp('../types.ts'),
-    }, ALL)
+    }, ROOTS)
     expect(lines(r.out)).toEqual([])
     expect(r.status).toBe(0)
   })
@@ -190,7 +189,7 @@ describe('the M7 pack import rule: allowed', () => {
       'hub/packs/p/a.ts': imp('../../../shared/packs/p/pack.ts'),
       'server/packs/p/b.ts': imp('../../../shared/packs/types.ts'),
       'src/core.ts': imp('../shared/packs/installed.ts'),
-    }, ALL)
+    }, ROOTS)
     expect(lines(r.out)).toEqual([])
     expect(r.status).toBe(0)
   })
@@ -204,7 +203,7 @@ describe('the M7 pack import rule: allowed', () => {
       [`${root}/packs/p/a.test.ts`]: imp('../installed.ts'),
       [`${root}/packs/p/testing/kit.ts`]: imp('../../installed.ts'),
       [`${root}/packs/p/sub/testing/kit.ts`]: imp('../../../installed.ts'),
-    }, ALL)
+    }, ROOTS)
     expect(lines(r.out)).toEqual([])
     expect(r.status).toBe(0)
   })
@@ -217,7 +216,7 @@ describe('the M7 pack import rule: allowed', () => {
       'server/egress/fine.test.ts': imp('../outbox/store.ts'),
       // Stricter than N74 on purpose: a test file under server/egress/ keeps the egress override, which carries the core rule.
       'server/egress/pack.test.ts': imp('../packs/p/a.ts'),
-    }, ALL)
+    }, ROOTS)
     expect(r.status).toBe(1)
     expect(hitsIn(r, 'server/egress/a.ts')).toBe(true)
     expect(hitsIn(r, 'server/egress/b.ts')).toBe(true)
@@ -246,7 +245,7 @@ function packRuleBreaks(base) {
     ? readdirSync(dir, { withFileTypes: true }).flatMap(e => e.name === 'node_modules' ? [] : e.isDirectory() ? files(join(dir, e.name)) : /\.[cm]?[jt]sx?$/.test(e.name) ? [join(dir, e.name)] : [])
     : []
   const bad = []
-  for (const root of ['server', 'hub', 'shared', 'src', 'worker', 'runner']) {
+  for (const root of ROOTS) {
     for (const f of files(join(base, root))) {
       const rel = relative(base, f)
       if (EXEMPT.test(rel)) continue

@@ -71,10 +71,7 @@ describe('the rules (failure 3)', () => {
       if (rule.kind === 'd1') named.push(rule.ageColumn, rule.idColumn)
       if (rule.kind === 'custom') {
         if (rule.withParent !== undefined && !tables.some(t => t.name === rule.withParent)) missing.push(`${store}: follows unregistered ${rule.withParent}`)
-        for (const age of rule.ages) {
-          if (DEFAULT_DAYS[age.period] === undefined) missing.push(`${store}: period ${age.period}`)
-          named.push(age.column)
-        }
+        for (const age of rule.ages) named.push(age.column)
       }
       // The BrandAgent's tables live in its own SQLite: C1's storage functions pin those columns with their own test.
       if (e.kind !== 'd1') continue

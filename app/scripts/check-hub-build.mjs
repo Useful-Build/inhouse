@@ -20,10 +20,10 @@
 //      Stage 1 M4-E (N51's run B): EVAL_FIXTURES_CANARY (read from app/hub/testing/eval-fixtures.ts), the eval
 //      deployment's fixture log and switches, which only the test bundle's seam reads and writes in the eval D1. Its
 //      runtime code names it, so the test bundle must hold it in a script, not only in a source map.
-//      The test-fakes hook: HUB_FAKES_CANARY (read from app/hub/testing/fakes.ts), and the hook's three in-isolate
-//      globals (`__inhouseHubTestVars`, `__inhouseHubTestLogs`, `__inhouseHubTestConnectBodies`), which must sit only
-//      inside `if (false)` blocks of the deployable script (the define's dead branches: wrangler doesn't minify, so their
-//      text stays). So the deployable hub's ConnectGateway.testFakes and SignIn.testFireAlarm can only refuse.
+//      The test-fakes hook: HUB_FAKES_CANARY (read from app/hub/testing/fakes.ts), and the names in FAKES_GLOBALS, which
+//      must sit only inside `if (false)` blocks of the deployable script (the define's dead branches: wrangler doesn't
+//      minify, so their text stays). So the deployable hub's ConnectGateway.testFakes and SignIn.testFireAlarm can only
+//      refuse.
 //   2. The module graph: the esbuild metafile `wrangler deploy --dry-run --metafile` writes (<dir>/bundle-meta.json).
 //      Fails when any input sits in a `testing/` folder anywhere under app/hub/ (app/hub/testing/, and later ones such
 //      as app/hub/registry/testing/), under app/test/upstreams/, or is a test module (`*.test.ts`). A string scan alone
@@ -86,55 +86,25 @@ const FAKES_GLOBALS = [
   '.testAppendLogs(',
 ]
 
-function readCanaries() {
-  const seam = join(hubDir, 'testing/index.ts')
-  if (!existsSync(seam)) fail(`${relative(root, seam)} is missing: there's no canary to look for.`)
-  const canaryMatch = read(seam).match(/export const HUB_TEST_CANARY = '([^']+)'/)
-  if (!canaryMatch) fail(`no \`export const HUB_TEST_CANARY = '...'\` in ${relative(root, seam)}; the seam's shape changed.`)
-  const shopifyUpstream = join(root, 'test/upstreams/shopify/server.ts')
-  if (!existsSync(shopifyUpstream)) fail(`${relative(root, shopifyUpstream)} is missing: there's no Shopify upstream canary to look for.`)
-  const shopifyMatch = read(shopifyUpstream).match(/export const SHOPIFY_UPSTREAM_CANARY = '([^']+)'/)
-  if (!shopifyMatch) fail(`no \`export const SHOPIFY_UPSTREAM_CANARY = '...'\` in ${relative(root, shopifyUpstream)}; the upstream's shape changed.`)
-  const shopifyWriteUpstream = join(root, 'test/upstreams/shopify/write/server.ts')
-  if (!existsSync(shopifyWriteUpstream)) fail(`${relative(root, shopifyWriteUpstream)} is missing: there's no Shopify write upstream canary to look for.`)
-  const shopifyWriteMatch = read(shopifyWriteUpstream).match(/export const SHOPIFY_WRITE_UPSTREAM_CANARY = '([^']+)'/)
-  if (!shopifyWriteMatch) fail(`no \`export const SHOPIFY_WRITE_UPSTREAM_CANARY = '...'\` in ${relative(root, shopifyWriteUpstream)}; the write upstream's shape changed.`)
-  const mcpUpstream = join(root, 'test/upstreams/mcp/server.ts')
-  if (!existsSync(mcpUpstream)) fail(`${relative(root, mcpUpstream)} is missing: there's no MCP upstream canary to look for.`)
-  const mcpMatch = read(mcpUpstream).match(/export const MCP_UPSTREAM_CANARY = '([^']+)'/)
-  if (!mcpMatch) fail(`no \`export const MCP_UPSTREAM_CANARY = '...'\` in ${relative(root, mcpUpstream)}; the upstream's shape changed.`)
-  const mcpFixtures = join(root, 'test/upstreams/mcp/index.ts')
-  if (!existsSync(mcpFixtures)) fail(`${relative(root, mcpFixtures)} is missing: there's no MCP fixtures canary to look for.`)
-  const mcpFixturesMatch = read(mcpFixtures).match(/export const MCP_FIXTURES_CANARY = '([^']+)'/)
-  if (!mcpFixturesMatch) fail(`no \`export const MCP_FIXTURES_CANARY = '...'\` in ${relative(root, mcpFixtures)}; the fixtures' shape changed.`)
-  const fakesHook = join(hubDir, 'testing/fakes.ts')
-  if (!existsSync(fakesHook)) fail(`${relative(root, fakesHook)} is missing: there's no test-fakes canary to look for.`)
-  const fakesMatch = read(fakesHook).match(/export const HUB_FAKES_CANARY = '([^']+)'/)
-  if (!fakesMatch) fail(`no \`export const HUB_FAKES_CANARY = '...'\` in ${relative(root, fakesHook)}; the hook's shape changed.`)
-  const evalWrite = join(hubDir, 'testing/eval-write.ts')
-  if (!existsSync(evalWrite)) fail(`${relative(root, evalWrite)} is missing: there's no eval write gateway name to look for.`)
-  const evalWriteMatch = read(evalWrite).match(/export class (EvalWriteGateway) extends WorkerEntrypoint/)
-  if (!evalWriteMatch) fail(`no \`export class EvalWriteGateway extends WorkerEntrypoint\` in ${relative(root, evalWrite)}; the gateway's shape changed.`)
-  const evalSlack = join(hubDir, 'testing/eval-slack.ts')
-  if (!existsSync(evalSlack)) fail(`${relative(root, evalSlack)} is missing: there's no eval Slack canary to look for.`)
-  const evalSlackMatch = read(evalSlack).match(/export const EVAL_SLACK_CANARY = '([^']+)'/)
-  if (!evalSlackMatch) fail(`no \`export const EVAL_SLACK_CANARY = '...'\` in ${relative(root, evalSlack)}; the module's shape changed.`)
-  const evalFixtures = join(hubDir, 'testing/eval-fixtures.ts')
-  if (!existsSync(evalFixtures)) fail(`${relative(root, evalFixtures)} is missing: there's no eval fixtures canary to look for.`)
-  const evalFixturesMatch = read(evalFixtures).match(/export const EVAL_FIXTURES_CANARY = '([^']+)'/)
-  if (!evalFixturesMatch) fail(`no \`export const EVAL_FIXTURES_CANARY = '...'\` in ${relative(root, evalFixtures)}; the module's shape changed.`)
-  return {
-    EVAL_WRITE_GATEWAY: evalWriteMatch[1],
-    EVAL_FIXTURES_CANARY: evalFixturesMatch[1],
-    EVAL_SLACK_CANARY: evalSlackMatch[1],
-    CANARY: canaryMatch[1],
-    SHOPIFY_CANARY: shopifyMatch[1],
-    SHOPIFY_WRITE_CANARY: shopifyWriteMatch[1],
-    MCP_CANARY: mcpMatch[1],
-    MCP_FIXTURES_CANARY: mcpFixturesMatch[1],
-    FAKES_CANARY: fakesMatch[1],
-  }
-}
+/** Each canary: its part's name, the source that holds it, the constant's name (or its own pattern), and `inScript` when the
+ *  test bundle must hold it in a script. */
+const constant = name => [`export const ${name} = '...'`, new RegExp(`export const ${name} = '([^']+)'`)]
+const CANARIES = [
+  ['canary string', 'hub/testing/index.ts', constant('HUB_TEST_CANARY')],
+  ['shopify upstream canary', 'test/upstreams/shopify/server.ts', constant('SHOPIFY_UPSTREAM_CANARY')],
+  ['shopify write upstream canary', 'test/upstreams/shopify/write/server.ts', constant('SHOPIFY_WRITE_UPSTREAM_CANARY')],
+  ['mcp upstream canary', 'test/upstreams/mcp/server.ts', constant('MCP_UPSTREAM_CANARY')],
+  ['mcp fixtures canary', 'test/upstreams/mcp/index.ts', constant('MCP_FIXTURES_CANARY'), 'inScript'],
+  ['test-fakes canary', 'hub/testing/fakes.ts', constant('HUB_FAKES_CANARY')],
+  ['eval write gateway', 'hub/testing/eval-write.ts', ['export class EvalWriteGateway extends WorkerEntrypoint', /export class (EvalWriteGateway) extends WorkerEntrypoint/]],
+  ['eval slack canary', 'hub/testing/eval-slack.ts', constant('EVAL_SLACK_CANARY'), 'inScript'],
+  ['eval fixtures canary', 'hub/testing/eval-fixtures.ts', constant('EVAL_FIXTURES_CANARY'), 'inScript'],
+]
+const readCanaries = () => CANARIES.map(([label, file, [shape, pattern], inScript]) => {
+  const value = read(join(root, file)).match(pattern)?.[1]
+  if (!value) fail(`no \`${shape}\` in ${file}, so there's no ${label} to look for; its shape changed.`)
+  return { label, file, value, inScript: inScript !== undefined }
+})
 
 // ---------- a bundle's files ----------
 const METAFILE = 'bundle-meta.json'
@@ -305,21 +275,13 @@ function moduleGraph({ inputs }) {
 function main() {
   const deployDir = flag('--deploy', join(root, 'dist-hub'))
   const testDir = flag('--test', join(root, 'dist-hub-test'))
-  const { CANARY, SHOPIFY_CANARY, SHOPIFY_WRITE_CANARY, MCP_CANARY, MCP_FIXTURES_CANARY, FAKES_CANARY, EVAL_WRITE_GATEWAY, EVAL_SLACK_CANARY, EVAL_FIXTURES_CANARY } = readCanaries()
+  const canaries = readCanaries()
 
   const PARTS = [
-    ['canary string', canary(CANARY)],
-    ['shopify upstream canary', canary(SHOPIFY_CANARY)],
-    ['shopify write upstream canary', canary(SHOPIFY_WRITE_CANARY)],
-    ['mcp upstream canary', canary(MCP_CANARY)],
-    ['mcp fixtures canary', canary(MCP_FIXTURES_CANARY)],
+    ...canaries.map(c => [c.label, canary(c.value)]),
     // The fixture domain the kit's example names as its one host. A real connector's host is never this one.
     ['connector fixture host', canary(FIXTURE_HOST_CANARY)],
-    ['test-fakes canary', canary(FAKES_CANARY)],
     ['test-fakes globals', fakesGlobals],
-    ['eval write gateway', canary(EVAL_WRITE_GATEWAY)],
-    ['eval slack canary', canary(EVAL_SLACK_CANARY)],
-    ['eval fixtures canary', canary(EVAL_FIXTURES_CANARY)],
     ['module graph', moduleGraph],
   ]
 
@@ -358,24 +320,14 @@ function main() {
     console.error(`FAIL  test-fakes names: the test bundle (${relative(root, testDir)}) lacks ${missing.map(n => `"${n}"`).join(', ')}, so the guard no longer looks for what the code uses.`)
   } else console.log('ok    test-fakes names: every name is in the test bundle.')
 
-  // (#588) The eval Slack canary must be in the test bundle's script itself: a canary only in the map means the module's
-  // runtime code stopped naming it, and a leak would then show nowhere but the map.
-  if (!testScripts.some(f => textOf(f).includes(EVAL_SLACK_CANARY))) {
-    bad = true
-    console.error(`FAIL  eval slack canary in the script: the test bundle (${relative(root, testDir)}) holds "${EVAL_SLACK_CANARY}" in no script, so hub/testing/eval-slack.ts's runtime code no longer names it.`)
-  } else console.log('ok    eval slack canary in the script: the test bundle\'s script holds it.')
-
-  // (M4-E) The eval fixtures canary must be in the test bundle's script too: the module's runtime code names it.
-  if (!testScripts.some(f => textOf(f).includes(EVAL_FIXTURES_CANARY))) {
-    bad = true
-    console.error(`FAIL  eval fixtures canary in the script: the test bundle (${relative(root, testDir)}) holds "${EVAL_FIXTURES_CANARY}" in no script, so hub/testing/eval-fixtures.ts's runtime code no longer names it.`)
-  } else console.log('ok    eval fixtures canary in the script: the test bundle\'s script holds it.')
-
-  // (M4-F) The MCP fixtures canary must be in the test bundle's script too: the seam's runtime code names it.
-  if (!testScripts.some(f => textOf(f).includes(MCP_FIXTURES_CANARY))) {
-    bad = true
-    console.error(`FAIL  mcp fixtures canary in the script: the test bundle (${relative(root, testDir)}) holds "${MCP_FIXTURES_CANARY}" in no script, so the fixtures' runtime code no longer names it.`)
-  } else console.log('ok    mcp fixtures canary in the script: the test bundle\'s script holds it.')
+  // A canary its module's runtime code names must be in the test bundle's script itself: one only in the map means the
+  // code stopped naming it, and a leak would then show nowhere but the map.
+  for (const { label, file, value } of canaries.filter(c => c.inScript)) {
+    if (!testScripts.some(f => textOf(f).includes(value))) {
+      bad = true
+      console.error(`FAIL  ${label} in the script: the test bundle (${relative(root, testDir)}) holds "${value}" in no script, so ${file}'s runtime code no longer names it.`)
+    } else console.log(`ok    ${label} in the script: the test bundle's script holds it.`)
+  }
 
   return bad ? 1 : 0
 }

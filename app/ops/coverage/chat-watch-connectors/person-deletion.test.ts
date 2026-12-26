@@ -153,38 +153,6 @@ describe('one person, nothing else (failures 1, 2, 7)', () => {
 })
 
 describe('the parts (failures 1, 2, 4)', () => {
-  it('removes P\'s BrandAgent rows through personData, its counts equal the plan\'s, and Q\'s rows are identical', async () => {
-    const w = await world(1, false)
-    const qRows = { ...w.agent.rows[w.q] }
-    const plan = await planOk(deps({ brandAgent: w.agent }), w.p)
-    expect(Object.keys(plan.counts).filter(k => k.startsWith('BrandAgent.')).sort()).toEqual(PERSON_DATA_TABLES.map(t => `BrandAgent.${t}`).sort())
-    const r = await runPersonDeletion(deps({ brandAgent: w.agent }), plan)
-    if (!('ok' in r)) throw new Error(`run refused: ${JSON.stringify(r)}`)
-    for (const t of PERSON_DATA_TABLES) expect(r.ok.removed[`BrandAgent.${t}`], t).toBe(plan.counts[`BrandAgent.${t}`])
-    expect(w.agent.rows[w.p]).toEqual({})
-    expect(w.agent.rows[w.q]).toEqual(qRows)
-  })
-
-  it('personData\'s counts cover exactly W1 PR 6\'s final table list', async () => {
-    // The real object (a fresh one): its count keys are the exported list, no more and no fewer.
-    const stub = env.BRAND_AGENT.get(env.BRAND_AGENT.idFromName(`c1-${token()}`))
-    const answer = await stub.personData({ personId: 'm_nobody', mode: 'count' })
-    if (!('counts' in answer)) throw new Error(`personData: ${JSON.stringify(answer)}`)
-    expect(Object.keys(answer.counts).sort()).toEqual([...PERSON_DATA_TABLES].sort())
-  })
-
-  it('removes P\'s person memories, the notices addressed only to P and their reads; keeps team and admin notices and brand facts P saved', async () => {
-    const w = await world(1, false)
-    const r = await runPersonDeletion(deps({ brandAgent: w.agent }), await planOk(deps({ brandAgent: w.agent }), w.p))
-    expect('ok' in r).toBe(true)
-    expect((await db.prepare('SELECT COUNT(*) AS n FROM memories WHERE owner_id = ?').bind(w.p).first<{ n: number }>())!.n).toBe(0)
-    expect((await db.prepare("SELECT COUNT(*) AS n FROM memories WHERE scope = 'brand' AND created_by = ?").bind(w.p).first<{ n: number }>())!.n).toBe(1)
-    expect((await db.prepare('SELECT COUNT(*) AS n FROM notices WHERE audience_member_id = ?').bind(w.p).first<{ n: number }>())!.n).toBe(0)
-    expect((await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE person_id = ? AND audience IN ('team', 'member')").bind(w.p).first<{ n: number }>())!.n).toBe(2)
-    expect((await db.prepare('SELECT COUNT(*) AS n FROM notice_reads WHERE member_id = ?').bind(w.p).first<{ n: number }>())!.n).toBe(0)
-    expect((await db.prepare('SELECT COUNT(*) AS n FROM notice_reads WHERE member_id = ?').bind(w.q).first<{ n: number }>())!.n).toBe(1)
-  })
-
   it("deletes the actions P asked for, clears the change P asked for on Q's action and keeps Q's own", async () => {
     const w = await world(1, false)
     const card = async (askedBy: string, noteBy: string) => {

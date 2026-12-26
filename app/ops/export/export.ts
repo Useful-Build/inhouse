@@ -237,13 +237,12 @@ function included(registry: readonly TableEntry[], scope: ExportScope): TableEnt
 }
 
 /** brandForCaller's header mark: how much of a store this caller's export holds. */
-function share(entry: TableEntry, caller: ExportCaller): 'all' | 'part' | 'none' {
+function share(entry: TableEntry): 'all' | 'part' | 'none' {
   if (!entry.export) return 'none'
   const p = policyOf(entry)
   switch (p.kind) {
     case 'whole': return 'all'
-    case 'rows': return p.where(caller) === null ? 'none' : 'part'
-    case 'own_objects': case 'own_chat_files': return 'part'
+    case 'rows': case 'own_objects': case 'own_chat_files': return 'part'
   }
 }
 
@@ -381,7 +380,7 @@ async function* chunks(deps: JobDeps, plan: ExportPlan, pageSize: number): Async
   const { scope } = plan
   const stores = plan.registry.map(e => ({
     kind: e.kind, name: e.name, retention: e.retention, export: e.export,
-    ...(scope.kind === 'brandForCaller' ? { included: share(e, scope.caller) } : {}),
+    ...(scope.kind === 'brandForCaller' ? { included: share(e) } : {}),
   }))
   yield line({
     format: 1,

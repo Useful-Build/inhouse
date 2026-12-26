@@ -8,8 +8,7 @@
 //
 // `--canary`: a file of the exact strings planted in the house data, one per line. With it the leak scan looks for
 // those. The flag is optional, but a clean day needs it: without it the scan looks only for canary-shaped text, which
-// house data never holds, so the guards check is missing (not clean). The guards check is also missing on a day with an
-// allowed WebFetch, until the product records the fetched host per call (checks.ts).
+// house data never holds, so the guards check is missing (not clean).
 // `--until` can't be later than the UTC day before now, and a day is deferred (not recorded) while a slot due in it is
 // still inside its window or a catch-up could still be made.
 //

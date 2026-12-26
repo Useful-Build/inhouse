@@ -190,10 +190,8 @@ describe('the speed bench judge', () => {
 
   test('the committed budgets name only cases the flows send, each with its samples and a median under its worst', () => {
     const budgets = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../../qa/speed-budgets.json'), 'utf8'))
-    const known = new Set(Object.values(CASES))
-    expect(Object.keys(budgets.cases).sort()).toEqual([...known].sort())
+    expect(Object.keys(budgets.cases).sort()).toEqual([...new Set(Object.values(CASES))].sort())
     for (const [name, b] of Object.entries(budgets.cases)) {
-      expect(known.has(name), name).toBe(true)
       expect(Number.isInteger(b.samples) && b.samples >= 1, name).toBe(true)
       expect(b.first_words_ms, name).toBeDefined()
       for (const m of ['first_words_ms', 'to_model_ms', 'tool_ms']) if (b[m] !== undefined) expect(b[m].median, `${name} ${m}`).toBeLessThanOrEqual(b[m].worst)
