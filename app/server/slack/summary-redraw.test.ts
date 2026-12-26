@@ -9,7 +9,9 @@
 //  7. a check that never read the kind (its tool off, a gap, a rule, more found than shown) says it's gone;
 //  8. Today goes back to an earlier card of the kind, and its line stays ticked or its button starts nothing;
 //  9. what's done after midnight counts for the day before;
-//  10. other work in the app keeps a failing edit from waiting, or from ever being given up.
+//  10. other work in the app keeps a failing edit from waiting, or from ever being given up;
+//  11. a handled line opens again, or an open one keeps a button that can't work, because Today says nothing of its kind;
+//  12. a line keeps its tick though its fix was started again, or its set-aside was undone.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,7 +38,7 @@ type Key = (typeof KIND_KEYS)[number]
 const db = env.DB
 const CH = 'C0TEST0001', ADA = 'm_slacksum_ada'
 const ON = { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }
-const MIN = 60_000
+const MIN = 60_000, RULE = `cr_${'a'.repeat(22)}`
 let w: ReturnType<typeof slackWorld>
 let date: string
 let zone: ReturnType<typeof intlZone>
@@ -199,7 +201,47 @@ describe('a card handled in the app', () => {
     await addSlot({ claimed: clock, state: 'skipped', reason: 'disabled', localDate: date, time: '11:55' })
     expect((await stores.today.read(clock)).items.map(i => i.id)).not.toContain(over)
     await changed()
-    expect([shows()[0], edits()]).toEqual(['2 things need the team today', 0])
+    // Nor does a line keep a button whose press would only say it isn't on Today any more.
+    expect(shows()).toEqual(['2 things need the team today', [OVER, null], [OUT, null], ['Not checked: refunds.', null]])
+  })
+
+  it('a line handled before the check was switched off stays as it was (failure 11)', async () => {
+    await aside(over, 'done')
+    await fixed('out-of-stock', out, 'cleared')
+    await changed()
+    const before = shows()
+    expect(before[0]).toBe('Both handled today')
+    await db.prepare('UPDATE routine_slots SET local_date = ?').bind(prevDate(date)).run()
+    await db.prepare('UPDATE today_fixes SET closed_at_ms = 1').run()
+    await addSlot({ claimed: clock, state: 'skipped', reason: 'disabled', localDate: date, time: '11:55' })
+    await changed()
+    expect(shows()).toEqual(before)
+  })
+
+  it('a fix that closed and was started again is open while it waits for approval (failure 12)', async () => {
+    await fixed('oversold', over, 'done')
+    await changed()
+    expect(shows()[1]).toEqual([`✓ ${OVER} · Fixed`, null])
+    await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES ('fx_again', 'oversold', ?, 'c_again', ?, ?)").bind(over, ADA, clock).run()
+    await addSlot({ claimed: clock, state: 'ended', ended: clock + 1, text: 'found 0 things', localDate: date, time: '12:01' })
+    await changed()
+    expect(shows().slice(0, 2)).toEqual(['1 of 2 handled today', [OVER, over]])
+  })
+
+  it.each([['and its card is still there', false], ['and a check with a rule then drops its card', true]])('an Undo while the edit is failing, %s, is never held as set aside (failure 12)', async (_, drops) => {
+    await aside(over, 'dismissed')
+    w.slack.failNext.set('chat.update', 'internal_error')
+    await changed()
+    await aside(over, null, 1)
+    if (drops) {
+      const s = await addSlot({ claimed: clock, state: 'ended', ended: clock + 1, text: 'found 1 thing', localDate: date, time: '12:01' })
+      await db.prepare('UPDATE routine_slots SET left_out_json = ? WHERE slot_key = ?').bind(JSON.stringify([{ rule: RULE, kind: 'oversold', count: 2, sev: '#b23c22' }]), s.key).run()
+      await found('out-of-stock', { on: s })
+    }
+    await told()
+    clock += 5000
+    await run()
+    expect(shows().slice(0, 3)).toEqual(['2 things need the team today', [OVER, drops ? null : over], rest()])
   })
 
   it('reads the same with no viewer as for whoever presses', async () => {
@@ -316,7 +358,7 @@ describe('only what Today says', () => {
     await check({ off: true })
     // Its card is off Today, as the tool is off, and still nobody looked.
     expect((await stores.today.read(clock)).items.map(i => i.id)).not.toContain(tickets)
-    expect([shows()[0], edits()]).toEqual(['1 thing needs the team today', 0])
+    expect(shows()).toEqual(['1 thing needs the team today', [TICKETS, null]])
     await check()
     expect(shows()).toEqual(['Handled today', [`✓ ${TICKETS} · No longer found`, null]])
   })
@@ -327,14 +369,34 @@ describe('only what Today says', () => {
     await run()
     const later = await addSlot({ claimed: noon - 10 * MIN, state: 'ended', ended: noon - 9 * MIN, text: 'found 0 things', localDate: date, time: '11:50' })
     const say = (text: string, leftOut: unknown) => db.prepare('UPDATE routine_slots SET result_text = ?, left_out_json = ? WHERE slot_key = ?').bind(text, leftOut === null ? null : JSON.stringify(leftOut), later.key).run()
-    await say('found 0 things', [{ rule: 'r1', kind: 'oversold', count: 2, sev: '#b23c22' }])
+    await say('found 0 things', [{ rule: RULE, kind: 'oversold', count: 2, sev: '#b23c22' }])
     await changed()
+    expect(shows()).toEqual(['1 thing needs the team today', [OVER, null]])
     await say('found 18 things; showing 15', null)
     await changed()
-    expect(edits()).toBe(0)
+    expect(shows()).toEqual(['1 thing needs the team today', [OVER, null]])
     await say('found 0 things', null)
     await changed()
     expect(shows()[1]).toEqual([`✓ ${OVER} · No longer found`, null])
+  })
+
+  it('a card set aside with a rule stays set aside once the rule leaves it out, and opens when it’s found again (failure 11)', async () => {
+    const id = await found('oversold')
+    await posted([lineOf('oversold')], { title: '1 thing needs the team today' })
+    await run()
+    await aside(id, 'dismissed')
+    await changed()
+    const set = ['Handled today', [`✓ ${OVER} · Set aside`, null]]
+    expect(shows()).toEqual(set)
+    const later = await addSlot({ claimed: clock, state: 'ended', ended: clock + 1, text: 'found 0 things', localDate: date, time: '12:01' })
+    await db.prepare('UPDATE routine_slots SET left_out_json = ? WHERE slot_key = ?').bind(JSON.stringify([{ rule: RULE, kind: 'oversold', count: 2, sev: '#b23c22' }]), later.key).run()
+    expect((await stores.today.read(clock)).handled).toEqual([])
+    await changed()
+    expect([shows(), edits()]).toEqual([set, 1])
+    await aside(id, null, 1)
+    await found('oversold', { on: later })
+    await changed()
+    expect(shows()).toEqual(['1 thing needs the team today', [OVER, id]])
   })
 
   it('Today going back to an earlier day’s card keeps the line open, on that card, through set aside and Undo (failure 8)', async () => {

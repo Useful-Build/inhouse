@@ -37,19 +37,24 @@ const PostSchema = z.object({ ts: z.string(), bot: z.boolean(), items: z.array(z
 export const handledTitle = (n: number, of: number): string =>
   (n < of ? `${n} of ${of} handled today` : of === 1 ? 'Handled today' : of === 2 ? 'Both handled today' : `All ${of} handled today`)
 
+const DONE = 'Done', SET_ASIDE = 'Set aside'
+
 /** What the message says: its title and its lines. */
 interface View { title: string; lines: SummaryLine[] }
-interface CardRow { id: string; key: string; local_date: string; claimed_at_ms: number; found_claimed_at_ms: number | null; last_found_ms: number | null }
+interface CardRow { id: string; key: string; local_date: string; claimed_at_ms: number; found_claimed_at_ms: number | null; last_found_ms: number | null; undone: number | null }
 
 /**
  * The summary as Today is `now`. A line follows its kind, as Today has one card of a kind, whose id may change with the day
  * it was found. Only Today's own word ticks one: a fix that covers the card, its handled cards, or its receipt's word that the
- * newest check read the kind in full and found none. Anything less leaves the line open.
+ * newest check read the kind in full and found none. Where Today says nothing of the kind (its tool is off, a rule leaves it
+ * out), a line stays as it was in `last`, and one that was never handled stays open with no button: a press would only be
+ * told it isn't on Today any more.
  */
-async function viewOf(db: D1Database, posted: View, now: TodayAnswer, date: string): Promise<View> {
+async function viewOf(db: D1Database, posted: View, last: View | null, now: TodayAnswer, date: string): Promise<View> {
   const ids = [...posted.lines.flatMap(l => l.item?.id ?? []), ...now.items.map(i => i.id), ...(now.handled ?? []).map(h => h.item.id)]
   const cards = new Map((await all<CardRow>(db, stmt(
-    `SELECT id, key, local_date, claimed_at_ms, found_claimed_at_ms, (SELECT MAX(k.found_claimed_at_ms) FROM today_items k WHERE k.key = i.key) AS last_found_ms
+    `SELECT id, key, local_date, claimed_at_ms, found_claimed_at_ms, (SELECT MAX(k.found_claimed_at_ms) FROM today_items k WHERE k.key = i.key) AS last_found_ms,
+       (SELECT a.reason IS NULL FROM today_aside a JOIN today_items k ON k.id = a.item_id WHERE k.key = i.key ORDER BY a.at_ms DESC LIMIT 1) AS undone
      FROM today_items i WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)))).map(c => [c.id, c]))
   const check = await first<{ result_text: string | null }>(db, stmt(
     `SELECT result_text FROM routine_slots WHERE routine_id = ? AND local_date = ? AND ${VALID_SLOT} ORDER BY claimed_at_ms DESC LIMIT 1`, MORNING_CHECK_ROUTINE, date))
@@ -57,8 +62,11 @@ async function viewOf(db: D1Database, posted: View, now: TodayAnswer, date: stri
   const clear = new Set<string>(check === null || foundPastCap(check.result_text) ? [] : now.receipt?.flatMap(r => (r.state === 'clear' ? [r.key] : [])))
 
   const drawn = (l: SummaryLine): SummaryLine => {
-    const card = l.item === null ? undefined : cards.get(l.item.id)
-    if (l.item === null || card === undefined) return l
+    if (l.item === null) return l
+    const before = last?.lines.find(b => b.text === l.text)?.handled ?? null
+    const silent = { ...l, item: { ...l.item, fix: false } }
+    const card = cards.get(l.item.id)
+    if (card === undefined) return { ...silent, handled: before }
     const { key } = card
     const fixes = (now.fixed ?? []).filter(f => f.kind === key)
     const covers = fixes.find(f => f.cardId !== null)
@@ -67,10 +75,12 @@ async function viewOf(db: D1Database, posted: View, now: TodayAnswer, date: stri
     const listed = now.items.find(i => cards.get(i.id)?.key === key)
     if (listed !== undefined) return l.item.fix ? { ...l, item: { ...l.item, id: listed.id } } : l
     const aside = now.handled?.find(h => cards.get(h.item.id)?.key === key)
-    if (aside !== undefined) return { ...l, handled: aside.aside.reason === 'done' ? 'Done' : 'Set aside' }
+    if (aside !== undefined) return { ...l, handled: aside.aside.reason === 'done' ? DONE : SET_ASIDE }
     // The next check has no card for what was fixed, so the fix covers none.
     if (fixes.some(f => f.result.verdict === 'done' && !foundSince({ found_claimed_at_ms: card.last_found_ms }, f.closedAt.ms))) return { ...l, handled: 'Fixed' }
-    return clear.has(key) ? { ...l, handled: 'No longer found' } : l
+    // An Undo Today has no card to show for still takes the set-aside back.
+    if (before !== null && !(card.undone === 1 && (before === DONE || before === SET_ASIDE))) return { ...l, handled: before }
+    return clear.has(key) ? { ...l, handled: 'No longer found' } : silent
   }
   const stillOpen = openFixesLine(openFixesAmong(now.items.flatMap(i => cards.get(i.id) ?? []), date, now.fixes))
   const lines = posted.lines.flatMap(l => (!OPEN_FIXES_LINE.test(l.text) ? [drawn(l)] : stillOpen === null ? [] : [{ ...l, text: stillOpen }]))
@@ -102,7 +112,7 @@ export async function redrawSummary(d: RedrawDeps, date: string, kept: Pick<Kept
   if (!posted.lines.some(isProblem)) return null
 
   const endsAtMs = instantOf(intlZone(await brandZone(d.db)), nextDate(date), '00:00')
-  const read = d.now() >= endsAtMs ? null : await viewOf(d.db, posted, await todayStore({ db: d.db, tasks: d.tasks }).read(d.now()), date)
+  const read = d.now() >= endsAtMs ? null : await viewOf(d.db, posted, kept.view, await todayStore({ db: d.db, tasks: d.tasks }).read(d.now()), date)
   // Asked again: a read that went past the day's end may hold the next day's work.
   const over = d.now() >= endsAtMs
   const view = over || read === null ? kept.view ?? posted : read
