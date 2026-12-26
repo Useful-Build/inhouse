@@ -64,12 +64,10 @@ export function CardAnswers({ card, captions, hides, hints = false, answers, pla
   }
 
   const held = busy || unread || going
-  // Four answers, with their keys on Approvals, are wider than the card at desktop widths: only they take tighter
-  // spacing, and on a card bleed 8px into its padding, so two or three keep the usual look. A waiting set's first
-  // answer is its primary, so the bleed never meets a quiet first answer's pull in index.css (its text would leave
-  // the card's text column).
+  // Four answers with their keys on Approvals are a few px wider than the card, so No wraps alone. Only their
+  // quiet answers lose side padding: the words, the gaps and the primary stay as they are, and two or three
+  // answers are untouched.
   const tight = answers.length >= 4
-  const bleed = tight && place === 'card' && answers[0]?.primary === true
   const keys = answers.map(a => a.key)
   // Only answers still drawn count: answers that changed under the pointer (a read took one away) leave nothing on.
   const onCur = on.cur !== null && keys.includes(on.cur) ? on.cur : null
@@ -83,7 +81,7 @@ export function CardAnswers({ card, captions, hides, hints = false, answers, pla
   const shown = !unread && onCur !== null ? onCur : covers !== null ? 'always' : main?.key
   return (
     <>
-      <div className={cn('flex flex-wrap items-center gap-y-1.5', tight ? 'gap-0.5' : 'gap-1', bleed && '-mx-2', place === 'card' && 'pt-4')} data-answers data-busy={busy || undefined} data-card-unread={unread || undefined}
+      <div className={cn('flex flex-wrap items-center gap-1 gap-y-1.5', place === 'card' && 'pt-4')} data-answers data-busy={busy || undefined} data-card-unread={unread || undefined}
         data-going={going || undefined} {...(place === 'card' ? { 'data-card-actions': '' } : { 'data-sheet-actions': '' })}>
         {answers.map(a => {
           const isCur = a.key === cur
@@ -94,9 +92,8 @@ export function CardAnswers({ card, captions, hides, hints = false, answers, pla
             <button key={a.key} type="button" disabled={held || kept} data-card-answer={a.key} data-primary={a.primary || undefined}
               data-cur={isCur || undefined} data-from-end={fromEnd || undefined} data-arrow={arrow || undefined}
               data-pressed={((going || busy) && a.key === pressed) || undefined}
-              className={cn('relative isolate inline-flex h-9 items-center justify-center rounded-lg whitespace-nowrap text-foreground-2',
-                tight ? 'gap-1 px-2.5 text-sm font-medium' : 'gap-1.5 px-3.5 text-base font-medium',
-                a.primary && 'bg-primary font-semibold text-primary-foreground shadow-answer', a.primary && (tight ? 'px-3' : 'px-4'), tap)}
+              className={cn('relative isolate inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-base font-medium whitespace-nowrap text-foreground-2',
+                a.primary && 'bg-primary px-4 font-semibold text-primary-foreground shadow-answer', tight && !a.primary && 'px-2.5', tap)}
               {...pressStart?.(a.key)}
               onPointerEnter={() => enter(a.key)} onPointerLeave={away}
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}

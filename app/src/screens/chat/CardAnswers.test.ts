@@ -8,8 +8,7 @@
 //  - Check each change has no caption;
 //  - answers that change under the pointer (a read takes the hovered one away) leave the caption blank;
 //  - with its key shown, an answer's name isn't its words (a speech command says what it reads), or has the letter in it;
-//  - the answer going out isn't the one marked, or a click on a held answer reaches its handler;
-//  - four answers are wider than the card, so they wrap where two or three sit on one line, or the tighter spacing for four leaks onto two or three.
+//  - the answer going out isn't the one marked, or a click on a held answer reaches its handler.
 import axe from 'axe-core'
 import { createElement } from 'react'
 import { act } from 'react'
@@ -123,30 +122,6 @@ describe('what can be pressed', () => {
     expect(answer('No').disabled).toBe(true)
     hover('No')
     expect(caption()).toBe(`Always allow covers ${COVERS}`)
-  })
-})
-
-describe('how much room the answers take', () => {
-  test('four answers take tighter spacing and bleed into the card padding, three keep the usual spacing and height', () => {
-    show(card(), { hints: true })
-    const row = host.querySelector('[data-answers]')!
-    const four = [...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')]
-    expect(four).toHaveLength(4)
-    expect(row.className).toContain('-mx-2')
-    expect(row.className).toContain('gap-0.5')
-    expect(four.every(b => b.classList.contains('text-sm') && b.classList.contains('h-9'))).toBe(true)
-    expect(four[0]!.classList.contains('px-3')).toBe(true)
-    expect(four.slice(1).every(b => b.classList.contains('px-2.5'))).toBe(true)
-
-    show(card({ kind: 'exact', can: { ...NONE, approve: true, deny: true } }), { hints: true })
-    const threeRow = host.querySelector('[data-answers]')!
-    const three = [...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')]
-    expect(three).toHaveLength(3)
-    expect(threeRow.className).not.toContain('-mx-2')
-    expect(threeRow.className).not.toContain('gap-0.5')
-    expect(three.every(b => b.classList.contains('text-base'))).toBe(true)
-    expect(three[0]!.classList.contains('px-4')).toBe(true)
-    expect(three.slice(1).every(b => b.classList.contains('px-3.5'))).toBe(true)
   })
 })
 
