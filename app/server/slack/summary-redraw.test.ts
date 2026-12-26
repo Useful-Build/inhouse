@@ -12,6 +12,9 @@
 //  10. other work in the app keeps a failing edit from waiting, or from ever being given up;
 //  11. a handled line opens again, or an open one keeps a button that can't work, because Today says nothing of its kind;
 //  12. a line keeps its tick though its fix was started again, or its set-aside was undone.
+//  13. a card set aside and then dropped by a check, before the summary was looked at, reads as open;
+//  14. a fix that isn't done any more still says Fixed, as its card is gone;
+//  15. telling the summary of a change throws into the work that told it, or brings a quarantined task back.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -242,6 +245,42 @@ describe('a card handled in the app', () => {
     clock += 5000
     await run()
     expect(shows().slice(0, 3)).toEqual(['2 things need the team today', [OVER, drops ? null : over], rest()])
+  })
+
+  /** The next check leaves the oversold card out by a rule, and still finds the other. */
+  const leftOut = async () => {
+    const s = await addSlot({ claimed: clock, state: 'ended', ended: clock + 1, text: 'found 1 thing', localDate: date, time: '12:01' })
+    await db.prepare('UPDATE routine_slots SET left_out_json = ? WHERE slot_key = ?').bind(JSON.stringify([{ rule: RULE, kind: 'oversold', count: 2, sev: '#b23c22' }]), s.key).run()
+    await found('out-of-stock', { on: s })
+    expect((await stores.today.read(clock)).handled).toEqual([])
+  }
+
+  it.each([['dismissed', 'Set aside'], ['done', 'Done']] as const)('%s, then left out by a check before the summary was looked at, still says so (failure 13)', async (reason, word) => {
+    await aside(over, reason)
+    await leftOut()
+    await changed()
+    expect(shows().slice(0, 3)).toEqual(['1 of 2 handled today', [`✓ ${OVER} · ${word}`, null], rest()])
+  })
+
+  it('one found red after it was set aside, then left out by a check, isn’t held as set aside', async () => {
+    await aside(over, 'dismissed')
+    clock += MIN
+    await db.prepare("UPDATE today_items SET item_json = json_set(item_json, '$.redAtMs', ?) WHERE id = ?").bind(clock, over).run()
+    expect((await stores.today.read(clock)).items.map(i => i.id)).toContain(over)
+    await leftOut()
+    await changed()
+    expect(shows().slice(0, 3)).toEqual(['2 things need the team today', [OVER, null], rest()])
+  })
+
+  it('a fix that was done, and changed more once a check had dropped its card, is only Closed (failure 14)', async () => {
+    await fixed('oversold', over, 'done')
+    const s = await addSlot({ claimed: clock + 1, state: 'ended', ended: clock + 2, text: 'found 1 thing', localDate: date, time: '12:01' })
+    await found('out-of-stock', { on: s })
+    await changed()
+    expect(shows()[1]).toEqual([`✓ ${OVER} · Fixed`, null])
+    await db.prepare("UPDATE today_fixes SET outcome = 'partly' WHERE kind = 'oversold'").run()
+    await changed()
+    expect(shows()[1]).toEqual([`✓ ${OVER} · Closed`, null])
   })
 
   it('reads the same with no viewer as for whoever presses', async () => {
@@ -577,5 +616,20 @@ it('the object looks at a followed summary soon after Today’s cards change, an
     schedulerOf(sql).cancel(slackSummaryTask(date))
     await i.listsChanged(['problems'], null)
     expect(dueIn(sql)).toBeUndefined()
+  })
+})
+
+it('a change is told without ever throwing, and a quarantined summary is left for whoever clears it (failure 15)', async () => {
+  await posted([lineOf('oversold')])
+  await runInDurableObject(brandAgent(env), async (i, s) => {
+    const { sql } = s.storage
+    const task = () => sql.exec('SELECT state, gen, due_at_ms, payload_json FROM due_tasks WHERE id = ?', slackSummaryTask(date)).one()
+    sql.exec("UPDATE due_tasks SET state = 'quarantined', due_at_ms = ?, payload_json = ? WHERE id = ?", clock + 3_600_000, JSON.stringify({ tries: 0, view: null, shown: 'x', idle: true, again: false }), slackSummaryTask(date))
+    const quarantined = task()
+    await i.listsChanged(['problems'], null)
+    expect(task()).toEqual(quarantined)
+    sql.exec("UPDATE due_tasks SET state = 'ready', payload_json = 'not a payload' WHERE id = ?", slackSummaryTask(date))
+    await i.listsChanged(['problems'], null)
+    expect(errors).toHaveBeenCalledWith(expect.objectContaining({ event: 'slack_summary_not_told' }))
   })
 })

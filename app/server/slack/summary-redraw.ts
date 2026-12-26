@@ -15,12 +15,13 @@ import { brandAgent } from '../do/brand-agent/client.ts'
 import type { Scheduler, TaskHandler } from '../do/brand-agent/scheduler.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
 import { instantOf, intlZone, nextDate } from '../routines/slots.ts'
+import type { ZoneFn } from '../routines/slots.ts'
 import { safeError } from '../safe-error.ts'
 import { foundSince } from '../today/fixes.ts'
 import type { FixTasks } from '../today/fixes.ts'
 import { MORNING_CHECK_ROUTINE, SUMMARY_CHAT } from '../today/ids.ts'
 import { brandZone, VALID_SLOT } from '../today/result.ts'
-import { todayStore } from '../today/store.ts'
+import { hides, todayStore } from '../today/store.ts'
 import { foundPastCap } from '../today/words.ts'
 import { LINE_MARK, OPEN_FIXES_LINE, openFixesAmong, openFixesLine } from '../today/summary.ts'
 import { slackBotOf } from './bot.ts'
@@ -41,21 +42,27 @@ const DONE = 'Done', SET_ASIDE = 'Set aside'
 
 /** What the message says: its title and its lines. */
 interface View { title: string; lines: SummaryLine[] }
-interface CardRow { id: string; key: string; local_date: string; claimed_at_ms: number; found_claimed_at_ms: number | null; last_found_ms: number | null; undone: number | null }
+/** A line's card, with when its kind was last found, and the set-aside record of the kind's newest card with when that card turned red. */
+interface CardRow {
+  id: string; key: string; local_date: string; claimed_at_ms: number; found_claimed_at_ms: number | null; last_found_ms: number | null
+  aside: 'snoozed' | 'dismissed' | 'declined' | 'done' | null; aside_at_ms: number | null; red_at_ms: number | null
+}
 
 /**
  * The summary as Today is `now`. A line follows its kind, as Today has one card of a kind, whose id may change with the day
  * it was found. Only Today's own word ticks one: a fix that covers the card, its handled cards, or its receipt's word that the
  * newest check read the kind in full and found none. Where Today says nothing of the kind (its tool is off, a rule leaves it
- * out), a line stays as it was in `last`, and one that was never handled stays open with no button: a press would only be
- * told it isn't on Today any more.
+ * out), a set-aside is read from its own record, which an Undo empties, and what a fix or a check came to stays as it was in
+ * `last`. A line that was never handled stays open with no button: a press would only be told it isn't on Today any more.
  */
-async function viewOf(db: D1Database, posted: View, last: View | null, now: TodayAnswer, date: string): Promise<View> {
+async function viewOf(db: D1Database, posted: View, last: View | null, now: TodayAnswer, date: string, nowMs: number, zone: ZoneFn): Promise<View> {
   const ids = [...posted.lines.flatMap(l => l.item?.id ?? []), ...now.items.map(i => i.id), ...(now.handled ?? []).map(h => h.item.id)]
   const cards = new Map((await all<CardRow>(db, stmt(
-    `SELECT id, key, local_date, claimed_at_ms, found_claimed_at_ms, (SELECT MAX(k.found_claimed_at_ms) FROM today_items k WHERE k.key = i.key) AS last_found_ms,
-       (SELECT a.reason IS NULL FROM today_aside a JOIN today_items k ON k.id = a.item_id WHERE k.key = i.key ORDER BY a.at_ms DESC LIMIT 1) AS undone
-     FROM today_items i WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)))).map(c => [c.id, c]))
+    `SELECT i.id, i.key, i.local_date, i.claimed_at_ms, i.found_claimed_at_ms, (SELECT MAX(k.found_claimed_at_ms) FROM today_items k WHERE k.key = i.key) AS last_found_ms,
+       a.reason AS aside, a.at_ms AS aside_at_ms, json_extract(n.item_json, '$.redAtMs') AS red_at_ms
+     FROM today_items i JOIN today_items n ON n.id = (SELECT k.id FROM today_items k WHERE k.key = i.key ORDER BY k.local_date DESC LIMIT 1)
+       LEFT JOIN today_aside a ON a.item_id = n.id
+     WHERE i.id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)))).map(c => [c.id, c]))
   const check = await first<{ result_text: string | null }>(db, stmt(
     `SELECT result_text FROM routine_slots WHERE routine_id = ? AND local_date = ? AND ${VALID_SLOT} ORDER BY claimed_at_ms DESC LIMIT 1`, MORNING_CHECK_ROUTINE, date))
   // A kind found past the cards a check may have is only counted, never named, so none can be called clear.
@@ -78,8 +85,13 @@ async function viewOf(db: D1Database, posted: View, last: View | null, now: Toda
     if (aside !== undefined) return { ...l, handled: aside.aside.reason === 'done' ? DONE : SET_ASIDE }
     // The next check has no card for what was fixed, so the fix covers none.
     if (fixes.some(f => f.result.verdict === 'done' && !foundSince({ found_claimed_at_ms: card.last_found_ms }, f.closedAt.ms))) return { ...l, handled: 'Fixed' }
-    // An Undo Today has no card to show for still takes the set-aside back.
-    if (before !== null && !(card.undone === 1 && (before === DONE || before === SET_ASIDE))) return { ...l, handled: before }
+    // A card set aside and then dropped by a check is on no list of Today's. Its record still says what Today's handled
+    // list would: set aside that day, and not undone or found red since.
+    if (card.aside_at_ms !== null && zone(card.aside_at_ms).date === date && hides({ reason: card.aside, at_ms: card.aside_at_ms }, nowMs, zone, card.red_at_ms ?? undefined)) {
+      return { ...l, handled: card.aside === 'done' ? DONE : SET_ASIDE }
+    }
+    // The rest is kept from the last look. A fix that isn't done any more can't go on saying it was.
+    if (before !== null && before !== DONE && before !== SET_ASIDE) return { ...l, handled: before === 'Fixed' && fixes.length > 0 ? 'Closed' : before }
     return clear.has(key) ? { ...l, handled: 'No longer found' } : silent
   }
   const stillOpen = openFixesLine(openFixesAmong(now.items.flatMap(i => cards.get(i.id) ?? []), date, now.fixes))
@@ -111,8 +123,10 @@ export async function redrawSummary(d: RedrawDeps, date: string, kept: Pick<Kept
   const posted: View = { title: args.title, lines: summaryLines(args, post.items) }
   if (!posted.lines.some(isProblem)) return null
 
-  const endsAtMs = instantOf(intlZone(await brandZone(d.db)), nextDate(date), '00:00')
-  const read = d.now() >= endsAtMs ? null : await viewOf(d.db, posted, kept.view, await todayStore({ db: d.db, tasks: d.tasks }).read(d.now()), date)
+  const zone = intlZone(await brandZone(d.db))
+  const endsAtMs = instantOf(zone, nextDate(date), '00:00')
+  const nowMs = d.now()
+  const read = nowMs >= endsAtMs ? null : await viewOf(d.db, posted, kept.view, await todayStore({ db: d.db, tasks: d.tasks }).read(nowMs), date, nowMs, zone)
   // Asked again: a read that went past the day's end may hold the next day's work.
   const over = d.now() >= endsAtMs
   const view = over || read === null ? kept.view ?? posted : read
@@ -146,16 +160,22 @@ export const followSummary = (scheduler: Pick<Scheduler, 'ensure'>, date: string
 
 /**
  * Today's cards changed: a followed summary with nothing to do is looked at soon. One being drawn is only told, and looks
- * again after. One waiting out a failure keeps its wait and its count of tries: it reads Today anew when it's tried.
+ * again after. One waiting out a failure keeps its wait and its count of tries: it reads Today anew when it's tried. A
+ * quarantined one is left as it is, for whoever clears it. Never throws: it's told where every list's change is, and the
+ * work that follows there (an approval's card, a report) must not be lost with it.
  */
 export function summaryMayDiffer(sql: SqlStorage, scheduler: Pick<Scheduler, 'schedule'>, nowMs: number): void {
-  for (const t of sql.exec<{ id: string; due_at_ms: number; payload_json: string }>('SELECT id, due_at_ms, payload_json FROM due_tasks WHERE kind = ?', SLACK_SUMMARY_KIND).toArray()) {
-    const kept = JSON.parse(t.payload_json) as Kept
-    if (kept.again) continue
-    scheduler.schedule({
-      id: t.id, kind: SLACK_SUMMARY_KIND, dueAtMs: kept.idle ? Math.min(t.due_at_ms, nowMs + SOON_MS) : t.due_at_ms,
-      payload: { ...kept, idle: false, again: !kept.idle } satisfies Kept,
-    })
+  try {
+    for (const t of sql.exec<{ id: string; due_at_ms: number; payload_json: string }>("SELECT id, due_at_ms, payload_json FROM due_tasks WHERE kind = ? AND state = 'ready'", SLACK_SUMMARY_KIND).toArray()) {
+      const kept = JSON.parse(t.payload_json) as Kept
+      if (kept.again) continue
+      scheduler.schedule({
+        id: t.id, kind: SLACK_SUMMARY_KIND, dueAtMs: kept.idle ? Math.min(t.due_at_ms, nowMs + SOON_MS) : t.due_at_ms,
+        payload: { ...kept, idle: false, again: !kept.idle } satisfies Kept,
+      })
+    }
+  } catch (err) {
+    console.error({ event: 'slack_summary_not_told', error: safeError(err) })
   }
 }
 
