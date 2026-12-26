@@ -106,6 +106,12 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
       ? slotLine(db, { template: 'routine_failed', fields: { code: asCode(failure) }, key: slotKey, runId: traceRun, atMs: now })
       : slotLine(db, { template: out.activity?.template ?? 'routine_ran', fields: out.activity?.fields ?? {}, key: slotKey, runId: traceRun, atMs: now }),
   ]
+  // A run that asked for its picks dealt again with the sales change keeps those inputs on its slot too: an end that
+  // replaces the figures task without them (a failed turn, a re-delivered end) must not lose the re-pick.
+  if (out.figuresRepick !== undefined) {
+    statements.push(db.prepare("UPDATE routine_slots SET submit_json = json_set(submit_json, '$.figuresRepick', json(?)) WHERE slot_key = ? AND json_type(submit_json, '$.figuresRepick') IS NULL")
+      .bind(JSON.stringify(out.figuresRepick), slotKey))
+  }
   if (alerts) {
     const base = { template: 'routine_failed', fields: { code: asCode(failure) }, icon: 'error', link: { to: 'page' as const, page: 'routines' as const }, atMs: now }
     statements.push(addNotice(db, { ...base, id: await hashId('rf_', `${slotKey}|admins`), audience: 'admins' }))

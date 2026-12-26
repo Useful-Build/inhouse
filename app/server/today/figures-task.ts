@@ -32,6 +32,7 @@ import { LEADS_MAX, MorningCheckLeadSchema } from '../../shared/contract/today.t
 import { AREAS } from '../../shared/contract/today-kinds.ts'
 import { dayPicks } from '../../shared/day-picks.ts'
 import { salesDealInsert } from './picks.ts'
+import { MORNING_CHECK_ROUTINE } from './ids.ts'
 
 export const FIGURES_TASK = 'today-figures'
 /** Pages one run may read across the three scans: 40 sales pages are 10,000 orders. */
@@ -52,7 +53,8 @@ interface WaitScan { after: string | null; count: number; oldestMs: number | nul
 
 /**
  * What a check dealt its picks from, sent when the sales change could stand beside it but had no figures yet: the
- * slot's date, its run, and `dayPicks`' inputs as the check gave them.
+ * slot's date, its run, and `dayPicks`' inputs as the check gave them. Also kept on the check's slot, so an end that
+ * replaces the figures task without them still re-picks.
  */
 const RepickSchema = z.object({
   localDate: z.string(), runId: z.string().min(1), leads: z.array(MorningCheckLeadSchema).max(LEADS_MAX), skipAreas: z.array(z.enum(AREAS)), readable: z.array(z.string()),
@@ -150,6 +152,24 @@ async function repickWithSales(db: D1Database, slotKey: string, r: FiguresRepick
   // The check dealt picks from these same tools, so there are some.
   if (picks === null) throw new Error('today-figures: the check\'s picks dealt none again')
   await salesDealInsert(db, slotKey, r.runId, leads, picks, nowMs).run()
+}
+
+/**
+ * The re-pick a check stored on its slot when it ended (routines/end.ts `figuresRepick`), for when the figures task
+ * was scheduled by an end with none of its own: a failed turn, or a re-delivered end. Only the day's newest valid run
+ * counts, so an older check's stored inputs never replace a newer check's picks.
+ */
+async function storedRepick(db: D1Database, slotKey: string, today: string): Promise<{ slotKey: string; repick: FiguresRepick } | null> {
+  const slot = await db.prepare('SELECT local_date FROM routine_slots WHERE slot_key = ?').bind(slotKey).first<{ local_date: string }>()
+  const row = await db.prepare(
+    `SELECT slot_key, submit_json FROM routine_slots
+      WHERE routine_id = ? AND local_date = ? AND state = 'ended' AND (failure IS NULL OR failure = 'incomplete')
+      ORDER BY claimed_at_ms DESC, ended_at_ms DESC, slot_key DESC LIMIT 1`,
+  ).bind(MORNING_CHECK_ROUTINE, slot?.local_date ?? today).first<{ slot_key: string; submit_json: string }>()
+  if (row === null) return null
+  const stored = (JSON.parse(row.submit_json) as { figuresRepick?: unknown }).figuresRepick
+  if (stored === undefined) return null
+  return { slotKey: row.slot_key, repick: RepickSchema.parse(stored) }
 }
 
 export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<TaskResult> {
@@ -316,7 +336,9 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
 
   // Picks are dealt once, in the run that wrote the check's own summary, and last: this run may still change its sales.
   const deal = async (): Promise<void> => {
-    if (own && state.repick !== undefined) await repickWithSales(db, state.slotKey, state.repick, now)
+    if (!own) return
+    const pending = state.repick === undefined ? await storedRepick(db, state.slotKey, state.today) : { slotKey: state.slotKey, repick: state.repick }
+    if (pending !== null) await repickWithSales(db, pending.slotKey, pending.repick, now)
   }
   if (own && (stop !== null || state.sales.s !== 'read')) {
     await deal()

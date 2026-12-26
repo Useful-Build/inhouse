@@ -53,6 +53,9 @@ const putIn = <T>(all: Readonly<Record<string, T>>, id: string, v: T | undefined
 /** Each card's latest click: a refusal of an earlier one can't undo what a newer one did. */
 const latest = new Map<string, number>()
 
+/** A card's latest-click count, so a slow write can tell a newer handling happened since it started. */
+export const cardClicks = (id: string): number => latest.get(id) ?? 0
+
 /** Applies a change to one card, sends it, and puts this visit's word on the card back if the write is refused. */
 function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write: () => Promise<void>, failed: string): void {
   const mine = (latest.get(id) ?? 0) + 1
@@ -60,6 +63,11 @@ function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write:
   const was = useTodayVisit.getState()
   useTodayVisit.setState(next)
   if (was.asked !== useTodayVisit.getState().asked) save(useTodayVisit.getState().asked)
+  // The rule this change put on the card, when this change made it. Saving it was a separate write, so a refused
+  // write here rolls it back locally but leaves it open on the server, where the next Save would find it already
+  // there and count it as not made by that press. A rule already there (`added` false) is not this press's to take.
+  const put = useTodayVisit.getState().rules[id]
+  const made = put?.added && put.id !== was.rules[id]?.id ? put : undefined
   write().catch((e: unknown) => {
     logFailure(failed)(e)
     if (latest.get(id) !== mine) return
@@ -70,6 +78,7 @@ function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write:
       rules: putIn(s.rules, id, was.rules[id]),
     }))
     save(useTodayVisit.getState().asked)
+    if (made) void agent.checkRules.remove(made.id).catch(logFailure('could not take the rule back'))
   })
 }
 
