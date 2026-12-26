@@ -113,7 +113,7 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
 
   it('a done end settles the reads inside scripts with the direct ones, in the order of the calls', () => inSeams(async h => {
     const seen = captureEnds(h)
-    const use = (id: string, name: string): RunEventBody =>
+    const toolUse = (id: string, name: string): RunEventBody =>
       ({ type: 'sdk', truncated: false, message: { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id, name: `mcp__apps__${name}`, input: {} }] } } })
     const answer = (id: string, isError = false): RunEventBody =>
       ({ type: 'sdk', truncated: false, message: { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'x' }] } } })
@@ -124,7 +124,7 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
       h.push(a.turnId, ev.started()); await settle()
       for (const [i, c] of calls.entries()) {
         const id = `tu_${key}_${i}`
-        h.push(a.turnId, use(id, Array.isArray(c) ? c[0] : 'code_run')); await settle()
+        h.push(a.turnId, toolUse(id, Array.isArray(c) ? c[0] : 'code_run')); await settle()
         if (!Array.isArray(c)) {
           h.sql.exec('INSERT INTO tool_invocations (turn_id, tool_use_id, tool_name, input_sha256, at_ms) VALUES (?, ?, ?, ?, ?)', a.turnId, id, 'mcp__apps__code_run', 'same', i)
           h.core.noteFailedReads(a.turnId, 'same', { failed: c.failed ?? [], worked: c.worked ?? [] })

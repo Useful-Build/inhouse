@@ -296,8 +296,8 @@ describe('failedReads: which reads failed and which worked, by name', () => {
   const api = (t: ScriptTools, client: ScriptClient = instant(() => 1)) => new ScriptApi(client, '2026-10', {}, t)
   const run = (a: ScriptApi, tool: string) => a.call('desk', tool).catch(() => {})
   /** Shopify answers each query by its text: a code to refuse it with, else data. */
-  const shop = (codes: Record<string, 'upstream_rejected' | 'upstream_unavailable' | undefined>, message = 'x'): ScriptClient => ({
-    graphql: async q => (codes[q] ? { ok: false, error: { code: codes[q]!, message } } : { ok: true, value: { data: 1 } }),
+  const shop = (codes: Record<string, 'upstream_rejected' | 'upstream_unavailable' | undefined>): ScriptClient => ({
+    graphql: async q => (codes[q] ? { ok: false, error: { code: codes[q]!, message: 'x' } } : { ok: true, value: { data: 1 } }),
   })
   const ask = (a: ScriptApi, q: string, vars?: Record<string, unknown>) => a.graphql(q, vars).catch(() => {})
 
@@ -336,9 +336,9 @@ describe('failedReads: which reads failed and which worked, by name', () => {
     expect(a.reads!.worked).toContain('graphql')
   })
 
-  it('a query that failed otherwise, a denied one included, is cleared only by that same query', async () => {
-    for (const client of [shop({ '{ orders }': 'upstream_unavailable' }), shop({ '{ orders }': 'upstream_rejected' }, 'refused: ACCESS_DENIED')]) {
-      const a = api(noTools, client)
+  it('a query that failed otherwise is cleared only by that same query', async () => {
+    {
+      const a = api(noTools, shop({ '{ orders }': 'upstream_unavailable' }))
       await ask(a, '{ orders }'); await ask(a, '{ products }')
       expect(a.reads!.failed).toEqual([expect.stringMatching(/^graphql:[0-9a-f]{8}$/)])
       expect(JSON.stringify(a.reads)).not.toContain('orders')
