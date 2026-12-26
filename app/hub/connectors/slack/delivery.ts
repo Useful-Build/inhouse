@@ -6,24 +6,14 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type { CallerScope, HubResult, SlackBotAnswers, SlackBotCall, SlackBotDo } from '../../index/contract'
 import { err } from '../../index/errors'
-import { log } from '../../index/log'
 import { settledAnswer } from '../../../shared/rpc-answer'
-import { connectionsIndexFor, flushTestLogs, signInFor, upstreamFor } from '../../signin/signin'
+import { connectionsIndexFor, signInFor, upstreamFor } from '../../signin/signin'
 import type { IndexStub } from '../../connections/gateway'
 import type { DeliveryGateway as DeliveryApi, PostNoticeRequest, SlackChannel } from './contract'
 import { slackBot, type SlackBotEnv } from './bot'
-import { checkChannel, listChannels, postNotice, serverScope, type DeliveryDeps, type DeliveryStub } from './gateway'
-
-async function guarded<T>(env: Env, fn: () => Promise<HubResult<T>>): Promise<HubResult<T>> {
-  try {
-    return await fn()
-  } catch {
-    log('hub_internal', { code: 'internal' })
-    return err('internal')
-  } finally {
-    await flushTestLogs(env)
-  }
-}
+import { checkChannel, listChannels, postNotice, type DeliveryDeps, type DeliveryStub } from './gateway'
+import { guarded } from '../../index/guarded'
+import { serverScope } from '../../index/schemas'
 
 export class DeliveryGateway extends WorkerEntrypoint<Env> implements DeliveryApi {
   #deps(): DeliveryDeps {

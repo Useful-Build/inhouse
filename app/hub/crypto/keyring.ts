@@ -60,22 +60,15 @@ let loggedInvalid = false
 export function keyRingFor(env: { HUB_TOKEN_KEYS?: string }): Promise<KeyRingResult> {
   let ring = cache.get(env)
   if (!ring) {
-    ring = parseKeyRing(env.HUB_TOKEN_KEYS).then(
-      result => {
+    ring = parseKeyRing(env.HUB_TOKEN_KEYS)
+      .catch((): KeyRingResult => ({ ok: false }))
+      .then(result => {
         if (!result.ok && !loggedInvalid) {
           loggedInvalid = true
           log('hub_config_invalid', { code: 'key_unavailable' })
         }
         return result
-      },
-      () => {
-        if (!loggedInvalid) {
-          loggedInvalid = true
-          log('hub_config_invalid', { code: 'key_unavailable' })
-        }
-        return { ok: false } as const
-      },
-    )
+      })
     cache.set(env, ring)
   }
   return ring

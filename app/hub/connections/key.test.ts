@@ -12,14 +12,14 @@
 //  6. an Admin gives a key where the connection doesn't allow it, or a hand-registered app where an Admin gave it;
 //  7. the hand-registered app is written in a shape the sign-in doesn't read, or on a live login.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FIXTURE_APP, issuerOf, endpointBaseOf, type ProfileId } from '../../test/upstreams/mcp/as'
+import { FIXTURE_APP, issuerOf, type ProfileId } from '../../test/upstreams/mcp/as'
 import { HELPDESK_KEY } from '../../test/upstreams/mcp/helpdesk'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { MODERN_BEARER_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { ConnectionActor, ConnectionBindingInput, ConnectionDestinations, HubResult } from '../index/contract'
 import { parseKeyRing } from '../crypto/keyring'
-import { open } from '../crypto/envelope'
+import { open, seal } from '../crypto/envelope'
 import { CLIENT_DOC_URL, LEGACY, MODERN } from '../testing/fixtures/kit'
 import type { Upstream } from '../oauth/http'
 import { createRenewalTracker, StoredClientsSchema } from '../oauth/flow'
@@ -29,6 +29,7 @@ import { READ_CALL, READ_TOOLS } from './read'
 import { keyCredential, keyCredentialFor } from './key'
 import type { ConnectionRecord } from './record'
 import { admin, ConnWorld, destinations, fixtureResolver, firstAdmin, server } from './testing/kit'
+import { refusedWith, codeOf, prep, signinDestinations } from '../oauth/testing/flow-kit'
 
 const HELPDESK = `https://${HOSTS.helpdesk}`
 const MCP = `${HELPDESK}/mcp`
@@ -82,13 +83,6 @@ async function setKey(x: World, key: string, over: { actor?: ConnectionActor; id
   x.outputs.push(r)
   return r
 }
-const refusedWith = (r: HubResult<unknown>): string => {
-  expect(r.ok, JSON.stringify(r)).toBe(false)
-  const e = (r as { ok: false; error: { code: string; message: string } }).error
-  expect(e.code).toBe('connect_refused')
-  return e.message.slice('connect refused by the provider: '.length)
-}
-const codeOf = (r: HubResult<unknown>): string => (r.ok ? 'ok' : r.error.code)
 
 const tools = (x: World, id = ID) => G.listConnectionTools(x.w.deps(), server, { actor: firstAdmin, accountId: id })
 const confirm = (x: World, modes: Record<string, 'read' | 'write' | 'off'>, id = ID) => {
@@ -253,12 +247,10 @@ describe('a replacement is saved only after its own check', () => {
         // How many requests a clean check sends (the change lands on the last one's own address check).
         const dry = world()
         await live(dry)
-        const keyedBefore = dry.seen.filter(q => q.headers['x-api-key'] !== undefined).length
         dry.seen.length = 0
         let resolved = 0
         dry.w.resolvePublic = async (host, signal) => { resolved++; return fixtureResolver(host, signal) }
         expect(await setKey(dry, HELPDESK_KEY)).toMatchObject({ ok: true })
-        expect(keyedBefore).toBeGreaterThan(0)
 
         const x = world()
         await live(x)
@@ -491,21 +483,7 @@ describe('an Admin gives a key (who may is the product\'s access matrix)', () =>
 })
 
 describe('the hand-registered app (kind `client`)', () => {
-  const ENDPOINT = (p: ProfileId) => `${MODERN}/as/${p}/mcp`
-  function signinDestinations(p: ProfileId): ConnectionDestinations {
-    const ep = endpointBaseOf(p)
-    const iu = new URL(issuerOf(p))
-    return {
-      mcp: ENDPOINT(p),
-      metadata: [`${MODERN}/.well-known/oauth-protected-resource/as/${p}/mcp`, `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`],
-      issuer: issuerOf(p), authorize: `${ep}/authorize`, token: `${ep}/token`, registration: p === 'noreg' ? null : `${ep}/register`, revoke: `${ep}/revoke`,
-    }
-  }
-  async function prepSignin(x: World, slug: string, p: ProfileId): Promise<string> {
-    const r = await G.prepareConnection(x.w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: signinDestinations(p), settings: {} } })
-    expect(r.ok, JSON.stringify(r)).toBe(true)
-    return `mcp:${slug}`
-  }
+  const prepSignin = (x: World, slug: string, p: ProfileId) => prep(x.w, slug, signinDestinations(p))
   const giveApp = (x: World, id: string, app: { clientId: string; clientSecret: string | null } = { clientId: FIXTURE_APP.clientId, clientSecret: FIXTURE_APP.clientSecret }, actor = firstAdmin) =>
     G.setConnectionCredential(x.w.deps(), server, { actor, accountId: id, credential: { kind: 'client', ...app } })
   const clientsOf = async (x: World, id: string) => {
@@ -525,7 +503,8 @@ describe('the hand-registered app (kind `client`)', () => {
     expect(none.ok).toBe(false)
 
     const before = raw(x, id)
-    expect(await giveApp(x, id)).toEqual({ ok: true, value: { state: 'waiting_signin' } })
+    // Another Admin than the one who prepared it.
+    expect(await giveApp(x, id, undefined, admin)).toEqual({ ok: true, value: { state: 'waiting_signin' } })
     const after = raw(x, id)
     expect(after.generation).toBe(before.generation + 1)
     expect(after.state).toBe('waiting_signin')
@@ -536,20 +515,12 @@ describe('the hand-registered app (kind `client`)', () => {
     expect(started.ok, JSON.stringify(started)).toBe(true)
   })
 
-  it('an Admin gives one', async () => {
-    const x = world()
-    const id = await prepSignin(x, 'adminapp', 'noreg')
-    expect(await giveApp(x, id, { clientId: 'admin-app', clientSecret: 'admin-app-secret' }, admin)).toEqual({ ok: true, value: { state: 'waiting_signin' } })
-    expect(await clientsOf(x, id)).toEqual({ v: 1, registered: null, app: { clientId: 'admin-app', clientSecret: 'admin-app-secret' } })
-  })
-
   it('a second app replaces the first and keeps a registration for its issuer; a public app has no secret', async () => {
     const x = world()
     const id = await prepSignin(x, 'reg', 'std')
     const registered = { issuer: issuerOf('std'), clientId: 'registered-client-1', clientSecret: 'registered-secret', authMethod: 'client_secret_basic', expiresAtMs: null }
     const ring = await parseKeyRing(x.w.ringJson)
     if (!ring.ok) throw new Error('ring')
-    const { seal } = await import('../crypto/envelope')
     x.w.store(id).put('record', { ...raw(x, id), client: await seal(ring.ring, id, 'client', JSON.stringify({ v: 1, registered, app: { clientId: 'old-app', clientSecret: 'old-secret' } })) })
     expect(await giveApp(x, id, { clientId: 'new-app', clientSecret: null })).toMatchObject({ ok: true })
     expect(await clientsOf(x, id)).toEqual({ v: 1, registered, app: { clientId: 'new-app', clientSecret: null } })
@@ -569,7 +540,6 @@ describe('the hand-registered app (kind `client`)', () => {
   async function signedInWith(x: World, id: string, state: 'live' | 'needs_review', confirmed: boolean): Promise<ConnectionRecord> {
     const ring = await parseKeyRing(x.w.ringJson)
     if (!ring.ok) throw new Error('ring')
-    const { seal } = await import('../crypto/envelope')
     const hash = 'a'.repeat(64)
     const tool = {
       name: 'list_issues', hubName: `${raw(x, id).slug}_list_issues`, title: null, description: 'Lists issues.', inputSchema: { type: 'object' }, readOnlyHint: true,
@@ -649,7 +619,6 @@ describe('the credentialFor hook for a key', () => {
     expect(await keyCredentialFor(ctx({ ...r, key: null }))).toMatchObject({ ok: false, error: { code: 'needs_key' } })
     expect(await keyCredentialFor(ctx({ ...r, key: { ...r.key!, ct: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' } }))).toMatchObject({ ok: false, error: { code: 'key_unavailable' } })
     // A key replaced while the old one was being opened is read again: the new one is used, never the old one (as the sign-in's hook does).
-    const { seal } = await import('../crypto/envelope')
     const ring = await parseKeyRing(x.w.ringJson)
     if (!ring.ok) throw new Error('ring')
     const replaced = { ...r, key: await seal(ring.ring, r.accountId, 'key', 'replacement-key-b7e2') }

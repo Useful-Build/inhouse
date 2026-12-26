@@ -8,7 +8,7 @@
 //   takes away), so a brand can always clear a connection whose owner left.
 // - A personal connection is the actor's own (`personal`): its record holds the actor as `owner`.
 // - Prepare writes the record, then the index; remove tombstones the record, then takes the index entry out (index.ts).
-// - The methods later packages own delegate to `hooks.ts`'s `methodHooks`, which answer `not_built` until filled.
+// - Detect, confirm, the defaults and the other methods below delegate to `hooks.ts`'s `methodHooks`.
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
 import type {
   ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
@@ -31,6 +31,7 @@ import type { GuardedSend } from './send'
 import type { MethodHooks } from './hooks'
 import type { IndexAdd, IndexEntry } from './index'
 import { RECOVER_CHANGED } from './recover'
+import { serverScope } from '../index/schemas'
 
 /** A connection's own SignIn object, as the gateway calls it. */
 export type ConnectionObjectStub = {
@@ -75,11 +76,6 @@ export type ConnectionGatewayDeps = {
   connectReturn?: () => unknown
   /** The policies this deployment turns on (manifests/index.ts `enabledPolicies`), for detect's scopes. Absent: none. */
   policies?: () => Promise<readonly string[]> | readonly string[]
-}
-
-const serverScope = (scope: unknown): boolean => {
-  const parsed = CallerScopeSchema.safeParse(scope)
-  return parsed.success && parsed.data.kind === 'server'
 }
 
 /** The scope, then the request's shape (its actor included), in that order. */
@@ -298,8 +294,7 @@ export async function listConnections(deps: ConnectionGatewayDeps, scope: Caller
 /**
  * A connection's summary after its recovery list (`listConnections`), or null when nothing was stored: the summary
  * read before stands. A failure is logged by its code and never makes the connection unreadable. The recovery answers
- * the summary it stored (recover.ts), so no second call crosses to the object; an object that answers without one (a
- * version from before it did) is asked for it, as before.
+ * the summary it stored (recover.ts), so no second call crosses to the object.
  */
 async function recoveredSummary(object: ConnectionObjectStub, accountId: string, owner: string | null): Promise<ConnectionSummary | null> {
   try {
@@ -310,16 +305,14 @@ async function recoveredSummary(object: ConnectionObjectStub, accountId: string,
     }
     const value = recovered.value as { refreshed: boolean; summary?: ConnectionSummary }
     if (!value.refreshed) return null
-    if (value.summary !== undefined) return value.summary
-    const again = await settledAnswer(object.connectionSummary(accountId))
-    return again.ok ? again.value : null
+    return value.summary ?? null
   } catch {
     log('hub_internal', { accountId, code: 'connection_recover_internal' })
     return null
   }
 }
 
-// ---- The methods later packages own (contract.ts names each); each delegates to its hook ----
+// ---- Each method here (contract.ts names it) delegates to its hook ----
 
 export async function detectConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; url: string }): Promise<HubResult<DetectResult>> {
   const r = refusal(scope, DetectRequestSchema, req)

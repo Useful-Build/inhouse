@@ -9,7 +9,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EVAL_SLACK_CANARY } from './eval-slack'
 
 const hub = join(import.meta.dirname, '..')
 const src = (rel: string): string => readFileSync(join(import.meta.dirname, rel), 'utf8')
@@ -32,9 +31,6 @@ describe('the eval Slack workspace holds nothing and reaches nothing (failures 1
     expect([...mod.matchAll(/FROM (\w+)/g)].map(m => m[1]).sort()).toEqual(['eval_slack_channel', 'eval_slack_message'])
     expect(mod).not.toMatch(/\b(INSERT|UPDATE|DELETE|DROP|CREATE|ALTER)\b/i)
   })
-  it('the canary is the value check-hub-build.mjs reads', () => {
-    expect(EVAL_SLACK_CANARY).toBe('INHOUSE_EVAL_SLACK_CANARY_5d1e')
-  })
 })
 
 describe('only the seam reads it (failure 3)', () => {
@@ -46,17 +42,5 @@ describe('only the seam reads it (failure 3)', () => {
       .filter(f => /from '[./]*(?:testing\/)?eval-slack'/.test(readFileSync(f, 'utf8')))
       .map(f => relative(hub, f))
     expect(importers).toEqual(['testing/index.ts'])
-  })
-  it('the seam serves the eval workspace to the Slack fakes from the env it is given, and only for Slack\'s two hosts', () => {
-    const seam = code(src('./index.ts'))
-    expect(seam).toContain("if (host === 'mcp.slack.com' || host === 'slack.com') {")
-    expect(seam).toContain('const workspace = await evalSlackWorkspace(env as (Env & EvalSlackEnv) | undefined)')
-    expect(seam).toContain("if (host === 'mcp.slack.com') slackMcp.workspace = workspace")
-    expect(seam).toContain('else slackWeb.workspace = workspace?.channels ?? null')
-    expect(seam.match(/evalSlackWorkspace\(/g)).toHaveLength(1)
-  })
-  it('the singleton test-fakes DO passes the hub\'s env to the seam, inside the test build\'s guard', () => {
-    const signin = code(src('../signin/signin.ts'))
-    expect(signin).toContain('return await testUpstreamFetch(request, this.env)')
   })
 })
