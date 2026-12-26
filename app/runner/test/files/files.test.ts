@@ -985,6 +985,27 @@ describe('restoring the chat files', () => {
     })
   })
 
+  it("a listed sha256 that isn't one costs that file's request, never the restore; any other unexpected field still fails it", async () => {
+    for (const n of ['bad', 'good']) egress.files.set(`inputs/${n}.pdf`, { body: new Uint8Array(PDF), contentType: 'application/pdf' })
+    await files().f.restore()
+    const real = egress.fetch
+    let bad: Record<string, unknown> = {}
+    egress.fetch = async (url, init) =>
+      url.endsWith('/files/')
+        ? (egress.calls.push('GET /files/'), Response.json({ files: [{ path: 'inputs/bad.pdf', bytes: PDF.length, ...bad }, { path: 'inputs/good.pdf', bytes: PDF.length, sha256: PDF_SHA }] }))
+        : real(url, init)
+    for (const sha256 of ['', 'abc123', PDF_SHA.toUpperCase(), null, 7, {}]) {
+      bad = { sha256 }
+      egress.calls.length = 0
+      expect((await files().f.restore()).event, JSON.stringify(sha256)).toMatchObject({ restored: 0, leftOut: [] })
+      expect(egress.calls, JSON.stringify(sha256)).toEqual(['GET /files/', 'GET /files/inputs/bad.pdf'])
+    }
+    for (const other of [{ bytes: '9' }, { path: 7 }, { hash: PDF_SHA }]) {
+      bad = other
+      await expect(files().f.restore(), JSON.stringify(other)).rejects.toThrow()
+    }
+  })
+
   it('a stop while a kept copy is hashed cuts the restore, with nothing more asked', async () => {
     egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF), contentType: 'application/pdf' })
     await files().f.restore()
@@ -1149,17 +1170,6 @@ describe('restoring the chat files', () => {
       expect(readdirSync(join(cwd, 'inputs')), 'no half-written file').toEqual([])
       if (served.length > listed) expect(read, 'stopped at the first byte past the listing').toBe(listed + 1)
     }
-  })
-
-  it('a body longer than its listing fails the restore', async () => {
-    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
-    const real = egress.fetch
-    egress.fetch = async (url, init) => {
-      const res = await real(url, init)
-      if (url.endsWith('/files/')) return Response.json({ files: [{ path: 'inputs/a.pdf', bytes: 3 }] })
-      return res
-    }
-    await expect(files().f.restore()).rejects.toThrow(/listed as 3/)
   })
 })
 

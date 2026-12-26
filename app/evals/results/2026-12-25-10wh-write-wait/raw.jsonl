@@ -1,0 +1,43 @@
+{"part":"one","toolMs":100,"d1RttMs":0,"side":"before","wholeCallMs":"2020 (2014-3911)","sentAtMs":"142 (137-2068)","idleMs":"1872 (1843-1879)","reads":"2 (2-2)"}
+{"part":"one","toolMs":100,"d1RttMs":0,"side":"after","wholeCallMs":"219 (215-232)","sentAtMs":"144 (137-157)","idleMs":"77 (71-78)","reads":"3 (3-3)"}
+{"part":"one","toolMs":100,"d1RttMs":0,"side":"control","wholeCallMs":"2019 (2010-2073)","sentAtMs":"147 (137-196)","idleMs":"1874 (1870-1880)","reads":"2 (2-2)"}
+{"part":"one","toolMs":300,"d1RttMs":0,"side":"before","wholeCallMs":"2020 (2016-2032)","sentAtMs":"351 (343-359)","idleMs":"1673 (1667-1677)","reads":"2 (2-2)"}
+{"part":"one","toolMs":300,"d1RttMs":0,"side":"after","wholeCallMs":"420 (354-437)","sentAtMs":"347 (338-373)","idleMs":"82 (3-85)","reads":"5 (4-5)"}
+{"part":"one","toolMs":300,"d1RttMs":0,"side":"control","wholeCallMs":"2015 (2013-2050)","sentAtMs":"343 (339-461)","idleMs":"1672 (1589-1676)","reads":"2 (2-2)"}
+{"part":"one","toolMs":800,"d1RttMs":0,"side":"before","wholeCallMs":"2046 (2022-2208)","sentAtMs":"873 (847-1142)","idleMs":"1175 (1066-1179)","reads":"2 (2-2)"}
+{"part":"one","toolMs":800,"d1RttMs":0,"side":"after","wholeCallMs":"975 (903-1042)","sentAtMs":"868 (849-909)","idleMs":"107 (38-193)","reads":"9 (8-9)"}
+{"part":"one","toolMs":800,"d1RttMs":0,"side":"control","wholeCallMs":"2029 (2028-2043)","sentAtMs":"864 (854-873)","idleMs":"1168 (1161-1175)","reads":"2 (2-2)"}
+{"part":"one","toolMs":2100,"d1RttMs":0,"side":"before","wholeCallMs":"4075 (4035-4139)","sentAtMs":"2217 (2158-2757)","idleMs":"1877 (1311-1885)","reads":"3 (3-3)"}
+{"part":"one","toolMs":2100,"d1RttMs":0,"side":"after","wholeCallMs":"2474 (2390-2668)","sentAtMs":"2175 (2164-2584)","idleMs":"238 (84-316)","reads":"14 (12-14)"}
+{"part":"one","toolMs":2100,"d1RttMs":0,"side":"control","wholeCallMs":"4041 (4036-4208)","sentAtMs":"2196 (2159-2333)","idleMs":"1876 (1745-1877)","reads":"3 (3-3)"}
+{"part":"one","toolMs":5000,"d1RttMs":0,"side":"before","wholeCallMs":"6082 (6072-6453)","sentAtMs":"5100 (5084-5470)","idleMs":"983 (969-998)","reads":"4 (4-4)"}
+{"part":"one","toolMs":5000,"d1RttMs":0,"side":"after","wholeCallMs":"5928 (5220-5944)","sentAtMs":"5074 (5062-5129)","idleMs":"850 (146-882)","reads":"19 (18-19)"}
+{"part":"one","toolMs":5000,"d1RttMs":0,"side":"control","wholeCallMs":"6085 (6035-6915)","sentAtMs":"5103 (5052-6853)","idleMs":"983 (3-1466)","reads":"4 (4-4)"}
+{"part":"one","toolMs":300,"d1RttMs":100,"side":"before","wholeCallMs":"3931 (3666-4040)","sentAtMs":"1838 (1588-1968)","idleMs":"2078 (2072-2093)","reads":"2 (2-2)"}
+{"part":"one","toolMs":300,"d1RttMs":100,"side":"after","wholeCallMs":"1801 (1762-1882)","sentAtMs":"1624 (1582-1654)","idleMs":"180 (177-228)","reads":"2 (2-2)"}
+{"part":"one","toolMs":300,"d1RttMs":100,"side":"control","wholeCallMs":"3693 (3667-3695)","sentAtMs":"1603 (1583-1617)","idleMs":"2080 (2078-2092)","reads":"2 (2-2)"}
+{"part":"many","side":"before","tenInARowMs":"20239 (20192-20480)","threeAtOnceMs":"2047 (2033-3033)"}
+{"part":"many","side":"after","tenInARowMs":"4297 (4258-6345)","threeAtOnceMs":"450 (432-492)"}
+{"part":"counts","what":"on","toolMs":100,"before":{"status":"sent","lateMs":1900,"waitedMs":2000,"d1Queries":2,"d1Rows":4},"after":{"status":"sent","lateMs":0,"waitedMs":100,"d1Queries":2,"d1Rows":4}}
+{"part":"counts","what":"on","toolMs":1000,"before":{"status":"sent","lateMs":1000,"waitedMs":2000,"d1Queries":2,"d1Rows":4},"after":{"status":"sent","lateMs":37,"waitedMs":1037,"d1Queries":10,"d1Rows":20}}
+{"part":"counts","what":"on","toolMs":5000,"before":{"status":"sent","lateMs":1000,"waitedMs":6000,"d1Queries":4,"d1Rows":8},"after":{"status":"sent","lateMs":350,"waitedMs":5350,"d1Queries":19,"d1Rows":38}}
+{"part":"counts","what":"on","toolMs":30000,"before":{"status":"sent","lateMs":0,"waitedMs":30000,"d1Queries":16,"d1Rows":32},"after":{"status":"sent","lateMs":1094,"waitedMs":31094,"d1Queries":33,"d1Rows":66}}
+{"part":"counts","what":"on","toolMs":90000,"before":{"status":"sent","lateMs":0,"waitedMs":90000,"d1Queries":46,"d1Rows":92},"after":{"status":"sent","lateMs":1094,"waitedMs":91094,"d1Queries":63,"d1Rows":126}}
+{"part":"counts","what":"card OK at 10 s","toolMs":100,"before":{"status":"sent","lateMs":1900,"waitedMs":12000,"d1Queries":7,"d1Rows":14},"after":{"status":"sent","lateMs":0,"waitedMs":10100,"d1Queries":7,"d1Rows":14}}
+{"part":"counts","what":"card OK at 10 s","toolMs":1000,"before":{"status":"sent","lateMs":1000,"waitedMs":12000,"d1Queries":7,"d1Rows":14},"after":{"status":"sent","lateMs":37,"waitedMs":11037,"d1Queries":15,"d1Rows":30}}
+{"part":"counts","what":"card OK at 10 s","toolMs":5000,"before":{"status":"sent","lateMs":1000,"waitedMs":16000,"d1Queries":9,"d1Rows":18},"after":{"status":"sent","lateMs":350,"waitedMs":15350,"d1Queries":24,"d1Rows":48}}
+{"part":"counts","what":"card OK at 10 s","toolMs":30000,"before":{"status":"sent","lateMs":0,"waitedMs":40000,"d1Queries":21,"d1Rows":42},"after":{"status":"sent","lateMs":1094,"waitedMs":41094,"d1Queries":38,"d1Rows":76}}
+{"part":"counts","what":"card OK at 10 s","toolMs":90000,"before":{"status":"sent","lateMs":0,"waitedMs":100000,"d1Queries":51,"d1Rows":102},"after":{"status":"sent","lateMs":1094,"waitedMs":101094,"d1Queries":68,"d1Rows":136}}
+{"part":"counts","what":"fix of 2 steps, OK at 10 s","toolMs":100,"before":{"status":"sent","lateMs":1900,"waitedMs":12000,"d1Queries":9,"d1Rows":52},"after":{"status":"sent","lateMs":0,"waitedMs":10100,"d1Queries":9,"d1Rows":52}}
+{"part":"counts","what":"fix of 2 steps, OK at 10 s","toolMs":1000,"before":{"status":"sent","lateMs":1000,"waitedMs":12000,"d1Queries":9,"d1Rows":52},"after":{"status":"sent","lateMs":37,"waitedMs":11037,"d1Queries":17,"d1Rows":100}}
+{"part":"counts","what":"fix of 2 steps, OK at 10 s","toolMs":5000,"before":{"status":"sent","lateMs":1000,"waitedMs":16000,"d1Queries":11,"d1Rows":64},"after":{"status":"sent","lateMs":350,"waitedMs":15350,"d1Queries":26,"d1Rows":154}}
+{"part":"counts","what":"fix of 2 steps, OK at 10 s","toolMs":30000,"before":{"status":"sent","lateMs":0,"waitedMs":40000,"d1Queries":23,"d1Rows":136},"after":{"status":"sent","lateMs":1094,"waitedMs":41094,"d1Queries":40,"d1Rows":238}}
+{"part":"counts","what":"fix of 2 steps, OK at 10 s","toolMs":90000,"before":{"status":"sent","lateMs":0,"waitedMs":100000,"d1Queries":53,"d1Rows":316},"after":{"status":"sent","lateMs":1094,"waitedMs":101094,"d1Queries":70,"d1Rows":418}}
+{"part":"counts","what":"fix of 10 steps, OK at 10 s","toolMs":100,"before":{"status":"sent","lateMs":1900,"waitedMs":12000,"d1Queries":9,"d1Rows":188},"after":{"status":"sent","lateMs":0,"waitedMs":10100,"d1Queries":9,"d1Rows":188}}
+{"part":"counts","what":"fix of 10 steps, OK at 10 s","toolMs":1000,"before":{"status":"sent","lateMs":1000,"waitedMs":12000,"d1Queries":9,"d1Rows":188},"after":{"status":"sent","lateMs":37,"waitedMs":11037,"d1Queries":17,"d1Rows":364}}
+{"part":"counts","what":"fix of 10 steps, OK at 10 s","toolMs":5000,"before":{"status":"sent","lateMs":1000,"waitedMs":16000,"d1Queries":11,"d1Rows":232},"after":{"status":"sent","lateMs":350,"waitedMs":15350,"d1Queries":26,"d1Rows":562}}
+{"part":"counts","what":"fix of 10 steps, OK at 10 s","toolMs":30000,"before":{"status":"sent","lateMs":0,"waitedMs":40000,"d1Queries":23,"d1Rows":496},"after":{"status":"sent","lateMs":1094,"waitedMs":41094,"d1Queries":40,"d1Rows":870}}
+{"part":"counts","what":"fix of 10 steps, OK at 10 s","toolMs":90000,"before":{"status":"sent","lateMs":0,"waitedMs":100000,"d1Queries":53,"d1Rows":1156},"after":{"status":"sent","lateMs":1094,"waitedMs":101094,"d1Queries":70,"d1Rows":1530}}
+{"part":"counts","what":"left waiting","before":{"status":"waiting","lateMs":null,"waitedMs":120000,"d1Queries":61,"d1Rows":122},"after":{"status":"waiting","lateMs":null,"waitedMs":120000,"d1Queries":61,"d1Rows":122}}
+{"part":"counts","what":"fix of 10, left waiting","before":{"status":"waiting","lateMs":null,"waitedMs":120000,"d1Queries":62,"d1Rows":1364},"after":{"status":"waiting","lateMs":null,"waitedMs":120000,"d1Queries":62,"d1Rows":1364}}
+{"part":"counts","what":"OK at 118 s, never answers","before":{"status":"approved","lateMs":null,"waitedMs":148000,"d1Queries":75,"d1Rows":150},"after":{"status":"approved","lateMs":null,"waitedMs":148000,"d1Queries":92,"d1Rows":184}}

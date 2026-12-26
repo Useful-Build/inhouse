@@ -19,7 +19,7 @@
 // 10. the refusal for a working file still says it can only be written with Bash, or doesn't name the user's
 //     own temp folder, where Write and Edit may now go.
 import { fc, it } from '@fast-check/vitest'
-import type { HookCallbackMatcher, HookInput } from '@anthropic-ai/claude-agent-sdk'
+import type { HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect } from 'vitest'
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { preToolUseHooks } from '../../src/guards/options.ts'
@@ -27,6 +27,7 @@ import { EXTENSION_TYPES, FILE_TOOLS, outputsDecision, outputsHook } from '../..
 import { userPaths } from '../../src/guards/paths.ts'
 import { OUTPUTS_REFUSAL } from '../../../test/scripted-model/scenarios.ts'
 import { FILE_CAPS, TOOL_VIDEO_TYPES, TYPE_EXTENSIONS } from '../../../server/files-io/caps.ts'
+import { denied, runHooks } from './run-hooks.ts'
 
 /** CAP-01's session folders (app/evals/results/2026-12-02-m6-capability-run/raw/CAP-01-r1.json and -r3.json). */
 const R1 = '/work/eval-e8038fd0014c4f15aef93d55'
@@ -195,17 +196,6 @@ describe('the outputs hook', () => {
     expect(m.onFailure).toBe('block')
   })
 })
-
-/** Runs every matcher that applies to the tool (no `matcher`: every tool), in order, as the CLI does. */
-async function runHooks(matchers: HookCallbackMatcher[], input: Pre) {
-  const outs: unknown[] = []
-  for (const m of matchers) {
-    if (m.matcher !== undefined && !new RegExp(`^(?:${m.matcher})$`).test(input.tool_name)) continue
-    for (const h of m.hooks) outs.push(await h(input, input.tool_use_id, { signal: new AbortController().signal }))
-  }
-  return outs
-}
-const denied = (outs: unknown[]) => outs.some((o) => (o as ReturnType<typeof outputsDecision>)?.hookSpecificOutput?.permissionDecision === 'deny')
 
 describe('the outputs hook among the PreToolUse hooks (failure 8)', () => {
   it("CAP-01 r1's Write is refused and recorded as a deny before the allow entry; r3's records only the allow", async () => {

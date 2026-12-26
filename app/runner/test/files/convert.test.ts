@@ -50,7 +50,7 @@ describe('the pre-flight', () => {
     ['a hyperlink to a share', `Id="r" Type="${RELS}/hyperlink" Target="\\\\host\\share" TargetMode="External"`],
     ['a hyperlink to a local file with its scheme spelled as a reference', `Id="r" Type="${RELS}/hyperlink" Target="&#102;ile:///etc/passwd" TargetMode="External"`],
     ['a TargetMode spelled as a reference', `Id="r" Type="${RELS}/image" Target="https://x/a.png" TargetMode="&#69;xternal"`],
-    // Both reviewers' input (#1113 round 1): a `>` inside the value ended the old tag match before TargetMode.
+    // A `>` inside the value ended the old tag match before TargetMode.
     ['an outside image whose TargetMode follows a `>` in its Target (Sonnet)', `Id="r1" Type="${RELS}/image" Target="file:///home/s01/x.png#>" TargetMode="External"`],
     ['the same, reaching for the runner (Opus)', `Id="r1" Type="${RELS}/image" Target="file:///opt/runner/x.png#>" TargetMode="External"`],
     ['an internal target with a scheme', `Id="r" Type="${RELS}/image" Target="file:///etc/passwd"`],
@@ -112,7 +112,7 @@ describe('the pre-flight', () => {
     expect(await check(deck([{ name: 'ppt/slides/_rels/slide2.xml.rels', data: xml }]))).toBe('relationships shape')
   })
 
-  // The delta check's input (#1113, Opus): LibreOffice loads an object through its `r:id` whatever the relationship's type
+  // LibreOffice loads an object through its `r:id` whatever the relationship's type
   // says, and a `p:oleObj` with no relationship falls back to its own `link`. So the parts themselves are read too.
   const OLE = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0, 0, 0, 0, 0, 0x3e, 0, 3, 0])
   const slide = (body: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${RELS}" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree>${body}</p:spTree></p:cSld></p:sld>`
@@ -158,7 +158,6 @@ describe('the pre-flight', () => {
     expect(await check(deck([{ name: 'ppt/media/image9.png', data: padded, deflated: true, claimedLength: OLE.length }]))).toBe('part unreadable')
   })
 
-  // The second delta check's bypasses (#1113, Sonnet), each a hand-built zip.
   it('refuses an object element under any prefix XML allows, not only an ASCII one', async () => {
     const body = `${OLE_FRAME}<\u00e9:oleObj xmlns:\u00e9="http://schemas.openxmlformats.org/presentationml/2006/main" r:id="rId9"/></a:graphicData></a:graphic></p:graphicFrame>`
     expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: slide(body) }]))).toBe('embedded object')
@@ -199,7 +198,7 @@ describe('the pre-flight', () => {
     expect(await check(deck([{ name: 'ppt/media/image9.bmp', data: bmp }]))).toBeNull()
   })
 
-  // The third check's findings (#1113, Opus): LibreOffice's XMLFile2UTFConverter takes the first ` encoding` on a part's
+  // LibreOffice's XMLFile2UTFConverter takes the first ` encoding` on a part's
   // first line, wherever it sits, and decodes the whole part from it ("utf-7" is a real decoder there).
   const UTF7_SLIDE = '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:+AG8-leObj r:id="rId9"/></p:sld>'
   it.each([
@@ -244,7 +243,6 @@ describe('the pre-flight', () => {
     }
   })
 
-  // The round-3 re-check's findings (#1113, Sonnet).
   it.each([
     ['.xml', 'ppt/slides/slide2.xml'],
     ['.svg', 'ppt/media/image1.svg'],
@@ -272,7 +270,7 @@ describe('the pre-flight', () => {
     expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: `<?xmx encoding="utf-7"?>${UTF7_SLIDE}` }]))).toBe('part encoding')
   })
 
-  // The round-4 check's findings (#1113): fail closed on shapes no reader was shown to ignore.
+  // Fail closed on shapes no reader was shown to ignore.
   it.each([
     ['white space', ' '],
     ['a line break', '\n'],
@@ -301,7 +299,7 @@ describe('the pre-flight', () => {
     expect(await check(deck([{ name: 'ppt/media/big.png', data: 'x', claimedLength: UNZIPPED_MAX_BYTES }]))).toBe('too big unzipped')
   })
 
-  it('refuses a relationships part whose size lies or whose data is not deflate', async () => {
+  it('refuses a relationships part whose size lies', async () => {
     const part = rels(`Id="r" Type="${RELS}/image" Target="../media/image1.png"`)
     expect(await check(deck([{ name: 'ppt/slides/_rels/slide2.xml.rels', data: part, claimedLength: 10 }]))).toBe('relationships size')
     expect(await check(deck([{ name: 'ppt/slides/_rels/slide2.xml.rels', data: part, claimedLength: 4 * 1024 * 1024 }]))).toBe('relationships too big')
@@ -319,7 +317,7 @@ describe('the pre-flight', () => {
     expect(why === null || typeof why === 'string').toBe(true)
   })
 
-  it.prop([fc.nat(), fc.integer({ min: 0, max: 255 })], { numRuns: 300 })('never throws on a deck with one byte changed, and still refuses its embedded object unless the change hit the name', async (at, value) => {
+  it.prop([fc.nat(), fc.integer({ min: 0, max: 255 })], { numRuns: 300 })('never throws on a deck with one byte changed', async (at, value) => {
     const bytes = new Uint8Array(deck([{ name: 'ppt/embeddings/oleObject1.bin', data: 'x' }]))
     bytes[at % bytes.length] = value
     const why = await check(bytes)
@@ -472,12 +470,10 @@ describe('createPreview', () => {
     expect(readdirSync(tmp())).toEqual([])
   })
 
-  it("the session makes its copies in its HOME, which the agent's Bash only reads (src/session/main.ts, guards/options.ts)", () => {
+  it("the session makes its copies in its HOME (src/session/main.ts); guards/options.test.ts holds that Bash only reads it", () => {
     const main = readFileSync(new URL('../../src/session/main.ts', import.meta.url), 'utf8')
     expect(main).toMatch(/const home = process\.env\.HOME\n/)
     expect(main).toMatch(/createPreview\(\{ log: .*, tmp: home \}\)/)
-    const options = readFileSync(new URL('../../src/guards/options.ts', import.meta.url), 'utf8')
-    expect(options).toMatch(/allowRead: \[cwd, home, own\.tmp\],\n\s*allowWrite: \[own\.tmp\],/)
   })
 
   it(`converts at most ${PREVIEWS_PER_RUN} decks in a run`, async () => {

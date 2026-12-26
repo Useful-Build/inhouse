@@ -28,9 +28,9 @@ afterEach(() => {
 
 /**
  * Runs the script in a temp folder with a fake npm. The nth `npm ci` run (1-based) writes the CLI only when
- * `installsCli(n)` says so; every run leaves a marker file so a leftover node_modules from before is detectable.
+ * `installsCli(n)` says so, and then exits `exit`; every run leaves a marker file so a leftover node_modules from before is detectable.
  */
-function run(installsCli: (n: number) => boolean) {
+function run(installsCli: (n: number) => boolean, exit = 0) {
   const d = mkdtempSync(join(tmpdir(), 'install-cli-'))
   dirs.push(d)
   const bin = join(d, 'bin')
@@ -48,6 +48,7 @@ if [ -e node_modules/stale ]; then echo "stale node_modules at call $n" >> "${d}
 mkdir -p node_modules; touch node_modules/stale
 set -- ${plan}; eval "want=\\$$n"
 if [ "$want" = yes ]; then mkdir -p "${cliDir}"; printf '#!/bin/sh\\n' > "${cliDir}/claude"; chmod +x "${cliDir}/claude"; fi
+exit ${exit}
 `,
   )
   chmodSync(join(bin, 'npm'), 0o755)
@@ -84,22 +85,9 @@ describe('the runner image install step', () => {
   })
 
   it('an npm failure stops the step even with the CLI on disk: no retry, no pass', () => {
-    const d = mkdtempSync(join(tmpdir(), 'install-cli-'))
-    dirs.push(d)
-    mkdirSync(join(d, 'bin'))
-    const work = join(d, 'work')
-    mkdirSync(work)
-    const cli = 'node_modules/@anthropic-ai/claude-agent-sdk-linux-$a'
-    writeFileSync(
-      join(d, 'bin', 'npm'),
-      `#!/bin/sh
-echo x >> "${d}/calls"; a=$(node -p process.arch); mkdir -p ${cli}; printf '#!/bin/sh\\n' > ${cli}/claude; chmod +x ${cli}/claude; exit 1
-`,
-    )
-    chmodSync(join(d, 'bin', 'npm'), 0o755)
-    const r = spawnSync('/bin/sh', ['-c', installScript()], { cwd: work, env: { PATH: `${join(d, 'bin')}:${process.env.PATH}` }, encoding: 'utf8' })
+    const r = run(() => true, 1)
     expect(r.status).not.toBe(0)
     expect(r.stderr).not.toMatch(/retrying/)
-    expect(readFileSync(join(d, 'calls'), 'utf8').trim().split('\n')).toHaveLength(1)
+    expect(r.calls).toBe(1)
   })
 })

@@ -49,10 +49,10 @@ try {
 
   await qa.step("Approvals lists the same card", async () => {
     await qa.click(pg.getByRole("navigation", { name: "Main" }).getByRole("button").filter({ hasText: "Approvals" }), "Approvals");
-    const asks = pg.getByRole("region", { name: /^Needs your answer/ });
-    await qa.waitFor(asks, "Needs your answer", { timeout: 8000 });
+    const asks = pg.locator('main [data-request][data-section="answer"]');
+    await qa.waitFor(asks.first(), "Needs your answer", { timeout: 8000 });
     await qa.check(`It holds a card at Question 1 of ${total}`, async () =>
-      (await asks.getByRole("group").filter({ hasText: `Question 1 of ${total}` }).count()) > 0);
+      (await asks.filter({ hasText: `Question 1 of ${total}` }).count()) > 0);
   });
 
   await qa.step("Back in the chat, the card is still asked", async () => {

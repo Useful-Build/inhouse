@@ -1,4 +1,4 @@
-// The store's delta load and the runner's delta check, on the real route and R2. Ways it can fail, written first:
+// The store's delta load and the runner's delta check, on the real route and R2 (the property's many runs: an R2 in memory). Ways it can fail, written first:
 //  1. a delta load returns a part at or before `after`, misses one after it, misses a page past 1,000 parts, or names
 //     the wrong last part; an `after` that isn't a part id is taken;
 //  2. reading ahead changes the order, holds more than its window, or hides a part that isn't a JSON array;
@@ -18,6 +18,7 @@ import { createRunTokens } from '../do/brand-agent/tokens.ts'
 import { handleEgress } from './index.ts'
 import { storeRoute, STORE_LOAD_MAX_BYTES, STORE_READ_AHEAD } from './store.ts'
 import { egressRequest, FakeEgressRpc, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
+import { memoryBucket } from './testing/memory-bucket.ts'
 import {
   adapterModule, expectOf, PROXY_URL, sdkAppend, stateOf, storeFetch, type Adapter, type CheckpointResult, type Entry, type Fetch, type Key, type MainState,
 } from './testing/store-session.ts'
@@ -227,9 +228,12 @@ const SUB: Key = { ...KEY, subpath: 'agents/helper-1' }
 /**
  * One world: a chat seeded with the history, then one run of the adapter (delta or full) with the faults and the other
  * writes drawn. `deltaLoads`: the delta loads that named a part (`after` not null), so a test can see the delta check ran.
+ * Its R2 is its own and in memory: a property's runs make some 8,000 calls, nearly all its time on the real one, which
+ * the tests above and the many-turns one below use.
  */
 async function runWorld(s: Scenario, delta: boolean): Promise<{ cp: CheckpointResult; store: string[][]; main: MainState; deltaLoads: number; loaded: boolean }> {
   const { createStoreAdapter, partId } = await adapterModule()
+  const bucket = memoryBucket()
   const g = uniqGrant()
   const project = await sha(KEY.projectKey)
   const mainKey = (id: string) => sessionKey(g.chatId, g.sessionId, project, 'm', id)

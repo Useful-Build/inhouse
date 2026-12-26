@@ -35,10 +35,6 @@ export class LineReader {
     this.maxBytes = maxBytes
   }
 
-  get failed(): boolean {
-    return this.#failed
-  }
-
   /** How many buffers the partial line holds: 0 or 1, however many chunks it came in (tests check this). */
   get heldBuffers(): number {
     return this.#buf === null ? 0 : 1

@@ -97,7 +97,7 @@ describe('a write with no permission: a card, a wait, the answer (failure 1)', (
     expect(methods(w.rpc)).toEqual(['admitAction', 'hubAccounts', 'cardFacts', 'askNoted', 'beginAskWait', 'askTurnLive', 'askTurnLive', 'endAskWait'])
     expect(w.rpc.calls.find(c => c.method === 'admitAction')!.args.slice(0, 2)).toEqual([w.turnId, 'mcp__actions__shopify_order_tag_add'])
     expect(w.rpc.calls.find(c => c.method === 'endAskWait')!.args).toEqual([idOf(r), true])
-    // It waited: polled every 2 s until the send, not past it.
+    // It waited: polled until the send, not past it.
     expect(w.clock.now).toBeGreaterThanOrEqual(T0 + 32_000)
     expect(w.clock.now).toBeLessThan(T0 + 40_000)
   })

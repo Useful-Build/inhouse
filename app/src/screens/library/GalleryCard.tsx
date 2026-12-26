@@ -3,7 +3,7 @@
 // menu in the tile's corner; Select mode rings the tile and shows a check. A name or line cut short shows whole in a
 // tooltip, the way a chat title does.
 import { lazy, Suspense, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { LibraryFile } from '../../agent'
 import { agent } from '../../agent'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
@@ -11,11 +11,13 @@ import { cn } from '@/lib/utils'
 import { useNear } from '@/lib/use-near'
 import { pictureOf } from '@/lib/file-meta'
 import { listedAt } from './card-text'
+import { filesScroller } from './files-scroller'
+import { TEXT_CARDS, TextCard } from './TextCard'
 import { Icon } from '../../ui'
 import { daysBefore, fmtDay } from '../../lib/format'
 import type { At } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
-import { BlankFace, CodeFace, CsvFace, DocPage, IconFace, MarkdownFace, MediaFace, PageFace, PageMini, PictureFace, TableFace, TextFace, TypeChip } from './Previews'
+import { BlankFace, DocPage, IconFace, MediaFace, PageFace, PageMini, PictureFace, TableFace, TextFace, TypeChip } from './Previews'
 import type { RenderedKind } from './RenderedFace'
 
 /** PDF.js and the workbook reader: their own chunk, loaded when the first such card comes near the view. */
@@ -30,28 +32,20 @@ function cardDay(at: At, gone: boolean): string {
   return gone ? `Deleted ${n === 0 || n === 1 ? day.toLowerCase() : day}` : day
 }
 
-/** The files' scroller (`data-files-scroll`), or the window where the page itself scrolls. */
-const filesScroller = (el: HTMLElement) => el.closest('[data-files-scroll]')
-
 /** A picture that sits whole on a white card rather than filling the tile: a drawing, or a chart saved as a picture. */
 const sitsWhole = (f: LibraryFile) => f.type === 'SVG' || f.ratio === '8/5'
 
 /** The tile's preview. A preview drawn from the file itself (an iframe, PDF.js, the workbook reader) waits until the card is near. */
-function Face({ file: f, near, gone }: { file: LibraryFile; near: boolean; gone: boolean }) {
+function Face({ file: f, tile, near, gone }: { file: LibraryFile; tile: RefObject<HTMLElement | null>; near: boolean; gone: boolean }) {
   // A deleted file's bytes and preview answer 404, so its tile is the type's icon.
   if (gone) return <IconFace type={f.type} />
-  const picture = pictureOf(f)
-  if (picture) return <PictureFace src={picture} contain={sitsWhole(f)} />
+  if (pictureOf(f)) return <PictureFace file={f} contain={sitsWhole(f)} />
   if (f.media) return <div aria-hidden="true" className="absolute inset-0 preview-dim"><MediaFace file={f} ratio="16 / 11" /></div>
   if (f.doc) return <PageFace><DocPage doc={f.doc} /></PageFace>
   if (f.table) return <TableFace head={f.table.head} rows={f.table.rows} />
   if (f.frame) return near ? <PageMini src={f.frame} name={f.name} type={f.type} /> : <BlankFace />
-  if (f.text !== undefined) {
-    if (f.type === 'MD') return <MarkdownFace text={f.text} />
-    if (f.type === 'CSV') return <CsvFace text={f.text} cut={f.textCut === true} />
-    if (f.type === 'TXT') return <TextFace text={f.text} />
-    return <CodeFace text={f.text} json={f.type === 'JSON'} />
-  }
+  // The list leaves a real file's text out, so its card reads its own; the demo's files, and a list from a Worker that still sends it, carry it.
+  if (f.text !== undefined || (TEXT_CARDS.has(f.type) && agent.fileDownloadUrl(f.id) !== null)) return <TextCard file={f} tile={tile} />
   if (f.lines) return <TextFace text={f.lines.map(([day, what]) => `${day}  ${what}`).join('\n')} />
   const rendered = RENDERED[f.type]
   // The demo keeps no bytes for its Library's files, so they have no download to draw from.
@@ -97,7 +91,7 @@ export function GalleryCard({ file: f, selecting, gone = false, on, onClick, men
             <div ref={tile} data-tile className={cn('relative aspect-16/11 overflow-hidden rounded-2xl bg-tile outline-offset-2 transition-colors group-hover:bg-tile-hover motion-reduce:transition-none',
               on && 'outline-2 outline-foreground', 'group-focus-visible/card:outline-2 group-focus-visible/card:outline-ring')}>
               <span className="absolute top-2.5 left-2.5 z-10 flex"><TypeChip type={f.type} plain={!gone && !!pictureOf(f) && !sitsWhole(f)} /></span>
-              <Face file={f} near={near} gone={gone} />
+              <Face file={f} tile={tile} near={near} gone={gone} />
               {selecting && <Check on={on} />}
             </div>
             <span ref={nameEl} className="mx-0.5 mt-2.5 block truncate text-sm leading-card font-strong">{f.name}</span>

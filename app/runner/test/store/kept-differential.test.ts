@@ -12,66 +12,27 @@
 //   subtracts only the cost, `finishedEvent`, which is a running total), so the Worker would book earlier turns' tokens
 //   again;
 // - each checkpoint's entries are the query's so far rather than its own turn's (`beginTurn`).
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import http from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { describe, expect, it } from 'vitest'
 import { createScriptedModel, type ScriptedModel } from '../../../test/scripted-model/index.ts'
-import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
+import { fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
+import { killGroup, serve, sessionBundle, storeServer, tempDirs } from '../run/support/cli-harness.ts'
 
-const runner = fileURLToPath(new URL('../../', import.meta.url))
 const SESSION_ID = '5a1e0c2d-7b3f-4e8a-9c61-2d4f6b8a0e13'
 const FIRST = 'what is two plus two'
 const SECOND = 'and times three'
 
-let bundle: string
-let tmp: string[] = []
-const temp = (p: string) => {
-  const d = mkdtempSync(join(tmpdir(), p))
-  tmp.push(d)
-  return d
-}
+const temp = tempDirs()
+const bundle = sessionBundle(temp, 'kept')
 
-beforeAll(() => {
-  const out = mkdtempSync(join(runner, 'node_modules', '.kept-test-'))
-  tmp.push(out)
-  bundle = join(out, 'kept-session.mjs')
-  execFileSync(
-    join(runner, 'node_modules/.bin/esbuild'),
-    ['test/store/fixtures/kept-session.ts', '--bundle', '--platform=node', '--format=esm', `--outfile=${bundle}`, '--external:@anthropic-ai/claude-agent-sdk', '--alias:zod=./node_modules/zod/index.js', '--log-level=warning'],
-    { cwd: runner, stdio: 'pipe' },
-  )
-})
-afterAll(() => {
-  for (const d of tmp) rmSync(d, { recursive: true, force: true })
-  tmp = []
-})
 
-async function serve(handle: (req: Request) => Promise<Response>): Promise<{ url: string; close: () => void }> {
-  const server = http.createServer(async (req, res) => {
-    const chunks: Buffer[] = []
-    for await (const c of req) chunks.push(c as Buffer)
-    const r = await handle(new Request(`http://local${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body: req.method === 'GET' ? undefined : Buffer.concat(chunks) }))
-    res.writeHead(r.status, Object.fromEntries(r.headers))
-    res.end(Buffer.from(await r.arrayBuffer()))
-  })
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.closeAllConnections() }
-}
-
-const storeServer = (egress: FakeEgress) =>
-  serve(async (req) => egress.fetch(`${PROXY_URL}${new URL(req.url).pathname}`, { method: req.method, headers: { 'content-type': 'application/json' }, body: await req.text() }))
 
 type Line = { result: string; usage: { input: number; output: number }; numTurns: number; costUsd: number; checkpoint: { ok: boolean; entries?: number; main?: { mainEntries: number; lastUuid: string | null } | null } }
 type Run = { child: ChildProcess; lines: Line[]; exited: Promise<void>; stderr: () => string }
 
 function startSession(o: { storeUrl: string; modelUrl: string; prompts: string[]; keep: boolean; resume: boolean; work: string; maxTurns?: number }): Run {
   const work = o.work
-  const child = spawn(process.execPath, [bundle], {
+  const child = spawn(process.execPath, [bundle()], {
     cwd: work,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -118,13 +79,6 @@ async function lines(run: Run, n: number): Promise<Line[]> {
   return run.lines.slice(0, n)
 }
 
-function killGroup(run: Run) {
-  try {
-    process.kill(-run.child.pid!, 'SIGKILL')
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e
-  }
-}
 
 /** The answer to a turn names its own place, so a turn answered out of place shows in the stored text. */
 const scenario = (): ScriptedModel =>
@@ -178,7 +132,7 @@ describe('a kept session process against fresh ones', () => {
       const kept = startSession({ storeUrl: keptServer.url, modelUrl: modelServer.url, prompts: [FIRST, SECOND], keep: true, resume: false, work })
       runs.push(kept)
       const keptLines = await lines(kept, 2)
-      killGroup(kept)
+      killGroup(kept.child)
       await kept.exited
 
       // Fresh: one process per message, the second resumed from the store in a new config dir.
@@ -228,7 +182,7 @@ describe('a kept session process against fresh ones', () => {
       expect(model.misses).toEqual([])
       expect(third).toMatchObject({ result: 'resumed after the kept turns', checkpoint: { ok: true } })
     } finally {
-      for (const r of runs) killGroup(r)
+      for (const r of runs) killGroup(r.child)
       modelServer.close()
       keptServer.close()
       freshServer.close()
@@ -257,7 +211,7 @@ describe('a kept session process against fresh ones', () => {
         .find((b) => b.type === 'tool_result' && b.tool_use_id === 'toolu_pwd')
       expect(textOf(pwd?.content).trim()).toMatch(/\/sub$/)
     } finally {
-      killGroup(kept)
+      killGroup(kept.child)
       modelServer.close()
       storeSrv.close()
     }

@@ -7,57 +7,19 @@
 // - the resume runs the call without its PreToolUse hook, or twice;
 // - the resume's `""` adds a turn of its own after the deferred call (as a plain `""` string does: the control);
 // - an MCP call run again carries no `_meta["claudecode/toolUseId"]`, so the server can't find its question.
-import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import http from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { spawn } from 'node:child_process'
+import { describe, expect, it } from 'vitest'
 import { createScriptedModel, type MessagesRequest } from '../../../test/scripted-model/index.ts'
-import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
+import { fakeEgress } from '../run/support/fake-egress.ts'
+import { serve, sessionBundle, storeServer, tempDirs } from '../run/support/cli-harness.ts'
 
-const runner = fileURLToPath(new URL('../../', import.meta.url))
 const SESSION_ID = '1e7c2f9a-5b3b-4d2f-8a88-6f3c4d5e6f70'
 const READ_ID = 'toolu_scripted_read'
 const ASK_ID = 'toolu_scripted_ask'
 
-let bundle: string
-let tmp: string[] = []
-const temp = (p: string) => {
-  const d = mkdtempSync(join(tmpdir(), p))
-  tmp.push(d)
-  return d
-}
-beforeAll(() => {
-  const out = mkdtempSync(join(runner, 'node_modules', '.defer-test-'))
-  tmp.push(out)
-  bundle = join(out, 'defer-session.mjs')
-  execFileSync(
-    join(runner, 'node_modules/.bin/esbuild'),
-    ['test/store/fixtures/defer-session.ts', '--bundle', '--platform=node', '--format=esm', `--outfile=${bundle}`, '--external:@anthropic-ai/claude-agent-sdk', '--alias:zod=./node_modules/zod/index.js', '--log-level=warning'],
-    { cwd: runner, stdio: 'pipe' },
-  )
-})
-afterAll(() => {
-  for (const d of tmp) rmSync(d, { recursive: true, force: true })
-  tmp = []
-})
+const temp = tempDirs()
+const bundle = sessionBundle(temp, 'defer')
 
-async function serve(handle: (req: Request) => Promise<Response>): Promise<{ url: string; close: () => void }> {
-  const server = http.createServer(async (req, res) => {
-    const chunks: Buffer[] = []
-    for await (const c of req) chunks.push(c as Buffer)
-    const r = await handle(new Request(`http://local${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body: req.method === 'GET' ? undefined : Buffer.concat(chunks) }))
-    res.writeHead(r.status, Object.fromEntries(r.headers))
-    res.end(Buffer.from(await r.arrayBuffer()))
-  })
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.closeAllConnections() }
-}
-const storeServer = (egress: FakeEgress) =>
-  serve(async (req) => egress.fetch(`${PROXY_URL}${new URL(req.url).pathname}`, { method: req.method, headers: { 'content-type': 'application/json' }, body: await req.text() }))
 
 /** A small MCP server over HTTP (JSON answers only) with one tool, recording each `tools/call`'s `_meta`. */
 const mcpServer = (calls: unknown[]) =>
@@ -76,7 +38,7 @@ const mcpServer = (calls: unknown[]) =>
   })
 
 async function session(o: { storeUrl: string; modelUrl: string; work: string; prompt: string; resume: boolean; defer: boolean; tool: string; mcpUrl?: string; plain?: boolean }) {
-  const child = spawn(process.execPath, [bundle], {
+  const child = spawn(process.execPath, [bundle()], {
     cwd: o.work,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {

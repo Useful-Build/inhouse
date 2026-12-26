@@ -146,20 +146,6 @@ async function lookupWithin(host: string, resolve: Resolve, timeoutMs: number): 
   }
 }
 
-/**
- * Best effort: the reserved or own addresses `host` resolves to (empty when none, or when the lookup fails or is slow:
- * the Worker's egress still checks).
- */
-export async function reservedResolution(host: string, own: readonly string[], resolve: Resolve, timeoutMs = RESOLVE_TIMEOUT_MS): Promise<string[]> {
-  const addresses = await lookupWithin(host, resolve, timeoutMs)
-  return addresses === null ? [] : addresses.filter((a) => reservedAddress(a) || own.includes(a))
-}
-
-/** Best effort: whether `host` resolves to a reserved address or this container's own. */
-export async function resolvesToReserved(host: string, own: readonly string[], resolve: Resolve, timeoutMs = RESOLVE_TIMEOUT_MS): Promise<boolean> {
-  return (await reservedResolution(host, own, resolve, timeoutMs)).length > 0
-}
-
 /** What the probe name resolves to (null: no record, a failure or too slow): the placeholders every name gets, if any. */
 export async function probeDns(resolve: Resolve, timeoutMs = RESOLVE_TIMEOUT_MS): Promise<string[] | null> {
   return lookupWithin(dnsProbeHost(), resolve, timeoutMs)

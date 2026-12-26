@@ -11,10 +11,12 @@ Library: browse and filter
             In the product the files are read when the page opens and again on each change while it shows; with the page
             closed no tab reads them. The first visit shows the skeleton while they're read; a later one shows the list
             it had at once and what changed when the read is in. A link to a file waits for that read before it says the
-            file isn't available. A first read that fails shows Retry, and the next visit reads again
+            file isn't available. A first read that fails shows Retry, and the next visit reads again. Each visit reads
+            the list once, however late the page's own code arrives
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
             src/state/session.property.test.ts, src/agent/http/library-on-demand.test.ts (the requests each event costs
             with the page open and closed, a read cut or outlived by its page), src/screens/Library.link.test.ts,
+            e2e/real/library-on-demand.spec.ts (the reads a real browser makes: none on Today, one each visit),
             server/files/store.test.ts (a page of the list, live or deleted, reads a page of rows whatever the Library
             holds, in order with ties by id)
 
@@ -31,8 +33,14 @@ Library: gallery cards
             written), CSV a table (header and first rows) with
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
             stored value reads "Not calculated"), JSON coloured
-            (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
-            or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
+            (keys, strings, numbers) and laid out, text and code as written, (in the product the list comes without the files' text:
+            a Markdown, CSV, JSON or text card reads its file's first 16 KB from the download once it is within a screen of the view,
+            six at a time, kept for the visit; until then it's a blank sheet of the same size, a card scrolled away before its
+            text came gives its place up, and one that can't be read shows its type's icon and is tried again the next time
+            it comes near), a picture filling the tile (a drawing, SVG
+            or chart sits whole on a white card; a PNG or JPEG of 100 KB to 20 MB draws its small copy, a 960 px WebP
+            from route 172 made on its first view and kept, here and in a list row, and the original where there's no
+            small copy or it can't be had; the viewer always opens the original), audio and video their poster or waveform, a PDF the app drew its
             first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
             `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view and asked
             for its page once, with no separate status read; a frame that errors or hasn't loaded in 30 s shows the HTML
@@ -49,16 +57,22 @@ Library: gallery cards
             hover lifts the sheet (not with reduced motion) and shows the menu in the tile's corner; Select mode rings
             the tile and shows a check; a keyboard focus ring on the tile
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts,
-            src/screens/library/Previews.test.ts (an HTML card asks for its page once, through its frame, a list
+            server/files/small-picture.test.ts (one transform a picture, every case that draws the original, who gets a
+            copy and when it goes), ops/coverage/chat-watch-connectors/small-pictures.test.ts (a copy goes with its
+            original in every data job), src/screens/library/Previews.test.ts (a card falls back to the original; an HTML card asks for its page once, through its frame, a list
             read again keeps the same frame; a frame that never loads shows the HTML icon face at the deadline, one
             that loads in time keeps its miniature, and one that errors shows the icon),
             src/screens/library/RenderedFace.test.ts (the card's picture source is a data:image/png URL; a list read
             again keeps the card's one fetch),
+            src/screens/library/TextCard.test.ts (which cards read their text, how many at once, a card scrolled away, a
+            list read again, a failed read), server/api/library.test.ts (the list without text reads no file; a card's
+            read is the text the list sent), e2e/real/library-text-card.spec.ts (a saved note's card after a reload),
             src/screens/library/in-turn.test.ts (two at a time, a card that left gives its place up, two stalled
             previews give theirs back at the deadline), e2e/real/library-pdf-card.spec.ts (a real PDF's card shows its
             first page with no CSP violation)
-  Gaps:     a stalled read is left running after its deadline (the queue stops waiting for it; the fetch isn't
-            cancelled until the card leaves); the deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
+  Gaps:     no spec draws a small copy made by the real Images binding (the tests use a stand-in, and the test build has no
+            binding); a GIF or WebP always draws its original; a PDF's, deck's or workbook's stalled read is left running after its deadline (the queue stops waiting for it; the fetch
+            isn't cancelled until the card leaves); the deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
             sheets are drawn from their `doc` and `table` data), so no spec draws a deck or workbook yet; the keyboard focus ring on a
             tile has no assertion of its own (the visual baselines show it only if a run focuses a card); Word text
             isn't extracted (the fallback sheet)

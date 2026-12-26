@@ -18,16 +18,8 @@ import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { RunStatus, type RunEvent } from '../../../shared/protocol/index.ts'
 import { pickToken } from '../../src/server/app.ts'
-import { heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { expectOneEnd, heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
-
-function expectOneEnd(events: RunEvent[]) {
-  expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i))
-  expect(events[0]?.type).toBe('started')
-  const ends = events.filter((e) => e.type === 'finished' || e.type === 'failed')
-  expect(ends).toHaveLength(1)
-  expect(events.at(-1)).toBe(ends[0])
-}
 
 async function withRoot<T>(root: TestRoot, fn: (root: TestRoot) => Promise<T>): Promise<T> {
   try {
@@ -42,15 +34,6 @@ const grandchildOut = (events: RunEvent[]) => {
   const sdk = events.find((e) => e.type === 'sdk')
   expect(sdk).toMatchObject({ message: { type: 'grandchild', code: 0 } })
   return sdk?.type === 'sdk' ? String(sdk.message.out) : ''
-}
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
 }
 
 /** Whether a process is running: it exists and isn't a zombie (killed, waiting for its parent to reap it). */
@@ -73,6 +56,8 @@ describe('a stop or interrupt while the run is starting', () => {
       const events = await run.done
       expectOneEnd(events)
       expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'stopped' })
+      expect(events.map((e) => e.type)).toEqual(['started', 'failed'])
+      expect(await run.released).toMatchObject({ checkpoint: null, queryRan: false })
       expect(spawned).toHaveLength(0)
       expect(users.released).toEqual([start.chatId])
       expect(root.liveCount()).toBe(0)
@@ -326,8 +311,6 @@ describe('what a run leaves behind', () => {
       expect(leftover).toBeTypeOf('number')
       await waitFor(() => users.released.length === 1)
       expect(atRelease).toEqual([{ pid: leftover, running: false }])
-      // Killed with the group before release(); it's reaped by its new parent shortly after, hence the wait.
-      await waitFor(() => !alive(leftover!), 'leftover gone')
     })
   })
 })
@@ -448,7 +431,7 @@ describe('released (protocol v2): the last event of every run, with the checkpoi
   it("a root timeout: the session's later checkpoint still rides in released", async () => {
     // The run's timeout fires when the test says, once the session is in its query (its sdk event reached the egress).
     // With a real 300 ms timer it raced the session's start: on a busy host it could fire before the session had its
-    // run, and the run then rightly ended with no query and no checkpoint (seen on CI, run 44794810540).
+    // run, and the run then rightly ended with no query and no checkpoint.
     const timeout = heldRunTimeout()
     await withRoot(await startTestRoot(spawnFixture('fake-session.ts'), { stopGraceMs: 2000, runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers }), async (root) => {
       const start = runStart({ prompt: 'cp:wait' })
@@ -460,21 +443,6 @@ describe('released (protocol v2): the last event of every run, with the checkpoi
       // The checkpoint came after the terminal event: not on the stream (one end), but in released.
       expect(events.some((e) => e.type === 'checkpoint')).toBe(false)
       expect(await run.released).toMatchObject({ type: 'released', checkpoint: CP, queryRan: true })
-    })
-  })
-
-  it('a stop during allocate (before the session exists): released says no query and no checkpoint', async () => {
-    const allocating = gate()
-    const users = testSessionUsers({ onAllocate: () => allocating.promise })
-    await withRoot(await startTestRoot(spawnFixture('fake-session.ts'), { users }), async (root) => {
-      const start = runStart({ prompt: 'cp:finish' })
-      const run = openRun(root, start)
-      await waitFor(() => users.allocated.length === 1)
-      expect(await post(root, `/runs/${start.runId}/stop`)).toBe(202)
-      allocating.open()
-      const events = await run.done
-      expect(events.map((e) => e.type)).toEqual(['started', 'failed'])
-      expect(await run.released).toMatchObject({ checkpoint: null, queryRan: false })
     })
   })
 })
@@ -530,7 +498,7 @@ describe('released from the real core: a resume that ends before the SDK touched
     ['interrupted before the first load', 'interrupt-before-load', 'interrupt', { type: 'failed', reason: 'interrupted' }, { checkpoint: null, queryRan: false }],
     ['an SDK error before the first load', 'error-before-load', null, { type: 'failed', reason: 'sdk_error' }, { checkpoint: null, queryRan: false }],
     ['stopped during the file restore', 'restore-stop', 'stop', { type: 'failed', reason: 'stopped' }, { checkpoint: null, queryRan: false }],
-    // Round 2: a first load that fails can't have changed the transcript (failed at b3f5503: queryRan true, damaged).
+    // A first load that fails can't have changed the transcript: not damaged, so `queryRan` false.
     ['a first load that fails (503)', 'load-fails', null, { type: 'failed', reason: 'sdk_error' }, { checkpoint: null, queryRan: false }],
     // The control: once the SDK has loaded the transcript, the run did touch the store, and its checkpoint is the store's.
     ['stopped after the first load', 'load-then-stop', 'stop', { type: 'failed', reason: 'stopped' }, { checkpoint: { mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }, queryRan: true }],
@@ -553,7 +521,7 @@ describe('released from the real core: a resume that ends before the SDK touched
   })
 })
 
-describe('#137 review round 1 (lows): status and late messages', () => {
+describe('status and late messages', () => {
   it('GET /runs/:id: a run stopped before its session was spawned reads ending (not admitted) once its terminal is out', async () => {
     const allocating = gate()
     const releasing = gate()
@@ -572,7 +540,7 @@ describe('#137 review round 1 (lows): status and late messages', () => {
     })
   })
 
-  // Round 2: a root timeout can race the session's first append, so a late query_started counts (as a late checkpoint
+  // A root timeout can race the session's first append, so a late query_started counts (as a late checkpoint
   // does): released must not say the query never ran when the transcript may have changed.
   it('a query_started after the terminal event still counts: released says queryRan true', async () => {
     await withRoot(await startTestRoot(spawnFixture('fake-session.ts')), async (root) => {

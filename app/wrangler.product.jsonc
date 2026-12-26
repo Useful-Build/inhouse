@@ -53,6 +53,11 @@
 	// check-product-config.mjs refuses it there), and the product e2e server runs `wrangler dev --local` (playwright.config.ts).
 	// https://developers.cloudflare.com/ai-gateway/integrations/worker-binding-methods/ (read 2026-11-20)
 	"ai": { "binding": "AI" },
+	// Cloudflare Images, for the small copies of the Library's pictures (server/files/small-picture.ts). Each picture is
+	// transformed once and kept in R2; without this binding the Library draws the originals. 5,000 transformed pictures a
+	// month are included, then $0.50 per 1,000 on the Images Paid plan (the Free plan stops there instead).
+	// https://developers.cloudflare.com/images/pricing/ (read 2026-12-25)
+	"images": { "binding": "IMAGES" },
 	// The deployed version's id for the health route's `version` signal, which fails without it.
 	// https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/ (read 2026-11-20)
 	"version_metadata": { "binding": "CF_VERSION_METADATA" },

@@ -1,6 +1,7 @@
 // The turn engine's test harness: an `AgentCore` over a fresh BrandAgent's real SQLite, with the port fakes, the real
 // run tokens and scheduler, a fake clock and an alarm that only the test fires (`tick`). Everything runs inside one
 // `runInDurableObject` callback: the object's storage can't be used from outside it.
+import { quiet } from '../in-flight.ts'
 import { skillFiles } from '../../brand-skills/store.ts'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -40,8 +41,8 @@ export function deferred<T = void>(): Deferred<T> {
   return { promise, resolve, reject }
 }
 
-/** Lets every queued microtask and macrotask run (no time passes on the fake clock). */
-export const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)) }
+/** Lets every queued microtask run and every storage call end (no time passes on the fake clock). */
+export const settle = quiet
 
 /** The admitted turn, or a throw naming why it was refused. */
 export const ok = (r: SendTurnResult | Refusal): SendTurnResult => {

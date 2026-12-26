@@ -1,3 +1,4 @@
+import { expect } from 'vitest'
 // Starts a root runner with the test seams on an ephemeral port and talks to it like the Worker does.
 import type { AddressInfo } from 'node:net'
 import { AuditPost, PROTOCOL_HEADER, PROTOCOL_VERSION, PushBatch, RunAdmission, type BootMarks, type RunEvent, type RunStart } from '../../../../shared/protocol/index.ts'
@@ -123,7 +124,7 @@ export type TestRoot = Root & { url: string; logs: Record<string, unknown>[]; us
 
 export async function startTestRoot(
   spawnSession: SpawnSession,
-  opts: { stopGraceMs?: number; runTimeoutMs?: number; users?: TestUsers; egress?: TestEgress; pushLingerMs?: number; pushHeartbeatMs?: number; pushMaxBytes?: number; timers?: Timers; auditBackground?: boolean; streamLive?: boolean; sessionKeep?: boolean; sessionPrestart?: boolean; keepMax?: number; keepIdleMs?: number; storeDelta?: boolean; boot?: () => BootMarks } = {},
+  opts: { stopGraceMs?: number; runTimeoutMs?: number; users?: TestUsers; egress?: TestEgress; pushHeartbeatMs?: number; timers?: Timers; auditBackground?: boolean; streamLive?: boolean; sessionKeep?: boolean; sessionPrestart?: boolean; keepMax?: number; keepIdleMs?: number; storeDelta?: boolean; boot?: () => BootMarks } = {},
 ): Promise<TestRoot> {
   const logs: Record<string, unknown>[] = []
   const users = opts.users ?? testSessionUsers()
@@ -141,10 +142,8 @@ export async function startTestRoot(
     keepMax: opts.keepMax,
     keepIdleMs: opts.keepIdleMs,
     storeDelta: opts.storeDelta,
-    pushLingerMs: opts.pushLingerMs,
     timers: opts.timers,
     pushHeartbeatMs: opts.pushHeartbeatMs,
-    pushMaxBytes: opts.pushMaxBytes,
     stopGraceMs: opts.stopGraceMs ?? 2000,
     runTimeoutMs: opts.runTimeoutMs ?? 60_000,
     memory: () => ({ totalBytes: null, availableBytes: null, rssBytes: 1, heapUsedBytes: 1 }),
@@ -170,6 +169,28 @@ export async function startTestRoot(
 }
 
 let n = 0
+/** The pid and turn the session's answer names (fixtures/keep-session.ts). */
+export function answeredBy(events: RunEvent[]): { pid: number; turn: number } {
+  const text = JSON.stringify(events.filter((e) => e.type === 'sdk'))
+  const m = /pid (\d+) turn (\d+)/.exec(text)
+  if (m === null) throw new Error(`no answer in ${text.slice(0, 500)}`)
+  return { pid: Number(m[1]), turn: Number(m[2]) }
+}
+
+export const released = (root: TestRoot, runId: string) => root.egress.events.get(runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>
+
+/** The run's terminal events. */
+export const ends = (events: RunEvent[]) => events.filter((e) => e.type === 'finished' || e.type === 'failed')
+
+/** A whole stream: numbered from 0, `started` first, and exactly one terminal event, last. */
+export function expectOneEnd(events: RunEvent[]) {
+  expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i))
+  expect(events[0]?.type).toBe('started')
+  const terminal = ends(events)
+  expect(terminal).toHaveLength(1)
+  expect(events.at(-1)).toBe(terminal[0])
+}
+
 export function runStart(over: Partial<RunStart> = {}): RunStart {
   n++
   return {

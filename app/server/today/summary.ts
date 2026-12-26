@@ -128,7 +128,7 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
   if (zone(nowMs).date !== date) return late()
   const again = (why: string, waitedToMs: number | undefined): TaskResult => {
     log('waiting', { why })
-    ctx.scheduler.schedule({ id: task.id, kind: SUMMARY_TASK, dueAtMs: Math.max(nowMs, waitedToMs ?? 0) + AGAIN_MS, ...(waitedToMs === undefined ? {} : { payload: { waitedToMs } satisfies Waited }) })
+    ctx.scheduler.schedule({ id: task.id, kind: SUMMARY_TASK, dueAtMs: Math.max(nowMs, waitedToMs ?? 0) + AGAIN_MS, ...(waitedToMs === undefined ? {} : { payload: { waitedToMs } satisfies Waited }) }, task)
     return { done: true }
   }
   // A check with a result stands: a later one that failed takes nothing back, and is waited on for nothing.

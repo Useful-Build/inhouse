@@ -1,0 +1,111 @@
+// Kept as text so no check picks it up. The write-up says how to run it (it is copied into server/ first).
+import { env } from 'cloudflare:workers'
+import { it, vi } from 'vitest'
+import { ctx, personPrincipal } from './db/test-support.ts'
+import { openStores } from './db/stores.ts'
+import { downloadLibraryFile, listLibrary } from './api/library.ts'
+import { Transport } from '../src/agent/http/transport.ts'
+import { readLibrary } from '../src/agent/http/library.ts'
+import { readTextHead } from '../src/screens/library/text-head.ts'
+
+const raw = env.DB
+const n = { rows: 0, r2: 0, reqs: 0, bytes: 0, wire: 0 }
+const zero = () => { for (const k of Object.keys(n)) n[k] = 0 }
+const bound = (t, f) => typeof f === 'function' ? f.bind(t) : f
+const db = new Proxy(raw, { get: (t, k) => k !== 'prepare' ? bound(t, Reflect.get(t, k)) : sql => ({ bind: (...a) => ({ all: async () => { const r = await t.prepare(sql).bind(...a).all(); n.rows += r.meta.rows_read; return r } }) }) })
+const bucket = new Proxy(env.FILES, { get: (t, k) => k !== 'get' ? bound(t, Reflect.get(t, k)) : (...a) => { n.r2++; return t.get(...a) } })
+const stores = openStores({ ...env, DB: db, FILES: bucket })
+const P = personPrincipal('m_a', 'member')
+const gz = async b => (await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength
+
+/** The real client over the real route. `before` drops the new header, as the client before this change sent none. */
+let weigh = false
+const client = side => new Transport({ fetch: async (input, init) => {
+  const u = new URL(String(input), 'https://brand.example.test')
+  const { c } = ctx(stores, P, { method: 'GET', path: u.pathname + u.search })
+  const headers = new Headers(init.headers)
+  if (side === 'before') headers.delete('x-inhouse-library-text')
+  const r = await listLibrary({ ...c, request: new Request(c.request, { headers }) })
+  const b = await r.text()
+  n.reqs++; n.bytes += b.length
+  if (weigh) n.wire += await gz(b)
+  return new Response(b, { status: r.status, headers: r.headers })
+} })
+/** The card's real read over the real download. Weighed as sent: a partial answer isn't compressed. */
+vi.stubGlobal('fetch', async (url, init) => {
+  const { c } = ctx(stores, P, { method: 'GET', path: url, params: { id: url.split('/')[3] } })
+  const r = await downloadLibraryFile({ ...c, request: new Request(`https://brand.example.test${url}`, { headers: init.headers }) })
+  const b = await r.arrayBuffer()
+  n.reqs++; n.bytes += b.byteLength; n.wire += b.byteLength
+  return new Response(b, { status: r.status, headers: r.headers })
+})
+
+const TYPES = [['text/csv', 'csv'], ['text/csv', 'csv'], ['text/csv', 'csv'], ['text/markdown', 'md'], ['text/html', 'html'], ['application/pdf', 'pdf'],
+  ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx'], ['image/png', 'png'], ['application/pdf', 'pdf'], ['application/json', 'json']]
+const T0 = 1_700_000_000_000
+const run = async s => { for (let i = 0; i < s.length; i += 200) await raw.batch(s.slice(i, i + 200)) }
+/** Files `from` to `to`: 15 in 100 uploads, and of the rest an input for every 3 outputs, 1 in 10 replaced, 1 in 50 pending; 1 in 20 deleted; three files share each time. */
+async function seed(from, to) {
+  const s = []
+  for (let i = from; i < to; i++) {
+    const at = T0 + Math.floor(i / 3) * 60_000, id = `f_${String((i * 7919) % 1_000_003).padStart(22, '0')}`, chat = `chat-${i >> 1}`, [type, ext] = TYPES[i % 10]
+    if (i % 2 === 0) s.push(raw.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?,?,?,?,?)').bind(chat, i % 4 ? 'm_a' : 'm_b', `Weekly stock check ${i}`, at, at))
+    const upload = i % 20 < 3
+    if (upload) s.push(raw.prepare('INSERT INTO library_uploads (id,name,content_type,bytes,sha256,r2_key,state,created_by,created_at_ms) VALUES (?,?,?,6000,?,?,?,?,?)').bind(id, `upload-${i}.${ext}`, type, '0'.repeat(64), `library/${id}`, i % 50 === 41 ? 'pending' : 'saved', 'm_b', at))
+    else {
+      const put = (fid, kind, path, state, replaced) => s.push(raw.prepare('INSERT INTO chat_files (id,chat_id,kind,path,name,content_type,bytes,sha256,r2_key,state,turn_id,created_at_ms,replaced_at_ms) VALUES (?,?,?,?,?,?,6000,?,?,?,?,?,?)')
+        .bind(fid, chat, kind, path, `report-${i}.${ext}`, type, '0'.repeat(64), `files/bench/${i % 200}`, state, `t_${i}`, at, replaced))
+      put(id, 'output', `outputs/r-${i}.${ext}`, i % 50 === 13 ? 'pending' : 'saved', null)
+      if (i % 3 === 0) put(`${id.slice(0, -8)}i${String(i).padStart(7, '0')}`, 'input', `inputs/r-${i}`, 'saved', null)
+      if (i % 10 === 5) put(`${id.slice(0, -8)}r${String(i).padStart(7, '0')}`, 'output', `outputs/r-${i}.${ext}`, 'saved', at + 1)
+    }
+    if (i % 20 === 7 || i % 40 === 1) s.push(raw.prepare('INSERT INTO library_marks (file_id,source,deleted_at_ms,deleted_by,rev) VALUES (?,?,?,?,2)').bind(id, upload ? 'upload' : 'chat', at + (i % 3) * 86_400_000, 'm_b'))
+    if (i % 20 === 9) s.push(raw.prepare('INSERT INTO library_marks (file_id,source,rev) VALUES (?,?,3)').bind(id, upload ? 'upload' : 'chat'))
+  }
+  await run(s)
+}
+
+
+const out = o => console.log(`RESULT ${JSON.stringify(o)}`)
+const stat = a => { const s = [...a].sort((x, y) => x - y).map(x => Math.round(x * 10) / 10); return [s[s.length >> 1], s[0], s[s.length - 1]] }
+const strip = fs => JSON.stringify(fs.map(({ text, textCut, ...f }) => f))
+const TEXT = new Set(['MD', 'CSV', 'TXT', 'JSON'])
+/** Slow 3G, computed: 400 ms for each request that waits for another, and the bytes at 400 kbit/s. */
+const slow3g = (trips, wire) => Math.round(trips * 4 + wire / 5000) / 10
+const AT_ONCE = 6
+
+it('measures', async () => {
+  for (const [id, name] of [['m_a', 'Ann Lee'], ['m_b', 'Bo Kim']]) await raw.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', 'member', 'active', ?, ?, 1)").bind(id, name, `${id}@example.com`).run()
+  const body = f => ('sku,title,on_hand,reorder_point,supplier\n' + Array.from({ length: 200 }, (_, i) => `SKU-${((i + f * 211) * 7919) % 99991},Item ${((i + f) * 31) % 997} blend,${((i + f * 7) * 613) % 480},${(i * 17 + f) % 60},Supplier ${(i * f) % 23}\n`).join('')).slice(0, 6000)
+  for (let f = 0; f < 200; f++) await env.FILES.put(`files/bench/${f}`, body(f))
+  let at = 0
+  for (const size of [0, 100, 400, 1600]) {
+    await seed(at, size); at = size
+    const uploads = (await raw.prepare("SELECT r2_key FROM library_uploads WHERE state = 'saved'").all()).results
+    for (const [i, u] of uploads.entries()) await env.FILES.put(u.r2_key, body(1000 + i))
+    const ms = { before: [], after: [] }, got = {}, counts = {}
+    for (let k = 0; k < 5; k++) for (const side of ['before', 'after']) {
+      zero()
+      const t = performance.now()
+      got[side] = await readLibrary(client(side))
+      ms[side].push(performance.now() - t)
+      const now = JSON.stringify({ rows: n.rows, r2: n.r2, reqs: n.reqs, bytes: n.bytes })
+      if (counts[side] && counts[side] !== now) throw new Error(`${side} counts moved`)
+      counts[side] = now
+    }
+    if (strip(got.before) !== strip(got.after)) throw new Error('the lists differ')
+    if (got.after.some(f => f.text !== undefined)) throw new Error('text in the short list')
+    for (const side of ['before', 'after']) {
+      zero(); weigh = true; await readLibrary(client(side)); weigh = false
+      out({ files: size, listed: got[side].length, side, ...n, slow3g_s: slow3g(n.reqs, n.wire), ms: stat(ms[side]) })
+    }
+    const texts = new Map(got.before.map(f => [f.id, { text: f.text, cut: f.textCut === true }]))
+    for (const [what, cards] of [['18 cards near the view', got.after.slice(0, 18)], ['36 cards near the view', got.after.slice(0, 36)], ['every card, scrolled past', got.after]]) {
+      zero()
+      const mine = cards.filter(f => TEXT.has(f.type))
+      for (const f of mine) if (JSON.stringify(await readTextHead(`/api/library/${f.id}/download`, new AbortController().signal)) !== JSON.stringify(texts.get(f.id))) throw new Error(`text differs: ${f.name}`)
+      const first = Math.min(AT_ONCE, mine.length)
+      out({ files: size, cards: what, ...n, slow3g_s: slow3g(Math.ceil(n.reqs / AT_ONCE), n.wire), slow3g_first_six_s: slow3g(first ? 1 : 0, first * 6000) })
+    }
+  }
+}, 600_000)

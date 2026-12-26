@@ -16,6 +16,8 @@ INHOUSE_BOOT_AT_MS="$(date +%s%3N)"
 export INHOUSE_BOOT_AT_MS
 ca="${INHOUSE_CA_FILE:-/etc/cloudflare/certs/cloudflare-containers-ca.crt}"
 trust_dir="${INHOUSE_CA_TRUST_DIR:-/usr/local/share/ca-certificates}"
+certs_dir="${INHOUSE_CA_CERTS_DIR:-/etc/ssl/certs}"
+base_bundle="${INHOUSE_CA_BASE_BUNDLE:-/opt/inhouse/ca-base.crt}"
 wait_s="${INHOUSE_CA_WAIT_SECONDS:-5}"
 
 # Bounded wait for the file, whole: a file still being written passes `-s`, so it counts only once it ends with a
@@ -34,16 +36,28 @@ if [ -e "$ca" ] && ! complete; then
 fi
 
 if complete; then
-  # The image pins ca-certificates (its build checks the tool is there), so the system store always takes it; a
-  # failed update stops the container rather than running with an intercept nothing but Node trusts.
+  # Any failed step stops the container rather than running with an intercept nothing but Node trusts.
   # The copy is world-readable (0644): sessions run as non-root pool users, and the source file may be root-only.
   # NODE_EXTRA_CA_CERTS names that copy, so every session's Node and CLI can read it.
   mkdir -p "$trust_dir"
-  install -m 0644 "$ca" "$trust_dir/cloudflare-containers-ca.crt"
-  update-ca-certificates >/dev/null
-  store=system
-  export NODE_EXTRA_CA_CERTS="$trust_dir/cloudflare-containers-ca.crt"
-  printf '{"type":"intercept_ca","found":true,"systemStore":"%s"}\n' "$store"
+  crt="$trust_dir/cloudflare-containers-ca.crt"
+  install -m 0644 "$ca" "$crt"
+  # What update-ca-certificates would do for this one certificate, without its walk over every public CA (about a
+  # second of each cold start): the image build already did those. OpenSSL and Python find a CA by its hash link, other
+  # tools read the bundle. On a restart over the same disk the links are made again and the bundle starts again from
+  # the build's copy, so an earlier certificate goes and none is there twice.
+  hash="$(openssl x509 -hash -noout -in "$crt")"
+  find "$certs_dir" -lname cloudflare-containers-ca.pem -delete
+  n=0
+  while [ -e "$certs_dir/$hash.$n" ]; do n=$((n + 1)); done
+  ln -sf "$crt" "$certs_dir/cloudflare-containers-ca.pem"
+  ln -s cloudflare-containers-ca.pem "$certs_dir/$hash.$n"
+  # `awk 1` ends every line, so a certificate without a last newline gets one. The rename swaps the bundle in whole.
+  awk 1 "$base_bundle" "$crt" > "$certs_dir/ca-certificates.crt.new"
+  chmod 0644 "$certs_dir/ca-certificates.crt.new"
+  mv -f "$certs_dir/ca-certificates.crt.new" "$certs_dir/ca-certificates.crt"
+  export NODE_EXTRA_CA_CERTS="$crt"
+  printf '{"type":"intercept_ca","found":true,"systemStore":"system"}\n'
 else
   printf '{"type":"intercept_ca","found":false}\n'
 fi

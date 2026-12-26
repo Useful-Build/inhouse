@@ -9,7 +9,6 @@ app/test/upstreams/shopify/recordings/fixture/dataset.ts linguist-generated=true
 # `wrangler types` output, one per Worker package.
 app/worker-configuration.d.ts linguist-generated=true
 app/hub/worker-configuration.d.ts linguist-generated=true
-app/runner/harness/worker-configuration.d.ts linguist-generated=true
 app/server/worker-configuration.d.ts linguist-generated=true
 # Written by `node scripts/check-icons.mjs --write`.
 app/src/ui/icon-manifest.ts linguist-generated=true

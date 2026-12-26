@@ -1,4 +1,4 @@
-// The scripted scenarios the harness serves (app/runner/harness/). A run names its scenario; each turn answers the
+// The scripted scenarios the tests play. A run names its scenario; each turn answers the
 // request with that many assistant messages before it. Tests that need their own script build one with
 // `createScriptedModel` directly.
 import type { MessagesRequest, Scenario, ScriptedBranch, ScriptedTurn } from './index.ts'
@@ -8,6 +8,7 @@ import { jobScenarios } from './scenarios/jobs.ts'
 import { both, questionScenarios } from './scenarios/questions.ts'
 import { firstUserText, HARNESS_MODEL, LEAK_CHECK_SCENARIOS, pageSummaryOf, resultText, textOnly } from './scenarios/leak-check.ts'
 import { LEAK_OPEN_SCENARIOS } from './scenarios/leak-open.ts'
+import { KEPT_FILES_SCENARIOS } from './scenarios/kept-files.ts'
 import { LEAK_FILE_SCENARIOS } from './scenarios/leak-file.ts'
 import { LIBRARY_SCENARIOS } from './scenarios/library.ts'
 import { TYPED_LINK_SCENARIOS } from './scenarios/typed-link.ts'
@@ -188,7 +189,7 @@ export function parallelSubagents(hold?: () => Promise<void>): Scenario {
   }
 }
 
-/** The harness's copy holds every subagent's answer until `openParallelHold()`. */
+/** This copy holds every subagent's answer until `openParallelHold()`. */
 let parallelGate: { promise: Promise<void>; open: () => void } = newGate()
 function newGate() {
   let open!: () => void
@@ -934,6 +935,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...LEAK_OPEN_SCENARIOS,
   ...TYPED_LINK_SCENARIOS,
   ...LEAK_FILE_SCENARIOS,
+  ...KEPT_FILES_SCENARIOS,
   ...LIBRARY_SCENARIOS,
   ...ACTIONS_SCENARIOS,
   ...INJECTION_SCENARIOS,

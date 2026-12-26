@@ -1,10 +1,11 @@
 // The root's kept session processes (the `SESSION_KEEP` switch, src/session/keep.ts): a chat's process after a clean
 // turn, idle and holding its session user, until the chat's next start takes it, or it is ended. Between turns it is
 // in no run: its uid maps to no token, so the proxy refuses whatever it calls, and a call ends it. It is ended after
-// `KEEP_IDLE_MS`, when a start can't take it (or it is dying already: it spoke, was killed or exited), when its place is
-// needed (below), when the session pool needs its user, when it says anything or exits, and on the runner's stop. Ending
-// kills its process group, waits for the exit, then releases its user (the folder is parked and wiped as after any run),
-// whatever the reason: the chat's next start then runs fresh from the store.
+// `KEEP_IDLE_MS` or at its age limit (`KEEP_MAX_AGE_MS`), whichever is first, when a start can't take it (or it is dying
+// already: it spoke, was killed or exited), when its place is needed (below), when the session pool needs its user, when
+// it says anything or exits, and on the runner's stop. Ending kills its process group, waits for the exit, then releases
+// its user (the folder is parked and wiped as after any run), whatever the reason: the chat's next start then runs fresh
+// from the store.
 //
 // The same table holds spares (the `SESSION_PRESTART` switch): a new chat's process started ahead of its first message,
 // its CLI up and no turn run yet. A spare is in no run either, but a call does not end it: its CLI's tool servers connect
@@ -25,7 +26,7 @@
 // waiting processes are ended by the same rule until it is free again, and no spare is added.
 import type { IncomingMessage } from 'node:http'
 import type { SessionUser, SessionUsers } from '../session/seam.ts'
-import { KEEP_FREE_BYTES, KEEP_IDLE_MS, KEEP_MAX, KEEP_MEMORY_CHECK_MS, KEEP_SESSION_BYTES, launchDiff, spareRefusal, takeRefusal, type KeptState, type SpareState } from '../session/keep.ts'
+import { KEEP_FREE_BYTES, KEEP_IDLE_MS, KEEP_MAX, KEEP_MAX_AGE_MS, KEEP_MEMORY_CHECK_MS, KEEP_SESSION_BYTES, launchDiff, spareRefusal, takeRefusal, type KeptState, type SpareState } from '../session/keep.ts'
 import type { SpareWhy } from '../../../shared/protocol/index.ts'
 import { PERSON_HEADER, SPARE_LIFE_MS, SPARE_MAX, SPARE_PER_PERSON } from '../../../shared/protocol/spare.ts'
 import type { RunConfig } from '../protocol/local.ts'
@@ -82,10 +83,10 @@ export type KeptTable = {
    * The chat's kept process or spare for this start, taken out of the table; null when there's none or it can't serve the
    * start (then it is ended). `keep`: the root's word on keeping this start's process (a spare must have been started so).
    * `accept`: the switches as they are now; a kept process or spare whose switch is off is ended, never taken.
-   * `refused`: told why a spare that was there wasn't taken (`why`; null for a kept process) and, when the process was
+   * `refused`: told why a spare that was there wasn't taken (`why`; null for a kept process, undefined where no code names it) and, when the process was
    * refused for another launch, the names of the fields that differ.
    */
-  take(config: RunConfig, protocol: number, keep: boolean, accept: { kept: boolean; spare: boolean }, refused?: (why: SpareWhy | null, differs?: string) => void): KeptProcess | SpareProcess | null
+  take(config: RunConfig, protocol: number, keep: boolean, accept: { kept: boolean; spare: boolean }, refused?: (why: SpareWhy | null | undefined, differs?: string) => void): KeptProcess | SpareProcess | null
   /** Why the chat's last process here ended (the log line's `why`), said once; undefined when none did since its last run. */
   takeEnded(chatId: string): string | undefined
   /** A run of the chat ended with its process not kept: what `takeEnded` says unless one started for it since ended. */
@@ -96,8 +97,6 @@ export type KeptTable = {
   dropOldest(): Promise<boolean>
   /** True when `uid` is a kept (not spare) process's user. */
   hasUid(uid: number): boolean
-  /** True when `uid` is a spare's user: refused by the proxy, never ended for calling. */
-  spareUid(uid: number): boolean
   /** The prestart token of the spare on `uid`, if it has one. */
   prestartOf(uid: number): SparePrestart | undefined
   /** Ends the kept (not spare) process on `uid`, if one is kept there. */
@@ -278,7 +277,9 @@ export function createKeptTable(deps: {
         if (gives === undefined) break
         void drop(gives, 'full')
       }
-      const timer = deps.timers.setTimeout(() => void drop(k.chatId, 'idle'), idleMs)
+      // At its age no start may take it, and while it is here the chat gets no session ahead (`chat_busy`).
+      const ageLeft = k.state.bornAt + KEEP_MAX_AGE_MS - deps.timers.now()
+      const timer = deps.timers.setTimeout(() => void drop(k.chatId, ageLeft < idleMs ? 'old' : 'idle'), Math.min(ageLeft, idleMs))
       table.set(k.chatId, { kind: 'kept', ...k, timer })
       // None could go (every one is being taken): this one isn't kept.
       if (table.size > max) void drop(k.chatId, 'full')
@@ -311,7 +312,7 @@ export function createKeptTable(deps: {
       if (refusal !== null) {
         const launch = k.kind === 'spare' ? k.spare.launch : k.state.launch
         const differs = refusal === 'another launch' ? launchDiff(launch, config, protocol) : undefined
-        if (k.kind === 'spare') refused?.(SPARE_REFUSALS[refusal] ?? 'none', differs)
+        if (k.kind === 'spare') refused?.(SPARE_REFUSALS[refusal], differs)
         else if (differs !== undefined) refused?.(null, differs)
         if (differs !== undefined) deps.log({ type: k.kind === 'spare' ? 'spare_launch_differs' : 'kept_launch_differs', runId: k.runId, fields: differs })
         void drop(config.chatId, refusal)
@@ -319,12 +320,8 @@ export function createKeptTable(deps: {
       }
       table.delete(config.chatId)
       deps.timers.clearTimeout(k.timer)
-      if (k.kind === 'spare') {
-        const { timer: _t, kind: _k, ...spare } = k
-        return spare
-      }
-      const { timer: _t, kind: _k, ...kept } = k
-      return kept
+      const { timer: _t, kind: _k, ...taken } = k
+      return taken
     },
     takeEnded(chatId) {
       const why = ended.get(chatId)
@@ -340,7 +337,6 @@ export function createKeptTable(deps: {
       return true
     },
     hasUid: (uid) => [...table.values()].some((k) => k.kind === 'kept' && k.user.uid === uid),
-    spareUid: (uid) => [...table.values()].some((k) => k.kind === 'spare' && k.user.uid === uid),
     prestartOf: (uid) => [...table.values()].find((k): k is Entry & { kind: 'spare' } => k.kind === 'spare' && k.user.uid === uid)?.prestart,
     dropUid(uid, why) {
       const k = [...table.values()].find((v) => v.kind === 'kept' && v.user.uid === uid)

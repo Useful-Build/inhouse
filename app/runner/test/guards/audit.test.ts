@@ -125,13 +125,6 @@ describe('auditHook', () => {
     await expect(m.hooks[0]!(pre('Write', { file_path: '/work/a/x' }), 'u1', signal())).rejects.toThrow(AuditRefusedError)
   })
 
-  it('records a huge input as its size', async () => {
-    const { sent, run } = recording()
-    await auditHook(run).hooks[0]!(pre('Write', { content: 'x'.repeat(AUDIT_INPUT_MAX_BYTES + 1) }), 'u1', signal())
-    expect(sent[0]!.input).toMatchObject({ cut: true, bytes: expect.any(Number) })
-    expect(AuditEntry.safeParse(sent[0]).success).toBe(true)
-  })
-
   // The worst characters for the cut form's size: escaped again (`"`, `\`), escaped from the start (a control
   // character), three bytes (`€`), a pair (`😀`) and a lone half (escaped as six characters).
   const worst = fc.constantFrom('"', '\\', '\u0000', '€', '😀', '\ud800', 'a')
@@ -180,6 +173,7 @@ describe('auditHook', () => {
     expect(logged.tail).toContain('&& rm -rf outputs')
     expect(logged.sha256).toBe(createHash('sha256').update(JSON.stringify({ command })).digest('hex'))
     expect(Buffer.byteLength(JSON.stringify(logged))).toBeLessThan(AUDIT_INPUT_MAX_BYTES)
+    expect(AuditEntry.safeParse(sent[0]).success).toBe(true)
   })
 
   it('a command hidden in the middle of an over-cap input: the recorded input says it was cut, and by how much', async () => {

@@ -18,7 +18,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
 
-    // app/shared/protocol/ has no node_modules of its own and the app has no zod: resolve it from the runner's.
+    // app/shared/protocol/ has no node_modules of its own: resolve its zod from the runner's.
     "paths": { "zod": ["./node_modules/zod/index.d.ts"] }
   },
   "include": ["src", "test", "scripts", "image/probes", "vitest.config.ts", "../shared/protocol", "../shared/files", "../test/scripted-model"],

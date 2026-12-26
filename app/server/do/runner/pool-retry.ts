@@ -3,7 +3,7 @@
 // changes nothing.
 import type { TaskHandler } from '../brand-agent/scheduler.ts'
 
-export const poolRetry: TaskHandler = async (_task, ctx) => {
-  await ctx.ports.pool.retryQueue()
+export const poolRetry: TaskHandler = async (task, ctx) => {
+  await ctx.ports.pool.retryQueue(task)
   return { done: true }
 }

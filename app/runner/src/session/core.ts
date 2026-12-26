@@ -37,7 +37,6 @@ import { keptInput, named, serversDown, type ServerDown } from './kept-input.ts'
 import { checkTools, cliTools, connectSpare } from './tool-lists.ts'
 import { spareRunRefusal, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
 import type { QueryGuards } from './seam.ts'
-export { TurnToolUses }
 
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options: Options }) => Pick<Query, 'interrupt'> & McpControls & AsyncIterable<SDKMessage>
 

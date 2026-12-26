@@ -27,10 +27,12 @@ import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Resume, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
 import { PrestartNotes, rolloverChat, type RolloverDeps } from './prestart.ts'
-import { SPEED_SWITCHES } from '../../speed-switches.ts'
+import { SPEED_SWITCHES, toolListCacheOn } from '../../speed-switches.ts'
 
 /** The ledger's answer to a start's hold. */
 export type ReserveAnswer = Awaited<ReturnType<BrandAgentPorts['usage']['reserve']>>
+
+declare const __INHOUSE_EVAL_BUILD__: boolean
 
 export abstract class AgentCoreState {
   abstract submitTurn(t: SubmitTurn, extra?: Omit<Extra, 'resume'>): Promise<SendTurnResult | Refusal>
@@ -47,6 +49,8 @@ export abstract class AgentCoreState {
   protected readonly prestartNotes = new PrestartNotes()
   /** `SPEED_SWITCHES.SESSION_PRESTART` (tests turn it off). */
   prestartOn: boolean = SPEED_SWITCHES.SESSION_PRESTART
+  /** Whether a session starting now sends its tool list in `system` (`TOOL_LIST_CACHE`); one already started keeps its form. */
+  toolListCache: boolean = toolListCacheOn(__INHOUSE_EVAL_BUILD__)
   /** Runs whose `advance` waits while one synchronous step ends several of their turns (`endChats`, a `now` send): none is claimed half-way. */
   protected readonly holding = new Set<string>()
   /** The model gate and the per-turn ledger queue (8.2, gate.ts). */

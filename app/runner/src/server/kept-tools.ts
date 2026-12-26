@@ -18,11 +18,10 @@
 // nothing), and it is never a shortcut's baseline: the next turn reads its lists again (shared/list-cut.ts
 // `PARTIAL_LIST_META`). It isn't read again at once: a slow connection is usually still slow, and the turn would wait.
 import { createHash } from 'node:crypto'
-import { canonical } from '../session/keep.ts'
 import { MCP_SERVER_PATHS, mcpServerNames, type McpServerName } from '../session/mcp-servers.ts'
 import type { CliTools, ToolListsNow } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
-import { jsonDepth, type KeptFreshWhy } from '../../../shared/protocol/index.ts'
+import { canonicalJson, jsonDepth, type KeptFreshWhy } from '../../../shared/protocol/index.ts'
 import type { PushFetch } from './pusher.ts'
 
 /**
@@ -88,7 +87,7 @@ async function listOf(fetch: PushFetch, url: string, token: string, tokenHeader:
     if (name in tools) return { unread: 'a tool listed twice' }
     // Hashed by a recursive walk: a deeper entry (a connector's schema) is refused before it, counted without one.
     if (jsonDepth(t, TOOL_DEPTH_MAX) > TOOL_DEPTH_MAX) return { unread: 'a tool nested too deep' }
-    tools[name] = createHash('sha256').update(canonical(t)).digest('hex')
+    tools[name] = createHash('sha256').update(canonicalJson(t)).digest('hex')
   }
   return result?._meta?.[PARTIAL_LIST_META] === true ? { tools, partial: true } : { tools }
 }

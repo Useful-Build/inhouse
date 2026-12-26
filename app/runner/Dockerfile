@@ -56,7 +56,7 @@ FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c01
 #   and python-docx install anyway) serve matplotlib and python-pptx too, so they are pinned here; the rest of S-09's
 #   libraries, and openpyxl (pandas 3.1 needs 3.1.5, Debian has 3.0.9), come from the wheels stage above. Bash stays
 #   without network, so the agent can't add more.
-# - ca-certificates: the system trust store the entrypoint adds Cloudflare's intercept CA to (update-ca-certificates),
+# - ca-certificates (which brings openssl): the system trust store the entrypoint adds Cloudflare's intercept CA to,
 #   so Python and other OpenSSL tools trust the HTTPS intercept too. Pinned to bookworm-security's version
 #   (packages.debian.org, read 2026-11-20).
 # Pinned to bookworm's versions: a build fails loudly when Debian replaces one, and the pin is bumped then.
@@ -148,9 +148,13 @@ RUN echo "87364cc2b2a76a6684929e7d6b80b18a897794db38400caff1fcf1791c6925d2  /opt
 # util-linux), then runs the SDK's own CLI for this platform, linked here as claude-cli (the build fails if it's missing).
 COPY runner/image/bin/claude /opt/inhouse/bin/claude
 # The entrypoint trusts Cloudflare's intercept CA (it exists only at run time): the system store and
-# NODE_EXTRA_CA_CERTS. The build fails here if the trust store tool is missing.
+# NODE_EXTRA_CA_CERTS. It adds that one certificate itself, on top of a copy of the bundle as built (ca-base.crt), so
+# nothing after this step may change the trust store. The build fails here if a tool it needs is missing, or if a package
+# brought an update-ca-certificates hook (a Java keystore, say), which the entrypoint wouldn't run.
 COPY runner/image/bin/entrypoint.sh /opt/inhouse/bin/entrypoint.sh
-RUN command -v update-ca-certificates && test -d /usr/local/share/ca-certificates
+RUN command -v openssl && command -v awk && command -v find && test -d /usr/local/share/ca-certificates \
+ && test -z "$(ls -A /etc/ca-certificates/update.d)" \
+ && cp /etc/ssl/certs/ca-certificates.crt /opt/inhouse/ca-base.crt
 RUN cli="/opt/runner/node_modules/@anthropic-ai/claude-agent-sdk-linux-$(node -p process.arch)/claude" \
  && test -x "$cli" && test -x /usr/bin/prlimit \
  && ln -s "$cli" /opt/inhouse/bin/claude-cli

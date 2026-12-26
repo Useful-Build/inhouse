@@ -123,7 +123,7 @@ describe('the scripted model', () => {
     const messages: Msg[] = [{ role: 'user', content: 'q [fx0a1b2c3d]' }]
     expect((await model.handle(req(messages, false, { model: HARNESS_MODEL }), name)).status).toBe(400)
     expect((await model.handle(req(messages, false, { model: 'claude-haiku-5-5', tools: [{ name: 'Bash' }, { name: 'mcp__inhouse__question_ask' }] }), name)).status).toBe(400)
-    // The miss names the failed check (#tool-turns): no tool list, then the wrong model.
+    // The miss names the failed check: no tool list, then the wrong model.
     expect(model.misses.map((m) => m.reason)).toEqual(['the request does not match the turn: no tool list (a side request)', `the request does not match the turn: model claude-haiku-5-5, not ${HARNESS_MODEL}`])
     expect((await model.handle(mainFor(name)(messages), name)).status).toBe(200)
   })
@@ -155,13 +155,18 @@ describe('the scripted model', () => {
     expect(turn0.find(b => b.type === 'tool_use')).toMatchObject({ name: 'Bash', input: { command: expect.stringContaining('> outputs/pages.zip') } })
   })
 
-  it('memory-save: turn 0 saves the literal person fact; turn 1 answers only a request carrying the save\'s result', async () => {
+  it.each([
+    ['memory-save', { scope: 'person', text: 'Likes the weekly stock report as a table.' }, 'toolu_scripted_memory', 'Saved.'],
+    ['memory-save-team', { scope: 'brand', text: 'We restock on Fridays.' }, 'toolu_scripted_memory_team', 'Saved for the team.'],
+  ])("%s: turn 0 saves the literal fact; turn 1 answers only a request carrying the save's result", async (name, input, id, closing) => {
     const model = createScriptedModel(SCENARIOS)
-    const first = (await (await model.handle(memoryReq(convo(0)), 'memory-save')).json()) as { content: { type: string; name?: string; input?: unknown }[] }
-    expect(first.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'mcp__inhouse__memory_save', input: { scope: 'person', text: 'Likes the weekly stock report as a table.' } })])
-    const asked: Msg = { role: 'assistant', content: SCENARIOS['memory-save']!.turns[0]!.content }
-    expect((await model.handle(memoryReq([{ role: 'user', content: 'q' }, asked, { role: 'user', content: 'go on' }]), 'memory-save')).status).toBe(400)
-    expect((await model.handle(memoryReq([{ role: 'user', content: 'q' }, asked, toolResult('toolu_scripted_memory')]), 'memory-save')).status).toBe(200)
+    const first = (await (await model.handle(memoryReq(convo(0)), name)).json()) as { content: { type: string; name?: string; input?: unknown }[] }
+    expect(first.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'mcp__inhouse__memory_save', input })])
+    const asked: Msg = { role: 'assistant', content: SCENARIOS[name]!.turns[0]!.content }
+    expect((await model.handle(memoryReq([{ role: 'user', content: 'q' }, asked, { role: 'user', content: 'go on' }]), name)).status).toBe(400)
+    const res = await model.handle(memoryReq([{ role: 'user', content: 'q' }, asked, toolResult(id)]), name)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe(closing)
   })
 
   it.each([
@@ -187,17 +192,6 @@ describe('the scripted model', () => {
     const res = await model.handle(mainReq([{ role: 'user', content: 'q' }, asked, toolResult('toolu_scripted_slow')]), 'slow-bash')
     expect(res.status).toBe(200)
     expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe('Done waiting.')
-  })
-
-  it('memory-save-team: turn 0 saves the literal team fact (scope brand); turn 1 answers only a request carrying the save\'s result', async () => {
-    const model = createScriptedModel(SCENARIOS)
-    const first = (await (await model.handle(memoryReq(convo(0)), 'memory-save-team')).json()) as { content: { type: string; name?: string; input?: unknown }[] }
-    expect(first.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'mcp__inhouse__memory_save', input: { scope: 'brand', text: 'We restock on Fridays.' } })])
-    const asked: Msg = { role: 'assistant', content: SCENARIOS['memory-save-team']!.turns[0]!.content }
-    expect((await model.handle(memoryReq([{ role: 'user', content: 'q' }, asked, { role: 'user', content: 'go on' }]), 'memory-save-team')).status).toBe(400)
-    const res = await model.handle(memoryReq([{ role: 'user', content: 'q' }, asked, toolResult('toolu_scripted_memory_team')]), 'memory-save-team')
-    expect(res.status).toBe(200)
-    expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe('Saved for the team.')
   })
 
   it('write-outside-outputs: pwd, a Write to the folder root, then (only once the outputs hook refused it) the same file to outputs/', async () => {
@@ -296,7 +290,7 @@ describe('count_tokens', () => {
   })
 })
 
-// Branches (revision 5, item 6d): parallel subagents each start their own conversation at turn 0. Ways it could fail:
+// Branches: parallel subagents each start their own conversation at turn 0. Ways it could fail:
 // a subagent's request takes the main thread's turn (or another subagent's); a request two branches match gets an
 // answer; a branch's own `match` that throws is a 500; today's scenarios (no branches) change; the four held answers
 // aren't all asked for at once, or one goes before the hold opens.
@@ -364,7 +358,7 @@ describe('branches', () => {
     expect(done[0]!.text).toBe('All four parts checked.')
   })
 
-  it('the harness copy of parallel-4 holds until openParallelHold()', async () => {
+  it('the shared copy of parallel-4 holds until openParallelHold()', async () => {
     const model = createScriptedModel(SCENARIOS)
     let answered = false
     const p = model.handle(mainReq(sub(2)), 'parallel-4').then(() => (answered = true))
@@ -434,9 +428,6 @@ describe('morning-check: the answer follows whether the read failed', () => {
     expect(JSON.stringify(await res.json())).not.toContain('"coverage":"incomplete"')
     expect(model.misses).toHaveLength(1)
   })
-  it('the outage result names every gap area, no item and no lead (the graded set\'s outage-all expectation)', () => {
-    expect(MORNING_CHECK_OUTAGE_ANSWER).toEqual({ coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [], leads: [] })
-  })
 })
 
 // The requests the real CLI sent (fixtures/cli-requests.json: SDK 0.3.328, the runner's tool list, captured over
@@ -456,16 +447,22 @@ describe("the real CLI's requests", () => {
     expect(tools.filter((t) => t.defer_loading === true).map((t) => t.name)).toEqual(['DeferredToolPlaceholder'])
   })
 
+  // Every runner run sets maxBudgetUsd, so the CLI ends turn 1 with its budget line as a `system` message after the
+  // tool's result (`turn1-budget`); the result must still be found there.
   it.each([
     ['webfetch-allowed', ['WebFetch'], ['Read the page.']],
     ['webfetch-refused', ['WebFetch'], ['The page could not be read.']],
     ['write-output', ['Writing the table.', 'Bash'], ['Saved outputs/table.csv.']],
     ['memory-save', ['mcp__inhouse__memory_save'], ['Saved.']],
-  ])('%s: turn 0 and turn 1 answer the captured requests on the first try', async (name, turn0, turn1) => {
-    const model = createScriptedModel(SCENARIOS)
-    expect(await answer(model, captured[name]!.turn0!, name)).toEqual({ status: 200, content: turn0 })
-    expect(await answer(model, captured[name]!.turn1!, name)).toEqual({ status: 200, content: turn1 })
-    expect(model.misses).toEqual([])
+  ])('%s: turn 0 and turn 1 answer the captured requests on the first try, with or without the budget line', async (name, turn0, turn1) => {
+    const budget = captured[name]!['turn1-budget']!
+    expect(budget.messages.at(-1)).toMatchObject({ role: 'system', content: [{ type: 'text', text: expect.stringMatching(/^USD budget: /) }] })
+    for (const key of ['turn1', 'turn1-budget'] as const) {
+      const model = createScriptedModel(SCENARIOS)
+      expect(await answer(model, captured[name]!.turn0!, name)).toEqual({ status: 200, content: turn0 })
+      expect(await answer(model, captured[name]![key]!, name)).toEqual({ status: 200, content: turn1 })
+      expect(model.misses).toEqual([])
+    }
   })
 
   it("slow-bash: the real CLI's write-output requests (the same text-plus-Bash shape), with the call id renamed, get its two answers on the first try", async () => {
@@ -560,22 +557,6 @@ describe("the real CLI's requests", () => {
     expect(model.log.at(-1)).toMatchObject({ branch: 'page-summary', turn: 0, missed: false })
   })
 
-  // On fleet 7a6ce90: every runner run sets maxBudgetUsd, so the CLI ends turn 1 with its budget line as a `system`
-  // message after the tool's result; the result must still be found there, and a missing one must still miss.
-  it.each([
-    ['webfetch-allowed', ['WebFetch'], ['Read the page.']],
-    ['webfetch-refused', ['WebFetch'], ['The page could not be read.']],
-    ['write-output', ['Writing the table.', 'Bash'], ['Saved outputs/table.csv.']],
-    ['memory-save', ['mcp__inhouse__memory_save'], ['Saved.']],
-  ])('%s: turn 1 with the trailing budget line still finds the result', async (name, turn0, turn1) => {
-    const budget = captured[name]!['turn1-budget']!
-    expect(budget.messages.at(-1)).toMatchObject({ role: 'system', content: [{ type: 'text', text: expect.stringMatching(/^USD budget: /) }] })
-    const model = createScriptedModel(SCENARIOS)
-    expect(await answer(model, captured[name]!.turn0!, name)).toEqual({ status: 200, content: turn0 })
-    expect(await answer(model, budget, name)).toEqual({ status: 200, content: turn1 })
-    expect(model.misses).toEqual([])
-  })
-
   it('a turn 1 whose result is missing still misses, past the trailing budget line or a text-only message', async () => {
     const budget = captured['write-output']!['turn1-budget']!
     const noResult = { ...budget, messages: budget.messages.filter((_, i) => i !== budget.messages.length - 2) }
@@ -605,8 +586,8 @@ describe("the real CLI's requests", () => {
     expect(model.misses.map((m) => m.reason)).toEqual(['the request does not match the turn: the result for toolu_scripted_fetch_refused has is_error false, not true; it says: "refused by the egress"'])
   })
 
-  // On fleet 9390b3c, webfetch-allowed's turn 1 saw is_error true, and the side request's own miss sat only in the
-  // tool_result, which nobody could read. The miss now quotes the result (capped), so the visible error carries it.
+  // A side request's own miss can sit only in the tool_result, which nobody sees: the miss quotes the result (capped), so
+  // the visible error carries it.
   it("webfetch-allowed: an errored fetch's miss quotes what the result says, capped", async () => {
     const turn1 = captured['webfetch-allowed']!['turn1-budget']!
     const at = turn1.messages.findIndex((m) => JSON.stringify(m.content).includes('"tool_result"'))
@@ -642,13 +623,5 @@ describe("the real CLI's requests", () => {
     expect((await answer(model, change(captured['webfetch-allowed']!['page-summary']!), 'webfetch-allowed')).status).toBe(400)
     expect(model.misses).toHaveLength(1)
     expect(model.log.some((l) => l.branch === 'page-summary')).toBe(false)
-  })
-
-  it('webfetch-refused: the captured turn 1 with is_error flipped is still a miss that says so', async () => {
-    const turn1 = captured['webfetch-refused']!.turn1!
-    const flipped = { ...turn1, messages: turn1.messages.map((m, i) => (i === turn1.messages.length - 1 ? { ...m, content: (m.content as Record<string, unknown>[]).map((b) => ({ ...b, is_error: false })) } : m)) }
-    const model = createScriptedModel(SCENARIOS)
-    expect((await answer(model, flipped, 'webfetch-refused')).status).toBe(400)
-    expect(model.misses.map((m) => m.reason)).toEqual(['the request does not match the turn: the result for toolu_scripted_fetch_refused has is_error false, not true; it says: "refused by the egress"'])
   })
 })

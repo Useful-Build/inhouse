@@ -24,6 +24,7 @@ export const R2_LIFECYCLE_PROPOSAL: readonly LifecycleDecision[] = [
   { prefix: 'files/', expireDays: null, why: 'a chat file goes with its chat or its trashed row, and the orphan sweep removes leftovers; never by object age' },
   { prefix: 'audit-copy/', expireDays: null, why: 'the audit log\'s copy is never shortened (decision Q3)' },
   { prefix: 'library/', expireDays: null, why: 'a Library file goes with its library_uploads row ("Until deleted"); never by object age' },
+  { prefix: 'small/', expireDays: null, why: 'a small copy goes with its original, and the nightly Library job removes leftovers; an age rule would only make it again' },
   { prefix: 'backups/', expireDays: 30, why: 'backups are kept 30 days (decision Q3): a deleted person leaves them within that window' },
   { prefix: 'restore/', expireDays: 30, why: 'a restore\'s snapshot and records are kept 30 days, like the backups they came from' },
   { prefix: 'deletion-log/', expireDays: null, why: 'the deletion log is never shortened (F1\'s replay after a restore reads it)' },

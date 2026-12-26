@@ -82,10 +82,8 @@ beforeAll(async () => {
   ;({ server: proxy, url: proxyUrl } = await makeProxy())
 })
 afterAll(async () => {
-  proxy.closeAllConnections()
-  upstream.closeAllConnections()
-  await new Promise((r) => proxy.close(r))
-  await new Promise((r) => upstream.close(r))
+  await closeServer(proxy)
+  await closeServer(upstream)
 })
 beforeEach(() => {
   seen = []
@@ -95,6 +93,22 @@ beforeEach(() => {
   tokens = new Map([[1001, 'tok_live_run_1001_aaaaaaaa'], [0, 'tok_root_must_never_be_used']])
   callerUid = 1001
 })
+
+/** A raw GET through the proxy (no URL normalising), for its status. With no `agent`, on a connection of its own. */
+const rawStatus = (path: string, agent?: http.Agent) =>
+  new Promise<number>((resolve, reject) => {
+    const u = new URL(proxyUrl)
+    const headers: Record<string, string> = agent ? {} : { connection: 'close' }
+    http.request({ host: u.hostname, port: u.port, path, method: 'GET', agent, headers }, (r) => {
+      r.resume()
+      r.on('end', () => resolve(r.statusCode!))
+    }).on('error', reject).end()
+  })
+
+async function closeServer(server: http.Server) {
+  server.closeAllConnections()
+  await new Promise((r) => server.close(r))
+}
 
 // A fresh connection per request, so the per-connection uid cache never carries over between cases.
 const call = (path: string, init: RequestInit = {}) => fetch(`${proxyUrl}${path}`, { ...init, headers: { connection: 'close', ...init.headers } })
@@ -151,7 +165,7 @@ describe('what is forwarded', () => {
     expect(s.headers['anthropic-version']).toBe('2023-06-01')
   })
 
-  it('(P4 H1) /hub/ is forwarded as it came, with the token the root gives for the mcp route', async () => {
+  it('/hub/ is forwarded as it came, with the token the root gives for the mcp route', async () => {
     const asked: string[] = []
     const p = await makeProxy({ tokenForUid: (uid, route) => (asked.push(route), uid === 1001 && route === 'mcp' ? 'tok_mcp_route_1001_aaaaaaaa' : null) })
     try {
@@ -162,12 +176,11 @@ describe('what is forwarded', () => {
       expect(seen[0]).toMatchObject({ method: 'POST', url: '/egress/hub/', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' })
       expect(seen[0]!.headers[RUN_TOKEN_HEADER]).toBe('tok_mcp_route_1001_aaaaaaaa')
     } finally {
-      p.server.closeAllConnections()
-      await new Promise((r) => p.server.close(r))
+      await closeServer(p.server)
     }
   })
 
-  it('(N6) /actions/ is forwarded as it came, with the token the root gives for the mcp route, and closes with it', async () => {
+  it('/actions/ is forwarded as it came, with the token the root gives for the mcp route, and closes with it', async () => {
     const asked: string[] = []
     let mcpOpen = true
     const came: string[] = []
@@ -197,31 +210,18 @@ describe('what is forwarded', () => {
         ['mcp', 'no live run for this user (or its stream has ended)'],
       ])
     } finally {
-      p.server.closeAllConnections()
-      await new Promise((r) => p.server.close(r))
+      await closeServer(p.server)
     }
   })
 
   it.each(['/model', '/other/x', '/', 'http://elsewhere/model/x', '/MODEL/x', '/hub', '/hubx/', '/actions', '/actionsx/'])('%s: 404, nothing forwarded', async (path) => {
-    const res = await new Promise<number>((resolve, reject) => {
-      const u = new URL(proxyUrl)
-      http.request({ host: u.hostname, port: u.port, path, method: 'GET', headers: { connection: 'close' } }, (r) => {
-        r.resume()
-        resolve(r.statusCode!)
-      }).on('error', reject).end()
-    })
+    const res = await rawStatus(path)
     expect(res).toBe(404)
     expect(seen).toHaveLength(0)
   })
 
   it.each(['/actions/../model/', '/actions/%2e%2e/files/x', '/hub/../model/', '/hub/%2e%2e/model/', '/model/../store/x', '/files/%2e%2e/x', '/mcp/a\\b', '/store/./x', '/model/..#x', '/model/.%2e#x', '/model/%23/../x', '/model/x#frag', '/model/..%23x', '/model/x?q=#..', '/model/..?x', '/files/a%2fb/%2E%2E?q=1'])('%s: 400, nothing forwarded', async (path) => {
-    const res = await new Promise<number>((resolve, reject) => {
-      const u = new URL(proxyUrl)
-      http.request({ host: u.hostname, port: u.port, path, method: 'GET', headers: { connection: 'close' } }, (r) => {
-        r.resume()
-        resolve(r.statusCode!)
-      }).on('error', reject).end()
-    })
+    const res = await rawStatus(path)
     expect(res).toBe(400)
     expect(seen).toHaveLength(0)
   })
@@ -260,10 +260,8 @@ describe('what is forwarded', () => {
       expect(upstreamSockets).toBe(4)
       expect(logs.filter((l) => l.type === 'proxy_upstream_error')).toEqual([])
     } finally {
-      p.server.closeAllConnections()
-      closingUpstream.closeAllConnections()
-      await new Promise((r) => p.server.close(r))
-      await new Promise((r) => closingUpstream.close(r))
+      await closeServer(p.server)
+      await closeServer(closingUpstream)
     }
   })
 })
@@ -335,8 +333,7 @@ describe('connections', () => {
       expect(again.status).toBe(200)
     } finally {
       for (const c of open) c.close()
-      small.server.closeAllConnections()
-      await new Promise((r) => small.server.close(r))
+      await closeServer(small.server)
     }
   })
 
@@ -368,8 +365,7 @@ describe('connections', () => {
       expect(again.status).toBe(200)
     } finally {
       for (const c of open) c.close()
-      small.server.closeAllConnections()
-      await new Promise((r) => small.server.close(r))
+      await closeServer(small.server)
     }
   })
 })
@@ -407,7 +403,7 @@ describe('headers', () => {
   })
 })
 
-describe('a bodyless files answer (#916)', () => {
+describe('a bodyless files answer', () => {
   it('a 304 for a held file and a 204 for a probe come back as they are (status, no body), with the hash and probe headers sent on', async () => {
     for (const status of [304, 204]) {
       seen = []
@@ -423,16 +419,8 @@ describe('a bodyless files answer (#916)', () => {
 describe('the uid lookup', () => {
   it('runs once per connection, when it opens, not per request', async () => {
     const agent = new http.Agent({ keepAlive: true, maxSockets: 1 })
-    const get = () =>
-      new Promise<number>((resolve, reject) => {
-        const u = new URL(proxyUrl)
-        http.request({ host: u.hostname, port: u.port, path: '/model/v1/x', method: 'GET', agent }, (r) => {
-          r.resume()
-          r.on('end', () => resolve(r.statusCode!))
-        }).on('error', reject).end()
-      })
-    expect(await get()).toBe(200)
-    expect(await get()).toBe(200)
+    expect(await rawStatus('/model/v1/x', agent)).toBe(200)
+    expect(await rawStatus('/model/v1/x', agent)).toBe(200)
     agent.destroy()
     expect(lookups).toBe(1)
   })
@@ -466,8 +454,7 @@ describe('streams that break', () => {
       expect(res.status).toBe(504)
       expect(logs).toContainEqual(expect.objectContaining({ type: 'proxy_upstream_error', error: 'upstream timeout' }))
     } finally {
-      short.server.closeAllConnections()
-      await new Promise((r) => short.server.close(r))
+      await closeServer(short.server)
     }
   })
 
@@ -495,13 +482,15 @@ describe('streams that break', () => {
       expect(status).toBe(413)
       expect(seen).toHaveLength(0)
     } finally {
-      small.server.closeAllConnections()
-      await new Promise((r) => small.server.close(r))
+      await closeServer(small.server)
     }
   })
 })
 
 describe('MCP startup handshake retries', () => {
+  const post = (url: string, body: string, route = '/mcp/') =>
+    fetch(`${url}${route}`, { method: 'POST', headers: { connection: 'close', 'content-type': 'application/json' }, body })
+
   const rpc = (method: string, id?: number) => JSON.stringify({ jsonrpc: '2.0', ...(id === undefined ? {} : { id }), method })
 
   async function withFlakyUpstream(
@@ -524,10 +513,8 @@ describe('MCP startup handshake retries', () => {
       ...proxyOpts,
     })
     const close = async () => {
-      p.server.closeAllConnections()
-      flaky.closeAllConnections()
-      await new Promise((r) => p.server.close(r))
-      await new Promise((r) => flaky.close(r))
+      await closeServer(p.server)
+      await closeServer(flaky)
     }
     return { server: p.server, url: p.url, attempts: () => attempts, close }
   }
@@ -557,11 +544,7 @@ describe('MCP startup handshake retries', () => {
       res.writeHead(200, { 'content-type': 'application/json', [RUN_TOKEN_HEADER]: 'tok_must_not_leak_xxxxxxx' }).end('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
     })
     try {
-      const res = await fetch(`${u.url}${routePath}`, {
-        method: 'POST',
-        headers: { connection: 'close', 'content-type': 'application/json' },
-        body: rpc(method, method === 'notifications/initialized' ? undefined : 1),
-      })
+      const res = await post(u.url, rpc(method, method === 'notifications/initialized' ? undefined : 1), routePath)
       expect(res.status).toBe(200)
       expect(res.headers.get(RUN_TOKEN_HEADER)).toBeNull()
       expect(await res.text()).toBe('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
@@ -587,11 +570,7 @@ describe('MCP startup handshake retries', () => {
       res.writeHead(Number(mode), { 'content-type': 'application/json' }).end('{"error":"busy"}')
     })
     try {
-      const res = await fetch(`${u.url}${routePath}`, {
-        method: 'POST',
-        headers: { connection: 'close', 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'memory_save', arguments: {} } }),
-      })
+      const res = await post(u.url, JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'memory_save', arguments: {} } }), routePath)
       expect(res.status).toBe(mode === 'reset' ? 502 : Number(mode))
       expect(u.attempts()).toBe(1)
     } finally {
@@ -609,11 +588,7 @@ describe('MCP startup handshake retries', () => {
       { tokenForUid: (uid) => (allowToken && uid === 1001 ? 'tok_live_run_1001_aaaaaaaa' : null) },
     )
     try {
-      const res = await fetch(`${u.url}/mcp/`, {
-        method: 'POST',
-        headers: { connection: 'close', 'content-type': 'application/json' },
-        body: rpc('tools/list', 1),
-      })
+      const res = await post(u.url, rpc('tools/list', 1))
       expect(res.status).toBe(403)
       expect(u.attempts()).toBe(1)
     } finally {
@@ -621,14 +596,6 @@ describe('MCP startup handshake retries', () => {
     }
   })
 
-  function post(url: string, body: string, signal?: AbortSignal) {
-    return fetch(`${url}/mcp/`, {
-      method: 'POST',
-      headers: { connection: 'close', 'content-type': 'application/json' },
-      body,
-      signal,
-    })
-  }
 
   it('closes the stalled 503 socket and replays the exact body bytes and headers', async () => {
     const closed = Promise.withResolvers<void>()
@@ -739,8 +706,22 @@ describe('MCP startup handshake retries', () => {
       expect(res.statusCode).toBe(413)
       expect(seen).toHaveLength(0)
     } finally {
-      small.server.closeAllConnections()
-      await new Promise((r) => small.server.close(r))
+      await closeServer(small.server)
+    }
+  })
+
+  it('still enforces maxBodyBytes (413) on /mcp/ and /hub/', async () => {
+    const small = await makeProxy({ maxBodyBytes: 64 })
+    try {
+      const res = await fetch(`${small.url}/mcp/`, {
+        method: 'POST',
+        headers: { connection: 'close', 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { pad: 'x'.repeat(128) } }),
+      })
+      expect(res.status).toBe(413)
+      expect(seen).toHaveLength(0)
+    } finally {
+      await closeServer(small.server)
     }
   })
 
@@ -779,22 +760,6 @@ describe('MCP startup handshake retries', () => {
       expect(u.attempts()).toBe(1)
     } finally {
       await u.close()
-    }
-  })
-
-  it('still enforces maxBodyBytes (413) on /mcp/ and /hub/', async () => {
-    const small = await makeProxy({ maxBodyBytes: 64 })
-    try {
-      const res = await fetch(`${small.url}/mcp/`, {
-        method: 'POST',
-        headers: { connection: 'close', 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { pad: 'x'.repeat(128) } }),
-      })
-      expect(res.status).toBe(413)
-      expect(seen).toHaveLength(0)
-    } finally {
-      small.server.closeAllConnections()
-      await new Promise((r) => small.server.close(r))
     }
   })
 })

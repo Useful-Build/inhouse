@@ -8,7 +8,7 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFERRED_TOOLS, DEFER_SEEN_WITHIN_MS, deferHook } from '../../src/guards/defer.ts'
-import { TurnToolUses } from '../../src/session/core.ts'
+import { TurnToolUses } from '../../src/session/turn-tools.ts'
 
 const results = (ids: string[]) =>
   ({ type: 'user', parent_tool_use_id: null, message: { content: ids.map((id) => ({ type: 'tool_result', tool_use_id: id, content: 'ok' })) } }) as unknown as SDKMessage

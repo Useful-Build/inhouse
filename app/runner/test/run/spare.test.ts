@@ -20,12 +20,17 @@
 //   or the store for a new chat's spare, is taken by a run on another checkpoint, or its turn doesn't say its query
 //   started, find its tool servers connected, or continue the chat's transcript;
 // - a first run that took no spare doesn't say why (none held, a failed setup, another launch and which fields), or one that
-//   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again.
+//   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again;
+// - a chat's kept process reaches its age while the chat is in use, and the next message pays for a new one; or it is ended
+//   early where no session ahead can follow, or the one that follows is started again and again for a chat nobody uses.
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
 import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
-import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
-import { spawnFixture, testSessionUsers } from './support/test-seams.ts'
+import { KEEP_IDLE_MS, KEEP_MAX_AGE_MS, KEEP_MIN_LEFT_MS } from '../../src/session/keep.ts'
+import { realTimers, type Timers } from '../../src/server/pusher.ts'
+import { fakeClock } from './support/kept-fakes.ts'
+import { answeredBy, released, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
 
 const roots: TestRoot[] = []
@@ -64,11 +69,6 @@ async function spare(root: TestRoot, over: Partial<RunStart> = {}, token?: strin
   return start
 }
 
-function answeredBy(events: RunEvent[]): number {
-  const m = /pid (\d+) turn (\d+)/.exec(JSON.stringify(events.filter((e) => e.type === 'sdk')))
-  if (m === null) throw new Error('no answer')
-  return Number(m[1])
-}
 const timingOf = (events: RunEvent[]) => (events.at(-1) as { timing?: { spare?: true; spare_why?: string; cold_why?: string; launch_differs?: string; boot?: Record<string, number | null>; tools_removed?: string; marks: Record<string, number> } }).timing
 /** The `toolLists` the session was given with the run that answered (fixtures/keep-session.ts). */
 const listsSent = (events: RunEvent[]) => /lists (none|\{.*?\}\}) *"/.exec(JSON.stringify(events.filter((e) => e.type === 'sdk')).replaceAll('\\"', '"'))?.[1]
@@ -171,8 +171,7 @@ describe('a spare session process', () => {
   })
 
   it('a first message while its spare is still being set up waits for it and takes it: one process, one user', async () => {
-    let gate!: () => void
-    const opened = new Promise<void>((r) => (gate = r))
+    const { promise: opened, open } = gate()
     let calls = 0
     const root = await spareRoot({ users: testSessionUsers({ onAllocate: () => (calls++ === 0 ? opened : undefined) }) })
     const start = runStart({ prompt: 'one' })
@@ -181,7 +180,7 @@ describe('a spare session process', () => {
     const run = openRun(root, start)
     // Listed, so its admission is waiting on the setup (nothing awaits between the two).
     await waitFor(() => root.liveCount() === 1, 'the run to be listed')
-    gate()
+    open()
     const events = await run.done
     expect(events.at(-1)).toMatchObject({ type: 'finished' })
     expect(spawned).toBe(before + 1)
@@ -194,8 +193,7 @@ describe('a spare session process', () => {
   })
 
   it("a first message while its spare's setup fails starts fresh, after the spare's user is released, and is released once", async () => {
-    let gate!: () => void
-    const opened = new Promise<void>((r) => (gate = r))
+    const { promise: opened, open } = gate()
     let calls = 0
     const users = testSessionUsers({ onAllocate: () => (calls++ === 0 ? opened : undefined) })
     const write = users.writeBrandSkills.bind(users)
@@ -210,7 +208,7 @@ describe('a spare session process', () => {
     expect(await postSpare(root, launchOf(start))).toEqual({ status: 202, body: { started: true } })
     const run = openRun(root, start)
     await waitFor(() => root.liveCount() === 1, 'the run to be listed')
-    gate()
+    open()
     const events = await run.done
     expect(events.at(-1)).toMatchObject({ type: 'finished' })
     expect(spawned).toBe(before + 1)
@@ -249,11 +247,11 @@ describe('a spare session process', () => {
     const start = await spare(root, { keepSession: true })
     const first = await postRun(root, start)
     expect(timingOf(first)?.spare).toBe(true)
-    const cp = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+    const cp = released(root, start.runId).checkpoint!
     // The first turn read its lists once its CLI was up (the kept process's baseline), under its own token.
     expect(root.egress.listReads).toEqual([{ route: '/mcp/', token: start.runToken }, { route: '/hub/', token: start.runToken }])
     const second = await postRun(root, { ...start, runId: runStart().runId, resume: true, expect: { ...cp }, prompt: 'two' })
-    expect(answeredBy(second)).toBe(answeredBy(first))
+    expect(answeredBy(second).pid).toBe(answeredBy(first).pid)
     expect(timingOf(second)?.spare).toBeUndefined()
     // Kept on its lists: read once more before the message, none moved.
     expect(root.egress.listReads).toHaveLength(4)
@@ -266,7 +264,7 @@ describe('a spare session process', () => {
     let start = runStart({ prompt: 'one', keepSession: true })
     await postRun(root, start)
     const next = async (over: Partial<RunStart> = {}, ask = true) => {
-      const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+      const { mainEntries, lastUuid, lastUuidIndex } = released(root, start.runId).checkpoint!
       start = { ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two', ...over }
       return timingOf(await (ask ? postAsking : postRun)(root, start))
     }
@@ -284,7 +282,7 @@ describe('a spare session process', () => {
     const [root, restarted] = [await spareRoot({ sessionKeep: true }), await spareRoot({ sessionKeep: true })]
     const start = runStart({ prompt: 'one' })
     await postRun(root, start)
-    const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+    const { mainEntries, lastUuid, lastUuidIndex } = released(root, start.runId).checkpoint!
     const back = () => ({ ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two' })
     expect(timingOf(await postAsking(root, back()))?.cold_why).toBe('not_kept')
     // Another run of it that wasn't kept says so again.
@@ -310,7 +308,7 @@ describe('a spare session process', () => {
     expect(JSON.stringify([root.logs, [...root.egress.events.values()]])).not.toMatch(/m_(one|two|three)/)
 
     const next = (start: RunStart, person: string) => {
-      const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+      const { mainEntries, lastUuid, lastUuidIndex } = released(root, start.runId).checkpoint!
       return postAsking(root, { ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two' }, { [PERSON_HEADER]: person })
     }
     const before = spawned
@@ -358,16 +356,17 @@ describe('a spare session process', () => {
   })
 })
 
+// The session has its tool servers, its CLI holding these tools, connected (fixtures/keep-session.ts).
+const CLI = JSON.stringify({ inhouse: ['memory_search'], apps: ['desk_search'] })
+async function toolsRoot(): Promise<TestRoot> {
+  const base = spawnFixture('keep-session.ts', { onSpawn: () => void spawned++ })
+  const root = await startTestRoot((user, env) => base(user, { ...env, FIXTURE_CLI_TOOLS: CLI }), { sessionPrestart: true })
+  roots.push(root)
+  return root
+}
+
 describe("a spare with its prestart token (its tool servers connect at its start-up)", () => {
   const PRESTART = 'tok_prestart_for_tests_0123456789'
-  // The session has its tool servers, its CLI holding these tools, connected (fixtures/keep-session.ts).
-  const CLI = JSON.stringify({ inhouse: ['memory_search'], apps: ['desk_search'] })
-  async function toolsRoot(): Promise<TestRoot> {
-    const base = spawnFixture('keep-session.ts', { onSpawn: () => void spawned++ })
-    const root = await startTestRoot((user, env) => base(user, { ...env, FIXTURE_CLI_TOOLS: CLI }), { sessionPrestart: true })
-    roots.push(root)
-    return root
-  }
 
   it("the proxy gives it to its tool servers' calls only, the root reads their lists under it, and the first turn gets the lists read now: none differs", async () => {
     const root = await toolsRoot()
@@ -449,18 +448,11 @@ describe("a spare with its prestart token (its tool servers connect at its start
 
 describe("a resumed spare (a started chat's, its session resumed from the chat's checkpoint)", () => {
   const PRESTART = 'tok_prestart_resumed_0123456789'
-  const CLI = JSON.stringify({ inhouse: ['memory_search'], apps: ['desk_search'] })
-  async function toolsRoot(): Promise<TestRoot> {
-    const base = spawnFixture('keep-session.ts', { onSpawn: () => void spawned++ })
-    const root = await startTestRoot((user, env) => base(user, { ...env, FIXTURE_CLI_TOOLS: CLI }), { sessionPrestart: true })
-    roots.push(root)
-    return root
-  }
   /** A chat with one answered turn whose process wasn't kept: its released checkpoint. */
   async function answered(root: TestRoot) {
     const start = runStart({ prompt: 'one' })
     expect((await postRun(root, start)).at(-1)).toMatchObject({ type: 'finished' })
-    const cp = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+    const cp = released(root, start.runId).checkpoint!
     return { start, cp: { mainEntries: cp.mainEntries, lastUuid: cp.lastUuid, lastUuidIndex: cp.lastUuidIndex } }
   }
   async function resumedSpare(root: TestRoot, start: RunStart, cp: RunStart['expect']) {
@@ -492,8 +484,8 @@ describe("a resumed spare (a started chat's, its session resumed from the chat's
     // Its tool servers stayed as they connected: nothing to connect again.
     expect(JSON.parse(listsSent(events)!)).toEqual({ inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } })
     // The turn continued the chat's transcript (2 entries a turn), and said its query ran.
-    const released = root.egress.events.get(next.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>
-    expect(released).toMatchObject({ queryRan: true, checkpoint: { mainEntries: cp.mainEntries + 2 } })
+    const last = released(root, next.runId)
+    expect(last).toMatchObject({ queryRan: true, checkpoint: { mainEntries: cp.mainEntries + 2 } })
     expect(root.tokenForUid(uid, 'store', 'store')).toBeNull()
   })
 
@@ -524,5 +516,110 @@ describe("a resumed spare (a started chat's, its session resumed from the chat's
     expect(timingOf(events)?.spare).toBeUndefined()
     expect(spawned).toBe(before + 1)
     expect(spareEnded(root)).toEqual(['another checkpoint'])
+    // A spare was there, so the record must not say `none`, and no code names this refusal.
+    expect(timingOf(events)).toBeDefined()
+    expect(timingOf(events)?.spare_why).toBeUndefined()
   })
+
+  it('a first start on a chat whose resumed spare is refused records no spare_why, not `none`', async () => {
+    const root = await toolsRoot()
+    const { start, cp } = await answered(root)
+    await resumedSpare(root, start, cp)
+    const events = await postAsking(root, { ...start, runId: runStart().runId })
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spareEnded(root)).toEqual(['not a resume'])
+    expect(timingOf(events)).toBeDefined()
+    expect(timingOf(events)?.spare_why).toBeUndefined()
+  })
+})
+
+describe("a chat used for longer than a process may live (KEEP_MAX_AGE_MS)", () => {
+  const PRESTART = 'tok_prestart_aged_0123456789'
+  const MIN = 60_000
+  /** A clock the test moves: it holds the waits of a minute and more; shorter ones stay real. */
+  async function agedRoot(opts: Parameters<typeof startTestRoot>[1] = {}) {
+    const clock = fakeClock()
+    const timers: Timers = {
+      now: clock.timers.now,
+      setTimeout: (fn, ms) => (ms < MIN ? realTimers.setTimeout(fn, ms) : clock.timers.setTimeout(fn, ms)),
+      clearTimeout: (h) => (typeof h === 'number' ? clock.timers.clearTimeout(h) : realTimers.clearTimeout(h)),
+    }
+    const root = await spareRoot({ sessionKeep: true, timers, ...opts })
+    const first = runStart({ prompt: 'one', keepSession: true })
+    let expected: RunStart['expect'] = null
+    return {
+      root,
+      clock,
+      first,
+      next: (): RunStart => (expected === null ? first : { ...first, runId: runStart().runId, resume: true, expect: expected, prompt: 'more' }),
+      /** Sends a message and says which process answered, and how many were started for it. */
+      async send(start: RunStart) {
+        const before = spawned
+        const events = await postRun(root, start)
+        expect(events.at(-1)).toMatchObject({ type: 'finished' })
+        const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+        expected = { mainEntries, lastUuid, lastUuidIndex }
+        return { pid: answeredBy(events).pid, started: spawned - before }
+      },
+      /** The Worker's ask for a session ahead, after an answer and at the first key; true once one is up. */
+      async ask() {
+        const up = () => root.logs.filter((l) => l.type === 'spare_started' || l.type === 'spare_refreshed').length
+        const before = up()
+        const { body } = await postSpare(root, { ...launchOf(first), expect: expected }, PROTOCOL_VERSION, PRESTART)
+        if (body.started === true) await waitFor(() => up() > before, 'the session ahead to be up')
+        return body.started === true
+      },
+    }
+  }
+  const keptEnded = (root: TestRoot) => root.logs.filter((l) => l.type === 'kept_session_ended').map((l) => l.why)
+
+  // 7 minutes apart, the limit comes with little life left at an answer's end; 11 apart, while the process waits.
+  it.each([7, 11])('a message every %i minutes: none after the first starts a process, and once nobody writes the last one ends for good', async (gap) => {
+    const c = await agedRoot()
+    await c.send(c.first)
+    const messages = Math.ceil(KEEP_MAX_AGE_MS / (gap * MIN)) + 1
+    const started: number[] = []
+    for (let i = 0; i < messages; i++) {
+      await c.ask()
+      c.clock.advance(gap * MIN - 10_000)
+      await waitFor(() => c.root.users.released.length >= keptEnded(c.root).length, 'an ended process to be gone')
+      await c.ask()
+      c.clock.advance(10_000)
+      started.push((await c.send(c.next())).started)
+    }
+    expect(started, countGuard('when a message comes in a chat in use past its process\'s age', 'processes started', 'runner/test/run/spare.test.ts')).toEqual(started.map(() => 0))
+    // The transcript went on across every process: two entries a turn.
+    expect(c.next().expect?.mainEntries).toBe(2 * (messages + 1))
+    await c.ask()
+    const before = spawned
+    c.clock.advance(4 * KEEP_IDLE_MS)
+    await waitFor(() => c.root.users.released.length === c.root.users.allocated.length, 'every user to be released')
+    expect(spawned).toBe(before)
+  }, 30_000)
+
+  it('a message in the same tick as the age limit runs on a fresh process, after the old one is gone and its user released once', async () => {
+    const c = await agedRoot()
+    const { pid } = await c.send(c.first)
+    c.clock.advance(KEEP_IDLE_MS - 1)
+    expect((await c.send(c.next())).pid).toBe(pid)
+    c.clock.advance(KEEP_MAX_AGE_MS - KEEP_IDLE_MS - KEEP_MIN_LEFT_MS)
+    expect((await c.send(c.next())).pid).toBe(pid)
+    const sent = c.next()
+    c.clock.advance(KEEP_MIN_LEFT_MS + 1)
+    const after = await c.send(sent)
+    expect([after.pid === pid, after.started, keptEnded(c.root), c.root.users.released]).toEqual([false, 1, ['old'], [c.first.chatId]])
+  }, 30_000)
+
+  it('with little life left at an answer, a process ends only where a session may be started ahead', async () => {
+    for (const sessionPrestart of [true, false]) {
+      const c = await agedRoot({ sessionPrestart })
+      const { pid } = await c.send(c.first)
+      c.clock.advance(KEEP_IDLE_MS - 1)
+      await c.send(c.next())
+      c.clock.advance(KEEP_MAX_AGE_MS - KEEP_IDLE_MS - MIN)
+      expect((await c.send(c.next())).pid).toBe(pid)
+      const next = await c.send(c.next())
+      expect(next.pid === pid).toBe(!sessionPrestart)
+    }
+  }, 30_000)
 })

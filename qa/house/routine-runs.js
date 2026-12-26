@@ -11,6 +11,10 @@ const MAX = 6;
 const BAD = /^Didn't finish$|^It stopped before it finished$|^It missed its time$|^It couldn't start$|couldn't read /;
 // The time line: "Today, 12:00 PM" / "Tue, Dec 8, 7:00 PM" / "Mon, 7:00 AM", in this Mac's time zone.
 const RUN = /^(Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \d{1,2})?), (\d{1,2}):(\d{2})\s?([AP]M)$/;
+// Two or more quiet runs in a row fold into one line that names their days, with no time ("Wed, Dec 23 to Tue, Dec 22").
+const DAY = "(?:Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \\d{1,2})?)";
+const FOLDED = new RegExp(`^${DAY}(?: to ${DAY})?$`);
+const isFolded = (r) => FOLDED.test(r.when) && /^\d+ quiet runs · Nothing to report$/.test(r.text);
 const since = Date.now() - 24 * 3600 * 1000;
 function runTime(day, h, m, ap) {
   const d = new Date();
@@ -50,7 +54,7 @@ for (const name of names) {
       return { icon: li.querySelector(".ms")?.textContent.trim() ?? "", when: when ?? "", text: text ?? "" };
     }));
     const parsed = runs.map((r) => RUN.exec(r.when));
-    const unparsed = runs.filter((r, i) => !parsed[i] || !r.text);
+    const unparsed = runs.filter((r, i) => !isFolded(r) && (!parsed[i] || !r.text));
     for (const u of unparsed) qa.note(`unread run line: ${u.icon} | ${u.when} | ${u.text}`.slice(0, 160));
     await qa.check(`Every run line reads as a time and a result (${runs.length} rows)`, async () => runs.length > 0 && unparsed.length === 0);
     const bad = runs.filter((r, i) => parsed[i] && runTime(...parsed[i].slice(1, 5)) >= since && (r.icon === "error" || BAD.test(r.text))).map((r) => `${r.when}: ${r.text}`);

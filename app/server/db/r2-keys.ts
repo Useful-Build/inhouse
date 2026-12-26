@@ -13,6 +13,8 @@ export const R2_PREFIXES = [
 
   // Library uploads (entry in ops/tables/library.ts).
   'library/',
+  // Small copies of the Library's pictures (entry in ops/tables/library.ts).
+  'small/',
 
   // Backups, restores and the deletion log (entries in ops/tables/p8.ts).
   'backups/',
@@ -66,6 +68,14 @@ export const auditCopyKey = (date: string, fromId: number, toId: number): string
 // Key builder (library/).
 /** A team upload's bytes: `library/<fileId>`. */
 export const libraryKey = (fileId: string): string => `library/${fileId}`
+
+// Key builder (small/).
+/**
+ * The small copy of a picture: `small/<the original's key>`. The original's key holds a file id made once per version, so
+ * a replaced file never finds the old copy. INVARIANT: a copy goes with its original (`deleteKeys`, ops/delete/r2.ts).
+ */
+export const SMALL_PICTURES_PREFIX = 'small/'
+export const smallPictureKey = (originalKey: string): string => `${SMALL_PICTURES_PREFIX}${originalKey}`
 
 // Key builders (backups/, restore/, deletion-log/).
 /** A backup's manifest, written last: `backups/d1/<backupId>/manifest.json`. No manifest, no backup. */

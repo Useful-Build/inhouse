@@ -1,6 +1,6 @@
 // Fakes for the kept table's tests (src/server/kept.ts): a clock whose timers fire only when it is advanced, and session
 // processes that exit when killed (or when told to).
-import type { KeptProcess, SpareProcess } from '../../../src/server/kept.ts'
+import { createKeptTable, type KeptProcess, type SpareProcess } from '../../../src/server/kept.ts'
 import type { SessionHandle } from '../../../src/server/session-host.ts'
 import { launchKey } from '../../../src/session/keep.ts'
 import type { RunConfig } from '../../../src/protocol/local.ts'
@@ -32,6 +32,16 @@ export function fakeClock() {
       now = end
     },
   }
+}
+
+/** A kept table on a fake clock, with what it released and logged. */
+export function table(opts: Pick<Parameters<typeof createKeptTable>[0], 'max' | 'idleMs' | 'chatBusy' | 'freeBytes'> = {}) {
+  const clock = fakeClock()
+  const released: string[] = []
+  const log: Record<string, unknown>[] = []
+  const t = createKeptTable({ timers: clock.timers, log: (e) => log.push(e), release: async (chatId) => void released.push(chatId), ...opts })
+  const settle = () => new Promise((r) => setImmediate(r))
+  return { t, clock, released, log, settle }
 }
 
 export function fakeProcess(chatId: string, uid: number): KeptProcess & { killed: () => boolean; exit: () => void } {

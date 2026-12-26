@@ -1863,7 +1863,7 @@ Usage
   Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; a cap below spend shows the
             capped state; product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
             the picker lists every month with usage, and an earlier month is read the first time it's picked (the same
-            loading and error words, under the picker);
+            loading and error words, under the picker), once even if it's left and picked again meanwhile;
             this month's cap note says Admins get a notification at the alert level, and the alerts channel a
             post when one is set;
             `usageSummary` uses the real month length from `monthKey` and guards empty `daily` arrays and `$0` caps
@@ -1878,7 +1878,7 @@ Usage
             tab (the demo keeps it)
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
             server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts,
-            src/screens/Usage.months.test.ts
+            src/screens/Usage.months.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
   Gaps:     a past month can show "Other routines" in place of a routine's name: routine slots are deleted after the
             steps retention period while usage turns are kept, so the name can no longer be found; a run whose first
             turn is in an earlier month also shows there (follow-up filed); a turn settled before the split was kept shows

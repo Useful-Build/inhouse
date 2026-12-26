@@ -43,7 +43,7 @@ import { savedNotesOf } from '../../mcp/tools/memory/notes.ts'
 import { taskSkillFiles } from '../../slack/shared.ts'
 import { openStores } from '../../db/stores.ts'
 import { chatStore } from '../../db/chats.ts'
-import { alarmPort, createScheduler, registrySeeds } from './scheduler.ts'
+import { TASK_LANES, alarmPort, createScheduler, registrySeeds } from './scheduler.ts'
 import { poke, revive, taskContext } from './task-ops.ts'
 import type { SqlScheduler, TaskContext } from './scheduler.ts'
 import { taskHandlers } from './tasks/index.ts'
@@ -118,7 +118,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       const now = () => Date.now()
       const tokens = createRunTokens(sql, now)
       const sched: SqlScheduler = createScheduler<TaskContext>({
-        sql, alarm: alarmPort(ctx.storage), now, handlers: taskHandlers,
+        sql, alarm: alarmPort(ctx.storage), now, handlers: taskHandlers, lanes: { of: TASK_LANES, waitUntil: work => ctx.waitUntil(work) },
         context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: this.ports, core: this.core, registry: taskHandlers, waitUntil: work => ctx.waitUntil(work) }),
       })
       this.sched = sched
