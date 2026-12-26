@@ -26,8 +26,13 @@ const sign = (body: string, secret: string) => createHmac('sha256', secret).upda
 /** Encode the first 128 digest bits so the last base64url character has canonical padding bits. */
 const requestIdFor = (webhookId: string) => `pr_${createHash('sha256').update(`shopify-webhook:${webhookId}`).digest().subarray(0, 16).toString('base64url')}`
 
-const run = Date.now()
+let run = Date.now()
 const REDACT = { shop_id: 954889, shop_domain: 'invented-shop.myshopify.com', customer: { id: 100_000 + (run % 900_000), email: 'invented.customer@example.test', phone: '+15550100999' }, orders_to_redact: [299938, 280263] }
+// New for each repeat of the file (--repeat-each loads it once): a request already recorded reads as Shopify's retry.
+test.beforeAll(() => {
+  run = Date.now()
+  REDACT.customer.id = 100_000 + (run % 900_000)
+})
 
 async function deliver(request: APIRequestContext, o: { webhookId: string; body?: string; signature?: string | null; secret?: string; send?: string }) {
   const body = o.body ?? JSON.stringify(REDACT)
