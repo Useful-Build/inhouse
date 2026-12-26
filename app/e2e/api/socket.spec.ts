@@ -8,6 +8,8 @@
 // gets the rest, so the two sockets' frames together are one gapless sequence; removing a member closes their socket with
 // 4401; an upgrade sent to any host but the app's is 401 (one app, one host); a live notice of a person's own list (`chat`)
 // reaches only that person's sockets, and one of a shared list reaches every socket (S2b's two audiences).
+import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 import { expect, test } from '@playwright/test'
 import { actor, appOrigin, call, expectError, mint, newIdentity, OTHER_AUD, personActor } from './kit.ts'
 import { Tab, contiguousFrom, createChat, needsContainer, send, sendTurn, answerOf } from './chat-kit.ts'
@@ -135,11 +137,10 @@ test('removing a member closes their socket with 4401', async ({ request }) => {
   const invited = await call(request, admin, 'POST', '/api/members/invites', { json: { name: who.name, email: who.email, role: 'member' } })
   expect(invited.status, invited.text).toBe(201)
   expect((await call(request, personActor(who), 'GET', '/api/me')).status).toBe(200)
-  const tab = await Tab.open(personActor(who))
+  const closeCode = await openToClose(personActor(who))
   const removed = await call(request, admin, 'DELETE', `/api/members/${invited.json.id}?ifRev=${await currentRev(request, invited.json.id)}`)
   expect(removed.status, removed.text).toBe(200)
-  await tab.until(() => tab.closed !== null, 'the socket to close')
-  expect(tab.closed!.code).toBe(4401)
+  await expect.poll(closeCode, { timeout: 30_000, message: "the code of the server's Close frame (null: none came)" }).toBe(4401)
   // And a new socket for them is refused at the door.
   await expect(Tab.open(personActor(who))).rejects.toThrow('the socket did not open')
 })
@@ -170,6 +171,57 @@ test('an upgrade sent to any host but the app\'s is 401, even with that host\'s 
   const other = `http://127.0.0.1:${new URL(appOrigin()).port}`
   expectError(await call(request, dana, 'GET', '/api/socket?v=1', { headers: UPGRADE, to: other, origin: other }), 401, 'unauthorized')
 })
+
+/**
+ * Opens a socket as `who` and reads the frames off the wire; the answer gives the server's Close code, null until it comes,
+ * and throws if the connection fails or ends without one.
+ * Not a `Tab`: Node's WebSocket tells of a close only when the TCP connection ends, and the local runtime holds that open,
+ * long after both Close frames, until the BrandAgent object has been idle for 10 s. A turn waiting for a runner is retried
+ * every 5 s, so then it never came.
+ */
+async function openToClose(who: Parameters<typeof mint>[0]): Promise<() => number | null> {
+  const base = appOrigin()
+  const headers = { ...UPGRADE, 'Cf-Access-Jwt-Assertion': await mint(who), Origin: base }
+  let code: number | null = null
+  let lost: Error | null = null
+  await new Promise<void>((resolve, reject) => {
+    const req = (base.startsWith('https:') ? httpsRequest : httpRequest)(`${base}/api/socket?v=1`, { headers })
+    req.on('error', reject)
+    req.on('response', res => reject(new Error(`the socket did not open: ${res.statusCode}`)))
+    req.on('upgrade', (_res, socket, head) => {
+      let held = Buffer.alloc(0)
+      const read = (chunk: Buffer) => {
+        held = Buffer.concat([held, chunk])
+        // A server's frame is never masked: opcode, length (two more bytes from 126 up), payload. A notice is never longer.
+        while (code === null && held.length >= 2) {
+          const long = (held[1]! & 0x7f) === 126
+          if (long && held.length < 4) return
+          const start = long ? 4 : 2
+          const end = start + (long ? held.readUInt16BE(2) : held[1]! & 0x7f)
+          if (held.length < end) return
+          if ((held[0]! & 0x0f) === 8) {
+            const status = held.subarray(start, Math.min(end, start + 2))
+            // 1005 is the protocol's word for a Close with no code.
+            code = status.length === 2 ? status.readUInt16BE() : 1005
+            // The reply the protocol asks for: the same code back (masked, with a zero key).
+            socket.end(Buffer.from([0x88, 0x80 | status.length, 0, 0, 0, 0, ...status]))
+          }
+          held = held.subarray(end)
+        }
+      }
+      socket.on('error', e => { lost ??= e })
+      socket.on('close', () => { lost ??= new Error('the connection ended without a Close frame') })
+      socket.on('data', read)
+      read(head)
+      resolve()
+    })
+    req.end()
+  })
+  return () => {
+    if (code === null && lost !== null) throw lost
+    return code
+  }
+}
 
 async function currentRev(request: Parameters<typeof call>[0], id: string): Promise<number> {
   const r = await call(request, admin, 'GET', '/api/members?limit=100')

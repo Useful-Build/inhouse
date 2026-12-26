@@ -344,8 +344,9 @@ test('a Slack post to a listed channel, asked through the egress, answered, sent
 })
 
 // The dispatcher once kept every write binding's answer, and Workers RPC keeps a call's context open until its answer is
-// released, so after the first send BrandAgent never went idle again and a removed member's socket never finished closing
-// (socket.spec.ts's removal test, which runs after this spec). After the sends above it still closes.
+// released, so after the first send BrandAgent never went idle again and a removed member's socket never finished closing.
+// After the sends above it still closes. Only the wait for the whole close shows that: the Close frame alone, which
+// socket.spec.ts reads, comes whether the object goes idle or not.
 test('after real sends, removing a member still closes their socket with 4401', async ({ request }) => {
   test.setTimeout(90_000)
   expect(await removedMemberSocket(request)).toEqual({ code: 4401 })
