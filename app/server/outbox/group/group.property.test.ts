@@ -51,6 +51,8 @@ type Move =
   | { k: 'late'; answer: 'ok' | 'no' | 'part' }
   | { k: 'resolve'; outcome: 'sent' | 'failed' }
 
+const YES: Move = { k: 'answer', choice: 'approve', stale: false, crashAt: 0 }
+
 const crashAt = fc.oneof({ weight: 3, arbitrary: fc.constant(0) }, { weight: 2, arbitrary: fc.integer({ min: 1, max: 14 }) })
 const moveArb: fc.Arbitrary<Move> = fc.oneof(
   { weight: 3, arbitrary: fc.record({ k: fc.constant('answer' as const), choice: fc.constantFrom('approve' as const, 'approve' as const, 'approve' as const, 'deny' as const), stale: fc.constantFrom(false, false, false, true), crashAt }) },
@@ -71,7 +73,9 @@ const caseArb: fc.Arbitrary<Case> = fc.record({
   kinds: fc.array(fc.constantFrom<Kind>('single', 'single', 'single', 'batch', 'mcp'), { minLength: 2, maxLength: 5 }),
   // In some cases no tool says no, so whole fixes get done; in the rest something usually goes wrong.
   modes: fc.oneof({ weight: 1, arbitrary: fc.constant(Array<StepMode>(12).fill('ok')) }, { weight: 2, arbitrary: fc.array(modeArb, { minLength: 12, maxLength: 12 }) }),
-  moves: fc.array(moveArb, { minLength: 3, maxLength: 14 }),
+  // Half the cases open with a plain yes. Most random orders never give one that stands, so nothing is sent and what follows
+  // a call hardly comes up, least of all a step done in part and then seen.
+  moves: fc.tuple(fc.boolean(), fc.array(moveArb, { minLength: 3, maxLength: 14 })).map(([yesFirst, moves]) => (yesFirst ? [YES, ...moves] : moves)),
 })
 
 /** The process gone: every D1 call from the n-th on never happens. 0: never. */
@@ -265,7 +269,6 @@ async function runCase({ kinds, modes, moves }: Case): Promise<void> {
   expect([...problems, ...hub.violations.map(v => `G2: ${v}`)]).toEqual([])
 }
 
-const YES: Move = { k: 'answer', choice: 'approve', stale: false, crashAt: 0 }
 const OK: StepMode[] = Array<StepMode>(12).fill('ok')
 
 describe('a whole fix, under any order of things', () => {
