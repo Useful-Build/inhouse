@@ -338,6 +338,11 @@ export const SendTurnInputSchema = z.object({
   priority: SendPrioritySchema.default('next'),
   model: ModelIdSchema,
   replacesRun: RunIdSchema.optional(),
+  /**
+   * A turn of the question this send replaces (an edited question, Regenerate, Try again): the cards that question still has
+   * waiting are withdrawn first. Known after a reload too, unlike `replacesRun`. Absent: none is (an older tab).
+   */
+  replacesTurn: TurnIdSchema.optional(),
   attachments: AttachmentRefSchema.array().max(10).default([]),
   /**
    * The tools the person switched off for this message (the composer's "Tools read in this chat"), by hub account id:

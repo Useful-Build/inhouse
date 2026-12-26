@@ -205,6 +205,8 @@ export interface ChatSendInput {
   /** The picker's model id (`fable`, `opus`, ...). */
   model: string
   replacesRun?: string
+  /** A turn of the question this one replaces: its cards still waiting are withdrawn. */
+  replacesTurn?: string
   attachments?: AttachmentRef[]
   /** The tools connected by address (`mcp:<slug>`) switched off for this message: its turn neither lists nor calls them. */
   connectionsOff?: string[]

@@ -1720,8 +1720,18 @@ Chat: your message
   Expected: your message is a Message at the end with a Bubble in the app's look (the `bubble` fill, rounded, the
             reading size, up to the prose measure); a long one shows eight lines with Show more on Bubble's collapsible;
             Copy and Edit sit beside it on desktop (hover or focus) and under it on a phone or touch screen; files show
-            under it
-  Covered:  e2e/conversation.spec.ts, e2e/conversation-polish.spec.ts
+            under it. Asking a question again in its place (Edit, Regenerate, or Try again on a failed answer) first takes
+            back the cards it still has waiting, those of its follow-up turns too, before the new answer starts, also after
+            a reload: only the new answer's card can be approved. A card goes whole: a fix with every step, a shared list with
+            every item, an earlier question's items on it included. One approved, going out or gone keeps its course, a
+            later question's card stays, and so does every card when the send is refused. Undo brings the old answer back
+            with its card reading "Withdrawn": it isn't asked again. Retry on a stopped answer leaves its cards on the
+            screen, and waiting
+  Covered:  e2e/conversation.spec.ts, e2e/conversation-polish.spec.ts, server/do/brand-agent/replaced-turn.test.ts (which
+            cards go and which stay, a refused send, a send again under its key), src/state/chat-run.test.ts (the turn sent, after
+            a reload too; the demo's edited question and its Undo)
+  Gaps:     the agent isn't told a card was withdrawn this way unless its turn had been stopped; a card a stopped turn
+            was still making as the edited question went in (up to about 5 s) can land after it and wait
 
 Chat: time markers
   Path:     a chat (`#/chats/refunds`), or a new question
