@@ -112,7 +112,8 @@ kept process and keeps nothing more. Processes kept in chats nobody writes to en
 ## Sessions started ahead (`SESSION_PRESTART`)
 
 **What.** While a new chat's page is open the browser says so on its socket (`prepare`: the chat id it made and the
-composer's model, nothing typed), on page open and on the first key. When a runner is already up, the Worker asks its
+composer's model, nothing typed), on page open and while the person types (at most once per 35 s a chat; a started
+chat's: on page open and on the first key). When a runner is already up, the Worker asks its
 container to start a spare session process for the chat, and holds the id for that person for 60 s once the container
 says it started one (a skip, a refusal or a failed ask holds nothing): the CLI started
 with the chat's first launch and a prestart token that lets its tool servers connect and list, nothing else (decision

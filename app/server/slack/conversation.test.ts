@@ -382,7 +382,7 @@ describe('a delivery taken up again after it was used (failure 2)', () => {
 describe('the end of a turn (failure 6)', () => {
   const turnOf = (chatId: string) => `t_${chatId.slice(-22)}`
   /** A turn of this task as the BrandAgent leaves it, then its task as the scheduler runs it. */
-  async function ends(chatId: string, o: { waits?: boolean; tries?: number; jobId?: string; outcome?: string; texts?: string[]; deferred?: boolean; flushed?: number; cancel?: string; turnId?: string } = {}): Promise<unknown[]> {
+  async function ends(chatId: string, o: { db?: D1Database; waits?: boolean; tries?: number; jobId?: string; outcome?: string; texts?: string[]; deferred?: boolean; flushed?: number; cancel?: string; turnId?: string } = {}): Promise<unknown[]> {
     const turnId = o.turnId ?? turnOf(chatId)
     for (const [i, text] of (o.texts ?? []).entries()) {
       await db.prepare("INSERT OR IGNORE INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, part_json, at_ms) VALUES (?, ?, 'r', ?, ?, 'agent', ?, ?, 1)")
@@ -401,7 +401,7 @@ describe('the end of a turn (failure 6)', () => {
       const [task] = due.splice(0)
       if (task === undefined) return []
       const after: Promise<unknown>[] = []
-      await slackAnswer({ ...task, gen: 1, attempts: 0, payload: o.tries === undefined ? task.payload : { tries: o.tries } }, { env: w.env as unknown as Env, sql, scheduler, chats: { status: () => ({ waiting: o.waits ?? o.deferred === true, liveRunId: null }) }, nowMs: Date.now(), waitUntil: (p: Promise<unknown>) => void after.push(p) } as unknown as TaskContext)
+      await slackAnswer({ ...task, gen: 1, attempts: 0, payload: o.tries === undefined ? task.payload : { tries: o.tries } }, { env: { ...w.env, DB: o.db ?? db } as unknown as Env, sql, scheduler, chats: { status: () => ({ waiting: o.waits ?? o.deferred === true, liveRunId: null }) }, nowMs: Date.now(), waitUntil: (p: Promise<unknown>) => void after.push(p) } as unknown as TaskContext)
       await Promise.all(after)
       return due
     })
@@ -591,6 +591,10 @@ describe('the end of a turn (failure 6)', () => {
     db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, extra_json, at_ms) VALUES (?, ?, 'r', ?, ?, 'event', ?, ?)")
       .bind(`${turnId}.r.${name}`, chatId, turnId, ++n * 100 + 50, JSON.stringify({ refused: { name, reason: 'type_not_allowed' } }), atMs).run()
 
+  const question = (chatId: string) =>
+    db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
+      VALUES (?, ?, ?, 'tu', ?, 'owner', 'Which size?', '["Small","Medium"]', 'open', 1, 9e15)`).bind(`q_${chatId.slice(-22)}`, chatId, turnOf(chatId), ada).run()
+
   it('a file Inhouse didn’t save is named, with the answer or alone, and never as "Done."', async () => {
     for (const texts of [['The bundle is attached.'], []]) {
       const { ts, chatId } = await ask()
@@ -602,6 +606,35 @@ describe('the end of a turn (failure 6)', () => {
       expect(blocks).not.toContain('Done.')
       expect(said(ts)).toEqual([texts[0] ?? expect.stringContaining('bundle.zip')])
     }
+  })
+
+  it('an answer reads its own task\'s messages and questions, however many other tasks have', async () => {
+    let read = 0
+    const prepare = (q: string) => ({ bind: (...p: unknown[]) => {
+      const s = db.prepare(q).bind(...p)
+      const all = s.all.bind(s)
+      const counting = async () => { const r = await all(); read += r.meta.rows_read; return r }
+      return Object.assign(s, { all: counting, first: async () => (await counting()).results[0] ?? null })
+    } })
+    const counted = { prepare, batch: (list: D1PreparedStatement[]) => db.batch(list) } as unknown as D1Database
+    const answered = async () => {
+      const { ts, chatId } = await ask()
+      await notSaved(chatId, turnOf(chatId), 'bundle.zip')
+      await question(chatId)
+      read = 0
+      await ends(chatId, { texts: ['Two run out.'], deferred: true, db: counted })
+      expect(said(ts)).toEqual(['Two run out.'])
+      expect(JSON.stringify(inThread(ts)[0]!.blocks)).toMatch(/save bundle\.zip.*Which size\?/)
+      return read
+    }
+    const few = await answered()
+    const { chatId: other } = await ask()
+    const many = 'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 500)'
+    await db.prepare(`${many} INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, part_json, at_ms) SELECT ?1 || '.many.' || x, ?1, 'r', 't_many' || x, 1000 + x, 'agent', 'x', '{"type":"text","text":"x"}', 1 FROM c`).bind(other).run()
+    await db.prepare(`${many} INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
+      SELECT 'q_' || substr(hex(randomblob(11)), 1, 22), ?1, 't_many' || x, 'tu' || x, ?2, 'owner', 'x', '["a","b"]', 'open', 1, 9e15 FROM c`).bind(other, ada).run()
+    // An index read may count the next entry too, so a row or so either way.
+    expect(await answered()).toBeLessThan(few + 10)
   })
 
   it('a job names what is still not saved at its end: not at a question on the way, nor a file a later step saved', async () => {

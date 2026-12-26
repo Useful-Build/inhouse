@@ -1,6 +1,6 @@
 // A new chat's page says its id ahead (prestart.ts, the server's `SESSION_PRESTART`). Ways it fails, written first:
 // the id said isn't the one the chat's first question then uses (so the server's spare is never taken); it is said more
-// than once per `PREPARE_EVERY_MS` (30 s) for one chat from a tab, or not again after it, or another chat's holds it back; a send that didn't go still counts its
+// than once per `PREPARE_EVERY_MS` (35 s) for one chat from a tab, or not again after it, or another chat's holds it back; a send that didn't go still counts its
 // time; another model picked within it is said again; the demo (no `prepareChat`) throws; the id can be guessed (two
 // made in one millisecond are the same) or isn't one the server takes; a page opened before the models are read never says it
 // (the app shows after its first read, the models come after) until a key is typed.
@@ -38,7 +38,7 @@ describe("a new chat's prepare", () => {
 
   it('at most once every 30 s from the tab; a model picked within them is not said again', async () => {
     const t = await load()
-    expect(t.PREPARE_EVERY_MS).toBe(30_000)
+    expect(t.PREPARE_EVERY_MS).toBe(35_000)
     t.prepareNewChat(null, 1_000)
     t.prepareNewChat('opus', 1_000 + t.PREPARE_EVERY_MS - 1)
     expect(t.sent).toHaveLength(1)
