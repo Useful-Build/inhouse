@@ -3,7 +3,7 @@
 // every URL's host checked against the connector's allowed hosts (exact, https only) before the request leaves.
 // Nothing here throws on an upstream answer; nothing from a body or header reaches a result except what callers parse.
 import type { Upstream } from '../signin/provider.js'
-import { forbiddenKeyHeader } from '../connections/headers.js'
+import { forbiddenKeyHeader } from '../index/schemas.js'
 
 export type { Upstream }
 
@@ -146,7 +146,7 @@ export async function send(
 /** `bytes`: what was read off the body before it ended, whatever the outcome (the operation budget charges every one). */
 type Capped = { kind: 'ok'; text: string; bytes: number } | { kind: 'too_large'; bytes: number } | { kind: 'bad_utf8'; bytes: number } | { kind: 'failed'; bytes: number }
 
-async function readCapped(res: Response, limit: number): Promise<Capped> {
+export async function readCapped(res: Response, limit: number): Promise<Capped> {
   if (!res.body) return { kind: 'ok', text: '', bytes: 0 }
   const declared = Number(res.headers.get('Content-Length'))
   if (Number.isFinite(declared) && declared > limit) {
@@ -236,7 +236,7 @@ export type McpCredential = { header: string; value: string }
 
 /**
  * A credential the adapter will attach: a token-character header name that isn't on the shared denylist
- * (connections/headers.ts, the same list prepare refuses a key place by), a value with no CR, LF or NUL.
+ * (index/schemas.ts, the same list prepare refuses a key place by), a value with no CR, LF or NUL.
  */
 export function validCredential(c: McpCredential): boolean {
   const name = c.header.toLowerCase()

@@ -20,7 +20,7 @@ import { buildRegistry } from '../registry/registry'
 import { objectOps } from './hooks'
 import { connectionReads } from './read'
 import { checkRecord, checkTransition, type ConnectionRecord } from './record'
-import { binding, ConnWorld, firstAdmin, otherAdmin, server } from './testing/kit'
+import { binding, ConnWorld, firstAdmin, otherAdmin, server, connectTools } from './testing/kit'
 import type { McpWriteInput } from './write-call'
 
 const URL_OPEN = `https://${HOSTS.modern}/open/mcp`
@@ -44,16 +44,7 @@ const reached = () => fx.log.for(new URL(URL_OPEN).host, new URL(URL_OPEN).pathn
 
 /** Prepared by `owner` (personal or everyone's), listed, its search a read and its write On, trusted (so scripts reach it). */
 async function connect(id: string, personal: boolean) {
-  const slug = id.slice('mcp:'.length)
-  const p = await G.prepareConnection(w.deps(), server, { actor: owner, slug, binding: binding(URL_OPEN), ...(personal ? { personal: true } : {}) })
-  expect(p.ok, JSON.stringify(p)).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: owner, accountId: id })).ok).toBe(true)
-  const r = record(id)
-  const hash = (name: string) => r.tools.find(t => t.name === name)!.defHash
-  expect((await G.confirmConnectionTools(w.deps(), server, {
-    actor: owner, accountId: id, generation: r.generation, ifRev: r.policyRev,
-    tools: [{ name: 'notes_search', defHash: hash('notes_search'), mode: 'read' }, { name: 'notes_write', defHash: hash('notes_write'), mode: 'write' }],
-  })).ok).toBe(true)
+  await connectTools(w, { slug: id.slice('mcp:'.length), url: URL_OPEN, modes: { notes_search: 'read', notes_write: 'write' }, personal, actor: owner })
   expect((await G.setTrusted(w.deps(), server, { actor: owner, accountId: id, trusted: true, ifRev: record(id).policyRev })).ok).toBe(true)
 }
 
@@ -134,7 +125,7 @@ describe('a personal connection is its owner\'s alone, by the hub\'s own record'
       expect(await core.connectionCall(MINE, { ...write, ...(as ? { as } : {}) })).toMatchObject({ ok: false, error: { code: 'unknown_tool' }, sent: 'no' })
     }
     expect(reached()).toBe(0)
-    expect(await core.connectionCall(MINE, { kind: 'read', tool: 'notes_search', args: { query: 'fern' }, as: ownerId, refreshed: { fetchedAtMs: r.list!.fetchedAtMs } })).toMatchObject({ ok: true })
+    expect(await core.connectionCall(MINE, { kind: 'read', tool: 'notes_search', args: { query: 'fern' }, as: ownerId, refreshed: { fetchedAtMs: r.list!.fetchedAtMs, untilMs: Infinity } })).toMatchObject({ ok: true })
     expect(toolCalls()).toBe(1)
   })
 

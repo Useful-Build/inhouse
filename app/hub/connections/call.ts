@@ -43,8 +43,7 @@ import { mayUse, pinHolds, withStepUp, type ConnectionRecord } from './record'
 import type { AfterCallContext, ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
 import type { ConnectorHost, ConnectorRequest, ConnectorResult } from './connector'
-/** The list a refresh made for this call stored (snapshot.ts `callFresh`), so a list stale by its own `ttlMs` still lets it out. */
-type Refreshed = { fetchedAtMs: number; untilMs?: number }
+import type { Refreshed } from './snapshot'
 
 /** What a caller asks. A write names the pins it was approved under; the server sets them, never a request. */
 export type ConnectionCallRequest =

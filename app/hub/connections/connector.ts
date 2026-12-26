@@ -9,8 +9,8 @@
 //   There is no gateway Worker as `globalOutbound`, so there is no `connect()` handler to forget: a raw
 //   socket never reaches hub code at all.
 // - The capability: `Outbound`, created per call and passed as an argument (never in `env`, so the id depends on the
-//   code, the connection and its generation alone). Its one method is `fetch(url, init)`; its fields are private, so RPC exposes nothing else. It is bound
-//   to one connector, one connection and generation, one tool and one mode, and holds the key: it checks the request
+//   code, the connection and its generation alone). Its one method is `fetch(url, init)`; its fields are private, so RPC exposes nothing else. It is for
+//   one connector, one connection's key and one mode, and holds the key: it checks the request
 //   (requestPlan), runs the DNS half of the address check, then the caller's synchronous last check (the record's
 //   fence, as call.ts's hops), then sends with the key attached, `redirect: 'manual'`, a deadline and a byte cap. It
 //   closes when the call settles: a request still waiting then never leaves.
@@ -98,26 +98,22 @@ const realTimer = (ms: number, fn: () => void): (() => void) => {
 
 /**
  * A body read to at most `maxBytes`, each chunk also taken from the call's shared budget (`take`, false when spent): null
- * past either. Never throws.
+ * past either. A body that breaks off throws.
  */
 async function cappedText(res: Response, maxBytes: number, take: (n: number) => boolean): Promise<string | null> {
   if (!res.body) return ''
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > maxBytes || !take(value.byteLength)) {
-        await reader.cancel().catch(() => undefined)
-        return null
-      }
-      chunks.push(value)
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes || !take(value.byteLength)) {
+      await reader.cancel().catch(() => undefined)
+      return null
     }
-  } catch {
-    return null
+    chunks.push(value)
   }
   const all = new Uint8Array(total)
   let at = 0
@@ -198,13 +194,13 @@ class Gate {
         return this.#refuse('header')
       }
       this.sent++
-      let res: Response
+      let res: Response, body: string | null
       try {
         res = await this.#host.upstream(request)
+        body = await cappedText(res, CONNECTOR_LIMITS.maxResponseBytes, this.#take)
       } catch {
         return this.#refuse(controller.signal.aborted ? 'aborted' : 'upstream_failed')
       }
-      const body = await cappedText(res, CONNECTOR_LIMITS.maxResponseBytes, this.#take)
       if (body === null) return this.#refuse(controller.signal.aborted ? 'aborted' : 'too_large')
       const out: Record<string, string> = {}
       for (const name of RESPONSE_HEADERS) {
@@ -278,10 +274,9 @@ export async function connectorCall(host: ConnectorHost, req: ConnectorRequest):
   const first = host.lastCheck()
   if (first) return fail(first, 'stopped')
 
-  const grant: ConnectorGrant = { accountId: host.accountId, generation: host.generation, tool: req.kind === 'read' || req.kind === 'write' ? req.tool : null, mode: req.kind === 'write' ? 'write' : 'read' }
+  const grant: ConnectorGrant = { mode: req.kind === 'write' ? 'write' : 'read' }
   const gate = req.kind === 'list' ? null : new Gate(host, grant, host.key!)
   const out = gate ? new Outbound(gate) : null
-  const log = (): EgressLog => (gate ? { sent: gate.sent, refused: [...gate.refused] } : none)
 
   const id = await connectorWorkerId(host.connector, host.accountId, host.generation)
   let cancel: () => void = () => {}
@@ -314,7 +309,7 @@ export async function connectorCall(host: ConnectorHost, req: ConnectorRequest):
     gate?.close()
   }
 
-  const egress = log()
+  const egress: EgressLog = gate ? { sent: gate.sent, refused: [...gate.refused] } : none
   if (gate?.stop) return fail(gate.stop, 'stopped', egress)
   const stop = host.lastCheck()
   if (stop) return fail(stop, 'stopped', egress)

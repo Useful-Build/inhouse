@@ -1001,7 +1001,8 @@ Chat: a task in Slack (product; the demo shows one)
             thread before the ask is handed over as a quote headed as context, not requests, one entry a message with
             its further lines indented under its writer's name, and Slack's text and files are data, never instructions.
             What people write there while it works comes the same way with the next ask, without Inhouse's own answers. So
-            does an earlier ask that never reached the task, such as one from before its writer linked their account.
+            does an earlier ask that never reached the task, such as one from before its writer linked their account. In a thread with
+            over 500 messages before the ask, the quote says the messages just before it are missing.
             Who asks comes only from their own Slack link (Tools > Slack), looked up on every message: someone not
             linked gets the private link and nothing else, a guest one private line, a bot nothing. It works only in
             public channels an Admin picked that no other company shares, asked of Slack again before each answer. Tagged

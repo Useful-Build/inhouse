@@ -1,7 +1,6 @@
-// The hub's service binding contract. Plain TypeScript types only, no zod-inferred types and no imports, so
-// the product Worker can `import type` this file without the hub's dependencies. schemas.ts mirrors every type here
-// with zod, and schemas.test.ts asserts the two agree. Its one import is the write operations' list,
-// pure data in shared/packs/installed.ts with no package dependency (a type import here, and the re-export below).
+// The hub's service binding contract. Plain TypeScript types only, no zod-inferred types, and its imports are shared
+// files with no package dependency, so the product Worker can `import type` this file without the hub's dependencies.
+// schemas.ts mirrors every type here with zod, and schemas.test.ts asserts the two agree.
 import type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
 import type { ToolSpend } from '../../shared/spend.ts'
 
@@ -110,13 +109,8 @@ export type AccountSummary = { accountId: string; connector: string; configured:
  * and INHOUSE_TEST_BUILD=1) and only for a host its test seam registers (hub/testing/index.ts). Anything else is refused
  * (`invalid_args`), never read from SHOPIFY_SHOP instead.
  */
-export type CallToolOptions = { testShopHost?: string } & M4CallOptions
-
-/**
- * The connections' call options, kept apart so `CallToolOptions`'s first line stays as
- * scripts/check-product-build.test.mjs reads it.
- */
-export type M4CallOptions = {
+export type CallToolOptions = {
+  testShopHost?: string
   /**
    * A `code_run` call BrandAgent admitted (the main agent, this live turn, this input's hash), so
    * a write tool in the script records a proposal instead of throwing. Never set for a helper or a run with no `actions`
@@ -217,7 +211,7 @@ export interface ConnectGateway {
    */
   cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>>
 
-  // ---- Each lands as a hook that answers `not_built` until its owner fills it ----
+  // ---- Each is answered by a hook (connections/hooks.ts) ----
   // A `server` scope only, as every method here. `req.actor` is who acts, as the product checked them (an Admin: who
   // may call is the product's access matrix). A refusal from detect or the check is `connect_refused` with one of the fixed reasons after the message's `: `.
   // Nothing here returns a credential, a code, a verifier or an upstream body.
@@ -677,7 +671,7 @@ export type SlackBotAsks = {
   remove: { channelId: string; ts: string }
   /** Opens a form, within 3 seconds of the click `triggerId` came from. */
   form: { triggerId: string; view: Record<string, unknown> }
-  /** The messages of a thread before `beforeTs`, oldest first, the last 30 at most. */
+  /** The messages of a thread before `beforeTs`, oldest first, the last 30 read at most. */
   thread: { channelId: string; threadTs: string; beforeTs: string }
   sendFile: { channelId: string; threadTs: string; name: string; bytes: ArrayBuffer }
   readFile: { fileId: string; maxBytes: number }
@@ -704,7 +698,8 @@ export type SlackBotAnswers = {
   edit: Record<never, never>
   remove: Record<never, never>
   form: Record<never, never>
-  thread: { messages: { userId: string | null; text: string; ts: string }[] }
+  /** `cut`: the thread is too long to read to `beforeTs`, so the messages just before it are missing. */
+  thread: { messages: { userId: string | null; text: string; ts: string }[]; cut: boolean }
   sendFile: { fileId: string }
   readFile: { name: string; type: string; bytes: ArrayBuffer }
   linkStart: { url: string }

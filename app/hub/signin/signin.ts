@@ -19,7 +19,6 @@ import { buildRegistry, scopesFor, type HubConnector, type ReadyGatewayDeps, typ
 import type { ReadProvider, Upstream } from './provider'
 import type { SlackPostExpect, SlackPostRequest } from '../connectors/slack/contract'
 import { SignInCore, type QueryRequest, type SyncStore } from './core'
-// Stage 1 M4-R1 (N35)
 import type { ConnectionBindingInput } from '../index/contract'
 import type { ConnectionCallRequest } from '../connections/call'
 import { dohResolver, type ResolvePublic } from '../connections/destinations'
@@ -157,11 +156,7 @@ export function resolverFor(env: HubEnv): ResolvePublic {
   return dohResolver(req => fetch(req))
 }
 
-/**
- * The ReadGateway's deps with readiness and the MCP proxy. index.ts's ReadGateway uses these through the
- * orchestrator's wiring line: `listReadyTools(await readyGatewayDeps(this.env))`, `callReadyTool(...)`. Every SignIn
- * answer is read as plain data and released (`settledAnswer`), so a tool's answer never passes one on as is.
- */
+/** The ReadGateway's deps with readiness, every SignIn answer read as plain data (`settledAnswer`). */
 export async function readyGatewayDeps(env: Env, testShop: string | null = null): Promise<ReadyGatewayDeps> {
   const registry = await loadRegistry(env)
   return {
@@ -260,7 +255,6 @@ export class SignIn extends DurableObject<Env> {
       },
       readProvider,
       scopesFor: async accountId => scopesFor(await loadRegistry(env), accountId),
-      // P5 (p5-w4)
       appOrigin: () => (env as HubEnv & { APP_ORIGIN?: unknown }).APP_ORIGIN,
       // The call's hooks, the object's operations and the address check's DNS half.
       connectionHooks,
@@ -443,7 +437,6 @@ export class SignIn extends DurableObject<Env> {
   takePending(key: string) {
     return this.#guard(() => this.#core.takePending(key))
   }
-  // ---- P5 (p5-w1) ----
   ready(accountId: string) {
     return this.#guard(() => this.#core.ready(accountId))
   }
@@ -458,7 +451,6 @@ export class SignIn extends DurableObject<Env> {
   failConnect(req: { state: string; memberId: string } & Partial<ConnectReturn>) {
     return signInSpan('connect.fail', null, () => this.#guard(() => this.#core.failConnect(req)))
   }
-  // ---- P5 (p5-w2) ----
   /** Code mode's per-run and per-day script caps (cm: keys). */
   bumpCounter(key: string, limit: number, ttlMs: number) {
     return this.#guard(() => this.#core.bumpCounter(key, limit, ttlMs))

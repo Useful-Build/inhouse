@@ -3,8 +3,8 @@
 //
 // The shape: the connector's code runs in a Dynamic Worker the hub loads
 // with `globalOutbound: null` and `env: {}`, so its own `fetch()`, `connect()` and `WebSocket` throw. Its one way out is
-// a capability (connector.ts `Outbound`) the hub creates per call, bound to one connector, one connection and
-// generation, one tool and one mode. The caller is known by that capability, never by an id it passes.
+// a capability (connector.ts `Outbound`) the hub creates per call, for one connector, one connection's key and one mode.
+// The caller is known by that capability, never by an id it passes.
 //
 // What a request through the capability must be (`requestPlan`), each a refusal, nothing stripped silently:
 // - only `method`, `headers` and `body` in its options (a `connection` or any other key is refused: it names nothing);
@@ -30,10 +30,10 @@
 import { z } from 'zod'
 import type { McpToolResult } from '../registry/registry'
 import { CONNECTION_CAPS } from '../index/contract'
-import { ConnectionKeyPlaceSchema, NEVER_SENT_HEADERS, ServerToolNameSchema, TOOL_TEXT_MAX, TRANSPORT_HEADERS } from '../index/schemas'
+import { ConnectionKeyPlaceSchema, NEVER_SENT_HEADERS, ServerToolNameSchema, TOOL_TEXT_MAX, TRANSPORT_HEADERS, neverSentHeader } from '../index/schemas'
 import { addressVerdict } from '../../server/egress/ip'
-import { neverSentHeader } from './headers'
 import { hostOf, staticRefusal } from './destinations'
+import { sha256Hex } from './hash'
 
 /** Bumped whenever WRAPPER or the loader id's make-up changes, so a loader id never names two different codes. */
 export const CONNECTOR_WRAPPER_VERSION = 2
@@ -72,8 +72,8 @@ export const BuiltConnectorSchema = z.strictObject({
   source: z.string().min(1).max(512 * 1024),
 }).refine(c => !(c.headers ?? []).includes(c.key.header.toLowerCase()), 'the key\'s header is the hub\'s alone')
 
-/** What one call's capability is bound to. `mode`: `read` for a read and a connection check, `write` for a write. */
-export type ConnectorGrant = { accountId: string; generation: number; tool: string | null; mode: 'read' | 'write' }
+/** What one call's capability may do: `read` for a read and a connection check, `write` for a write. */
+export type ConnectorGrant = { mode: 'read' | 'write' }
 
 export type EgressRefusal =
   | 'closed' | 'too_many' | 'bad_init' | 'not_https' | 'host_not_listed' | 'address' | 'method' | 'header' | 'body_too_large'
@@ -104,7 +104,6 @@ export function declaredHeaderRefused(n: string): string | null {
 /** A header the connector may not set: anything but `accept`, `content-type` and what its entry declares; never the key's own. */
 export function connectorHeaderRefused(name: string, c: Pick<BuiltConnector, 'key' | 'headers'>): boolean {
   const n = name.toLowerCase()
-  if (!/^[!#$%&'*+.^_`|~0-9a-z-]{1,64}$/.test(n)) return true
   if (n === c.key.header.toLowerCase()) return true
   if (CONNECTOR_ALWAYS_OK.includes(n)) return false
   return !(c.headers ?? []).includes(n) || declaredHeaderRefused(n) !== null
@@ -115,7 +114,7 @@ export type RequestPlan = { url: string; host: string; method: string; headers: 
 const plainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
 
 /** The static half of one capability request: a plan to send, or the refusal. The DNS half and the send are connector.ts's. */
-export function requestPlan(connector: Pick<BuiltConnector, 'hosts' | 'key' | 'headers'>, grant: Pick<ConnectorGrant, 'mode'>, rawUrl: unknown, rawInit: unknown): { ok: true; plan: RequestPlan } | { ok: false; refusal: EgressRefusal } {
+export function requestPlan(connector: Pick<BuiltConnector, 'hosts' | 'key' | 'headers'>, grant: ConnectorGrant, rawUrl: unknown, rawInit: unknown): { ok: true; plan: RequestPlan } | { ok: false; refusal: EgressRefusal } {
   if (typeof rawUrl !== 'string' || rawUrl.length > 4096) return { ok: false, refusal: 'bad_init' }
   if (rawInit !== undefined && !plainObject(rawInit)) return { ok: false, refusal: 'bad_init' }
   const init = rawInit ?? {}
@@ -269,11 +268,6 @@ export default {
   },
 }
 `
-
-async function sha256Hex(text: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  return [...digest].map(b => b.toString(16).padStart(2, '0')).join('')
-}
 
 /**
  * The loader id: the connector's id and a hash of the wrapper version, its source, the connection and its generation.

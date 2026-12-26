@@ -165,7 +165,8 @@ const DO: Do = {
     return r.ok ? ok({}) : r
   },
   async thread(c, a) {
-    // Slack gives a thread's earliest messages first, so its last ones are at the end of its last page.
+    // Slack gives a thread's earliest messages first, so its last ones are at the end of its last page. A thread with
+    // more pages than we read is answered `cut`: what we hold stops short of `beforeTs`.
     const messages = new Map<string, { userId: string | null; text: string; ts: string }>()
     let cursor: string | undefined
     for (let page = 0; page < THREAD_PAGES_MAX; page++) {
@@ -179,7 +180,7 @@ const DO: Do = {
       cursor = (isObject(r.value.response_metadata) ? str(r.value.response_metadata.next_cursor) : null) ?? undefined
       if (cursor === undefined) break
     }
-    return ok({ messages: [...messages.values()].sort((x, y) => Number(x.ts) - Number(y.ts)).slice(-THREAD_MAX) })
+    return ok({ messages: [...messages.values()].sort((x, y) => Number(x.ts) - Number(y.ts)).slice(-THREAD_MAX), cut: cursor !== undefined })
   },
   async sendFile(c, a) {
     const slot = await c.call('files.getUploadURLExternal', { filename: a.name, length: String(a.bytes.byteLength) })

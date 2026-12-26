@@ -5,11 +5,12 @@
 // two attempts together waiting longer than one attempt's deadline; a write's handshake started twice, or held to the
 // shorter deadline; a read whose `tools/call` left (or that a 4xx refused) started again; a script's read retried past
 // its budget; a list someone asked for retried.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, LEGACY, MODERN } from '../../testing/fixtures/kit'
 import { MCP_TIMEOUT_MS, type Upstream, type WireEvent } from '../../oauth/http'
-import { EraCache, FIRST_HANDSHAKE_SHARE, handshakeHung, sdkCallTool, sdkListTools, type McpFail, type McpTarget, type SdkDeps } from './sdk'
+import { EraCache, FIRST_HANDSHAKE_SHARE, handshakeHung, sdkCallTool, sdkListTools, type McpFail, type SdkDeps } from './sdk'
+import { def, expectSilentConsole, target, wireOf, withDeadlines, WRITE } from '../../testing/fixtures/sdk-kit'
 
 const DEADLINE = 1_000
 const FIRST = Math.round(DEADLINE * FIRST_HANDSHAKE_SHARE)
@@ -18,28 +19,16 @@ let fx: McpFixtures
 let deps: SdkDeps
 /** How many requests for each method the plant held (never answered). */
 let held: Record<string, number>
-const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const
-let spies: ReturnType<typeof vi.spyOn>[]
 
 beforeEach(() => {
   fx = fixtures()
   held = {}
   deps = { upstream: fx.fetch, now: () => 1_000_000, eras: new EraCache(), timeoutMs: DEADLINE }
-  spies = CONSOLE.map(m => vi.spyOn(console, m).mockImplementation(() => {}))
 })
 
-afterEach(() => {
-  for (const [i, s] of spies.entries()) expect(s, `console.${CONSOLE[i]}`).not.toHaveBeenCalled()
-  vi.restoreAllMocks()
-})
+expectSilentConsole()
 
-const target = (endpoint: string): McpTarget => ({ endpoint, generation: 1, credential: null })
-const def = (name: string) => ({ name, inputSchema: { type: 'object' as const } })
-const WRITE = { name: 'notes_write', inputSchema: { type: 'object' as const, properties: { folder: { type: 'string', 'x-mcp-header': 'Folder' }, text: { type: 'string' } }, required: ['folder', 'text'] } }
-const wire = (url: string) => {
-  const u = new URL(url)
-  return fx.log.for(u.host, u.pathname).map(e => (e.method === 'POST' ? (e.rpc ?? 'POST') : e.method))
-}
+const wire = (url: string) => wireOf(fx, url)
 const rpcOf = async (req: Request): Promise<string | null> => {
   const m = /"method"\s*:\s*"([^"]+)"/.exec(await req.clone().text())
   return m ? m[1]! : null
@@ -67,18 +56,6 @@ function refusing(method: string, status: number, times = 1): Upstream {
     }
     return fx.fetch(req)
   }
-}
-
-/**
- * Every timer delay set while `fn` runs: each request's deadline is one (oauth/http.ts `mcpFetch`), so a test holds
- * the time an operation may take as the deadlines it was given, never as a clock reading.
- */
-async function withDeadlines<T>(fn: () => Promise<T>): Promise<{ out: T; delays: number[] }> {
-  const spy = vi.spyOn(globalThis, 'setTimeout')
-  const out = await fn()
-  const delays = spy.mock.calls.map(c => c[1]).filter((ms): ms is number => typeof ms === 'number')
-  spy.mockRestore()
-  return { out, delays }
 }
 
 describe("a read whose handshake hangs starts once more, inside one handshake's deadline", () => {

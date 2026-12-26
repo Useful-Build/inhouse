@@ -17,9 +17,6 @@ import type { GuardedSend } from './send'
 export const ICON_TYPES = ['png', 'jpeg', 'webp', 'gif', 'ico'] as const
 export type IconType = typeof ICON_TYPES[number]
 
-/** The content type each kept icon is served with (the product's icon route pins it from this). */
-export const ICON_MIME: Readonly<Record<IconType, string>> = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon' }
-
 export const ICON_LIMITS = { perCandidateMs: 5_000, totalMs: 10_000, maxBytes: 64 * 1024, maxRedirects: 2 } as const
 export type IconLimits = { perCandidateMs: number; totalMs: number; maxBytes: number; maxRedirects: number }
 

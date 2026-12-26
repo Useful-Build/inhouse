@@ -1,7 +1,5 @@
-// The hooks later packages fill. connectionCall (call.ts), the SignIn object (signin/core.ts) and
-// the gateway (gateway.ts) call these and nothing else, so each later package never edits
-// app/hub/signin/ or the entry files: it replaces its own entry below. Until then each answers `not_built` (or, for
-// `beforeCall`, refuses every read and write), so nothing half built can send.
+// The one table of connection hooks. connectionCall (call.ts), the SignIn object (signin/core.ts) and the gateway
+// (gateway.ts) call these and nothing else; the gateway's methods delegate to `methodHooks`.
 //
 // - credentialFor (the key, the sign-in): the credential for a call, and its class. Never logged or returned.
 // - beforeCall (drift.ts): part of the last check, synchronous, on every request; refuses unless mode, generation,
@@ -117,7 +115,7 @@ export type ConnectionHooks = {
 export const connectionHooks: ConnectionHooks = {
   // oauth/flow.ts: a sign-in's access token, renewed first when due. key.ts: a key, opened from the record.
   credentialFor: async ctx => (ctx.record.binding.path === 'signin' ? signInCredential(ctx) : ctx.record.binding.path === 'key' ? keyCredentialFor(ctx) : err('not_configured', 'credentialFor:path')),
-  // drift.ts: mode, hidden, the confirmed hash and generation, a write's pinned hash and freshness, now.
+  // drift.ts: mode, hidden, the confirmed hash and generation and freshness, now.
   beforeCall: driftBeforeCall,
   // key.ts: a key the server refused ends first (`needs_key`), and oauth/flow.ts: a refused login with nothing to renew
   // it (`sign_in_again`); then drift.ts: a complete list stores the snapshot; a failed one only its failure; a
@@ -165,9 +163,9 @@ export const methodHooks: MethodHooks = {
   checkConnection: (ctx, req) => checkConnection(ctx, req),
   // snapshot.ts: each runs inside the connection's own object, through its `connectionOp`.
   // Each acts as its Admin: a personal connection's own object answers its owner only.
-  listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, { ...(req.stored ? { stored: true } : {}), ...(req.tool !== undefined ? { tool: req.tool } : {}) }, req.actor.memberId))),
-  confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
-  applyConnectionDefaults: async (ctx, req) => defaultsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, APPLY_DEFAULTS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
+  listConnectionTools: async (ctx, req) => answerAs(ConnectionToolsSchema, 'tools_answer', await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, { ...(req.stored ? { stored: true } : {}), ...(req.tool !== undefined ? { tool: req.tool } : {}) }, req.actor.memberId))),
+  confirmConnectionTools: async (ctx, req) => answerAs(RevAnswerSchema, 'confirm_answer', await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
+  applyConnectionDefaults: async (ctx, req) => answerAs(DefaultsAppliedSchema, 'defaults_answer', await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, APPLY_DEFAULTS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
   listWriteTools: listWriteToolsMethod, // confirmed write tools of live, unpaused connections the acting member may use
   // icon.ts: the fetch on this side (the sender with no binding), the record's steps inside the connection's object.
   refreshConnectionIcon: (ctx, req) => refreshConnectionIcon(ctx, req),
@@ -264,20 +262,11 @@ function startAnswer(r: HubResult<unknown>): HubResult<{ authorizeUrl: string; h
   return { ok: true, value: { authorizeUrl: parsed.data.authorizeUrl, host: parsed.data.host, expiresAt: { iso: new Date(parsed.data.expiresAtMs).toISOString(), ms: parsed.data.expiresAtMs } } }
 }
 
-/** An object's answer read back as the contract's type: a refusal as it is, a value only in its schema's shape. */
-function toolsAnswer(r: HubResult<unknown>): HubResult<ConnectionTools> {
-  if (!r.ok) return r
-  const parsed = ConnectionToolsSchema.safeParse(r.value)
-  return parsed.success ? { ok: true, value: parsed.data } : err('internal', 'tools_answer')
-}
-function revAnswer(r: HubResult<unknown>): HubResult<{ policyRev: number }> {
-  if (!r.ok) return r
-  const parsed = RevAnswerSchema.safeParse(r.value)
-  return parsed.success ? { ok: true, value: parsed.data } : err('internal', 'confirm_answer')
-}
 const RevAnswerSchema = z.strictObject({ policyRev: z.int().min(1) })
-function defaultsAnswer(r: HubResult<unknown>): HubResult<DefaultsApplied> {
+
+/** An object's answer read back as the contract's type: a refusal as it is, a value only in its schema's shape. */
+function answerAs<T>(schema: z.ZodType<T>, note: string, r: HubResult<unknown>): HubResult<T> {
   if (!r.ok) return r
-  const parsed = DefaultsAppliedSchema.safeParse(r.value)
-  return parsed.success ? { ok: true, value: parsed.data } : err('internal', 'defaults_answer')
+  const parsed = schema.safeParse(r.value)
+  return parsed.success ? { ok: true, value: parsed.data } : err('internal', note)
 }

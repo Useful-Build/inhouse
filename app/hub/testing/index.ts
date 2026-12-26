@@ -96,7 +96,7 @@ for (const [host, upstream] of Object.entries(MORNING_CHECK_TOOL_UPSTREAMS)) tes
 // tools return (evals/exfiltration/store-data/).
 for (const [host, upstream] of Object.entries(STORE_DATA_UPSTREAMS)) testUpstreams.set(host, upstream)
 
-// The fake OAuth MCP servers: Slack's profile and the generic `notes` server. slack.com answers only the OAuth
+// The fake OAuth MCP servers: Slack's profile and the generic `notes` server.
 // paths; W4's Web API paths join it with their fake.
 // Exported for the test-fakes hook (./fakes.ts, W5): it reads their logs and flips their switches in this isolate.
 export const slackMcp = createMcpUpstream('slack')

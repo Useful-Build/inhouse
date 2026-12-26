@@ -217,10 +217,10 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
       list: { fetchedAtMs: listAt, ttlMs: 0, complete: true },
       lastError: { code: 'result_too_large', atMs: errAt },
     }
-    expect(freshForCall(staleWithListError, { fetchedAtMs: listAt }, w.clock.ms)).toBe(false)
+    expect(freshForCall(staleWithListError, { fetchedAtMs: listAt, untilMs: Infinity }, w.clock.ms)).toBe(false)
     const afterRenewed = renewed(staleWithListError, r0.token!, r0.refresh!)
     expect(afterRenewed.lastError).toEqual({ code: 'result_too_large', atMs: errAt })
-    expect(freshForCall(afterRenewed, { fetchedAtMs: listAt }, w.clock.ms)).toBe(false)
+    expect(freshForCall(afterRenewed, { fetchedAtMs: listAt, untilMs: Infinity }, w.clock.ms)).toBe(false)
     // Clearing only client_fault when renewed() succeeds:
     const afterClientFault = renewed({ ...staleWithListError, lastError: { code: 'client_fault', atMs: errAt } }, r0.token!, r0.refresh!)
     expect(afterClientFault.lastError).toBeNull()

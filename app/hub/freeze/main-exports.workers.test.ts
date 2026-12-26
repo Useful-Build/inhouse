@@ -2,7 +2,7 @@
 // byte. Each is deployed: the entrypoints the product binds, the Durable Object classes (`SignIn`, `ShopifyWriteSignIn`,
 // whose names their stored data and migrations hang on) and the default handler. Generated on `main` at the freeze point
 // (43519752); a diff here is Lane 4 on its own. No regeneration script. Workers project: the
-// module imports `cloudflare:workers`. main-exports.test.ts holds the same golden to the module's text in the node project.
+// module imports `cloudflare:workers`.
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest'
 import * as main from '../index/index'
