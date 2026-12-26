@@ -94,6 +94,9 @@ test.each([
   // Split by markdown, so the secret is only whole, and hidden, after the strip.
   [`wrk-**secret-value-9f8e7d6c5b**(x)`, '[secret:known] (x)'],
   ['[a](((b)))', '[a] (((b)))'],
+  // Emphasis over a line break: the strip runs while the break is still there, so the joined line is stripped again.
+  ['a _b\nc_ d', 'a b c d'],
+  ['_[link](https://example.test/a.b)\n!_', '_link'],
 ])('a finding keeps no link or image shape once a secret is hidden: %j', (result, finding) => {
   expect(helperSummary(result, [KNOWN])).toBe(finding)
   expect(helperSummary(finding, [KNOWN])).toBe(finding)
@@ -101,6 +104,16 @@ test.each([
 
 test.each([`a[${KNOWN}]b(c)`, `(${KNOWN})[x]`])('a secret with brackets of its own is hidden whole: %j', (secret) => {
   expect(helperSummary(`Key ${secret}(x) set.`, [secret])).toBe('Key [secret:known] (x) set.')
+})
+
+test('a secret the strip over a joined line would join stays scrubbed, and the finding is stable', () => {
+  // The joined line holds the secret split by the emphasis closer; stripping that emphasis joins it whole, so
+  // the scrub after the strip is what hides it.
+  const secret = 'wrk-secret.value'
+  const finding = helperSummary('a _b\nx wrk-secret_.value_ d.', [secret])!
+  expect(finding).toBe('a b x [secret:known] d.')
+  expect(finding).not.toContain(secret)
+  expect(helperSummary(finding, [secret])).toBe(finding)
 })
 
 const plainWords = fc.array(fc.constantFrom('refunds', 'rose', '$27.96', 'Monday'), { minLength: 1, maxLength: 12 }).map(xs => xs.join(' '))
