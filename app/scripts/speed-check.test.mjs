@@ -210,3 +210,18 @@ describe('every QA flow, assembled as the runner does it', () => {
     expect(() => new AsyncFunction(`try {\n${include ? read(include) : ''}${read(flow)}\n} finally {}`)).not.toThrow()
   })
 })
+
+test("the speed probe keeps each step's tool, so an extra tool search shows in the dump", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, '../../qa/lib/speed-probe.js'), 'utf8')
+  class Socket {
+    addEventListener(_type, hear) { this.hear = hear }
+    send() {}
+  }
+  const window = {}
+  const probe = new Function(`${source}\nreturn PROBE`)()
+  new Function('window', 'WebSocket', 'addEventListener', 'location', `return ${probe}`)(window, Socket, () => {}, { hash: '' })
+  const socket = new Socket()
+  socket.send('{"type":"attach"}')
+  socket.hear({ data: JSON.stringify({ type: 'frame', frame: { seq: 1, event: { type: 'step', turnId: 't1', stepId: 't1.s1', label: 'Finding a tool', tool: 'ToolSearch' } } }) })
+  expect(JSON.parse(window.__latDump()).ws).toContainEqual(expect.objectContaining({ k: 'frame', type: 'step', tool: 'ToolSearch' }))
+})
