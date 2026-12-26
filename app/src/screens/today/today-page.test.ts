@@ -16,7 +16,6 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { SEVERITIES } from '../../../shared/contract/today-kinds'
 import { RULES_FULL } from '../../../shared/contract/error-codes'
-import { CHECK_RULES_MAX } from '../../../shared/contract/today-reasons'
 import { AgentError, type Scenario } from '../../agent/types'
 
 const store = new Map<string, string>()
@@ -334,7 +333,7 @@ describe('Not a problem', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(agent.checkRules, 'add').mockRejectedValueOnce(new AgentError('invalid', 'full', { reason: RULES_FULL }))
     await press(/^Redo: /)
-    expect(useUi.getState().toasts.at(-1)?.text).toBe(`The rule couldn't be saved again, so the card is still on Today. The check already follows ${CHECK_RULES_MAX} rules, the most it can. Remove one first.`)
+    expect(useUi.getState().toasts.at(-1)?.text).toBe("The rule couldn't be saved again, so the card is still on Today. The check already follows as many rules as it can. Remove one first.")
     expect(await rules()).toEqual(before)
     expect(q('[data-handled][data-reason=back]')).not.toBeNull()
   })

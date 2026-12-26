@@ -4,7 +4,6 @@
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import { RULES_FULL } from '../../../shared/contract/error-codes'
-import { CHECK_RULES_MAX } from '../../../shared/contract/today-reasons'
 import { useUi } from '../../state/store'
 import { logFailure } from '../../state/store-helpers'
 import type { HandledCard } from '../../state/today-day'
@@ -51,8 +50,9 @@ export async function redoWithRule(card: HandledCard, state: AsideState): Promis
     setCardAside(id, state, { onList: true, rule: { ...rule, id: again.id, added: own } })
   } catch (e) {
     logFailure('could not save the rule again')(e)
+    // No number here: the limit lives with the reasons table, which stays out of Today's first load.
     const full = e instanceof AgentError && e.reason === RULES_FULL
-    useUi.getState().showToast(full ? `The rule couldn't be saved again, so the card is still on Today. The check already follows ${CHECK_RULES_MAX} rules, the most it can. Remove one first.` : "The rule couldn't be saved again, so the card is still on Today. Try again.", { icon: 'error', tier: 'error' })
+    useUi.getState().showToast(full ? "The rule couldn't be saved again, so the card is still on Today. The check already follows as many rules as it can. Remove one first." : "The rule couldn't be saved again, so the card is still on Today. Try again.", { icon: 'error', tier: 'error' })
   } finally {
     redoing.delete(id)
   }
