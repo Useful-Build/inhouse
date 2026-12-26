@@ -154,6 +154,6 @@ describe('listing (failure 3)', () => {
 describe('size (failure 4)', () => {
   it('throws by name on a snapshot table over 10,000 rows', async () => {
     await insertRows(env.DB, 'settings', Array.from({ length: 10_001 }, (_, i) => ({ owner: 'brand', key: `bulk:${i}`, value_json: 'null', rev: 1, updated_at_ms: T, updated_by: seeded.members.admin, req_id: 'bulk' })))
-    await expect(backup({ db: env.DB, bucket: env.FILES, nowMs: T })).rejects.toThrow(/snapshot_too_large \(settings/)
+    await expect(backup({ db: env.DB, bucket: env.FILES, nowMs: T })).rejects.toMatchObject({ code: 'snapshot_too_large', table: 'settings', message: expect.stringMatching(/snapshot_too_large \(settings/) })
   })
 })

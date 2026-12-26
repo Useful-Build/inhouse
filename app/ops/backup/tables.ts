@@ -18,6 +18,13 @@ export const SNAPSHOT_MAX_ROWS = 10_000
  * enforces it: a brand is tens of people, invited one at a time.
  */
 export const PEOPLE_ASSUMED = 500
+/** `m_system` and `m_smoke`, the rows `members` holds beside the people. */
+export const SERVICE_MEMBERS = 2
+/**
+ * The most settings rows with an id in their key (`a:`, `l:`, `tm:`) the size of `settings` is worked out for. Nothing
+ * enforces it: `a:` alone allows 10,000.
+ */
+export const PATTERN_SETTINGS_ASSUMED = 1_000
 
 export interface TableRule {
   name: string
@@ -37,7 +44,7 @@ export interface TableRule {
   mode: 'snapshot' | 'append_only' | 'insert_only' | 'paged'
   /**
    * The column that bounds the rows read after the point batch: a creation time (epoch ms), or a number that only rises
-   * as rows are made. Required on `insert_only` and `paged`, optional on `append_only` (where a deleted top row's rowid
+   * as rows are made (`rowid` too, where no row is deleted during a backup). Required on `insert_only` and `paged`, optional on `append_only` (where a deleted top row's rowid
    * can be reused), never on `snapshot`. An update that moves it during the read drops that row from this backup.
    * `null`, on a `paged` table only: no column stays put, so every row is read, by key. Never for another table's parent.
    */
@@ -57,7 +64,7 @@ export interface TableRule {
 }
 
 export const TABLE_RULES: readonly TableRule[] = [
-  { name: 'members', orderBy: ['id'], mode: 'snapshot', maxRows: PEOPLE_ASSUMED, r2KeyColumns: ['photo_key'] },
+  { name: 'members', orderBy: ['id'], mode: 'snapshot', maxRows: PEOPLE_ASSUMED + SERVICE_MEMBERS, r2KeyColumns: ['photo_key'] },
   { name: 'settings', orderBy: ['owner', 'key'], mode: 'snapshot', maxRows: 6_000 },
   { name: 'support_grants', orderBy: ['id'], mode: 'snapshot', maxRows: 1_000 },
   // `actor_id` references members(id), and D1 enforces foreign keys.
@@ -106,8 +113,9 @@ export const TABLE_RULES: readonly TableRule[] = [
   // 0942: at most 40 open rows, and every removed one stays.
   { name: 'check_rules', orderBy: ['id'], mode: 'paged', createdColumn: 'made_at_ms', after: ['members'] },
   // 0920: a row per fix started from Today, updated when it's started again or closes. After the items: an open fix's card
-  // is one. Bounded by its start, so a fix closed and another opened mid-read never put two open ones of a kind in.
-  { name: 'today_fixes', orderBy: ['id'], mode: 'paged', createdColumn: 'started_at_ms', pageRows: 500, after: ['members', 'today_items'] },
+  // is one. Bounded by rowid, which a restart
+  // doesn't move; a fix opened mid-read gets a higher one, so two open ones of a kind never both get in.
+  { name: 'today_fixes', orderBy: ['id'], mode: 'paged', createdColumn: 'rowid', pageRows: 500, after: ['members', 'today_items'] },
   // 0901: at most a row per day each, upserted by the figures task: 27 years fit one snapshot.
   { name: 'today_figure_days', orderBy: ['local_date'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
   { name: 'today_summaries', orderBy: ['local_date'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
@@ -241,6 +249,12 @@ async function checkMode(db: D1Database, r: TableRule): Promise<void> {
   }
   if (r.createdColumn === undefined) {
     if (r.mode !== 'append_only') throw new BackupError('mode_rule', `${r.name}: ${r.mode} needs a createdColumn`)
+    return
+  }
+  // Every table but a `WITHOUT ROWID` one has it (https://sqlite.org/pragma.html#pragma_table_list, `wr`).
+  if (r.createdColumn === 'rowid') {
+    const table = (await db.prepare('PRAGMA table_list').all<{ name: string; wr: number }>()).results.find(t => t.name === r.name)
+    if (table?.wr !== 0) throw new BackupError('mode_rule', `${r.name}: has no rowid`)
     return
   }
   const column = (await db.prepare(`PRAGMA table_info(${ident(r.name)})`).all<{ name: string; notnull: number; pk: number }>()).results.find(c => c.name === r.createdColumn)

@@ -63,7 +63,7 @@ export async function backup(deps: BackupDeps): Promise<BackupManifest> {
   const migrations = migrationSet((results[results.length - 1].results as { name: string }[]).map(r => r.name))
   const migration = migrations.at(-1)
   if (!migration) throw new BackupError('no_migration', 'd1_migrations is empty')
-  for (const [name, rows] of snapshotRows) if (rows.length > SNAPSHOT_MAX_ROWS) throw new BackupError('snapshot_too_large', `${name}: over ${SNAPSHOT_MAX_ROWS} rows`)
+  for (const [name, rows] of snapshotRows) if (rows.length > SNAPSHOT_MAX_ROWS) throw new BackupError('snapshot_too_large', `${name}: over ${SNAPSHOT_MAX_ROWS} rows`, name)
   await deps.testing?.afterPointBatch?.()
 
   const backupId = timeId(nowMs)

@@ -16,7 +16,7 @@ import { EXACT_ROWS } from '../../shared/contract/settings-table.ts'
 import { SLACK_CHANNELS_MAX } from '../../shared/contract/slack.ts'
 import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX } from '../../shared/protocol/skill-caps.ts'
 import { READ_PAGE_ROWS, SNAPSHOT_MAX_ROWS } from './format.ts'
-import { PEOPLE_ASSUMED, TABLE_RULES } from './tables.ts'
+import { PATTERN_SETTINGS_ASSUMED, PEOPLE_ASSUMED, SERVICE_MEMBERS, TABLE_RULES, canonicalTables } from './tables.ts'
 
 const db = env.DB
 const serverSources = import.meta.glob<string>(['../../server/**/*.ts', '!../../server/**/*.test.ts', '!../../server/testing/**', '!../../server/**/test-*.ts'], { query: '?raw', import: 'default', eager: true })
@@ -106,7 +106,18 @@ describe('tables read whole', () => {
     expect(SLACK_CHANNELS_MAX).toBeLessThanOrEqual(largest('slack_channels'))
     expect(BRAND_TEAM_SKILLS_MAX + PEOPLE_ASSUMED * BRAND_PRIVATE_SKILLS_MAX).toBeLessThanOrEqual(largest('brand_skills'))
     const keys = (scope: string) => Object.values(EXACT_ROWS).filter(x => x.scope === scope).length
-    expect(PEOPLE_ASSUMED * keys('personal') + keys('brand') + keys('technical')).toBeLessThanOrEqual(largest('settings'))
+    expect(PEOPLE_ASSUMED * keys('personal') + keys('brand') + keys('technical') + PATTERN_SETTINGS_ASSUMED).toBeLessThanOrEqual(largest('settings'))
+  })
+
+  it('the service rows a migration makes are counted in members', async () => {
+    const service = await db.prepare("SELECT COUNT(*) AS n FROM members WHERE kind = 'service'").first<number>('n')
+    expect(service).toBe(SERVICE_MEMBERS)
+    expect(largest('members')).toBe(PEOPLE_ASSUMED + SERVICE_MEMBERS)
+  })
+
+  it('bounds by rowid only a table that has one', async () => {
+    const rules = TABLE_RULES.map(r => (r.name === 'slack_channels' ? { ...r, mode: 'paged' as const, maxRows: undefined, createdColumn: 'rowid' } : r))
+    await expect(canonicalTables(db, undefined, rules)).rejects.toThrow('backup: mode_rule (slack_channels: has no rowid)')
   })
 
   // A key with no stable creation time is read with no bound, so a child added mid-read could miss its parent.
