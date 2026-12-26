@@ -7,7 +7,7 @@
 //  5. a failure on our side is answered so that Slack gives up, or loses the message.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { idPerson, resetSlack, SECRET, slackWorld, stores } from './test-support.ts'
 import { MAX_BODY_BYTES, signSlackBody, slackSigned } from './signature.ts'
 
@@ -19,6 +19,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   await turnOn()
 })
+afterEach(() => vi.restoreAllMocks())
 const at = async (role: 'member' | 'admin' = 'admin') => ({ actorId: idPerson(await w.as(role)), requestId: crypto.randomUUID(), nowMs: Date.now() })
 async function turnOn() {
   const rev = (await stores.slack.setup()).rev
@@ -36,6 +37,8 @@ const LINK = 'Link your Slack account first, so Inhouse knows it’s you. Then a
 
 describe('the signature', () => {
   it.each(['events', 'actions'] as const)('a forged, changed, old or unsigned %s request is 401, with nothing read or kept', async path => {
+    // Hold the clock at a whole second so the 300 and 301 s edges are exact, whatever time stamping and checking take.
+    vi.spyOn(Date, 'now').mockReturnValue(1_767_000_000_000)
     const raw = path === 'events' ? w.message() : `payload=${encodeURIComponent('{"type":"block_actions"}')}`
     const refused = [
       await w.deliver(path, raw, { secret: 'another-app-secret' }),
