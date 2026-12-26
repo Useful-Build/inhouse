@@ -49,7 +49,7 @@ export async function backup(deps: BackupDeps): Promise<BackupManifest> {
   // `paged` and `insert_only` tables are read after it (C1), each bounded by its creation column at its point.
   const snapshotRules = rules.filter(r => r.mode === 'snapshot')
   const appendRules = rules.filter(r => r.mode === 'append_only')
-  const insertRules = rules.filter(r => r.mode !== 'snapshot' && r.createdColumn !== undefined)
+  const insertRules = rules.filter(r => r.mode !== 'snapshot' && typeof r.createdColumn === 'string')
   const results = await db.batch([
     ...snapshotRules.map(r => snapshotSelect(db, r, cols(r.name))),
     ...appendRules.map(r => maxIdSelect(db, r)),

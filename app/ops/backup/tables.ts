@@ -4,9 +4,20 @@
 // tables. `canonicalTables` throws by name on anything else (an unregistered table, a virtual table that isn't derived).
 // D1's own tables (`d1_migrations`, `sqlite_*`, `_cf_*`) aren't backed up: a restore's target is migrated to the
 // same level instead.
+import { SLACK_CHANNELS_MAX } from '../../shared/contract/slack.ts'
+import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX } from '../../shared/protocol/skill-caps.ts'
 import { tables as realRegistry } from '../tables/index.ts'
 import type { TableEntry } from '../tables/types.ts'
 import { BackupError } from './errors.ts'
+
+/** A `snapshot` table is read whole inside one batch; past this the batch's result is too big to hold. */
+export const SNAPSHOT_MAX_ROWS = 10_000
+
+/**
+ * The most people, removed ones included, the sizes of the per-person tables read whole are worked out for. Nothing
+ * enforces it: a brand is tens of people, invited one at a time.
+ */
+export const PEOPLE_ASSUMED = 500
 
 export interface TableRule {
   name: string
@@ -18,17 +29,21 @@ export interface TableRule {
    * `insert_only`: rows are never updated but the key isn't one rising integer; the point batch records the
    * largest `createdColumn` value (the point) and the row count, and the rows created at or before the point are read
    * after, by primary key. A count that differs at the read marks the table `paged` in the manifest.
-   * `paged`: an updated table that can pass 10,000 rows, read by primary key after the point batch, keeping only
+   * `paged`: a table that can pass 10,000 rows, read by primary key after the point batch, keeping only
    * the rows created at or before its point (so a row whose parent was created after the point batch stays out). D1 has
    * no read snapshot across queries, so an update during the read may show: the manifest and the restore record mark it
    * `paged`.
    */
   mode: 'snapshot' | 'append_only' | 'insert_only' | 'paged'
   /**
-   * The creation time column (epoch ms) that bounds the rows read after the point batch: required on `insert_only` and
-   * `paged`, optional on `append_only` (where a deleted top row's rowid can be reused), never on `snapshot`.
+   * The column that bounds the rows read after the point batch: a creation time (epoch ms), or a number that only rises
+   * as rows are made. Required on `insert_only` and `paged`, optional on `append_only` (where a deleted top row's rowid
+   * can be reused), never on `snapshot`. An update that moves it during the read drops that row from this backup.
+   * `null`, on a `paged` table only: no column stays put, so every row is read, by key. Never for another table's parent.
    */
-  createdColumn?: string
+  createdColumn?: string | null
+  /** `snapshot` only: the most rows the table holds. A table with no such size is paged. */
+  maxRows?: number
   /**
    * Rows per read page after the point batch (default `READ_PAGE_ROWS`, 5,000). Smaller for a table with unbounded
    * text columns, so a page stays under D1's 50 MB result limit at a 100 KB average row
@@ -42,14 +57,16 @@ export interface TableRule {
 }
 
 export const TABLE_RULES: readonly TableRule[] = [
-  { name: 'members', orderBy: ['id'], mode: 'snapshot', r2KeyColumns: ['photo_key'] },
-  { name: 'settings', orderBy: ['owner', 'key'], mode: 'snapshot' },
-  { name: 'support_grants', orderBy: ['id'], mode: 'snapshot' },
+  { name: 'members', orderBy: ['id'], mode: 'snapshot', maxRows: PEOPLE_ASSUMED, r2KeyColumns: ['photo_key'] },
+  { name: 'settings', orderBy: ['owner', 'key'], mode: 'snapshot', maxRows: 6_000 },
+  { name: 'support_grants', orderBy: ['id'], mode: 'snapshot', maxRows: 1_000 },
   // `actor_id` references members(id), and D1 enforces foreign keys.
   { name: 'audit_log', orderBy: ['id'], mode: 'append_only', after: ['members'] },
-  // P3 and P4's tables. `after` comes from each table's foreign keys (tables.test.ts reads them from the
-  // migrated schema). The updated tables that can pass 10,000 rows are `paged`; the never-updated composite-key ones
-  // are `insert_only` by their creation time (tables.test.ts fails on any UPDATE or REPLACE of them in the product).
+  // `after` comes from each table's foreign keys (tables.test.ts reads them from the migrated schema). A table that
+  // grows with the brand's work and has no cap is `paged`, or, when it's never updated, `insert_only` by its creation
+  // time or `append_only` (tables.test.ts fails on any UPDATE or REPLACE of those in the product). One that stays
+  // `snapshot` states its largest size in `maxRows`: a cap the code holds, one row per person, one per day, or rows an
+  // Admin adds by hand.
   { name: 'chats', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['members'] },
   // Only ever inserted (`ON CONFLICT(id) DO NOTHING`, server/do/brand-agent/projection.ts); tables.test.ts fails on
   // any UPDATE or REPLACE in the product's code.
@@ -57,45 +74,52 @@ export const TABLE_RULES: readonly TableRule[] = [
   // No foreign key, but a tool call belongs to its chat.
   { name: 'tool_calls', orderBy: ['turn_id', 'n'], mode: 'insert_only', createdColumn: 'at_ms', after: ['chats'] },
   { name: 'chat_files', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['chats'], r2KeyColumns: ['r2_key', 'preview_key'] },
-  { name: 'usage_months', orderBy: ['month'], mode: 'snapshot' },
+  // A row a month.
+  { name: 'usage_months', orderBy: ['month'], mode: 'snapshot', maxRows: 1_200 },
   { name: 'usage_jobs', orderBy: ['job_id'], mode: 'paged', createdColumn: 'created_at_ms' },
   { name: 'usage_turns', orderBy: ['turn_id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['usage_months'] },
   { name: 'usage_extends', orderBy: ['turn_id', 'call_id'], mode: 'paged', createdColumn: 'at_ms', after: ['usage_turns'] },
-  { name: 'audit_copy_state', orderBy: ['id'], mode: 'snapshot' },
-  { name: 'connector_accounts', orderBy: ['account_id'], mode: 'snapshot', after: ['members'] },
-  { name: 'notify_channels', orderBy: ['channel_id'], mode: 'snapshot', after: ['members'] },
-  { name: 'notify_channel_list', orderBy: ['id'], mode: 'snapshot' },
+  { name: 'audit_copy_state', orderBy: ['id'], mode: 'snapshot', maxRows: 1 },
+  // Connections and Slack channels an Admin adds by hand.
+  { name: 'connector_accounts', orderBy: ['account_id'], mode: 'snapshot', maxRows: 1_000, after: ['members'] },
+  { name: 'notify_channels', orderBy: ['channel_id'], mode: 'snapshot', maxRows: 1_000, after: ['members'] },
+  { name: 'notify_channel_list', orderBy: ['id'], mode: 'snapshot', maxRows: 1 },
   { name: 'notify_sends', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
-  { name: 'slack_settings', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
-  { name: 'slack_channels', orderBy: ['channel_id'], mode: 'snapshot', after: ['members'] },
-  { name: 'slack_links', orderBy: ['member_id'], mode: 'snapshot', after: ['members'] },
-  { name: 'slack_link_starts', orderBy: ['nonce'], mode: 'snapshot', after: ['members'] },
-  { name: 'slack_threads', orderBy: ['chat_id'], mode: 'snapshot', after: ['chats'] },
-  { name: 'slack_posts', orderBy: ['key'], mode: 'snapshot', after: ['slack_threads'] },
+  { name: 'slack_settings', orderBy: ['id'], mode: 'snapshot', maxRows: 1, after: ['members'] },
+  { name: 'slack_channels', orderBy: ['channel_id'], mode: 'snapshot', maxRows: SLACK_CHANNELS_MAX, after: ['members'] },
+  { name: 'slack_links', orderBy: ['member_id'], mode: 'snapshot', maxRows: PEOPLE_ASSUMED, after: ['members'] },
+  { name: 'slack_link_starts', orderBy: ['nonce'], mode: 'snapshot', maxRows: PEOPLE_ASSUMED, after: ['members'] },
+  // A thread per task started in Slack, and a row per message said there: the parent first, each bounded by its own
+  // time. `taken_at_ms` moves only while a message is still unsent.
+  { name: 'slack_threads', orderBy: ['chat_id'], mode: 'paged', createdColumn: 'started_at_ms', after: ['chats'] },
+  { name: 'slack_posts', orderBy: ['key'], mode: 'paged', createdColumn: 'taken_at_ms', after: ['slack_threads'] },
   { name: 'slack_inbox', orderBy: ['key'], mode: 'paged', createdColumn: 'received_at_ms' },
   { name: 'team_requests', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['members'] },
-  { name: 'brand_skills', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
-  { name: 'memories', orderBy: ['n'], mode: 'snapshot', after: ['members'] },
-  { name: 'routines', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
+  { name: 'brand_skills', orderBy: ['id'], mode: 'snapshot', maxRows: BRAND_TEAM_SKILLS_MAX + PEOPLE_ASSUMED * BRAND_PRIVATE_SKILLS_MAX, after: ['members'] },
+  { name: 'memories', orderBy: ['n'], mode: 'paged', createdColumn: 'created_at_ms', after: ['members'] },
+  { name: 'routines', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', pageRows: 500, after: ['members'] },
   // A slot is created when it's claimed.
   { name: 'routine_slots', orderBy: ['slot_key'], mode: 'paged', createdColumn: 'claimed_at_ms', pageRows: 500, after: ['routines'] },
-  { name: 'routine_alerts', orderBy: ['code'], mode: 'snapshot' },
+  { name: 'routine_alerts', orderBy: ['code'], mode: 'snapshot', maxRows: 100 },
   { name: 'today_items', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', pageRows: 500, after: ['routine_slots'] },
-  { name: 'today_aside', orderBy: ['item_id'], mode: 'snapshot', after: ['members'] },
-  // 0942: at most 40 open rows and the removed ones, updated once when removed.
-  { name: 'check_rules', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
-  // 0920: a row per fix started from Today, updated when it's started again or closes. After the items: an open fix's card is one.
-  { name: 'today_fixes', orderBy: ['id'], mode: 'snapshot', after: ['members', 'today_items'] },
-  // Today build 2, PR 3 (0901): at most a row per day each, upserted by the figures task.
-  { name: 'today_figure_days', orderBy: ['local_date'], mode: 'snapshot' },
-  { name: 'today_summaries', orderBy: ['local_date'], mode: 'snapshot' },
-  // 0941: at most a row per fact, day and variant, upserted.
-  { name: 'product_supply', orderBy: ['variant_id', 'fact'], mode: 'snapshot', after: ['members'] },
-  { name: 'stock_sales_days', orderBy: ['local_date'], mode: 'snapshot' },
-  { name: 'stock_levels', orderBy: ['variant_id'], mode: 'snapshot' },
+  { name: 'today_aside', orderBy: ['item_id'], mode: 'paged', createdColumn: null, after: ['members'] },
+  // 0942: at most 40 open rows, and every removed one stays.
+  { name: 'check_rules', orderBy: ['id'], mode: 'paged', createdColumn: 'made_at_ms', after: ['members'] },
+  // 0920: a row per fix started from Today, updated when it's started again or closes. After the items: an open fix's card
+  // is one. Bounded by its start, so a fix closed and another opened mid-read never put two open ones of a kind in.
+  { name: 'today_fixes', orderBy: ['id'], mode: 'paged', createdColumn: 'started_at_ms', pageRows: 500, after: ['members', 'today_items'] },
+  // 0901: at most a row per day each, upserted by the figures task: 27 years fit one snapshot.
+  { name: 'today_figure_days', orderBy: ['local_date'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
+  { name: 'today_summaries', orderBy: ['local_date'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
+  // 0941: a row per fact of each variant, a row per day, and a row per variant the check read. A big catalogue passes
+  // 10,000, and an upsert moves the only time columns, so the two by variant are read by key.
+  { name: 'product_supply', orderBy: ['variant_id', 'fact'], mode: 'paged', createdColumn: null, after: ['members'] },
+  { name: 'stock_sales_days', orderBy: ['local_date'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
+  { name: 'stock_levels', orderBy: ['variant_id'], mode: 'paged', createdColumn: null },
   // 0944: an order is updated when it closes, and its lines' stock when an earlier order of the same product comes in.
-  { name: 'purchase_orders', orderBy: ['number'], mode: 'snapshot', after: ['members'] },
-  { name: 'purchase_order_lines', orderBy: ['order_number', 'variant_id'], mode: 'snapshot', after: ['purchase_orders'] },
+  // Both are bounded by the order's number, which only rises, so a line is never read without its order.
+  { name: 'purchase_orders', orderBy: ['number'], mode: 'paged', createdColumn: 'number', after: ['members'] },
+  { name: 'purchase_order_lines', orderBy: ['order_number', 'variant_id'], mode: 'paged', createdColumn: 'order_number', after: ['purchase_orders'] },
   // 0912: a row per valid run of the check (up to four a day), never updated.
   { name: 'today_picks', orderBy: ['slot_key'], mode: 'insert_only', createdColumn: 'created_at_ms' },
   // `activity_no_update` refuses every UPDATE (0230).
@@ -103,7 +127,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'notices', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms', pageRows: 500, after: ['members'] },
   { name: 'notice_reads', orderBy: ['member_id', 'notice_id'], mode: 'insert_only', createdColumn: 'at_ms', after: ['members', 'notices'] },
   { name: 'library_uploads', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['members'], r2KeyColumns: ['r2_key'] },
-  { name: 'library_marks', orderBy: ['file_id'], mode: 'snapshot', after: ['members'] },
+  // A row per library file ever deleted, with no time column of its own: read by key.
+  { name: 'library_marks', orderBy: ['file_id'], mode: 'paged', createdColumn: null, after: ['members'] },
   // The egress record. `egress_fetches_no_update` refuses every UPDATE (0600), and rows only ever arrive with a
   // rising n.
   { name: 'egress_fetches', orderBy: ['n'], mode: 'append_only' },
@@ -111,41 +136,41 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'egress_taint', orderBy: ['digest'], mode: 'paged', createdColumn: 'seen_at_ms' },
   // Stage 2 S-18 (0890): a big file's filter rows, written whole and refreshed (`seen_at_ms` moves) on a re-read: paged.
   { name: 'egress_taint_files', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
-  // P8a F2: a few rows a year, and closing one updates it, so a whole snapshot.
-  { name: 'privacy_requests', orderBy: ['id'], mode: 'snapshot' },
+  // P8a F2: a row per data request Shopify sends, updated when it closes.
+  { name: 'privacy_requests', orderBy: ['id'], mode: 'paged', createdColumn: 'received_at_ms', pageRows: 500 },
   // Dictation: insert-only (a use's audio time is set once, right after), growing with every clip: paged.
   { name: 'dictation_uses', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
-  // The ceiling and the grants are small and updated (a revoke), so whole snapshots; a grant's holder
-  // references members. The uses are updated too (a release) and grow with every grant-backed send: paged.
-  { name: 'permission_ceiling', orderBy: ['operation'], mode: 'snapshot' },
-  { name: 'permission_grants', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
+  // The ceiling is a row per operation. Revoked grants stay, and a grant's holder references members. The uses are
+  // updated too (a release) and grow with every grant-backed send.
+  { name: 'permission_ceiling', orderBy: ['operation'], mode: 'snapshot', maxRows: 500 },
+  { name: 'permission_grants', orderBy: ['id'], mode: 'paged', createdColumn: 'granted_at_ms', after: ['members'] },
   { name: 'permission_uses', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
   // Insert-only, growing with every batch item given back: paged.
   { name: 'permission_item_releases', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
   // The gate is one row; the actions are updated through their life and grow with every write: paged. A
   // restore holds the outbox (M2-R: every restored approved or sending row to "Needs a check").
-  { name: 'outbox_gate', orderBy: ['id'], mode: 'snapshot' },
+  { name: 'outbox_gate', orderBy: ['id'], mode: 'snapshot', maxRows: 1 },
   { name: 'outbox_actions', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms' },
   // A batch's items, updated through their send and growing with every batch: paged, restored after their
   // batches (no foreign key, but an item belongs to its batch). A restore holds them with their batch (every pending or
   // sending item of a held batch to "Needs a check").
   { name: 'outbox_items', orderBy: ['item_id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['outbox_actions'] },
-  // Few rows, each updated once or twice (answered, delivered), so a whole snapshot.
-  { name: 'questions', orderBy: ['id'], mode: 'snapshot' },
+  // A row per question the agent asks, updated once or twice (answered, delivered).
+  { name: 'questions', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', pageRows: 500 },
   // The eval write log and its faults, written only on the eval deployment and cleared per case-repeat;
   // empty everywhere else, so whole snapshots.
-  { name: 'eval_write_log', orderBy: ['n'], mode: 'snapshot' },
-  { name: 'eval_write_fault', orderBy: ['operation'], mode: 'snapshot' },
+  { name: 'eval_write_log', orderBy: ['n'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
+  { name: 'eval_write_fault', orderBy: ['operation'], mode: 'snapshot', maxRows: 500 },
   // The eval deployment's fake Slack workspace, likewise.
-  { name: 'eval_slack_channel', orderBy: ['channel_id'], mode: 'snapshot' },
-  { name: 'eval_slack_message', orderBy: ['ts'], mode: 'snapshot', after: ['eval_slack_channel'] },
-  { name: 'eval_fixture_log', orderBy: ['seq'], mode: 'snapshot' },
-  { name: 'eval_fixture_switch', orderBy: ['address'], mode: 'snapshot' },
-  // Stage 1 M4-R2 (0800): the copy of the tools connected by address, at most 20 live a brand plus their tombstones, and
+  { name: 'eval_slack_channel', orderBy: ['channel_id'], mode: 'snapshot', maxRows: 100 },
+  { name: 'eval_slack_message', orderBy: ['ts'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS, after: ['eval_slack_channel'] },
+  { name: 'eval_fixture_log', orderBy: ['seq'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
+  { name: 'eval_fixture_switch', orderBy: ['address'], mode: 'snapshot', maxRows: 500 },
+  // 0800: the copy of the tools connected by address, at most 20 live a brand plus a tombstone per one removed by hand, and
   // at most 500 tools each (CONNECTION_TOOLS_MAX): whole snapshots, the tools after their connections (a foreign key). The own-token digests
   // grow with every capture, and `seen_at_ms` moves on a repeat (as egress_taint): paged.
-  { name: 'tool_connections', orderBy: ['account_id'], mode: 'snapshot' },
-  { name: 'tool_connection_tools', orderBy: ['account_id', 'name'], mode: 'snapshot', after: ['tool_connections'] },
+  { name: 'tool_connections', orderBy: ['account_id'], mode: 'snapshot', maxRows: 1_000 },
+  { name: 'tool_connection_tools', orderBy: ['account_id', 'name'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS, after: ['tool_connections'] },
   { name: 'connection_tokens', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
   // The tool-link digests grow with every answer that holds a link, and `seen_at_ms` moves on a repeat: paged, as above.
   { name: 'chat_tool_links', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
@@ -208,6 +233,10 @@ export async function canonicalTables(db: D1Database, registry: readonly TableEn
 async function checkMode(db: D1Database, r: TableRule): Promise<void> {
   if (r.mode === 'snapshot') {
     if (r.createdColumn !== undefined) throw new BackupError('mode_rule', `${r.name}: createdColumn is not for snapshot`)
+    return
+  }
+  if (r.createdColumn === null) {
+    if (r.mode !== 'paged') throw new BackupError('mode_rule', `${r.name}: ${r.mode} needs a createdColumn`)
     return
   }
   if (r.createdColumn === undefined) {
