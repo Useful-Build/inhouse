@@ -20,7 +20,7 @@ import type { ActiveRun, ModelCallTiming, PauseState, SendTurnInput, SendTurnRes
 import type { Effort } from '../../../shared/contract/common.ts'
 import type { SignalResult } from '../../ops/signals/types.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
-import type { Scheduler, TaskContext } from './scheduler.ts'
+import type { DueTask, Scheduler, TaskContext } from './scheduler.ts'
 import type { InputRate, PriceModifiers } from '../../model/pricing.ts'
 
 /** A refusal the API answers with its code and reason (P2's error body). */
@@ -101,7 +101,7 @@ export interface RunnerPoolPort {
   /** A keep-warm says this container is up (no admission did): the pool's row for it follows. */
   containerUp(runner: string, gen: number, protocol: number): void
   /** The `pool-retry` task's work (its handler only gets `ctx.ports.pool`): try the placement queue again. */
-  retryQueue(): Promise<void>
+  retryQueue(running?: Pick<DueTask, 'gen'>): Promise<void>
   /** Takes a turn out of the placement queue (the BrandAgent cancelled it); nothing when it isn't queued. */
   dequeue(turnId: string): void
   /** Empties the placement queue and returns the turn ids it held, in queue order (pause fails them `paused`, 4.11). */

@@ -21,7 +21,7 @@
 import { env } from 'cloudflare:workers'
 import { fc } from '@fast-check/vitest'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { GRACE_MS, INACTIVITY_MS, PUSH_SILENT_MS, RELEASE_WAIT_MS } from './core.ts'
+import { GRACE_MS, INACTIVITY_MS, PUSH_SILENT_MS, RELEASE_WAIT_MS, TURN_MAX_MS } from './core.ts'
 import type { Refusal } from './ports.ts'
 import { lastRefused } from './run-start.ts'
 import { hashRunToken } from './tokens.ts'
@@ -468,6 +468,42 @@ describe('placement answers (obligations 6, 7, 9)', () => {
     expect(h.placed()).toEqual([a.turnId, a.turnId])
     h.core.placementExpired(a.turnId)
     expect(h.events(a.runId).at(-2)).toMatchObject({ type: 'turn.cancelled', why: 'pool_full' })
+  }))
+
+  it('a retried placement that waits out a slow container start is left to it by the watchdog, and so is the turn queued behind it', () => inAgent(async h => {
+    h.pool.placeAnswer = { queued: true }
+    const a = ok(await h.submit('c1', 'key-poo03'))
+    const b = ok(await h.submit('c2', 'key-poo04'))
+    await settle()
+    await h.tick(55 * SEC)
+    // The retry runs beside the pass, so the watchdog's runs come and go while the start is awaited.
+    const started = deferred<{ admitted: string }>()
+    h.pool.placeAnswer = async (rs) => {
+      h.sql.exec("UPDATE turns SET runner = 'runner-0' WHERE turn_id = ?", rs.runId)
+      return started.promise
+    }
+    const retry = h.core.retryPlacement(a.turnId)
+    await settle()
+    for (let i = 0; i < 5; i++) await h.tick(30 * SEC)
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'starting', requeues: 0, pool_queued: 0 })
+    expect(h.turn(b.turnId)).toMatchObject({ state: 'starting', requeues: 0, pool_queued: 1 })
+    expect(h.pool.calls.filter(c => c.method === 'stop')).toEqual([])
+    started.resolve({ admitted: 'runner-0' })
+    await retry
+    expect(h.turn(a.turnId).state).toBe('live')
+  }))
+
+  it('a turn that every placement retry queues again still ends, at the longest a turn may live', () => inAgent(async h => {
+    h.pool.placeAnswer = { queued: true }
+    const a = ok(await h.submit('c1', 'key-poo05'))
+    await settle()
+    let retries = 0
+    for (; h.turn(a.turnId).state === 'starting' && retries < 100; retries++) {
+      await h.tick(MIN)
+      await h.core.retryPlacement(a.turnId)
+    }
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'cancelled', cancel_why: 'pool_full' })
+    expect(retries * MIN).toBe(TURN_MAX_MS)
   }))
 
   it('pause empties the placement queue and fails those turns paused; stop dequeues', () => inAgent(async h => {
