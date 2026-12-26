@@ -1906,17 +1906,20 @@ Chat: a proposed team rule
             after it, and so does one whose rule an Admin removed.
             A failed read says so with Try again in the buttons' place. A turn
             the person stopped keeps its card, and an Admin still decides on it: the proposal waits whatever became of the
-            turn. A person's own saved facts never show a card
+            turn. A person's own saved facts never show a card. In the demo the card is drawn as it stands from its first
+            frame, so opening the task moves no row
   Covered:  e2e/memory-approve.spec.ts (an Admin approves and reloads; a Member has no buttons), e2e/visual.spec.ts
             (`act-chat-team-rule`), src/screens/chat/MemoryCard.test.ts (each state, the press, late and failed reads,
             line breaks, no read once settled), src/screens/chat/open-messages.test.ts (one card per proposal),
             src/screens/chat/bubbles.test.ts (the card under the answer, live and ended),
             server/api/memory-approvals.test.ts (how a proposal stands, and who is given the words),
             server/mcp/tools/memory/tools.test.ts and server/do/brand-agent/proposed-rule.test.ts (the card a tool call
-            sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts
+            sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts,
+            e2e/motion/switch.spec.ts (the demo task opens without a row moving)
   Gaps:     no product browser spec (it needs a container turn that proposes a rule); proposals made before the card
             existed show none; how a settled one ended is read from `audit_log`, which has no index on `target_id`, so
-            that read grows with the log; the demo proposes no rule from a typed "Remember that"
+            that read grows with the log; the demo proposes no rule from a typed "Remember that"; in the product the card
+            reads how it stands after the thread shows, so an Admin's can grow as its buttons come in
 
 Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo PR 2, the demo)
   Path:     a product chat whose question became a long job, or the demo's seeded job chats (`catalog-audit`,
