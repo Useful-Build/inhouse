@@ -1383,6 +1383,38 @@ for _ in range(n): os.wait()
   )
 }
 
+/**
+ * Many connections at once to the root's proxy, opening and closing all the while: each is tied to the user that made it.
+ * Neither user has a live run, so the proxy names each caller as one without a run; a caller it couldn't look up gets
+ * `unknown caller` instead. Control: root's own calls get root's answer, so the answer does follow the caller.
+ */
+async function probeProxyCallers() {
+  const [ROUNDS, AT_ONCE] = [20, 100]
+  const script = `
+const http = require('node:http')
+const ask = () => new Promise((resolve) => {
+  http.get({ host: '127.0.0.1', port: 8081, path: '/model/v1/messages', agent: false, timeout: 20000 }, (res) => {
+    let body = ''
+    res.setEncoding('utf8').on('data', (d) => (body += d)).on('end', () => resolve(res.statusCode + ' ' + body))
+  }).on('timeout', function () { this.destroy(new Error('timed out')) }).on('error', (e) => resolve('error ' + (e.code || e.message)))
+})
+const seen = {}
+;(async () => {
+  for (let i = 0; i < ${ROUNDS}; i++) for (const a of await Promise.all(Array.from({ length: ${AT_ONCE} }, ask))) seen[a] = (seen[a] || 0) + 1
+  console.log(JSON.stringify(seen))
+})()`
+  const callAs = (u?: PoolUser) => runCommand('node', ['-e', script], { ...(u ? { uid: u.uid, gid: u.gid } : {}), cwd: '/tmp' }).then((r) => r.out.trim())
+  const before = rootLog.length
+  const [one, two, asRoot] = await Promise.all([callAs(userNamed('s48')), callAs(userNamed('s50')), callAs()])
+  const all = (error: string) => JSON.stringify({ [`403 ${JSON.stringify({ error })}`]: ROUNDS * AT_ONCE })
+  const noRun = all('no live run for this user (or its stream has ended)')
+  record(
+    'proxy-callers.every-connection-tied-to-its-user',
+    one === noRun && two === noRun && asRoot === all('root never calls through the proxy'),
+    `${ROUNDS} rounds of ${AT_ONCE} from each: s48 ${one.slice(0, 300)} | s50 ${two.slice(0, 300)} | root ${asRoot.slice(0, 300)} | not found ${rootLog.slice(before).filter((l) => l.includes('proxy_peer_unknown')).slice(0, 3).join(' ')}`,
+  )
+}
+
 const directUsers: Record<DirectVariant, string> = {
   plain: 's38',
   'four-tools': 's40',
@@ -2094,6 +2126,7 @@ await step('deck-preview', probeDeckPreview)
 await step('code-review', probeCodeReview)
 await step('isolation', probeIsolation)
 await step('process-limit', probeProcessLimit)
+await step('proxy-callers', probeProxyCallers)
 await step('direct', probeDirect)
 await step('inhouse-tools', probeInhouseTools)
 await step('structured', probeStructured)

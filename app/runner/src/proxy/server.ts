@@ -96,7 +96,9 @@ export function createProxy(deps: ProxyDeps): http.Server {
   server.maxConnections = deps.maxConnections ?? PROXY_MAX_CONNECTIONS
   const maxPerUid = deps.maxConnectionsPerUid ?? PROXY_MAX_CONNECTIONS_PER_UID
   const openPerUid = new Map<number, number>()
-  // The uid is looked up as the connection opens, while the caller's socket is certainly still in the tables.
+  // The uid is looked up as the connection opens, while the caller's socket is certainly still in the tables. An unknown
+  // caller isn't looked up again at its request: the refusal closes the connection, so a caller that asks again gets a
+  // new connection and a new lookup.
   server.on('connection', (socket: Socket) => {
     uids.set(
       socket,

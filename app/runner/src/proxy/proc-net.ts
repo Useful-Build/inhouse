@@ -113,13 +113,17 @@ function clientEnds(entries: TcpEntry[], conn: Conn): TcpEntry[] | null {
   )
 }
 
+/** The established client ends listed for a connection. More than one when a read lists a row twice. */
+const peerRows = (entries: TcpEntry[], conn: Conn) => clientEnds(entries, conn)?.filter((e) => e.state === ESTABLISHED) ?? []
+
 /**
  * The uid owning the client end of a connection the proxy accepted. The proxy's socket has local = the proxy, remote =
- * the client; the client's own socket is the table entry with those swapped. Exactly one established match, or null.
+ * the client; the client's own socket is the table entry with those swapped. Null when no established entry matches, or
+ * when those that match disagree on the uid.
  */
 export function findPeerUid(entries: TcpEntry[], conn: Conn): number | null {
-  const matches = clientEnds(entries, conn)?.filter((e) => e.state === ESTABLISHED) ?? []
-  return matches.length === 1 ? matches[0]!.uid : null
+  const uids = new Set(peerRows(entries, conn).map((e) => e.uid))
+  return uids.size === 1 ? [...uids][0]! : null
 }
 
 const isLoopback = (address: string) => address.startsWith('127.') || address === '::1'
@@ -148,6 +152,8 @@ export function hostAddresses(): string[] {
 }
 
 type SocketLike = { localAddress?: string; localPort?: number; remoteAddress?: string; remotePort?: number }
+/** An accepted socket with Node's own handle, the one way to ask the kernel about it (see `stillConnected`). */
+type AcceptedSocket = SocketLike & { _handle?: { getpeername?: (out: object) => number } | null }
 
 function connOf(s: SocketLike): Conn | null {
   if (!s.localAddress || !s.remoteAddress || !s.localPort || !s.remotePort) return null
@@ -192,10 +198,38 @@ export function coalescedReader(read: () => Promise<TcpEntry[]>): () => Promise<
 
 export const readTcpTables = coalescedReader(readTcpTableFiles)
 
-/** The peer's uid. Null when the connection isn't found exactly once. */
-export async function readPeerUid(socket: SocketLike): Promise<number | null> {
+/** The waits before each fresh read when a read doesn't settle who the peer is: four reads in all, 17 ms of waiting. */
+const PEER_RETRY_DELAYS_MS = [2, 5, 10]
+
+/**
+ * Whether the kernel still holds this connection. Node's `destroyed` isn't enough: Node learns of a reset only when it
+ * next reads the socket, and by then another user's process may have connected from the same port. While the kernel
+ * holds our end, nobody else can. Node has no public call for this; without the handle the answer is no.
+ */
+const stillConnected = (socket: AcceptedSocket) => socket._handle?.getpeername?.({}) === 0
+
+/**
+ * The peer's uid, or null when it can't be told (logged with counts only). The kernel prints its tables in pieces, so
+ * while other sockets open and close, one read can miss a live connection or list it twice: a read that finds no
+ * peer, or rows that disagree, is followed by a fresh one, a fixed number of times. Any uid found is the answer, never
+ * looked up again. It counts only if the connection is still up after the read, so the row can't be a later one's.
+ */
+export async function readPeerUid(socket: AcceptedSocket, log: (entry: Record<string, unknown>) => void, read: () => Promise<TcpEntry[]> = readTcpTables): Promise<number | null> {
   const conn = connOf(socket)
-  return conn === null ? null : findPeerUid(await readTcpTables(), conn)
+  let matches = 0
+  let tries = 0
+  let connected = conn !== null
+  while (conn !== null && connected && tries <= PEER_RETRY_DELAYS_MS.length) {
+    if (tries > 0) await new Promise((r) => setTimeout(r, PEER_RETRY_DELAYS_MS[tries - 1]))
+    const entries = await read()
+    tries++
+    matches = peerRows(entries, conn).length
+    connected = stillConnected(socket)
+    const uid = findPeerUid(entries, conn)
+    if (connected && uid !== null) return uid
+  }
+  log({ type: 'proxy_peer_unknown', matches, tries, connected })
+  return null
 }
 
 /** The production `apiPeerAllowed` for the root's API. */

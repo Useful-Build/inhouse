@@ -55,7 +55,7 @@ const root = createRoot({
   log,
 })
 
-const proxy = createProxy({ upstream, lookupUid: (s) => readPeerUid(s), tokenForUid: root.tokenForUid, log })
+const proxy = createProxy({ upstream, lookupUid: (s) => readPeerUid(s, log), tokenForUid: root.tokenForUid, log })
 
 proxy.listen(proxyPort, '127.0.0.1', () => log({ type: 'proxy_listening', port: proxyPort }))
 root.server.listen(port, () => {
