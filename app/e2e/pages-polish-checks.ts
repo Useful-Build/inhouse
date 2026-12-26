@@ -105,7 +105,6 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
         await expect(main.locator('[data-list-loading]')).toBeVisible()
         await expect(main.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0)
       }
-      await expect(page.getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
       // Usage: nothing spent, and the breakdown says so instead of an empty table.
       await go(page, '#/usage')
       await expect(main).toContainText('$0.00')

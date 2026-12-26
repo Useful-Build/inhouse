@@ -19,7 +19,7 @@ import type { Who } from '../support/clients/real.js'
 import { actor, call, expectConflict, me } from '../api/kit.ts'
 import type { Actor } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
-import { hook, hubCall, release, requestAction, setCeiling } from '../api/fakes-kit.ts'
+import { hook, hubCall, release, requestAction, setCeiling, removePermissions } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { openRequest, said } from '../support/approvals.js'
 
@@ -73,21 +73,10 @@ async function cardAs(request: APIRequestContext, who: Actor, id: string): Promi
 const serverState = (request: APIRequestContext, id: string, state: string) =>
   expect.poll(async () => (await cardAs(request, dana, id)).state, { timeout: 60_000, intervals: [500], message: `action ${id} reaches ${state}` }).toBe(state)
 
-/** No permission left behind (an admin sees and removes every one). */
-async function removePermissions(request: APIRequestContext) {
-  const list = await call(request, admin, 'GET', '/api/permissions')
-  expect(list.status, list.text).toBe(200)
-  for (const p of list.json.items as { id: string; rev: number; can: { remove: boolean } }[]) {
-    if (!p.can.remove) continue
-    const r = await call(request, admin, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
-    expect([200, 404], r.text).toContain(r.status)
-  }
-}
-
 const cardOf = (page: Page, tag: string) => page.locator('[data-action-card]').filter({ hasText: `Tag: ${tag}` })
 const answers = (card: ReturnType<typeof cardOf>) => card.locator('[data-card-actions] button')
 /**
- * An ask card's three answers, in any order: the server may put Always allow first (`nudgeAlways`, once the person has
+ * An ask card's four answers, in any order: the server may put Always allow first (`nudgeAlways`, once the person has
  * allowed this kind of action before), so the order isn't the scenario's to fix.
  */
 const expectAskAnswers = (card: ReturnType<typeof cardOf>) =>
@@ -164,7 +153,6 @@ test('Always allow skips the next card: the next action is approved with no ques
 
   // The permission covers the first card's exact tag, so another tag still asks.
   const other = await propose(request, newTag(), 'waiting')
-  expect((await call(request, dana, 'POST', `/api/actions/${other.id}/answer`, { json: { choice: 'deny', ifRev: 1 } })).status).toBe(200)
   // The next one on that tag (another order) runs under the permission: approved at once, no card to answer.
   const next = await propose(request, firstTag, 'approved', undefined, OTHER_ORDER)
   expect(next).toMatchObject({ verdict: 'run', state: 'approved' })
@@ -172,7 +160,10 @@ test('Always allow skips the next card: the next action is approved with no ques
   // It goes out at once, so Approvals never has a card of it to answer.
   await serverState(request, next.id, 'sent')
   await page.reload()
+  // The card still waiting shows the list is in, so no button on the next one means no card to answer.
+  await expect(page.locator(`[data-action-id="${other.id}"]`)).toBeVisible()
   await expect(page.locator(`[data-action-id="${next.id}"]`).getByRole('button', { name: /^(Allow once|Always allow|No)$/ })).toHaveCount(0)
+  expect((await call(request, dana, 'POST', `/api/actions/${other.id}/answer`, { json: { choice: 'deny', ifRev: 1 } })).status).toBe(200)
   // One write on the tag for each order: the first card's, then the next one's.
   expect(await writesOf(request, firstTag)).toEqual([
     expect.objectContaining({ outcome: 'succeed', variables: { tags: [firstTag], id0: ORDER } }),

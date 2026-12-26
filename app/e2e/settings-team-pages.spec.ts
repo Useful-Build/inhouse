@@ -3,23 +3,12 @@
 // them. Stage and plan and Run limits left the demo with its stages (decision A13, option B), as they left the product.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { main, toast, goTo, resetDemo } from './support/settings.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({})
   await page.goto('/?demo' + hash)
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
-}
-
-const main = (page: Page) => page.getByRole('main')
-const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
-const goTo = (page: Page, tab: string) => page.evaluate(t => { location.hash = `#/settings/${t}` }, tab)
-/** Reset demo (Normal comes back, Today opens). */
-async function resetDemo(page: Page) {
-  await page.getByRole('button', { name: /Demo switches/ }).click()
-  const switches = page.getByRole('dialog', { name: 'Demo switches' })
-  await switches.getByRole('button', { name: 'Reset demo' }).click()
-  await expect(page.getByRole('heading', { level: 1 }).first()).toContainText('things need you today')
-  await page.getByRole('button', { name: 'Close demo switches' }).click()
 }
 
 test('Team memory: the lines and Teach are available, and the page says when a rule counts', async ({ fx, page }) => {

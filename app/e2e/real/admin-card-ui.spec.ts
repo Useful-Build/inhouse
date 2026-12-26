@@ -8,7 +8,6 @@
 //  - any screen failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // The refund's ceiling row is set only through the hook and turned off again after (and before, in case a killed run left
 // it on). The one approval goes out to the hub's fake store.
-import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
@@ -17,6 +16,7 @@ import { createChat } from '../api/chat-kit.ts'
 import { hook, hubCall } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { openRequest, said } from '../support/approvals.js'
+import { checkBothThemes } from '../support/checks.js'
 
 const REFUND = 'shopify.refund.create'
 const dana = actor('memberA')
@@ -55,20 +55,6 @@ test.afterAll(async ({ request }) => {
   await ceiling(request, false)
 })
 
-async function checkBothThemes(page: Page, name: string) {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
-    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
-    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${name} ${scheme}`).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} ${scheme} scrolls sideways`).toBe(true)
-    await page.screenshot({ path: test.info().outputPath(`${name}-${scheme}.png`) })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-}
-
 const cardOf = (page: Page, id: string) => page.locator(`[data-action-id="${id}"]`)
 
 test('Dana sees her refund waiting for an admin, with Withdraw and no answer; Withdraw takes it back', async ({ page, context, request }) => {
@@ -82,7 +68,7 @@ test('Dana sees her refund waiting for an admin, with Withdraw and no answer; Wi
   await expect(card.locator('[data-card-risk]')).toHaveText("Reaches customers, can't be taken back, moves money.")
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Withdraw'])
   await card.scrollIntoViewIfNeeded()
-  await checkBothThemes(page, `admin-card-member-${phone(page) ? 'phone' : 'desktop'}`)
+  await checkBothThemes(page, `admin-card-member-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
   await card.getByRole('button', { name: `Withdraw: ${TITLE}` }).click()
   await expect(said(page)).toContainText(`${TITLE}. It was withdrawn. Nothing went out.`)
   await expect(card).toHaveAttribute('data-action-card', 'withdrawn')
@@ -103,7 +89,7 @@ test("An admin answers Dana's refund from Approvals: who asked, and Approve send
   // No way into Dana's chat.
   await expect(card.getByRole('button', { name: /^Open the task/ })).toHaveCount(0)
   await card.scrollIntoViewIfNeeded()
-  await checkBothThemes(page, `admin-card-admin-${phone(page) ? 'phone' : 'desktop'}`)
+  await checkBothThemes(page, `admin-card-admin-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
   // The card shows its answer on the click, before the server has it: the server is read only once it answered.
   const answered = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/api/actions/${id}/answer`))
   await card.getByRole('button', { name: 'Approve', exact: true }).click()

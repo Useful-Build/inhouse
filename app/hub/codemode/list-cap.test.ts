@@ -8,21 +8,15 @@ import { LIST_TTL_MS } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { CallerScope } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
-import { ok } from '../index/errors'
 import type { Upstream } from '../oauth/http'
-import { buildRegistry, type HubConnector, type ReadyGatewayDeps } from '../registry/registry'
-import { connectors } from '../connectors/index'
-import * as G from '../connections/gateway'
 import { objectOps } from '../connections/hooks'
-import { connectionReads } from '../connections/read'
-import type { ConnectionRecord } from '../connections/record'
-import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
+import { ConnWorld } from '../connections/testing/kit'
 import { ScriptApi } from './api'
+import { connectTools, readyDeps, recordOf } from './testing/kit'
 import { scriptTools } from './tools-binding'
 
 const OPEN = `https://${HOSTS.modern}/open/mcp`
 const run: CallerScope = { kind: 'run', runId: 'run-cap', principalId: 'p-1', requestId: 'req-cap' }
-const ID = 'mcp:opn'
 
 let fx: McpFixtures
 let w: ConnWorld
@@ -35,28 +29,14 @@ beforeEach(() => {
   w.ops = objectOps
 })
 
-const record = (): ConnectionRecord => w.raw(ID) as ConnectionRecord
+const record = () => recordOf(w, 'opn')
 const toolCalls = () => fx.log.for(HOSTS.modern, '/open/mcp').filter(e => e.rpc === 'tools/call')
 
-async function connect(): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'opn', binding: binding(OPEN) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })).ok).toBe(true)
-  const r = record()
-  expect((await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }] })).ok).toBe(true)
-  expect((await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: record().policyRev })).ok).toBe(true)
-}
+const connect = () => connectTools(w, { slug: 'opn', url: OPEN, reads: ['notes_search'] })
 
 function apiFor(): ScriptApi {
-  const shopify = { graphql: async () => ok({ data: null }) }
-  const deps: ReadyGatewayDeps = {
-    registry: buildRegistry(connectors as readonly HubConnector[]),
-    isConfigured: () => true,
-    shopifyFor: () => shopify,
-    nowMs: () => w.clock.ms,
-    isReady: async () => ({ ready: true }),
-    connections: connectionReads(w.deps(), undefined),
-  }
-  return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))
+  const deps = readyDeps(w)
+  return new ScriptApi(deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, scriptTools(deps, run))
 }
 
 /** Every list from now on carries `extra` more tools on its last page (a well-formed list). */

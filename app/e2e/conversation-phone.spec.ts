@@ -1,4 +1,4 @@
-// PR 4 on a phone (390px): every answer shows its action row and every question its Copy and Edit, without hover.
+// On a phone (390px): every answer shows its action row and every question its Copy and Edit, without hover.
 import { expect, test } from './support/fx.js'
 
 test('Phone conversation: every answer and question shows its actions', async ({ page, fx }) => {

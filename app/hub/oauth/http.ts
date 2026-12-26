@@ -203,16 +203,6 @@ export function retryAfterMs(headers: Headers, fallbackMs = 1000): number {
   return Number.isFinite(s) && s >= 0 && s <= 86_400 ? Math.ceil(s * 1000) : fallbackMs
 }
 
-/** Equal strings, compared without an early exit on the first difference. Both stay in the caller's locals. */
-export function constantTimeEqual(a: string, b: string): boolean {
-  const x = new TextEncoder().encode(a)
-  const y = new TextEncoder().encode(b)
-  let diff = x.length ^ y.length
-  const n = Math.max(x.length, y.length)
-  for (let i = 0; i < n; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0)
-  return diff === 0
-}
-
 // ---------- The MCP SDK's fetch ----------
 // The official client (@modelcontextprotocol/client 2.4.0, connectors/mcp/sdk.ts) sends through this and nothing else.
 // What the SDK's transport does with its `fetch` (StreamableHTTPClientTransport; the package's source map,
@@ -266,8 +256,6 @@ export type WireEvent = {
   status?: number
   /** The JSON-RPC error code of the answer to this request's id, or of a null-id error (never its message or data). */
   rpcCode?: number
-  /** A -32022 that names a 2026-07-28 or later version among those it supports. */
-  modernVersions?: boolean
   insufficientScope?: boolean
   /** A 403 `insufficient_scope`'s `scope` (RFC 6750 section 3), as scope tokens only (`scopeTokens`). */
   challengedScopes?: string[]
@@ -461,7 +449,6 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       if (error && typeof error.code === 'number' && (mine || m.id === null || m.id === undefined)) {
         event.rpcCode = error.code
         const supported = typeof error.data === 'object' && error.data !== null ? (error.data as { supported?: unknown }).supported : undefined
-        if (error.code === -32022 && Array.isArray(supported) && supported.some(v => typeof v === 'string' && v >= FIRST_MODERN_VERSION)) event.modernVersions = true
         // A -32022 whose list names only 2025 versions says the one version we share is a 2025 one: retrying "with a
         // supported version" (2026-07-28 basic/versioning) is the 2025 handshake, as the SDK's classifier reads it.
         if (MODERN_ERROR_CODES.has(error.code) && !(error.code === -32022 && legacyOnly(supported))) modernSeen = true

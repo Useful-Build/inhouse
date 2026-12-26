@@ -12,19 +12,19 @@ import { prepared, type PreparedShopifyWriteOp, type ShopifyWriteKey } from './t
 
 export type { ShopifyWriteKey } from './types'
 
-export const SHOPIFY_WRITE_OPS: { readonly [K in ShopifyWriteKey]: PreparedShopifyWriteOp & { key: K } } = {
-  'shopify.order.tag_add': { ...prepared(orderTagAdd), key: 'shopify.order.tag_add' },
-  'shopify.order.tag_remove': { ...prepared(orderTagRemove), key: 'shopify.order.tag_remove' },
-  'shopify.draft_order.create': { ...prepared(draftOrderCreate), key: 'shopify.draft_order.create' },
-  'shopify.inventory.restock': { ...prepared(inventoryRestock), key: 'shopify.inventory.restock' }, // M3-S2
-  'shopify.inventory.reduce': { ...prepared(inventoryReduce), key: 'shopify.inventory.reduce' }, // M3-S2
-  'shopify.refund.create': { ...prepared(refundCreate), key: 'shopify.refund.create' }, // M3-S2
-  'shopify.product.stop_overselling': { ...prepared(stopOverselling), key: 'shopify.product.stop_overselling' },
-  'shopify.product.allow_overselling': { ...prepared(allowOverselling), key: 'shopify.product.allow_overselling' },
-  'shopify.product.pause_selling': { ...prepared(pauseSelling), key: 'shopify.product.pause_selling' },
-  'shopify.product.resume_selling': { ...prepared(resumeSelling), key: 'shopify.product.resume_selling' },
-  'shopify.order.hold': { ...prepared(orderHold), key: 'shopify.order.hold' },
-  'shopify.order.release_hold': { ...prepared(orderReleaseHold), key: 'shopify.order.release_hold' },
+export const SHOPIFY_WRITE_OPS: { readonly [K in ShopifyWriteKey]: PreparedShopifyWriteOp } = {
+  'shopify.order.tag_add': prepared(orderTagAdd),
+  'shopify.order.tag_remove': prepared(orderTagRemove),
+  'shopify.draft_order.create': prepared(draftOrderCreate),
+  'shopify.inventory.restock': prepared(inventoryRestock),
+  'shopify.inventory.reduce': prepared(inventoryReduce),
+  'shopify.refund.create': prepared(refundCreate),
+  'shopify.product.stop_overselling': prepared(stopOverselling),
+  'shopify.product.allow_overselling': prepared(allowOverselling),
+  'shopify.product.pause_selling': prepared(pauseSelling),
+  'shopify.product.resume_selling': prepared(resumeSelling),
+  'shopify.order.hold': prepared(orderHold),
+  'shopify.order.release_hold': prepared(orderReleaseHold),
 }
 
 export const isShopifyWriteKey = (key: string): key is ShopifyWriteKey => Object.hasOwn(SHOPIFY_WRITE_OPS, key)

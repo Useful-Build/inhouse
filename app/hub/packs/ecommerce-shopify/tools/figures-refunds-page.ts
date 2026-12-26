@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { FIGURES_REFUNDS_PAGE, LIMITS, type Clause } from '../documents'
 import { DayTotals, localDate, rangeInstants, rangeVariables, zLocalDate, zZone } from '../figures'
-import { buildQuery, rangeClause } from '../search'
+import { pageVariables, rangeClause, REFUNDED_ORDERS } from '../search'
 import { instant, money, nextCursor, runQuery, within, zCursor, zMoneyBag, zPage } from '../shape'
 
 const L = LIMITS.figures
@@ -38,23 +38,13 @@ type Data = z.infer<typeof figuresRefundsPageParser>
 export function clausesFor(i: Input): Clause[] {
   const { startMs } = rangeInstants(i)
   return [
-    {
-      kind: 'any',
-      of: [
-        { kind: 'eq', field: 'financial_status', value: 'refunded' },
-        { kind: 'eq', field: 'financial_status', value: 'partially_refunded' },
-      ],
-    },
+    REFUNDED_ORDERS,
     // Floored to the minute (search.ts rangeClause); mapRefunds keeps the refunds inside the exact range.
     rangeClause('updated_at', '>=', new Date(startMs).toISOString()),
   ]
 }
 
-export function variablesFor(i: Input): Record<string, unknown> {
-  const v: Record<string, unknown> = { first: i.first ?? L.refundsFirst, query: buildQuery(clausesFor(i)) }
-  if (i.after !== undefined) v.after = i.after
-  return v
-}
+export const variablesFor = (i: Input): Record<string, unknown> => pageVariables(i, L.refundsFirst, clausesFor(i))
 
 /**
  * Each refund (of an order that is neither a test order nor cancelled, as sales skip them) adds its refunded amount to the local day it was created, when that

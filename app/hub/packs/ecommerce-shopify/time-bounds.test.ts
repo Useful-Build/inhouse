@@ -4,10 +4,10 @@ import { windowCases, windowSource } from '../../../test/connectors/shopify/case
 import { checkDataset, type Dataset, type OrderNode } from '../../../test/upstreams/shopify/dataset'
 import { parseQuery } from '../../../test/upstreams/shopify/query'
 import { dataset as fixture } from '../../../test/upstreams/shopify/recordings/fixture/dataset'
-import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../test/upstreams/shopify/server'
+import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
 import { ORDERS_SEARCH } from './documents'
 import { buildQuery, MINUTE_MS, minuteBound, rangeClause } from './search'
-import { call, dataClient, handDataset, signInClient } from './test-kit'
+import { call, dataClient, handDataset, iso, orderNode, signInClient, token, usd } from './test-kit'
 import { variablesFor as figureRefundsVariables } from './tools/figures-refunds-page'
 import { variablesFor as salesVariables } from './tools/figures-sales-page'
 import { variablesFor as ordersVariables } from './tools/orders-search'
@@ -19,31 +19,10 @@ import { variablesFor as refundsVariables } from './tools/refunds-search'
 // fails here, offline. Failure modes: an order inside the window missed or one outside it returned; a page over `first`;
 // paging that drops or repeats an order; a bound sent off the minute or narrower than asked.
 
-const iso = (ms: number) => new Date(ms).toISOString().replace(/\.000Z$/, 'Z')
-const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' } })
 const idOf = (n: number) => `gid://shopify/Order/${6_000_000_000 + n}`
 const idNumber = (id: string) => BigInt(id.slice(id.lastIndexOf('/') + 1))
 
-function order(n: number, at: string): OrderNode {
-  return {
-    id: idOf(n),
-    name: `#${2000 + n}`,
-    processedAt: at,
-    updatedAt: at,
-    cancelledAt: null,
-    displayFinancialStatus: 'PAID',
-    displayFulfillmentStatus: 'FULFILLED',
-    returnStatus: 'NO_RETURN',
-    currentTotalPriceSet: usd('10.00'),
-    totalRefundedSet: usd('0.00'),
-    totalPriceSet: usd('10.00'),
-    test: false,
-    currentSubtotalLineItemsQuantity: 1,
-    lineItems: { nodes: [{ sku: 'SKU-1', title: 'Title', currentQuantity: 1, unfulfilledQuantity: 0, originalUnitPriceSet: usd('10.00') }] },
-    refunds: [],
-    returns: { nodes: [] },
-  }
-}
+const order = (n: number, at: string): OrderNode => orderNode({ id: idOf(n), name: `#${2000 + n}`, processedAt: at })
 
 const store = (orders: OrderNode[]): Dataset => ({ ...(handDataset as Dataset), orders })
 const clientOver = (d: Dataset) => signInClient(createShopifyUpstream(d)).client
@@ -144,19 +123,12 @@ describe('the recorded upstream reads a bound to the minute, as the live store d
     // Straight to the fake: SignIn.query widens a script's bound before it is sent, and this pins what the store does with one.
     const up = createShopifyUpstream(store([order(1, '2026-10-21T01:52:05Z'), order(2, '2026-10-21T01:52:32Z'), order(3, '2026-10-21T01:52:50Z')]))
     const host = 'https://example-fixture.myshopify.com'
-    const grant = await up(
-      new Request(`${host}/admin/oauth/access_token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ grant_type: 'client_credentials', client_id: TEST_CLIENT_ID, client_secret: TEST_CLIENT_SECRET }).toString(),
-      }),
-    )
-    const token = ((await grant.json()) as { access_token: string }).access_token
+    const tok = await token(up)
     const ids = async (query: string) => {
       const res = await up(
         new Request(`${host}/admin/api/2026-10/graphql.json`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': token },
+          headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': tok },
           body: JSON.stringify({ query: ORDERS_SEARCH, variables: { first: 10, query } }),
         }),
       )

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { CAPS, LIMITS, PRODUCTS_SEARCH, type Clause } from '../documents'
+import { CAPS, LIMITS, PRODUCTS_SEARCH, VARIANT_GID, type Clause } from '../documents'
 import { buildQuery } from '../search'
 import { cap, capNullable, enumValue, fail, money, nextCursor, runQuery, within, zCursor, zId, zInt, zInventoryPolicy, zPage, type Cut } from '../shape'
 
@@ -11,8 +11,6 @@ export const PRODUCT_STATUSES = ['active', 'draft', 'archived'] as const
 export const TEXT = /^[\p{L}\p{N}][^"\\\p{C}\p{Zl}\p{Zp}]{0,59}$/u
 
 const PRODUCT_GID = /^gid:\/\/shopify\/Product\/[1-9][0-9]{0,19}$/
-
-const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/[0-9]{1,20}$/
 
 const input = z.strictObject({
   productId: z.string().regex(PRODUCT_GID).optional().describe(`One product by id, with its variants ${L.oneProduct} at a time. Takes only \`after\` with it.`),

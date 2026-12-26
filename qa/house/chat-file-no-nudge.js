@@ -2,6 +2,7 @@
 // reads the orders, saves the file and ends the turn without asking "shall I go ahead?" in plain text. A question card
 // is allowed only when it's needed (it's noted, and the finally answers it with its first option so none is left).
 // qa-interval: 1000
+// qa-include: lib/house.js
 let pg = null, chatHash = "";
 const FILE = "qa-orders-by-day.csv";
 const ASK = `QA check: make a CSV of last week's orders by day from the store and save it as ${FILE}.`;
@@ -16,9 +17,7 @@ try {
 
   await qa.step("Ask for a CSV of last week's orders", async () => {
     await qa.waitFor(box, "The composer", { timeout: 10000 });
-    await qa.fill(box, ASK, { label: "Message" });
-    await qa.click(pg.getByRole("button", { name: "Send" }), "Send");
-    await qa.waitFor(stop, "The agent starts", { timeout: 15000 });
+    await ask(pg, ASK);
     chatHash = await pg.evaluate(() => location.hash);
     await qa.waitFor(stop, "The turn ends", { state: "hidden", timeout: 85000 });
   });

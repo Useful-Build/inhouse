@@ -26,8 +26,8 @@ import { rebound, type ConnectionRecord } from '../connections/record'
 import { admin, ConnWorld, firstAdmin, RETURN, server } from '../connections/testing/kit'
 import { buildRegistry } from '../registry/registry'
 import * as G from './gateway'
-import { clientIdPage, issRefusal, returnAddress, scopesFrom, signInCredential, withOfflineAccess, type StoredClients } from './flow'
-import { MAX_SCOPES, TOKEN_TIMEOUT_MS } from './http'
+import { clientIdPage, issRefusal, returnAddress, signInCredential, type StoredClients } from './flow'
+import { MAX_SCOPES, scopesFrom, TOKEN_TIMEOUT_MS, withOfflineAccess } from './http'
 import { ringJson } from '../signin/testing/kit'
 import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, removeViaGateway, signIn, signinDestinations, start, started, storeApp, world } from './testing/flow-kit'
 
@@ -536,19 +536,6 @@ describe('using the login: renewal, step-up and revocation', () => {
     expect(renewed.policyRev).toBe(signed.policyRev)
     expect(renewed.token).not.toEqual(signed.token)
     expect(renewed.refresh).not.toEqual(signed.refresh)
-  })
-
-  it('a renewal refused invalid_grant ends the login: sign_in_again, both tokens dropped, the call refused credentials_rejected', async () => {
-    const { w, fx } = world()
-    const id = await prep(w, 'grantover', signinDestinations('e7-grant'))
-    await signIn(w, fx, id)
-    w.clock.ms += 2 * 3600_000
-    fx.setClock(w.clock.ms)
-    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
-    const r = raw(w, id)
-    expect(r.state).toBe('sign_in_again')
-    expect(r.token).toBeNull()
-    expect(r.refresh).toBeNull()
   })
 
   it('a 403 insufficient_scope is answered scope_mismatch: no refresh, no new sign-in, no second send (step-up never silent)', async () => {

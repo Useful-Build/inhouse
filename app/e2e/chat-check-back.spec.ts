@@ -6,6 +6,7 @@
 // real wait.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { advanceUntil } from './support/checks.js'
 
 const ASK = 'Make a launch video of the Trail Shell Jacket'
 const FIRST = "It isn't done yet, so I'll look again in about 2 minutes."
@@ -16,18 +17,6 @@ const DUE_MS = 2 * 60_000
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 /** The person's own messages: an answer carries data-answer on the same element. */
 const mine = (page: Page) => log(page).locator('[data-chat-msg]:not([data-answer])')
-
-/**
- * Moves the paused clock `ms` at a time until `done` holds, checking before each move. Polled in real time too: the
- * chat's run code loads in its own chunk on the first send, so a fixed jump could fire before the timer it means to fire.
- */
-async function advanceUntil(page: Page, done: () => Promise<boolean>, ms: number, message: string) {
-  await expect.poll(async () => {
-    if (await done()) return true
-    await page.clock.runFor(ms)
-    return done()
-  }, { intervals: [25], timeout: 15_000, message }).toBe(true)
-}
 
 /** The seeded chat, the clock paused, the question sent; back once the first answer has ended. */
 async function askForTheVideo(page: Page) {

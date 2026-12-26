@@ -5,7 +5,7 @@
 // screen that says the person is out removes the hint.
 import type { Page, Route } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
-import { open, people, signInAs } from '../support/clients/real.js'
+import { open, people, signInAs, holdMe } from '../support/clients/real.js'
 import { signIn } from '../support/test-build/index.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor, call } from '../api/kit.ts'
@@ -18,9 +18,7 @@ const loadingHeading = (page: Page) => page.getByRole('heading', { level: 1, nam
 
 test('the first read in flight shows the neutral loading screen, then the app', async ({ page, context }) => {
   await signInAs(context, 'admin')
-  let release!: () => void
-  const held = new Promise<void>(r => { release = r })
-  await page.route('**/api/me', async route => { await held; await route.continue() })
+  const release = await holdMe(page)
   await open(page, 'admin', '#/settings/team-data')
   // A failed assertion must not leave /api/me held for the rest of the run: release in a finally.
   try {
@@ -39,9 +37,7 @@ test('a link followed while the loading screen shows opens that page, not the fi
   // Issue #461: the shell's hash listener mounts with the app, after the first read; a hash change before that was lost,
   // and the app opened the first link's page under the second link's address.
   await signInAs(context, 'admin')
-  let release!: () => void
-  const held = new Promise<void>(r => { release = r })
-  await page.route('**/api/me', async route => { await held; await route.continue() })
+  const release = await holdMe(page)
   await open(page, 'admin', '#/today')
   try {
     await expect(loadingHeading(page)).toBeAttached()
@@ -63,9 +59,7 @@ test('a valid link followed while the loading screen shows, after a stale start 
   // The first link names a chat that doesn't exist (its read leaves at once and answers 404): the app's tidying of an
   // unknown link must judge only that link, never the newer one the person followed while the app was still loading.
   await signInAs(context, 'admin')
-  let release!: () => void
-  const held = new Promise<void>(r => { release = r })
-  await page.route('**/api/me', async route => { await held; await route.continue() })
+  const release = await holdMe(page)
   await open(page, 'admin', '#/chats/00000000-0000-4000-8000-000000000000')
   try {
     await expect(loadingHeading(page)).toBeAttached()
@@ -122,9 +116,7 @@ test('a 503 on the first read shows the load error, and Retry lands in the app',
   // The read Retry makes is held until the checks below have run: while it is under way the load error stays, with
   // Retry disabled, and the loading screen never shows.
   await page.unroute('**/api/me')
-  let release!: () => void
-  const held = new Promise<void>(r => { release = r })
-  await page.route('**/api/me', async route => { await held; await route.continue() })
+  const release = await holdMe(page)
   const loads: string[] = []
   page.on('load', () => loads.push(page.url()))
   const retry = alert.getByRole('button', { name: 'Retry', exact: true })
@@ -142,9 +134,7 @@ test('a valid link followed while the loading screen shows, after a start link t
   // The first link names a settings tab that doesn't exist, which the app tidies the moment it mounts: that tidying must
   // judge only that link, never the newer one the person followed while the app was still loading.
   await signInAs(context, 'admin')
-  let release!: () => void
-  const held = new Promise<void>(r => { release = r })
-  await page.route('**/api/me', async route => { await held; await route.continue() })
+  const release = await holdMe(page)
   await open(page, 'admin', '#/settings/no-such-tab')
   try {
     await expect(loadingHeading(page)).toBeAttached()
@@ -170,9 +160,7 @@ async function hintedAndHeld(page: Page, hash: string, answer: (route: Route) =>
   // The first load's own start screen first: one that says the person is out removes the hint, so it must not come after.
   await expect(page.getByRole('heading', { level: 1 }).filter({ hasNotText: 'Loading Inhouse' }).first()).toBeVisible()
   await storeSignedInHint(page)
-  let release!: () => void
-  const held = new Promise<void>(r => { release = r })
-  await page.route('**/api/me', async route => { await held; await answer(route) })
+  const release = await holdMe(page, answer)
   await page.reload()
   return release
 }
@@ -191,9 +179,7 @@ test('a browser that was signed in, whose sign-in ended: the shell\'s frame, the
   await expect.poll(() => storedSignedInHint(page), { message: 'the hint is removed' }).toBeNull()
   // The next load shows the plain loading screen, never a frame for someone who is out.
   await page.unroute('**/api/me')
-  let releaseNext!: () => void
-  const next = new Promise<void>(r => { releaseNext = r })
-  await page.route('**/api/me', async route => { await next; await route.fallback() })
+  const releaseNext = await holdMe(page, route => route.fallback())
   await page.reload()
   try {
     await expect(loadingScreen(page)).toBeVisible()

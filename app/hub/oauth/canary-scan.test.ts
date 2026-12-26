@@ -16,13 +16,12 @@
 // Known gap: the platform's HTTP request log may hold the return URL's `code`, `state` and `iss` query
 // parameters (the code is one-use, PKCE-bound, and expires in 10 minutes).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { endpointBaseOf, issuerOf, type ProfileId } from '../../test/upstreams/mcp/as'
-import type { ConnectionDestinations, HubResult } from '../index/contract'
+import { issuerOf } from '../../test/upstreams/mcp/as'
+import type { HubResult } from '../index/contract'
 import { prepareConnection, removeConnection } from '../connections/gateway'
-import { connectionHooks, objectOps } from '../connections/hooks'
 import type { ConnectionRecord } from '../connections/record'
-import { ConnWorld, firstAdmin, server } from '../connections/testing/kit'
-import { fixtures, MODERN } from '../testing/fixtures/kit'
+import { firstAdmin, server } from '../connections/testing/kit'
+import { signinDestinations, world } from './testing/flow-kit'
 
 const CANARY = {
   code: 'CANARY_AUTH_CODE_9f4e2a1b',
@@ -31,24 +30,6 @@ const CANARY = {
   clientSecret: 'CANARY_CLIENT_SECRET_590a8b7d',
   rawBody: 'CANARY_RAW_UPSTREAM_BODY_378e695b',
 } as const
-
-function destinationsFor(p: ProfileId): ConnectionDestinations {
-  const ep = endpointBaseOf(p)
-  const issuer = issuerOf(p)
-  const iu = new URL(issuer)
-  return {
-    mcp: `${MODERN}/as/${p}/mcp`,
-    metadata: [
-      `${MODERN}/.well-known/oauth-protected-resource/as/${p}/mcp`,
-      `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`,
-    ],
-    issuer,
-    authorize: `${ep}/authorize`,
-    token: `${ep}/token`,
-    registration: `${ep}/register`,
-    revoke: `${ep}/revoke`,
-  }
-}
 
 let logLines: string[] = []
 let sdkNoise: string[] = []
@@ -80,12 +61,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
   })
 
   it('runs sign-in, client registration, renewal and revocation across every failure branch with zero canary leakage', async () => {
-    const fx = fixtures()
-    const w = new ConnWorld(fx.fetch)
-    w.ops = objectOps
-    w.hooks = { ...connectionHooks }
-    w.clock.ms = Date.UTC(2026, 10, 29, 9, 0, 0)
-    fx.setClock(w.clock.ms)
+    const { w, fx } = world()
 
     const apiAnswers: unknown[] = []
     const verifiers: string[] = []
@@ -155,11 +131,11 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       return baseFetch(req)
     }
 
-    const prep = async (slug: string, p: ProfileId = 'reg-only') => {
+    const prep = async (slug: string) => {
       const r = await prepareConnection(w.deps(), server, {
         actor: firstAdmin,
         slug,
-        binding: { transport: 'https', path: 'signin', destinations: destinationsFor(p), settings: {} },
+        binding: { transport: 'https', path: 'signin', destinations: signinDestinations('reg-only'), settings: {} },
       })
       apiAnswers.push(r)
       expect(r.ok).toBe(true)

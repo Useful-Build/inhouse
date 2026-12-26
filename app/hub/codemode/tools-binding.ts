@@ -36,6 +36,7 @@ import { SCRIPT_PROPOSALS_MAX, WRITE_OPERATIONS } from '../index/contract'
 import { err, hubError } from '../index/errors'
 import { CONNECTION_SLUG, HUB_TOOL_NAME, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { callReadyTool, listReadyTools, type ReadyGatewayDeps, type ShopifyReadClient } from '../registry/registry'
+import { jsonBytes } from './api'
 import type { ScriptBudget, ScriptToolAnswer, ScriptTools } from './types'
 
 /** Code mode's own tools: never in a script's `tools`. */
@@ -63,8 +64,6 @@ export type ScriptToolEntry = {
 
 /** A compiled tool's key under its server: our name less `<server>_` when it carries that prefix. */
 export const ownKey = (name: string, server: string): string => (name.startsWith(`${server}_`) ? name.slice(server.length + 1) : name)
-
-const jsonBytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v) ?? 'null').byteLength
 
 /** Every tool a script may reach now (code_describe's list). The listing is the ready gateway's, read now. */
 export async function listScriptTools(deps: ReadyGatewayDeps): Promise<ScriptToolEntry[]> {

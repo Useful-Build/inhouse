@@ -16,7 +16,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { createChat } from './chat-kit.ts'
 import { readSql } from './db.ts'
-import { hook, hubCall, requestAction, setCeiling } from './fakes-kit.ts'
+import { hook, hubCall, requestAction, setCeiling, removeOwnPermissions } from './fakes-kit.ts'
 import { actor, call, me } from './kit.ts'
 
 const dana = actor('memberA')
@@ -70,10 +70,7 @@ test.beforeAll(async ({ request }) => {
 test.afterAll(async ({ request }) => {
   await setCeiling(request, TAG_ADD, false)
   // The permission this spec made goes, so no later spec finds one.
-  const perms = await call(request, dana, 'GET', '/api/permissions')
-  for (const p of (perms.json.items ?? []) as { id: string; rev: number; operation: string; can: { remove: boolean } }[]) {
-    if (p.operation === TAG_ADD && p.can.remove) await call(request, dana, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
-  }
+  await removeOwnPermissions(request, dana, TAG_ADD)
 })
 
 test('a loop of 500 allowed writes stops at the limit and becomes one card; approving 200 sends 200, the rest wait', async ({ request }) => {

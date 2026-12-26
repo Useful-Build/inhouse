@@ -70,7 +70,6 @@ test('from the pasted address to a read: the connector detect named, its key, it
   await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
   const key = page.getByLabel('API key', { exact: true })
   await expect(key).toHaveAttribute('type', 'password')
-  await expect(page.getByText('The job is filed.')).toHaveCount(0)
   await expect(stepOf(page, 'signin')).not.toContainText('Only sent to')
 
   // A wrong key is refused by the connector's own check, and nothing moves on (the control is the right key below).

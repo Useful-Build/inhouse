@@ -2,6 +2,7 @@
 // Wasim's pick 2B) and the spend bar all fit without sideways scroll. The desktop flows are in stage2-ui-demo.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { noSidewaysScroll } from './support/checks.js'
 
 async function start(page: Page, fx: Fx, hash: string, settings?: Record<string, string>) {
   if (settings) await fx.seedSaved({ scenario: 'Normal' }, { settings })
@@ -10,11 +11,6 @@ async function start(page: Page, fx: Fx, hash: string, settings?: Record<string,
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
 }
 const main = (page: Page) => page.getByRole('main')
-async function noSidewaysScroll(page: Page) {
-  await expect.poll(() => page.evaluate(() => Math.max(...[document.documentElement, document.querySelector('main')!].map(e => e.scrollWidth - e.clientWidth))),
-    { message: 'horizontal overflow in px (page or main)' }).toBeLessThanOrEqual(1)
-}
-
 test('Skills on a phone: the tags and the sharing switch fit', async ({ fx, page }) => {
   await start(page, fx, '#/skills')
   await expect(page.locator('[data-sharing-tag]').filter({ hasText: 'Only Priya' })).toBeVisible()

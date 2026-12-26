@@ -1,4 +1,4 @@
-// PR 4, the composer on a phone (390 px): it sits above the home bar's safe area, and opening a chat doesn't focus
+// The composer on a phone (390 px): it sits above the home bar's safe area, and opening a chat doesn't focus
 // it (no keyboard popping up on navigation).
 import { expect, test } from './support/fx.js'
 

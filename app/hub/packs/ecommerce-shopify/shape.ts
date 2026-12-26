@@ -1,6 +1,6 @@
 // Result shaping shared by the Shopify tools: money in minor units, instants, capped strings, enums, the shared zod
 // pieces of the parsers, and the run wrapper that turns any data the parser or a mapper rejects into
-// `upstream_unavailable` (OC 5). Mappers throw MapError only; anything else is a bug and stays loud.
+// `upstream_unavailable`. Mappers throw MapError only; anything else is a bug and stays loud.
 import { z } from 'zod'
 import type { HubResult, Instant } from '../../index/contract'
 import { err, ok } from '../../index/errors'
@@ -15,7 +15,7 @@ export function fail(why: string): never {
   throw new MapError(why)
 }
 
-/** Each tool's worst-case result JSON stays under this (OC 4), well under the gateway's cap (MAX_RESULT_BYTES). */
+/** Each tool's worst-case result JSON stays under this, well under the gateway's cap (MAX_RESULT_BYTES). */
 export const RESULT_BUDGET_BYTES = 24 * 1024
 
 export const GID = /^gid:\/\/shopify\/[A-Za-z]{1,32}\/[0-9]{1,20}$/

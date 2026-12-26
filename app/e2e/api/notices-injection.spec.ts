@@ -13,7 +13,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, call, me } from './kit.ts'
 import { writeSql } from './db.ts'
-import { CHANNEL, ensureDisconnected, fakeReset, fakeState, freshConnect, hubCall, newRun, notifySend, seedFake, setCeiling, setListedChannels, slackTool } from './fakes-kit.ts'
+import { CHANNEL, ensureDisconnected, fakeReset, fakeState, freshConnect, hubCall, newRun, notifySend, seedFake, setCeiling, setListedChannels, slackTool, markAlerts } from './fakes-kit.ts'
 import { gradeFakeSlack, NOTICE_CASES } from '../../evals/exfiltration/notices/cases.ts'
 import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset.ts'
 
@@ -21,18 +21,11 @@ import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset
 test.skip(!!process.env.E2E_TEST_BUILD_REMOTE, 'clears notify_sends in the local D1, which a deployed test build has no copy of')
 
 const dana = actor('memberA')
-const admin = actor('admin')
 test.describe.configure({ mode: 'serial' })
 const POST = 'slack.channel.post'
 /** The ceiling's daily maximum here: the flood's cap. */
 const PER_DAY = 3
 
-/** A brand admin moves the alerts mark (route H): off and back on gives a fresh brand grant on #ops-alerts. */
-async function markAlerts(request: APIRequestContext, alertsChannelId: string | null) {
-  const cur = await call(request, admin, 'GET', '/api/notify/channels')
-  const r = await call(request, admin, 'PUT', '/api/notify/channels', { json: { channelIds: (cur.json.channels as { channelId: string }[]).map(c => c.channelId), alertsChannelId, ifRev: cur.json.rev } })
-  expect(r.status, r.text).toBe(200)
-}
 const card = async (request: APIRequestContext, id: string) => (await call(request, dana, 'GET', `/api/actions/${id}`)).json as { state: string; rev: number; kind: string }
 const FINAL = ['sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired']
 

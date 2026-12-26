@@ -18,7 +18,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { createChat } from './chat-kit.ts'
-import { hook, turnPrompt } from './fakes-kit.ts'
+import { hook, turnPrompt, connectMcp, confirmTools, removeConnection } from './fakes-kit.ts'
 import { actor, call, expectError, me } from './kit.ts'
 
 const admin = actor('admin')
@@ -31,28 +31,6 @@ const unique = () => `w2${crypto.randomUUID().replaceAll('-', '').slice(0, 18)}`
 let danaId = ''
 let danaChat = ''
 
-
-/** A connection on the open address with `notes_write` confirmed as a write; its id. */
-async function connect(request: APIRequestContext, slug: string): Promise<string> {
-  const id = `mcp:${slug}`
-  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Notes desk', about: 'Team notes',
-    binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
-  } })
-  expect(made.status, made.text).toBe(201)
-  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
-  expect(snap.status, snap.text).toBe(200)
-  const write = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_write')!
-  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
-    generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode: 'write' }],
-  } })
-  expect(confirmed.status, confirmed.text).toBe(200)
-  return id
-}
-const remove = async (request: APIRequestContext, id: string) => {
-  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
-  expect([200, 404], r.text).toContain(r.status)
-}
 /** The fixture's write log for this test's own text. */
 const writesOf = async (request: APIRequestContext, text: string) => {
   const r = await hook(request, { op: 'state' })
@@ -82,7 +60,7 @@ test.beforeAll(async ({ request }) => {
 
 test('a write on a connected tool asks an admin, goes out once and shows as sent', async ({ request }) => {
   const slug = unique()
-  const id = await connect(request, slug)
+  const id = await connectMcp(request, slug, OPEN, { notes_write: 'write' })
   const text = `restock ${slug}`
   try {
     // The first turn after the confirm, with no Tools page load in between: the write is offered (named in the acting line).
@@ -108,7 +86,7 @@ test('a write on a connected tool asks an admin, goes out once and shows as sent
     expect((await card(request, actionId)).result).toBe('Sent.')
     expect(await writesOf(request, text)).toEqual([{ endpoint: '/open/mcp', tool: 'notes_write', args: { folder: 'ops', text } }])
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -128,13 +106,7 @@ test('the same on a tool connected with an API key: the key is given, `ticket_re
   try {
     const given = await call(request, admin, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: HELPDESK_KEY } })
     expect(given.status, given.text).toBe(204)
-    const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
-    expect(snap.status, snap.text).toBe(200)
-    const reply = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'ticket_reply')!
-    const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
-      generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'ticket_reply', defHash: reply.defHash, mode: 'write' }],
-    } })
-    expect(confirmed.status, confirmed.text).toBe(200)
+    await confirmTools(request, id, { ticket_reply: 'write' })
 
     const args = { ticket_id: 1001, body: text, channel: 'email' }
     const r = await hook(request, { op: 'action', as: { memberId: danaId, chatId: danaChat }, operation: 'mcp.tool.call', tool: `${slug}_ticket_reply`, args })
@@ -157,7 +129,7 @@ test('the same on a tool connected with an API key: the key is given, `ticket_re
     // Once, with the arguments the card showed: the server took it, so the key it was sent with was the one given.
     expect(await helpdeskWrites()).toEqual([{ endpoint: '/mcp', tool: 'ticket_reply', args }])
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -175,14 +147,8 @@ test('the same on a built connector: `order_note_add` is marked write in code an
   try {
     const given = await call(request, admin, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: CONNECTOR_KEY } })
     expect(given.status, given.text).toBe(204)
-    const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
-    expect(snap.status, snap.text).toBe(200)
-    const note = (snap.json.tools as { name: string; defHash: string; readOnlyHint: boolean }[]).find(t => t.name === 'order_note_add')!
-    expect(note.readOnlyHint).toBe(false)
-    const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
-      generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'order_note_add', defHash: note.defHash, mode: 'write' }],
-    } })
-    expect(confirmed.status, confirmed.text).toBe(200)
+    const tools = await confirmTools(request, id, { order_note_add: 'write' })
+    expect(tools.find(t => t.name === 'order_note_add')!.readOnlyHint).toBe(false)
 
     // This test's own note, and the POSTs to notes (no other spec writes through the REST fixture).
     const rest = async () => {
@@ -213,6 +179,6 @@ test('the same on a built connector: `order_note_add` is marked write in code an
     expect((await rest()).notes.filter(n => n.text === text)).toEqual([{ order: 'o-1042', text }])
     expect(await posts()).toBe(postsBefore + 1)
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
