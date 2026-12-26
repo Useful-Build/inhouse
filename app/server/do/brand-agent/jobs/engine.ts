@@ -81,6 +81,8 @@ export interface JobHost {
   answeredCall(chatId: string): TurnRow | null
   /** A turn other than `but` had worked on past that call before it crashed (core-state.ts `gotPast`). */
   gotPast(chatId: string, but: string): boolean
+  /** The Stop of these turns holds for that call too, when a turn had got past it (core-state.ts `holdCall`). */
+  holdCall(chatId: string, stopped: readonly string[]): void
   /** Starts the chat's session fresh when that answer was called off and nothing runs on it (core-state.ts `dropAnswered`). */
   dropAnswered(chatId: string): void
   /** The turn whose question the chat waits on, or null when it doesn't wait. */
@@ -324,6 +326,7 @@ export class JobEngine {
       const jobSays = job !== null && (job.state !== 'ended' || job.outcome === 'cancelled')
       if (!jobSays || unfinished(this.h.turn(u.turn_id)!)) this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', u.turn_id)
     }
+    this.h.holdCall(chatId, task.map(u => u.turn_id))
     oweCalledOff(this.h.sql, chatId, this.h.now(), new Set(task.map(u => u.turn_id)))
     for (const id of jobs) this.endJob(id, 'cancelled', spare)
     // The card of the task's question outlives the Stop, so there may be an answer with no turn to mark yet. One that a

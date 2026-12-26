@@ -16,6 +16,8 @@ import { advanceUntil } from './support/checks.js'
 // Off-script (no tool answers it) and long enough to wrap in its bubble.
 const QUESTION = 'What is the weather like in Lisbon right now, and would light rain change how many people stop at an outdoor pop-up stand near the river?'
 const STEP_MS = 800
+/** One piece of the answer's words (mock-words.ts): a move this long fires at most one, so it never runs past the first. */
+const WORDS_EVERY_MS = 50
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const thinking = (page: Page) => log(page).locator('[data-thinking]')
@@ -130,12 +132,14 @@ async function askAndAdvanceToWords(page: Page, question: string) {
   await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
   await field.fill(question)
   await page.keyboard.press('Enter')
-  return log(page).locator('[data-live-words]')
+  const live = log(page).locator('[data-live-words]')
+  // About 3 s of page time: at 10 ms a move that's some 300 round trips, which a busy runner can't make in the poll's time.
+  await advanceUntil(page, async () => (await live.count()) > 0, WORDS_EVERY_MS, 'the first words show')
+  return live
 }
 
 test('Stop while the words come ends the answer there: the stopped note, no words and none of the stored answer', async ({ page }) => {
   const live = await askAndAdvanceToWords(page, QUESTION)
-  await advanceUntil(page, async () => (await live.count()) > 0, 10, 'the first words show')
   await page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true }).click()
   await advanceUntil(page, async () => (await page.getByText('You stopped your Inhouse agent.', { exact: true }).count()) > 0, 50, 'the stopped note shows')
   await expect(live).toHaveCount(0)
