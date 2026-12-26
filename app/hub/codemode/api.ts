@@ -252,8 +252,9 @@ export class ScriptApi {
     if (this.#closed) throw this.#refusedClosed()
     if (!r.ok) {
       if (SCRIPT_MISTAKES.has(r.error.code)) this.#open.delete(read)
-      // A query the store refused: its correction has other text, so any later query that works clears it.
-      else if (r.error.code === 'upstream_rejected') read.name = 'graphql'
+      // A query refused as wrong is corrected in other text, so any later query that works clears it. A missing
+      // permission isn't the query's fault: only the same query working clears that.
+      else if (r.error.code === 'upstream_rejected' && !r.error.message.includes('ACCESS_DENIED')) read.name = 'graphql'
       this.#noteShopify(r.error)
       throw new Error(this.#shopifyText(r.error))
     }
