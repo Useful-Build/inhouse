@@ -2,7 +2,7 @@
 import { cn } from '@/lib/utils'
 import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { stageLocked, todayListsRead, toolAccess, toolDetail, toolView } from '../state/derive'
+import { loginExpiredAt, stageLocked, todayListsRead, toolAccess, toolDetail, toolView } from '../state/derive'
 import type { ToolState } from '../state/derive'
 import type { ToastTier } from '../state/store'
 import { useCtx, useUi } from '../state/store'
@@ -11,7 +11,7 @@ import type { ReactNode } from 'react'
 import type { SlackTeammate, ToolChannel } from '../agent/types'
 import { LOGIN_BY_US } from '../../shared/support-contact'
 import { SLACK_NOT_SET_UP } from '../../shared/contract/error-codes'
-import { fmtDay, fmtTime } from '../lib/format'
+import { fmtDay } from '../lib/format'
 import { intent } from '../lib/intent'
 import { useResetOnRestore } from '../lib/use-reset-on-restore'
 import { preloadPage } from '../shell/page-chunks'
@@ -90,7 +90,7 @@ export function Tools() {
     who, byAddress, tools, slack, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
     view: k => toolView(ctx, k),
     signsInBuiltIns: agent.signsInBuiltIns(),
-    failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : fmtTime(at, display()) },
+    failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : loginExpiredAt(at, display()) },
   })
   const [connecting, setConnecting] = useState<string | null>(null)
   useResetOnRestore(() => setConnecting(null))

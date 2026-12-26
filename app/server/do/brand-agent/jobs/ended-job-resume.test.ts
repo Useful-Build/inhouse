@@ -12,6 +12,7 @@ import { MEMBER, MIN, d1Chat, ev, fullAnswer, inAgent, settle } from '../../../t
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
 import { CARRY_ON, allEvents, jobsOf, wireJobs, cp, maxTurns } from '../../../testing/brand-agent/job-kit.ts'
 import type { SubmitTurn } from '../ports.ts'
+import { deadlineTaskId } from './engine.ts'
 import { JOB_DONE_LINE } from './rules.ts'
 import type { RunEventBody } from '../../../../shared/protocol/index.ts'
 
@@ -218,5 +219,87 @@ describe('a waiting job\'s deadline (failure 3)', () => {
     expect(h.core.chatJob(CHAT)!.deadlineAt.ms).toBe(stored.deadline_ms + HOUR)
     await h.tick(2 * HOUR)
     expect(h.core.chatJob(CHAT)!.deadlineAt.ms).toBe(stored.deadline_ms + 3 * HOUR)
+  }))
+})
+
+const deadlineTasks = (h: Harness, jobId: string) => h.dueTasks().filter(d => d.id === deadlineTaskId(jobId))
+const waitingQuestion = (h: Harness) => (JSON.parse(h.sql.exec<{ waiting_json: string }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one().waiting_json) as { questionId: string }).questionId
+const answerWaiting = async (h: Harness) => {
+  const r = await h.core.resumeDeferred(CHAT, 'allow', waitingQuestion(h))
+  if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
+  await settle()
+  return r.turnId
+}
+const parkJob = async (h: Harness) => {
+  h.push(liveTurn(h)!.turn_id, ...deferredEnd(5))
+  await settle()
+}
+
+describe('the cap task while a job waits', () => {
+  it('parks with no cap task and has exactly one at the moved cap after the answer', () => inAgent(async h => {
+    const jobId = await startJob(h)
+    const cap = jobsOf(h)[0].deadline_ms
+    expect(deadlineTasks(h, jobId)).toHaveLength(1)
+    await parkJob(h)
+    const since = jobsOf(h)[0].waiting_since_ms!
+    expect(jobsOf(h)[0].state).toBe('waiting')
+    await h.tick(3 * HOUR)
+    expect(jobsOf(h)[0].state).toBe('waiting')
+    expect(deadlineTasks(h, jobId)).toEqual([])
+    await answerWaiting(h)
+    const moved = cap + (h.clock.now - since)
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'running', waiting_since_ms: null, deadline_ms: moved })
+    expect(deadlineTasks(h, jobId)).toHaveLength(1)
+    expect(deadlineTasks(h, jobId)[0].due_at_ms).toBe(moved)
+  }))
+
+  it('a leftover cap task from before the fix fires while waiting and leaves none behind', () => inAgent(async h => {
+    const jobId = await startJob(h)
+    await parkJob(h)
+    // The version before this fix left its re-arming cap task in storage for this parked job.
+    h.sched.schedule({ id: deadlineTaskId(jobId), kind: 'job-deadline', dueAtMs: h.clock.now + MIN })
+    await h.tick(MIN)
+    expect(jobsOf(h)[0].state).toBe('waiting')
+    expect(deadlineTasks(h, jobId)).toEqual([])
+    await answerWaiting(h)
+    expect(deadlineTasks(h, jobId)).toHaveLength(1)
+  }))
+
+  it('a reset while parked seeds no cap task, and the answer gives the resumed job one', () => inAgent(async h => {
+    const jobId = await startJob(h)
+    await parkJob(h)
+    h = h.restart()
+    expect(jobsOf(h)[0].state).toBe('waiting')
+    expect(deadlineTasks(h, jobId)).toEqual([])
+    await answerWaiting(h)
+    expect(jobsOf(h)[0].state).toBe('running')
+    expect(deadlineTasks(h, jobId)).toHaveLength(1)
+  }))
+
+  it('park and answer in the same millisecond still leave exactly one cap task', () => inAgent(async h => {
+    const jobId = await startJob(h)
+    await parkJob(h)
+    expect(jobsOf(h)[0].state).toBe('waiting')
+    await answerWaiting(h)
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'running', waiting_since_ms: null })
+    expect(deadlineTasks(h, jobId)).toHaveLength(1)
+  }))
+
+  it('Cancel while waiting ends the job with no cap task left behind', () => inAgent(async h => {
+    const jobId = await startJob(h)
+    await parkJob(h)
+    expect(deadlineTasks(h, jobId)).toEqual([])
+    h.core.cancelJob(jobId, { kind: 'person', memberId: MEMBER })
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', outcome: 'cancelled' })
+    expect(deadlineTasks(h, jobId)).toEqual([])
+  }))
+
+  it('Pause while waiting ends the job with no cap task left behind', () => inAgent(async h => {
+    const jobId = await startJob(h)
+    await parkJob(h)
+    expect(deadlineTasks(h, jobId)).toEqual([])
+    await h.core.pause({ kind: 'person', memberId: 'm_admin' })
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', outcome: 'cancelled' })
+    expect(deadlineTasks(h, jobId)).toEqual([])
   }))
 })

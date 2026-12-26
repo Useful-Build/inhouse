@@ -476,11 +476,12 @@ Tools: list and pages
             with the reason beside it; a sign-in the login server refused (an error reply, a wrong `iss`, a token or check
             the product won't take) on a connection with no login yet is kept the same way ("The tool's login server
             refused the sign-in."), and a refused second sign-in over a working login records nothing; a
-            built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again; in the
+            built-in tool whose first login failed says "Didn't connect · Its login failed at <time>.", or "on <day>" from the next day on (Try again; in the
             product, which can't start a built-in tool's login, no button and "Inhouse sets up this login. Write to
             Inhouse support at …" there and on the tool's own page, in place of Reconnect or Connect; the app-wide
             "<name> is disconnected." banner carries the same line with no button there, and offers Reconnect only where
-            the app can start the login, as the demo can);
+            the app can start the login, as the demo can). The banner, the tool's page and Activity say a login that
+            expired today by its time and an earlier one by its day ("on Nov 14");
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
             open catalog connector, that have no connection yet, with Connect to the connect dialog; none until the tools read

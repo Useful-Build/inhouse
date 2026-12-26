@@ -61,7 +61,7 @@ export interface ListInput {
   view: (key: string) => { state: ToolState; listLine: string }
   /** Whether a built-in tool can be signed in from here (the agent's `signsInBuiltIns`). */
   signsInBuiltIns: boolean
-  /** When a built-in tool's first login failed, as the page words a time, or null. */
+  /** When a built-in tool's first login failed, in words ("at 5:41 AM" today, else "on Nov 14"), or null. */
   failedAt: (key: string) => string | null
   /** The one-click catalog a brand is offered (`listedCatalog()`). */
   listed: readonly CatalogEntry[]
@@ -112,7 +112,7 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     notConnected.push({
       kind: 'catalog', key: c.k, name: c.name,
       status: failed !== null ? "Didn't connect" : null,
-      reason: failed !== null ? `Its login failed at ${failed}.${input.signsInBuiltIns ? '' : ` ${LOGIN_BY_US}`}` : null,
+      reason: failed !== null ? `Its login failed ${failed}.${input.signsInBuiltIns ? '' : ` ${LOGIN_BY_US}`}` : null,
       action: admin && c.accountId !== undefined && input.signsInBuiltIns ? { label, does: 'signin' } : null,
       remove: false, offered: failed === null,
     })
