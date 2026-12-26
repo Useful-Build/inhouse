@@ -318,7 +318,7 @@ export function toolAccess(ctx: Ctx, key: string): string {
 }
 
 /** When a login expired: its time today ("at 5:41 AM"), else the day ("on Nov 14"): a bare time on an earlier day reads as today's. */
-const loginExpiredAt = (at: Instant, d: Display): string => daysBefore(at, nowOf(), d) === 0 ? `at ${fmtTime(at, d)}` : `on ${fmtDay(at, d)}`
+export const loginExpiredAt = (at: Instant, d: Display): string => daysBefore(at, nowOf(), d) === 0 ? `at ${fmtTime(at, d)}` : `on ${fmtDay(at, d)}`
 
 export function toolView(ctx: Ctx, key: string): ToolView {
   const d = toolDetail(ctx.data, key)
