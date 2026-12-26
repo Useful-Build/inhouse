@@ -356,7 +356,7 @@ describe('the summary as Inhouse says it', () => {
 
   it('has every line of the post, with each problem’s own button', async () => {
     const [short, out] = [await found('oversold'), await found('out-of-stock')]
-    const m = (await summaryAsBot(db, row(`• ${problemLine({ key: 'out-of-stock', number: 2 })}\n• Negative stock: 2 units short\n• Another problem on Today\nNot checked: refunds.`)))!
+    const m = (await summaryAsBot(db, row(`• ${problemLine({ key: 'out-of-stock', number: 2 })}\n• Negative stock: 2 units short\n• Another problem on Today\nNot checked: refunds.`)))!.message
     const lines = (m.blocks as { type: string; text?: { text: string }; accessory?: { value: string; text: { text: string } } }[]).filter(b => b.type === 'section')
     expect(lines.map(b => [b.text!.text, b.accessory?.value])).toEqual([
       [problemLine({ key: 'out-of-stock', number: 2 }), out], ['Negative stock: 2 units short', short], ['Another problem on Today', undefined], ['Not checked: refunds.', undefined],

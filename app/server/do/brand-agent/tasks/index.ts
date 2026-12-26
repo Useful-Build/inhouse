@@ -31,6 +31,7 @@ import { EVAL_TASKS } from '@eval-trace'
 import { questionExpiry } from '../../../questions/expiry.ts'
 import { langfuseRetentionTask } from '../../../trace/retention.ts'
 import { slackCard } from '../../../slack/cards.ts'
+import { slackSummary } from '../../../slack/summary-redraw.ts'
 import { slackInbox } from '../../../slack/inbox-task.ts'
 import { slackAnswer, withSlackAnswer } from '../../../slack/turn-end.ts'
 
@@ -96,6 +97,8 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     'slack-answer': slackAnswer,
     'slack-card': slackCard,
     'slack-inbox': slackInbox,
+    // The day's morning summary in Slack, edited as its cards are handled, and once more when the day is over.
+    'slack-summary': slackSummary,
     // The eval build only (p3-eval-observability rev 2 rec 5): the kept inputs' 7-day TTL (server/eval-trace/on.ts).
     ...(evalBuild ? EVAL_TASKS : {}),
   }

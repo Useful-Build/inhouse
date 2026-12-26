@@ -49,6 +49,7 @@ import type { SqlScheduler, TaskContext } from './scheduler.ts'
 import { taskHandlers } from './tasks/index.ts'
 import { fixTurnFinal } from '../../today/fix-close.ts'
 import { slackTurnFinal } from '../../slack/turn-end.ts'
+import { summaryMayDiffer } from '../../slack/summary-redraw.ts'
 import { armStopAfterBatch, currentTimings, isolateId, loadTestControls, runAlarmNow, seedCursor, setTimings } from '@test-controls'
 import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
@@ -137,7 +138,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
           ownerOf: id => chatStore({ db: env.DB }).ownerOf(id),
           settings: id => resolveTurnSettings(openStores(env).settings, id),
         })),
-        listsChanged: lists => this.promptCopy.listsChanged(lists),
+        listsChanged: lists => {
+          this.promptCopy.listsChanged(lists)
+          // Every way a Today card is handled, or comes back, says so here.
+          if (lists.includes('problems')) summaryMayDiffer(sql, sched, now())
+        },
       })
       this.core = new AgentCore({
         sql, scheduler: sched, tokens, ports: this.ports, now, db: env.DB,
