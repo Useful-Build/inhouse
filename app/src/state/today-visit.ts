@@ -56,6 +56,19 @@ const latest = new Map<string, number>()
 /** A card's latest-click count, so a slow write can tell a newer handling happened since it started. */
 export const cardClicks = (id: string): number => latest.get(id) ?? 0
 
+/** The rules on their way out. */
+const leaving = new Set<Promise<void>>()
+
+/** Takes a rule back; `failed` hears a refusal. */
+export function takeRuleBack(ruleId: string, failed: (e: unknown) => void = logFailure('could not take the rule back')): Promise<void> {
+  const gone: Promise<void> = agent.checkRules.remove(ruleId).then(() => {}, failed).finally(() => { leaving.delete(gone) })
+  leaving.add(gone)
+  return gone
+}
+
+/** Before a rule is saved: one with the same words still on its way out would be found already there, then go. */
+export const rulesGone = async (): Promise<void> => { await Promise.all(leaving) }
+
 /** Applies a change to one card, sends it, and puts this visit's word on the card back if the write is refused. */
 function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write: () => Promise<void>, failed: string): void {
   const mine = (latest.get(id) ?? 0) + 1
@@ -78,7 +91,7 @@ function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write:
       rules: putIn(s.rules, id, was.rules[id]),
     }))
     save(useTodayVisit.getState().asked)
-    if (made) void agent.checkRules.remove(made.id).catch(logFailure('could not take the rule back'))
+    if (made) void takeRuleBack(made.id)
   })
 }
 

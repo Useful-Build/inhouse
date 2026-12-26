@@ -7,10 +7,8 @@ import { RULES_FULL } from '../../../shared/contract/error-codes'
 import { useUi } from '../../state/store'
 import { logFailure } from '../../state/store-helpers'
 import type { HandledCard } from '../../state/today-day'
-import { bringCardBack, cardClicks, setCardAside, useTodayVisit, type AsideState } from '../../state/today-visit'
+import { bringCardBack, cardClicks, rulesGone, setCardAside, takeRuleBack, useTodayVisit, type AsideState } from '../../state/today-visit'
 
-/** Each card's rule on its way out. A Redo waits for it: saved before that, the rule would go right after. */
-const leaving = new Map<string, Promise<void>>()
 /** The cards whose Redo is on its way: a second press does nothing. */
 const redoing = new Set<string>()
 
@@ -20,10 +18,10 @@ export function bringBackWithRule(card: HandledCard, onList: boolean): void {
   // A rule that was already there (`added` false) is a teammate's: it stays.
   const saved = useTodayVisit.getState().rules[id]
   if (!saved?.added) return bringCardBack(card, onList)
-  leaving.set(id, agent.checkRules.remove(saved.id).catch((e: unknown) => {
+  void takeRuleBack(saved.id, e => {
     logFailure('could not take the rule back')(e)
     useUi.getState().showToast("The card is back, but its rule couldn't be removed. You can remove it from the check's rules.", { icon: 'error', tier: 'error' })
-  }))
+  })
   bringCardBack({ ...card, rule: saved }, onList)
 }
 
@@ -38,13 +36,13 @@ export async function redoWithRule(card: HandledCard, state: AsideState): Promis
   // A handling of this card since the press stands, even while this Redo's rule is still being saved.
   const clicks = cardClicks(id)
   try {
-    await leaving.get(id)
+    await rulesGone()
     if (cardClicks(id) !== clicks) return
     const { rule: again, added } = await agent.checkRules.add(rule.said)
     // The same id: its removal was refused, so it's still the rule this person made.
     const own = added || again.id === rule.id
     if (cardClicks(id) !== clicks) {
-      if (own) await agent.checkRules.remove(again.id).catch(logFailure('could not take the rule back'))
+      if (own) await takeRuleBack(again.id)
       return
     }
     setCardAside(id, state, { onList: true, rule: { ...rule, id: again.id, added: own } })

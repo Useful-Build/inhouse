@@ -274,6 +274,51 @@ describe('Not a problem', () => {
     expect(await rules()).toEqual(before)
   })
 
+  /** The next rule removal reaches the server only when `letGo` is called. */
+  const holdRemoval = () => {
+    let letGo = () => {}
+    const held = new Promise<void>(resolve => { letGo = resolve })
+    const remove = agent.checkRules.remove.bind(agent.checkRules)
+    vi.spyOn(agent.checkRules, 'remove').mockImplementationOnce(async id => { await held; await remove(id) })
+    return () => { letGo() }
+  }
+
+  test('a Save pressed again before a refused one took its rule back keeps the new rule', async () => {
+    await open('Busy morning')
+    await press('Done')
+    const before = await rules()
+    const side = await why()
+    await press('The customer asked us to wait', side)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(agent, 'setAside').mockRejectedValueOnce(new Error('down'))
+    const letGo = holdRemoval()
+    await press('Save the rule', side)
+    await press(UNSHIPPED)
+    const again = await why()
+    await press('The customer asked us to wait', again)
+    await press('Save the rule', again)
+    letGo(); await flush()
+    expect(await rules()).toHaveLength(before.length + 1)
+    await press('Undo')
+    expect(await rules()).toEqual(before)
+  })
+
+  test('a Redo pressed again before a refused one took its rule back keeps the new rule', async () => {
+    await open('Busy morning')
+    const before = await rules()
+    await saveRuleOnLast()
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(agent, 'setAside').mockRejectedValueOnce(new Error('down'))
+    const letGo = holdRemoval()
+    await press(/^Redo: /)
+    await press(/^Redo: /)
+    letGo(); await flush()
+    expect(await rules()).toHaveLength(before.length + 1)
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    expect(await rules()).toEqual(before)
+  })
+
   test('a refused set-aside leaves a rule that was already there', async () => {
     await open('Busy morning')
     await press('Done')

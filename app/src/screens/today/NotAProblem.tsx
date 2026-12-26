@@ -10,6 +10,7 @@ import { CHECK_RULES_MAX, JUST_THIS_ONCE, KIND_REASONS, RULE_SKUS_MAX, RULE_WORD
 import { logFailure } from '../../state/store-helpers'
 import { useUi } from '../../state/store'
 import type { SavedRule } from '../../state/today-day'
+import { rulesGone } from '../../state/today-visit'
 import { Button, Icon } from '../../ui'
 
 /** What the person settled on: `why` when they said, and the rule they saved with it. */
@@ -72,6 +73,7 @@ export function WhySide({ about, open, onBack, onAnswer }: {
     setSaving(true)
     setRefused(null)
     try {
+      await rulesGone()
       const { rule: saved, added } = await agent.checkRules.add(rule)
       onAnswer({ why: said.label, rule: { id: saved.id, added, said: rule } })
     } catch (e) {
