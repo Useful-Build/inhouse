@@ -4,7 +4,7 @@ import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import type { FixVerdict } from '../../shared/contract/today.ts'
 import { OWN_OPERATION } from '../../shared/packs/installed.ts'
-import { first, runBatch, stmt } from '../db/sql.ts'
+import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
@@ -36,6 +36,18 @@ export function fixTurnFinal(sql: SqlStorage, scheduler: TaskContext['scheduler'
 const FIXED_AT = `COALESCE(f.fixed_at_ms, CASE WHEN ? AND NOT EXISTS (SELECT 1 FROM outbox_actions a
   WHERE a.chat_id = f.chat_id AND a.operation = '${OWN_OPERATION}' AND a.state = 'sent') THEN ? END)`
 const allDone = (r: ReturnType<typeof fixResult>) => (r?.verdict === 'done' && r.held === 0 ? 1 : 0)
+
+/**
+ * Of the fixes that closed since `sinceMs`, those that may be called fixed now, as `closedKey`: finished (`FIXED_AT`), and
+ * with no order their task has put on hold since.
+ */
+export async function finishedFixes(db: D1Database, sinceMs: number, nowMs: number): Promise<Set<string>> {
+  const rows = await all<{ kind: string; chat_id: string; closed_at_ms: number }>(db, stmt(
+    "SELECT kind, chat_id, closed_at_ms FROM today_fixes WHERE closed_at_ms > ? AND outcome = 'done' AND fixed_at_ms IS NOT NULL", sinceMs))
+  const steps = await fixSteps(db, rows.map(r => r.chat_id), nowMs)
+  return new Set(rows.filter(r => (fixResult(steps.get(r.chat_id) ?? [])?.held ?? 0) === 0).map(r => closedKey(r.kind, r.closed_at_ms)))
+}
+export const closedKey = (kind: string, closedAtMs: number): string => `${kind}:${closedAtMs}`
 
 interface TaskFix { id: string; started_at_ms: number; closed_at_ms: number | null; line: string | null }
 

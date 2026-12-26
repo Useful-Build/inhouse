@@ -2,6 +2,7 @@
 // card. Pure, so the page draws it and the tests read it. A request that must be answered alone (shared/alone.ts) is never in
 // a group; the server says what's alike (`card.like`).
 import { isAlone } from '../../../shared/alone'
+import { withStockNames } from '../../../shared/stock-names'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import type { ActionCard, Question } from '../../agent/types'
 import { isOpenAsk, waitsOnViewer } from '../../state/waits'
@@ -17,6 +18,9 @@ export const SECTIONS: readonly { key: Section; title: string }[] = [
 
 /** A drafted fix of the demo's, as the page needs it (the product has none). */
 export interface DraftRow { id: string; title: string; alone: boolean }
+
+/** What a card of like requests asks for, with the store's names where the server's words put ids. */
+export const likeTitle = (cards: readonly ActionCard[]): string => cap(withStockNames(cards[0]!.like!.what, cards.find(c => c.detail)?.detail))
 
 export type Row = { id: string; section: Section; title: string } & (
   | { kind: 'question'; question: Question; settled: boolean }
@@ -83,7 +87,7 @@ export function rowsOf({ questions, settled, actions, drafts, whose, at, answere
       continue
     }
     const cards = alike.get(a.like!.key)!
-    if (cards[0] === a) rows.push({ kind: 'group', id: groupId(a.like!.key), section: 'quick', title: cap(a.like!.what), cards })
+    if (cards[0] === a) rows.push({ kind: 'group', id: groupId(a.like!.key), section: 'quick', title: likeTitle(cards), cards })
   }
   for (const d of drafts) rows.push({ kind: 'draft', id: `draft:${d.id}`, section: d.alone ? 'alone' : 'quick', title: d.title })
   return SECTIONS.flatMap(s => rows.filter(r => r.section === s.key))

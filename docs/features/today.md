@@ -305,7 +305,7 @@ Today: the morning summary in Slack (product)
             the summary, without the buttons.
             The post Inhouse made follows Today for the rest of the day, a few seconds behind. A line whose card is
             handled is ticked, says how and has no button: "✓ Negative stock: 2 units short · Fixed". The words are
-            Fixed (every change went through), Closed (a fix that ended any other way, or isn't done any more), Done, Set aside, or No longer found (a later check
+            Fixed (every change went through, no order is on hold and no purchase order's stock is on its way), Closed (a fix that ended any other way, or isn't done any more), Done, Set aside, or No longer found (a later check
             read that kind of problem in full and found none). A check with the tool off, skipped or partly read, or a rule that left the kind out, ticks nothing: when in
             doubt the line stays open. While Today says nothing of a kind, a handled line keeps its word (a card set aside and then dropped by a check too, seen before or not) and an open one has no button. It never says who handled it or why. An Undo, or a check that finds the problem again, brings the line and its button
             back. The title counts: "1 of 4 handled today", then "All 4 handled today". The line about fixes from
