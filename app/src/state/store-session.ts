@@ -311,7 +311,9 @@ export function afterChatsRead(then: (listed: Set<string>) => void): void {
     if (agent.me()?.memberId === loadedFor) then(new Set(agent.allChatIds()))
   }
   const off = agent.subscribe(check)
-  check()
+  // The caller starts recovery while the store is being created, before `get()` exists. When the lists were already read,
+  // no later change would come, so check once as soon as the store exists.
+  queueMicrotask(check)
 }
 
 const OWN_FIELDS = ['started', 'drafts', 'todayDraft', 'todayAbout', 'chatDraft', 'atts', 'replyTo', 'modelSel', 'feedback', 'libraryView', 'queued', 'stash', 'extras', 'hidden', 'questionSteps'] as const

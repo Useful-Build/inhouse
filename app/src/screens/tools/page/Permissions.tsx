@@ -275,15 +275,20 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   // Changes that let a write run without a card wait here for the Admin's yes.
   const [asking, setAsking] = useState<Change[] | null>(null)
   const [query, setQuery] = useState('')
-  // The levels a save is sending (or sent, when it couldn't be read back), for the list it was made on: the rows show them
-  // at once. A newer list from the page replaces them.
-  const [pending, setPending] = useState<{ on: ConnectionToolsAnswer; tools: ConnectionTool[] } | null>(null)
+  // The levels a save is sending (or sent, when it couldn't be read back), for the list it was made on, with the
+  // revision the confirm returned: the rows show them at once and the next save starts from them. A newer list from
+  // the page replaces both.
+  const [pending, setPending] = useState<{ on: ConnectionToolsAnswer; rev: number; tools: ConnectionTool[] } | null>(null)
+  const base = useMemo(() => (pending !== null && pending.on === snap ? pending : { on: snap, rev: snap.rev, tools: snap.tools }), [pending, snap])
+  // `save` stays stable for the memoised rows, so it holds the current base here rather than in its closure.
+  const held = useRef(base)
+  useEffect(() => { held.current = base }, [base])
   // The read after a save failed, for the list it was made on: the rows may be out of date until Retry, or a newer list
   // from the page, reads them.
   const [unread, setUnread] = useState<{ on: ConnectionToolsAnswer; reading: boolean } | null>(null)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  const tools = pending !== null && pending.on === snap ? pending.tools : snap.tools
+  const tools = base.tools
   // Once per list read (and state), never on a busy flip or a keystroke.
   const groups = useMemo(() => permissionGroups(tools, state), [tools, state])
   const words = useMemo(() => searchWords(query), [query])
@@ -295,17 +300,22 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
     setAsking(null)
     if (changes.length === 0) return
     setBusy(true); setUnread(null)
-    // The rows show the new levels while the save is on its way.
-    setPending({ on: snap, tools: withLevels(snap.tools, changes) })
+    const from = held.current
+    // The rows show the new levels while the save is on its way, built on the levels held from any earlier save whose
+    // read failed.
+    const sending = { on: snap, rev: from.rev, tools: withLevels(from.tools, changes) }
+    setPending(sending)
     // A refused confirm is not the last word: the read below says, tool by tool, what holds.
     let saved = false
     try {
-      await agent.connections.confirmTools(connectionId, { generation: snap.generation, ifRev: snap.rev, tools: confirmTools(changes) })
+      const { rev } = await agent.connections.confirmTools(connectionId, { generation: snap.generation, ifRev: from.rev, tools: confirmTools(changes) })
       saved = true
+      // The confirm moved the revision even if the read after it fails: the next save starts here, with these levels.
+      if (alive.current) setPending({ ...sending, rev })
     } catch (e) {
       console.warn("Inhouse: the tools' levels were not saved.", e)
-      // Refused: the rows go back to the levels as read until the read below says what holds.
-      if (alive.current) setPending(null)
+      // Refused: the rows go back to the levels as held (or as read) until the read below says what holds.
+      if (alive.current) setPending(from)
     }
     let now: ConnectionToolsAnswer | null = null
     try {
