@@ -4,15 +4,14 @@
 // are the real ones. It would fail if: the saved session held the question or the answer; a reload sent the chat's
 // create again (the server has it); a draft typed in the chat was gone after a reload; or another member signing in on
 // the same browser found the first one's draft (or their session still saved).
-import type { Page, WebSocketRoute } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs, storedSession } from '../support/clients/real.js'
 import { sendFromToday } from '../support/today-ask.js'
-import { SOCKET_PING } from '../../shared/contract/keys.ts'
+import { AT, fakeRun } from '../support/clients/run-socket.js'
 
 const RUN = 'r_Savedsessionaaaaaaaaaa'
 const TURN = 't_Savedsessionaaaaaaaaaa'
-const AT = { iso: '2026-12-03T10:00:00.000Z', ms: Date.UTC(2026, 11, 3, 10, 0, 0) }
 const ANSWER = 'Forty two parkas went out.'
 const DRAFT = 'and by colour next'
 
@@ -22,21 +21,7 @@ test('the saved session keeps no chat text, a reload creates nothing and keeps t
   test.skip(info.project.name === 'real-phone', 'The sidebar is a drawer on a phone; the saved session is the same.')
   // Six words, so the chat's title is the question as typed; its own tag, as every run adds a chat on the same server.
   const QUESTION = `Count winter parkas sold, tag ${crypto.randomUUID().slice(0, 8)}`
-  await page.route('**/api/chats/*/turns', route => (route.request().method() === 'POST'
-    ? route.fulfill({ json: { runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' } })
-    : route.fallback()))
-  let socket: WebSocketRoute | null = null
-  let attachedRun: (() => void) | null = null
-  const attached = new Promise<void>(resolve => { attachedRun = resolve })
-  await page.routeWebSocket(/\/api\/socket/, ws => {
-    socket = ws
-    ws.onMessage(raw => {
-      // The client's heartbeat is a bare word, not a JSON message: a slow test sees one every 25 s.
-      if (String(raw) === SOCKET_PING) return
-      const m = JSON.parse(String(raw)) as { type: string; runId?: string }
-      if (m.type === 'attach' && m.runId === RUN) { ws.send(JSON.stringify({ type: 'attached', runId: RUN, lastSeq: 0 })); attachedRun?.() }
-    })
-  })
+  const run = await fakeRun(page, '*', RUN, TURN)
 
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/today')
@@ -48,9 +33,8 @@ test('the saved session keeps no chat text, a reload creates nothing and keeps t
     await composer.locator('[data-composer-send]').click()
   })
   const chatId = decodeURIComponent(new URL(page.url()).hash.replace('#/chats/', ''))
-  await attached
-  let seq = 0
-  const frame = (event: Record<string, unknown>) => socket!.send(JSON.stringify({ type: 'frame', frame: { v: 1, chatId, runId: RUN, seq: ++seq, at: AT, event } }))
+  await run.attached
+  const frame = (event: Record<string, unknown>) => run.frame(chatId, event)
   frame({ type: 'run.started', runId: RUN, chatId })
   frame({ type: 'turn.queued', turnId: TURN, messageId: `${TURN}.u`, text: QUESTION, attachments: [], priority: 'next', by: 'm_dana' })
   frame({ type: 'turn.started', turnId: TURN, model: 'sonnet' })

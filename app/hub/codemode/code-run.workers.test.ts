@@ -16,12 +16,13 @@ import { env, reset, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope, ConnectGateway, ReadGateway } from '../index/contract'
-import { attachFakeStorage, mcpFixtures, slackMcp, testUpstreams } from '../testing/index'
-import { readyGatewayDeps, TEST_FAKES_DO_NAME } from '../signin/signin'
+import { mcpFixtures, slackMcp, testUpstreams } from '../testing/index'
+import { readyGatewayDeps } from '../signin/signin'
 import { connectionReads } from '../connections/read'
 import { connectionDeps } from '../oauth/entry'
 import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
 import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
+import { connectTools, resetFixtures, setTrust as setConnectionTrust } from '../testing/connect-tools'
 import { connectSlackByAddress, SLACK_CONNECTION, SLACK_SLUG } from '../testing/slack-connection'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { CODE_CALLS_MESSAGE, ScriptApi } from './api'
@@ -38,26 +39,17 @@ const MODERN = `https://${HOSTS.modern}`
 const run: CallerScope = { kind: 'run', runId: 'run-k1-1', principalId: 'p-1', requestId: 'req-k1' }
 const otherRun: CallerScope = { kind: 'run', runId: 'run-k1-2', principalId: 'p-2', requestId: 'req-k1-2' }
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-k1-s' }
-const actor = { memberId: 'mem_test_k1' }
 const gw = exports as unknown as { ReadGateway: ReadGateway; ConnectGateway: ConnectGateway }
 const LOADER = (env as unknown as { LOADER: WorkerLoader }).LOADER
 type ObjectStub = { setPaused(accountId: string, paused: boolean): Promise<unknown> }
 
 vi.setConfig({ testTimeout: 15_000 })
 
-let n = 0
-const unique = () => `wkk${Date.now().toString(36)}${(n++).toString(36)}`.slice(0, 20)
-
 beforeEach(async () => {
   await reset()
   testUpstreams.set(SHOP_HOST, createShopifyUpstream(dataset))
   testUpstreams.set('mcp.slack.com', slackMcp.fetch)
-  // The fixtures' log is kept in the singleton test-fakes DO's storage (testing/fixture-log-store.ts), which only that DO
-  // may write: reset them inside it, bound to its storage as the reset above left it.
-  await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME)), (_o, state) => {
-    attachFakeStorage(state.storage)
-    mcpFixtures.reset()
-  })
+  await resetFixtures()
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -66,34 +58,12 @@ afterEach(() => {
   testUpstreams.set('mcp.slack.com', slackMcp.fetch)
 })
 
-const destinations = (mcp: string) => ({ mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
-
-/** Prepares `mcp:<slug>` on `url`, stores its list, confirms `reads` and sets its trust. */
-async function connect(url: string, reads: string[], trusted: boolean): Promise<string> {
-  const slug = unique()
-  const accountId = `mcp:${slug}`
-  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
-  expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
-  const listed = await gw.ConnectGateway.listConnectionTools(server, { actor, accountId })
-  expect(listed.ok, JSON.stringify(listed)).toBe(true)
-  if (!listed.ok) throw new Error(listed.error.code)
-  const t = listed.value
-  const confirmed = await gw.ConnectGateway.confirmConnectionTools(server, { actor, accountId, generation: t.generation, ifRev: t.policyRev, tools: reads.map(name => ({ name, defHash: t.tools.find(x => x.name === name)!.defHash, mode: 'read' })) })
-  expect(confirmed.ok, JSON.stringify(confirmed)).toBe(true)
-  if (trusted) await setTrust(slug, true)
-  return slug
-}
+const connect = (url: string, reads: string[], trusted: boolean) => connectTools(gw.ConnectGateway, url, { reads, trusted })
+const setTrust = (slug: string, trusted: boolean) => setConnectionTrust(gw.ConnectGateway, slug, trusted)
 /** The brand's Slack (a connection by address since open-tools T3b), signed in with the defaults and trusted. */
 async function trustedSlack(): Promise<void> {
   await connectSlackByAddress(gw.ConnectGateway as Required<ConnectGateway>, server)
   await setTrust(SLACK_SLUG, true)
-}
-async function setTrust(slug: string, trusted: boolean): Promise<void> {
-  const accountId = `mcp:${slug}`
-  const view = await gw.ConnectGateway.getConnection(server, { actor, accountId })
-  if (!view.ok) throw new Error(view.error.code)
-  const r = await gw.ConnectGateway.setTrusted(server, { actor, accountId, trusted, ifRev: view.value.policyRev })
-  expect(r.ok, JSON.stringify(r)).toBe(true)
 }
 
 /** code_run through the Worker's ReadGateway: the tool's value. */
@@ -189,7 +159,7 @@ describe('3: an updated tool keeps working inside a script; a paused connection 
 
 describe('4: the sandbox has no network', () => {
   for (const [label, code] of [
-    ['fetch to an absolute URL', `await fetch('${MODERN}/open/mcp'); return 'reached'`],
+    ['fetch to an absolute URL', `await fetch('https://example.com'); return 'reached'`],
     ['connect()', `const { connect } = await import('cloudflare:sockets'); const s = connect('example.com:443'); await s.opened; return 'reached'`],
   ] as const) {
     it(`${label} fails inside code_run's sandbox and reaches no fixture`, async () => {

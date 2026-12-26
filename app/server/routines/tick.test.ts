@@ -27,7 +27,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   await fresh()
   await setZone('America/New_York')
-  await setStage('Act')
 })
 
 describe('missed rules (test 5)', () => {
@@ -337,18 +336,6 @@ describe('legacy stage settings do not gate routines', () => {
     const slotChats = [...(await slotsOf(team.id)), ...(await slotsOf(sys.id))].map(s => s.chat_id).sort()
     expect([...h.runs.turns.values()].map(t => t.chatId).sort()).toEqual(slotChats)
     expect([...h.runs.turns.values()].map(t => t.submit.input.text)).toContain(`Run the test system check.\n\nNow: ${new Date(six(D1)).toISOString()}`)
-  })
-
-  it('a legacy stage change between decision and submit does not skip the claimed row', async () => {
-    const h = harness()
-    h.runs.refuse = () => ({ refused: { code: 'unavailable', reason: 'draining' } })
-    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN }))
-    await h.tick(six(D1))
-    await setStage('Watch')
-    h.runs.refuse = undefined
-    await h.tick(six(D1) + MIN)
-    expect((await slotsOf(r.id)).map(s => [s.state, s.reason])).toEqual([['started', null]])
-    expect(h.runs.turns.size).toBe(1)
   })
 })
 

@@ -14,7 +14,7 @@ import type { DueTask, TaskContext } from '../do/brand-agent/scheduler.ts'
 import { registrySeeds } from '../do/brand-agent/scheduler.ts'
 import { taskHandlers } from '../do/brand-agent/tasks/index.ts'
 import { inAgent } from '../testing/brand-agent/core-harness.ts'
-import { chatFileSweep, CONTINUE_MS, namedSql, PENDING_SQL, PENDING_PAGE, PENDING_PAGES, SAFETY_AGE_MS, SCAN_EVERY_MS, SCAN_PAGE, SCAN_PAGES, SWEEP_TASK_ID, sweepOnce } from './orphan-sweep.ts'
+import { chatFileSweep, CONTINUE_MS, namedPreviewSql, namedSql, PENDING_SQL, PENDING_PAGE, PENDING_PAGES, SAFETY_AGE_MS, SCAN_EVERY_MS, SCAN_PAGE, SCAN_PAGES, SWEEP_TASK_ID, sweepOnce } from './orphan-sweep.ts'
 
 const db = env.DB
 const bucket = env.FILES
@@ -53,10 +53,10 @@ const keys = async (prefix = '') => {
     cursor = l.cursor
   }
 }
-const row = (o: { id: string; chat: string; key: string; state: 'pending' | 'saved'; createdAtMs: number; turn?: string | null; replacedAtMs?: number | null; kind?: 'input' | 'output' }) =>
-  db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, replaced_at_ms)
-              VALUES (?, ?, ?, ?, 'a.txt', 'text/plain', 1, 'h', ?, ?, ?, NULL, ?, ?)`)
-    .bind(o.id, o.chat, o.kind ?? 'output', `outputs/${o.id}.txt`, o.key, o.state, o.turn ?? null, o.createdAtMs, o.replacedAtMs ?? null).run()
+const row = (o: { id: string; chat: string; key: string; state: 'pending' | 'saved'; createdAtMs: number; turn?: string | null; replacedAtMs?: number | null; kind?: 'input' | 'output'; preview?: string }) =>
+  db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, replaced_at_ms, preview_key)
+              VALUES (?, ?, ?, ?, 'a.txt', 'text/plain', 1, 'h', ?, ?, ?, NULL, ?, ?, ?)`)
+    .bind(o.id, o.chat, o.kind ?? 'output', `outputs/${o.id}.txt`, o.key, o.state, o.turn ?? null, o.createdAtMs, o.replacedAtMs ?? null, o.preview ?? null).run()
 const rows = async () => (await db.prepare('SELECT id FROM chat_files ORDER BY id').all<{ id: string }>()).results.map(r => r.id)
 const sweep = (nowMs: number, o: { cursor?: string | null; confirmQueued?: (t: string) => boolean } = {}) =>
   sweepOnce({ db, bucket, nowMs, confirmQueued: o.confirmQueued ?? noConfirm, cursor: o.cursor })
@@ -81,16 +81,17 @@ describe('files with a row are never touched (failure 2)', () => {
   it('saved, superseded, attachment and trashed-chat files stay, however old', async () => {
     const live = await newChat()
     const trashed = await newChat(T0 - 5 * 86_400_000)
-    await put('files/live/saved'); await row({ id: 'r_saved', chat: live, key: 'files/live/saved', state: 'saved', createdAtMs: 1, turn: 't1' })
+    await put('files/live/saved'); await put('files/live/saved.pdf')
+    await row({ id: 'r_saved', chat: live, key: 'files/live/saved', state: 'saved', createdAtMs: 1, turn: 't1', preview: 'files/live/saved.pdf' })
     await put('files/live/old'); await row({ id: 'r_old', chat: live, key: 'files/live/old', state: 'saved', createdAtMs: 1, turn: 't0', replacedAtMs: 2 })
     await put('files/live/input'); await row({ id: 'r_input', chat: live, key: 'files/live/input', state: 'saved', createdAtMs: 1, kind: 'input' })
     await put('files/trash/saved'); await row({ id: 'r_trash', chat: trashed, key: 'files/trash/saved', state: 'saved', createdAtMs: 1, turn: 't2' })
     await put('files/trash/pend'); await row({ id: 'r_trash_pending', chat: trashed, key: 'files/trash/pend', state: 'pending', createdAtMs: T0, turn: 't3' })
     const far = T0 + 400 * 86_400_000
     const r = await sweep(far, { confirmQueued: t => t === 't3' })
-    expect(r).toMatchObject({ scanned: 5, orphansDeleted: 0, pendingExpired: 0 })
+    expect(r).toMatchObject({ scanned: 6, orphansDeleted: 0, pendingExpired: 0 })
     expect(await rows()).toEqual(['r_input', 'r_old', 'r_saved', 'r_trash', 'r_trash_pending'])
-    expect(await keys()).toEqual(['files/live/input', 'files/live/old', 'files/live/saved', 'files/trash/pend', 'files/trash/saved'])
+    expect(await keys()).toEqual(['files/live/input', 'files/live/old', 'files/live/saved', 'files/live/saved.pdf', 'files/trash/pend', 'files/trash/saved'])
   })
 
   it('a key another row names survives its pending duplicate expiring', async () => {
@@ -247,6 +248,9 @@ describe('0121 indexes and the key invariant (review of #199)', () => {
     const named = await plan(namedSql(3), 'a', 'b', 'c')
     expect(named.join(' | ')).toMatch(/SEARCH chat_files USING (COVERING )?INDEX chat_files_r2_key/)
     expect(named.some(d => /^SCAN chat_files/.test(d))).toBe(false)
+    const previews = await plan(namedPreviewSql(3), 'a', 'b', 'c')
+    expect(previews.join(' | ')).toMatch(/SEARCH chat_files USING (COVERING )?INDEX chat_files_preview_key/)
+    expect(previews.some(d => /^SCAN chat_files/.test(d))).toBe(false)
     const pending = await plan(PENDING_SQL, 1, -1, -1, '', 100)
     expect(pending.join(' | ')).toContain('chat_files_pending')
     expect(pending.some(d => /^SCAN chat_files$/.test(d))).toBe(false)

@@ -53,7 +53,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `house/chat-pdf-report.js` | The PDF skill: a one-page report of last week's orders is saved and opens in the side panel (judge title, table and no raw markdown from the stills) |
 | `vendors` | `house/connect-deferred-xero.js` | A deferred vendor gets the calm "isn't available yet" notice from house's server (the demo has no connect flow) |
 | | `house/connect-detect-google.js` | Google Drive's official Workspace MCP address asks for a sign-in, never says connected; closed at the sign-in, nothing left behind |
-| | `house/connect.js@Klaviyo`, `@Customer.io` | A real connect: consent, Review the tools, Confirm and connect, then one entry left |
+| | `house/connect.js@Klaviyo`, `@Customer.io` | A real connect: consent, connected with the default levels, then one entry left |
 | | `house/routine-runs.js` | No failed, lost, missed or partly unread run in the last 24 h (up to 6 routines) |
 | `fix` | `house/fix-from-today.js@start`, `@card`, `@change`, `@approve`, `@result`, `@undo`, `@release`, `@tidy` | A real problem fixed from Today, one journey in stages (below): the card's button, one card, Change something, a new version, one yes, the counted line on Today and in the task, then the undo |
 | `worth` | `house/results.js` | Results on the brand's own records: every number of the month's sentence opens a list exactly that long, and nothing claims money saved. Read-only |

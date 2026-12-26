@@ -7,7 +7,7 @@ import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from './prompts.t
 import { routinesSignal } from './signal.ts'
 import type { SlotRow } from './rows.ts'
 import { BACKSTOP_MS } from './limits.ts'
-import { MIN, addPerson, at, db, fresh, harness, insertRoutine, insertSlot, routine, setStage, setZone, slotsOf } from './test-kit.ts'
+import { MIN, addPerson, at, db, fresh, harness, insertRoutine, insertSlot, routine, setZone, slotsOf } from './test-kit.ts'
 
 const CREATOR = 'm_w2_signal_creator'
 const SIX = at('2026-06-01T10:00:00Z')
@@ -20,7 +20,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   await fresh()
   await setZone('America/New_York')
-  await setStage('Act')
 })
 
 describe('routinesSignal (test 12)', () => {

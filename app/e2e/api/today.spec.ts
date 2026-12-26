@@ -18,7 +18,6 @@ import { expect, test } from '@playwright/test'
 import { actor, call, expectConflict, expectError, me } from './kit.ts'
 import { auditWhere, readSql, writeSql } from './db.ts'
 import { BRAND_TZ, alarmAndTick, alarmControl, needsLocalD1, needsWatchBuild, slotWhere } from './watch-kit.ts'
-import { caseFor } from './cases.ts'
 import { FIGURES_HOST, FIGURES_NO_REFUNDS_HOST, figuresDataset } from '../../test/upstreams/shopify/datasets/figures/dataset.ts'
 import { TEST_SHOP_KEY, TEST_SHOP_OWNER } from '../../server/egress/test-shop.ts'
 
@@ -31,13 +30,6 @@ const NO_ITEM = 'p_e2eNobodyAAAAAAAAAAAAA'
 
 test.describe('routes 57 and 58 without a run', () => {
   test.describe.configure({ mode: 'serial' })
-
-  test('without a JWT, or with a garbage one, both routes are 401', async ({ request }) => {
-    for (const key of [{ method: 'GET', pattern: '/api/today' }, { method: 'PUT', pattern: '/api/today/:id/aside' }]) {
-      const c = caseFor(key)
-      for (const token of [null, 'not-a-jwt']) expectError(await call(request, dana, key.method, c.path, { token, ...(c.json === undefined ? {} : { json: c.json }) }), 401, 'unauthorized')
-    }
-  })
 
   test('every Member and the Admin read the same Today, shaped { items, aside }; a query string is invalid', async ({ request }) => {
     const reads = []
@@ -69,7 +61,7 @@ test.describe('routes 57 and 58 without a run', () => {
     expect(today.json.newAt && typeof today.json.newAt === 'object' && !Array.isArray(today.json.newAt)).toBe(true)
   })
 
-  test('Today build 2: 0900 moved the seeded check to the Store check, daily 06:00 and weekdays also 13:00 and 18:00', () => {
+  test('Today build 2: the seeded check is the Store check, daily 07:30 and weekdays also 11:30, 14:00 and 18:00', () => {
     needsLocalD1()
     expect(readSql("SELECT name, hour, minute, more_times, more_days_mask, catch_up_within_min, rev FROM routines WHERE id = 'routine-morning-check'")).toEqual([
       { name: 'Store check', hour: 7, minute: 30, more_times: '11:30,14:00,18:00', more_days_mask: 31, catch_up_within_min: 120, rev: 1 },

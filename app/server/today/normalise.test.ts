@@ -89,11 +89,12 @@ describe('structural errors are invalid_result', () => {
   for (const [name, mutate] of MUTATIONS) it(`${name}`, () => expect(bad(mutate(result()))).toBe(true))
 
   test.prop([fc.constantFrom(...MUTATIONS), fc.integer({ min: 0, max: 9 })])('a mutation stays invalid whatever else the result holds', ([, mutate], extra) => {
-    // The mutation carries its own valid-or-not items; padding with valid items can't make an invalid result valid, because the
-    // structural error is in the one it mutated (or the result itself).
+    // The padding is valid on its own, so the mutation is the only thing that can make the result invalid.
+    const pads = KIND_KEYS.filter(k => k !== 'late-orders').slice(0, extra).map(k => item(k, { area: PROBLEM_KINDS[k].area, sev: PROBLEM_KINDS[k].sevs[0] }))
+    expect(bad(result({ items: pads }))).toBe(false)
     const m = mutate(result()) as Record<string, unknown>
     const padded = typeof m === 'object' && m !== null && Array.isArray(m.items) && m.items.length > 0
-      ? { ...m, items: [...(m.items as unknown[]), ...Array.from({ length: extra }, (_, i) => item(`pad-${i}`))].slice(0, 10) }
+      ? { ...m, items: [...(m.items as unknown[]), ...pads].slice(0, 10) }
       : m
     expect(bad(padded)).toBe(true)
   })

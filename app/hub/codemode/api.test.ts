@@ -8,9 +8,10 @@
 import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { BYTES_MESSAGE, CALLS_MESSAGE, CLOSED_MESSAGE, ScriptApi, type ScriptClient } from './api'
+import { CODE_BYTES_MESSAGE, CODE_CALLS_MESSAGE, CODE_CLOSED_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES } from './caps'
 import type { HubResult } from '../index/contract'
+import { noTools } from './testing/kit'
 import type { ScriptToolAnswer, ScriptTools } from './types'
 
 type Pending = { document: string; resolve: (r: HubResult<{ data: unknown }>) => void }
@@ -56,7 +57,7 @@ async function settle(): Promise<void> {
 describe('ScriptApi', () => {
   it('sends the pinned API version and returns { data }', async () => {
     const c = new HandClient()
-    const api = new ScriptApi(c, '2026-10')
+    const api = new ScriptApi(c, '2026-10', {}, noTools)
     const p = api.graphql('{ shop { currencyCode } }', { a: 1 })
     await settle()
     c.pending[0]!.resolve({ ok: true, value: { data: { shop: { currencyCode: 'USD' } } } })
@@ -66,29 +67,29 @@ describe('ScriptApi', () => {
 
   it('the call past MAX_CALLS throws without reaching the client', async () => {
     const c = instant(() => ({ n: 1 }))
-    const api = new ScriptApi(c, '2026-10')
+    const api = new ScriptApi(c, '2026-10', {}, noTools)
     for (let i = 0; i < MAX_CALLS; i++) await api.graphql('{ a }')
-    await expect(api.graphql('{ a }')).rejects.toThrow(CALLS_MESSAGE)
+    await expect(api.graphql('{ a }')).rejects.toThrow(CODE_CALLS_MESSAGE)
     expect(c.calls).toBe(MAX_CALLS)
   })
 
-  it('reading 4 MiB + 1 byte in all throws on the call that crosses', async () => {
+  it('reading MAX_READ_BYTES + 1 byte in all throws on the call that crosses', async () => {
     // JSON of a string of n characters is n + 2 bytes.
     const half = MAX_READ_BYTES / 2 - 2
     // Two strings fill the budget exactly; the third answer, `0`, is one byte more.
     const c = instant(i => (i < 2 ? 'x'.repeat(half) : 0))
-    const api = new ScriptApi(c, '2026-10')
+    const api = new ScriptApi(c, '2026-10', {}, noTools)
     await api.graphql('{ a }')
     await api.graphql('{ a }')
     expect(api.bytes).toBe(MAX_READ_BYTES)
-    await expect(api.graphql('{ a }')).rejects.toThrow(BYTES_MESSAGE)
+    await expect(api.graphql('{ a }')).rejects.toThrow(CODE_BYTES_MESSAGE)
   })
 
   test.prop([fc.integer({ min: 2, max: MAX_CALLS }), fc.array(fc.nat(), { minLength: MAX_CALLS, maxLength: MAX_CALLS })])(
     'Promise.all over n calls: never two in flight, answered in call order',
     async (n, order) => {
       const c = new HandClient()
-      const api = new ScriptApi(c, '2026-10')
+      const api = new ScriptApi(c, '2026-10', {}, noTools)
       const all = Promise.all(Array.from({ length: n }, (_, i) => api.graphql(`{ q${i} }`)))
       for (let i = 0; i < n; i++) {
         await settle()
@@ -104,15 +105,15 @@ describe('ScriptApi', () => {
   it('after close, queued and new calls are refused without reaching the client; a late answer is dropped', async () => {
     const c = new HandClient()
     let refused = 0
-    const api = new ScriptApi(c, '2026-10', { refused: () => refused++ })
+    const api = new ScriptApi(c, '2026-10', { refused: () => refused++ }, noTools)
     const first = api.graphql('{ one }')
     const queued = api.graphql('{ two }')
     await settle()
     api.close()
     c.pending[0]!.resolve({ ok: true, value: { data: 'late' } })
-    await expect(first).rejects.toThrow(CLOSED_MESSAGE)
-    await expect(queued).rejects.toThrow(CLOSED_MESSAGE)
-    await expect(api.graphql('{ three }')).rejects.toThrow(CLOSED_MESSAGE)
+    await expect(first).rejects.toThrow(CODE_CLOSED_MESSAGE)
+    await expect(queued).rejects.toThrow(CODE_CLOSED_MESSAGE)
+    await expect(api.graphql('{ three }')).rejects.toThrow(CODE_CLOSED_MESSAGE)
     expect(c.seen.map(s => s.document)).toEqual(['{ one }'])
     expect(refused).toBe(3)
   })
@@ -125,18 +126,18 @@ describe('ScriptApi', () => {
       { ok: false, error: { code: 'write_refused', message: 'writes are refused' } },
     ]
     const c = { i: 0, async graphql() { return answers[c.i++]! } }
-    const api = new ScriptApi(c, '2026-10')
+    const api = new ScriptApi(c, '2026-10', {}, noTools)
     await expect(api.graphql('{ a }')).rejects.toThrow(/^upstream_rejected: upstream rejected the request$/)
     await expect(api.graphql('{ a }')).rejects.toThrow(/^invalid_args: invalid arguments: field not allowed$/)
     await expect(api.graphql('{ a }')).rejects.toThrow(/^invalid_args: invalid arguments$/)
     await expect(api.graphql('{ a }')).rejects.toThrow(/^write_refused: writes are refused$/)
   })
 
-  it('after the 4 MiB total is crossed, later calls never reach the client (review L2)', async () => {
+  it('after MAX_READ_BYTES is crossed, later calls never reach the client', async () => {
     const c = instant(i => (i === 0 ? 'x'.repeat(MAX_READ_BYTES) : 0))
-    const api = new ScriptApi(c, '2026-10')
-    await expect(api.graphql('{ a }')).rejects.toThrow(BYTES_MESSAGE)
-    await expect(api.graphql('{ a }')).rejects.toThrow(BYTES_MESSAGE)
+    const api = new ScriptApi(c, '2026-10', {}, noTools)
+    await expect(api.graphql('{ a }')).rejects.toThrow(CODE_BYTES_MESSAGE)
+    await expect(api.graphql('{ a }')).rejects.toThrow(CODE_BYTES_MESSAGE)
     expect(c.calls).toBe(1)
   })
 
@@ -166,8 +167,8 @@ describe('ScriptApi', () => {
       deep,
       { [Symbol('s')]: 1 },
     ]
-    // A fresh object per case: the 10-call cap would otherwise answer first.
-    for (const [i, v] of refused.entries()) await expect(new ScriptApi(c, '2026-10').graphql('{ a }', v), `case ${i}`).rejects.toThrow(/^invalid_args: /)
+    // A fresh object per case: the cap on calls would otherwise answer first.
+    for (const [i, v] of refused.entries()) await expect(new ScriptApi(c, '2026-10', {}, noTools).graphql('{ a }', v), `case ${i}`).rejects.toThrow(/^invalid_args: /)
     expect(called).toBe(false)
     expect(upstream).toBe(0)
   })
@@ -175,7 +176,7 @@ describe('ScriptApi', () => {
   it('a __proto__ key stays a plain key on the copy', async () => {
     const seen: unknown[] = []
     const c = { async graphql(_d: string, v?: Record<string, unknown>) { seen.push(v); return { ok: true as const, value: { data: null } } } }
-    await new ScriptApi(c, '2026-10').graphql('{ a }', JSON.parse('{"__proto__": {"polluted": 1}, "q": "x"}'))
+    await new ScriptApi(c, '2026-10', {}, noTools).graphql('{ a }', JSON.parse('{"__proto__": {"polluted": 1}, "q": "x"}'))
     const v = seen[0] as Record<string, unknown>
     expect(Object.getPrototypeOf(v)).toBe(Object.prototype)
     expect(JSON.stringify(v)).toBe('{"__proto__":{"polluted":1},"q":"x"}')
@@ -184,7 +185,7 @@ describe('ScriptApi', () => {
   it('variables: functions, toJSON callbacks, class instances and over 16 KiB never reach the client; the client gets a plain copy (review H1)', async () => {
     const seen: unknown[] = []
     const c = { async graphql(_d: string, v?: Record<string, unknown>) { seen.push(v); return { ok: true as const, value: { data: null } } } }
-    const api = new ScriptApi(c, '2026-10')
+    const api = new ScriptApi(c, '2026-10', {}, noTools)
     let called = false
     const refused: unknown[] = [
       { f: () => 1 },
@@ -208,7 +209,7 @@ describe('ScriptApi', () => {
 
   it('a non-string query or non-plain variables never reach the client', async () => {
     const c = instant(() => null)
-    const api = new ScriptApi(c, '2026-10')
+    const api = new ScriptApi(c, '2026-10', {}, noTools)
     await expect(api.graphql(42)).rejects.toThrow(/invalid_args/)
     await expect(api.graphql('{ a }', [1])).rejects.toThrow(/invalid_args/)
     await expect(api.graphql('{ a }', new Date())).rejects.toThrow(/invalid_args/)

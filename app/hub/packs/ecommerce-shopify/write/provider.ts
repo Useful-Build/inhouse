@@ -22,7 +22,7 @@
 // - https://shopify.dev/docs/api/admin-graphql/latest/objects/Shop (`currencyCode`)
 import type { HubErrorCode, WriteResult } from '../../../index/contract'
 import { hubError } from '../../../index/errors'
-import type { ShopifyConfig, Upstream } from '../signin/provider'
+import { readCapped, type ShopifyConfig, type Upstream } from '../signin/provider'
 
 export const SHOPIFY_WRITE_API_VERSION = '2026-10'
 export const SHOPIFY_WRITE_ACCOUNT = 'shopify:store' as const
@@ -75,40 +75,6 @@ export const writeErr = (code: HubErrorCode, sent: 'no' | 'unknown', detail?: st
   error: hubError(code, detail, retryAfterMs),
   sent,
 })
-
-type Capped = { ok: true; text: string } | { ok: false; reason: 'too_large' | 'failed' }
-
-async function readCapped(res: Response, limit: number): Promise<Capped> {
-  if (!res.body) return { ok: true, text: '' }
-  const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > limit) {
-        await reader.cancel().catch(() => {})
-        return { ok: false, reason: 'too_large' }
-      }
-      chunks.push(value)
-    }
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
-  const all = new Uint8Array(total)
-  let at = 0
-  for (const c of chunks) {
-    all.set(c, at)
-    at += c.byteLength
-  }
-  try {
-    return { ok: true, text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(all) }
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
-}
 
 /**
  * Runs `fn` under a deadline: at `ms` the signal aborts and the answer is `onDeadline()`, even when the upstream ignores

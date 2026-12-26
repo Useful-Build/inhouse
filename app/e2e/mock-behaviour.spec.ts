@@ -74,10 +74,7 @@ test('Mock: a schedule and a time make exactly one routine, Regenerate updates i
   await shot(page, 'mock-routine-made')
 
   // Regenerate: the new answer's routine replaces the old one, it isn't a second.
-  const answer = msgs(page).filter({ hasText: 'Created routine' }).last()
-  await answer.hover()
-  await answer.getByRole('button', { name: 'Regenerate' }).click()
-  await expect(stop(page)).toHaveCount(0, { timeout: 15_000 })
+  await regenerate(page, 'Created routine')
   await expect(routineCards(page)).toHaveCount(1)
   expect(await routineNames(page)).toBe(before + 1)
 

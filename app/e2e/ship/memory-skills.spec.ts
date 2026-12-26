@@ -20,20 +20,21 @@
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
 //   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
 //   PHONE=1 npx playwright test e2e/ship/memory-skills.spec.ts --project=ship-desktop --project=ship-phone
-import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { needsContainer } from '../api/chat-kit.ts'
 import { actor, putSetting } from '../api/kit.ts'
 import type { Actor } from '../api/kit.ts'
-import { originFor, people, signInAs } from '../support/clients/real.js'
-import type { Who } from '../support/clients/real.js'
+import { people } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
-import { settleAnimations } from '../support/settle-animations.js'
 import {
   BRAND_SKILL_SAVED_ANSWER, BRAND_SKILL_SAVE_INPUT, LEARNING_OFF_ANSWER, LEARNING_SAVED_ANSWER, MEMORY_RECALL_NONE, MEMORY_SAVE_TEXT,
   TEAM_FACT_CHANGED_ANSWER, TEAM_FACT_SAVED_ANSWER, memoryRecallAnswer, teamFactReworded, teamFactText,
 } from '../../test/scripted-model/scenarios.ts'
+import { pickFast } from '../support/composer.js'
+import { phone, shot, ready, openAs, pageFor, api, closeOpenedAfterEach } from '../support/ship.js'
 
-const phone = () => test.info().project.name === 'ship-phone'
+
+closeOpenedAfterEach()
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -50,52 +51,6 @@ const SKILL = BRAND_SKILL_SAVE_INPUT.name
 /** The line the saved skill's body ends with, once its frontmatter is dropped. */
 const SKILL_BODY_LINE = 'Read the wholesale orders.'
 
-/** Waits for menus and windows to finish their finite animations, then attaches a screenshot named by the item. */
-async function shot(page: Page, name: string) {
-  // The words of an answer are revealed over about a second (reveal.ts) and the log is busy until they are all there: shoot the finished answer.
-  await expect(page.locator('[role="log"][aria-busy="true"]')).toHaveCount(0)
-  await settleAnimations(page)
-  await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
-}
-
-async function ready(page: Page) {
-  if (phone()) await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible()
-  else await expect(page.getByRole('button', { name: /, account and settings$/ })).toBeVisible()
-}
-
-// One browser context per person, so a second person's tab never shares the first one's sign-in header. The test's own
-// `context` and `page` are the first person; the others close after the test.
-const opened: BrowserContext[] = []
-test.afterEach(async () => { for (const c of opened.splice(0)) await c.close() })
-
-async function newContext(browser: Browser): Promise<BrowserContext> {
-  const { viewport, hasTouch, isMobile, userAgent, deviceScaleFactor } = test.info().project.use
-  const context = await browser.newContext({ viewport, hasTouch, isMobile, userAgent, deviceScaleFactor })
-  opened.push(context)
-  return context
-}
-
-async function openAs(context: BrowserContext, page: Page, who: Who, hash = '') {
-  await signInAs(context, who)
-  await page.goto(`${originFor(who)}/${hash}`)
-  await ready(page)
-}
-
-/** A new tab for someone, loaded. */
-async function pageFor(browser: Browser, who: Who, hash = ''): Promise<Page> {
-  const context = await newContext(browser)
-  const page = await context.newPage()
-  await openAs(context, page, who, hash)
-  return page
-}
-
-/** A request from inside the page: same origin, so it carries the page's sign-in and Origin. */
-async function api(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
-  return page.evaluate(async ([m, p, b]) => {
-    const res = await fetch(p as string, { method: m as string, ...(b === null ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) })
-    return { status: res.status, json: await res.json().catch(() => null) }
-  }, [method, path, body ?? null] as const)
-}
 
 /** Goes to a screen by its hash, as the sidebar's rows do (on a phone the drawer stays out of the way). */
 async function goTo(page: Page, hash: string) {
@@ -123,17 +78,6 @@ async function settingsPage(page: Page, group: 'Your settings' | 'Team settings'
   await accountItem(page, group)
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: label, exact: true }).click()
   await expect(h1(page)).toHaveText(label)
-}
-
-/** Chooses the Fast model (Sonnet): the composer's default is Opus, and the scripted model answers only for Sonnet. */
-async function pickFast(page: Page) {
-  const modelMenu = page.getByRole('button', { name: /^Model:/ })
-  const plusMenu = page.getByRole('button', { name: 'Attach, tools and model' })
-  await expect(modelMenu.or(plusMenu), 'the composer shows neither a "Model: ..." button nor an "Attach, tools and model" button').toBeVisible({ timeout: 60_000 })
-  if (await modelMenu.isVisible()) await modelMenu.click()
-  else await plusMenu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
-  await page.keyboard.press('Escape')
 }
 
 /** A person starts a chat from New Task with a message, on the Fast model, and waits for the answer `says` (the scripted turn's words). */

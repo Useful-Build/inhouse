@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
-import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET, type ShopifyUpstreamOptions } from '../../../test/upstreams/shopify/server'
+import { createShopifyUpstream, type ShopifyUpstreamOptions } from '../../../test/upstreams/shopify/server'
 import { buildDataset, parseCurlOutput, runStep, StepError } from '../../../test/upstreams/shopify/step'
-import { CASES, type LiveCase } from '../../../test/connectors/shopify/cases'
-import { handDataset } from './test-kit'
+import { CASES, gapWindowOf, minuteWindowOf, wholeMinuteFromWindowOf, windowCases, windowOf, windowSource, type LiveCase } from '../../../test/connectors/shopify/cases'
+import { fakeClient, handDataset, token } from './test-kit'
 
-// Test 9 of the brief's section 9: the step engine proven offline, with the recorded upstream as the "store" and its
+// The step engine proven offline, with the recorded upstream as the "store" and its
 // answers written as `curl -i` text with harness noise around them.
 
 const SHOP = 'example-fixture'
@@ -46,28 +46,18 @@ async function curlText(store: Store, token: string, requestFile: string, noise 
   return noise ? `Command running in background\n${text}\n\n[exit code 0]\n` : text
 }
 
-async function grantToken(store: Store): Promise<string> {
-  const res = await store(
-    new Request(`https://${SHOP}.myshopify.com/admin/oauth/access_token`, {
-      method: 'POST',
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: TEST_CLIENT_ID, client_secret: TEST_CLIENT_SECRET }).toString(),
-    }),
-  )
-  return ((await res.json()) as { access_token: string }).access_token
-}
-
 /** Drives start and ingest to done against `storeData`, as the orchestrator would with curl. Returns the step dir. */
 async function drive(storeData: unknown, mode: 'record' | 'check', cases: readonly LiveCase[], options: ShopifyUpstreamOptions = {}, committed?: unknown) {
   const dir = mkdtempSync(join(tmpdir(), 'shopify-step-'))
   const store = createShopifyUpstream(storeData, options)
-  const token = await grantToken(store)
+  const tok = await token(store)
   let message = await runStep({ SHOPIFY_STEP: 'start', SHOPIFY_STEP_MODE: mode, SHOPIFY_STEP_DIR: dir }, { cases, committed })
   const commands: string[] = []
   for (let i = 0; i < 200 && message.startsWith('next:'); i++) {
     commands.push(message)
     const file = /--data-binary @(\S+)$/.exec(message)![1]!
     const response = join(dir, `response-${i}.txt`)
-    writeFileSync(response, await curlText(store, token, file))
+    writeFileSync(response, await curlText(store, tok, file))
     message = await runStep({ SHOPIFY_STEP: 'ingest', SHOPIFY_STEP_DIR: dir, SHOPIFY_STEP_RESPONSE: response }, { cases })
   }
   return { dir, message, commands }
@@ -120,19 +110,15 @@ describe('the step engine, offline', { timeout: 30_000 }, () => {
   })
 
   it('fails when an order with refunds or returns escaped the refunds or returns pass', async () => {
-    for (const plant of [
-      // Refunded, but its financial status keeps it out of the refunds pass's search.
-      (d: any) => (d.orders.find((o: any) => o.name === '#1003').displayFinancialStatus = 'PAID'),
-    ]) {
-      const store = recordable()
-      plant(store)
-      const { dir } = await drive(store, 'record', HAND_CASES.slice(0, 1))
-      const out = mkdtempSync(join(tmpdir(), 'shopify-out-'))
-      await expect(runStep({ SHOPIFY_STEP: 'finish', SHOPIFY_STEP_DIR: dir, SHOPIFY_STEP_OUT: out, SHOPIFY_SHOP: SHOP }, { cases: HAND_CASES.slice(0, 1) })).rejects.toThrow(
-        /missing from the (refunds|returns) pass/,
-      )
-      expect(readdirSync(out)).toEqual([])
-    }
+    const store = recordable()
+    // Refunded, but its financial status keeps it out of the refunds pass's search.
+    store.orders.find((o: any) => o.name === '#1003').displayFinancialStatus = 'PAID'
+    const { dir } = await drive(store, 'record', HAND_CASES.slice(0, 1))
+    const out = mkdtempSync(join(tmpdir(), 'shopify-out-'))
+    await expect(runStep({ SHOPIFY_STEP: 'finish', SHOPIFY_STEP_DIR: dir, SHOPIFY_STEP_OUT: out, SHOPIFY_SHOP: SHOP }, { cases: HAND_CASES.slice(0, 1) })).rejects.toThrow(
+      /missing from the (refunds|returns) pass/,
+    )
+    expect(readdirSync(out)).toEqual([])
     // The fake's searches agree with its own fields, so a returns-pass miss is built directly: the orders pass shows a
     // return status, the returns pass came back without that order.
     const order = (checkDataset(recordable()).orders.find(o => o.name === '#1004')!) as Record<string, unknown>
@@ -141,13 +127,11 @@ describe('the step engine, offline', { timeout: 30_000 }, () => {
   })
 
   it('window cases: one boundary inside the recorded dates, so the upper bound excludes something', async () => {
-    const { windowOf, windowCases, windowSource } = await import('../../../test/connectors/shopify/cases')
     expect(windowOf(['2026-11-10T08:00:00Z', '2026-11-19T10:00:00.500Z', '2026-11-12T10:30:00Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-12T10:30:00Z' })
     expect(windowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:00Z'])).toBeNull()
     // The minute case rounds the median up to the next whole minute; the mid-gap bound sits halfway across the
     // widest gap above the median (here 12 Nov 10:30 to 19 Nov 10:00), on a whole second, and only as far up as `reach`
     // dates keep the date under the median in view.
-    const { gapWindowOf, minuteWindowOf } = await import('../../../test/connectors/shopify/cases')
     expect(minuteWindowOf(['2026-11-10T08:00:00Z', '2026-11-19T10:00:00.500Z', '2026-11-12T10:30:00Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-12T10:31:00Z' })
     expect(minuteWindowOf(['2026-11-10T08:00:00Z', '2026-11-12T10:30:41Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-12T10:31:00Z' })
     expect(minuteWindowOf(['2026-11-10T08:00:00Z'])).toBeNull()
@@ -161,7 +145,6 @@ describe('the step engine, offline', { timeout: 30_000 }, () => {
     expect(gapWindowOf(['2026-11-10T08:00:00Z'])).toBeNull()
     // The whole-minute case starts at the newest order on a whole minute that the compared pages hold, and ends where the
     // minute case does; none within `reach`, no case.
-    const { wholeMinuteFromWindowOf } = await import('../../../test/connectors/shopify/cases')
     const mixed = ['2026-11-10T07:59:00Z', '2026-11-10T08:00:00Z', '2026-11-10T08:00:30Z', '2026-11-10T09:15:07Z', '2026-11-12T10:30:41Z', '2026-11-12T10:30:50Z', '2026-11-19T10:00:00Z']
     // Median 09:15:07, so the bound is 09:16:00; the newest whole-minute order under it, 08:00:00, is third from the top.
     expect(wholeMinuteFromWindowOf(mixed)).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-10T09:16:00Z' })
@@ -194,7 +177,7 @@ describe('the step engine, offline', { timeout: 30_000 }, () => {
       'refunds in a closed window',
     ])
     for (const c of cases) {
-      const r = await (await import('../../../test/connectors/shopify/run')).runCase({ ...c, pages: 10 }, (await import('./test-kit')).fakeClient())
+      const r = await (await import('../../../test/connectors/shopify/run')).runCase({ ...c, pages: 10 }, fakeClient())
       if (!r.ok) throw new Error(r.error.code)
       const got = r.value.flatMap(p => (p as { items: unknown[] }).items).length
       const all = c.tool === 'orders_search' ? src.processedAt.length : src.refundCreatedAt.length

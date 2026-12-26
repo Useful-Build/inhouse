@@ -4,7 +4,7 @@ import type { Dataset, OrderNode, ProductNode } from '../../../test/upstreams/sh
 import { createShopifyUpstream, parseOperation, queryCost } from '../../../test/upstreams/shopify/server'
 import { LIMITS, STOCK_LEVELS_PAGE, STOCK_SALES_PAGE } from './documents'
 import { checkShopifyFields } from './scope/fields'
-import { call, dataClient, handDataset, signInClient } from './test-kit'
+import { call, dataClient, handDataset, iso, signInClient, usd, value } from './test-kit'
 import { variablesFor as levelsVariables } from './tools/stock-levels-page'
 import { variablesFor as salesVariables } from './tools/stock-sales-page'
 
@@ -17,11 +17,9 @@ import { variablesFor as salesVariables } from './tools/stock-sales-page'
 // - a full page costs more than Shopify's 1,000 points.
 
 const L = LIMITS.stock
-const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' } })
 const vid = (n: number) => `gid://shopify/ProductVariant/${n}`
 interface Line { v: number | null; q: number }
 interface Spec { n: number; at: number; lines: Line[]; cancelled?: boolean; test?: boolean }
-const iso = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z')
 
 const order = (s: Spec): OrderNode => ({
   id: `gid://shopify/Order/${s.n}`, name: `#${s.n}`, processedAt: iso(s.at), updatedAt: iso(s.at), cancelledAt: s.cancelled ? iso(s.at) : null, displayFinancialStatus: 'PAID',
@@ -44,23 +42,18 @@ const clientOf = (orders: Spec[], products: ProductNode[] = []) => signInClient(
 type Client = ReturnType<typeof clientOf>
 
 interface Page { days: { date: string; units: { variant: string; n: number }[] }[]; longOrders: string[]; nextCursor: string | null }
-const read = async <T>(name: string, input: unknown, client: Client): Promise<T> => {
-  const r = await call(name, input, client)
-  if (!r.ok) throw new Error(`${name}: ${r.error.code}`)
-  return r.value as T
-}
 /** Every page of a range, each long order read whole in between, summed by day and variant. */
 async function readAll(range: { tz: string; from: string; to: string }, first: number, client: Client): Promise<Record<string, number>> {
   const sums: Record<string, number> = {}
   const add = (p: Page) => { for (const d of p.days) for (const u of d.units) sums[`${d.date} ${u.variant}`] = (sums[`${d.date} ${u.variant}`] ?? 0) + u.n }
   let after: string | null = null
   do {
-    const p: Page = await read<Page>('stock_sales_page', { ...range, first, ...(after === null ? {} : { after }) }, client)
+    const p: Page = await value<Page>('stock_sales_page', { ...range, first, ...(after === null ? {} : { after }) }, client)
     add(p)
     for (const o of p.longOrders) {
       let lines: string | null = null
       do {
-        const part: Page = await read<Page>('stock_sales_page', { ...range, order: o, ...(lines === null ? {} : { after: lines }) }, client)
+        const part: Page = await value<Page>('stock_sales_page', { ...range, order: o, ...(lines === null ? {} : { after: lines }) }, client)
         add(part)
         lines = part.nextCursor
       } while (lines !== null)
@@ -110,7 +103,7 @@ describe('stock_levels_page', () => {
       product(1, { available: 12, incoming: [3, 4], cost: '4.50', vendor: 'Kestrel Supply' }), product(2, { vendor: ' example shop ', cost: '0.00' }), product(3, { cost: '0.125' }),
       product(4, { status: 'ARCHIVED' }), product(5, { available: -2, tracked: false, sku: null }),
     ])
-    const v = await read<Levels>('stock_levels_page', { ids: [5, 9, 1, 2, 3, 4].map(vid) }, client)
+    const v = await value<Levels>('stock_levels_page', { ids: [5, 9, 1, 2, 3, 4].map(vid) }, client)
     expect(v.gone).toEqual([vid(9), vid(4)])
     expect(v.currency).toBe('USD')
     expect(v.items.map(i => [i.id, i.available, i.incoming, i.vendor, i.unitCost, i.tracked, i.sku])).toEqual([
@@ -122,7 +115,7 @@ describe('stock_levels_page', () => {
   /** Product 1 is at one location more than a page of `variants` reads, the rest at exactly as many as it does. */
   const incomingOf = (variants: number, levels: number) => {
     const client = clientOf([], Array.from({ length: variants }, (_, i) => product(i + 1, { incoming: Array.from({ length: levels + (i === 0 ? 1 : 0) }, () => 1) })))
-    return async (n: number) => (await read<Levels>('stock_levels_page', { ids: Array.from({ length: n }, (_, i) => vid(i + 1)) }, client)).items.map(i => i.incoming)
+    return async (n: number) => (await value<Levels>('stock_levels_page', { ids: Array.from({ length: n }, (_, i) => vid(i + 1)) }, client)).items.map(i => i.incoming)
   }
   it('a variant at more locations than a page reads has no incoming sum until it is read alone', async () => {
     const incoming = incomingOf(L.variants, L.levels)

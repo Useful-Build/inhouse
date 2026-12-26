@@ -15,7 +15,7 @@ const effort = (page: Page, mode: string, value: string) => page.getByRole('comb
 const modeSwitch = (page: Page, mode: string) => page.getByRole('switch', { name: `${mode}: the team can use this model` })
 const box = async (loc: ReturnType<Page['locator']>) => { const b = await loc.boundingBox(); expect(b).not.toBeNull(); return b! }
 
-test('Models: Max, Smart, Fast and Instant with Smart default and no add-on; switching one off hides it; effort persists and Reset demo clears it', async ({ page }) => {
+test('Models: Max, Smart, Fast and Instant with Smart default; switching one off hides it; effort persists and Reset demo clears it', async ({ page }) => {
   await start(page)
   await picker(page, 'Smart').click()
   const items = page.getByRole('menuitemradio')
@@ -29,8 +29,6 @@ test('Models: Max, Smart, Fast and Instant with Smart default and no add-on; swi
   await expect(items.nth(3)).toContainText('Instant')
   await expect(items.nth(3)).toContainText('Haiku 5.5 · Simple lookups and sorting · Lowest cost')
   await expect(items.nth(1)).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByText('Add-on')).toHaveCount(0)
-  await expect(page.getByText('Second opinion')).toHaveCount(0)
   await expect(page.getByText('Admins choose which models the team can use, in Settings.')).toBeVisible()
   await keep(page, '1440-mode-picker')
   await page.keyboard.press('Escape')

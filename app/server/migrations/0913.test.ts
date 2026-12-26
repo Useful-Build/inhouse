@@ -13,18 +13,16 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { RoutineRow } from '../routines/rows.ts'
 import { slotsDue } from '../routines/slots.ts'
 import { decideSlots } from '../routines/tick.ts'
+import { entriesOf, statementsOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
 const db = e.RESTORE_DB
-const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
 const m0913 = migrations.find(m => m.name.startsWith('0913_'))
-const statements = (m0913?.queries ?? []).map(clean).filter(q => q.length > 0)
+const statements = statementsOf(m0913)
 const CHECK = 'routine-morning-check'
 type Row = Record<string, unknown>
-const schema = async () => (await db.prepare(
-  "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY type, name",
-).all()).results
+const schema = () => entriesOf(db)
 const routineRows = async () => (await db.prepare('SELECT * FROM routines ORDER BY id').all<Row>()).results
 let before: Row[]
 let after: Row[]

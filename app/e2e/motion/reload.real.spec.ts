@@ -7,27 +7,19 @@
 //  - the new-task hero shows in any frame;
 //  - raw markdown (text waiting for the markdown renderer) shows in any frame;
 //  - the layout shifts (the browser's own score) by more than 0.02 after the rows came.
-// A line its flow misses today is recorded, not checked: `MISSED_TODAY` below (budget.ts says how a fix turns it on).
 // Runs in the `motion-real` project only (MOTION=1 with the test build: `gh workflow run motion`).
 import { firstRowsFrame, framesWhere, layoutShiftAfter, sampleFramesFromLoad, saveFrames, stateOf, stateRuns, statesForward } from '../support/frames.js'
 import type { FrameState } from '../support/frames.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 import { MARKS_JS, budget, ms, report, settleMarks } from './budget.js'
-import type { MissedToday } from './budget.js'
 import { heldChat } from './held-chat.js'
 
-/**
+/*
  * The reload budgets (budget.ts says what a number means). Missed before the open path's fix (10 runs, 2026-12-11): the
  * new-task hero showed for 1 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows). The
  * address's chat is now read with the first reads and is never the new-task screen, so no hero frame is allowed.
  */
-export const MISSED_TODAY = {
-  forwardOnly: null,
-  noHero: null,
-  noRawMarkdown: null,
-  noShiftAfterRows: null,
-} satisfies MissedToday
 /** The hero sits between the shell and the skeleton: its frames are `noHero`'s, and the order still catches any step back. */
 const ORDER: readonly FrameState[] = ['blank', 'shell', 'hero', 'skeleton', 'rows']
 const MAX_SHIFT = 0.02
@@ -81,12 +73,12 @@ test('a reload of a chat\'s address: states only move forward, never the hero or
       first_shown_frame_ms: firstShown === -1 ? null : ms(frames[firstShown]!.t), first_shown_state: firstShown === -1 ? null : stateOf(frames[firstShown]!),
       app_shell_ms: ms(m['app-shell']), app_ready_ms: ms(m['app-ready']),
     }
-    report('reload', measured, MISSED_TODAY)
+    report('reload', measured)
     saveFrames(test.info(), 'reload', run, measured)
 
-    budget('steps back in the states', MISSED_TODAY.forwardOnly, back.length, 0, back.length === 0 ? `states: ${states.join(' > ')}` : back.slice(0, 5).join('; '))
-    budget('hero frames', MISSED_TODAY.noHero, hero, 0, `${hero} hero frames`)
-    budget('raw markdown frames', MISSED_TODAY.noRawMarkdown, raw, 0, `${raw} raw markdown frames`)
-    budget('layout shift after the rows', MISSED_TODAY.noShiftAfterRows, shift, MAX_SHIFT, `${shift.toFixed(3)}`)
+    budget('steps back in the states', back.length, 0, back.length === 0 ? `states: ${states.join(' > ')}` : back.slice(0, 5).join('; '))
+    budget('hero frames', hero, 0, `${hero} hero frames`)
+    budget('raw markdown frames', raw, 0, `${raw} raw markdown frames`)
+    budget('layout shift after the rows', shift, MAX_SHIFT, `${shift.toFixed(3)}`)
   } finally { chat.release(); chat.releaseSteps() }
 })

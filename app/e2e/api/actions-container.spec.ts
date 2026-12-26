@@ -11,7 +11,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { ACTION_DONE, ACTION_STARTED, ACTION_TAG, APPROVAL_ASKED } from '../../test/scripted-model/scenarios/actions.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
-import { hook, hubCall, setCeiling } from './fakes-kit.ts'
+import { hubCall, setCeiling, cardsIn, tagWriteCount } from './fakes-kit.ts'
 import { actor, call } from './kit.ts'
 
 const dana = actor('memberA')
@@ -19,16 +19,7 @@ const TAG_ADD = 'shopify.order.tag_add'
 test.describe.configure({ mode: 'serial' })
 
 interface Card { id: string; rev: number; state: string; kind: string }
-const cardsOf = async (request: APIRequestContext, chatId: string): Promise<Card[]> => {
-  const r = await call(request, dana, 'GET', `/api/actions?chatId=${encodeURIComponent(chatId)}`)
-  expect(r.status, r.text).toBe(200)
-  return r.json.items as Card[]
-}
-const tagWrites = async (request: APIRequestContext): Promise<number> => {
-  const r = await hook(request, { op: 'state' })
-  expect(r.status, r.text).toBe(200)
-  return (r.json.shopifyWrite as { writes: { variables: { tags?: string[] } }[] }).writes.filter(w => w.variables.tags?.includes(ACTION_TAG)).length
-}
+const cardsOf = (request: APIRequestContext, chatId: string) => cardsIn<Card>(request, dana, chatId)
 
 test.beforeAll(async ({ request }) => {
   if (!process.env.E2E_TEST_BUILD_REMOTE) return
@@ -45,7 +36,7 @@ test.afterAll(async ({ request }) => {
 test('the agent\'s write tool waits for the person\'s OK, and the sent result comes back inline in the same turn', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(300_000)
-  const before = await tagWrites(request)
+  const before = await tagWriteCount(request, ACTION_TAG)
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:action-tag-add tag order 9001')
   // The card appears while the tool call waits; allow it once (an earlier "Always allow" may have approved it already).
@@ -59,7 +50,7 @@ test('the agent\'s write tool waits for the person\'s OK, and the sent result co
   // The turn's text, in order: the words before the write call, then the answer once its result is back.
   expect(textOf(answer)).toBe(`${ACTION_STARTED}\n${ACTION_DONE}`)
   expect((await cardsOf(request, chat)).map(c => [c.id, c.state])).toEqual([[card!.id, 'sent']])
-  expect(await tagWrites(request)).toBe(before + 1)
+  expect(await tagWriteCount(request, ACTION_TAG)).toBe(before + 1)
   // The turn's stored messages carry the card's `ask` part.
   const stored = (await call(request, dana, 'GET', `/api/chats/${chat}`)).json.messages as { turnId: string; part?: { type: string; actionId?: string } }[]
   expect(stored.filter(m => m.turnId === sent.turnId && m.part?.type === 'ask').map(m => m.part!.actionId)).toEqual([card!.id])

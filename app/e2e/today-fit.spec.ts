@@ -252,20 +252,6 @@ for (const viewport of [{ width: 1100, height: 800 }, { width: 1440, height: 800
     expect(card.y - (sw.y + sw.height), `the switch touches the front card at ${label}`).toBeGreaterThan(0)
   })
 
-  test(`At ${label} the handled list keeps its gap, the switch and the composer at the foot`, async ({ fx, page }) => {
-    await open(page, fx, 'All handled', viewport)
-    await expect(page.locator('[data-scene-card=handled]')).toBeVisible()
-    await atRest(page)
-    await stacked(page, label)
-    await switchVisible(page, label)
-    const sw = await box(switchBox(page))
-    const slab = await box(page.locator('[data-scene-card=handled]'))
-    const gap = slab.y - (sw.y + sw.height)
-    expect(gap, `handled list gap at ${label}`).toBeGreaterThanOrEqual(7)
-    expect(gap, `handled list gap at ${label}`).toBeLessThanOrEqual(9)
-    expect(await frame(page).evaluate(el => el.style.getPropertyValue('--today-scale')), `handled list scaled at ${label}`).toBe('')
-  })
-
   test(`At ${label} a scene stays inside the middle, clears the dock and keeps the composer at the foot`, async ({ fx, page }) => {
     await open(page, fx, 'Quiet day', viewport)
     await expect(page.locator('[data-scene=clear]')).toBeVisible()
@@ -282,23 +268,23 @@ for (const viewport of [{ width: 1100, height: 800 }, { width: 1440, height: 800
   })
 }
 
-test('The day\'s handled list keeps a gap below the switch and fits a short window', async ({ fx, page }) => {
-  await open(page, fx, 'All handled', { width: 1280, height: 720 })
-  await expect(page.locator('[data-scene-card=handled]')).toBeVisible()
-  await atRest(page)
-  const sw = await box(switchBox(page))
-  const slab = await box(page.locator('[data-scene-card=handled]'))
-  expect(slab.y - (sw.y + sw.height)).toBeGreaterThanOrEqual(7)
-  expect(slab.y - (sw.y + sw.height)).toBeLessThanOrEqual(9)
-  expect(await frame(page).evaluate(el => el.style.getPropertyValue('--today-scale'))).toBe('')
-  const docked = page.locator('[data-today-frame] > [data-bottom-dock] [data-composer]')
-  await expect(docked).toBeVisible()
-  const pill = await box(composer(page))
-  const foot = await box(frame(page))
-  const footGap = foot.y + foot.height - (pill.y + pill.height)
-  expect(footGap).toBeGreaterThanOrEqual(0)
-  expect(footGap).toBeLessThan(40)
-})
+for (const viewport of [{ width: 1100, height: 800 }, { width: 1440, height: 800 }, { width: 2560, height: 1440 }, { width: 1280, height: 720 }]) {
+  const label = `${viewport.width} x ${viewport.height}`
+  test(`At ${label} the handled list keeps its gap, the switch and the composer at the foot`, async ({ fx, page }) => {
+    await open(page, fx, 'All handled', viewport)
+    await expect(page.locator('[data-scene-card=handled]')).toBeVisible()
+    await atRest(page)
+    await stacked(page, label)
+    await switchVisible(page, label)
+    const sw = await box(switchBox(page))
+    const slab = await box(page.locator('[data-scene-card=handled]'))
+    const gap = slab.y - (sw.y + sw.height)
+    expect(gap, `handled list gap at ${label}`).toBeGreaterThanOrEqual(7)
+    expect(gap, `handled list gap at ${label}`).toBeLessThanOrEqual(9)
+    await expect(page.locator('[data-today-frame] > [data-bottom-dock] [data-composer]')).toBeVisible()
+    expect(await frame(page).evaluate(el => el.style.getPropertyValue('--today-scale')), `handled list scaled at ${label}`).toBe('')
+  })
+}
 
 test('The header sits 44px from the page\'s edges on a wide screen with the sidebar open and collapsed', async ({ fx, page }) => {
   await open(page, fx, 'Busy morning', { width: 1920, height: 1080 })

@@ -14,7 +14,7 @@ import { LeftOutSchema } from '../../shared/contract/check-rules.ts'
 import type { LeftOutCount } from '../../shared/contract/today-reasons.ts'
 import { isModelStop } from '../../shared/today-cards.ts'
 import type { ModelStop } from '../../shared/today-cards.ts'
-import { KIND_TOOLS } from './coverage.ts'
+import { KIND_TOOLS, SKIP_NOTES } from './coverage.ts'
 import { z } from 'zod'
 
 export interface SlotFacts {
@@ -159,7 +159,7 @@ export function todayView(input: { nowMs: number; tz: string; routine: RoutineFa
 
 const firstTime = (r: RoutineFacts) => `${pad(r.hour)}:${pad(r.minute)}`
 /** A valid (ended) run's end; a valid run without one is a broken row. */
-function endOf(s: SlotFacts): number {
+export function endOf(s: SlotFacts): number {
   if (s.ended_at_ms === null) throw new Error(`todayView: the ended run ${s.slot_key} has no end time`)
   return s.ended_at_ms
 }
@@ -222,10 +222,9 @@ export function skippedToolsOf(cards: readonly Card[]): TodaySkippedTool[] {
   return CHECK_TOOLS.flatMap(tool => {
     const gaps = unitsOf(tool).map(gapOf)
     if (!gaps.every(g => card.areas.includes(g))) return []
-    return [{ tool, name: CHECK_TOOL_NAMES[tool], reason: 'not_read' as const, areaNote: `Couldn't read ${gaps.map(gapWords).join(', ')}`, at }]
+    return [{ tool, name: CHECK_TOOL_NAMES[tool], reason: 'not_read' as const, areaNote: skippedNote(tool, 'not_read'), at }]
   })
 }
-export const skippedToolOf = (cards: readonly Card[]): string | null => skippedToolsOf(cards)[0]?.tool ?? null
 
 /** The store check's sources, in reading order, and the Shopify reads each is made of (the prompt's tool list). */
 export const CHECK_SOURCES: readonly { label: string; unit: StoredGap; reads: readonly string[] }[] = [
@@ -309,14 +308,8 @@ export function stoppedStepsOf(calls: readonly CallFacts[], plan: ProgressPlan |
 }
 
 /** Why a tool was skipped, in fixed words for its row (a `not_read` tool names the areas it couldn't read). */
-function skippedNote(tool: CheckTool, reason: TodaySkippedTool['reason']): string {
-  switch (reason) {
-    case 'not_read': return `Couldn't read ${unitsOf(tool).map(gapOf).map(gapWords).join(', ')}`
-    case 'login_expired': return 'Needs someone to sign in again'
-    case 'paused': return 'Paused in Tools'
-    case 'unavailable': return "Wasn't answering"
-  }
-}
+const skippedNote = (tool: CheckTool, reason: TodaySkippedTool['reason']): string =>
+  SKIP_NOTES[reason] ?? `Couldn't read ${unitsOf(tool).map(gapOf).map(gapWords).join(', ')}`
 
 const SKIP_REASONS: readonly string[] = ['not_read', 'login_expired', 'paused', 'unavailable']
 

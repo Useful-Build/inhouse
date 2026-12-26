@@ -6,13 +6,11 @@
 // - an order already on hold or shipped is sent anyway, or its refusal reads as something else;
 // - someone is notified.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AccountStatus, WriteResult } from '../index/contract'
-import { ok } from '../index/errors'
-import { parseKeyRing } from '../crypto/keyring'
-import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
+import type { WriteResult } from '../index/contract'
+import { START_MS } from '../signin/testing/kit'
 import { SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SCOPES } from '../packs/ecommerce-shopify/write/provider'
-import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/write/server'
+import { errorOf, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
+import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../test/upstreams/shopify/write/server'
 import { missingScopeOf } from '../../shared/missing-scope'
 import { orderPartOf } from '../../shared/order-part'
 import { settingRefusalOf } from '../../shared/setting-refusal'
@@ -29,21 +27,9 @@ afterEach(() => vi.restoreAllMocks())
 function world(...optional: string[]) {
   const fake = createShopifyWriteUpstream()
   if (optional.length > 0) fake.scope = [...SHOPIFY_WRITE_SCOPES, ...optional]
-  const ring = parseKeyRing(ringJson(['k1'], 'k1'))
-  const at = { iso: new Date(START_MS).toISOString(), ms: START_MS }
-  const status: AccountStatus = {
-    accountId: SHOPIFY_WRITE_ACCOUNT, state: 'active', kid: 'k1', expiresAt: at, scopes: ['read_orders'], lastError: null, paused: false,
-    kind: 'client_credentials', connectedBy: null, connectedAt: at, revokeFailedAt: null, needsReconnect: false,
-  }
-  let store = new MemStore()
-  const newCore = () => new ShopifyWriteCore({
-    store, now: () => START_MS, upstream: async () => fake.fetch, keyring: async () => ring,
-    config: () => ({ shop: SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }),
-    accountStatus: async () => ok(status),
-  })
-  let core = newCore()
+  let core = writeCore(fake)
   /** The next call asks Shopify for a new token, as it does once the old one expired. */
-  const regrant = () => { store = new MemStore(); core = newCore() }
+  const regrant = () => { core = writeCore(fake) }
   const run = (operation: string, args: unknown) => core.run({ operation, accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, args })
   const hold = (n: number, reason = 'oversold') => run('shopify.order.hold', { orderId: ORDER(n), reason })
   const release = (n: number) => run('shopify.order.release_hold', { orderId: ORDER(n) })
@@ -61,10 +47,6 @@ function world(...optional: string[]) {
     }
   }
   return { fake, regrant, hold, release, parts, answer }
-}
-const errorOf = (r: WriteResult) => {
-  if (r.ok) throw new Error('expected a refusal')
-  return r.error
 }
 const refusal = (r: WriteResult) => {
   expect(r).toMatchObject({ ok: false, sent: 'no' })

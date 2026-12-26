@@ -1,6 +1,6 @@
 // A returning visitor keeps their demo: the browser storage that main's build wrote before the agent seam -- a started
 // chat, a draft, the model pick and an approval mid-hold -- opens on the new build with all of it intact.
-// The fixture is e2e/support/fixtures/demo-storage-pre-seam.json (captured by support/capture/demo-storage.capture.ts).
+// The fixture is e2e/support/fixtures/demo-storage-pre-seam.json.
 import { readFileSync } from 'node:fs'
 import { expect, test } from './support/fx.js'
 import type { Page } from '@playwright/test'

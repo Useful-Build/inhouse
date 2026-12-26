@@ -24,7 +24,7 @@ export interface Viewer { id: string; admin: boolean }
 const VISIBLE = "(n.audience = 'team' OR (n.audience = 'admins' AND ? = 1) OR (n.audience = 'member' AND n.audience_member_id = ?))"
 const visibleArgs = (v: Viewer): [number, string] => [v.admin ? 1 : 0, v.id]
 
-/** D1 binds at most 100 parameters per statement; a read call carries up to 100 ids. */
+/** D1 binds at most 100 parameters per statement; markRead carries up to 100 ids. */
 const IDS_PER_STATEMENT = 90
 
 export function noticeReader({ db }: { db: D1Database }) {
@@ -42,30 +42,21 @@ export function noticeReader({ db }: { db: D1Database }) {
          WHERE ${VISIBLE} ORDER BY n.at_ms DESC, n.id DESC LIMIT 50`,
         v.id, ...visibleArgs(v),
       ))
-      const ids = [...new Set(rows.map(r => r.person_id).filter((x): x is string => x !== null))]
       const names = new Map<string, string>()
-      for (let i = 0; i < ids.length; i += IDS_PER_STATEMENT) {
-        const chunk = ids.slice(i, i + IDS_PER_STATEMENT)
+      // Each list is a field of the 50 rows above, so one statement always holds it.
+      const addNames = async (ids: readonly unknown[], table: string, idColumn: string, and = ''): Promise<void> => {
+        const unique = [...new Set(ids.filter((x): x is string => typeof x === 'string'))]
+        if (unique.length === 0) return
         const got = await all<{ id: string; name: string }>(db, stmt(
-          `SELECT id, name FROM members WHERE id IN (${chunk.map(() => '?').join(',')}) AND name IS NOT NULL AND pseudonymised_at_ms IS NULL`, ...chunk,
+          `SELECT ${idColumn} AS id, name FROM ${table} WHERE ${idColumn} IN (${unique.map(() => '?').join(',')})${and}`, ...unique,
         ))
-        for (const m of got) names.set(m.id, m.name)
+        for (const g of got) names.set(g.id, g.name)
       }
-      const connections = [...new Set(rows.map(r => (JSON.parse(r.fields_json) as { connection?: unknown }).connection).filter((x): x is string => typeof x === 'string'))]
-      for (let i = 0; i < connections.length; i += IDS_PER_STATEMENT) {
-        const chunk = connections.slice(i, i + IDS_PER_STATEMENT)
-        const got = await all<{ account_id: string; name: string }>(db, stmt(
-          `SELECT account_id, name FROM tool_connections WHERE account_id IN (${chunk.map(() => '?').join(',')})`, ...chunk,
-        ))
-        for (const c of got) names.set(c.account_id, c.name)
-      }
+      const fields = rows.map(r => JSON.parse(r.fields_json) as { connection?: unknown; routine?: unknown })
+      await addNames(rows.map(r => r.person_id), 'members', 'id', ' AND name IS NOT NULL AND pseudonymised_at_ms IS NULL')
+      await addNames(fields.map(f => f.connection), 'tool_connections', 'account_id')
       // A routine's name, deleted or not: the notice told of a run that happened.
-      const routines = [...new Set(rows.map(r => (JSON.parse(r.fields_json) as { routine?: unknown }).routine).filter((x): x is string => typeof x === 'string'))]
-      for (let i = 0; i < routines.length; i += IDS_PER_STATEMENT) {
-        const chunk = routines.slice(i, i + IDS_PER_STATEMENT)
-        const got = await all<{ id: string; name: string }>(db, stmt(`SELECT id, name FROM routines WHERE id IN (${chunk.map(() => '?').join(',')})`, ...chunk))
-        for (const r of got) names.set(r.id, r.name)
-      }
+      await addNames(fields.map(f => f.routine), 'routines', 'id')
       return { rows, names }
     },
 

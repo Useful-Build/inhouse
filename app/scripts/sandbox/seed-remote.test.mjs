@@ -5,7 +5,7 @@
 //     recorded, a rolled-back batch recorded, a value rendered wrong);
 //  3. it seeds a database that already has people, or seeds before checking;
 //  4. it runs with a missing argument instead of stopping (exit 2);
-//  5. (eval, p3-eval-observability rev 2 rec 2) in eval mode it seeds any database but the eval deployment's own, or the
+//  5. (eval) in eval mode it seeds any database but the eval deployment's own, or the
 //     candidate mode seeds the eval deployment's.
 // Oracles: a fake wrangler that records every call; for 2, the literal seed facts (the brand's people, roles and
 // statuses, and its audit lines by action, as server/seed/seed.test.ts counts them) checked on the REPLAYED database,

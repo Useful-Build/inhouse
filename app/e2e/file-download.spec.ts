@@ -1,6 +1,5 @@
 // A file in the conversation has a Download button: Download <file name>, which fetches it through the client and saves it.
-// The demo serves a small sample file, so the whole path (chip, click, saved file) runs without a server. On the real client
-// an attachment's download answers 404 until the composer's upload is wired to route 39 (the upload PR).
+// The demo serves a small sample file, so the whole path (chip, click, saved file) runs without a server.
 // A file the agent saves opens in the side panel beside the chat (a page, a sheet, a workbook, a PDF, a deck's PDF preview,
 // Markdown, JSON or text); a picture or a video it saves shows under the answer and opens in the media viewer. The demo's
 // answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).

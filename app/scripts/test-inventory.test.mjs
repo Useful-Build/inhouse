@@ -1,11 +1,11 @@
 // The test inventory script's own fixtures: a removed id, a duplicate, a new skip and an empty project each
 // fail; the same tests in a new layout pass. Inputs are built in memory in each reader's real shape.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { check, compare, FORMAT, main, markdown, parseDeclarations, removals, removalsMarkdown, toInventory } from './test-inventory.mjs'
 import Reporter from './test-inventory-vitest-reporter.mjs'
 
@@ -59,13 +59,6 @@ describe('reading the inputs', () => {
   test('a timed out or interrupted Playwright test counts as failed', () => {
     const r = toInventory(pwReport({ 'a.spec.ts': [pwSpec('a.spec.ts', 'x', ['desktop', 'timedOut']), pwSpec('a.spec.ts', 'y', ['desktop', 'interrupted'])] }))
     expect(r.tests.map(t => t.status)).toEqual(['failed', 'failed'])
-  })
-  test('a vitest list: paths relative to the root, the property seed dropped', () => {
-    const r = toInventory([{ name: 'p > holds (with seed=-12345)', file: '/repo/app/server/p.test.ts', projectName: 'server' }], { root: '/repo/app' })
-    expect(r.tests).toEqual([{ project: 'server', file: 'server/p.test.ts', title: 'p > holds', status: 'listed' }])
-  })
-  test('a vitest list path outside the root is refused, not guessed', () => {
-    expect(() => toInventory([{ name: 'x', file: '/elsewhere/p.test.ts', projectName: 'node' }], { root: '/repo/app' })).toThrow(/outside \/repo\/app/)
   })
   test('--suite prefixes every project', () => {
     expect(toInventory(inv([['node', 'a.test.ts', 'x']]), { suite: 'contract-real' }).tests[0].project).toBe('contract-real/node')
@@ -155,8 +148,7 @@ describe('check', () => {
 })
 
 describe('the command line', () => {
-  // realpath: the child's cwd is the resolved path (macOS's /var is /private/var), and the list's paths must sit under it.
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'test-inventory-')))
+  const dir = mkdtempSync(path.join(tmpdir(), 'test-inventory-'))
   const put = (name, data) => { const f = path.join(dir, name); writeFileSync(f, JSON.stringify(data)); return f }
   const run = (...args) => {
     try { return { code: 0, out: execFileSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }) } }
@@ -175,7 +167,7 @@ describe('the command line', () => {
   })
   test('normalize writes an inventory; check reads it', () => {
     const out = path.join(dir, 'n.json')
-    expect(run('normalize', put('list.json', [{ name: 'x', file: path.join(dir, 'a.test.ts'), projectName: 'node' }]), '--out', out).code).toBe(0)
+    expect(run('normalize', put('list.json', inv([['node', 'a.test.ts', 'x', 'listed']])), '--out', out).code).toBe(0)
     expect(JSON.parse(readFileSync(out, 'utf8')).tests).toEqual([{ project: 'node', file: 'a.test.ts', title: 'x', status: 'listed' }])
     expect(run('check', put('r.json', inv([['node', 'a.test.ts', 'x']])), '--collected', out, '--require', 'node').code).toBe(0)
   })
@@ -282,12 +274,8 @@ describe('removed: base against head (CH-05 automated, PR-7)', () => {
 })
 
 describe('the Vitest reporter', () => {
-  const restore = ({ out, suite }) => {
-    if (out === undefined) delete process.env.TEST_INVENTORY_OUT
-    else process.env.TEST_INVENTORY_OUT = out
-    if (suite === undefined) delete process.env.TEST_INVENTORY_SUITE
-    else process.env.TEST_INVENTORY_SUITE = suite
-  }
+  // CI's unit job runs this reporter too, with its own TEST_INVENTORY_OUT: this worker's copy is put back after.
+  afterEach(() => vi.unstubAllEnvs())
   const testCase = (projectName, fullName, state, extra = {}) => ({
     project: { name: projectName }, fullName, options: { mode: extra.mode ?? 'run' }, result: () => ({ state, note: extra.note }),
   })
@@ -296,18 +284,12 @@ describe('the Vitest reporter', () => {
   })
   test('writes each test with its project, the seed dropped, a skip with its note, and a file that failed to load', () => {
     const out = path.join(mkdtempSync(path.join(tmpdir(), 'test-inventory-reporter-')), 'inv.json')
-    // CI's unit job runs this reporter too, with its own TEST_INVENTORY_OUT: this worker's copy is put back after.
-    const saved = { out: process.env.TEST_INVENTORY_OUT, suite: process.env.TEST_INVENTORY_SUITE }
-    process.env.TEST_INVENTORY_OUT = out
-    process.env.TEST_INVENTORY_SUITE = 'contract-real'
-    try {
-      new Reporter().onTestRunEnd([
-        mod('src/a.test.ts', [testCase('node', 'a > holds (with seed=7)', 'passed'), testCase('node', 'a > later', 'skipped', { note: 'not yet', mode: 'skip' })]),
-        mod('src/broken.test.ts', [], 'failed'),
-      ], [{ message: 'unhandled rejection\nat x' }])
-    } finally {
-      restore(saved)
-    }
+    vi.stubEnv('TEST_INVENTORY_OUT', out)
+    vi.stubEnv('TEST_INVENTORY_SUITE', 'contract-real')
+    new Reporter().onTestRunEnd([
+      mod('src/a.test.ts', [testCase('node', 'a > holds (with seed=7)', 'passed'), testCase('node', 'a > later', 'skipped', { note: 'not yet', mode: 'skip' })]),
+      mod('src/broken.test.ts', [], 'failed'),
+    ], [{ message: 'unhandled rejection\nat x' }])
     expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual({
       format: FORMAT,
       errors: ['unhandled rejection'],
@@ -319,8 +301,7 @@ describe('the Vitest reporter', () => {
     })
   })
   test('refuses to start without TEST_INVENTORY_OUT', () => {
-    const saved = { out: process.env.TEST_INVENTORY_OUT, suite: process.env.TEST_INVENTORY_SUITE }
-    delete process.env.TEST_INVENTORY_OUT
-    try { expect(() => new Reporter()).toThrow(/TEST_INVENTORY_OUT/) } finally { restore(saved) }
+    vi.stubEnv('TEST_INVENTORY_OUT', undefined)
+    expect(() => new Reporter()).toThrow(/TEST_INVENTORY_OUT/)
   })
 })

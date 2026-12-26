@@ -15,10 +15,11 @@ import type { RunAccess } from '../routines/run-access.ts'
 
 const KEY = /^(\d{1,16})\.(\d{1,16})$/
 
+type TraceRun = RunAccess & { routine_id: string; chat_id: string }
+
 /** A routine run's report a line opens (route 175), only for a reader `mayReadRunChat` lets read it. */
-function runOf(json: string | null, reader: { memberId: string } | null): { run?: { routineId: string; chatId: string } } {
-  if (json === null || reader === null) return {}
-  const r = JSON.parse(json) as RunAccess & { routine_id: string; chat_id: string }
+function runOf(r: TraceRun | null, reader: { memberId: string } | null): { run?: { routineId: string; chatId: string } } {
+  if (r === null || reader === null) return {}
   return mayReadRunChat(r, reader.memberId) ? { run: { routineId: r.routine_id, chatId: r.chat_id } } : {}
 }
 
@@ -34,10 +35,13 @@ export async function listActivity(c: ApiCtx): Promise<Response> {
   const { rows, names, last } = await storesOf(c).activity.page({ limit: page.ok.limit, before })
   const p = c.principal
   const reader = p.kind === 'person' ? { memberId: p.memberId, admin: p.role === 'admin' } : null
-  const steps = ({ trace_creator: creator, trace_run: _run, ...row }: ReadLine) =>
-    (row.trace !== null && (reader === null || creator === null || !mayReadRoutineTrace(creator, reader)) ? { ...row, trace: null } : row)
+  const lineOf = ({ trace_run, ...row }: ReadLine) => {
+    const run = trace_run === null ? null : JSON.parse(trace_run) as TraceRun
+    const steps = reader !== null && run !== null && mayReadRoutineTrace(run.creator_id, reader)
+    return { ...renderLine(steps ? row : { ...row, trace: null }, names), ...runOf(run, reader) }
+  }
   return apiJson(ActivityPageSchema.parse({
-    items: rows.map(r => ({ ...renderLine(steps(r), names), ...runOf(r.trace_run, reader) })),
+    items: rows.map(lineOf),
     nextCursor: last === null ? null : encodeCursor(`${last.atMs}.${last.n}`),
   }))
 }

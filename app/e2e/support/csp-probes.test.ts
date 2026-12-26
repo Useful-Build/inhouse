@@ -9,7 +9,7 @@
 // The wrapper is a page at an address now, and only the navigation probe, refused by its frame-src, is let through
 // there; any other violation on it, or on a page at another address, is not.
 import { describe, expect, it } from 'vitest'
-import { FRAME_PAGE, isProbeViolation } from './csp-probes.ts'
+import { isProbeViolation } from './csp-probes.ts'
 import type { Violation } from './csp-probes.ts'
 
 const FRAME = 'about:srcdoc'
@@ -19,10 +19,6 @@ const WRAPPER = 'http://localhost:5193/diagram-wrapper'
 const v = (blocked: string, page: string, directive = 'img-src'): Violation => ({ directive, blocked, source: ':0', page })
 
 describe('the CSP violations the guard lets through', () => {
-  it("names the frame's page as srcdoc", () => {
-    expect(FRAME_PAGE).toBe(FRAME)
-  })
-
   it.each([
     ['a fetch probe stopped on the diagram frame', v('http://localhost:5193/fetch-probe/image-shape', FRAME)],
     ['the navigation probe stopped by the frame wrapper', v('https://nav-probe.invalid/nav-probe/off?data=figure', FRAME, 'frame-src')],

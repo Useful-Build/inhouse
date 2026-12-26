@@ -1,12 +1,16 @@
 // The notice store (0231 and `addNotice`), in the Workers runtime on the real migrations. Ways it can fail:
 //  1. a repeat of one id writes a second notice, or the audience-pair CHECK is swallowed (the writer's own statement must throw);
 //  2. a body gets into a template that doesn't allow one, or a notice holds a name;
-//  3. deleting a member's notices (`audience_member_id`) leaves their bodies behind, or their read rows.
+//  3. deleting a member's notices (`audience_member_id`) leaves their bodies behind, or their read rows;
+//  4. the bell shows an id, or nobody, where a person, a connection or a routine (deleted too) has a name.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { addNotice, checkNotice, NOTICE_INSERT_SQL, noticeInsert } from './store.ts'
 import type { NoticeInput } from './store.ts'
 import { NOTICE_TEMPLATES } from './templates.ts'
+import { noticeReader } from './read.ts'
+import { copiedConnection } from '../outbox/test-support.ts'
+import { insertRoutine, routine } from '../routines/test-kit.ts'
 
 const db = env.DB
 const NAME = 'Dana Fixture-Kim'
@@ -34,6 +38,19 @@ describe('notices', () => {
     }
     await addNotice(db, { ...base, id: 'n-run', link: { to: 'page', page: 'routines', run } }).run()
     expect(JSON.parse((await db.prepare("SELECT link_json FROM notices WHERE id = 'n-run'").first<string>('link_json'))!)).toEqual({ to: 'page', page: 'routines', run })
+  })
+
+  it('the list carries the name of each person, connection and routine its notices show (failure 4)', async () => {
+    await seed()
+    await copiedConnection(db, 'mcp:desk')
+    await insertRoutine(routine({ id: 'rt_gone', creator_id: 'm_dana', checked_until_ms: 1, name: 'Count stock', deleted_at_ms: 2 }))
+    await db.batch([
+      noticeInsert(db, { shown: { source: 'test', text: '{person} did it', who: 'W', fields: {} } }, { ...base, id: 'n-who', template: 'shown', fields: {}, personId: 'm_dana' }),
+      addNotice(db, { ...base, id: 'n-tool', template: 'connection_signin_ended', fields: { connection: 'mcp:desk' } }),
+      addNotice(db, { ...base, id: 'n-routine', template: 'routine_missed', fields: { routine: 'rt_gone' } }),
+    ])
+    const { names } = await noticeReader({ db }).list({ id: 'm_dana', admin: true })
+    expect([...names].sort()).toEqual([['m_dana', NAME], ['mcp:desk', 'Copied'], ['rt_gone', 'Count stock']])
   })
 
   it('a repeated id is one row; a CHECK failure aborts the batch instead of vanishing (failure 1)', async () => {

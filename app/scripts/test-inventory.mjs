@@ -8,7 +8,6 @@
 // inputs it reads, by shape:
 //   - a Playwright JSON report: `npx playwright test --reporter=json` (executed) or `--list --reporter=json` (collected);
 //     ci.yml's jobs write one beside every run (playwright.config.ts adds the json reporter on CI);
-//   - `vitest list --json=<file>` output (collected), whose paths are absolute: run `normalize` where it was made;
 //   - scripts/vitest-collect.mjs's output (collected, every test loaded as a run loads it; already an inventory);
 //   - an inventory this script or scripts/test-inventory-vitest-reporter.mjs wrote (format test-inventory/1).
 // A fast-check property's title carries its random seed (`(with seed=123)`); the seed is dropped from the id. A UUID in a
@@ -39,13 +38,12 @@
 //       Each declaration's line in the output says how many ids it excused.
 // A selector (--require) is `project`, `project|file` or `project|file|title prefix`.
 import { readFileSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const FORMAT = 'test-inventory/1'
 const STATUSES = new Set(['listed', 'passed', 'failed', 'skipped'])
 
-class UsageError extends Error {}
+export class UsageError extends Error {}
 
 /** A fast-check property's random seed, dropped so two runs of the same property share an id. */
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
@@ -85,25 +83,14 @@ function fromPlaywright(report) {
   return { format: FORMAT, errors, tests }
 }
 
-// `vitest list --json`: [{ name: 'describe > test', file: '/abs/path', projectName }]. Collected only.
-function fromVitestList(list, root) {
-  const tests = list.map(t => {
-    const rel = path.isAbsolute(t.file) ? path.relative(root, t.file) : t.file
-    if (rel.startsWith('..') || path.isAbsolute(rel)) throw new UsageError(`${t.file} is outside ${root}: normalize a vitest list where it was made`)
-    return entry(t.projectName || '(default)', rel.split(path.sep).join('/'), t.name, 'listed')
-  })
-  return { format: FORMAT, errors: [], tests }
-}
-
-/** Any input as an inventory. `root` relativizes a vitest list's absolute paths. */
-export function toInventory(data, { root = process.cwd(), suite } = {}) {
+/** Any input as an inventory. */
+export function toInventory(data, { suite } = {}) {
   let inv
   if (data?.format === FORMAT) {
     if (!Array.isArray(data.tests) || !Array.isArray(data.errors)) throw new UsageError('an inventory without tests or errors')
     inv = { format: FORMAT, errors: data.errors.map(String), tests: data.tests.map(t => entry(t.project, t.file, t.title, t.status, t.skip)) }
   } else if (Array.isArray(data?.suites) && data.config) inv = fromPlaywright(data)
-  else if (Array.isArray(data) && data.every(t => t && typeof t.name === 'string' && typeof t.file === 'string')) inv = fromVitestList(data, root)
-  else throw new UsageError('not a Playwright JSON report, a vitest list --json output or a test inventory')
+  else throw new UsageError('not a Playwright JSON report or a test inventory')
   if (suite) inv.tests = inv.tests.map(t => ({ ...t, project: `${suite}/${t.project}` }))
   return inv
 }
@@ -211,19 +198,18 @@ export function removals(base, head, { declared = [] } = {}) {
   return { ok: !undeclared.length && !unused.length && !tooBroad.length && !errors.length, base: base.tests.length, head: head.tests.length, undeclared, declared: declaredRemoved, perDeclaration, tooBroad, unused, added, errors }
 }
 
+/** A report's section: its count, then each item. */
+const section = (title, items) => [`- ${title}: ${items.length}`, ...items.map(i => `  - \`${i}\``)]
+
 export function removalsMarkdown(r) {
   const lines = [`Test inventory, base against head: ${r.base} before, ${r.head} after. ${r.ok ? 'No undeclared removal.' : 'FAIL.'}`, '']
-  const section = (title, items) => {
-    lines.push(`- ${title}: ${items.length}`)
-    for (const i of items) lines.push(`  - \`${i}\``)
-  }
-  section('Removed and not declared (declare each in app/test-removals.txt, or bring it back)', r.undeclared)
-  section('Removed as declared', r.declared)
-  section('Ids each declaration excused', r.perDeclaration)
-  section('Declarations too broad', r.tooBroad)
-  section('Declared but not removed (a typo or a stale line)', r.unused)
-  section('Run errors', r.errors)
-  section('Added', r.added)
+  lines.push(...section('Removed and not declared (declare each in app/test-removals.txt, or bring it back)', r.undeclared))
+  lines.push(...section('Removed as declared', r.declared))
+  lines.push(...section('Ids each declaration excused', r.perDeclaration))
+  lines.push(...section('Declarations too broad', r.tooBroad))
+  lines.push(...section('Declared but not removed (a typo or a stale line)', r.unused))
+  lines.push(...section('Run errors', r.errors))
+  lines.push(...section('Added', r.added))
   return lines.join('\n') + '\n'
 }
 
@@ -245,21 +231,18 @@ export function check(run, { collected, require = [] } = {}) {
 
 export function markdown(r) {
   const lines = [`Test inventory: ${r.before} before, ${r.after} after. ${r.ok ? 'Identical.' : 'Different.'}`, '']
-  const section = (title, items) => {
-    lines.push(`- ${title}: ${items.length}`)
-    for (const i of items) lines.push(`  - \`${i}\``)
-  }
-  section('Removed', r.removed)
-  section('Added', r.added)
-  section('Duplicated (ran more often after)', r.duplicated)
-  if (r.skipsCompared) section('New skips', r.newSkips)
+  lines.push(...section('Removed', r.removed))
+  lines.push(...section('Added', r.added))
+  lines.push(...section('Duplicated (ran more often after)', r.duplicated))
+  if (r.skipsCompared) lines.push(...section('New skips', r.newSkips))
   else lines.push('- New skips: not compared (one side is a collected list, not a run)')
-  section('Run errors', r.errors)
-  section('Required but empty after', r.empty)
+  lines.push(...section('Run errors', r.errors))
+  lines.push(...section('Required but empty after', r.empty))
   return lines.join('\n') + '\n'
 }
 
-function args(argv, multi) {
+/** `--key value` flags and the rest (`_`); a key in `multi` may repeat and is a list. */
+export function args(argv, multi = []) {
   const out = { _: [] }
   for (const k of multi) out[k] = []
   for (let i = 0; i < argv.length; i++) {
@@ -277,7 +260,7 @@ function args(argv, multi) {
 export function main(argv, log = console.log) {
   const [cmd, ...rest] = argv
   if (cmd === 'normalize') {
-    const o = args(rest, [])
+    const o = args(rest)
     if (!o._.length || !o.out) throw new UsageError('normalize <input>... --out <file> [--suite <label>]')
     const inv = merge(o._.map(f => readInput(f, { suite: o.suite })))
     writeFileSync(o.out, JSON.stringify(inv) + '\n')

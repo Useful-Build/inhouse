@@ -193,7 +193,6 @@ async function run(ops: Op[]): Promise<void> {
         if (n === 1) {
           expect(r.state === 'answered' || r.state === 'expired' || (r.state === 'closed' && r.answer !== null), JSON.stringify(r)).toBe(true)
           if (r.state === 'expired') expect(r.answer).toBeNull()
-          if (r.answer !== null) expect(r.answer).toBe(first.get(r.id) ?? r.answer)
         }
         if (first.has(r.id)) expect(r.answer).toBe(first.get(r.id))
         // The first answer wins: answered once, one `question.answered` line.

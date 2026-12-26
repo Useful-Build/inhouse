@@ -1,7 +1,5 @@
-// P3's chat registry entries (W1, p3-w1.md): `chats`, `chat_messages` (0100) and `tool_calls` (0101) join here in the
-// PRs that add their migrations. PR0 added the BrandAgent's `do` entry (PR0 binds the class in wrangler.product.jsonc
-// and the completeness test needs every bound class registered); W1's PR 4 completed it (p3-design sections 4.1, 4.10
-// and 11). Its SQLite names a member in `runs.owner_id`, `turns.owner_id`, `chat_state.owner_id`,
+// The chat registry entries: `chats`, `chat_messages`, `tool_calls` and the BrandAgent object. The object's SQLite names
+// a member in `runs.owner_id`, `turns.owner_id`, `chat_state.owner_id`,
 // `run_tokens.member_id`, every `turn.queued` event's `by` (`events.json:$.by`), the removed set (`authority.id` where
 // `kind = 'member'`) and who paused (`flags.value` where `key = 'paused_by'`). A socket's attachment holds the member id
 // too, in the runtime's socket state rather than SQLite: it lives at most an hour (the lease) and goes with the socket.

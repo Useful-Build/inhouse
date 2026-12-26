@@ -20,7 +20,7 @@ const seed = () => db.batch([
 describe('activity_lines', () => {
   it('refuses an UPDATE, and a repeated (source, key) leaves one line (failure 1)', async () => {
     await seed()
-    const line = { template: 'routine_made', fields: {}, kind: 'change', actorId: 'm_dana', atMs: 10 } as const
+    const line = { template: 'routine_made', fields: {}, actorId: 'm_dana', atMs: 10 } as const
     await db.batch([recordActivity(db, line, { source: 'routine', key: 'k-once' })])
     await db.batch([recordActivity(db, line, { source: 'routine', key: 'k-once' }), recordActivity(db, line, { source: 'routine', key: 'k-once' })])
     expect(await count('routine')).toBe(1)
@@ -31,7 +31,7 @@ describe('activity_lines', () => {
   it("a producer's batch that fails leaves no line (failure 2)", async () => {
     await seed()
     const before = await count('library')
-    const line = { template: 'library_deleted', fields: {}, kind: 'change', actorId: 'm_dana', atMs: 11 } as const
+    const line = { template: 'library_deleted', fields: {}, actorId: 'm_dana', atMs: 11 } as const
     await expect(db.batch([
       recordActivity(db, line, { source: 'library', key: 'k-rollback' }),
       db.prepare("INSERT INTO members (id, kind, status, created_at_ms) VALUES ('m_bad', 'nope', 'active', 1)"),
@@ -52,20 +52,20 @@ describe('activity_lines', () => {
 
   it('refuses a bad line before anything is built, and an unknown member fails the batch (failure 3)', async () => {
     await seed()
-    expect(() => recordActivity(db, { template: 'routine_failed', fields: { code: NAME }, kind: 'problem', atMs: 1 }, { source: 'routine-slot', key: 'k' })).toThrow()
-    await expect(db.batch([recordActivity(db, { template: 'routine_made', fields: {}, kind: 'change', actorId: 'm_nobody', atMs: 1 }, { source: 'routine', key: 'k-fk' })])).rejects.toThrow()
-    await db.batch([recordActivity(db, { template: 'routine_failed', fields: { code: 'run_failed' }, kind: 'problem', minStage: 1, trace: 'r_1', atMs: 12 }, { source: 'routine-slot', key: 'k-ok' })])
+    expect(() => recordActivity(db, { template: 'routine_failed', fields: { code: NAME }, atMs: 1 }, { source: 'routine-slot', key: 'k' })).toThrow()
+    await expect(db.batch([recordActivity(db, { template: 'routine_made', fields: {}, actorId: 'm_nobody', atMs: 1 }, { source: 'routine', key: 'k-fk' })])).rejects.toThrow()
+    await db.batch([recordActivity(db, { template: 'routine_failed', fields: { code: 'run_failed' }, trace: 'r_1', atMs: 12 }, { source: 'routine-slot', key: 'k-ok' })])
     const dump = JSON.stringify((await db.prepare('SELECT * FROM activity_lines').all()).results)
     expect(dump).not.toContain(NAME)
     expect(dump).not.toContain('Dana')
     const row = await db.prepare("SELECT min_stage, trace, fields_json, actor_id FROM activity_lines WHERE source_key = 'k-ok'").first()
-    expect(row).toEqual({ min_stage: 1, trace: 'r_1', fields_json: '{"code":"run_failed"}', actor_id: null })
+    expect(row).toEqual({ min_stage: null, trace: 'r_1', fields_json: '{"code":"run_failed"}', actor_id: null })
   })
 
   it('a guarded line follows its guard, in the same batch (failure 5)', async () => {
     await seed()
     await db.prepare('CREATE TABLE IF NOT EXISTS guard_probe (id TEXT PRIMARY KEY, n INTEGER NOT NULL)').run()
-    const line = { template: 'routine_changed', fields: {}, kind: 'change', actorId: 'm_dana', atMs: 20 } as const
+    const line = { template: 'routine_changed', fields: {}, actorId: 'm_dana', atMs: 20 } as const
     const keyed = async (key: string) => (await db.prepare("SELECT template, actor_id, at_ms, source_key FROM activity_lines WHERE source = 'routine' AND source_key = ?").bind(key).all()).results
     const guard = { sql: 'EXISTS (SELECT 1 FROM guard_probe WHERE id = ? AND n = ?)', params: ['p1', 2] }
     // The write matches a row: the line is there, with its own values (the guard's params come after them).

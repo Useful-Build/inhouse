@@ -13,7 +13,7 @@
 // comparison and no read.
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
-import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
+import { MORNING_CHECK_ROUTINE } from '../today/ids.ts'
 
 /** The most allowed calls one connection gets in one store check turn. */
 export const CHECK_TOOL_CALLS_MAX = 30

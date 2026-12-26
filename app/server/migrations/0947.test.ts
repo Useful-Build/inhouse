@@ -4,12 +4,11 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { expect, it } from 'vitest'
+import { entriesOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const db = e.RESTORE_DB
-const schema = async () => (await db.prepare(
-  "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT IN ('d1_migrations', 'usage_turns') ORDER BY type, name",
-).all()).results
+const schema = () => entriesOf(db, 'usage_turns')
 const turn = () => db.prepare('SELECT * FROM usage_turns').first<Record<string, unknown>>()
 
 it('adds one nullable JSON column to usage_turns and nothing else', async () => {

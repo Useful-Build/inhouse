@@ -18,7 +18,7 @@ import { expect, test } from '@playwright/test'
 import { actor, call, expectError } from './kit.ts'
 import type { Reply } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
-import { fakeState, hook, logMark, workerLogs } from './fakes-kit.ts'
+import { fakeState, hook, logMark, workerLogs, removeConnection } from './fakes-kit.ts'
 
 const admin = actor('admin')
 
@@ -51,10 +51,6 @@ async function prepare(request: APIRequestContext, slug: string) {
   expect(r.status, r.text).toBe(201)
   made.push(`mcp:${slug}`)
   return r.json as Record<string, any>
-}
-const remove = async (request: APIRequestContext, id: string) => {
-  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
-  expect([200, 404], r.text).toContain(r.status)
 }
 const giveKey = async (request: APIRequestContext, id: string, key: string) => noted(await call(request, admin, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key } }))
 const detail = async (request: APIRequestContext, id: string) => {
@@ -120,7 +116,7 @@ test('a built connector becomes a connected tool from its id alone: prepare, a w
     expect(checked.status, checked.text).toBe(200)
     expect(checked.json).toEqual({ listed: 3 })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -154,7 +150,7 @@ test('a marked read tool reads in chat, framed as outside data; an unconfirmed t
     expect(JSON.parse(framed.content[0]!)).toEqual({ orders: [expect.objectContaining({ id: 'o-1042', status: 'shipped' })] })
     expect((await rest(request)).requests.filter(r => r.query === '?query=shipped')).toContainEqual({ method: 'GET', path: '/api/v1/orders', query: '?query=shipped', credential: true, status: 200 })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 

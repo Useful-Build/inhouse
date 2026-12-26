@@ -14,7 +14,7 @@ const EXCLUDED: { rule: string; selector: string; why: string; states?: string[]
   // that hides focusable content still fails.
   { rule: 'aria-hidden-focus', selector: '[data-aria-hidden]', why: 'Radix hides the page while a select list is open', states: ['pop-settings-dropdown', 'pop-slack-channels'] },
   // A skill's page's try-it button reads "Ask: Use the "<skill>" skill: <example>" to a screen reader while it shows the skill's chip
-  // and the example beside it. Before Stage 2 no skill page was scanned; the button's words need their own change (UI, not sharing).
+  // and the example beside it. The button's words need their own change (UI, not sharing).
   { rule: 'label-content-name-mismatch', selector: '[data-skill-try]', why: 'the try-it button\'s name is longer than its visible words', states: ['act-skill-sharing', 'act-skill-share-question'] },
 ]
 

@@ -1,6 +1,6 @@
 // Page actions: Approvals edit, don't send and order; Today's dock (Tomorrow and Not a problem on a finding) with counts
 // that agree everywhere, survive a reload and clear on Reset demo; approving a set-aside problem anywhere clears it, and Activity logs
-// each set-aside; Tools has nothing to request; Usage bars by keyboard.
+// each set-aside; Usage bars by keyboard.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { dock, ringCards, setAsideOnToday } from './support/today-ring.js'
@@ -120,11 +120,9 @@ test('Today: snooze one finding and dismiss another; Today, the Approvals line a
   await expect(badge(page)).toContainText(String(3 + ASKS))
 })
 
-test('Tools: nothing to request; a disconnected tool has its own Reconnect; Pause access has Undo', async ({ fx, page }) => {
+test('Tools: a disconnected tool has its own Reconnect; Pause access has Undo', async ({ fx, page }) => {
   await start(page, fx, 'Tool disconnected', '#/tools')
   await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
-  // Requests to the Inhouse team are gone: no Request a tool and no Ask the team button.
-  await expect(page.getByRole('button', { name: /Request a tool|Ask the team|^Request$/ })).toHaveCount(0)
 
   await page.goto('/?demo#/tools/gorgias')
   // The page's own Reconnect sits beside Pause access, apart from the one in the disconnected banner.

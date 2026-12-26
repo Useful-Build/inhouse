@@ -4,7 +4,7 @@
 //  3. a new remote-only test joins the grep's set but not the tag's, or the other way round, or an untagged gated test
 //     sits in a file that already tags another;
 //  4. nothing ran at all, or a file asked for ran nothing (the current guard, kept until parity);
-//  5. an edit to chat-kit.ts or to the tags makes a current head look old, and the tag guard switches off with a warning;
+//  5. an edit to chat-kit.ts or to the tags switches the tag guard off;
 //  6. the script's gate drifts from the workflow's AGENT_GATE.
 // The fixtures are Playwright JSON reports cut to the fields the check reads; the real source scan runs on this tree.
 import { readFileSync, readdirSync } from 'node:fs'
@@ -73,26 +73,16 @@ describe('remote-cases.mjs', () => {
     expect(testsOf(r)).toEqual([{ id: 'api › api/jobs.spec.ts › a block › case', file: 'api/jobs.spec.ts', project: 'api', status: 'skipped', tags: ['@remote'], reasons: ['later'] }])
   })
 
-  test('a head from before the tags (no tag, no chat-kit check) gets the current guard alone, with a warning', () => {
-    const r = report(spec('api/jobs.spec.ts', 'one', [], t('expected')), spec('api/jobs.spec.ts', 'two', [], t('skipped', 'x')))
-    const out = checkRemote({ ...base, report: r, tagged: [], marker: false })
-    expect(out.errors).toEqual([])
-    expect(out.warnings).toEqual(['this head predates the @remote tags (no spec tags one and its e2e/api/chat-kit.ts doesn\'t require one), so only the current guard ran: merge main for the tag guard and the parity check'])
-    expect(checkRemote({ ...base, report: report(spec('api/jobs.spec.ts', 'one', [], t('skipped', 'x'))), tagged: [], marker: false }).errors).toEqual(expect.arrayContaining([`${A}: no test ran (1 listed, all skipped)`]))
-  })
-
-  // Failure 5: any tag, or the check, means the head has the change; one without the other is an error, not a fallback.
+  // Failure 5.
   test('tags without chat-kit\'s check, or the check without tags, is an error and keeps the tag guard on', () => {
     const r = report(spec('api/jobs.spec.ts', 'one', ['remote'], t('expected')), spec('api/jobs.spec.ts', 'two', ['remote'], t('skipped', 'x')))
     const noMarker = checkRemote({ ...base, report: r, marker: false })
-    expect(noMarker.warnings).toEqual([])
     expect(noMarker.errors).toEqual([
-      "specs tag tests @remote, but e2e/api/chat-kit.ts no longer shows needsContainer() requiring the tag (includes('@remote')): keep that check, or update MARKER in app/scripts/sandbox/remote-cases.mjs with it",
+      "e2e/api/chat-kit.ts no longer shows needsContainer() requiring the tag (includes('@remote')): keep that check, or update MARKER in app/scripts/sandbox/remote-cases.mjs with it",
       'api › api/jobs.spec.ts › two: tagged @remote, but it skipped on the deployment (x)',
     ])
     const noTags = checkRemote({ ...base, report: report(spec('api/jobs.spec.ts', 'one', [], t('expected'))), tagged: [], marker: true })
-    expect(noTags.warnings).toEqual([])
-    expect(noTags.errors).toEqual(expect.arrayContaining(['e2e/api/chat-kit.ts requires @remote, but no api or real spec tags a test @remote (a tag went missing)']))
+    expect(noTags.errors).toEqual(expect.arrayContaining(['no api or real spec tags a test @remote (a tag went missing)']))
   })
 
   // Failure 3, per test: the negative fixture is an untagged gated test in a file that already tags another.
@@ -157,10 +147,9 @@ describe('remote-cases.mjs', () => {
   test('the workflow passes the grep\'s file list, and the script\'s gate is AGENT_GATE', () => {
     expect(GATE_IN_SOURCE.source).toBe(specsStep.env.AGENT_GATE)
     expect(specsStep.run).toContain('--gated "$gated"')
-    expect(specsStep.run).not.toMatch(/--gate\s/)
   })
 
-  // Sonnet's review of #960: main's scripts sit in the workspace the PR's code runs in, so a spec could rewrite the
+  // main's scripts sit in the workspace the PR's code runs in, so a spec could rewrite the
   // verdict. Their hash is taken before any PR code runs, and every step that runs one checks it first.
   test('pr-code checks main\'s scripts against their hash, taken before any PR code, before each use', () => {
     const steps = WORKFLOW.jobs['pr-code'].steps

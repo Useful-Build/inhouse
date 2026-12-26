@@ -16,6 +16,9 @@ export const SHOPIFY_READ_SCOPES = ['read_orders', 'read_products', 'read_invent
  */
 export const ORDER_WINDOW_NOTE = 'Only orders from the last 60 days can be read: anything older is unread, not zero, so say so.'
 
+/** A product variant's id as Shopify answers it and the read tools take it. */
+export const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/[0-9]{1,20}$/
+
 /**
  * Nested limits per tool. Every result list is capped by one of these, so each tool's worst-case JSON stays under
  * 24 KiB (shape.test.ts computes it). A list without pageInfo (Order.refunds) is requested longer than its cap, so the

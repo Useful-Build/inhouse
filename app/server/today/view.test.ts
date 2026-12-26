@@ -18,7 +18,7 @@ import { cardProblem, toProblem } from './problem.ts'
 import { hides } from './store.ts'
 import { checkedWords, fixedWords, foundWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords, toolsOfSummary } from './words.ts'
 import { resultWords } from '../routines/store.ts'
-import { CHECK_SOURCES, clockWords, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, skippedToolsOf, stoppedStepsOf, storedLeftOut, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
+import { CHECK_SOURCES, clockWords, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolsOf, stoppedStepsOf, storedLeftOut, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
 import { PROBLEM_KEYS } from '../../shared/contract/today.ts'
 
@@ -463,11 +463,11 @@ describe("the scenes' data, literal timelines (failures 6 and 7)", () => {
     const whole = slot({ slot_key: 'w', failure: 'incomplete', result_text: "found 0 things; couldn't read orders, products, inventory, refunds, returns" })
     const gaps = slot({ slot_key: 'i', failure: 'incomplete', result_text: "found 3 things; couldn't read refunds, returns" })
     const cap = slot({ slot_key: 'c', failure: 'incomplete', result_text: 'found more than 10 things; showing 10' })
-    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [whole]).cards)).toBe('shopify')
+    expect(skippedToolsOf(view('2026-06-01T12:00:00Z', [whole]).cards).map(t => t.tool)).toEqual(['shopify'])
     // A partial read: its card names the areas it missed, and the store's cards it did read still show.
-    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [gaps]).cards)).toBeNull()
-    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [cap]).cards)).toBeNull()
-    expect(skippedToolOf(view('2026-06-01T12:00:00Z', [slot({ slot_key: 'ok' })]).cards)).toBeNull()
+    expect(skippedToolsOf(view('2026-06-01T12:00:00Z', [gaps]).cards)).toEqual([])
+    expect(skippedToolsOf(view('2026-06-01T12:00:00Z', [cap]).cards)).toEqual([])
+    expect(skippedToolsOf(view('2026-06-01T12:00:00Z', [slot({ slot_key: 'ok' })]).cards)).toEqual([])
   })
 
   const call = (n: number, read: string, over: Partial<CallFacts> = {}): CallFacts => ({ n, hook: 'PreToolUse', tool: `mcp__apps__${read}`, decision: 'allow', ...over })
@@ -542,17 +542,15 @@ describe('more tools than the store (failures 8 to 11)', () => {
     expect(rows.filter(r => r.state !== 'clear').map(r => [r.key, r.state])).toEqual([['dispute-deadline', 'found'], ['payout-failed', 'notRead']])
     expect(rows.find(r => r.key === 'payout-failed')).toEqual({ key: 'payout-failed', label: 'Failed payouts', state: 'notRead', note: null, thresholdNote: 'Any in 7 days' })
   })
-  it('names each tool the run read none of, the store first, and the older field the first of them', () => {
+  it('names each tool the run read none of, the store first', () => {
     const base = { localDate: DAY, hashed: 'x', clock: '6:00 AM', atMs: at('2026-06-01T10:03:00Z'), tooMany: false }
     const all = { ...base, cause: 'incomplete' as const, areas: ['orders', 'products', 'inventory', 'refunds', 'returns', ...STRIPE_GAPS] }
     expect(skippedToolsOf([all])).toEqual([
       { tool: 'shopify', name: 'Shopify', reason: 'not_read', areaNote: "Couldn't read orders, products, inventory, refunds, returns", at: { iso: '2026-06-01T10:03:00.000Z', ms: at('2026-06-01T10:03:00Z') } },
       { tool: 'stripe', name: 'Stripe', reason: 'not_read', areaNote: "Couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud", at: { iso: '2026-06-01T10:03:00.000Z', ms: at('2026-06-01T10:03:00Z') } },
     ])
-    expect(skippedToolOf([all])).toBe('shopify')
     const stripeOnly = { ...all, areas: [...STRIPE_GAPS, 'orders'] }
     expect(skippedToolsOf([stripeOnly]).map(t => t.tool)).toEqual(['stripe'])
-    expect(skippedToolOf([stripeOnly])).toBe('stripe')
     expect(skippedToolsOf([{ ...all, cause: 'failed' as const }])).toEqual([])
     // Another tool's gap: the status card names it in words and sends the admin to Tools, not to the store alone.
     const card = cardProblem({ ...base, cause: 'incomplete', areas: ['stripe:payouts'] }, 'p_x', 'USD')

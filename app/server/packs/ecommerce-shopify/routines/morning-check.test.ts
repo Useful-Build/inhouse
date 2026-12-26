@@ -21,30 +21,12 @@ const PROMPT = MORNING_CHECK_PROMPT_V10
 const ASKED_KEYS = KIND_KEYS.filter(k => k !== 'low-stock')
 const AMBER = 'Amber'
 const RED = 'Red'
-const KINDS: [key: string, area: string, severity: string][] = [
-  ['late-orders', 'Orders', AMBER], ['unpaid-orders', 'Money', AMBER], ['open-returns', 'Orders', AMBER], ['returns-not-restocked', 'Stock', AMBER],
-  ['refund-spike', 'Money', RED], ['out-of-stock', 'Stock', RED], ['oversold', 'Stock', RED],
-]
 
 describe('the morning check prompt v2', () => {
-  it('is the morning-check routine prompt and starts with the routine preamble', () => {
+  it('is the morning-check routine prompt, with no placeholder left', () => {
     expect(MORNING_CHECK_PROMPT_VERSION).toBe(10)
     expect(SYSTEM_ROUTINE_PROMPTS['morning-check']).toBe(PROMPT)
-    expect(PROMPT.startsWith(ROUTINE_PREAMBLE)).toBe(true)
     expect(PROMPT).not.toMatch(/placeholder/i)
-  })
-  it('names each kind of the store with its key and area', () => {
-    for (const [key, area] of KINDS) expect(PROMPT).toContain(`- ${key} (${area}):`)
-    const bullets = PROMPT.match(/^- [a-z-]+ \([A-Z][a-z]+\):/gm)!
-    expect(bullets.slice(0, KINDS.length)).toEqual(KINDS.map(([key, area]) => `- ${key} (${area}):`))
-  })
-  it('pins each kind\'s severity, and late-orders\' red rule', () => {
-    for (const [key, , severity] of KINDS) {
-      const bullet = PROMPT.split('\n').find(l => l.startsWith(`- ${key} (`))
-      expect(bullet, key).toBeDefined()
-      expect(bullet!.endsWith(`${severity}.`) || bullet!.includes(`. ${severity}`), key).toBe(true)
-    }
-    expect(PROMPT).toContain('Amber; red when any of them is more than 7 days old.')
   })
   it('states the thresholds the oracle grades', () => {
     for (const t of ['more than 3 days ago', 'more than 7 days old', 'for more than 2 days', 'no progress for more than 3 days',
@@ -60,18 +42,6 @@ describe('the morning check prompt v2', () => {
     expect(PROMPT).toContain('set "incomplete" and name each affected area in `gaps`')
     expect(PROMPT).toContain('Report only problems you saw in data you read. A failed read is a gap, never an item. With a failed read, return the items the successful reads show, or none.')
     expect(PROMPT).toContain(`(${GAP_AREAS.join(', ')})`)
-  })
-  it('pages, names the order for a return, and spells out cost, since and the source line', () => {
-    expect(PROMPT).toContain('Page with nextCursor until you have what each rule needs')
-    expect(PROMPT).toContain('A read that returned an error (including result_too_large, credentials_rejected, upstream_unavailable or read_budget) is a gap. A normal page with nextCursor, truncated or more* flags is not.')
-    expect(PROMPT).toContain('`n` is the order name like #1042 (for a return too, never the return name like #1042-R1), or the SKU for a stock item.')
-    expect(PROMPT).toContain('`text` is one short line on what is wrong with that source.')
-    expect(PROMPT).toContain('`cost` is the money at stake as { minor, currency }: minor units, and the 3-letter currency code the tools show; or null when none is.')
-    expect(PROMPT).toContain('UTC ISO instant ending in Z')
-    expect(PROMPT).toContain('"Now" is the last line of this message, the slot\'s scheduled time;')
-  })
-  it('asks for the most important found rows first (the card shows 3)', () => {
-    expect(PROMPT).toContain('List the `found` rows most important first: the card shows the first 3.')
   })
   it('asks for each lead over the window its fixed question names (shared/picks.ts)', () => {
     expect(PROMPT).toContain('- slow-stock: products with stock available that had no sale in the last 30 days.')

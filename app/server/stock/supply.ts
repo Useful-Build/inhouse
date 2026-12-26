@@ -98,7 +98,7 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
     ).bind(by.memberId, by.nowMs, JSON.stringify(rows)),
     db.prepare("DELETE FROM product_supply WHERE (variant_id, fact) IN (SELECT json_extract(value, '$.v'), json_extract(value, '$.f') FROM json_each(?))").bind(JSON.stringify(cleared)),
     // By the call: one turn's saves share its request id, and each has its line.
-    recordActivity(db, { template: 'supply_saved', kind: 'change', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.toolUseId ?? by.requestId }),
+    recordActivity(db, { template: 'supply_saved', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.toolUseId ?? by.requestId }),
   ])
   await refreshCard(db, by.nowMs)
   const of = new Map(r.of.map(({ v }) => [v.variant_id, v]))

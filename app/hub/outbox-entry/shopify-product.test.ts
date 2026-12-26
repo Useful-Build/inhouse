@@ -6,15 +6,12 @@
 // - an answer that doesn't show the new value reads as done;
 // - the card can't name a product asked for as a whole.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AccountStatus, WriteResult } from '../index/contract'
-import { ok } from '../index/errors'
 import { CardFactsRequestSchema, CardFactsSchema } from '../index/schemas'
-import { parseKeyRing } from '../crypto/keyring'
-import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
+import { START_MS } from '../signin/testing/kit'
 import { readVariants } from '../packs/ecommerce-shopify/write/card-facts'
-import { ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
 import { SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SCOPES } from '../packs/ecommerce-shopify/write/provider'
-import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/write/server'
+import { errorOf, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
+import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../test/upstreams/shopify/write/server'
 import { settingRefusalOf } from '../../shared/setting-refusal'
 import { missingScopeOf } from '../../shared/missing-scope'
 
@@ -27,25 +24,11 @@ afterEach(() => vi.restoreAllMocks())
 
 function world() {
   const fake = createShopifyWriteUpstream()
-  const ring = parseKeyRing(ringJson(['k1'], 'k1'))
-  const at = { iso: new Date(START_MS).toISOString(), ms: START_MS }
-  const status: AccountStatus = {
-    accountId: SHOPIFY_WRITE_ACCOUNT, state: 'active', kid: 'k1', expiresAt: at, scopes: ['read_orders'], lastError: null, paused: false,
-    kind: 'client_credentials', connectedBy: null, connectedAt: at, revokeFailedAt: null, needsReconnect: false,
-  }
-  const core = new ShopifyWriteCore({
-    store: new MemStore(), now: () => START_MS, upstream: async () => fake.fetch, keyring: async () => ring,
-    config: () => ({ shop: SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }),
-    accountStatus: async () => ok(status),
-  })
+  const core = writeCore(fake)
   const run = (op: string, args: unknown) => core.run({ operation: `shopify.product.${op}`, accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, args })
   const policies = () => [7001, 7002, 7003].map(n => fake.selling.variants.get(VARIANT(n))!.policy)
   const statusOf = (n: number) => fake.selling.products.get(PRODUCT(n))!.status
   return { fake, core, run, policies, statusOf }
-}
-const errorOf = (r: WriteResult) => {
-  if (r.ok) throw new Error('expected a refusal')
-  return r.error
 }
 
 describe('overselling', () => {

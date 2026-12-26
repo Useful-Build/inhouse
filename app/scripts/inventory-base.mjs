@@ -17,6 +17,7 @@
 import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { api } from './e2e-shards.mjs'
 
 /** The scripts that decide which ids a checkout collects or its run reports, relative to app/. */
 export const COLLECTOR = ['scripts/test-ids.mjs', 'scripts/vitest-collect.mjs', 'scripts/test-inventory.mjs', 'scripts/test-inventory-vitest-reporter.mjs']
@@ -31,14 +32,6 @@ export function sourceRuns(runs, base) {
 
 /** The run's unexpired test-ids artifact, or null. */
 export const idsArtifact = artifacts => artifacts.find(a => a.name === 'test-ids' && !a.expired) ?? null
-
-async function api(route) {
-  const res = await fetch(`${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${process.env.GITHUB_REPOSITORY}/${route}`, {
-    headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-  })
-  if (!res.ok) throw new Error(`GET ${route}: ${res.status} ${(await res.text()).slice(0, 200)}`)
-  return res.json()
-}
 
 /** `{ run, why }`: the run to take the base's ids from (null: collect them here) and the reason, for the log. */
 export async function decide(base, { read = api, collectorDiffers } = {}) {

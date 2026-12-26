@@ -46,7 +46,6 @@ test('No demo switches: the switcher, Reset demo and the tour\'s demo steps are 
     await expect(page.getByRole('button', { name: /Demo switches/ }), url).toHaveCount(0)
     await expect(page.getByRole('dialog', { name: 'Demo switches' }), url).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Reset demo' }), url).toHaveCount(0)
-    await expect(page.getByText('Demo reset. Every change is cleared.'), url).toHaveCount(0)
     // The command palette's demo entries have nothing to open from: the screen has no palette to reach.
     await page.keyboard.press('ControlOrMeta+K')
     await expect(page.getByRole('dialog'), url).toHaveCount(0)

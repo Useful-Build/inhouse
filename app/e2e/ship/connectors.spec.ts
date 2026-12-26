@@ -32,13 +32,14 @@ import {
   CHANNEL, CONNECTED_LOCATION, connectSlack, ensureDisconnected, fakeReset, fakeState, hubCall, hubToolNames, readTools, setListedChannels, setStage, SLACK_ACCOUNT,
   slackShown, slackTool, slackToolsIn, turnPrompt,
 } from '../api/fakes-kit.ts'
-import { actor, call, putSetting } from '../api/kit.ts'
+import { actor, call, ensureFastDefault } from '../api/kit.ts'
 import { originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 import { settleAnimations } from '../support/settle-animations.js'
+import { pickFast } from '../support/composer.js'
+import { ready, api } from '../support/ship.js'
 
-const phone = () => test.info().project.name === 'ship-phone'
 
 const main = (page: Page) => page.getByRole('main')
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
@@ -65,23 +66,10 @@ async function shot(page: Page, name: string) {
 /** Attaches a JSON value to the test report under a name. */
 const attachJson = (name: string, value: unknown) => test.info().attach(name, { body: JSON.stringify(value, null, 2), contentType: 'application/json' })
 
-async function ready(page: Page) {
-  if (phone()) await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible()
-  else await expect(page.getByRole('button', { name: /, account and settings$/ })).toBeVisible()
-}
-
 async function openAs(context: Parameters<typeof signInAs>[0], page: Page, who: Who, hash = '') {
   await signInAs(context, who)
   await page.goto(`${originFor(who)}/${hash}`)
   await ready(page)
-}
-
-/** A request from inside the page: same origin, so it carries the page's sign-in and Origin. */
-async function api(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
-  return page.evaluate(async ([m, p, b]) => {
-    const res = await fetch(p as string, { method: m as string, ...(b === null ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) })
-    return { status: res.status, json: await res.json().catch(() => null) }
-  }, [method, path, body ?? null] as const)
 }
 
 /** A read that feeds an assertion: it must answer 200 with a JSON body, so a failed read can't pass as an empty one. */
@@ -126,38 +114,6 @@ function namedApps(prompt: string): string[] {
 }
 /** Whether a prompt's connections line names the brand's Slack connection (its name and its tools' start). */
 const slackNamed = (prompt: string): boolean => /Tools connected by address: [^\n]*Slack \(tools named `teamslack_\*`/.test(prompt)
-
-/**
- * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-6, and an Opus
- * request is a 400 miss. Technical settings are written by an Admin: it writes g:mode, and the setting is read back as a
- * Member. Left as is, by design: g:mode stays Fast on the sandbox brand.
- */
-let defaultModelFast = false
-async function ensureFastDefault(request: APIRequestContext) {
-  if (defaultModelFast) return
-  const read = async () => {
-    const r = await call(request, actor('memberA'), 'GET', '/api/settings/technical')
-    expect(r.status, r.text).toBe(200)
-    return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
-  }
-  if ((await read()) !== 'Fast') {
-    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
-    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
-  }
-  expect(await read(), 'the default model reads back as Fast').toBe('Fast')
-  defaultModelFast = true
-}
-
-/** Chooses the Fast model (Sonnet): the composer's default is Opus, and the scripted model answers only for Sonnet. */
-async function pickFast(page: Page) {
-  const modelMenu = page.getByRole('button', { name: /^Model:/ })
-  const plusMenu = page.getByRole('button', { name: 'Attach, tools and model' })
-  await expect(modelMenu.or(plusMenu), 'the composer shows neither a "Model: ..." button nor an "Attach, tools and model" button').toBeVisible({ timeout: 60_000 })
-  if (await modelMenu.isVisible()) await modelMenu.click()
-  else await plusMenu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
-  await page.keyboard.press('Escape')
-}
 
 /** A person starts a chat from New Task with a question, on the Fast model; returns the new chat's id. */
 async function askInNewTask(page: Page, text: string): Promise<string> {

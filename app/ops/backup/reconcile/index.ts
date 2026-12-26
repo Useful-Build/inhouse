@@ -35,7 +35,6 @@ import { replayDeletionLog } from './replay.ts'
 import type { PersonRunner } from './replay.ts'
 
 export { brandAgentRunner } from './replay.ts'
-export type { PersonRunner } from './replay.ts'
 export { confirmRestore } from './confirm.ts'
 export { checkBeforeSwitch } from './switch.ts'
 

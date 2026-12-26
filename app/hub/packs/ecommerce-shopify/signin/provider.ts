@@ -42,7 +42,7 @@ type Capped = { ok: true; text: string } | { ok: false; reason: 'too_large' | 'f
  * Reads at most `limit` bytes of a body as UTF-8. `too_large` when it's larger (the rest is cancelled); `failed` when
  * the stream errors (the deadline included) or the bytes aren't valid UTF-8.
  */
-async function readCapped(res: Response, limit: number): Promise<Capped> {
+export async function readCapped(res: Response, limit: number): Promise<Capped> {
   if (!res.body) return { ok: true, text: '' }
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []

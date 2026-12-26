@@ -3,8 +3,10 @@
 // run's chat cascade and bell through `personRunners` (R's `PersonRunner` shape; the BrandAgent's runner is R's own
 // `brandAgentRunner`). Both apply rules, never logged row ids, so each is idempotent and safe to repeat.
 import type { KeyedBucket } from '../../../server/db/r2-keys.ts'
-import { runBatch, stmt } from '../../../server/db/sql.ts'
+import { runBatch } from '../../../server/db/sql.ts'
+import type { Stmt } from '../../../server/db/sql.ts'
 import { outboxStatements } from '../../delete/outbox.ts'
+import { noticeStatements } from '../../delete/person.ts'
 import { questionStatements } from '../../delete/questions.ts'
 import { RestoreRefusal } from '../../backup/errors.ts'
 import type { PersonRunner } from '../../backup/reconcile/replay.ts'
@@ -64,12 +66,18 @@ export function replayChatRows(sql: SqlStorage, ids: readonly string[]): boolean
  */
 export function personRunners(deps: { db: D1Database; bucket: KeyedBucket }): Readonly<Record<string, PersonRunner>> {
   const served: PersonRunner = { async deletePerson() { return { ok: 0 } } }
+  /** Runs the statements as one batch and counts the rows they removed. */
+  const gone = async (statements: readonly Stmt[]): Promise<number> => {
+    const results = await runBatch(deps.db, statements.map(s => ({ ...s, sql: `${s.sql} RETURNING 1 AS gone` })))
+    return results.reduce((n, r) => n + r.results.length, 0)
+  }
+  const runner = (statements: (memberId: string) => readonly Stmt[]): PersonRunner => ({ async deletePerson(memberId) { return { ok: await gone(statements(memberId)) } } })
   return {
     chats: {
       async deletePerson(memberId) {
         const objects = await deleteCascadeObjects(deps.bucket, await chatIds(deps.db, ownedBy(memberId)))
-        const results = await runBatch(deps.db, cascadeRowStatements(ownedBy(memberId)).map(b => ({ ...b.stmt, sql: `${b.stmt.sql} RETURNING 1 AS gone` })))
-        return { ok: objects['files/'].length + objects['sessions/'].length + results.reduce((n, r) => n + r.results.length, 0) }
+        const rows = await gone(cascadeRowStatements(ownedBy(memberId)).map(b => b.stmt))
+        return { ok: objects['files/'].length + objects['sessions/'].length + rows }
       },
     },
     chat_messages: served,
@@ -79,27 +87,8 @@ export function personRunners(deps: { db: D1Database; bucket: KeyedBucket }): Re
     slack_threads: served,
     'files/': served,
     'sessions/': served,
-    notices: {
-      async deletePerson(memberId) {
-        const theirs = 'SELECT id FROM notices WHERE audience_member_id = ?'
-        const results = await runBatch(deps.db, [
-          stmt(`DELETE FROM notice_reads WHERE notice_id IN (${theirs}) RETURNING 1 AS gone`, memberId),
-          stmt('DELETE FROM notices WHERE audience_member_id = ? RETURNING 1 AS gone', memberId),
-        ])
-        return { ok: results.reduce((n, r) => n + r.results.length, 0) }
-      },
-    },
-    questions: {
-      async deletePerson(memberId) {
-        const results = await runBatch(deps.db, questionStatements(memberId).run.map(s => ({ ...s, sql: `${s.sql} RETURNING 1 AS gone` })))
-        return { ok: results.reduce((n, r) => n + r.results.length, 0) }
-      },
-    },
-    outbox_actions: {
-      async deletePerson(memberId) {
-        const results = await runBatch(deps.db, outboxStatements(memberId).run.map(s => ({ ...s, sql: `${s.sql} RETURNING 1 AS gone` })))
-        return { ok: results.reduce((n, r) => n + r.results.length, 0) }
-      },
-    },
+    notices: runner(id => noticeStatements(id, false).run),
+    questions: runner(id => questionStatements(id).run),
+    outbox_actions: runner(id => outboxStatements(id).run),
   }
 }

@@ -7,13 +7,13 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { clean } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
 const m0886 = migrations.find(m => m.name.startsWith('0886_'))
 const db = e.RESTORE_DB
 
-const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
 const NOTICE_COLS = 'id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source'
 const READ_COLS = 'member_id, notice_id, at_ms'
 type Row = Record<string, unknown>

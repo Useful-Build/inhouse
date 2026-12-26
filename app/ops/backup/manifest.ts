@@ -165,7 +165,7 @@ export const RestoreRecordSchema = z.object({
     tables: z.array(z.object({ name: z.string(), rows: Count, sha256: Sha256, verified: z.boolean() })),
     /** The backup's derived tables (FTS5 indexes): not restored from the backup; ops/backup/fts rebuilds them. */
     derived: z.array(z.object({ name: z.string(), from: z.array(z.string()), state: z.enum(['rebuild_needed', 'rebuilt']) })),
-    /** The tables the backup read after its point batch (`consistency: 'paged'`); F1's reconcile reads it. */
+    /** The tables the backup read after its point batch (`consistency: 'paged'`). */
     paged: z.array(z.string()).optional(),
   }),
   /** The `resetAfterRestore` hooks that ran on the target (a job's cursor rows), in order. */

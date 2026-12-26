@@ -36,8 +36,6 @@ import type { Kind } from './scrub-marker.ts'
 import { credentialKind, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, oauthContext, QUERY_BOUNDARY, queryHasOAuth } from './scrub-names.ts'
 import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
 
-export { CREDENTIAL_WORDS, OAUTH_NAMES } from './scrub-names.ts'
-
 /** Nested values deeper than this are replaced by a marker rather than walked. */
 const MAX_DEPTH = 64
 /** Objects, arrays and strings walked in one value; past it each is replaced by a marker rather than walked. */

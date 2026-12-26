@@ -92,7 +92,6 @@ test('Sample photos show for Sam and the team; Sam uploads, reloads, removes and
   await expect(sidebarImg(page)).toHaveAttribute('src', '/avatars/sam.svg')
 })
 
-// Who approves what (this check's first page) left with the demo's stages (decision A13): Members shows the photos now.
 test('Members and Usage show photos; bad files get an error toast', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-members')
   await expect(page.locator('main img[src="/avatars/dana.svg"]')).toHaveCount(1)

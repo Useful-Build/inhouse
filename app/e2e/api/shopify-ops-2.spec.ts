@@ -14,7 +14,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, call, me } from './kit.ts'
 import { readSql } from './db.ts'
-import { hook, hubCall, SHOPIFY_ACCOUNT } from './fakes-kit.ts'
+import { hook, hubCall, SHOPIFY_ACCOUNT, requestAction } from './fakes-kit.ts'
 
 const dana = actor('memberA')
 const admin = actor('admin')
@@ -47,11 +47,6 @@ const ceiling = async (request: APIRequestContext, operation: Op, enabled: boole
   const r = await hook(request, { op: 'ceiling', operation, enabled, perDayMax: 1000, unitsMax: operation === REFUND ? 50_000 : 500 })
   expect(r.status, r.text).toBe(200)
 }
-const requestAction = async (request: APIRequestContext, memberId: string, operation: Op, args: Record<string, unknown>) => {
-  const r = await hook(request, { op: 'action', as: { memberId }, operation, args })
-  expect(r.status, r.text).toBe(200)
-  return r.json.result as { outcome: string; reason?: string; action?: Record<string, any> }
-}
 const card = async (request: APIRequestContext, who: typeof dana, id: string) => {
   const r = await call(request, who, 'GET', `/api/actions/${id}`)
   expect(r.status, r.text).toBe(200)
@@ -79,21 +74,21 @@ test.afterAll(async ({ request }) => {
 
 test('off, every request is refused over_ceiling and nothing reaches the store', async ({ request }) => {
   for (const [op, args] of [[RESTOCK, { inventoryItemId: ITEM, locationId: LOCATION, quantity: 1 }], [REDUCE, { inventoryItemId: ITEM, locationId: LOCATION, quantity: 1, reason: 'damaged' }], [REFUND, refundArgs()]] as const) {
-    expect(await requestAction(request, adminId, op, args)).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
+    expect(await requestAction(request, { memberId: adminId }, op, args)).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
     expect(await storeWrites(request, op)).toEqual([])
   }
 })
 
 test('the hub\'s currency is copied into D1 with the write store', async ({ request }) => {
   await ceiling(request, RESTOCK, true)
-  await requestAction(request, danaId, RESTOCK, { inventoryItemId: ITEM, locationId: LOCATION, quantity: 1 })
+  await requestAction(request, { memberId: danaId }, RESTOCK, { inventoryItemId: ITEM, locationId: LOCATION, quantity: 1 })
   expect(readSql('SELECT shop, currency FROM connector_accounts WHERE account_id = ?', SHOPIFY_ACCOUNT)).toEqual([{ shop: 'example-write', currency: 'USD' }])
 })
 
 test('a restock is an ask card; allowed once, it goes out once with the action\'s idempotency key', async ({ request }) => {
   test.setTimeout(90_000)
   await ceiling(request, RESTOCK, true)
-  const r = await requestAction(request, danaId, RESTOCK, { inventoryItemId: ITEM, locationId: LOCATION, quantity: 7 })
+  const r = await requestAction(request, { memberId: danaId }, RESTOCK, { inventoryItemId: ITEM, locationId: LOCATION, quantity: 7 })
   expect(r).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask', units: 7, records: 1 } })
   const id = r.action!.id as string
   const before = (await storeWrites(request, RESTOCK)).length
@@ -114,7 +109,7 @@ test('a restock is an ask card; allowed once, it goes out once with the action\'
 test('a reduce is an exact destructive card, even for its asker; approved, it goes out once with a negative delta', async ({ request }) => {
   test.setTimeout(90_000)
   await ceiling(request, REDUCE, true)
-  const r = await requestAction(request, danaId, REDUCE, { inventoryItemId: ITEM, locationId: LOCATION, quantity: 2, reason: 'damaged' })
+  const r = await requestAction(request, { memberId: danaId }, REDUCE, { inventoryItemId: ITEM, locationId: LOCATION, quantity: 2, reason: 'damaged' })
   expect(r).toMatchObject({ outcome: 'waiting', action: { verdict: 'exact', guardrail: 'destructive', approver: danaId } })
   const id = r.action!.id as string
   const before = (await storeWrites(request, REDUCE)).length
@@ -128,19 +123,19 @@ test('a reduce is an exact destructive card, even for its asker; approved, it go
 test('a member\'s refund is an admins card; another currency is invalid_args; past the largest call over_limit', async ({ request }) => {
   await ceiling(request, REFUND, true)
   // Stage 1 M3-X (N25): was refused `needs_admin`. Said No to at once, so nothing of it goes out.
-  const asked = await requestAction(request, danaId, REFUND, refundArgs())
+  const asked = await requestAction(request, { memberId: danaId }, REFUND, refundArgs())
   expect(asked).toMatchObject({ outcome: 'waiting', action: { verdict: 'exact', guardrail: 'money', approver_kind: 'admins', approver: 'role:admin' } })
   const no = await call(request, admin, 'POST', `/api/actions/${asked.action!.id}/answer`, { json: { choice: 'deny', ifRev: asked.action!.rev } })
   expect(no.status, no.text).toBe(200)
-  expect(await requestAction(request, adminId, REFUND, refundArgs({ amount: { minor: 500, currency: 'EUR' } }))).toMatchObject({ outcome: 'refused', reason: 'invalid_args' })
-  expect(await requestAction(request, adminId, REFUND, refundArgs({ amount: { minor: 50_001, currency: 'USD' } }))).toMatchObject({ outcome: 'refused', reason: 'over_limit' })
+  expect(await requestAction(request, { memberId: adminId }, REFUND, refundArgs({ amount: { minor: 500, currency: 'EUR' } }))).toMatchObject({ outcome: 'refused', reason: 'invalid_args' })
+  expect(await requestAction(request, { memberId: adminId }, REFUND, refundArgs({ amount: { minor: 50_001, currency: 'USD' } }))).toMatchObject({ outcome: 'refused', reason: 'over_limit' })
   expect(await storeWrites(request, REFUND)).toEqual([])
 })
 
 test('an admin\'s refund is an exact money card; approved, it goes out once for exactly the approved amount', async ({ request }) => {
   test.setTimeout(90_000)
   await ceiling(request, REFUND, true)
-  const r = await requestAction(request, adminId, REFUND, refundArgs())
+  const r = await requestAction(request, { memberId: adminId }, REFUND, refundArgs())
   expect(r).toMatchObject({ outcome: 'waiting', action: { verdict: 'exact', guardrail: 'money', approver: adminId, units: 500 } })
   const id = r.action!.id as string
   await answer(request, admin, id, 'approve')

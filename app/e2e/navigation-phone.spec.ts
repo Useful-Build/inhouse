@@ -1,8 +1,9 @@
 // PR 5, navigation on a phone (390 px): the top bar names Today and chats, not a page with its own h1, the palette opens from its button and fits the
 // screen, and the toast's Undo and a Switch take 44px taps.
 import { expect, test, type Fx } from './support/fx.js'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { atLeast44 } from './support/checks.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -14,21 +15,6 @@ const shot = async (page: Page, name: string) => { await settleAnimations(page);
 const header = (page: Page) => page.getByRole('banner')
 const hash = (page: Page) => page.evaluate(() => location.hash)
 
-/** The clickable box of a control: its own box joined with its ::after hit area (as in page-actions-phone.spec.ts). */
-const hitBox = (el: Locator) => el.evaluate(e => {
-  const r = e.getBoundingClientRect()
-  const a = getComputedStyle(e, '::after')
-  const w = parseFloat(a.width), h = parseFloat(a.height)
-  if (a.position !== 'absolute' || !(w > 0) || !(h > 0)) return { w: r.width, h: r.height }
-  const m = new DOMMatrixReadOnly(a.transform === 'none' ? undefined : a.transform)
-  const left = parseFloat(a.left) + m.m41, top = parseFloat(a.top) + m.m42
-  return { w: Math.max(r.width, left + w) - Math.min(0, left), h: Math.max(r.height, top + h) - Math.min(0, top) }
-})
-const atLeast44 = async (el: Locator) => {
-  const b = await hitBox(el)
-  expect(b.w, 'hit area width').toBeGreaterThanOrEqual(44)
-  expect(b.h, 'hit area height').toBeGreaterThanOrEqual(44)
-}
 
 test("Phone: the top bar doesn't repeat a page's own h1, and names Today and an open chat", async ({ fx, page }) => {
   const title = header(page).locator('[data-topbar-title]')

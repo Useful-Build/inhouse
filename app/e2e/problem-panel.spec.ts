@@ -33,7 +33,7 @@ test('Problem panel: Ask starts a chat with the question, the panel closes, and 
   await start(page, fx, '#/approvals')
   await review(page, STUCK)
   await expect(panel(page)).toBeVisible()
-  // Outside Watch, Ask Inhouse is in the window's More menu (the main button is the draft's outcome).
+  // Ask Inhouse is in the window's More menu (the main button is the draft's outcome).
   await panel(page).getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: 'Ask Inhouse', exact: true }).click()
 
