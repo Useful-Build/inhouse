@@ -1764,7 +1764,9 @@ Chat: queue and edit
             message queued behind it. Send now keeps the model the message was queued with, after a reload too; one
             refused because that model was turned off goes on the one picked since. Send now, Edit and Remove on a
             message the server holds count once: its buttons are off until the server has taken it out of its queue,
-            and come back if that fails (nothing is sent then). Escape in an edit restores the draft. Asked again after
+            and come back if that fails (nothing is sent then). A message taken out of the queue leaves nothing in the task,
+            no question and no "You stopped your Inhouse agent.", live and after a reload; one stopped while it was being
+            answered keeps both. Escape in an edit restores the draft. Asked again after
             a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and files. Send now ends the
             answer it replaces even before that one started (still getting its runner, or back in the queue after a
             start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step
@@ -1782,7 +1784,8 @@ Chat: queue and edit
             src/screens/chat/queued-chip.test.ts (the line about lost files and quote),
             server/do/brand-agent/core.test.ts and server/do/brand-agent/jobs/engine.test.ts (a now message before the
             turn it replaces went live), server/questions/questions.test.ts, src/screens/chat/view.test.ts and
-            src/state/chat-run.test.ts (a message queued behind a question)
+            src/state/chat-run.test.ts (a message queued behind a question), src/screens/chat/view.test.ts and
+            server/do/brand-agent/projection.test.ts (a message taken out of the queue shows nothing)
   Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own; the
             chip's missing Send now while a question waits has no browser test; the demo sends a queued message right
             after the question instead of holding it

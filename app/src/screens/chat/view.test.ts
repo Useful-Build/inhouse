@@ -47,6 +47,29 @@ describe('turn outcomes, each with its own words', () => {
   })
 })
 
+describe('a message taken out of the queue', () => {
+  const W = 't_Waitingaaaaaaaaaaaaaaa'
+  const waiting: ChatEvent = { type: 'turn.queued', turnId: W, messageId: `${W}.u`, text: 'And the caps', attachments: [], priority: 'next', by: 'm_sam' }
+  const started: ChatEvent = { type: 'turn.started', turnId: T, model: 'sonnet' }
+  const ids = (v: ChatView) => v.messages.map(m => m.id)
+
+  test.each(['stopped', 'interrupted'] as const)('leaves no question and no note (%s)', outcome => {
+    const v = run(queued, started, waiting, { type: 'turn.finished', turnId: W, outcome })
+    expect(ids(v)).toEqual([`${T}.u`])
+    expect(v.queued).toEqual([])
+    expect(v.live).toBe(T)
+  })
+  test('nor does one taken out while the chat waits on a question', () => {
+    const v = run(queued, started, waiting, { type: 'turn.finished', turnId: T, outcome: 'done', waits: true }, { type: 'turn.finished', turnId: W, outcome: 'stopped' })
+    expect(ids(v)).toEqual([`${T}.u`])
+    expect(v.waiting).toBe(true)
+  })
+  test('a message stopped while it was starting keeps its question and note', () => {
+    const v = run(queued, { type: 'turn.finished', turnId: T, outcome: 'stopped' })
+    expect(ids(v)).toEqual([`${T}.u`, `${T}.x`])
+  })
+})
+
 describe('a turn that made a change, then was stopped or cut off', () => {
   const ENDS: [Extract<ChatEvent, { type: 'turn.finished' }>['outcome'], Extract<ChatEvent, { type: 'turn.finished' }>['reason']][] =
     [['stopped', undefined], ['interrupted', undefined], ['failed', 'timeout'], ['failed', 'session_crashed'], ['failed', 'store'], ['failed', 'files'], ['failed', 'unknown']]
