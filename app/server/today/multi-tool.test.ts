@@ -515,6 +515,20 @@ describe('the sales change from the stored figures (failure 6)', () => {
       expect(await rows()).toEqual(after)
     })
 
+    it('stored re-pick inputs this build can\'t read (a newer one wrote them, then a rollback) are left out, and the figures still finish', async () => {
+      const s = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS])
+      await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([...STORE_TOOLS]), listing([]))
+      await db.prepare("UPDATE routine_slots SET submit_json = json_set(submit_json, '$.figuresRepick.skipAreas', json('[\"an area from later\"]')) WHERE slot_key = ?").bind(s.key).run()
+      const failed = await addSlot(at('2026-06-01T12:30:00Z'), [])
+      await deliver(failed, null, at('2026-06-01T12:33:00Z'), hubWith([...STORE_TOOLS]), listing([]), { outcome: 'failed', failure: 'session_crashed' })
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+      await runFigures()
+      expect(said).toHaveBeenCalledWith({ event: 'today_figures_repick_unreadable', slotKey: s.key })
+      said.mockRestore()
+      expect((await db.prepare('SELECT slot_key FROM today_picks').all<{ slot_key: string }>()).results.map(r => r.slot_key)).toEqual([s.key])
+      expect((await read()).summary).not.toBeNull()
+    })
+
     it("a newer check that asked for no re-pick keeps its own picks when a failed end runs the figures task", async () => {
       const first = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS])
       await deliver(first, result([]), at('2026-06-01T12:03:00Z'), hubWith([...STORE_TOOLS]), listing([]))

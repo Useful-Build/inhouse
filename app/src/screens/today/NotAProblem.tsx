@@ -20,10 +20,12 @@ const refusal = (e: unknown): { text: string; full: boolean } =>
   e instanceof AgentError && e.reason === RULES_FULL ? { text: `The check already follows ${CHECK_RULES_MAX} rules, the most it can. Remove one first.`, full: true }
     : { text: "The rule couldn't be saved. Try again.", full: false }
 
-export function WhySide({ about, open, onBack, onAnswer }: {
+export function WhySide({ about, open, rulesGone, onBack, onAnswer }: {
   about: NonNullable<Problem['leaveOut']>
   /** The card faces the person with this side. */
   open: boolean
+  /** Today's `rulesGone`, handed in: imported here, the bundler would split it out of Today's first load as one more file. */
+  rulesGone: () => Promise<void>
   onBack: () => void
   onAnswer: (answer: WhyAnswer) => void
 }) {
@@ -72,6 +74,7 @@ export function WhySide({ about, open, onBack, onAnswer }: {
     setSaving(true)
     setRefused(null)
     try {
+      await rulesGone()
       const { rule: saved, added } = await agent.checkRules.add(rule)
       onAnswer({ why: said.label, rule: { id: saved.id, added, said: rule } })
     } catch (e) {

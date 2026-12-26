@@ -169,7 +169,13 @@ async function storedRepick(db: D1Database, slotKey: string, today: string): Pro
   if (row === null) return null
   const stored = (JSON.parse(row.submit_json) as { figuresRepick?: unknown }).figuresRepick
   if (stored === undefined) return null
-  return { slotKey: row.slot_key, repick: RepickSchema.parse(stored) }
+  const repick = RepickSchema.safeParse(stored)
+  // A newer version may have stored a kind or an area this one doesn't know, before a rollback: the figures matter more.
+  if (!repick.success) {
+    console.error({ event: 'today_figures_repick_unreadable', slotKey: row.slot_key })
+    return null
+  }
+  return { slotKey: row.slot_key, repick: repick.data }
 }
 
 export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<TaskResult> {
