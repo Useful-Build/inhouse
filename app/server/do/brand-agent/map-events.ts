@@ -351,8 +351,11 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   if (flat === '' || flat === '…') return null
   const clean = scrubSecrets(flat, known)
   // A secret found only now can run across lines, so only the scrubbed whole is safe to pick from.
+  // Each unit is one line by now, so it is stripped again: stripped while the breaks were still there, emphasis
+  // that spanned one survived, and cleaning the finding again would then take it. That strip can join a secret
+  // back together, so it runs before a scrub, never after the last one.
   // Parted after the scrub, which can put a marker before a bracket; scrubbed again, as parting must join up no secret.
-  const units = (clean === flat ? lines : [clean]).map(unit => scrubSecrets(partLinkShapes(unit), known))
+  const units = (clean === flat ? lines : [clean]).map(unit => scrubSecrets(partLinkShapes(helperMarkdown(unit)), known))
   const prose = units.filter(line => !line.startsWith('|'))
   // A list item is a detail, so its full stop counts only when no other line holds a sentence.
   const ranked = [...prose.filter(line => !items.has(line)), ...prose.filter(line => items.has(line))]
