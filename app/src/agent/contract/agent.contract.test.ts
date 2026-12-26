@@ -1104,7 +1104,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     // another rev, or (stale) applies instead of rejecting with the card as it is now; a hold not drawn from the server's
     // own `sendAt` and `serverNow`; Undo after the hold, or no Undo in it; Always allow that leaves no permission, or a
     // permission that a stale Remove takes away; a "Needs a check" that can't be resolved by its approver.
-    const ACTIONS = ['actions', 'action', 'answerAction', 'resolveAction', 'withdrawAction', 'actionItems', 'permissions', 'removePermission', 'questions', 'answerQuestion'] as const
+    const ACTIONS = ['actions', 'action', 'answerAction', 'resolveAction', 'withdrawAction', 'stopAction', 'actionItems', 'permissions', 'removePermission', 'questions', 'answerQuestion'] as const
     only(...ACTIONS)('actions, permissions and questions: every list parses, the demo lists its sample ones, and an unknown id is refused on every target', async () => {
       const c = t.client
       for (const a of await c.actions()) parse(ActionCardSchema, a, 'an action')
@@ -1135,14 +1135,14 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       // One call at a time, each awaited as it starts: a call started early and refused before its handler is attached would
       // be an unhandled rejection on a slower target.
       for (const refused of [() => c.action('ac_AAAAAAAAAAAAAAAAAAAAAA'), () => c.answerAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1, 'once'),
-        () => c.resolveAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1, 'sent'), () => c.withdrawAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1), () => c.actionItems('ac_AAAAAAAAAAAAAAAAAAAAAA', 0),
+        () => c.resolveAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1, 'sent'), () => c.withdrawAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1), () => c.stopAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1), () => c.actionItems('ac_AAAAAAAAAAAAAAAAAAAAAA', 0),
         () => c.removePermission('pg_AAAAAAAAAAAAAAAAAAAAAA', 1)]) {
         const e = await refused().then(() => null, (x: unknown) => x)
         expect(e).toBeInstanceOf(AgentError)
         expect(e).toMatchObject({ code: 'not_found' })
         refusedCount++
       }
-      expect(refusedCount, 'every unknown id was tried').toBe(6)
+      expect(refusedCount, 'every unknown id was tried').toBe(7)
       // A question nobody asked: not found, on every target.
       const e = await c.answerQuestion('q_AAAAAAAAAAAAAAAAAAAAAA', 'Yes').then(() => null, (x: unknown) => x)
       expect(e).toBeInstanceOf(AgentError)

@@ -21,7 +21,7 @@ import { actionLine, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, releaseUse
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxActor, OutboxChange, OutboxItemRow, OutboxPort } from '../types.ts'
-import { partText } from '../words.ts'
+import { partText, STOPPED_REST } from '../words.ts'
 import { batchPayloadHash, coalesceKeyOf, collectScope } from './rows.ts'
 
 /** Every item of the batch 1 to `upTo` is pending and the stored totals are the ones the card showed. SQL on `outbox_actions`. */
@@ -160,7 +160,7 @@ function remainderStmts(p: {
 /**
  * A batch ends once no item is pending, sending or unclear: `sent` if any item went out (its ref counts them against
  * what the approval covered, in server words: "48 of 50 went out", "2 of 5 went out; the other 3 moved to a new card
- * for a new OK", "2 of 2 went out; 1 only in part"); `failed` if none did and one failed (with the reason when every item it covered failed with the same one); `withdrawn` if none was sent or failed (every item
+ * for a new OK", "2 of 2 went out; 1 only in part", "20 of 40 went out; someone stopped the rest"); `failed` if none did and one failed (with the reason when every item it covered failed with the same one); `withdrawn` if none was sent or failed (every item
  * moved to a new card or was withdrawn when the batch stopped, its `lapsed_reason` saying why). Only where `onlyIf`
  * holds and the row is in `from`. A batch that ends `failed` or `withdrawn` gives its whole use back (`release`, to run
  * after any line that reads whether it was held).
@@ -188,7 +188,8 @@ export function endBatchStmts(p: {
          rev = rev + 1,
          result_json = CASE WHEN ${count('sent')} > 0 THEN json_object('ref', ${count('sent')} || ' of ' || ${total} || ' went out'
            || CASE WHEN ${inPart} > 0 THEN '; ' || ${inPart} || ' only in part' ELSE '' END
-           || CASE WHEN ${moved} > 0 THEN '; the other ' || ${moved} || ' moved to a new card for a new OK' ELSE '' END) ELSE ${why} END,
+           || CASE WHEN ${moved} > 0 THEN '; the other ' || ${moved} || ' moved to a new card for a new OK' ELSE '' END
+           || CASE WHEN lapsed_reason = 'stopped' AND ${count('withdrawn')} > 0 THEN '; ${STOPPED_REST}' ELSE '' END) ELSE ${why} END,
          error_code = CASE WHEN ${count('sent')} > 0 OR ${count('failed')} = 0 THEN NULL
            ELSE COALESCE((SELECT i.error_code FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.state = 'failed'
              AND i.error_code IS NOT NULL ORDER BY i.n LIMIT 1), 'internal') END,

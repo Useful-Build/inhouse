@@ -97,12 +97,12 @@ const factsOf = (card: ActionCard) => [
 
 /**
  * What came of an approval, from its own rows: a list's items counted against what the yes covered, or in words the part of a
- * single change that was done. Null for a change with no parts.
+ * single change that was done. `stopped`: a person stopped the rest. Null for a change with no parts.
  */
-export type Came = { done: number; inPart: number; failed: number; of: number } | { part: string } | null
+export type Came = { done: number; inPart: number; failed: number; of: number; stopped?: boolean } | { part: string } | null
 const cameText = (c: Extract<Came, { of: number }>) => {
   const left = c.of - c.done - c.inPart - c.failed
-  return [`${count(c.done)} of ${count(c.of)} done.`, ...(c.inPart > 0 ? [`${count(c.inPart)} only in part.`] : []), ...(c.failed > 0 ? [`${count(c.failed)} didn’t go through.`] : []), ...(left > 0 ? [`${count(left)} didn’t run.`] : [])].join(' ')
+  return [`${count(c.done)} of ${count(c.of)} done.`, ...(c.inPart > 0 ? [`${count(c.inPart)} only in part.`] : []), ...(c.failed > 0 ? [`${count(c.failed)} didn’t go through.`] : []), ...(c.stopped ? ['Someone stopped the rest.'] : []), ...(left > 0 ? [`${count(left)} didn’t run.`] : [])].join(' ')
 }
 
 /** Who answered it and what came of it. Null while it waits. */
@@ -191,7 +191,7 @@ async function cameOf(db: D1Database, row: OutboxActionRow): Promise<Came> {
     return part === null ? null : { part }
   }
   if (row.approved_upto === null) return null
-  const n = { done: 0, inPart: 0, failed: 0, of: row.approved_upto }
+  const n = { done: 0, inPart: 0, failed: 0, of: row.approved_upto, stopped: row.lapsed_reason === 'stopped' }
   const ended = await all<{ state: 'sent' | 'failed'; result_json: string | null }>(db, stmt("SELECT state, result_json FROM outbox_items WHERE action_id = ? AND state IN ('sent', 'failed')", row.id))
   for (const i of ended) n[partDoneText(i.state, i.result_json, new Map()) !== null ? 'inPart' : i.state === 'sent' ? 'done' : 'failed']++
   return n

@@ -21,7 +21,7 @@ import { stockCard } from '../packs/ecommerce-shopify/operations/shopify-invento
 import { argsHaveJoiners, argumentLines, MCP_CARD, mcpArgsRefusal } from './operations/mcp-tool-call.ts'
 import { PurchaseOrderArgsSchema } from './operations/purchase-order-create.ts'
 import type { ResolveFacts } from '../permissions/types.ts'
-import { FAILED_TEXT, LAPSE_TEXT, NEEDS_CHECK_TEXT, SENT_TEXT, stepNotRunText, WITHDRAWN_TEXT } from './words.ts'
+import { FAILED_TEXT, LAPSE_TEXT, NEEDS_CHECK_TEXT, SENT_TEXT, stepNotRunText, STOPPED_REST, WITHDRAWN_TEXT } from './words.ts'
 import { stepsResult, stepsTitle } from './group/card.ts'
 import type { ActionCard } from '../../shared/contract/actions.ts'
 import { answeredGroup, groupCard, runGroup, STEP_SEND_MS } from '../../src/agent/mock-group.ts'
@@ -33,7 +33,7 @@ const demo = JSON.parse(Object.values(import.meta.glob('../../src/agent/sample-d
   routineAsk: { routine: string; line: string; always: string }
   operations: Record<string, RawOperation>; singles: RawSingle[]; resolved: Record<string, string>; lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
   withdrawn: { account_changed: string; step_stopped: string }
-  batches: RawBatch[]; ceiling: Record<string, unknown>[]
+  batches: RawBatch[]; batchStopped: string; ceiling: Record<string, unknown>[]
   closeTicket: { connection: { accountId: string; label: string }; tool: string; hubName: string; arguments: Record<string, unknown>; title: string; lines: string[] }
 }
 const single = (id: string) => demo.singles.find(s => s.id === id)!
@@ -250,6 +250,7 @@ describe("the demo's actions say what the server says", () => {
 
   test('the settled, needs-check and lapse words are the outbox\'s', () => {
     expect(demo.resolved).toEqual({ sent: SENT_TEXT, failed: FAILED_TEXT })
+    expect(demo.batchStopped).toBe(`${SENT_TEXT} {k} of {n} went out; ${STOPPED_REST}`)
     expect(demo.lapsed).toEqual({ paused: LAPSE_TEXT.paused, permission_removed: LAPSE_TEXT.permission_removed, channel_not_listed: LAPSE_TEXT.channel_not_listed, approver_not_allowed: LAPSE_TEXT.approver_not_allowed })
     expect(demo.withdrawn).toEqual({ account_changed: WITHDRAWN_TEXT.account_changed, step_stopped: stepNotRunText('step_stopped') })
     expect(demo.singles.filter(s => s.state === 'needs_check').map(s => s.result)).toEqual([NEEDS_CHECK_TEXT])

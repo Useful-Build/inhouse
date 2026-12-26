@@ -63,6 +63,7 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
   over_limit: 'It’s over the limit set in Settings now, so it can’t be approved as it is.',
   step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
+  stopped: 'Someone stopped it.',
 }
 
 /**
@@ -76,6 +77,7 @@ export const WITHDRAWN_TEXT: Readonly<Partial<Record<LapseReason, string>>> = {
   chat_deleted: 'The task it was asked in was deleted, so this was withdrawn.',
   set_aside: 'Its problem was set aside on Today, so this was withdrawn.',
   over_limit: 'It’s over the limit set in Settings now, so this was withdrawn. Ask the agent to propose it again within the limit.',
+  stopped: 'Someone stopped it before any of it went out.',
 }
 
 /**
@@ -99,6 +101,7 @@ export const SWITCH_WITHDRAWN_TEXT: Readonly<Record<LapseReason, string>> = {
   set_aside: 'Its problem was set aside on Today, so this change didn’t run.',
   over_limit: 'It’s over the limit set in Settings, so this change didn’t run.',
   step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
+  stopped: 'Someone stopped it, so it didn’t run.',
 }
 
 /**
@@ -347,5 +350,19 @@ export function batchStoppedText(p: { sent: number; unclear: number; failed: num
     ...(p.unclear > 0 ? [`${p.unclear} ${p.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
     ...(p.failed > 0 ? [`${p.failed} didn’t go out.`] : []),
     rest, p.why,
+  ].join(' ')
+}
+
+/** What a batch's stored count adds when a person stopped the rest of it: "20 of 40 went out; someone stopped the rest". */
+export const STOPPED_REST = 'someone stopped the rest'
+
+/** Someone stopped the rest of a batch, to the other person it concerns: who did, and what became of it as far as is known now. */
+export function restStoppedText(p: { byAsker: boolean; sent: number; going: number; unclear: number; failed: number; total: number; left: number }): string {
+  return [
+    `The person who ${p.byAsker ? 'asked for' : 'approved'} this stopped the rest. ${p.sent} of ${p.total} went out.`,
+    ...(p.going > 0 ? [`${p.going} ${p.going === 1 ? 'was' : 'were'} already on the way.`] : []),
+    ...(p.unclear > 0 ? [`${p.unclear} ${p.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
+    ...(p.failed > 0 ? [`${p.failed} didn’t go out.`] : []),
+    `${p.left} didn’t run.`,
   ].join(' ')
 }

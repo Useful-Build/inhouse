@@ -313,7 +313,15 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             for their own OK." and its Approve still names the count it opened on, so the server moves the rest to a new
             card; after such an answer the card says how many arrived and that they're in Approvals, and Approvals reads
             its list again once (new cards join the end); No covers what it showed too; an approved batch goes out at once, as a
-            single card does; a batch that needs a check offers "Check each change", which opens the list with It went out
+            single card does; while it goes out its card (in its chat and on Approvals, where it stays until it's out) offers a
+            quiet "Stop the rest" to the person who asked and the person who approved (nobody else, an Admin included; the
+            server decides, `POST /api/actions/:id/stop` with the card's rev), with the caption "What already went out stays. The
+            rest doesn’t go out." and the toast "Stopped. What already went out stays."; what hadn't gone out is withdrawn, what
+            went out stays, one on its way keeps its result (and may still need a check), and the card ends as "Sent. 20 of 40
+            went out; someone stopped the rest. 20 didn’t run." under "Partly done", or, with none out, "Withdrawn" with "Someone stopped it before
+            any of it went out."; the Slack card and `approval_get` give the same counts; the other of the two people gets one
+            notice with them; a press with nothing left to stop shows the card as it is now; in the demo a batch goes out 20 at
+            a time, so one over 20 can be stopped; a batch that needs a check offers "Check each change", which opens the list with It went out
             and It didn't go out on each unclear item (route 124 with its position), never all at once; the list's
             answers go once the card stops waiting; a batch stopped before all of it ran is "Partly done", stays in view in its
             chat and says how many never ran apart from those that failed ("Sent. 3 of 12 went out. 1 didn’t go out. 8 didn’t
@@ -348,7 +356,11 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
             Moves money")
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
-            new card, the 450 approved all go out; axe and screenshots in light and dark),
+            new card, the 450 approved all go out; axe and screenshots in light and dark; a second batch stopped halfway: the
+            store's count is the card's, and an Admin who neither asked nor approved is refused),
+            server/outbox/batch/stop-rest.test.ts and the server/outbox/write-safety property tests (a stop at every point of a pass,
+            throttled, with a Pause, a lost pass, a restore, a whole fix's step), src/screens/chat/AskCard.stop.test.ts,
+            src/screens/approvals/board.test.ts,
             src/agent/mock-actions.test.ts and e2e/actions-demo-phone.spec.ts (the demo's batches in their chat and
             Approvals, the table, the sheet and its search, the send on the demo clock, No; both themes),
             e2e/visual.spec.ts (act-chat-batch, pop-batch-sheet, act-approvals), src/screens/chat/AskCard.test.ts,
@@ -723,7 +735,8 @@ Approvals and chat: a whole fix on one card (product and demo)
             more" (`[data-step-more]`), so one yes never runs an input the card neither shows nor counts. A step opens inside the card, any number at once, to everything it changes: a batch step
             reads every item (over ten scroll in a box the keyboard reaches; a failed read says so with Try again). What
             reaches customers, moves money or can't be taken back is named with its step before the answers. There is no
-            Always allow and no Undo. While it runs each step says where it is ("Waiting its turn", "Going out now",
+            Always allow and no Undo. A bulk step going out offers "Stop the rest" as a batch card does (it stops that step by its
+            own id, so the steps after it don't run); in the demo a fix's steps go out in one go, so it isn't offered there. While it runs each step says where it is ("Waiting its turn", "Going out now",
             "Done"), and a screen reader hears each start. The card says Done only when every step is; otherwise "Stopped at
             step N", the server's counted line, and on each step, unopened, "Failed", "Not all done", "Partly done" (a step of many records some of which went out too), "Needs
             a check" or "Didn't run" with why. A step the store needed nothing for is

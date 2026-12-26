@@ -525,6 +525,11 @@ export interface AgentClient {
    * can't answer). A card no longer waiting: `conflict` with the card as it is now.
    */
   withdrawAction(id: string, ifRev: number): Promise<ActionCard>
+  /**
+   * Route 127: stops what hasn't gone out yet of a bulk change going out (`can.stopRest`): the card's `id` and `ifRev`, or on
+   * a whole fix those of its step (`canStop`). What went out stays. Nothing left to stop: `conflict` with the card as it is now.
+   */
+  stopAction(id: string, ifRev: number): Promise<ActionCard>
   /** Route 125: one page of a batch's items after position `after` (0 for the first). A single card has none (not found). */
   actionItems(id: string, after: number): Promise<ActionItemsPage>
   /**

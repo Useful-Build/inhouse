@@ -140,6 +140,10 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
   return row.state === 'sent' ? { ...plain, result: toolSentText(row, label) } : plain
 }
 
+/** Who may stop what's left of a batch going out: the person who asked, and the person who approved it (batch/stop-rest.ts says the same in its update). */
+export const mayStopRest = (row: Pick<OutboxActionRow, 'asked_by' | 'approved_by'>, memberId: string): boolean =>
+  row.asked_by === memberId || row.approved_by === memberId
+
 /**
  * The card. A batch (Stage 1 M3-B, N33) also needs its first lines (`batch`, rows.ts `batchSummaries`): its title is its
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
@@ -222,6 +226,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
       resolve: row.state === 'needs_check' && (own || viewer.role === 'admin'),
       // Stage 1 M3-X (N25): the asker takes back a waiting card someone else answers.
       withdraw: admins && asker && waiting,
+      ...(row.state === 'sending' && batch !== undefined && batch.pending > 0 && mayStopRest(row, viewer.memberId) ? { stopRest: true } : {}),
     },
     nudgeAlways: own && waiting && offersAlways && stored.nudge,
     ...(alwaysCovers !== undefined ? { alwaysCovers } : {}),

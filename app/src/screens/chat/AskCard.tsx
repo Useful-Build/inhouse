@@ -145,6 +145,12 @@ const checksEach = (card: ActionCard) => !!card.batch && card.state === NEEDS_CH
 /** A card with something to press: its buttons, Check each change, or a whole fix's step that needs a check. */
 const pressable = (card: ActionCard) => buttonsOf(card).length > 0 || checksEach(card) || card.steps?.items.some(s => s.canResolve && s.state === NEEDS_CHECK) === true
 
+/** What's left of a bulk change stopped: a whole fix's is its step's, on its own id and rev. */
+const stopRest = (card: ActionCard): Promise<ActionCard> => {
+  const { id, rev } = card.steps?.items.find(s => s.canStop) ?? card
+  return agent.stopAction(id, rev)
+}
+
 /** A card answered here, before the server's word: nothing more to press. */
 const ANSWERED: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
 
@@ -260,13 +266,13 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
     // Answered elsewhere (another tab, an Admin): the answers it showed fold away as a press's do, none marked.
     const prev = latest.current
     latest.current = card
-    const shown = prev && (prev.state === 'waiting' || prev.state === NEEDS_CHECK) ? (checksEach(prev) ? [CHECK_EACH] : buttonsOf(prev)) : []
-    if (prev && shown.length > 0 && card.state !== 'waiting' && card.state !== NEEDS_CHECK && !pressing.current) {
+    const shown = prev && answerable(prev) ? (checksEach(prev) ? [CHECK_EACH] : buttonsOf(prev)) : []
+    if (prev && shown.length > 0 && !answerable(card) && !pressing.current) {
       setPressed(p => p ?? { key: '', answers: shown, card: prev })
     }
     // The keyboard on one of those answers moves to the title now, before this render disables or hides them: a browser
     // drops focus to the page the moment its button is disabled. A press here already put it on the title.
-    if (prev && shown.length > 0 && card.state !== prev.state && !pressing.current && foldRef.current?.contains(document.activeElement)) headingRef.current?.focus()
+    if (prev && shown.length > 0 && (card.state !== prev.state || !answerable(card)) && !pressing.current && foldRef.current?.contains(document.activeElement)) headingRef.current?.focus()
     setRead({ card, at: Date.now() })
     if (fresh) {
       setFailed(null)
@@ -403,7 +409,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   }, [leaving])
 
   // A card that came to need a check has its own answers: an earlier press's answers never come back after it settles.
-  if (card?.state === NEEDS_CHECK && pressed !== null && !busy) setPressed(null)
+  // So does one whose rest can still be stopped: that takes the place of the answer that sent it.
+  if (card !== null && (card.state === NEEDS_CHECK || card.can.stopRest) && pressed !== null && !busy) setPressed(null)
   // Once done, the answers pressed here fold away and then leave the card: nothing hidden stays to tab to or read.
   const foldsNow = card !== null && pressed !== null && !gone && failed === null && card.state !== NEEDS_CHECK && phaseOf(card) === 'done'
   useEffect(() => {
@@ -441,6 +448,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
       : b.kind === 'change' ? agent.answerAction(shown.id, shown.rev, 'deny', covers, note)
         : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
+        : b.kind === 'stop' ? stopRest(shown)
           : agent.resolveAction((step ?? shown).id, (step ?? shown).rev, b.outcome, item)
     const before = state.current
     // An answer shows on the click's frame: the card as the server will have it (going out, or "You said no"), and the
@@ -537,7 +545,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   const answers: readonly Answer[] = drawn ? drawn.answers : checksEach(card) && !gone ? [CHECK_EACH] : buttons
   // The form is the card's own only while no panel stands over it: the panel draws its own.
   const asksChange = change.open && !sheet && buttons.some(b => b.kind === 'change')
-  const showAnswers = failed === null && answers.length > 0 && (drawn !== null || phase === 'wait' || card.state === NEEDS_CHECK)
+  const showAnswers = failed === null && answers.length > 0 && (drawn !== null || answerable(card))
   // A card gone from the server (not found on a read) no longer says where it was: it may have gone out or not.
   const outcome = gone ? null : outcomeOf(card, whose)
   const waitingLapse = card.state === 'waiting' && card.lapsed

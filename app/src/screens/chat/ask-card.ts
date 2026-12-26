@@ -51,6 +51,8 @@ export type CardButton =
   | { kind: 'answer'; choice: ActionChoice; label: string; primary: boolean; key: string }
   | { kind: 'resolve'; outcome: ActionResolution; label: string; primary: boolean; key: string }
   | { kind: 'withdraw'; label: string; primary: boolean; key: string }
+  /** Stops what hasn't gone out yet of a bulk change going out. */
+  | { kind: 'stop'; label: string; primary: boolean; key: string }
   /** A No that says what should be different: it opens the form (ChangeForm.tsx), whose words go with the answer. */
   | { kind: 'change'; label: string; primary: boolean; key: string }
   /** An Admin's "Always allow this tool" on a connected tool's card: approves it and sets the tool's level (`levelTool`). */
@@ -167,7 +169,7 @@ export const ALWAYS_ALLOW_TOOL = 'Always allow this tool'
 
 /**
  * The buttons, from `can` and the card's kind (N15): Allow once, Always allow and No on an ask card (Always allow first when the server
- * nudges it), Approve and No on an exact one, each with Change something beside its No (and an Admin's "Always allow this tool" on a connected tool's), and
+ * nudges it), Approve and No on an exact one, Stop the rest while a bulk change goes out, each with Change something beside its No (and an Admin's "Always allow this tool" on a connected tool's), and
  * the two answers to "Needs a check".
  */
 export function buttonsOf(card: ActionCard): CardButton[] {
@@ -188,6 +190,7 @@ export function buttonsOf(card: ActionCard): CardButton[] {
     // Stage 1 M3 (N25): the asker takes back a card someone else answers.
     if (can.withdraw) out.push({ kind: 'withdraw', label: 'Withdraw', primary: false, key: 'withdraw' })
   }
+  if (card.state === 'sending' && can.stopRest) out.push({ kind: 'stop', label: 'Stop the rest', primary: false, key: 'stop' })
   // A batch's unclear items are settled one at a time, in its full list (BatchSheet), never all at once from the card.
   if (card.state === NEEDS_CHECK && can.resolve && card.partDone) out.push({ kind: 'resolve', outcome: 'sent', label: 'Got it', primary: false, key: 'sent' })
   else if (card.state === NEEDS_CHECK && can.resolve && !card.batch) {
@@ -327,8 +330,8 @@ export type Answer = CardButton | { kind: 'list'; label: string; primary: true; 
 /** A batch's one answer once some of its items need a check: it opens the full list, where each is settled. */
 export const CHECK_EACH: Answer = { kind: 'list', label: 'Check each change', primary: true, key: CHECK_EACH_KEY }
 
-/** Whether a card's answers may still be pressed: only while it waits or needs a check. Every other state keeps them disabled. */
-export const answerable = (card: Pick<ActionCard, 'state'>): boolean => card.state === 'waiting' || card.state === NEEDS_CHECK
+/** Whether a card's answers may still be pressed: only while it waits or needs a check, or while the rest of it can be stopped. Every other state keeps them disabled. */
+export const answerable = (card: Pick<ActionCard, 'state' | 'can'>): boolean => card.state === 'waiting' || card.state === NEEDS_CHECK || card.can.stopRest === true
 
 /** Where a card is, which its looks follow: waiting for an answer, going out (approved or sending), or done (every other state). */
 export type Phase = 'wait' | 'going' | 'done'
@@ -378,6 +381,7 @@ export function captionOf(card: ActionCard, key: string, hides: Hides = false): 
     case 'change': return plain('Say what should be different. You get a new card to approve.')
     case 'deny': return plain('Nothing goes out.')
     case 'withdraw': return plain('Takes your request back. Nothing goes out.')
+    case 'stop': return plain(`What already went out stays. ${card.steps ? 'The rest of it, and the steps after it, don’t run.' : 'The rest doesn’t go out.'}`)
     case 'sent': return plain(card.partDone ? 'Marks it as seen. Nothing more goes out.' : 'Marks it as sent.')
     case 'failed': return plain('Marks it as not sent.')
     case CHECK_EACH_KEY: return plain('Opens every change, to say for each whether it went out.')
@@ -488,7 +492,7 @@ export function refusalOf(e: unknown): { text: string; current: ActionCard | nul
  * no permission was made and the answer stood as Allow once.
  */
 export function answeredToast(
-  choice: ActionChoice | 'change' | 'withdraw' | ActionResolution,
+  choice: ActionChoice | 'change' | 'withdraw' | 'stop' | ActionResolution,
   cards: { shown?: Pick<ActionCard, 'alwaysForRoutine' | 'purchaseOrder'>; answered?: Pick<ActionCard, 'routineChanged' | 'partDone'> } = {},
 ): string {
   if (cards.shown?.purchaseOrder) {
@@ -502,6 +506,7 @@ export function answeredToast(
   }
   switch (choice) {
     case 'withdraw': return 'Withdrawn. Nothing goes out.'
+    case 'stop': return 'Stopped. What already went out stays.'
     case 'once': return "Allowed once. It's going out now."
     case 'always':
       if (cards.answered?.routineChanged) return 'Allowed once. The routine changed, so it will ask again.'

@@ -27,9 +27,13 @@ export type Row = { id: string; section: Section; title: string } & (
 export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 export const requestsText = (n: number): string => `${n} ${n === 1 ? 'request' : 'requests'}`
 
-/** A card answered here leaves the list, unless it came back or didn't go as approved: then a person still has to see it. */
+/** A bulk change on its way out, or about to be: its rest can be stopped from its card, or soon can. */
+const goingInBulk = (a: ActionCard): boolean => a.can.stopRest === true
+  || (a.state === 'approved' && a.batch !== undefined) || (a.steps?.items.some(s => s.batch !== undefined && s.state === 'queued') ?? false)
+
+/** A card answered here leaves the list, unless it came back, didn't go as approved (a person still has to see it) or can still be stopped. */
 export const cleared = (a: ActionCard): boolean =>
-  a.state !== 'waiting' && a.state !== NEEDS_CHECK && !['bad', 'part'].includes(kickerTone(a))
+  a.state !== 'waiting' && !goingInBulk(a) && a.state !== NEEDS_CHECK && !['bad', 'part'].includes(kickerTone(a))
 
 /** A second request for a record its group already has is asked about by itself: one yes never adds an item's stock twice. */
 export function oncePerRecord(actions: readonly ActionCard[]): ActionCard[] {
@@ -45,7 +49,7 @@ export function oncePerRecord(actions: readonly ActionCard[]): ActionCard[] {
 }
 
 function sectionOf(a: ActionCard, whose: Whose): Section {
-  const theirs = isOpenAsk(a) ? !waitsOnViewer(a) && !a.can.undo : whose !== null && a.approverKind !== 'admins'
+  const theirs = isOpenAsk(a) ? !waitsOnViewer(a) && !a.can.undo && !a.can.stopRest : whose !== null && a.approverKind !== 'admins'
   if (theirs) return 'team'
   return isAlone(a) || a.state === NEEDS_CHECK ? 'alone' : 'quick'
 }

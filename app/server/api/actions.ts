@@ -1,11 +1,11 @@
-// Routes 120 to 126 (125 is a batch's full list, 126 the asker's withdraw): the outbox's cards and a person's answers to them. Brand people only
+// Routes 120 to 127 (125 is a batch's full list, 126 the asker's withdraw, 127 stops the rest of a bulk change going out): the outbox's cards and a person's answers to them. Brand people only
 // (the matrix); the rules on the object are the outbox's, in its statements: the asker sees their own cards (with the
 // chat), an admin sees every card's facts (never another person's chat) and may resolve a "Needs a check"; only the
 // card's approver answers, undoes or resolves it otherwise. An admins card is any active admin's to answer, its
 // approving admin's to undo, and its asker's to withdraw. No route makes an action: `request` is the agent's.
 import {
   ActionCardSchema, ActionFilterSchema, ActionIdSchema, ActionItemsPageSchema, ActionItemsQuerySchema, ActionsListSchema, AnswerActionInputSchema,
-  ResolveActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema,
+  ResolveActionInputSchema, StopActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema,
 } from '../../shared/contract/actions.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { personViewer, readBody, readQuery, storesOf } from '../db/handler-kit.ts'
@@ -159,6 +159,22 @@ export async function withdrawAction(c: Ctx): Promise<Response> {
   const body = await readBody(c.request, WithdrawActionInputSchema)
   if ('error' in body) return body.error
   const change = await storesOf(c).outbox.withdraw(personViewer(c), id.data, body.ok, at(c))
+  await tellAgent(c, change)
+  return answerOf(c, id.data, change)
+}
+
+/**
+ * Route 127, `POST /api/actions/:id/stop` `{ ifRev }`: the person who asked for a bulk change, or who approved it, stops the
+ * rest of it while it goes out. What hasn't gone out is withdrawn; what went out stays, and one on its way keeps its result.
+ * Anyone else: 403 (or 404 for one they may not see); nothing left to stop, or another revision: 409 with the current card. A
+ * whole fix's step by the step's own id and revision; the answer is its card.
+ */
+export async function stopAction(c: Ctx): Promise<Response> {
+  const id = ActionIdSchema.safeParse(c.params.id)
+  if (!id.success) return apiError('not_found')
+  const body = await readBody(c.request, StopActionInputSchema)
+  if ('error' in body) return body.error
+  const change = await storesOf(c).outbox.stop(personViewer(c), id.data, body.ok, at(c))
   await tellAgent(c, change)
   return answerOf(c, id.data, change)
 }

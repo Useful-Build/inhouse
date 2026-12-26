@@ -259,6 +259,23 @@ describe('from one request to the next', () => {
     expect(row('order 1')!.querySelector('[data-action-card]')).toBe(card)
   })
 
+  test('a bulk change stays while its rest can be stopped, by whoever approved it, then leaves; it is no answer anyone waits for', async () => {
+    const batch = { itemCount: 40, firstLines: [], firstRows: [], totals: { records: 40, units: 40, unitsLabel: 'orders' } }
+    const bulk = tag(1, { kind: 'exact', title: 'Tag 40 orders', askedBy: 'm_Dana', approverKind: 'admins', guardrail: 'bulk', like: undefined, batch, can: { ...NONE, approve: true, deny: true } })
+    const going = { ...bulk, rev: 3, state: 'sending' as const, can: { ...NONE, stopRest: true } }
+    fake.action.mockResolvedValue(going)
+    await start(bulk)
+    await click(answer('approve'))
+    expect(rows()).toEqual(['Tag 40 orders'])
+    await act(async () => { vi.advanceTimersByTime(2500) }); await flush()
+    expect(answer('stop')?.textContent).toBe('Stop the rest')
+    expect(fake.count).toBe(0)
+    // Still there when the page is opened again.
+    expect(rowsOf({ questions: [], settled: new Set(), actions: [going], drafts: [], whose: () => 'Dana', at: null, answered: new Map(), tried: new Set() }).map(r => [r.id, r.section])).toEqual([[bulk.id, 'alone']])
+    fake.action.mockResolvedValue({ ...going, rev: 4, state: 'sent', can: NONE, result: 'Sent. 40 of 40 went out' })
+    await act(async () => { vi.advanceTimersByTime(5000) }); await flush()
+    expect(said()).toContain('Tag 40 orders. Sent. 40 of 40 went out')
+  })
   test('an approved card that then did not go out is back in the list', async () => {
     await start(refund(1), refund(2))
     fake.action.mockImplementation(async () => settled(refund(1), 'failed', { rev: 3, result: 'It didn’t go out.' }))

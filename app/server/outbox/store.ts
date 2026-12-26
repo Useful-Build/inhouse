@@ -20,6 +20,8 @@ import { spendOfCall, storedTitle } from './spend.ts'
 import { accountOf, brandTimeZone, cardFactsFor, type OutboxFacts } from './facts.ts'
 import { callDetail } from './detail.ts'
 import { batchAnswerStmts, changeNoteParams, ITEMS_WITHIN_UNITS_MAX, resolveItem } from './batch/answer.ts'
+import { stopRest } from './batch/stop-rest.ts'
+import { outboxNotifier } from './notify.ts'
 import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
@@ -772,6 +774,8 @@ export function outboxStore({ db, hook }: { db: D1Database; hook?: AuditHook }) 
     /** Stage 1 M3-X (N25): the asker takes back their own waiting card. */
     withdraw: (actor: OutboxActor, id: string, input: { ifRev: number }, at: { requestId: string; nowMs: number }): Promise<OutboxChange> =>
       port(at).withdraw({ kind: 'member', actor }, id, input),
+    stop: (actor: OutboxActor, id: string, input: { ifRev: number }, at: { requestId: string; nowMs: number }): Promise<OutboxChange> =>
+      stopRest({ ...at, db, hook, notify: outboxNotifier({ DB: db }) }, actor, id, input),
     /** The health signals' counts (ops/signals/needs-check.ts): open checks, sends past their deadline (a single's or a batch item's, as the sweep), the gate. */
     async health(nowMs: number): Promise<{ needsCheck: number; staleSending: number; gate: { paused: boolean; doGen: number; updatedAtMs: number } }> {
       const [counts, gate] = await Promise.all([

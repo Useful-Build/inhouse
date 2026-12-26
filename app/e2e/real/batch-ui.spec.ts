@@ -7,6 +7,8 @@
 //  - an approval covered anything but the count and totals the sheet showed: here 3 items join the batch while the sheet
 //    is open, the approval still covers the 450 shown (the server's `upTo` and totals), and the 3 wait on a new card;
 //  - the approved 450 didn't all go out (the fake store's log) or the card didn't settle on "Sent. 450 of 450 went out";
+//  - "Stop the rest" on a second batch, pressed while it goes out, didn't show or press, sent any item after it, lost what had
+//    gone, or gave the card a count other than the store's; or anyone but its asker and approver could stop it by the route;
 //  - any screen failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // Seeding: with no permission, the first 5 calls in the chat are waiting single cards; every call after them joins the
 // chat's one collecting batch (N22, a 6th waiting card). The ceiling is set only through the hook and turned off again
@@ -14,7 +16,7 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
-import { actor, call, me } from '../api/kit.ts'
+import { actor, call, expectError, me } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
@@ -30,6 +32,7 @@ let danaId = ''
 let chatId = ''
 let batchId = ''
 let prefix = ''
+let stopChatId = ''
 /** Call `k`'s arguments: one of the fake store's orders (9001 to 9003) and a tag of its own, so no two share a payload. */
 const callArgs = (k: number) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [`${prefix}-${k}`] })
 
@@ -39,10 +42,15 @@ const danaCards = async (request: APIRequestContext, q: string): Promise<Card[]>
   expect(r.status, r.text).toBe(200)
   return r.json.items as Card[]
 }
+const setFault = async (request: APIRequestContext, to: 'succeed' | 'throttle') => {
+  const r = await hook(request, { op: 'set', shopifyWrite: { faults: { [TAG_ADD]: to } } })
+  expect(r.status, r.text).toBe(200)
+}
+/** This spec's writes the fake store made. */
 const writesOf = async (request: APIRequestContext): Promise<number> => {
   const r = await hook(request, { op: 'state' })
   expect(r.status, r.text).toBe(200)
-  return (r.json.shopifyWrite as { writes: { variables: { tags?: string[] } }[] }).writes.filter(w => w.variables.tags?.some(t => t.startsWith(`${prefix}-`))).length
+  return (r.json.shopifyWrite as { writes: { variables: { tags?: string[] }; outcome: string }[] }).writes.filter(w => w.outcome === 'succeed' && w.variables.tags?.some(t => t.startsWith(`${prefix}-`))).length
 }
 
 test.beforeAll(async ({ request }) => {
@@ -50,8 +58,7 @@ test.beforeAll(async ({ request }) => {
   danaId = (await me(request, dana)).memberId
   await setCeiling(request, TAG_ADD, false)
   expect((await hubCall(request, SHOPIFY_READ.method, SHOPIFY_READ.name, SHOPIFY_READ.args)).ok).toBe(true)
-  const fault = await hook(request, { op: 'set', shopifyWrite: { faults: { [TAG_ADD]: 'succeed' } } })
-  expect(fault.status, fault.text).toBe(200)
+  await setFault(request, 'succeed')
   const r = await hook(request, { op: 'ceiling', operation: TAG_ADD, enabled: true, perDayMax: 200, room: true, unitsMax: 100, bulkThreshold: 5, batchMax: 500 })
   expect(r.status, r.text).toBe(200)
   // No permission of Dana's left (another spec's), so every call asks.
@@ -69,10 +76,11 @@ test.beforeAll(async ({ request }) => {
 
 test.afterAll(async ({ request }) => {
   // Every card this spec left waiting is answered No (a batch with the totals it holds), so no later spec finds one.
-  for (const c of await danaCards(request, `states=waiting&chatId=${chatId}`)) {
+  for (const c of (await Promise.all([chatId, stopChatId].filter(id => id !== '').map(id => danaCards(request, `states=waiting&chatId=${id}`)))).flat()) {
     const covers = c.batch ? { upTo: c.batch.itemCount, totals: { records: c.batch.totals.records, units: c.batch.totals.units } } : {}
     await call(request, dana, 'POST', `/api/actions/${c.id}/answer`, { json: { choice: 'deny', ifRev: c.rev, ...covers } })
   }
+  await setFault(request, 'succeed')
   await setCeiling(request, TAG_ADD, false)
 })
 
@@ -137,4 +145,47 @@ test('See all reads the 450 in full; items joining while it is open go to a new 
   await expect.poll(() => writesOf(request), { timeout: 180_000, intervals: [2_000] }).toBe(450)
   await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
   await expect(card).toContainText('Sent. 450 of 450 went out')
+})
+
+test('Stop the rest: what went out stays, nothing more goes, and the card counts what the store has', async ({ page, context, request }) => {
+  test.setTimeout(300_000)
+  prefix = `${prefix}-stop`
+  stopChatId = await createChat(request, dana)
+  let id = ''
+  for (let k = 1; k <= 205; k++) {
+    const res = await requestAction(request, { memberId: danaId, chatId: stopChatId }, TAG_ADD, callArgs(k))
+    expect(res.outcome, `call ${k}: ${JSON.stringify(res)}`).toBe(k <= 5 ? 'waiting' : 'collected')
+    if (k > 5) id ||= res.action.id
+  }
+  await signInAs(context, 'dana')
+  await open(page, 'dana', '#/approvals')
+  const card = page.locator(`[data-action-id="${id}"]`)
+  await openRequest(page, card)
+  await expect(card.getByRole('button', { name: 'Stop the rest' })).toHaveCount(0)
+  await card.getByRole('button', { name: 'Approve all 200' }).click()
+  // Some of it goes out, then the store takes no more for now: it stays on its way for as long as the press needs.
+  await expect.poll(() => writesOf(request), { timeout: 60_000, intervals: [100] }).toBeGreaterThan(0)
+  await setFault(request, 'throttle')
+  const stop = card.getByRole('button', { name: 'Stop the rest' })
+  await expect(stop).toBeEnabled({ timeout: 30_000 })
+  await expect(card.locator('[data-card-caption]')).toHaveText('What already went out stays. The rest doesn’t go out.')
+
+  // An Admin who neither asked nor approved is refused, and a member who can't see it isn't told it exists.
+  const now = (await call(request, dana, 'GET', `/api/actions/${id}`)).json as Card
+  expectError(await call(request, actor('admin'), 'POST', `/api/actions/${id}/stop`, { json: { ifRev: now.rev } }), 403, 'forbidden', 'not_owner')
+  expectError(await call(request, actor('memberB'), 'POST', `/api/actions/${id}/stop`, { json: { ifRev: now.rev } }), 404, 'not_found')
+
+  await stop.click()
+  await expect(page.locator('[data-toast]').filter({ hasText: 'Stopped. What already went out stays.' })).toBeVisible()
+  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
+  await expect(stop).toHaveCount(0)
+  // The store takes writes again, and gets none: every item has ended.
+  await setFault(request, 'succeed')
+  const sent = await writesOf(request)
+  expect(sent).toBeGreaterThan(0)
+  expect(sent).toBeLessThan(200)
+  await expect(card).toContainText(`Sent. ${sent} of 200 went out; someone stopped the rest. ${200 - sent} didn’t run.`)
+  const items = [0, 100].map(after => call(request, dana, 'GET', `/api/actions/${id}/items?after=${after}`))
+  const states = (await Promise.all(items)).flatMap(r => (r.json.items as { state: string }[]).map(i => i.state))
+  expect([states.length, states.filter(s => s === 'sent').length, states.filter(s => s === 'withdrawn').length]).toEqual([200, sent, 200 - sent])
 })

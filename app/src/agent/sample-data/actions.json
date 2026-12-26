@@ -52,6 +52,7 @@
     }
   ],
   "batchResult": "Sent. {n} of {n} went out",
+  "batchStopped": "Sent. {k} of {n} went out; someone stopped the rest",
   "refund": {
     "id": "ac_demoDanaRefund00000000",
     "askedBy": "dana",

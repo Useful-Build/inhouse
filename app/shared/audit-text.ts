@@ -137,6 +137,7 @@ const LAPSED: Record<string, string> = {
   set_aside: 'its problem was set aside on Today',
   over_limit: 'it’s over the limit set in Settings',
   step_stopped: 'a step before it didn’t finish',
+  stopped: 'what hadn’t gone out yet never will',
 }
 const NEEDS_CHECK: Record<string, string> = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',
@@ -279,7 +280,9 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'action.answered': return { what: ANSWERED[args.choice], detail: '' }
     case 'action.undone': return { what: 'undid an action before it went out', detail: '' }
     case 'action.withdrawn': return { what: args.by === 'agent' ? 'the agent withdrew an action' : 'withdrew an action', detail: '' }
-    case 'action.lapsed': return args.reason === 'expired' ? { what: 'an action expired', detail: LAPSED.expired } : { what: 'an approval lapsed', detail: LAPSED[args.reason] }
+    case 'action.lapsed':
+      if (args.reason === 'stopped') return { what: 'stopped the rest of a bulk change', detail: LAPSED.stopped }
+      return args.reason === 'expired' ? { what: 'an action expired', detail: LAPSED.expired } : { what: 'an approval lapsed', detail: LAPSED[args.reason] }
     case 'action.sent': return { what: 'an action went out', detail: '' }
     case 'action.failed': return { what: 'an action didn’t go out', detail: failedWhy(args.code) }
     case 'action.needs_check': return { what: 'an action needs a check', detail: NEEDS_CHECK[args.why] }

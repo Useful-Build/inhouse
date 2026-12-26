@@ -179,6 +179,7 @@ export class MockAgentRecords extends MockAgentCore {
   }
   resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)).then(this.asksChanged) }
   withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)).then(this.asksChanged) }
+  stopAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.stop(id, ifRev)).then(this.asksChanged) }
   /** A question or a card stopped waiting (or a question started): the bell reads what waits again. */
   private asksChanged = <T>(out: T): T => { this.questionsRev++; this.listeners.forEach(l => l()); return out }
   actionItems(id: string, after: number): Promise<ActionItemsPage> { return this.acted(a => a.items(id, after)) }

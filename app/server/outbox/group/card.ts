@@ -46,6 +46,7 @@ function stepOf(row: StepRow, card: ActionCard): ActionStep {
     ...(card.guardrail !== undefined ? { guardrail: card.guardrail } : {}), ...(card.batch !== undefined ? { batch: card.batch } : {}),
     ...(card.detail !== undefined ? { detail: card.detail } : {}), ...(result !== undefined ? { result } : {}), ...(part !== null || someWentOut(row) ? { partDone: true as const } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}), canResolve: card.can.resolve,
+    ...(card.can.stopRest ? { canStop: true as const } : {}),
   }
 }
 
@@ -78,6 +79,6 @@ export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: read
   return {
     ...rest, title: stepsTitle(items.length, items.map(s => s.tool.label)), lines: items.map(s => `${s.n}. ${s.summary}`),
     records: items.reduce((n, s) => n + s.records, 0), reachesCustomer: items.some(s => s.reachesCustomer), reversible: items.every(s => s.reversible),
-    ...(result !== undefined ? { result } : {}), can: { ...own.can, resolve: false }, steps: { items, counts },
+    ...(result !== undefined ? { result } : {}), can: { ...own.can, resolve: false, stopRest: items.some(s => s.canStop) || undefined }, steps: { items, counts },
   }
 }

@@ -209,6 +209,8 @@ export const LapseReasonSchema = z.enum([
   'over_limit',
   // A step of a whole fix on one card that never ran, because one before it didn't do what was approved.
   'step_stopped',
+  // Someone stopped the rest of a bulk change while it was going out.
+  'stopped',
 ])
 /** A failed send's code: the hub's closed error codes (app/hub/index/contract.ts `HubErrorCode`), never upstream text. */
 export const ActionFailCodeSchema = ConnectOutcomeSchema.exclude(['ok'])
