@@ -68,7 +68,7 @@ const grantOf = (token: string): RunGrant => ({
 function watchedQuery(): { query: QueryFn; exited: () => Promise<unknown> } {
   const exits: Promise<void>[] = []
   const spawnClaudeCodeProcess = ({ command, args, cwd, env, signal }: SpawnOptions) => {
-    const child = spawn(command, args, { cwd, env, signal, stdio: ['pipe', 'pipe', 'ignore'] })
+    const child = spawn(command, args, { cwd, env, signal, stdio: ['pipe', 'pipe', 'inherit'] })
     // One that never started has no pid and no exit; the SDK reports its error.
     if (child.pid !== undefined) exits.push(new Promise((r) => child.once('exit', () => r())))
     return child
@@ -175,6 +175,11 @@ describe('a fresh keepable turn reads the hub\'s list once', () => {
       next.baseline('tok2')
       expect(Object.keys((await next.settled()).apps?.tools ?? {})).toEqual(['orders_search', 'desk_search'])
       expect(s.hubLists).toHaveLength(2)
+    } catch (e) {
+      // Closing the channel ends only an idle session. A message it can't read ends its query whatever it's doing, so the
+      // CLI exits and this error is the one reported.
+      deliver({ type: 'unreadable' })
+      throw e
     } finally {
       close()
       await done
