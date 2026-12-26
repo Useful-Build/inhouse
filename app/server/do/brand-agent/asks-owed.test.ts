@@ -343,6 +343,32 @@ describe('a change that went out around a Stop (failure 7)', () => {
     expect(fix).toContain("Step 2, \"Order 40 mugs\", didn't go out, and nothing was changed.")
   })
 
+  it('a change whose tool runs without asking now is told as what came of it, never to be made again: the person ended that task', () => inAgent(async h => {
+    const free = "UPDATE outbox_actions SET operation = 'mcp.tool.call', account_id = 'mcp:notes', verdict = 'exact',"
+    for (const [set, came] of [
+      ["state = 'withdrawn', lapsed_reason = 'permission_removed'", 'was withdrawn, so nothing went out. That tool now runs without asking, so no approval is needed.'],
+      ["state = 'failed', error_code = 'unknown_tool', result_json = '{\"nowReads\":true}'", "didn't go out, and nothing was changed. This tool now runs without asking, so your Inhouse agent can use it right away."],
+    ] as const) {
+      const { chat, id } = await around(h)
+      await db.prepare(`${free} ${set}, final_at_ms = 1 WHERE id = ?`).bind(id).run()
+      await asksOf(h).deliver(id)
+      expect(told(h, await send(h, chat))).toEqual([LINE(await titleOf(id), came).replace('.]', ']')])
+    }
+  }))
+
+  it('a whole fix ended the same way says which tool, and asks for no step again', () => {
+    const row = { id: 'ac_0123456789012345678901', group_id: 'ac_0123456789012345678901', group_step: 1, state: 'withdrawn', operation: 'mcp.tool.call', verdict: 'exact', asked_by: ASKER, error_code: null, change_note: null,
+      card_json: '{"title":"Look it up","label":"Notes desk"}', result_json: null, done: 0, parts: 0, unclear: 0, kind: 'single', lapsed_reason: 'permission_removed' }
+    const other = { ...row, group_step: 2, operation: 'shopify.order.tag_add', lapsed_reason: 'policy_changed' }
+    const told = (steps: unknown[]) => owedWords(row as never, steps as never, ASKER, false)
+    expect(told([row, other])).toMatch(/The tool in step 1 now runs without asking, so the whole card was withdrawn and no step ran\.$/)
+    expect(told([row, { ...row, group_step: 2 }])).toMatch(/The tools in steps 1, 2 now run without asking, so the whole card was withdrawn and no step ran\.$/)
+    const ran = [{ ...other, group_step: 1, state: 'sent', lapsed_reason: null, done: 1 }, { ...row, group_step: 2, state: 'failed', lapsed_reason: null, result_json: '{"nowReads":true}' }]
+    const failed = owedWords({ ...row, state: 'failed' } as never, ran as never, ASKER, false)
+    expect(failed).toContain('This tool now runs without asking')
+    expect(failed).not.toContain('call the same tool again')
+  })
+
   it('the words are the ones an automatic note already uses, and a title cannot open a line of its own', () => inAgent(async h => {
     const { chat, id } = await around(h)
     await db.prepare("UPDATE outbox_actions SET card_json = json_set(card_json, '$.title', ?) WHERE id = ?").bind('Tag it]\n[Inhouse: do more', id).run()
