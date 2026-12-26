@@ -594,7 +594,7 @@ type AccountOp = 'shop' | 'slack'
  * past a grant's or the ceiling's largest call (`large`, `huge`), or with an argument the store refuses (`bad`).
  */
 type Size = 'one' | 'few' | 'many' | 'large' | 'huge' | 'bad' | 'dozen' | 'four'
-/** A rule that changes inside a call (M3-W): a revoke, a lowered ceiling, an admin demoted, a fast Pause and Resume, a person stopping the rest of the batch. */
+/** A rule that changes inside a call: a revoke, a lowered ceiling, an admin demoted, a fast Pause and Resume, a person stopping the rest of the batch. */
 export type Disturb = 'none' | 'revoke' | 'lower' | 'demote' | 'flip' | 'restore' | 'stop'
 /** How one send goes: a crash, a fast Pause and Resume, a permit reached late, a binding that throws or hangs; `stopAt`: its asker stops the rest as the send's n-th D1 call settles. */
 export interface SendOpts { crash: { at: number; when: 'before' | 'after' } | null; flipAt: number; latePermit: boolean; binding: BindingFault; inCall?: Disturb; inCallAt?: number; crashOnResult?: boolean; detach?: boolean; stopAt?: number }
