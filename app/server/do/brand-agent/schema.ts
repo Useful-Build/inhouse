@@ -49,6 +49,9 @@
 //   called-off.ts), `recovered` (N4: a
 //   killed turn whose session stayed resumable at its checkpoint) and `source` (`person` for route 29, `job`,
 //   `question` for a resume, `task` for any other in-object submit; NULL on a turn stored before M1-B).
+// - `turns.stopped_past`: on an answer's turn, 1 when a person stopped a turn that had the answered call to run, once
+//   another had worked on past it and crashed (core-state.ts `holdCall`): the answer is off for that call though its own
+//   task goes on. On a turn stored before it, what the rule before it said then: any later turn stopped, any turn past the call.
 // - Stage 1 M1-P: `turns.subagent_model`, the API id the `researcher` helper runs on (route 29's
 //   `pickSubagentModel`); set, the turn's start carries both helpers and its run grant lets the model through. NULL (a
 //   routine's turn, a turn stored before M1-P): no helpers.
@@ -111,7 +114,7 @@ export function createAgentTables(sql: SqlStorage): void {
     steps_n INTEGER NOT NULL DEFAULT 0, count_tokens_calls INTEGER NOT NULL DEFAULT 0,
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
-    job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
+    job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, stopped_past INTEGER NOT NULL DEFAULT 0, source TEXT,
     subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER, asked_job_id TEXT, quotes_json TEXT, held_prompt INTEGER NOT NULL DEFAULT 0,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0, ledger_reach_micro INTEGER, ledger_reach_at_ms INTEGER,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
@@ -198,6 +201,16 @@ export function createAgentTables(sql: SqlStorage): void {
   }
   if (!sql.exec("SELECT name FROM pragma_table_info('chat_state')").toArray().some(r => r.name === 'tool_list_session')) {
     sql.exec('ALTER TABLE chat_state ADD COLUMN tool_list_session TEXT')
+  }
+  // Whether a Stop holds for an answered call. An older answer takes it from its chat's turns as they are, so a Stop from
+  // before the column holds on.
+  if (!have.has('stopped_past')) {
+    sql.exec('ALTER TABLE turns ADD COLUMN stopped_past INTEGER NOT NULL DEFAULT 0')
+    sql.exec(`UPDATE turns SET stopped_past = 1 WHERE resume_json IS NOT NULL
+      AND EXISTS (SELECT 1 FROM turns s WHERE s.chat_id = turns.chat_id AND s.person_stop = 1 AND s.claimed_at_ms IS NOT NULL AND s.rowid > turns.rowid)
+      AND EXISTS (SELECT 1 FROM turns p JOIN chat_state c ON c.chat_id = p.chat_id AND c.session_id = p.session_id
+        WHERE p.chat_id = turns.chat_id AND p.query_ran = 1 AND p.parts_n + p.steps_n > 0
+          AND json_extract(p.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries)`)
   }
   sql.exec('CREATE TABLE IF NOT EXISTS flags (key TEXT PRIMARY KEY, value)')
   sql.exec(`CREATE TABLE IF NOT EXISTS turn_effects (turn_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,

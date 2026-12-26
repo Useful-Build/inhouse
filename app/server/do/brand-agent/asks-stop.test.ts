@@ -579,7 +579,7 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
     await carriesOn(h, turnId, chat)
   }))
 
-  it("Stop on an earlier message's result, put back in the queue behind a message that worked on past the answer and crashed, keeps the session", () => inAgent(async h => {
+  it.each([{ clock: 'going', ms: SEC }, { clock: 'standing still', ms: 0 }])("Stop on an earlier message's result, put back in the queue behind a message that worked on past the answer and crashed, keeps the session (the clock $clock)", ({ ms }) => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const id = await asked(h, turnId, chat)
     h.push(turnId, ev.checkpoint(1, 'u1', 0), ev.success(), ev.released(cp(1)))
@@ -604,7 +604,7 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
     h.push(first.turnId, ...worked)
     // A deploy keeps the result waiting as the message ahead of it crashes.
     h.core.drain()
-    h.clock.now += SEC
+    h.clock.now += ms
     h.push(first.turnId, ev.failed('session_crashed'), ev.released(null))
     await settle()
     expect(h.turn(back).state).toBe('queued')

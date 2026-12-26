@@ -53,8 +53,8 @@ async function run(h0: Harness, ops: readonly Op[]) {
   const ended = new Set<string>()
   /** The turns that had started by the time the last of their tasks was ended. */
   const hadStarted = new Map<string, boolean>()
-  /** The answered call the session still ends in: who asked it, and whether a turn had worked on past it and crashed. */
-  let call: { asking: string; past: boolean } | null = null
+  /** The answered call the session still ends in: who asked it, whether a turn had worked on past it and crashed, and whether the person stopped one since. */
+  let call: { asking: string; past: boolean; held: boolean } | null = null
   let held: string | null = null
   /** An answer saved and not yet with the agent: whose question, when they gave it, and what had been ended by then. */
   let sent: { asking: string; atMs: number; late: boolean } | null = null
@@ -94,6 +94,7 @@ async function run(h0: Harness, ops: readonly Op[]) {
     const tasks = [...tasksOf(t), ...(answer !== undefined && !ofJob(answer) ? tasksOf(answer) : [])]
     expect(h.core[how](t.turn_id, by)).toEqual({ ok: true })
     ends(tasks)
+    if (call?.past && t.state === 'live') call.held = true
   }
   /** Every runner told to stop lets go: what its turn had done is saved, or the session is where it was. */
   const runnersLetGo = async () => {
@@ -131,7 +132,7 @@ async function run(h0: Harness, ops: readonly Op[]) {
         if (!t || t.deferred_json) break
         entries++
         h.push(t.turn_id, ev.started(), ev.deferred(), ev.checkpoint(entries, `u${entries}`, entries - 1), ...(op === 'ask' ? [ev.success(), ev.released(cp(entries))] : []))
-        call = { asking: t.turn_id, past: false }
+        call = { asking: t.turn_id, past: false, held: false }
         break
       case 'answer': case 'answerHeld': case 'answerSent': {
         if (call === null || !waiting() || held !== null || sent !== null) break
@@ -231,8 +232,9 @@ async function run(h0: Harness, ops: readonly Op[]) {
     if (!t || !running(t) || !answer) return
     const stands = () => expect(h.core.answerStands(t.turn_id, qid(call!.asking)), `${after}: the answer, asked for by a ${t.source} turn`)
     if (over(answer)) stands().toBe(false)
-    // Once a turn had worked on past the call, only a living job is sure to need it again.
+    // Once a turn had worked on past the call, only a living job is sure to need it again, and a Stop since holds for it.
     else if (!call!.past || ofJob(answer)) stands().toBe(true)
+    else if (call!.held) stands().toBe(false)
   }
 
   const did: Op[] = []
@@ -273,6 +275,9 @@ describe('a stopped task stays stopped', () => {
 
   it("the same, and Stop ends the job before the later message works on: that work leaves the other message's answer", () =>
     inAgent(h => run(h, ['file', 'limit', 'message', 'limit', 'share', 'done', 'settle', 'limit', 'ask', 'answer', 'message', 'crash', 'stop', 'stop', 'now', 'file', 'message']), withCheckBacks))
+
+  it("a message queued behind the stopped one starts as it ends, and isn't counted as having run before it", () =>
+    inAgent(h => run(h, ['file', 'limit', 'message', 'limit', 'share', 'done', 'settle', 'limit', 'ask', 'answer', 'message', 'crash', 'stop', 'message', 'message', 'stop', 'file', 'message']), withCheckBacks))
 
   it("a deploy holds back an answer of a long job's task and the job is cancelled: a message that waited behind the question runs once the deploy is over", () =>
     inAgent(h => run(h, ['file', 'file', 'limit', 'settle', 'limit', 'ask', 'answer', 'settle', 'message', 'ask', 'answerHeld', 'cancel', 'checkBack']), withCheckBacks))

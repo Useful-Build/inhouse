@@ -74,7 +74,11 @@ export class AgentCoreIngest extends AgentCoreStart {
       // it started from (the store as it is; the chat's next turn resumes with the same `expect`). Every route of the
       // attempt closes first, in this same step; anything else is `damaged`.
       this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
-      if (this.recovers(t)) this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
+      if (this.recovers(t)) {
+        this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
+        // One a person had stopped may have worked on past the answered call only as it let go.
+        if (t.person_stop === 1) this.holdCall(t.chat_id, [t.turn_id])
+      }
       // A person ended this turn before it took an answer in: the checkpoint it began from is as good as after a crash.
       // `storeFinal` drops the session, or keeps it for the long job that lives in the chat.
       else if (t.person_stop !== 1 || t.parts_n + t.steps_n > 0 || !this.answerCalledOff(t.chat_id)) this.damage(t)
@@ -140,19 +144,11 @@ export class AgentCoreIngest extends AgentCoreStart {
   }
 
   /**
-   * A turn had worked on past the answered call and crashed, so a Stop on a later turn didn't end the answer's task. The call
-   * was that later turn's to run, should the store have lost the work, so the Stop holds for the call. Only a turn that ran
-   * before the stopped one ended counts: with none, the Stop had ended the answer's task or left it alone, and work done since
-   * changes neither. Not for the answer of a long job's task: the job goes on whatever the person stopped beside it.
+   * A Stop was held for the answered call (`holdCall`), though it didn't end the answer's task. Not for the answer of a long
+   * job's task: the job goes on whatever the person stopped beside it.
    */
   private stoppedPast(answer: TurnRow): boolean {
-    if (answer.job_id !== null || this.jobs.holdsLiveJob(answer)) return false
-    // A chat's turns run one at a time, so one claimed as the stopped turn ended is the next, not one before it. One claimed
-    // later than the stopped turn still ran before its Stop when that turn was put back in the queue.
-    return this.sql.exec<{ turn_id: string; claimed_at_ms: number; ended_at_ms: number | null }>(
-      `SELECT turn_id, claimed_at_ms, ended_at_ms FROM turns WHERE chat_id = ? AND person_stop = 1 AND claimed_at_ms IS NOT NULL
-        AND rowid > (SELECT rowid FROM turns WHERE turn_id = ?)`, answer.chat_id, answer.turn_id).toArray()
-      .some(s => this.gotPast(answer.chat_id, s.turn_id, Math.max(s.claimed_at_ms, (s.ended_at_ms ?? this.d.now()) - 1)))
+    return answer.stopped_past === 1 && answer.job_id === null && !this.jobs.holdsLiveJob(answer)
   }
 
   /** The `call-lease:<turnId>` task: leases, confirm deadlines, 5-minute waits, the ledger queue (gate.ts). */
