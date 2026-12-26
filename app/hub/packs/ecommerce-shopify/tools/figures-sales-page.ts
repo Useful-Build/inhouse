@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { FIGURES_SALES_PAGE, LIMITS, type Clause } from '../documents'
 import { DayTotals, localDate, rangeInstants, rangeVariables, zLocalDate, zZone } from '../figures'
-import { buildQuery, minuteBound, rangeClauses } from '../search'
+import { minuteBound, pageVariables, rangeClauses } from '../search'
 import { fail, instant, money, nextCursor, runQuery, within, zCursor, zMoneyBag, zPage } from '../shape'
 
 const L = LIMITS.figures
@@ -30,11 +30,7 @@ export function clausesFor(i: Input): Clause[] {
   return rangeClauses('processed_at', new Date(startMs).toISOString(), new Date(endMs).toISOString())
 }
 
-export function variablesFor(i: Input): Record<string, unknown> {
-  const v: Record<string, unknown> = { first: i.first ?? L.salesFirst, query: buildQuery(clausesFor(i)) }
-  if (i.after !== undefined) v.after = i.after
-  return v
-}
+export const variablesFor = (i: Input): Record<string, unknown> => pageVariables(i, L.salesFirst, clausesFor(i))
 
 /**
  * Each order not cancelled and not a test order adds its total price before returns to the local day it was processed.

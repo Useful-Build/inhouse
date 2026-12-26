@@ -47,8 +47,7 @@ export class IsolateLedger {
   /** Each id's live run, if any. Only held ids are here, so the map is as large as the runs going on. */
   readonly #held = new Map<string, Hold>()
 
-  constructor(opts: LedgerOptions | number = {}) {
-    const o = typeof opts === 'number' ? { max: opts } : opts
+  constructor(o: LedgerOptions = {}) {
     this.#max = o.max ?? MAX_TRACKED_IDS
     this.#holdMs = o.holdMs ?? HOLD_MS
     this.#now = o.now ?? (() => Date.now())

@@ -8,7 +8,7 @@ import { shopifyConnector } from './route'
 import { buildQuery, quoteValue, rangeClause } from './search'
 import { dataClient } from './test-kit'
 
-// Test 4 of the brief's section 9: builder and parser agree; hostile values never add a clause; inputs outside the
+// Builder and parser agree; hostile values never add a clause; inputs outside the
 // regexes are invalid_args at the gateway's parse.
 
 const FIELDS: EqField[] = ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status']

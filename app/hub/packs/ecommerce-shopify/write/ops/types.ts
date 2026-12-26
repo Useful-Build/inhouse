@@ -82,19 +82,15 @@ export type PreparedCall = { lookup: MutationDoc | null; mutation(lookupData: Re
 
 /** An operation with its argument type closed over, so the table holds every operation under one type. */
 export interface PreparedShopifyWriteOp {
-  key: ShopifyWriteKey
   /** Any one of these lets the operation run; the first is the one a refusal names. */
   scopes: readonly [ShopifyWriteScope, ...ShopifyWriteScope[]]
-  idempotent: boolean
   /** Parses the arguments strictly: the call's steps, or the first bad path. */
   prepare(args: unknown, idempotencyKey: string | undefined): { ok: true; call: PreparedCall } | { ok: false; path: string }
 }
 
 export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp {
   return {
-    key: op.key,
     scopes: op.orScope === undefined ? [op.scope] : [op.scope, op.orScope],
-    idempotent: op.idempotent,
     prepare(args, idempotencyKey) {
       if (op.idempotent && idempotencyKey === undefined) return { ok: false, path: 'idempotencyKey' }
       const parsed = op.args.safeParse(args)

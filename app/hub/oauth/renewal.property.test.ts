@@ -11,18 +11,16 @@
 //    a new sign-in, and retries cleanly once the outage clears.
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
-import type { ConnectionDestinations } from '../index/contract'
-import { listConnectionTools, prepareConnection } from '../connections/gateway'
-import { connectionHooks, objectOps } from '../connections/hooks'
+import { issuerOf } from '../../test/upstreams/mcp/as'
+import { listConnectionTools } from '../connections/gateway'
 import { connectionReads } from '../connections/read'
 import type { ConnectionRecord } from '../connections/record'
 import { freshForCall, LIST_TTL } from '../connections/snapshot'
-import { ConnWorld, firstAdmin, server } from '../connections/testing/kit'
-import { fixtures, MODERN } from '../testing/fixtures/kit'
+import { firstAdmin, server } from '../connections/testing/kit'
 import { parseKeyRing } from '../crypto/keyring'
 import { seal } from '../crypto/envelope'
 import { renewed, type StoredClients } from './flow'
+import { prep, signIn, signinDestinations, world } from './testing/flow-kit'
 import {
   classifyRenewal,
   CLIENT_FAULT_ERRORS,
@@ -54,50 +52,12 @@ const errorArb = fc.oneof(
 type P = 'cimd-only' | 'std'
 const TOKEN = (p: P) => `/${p}/token`
 
-function destinationsOf(p: P): ConnectionDestinations {
-  const ep = endpointBaseOf(p)
-  const issuer = issuerOf(p)
-  const iu = new URL(issuer)
-  return {
-    mcp: `${MODERN}/as/${p}/mcp`,
-    metadata: [
-      `${MODERN}/.well-known/oauth-protected-resource/as/${p}/mcp`,
-      `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`,
-    ],
-    issuer,
-    authorize: `${ep}/authorize`,
-    token: `${ep}/token`,
-    registration: p === 'std' ? `${ep}/register` : null,
-    revoke: `${ep}/revoke`,
-  }
-}
-
 async function liveStdWorld(slug = 'ren', p: P = 'cimd-only') {
-  const fx = fixtures()
-  const w = new ConnWorld(fx.fetch)
-  w.ops = objectOps
-  w.hooks = { ...connectionHooks }
+  const { w, fx } = world()
   w.clock.ms = Date.UTC(2026, 10, 29, 9, 0, 0)
   fx.setClock(w.clock.ms)
-  const prepped = await prepareConnection(w.deps(), server, {
-    actor: firstAdmin,
-    slug,
-    binding: { transport: 'https', path: 'signin', destinations: destinationsOf(p), settings: {} },
-  })
-  expect(prepped.ok).toBe(true)
-  const id = `mcp:${slug}`
-  const started = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: firstAdmin, accountId: id })
-  if (!started.ok) throw new Error('start failed')
-  const authRes = await fx.fetch(new Request(started.value.authorizeUrl))
-  const cb = new URL(authRes.headers.get('Location')!)
-  const iss = cb.searchParams.getAll('iss')
-  const done = await w.core(id).completeConnect({
-    state: cb.searchParams.get('state')!,
-    code: cb.searchParams.get('code')!,
-    memberId: firstAdmin.memberId,
-    iss: iss.length > 0 ? iss : null,
-  })
-  expect(done.ok).toBe(true)
+  const id = await prep(w, slug, signinDestinations(p, p === 'cimd-only' ? { registration: null } : {}))
+  await signIn(w, fx, id)
   const r = w.raw(id) as ConnectionRecord
   w.store(id).put('record', { ...r, state: 'live' })
   // Move past token expiry so the next call triggers renewal.

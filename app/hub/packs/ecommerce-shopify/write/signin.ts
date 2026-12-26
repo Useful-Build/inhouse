@@ -39,22 +39,27 @@ export class ShopifyWriteSignIn extends DurableObject<Env> {
     })
   }
 
+  /** One call to the core: `notConfigured` with no write config (nothing is read or sent), `failed` when it threw. */
+  async #gated<T>(notConfigured: T, failed: T, call: () => T | Promise<T>): Promise<T> {
+    try {
+      const hubEnv: HubWriteEnv = this.env
+      if (!parseShopifyWriteConfig(hubEnv)) return notConfigured
+      return await call()
+    } catch {
+      log('hub_internal', { code: 'internal' })
+      return failed
+    } finally {
+      await flushTestLogs(this.env)
+    }
+  }
+
   /**
    * Runs one Shopify write operation (`ops/`) against the write-scoped Shopify app. Stage 2 A0: in every build, only when
    * the write app is configured (`parseShopifyWriteConfig`); else `not_configured`, `sent: 'no'`, and nothing is read or
    * sent. The core re-checks the config before each upstream request.
    */
   async runWrite(req: ShopifyWriteInput): Promise<WriteResult> {
-    try {
-      const hubEnv: HubWriteEnv = this.env
-      if (!parseShopifyWriteConfig(hubEnv)) return writeErr('not_configured', 'no', 'shopify_write')
-      return await this.#core.run(req)
-    } catch {
-      log('hub_internal', { code: 'internal' })
-      return writeErr('internal', 'unknown')
-    } finally {
-      await flushTestLogs(this.env)
-    }
+    return this.#gated(writeErr('not_configured', 'no', 'shopify_write'), writeErr('internal', 'unknown'), () => this.#core.run(req))
   }
 
   /**
@@ -62,30 +67,12 @@ export class ShopifyWriteSignIn extends DurableObject<Env> {
    * with the write token and kept a day. Gated as `runWrite` is: with no write config it answers null and reads nothing.
    */
   async shopCurrency(): Promise<string | null> {
-    try {
-      const hubEnv: HubWriteEnv = this.env
-      if (!parseShopifyWriteConfig(hubEnv)) return null
-      return await this.#core.currency()
-    } catch {
-      log('hub_internal', { code: 'internal' })
-      return null
-    } finally {
-      await flushTestLogs(this.env)
-    }
+    return this.#gated(null, null, () => this.#core.currency())
   }
 
   /** The permissions the store has given the write app (core.ts `grantedScopes`). Gated as `shopCurrency` is. */
   async grantedScopes(): Promise<string[] | null> {
-    try {
-      const hubEnv: HubWriteEnv = this.env
-      if (!parseShopifyWriteConfig(hubEnv)) return null
-      return this.#core.grantedScopes()
-    } catch {
-      log('hub_internal', { code: 'internal' })
-      return null
-    } finally {
-      await flushTestLogs(this.env)
-    }
+    return this.#gated(null, null, () => this.#core.grantedScopes())
   }
 
   /**
@@ -93,15 +80,6 @@ export class ShopifyWriteSignIn extends DurableObject<Env> {
    * `runWrite` is: with no write config it answers `not_configured` and reads nothing.
    */
   async cardFacts(req: CardFactsRequest): Promise<HubResult<CardFacts>> {
-    try {
-      const hubEnv: HubWriteEnv = this.env
-      if (!parseShopifyWriteConfig(hubEnv)) return err('not_configured', 'shopify_write')
-      return await this.#core.cardFacts(req)
-    } catch {
-      log('hub_internal', { code: 'internal' })
-      return err('internal')
-    } finally {
-      await flushTestLogs(this.env)
-    }
+    return this.#gated(err('not_configured', 'shopify_write'), err('internal'), () => this.#core.cardFacts(req))
   }
 }

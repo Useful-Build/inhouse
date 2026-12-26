@@ -1,5 +1,5 @@
 // The return check The id and the WorkerCode are code-script.test.ts's. Failure modes:
-// - the hub parses more than 8 KiB, or trusts a non-string;
+// - the hub parses more than MAX_RETURN_BYTES, or trusts a non-string;
 // - an error's text is unbounded or read through a throwing getter.
 import { describe, expect, it } from 'vitest'
 import { BAD_RETURN, errorText, readReturn } from './script'
@@ -12,7 +12,7 @@ describe('readReturn', () => {
     for (const v of [{ a: 1 }, 1, null, undefined, () => 1, ['x'], 'not json', '{"a":']) expect(readReturn(v), String(v)).toEqual({ ok: false })
   })
 
-  it('8 KiB passes, 8 KiB + 1 byte fails, counted in UTF-8', () => {
+  it('MAX_RETURN_BYTES passes, one byte more fails, counted in UTF-8', () => {
     const at = (n: number) => JSON.stringify('x'.repeat(n - 2))
     expect(readReturn(at(MAX_RETURN_BYTES)).ok).toBe(true)
     expect(readReturn(at(MAX_RETURN_BYTES + 1)).ok).toBe(false)

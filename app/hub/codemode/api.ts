@@ -1,4 +1,4 @@
-// The one object a script can reach: `graphql(query, variables)` over the Shopify SignIn, and for code_run `call(server, tool, args)` over its `tools` (tools-binding.ts), nothing else.
+// The one object a script can reach: `graphql(query, variables)` over the Shopify SignIn, and `call(server, tool, args)` over its `tools` (tools-binding.ts), nothing else.
 // Plain logic so the Node project tests it; run.ts wraps it in an RpcTarget whose only methods are these.
 // - One call in flight at a time, across both methods: a call made while another runs waits its turn, so `Promise.all`
 //   over many calls can't pull their responses into hub memory at once.
@@ -33,10 +33,7 @@ export type ScriptClient = {
   graphql(document: string, variables?: Record<string, unknown>, apiVersion?: string): Promise<HubResult<{ data: unknown }>>
 }
 
-export const CLOSED_MESSAGE = 'shop is closed: the script has finished or ran out of time'
-export const CALLS_MESSAGE = `at most ${MAX_CALLS} shop.graphql calls per script`
-export const BYTES_MESSAGE = `at most ${MAX_READ_BYTES / (1024 * 1024)} MiB read per script; ask for fewer fields or nodes`
-/** code_run's: one count and one total across `shop.graphql` and `tools`. */
+/** One count and one total across `shop.graphql` and `tools`. */
 export const CODE_CLOSED_MESSAGE = 'shop and tools are closed: the script has finished or ran out of time'
 export const CODE_CALLS_MESSAGE = `at most ${MAX_CALLS} calls per script, shop.graphql and tools together`
 export const TIME_MESSAGE = `the script ran out of its ${DEADLINE_MS / 1000} s`
@@ -57,7 +54,7 @@ export function scriptErrorText(e: HubError): string {
 /** The server a script's `tools` reaches Shopify through (`tools.shopify.<tool>`), held with `shop.graphql`. */
 const SHOPIFY_SERVER = 'shopify'
 
-const jsonBytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v) ?? 'null').byteLength
+export const jsonBytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v) ?? 'null').byteLength
 
 /** A `tools` name part as a script may pass it: short and plain, or the call is refused before anything is asked. */
 const NAME_PART = /^[a-z0-9_]{1,64}$/
@@ -73,7 +70,7 @@ export class ScriptApi {
   readonly #client: ScriptClient
   readonly #apiVersion: string
   readonly #hooks: ScriptApiHooks
-  readonly #tools: ScriptTools | null
+  readonly #tools: ScriptTools
   readonly #now: () => number
   #startedAt: number
   #calls = 0
@@ -88,7 +85,7 @@ export class ScriptApi {
   /** When Shopify last asked this script to wait until (a rate_limited answer's retryAfterMs); 0 for no wait. */
   #shopifyWaitUntil = 0
 
-  constructor(client: ScriptClient, apiVersion: string, hooks: ScriptApiHooks = {}, tools: ScriptTools | null = null) {
+  constructor(client: ScriptClient, apiVersion: string, hooks: ScriptApiHooks, tools: ScriptTools) {
     this.#client = client
     this.#apiVersion = apiVersion
     this.#hooks = hooks
@@ -120,16 +117,9 @@ export class ScriptApi {
     this.#startedAt = this.#now()
   }
 
-  get #callsMessage(): string {
-    return this.#tools ? CODE_CALLS_MESSAGE : CALLS_MESSAGE
-  }
-  get #bytesMessage(): string {
-    return this.#tools ? CODE_BYTES_MESSAGE : BYTES_MESSAGE
-  }
-
   graphql(query: unknown, variables?: unknown): Promise<{ data: unknown }> {
     if (this.#closed) return Promise.reject(this.#refusedClosed())
-    if (++this.#calls > MAX_CALLS) return Promise.reject(new Error(this.#callsMessage))
+    if (++this.#calls > MAX_CALLS) return Promise.reject(new Error(CODE_CALLS_MESSAGE))
     if (typeof query !== 'string') return Promise.reject(new Error(scriptErrorText(hubError('invalid_args'))))
     // Plain JSON only, at every depth, at most 16 KiB: a function or stub never reaches the hub's JSON.stringify.
     const vars = checkVariables(variables)
@@ -137,24 +127,23 @@ export class ScriptApi {
     return this.#queue(() => this.#send(query, vars.value))
   }
 
-  /** `tools.<server>.<tool>(args)` (code_run only): through the backend, with every check it and the hub make. */
+  /** `tools.<server>.<tool>(args)`: through the backend, with every check it and the hub make. */
   call(server: unknown, tool: unknown, args?: unknown): Promise<unknown> {
     if (this.#closed) return Promise.reject(this.#refusedClosed())
     const tools = this.#tools
-    if (!tools) return Promise.reject(new Error(scriptErrorText(hubError('unknown_tool'))))
     // A call that may be a proposal is counted in its turn, once the backend said it isn't one (#sendTool).
     const proposing = tools.propose !== undefined
-    if (!proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(this.#callsMessage))
+    if (!proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(CODE_CALLS_MESSAGE))
     // The hard cap on a proposing script's calls, before anything of the call is read or queued.
     if (proposing && ++this.#dispatches > MAX_PROPOSING_DISPATCHES) return Promise.reject(new Error(DISPATCH_MESSAGE))
     if (typeof server !== 'string' || typeof tool !== 'string' || !NAME_PART.test(server) || !NAME_PART.test(tool)) {
-      if (proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(this.#callsMessage))
+      if (proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(CODE_CALLS_MESSAGE))
       return Promise.reject(new Error(scriptErrorText(hubError('unknown_tool'))))
     }
     // The same plain-JSON copy as GraphQL variables (at most 16 KiB): nothing but data reaches the hub.
     const checked = checkVariables(args)
     if (!checked.ok) {
-      if (proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(this.#callsMessage))
+      if (proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(CODE_CALLS_MESSAGE))
       return Promise.reject(new Error(scriptErrorText(hubError('invalid_args'))))
     }
     const plain = checked.value ?? {}
@@ -169,7 +158,7 @@ export class ScriptApi {
 
   #refusedClosed(): Error {
     this.#hooks.refused?.()
-    return new Error(this.#tools ? CODE_CLOSED_MESSAGE : CLOSED_MESSAGE)
+    return new Error(CODE_CLOSED_MESSAGE)
   }
 
   /** The refusal while Shopify's wait lasts, or null. */
@@ -194,7 +183,7 @@ export class ScriptApi {
   async #send(query: string, variables: Record<string, unknown> | undefined): Promise<{ data: unknown }> {
     if (this.#closed) throw this.#refusedClosed()
     // Nothing left to read (the total reached, or crossed): nothing more goes upstream.
-    if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(this.#bytesMessage)
+    if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(CODE_BYTES_MESSAGE)
     const held = this.#shopifyHeld()
     if (held) throw held
     const r = await this.#client.graphql(query, variables, this.#apiVersion)
@@ -207,7 +196,7 @@ export class ScriptApi {
     this.#bytes += jsonBytes(r.value.data)
     if (this.#bytes > MAX_READ_BYTES) {
       this.#spent = true
-      throw new Error(this.#bytesMessage)
+      throw new Error(CODE_BYTES_MESSAGE)
     }
     return { data: r.value.data }
   }
@@ -215,7 +204,7 @@ export class ScriptApi {
   async #sendTool(tools: ScriptTools, server: string, tool: string, args: Record<string, unknown>): Promise<unknown> {
     if (this.#closed) throw this.#refusedClosed()
     // Nothing left to read: nothing more goes upstream.
-    if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(this.#bytesMessage)
+    if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(CODE_BYTES_MESSAGE)
     const left = () => ({ bytes: MAX_READ_BYTES - this.#bytes, ms: Math.min(DEADLINE_MS, Math.floor(DEADLINE_MS - (this.#now() - this.#startedAt))) })
     let budget = left()
     // Out of time: the deadline is about to close this object; nothing more goes upstream.
@@ -227,12 +216,12 @@ export class ScriptApi {
       if (p !== null) {
         if (!p.ok) {
           // A refused proposal is one of the script's calls (a recorded one isn't).
-          if (++this.#calls > MAX_CALLS) throw new Error(this.#callsMessage)
+          if (++this.#calls > MAX_CALLS) throw new Error(CODE_CALLS_MESSAGE)
           throw new Error(p.fixed ?? scriptErrorText(p.error))
         }
         return p.value
       }
-      if (++this.#calls > MAX_CALLS) throw new Error(this.#callsMessage)
+      if (++this.#calls > MAX_CALLS) throw new Error(CODE_CALLS_MESSAGE)
       // The lookup took some of the time: what's left now.
       budget = left()
       if (budget.ms <= 0) throw new Error(TIME_MESSAGE)
@@ -249,7 +238,7 @@ export class ScriptApi {
     this.#bytes += r.bytes
     if (this.#bytes > MAX_READ_BYTES || (!r.ok && r.overBudget)) {
       this.#spent = true
-      throw new Error(this.#bytesMessage)
+      throw new Error(CODE_BYTES_MESSAGE)
     }
     if (!r.ok) throw new Error(r.fixed ?? (server === SHOPIFY_SERVER ? this.#shopifyText(r.error) : scriptErrorText(r.error)))
     if (r.source !== undefined) this.#sources.add(r.source)

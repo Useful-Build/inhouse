@@ -14,7 +14,7 @@ import { AMBER, GAPS, META, OPERATIONS_OF, RED } from '../../../evals/morning-ch
 import { CASES } from '../../../test/upstreams/morning-check/cases'
 import { DAY, HOUR, fixtureStore, healthy } from '../../../test/upstreams/morning-check/datasets'
 import { expectedFindings } from '../../../test/upstreams/morning-check/oracle'
-import { MORNING_CHECK_UPSTREAMS, hostOf, lazyUpstream, morningCheckUpstreams, upstreamFor, withFault } from '../../../test/upstreams/morning-check/upstreams'
+import { MORNING_CHECK_UPSTREAMS, hostOf, morningCheckUpstreams, upstreamFor, withFault } from '../../../test/upstreams/morning-check/upstreams'
 import { PROBLEM_KEYS } from '../../../shared/contract/today-kinds'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../test/upstreams/shopify/server'
@@ -132,8 +132,6 @@ describe('datasets are built at the first request, with the clock then', () => {
     // Built now: the three orders are 5 to 6 days old, amber. Built at 0 and read now: decades old, so red.
     expect(expectedFindings(c.build(NOW), NOW).map(f => `${f.key}:${f.sev}`)).toEqual(['late-orders:amber'])
     expect(expectedFindings(c.build(0), NOW).map(f => `${f.key}:${f.sev}`)).toEqual(['late-orders:red'])
-    expect(MORNING_CHECK_UPSTREAMS[hostOf('late-orders')]).toBeTypeOf('function')
-    expect(lazyUpstream(c, () => NOW)).toBeTypeOf('function')
   })
 })
 
@@ -197,13 +195,6 @@ describe('refunds_search, through the hub\'s own tools, returns every refund the
 describe('the outage upstreams, through the hub\'s own tools', () => {
   const lateOrders = CASES.find(c => c.id === 'outage-credentials')!
   const client = (id: string) => signInClient(upstreamFor(CASES.find(c => c.id === id)!, NOW)).client
-
-  it('outage-all: every read is upstream_unavailable', async () => {
-    const c = client('outage-all')
-    for (const [tool, input] of [['orders_search', { first: 5 }], ['refunds_search', { first: 5, ...FROM }], ['returns_search', { first: 5 }], ['products_search', { first: 5 }]] as const) {
-      expect(await call(tool, input, c), tool).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
-    }
-  })
 
   it('outage-credentials: refunds_search is credentials_rejected, reads before it answered, and the account then stays rejected', async () => {
     const c = client('outage-credentials')

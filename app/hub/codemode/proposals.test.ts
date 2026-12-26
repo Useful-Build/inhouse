@@ -15,21 +15,18 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { CallerScope, CallToolValue, HubResult } from '../index/contract'
 import { SCRIPT_PROPOSALS_MAX } from '../index/contract'
 import { ok } from '../index/errors'
-import { buildRegistry, callReadyTool, type HubConnector, type ReadyGatewayDeps } from '../registry/registry'
-import { connectors } from '../connectors/index'
-import * as G from '../connections/gateway'
+import { callReadyTool, type ReadyGatewayDeps } from '../registry/registry'
 import { objectOps } from '../connections/hooks'
 import { connectionReads } from '../connections/read'
-import type { ConnectionRecord } from '../connections/record'
-import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
+import { ConnWorld } from '../connections/testing/kit'
 import { CODE_CALLS_MESSAGE, DISPATCH_MESSAGE, MAX_PROPOSING_DISPATCHES, ScriptApi } from './api'
 import { MAX_CALLS } from './caps'
+import { connectTools, id, readyDeps, setTrust } from './testing/kit'
 import { COMPILED_WRITE_TOOLS, MAX_PROPOSAL_BYTES, ProposalList, PROPOSALS_BYTES_MESSAGE, PROPOSALS_FULL_MESSAGE, scriptTools } from './tools-binding'
 import type { CodeMode, CodeModeOutcome } from './types'
 
 const MODERN = `https://${HOSTS.modern}`
 const run: CallerScope = { kind: 'run', runId: 'run-k3', principalId: 'p-1', requestId: 'req-k3' }
-const id = (slug: string) => `mcp:${slug}`
 
 let fx: McpFixtures
 let w: ConnWorld
@@ -40,28 +37,12 @@ beforeEach(() => {
   w.ops = objectOps
 })
 
-const record = (slug: string): ConnectionRecord => w.raw(id(slug)) as ConnectionRecord
 const toolCalls = (url: string) => {
   const u = new URL(url)
   return fx.log.for(u.host, u.pathname).filter(e => e.rpc === 'tools/call')
 }
 
-/** Prepares a connection on `url`, lists it, confirms `reads` and `writes`, and sets its trust. */
-async function connect(slug: string, url: string, o: { reads?: string[]; writes?: string[]; trusted: boolean }): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(url) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug) })).ok).toBe(true)
-  const r = record(slug)
-  const pick = (name: string, mode: 'read' | 'write') => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode })
-  const confirmed = await G.confirmConnectionTools(w.deps(), server, {
-    actor: firstAdmin, accountId: id(slug), generation: r.generation, ifRev: r.policyRev,
-    tools: [...(o.reads ?? []).map(n => pick(n, 'read')), ...(o.writes ?? []).map(n => pick(n, 'write'))],
-  })
-  expect(confirmed.ok, JSON.stringify(confirmed)).toBe(true)
-  if (o.trusted) {
-    const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id(slug), trusted: true, ifRev: record(slug).policyRev })
-    expect(flipped.ok, JSON.stringify(flipped)).toBe(true)
-  }
-}
+const connect = (slug: string, url: string, o: { reads?: string[]; writes?: string[]; trusted: boolean }) => connectTools(w, { slug, url, ...o })
 
 /** Code mode with a stand-in sandbox. `end` decides how the run settles once the script has run (default: as it ended). */
 function standIn(script: (api: ScriptApi) => Promise<unknown>, end?: CodeModeOutcome['outcome']): CodeMode {
@@ -85,15 +66,7 @@ function standIn(script: (api: ScriptApi) => Promise<unknown>, end?: CodeModeOut
 let shopifyReads = 0
 function gateway(codemode: CodeMode): ReadyGatewayDeps {
   shopifyReads = 0
-  return {
-    registry: buildRegistry(connectors as readonly HubConnector[]),
-    isConfigured: () => true,
-    shopifyFor: () => ({ graphql: async () => { shopifyReads += 1; return ok({ data: { orders: { nodes: [] } } }) } }),
-    nowMs: () => w.clock.ms,
-    isReady: async () => ({ ready: true }),
-    connections: connectionReads(w.deps(), undefined),
-    codemode,
-  }
+  return readyDeps(w, { shopify: { graphql: async () => { shopifyReads += 1; return ok({ data: { orders: { nodes: [] } } }) } }, codemode })
 }
 
 const codeRun = (script: (api: ScriptApi) => Promise<unknown>, o: { propose?: boolean; end?: CodeModeOutcome['outcome'] } = {}): Promise<HubResult<CallToolValue>> =>
@@ -277,8 +250,7 @@ describe('a connection\'s write in a script (N48, N49)', () => {
     expect(r.ok && r.value.data).toMatchObject({ result: expect.stringMatching(/^unknown_tool: /) })
     expect(r.ok && r.value.proposals).toEqual([])
     expect(toolCalls(url)).toEqual([])
-    const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id('desk'), trusted: true, ifRev: record('desk').policyRev })
-    expect(flipped.ok).toBe(true)
+    await setTrust(w, 'desk', true)
     const again = await codeRun(script, { propose: true })
     expect(again.ok && again.value.proposals).toEqual([{ tool: 'desk_notes_write', args: { text: 'x' } }])
   })

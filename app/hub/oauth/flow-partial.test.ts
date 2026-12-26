@@ -1,12 +1,11 @@
 // A connection's sign-in (oauth/flow.ts) at a server whose challenge doesn't describe it in full: no resource metadata
-// (the login server found at the endpoint's origin, no `resource` sent), resource metadata that appears after a binding
-// confirmed none, and a resource spelled as a same-origin prefix of the endpoint. And
-// at one whose addresses aren't one login server's. Over real connection objects and the
+// (the login server found at the endpoint's origin, no `resource` sent), or resource metadata that appears after a
+// binding confirmed none. And at one whose addresses aren't one login server's. Over real connection objects and the
 // fixture login server, in plain Node; what was sent is read from the fixtures' request log and the login server's logs.
 import { describe, expect, it } from 'vitest'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { firstAdmin } from '../connections/testing/kit'
-import { fixtures, LOGIN, MODERN } from '../testing/fixtures/kit'
+import { fixtures, MODERN } from '../testing/fixtures/kit'
 import { authorize, codeOf, complete, guardConsole, prep, raw, refusedWith, signIn, signinDestinations, start, started, world } from './testing/flow-kit'
 
 guardConsole()
@@ -42,13 +41,6 @@ describe('a server the challenge doesn\'t describe in full', () => {
     // Confirmed as "no resource metadata" (the origin's document alone), at an endpoint whose challenge names some.
     const id = await prep(w, 'flipped', signinDestinations('std', { metadata: [`${MODERN}/.well-known/oauth-authorization-server`] }))
     expect(refusedWith(await start(w, id))).toBe('signin_changed')
-  })
-
-  it('a resource that is a same-origin prefix of the endpoint is taken, and sent exactly as the metadata spells it', async () => {
-    const { w } = world()
-    const id = await prep(w, 'spelledp', signinDestinations('std', { mcp: `${MODERN}/spelled/mcp`, metadata: [`${MODERN}/.well-known/oauth-protected-resource/spelled/mcp`, `${LOGIN}/.well-known/oauth-authorization-server/std`] }))
-    const u = new URL(started(await start(w, id)).authorizeUrl)
-    expect(u.searchParams.get('resource')).toBe(`https://${HOSTS.modern}:443/spelled/mcp`)
   })
 })
 

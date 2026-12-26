@@ -7,63 +7,32 @@
 //  4. a write in a script that wasn't admitted (no `propose`) proposes, or a script that failed after proposing hands
 //     its proposals over;
 //  5. a proposed connection write reaches its server (the control: the script's read on the same server does).
-import { env, reset, runInDurableObject } from 'cloudflare:test'
+import { reset } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope, CallToolValue, ConnectGateway, HubResult, ReadGateway } from '../index/contract'
-import { attachFakeStorage, mcpFixtures, testUpstreams } from '../testing/index'
+import { connectTools, resetFixtures } from '../testing/connect-tools'
+import { mcpFixtures, testUpstreams } from '../testing/index'
 import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
 import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
-import { TEST_FAKES_DO_NAME } from '../signin/signin'
 
 const SHOP_HOST = 'example-fixture.myshopify.com'
 const MODERN = `https://${HOSTS.modern}`
 const run: CallerScope = { kind: 'run', runId: 'run-k3-1', principalId: 'p-1', requestId: 'req-k3' }
-const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-k3-s' }
-const actor = { memberId: 'mem_test_k3' }
 const gw = exports as unknown as { ReadGateway: ReadGateway; ConnectGateway: ConnectGateway }
 
 vi.setConfig({ testTimeout: 15_000 })
 
-let n = 0
-const unique = () => `wkp${Date.now().toString(36)}${(n++).toString(36)}`.slice(0, 20)
-
 beforeEach(async () => {
   await reset()
   testUpstreams.set(SHOP_HOST, createShopifyUpstream(dataset))
-  // The fixtures' log is kept in the singleton test-fakes DO's storage (testing/fixture-log-store.ts), which only that DO
-  // may write: reset them inside it, bound to its storage as the reset above left it.
-  await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME)), (_o, state) => {
-    attachFakeStorage(state.storage)
-    mcpFixtures.reset()
-  })
+  await resetFixtures()
 })
 afterEach(() => {
   testUpstreams.set(SHOP_HOST, createShopifyUpstream(dataset))
   testUpstreams.set(HOSTS.modern, mcpFixtures.fetch)
 })
-
-const destinations = (mcp: string) => ({ mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
-
-/** Prepares `mcp:<slug>` on `url`, confirms `reads` and `writes`, and trusts it. */
-async function connect(url: string, reads: string[], writes: string[]): Promise<string> {
-  const slug = unique()
-  const accountId = `mcp:${slug}`
-  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
-  expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
-  const listed = await gw.ConnectGateway.listConnectionTools(server, { actor, accountId })
-  if (!listed.ok) throw new Error(listed.error.code)
-  const t = listed.value
-  const pick = (name: string, mode: 'read' | 'write') => ({ name, defHash: t.tools.find(x => x.name === name)!.defHash, mode })
-  const confirmed = await gw.ConnectGateway.confirmConnectionTools(server, { actor, accountId, generation: t.generation, ifRev: t.policyRev, tools: [...reads.map(r => pick(r, 'read')), ...writes.map(w => pick(w, 'write'))] })
-  expect(confirmed.ok, JSON.stringify(confirmed)).toBe(true)
-  const view = await gw.ConnectGateway.getConnection(server, { actor, accountId })
-  if (!view.ok) throw new Error(view.error.code)
-  const trusted = await gw.ConnectGateway.setTrusted(server, { actor, accountId, trusted: true, ifRev: view.value.policyRev })
-  expect(trusted.ok, JSON.stringify(trusted)).toBe(true)
-  return slug
-}
 
 const codeRun = (code: string, options?: { propose: boolean }): Promise<HubResult<CallToolValue>> =>
   options ? gw.ReadGateway.callTool(run, 'code_run', { code }, options) : gw.ReadGateway.callTool(run, 'code_run', { code })
@@ -123,7 +92,7 @@ describe('4: not admitted, or not clean, proposes nothing', () => {
 
 describe('5: a trusted connection\'s write is proposed, never sent', () => {
   it('the write is a proposal by our name and its server sees only the read', async () => {
-    const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], ['notes_write'])
+    const slug = await connectTools(gw.ConnectGateway, `${MODERN}/open/mcp`, { reads: ['notes_search'], writes: ['notes_write'], trusted: true })
     const r = await codeRun(`
       const found = await tools.${slug}.notes_search({ query: 'fern' })
       await tools.${slug}.notes_write({ folder: 'ops', text: 'restock' })

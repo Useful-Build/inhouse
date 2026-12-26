@@ -6,7 +6,7 @@
 import { Kind, parse, print, visit, type ValueNode } from 'graphql'
 import { QUERY_INSTANT, type Clause } from '../documents'
 import { buildQuery, minuteBound } from '../search'
-import { parseSearchQuery, type SearchRoot } from './search-query'
+import { parseSearchQuery, SEARCH_KEYS, type SearchRoot } from './search-query'
 
 /** `query` with its off-minute range bounds widened, or `query` itself when none is. Not for a query the grammar refuses. */
 export function widenQuery(root: SearchRoot, query: string): string {
@@ -35,8 +35,6 @@ export function widenQuery(root: SearchRoot, query: string): string {
   return buildQuery(widened) ?? ''
 }
 
-const ROOTS: readonly string[] = ['orders', 'products', 'productVariants']
-
 /**
  * The document and variables with every root `query` argument widened, wherever it comes from: a literal, a variable's
  * value or a variable's default. Only for a pair that passed `checkShopifyFields`.
@@ -62,7 +60,7 @@ export function widenSearchBounds(document: string, variables: Record<string, un
   }
   let ast = visit(parse(document, { noLocation: true }), {
     Field(node) {
-      if (!ROOTS.includes(node.name.value)) return undefined
+      if (!Object.hasOwn(SEARCH_KEYS, node.name.value)) return undefined
       const root = node.name.value as SearchRoot
       return { ...node, arguments: node.arguments?.map(a => (a.name.value === 'query' ? { ...a, value: widenValue(root, a.value) } : a)) }
     },
