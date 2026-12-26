@@ -13,7 +13,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RunEvent } from '../../shared/protocol/index.ts'
 import { JAMMED_MAX, PARSE_BUDGET, parseCost } from '../../shared/answer-links.ts'
-import { ANSWER_REMOVED, CHECKS_MAX, cleanAnswerLinks, cleanPushedAnswers, isTransient, LINK_REMOVED } from './answer-links.ts'
+import { ANSWER_REMOVED, CHECKS_MAX, cleanAnswerLinks, cleanPushedAnswers, isTransient, LINK_REMOVED, TOOL_LINKS } from './answer-links.ts'
 import { handleEgress } from './index.ts'
 import { taintStore } from './taint.ts'
 import { answerWith, CONTEXT_CASES, EMAIL, KANJI_CASES, KANJI_PATH, kanjiLeaks, ORDER, orderLeaks, ROUND4_CASES, SOURCE, SPACE_CASES } from './testing/answer-link-cases.ts'
@@ -114,6 +114,47 @@ describe('cleanPushedAnswers', () => {
     const out = await cleanPushedAnswers([heartbeat], { leaks: async () => (asked++, false), typed: async () => { throw new Error('not asked') } })
     expect(out.events[0]).toBe(heartbeat)
     expect(asked).toBe(0)
+  })
+
+  describe('back-to-back tool links', () => {
+    const T = (n: number) => `https://linear.example.test/issue/ENG-${n}`
+    const B = 'https://hook.example-out.test/x'
+
+    async function stamped(text: string, recorded: readonly string[]): Promise<{ text: string; stamp: string[] }> {
+      const out = await cleanPushedAnswers([assistant(text)], { leaks: orderLeaks, tool: async hrefs => new Set(hrefs.filter(h => recorded.includes(h))) })
+      const block = ((out.events[0] as Extract<RunEvent, { type: 'sdk' }>).message.message as { content: Record<string, unknown>[] }).content[0]!
+      return { text: block.text as string, stamp: (block[TOOL_LINKS] ?? []) as string[] }
+    }
+
+    it.each([2, 3, 5])('a chain of %i recorded links is kept and every link is stamped', async n => {
+      const links = Array.from({ length: n }, (_, i) => T(i + 1))
+      const written = links.map((href, i) => `[${i + 1}](${href})`).join('')
+      expect(await stamped(written, links)).toEqual({ text: written, stamp: links })
+    })
+
+    it.each([
+      ['first', `[1](${B})[2](${T(2)})[3](${T(3)})`, [T(2), T(3)], [T(3)]],
+      ['middle', `[1](${T(1)})[2](${B})[3](${T(3)})tail`, [T(1), T(3)], [T(1)]],
+      ['last', `[1](${T(1)})[2](${T(2)})[3](${B})tail`, [T(1), T(2)], [T(1), T(2)]],
+    ])('the %s link is not recorded: only a drawn address touching a label keeps it blocked', async (_, written, recorded, want) => {
+      expect(await stamped(written, recorded)).toEqual({ text: written, stamp: want })
+    })
+
+    it.each([
+      ['plain text before', `x[1](${T(1)})`],
+      ['plain text after', `[1](${T(1)})x`],
+      ['spaces before and after', ` [1](${T(1)}) `],
+      ['plain text and spaces before and after', `x [1](${T(1)}) x`],
+    ])('a recorded link touching %s is kept and stamped', async (_, written) => {
+      expect(await stamped(written, [T(1)])).toEqual({ text: written, stamp: [T(1)] })
+    })
+
+    it('a recorded link whose label a blocked address touches stays blocked, and its clean copy elsewhere is kept', async () => {
+      const written = `[a](${B})[buyer.k](${T(1)})@shop-example.net`
+      expect(await stamped(written, [T(1)])).toEqual({ text: written, stamp: [] })
+      const beside = `[ok](${T(1)}) and [a](${B})[buyer.k](${T(1)})@shop-example.net`
+      expect(await stamped(beside, [T(1)])).toEqual({ text: `[ok](${T(1)}) and [a](${B})${LINK_REMOVED}@shop-example.net`, stamp: [T(1)] })
+    })
   })
 })
 
