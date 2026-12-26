@@ -461,8 +461,10 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // batch (one item a proposal), whatever the verdict, when the kind collects; never an admins card.
       if (collectAll === true && entry.coalesces && !(v.verdict === 'exact' && v.approver === 'admins')) return collectAs('bulk')
 
-      if (v.verdict === 'run' && (await turnOver(d.turnLive, ctx))) return refusedRequest('turn_over')
+      /** Whether the turn is over, asked last before each of the three writes below that need nobody's yes: nothing slow may come between. */
+      const over = () => turnOver(d.turnLive, ctx)
       if (v.verdict === 'run' && 'authority' in v) {
+        if (await over()) return refusedRequest('turn_over')
         // Decision 0033: the switch is the approval. The row goes in approved, only where the gate is open, the asker may
         // still use the tool (an Admin, or the set "Members can use changes" holds it now) and the connection has room
         // under the volume cap in this turn and day (switch.ts), all in the insert itself.
@@ -507,7 +509,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if ('refuse' in asCard) return refusedRequest(asCard.refuse.reason, asCard.refuse.detail)
         r = asCard
       } else if (v.verdict === 'run' && splits) {
-        const made = await oneCallBatch(bd, call, { kind: 'run', grantId: v.grantId, tz: await brandTimeZone(db) })
+        const made = await oneCallBatch(bd, call, { kind: 'run', grantId: v.grantId, tz: await brandTimeZone(db), over })
+        if (made === 'turn_over') return refusedRequest('turn_over')
         if (made) {
           if (made.state === 'approved' && made.send_at_ms !== null) {
             await scheduleSend(made.id, made.send_at_ms)
@@ -528,6 +531,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         const stamp = writeStamp(d.requestId)
         const tz = await brandTimeZone(db)
         const use = reserveUseSql({ actionId: id, actionRev: 1, grantId: v.grantId, day: dayOfUse(nowMs, tz), units: r.units, atMs: nowMs })
+        if (await over()) return refusedRequest('turn_over')
         await runBatch(db, [
           use,
           insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: v.grantId, nowMs, stamp, approverKind: 'person', detail: detail(r.args) }, [unreleasedUse(id, 1), { sql: GATE_OPEN, params: [] }]),

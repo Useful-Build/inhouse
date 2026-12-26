@@ -442,6 +442,16 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect((reused as AgentError).reason).toBe('key_reused')
     })
 
+    test('the same clientTurnKey and text that replaces another turn is refused', async () => {
+      const first = startRun(fx.questions.table)
+      await first.next()
+      await first.toEnd()
+      const input = { clientTurnKey: nextKey(), text: fx.questions.followUp, model: model(), replacesTurn: first.result.turnId }
+      const sent = await t.client.send(first.chatId, input)
+      expect(await t.client.send(first.chatId, input)).toEqual(sent)
+      expect(await errorOf(t.client.send(first.chatId, { ...input, replacesTurn: sent.turnId }))).toMatchObject({ code: 'conflict', reason: 'key_reused' })
+    })
+
     test('interrupt on a live turn ends that turn as interrupted; the run ends once nothing waits', async () => {
       const run = startRun(fx.questions.table)
       await run.next()
