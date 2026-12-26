@@ -109,8 +109,9 @@ export interface AddressForm {
    */
   touched?: string
   /**
-   * Every other link's shown address that touches this link's label, nearest first, for a link whose label names no web
-   * address. Absent when the label names one, so the run is never left out by the stamp. Egress reads them with the
+   * Every other link's shown address that touches this link's label, once each, nearest first. Absent when this link's
+   * label or one of theirs may name a web address (the chat may then draw that link's address even when it is stamped),
+   * or past `JAMMED_MAX` of them, so the run is never left out by the stamp. Egress reads them with the
    * stamp: the run is left out only when every one of these links is stamped too (none of their addresses is drawn).
    */
   touchers?: readonly string[]
@@ -1400,14 +1401,14 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
        * (its label alone), one run that neither drawing here forms. A shown address in the way is passed over, since a
        * link the chat stamps shows no address, and its label is what touches what follows.
        */
-      const shownBefore = (a: number): string[] => {
-        const found: string[] = []
+      const shownBefore = (a: number): Piece[] => {
+        const found: Piece[] = []
         // Back from before the space the renderer draws ahead of the address: the label, then what touches it.
         for (let j = starts[a]! - 2; j >= 0 && !endsAddress(page.charCodeAt(j));) {
           charge(1)
           const i = owner[j]!
           if (i !== a && kept[i]!.shown) {
-            found.push(kept[i]!.text.slice(1, -1))
+            found.push(kept[i]!)
             j = starts[i]! - 2
           } else {
             j--
@@ -1459,7 +1460,10 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
           const shown = from.text.slice(1, -1)
           const touchers = shownBefore(a)
           if (touchers.length > 0) {
-            const mark = labelNamesWeb(from.node) ? { touched: shown } : { touched: shown, touchers }
+            const others = [...new Set(touchers.map(p => p.text.slice(1, -1)))]
+            // A stamped link whose label may read as a web address can still draw its address, so no list is kept when
+            // this link's label or a toucher's does. Nor past `JAMMED_MAX` addresses: egress reads the list per link.
+            const mark = others.length > JAMMED_MAX || [from, ...touchers].some(p => labelNamesWeb(p.node)) ? { touched: shown } : { touched: shown, touchers: others }
             forms = forms.map(f => ({ ...f, ...mark }))
           } else if (!labelNamesWeb(from.node)) forms = forms.map(f => ({ ...f, shown }))
         }

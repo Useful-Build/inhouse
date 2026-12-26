@@ -252,7 +252,7 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck, answer: 
   }
   let recorded: ReadonlySet<string> = NO_LINKS
   // Asked only for addresses that could be one: an assistant text's, spelled exactly. Most answers have none.
-  const exact = [...new Set(scans.flatMap((s, t) => (answer[t] === true ? s.candidates.flatMap(c => exactHrefs(c.forms.filter(f => f.shown === undefined))) : [])))].slice(0, CHECKS_MAX)
+  const exact = [...new Set(scans.flatMap((s, t) => (answer[t] === true ? s.candidates.flatMap(c => exactHrefs(c.forms.filter(f => f.shown === undefined && f.touched === undefined))) : [])))].slice(0, CHECKS_MAX)
   if (check.tool !== undefined && exact.length > 0) {
     try {
       recorded = await check.tool(exact)
