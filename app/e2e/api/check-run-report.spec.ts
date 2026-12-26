@@ -36,9 +36,18 @@ test('a run of the built-in check opens with its report as one message', { tag: 
     return RoutineRunHistorySchema.parse(r.json).runs
   }
   // The runs already there, so this run is told apart as the one that wasn't, never by a clock. A run that hasn't
-  // started has no chat yet, so it goes by its time.
+  // started has no chat yet, so it goes by its time, which changes when it starts; wait until no manual run is waiting
+  // or running before taking the set, or an earlier Run now that starts during this one looks new.
   const idOf = (r: RoutineHistoryRun): string => r.chatId ?? `at ${r.at.ms}`
-  const before = new Set((await history()).map(idOf))
+  let prior: RoutineHistoryRun[] = []
+  await expect(async () => {
+    const alarm = await alarmControl(request, { action: 'alarm' })
+    expect(alarm.status, alarm.text).toBe(200)
+    prior = await history()
+    const active = prior.filter(r => r.manual && r.outcome === 'running')
+    expect(active, `no manual run may be waiting or running; the history: ${JSON.stringify(prior)}`).toEqual([])
+  }).toPass({ timeout: RUN_MS, intervals: [3_000] })
+  const before = new Set(prior.map(idOf))
 
   const run = await call(request, leo, 'POST', `/api/routines/${ROUTINE_ID}/run`, { json: { clientKey: randomBytes(16).toString('hex') } })
   expect(run.status, run.text).toBe(200)
