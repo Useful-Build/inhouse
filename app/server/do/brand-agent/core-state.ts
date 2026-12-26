@@ -559,14 +559,14 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       return
     }
     const now = this.d.now()
-    // A held turn is `ending` with no outcome and no `turn.finished` yet: the fence shows its own.
+    // A held turn is `ending` with no outcome and no `turn.finished` yet: the fence shows its own, so its `ending` begins now.
     const terminalAlready = t.state === 'ending' && t.outcome !== null
     if (!terminalAlready) {
       if ('cancel' in end) this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why: end.cancel })
       else this.emit(t.run_id, t.turn_id, finishedEvent(t, end, this.endedBy(t, by)))
     }
     this.sql.exec(
-      `UPDATE turns SET state = 'ending', gen = gen + 1, fenced = 1, grace_until_ms = ?, ending_since_ms = COALESCE(ending_since_ms, ?),
+      `UPDATE turns SET state = 'ending', gen = gen + 1, fenced = 1, grace_until_ms = ?, ending_since_ms = CASE WHEN outcome IS NULL THEN ? ELSE ending_since_ms END, held_json = NULL,
         outcome = COALESCE(outcome, ?), failure = COALESCE(failure, ?), cancel_why = COALESCE(cancel_why, ?) WHERE turn_id = ?`,
       now + GRACE_MS, now, 'cancel' in end ? 'cancelled' : end.outcome, 'reason' in end ? end.reason : null,
       'cancel' in end ? end.cancel : null, t.turn_id)

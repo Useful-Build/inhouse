@@ -111,6 +111,22 @@ describe('the projection (failure 1)', () => {
     })
   })
 
+  it('a held end the person stops moves the chat to when their stop was shown', async () => {
+    const c = await chat()
+    await inAgent(async h => {
+      const t = await send(h, c, 'key-proj32'); await settle()
+      h.clock.now = T0 + 5 * SEC
+      h.push(t.turnId, ev.started(), ev.failed('stopped')); await settle()
+      h.clock.now = T0 + 7 * SEC
+      expect(h.core.stop(t.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
+      expect(h.events(t.runId).filter(e => e.type === 'turn.finished')).toHaveLength(1)
+      h.clock.now = T0 + 9 * SEC
+      h.push(t.turnId, ev.released(null)); await settle()
+      expect(h.turn(t.turnId)).toMatchObject({ state: 'ended', held_json: null })
+      expect(await lastAt(c)).toBe(T0 + 7 * SEC)
+    })
+  })
+
   it('positions follow the order turns end in; a cancelled question keeps its row; a quote rides in extra_json', async () => {
     const c = await chat()
     await inAgent(async h => {
