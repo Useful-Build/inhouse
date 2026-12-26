@@ -22,7 +22,7 @@ import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, DAY_PASSED, LAPSE_TEXT, needsCheckText, NO_NAMES, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, DAY_PASSED, LAPSE_TEXT, REST_STOPPED_TEXT, needsCheckText, NO_NAMES, NOW_READS_TEXT, nowReads, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { readByOthers } from '../slack/shared.ts'
 import { fixChatsOf } from '../today/fixes.ts'
@@ -140,6 +140,10 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
   return row.state === 'sent' ? { ...plain, result: toolSentText(row, label) } : plain
 }
 
+/** Who may stop what's left of a batch going out: the person who asked, and the person who approved it (batch/stop-rest.ts says the same in its update). */
+export const mayStopRest = (row: Pick<OutboxActionRow, 'asked_by' | 'approved_by'>, memberId: string): boolean =>
+  row.asked_by === memberId || row.approved_by === memberId
+
 /**
  * The card. A batch (Stage 1 M3-B, N33) also needs its first lines (`batch`, rows.ts `batchSummaries`): its title is its
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
@@ -161,8 +165,10 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const lapsed = reason === null ? undefined
     // #507: only a batch left with no item (every one moved on when it stopped) says its changes moved; a moved card its
     // asker then withdrew keeps its items and says nothing of the sort.
+    : nowReads(row) ? NOW_READS_TEXT
     : row.state === 'withdrawn' ? WITHDRAWN_TEXT[reason] ?? (row.kind === 'batch' && row.items_n === 0 ? batchMovedText(LAPSE_TEXT[reason]) : undefined)
-      : row.state === 'waiting' || row.state === 'expired' ? LAPSE_TEXT[reason] : undefined
+      : row.state === 'waiting' || row.state === 'expired' ? LAPSE_TEXT[reason]
+        : row.state === 'sending' && reason === 'stopped' ? REST_STOPPED_TEXT : undefined
   // Stage 1 M3 (card details): a single action's own rows; a batch's are its items' (`firstDetails`, the items route).
   const detail = row.kind === 'batch' ? null : storedDetail(row.detail_json)
   const result = resultText(row, detail, stored.label)
@@ -222,6 +228,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
       resolve: row.state === 'needs_check' && (own || viewer.role === 'admin'),
       // Stage 1 M3-X (N25): the asker takes back a waiting card someone else answers.
       withdraw: admins && asker && waiting,
+      ...(row.state === 'sending' && batch !== undefined && batch.pending > 0 && mayStopRest(row, viewer.memberId) ? { stopRest: true } : {}),
     },
     nudgeAlways: own && waiting && offersAlways && stored.nudge,
     ...(alwaysCovers !== undefined ? { alwaysCovers } : {}),

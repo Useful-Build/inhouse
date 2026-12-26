@@ -15,10 +15,14 @@
 //  - a card or a permission drifts from the contract's schema (the server's own words: server/outbox/demo-parity.test.ts).
 import { describe, expect, test } from 'vitest'
 import { FIRST_LINES, ITEMS_PAGE, MockActions } from './mock-actions'
+import { BATCH_PASS_EVERY_MS } from './mock-batch-run'
 import { ACTION_ITEMS_PAGE, ActionCardSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions'
 import { PermissionSchema } from '../../shared/contract/permissions'
 import { AgentError } from './types'
 import { argRows, folds, hasJoiners } from '../screens/chat/unreviewed'
+
+/** Long enough for the longest bulk change to be out. */
+const ALL_OUT = 60_000
 
 function world(o: { marked?: string | null } = {}) {
   let now = Date.UTC(2026, 10, 16, 13, 0)
@@ -94,13 +98,14 @@ describe('the demo actions', () => {
     expect(ns).toEqual(Array.from({ length: 450 }, (_, i) => i + 1))
   })
   test('an approval goes out at once on the demo clock, all of it; Undo after that is refused', () => {
-    const { a } = world()
+    const { a, tick } = world()
     const card = a.list()[0]!
     expect(refused(() => a.answer(card.id, card.rev, 'approve')).code).toBe('invalid')
     expect(refused(() => a.answer(card.id, card.rev, 'approve', { upTo: 450, totals: { records: 450, units: 451 } }))).toMatchObject({ code: 'conflict', reason: 'totals_changed' })
     const approved = a.answer(card.id, card.rev, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
     expect(approved).toMatchObject({ state: 'approved', can: { undo: false } })
     expect(approved.sendAt!.ms).toBe(approved.serverNow.ms)
+    tick(ALL_OUT)
     expect(a.get(card.id)).toMatchObject({ state: 'sent', result: 'Sent. 450 of 450 went out' })
     expect(new Set(a.items(card.id, 400).items.map(i => i.state))).toEqual(new Set(['sent']))
   })
@@ -114,7 +119,34 @@ describe('the demo actions', () => {
       expect(approved.sendAt!.ms).toBe(approved.serverNow.ms)
     }
     tick(0)
+    // Both are on their way at once: the short one fits a pass, the long one goes in several.
+    expect([a.get(vip.id).state, a.get(restock.id).state]).toEqual(['sending', 'sent'])
+    tick(ALL_OUT)
     expect([a.get(vip.id).state, a.get(restock.id).state]).toEqual(['sent', 'sent'])
+  })
+  // Ways it could break: a stop that leaves an item going, takes back one that went out, counts wrong, is offered when nothing
+  // is left, or is undone by a reload.
+  test('the rest of a long bulk change can be stopped while it goes out: what went out stays, the rest never goes', () => {
+    const { a, tick } = world()
+    const card = a.list()[0]!
+    const approved = a.answer(card.id, card.rev, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
+    expect(approved.can.stopRest).toBeUndefined()
+    tick(BATCH_PASS_EVERY_MS)
+    const going = a.get(card.id)
+    expect(going).toMatchObject({ state: 'sending', rev: approved.rev + 1, can: { stopRest: true } })
+    expect(refused(() => a.stop(card.id, approved.rev)).code).toBe('conflict')
+    const after = a.stop(card.id, going.rev)
+    ActionCardSchema.parse(after)
+    expect(after).toMatchObject({ state: 'sent', result: 'Sent. 40 of 450 went out; someone stopped the rest', batch: { itemCount: 450, notRunCount: 410 } })
+    expect(after.can.stopRest).toBeUndefined()
+    tick(ALL_OUT)
+    const states = () => a.items(card.id, 0).items.map(i => i.state)
+    expect(states()).toEqual([...Array<string>(40).fill('sent'), ...Array<string>(60).fill('withdrawn')])
+    expect(refused(() => a.stop(card.id, after.rev)).code).toBe('conflict')
+    const again = world()
+    again.a.restore(JSON.parse(JSON.stringify(a.snapshot())))
+    expect(again.a.get(card.id)).toMatchObject({ state: 'sent', batch: { notRunCount: 410 } })
+    expect(again.a.items(card.id, 0).items.map(i => i.state)).toEqual(states())
   })
   test("a table's answer must carry its units: the stock the items 1 to upTo add up to", () => {
     const { a } = world()

@@ -7,8 +7,12 @@
 //   object's `flags`; a failure is logged by its code and never fails the sweep (the asks it delivers come first).
 // - A sync that wrote anything sends the sockets' `tools` and `notifications` notice (its batch may add a bell notice),
 //   so an open Tools page and the bell read again.
+// - When the hub refused an approved change as no tool it knows, for that one connection (`isReadNow`), so the card can say
+//   its tool runs without asking now.
 import type { ConnectGateway } from '../../../hub/index/contract.ts'
 import { syncConnections } from '../../db/tool-connections.ts'
+import type { ListedConnection } from '../../db/tool-connections.ts'
+import type { OutboxActionRow } from '../../outbox/types.ts'
 import { safeError } from '../../safe-error.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 
@@ -18,23 +22,38 @@ export const CONNECTIONS_SYNC_EVERY_MS = 5 * 60_000
 export type ConnectionsSyncEnv = { DB: D1Database; HUB_CONNECT: unknown }
 
 /** One sync, as the system. Resolves either way: a failure is logged by name and code, never thrown. */
-export async function syncToolConnections(env: ConnectionsSyncEnv, why: 'run_start' | 'sweep', changed: (lists: readonly LiveList[]) => void): Promise<'synced' | 'failed'> {
+export const syncToolConnections = async (env: ConnectionsSyncEnv, why: 'run_start' | 'sweep', changed: (lists: readonly LiveList[]) => void): Promise<'synced' | 'failed'> =>
+  (await synced(env, why, changed)) === null ? 'failed' : 'synced'
+
+/** The connections the hub listed and we could read, once copied; null when the sync failed. */
+async function synced(env: ConnectionsSyncEnv, why: 'run_start' | 'sweep' | 'send_refused', changed: (lists: readonly LiveList[]) => void, only?: string): Promise<ListedConnection[] | null> {
   const requestId = `connections-sync-${crypto.randomUUID()}`
   try {
     const r = await syncConnections({
-      db: env.DB, hub: env.HUB_CONNECT as Pick<ConnectGateway, 'listConnections'>, requestId, now: () => Date.now(),
+      db: env.DB, hub: env.HUB_CONNECT as Pick<ConnectGateway, 'listConnections'>, requestId, now: () => Date.now(), ...(only === undefined ? {} : { only }),
       log: e => console.error({ ...e, requestId }),
     })
     if (r.ok) {
       // A write can change a tool and add its bell notice (a confirmed tool now hidden) in the same batch.
       if (r.writes > 0) changed(['tools', 'notifications'])
-      return 'synced'
+      return r.listed
     }
     console.error({ event: 'tool_connections_sync_failed', why, requestId, code: r.code })
   } catch (err) {
     console.error({ event: 'tool_connections_sync_failed', why, requestId, error: safeError(err) })
   }
-  return 'failed'
+  return null
+}
+
+/**
+ * Whether the connected tool this action calls is a read now. The hub just refused the change, so its connection is copied
+ * first: the level may have moved a moment ago. Only what the hub says now counts, never the copy's older word: a failed
+ * or unreadable answer is a no, so the action keeps its own result.
+ */
+export async function isReadNow(env: ConnectionsSyncEnv, row: Pick<OutboxActionRow, 'account_id' | 'scope_json'>, changed: (lists: readonly LiveList[]) => void): Promise<boolean> {
+  const { tool } = JSON.parse(row.scope_json) as { tool: string }
+  const listed = await synced(env, 'send_refused', changed, row.account_id)
+  return listed?.find(c => c.hub.accountId === row.account_id)?.hub.tools.some(t => t.name === tool && t.mode === 'read' && t.hidden === null) ?? false
 }
 
 const FLAG = 'connections_sync_ms'

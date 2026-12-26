@@ -44,6 +44,12 @@ describe('an order held or released in part', () => {
     expect(needsCheckText(json)).toBe('Only part of this order is on hold. The rest may still ship. Shopify hasn’t given Inhouse the write_third_party_fulfillment_orders permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.')
     expect(needsCheckText(stored('part released; holds 501'))).toBe('Inhouse’s hold came off only part of this order. The rest may still be on hold.')
   })
+  it('never reads our hold beside another’s as the whole order, and says a part had shipped', () => {
+    const json = stored('part held; holds 501; others; shipped')
+    expect(needsCheckText(json)).toBe('Inhouse holds only part of this order. Another app or a person holds some of the rest. What Inhouse doesn’t hold may still ship. Part of it had already shipped.')
+    expect(sentText(json)).toBe(needsCheckText(json))
+    expect(JSON.parse(json!)).toMatchObject({ ref: 'only part of the order was put on hold' })
+  })
   it('says the same once a person has seen it, and the agent is told to say exactly that', () => {
     for (const detail of ['part held; holds 501', 'part released; holds 501; missing write_third_party_fulfillment_orders']) {
       const json = stored(detail)

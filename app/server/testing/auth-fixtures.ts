@@ -215,6 +215,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/actions/:id/items', class: 'baseline', allow: ['member', 'admin'] },
   // The asker's withdraw.
   { method: 'POST', pattern: '/api/actions/:id/withdraw', class: 'baseline', allow: ['member', 'admin'] },
+  // Stopping the rest of a bulk change.
+  { method: 'POST', pattern: '/api/actions/:id/stop', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/questions', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/questions/:id/answer', class: 'baseline', allow: ['member', 'admin'] },
   // The ceiling (rows 150 and 151).

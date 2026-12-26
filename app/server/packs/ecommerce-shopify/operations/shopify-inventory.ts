@@ -3,6 +3,7 @@
 // `{ shop }`, one record, `units` = the quantity ("stock units"). The hub checks the same arguments again, strictly, and
 // sends them as `inventoryAdjustQuantities` with the action's idempotency key (hub/packs/ecommerce-shopify/write/ops/inventory.ts).
 import { z } from 'zod'
+import { stockRows, type CardFactsView } from '../../../outbox/detail.ts'
 import type { ResolveFacts } from '../../../permissions/types.ts'
 
 const ITEM_ID = /^gid:\/\/shopify\/InventoryItem\/[1-9][0-9]{0,19}$/
@@ -54,6 +55,14 @@ export const stockLike = (a: RestockArgs): string => `adding ${units(a.quantity)
 /** Stage 1 M3-U (N33): a stock change as a row: the item, where and why, and the signed quantity ("+20"). */
 export function stockItemRow(sign: '+' | '-', a: StockArgs): { ref: string; change: string; amount: string } {
   return { ref: `Item ${num(a.inventoryItemId)}`, change: `Location ${num(a.locationId)} · ${REASON_WORDS[a.reason]}`, amount: `${sign}${a.quantity.toLocaleString('en-US')}` }
+}
+/** A stock change's item and location, named over the read connection for the card (display only). */
+export const stockNames = {
+  facts: (a: StockArgs) => ({ orderIds: [], variantIds: [], stock: { inventoryItemId: a.inventoryItemId, locationId: a.locationId } }),
+  detail: (_a: StockArgs, f: CardFactsView) => {
+    const rows = stockRows(f)
+    return rows.length === 0 ? null : { rows }
+  },
 }
 /** Stage 1 M3-U: the stock rows' heads. */
 export const STOCK_ROW_HEADS = { ref: 'Item', change: 'Where and why', amount: 'Stock' } as const

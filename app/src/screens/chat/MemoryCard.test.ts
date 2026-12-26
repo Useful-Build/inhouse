@@ -5,17 +5,18 @@
 //  3. a decided proposal keeps its buttons: after a press here, a decision elsewhere, or a reload;
 //  4. a proposal that moved is approved by a press on its old words, or the card hides what waits now;
 //  5. a settled card reads its state again on every change of the team's memory; the words lose their line breaks;
-//  6. an old read answering late brings the buttons back; a failed read leaves buttons nobody checked.
+//  6. an old read answering late brings the buttons back; a failed read leaves buttons nobody checked;
+//  7. a standing the client already holds is drawn only after a read, so the card grows under a thread already placed.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ProposalStanding, ProposedRule } from '../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  memoryProposal: vi.fn(), reviewMemory: vi.fn(), changed: new Set<() => void>(), opened: [] as string[], admin: true,
+  memoryProposal: vi.fn(), memoryStandingNow: vi.fn(), reviewMemory: vi.fn(), changed: new Set<() => void>(), opened: [] as string[], admin: true,
 }))
 vi.mock('../../agent', () => ({ agent: {
-  memoryProposal: fake.memoryProposal, reviewMemory: fake.reviewMemory, me: () => ({ can: { approveMemory: fake.admin } }),
+  memoryProposal: fake.memoryProposal, memoryStandingNow: fake.memoryStandingNow, reviewMemory: fake.reviewMemory, me: () => ({ can: { approveMemory: fake.admin } }),
   onChanged: (lists: string[], l: () => void) => { if (lists.includes('memory')) fake.changed.add(l); return () => { fake.changed.delete(l) } },
 } }))
 vi.mock('../../state/store', () => {
@@ -36,7 +37,7 @@ const waits: ProposalStanding = { state: 'waiting', now: line() }
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  fake.memoryProposal.mockReset().mockResolvedValue(waits); fake.reviewMemory.mockReset().mockResolvedValue(undefined)
+  fake.memoryProposal.mockReset().mockResolvedValue(waits); fake.memoryStandingNow.mockReset(); fake.reviewMemory.mockReset().mockResolvedValue(undefined)
   fake.changed.clear(); fake.opened = []; fake.admin = true
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
@@ -155,5 +156,13 @@ test('a read that fails takes the buttons away and offers another try, which bri
   await show()
   expect(buttons()).toEqual(['Try again'])
   await press('Try again')
+  expect(buttons()).toEqual(['Approve', 'Reject'])
+})
+
+test('a standing the client already holds is in the first draw, buttons and all', async () => {
+  fake.memoryStandingNow.mockReturnValue(waits)
+  fake.memoryProposal.mockReturnValue(new Promise(() => {}))
+  await show()
+  expect(state()).toBe('waiting')
   expect(buttons()).toEqual(['Approve', 'Reject'])
 })

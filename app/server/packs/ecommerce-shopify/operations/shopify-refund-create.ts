@@ -11,7 +11,7 @@
 // says whether it's asked to.
 import { z } from 'zod'
 import { currencyDigits } from '../../../../shared/currency-digits.ts'
-import { detailOf, orderRow, refundLineRow, refundPaymentRows, type CardFactsView } from '../../../outbox/detail.ts'
+import { detailOf, orderRow, refundLineRow, refundPaymentRows, stockRows, type CardFactsView } from '../../../outbox/detail.ts'
 import { shopScope } from './shopify-order-tags.ts'
 import type { MoneyAmount, OperationEntry } from '../../../outbox/operations/types.ts'
 
@@ -146,11 +146,13 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
   facts: a => ({
     orderIds: [a.orderId], variantIds: [],
     refund: { orderId: a.orderId, lines: a.lines, ...(a.shippingMinor !== undefined ? { shippingMinor: a.shippingMinor } : {}), amount: a.amount, restock: a.restock },
+    ...(a.restockLocationId === undefined ? {} : { stock: { locationId: a.restockLocationId } }),
   }),
   detail: (a, f) => {
     const order = orderRow(f, a.orderId, { words: moneyWords(a.amount), currency: a.amount.currency })
-    if (f.refund === undefined) return order === undefined ? null : { rows: [order], note: UNCHECKED_NOTE }
-    const rows = detailOf([order, ...a.lines.map(l => refundLineRow(f, l.lineItemId, l.quantity)), ...refundPaymentRows(f, minor => moneyWords({ minor, currency: a.amount.currency }))])
+    if (f.refund === undefined) return order === undefined ? null : { rows: [order, ...stockRows(f)], note: UNCHECKED_NOTE }
+    const found = detailOf([order, ...a.lines.map(l => refundLineRow(f, l.lineItemId, l.quantity)), ...refundPaymentRows(f, minor => moneyWords({ minor, currency: a.amount.currency }))])
+    const rows = found === null ? null : { rows: [...found.rows, ...stockRows(f)] }
     const note = byHandNote(a, f)
     return note === null ? rows : { rows: rows?.rows ?? [], note }
   },

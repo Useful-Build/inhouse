@@ -2,6 +2,7 @@
 // card. Pure, so the page draws it and the tests read it. A request that must be answered alone (shared/alone.ts) is never in
 // a group; the server says what's alike (`card.like`).
 import { isAlone } from '../../../shared/alone'
+import { withStockNames } from '../../../shared/stock-names'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import type { ActionCard, Question } from '../../agent/types'
 import { isOpenAsk, waitsOnViewer } from '../../state/waits'
@@ -18,6 +19,9 @@ export const SECTIONS: readonly { key: Section; title: string }[] = [
 /** A drafted fix of the demo's, as the page needs it (the product has none). */
 export interface DraftRow { id: string; title: string; alone: boolean }
 
+/** What a card of like requests asks for, with the store's names where the server's words put ids. */
+export const likeTitle = (cards: readonly ActionCard[]): string => cap(withStockNames(cards[0]!.like!.what, cards.find(c => c.detail)?.detail))
+
 export type Row = { id: string; section: Section; title: string } & (
   | { kind: 'question'; question: Question; settled: boolean }
   | { kind: 'action'; card: ActionCard }
@@ -27,9 +31,13 @@ export type Row = { id: string; section: Section; title: string } & (
 export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 export const requestsText = (n: number): string => `${n} ${n === 1 ? 'request' : 'requests'}`
 
-/** A card answered here leaves the list, unless it came back or didn't go as approved: then a person still has to see it. */
+/** A bulk change on its way out, or about to be: its rest can be stopped from its card, and stopped, one of it may still be going. */
+const goingInBulk = (a: ActionCard): boolean => ((a.state === 'approved' || a.state === 'sending') && a.batch !== undefined)
+  || (a.steps?.items.some(s => s.batch !== undefined && (s.state === 'queued' || s.state === 'sending')) ?? false)
+
+/** A card answered here leaves the list, unless it came back, didn't go as approved (a person still has to see it) or goes out in bulk. */
 export const cleared = (a: ActionCard): boolean =>
-  a.state !== 'waiting' && a.state !== NEEDS_CHECK && !['bad', 'part'].includes(kickerTone(a))
+  a.state !== 'waiting' && !goingInBulk(a) && a.state !== NEEDS_CHECK && !['bad', 'part'].includes(kickerTone(a))
 
 /** A second request for a record its group already has is asked about by itself: one yes never adds an item's stock twice. */
 export function oncePerRecord(actions: readonly ActionCard[]): ActionCard[] {
@@ -45,7 +53,7 @@ export function oncePerRecord(actions: readonly ActionCard[]): ActionCard[] {
 }
 
 function sectionOf(a: ActionCard, whose: Whose): Section {
-  const theirs = isOpenAsk(a) ? !waitsOnViewer(a) && !a.can.undo : whose !== null && a.approverKind !== 'admins'
+  const theirs = isOpenAsk(a) ? !waitsOnViewer(a) && !a.can.undo && !a.can.stopRest : whose !== null && a.approverKind !== 'admins'
   if (theirs) return 'team'
   return isAlone(a) || a.state === NEEDS_CHECK ? 'alone' : 'quick'
 }
@@ -79,7 +87,7 @@ export function rowsOf({ questions, settled, actions, drafts, whose, at, answere
       continue
     }
     const cards = alike.get(a.like!.key)!
-    if (cards[0] === a) rows.push({ kind: 'group', id: groupId(a.like!.key), section: 'quick', title: cap(a.like!.what), cards })
+    if (cards[0] === a) rows.push({ kind: 'group', id: groupId(a.like!.key), section: 'quick', title: likeTitle(cards), cards })
   }
   for (const d of drafts) rows.push({ kind: 'draft', id: `draft:${d.id}`, section: d.alone ? 'alone' : 'quick', title: d.title })
   return SECTIONS.flatMap(s => rows.filter(r => r.section === s.key))

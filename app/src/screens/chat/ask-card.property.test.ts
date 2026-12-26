@@ -19,7 +19,7 @@ const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const cardArb: fc.Arbitrary<ActionCard> = fc.record({
   state: fc.constantFrom(...STATES),
   kind: fc.constantFrom('ask' as const, 'exact' as const),
-  can: fc.record({ allowOnce: fc.boolean(), alwaysAllow: fc.boolean(), approve: fc.boolean(), deny: fc.boolean(), undo: fc.boolean(), resolve: fc.boolean(), withdraw: fc.boolean() }),
+  can: fc.record({ allowOnce: fc.boolean(), alwaysAllow: fc.boolean(), approve: fc.boolean(), deny: fc.boolean(), undo: fc.boolean(), resolve: fc.boolean(), withdraw: fc.boolean(), stopRest: fc.boolean() }),
   nudgeAlways: fc.boolean(),
   serverNow: fc.integer({ min: 1_700_000_000_000, max: 1_900_000_000_000 }),
   records: fc.integer({ min: 0, max: 5000 }),
@@ -59,6 +59,8 @@ describe('buttons follow can and state (1, 2)', () => {
         expect([card.state, card.kind, card.can.approve, card.levelTool !== undefined]).toEqual(['waiting', 'exact', true, true])
       } else if (b.kind === 'withdraw') {
         expect([card.state, card.can.withdraw]).toEqual(['waiting', true])
+      } else if (b.kind === 'stop') {
+        expect([card.state, card.can.stopRest, b.primary]).toEqual(['sending', true, false])
       } else {
         expect([card.state, card.can.resolve]).toEqual(['needs_check', true])
       }

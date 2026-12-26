@@ -7,12 +7,12 @@ import { homeObject } from '../../shared/home-region'
 import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
-  AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
+  AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, CardStockFacts, CardStockRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
   ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, ListWriteToolsResult,
   ListToolsRequest,
 } from '../index/contract'
-import { CardFactsRequestSchema } from '../index/schemas'
+import { CardFactsRequestSchema, CardStockRequestSchema } from '../index/schemas'
 import { err } from '../index/errors'
 import { connectionsIndexFor, envRecord, resolverFor, upstreamFor, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
 import { enabledPolicies } from '../connectors/mcp/manifests/index'
@@ -160,6 +160,19 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
       const side = writeSideOfAccount(parsed.data.accountId)
       if (side.shopOf(this.env) === null) return err('not_configured', 'shopify_write')
       return (await settledAnswer(side.writeSignIn(this.env).cardFacts(parsed.data))) as HubResult<CardFacts>
+    })
+  }
+  /** contract.ts `cardStock`: the read SignIn's read of a stock card's names, for the write app's own store only. */
+  async cardStock(scope: CallerScope, req: CardStockRequest): Promise<HubResult<CardStockFacts>> {
+    return guarded(this.env, async () => {
+      if (!serverScope(scope)) return err('invalid_args', 'scope')
+      const parsed = CardStockRequestSchema.safeParse(req)
+      if (!parsed.success) return err('invalid_args', 'req')
+      const { accountId, shop, ...stock } = parsed.data
+      const writes = writeSideOfAccount(accountId).shopOf(this.env)
+      if (writes === null) return err('not_configured', 'shopify_write')
+      if (writes !== shop) return err('connect_stale', 'shop')
+      return (await settledAnswer(signInFor(this.env, accountId).cardStock(accountId, shop, stock))) as HubResult<CardStockFacts>
     })
   }
   // Every connection method, each parsed and scope-checked in connections/gateway.ts. Prepare, get,

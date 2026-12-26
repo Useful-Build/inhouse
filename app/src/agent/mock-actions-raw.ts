@@ -50,7 +50,7 @@ export type RawCeiling = Omit<CeilingRow, 'rev' | 'updatedAt' | 'updatedBy'>
 /** A message of a chat the agent keeps (its history is read, not seeded): the same shape as the job chats' (jobs.json). */
 export type RawMessage = { id: string; role: 'user' | 'agent'; text?: string; part?: MessagePart; trace?: string; model?: string; at: string; turnId: string; runId: string }
 export const raw = actionsRaw as {
-  tool: string; shop: string; batches: RawBatch[]; batchResult: string
+  tool: string; shop: string; batches: RawBatch[]; batchResult: string; batchStopped: string
   refund: { id: string; askedBy: string; title: string; lines: string[]; askedAt: string; order: number; customer: string; amount: string; items: ActionDetailRow[]; result: string }
   /** A write on a tool connected by address that no one at Inhouse has reviewed: an admins card in a chat of the signed-in person's. */
   closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; tool: string; arguments: Record<string, unknown>; title: string; lines: string[]; askedAt: string }
@@ -68,6 +68,6 @@ export const raw = actionsRaw as {
   routineAsk: { routine: string; line: string; always: string }
   resolved: Record<ActionResolution, string>
   lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
-  withdrawn: { account_changed: string; step_stopped: string }
+  withdrawn: { account_changed: string; step_stopped: string; now_reads: string }
   permissions: RawPermission[]
 }

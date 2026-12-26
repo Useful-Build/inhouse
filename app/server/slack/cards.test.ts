@@ -212,11 +212,11 @@ describe('a yes (failures 2 and 6)', () => {
 
   describe('says how many were done', () => {
     /** A list of three, answered, its items ended as `states` and any it lost gone to another card. */
-    async function ended(state: 'sent' | 'failed', states: string[]): Promise<{ text: string; link: Button | undefined }> {
+    async function ended(state: 'sending' | 'sent' | 'failed', states: string[], lapsed: string | null = null): Promise<{ text: string; link: Button | undefined }> {
       for (let k = 1; k <= 5; k++) await waits(k)
       const batch = await waits(100)
       for (const k of [101, 102]) await waits(k)
-      await db.prepare('UPDATE outbox_actions SET state = ?, approved_upto = 3, approved_by = ? WHERE id = ?').bind(state, ASKER, batch.id).run()
+      await db.prepare('UPDATE outbox_actions SET state = ?, approved_upto = 3, approved_by = ?, lapsed_reason = ? WHERE id = ?').bind(state, ASKER, lapsed, batch.id).run()
       for (const [i, s] of states.entries()) {
         const inPart = s === 'in part' ? JSON.stringify({ partial: { sent: ['1'], refused: ['2'], unclear: [] } }) : null
         await db.prepare('UPDATE outbox_items SET state = ?, result_json = ? WHERE action_id = ? AND n = ?').bind(inPart === null ? s : 'sent', inPart, batch.id, i + 1).run()
@@ -236,6 +236,14 @@ describe('a yes (failures 2 and 6)', () => {
       const got = await ended(state, [...states])
       expect([got.text, got.link?.text.text]).toEqual([text, link])
     })
+    it('stopped with one still on its way: it says the rest is stopped, never that it is going out', async () => {
+      expect((await ended('sending', ['sent', 'sending', 'withdrawn'], 'stopped')).text).toBe('The rest is stopped. What’s already on its way still finishes.')
+    })
+
+    it('stopped by a person: it says someone stopped the rest, as the card in Inhouse does', async () => {
+      const got = await ended('sent', ['sent', 'withdrawn', 'withdrawn'], 'stopped')
+      expect([got.text, got.link?.text.text]).toEqual(['1 of 3 done. Someone stopped the rest. 2 didn’t run.', 'Open in Inhouse'])
+    })
   })
 
   it('a fix whose bulk step mostly went out never says that step failed', async () => {
@@ -246,6 +254,28 @@ describe('a yes (failures 2 and 6)', () => {
     await drain(db, card.id, stepHub(db, r => (r.item?.n === 2 ? 'no' : 'ok')).gateway, () => now)
     const [ended] = await cardsOf(db, [(await cardRow(db, card.id))!], { memberId: ASKER, role: 'member' }, now)
     expect(outcomeText(ended!, 'Ada', null)).toBe('Approved by Ada. 0 of 2 steps are done. 1 was only partly done. 1 didn’t run.')
+  })
+
+  it('our hold beside another’s is never said as done, and a part that had left is', async () => {
+    const a = await waits()
+    const part = JSON.stringify({ part: { did: 'held', holds: ['501'], others: true, shipped: true }, ref: 'only part of the order was put on hold' })
+    await db.prepare("UPDATE outbox_actions SET state = 'needs_check', approved_by = ?, result_json = ? WHERE id = ?").bind(ASKER, part, a.id).run()
+    await show(a.id)
+    expect(cardsIn()[0]!.text).toContain('Approved by Ada. Inhouse holds only part of this order. Another app or a person holds some of the rest.')
+    expect(cardsIn()[0]!.text).toContain('Part of it had already shipped.')
+    expect(cardsIn()[0]!.text).not.toContain('Done')
+    expect(buttons().map(b => b.text.text)).toEqual(['Open in Inhouse'])
+  })
+
+  it('a hold that’s done says a part had already shipped, alone or as a step of a fix', async () => {
+    const a = await waits()
+    await db.prepare("UPDATE outbox_actions SET state = 'sent', approved_by = ?, result_json = ? WHERE id = ?").bind(ASKER, JSON.stringify({ ref: 'order 9001 put on hold, part of it had already shipped (hold 501)' }), a.id).run()
+    await show(a.id)
+    expect(cardsIn()[0]!.text).toContain('Approved by Ada. Done. Part of it had already shipped.')
+    expect(buttons().map(b => b.text.text)).toEqual(['Open in Inhouse'])
+    const [done] = await cardsOf(db, [(await rowOf(db, a.id))!], { memberId: ASKER, role: 'member' }, Date.now())
+    const steps = { items: [{ n: 1, result: 'Sent.' }, { n: 2, result: done!.result }] } as unknown as NonNullable<typeof done>['steps']
+    expect(outcomeText({ ...done!, result: 'All 2 steps are done.', steps }, 'Ada', null)).toBe('Approved by Ada. All 2 steps are done. Step 2: part of it had already shipped.')
   })
 
   it('a change done only in part says which part', async () => {

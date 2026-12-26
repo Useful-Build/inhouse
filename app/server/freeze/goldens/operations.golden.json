@@ -651,6 +651,8 @@
           "always",
           "batchTitle",
           "card",
+          "detail",
+          "facts",
           "itemLine",
           "itemRow",
           "records",
@@ -779,6 +781,8 @@
         },
         "functions": [
           "card",
+          "detail",
+          "facts",
           "itemLine",
           "itemRow",
           "records",

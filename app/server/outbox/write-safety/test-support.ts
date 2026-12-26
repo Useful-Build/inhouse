@@ -94,6 +94,10 @@
 // and each requested under its `<tool_use_id>#<n>` key, sometimes stopped part way (a crash between two inserts) and then
 // asked again in full (the replay). The oracle is the same, plus:
 //  W11. one call, one set: after the replay, each proposal's key names at most one row or item.
+// "Stop the rest" (batch/stop-rest.ts) adds a person stopping a batch while it goes out: between steps, inside an item's
+// call, and as any of the pass's own D1 calls settles.
+//  W12. a stop is its asker's or its approver's, and final: nothing the stop withdrew is ever called again, and nothing of a
+//      stopped batch waits to be sent or moves to another card.
 // Planted bugs (each seen red, then restored; the PRs list them) prove the oracle has teeth.
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -127,6 +131,7 @@ import { syncGate } from '../gate.ts'
 import { OPERATIONS } from '../operations/index.ts'
 import { holdOutbox, releaseHoldStmts } from '../restore-hold.ts'
 import { openOutbox, proposalKey } from '../store.ts'
+import { stopRest } from '../batch/stop-rest.ts'
 import { sweepOutbox } from '../sweep.ts'
 import { fresh, notices, resetOutbox } from '../test-support.ts'
 import { timing } from '../timing.ts'
@@ -589,10 +594,10 @@ type AccountOp = 'shop' | 'slack'
  * past a grant's or the ceiling's largest call (`large`, `huge`), or with an argument the store refuses (`bad`).
  */
 type Size = 'one' | 'few' | 'many' | 'large' | 'huge' | 'bad' | 'dozen' | 'four'
-/** A rule that changes inside a call (M3-W): a revoke, a lowered ceiling, an admin demoted, a fast Pause and Resume. */
-export type Disturb = 'none' | 'revoke' | 'lower' | 'demote' | 'flip' | 'restore'
-/** How one send goes: a crash, a fast Pause and Resume, a permit reached late, a binding that throws or hangs. */
-export interface SendOpts { crash: { at: number; when: 'before' | 'after' } | null; flipAt: number; latePermit: boolean; binding: BindingFault; inCall?: Disturb; inCallAt?: number; crashOnResult?: boolean; detach?: boolean }
+/** A rule that changes inside a call: a revoke, a lowered ceiling, an admin demoted, a fast Pause and Resume, a person stopping the rest of the batch. */
+export type Disturb = 'none' | 'revoke' | 'lower' | 'demote' | 'flip' | 'restore' | 'stop'
+/** How one send goes: a crash, a fast Pause and Resume, a permit reached late, a binding that throws or hangs; `stopAt`: its asker stops the rest as the send's n-th D1 call settles. */
+export interface SendOpts { crash: { at: number; when: 'before' | 'after' } | null; flipAt: number; latePermit: boolean; binding: BindingFault; inCall?: Disturb; inCallAt?: number; crashOnResult?: boolean; detach?: boolean; stopAt?: number }
 interface CeilingStep { k: 'ceiling'; op: Op; enabled: boolean; perDayMax: number; unitsMax?: number; bulkThreshold?: number; batchMax?: number }
 export type Step =
   | { k: 'request'; who: Who | 'system'; origin: 'chat' | 'job' | 'routine'; op: Op; mode: 'tool' | 'ask_only'; replay: 'none' | 'same' | 'other'; size?: Size }
@@ -601,6 +606,7 @@ export type Step =
   | { k: 'drive'; i: number; cut: number; alarms: number }
   | { k: 'undo'; i: number; by: Target }
   | { k: 'withdraw'; i: number; by: Target | 'agent' }
+  | { k: 'stop'; i: number; by: Target; stale: boolean }
   | { k: 'revoke'; i: number; by: 'holder' | Who }
   | { k: 'role'; who: Who; to: MemberRole }
   | { k: 'remove'; who: Who }
@@ -698,7 +704,7 @@ const m3SendOpts: fc.Arbitrary<SendOpts> = fc.record({
   flipAt: fc.oneof(W(10, fc.constant(0)), W(1, fc.integer({ min: 1, max: 30 }))),
   latePermit: fc.constantFrom(false, false, false, false, false, false, false, false, true),
   binding: fc.constantFrom<BindingFault>('ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'throw', 'hang'),
-  inCall: fc.constantFrom<Disturb>('none', 'none', 'none', 'none', 'none', 'none', 'revoke', 'lower', 'demote', 'flip', 'restore'),
+  inCall: fc.constantFrom<Disturb>('none', 'none', 'none', 'none', 'none', 'none', 'revoke', 'lower', 'demote', 'flip', 'restore', 'stop'),
   crashOnResult: fc.constantFrom(false, false, false, false, false, false, false, true),
 })
 /** A call's result being stored (dispatch.ts `storeResult`, batch/send.ts `storeItem`). */
@@ -736,6 +742,7 @@ export const m3StepArb: fc.Arbitrary<Step> = fc.oneof(
   W(9, fc.record({ k: fc.constant('drive' as const), i: idx, cut: fc.oneof(W(3, fc.constant(0)), W(1, fc.integer({ min: 1, max: 3 }))), alarms: fc.integer({ min: 1, max: 4 }) })),
   W(2, fc.record({ k: fc.constant('undo' as const), i: idx, by: target })),
   W(1, fc.record({ k: fc.constant('withdraw' as const), i: idx, by: fc.oneof(target, fc.constant('agent' as const)) })),
+  W(2, fc.record({ k: fc.constant('stop' as const), i: idx, by: target, stale: fc.constantFrom(false, false, false, true) })),
   W(3, fc.record({ k: fc.constant('revoke' as const), i: idx, by: fc.oneof(fc.constant('holder' as const), who) })),
   W(2, fc.record({ k: fc.constant('role' as const), who, to: fc.constantFrom<MemberRole>('member', 'admin') })),
   W(1, fc.record({ k: fc.constant('remove' as const), who })),
@@ -1045,7 +1052,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
         trusted: hub.conn.trusted, writeTools: [{ name: MCP_TOOL, mode: 'ask', hubName: 'wsnotes_notes_write', defHash: hub.conn.defHash, inputSchema: { type: 'object' } }],
       }]),
     }),
-    schedule: async () => {},
+    turnLive: async () => true, schedule: async () => {},
   })
   /** Stage 1 M4-W2 (W10): the connection as the test saw it when each connected write was asked for, by action id. */
   const connAsked = new Map<string, ConnState>()
@@ -1109,6 +1116,9 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
   /** One-door slice 4: the admitted requests of an operation on the ceiling (every one but the connected tools' write). */
   let admittedOnCeiling = 0
   const problems: string[] = []
+  /** The batches a person stopped, and each item a stop withdrew with the count of hub calls made by then (W12). */
+  const stopped = new Set<string>()
+  const stoppedItems = new Map<string, number>()
 
   hub.onCall = req => {
     const key = req.item ? `${req.actionId}:${req.item.n}#${req.attempt}` : `${req.actionId}#${req.attempt}`
@@ -1327,6 +1337,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
           preItems = null
         }
         if (o2.flipAt !== undefined && o2.flipAt > 5 && o2.flipAt - 5 === n) { flip(); flip() }
+        if (o2.stopAt === n) await stopBatchOf(id, 'own')
         if (o2.crash?.when === 'after' && o2.crash.at === n) throw new Crash('crash')
       },
     })
@@ -1376,11 +1387,26 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
         // A restore's hold while this call is out: the call can't be recalled; the rest is held for a check.
         if (req.item) paths.restoreInItemCall++
         await restoreHold(false)
+      } else if (d === 'stop') {
+        await stopBatchOf(req.actionId, 'own')
       } else {
         const m = await memberOf('m_ws_d')
         if (m?.role === 'admin') await members.changeRole({ id: m.id, role: 'member', ifRev: m.rev }, at())
       }
     }
+  }
+
+  /** A person stops the rest of a batch (W12): who may is said here in the test's own words, and what it withdrew is noted. */
+  async function stopBatchOf(id: string, who1: Target, stale = false): Promise<void> {
+    const row = await rowOf(id)
+    if (!row) return
+    const person = await by(who1, row, 'asker')
+    const r = await stopRest({ db, requestId: fresh('stop'), nowMs: now, notify: note.notify }, person, id, { ifRev: row.rev - (stale ? 1 : 0) })
+    if (!('action' in r)) return
+    const m = await memberOf(person.memberId)
+    if (stale || m?.status !== 'active' || (row.asked_by !== person.memberId && row.approved_by !== person.memberId)) problems.push(`W12: a stop by someone who may not (${person.memberId} on ${id})`)
+    stopped.add(id)
+    for (const i of (await db.prepare("SELECT item_id FROM outbox_items WHERE action_id = ? AND state = 'withdrawn'").bind(id).all<{ item_id: string }>()).results) stoppedItems.set(i.item_id, calls.length)
   }
 
   /** A restore's hold (M2-R, M3-B): the gate held, approved and sending rows (and their items) held for a check, every live grant revoked. */
@@ -1629,6 +1655,11 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
         else await port.withdraw({ kind: 'member', actor: await by(s.by, row, 'asker') }, id, { ifRev: row.rev })
         break
       }
+      case 'stop': {
+        const id = await aim(s.i, 'sending')
+        if (id) await stopBatchOf(id, s.by, s.stale)
+        break
+      }
       case 'revoke': {
         const live = (await db.prepare('SELECT * FROM permission_grants WHERE revoked_at_ms IS NULL ORDER BY granted_at_ms, id').all<GrantRow>()).results
         if (live.length === 0) break
@@ -1796,6 +1827,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
           admit: async () => admission,
           routineAsker: async () => (call.routineAsker ? actor(call.routineAsker) : null),
           noted: async () => {},
+          turnLive: async () => true,
           schedule: async () => {},
         })
         const r = await notificationSend.call(NotificationSendInput.parse(call.args), { memberId: call.memberId, chatId: call.chatId, runId: NOTICE_RUN, turnId: 't_ws', nowMs: now, requestId: fresh('mcp') }, { db, notify: deps })
@@ -1901,6 +1933,19 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
         if (differs !== null) problems.push(`W9: the store received other than what was asked: ${differs} (${where})`)
       }
     }
+  }
+  // W12: nothing a person stopped is called again, waits to be sent or moved elsewhere.
+  for (const [i, c] of calls.entries()) {
+    const at = stoppedItems.get(keyOf(c))
+    if (at !== undefined && i >= at) problems.push(`W12: a call for an item someone had stopped (${c.actionId}:${c.n ?? 0})`)
+  }
+  for (const id of stopped) {
+    const left = await db.prepare("SELECT COUNT(*) AS n FROM outbox_items WHERE action_id = ? AND state = 'pending'").bind(id).first<number>('n')
+    if (left) problems.push(`W12: ${left} items of a stopped batch still wait to be sent (${id})`)
+  }
+  for (const itemId of stoppedItems.keys()) {
+    const it = await db.prepare('SELECT action_id, state FROM outbox_items WHERE item_id = ?').bind(itemId).first<{ action_id: string; state: string }>()
+    if (it?.state !== 'withdrawn' || !stopped.has(it.action_id)) problems.push(`W12: an item someone stopped is ${it?.state ?? 'gone'} (${itemId})`)
   }
   // W10 (Stage 1 M4-W2, N46): a connected tool's write went out only on the connection the test saw when it was asked
   // for: the same generation and the same policy (no trust flip, confirm or pause since; a server's update of the tool's

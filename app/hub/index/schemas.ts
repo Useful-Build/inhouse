@@ -1,6 +1,7 @@
 // zod mirrors of contract.ts. Every gateway argument is parsed with these at the entrypoint; bad input is
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
+import { MAX_CALLS } from '../codemode/caps.ts'
 import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
@@ -144,7 +145,15 @@ export const ListToolsOptionsSchema = z.strictObject({ name: ToolNameSchema.opti
 
 // A script's proposals, in their own field of a call's answer (contract.ts CallToolValue).
 export const ScriptProposalSchema = z.strictObject({ tool: ToolNameSchema, args: z.unknown() })
-export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional() })
+/**
+ * The most read names each list of a script's `failedReads` carries. Every name in `worked` must fit, or a failure a
+ * rerun cleared is left standing: one per call a script may make, and `graphql`.
+ */
+export const FAILED_READS_MAX = MAX_CALLS + 1
+/** A read's name: a hub tool name, `graphql`, or `graphql:` and a query's short hash. */
+export const READ_NAME = /^[a-z][a-z0-9_:]{0,49}$/
+const readNames = z.array(z.string().regex(READ_NAME)).max(FAILED_READS_MAX)
+export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional(), failedReads: z.strictObject({ failed: readNames, worked: readNames }).optional() })
 
 // The write entrypoint's request and result (contract.ts WriteRequest, WriteResult).
 // Built from WRITE_OPERATIONS' one source, shared/packs/installed.ts; schemas.test.ts checks it equals WRITE_OPERATIONS.
@@ -186,7 +195,7 @@ export const WriteRequestSchema = z.strictObject({
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional() }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), post: z.strictObject({ ts: z.string().max(40), bot: z.boolean() }).optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])
@@ -199,6 +208,8 @@ const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
 /** The most minor units in one refund (the operation's own bound). */
 const REFUND_MINOR_MAX = 1_000_000_000
 const LINE_GID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/
+const ITEM_GID = /^gid:\/\/shopify\/InventoryItem\/[1-9][0-9]{0,19}$/
+const LOCATION_GID = /^gid:\/\/shopify\/Location\/[1-9][0-9]{0,19}$/
 const distinct = (ids: string[]) => new Set(ids).size === ids.length
 
 export const CardFactsRequestSchema = z.strictObject({
@@ -213,6 +224,14 @@ export const CardFactsRequestSchema = z.strictObject({
     amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(/^[A-Z]{3}$/).refine(c => currencyDigits(c) !== undefined) }),
     restock: z.boolean(),
   }).optional(),
+})
+
+/** `ConnectGateway.cardStock` (contract.ts CardStockRequest). */
+export const CardStockRequestSchema = z.strictObject({
+  accountId: z.literal('shopify:store'),
+  shop: z.string().regex(SHOP_HANDLE),
+  inventoryItemId: z.string().regex(ITEM_GID).optional(),
+  locationId: z.string().regex(LOCATION_GID),
 })
 
 const capped = (bytes: number) => z.string().max(bytes)

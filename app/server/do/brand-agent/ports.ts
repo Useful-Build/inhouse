@@ -3,13 +3,14 @@
 // (`BrandAgentRpc`: the egress, the API handlers, the Runner objects, the health signals). W1's first PR defines them
 // with a fake of each under testing/; W2, W3 and W4 fill the real pool, files and usage ports. Every amount is in
 // micro-USD, every time in epoch ms.
+import type { ScriptReads } from './script-reads.ts'
 import type { AdmitRefusal, Admitted, StoredScriptRun } from './invocations.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
 import type { HubWriteTools } from './write-tools.ts'
 import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
-import type { CardFactsRequest } from '../../../hub/index/contract.ts'
+import type { CardFactsAsk } from '../../outbox/detail.ts'
 import type { AuditEntry, OutputFormat, OwnLimit, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
@@ -543,7 +544,7 @@ export interface BrandAgentRpc {
   beginAskWait(turnId: string, actionId: string): Promise<AskWaitAnswer>
   /** A waiter returned; `delivered` when it returned the action's final result inline. */
   endAskWait(actionId: string, delivered: boolean): Promise<void>
-  /** Whether the turn is live and unfenced (the waiter's claim of `report = 'tool'` is made only then). */
+  /** Whether the turn is live and its person hasn't stopped it (asked before a change with no card is stored; the waiter's claim of `report = 'tool'` is made only then). */
   askTurnLive(turnId: string): Promise<boolean>
   /** An action changed outside the object (a route): its `action.updated` and its report, now. */
   actionChanged(actionId: string): Promise<void>
@@ -564,7 +565,9 @@ export interface BrandAgentRpc {
    * through the object's ConnectGateway, its tokens captured for the leak check, cleaned (card-facts.ts). Null when the
    * store didn't answer. Display only.
    */
-  cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null>
+  cardFacts(req: CardFactsAsk): Promise<CleanCardFacts | null>
+  /** Keeps how a script's reads went on its turn, which the turn's end task reads. `inputSha256`: the `code_run` call's. */
+  noteFailedReads(turnId: string, inputSha256: string, reads: ScriptReads): Promise<void>
   /** Keeps a price quote a connected tool's read answered with, on the turn (quotes.ts). */
   keepQuote(turnId: string, quote: SpendQuote): Promise<void>
   /** The quote a call stands for, from this turn's own task and person only, marked used; null when there is none (quotes.ts). */

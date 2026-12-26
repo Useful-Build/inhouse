@@ -3,6 +3,7 @@
 // schemas.ts mirrors every type here with zod, and schemas.test.ts asserts the two agree.
 import type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
 import type { ToolSpend } from '../../shared/spend.ts'
+import type { CardFactsRequest, CardStockRequest, CardStockFacts, CardFacts } from './card-contract.ts'
 
 /** C1's time format. */
 export type Instant = { iso: string; ms: number }
@@ -135,10 +136,12 @@ export const SCRIPT_PROPOSALS_MAX = { proposals: 50, records: 500 } as const
 export type ScriptProposal = { tool: string; args: unknown }
 
 /**
+ * `failedReads`: which of a `code_run` script's reads failed and which worked, by name. The model never reads it.
+ *
  * `proposals`: only on a `code_run` call with `options.propose`, and only when the script finished
  * cleanly; in its own field, apart from `data`, so nothing a script returns can be read as one. Absent otherwise.
  */
-export type CallToolValue = { data: unknown; proposals?: ScriptProposal[] }
+export type CallToolValue = { data: unknown; proposals?: ScriptProposal[]; failedReads?: { failed: string[]; worked: string[] } }
 
 /**
  * Why a connection's read tool the per-call check asked for by name isn't listed now: the connection needs a sign-in or
@@ -210,6 +213,8 @@ export interface ConnectGateway {
    * the agent.
    */
   cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>>
+  /** A stock card's names, read over the read connection (it alone holds `read_locations`), for the write app's store. As `cardFacts`. */
+  cardStock(scope: CallerScope, req: CardStockRequest): Promise<HubResult<CardStockFacts>>
 
   // ---- Each is answered by a hook (connections/hooks.ts) ----
   // A `server` scope only, as every method here. `req.actor` is who acts, as the product checked them (an Admin: who
@@ -536,88 +541,13 @@ export type WriteToolInfo = {
 }
 
 // ---- The facts an approval card shows ----
-
-/**
- * `expect` is the write account's generation and store, as a write's (`WriteRequest.expect`): a store or connection that
- * changed since is refused, so a card never shows another store's customers.
- */
-export type CardFactsRequest = {
-  accountId: 'shopify:store'
-  expect: { connectedAtMs: number; shop: string }
-  orderIds: string[]
-  /** Variants, or products as a whole (`gid://shopify/Product/…`), for their titles. */
-  variantIds: string[]
-  /** A refund about to be asked for: checked against the store as it is before the send, so nobody approves one it would refuse. */
-  refund?: RefundAsk
-}
-
-/**
- * How a restocked line goes back, as the person approves it: a `cancel` of units that haven't shipped, or a `return` of
- * units that have.
- */
-export type RestockAs = 'cancel' | 'return'
-
-/** What a refund's check reads of its arguments. */
-export type RefundAsk = {
-  orderId: string
-  lines: { lineItemId: string; quantity: number; restockAs?: RestockAs | undefined }[]
-  shippingMinor?: number | undefined
-  amount: { minor: number; currency: string }
-  restock: boolean
-}
-
-/**
- * One order as the card shows it: its name ("#3901"), its customer's display name (null for a guest order, a deleted
- * customer, or a write app without `read_customers`) and its current total in the shop's currency (Shopify's decimal
- * string). `found: false`: no order has that id (deleted, or never existed).
- */
-export type CardOrderFacts =
-  | { id: string; found: true; name: string; customer: string | null; total: { amount: string; currencyCode: string } | null }
-  | { id: string; found: false }
-
-/**
- * One product variant: its product's title, its own title and its SKU; or a product as a whole, its title alone (`variant`
- * is empty). `found: false`: nothing has that id.
- */
-export type CardVariantFacts =
-  | { id: string; found: true; product: string; variant: string; sku: string | null }
-  | { id: string; found: false }
-
-/**
- * Upstream text, capped (`CARD_FACTS_CAPS`) and otherwise as Shopify holds it: the product runs its own text rules on
- * every string before it stores one. A list is `null` when it wasn't read: none asked, or (variants) the write app lacks
- * `read_products`. Orders need only `write_orders` (it grants reads); their customers need `read_customers` as well,
- * and Shopify's protected customer data access for the name.
- */
-export type CardFacts = { orders: CardOrderFacts[] | null; variants: CardVariantFacts[] | null; refund?: CardRefundFacts }
-
-/** One line of an order, as it was sold, and the units `left` to refund. `found: false`: the store answered nothing for that id. */
-export type CardLineFacts =
-  | { id: string; found: true; product: string; variant: string; sku: string | null; left: number }
-  | { id: string; found: false }
-
-/**
- * Why the store would refuse a refund as it's asked. `order`: no such order. `currency`: it wasn't paid in the shop's
- * currency. `quantity`: more units than are left. `amount_changed`: another amount than Shopify's own for these lines.
- * `transactions`: no payment to refund it to. `restock_part_fulfilled`: a line to restock has shipped and unshipped units.
- * `shipping_changed`: a line to restock isn't as its `restockAs` says (it shipped since, or hasn't yet).
- */
-export type RefundProblem = 'order' | 'currency' | 'quantity' | 'amount_changed' | 'transactions' | 'restock_part_fulfilled' | 'shipping_changed'
-
-/**
- * One of the order's payments a refund goes back to: its name as Shopify shows it and how much of the refund it takes.
- * `manual`: it was paid outside Shopify (cash on delivery, a bank transfer), so Shopify only records the refund.
- */
-export type CardPaymentFacts = { name: string; minor: number; manual: boolean }
-
-/**
- * `suggestedMinor`: what Shopify would refund for these lines and this shipping, tax and discounts counted, in the asked
- * currency. `payments`: where it would go; empty with a `problem`.
- */
-export type CardRefundFacts = { problem: RefundProblem | null; suggestedMinor: number | null; lines: CardLineFacts[]; payments: CardPaymentFacts[] }
+export type {
+  CardFactsRequest, CardStockIds, CardStockRequest, CardStockFacts, RestockAs, RefundAsk,
+  CardOrderFacts, CardVariantFacts, CardFacts, CardLineFacts, RefundProblem, CardPaymentFacts, CardRefundFacts,
+} from './card-contract.ts'
 
 /** The longest string `cardFacts` answers, in UTF-8 bytes of its JSON (as the read tools' caps). */
-export const CARD_FACTS_CAPS = { orderName: 40, customer: 120, product: 120, variant: 40, sku: 64, payment: 60 } as const
+export const CARD_FACTS_CAPS = { orderName: 40, customer: 120, product: 120, variant: 40, sku: 64, payment: 60, location: 60 } as const
 
 // ---- Notices to listed Slack channels ----
 
@@ -757,6 +687,8 @@ export type WriteRequest = {
   actingMemberId?: string
 }
 
+export type SlackPosted = { ts: string; bot: boolean }
+
 /**
  * `value.ref` is a safe ref only (tag names, a channel name, a message time), never an upstream body; a connected
  * write's `value.result` is the server's text (`WRITE_RESULT_MAX_BYTES`). `sent: 'no'` only
@@ -767,8 +699,11 @@ export type WriteRequest = {
  * no wait) and, when present, a whole number of milliseconds up to a day. The batch tries that item again after
  * `THROTTLE_WAIT_MS.default` when it's absent, and clamps any value to `THROTTLE_WAIT_MS.min` to `.max`. A throttle
  * that may have run something is `sent: 'unknown'` like any other unclear answer.
+ *
+ * `value.post`: a Slack post's own answer, which message it is and whether Inhouse's bot posted it (only the bot can edit
+ * it later) or the brand's Slack connection did.
  */
-export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true; links?: string[] } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true; links?: string[]; post?: SlackPosted } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
 
 /**
  * A connected write's `value.result`: the server's answer (its text parts and `structuredContent`), joined, at most this

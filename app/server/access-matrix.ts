@@ -176,6 +176,9 @@ export const accessMatrix: readonly AccessRow[] = [
   // Stage 1 M3-X (N25): the asker takes back a waiting card (an admins card they can't answer); the outbox's statement
   // decides the object (only the card's asker, only while it waits).
   /* 126 */ { method: 'POST', pattern: '/api/actions/:id/withdraw', class: 'baseline', allow: ['member', 'admin'] },
+  // Stop the rest of a bulk change going out; the outbox's statement decides the object (only the person who asked for it
+  // and the person who approved it, an admin's role alone doesn't, and only while something of it hasn't gone out).
+  /* 127 */ { method: 'POST', pattern: '/api/actions/:id/stop', class: 'baseline', allow: ['member', 'admin'] },
   // Stage 1 M2-Q (N16): the questions asked of this person (a member's own; a routine's to its creator or every admin;
   // the question's `asked_of` decides, in its statement). People only: a question is the brand's to answer.
   /* 140 */ { method: 'GET', pattern: '/api/questions', class: 'baseline', allow: ['member', 'admin'] },

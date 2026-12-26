@@ -49,7 +49,7 @@ export async function backup(deps: BackupDeps): Promise<BackupManifest> {
   // `paged` and `insert_only` tables are read after it (C1), each bounded by its creation column at its point.
   const snapshotRules = rules.filter(r => r.mode === 'snapshot')
   const appendRules = rules.filter(r => r.mode === 'append_only')
-  const insertRules = rules.filter(r => r.mode !== 'snapshot' && r.createdColumn !== undefined)
+  const insertRules = rules.filter(r => r.mode !== 'snapshot' && typeof r.createdColumn === 'string')
   const results = await db.batch([
     ...snapshotRules.map(r => snapshotSelect(db, r, cols(r.name))),
     ...appendRules.map(r => maxIdSelect(db, r)),
@@ -63,7 +63,7 @@ export async function backup(deps: BackupDeps): Promise<BackupManifest> {
   const migrations = migrationSet((results[results.length - 1].results as { name: string }[]).map(r => r.name))
   const migration = migrations.at(-1)
   if (!migration) throw new BackupError('no_migration', 'd1_migrations is empty')
-  for (const [name, rows] of snapshotRows) if (rows.length > SNAPSHOT_MAX_ROWS) throw new BackupError('snapshot_too_large', `${name}: over ${SNAPSHOT_MAX_ROWS} rows`)
+  for (const [name, rows] of snapshotRows) if (rows.length > SNAPSHOT_MAX_ROWS) throw new BackupError('snapshot_too_large', `${name}: over ${SNAPSHOT_MAX_ROWS} rows`, name)
   await deps.testing?.afterPointBatch?.()
 
   const backupId = timeId(nowMs)

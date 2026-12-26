@@ -338,6 +338,14 @@ export const RECORDER_OPERATIONS = {
   RecordProducts: RECORD_PRODUCTS,
 } as const
 
+/** A stock card's names (card-stock.ts). The hub's own read, never a tool's, so it's in no tool or recorder list. */
+export const CARD_STOCK_QUERY = `query CardStock($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on InventoryItem { id sku variants(first: 1) { nodes { title product { title } } } }
+    ... on Location { id name }
+  }
+}`
+
 export const OPERATIONS: Readonly<Record<string, string>> = { ...TOOL_OPERATIONS, ...RECORDER_OPERATIONS }
 
 /** FNV-1a 32-bit over UTF-16 code units, as 8 hex digits. Detects a changed document; not a security hash. */

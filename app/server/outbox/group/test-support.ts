@@ -44,7 +44,7 @@ export const note = (text: string): Proposed => ({ operation: 'mcp.tool.call', a
 export const port = (db: D1Database, now: () => number, scheduled: { id: string; atMs: number }[] = []) => openOutbox({
   db, now, requestId: fresh('req'),
   facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
-  schedule: async (id, atMs) => { scheduled.push({ id, atMs }) },
+  turnLive: async () => true, schedule: async (id, atMs) => { scheduled.push({ id, atMs }) },
 })
 
 export const askSteps = (db: D1Database, now: () => number, proposed: readonly Proposed[], ctx: Partial<OutboxRequestCtx> = {}) =>

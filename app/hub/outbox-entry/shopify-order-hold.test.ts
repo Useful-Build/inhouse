@@ -4,6 +4,7 @@
 // - a store with one of the two permissions can hold nothing, or isn't told which one is missing;
 // - a release takes off a hold a person or another app placed, or every hold because none was named;
 // - an order already on hold or shipped is sent anyway, or its refusal reads as something else;
+// - a hold that's only another app's reads as ours, or an order that partly shipped reads as none of it gone;
 // - someone is notified.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WriteResult } from '../index/contract'
@@ -12,7 +13,7 @@ import { SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SCOPES } from '../packs/ecommerce-
 import { errorOf, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../test/upstreams/shopify/write/server'
 import { missingScopeOf } from '../../shared/missing-scope'
-import { orderPartOf } from '../../shared/order-part'
+import { orderPartOf, PART_ALREADY_SHIPPED, REF_MAX } from '../../shared/order-part'
 import { settingRefusalOf } from '../../shared/setting-refusal'
 
 const ORDER = (n: number) => `gid://shopify/Order/${n}`
@@ -69,7 +70,7 @@ describe('holding an order', () => {
   it('holds the open part when another already is, and says so', async () => {
     const w = world()
     Object.assign(w.parts(9002)[1]!, { status: 'ON_HOLD', holds: [{ id: HOLD(77), handle: '', ours: false }] })
-    expect(await w.hold(9002)).toEqual({ ok: true, value: { ref: 'order 9002 put on hold, part of it already was (hold 501)' } })
+    expect(part(await w.hold(9002))).toEqual({ did: 'held', holds: ['501'], others: true })
     expect(w.parts(9002)[1]!.holds).toHaveLength(1)
   })
 
@@ -81,6 +82,58 @@ describe('holding an order', () => {
     expect(refusal(await w.hold(9001))).toBe('cannot_hold')
     expect(refusal(await w.hold(9999))).toBeNull()
     expect(w.fake.writes).toEqual([])
+  })
+})
+
+describe('a hold that isn\'t ours, and a part that already left', () => {
+  const theirs = { id: HOLD(77), handle: 'inhouse', ours: false }
+
+  it('every part on hold by someone else only: refused as held elsewhere, never as already held, and nothing is sent', async () => {
+    const w = world()
+    w.parts(9005)[0]!.holds = [theirs]
+    expect(refusal(await w.hold(9005))).toBe('held_elsewhere')
+    expect(w.fake.writes).toEqual([])
+  })
+
+  it('one part ours and one only theirs: the same', async () => {
+    const w = world()
+    Object.assign(w.parts(9002)[0]!, { status: 'ON_HOLD', holds: [{ id: HOLD(500), handle: 'inhouse', ours: true }] })
+    Object.assign(w.parts(9002)[1]!, { status: 'ON_HOLD', holds: [theirs] })
+    expect(refusal(await w.hold(9002))).toBe('held_elsewhere')
+    w.parts(9002)[1]!.holds.push({ id: HOLD(501), handle: 'inhouse', ours: true })
+    expect(refusal(await w.hold(9002))).toBe('already_held')
+    expect(w.fake.writes).toEqual([])
+  })
+
+  it('a partly-done hold still says a part had shipped, and names what hides the rest', async () => {
+    const w = world(MERCHANT)
+    w.parts(9002)[1]!.status = 'CLOSED'
+    w.fake.parts.push({ ...structuredClone(w.parts(9002)[0]!), id: 'gid://shopify/FulfillmentOrder/1090', status: 'IN_PROGRESS' })
+    expect(part(await w.hold(9002))).toMatchObject({ did: 'held', holds: ['501'], shipped: true })
+  })
+
+  it('keeps every id it lists whole at the largest case: ten parts, both notes, the longest ids', async () => {
+    const w = world()
+    const one = w.parts(9002)[0]!
+    const more = Array.from({ length: 8 }, (_, n) => ({ ...structuredClone(one), id: `gid://shopify/FulfillmentOrder/${2000 + n}` }))
+    Object.assign(w.parts(9002)[1]!, { status: 'CLOSED' })
+    Object.assign(more[0]!, { status: 'ON_HOLD', holds: [{ id: HOLD(500), handle: 'inhouse', ours: true }] })
+    w.fake.parts.push(...more)
+    const long = (n: number) => `1234567890123456${String(n).padStart(4, '0')}`
+    w.answer(data => {
+      for (const [key, root] of Object.entries(data)) (root as { fulfillmentHold: { id: string } }).fulfillmentHold.id = `gid://shopify/FulfillmentHold/${long(Number(key.slice(1)))}`
+    })
+    const r = await w.hold(9002)
+    const ref = r.ok ? r.value.ref : ''
+    expect(ref.length).toBeLessThanOrEqual(REF_MAX)
+    expect(ref).toContain(`part of it already was, ${PART_ALREADY_SHIPPED} (holds ${long(0)}, `)
+    expect(ref).toMatch(/\(holds \d{20}(, \d{20})* and \d more\)$/)
+  })
+
+  it('a hold on an order with a part already gone says so', async () => {
+    const w = world()
+    w.parts(9002)[0]!.status = 'CLOSED'
+    expect(await w.hold(9002)).toEqual({ ok: true, value: { ref: `order 9002 put on hold, ${PART_ALREADY_SHIPPED} (hold 501)` } })
   })
 })
 

@@ -6,5 +6,5 @@ import type { ActionCard } from '../agent/types'
 export const waitsOnViewer = (a: ActionCard): boolean =>
   (a.state === 'waiting' && (a.can.allowOnce || a.can.alwaysAllow || a.can.approve || a.can.deny)) || (a.state === NEEDS_CHECK && a.can.resolve)
 
-/** Whether it's still an open ask, of anyone: waiting, needing a check, or in a hold it can be taken back from. */
-export const isOpenAsk = (a: ActionCard): boolean => a.state === 'waiting' || a.state === NEEDS_CHECK || a.can.undo
+/** Whether it's still an open ask, of anyone: waiting, needing a check, in a hold it can be taken back from, or a bulk change whose rest this viewer can stop. */
+export const isOpenAsk = (a: ActionCard): boolean => a.state === 'waiting' || a.state === NEEDS_CHECK || a.can.undo || a.can.stopRest === true

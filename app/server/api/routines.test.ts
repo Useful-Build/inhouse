@@ -437,6 +437,17 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
     }
   })
 
+  it('a stored part of a kind this build doesn\'t know still opens the run, as it is', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const chatId = `rc_${r.id.slice(3)}`
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: chatId, turn_id: `t_${chatId.slice(3)}`, run_id: `r_${chatId.slice(3)}` })
+    await db.batch([chat(chatId, 'm_system'), said(chatId, 0, 'user', 'Check stock'), said(chatId, 1, 'agent', 'Two items are low.')])
+    await db.prepare('UPDATE chat_messages SET part_json = ? WHERE chat_id = ? AND role = ?').bind(JSON.stringify({ type: 'from_a_newer_build', x: 1 }), chatId, 'agent').run()
+    const got = await read(person(SAM), r.id, chatId)
+    expect(got.status).toBe(200)
+    expect(got.body.messages).toMatchObject([{ role: 'agent', part: { type: 'from_a_newer_build', x: 1 } }, { role: 'user', text: 'Check stock' }])
+  })
+
   it("a run whose creator holds a personal connection is the creator's alone; its line opens nothing for anyone else", async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
     const chatId = `rc_${r.id.slice(3)}`

@@ -374,10 +374,12 @@ export function storedStoppedMeta(s: Pick<SlotFacts, 'failed_step' | 'read_areas
  */
 export function receiptOf(shown: SlotFacts | null, foundKeys: ReadonlySet<string>, skipped: readonly Pick<TodaySkippedTool, 'tool'>[] = [], leftOut: readonly Pick<LeftOutCount, 'kind'>[] = []): TodayReceiptRow[] | null {
   if (shown === null) return null
+  // Stock levels are no unit of the store's own, so a skipped store's kinds are told by their tool.
+  const skippedKeys = new Set<string>(skipped.map(s => s.tool))
   const unread = new Set([...gapsOfSummary(shown.result_text).areas.map(unitOf), ...skipped.flatMap(s => ((CHECK_TOOLS as readonly string[]).includes(s.tool) ? unitsOf(s.tool as CheckTool) : []))])
   return kindsOfTools(toolsOfSummary(shown.result_text)).map(key => {
     const kind = PROBLEM_KINDS[key]
-    const state = foundKeys.has(key) ? 'found' : kind.reads.some(u => unread.has(u)) || leftOut.some(l => l.kind === key) ? 'notRead' : 'clear'
+    const state = foundKeys.has(key) ? 'found' : kind.reads.some(u => unread.has(u)) || kind.tools.some(t => skippedKeys.has(t)) || leftOut.some(l => l.kind === key) ? 'notRead' : 'clear'
     return { key, label: kind.label, state, note: null, ...(kind.thresholdNote === undefined ? {} : { thresholdNote: kind.thresholdNote }) }
   })
 }

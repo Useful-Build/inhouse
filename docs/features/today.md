@@ -303,9 +303,19 @@ Today: the morning summary in Slack (product)
             it couldn't start here. A fix its presser started in the app stays in the app.
             If Slack plainly refuses Inhouse there (it was taken out of the channel), the brand's Slack connection posts
             the summary, without the buttons.
-  Covered:  server/today/summary.test.ts, server/today/summary-retry.test.ts, server/slack/fix.test.ts, hub/outbox-entry/gateway.test.ts (the escaping), shared/notify/bound.test.ts
+            The post Inhouse made follows Today for the rest of the day, a few seconds behind. A line whose card is
+            handled is ticked, says how and has no button: "✓ Negative stock: 2 units short · Fixed". The words are
+            Fixed (every change went through, no order is on hold and no purchase order's stock is on its way), Closed (a fix that ended any other way, or isn't done any more), Done, Set aside, or No longer found (a later check
+            read that kind of problem in full and found none). A check with the tool off, skipped or partly read, or a rule that left the kind out, ticks nothing: when in
+            doubt the line stays open. While Today says nothing of a kind, a handled line keeps its word (a card set aside and then dropped by a check too, seen before or not) and an open one has no button. It never says who handled it or why. An Undo, or a check that finds the problem again, brings the line and its button
+            back. The title counts: "1 of 4 handled today", then "All 4 handled today". The line about fixes from
+            earlier days is counted again and goes at none. The next day the buttons go, once, on the summary as it last was that day (nothing done after midnight counts), and it isn't touched
+            again. A post with no problems, and one the brand's Slack connection made, never changes. An edit Slack fails is tried again;
+            one it refuses for good is given up. No second summary is ever posted.
+  Covered:  server/today/summary.test.ts, server/today/summary-retry.test.ts, server/slack/fix.test.ts, server/slack/summary-redraw.test.ts (the edits), hub/outbox-entry/gateway.test.ts (the escaping, and who posted it), shared/notify/bound.test.ts
   Gaps:     a day whose only check never ends (missed, or lost) posts nothing. A tool an Admin switched off for the check isn't named.
-            Cards past the check's own limit aren't counted.
+            Cards past the check's own limit aren't counted. A line whose card changed between the check and the send
+            has no button and is never ticked. The edits in a real Slack channel are checked by live QA only.
 
 Today: the store's figures (product, Today build 2 PR 3)
   Path:     `GET /api/today` `summary`
@@ -357,7 +367,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
-            today or earlier ("Today, Nov 16", or "Nov 12, passed"); the order covers the delivery and 30 days after, less what is there and coming, raised to the
+            today or earlier ("Today, Nov 16", or "Nov 12, passed"). The words are read on the brand's own day, so a card read after
+            midnight counts from the new day (title, big number, facts, note and the back's other products; a run-out day that
+            has gone says "was due to run out"), while the sum on its back stays as it was counted; the order covers the delivery and 30 days after, less what is there and coming, raised to the
             minimum order and then to whole packs; the cost is that times the unit cost. A product that went a day or more without a sale,
             as when it's sold out or not on sale yet (`paceMayBeLow`; never a slow seller's ordinary gap), may sell
             faster than those 14 days say: the card's back says so, and `supply_get` marks it for the agent to ask first. Amber, or red when any of them
@@ -386,7 +398,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             `supply_get` says who set each saved fact and when. A save is one Activity line under the person's name, needs no approval, and
             works today's card out again. The demo's Busy morning shows the card with every fact
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
-            changes; the card's words with each fact missing; any card fits what Today stores), server/stock/task.test.ts
+            changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
             server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, e2e/ship/worth-it.spec.ts (the reel: S1),
@@ -798,7 +810,7 @@ Today: a problem being fixed (product contract)
             location, units, day), so it never proposes them again unless the person says they're different items. It also asks for the whole fix on one card, what stops the problem and what it already
             touched; for a new card with the whole fix when the person asks for a change; after a fix that stopped, for what was
             done, what failed and what never ran, and one new card for only what may be asked for again; and to call an order on hold "on hold, not
-            shipped", never fixed or done. The answer is `{ taskId }`; while the fix is working or waiting the starter's next
+            shipped", never fixed or done (the prompt's words; Today's line below no longer claims nothing shipped). The answer is `{ taskId }`; while the fix is working or waiting the starter's next
             click only opens the same task, and someone else's gets a 409 whose `current` is the fix as they may see it. A bad body, a model that's off or a paused
             brand is refused with nothing claimed.
             `fixes` holds each open fix by its card's id: `state`, `by` (a member id), `startedAt` (the
@@ -826,8 +838,8 @@ Today: a problem being fixed (product contract)
             agent's words: `fixes[id].result` and, for a fix that closed by its result in the last day, `fixed` hold a
             `verdict` and a `line` of counts only ("38 of 40 done. 2 were declined."), the same for everyone. Only
             `verdict: 'done'` ("All 40 changes done.") may be shown as done or fixed, and never for orders a fix put on hold:
-            those read "3 orders on hold, not shipped.", each order counted once however many tries it took, by the newest answer about it ("2 of 3 orders", "No order is confirmed on hold.", then "2 other
-            changes done." beside them), are never "Confirmed", and count as ordinary changes once released. A screen
+            those read "3 orders on hold. What’s left won’t ship until the holds are released." ("Part of it had already shipped." or "Part of 2 of them had already shipped." after it when the hold found a shipment), each order counted once however many tries it took, by the newest answer about it ("2 of 3 orders", "No order is confirmed on hold.", then "2 other
+            changes done." beside them), are never "Confirmed", never count an order only someone else holds, and count as ordinary changes once released. A screen
             shows the `line` for them, whatever the verdict. A setting that was already right
             is named as that, and closes the fix as `cleared`. A change sent back with "Change
             something" counts as sent back until the task proposes anything after it, then not at all; a plain No stays declined.

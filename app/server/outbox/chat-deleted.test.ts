@@ -104,7 +104,7 @@ describe('M2-D round 2: the insert and the claim check the chat and the store th
       await chat(c)
       const base = outboxFacts({ db, hubAccounts: async () => HUB_FACTS })
       const port = openOutbox({
-        db, requestId: fresh('req'), now: () => T0, schedule: async () => {},
+        db, requestId: fresh('req'), now: () => T0, turnLive: async () => true, schedule: async () => {},
         // The deletion lands while `decide` reads its facts: after the request's chat read, before its batch.
         facts: { resolveFacts: base.resolveFacts, decideFacts: async (r, ctx) => {
           await db.prepare('UPDATE chats SET deleted_at_ms = 1 WHERE id = ?').bind(c).run()

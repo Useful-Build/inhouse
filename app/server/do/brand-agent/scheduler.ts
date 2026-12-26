@@ -136,6 +136,8 @@ export interface TaskContext {
   resumeDeferred(chatId: string, decision: DeferDecision, questionId: string, answeredAtMs?: number): Promise<SendTurnResult | Refusal>
   /** Read-only chat state (P4, B2): `{ waiting: false, liveRunId: null }` for a chat the object doesn't know. */
   chats: { status(chatId: string): ChatStatus }
+  /** Read-only: whether a task with this id is still to run. A quarantined one isn't: nothing runs it until revived. */
+  tasks: { due(id: string): boolean }
   /**
    * Work a handler leaves running after it returned (the outbox's slow send). The object isn't evicted until it settles
    * (`DurableObjectState.waitUntil`); it must never reject. The pass doesn't wait for it, and a handler that uses this has

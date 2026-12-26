@@ -121,7 +121,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
   /** The picker's model id a send names. */
   const model = () => fx.model ?? 'sonnet'
   /** One answer being read: a send, then the run's frames through `attach`. It moves the target's clock on until the next event is there; it never counts loops. */
-  const startRun = (question: string, opts: { chatId?: string; replacesRun?: string; priority?: SendPriority; key?: string; quote?: string } = {}) => {
+  const startRun = (question: string, opts: { chatId?: string; replacesRun?: string; replacesTurn?: string; priority?: SendPriority; key?: string; quote?: string } = {}) => {
     const events: RunEvent[] = []
     const frames: RunFrame[] = []
     let result: SendTurnResult | undefined
@@ -130,7 +130,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     const cid = opts.chatId ?? chatId()
     void t.client.send(cid, {
       clientTurnKey: opts.key ?? nextKey(), text: question, model: model(),
-      ...(opts.priority ? { priority: opts.priority } : {}), ...(opts.replacesRun ? { replacesRun: opts.replacesRun } : {}), ...(opts.quote ? { quote: opts.quote } : {}),
+      ...(opts.priority ? { priority: opts.priority } : {}), ...(opts.replacesRun ? { replacesRun: opts.replacesRun } : {}), ...(opts.replacesTurn ? { replacesTurn: opts.replacesTurn } : {}), ...(opts.quote ? { quote: opts.quote } : {}),
     }).then(r => { result = r; off = t.client.attach(r.runId, f => frames.push(f)) }, (e: unknown) => { failure = e })
     let read = 0
     let over = false
@@ -162,7 +162,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       },
     }
   }
-  const drain = (question: string, opts?: { chatId?: string; replacesRun?: string; priority?: SendPriority; key?: string }) => startRun(question, opts).toEnd()
+  const drain = (question: string, opts?: { chatId?: string; replacesRun?: string; replacesTurn?: string; priority?: SendPriority; key?: string }) => startRun(question, opts).toEnd()
 
   const checkRun = (events: RunEvent[]) => {
     events.forEach((e, i) => parse(ChatEventSchema, e, `event ${i} (${e.type})`))
@@ -442,6 +442,16 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect((reused as AgentError).reason).toBe('key_reused')
     })
 
+    test('the same clientTurnKey and text that replaces another turn is refused', async () => {
+      const first = startRun(fx.questions.table)
+      await first.next()
+      await first.toEnd()
+      const input = { clientTurnKey: nextKey(), text: fx.questions.followUp, model: model(), replacesTurn: first.result.turnId }
+      const sent = await t.client.send(first.chatId, input)
+      expect(await t.client.send(first.chatId, input)).toEqual(sent)
+      expect(await errorOf(t.client.send(first.chatId, { ...input, replacesTurn: sent.turnId }))).toMatchObject({ code: 'conflict', reason: 'key_reused' })
+    })
+
     test('interrupt on a live turn ends that turn as interrupted; the run ends once nothing waits', async () => {
       const run = startRun(fx.questions.table)
       await run.next()
@@ -506,7 +516,11 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         expect(failure, `replacesRun "${replacesRun}"`).toBeInstanceOf(AgentError)
         expect((failure as AgentError).code).toBe('invalid')
       }
-      checkRun(await drain(fx.questions.followUp, { replacesRun: real.result.runId }))
+      for (const replacesTurn of [real.result.runId, '', 't_short']) {
+        const failure = await errorOf(t.client.send(c, { clientTurnKey: nextKey(), text: fx.questions.followUp, model: model(), replacesTurn }))
+        expect(failure, `replacesTurn "${replacesTurn}"`).toMatchObject({ code: 'invalid' })
+      }
+      checkRun(await drain(fx.questions.followUp, { replacesRun: real.result.runId, replacesTurn: real.result.turnId }))
     })
 
     test('the key is checked before the pause: a retried send answers its turn even while paused; a new one is refused', async () => {
@@ -1100,7 +1114,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     // another rev, or (stale) applies instead of rejecting with the card as it is now; a hold not drawn from the server's
     // own `sendAt` and `serverNow`; Undo after the hold, or no Undo in it; Always allow that leaves no permission, or a
     // permission that a stale Remove takes away; a "Needs a check" that can't be resolved by its approver.
-    const ACTIONS = ['actions', 'action', 'answerAction', 'resolveAction', 'withdrawAction', 'actionItems', 'permissions', 'removePermission', 'questions', 'answerQuestion'] as const
+    const ACTIONS = ['actions', 'action', 'answerAction', 'resolveAction', 'withdrawAction', 'stopAction', 'actionItems', 'permissions', 'removePermission', 'questions', 'answerQuestion'] as const
     only(...ACTIONS)('actions, permissions and questions: every list parses, the demo lists its sample ones, and an unknown id is refused on every target', async () => {
       const c = t.client
       for (const a of await c.actions()) parse(ActionCardSchema, a, 'an action')
@@ -1131,14 +1145,14 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       // One call at a time, each awaited as it starts: a call started early and refused before its handler is attached would
       // be an unhandled rejection on a slower target.
       for (const refused of [() => c.action('ac_AAAAAAAAAAAAAAAAAAAAAA'), () => c.answerAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1, 'once'),
-        () => c.resolveAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1, 'sent'), () => c.withdrawAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1), () => c.actionItems('ac_AAAAAAAAAAAAAAAAAAAAAA', 0),
+        () => c.resolveAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1, 'sent'), () => c.withdrawAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1), () => c.stopAction('ac_AAAAAAAAAAAAAAAAAAAAAA', 1), () => c.actionItems('ac_AAAAAAAAAAAAAAAAAAAAAA', 0),
         () => c.removePermission('pg_AAAAAAAAAAAAAAAAAAAAAA', 1)]) {
         const e = await refused().then(() => null, (x: unknown) => x)
         expect(e).toBeInstanceOf(AgentError)
         expect(e).toMatchObject({ code: 'not_found' })
         refusedCount++
       }
-      expect(refusedCount, 'every unknown id was tried').toBe(6)
+      expect(refusedCount, 'every unknown id was tried').toBe(7)
       // A question nobody asked: not found, on every target.
       const e = await c.answerQuestion('q_AAAAAAAAAAAAAAAAAAAAAA', 'Yes').then(() => null, (x: unknown) => x)
       expect(e).toBeInstanceOf(AgentError)

@@ -18,7 +18,9 @@ import type { StoredCard } from '../outbox/card.ts'
 import { cardRow, stepsOfOne } from '../outbox/group/read.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
+import { PART_SHIPPED_LINE, saysShipped } from '../../shared/order-part.ts'
 import { orderNamesOf, partDoneText } from '../outbox/words.ts'
+import { isStockRow, withStockNames } from '../../shared/stock-names.ts'
 import { safeError } from '../safe-error.ts'
 import { slackBotOf } from './bot.ts'
 import { linkButton, plain, section, taskUrl } from './messages.ts'
@@ -65,25 +67,25 @@ const withOrderNames = (s: string, at: RegExp, detail: ActionCard['detail'] | nu
 }
 // Only where our own words put an order's id: the same digits in a tag or a note stay as they are.
 const IN_TITLE = /(\border )(\d+)/, IN_LINE = /^(Orders?:? )(\d+(?:, \d+)*)/
-const titleOf = (c: Pick<CardPart, 'title' | 'detail'>, said?: Set<string>) => withOrderNames(c.title, IN_TITLE, c.detail, said)
+const titleOf = (c: Pick<CardPart, 'title' | 'detail'>, said?: Set<string>) => withStockNames(withOrderNames(c.title, IN_TITLE, c.detail, said), c.detail)
 
 /** Everything the card says it does, as its card in Inhouse. Never a customer's name: a channel reads this. */
 function whatItDoes(card: ActionCard): string[] {
   /** What the store calls each row, but for an order `said` has by its name already. */
-  const namesIn = (d: ActionCard['detail'] | null, said: ReadonlySet<string>) => (d?.rows ?? []).filter(r => !said.has(r.ref.replace(/^Order /, '')))
+  const namesIn = (d: ActionCard['detail'] | null, said: ReadonlySet<string>) => (d?.rows ?? []).filter(r => !isStockRow(r) && !said.has(r.ref.replace(/^Order /, '')))
     .flatMap(r => { const name = r.notFound ? 'not found in the store' : r.order ?? (r.product !== undefined && r.ref.startsWith('Payment ') ? `${r.product}, ${r.amount}` : r.product); return name === undefined ? [] : [{ ref: r.ref, name }] })
   const listOf = (c: CardPart) => {
     const { batch } = c
     if (batch === undefined) {
       const said = new Set<string>()
       titleOf(c, said)
-      const lines = c.lines.map(l => withOrderNames(l, IN_LINE, c.detail, said))
+      const lines = c.lines.map(l => withStockNames(withOrderNames(l, IN_LINE, c.detail, said), c.detail))
       return [...lines, ...namesIn(c.detail, said).map(n => `${n.ref}: ${n.name}`), ...(c.detail?.note === undefined ? [] : [c.detail.note])]
     }
     const more = batch.itemCount - batch.firstLines.length
     const lines = batch.firstLines.map((l, i) => {
       const said = new Set<string>(), d = batch.firstDetails?.[i] ?? null
-      return [withOrderNames(l, IN_LINE, d, said), ...namesIn(d, said).map(n => n.name), ...[d?.note ?? []].flat()].join(' · ')
+      return [withStockNames(withOrderNames(l, IN_LINE, d, said), d), ...namesIn(d, said).map(n => n.name), ...[d?.note ?? []].flat()].join(' · ')
     })
     return more > 0 ? [...lines, `And ${count(more)} more.`] : lines
   }
@@ -97,12 +99,18 @@ const factsOf = (card: ActionCard) => [
 
 /**
  * What came of an approval, from its own rows: a list's items counted against what the yes covered, or in words the part of a
- * single change that was done. Null for a change with no parts.
+ * single change that was done. `stopped`: a person stopped the rest. Null for a change with no parts.
  */
-export type Came = { done: number; inPart: number; failed: number; of: number } | { part: string } | null
+export type Came = { done: number; inPart: number; failed: number; of: number; stopped?: boolean } | { part: string } | null
 const cameText = (c: Extract<Came, { of: number }>) => {
   const left = c.of - c.done - c.inPart - c.failed
-  return [`${count(c.done)} of ${count(c.of)} done.`, ...(c.inPart > 0 ? [`${count(c.inPart)} only in part.`] : []), ...(c.failed > 0 ? [`${count(c.failed)} didn’t go through.`] : []), ...(left > 0 ? [`${count(left)} didn’t run.`] : [])].join(' ')
+  return [`${count(c.done)} of ${count(c.of)} done.`, ...(c.inPart > 0 ? [`${count(c.inPart)} only in part.`] : []), ...(c.failed > 0 ? [`${count(c.failed)} didn’t go through.`] : []), ...(c.stopped ? ['Someone stopped the rest.'] : []), ...(left > 0 ? [`${count(left)} didn’t run.`] : [])].join(' ')
+}
+
+/** What a hold found already gone, which "Done" and a whole fix's count don't say: by step on a fix. */
+function shippedLines(card: ActionCard): string[] {
+  if (card.steps) return card.steps.items.filter(s => saysShipped(s.result)).map(s => `Step ${s.n}: part of it had already shipped.`)
+  return card.state === 'sent' && saysShipped(card.result) ? [PART_SHIPPED_LINE] : []
 }
 
 /** Who answered it and what came of it. Null while it waits. */
@@ -110,14 +118,16 @@ export function outcomeText(card: ActionCard, who: string, came: Came): string |
   const said = `Approved by ${who}.`
   switch (card.state) {
     case 'waiting': return null
-    case 'approved': case 'sending': return `${said} It’s going out now.`
+    case 'approved': case 'sending': return `${said} ${card.lapsed ?? 'It’s going out now.'}`
     case 'sent':
-      if (card.steps) return `${said} ${card.result ?? ''}`.trim()
+      if (card.steps) return [said, card.result ?? '', ...shippedLines(card)].join(' ').trim()
       if (card.toolError) return `${said} It didn’t work.`
       if (came !== null) return `${said} ${'part' in came ? came.part : cameText(came)}`
-      return `${said} ${card.records > 1 ? `${count(card.records)} of ${count(card.records)} done.` : 'Done.'}`
-    case 'failed': return `${said} ${card.steps ? card.result ?? '' : came !== null ? 'part' in came ? came.part : cameText(came) : card.result ?? 'It didn’t go through.'}`.trim()
-    case 'needs_check': return `${said} It isn’t clear whether all of it was done. Check it in Inhouse.`
+      return [said, card.records > 1 ? `${count(card.records)} of ${count(card.records)} done.` : 'Done.', ...shippedLines(card)].join(' ')
+    case 'failed': return card.steps ? [said, card.result ?? '', ...shippedLines(card)].join(' ').trim() : `${said} ${came !== null ? 'part' in came ? came.part : cameText(came) : card.result ?? 'It didn’t go through.'}`.trim()
+    // A part that's known to be done is said as that: only an outcome no one knows is unclear.
+    case 'needs_check': return !card.steps && came !== null && 'part' in came ? `${said} ${came.part}`
+      : [said, 'It isn’t clear whether all of it was done. Check it in Inhouse.', ...shippedLines(card)].join(' ')
     case 'denied': return card.changeNote === undefined ? `${who} said no. Nothing changed.` : `${who} asked for a change. Nothing changed yet.`
     case 'undone': case 'withdrawn': return card.lapsed ?? 'This was taken back. Nothing changed.'
     case 'expired': return card.lapsed ?? 'No one answered in 7 days. Nothing changed.'
@@ -136,7 +146,7 @@ export function cardMessage(o: { card: ActionCard; came: Came; appOnly: string |
   if (outcome !== null) {
     const counted = o.came !== null && 'of' in o.came && ['sent', 'failed'].includes(card.state) ? o.came : null
     const look = counted !== null && counted.failed > 0 && counted.done + counted.failed === counted.of ? `See the ${count(counted.failed)} in Inhouse`
-      : ['failed', 'needs_check'].includes(card.state) || (counted !== null && counted.done < counted.of) || (o.came !== null && 'part' in o.came) || card.toolError ? 'Open in Inhouse' : null
+      : ['failed', 'needs_check'].includes(card.state) || (counted !== null && counted.done < counted.of) || (o.came !== null && 'part' in o.came) || card.toolError || shippedLines(card).length > 0 ? 'Open in Inhouse' : null
     return { text: plain(`${title}. ${outcome}`), blocks: [head, section(outcome), ...(look === null ? [] : [linkButton(look, page)])] }
   }
   if (appOnly !== null) {
@@ -191,7 +201,7 @@ async function cameOf(db: D1Database, row: OutboxActionRow): Promise<Came> {
     return part === null ? null : { part }
   }
   if (row.approved_upto === null) return null
-  const n = { done: 0, inPart: 0, failed: 0, of: row.approved_upto }
+  const n = { done: 0, inPart: 0, failed: 0, of: row.approved_upto, stopped: row.lapsed_reason === 'stopped' }
   const ended = await all<{ state: 'sent' | 'failed'; result_json: string | null }>(db, stmt("SELECT state, result_json FROM outbox_items WHERE action_id = ? AND state IN ('sent', 'failed')", row.id))
   for (const i of ended) n[partDoneText(i.state, i.result_json, new Map()) !== null ? 'inPart' : i.state === 'sent' ? 'done' : 'failed']++
   return n

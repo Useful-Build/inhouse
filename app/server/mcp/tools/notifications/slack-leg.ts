@@ -52,6 +52,7 @@ export function slackLeg(wiring: NotifyWiring, db: D1Database, scope: ToolScope,
   const port = openOutbox({
     db, requestId: scope.requestId, now: () => scope.nowMs,
     facts: outboxFacts({ db, hubAccounts: () => wiring.hubAccounts() }),
+    turnLive: turnId => wiring.turnLive(turnId),
     schedule: (actionId, atMs) => wiring.schedule(actionId, atMs),
   })
   const refused = (reason: string, text: string): SlackLegAnswer => ({ kind: 'refused', reason, text })

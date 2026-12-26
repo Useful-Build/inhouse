@@ -25,7 +25,7 @@ const NOTES: ConnectionWriteTools = {
 }
 const AN_ADMIN = { memberId: ADMIN, role: 'admin' as const }
 const port = (now: number) => openOutbox({
-  db, requestId: fresh('tl'), now: () => now, schedule: async () => {},
+  db, requestId: fresh('tl'), now: () => now, turnLive: async () => true, schedule: async () => {},
   facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
 })
 

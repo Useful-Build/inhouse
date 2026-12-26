@@ -14,6 +14,8 @@ const toyProvider: ReadProvider = {
   prepareRead: (document, variables) => ({ document, variables }),
   requestGrant: async () => ({ ok: false, code: 'credentials_rejected' }),
   sendRead: async () => ({ kind: 'unauthorized' }),
+  cardStockRead: () => ({ document: '', variables: {}, apiVersion: '2026-01' }),
+  readCardStock: () => null,
 }
 const toy = (id: string, provider?: ReadProvider): ConnectorModule => ({
   id,

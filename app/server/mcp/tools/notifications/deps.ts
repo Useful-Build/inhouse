@@ -37,6 +37,8 @@ export interface NotifyWiring {
   routineRef?(scope: ToolScope): Promise<RoutineRef | null>
   /** A card was made or found for this turn: its `ask` part and the chat's `action.updated`. */
   noted(scope: ToolScope, actionId: string): Promise<void>
+  /** Whether the turn still runs (outbox/store.ts `turnLive`). */
+  turnLive(turnId: string): Promise<boolean>
   /** Asks BrandAgent to run the send's task at `atMs` (a post a grant approved: it goes after the hold). */
   schedule(actionId: string, atMs: number): Promise<void>
 }
@@ -55,7 +57,7 @@ export function notifyDeps(wiring: NotifyWiring | null): NotifyDeps {
  */
 export function notifyWiring(
   approvals: Pick<ApprovalsWiring, 'hubAccounts' | 'routineAsker' | 'routineRef' | 'noted'>,
-  d: { rpc: Pick<BrandAgentRpc, 'admitAction' | 'poke'>; log(e: Record<string, unknown>): void },
+  d: { rpc: Pick<BrandAgentRpc, 'admitAction' | 'askTurnLive' | 'poke'>; log(e: Record<string, unknown>): void },
 ): NotifyWiring {
   return {
     hubAccounts: () => approvals.hubAccounts(),
@@ -72,6 +74,7 @@ export function notifyWiring(
     routineAsker: async scope => (approvals.routineAsker ? approvals.routineAsker(scope) : null),
     routineRef: async scope => (approvals.routineRef ? approvals.routineRef(scope) : null),
     noted: async (scope, actionId) => { await approvals.noted?.(scope, actionId) },
+    turnLive: turnId => d.rpc.askTurnLive(turnId),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   }
 }

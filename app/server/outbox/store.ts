@@ -20,11 +20,13 @@ import { spendOfCall, storedTitle } from './spend.ts'
 import { accountOf, brandTimeZone, cardFactsFor, type OutboxFacts } from './facts.ts'
 import { callDetail } from './detail.ts'
 import { batchAnswerStmts, changeNoteParams, ITEMS_WITHIN_UNITS_MAX, resolveItem } from './batch/answer.ts'
+import { stopRest } from './batch/stop-rest.ts'
+import { outboxNotifier } from './notify.ts'
 import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
-import { chatClosed, existsNow, matchesOrderRecord, refusal } from './exists.ts'
+import { chatClosed, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
 import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
@@ -54,6 +56,8 @@ export interface OutboxDeps {
    * stands, and the sweep finds an approved row whose task was lost within `lostTaskMs` of its hold.
    */
   schedule: (actionId: string, atMs: number) => Promise<void>
+  /** Whether the asking turn still runs (exists.ts `turnOver`): a `request` that would store a change with no card throws without it. */
+  turnLive?: (turnId: string) => Promise<boolean>
   /** Tests only: swaps an audit statement (an invalid one proves the change rolls back with it). */
   hook?: AuditHook
 }
@@ -457,7 +461,10 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // batch (one item a proposal), whatever the verdict, when the kind collects; never an admins card.
       if (collectAll === true && entry.coalesces && !(v.verdict === 'exact' && v.approver === 'admins')) return collectAs('bulk')
 
+      /** Whether the turn is over, asked last before each of the three writes below that need nobody's yes: nothing slow may come between. */
+      const over = () => turnOver(d.turnLive, ctx)
       if (v.verdict === 'run' && 'authority' in v) {
+        if (await over()) return refusedRequest('turn_over')
         // Decision 0033: the switch is the approval. The row goes in approved, only where the gate is open, the asker may
         // still use the tool (an Admin, or the set "Members can use changes" holds it now) and the connection has room
         // under the volume cap in this turn and day (switch.ts), all in the insert itself.
@@ -502,7 +509,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if ('refuse' in asCard) return refusedRequest(asCard.refuse.reason, asCard.refuse.detail)
         r = asCard
       } else if (v.verdict === 'run' && splits) {
-        const made = await oneCallBatch(bd, call, { kind: 'run', grantId: v.grantId, tz: await brandTimeZone(db) })
+        const made = await oneCallBatch(bd, call, { kind: 'run', grantId: v.grantId, tz: await brandTimeZone(db), over })
+        if (made === 'turn_over') return refusedRequest('turn_over')
         if (made) {
           if (made.state === 'approved' && made.send_at_ms !== null) {
             await scheduleSend(made.id, made.send_at_ms)
@@ -523,6 +531,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         const stamp = writeStamp(d.requestId)
         const tz = await brandTimeZone(db)
         const use = reserveUseSql({ actionId: id, actionRev: 1, grantId: v.grantId, day: dayOfUse(nowMs, tz), units: r.units, atMs: nowMs })
+        if (await over()) return refusedRequest('turn_over')
         await runBatch(db, [
           use,
           insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: v.grantId, nowMs, stamp, approverKind: 'person', detail: detail(r.args) }, [unreleasedUse(id, 1), { sql: GATE_OPEN, params: [] }]),
@@ -769,6 +778,8 @@ export function outboxStore({ db, hook }: { db: D1Database; hook?: AuditHook }) 
     /** Stage 1 M3-X (N25): the asker takes back their own waiting card. */
     withdraw: (actor: OutboxActor, id: string, input: { ifRev: number }, at: { requestId: string; nowMs: number }): Promise<OutboxChange> =>
       port(at).withdraw({ kind: 'member', actor }, id, input),
+    stop: (actor: OutboxActor, id: string, input: { ifRev: number }, at: { requestId: string; nowMs: number }): Promise<OutboxChange> =>
+      stopRest({ ...at, db, hook, notify: outboxNotifier({ DB: db }) }, actor, id, input),
     /** The health signals' counts (ops/signals/needs-check.ts): open checks, sends past their deadline (a single's or a batch item's, as the sweep), the gate. */
     async health(nowMs: number): Promise<{ needsCheck: number; staleSending: number; gate: { paused: boolean; doGen: number; updatedAtMs: number } }> {
       const [counts, gate] = await Promise.all([

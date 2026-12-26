@@ -90,7 +90,7 @@ export function instantOf(zone: ZoneFn, date: string, time: string): number {
 /** The ISO weekday bit (0 Monday ... 6 Sunday) of a `YYYY-MM-DD` date. */
 export const weekdayBit = (date: string): number => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7
 
-const nextDate = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + DAY).toISOString().slice(0, 10)
+export const nextDate = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + DAY).toISOString().slice(0, 10)
 export const prevDate = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10)
 
 /** The number of days in a `YYYY-MM-DD` date's month. */

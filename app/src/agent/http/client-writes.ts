@@ -420,6 +420,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   answerAction = (id: string, ifRev: number, choice: ActionChoice, covers?: AnswerCovers, changeNote?: string): Promise<ActionCard> => this.m2((m, k) => m.postAnswer(this.http, k, id, ifRev, choice, covers, changeNote), 'actionCard')
   resolveAction = (id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard> => this.m2((m, k) => m.postResolve(this.http, k, id, ifRev, outcome, item), 'actionCard')
   withdrawAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2((m, k) => m.postWithdraw(this.http, k, id, ifRev), 'actionCard')
+  stopAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2((m, k) => m.postStop(this.http, k, id, ifRev), 'actionCard')
   actionItems = (id: string, after: number): Promise<ActionItemsPage> => this.m2(m => m.readActionItems(this.http, id, after))
   permissions = (): Promise<Permission[]> => this.m2(m => m.readPermissions(this.http))
   removePermission = (id: string, ifRev: number): Promise<Permission[]> => this.m2((m, k) => m.postRemovePermission(this.http, k, id, ifRev), 'permission')

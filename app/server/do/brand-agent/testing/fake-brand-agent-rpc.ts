@@ -1,6 +1,7 @@
 // A fake BrandAgentRpc (p3-design section 12) for the egress's (W3) and the pool's (W2) tests: it records every call
 // and answers what a test sets. Token checks go through a real `RunTokens` when one is given (W3's scope property runs
 // on the real tokens.ts), else through `grants`, a map from token hash to grant.
+import type { ScriptReads } from '../script-reads.ts'
 import type {
   Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentRpc, DeferDecision, RunScope, DrainState, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, PersonDataAnswer, PoolHealth, Refusal, RunsHealth,
   SubmitTurn,
@@ -11,7 +12,7 @@ import type { CheckBackAnswer, CheckBackAsk } from '../check-back.ts'
 import type { StoredScriptRun } from '../invocations.ts'
 import type { CleanCardFacts } from '../../../outbox/detail.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../../outbox/spend.ts'
-import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
+import type { CardFactsAsk } from '../../../outbox/detail.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
 import type { ModelAdmitAnswer, ModelAdmitAsk } from '../ports.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/index.ts'
@@ -182,14 +183,17 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   async actionChanged(actionId: string): Promise<void> { this.log('actionChanged', actionId) }
   /** Stage 1 M3 (card details): `cardFacts`'s answer, and the requests it was asked. */
   cardFactsAnswer: CleanCardFacts | null = null
-  cardFactsAsked: CardFactsRequest[] = []
-  async cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null> {
+  cardFactsAsked: CardFactsAsk[] = []
+  async cardFacts(req: CardFactsAsk): Promise<CleanCardFacts | null> {
     this.log('cardFacts')
     this.cardFactsAsked.push(req)
     return this.cardFactsAnswer
   }
   /** The quotes kept, by turn (`keepQuote`); `takeQuote` finds one from the same turn only, marked used as the object does. */
   quotes = new Map<string, KeptQuote[]>()
+  async noteFailedReads(turnId: string, inputSha256: string, reads: ScriptReads): Promise<void> {
+    this.calls.push({ method: 'noteFailedReads', args: [turnId, inputSha256, reads] })
+  }
   async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
     this.log('keepQuote', turnId, quote)
     this.quotes.set(turnId, [...(this.quotes.get(turnId) ?? []), { ...quote, atMs: this.now() }])

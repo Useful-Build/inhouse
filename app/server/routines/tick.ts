@@ -30,7 +30,7 @@ import { TOOLS_OFF_MAX } from '../../shared/contract/connections.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
-import { hashId } from './keys.ts'
+import { hashId, endTaskId } from './keys.ts'
 
 export const TICK_KIND = 'routine-tick'
 export const TICK_ID = 'routine-tick'
@@ -63,7 +63,7 @@ const ROUTINES_READ_MAX = 500
 /** Refusals that leave the row claimed until its deadline. */
 const TRANSIENT = new Set(['rate_limited', 'unavailable'])
 
-export type TickContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler' | 'runs' | 'chats'> & { agent: Pick<TaskContext['agent'], 'changed'> }
+export type TickContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler' | 'runs' | 'chats' | 'tasks'> & { agent: Pick<TaskContext['agent'], 'changed'> }
 
 interface PassResult {
   /** Rows whose state this pass moved (made, started, refused, missed, skipped or lost). */
@@ -288,6 +288,8 @@ async function sweepStarted(db: D1Database, ctx: TickContext, now: number): Prom
         // Section 6b: a chat that waits on a question, or runs a (resumed) turn, isn't lost; only read here.
         const st = ctx.chats.status(s.chat_id)
         if (st.waiting || st.liveRunId !== null) continue
+        // The turn has ended and its end is still to run (it can wait behind a store read): the run isn't lost yet.
+        if (ctx.tasks.due(endTaskId(s.slot_key))) continue
         reason = 'no_end'
       }
       if (closes === SWEEP_LIMIT) return { moved, stoppedEarly: true }

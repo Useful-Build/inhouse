@@ -2,7 +2,7 @@
 // the same synchronous step that stores the turn as final (core.ts `storeFinal`): positions `pos_from..pos_to` from the
 // chat's `next_pos`, and each row's values (the user message `<turnId>.u` with its quote and attachments, then the
 // turn's parts `<turnId>.<n>` with their model and `at` and a trace reference, its file notes among them (`noteRow`), then the end row
-// `<turnId>.f`/`.x` of a failed, stopped or never-run turn). Then one D1 batch inserts them
+// `<turnId>.f`/`.x` of a failed, stopped or never-run turn; a message taken out of the queue has no rows). Then one D1 batch inserts them
 // `ON CONFLICT(id) DO NOTHING` and moves `chats.last_at_ms` forward. A failed batch is replayed by the
 // `flush-turn:<turnId>` task with the SAME fixed rows: positions are never computed twice.
 import type { ChatEvent } from '../../../shared/contract/runs.ts'
@@ -45,7 +45,7 @@ export const TURN_ROWS_TABLE = `CREATE TABLE IF NOT EXISTS turn_rows (turn_id TE
 interface TurnForRows {
   [k: string]: SqlStorageValue
   turn_id: string; run_id: string; chat_id: string; owner_id: string; text: string; quote: string | null
-  attachments_json: string; created_at_ms: number; pos_from: number | null
+  attachments_json: string; created_at_ms: number; claimed_at_ms: number | null; pos_from: number | null
   outcome: string | null; failure: string | null; cancel_why: string | null; started_at_ms: number | null; ended_at_ms: number | null
   source: string | null; job_id: string | null; job_n: number | null; cut_cause: string | null; person_stop: number
   picker_id: string; cheaper_on: number
@@ -64,8 +64,12 @@ export const SILENT_CANCELS: readonly string[] = [CANCEL.removed, CANCEL.deleted
 export const resultNeverRan = (t: { source: string | null; outcome: string | null; started_at_ms: number | null }): boolean =>
   t.source === 'action' && t.started_at_ms === null && (t.outcome === 'stopped' || t.outcome === 'interrupted')
 
-/** The chat shows nothing of the turn, live or after a reload: it never ran, and the Stop it went with is said elsewhere. */
-const unsaid = (t: TurnForRows): boolean => resultNeverRan(t) || t.cancel_why === CANCEL.stopped
+/** A message the person took out of the queue: never claimed, so never answered (src/screens/chat/view.ts agrees live). */
+const takenOut = (t: TurnForRows): boolean =>
+  t.source === 'person' && t.claimed_at_ms === null && (t.outcome === 'stopped' || t.outcome === 'interrupted')
+
+/** The chat shows nothing of the turn, live or after a reload: it never ran, and any Stop it went with is said elsewhere. */
+const unsaid = (t: TurnForRows): boolean => resultNeverRan(t) || takenOut(t) || t.cancel_why === CANCEL.stopped
 
 /**
  * The end row: what the live stream shows at a turn's end beside its parts, kept so a reload shows it too. An `event`
@@ -116,7 +120,7 @@ function noteRow(ev: ChatEvent): { id: string; extra: FileNote } | null {
 export function fixTurnRows(sql: SqlStorage, turnId: string, atMs: number): Projection {
   const t = sql.exec<TurnForRows>(
     `SELECT turn_id, run_id, chat_id, owner_id, text, quote, attachments_json, created_at_ms, pos_from, outcome, failure,
-      cancel_why, started_at_ms, ended_at_ms, source, job_id, job_n, cut_cause, person_stop, picker_id, cheaper_on FROM turns WHERE turn_id = ?`, turnId).one()
+      cancel_why, claimed_at_ms, started_at_ms, ended_at_ms, source, job_id, job_n, cut_cause, person_stop, picker_id, cheaper_on FROM turns WHERE turn_id = ?`, turnId).one()
   if (t.pos_from !== null) return storedProjection(sql, turnId)!
   const from = sql.exec<{ p: number }>('SELECT next_pos AS p FROM chat_state WHERE chat_id = ?', t.chat_id).one().p
   const atts = JSON.parse(t.attachments_json) as StoredAttachment[]

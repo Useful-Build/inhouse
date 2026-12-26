@@ -187,6 +187,7 @@ export class ChatEngine {
     if (!models.some(m => m.id === input.model)) return this.h.rejected(INVALID, `"${input.model}" isn't a model.`, true)
     // The run whose answer this one replaces is a run id (`r_` and 22 characters): a turn id, an empty string or anything else is refused, as the server's schema does.
     if (input.replacesRun !== undefined && !/^r_[A-Za-z0-9_-]{22}$/.test(input.replacesRun)) return this.h.rejected(INVALID, 'replacesRun is not a run id.', true)
+    if (input.replacesTurn !== undefined && !/^t_[A-Za-z0-9_-]{22}$/.test(input.replacesTurn)) return this.h.rejected(INVALID, 'replacesTurn is not a turn id.', true)
     return null
   }
 
@@ -195,7 +196,7 @@ export class ChatEngine {
     const bad = this.sendRefusal(input)
     if (bad) return bad
     // The same key and payload answers the same turn; the same key with another payload is refused. Checked before any other rule.
-    const hash = JSON.stringify([input.text, input.quote ?? null, input.priority ?? 'next', input.model, input.replacesRun ?? null, input.attachments ?? []])
+    const hash = JSON.stringify([input.text, input.quote ?? null, input.priority ?? 'next', input.model, input.replacesRun ?? null, input.replacesTurn ?? null, input.attachments ?? []])
     const keyed = this.sendKeys.get(`${chatId}/${input.clientTurnKey}`)
     if (keyed) return keyed.hash === hash ? Promise.resolve(keyed.result) : this.h.rejected(CONFLICT, 'That key was already used for another message.', true, { reason: REASON.keyReused })
     if (this.h.state.paused !== null) return this.h.rejected(FORBIDDEN, 'Your Inhouse agent is paused.', true, { reason: REASON.paused })
@@ -206,6 +207,7 @@ export class ChatEngine {
     // Their new message cancels a waiting check-back, and one still opening as the server's admit check does (a retry doesn't).
     this.checkBacks.drop(chatId)
     if (live) for (const t of live.turns) if (t.checkBack !== undefined && (t.state === 'queued' || t.state === 'starting')) this.cancel(live, t, 'removed')
+    if (input.replacesTurn !== undefined) this.h.takeBackCards(this.allMessages(chatId), input.replacesTurn)
     const priority = input.priority ?? 'next'
     const run: MockRun = live ?? { runId: this.id22('r'), chatId, frames: [], live: true, turns: [], subs: new Set() }
     const turn: MockTurn = {

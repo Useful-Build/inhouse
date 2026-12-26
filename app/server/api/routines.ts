@@ -271,7 +271,10 @@ export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   const approvals = await stores.outbox.cards(cardViewer, await stores.outbox.ofRun(cardViewer, chatId.data), c.nowMs)
   const reportOf = Object.hasOwn(RESULT_HANDLERS, run.routine_kind) ? RESULT_HANDLERS[run.routine_kind].report : undefined
   const messages = reportOf === undefined ? page.messages : withRunReport(page.messages, chatId.data, run, before === null ? reportOf(run) : null)
-  return apiJson(RoutineRunChatSchema.parse({ messages, files: page.files, nextCursor: page.nextCursor, approvals }))
+  // Stored parts pass through, as on a task's page: one of a kind this build doesn't know (a newer build's, read after a
+  // rollback) still opens the run, and the browser checks each part itself.
+  const rest = RoutineRunChatSchema.omit({ messages: true }).parse({ files: page.files, nextCursor: page.nextCursor, approvals })
+  return apiJson({ messages, ...rest })
 }
 
 /**

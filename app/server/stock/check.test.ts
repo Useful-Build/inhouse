@@ -84,9 +84,13 @@ describe('the card (failures 2 and 3)', () => {
     const ran = await check(CLAIMED, { items: [itemOf('open-returns'), itemOf('low-stock')], more: [] })
     expect(ran.items.map(i => [i.key, i.title, i.sev])).toEqual([['open-returns', 'open-returns card', '#b97a14'], ['low-stock', 'Ridge 30L Pack runs out Nov 30', '#b97a14']])
     expect(ran).toMatchObject({ summary: 'found 2 things', failure: undefined })
-    const p = toProblem(StoredTodayItemSchema.parse(ran.items[1]), 'USD', CLAIMED, CLAIMED)
+    const p = toProblem(StoredTodayItemSchema.parse(ran.items[1]), 'USD', CLAIMED, CLAIMED, DAY)
     expect(p).toMatchObject({ band: 'today', headline: { figure: '14', words: 'days of stock left' }, facts: [{ label: 'Order by', value: 'Today, Nov 16', tone: 'bad' }, { label: 'Order', value: '636 units' }, { label: 'Cost', value: '$24,486' }] })
     expect(p.reorder).toMatchObject({ today: DAY, readAt: { ms: CLAIMED }, total: 2, lines: [{ variantId: variant(1), quantity: 636 }, { variantId: variant(7), quantity: null, missing: ['supplier', 'delivery_days', 'min_order', 'pack_size', 'unit_cost'] }] })
+    // Read the next day, before that day's check: the day has passed, and the sum is still the one that was made.
+    const late = toProblem(StoredTodayItemSchema.parse(ran.items[1]), 'USD', CLAIMED, CLAIMED + 86_400_000, '2026-11-17')
+    expect(late).toMatchObject({ headline: { figure: '13' }, facts: [{ label: 'Order by', value: 'Nov 16, passed', tone: 'bad' }, {}, {}], reorder: p.reorder })
+    expect(late.found[0]).toEqual(['Order by', 'Nov 16, passed'])
   })
   it('is red once stock runs out before a delivery could land, and there is none when nothing is due', async () => {
     await readStock(CLAIMED, [lead])
@@ -131,7 +135,7 @@ describe("the team's rules (failure 6)", () => {
   it('hold when a saved fact works the card out again, and a rule made from it names no product without a SKU', async () => {
     const ran = await check(CLAIMED, { rules: [rule(1, ['HX-01'])] })
     expect(lines(ran)).toEqual(['Hex Cup', 'Ridge 30L Pack', 'HX-01'])
-    expect(toProblem(StoredTodayItemSchema.parse(ran.items[0]), 'USD', CLAIMED, CLAIMED).leaveOut).toEqual({ kind: 'low-stock', skus: ['HX-02', 'RIDGE'] })
+    expect(toProblem(StoredTodayItemSchema.parse(ran.items[0]), 'USD', CLAIMED, CLAIMED, DAY).leaveOut).toEqual({ kind: 'low-stock', skus: ['HX-02', 'RIDGE'] })
     await saveSupply(db, { items: [{ sku: 'HX-02', min_order: 600 }] }, { memberId: 'm_system', nowMs: CLAIMED, requestId: 'req_rules_refresh' })
     const now = JSON.parse((await db.prepare('SELECT item_json FROM today_items').first<string>('item_json'))!) as TodayItem
     expect(now.reorder!.lines.map(l => [l.title, l.minOrder])).toEqual([['Hex Cup', 600], ['Ridge 30L Pack', 200], ['HX-01', null]])
