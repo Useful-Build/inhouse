@@ -68,7 +68,7 @@ describe('nothing more can be asked in its task (failure 1)', () => {
   it.each([['one change', [2]], ['a batch', [2, 3, 4, 5]]])('decides it in the insert too, for %s asked just before the set-aside', async (_, orders) => {
     const base = outboxFacts({ db, hubAccounts: async () => HUB_FACTS })
     const r = await openOutbox({
-      db, requestId: fresh('req'), now: () => now, schedule: async () => {},
+      db, requestId: fresh('req'), now: () => now, turnLive: async () => true, schedule: async () => {},
       facts: { ...base, decideFacts: async (x, ctx) => { await setAside(); return base.decideFacts(x, ctx) } },
     }).request(requestCtx({ nowMs: now, chatId: FIX }), tag(orders), { mode: 'tool' })
     expect(r).toEqual(REFUSED)

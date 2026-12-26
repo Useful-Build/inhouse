@@ -340,6 +340,11 @@ export class Asks {
     return t !== null && t.fenced === 0 && (t.state === 'live' || t.state === 'starting')
   }
 
+  /** Live, and not stopped by its person: a stopped turn stays live until its runner lets go (as invocations.ts `admitAction`). */
+  turnWanted(turnId: string): boolean {
+    return this.turnLive(turnId) && this.p.core.turn(turnId)!.person_stop === 0
+  }
+
   /** N14's `admitAction`, one synchronous step (invocations.ts). */
   admit(turnId: string, tool: string, inputSha256: string): Admitted | { refused: AdmitRefusal } {
     const { sql, core } = this.p

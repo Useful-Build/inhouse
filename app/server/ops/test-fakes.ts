@@ -370,6 +370,7 @@ async function notifyOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'notify'
         rpc: {
           // The stand-in admission (as `action`'s): a fresh main-agent call of this made-up turn.
           admitAction: async () => ({ toolUseId: `toolu_fakes_${tail()}`, turnId: scope.turnId, runId: scope.runId, chatId: scope.chatId, ownerId: member.id, jobId: null, replay: false }),
+          askTurnLive: async () => true,
           poke: p => stub.poke(p),
         },
         log: entry => console.log(entry),

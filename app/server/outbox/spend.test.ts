@@ -29,7 +29,7 @@ const connection = (o: Partial<ConnectionWriteTools['writeTools'][number]> = {})
 })
 let tools: ConnectionWriteTools[]
 const take = vi.fn<TakeQuote>()
-const port = (now: number) => openOutbox({ db, requestId: fresh('sp'), now: () => now, schedule: async () => {}, facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => tools, takeQuote: take }) })
+const port = (now: number) => openOutbox({ db, requestId: fresh('sp'), now: () => now, turnLive: async () => true, schedule: async () => {}, facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => tools, takeQuote: take }) })
 const request = (args: Record<string, unknown>, ctx: Partial<OutboxRequestCtx> = {}) => port(T0).request(
   requestCtx({ nowMs: T0, asker: AN_ADMIN, origin: 'chat', invocation: { runId: 'r_sp', turnId: 't_sp', toolUseId: fresh('tu') }, ...ctx }),
   { operation: 'mcp.tool.call', args: { connection: 'mcp:higgsfield', tool: 'generate_image', arguments: args } }, { mode: 'tool' },
