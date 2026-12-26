@@ -757,6 +757,8 @@ export type WriteRequest = {
   actingMemberId?: string
 }
 
+export type SlackPosted = { ts: string; bot: boolean }
+
 /**
  * `value.ref` is a safe ref only (tag names, a channel name, a message time), never an upstream body; a connected
  * write's `value.result` is the server's text (`WRITE_RESULT_MAX_BYTES`). `sent: 'no'` only
@@ -767,8 +769,11 @@ export type WriteRequest = {
  * no wait) and, when present, a whole number of milliseconds up to a day. The batch tries that item again after
  * `THROTTLE_WAIT_MS.default` when it's absent, and clamps any value to `THROTTLE_WAIT_MS.min` to `.max`. A throttle
  * that may have run something is `sent: 'unknown'` like any other unclear answer.
+ *
+ * `value.post`: a Slack post's own answer, which message it is and whether Inhouse's bot posted it (only the bot can edit
+ * it later) or the brand's Slack connection did.
  */
-export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true; links?: string[] } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true; links?: string[]; post?: SlackPosted } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
 
 /**
  * A connected write's `value.result`: the server's answer (its text parts and `structuredContent`), joined, at most this

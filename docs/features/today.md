@@ -303,9 +303,18 @@ Today: the morning summary in Slack (product)
             it couldn't start here. A fix its presser started in the app stays in the app.
             If Slack plainly refuses Inhouse there (it was taken out of the channel), the brand's Slack connection posts
             the summary, without the buttons.
-  Covered:  server/today/summary.test.ts, server/today/summary-retry.test.ts, server/slack/fix.test.ts, hub/outbox-entry/gateway.test.ts (the escaping), shared/notify/bound.test.ts
+            The post Inhouse made follows Today for the rest of the day, a few seconds behind. A line whose card is
+            handled is ticked, says how and has no button: "✓ Negative stock: 2 units short · Fixed". The words are
+            Fixed (every change went through), Closed (a fix that ended any other way), Done, Set aside, or No longer found (a later check
+            looked again). It never says who handled it or why. An Undo, or a check that finds the problem again, brings the line and its button
+            back. The title counts: "1 of 4 handled today", then "All 4 handled today". The line about fixes from
+            earlier days is counted again and goes at none. The next day the buttons go, once, and it isn't touched
+            again. A post with no problems, and one the brand's Slack connection made, never changes. An edit Slack fails is tried again;
+            one it refuses for good is given up. No second summary is ever posted.
+  Covered:  server/today/summary.test.ts, server/today/summary-retry.test.ts, server/slack/fix.test.ts, server/slack/summary-redraw.test.ts (the edits), hub/outbox-entry/gateway.test.ts (the escaping, and who posted it), shared/notify/bound.test.ts
   Gaps:     a day whose only check never ends (missed, or lost) posts nothing. A tool an Admin switched off for the check isn't named.
-            Cards past the check's own limit aren't counted.
+            Cards past the check's own limit aren't counted. A line whose card changed between the check and the send
+            has no button and is never ticked. The edits in a real Slack channel are checked by live QA only.
 
 Today: the store's figures (product, Today build 2 PR 3)
   Path:     `GET /api/today` `summary`

@@ -46,6 +46,8 @@ import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import { SLACK_CARD_KIND, slackCardTask } from '../../slack/cards.ts'
+import { followSummary } from '../../slack/summary-redraw.ts'
+import { SUMMARY_CHAT } from '../../today/ids.ts'
 import { inSlack } from '../../slack/shared.ts'
 import type { AgentCore, TurnRow } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
@@ -484,6 +486,8 @@ export class Asks {
       // `notifications`: the outbox's bell notices (a lapsed card, a send that needs a check) are written with a card's change.
       this.p.core.changed(['approvals', 'problems', 'activity', 'permissions', 'notifications'], null, row.chat_id)
       this.p.core.approvalChanged(row)
+      // From here on the day's summary follows its cards. What was handled while it was being sent is shown at once.
+      if (row.chat_id === SUMMARY_CHAT && row.state === 'sent' && row.tool_use_id !== null) followSummary(this.p.scheduler, row.tool_use_id, now)
       for (const r of left) this.changed(r.id)
     }
     // A list that gains an item keeps its revision, and its card in Slack has to show the item before a yes can cover it.

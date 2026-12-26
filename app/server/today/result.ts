@@ -46,7 +46,7 @@ export const itemUpsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'loc
   ).bind(item.id, item.key, slot.local_date, slot.slot_key, slot.claimed_at_ms, runId, JSON.stringify(item), nowMs, RED, AMBER)
 
 /** A run Today may show: ended clean, or ended `incomplete` (the same rule as view.ts `valid`). */
-const VALID_SLOT = "state = 'ended' AND (failure IS NULL OR failure = 'incomplete')"
+export const VALID_SLOT = "state = 'ended' AND (failure IS NULL OR failure = 'incomplete')"
 
 /** The kinds read from any of these gaps' units (`PROBLEM_KINDS[k].reads`); a gap that names no unit names no kind. */
 export function kindsReadFrom(gaps: readonly string[]): ProblemKey[] {
