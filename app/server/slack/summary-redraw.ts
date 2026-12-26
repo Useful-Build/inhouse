@@ -8,7 +8,7 @@
 // the bot posted, as Slack lets no one else (https://docs.slack.dev/reference/methods/chat.update, read 2026-12-26: about
 // 50 edits a minute; `edit_window_closed` is the workspace's own setting, and an edit refused for good).
 import { z } from 'zod'
-import type { TodayAnswer } from '../../shared/contract/today.ts'
+import type { TodayAnswer, TodayFixed } from '../../shared/contract/today.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { openStores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
@@ -17,7 +17,8 @@ import type { OutboxActionRow } from '../outbox/types.ts'
 import { instantOf, intlZone, nextDate } from '../routines/slots.ts'
 import type { ZoneFn } from '../routines/slots.ts'
 import { safeError } from '../safe-error.ts'
-import { foundSince } from '../today/fixes.ts'
+import { closedKey, finishedFixes } from '../today/fix-close.ts'
+import { FIXED_SHOWN_MS, foundSince } from '../today/fixes.ts'
 import type { FixTasks } from '../today/fixes.ts'
 import { MORNING_CHECK_ROUTINE, SUMMARY_CHAT } from '../today/ids.ts'
 import { brandZone, VALID_SLOT } from '../today/result.ts'
@@ -65,6 +66,7 @@ async function viewOf(db: D1Database, posted: View, last: View | null, now: Toda
      WHERE i.id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)))).map(c => [c.id, c]))
   const check = await first<{ result_text: string | null }>(db, stmt(
     `SELECT result_text FROM routine_slots WHERE routine_id = ? AND local_date = ? AND ${VALID_SLOT} ORDER BY claimed_at_ms DESC LIMIT 1`, MORNING_CHECK_ROUTINE, date))
+  const finished = now.fixed === undefined || now.fixed.length === 0 ? new Set<string>() : await finishedFixes(db, nowMs - FIXED_SHOWN_MS, nowMs)
   // A kind found past the cards a check may have is only counted, never named, so none can be called clear.
   const clear = new Set<string>(check === null || foundPastCap(check.result_text) ? [] : now.receipt?.flatMap(r => (r.state === 'clear' ? [r.key] : [])))
 
@@ -77,14 +79,16 @@ async function viewOf(db: D1Database, posted: View, last: View | null, now: Toda
     const { key } = card
     const fixes = (now.fixed ?? []).filter(f => f.kind === key)
     const covers = fixes.find(f => f.cardId !== null)
-    // Only a fix whose every change went through may be called fixed.
-    if (covers !== undefined) return { ...l, handled: covers.result.verdict === 'done' ? 'Fixed' : 'Closed' }
+    // Only a finished fix may be called fixed: not one that put orders on hold, or whose stock is still on its way.
+    const cameTo = (f: TodayFixed) => (finished.has(closedKey(f.kind, f.closedAt.ms)) ? 'Fixed' : 'Closed')
+    if (covers !== undefined) return { ...l, handled: cameTo(covers) }
     const listed = now.items.find(i => cards.get(i.id)?.key === key)
     if (listed !== undefined) return l.item.fix ? { ...l, item: { ...l.item, id: listed.id } } : l
     const aside = now.handled?.find(h => cards.get(h.item.id)?.key === key)
     if (aside !== undefined) return { ...l, handled: aside.aside.reason === 'done' ? DONE : SET_ASIDE }
     // The next check has no card for what was fixed, so the fix covers none.
-    if (fixes.some(f => f.result.verdict === 'done' && !foundSince({ found_claimed_at_ms: card.last_found_ms }, f.closedAt.ms))) return { ...l, handled: 'Fixed' }
+    const over = fixes.find(f => f.result.verdict === 'done' && !foundSince({ found_claimed_at_ms: card.last_found_ms }, f.closedAt.ms))
+    if (over !== undefined) return { ...l, handled: cameTo(over) }
     // A card set aside and then dropped by a check is on no list of Today's. Its record still says what Today's handled
     // list would: set aside that day, and not undone or found red since.
     if (card.aside_at_ms !== null && zone(card.aside_at_ms).date === date && hides({ reason: card.aside, at_ms: card.aside_at_ms }, nowMs, zone, card.red_at_ms ?? undefined)) {

@@ -18,7 +18,7 @@ import { ChangeSlot, focusChange } from '../chat/change-slot'
 import { cardTitle, detailRows, plainLines } from '../chat/item-detail'
 import { readAsks } from '../../shell/asks-count'
 import { waitsOnViewer } from '../../state/waits'
-import { cap } from './rows'
+import { likeTitle } from './rows'
 
 type How = 'approve' | 'deny' | 'change'
 
@@ -37,7 +37,7 @@ export function LikeGroup({ cards, hints, onOpenChat, onUpdate, onAnswered }: {
   // Set at once on a press (state lags a render), so a double click can't send twice.
   const pressing = useRef(false)
   const foot = useRef<HTMLDivElement>(null)
-  const { like, tool } = cards[0]!
+  const { tool } = cards[0]!
   const live = (c: ActionCard) => c.state === 'waiting' && waitsOnViewer(c) && !gone.has(c.id)
   const covered = cards.filter(c => live(c) && !out.has(c.id))
   const n = covered.length
@@ -83,7 +83,7 @@ export function LikeGroup({ cards, hints, onOpenChat, onUpdate, onAnswered }: {
         <span className="mr-1 font-medium text-foreground-2">{tool.label}</span>
         <span>{`${cards.length} like ${cards.length === 1 ? 'request' : 'requests'}`}</span>
       </div>
-      <h3 id={titleId} tabIndex={-1} className="m-0 mt-3 text-approval-title leading-tight font-semibold tracking-approval-title text-balance wrap-anywhere outline-none">{cap(like!.what)}</h3>
+      <h3 id={titleId} tabIndex={-1} className="m-0 mt-3 text-approval-title leading-tight font-semibold tracking-approval-title text-balance wrap-anywhere outline-none">{likeTitle(cards)}</h3>
       <div aria-hidden="true" className="mt-3 h-px bg-divider" />
       {shared.length > 0 && <p className="m-0 mt-2.5 text-approval-row whitespace-pre-line text-foreground-2 wrap-anywhere">{shared.join('\n')}</p>}
       <ul className="m-0 mt-2 list-none p-0">
