@@ -25,7 +25,7 @@ import { attachSeen, lateCards, startLive } from './store-live'
 import { NEW_TASK, openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, QueuedMsg } from './store-types'
 import { DEFAULT_DEMO, demoSetupHidden, demoSwitches, loadDemo, saveDemo } from './store-demo'
-import { LOCAL, batches, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds } from './store-helpers'
+import { LOCAL, batches, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, turnOfId, withAdds } from './store-helpers'
 import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, unsentSends } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
@@ -202,7 +202,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const lib = () => { if (!chat) throw new Error('The chat code is not loaded: a run starts only after loadChat().'); return chat }
 
   /** What one send carries. */
-  interface SendOpts extends Pick<QueuedMsg, 'lostFiles' | 'lostQuote'> { quote?: string; atts: Attachment[]; model: string | null; replacesRun?: string; priority?: 'now' | 'next' | 'later'; connectionsOff?: string[] }
+  interface SendOpts extends Pick<QueuedMsg, 'lostFiles' | 'lostQuote'> { quote?: string; atts: Attachment[]; model: string | null; replacesRun?: string; replacesTurn?: string; priority?: 'now' | 'next' | 'later'; connectionsOff?: string[] }
 
   /** What a frame changes in the store: the chat's view, its messages and the run's line above the composer. */
   const takeFrame = (cid: string, token: number, f: RunFrame) => {
@@ -341,7 +341,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         if (!hasChip()) return
         setChip({ paused: true })
       }
-      failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model, replacesRun: o.replacesRun, priority, connectionsOff: off, ...lost } })
+      failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model, replacesRun: o.replacesRun, replacesTurn: o.replacesTurn, priority, connectionsOff: off, ...lost } })
       const line: ChatMessage = { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text: busy ? text : [text, lostText(lost)].filter(Boolean).join(' '), retryQuestion: retry ? q : '' } }
       // Right under its question: a message that was waiting may already show below it.
       updateChat(cid, c => { const i = c.extras.findIndex(m => m.id === local); return { ...c, extras: i < 0 ? upsert(c.extras, line) : [...c.extras.slice(0, i + 1), line, ...c.extras.slice(i + 1).filter(m => m.id !== line.id)] } })
@@ -420,7 +420,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       try {
         result = await agent.send(cid, {
           clientTurnKey: key, text: q, ...(o.quote !== undefined ? { quote: o.quote } : {}), priority, model: mode.id,
-          ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
+          ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(o.replacesTurn !== undefined ? { replacesTurn: o.replacesTurn } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
           ...(off.length ? { connectionsOff: off } : {}),
         })
         reached('send-ack', cid)
@@ -574,7 +574,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         } : {}),
       }))
       const quote = fromComposer ? replyTo ?? askOpts.quote : askOpts.quote
-      return runAsk(chatId, q, { quote, atts: fromComposer ? before.atts : askOpts.atts ?? [], model: modelSel, replacesRun: askOpts.replacesRun, priority: askOpts.priority })
+      return runAsk(chatId, q, { quote, atts: fromComposer ? before.atts : askOpts.atts ?? [], model: modelSel, replacesRun: askOpts.replacesRun, replacesTurn: askOpts.replacesTurn, priority: askOpts.priority })
     },
     retryAnswer: (lineId, trace, question) => {
       const cid = openChatKey(get(), agent.read())
@@ -585,7 +585,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // A turn this page never saw (a reload since): its question's quote and files are in the stored thread.
       const stored = own(get().history, cid)?.messages.find(m => m.id === `${trace}.u`)
       const asked = t ?? (stored?.role === 'user' ? stored : undefined)
-      void get().ask(question, { replacesRun: t?.runId || undefined, quote: asked?.quote, atts: asked?.atts })
+      void get().ask(question, { replacesRun: t?.runId || undefined, replacesTurn: turnOfId(`${trace}.`), quote: asked?.quote, atts: asked?.atts })
     },
     stopRun: chatId => {
       const id = chatId ?? openChatKey(get(), agent.read())

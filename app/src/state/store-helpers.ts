@@ -18,6 +18,8 @@ export const msgId = () => `m-${chatSession}-${++msgSeq}`
 export const LOCAL = 'local-'
 /** A turn id the agent made (its answers carry it as their trace), as opposed to a recorded trace key on a seeded answer. */
 export const TURN_ID = /^t_/
+/** The turn a message's id (`<turn>.<n>`) names; none for one the agent hasn't named yet. */
+export const turnOfId = (id: string): string | undefined => /^(t_[A-Za-z0-9_-]{22})\./.exec(id)?.[1]
 /** Now on the client entry's clock: the demo clock in the demo, the real clock in the product (agent/index.ts). */
 export const demoTime = () => new Date(now())
 /** A write the agent took back: it already told the person with a notice, so the console gets the detail and a report goes to the Worker (`reportError` keeps it to a few). */

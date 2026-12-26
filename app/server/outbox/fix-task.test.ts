@@ -31,7 +31,7 @@ const notes = (): ConnectionWriteTools => ({
 })
 const scheduled: string[] = []
 const ask = (chatId: string, proposed: Proposed, o: { script?: true; asker?: { memberId: string; role: 'member' | 'admin' } } = {}) => openOutbox({
-  db, requestId: fresh('req'), now: () => T0, schedule: async id => { scheduled.push(id) },
+  db, requestId: fresh('req'), now: () => T0, turnLive: async () => true, schedule: async id => { scheduled.push(id) },
   facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [notes()] }),
 }).request(requestCtx({ nowMs: T0, chatId, asker: o.asker ?? ADMIN_ASKS }), proposed, { mode: 'tool', ...(o.script ? { script: true } : {}) })
 const note = (): Proposed => ({ operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: { text: fresh('n') } } })

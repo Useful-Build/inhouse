@@ -38,7 +38,9 @@ import type { ClaimRefusal } from '../claim.ts'
 import type { DispatchDeps } from '../dispatch.ts'
 import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
 import type { SendOutcome } from '../hub-call.ts'
+import { resultOf } from '../gate.ts'
 import { notifyAll } from '../notify.ts'
+import type { OutboxNotice } from '../notify.ts'
 import { chatClosed } from '../exists.ts'
 import { withdrawLapsed } from '../fix-set-aside.ts'
 import { APPROVAL_AGE_FROM, cardIdOf, EARLIER_STEPS_DONE } from '../group/sql.ts'
@@ -154,6 +156,18 @@ export function itemRequest(batch: OutboxActionRow, item: OutboxItemRow): WriteR
 
 const clampWait = (ms: number | undefined) => Math.min(THROTTLE_WAIT_MS.max, Math.max(THROTTLE_WAIT_MS.min, ms ?? THROTTLE_WAIT_MS.default))
 
+/** A person stopped the rest of this batch (stop-rest.ts): its row keeps that reason until its end, so nothing of it goes back to be sent. */
+const STOPPED = "SELECT 1 FROM outbox_actions WHERE id = ? AND lapsed_reason = 'stopped'"
+
+/** An item this batch sent back to pending (`stamp`) after a person had stopped the rest: it's withdrawn with them, its units given back once. */
+const withdrawReturned = (batch: OutboxActionRow, item: OutboxItemRow, stamp: string, nowMs: number): Stmt[] => [
+  releaseItemsStmt({
+    actionId: batch.id, useRev: batch.approved_rev ?? batch.rev, reason: 'withdrawn', atMs: nowMs,
+    itemWhere: { sql: "i.item_id = ? AND i.state = 'pending' AND i.stamp = ?", params: [item.item_id, stamp] }, onlyIf: { sql: STOPPED, params: [batch.id] },
+  }),
+  stmt(`UPDATE outbox_items SET state = 'withdrawn', updated_at_ms = ? WHERE item_id = ? AND state = 'pending' AND stamp = ? AND EXISTS (${STOPPED})`, nowMs, item.item_id, stamp, batch.id),
+]
+
 /**
  * Step 2d: one item's result, compared on its attempt, from `sending` (or, a late result, from an unresolved
  * `needs_check`; `needs_check` itself only from `sending`). Returns whether it applied.
@@ -181,7 +195,7 @@ async function storeItem(d: Pick<DispatchDeps, 'db' | 'requestId'>, batch: Outbo
          not_before_ms = CASE WHEN throttles + 1 >= ? THEN not_before_ms ELSE ? END
        WHERE item_id = ? AND attempt = ? AND state = 'sending'`,
       nowMs, stamp, THROTTLES_MAX, THROTTLES_MAX, THROTTLES_MAX, nowMs + clampWait(outcome.retryAfterMs), item.item_id, item.attempt,
-    ), release)
+    ), release, ...withdrawReturned(batch, item, stamp, nowMs))
   } else if (outcome.kind === 'failed') {
     stmts.push(stmt(
       `UPDATE outbox_items SET state = 'failed', result_json = ?, error_code = ?, updated_at_ms = ?, stamp = ? WHERE item_id = ? AND attempt = ? AND ${from}`,
@@ -206,9 +220,9 @@ async function storeItem(d: Pick<DispatchDeps, 'db' | 'requestId'>, batch: Outbo
  */
 function endLines(d: Pick<DispatchDeps, 'requestId'>, id: string, stamp: string, nowMs: number): Stmt[] {
   const count = (state: string) => `(SELECT COUNT(*) FROM outbox_items i WHERE i.action_id = a.id AND i.state = '${state}')`
-  const line = (action: string, state: 'sent' | 'failed' | 'withdrawn', args: string) => stmt(
+  const line = (action: string, state: 'sent' | 'failed' | 'withdrawn', args: string, but = '') => stmt(
     `INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id)
-     SELECT ?, ?, ?, 'action', a.id, ${args}, ? FROM outbox_actions a WHERE a.id = ? AND a.stamp = ? AND a.state = ?`,
+     SELECT ?, ?, ?, 'action', a.id, ${args}, ? FROM outbox_actions a WHERE a.id = ? AND a.stamp = ? AND a.state = ?${but}`,
     nowMs, SYSTEM_MEMBER_ID, action, d.requestId, id, stamp, state,
   )
   const held = "json(CASE WHEN EXISTS (SELECT 1 FROM permission_uses u WHERE u.id = a.id || '#' || a.approved_rev AND u.released_at_ms IS NULL) THEN 'true' ELSE 'false' END)"
@@ -216,7 +230,8 @@ function endLines(d: Pick<DispatchDeps, 'requestId'>, id: string, stamp: string,
     line('action.sent', 'sent', `json_object('actionId', a.id, 'attempt', a.attempt, 'items', json_object('sent', ${count('sent')}, 'failed', ${count('failed')}))`),
     line('action.failed', 'failed', `json_object('actionId', a.id, 'attempt', a.attempt, 'code', a.error_code, 'released', ${held})`),
     // Every item moved to a new card or was withdrawn when the batch stopped: it lapses in place, for the stop's reason.
-    line('action.lapsed', 'withdrawn', `json_object('actionId', a.id, 'reason', a.lapsed_reason, 'released', ${held})`),
+    // A person who stopped it has their own line already (stop-rest.ts).
+    line('action.lapsed', 'withdrawn', `json_object('actionId', a.id, 'reason', a.lapsed_reason, 'released', ${held})`, " AND a.lapsed_reason <> 'stopped'"),
   ]
 }
 
@@ -225,7 +240,7 @@ const stopRest = (d: Pick<DispatchDeps, 'requestId'>, batch: Pick<OutboxActionRo
   batch.group_id === null ? [] : stopRestStmts(batch.group_id, { nowMs, requestId: d.requestId }, writeStamp(d.requestId))
 
 /** Step 4: the batch's end, once no item is pending or sending, with its line (`endLines`). Returns the row after. */
-async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, nowMs: number): Promise<OutboxActionRow | null> {
+export async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, nowMs: number): Promise<OutboxActionRow | null> {
   const stamp = writeStamp(d.requestId)
   const id = batch.id
   const open = "SELECT 1 FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.state IN ('pending', 'sending')"
@@ -249,15 +264,30 @@ async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, ba
   return after
 }
 
+/** How a stopped batch stood: its items by what became of them (`unclear` counts one still going out), and the `left` ones this stop took. */
+interface StopCounts { sent: number; unclear: number; going: number; failed: number; left: number }
+
+/** A person's stop, as `stopBatch` takes it. */
+export interface StoppedBy {
+  onlyIf: Exists
+  line: (onlyIf: Exists) => Stmt
+  /** `unclear` counts only what needs a check: what's still on its way is `going`. */
+  notices: (counts: StopCounts & { total: number }) => OutboxNotice[]
+}
+
 /**
  * Step 3: a refused item claim (or a Pause at an item's permit) stops the batch. Its pending items move to a new
  * waiting card (`lapse`) or are withdrawn (`withdraw`), their units given back once; then the batch ends if nothing of it
  * is in flight. Everything is decided in SQL inside one D1 batch from the items pending at that moment (never a list
  * read before it: an item another pass sends back to pending, or claims, in between would be counted on the wrong card).
  * The items move in two steps: first marked with this stop's stamp, then moved and numbered 1 to k in their order, the
- * numbers taken from a materialised ranking of the marked items.
+ * numbers taken from a materialised ranking of the marked items. `by`: a person stopped it (stop-rest.ts), only where
+ * `by.onlyIf` holds (SQL on `outbox_actions`), as a new revision with `by.line`, and `by.notices` tells who else it concerns.
+ * That reason stays on the row whatever stops it later. Returns whether this stop applied.
  */
-export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, why: 'lapse' | 'withdraw', stoppedFor: LapseReason, nowMs: number): Promise<void> {
+export async function stopBatch(
+  d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, why: 'lapse' | 'withdraw', stoppedFor: LapseReason, nowMs: number, by?: StoppedBy,
+): Promise<boolean> {
   const { db } = d
   const over = why === 'lapse' && (await chatClosed(db, batch.chat_id)) === 'fix_set_aside'
   const how = batch.group_id === null && !over ? why : 'withdraw'
@@ -267,11 +297,15 @@ export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'noti
   const useRev = batch.approved_rev ?? batch.rev
   const newId = newActionId()
   const marked = "FROM outbox_items i WHERE i.action_id = ? AND i.stamp = ? AND i.state = 'pending'"
+  // Whether it applied, and its counts, come from this D1 batch itself: right after it a pass may end the batch or store an item.
+  const applied = stmt(
+    `UPDATE outbox_actions SET stamp = ?, lapsed_reason = CASE WHEN lapsed_reason = 'stopped' THEN 'stopped' ELSE ? END, updated_at_ms = ?${by ? ', rev = rev + 1' : ''}
+     WHERE id = ? AND state = 'sending' AND attempt = ?${by ? ` AND ${by.onlyIf.sql}` : ''} RETURNING id`,
+    stamp, reason, nowMs, batch.id, batch.attempt, ...(by?.onlyIf.params ?? []),
+  )
   const stmts: Stmt[] = [
-    stmt(
-      "UPDATE outbox_actions SET stamp = ?, lapsed_reason = ?, updated_at_ms = ? WHERE id = ? AND state = 'sending' AND attempt = ?",
-      stamp, reason, nowMs, batch.id, batch.attempt,
-    ),
+    applied,
+    ...(by ? [by.line(mine)] : []),
     // The items this stop takes: the ones pending now.
     stmt(
       "UPDATE outbox_items SET stamp = ? WHERE action_id = ? AND state = 'pending' AND EXISTS (SELECT 1 FROM outbox_actions WHERE id = ? AND stamp = ?)",
@@ -332,29 +366,37 @@ export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'noti
      WHERE id = ? AND stamp = ?`,
     batch.id, stamp,
   ), withdrawLapsed(stamp, nowMs)) // For a set-aside since the read above.
-  await runBatch(db, stmts)
-  const after = await rowOf(db, batch.id)
-  if (after?.stamp !== stamp) return
   // #509: counted against what the approval covered (items 1 to `approved_upto`), as endBatchStmts does: items an
   // earlier answer moved on (or that went out from that other card) were never this approval's.
-  const counts = await first<{ sent: number; unclear: number; failed: number; left: number }>(db, stmt(
-    `SELECT SUM(action_id = ? AND state = 'sent') AS sent, SUM(action_id = ? AND state IN ('needs_check', 'sending')) AS unclear,
-       SUM(action_id = ? AND state = 'failed') AS failed, SUM(stamp = ? AND (state = 'withdrawn' OR action_id <> ?)) AS left
+  const counted = stmt(
+    `SELECT SUM(action_id = ? AND state = 'sent') AS sent, SUM(action_id = ? AND state IN ('needs_check', 'sending')) AS unclear, SUM(action_id = ? AND state = 'sending') AS going,
+       SUM(action_id = ? AND state = 'failed') AS failed, SUM(stamp = ? AND (state = 'withdrawn' OR action_id <> ?)) AS left,
+       EXISTS (SELECT 1 FROM outbox_actions WHERE id = ? AND stamp = ?) AS moved
      FROM outbox_items WHERE action_id = ? OR moved_from = ?`,
-    batch.id, batch.id, batch.id, stamp, batch.id, batch.id, batch.id,
-  ))
+    batch.id, batch.id, batch.id, batch.id, stamp, batch.id, newId, stamp, batch.id, batch.id,
+  )
+  stmts.push(counted)
+  const results = await runBatch(db, stmts)
+  if (resultOf(stmts, results, applied).results.length === 0) return false
+  const counts = resultOf(stmts, results, counted).results[0] as (StopCounts & { moved: 0 | 1 }) | undefined
+  if (!counts) throw new Error(`outbox: batch ${batch.id} was stopped and its items weren't counted`)
   if (batch.approved_upto === null) throw new Error(`outbox: batch ${batch.id} stopped while sending with no approval`)
-  const left = counts?.left ?? 0
-  const moved = await first<{ id: string }>(db, stmt('SELECT id FROM outbox_actions WHERE id = ? AND stamp = ?', newId, stamp))
+  const { left } = counts
+  const moved = counts.moved === 1
   console.log({ event: 'outbox_batch_stopped', actionId: batch.id, reason, how, left })
+  if (by) {
+    await notifyAll(d.notify, by.notices({ sent: counts.sent, going: counts.going, failed: counts.failed, left, unclear: counts.unclear - counts.going, total: batch.approved_upto }))
+    return true
+  }
   // A deleted chat's actions are its owner's own doing: no notice (as its deletion's batch, #444).
   if (reason !== 'chat_deleted' && left > 0) {
     const because = batch.group_id !== null ? restNotRunText(reason) : (how === 'withdraw' ? WITHDRAWN_TEXT[reason] : undefined) ?? LAPSE_TEXT[reason]
     await notifyAll(d.notify, [{
       kind: 'approval_lapsed', to: batch.approver, actionId: moved ? newId : cardIdOf(batch), key: batch.group_id !== null ? `stopped:${batch.group_id}` : `stopped:${batch.id}:${batch.attempt}`,
-      body: batchStoppedText({ sent: counts?.sent ?? 0, unclear: counts?.unclear ?? 0, failed: counts?.failed ?? 0, total: batch.approved_upto, left, moved: moved !== null, why: because }),
+      body: batchStoppedText({ sent: counts.sent, unclear: counts.unclear, failed: counts.failed, total: batch.approved_upto, left, moved, why: because }),
     }])
   }
+  return true
 }
 
 /** Every pending item of a sending batch fails with `code` (nothing sent), its units given back once. */
@@ -425,10 +467,11 @@ async function sendItem(d: DispatchDeps, batch: OutboxActionRow, item: OutboxIte
   const permitBy = (claimed.claimed_at_ms ?? nowMs) + timing().staleSendingMs - timing().hubTimeoutMs - PERMIT_MARGIN_MS
   const late = d.gate.paused || d.gate.pauseGen !== gen ? 'paused' as const : clock() >= permitBy ? 'slow' as const : null
   if (late !== null) {
+    const back = writeStamp(d.requestId)
     await runBatch(db, [stmt(
-      "UPDATE outbox_items SET state = 'pending', claimed_at_ms = NULL, updated_at_ms = ? WHERE item_id = ? AND state = 'sending' AND attempt = ?",
-      nowMs, claimed.item_id, claimed.attempt,
-    )])
+      "UPDATE outbox_items SET state = 'pending', claimed_at_ms = NULL, updated_at_ms = ?, stamp = ? WHERE item_id = ? AND state = 'sending' AND attempt = ?",
+      nowMs, back, claimed.item_id, claimed.attempt,
+    ), ...withdrawReturned(batch, claimed, back, nowMs)])
     if (late === 'slow') return 'yield'
     const now = await rowOf(db, batch.id)
     if (now && now.state === 'sending') await stopBatch(d, now, 'lapse', 'paused', nowMs)

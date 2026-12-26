@@ -720,7 +720,7 @@ describe('test 11: sendSystemNotice', () => {
     const s = await scene()
     const TITLES: [string, string][] = [
       ['approval_waiting', 'Approval waiting'], ['approval_lapsed', 'Approval sent back'], ['approval_sent', 'Approved action sent'],
-      ['approval_failed', "An approved action didn't go out"], ['needs_check', 'A send needs a check'], ['approval_expired', 'An approval expired'],
+      ['approval_failed', 'An approved change was stopped'], ['needs_check', 'A send needs a check'], ['approval_expired', 'An approval expired'],
       ['restore_reconciled', 'Sends checked after a restore'], ['question_waiting', 'A question is waiting'], ['question_closed', 'A question was closed'],
       ['question_asked', 'A question is waiting'], ['spend_alert', 'Monthly spending reached your alert level'],
     ]
@@ -784,7 +784,7 @@ describe("the eleven template rows in P4's table (revision 3.3)", () => {
       ['notify_chat_message', 'Message from your Inhouse agent', 3122], ['notify_chat_report', 'Report from your Inhouse agent', 3122],
       ['notify_routine_message', 'Message from your Inhouse agent', 3122], ['notify_routine_report', 'Report from your Inhouse agent', 3122],
       ['approval_waiting', 'Approval waiting', 300], ['approval_lapsed', 'Approval sent back', 300], ['approval_sent', 'Approved action sent', 300],
-      ['approval_failed', "An approved action didn't go out", 300], ['needs_check', 'A send needs a check', 300], ['approval_expired', 'An approval expired', 300],
+      ['approval_failed', 'An approved change was stopped', 300], ['needs_check', 'A send needs a check', 300], ['approval_expired', 'An approval expired', 300],
       ['restore_reconciled', 'Sends checked after a restore', 300], ['question_waiting', 'A question is waiting', 300], ['question_closed', 'A question was closed', 300],
       ['memory_decided', 'An admin decided on your team memory', 2400],
       ['spend_alert', 'Monthly spending reached your alert level', 300],

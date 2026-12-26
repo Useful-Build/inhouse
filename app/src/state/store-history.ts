@@ -172,10 +172,32 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
   // Another person signed in, or the sign-in ended (the signed-out screen): what was kept belongs to the person before.
   // The first person to be known is no change.
   let signedAs: string | null = null
+  /** The chats the list held, not deleted, at its last change. */
+  let listed = new Set<string>()
+  /**
+   * The list read dropped the open chat. It is one page, so the chat may only be older: its own read says, and only a chat
+   * the server says is deleted (or doesn't have) is gone, one this tab started included.
+   */
+  const lookAt = (chatId: string) => {
+    const born = epoch
+    agent.getChat(chatId).then(
+      page => { if (born === epoch && page.chat.deleted) gone(chatId, 'open') },
+      (e: unknown) => {
+        if (born !== epoch) return
+        if (e instanceof AgentError && e.code === NOT_FOUND) gone(chatId, 'open')
+        else console.warn('Inhouse: could not check whether the chat is still there.', e)
+      })
+  }
   agent.subscribe(() => {
     const now = agent.read().resources.meta.status === 'ready' ? agent.me()?.memberId ?? '' : null
-    if (signedAs !== null && now !== signedAs) dropKeptChats()
+    if (signedAs !== null && now !== signedAs) { listed = new Set(); dropKeptChats() }
     signedAs = now
+    const { chats } = agent.read().chat
+    const open = openChatKey(get(), agent.read())
+    const dropped = open !== null && listed.has(open) && !chats.some(c => c.id === open)
+    const { chatDeleted } = agent.getSnapshot()
+    listed = new Set(chats.flatMap(c => (chatDeleted[c.id] ? [] : [c.id])))
+    if (dropped) lookAt(open)
   })
 
   return {

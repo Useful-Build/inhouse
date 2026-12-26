@@ -2,6 +2,7 @@
 // W1 (p3-w1.md). The class wires the object's SQLite, its scheduler (the one owner of the alarm), the run tokens and
 // the ports (compose.ts) to the turn engine (core.ts), and answers the RPC surface (`BrandAgentRpc`, ports.ts). Route
 // 34's socket (`fetch`, then the hibernation handlers) runs on the socket hub (sockets.ts, 4.10).
+import type { ScriptReads } from './script-reads.ts'
 import { DurableObject } from 'cloudflare:workers'
 import { apiError } from '../../http.ts'
 import { enabledOperations, promptHubReads, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
@@ -22,6 +23,7 @@ import { hubWriteTools, type HubWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
 import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
+import type { CardFactsAsk } from '../../outbox/detail.ts'
 import { keepQuote, takeQuote } from './quotes.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import { taintStore } from '../../egress/taint.ts'
@@ -29,7 +31,7 @@ import type { CleanCardFacts } from '../../outbox/detail.ts'
 import { alertSpend } from '../../usage/spend-alert.ts'
 import { alertApprovalWaiting } from '../../notify-slack/alerts-notices.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
-import type { CardFactsRequest, ConnectGateway } from '../../../hub/index/contract.ts'
+import type { ConnectGateway } from '../../../hub/index/contract.ts'
 import { questionWaits } from '../../questions/agent.ts'
 import { AgentCore } from './core.ts'
 import type {
@@ -49,6 +51,7 @@ import type { SqlScheduler, TaskContext } from './scheduler.ts'
 import { taskHandlers } from './tasks/index.ts'
 import { fixTurnFinal } from '../../today/fix-close.ts'
 import { slackTurnFinal } from '../../slack/turn-end.ts'
+import { summaryMayDiffer } from '../../slack/summary-redraw.ts'
 import { armStopAfterBatch, currentTimings, isolateId, loadTestControls, runAlarmNow, seedCursor, setTimings } from '@test-controls'
 import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
@@ -137,7 +140,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
           ownerOf: id => chatStore({ db: env.DB }).ownerOf(id),
           settings: id => resolveTurnSettings(openStores(env).settings, id),
         })),
-        listsChanged: lists => this.promptCopy.listsChanged(lists),
+        listsChanged: lists => {
+          this.promptCopy.listsChanged(lists)
+          // Every way a Today card is handled, or comes back, says so here.
+          if (lists.includes('problems')) summaryMayDiffer(sql, sched, now())
+        },
       })
       this.core = new AgentCore({
         sql, scheduler: sched, tokens, ports: this.ports, now, db: env.DB,
@@ -348,7 +355,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     this.asks().endWait(actionId, delivered)
   }
   async askTurnLive(turnId: string): Promise<boolean> {
-    return this.asks().turnLive(turnId)
+    return this.asks().turnWanted(turnId)
   }
   async actionChanged(actionId: string): Promise<void> {
     this.asks().changed(actionId)
@@ -369,14 +376,17 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
 
   /** Stage 1 M3 (card details, #488): card-facts.ts. The answer's tokens go to the fetch leak check's store first. */
-  async cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null> {
+  async cardFacts(req: CardFactsAsk): Promise<CleanCardFacts | null> {
     const taint = taintStore(this.env.DB, this.env.AUDIT_HASH_KEY)
     return cardFactsVia({
-      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'cardFacts'>, requestId: `actions-card-facts-${crypto.randomUUID()}`,
+      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'cardFacts' | 'cardStock'>, requestId: `actions-card-facts-${crypto.randomUUID()}`,
       captureTaint: async body => { await taint.capture(body, { route: 'hub', tool: null }) }, log: entry => console.log(entry),
     }, req)
   }
 
+  async noteFailedReads(turnId: string, inputSha256: string, reads: ScriptReads): Promise<void> {
+    this.core.noteFailedReads(turnId, inputSha256, reads)
+  }
   async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
     keepQuote(this.ctx.storage.sql, turnId, quote, Date.now())
   }

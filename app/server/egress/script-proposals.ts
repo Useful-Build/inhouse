@@ -32,13 +32,14 @@ import { operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { operationForTool } from '../outbox/operations/index.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
+import { REFUSAL_TEXT } from '../outbox/words.ts'
 import type { Proposed } from '../permissions/types.ts'
 import type { ConnectionWriteTools, HubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { safeError } from '../safe-error.ts'
 import { approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, laterNoteFor, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
 
 /** The actions route's deps plus BrandAgent's stored sets. */
-export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun' | 'markScriptPlain'> }
+export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun' | 'markScriptPlain' | 'noteFailedReads'> }
 
 /** What the agent reads about its script's proposals (server words only). */
 export const SCRIPT_WORDS = {
@@ -134,7 +135,7 @@ export async function requestProposals(
   // `bind` (M4-E's AT13: the first proposal's card was made, then the set failed with `{"error":"internal"}`).
   const rpc: ScriptRouteDeps['rpc'] = {
     admitAction: (...a) => d.rpc.admitAction(...a), scriptRun: (...a) => d.rpc.scriptRun(...a), keepScriptRun: (...a) => d.rpc.keepScriptRun(...a),
-    markScriptPlain: (...a) => d.rpc.markScriptPlain(...a),
+    markScriptPlain: (...a) => d.rpc.markScriptPlain(...a), noteFailedReads: (...a) => d.rpc.noteFailedReads(...a),
     askNoted: (...a) => d.rpc.askNoted(...a), beginAskWait: (...a) => d.rpc.beginAskWait(...a), endAskWait: (...a) => d.rpc.endAskWait(...a),
     askTurnLive: (...a) => d.rpc.askTurnLive(...a), actionChanged: (...a) => d.rpc.actionChanged(...a), poke: (...a) => d.rpc.poke(...a),
     cardFacts: (...a) => d.rpc.cardFacts(...a), takeQuote: (...a) => d.rpc.takeQuote(...a),
@@ -188,6 +189,7 @@ export async function requestProposals(
       db: d.db, hubAccounts: async () => (asked.every(a => a.proposed.operation === 'mcp.tool.call') ? [] : rpc.hubAccounts()), cardFacts: cardFactsReader(rpc),
       ...(connections.size > 0 ? { connections: async () => [...connections.values()], takeQuote: (turnId, key) => rpc.takeQuote(turnId, key) } : {}),
     }),
+    turnLive: turnId => rpc.askTurnLive(turnId),
     schedule: (actionId, atMs) => rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   })
   const plan = await port.planScript(asked.map(a => a.proposed))
@@ -213,6 +215,12 @@ export async function requestProposals(
   for (const [k, a] of asked.entries()) {
     const n = a.i + 1
     const tool = proposals[a.i]!.tool
+    // The person may stop the turn part way through the set: what it hasn't asked for by then is no longer wanted.
+    if (!(await rpc.askTurnLive(admitted.turnId))) {
+      for (const left of asked.slice(k)) outcomes[left.i] = { n: left.i + 1, tool: proposals[left.i]!.tool, status: 'refused', message: REFUSAL_TEXT.turn_over }
+      d.log({ event: 'script_proposals_refused', turnId: admitted.turnId, why: 'turn_over' })
+      break
+    }
     const r = await port.request(
       {
         asker: who.asker, origin: who.origin, routine: who.routine, chatId: admitted.chatId, nowMs: d.now(), jobId: admitted.jobId,

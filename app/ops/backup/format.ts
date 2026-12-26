@@ -3,7 +3,7 @@
 // 1,000,000 bytes, whichever comes first: the restore binds a whole part as one string, and D1 caps a string at
 // 2,000,000 bytes (https://developers.cloudflare.com/d1/platform/limits/, read 2026-11-20).
 import { BackupError } from './errors.ts'
-import { ident } from './tables.ts'
+import { SNAPSHOT_MAX_ROWS, ident } from './tables.ts'
 import type { TableRule } from './tables.ts'
 
 export const PART_ROWS = 1_000
@@ -13,8 +13,7 @@ export const PART_BYTES = 1_000_000
  * so a restore's D1 queries per 100,000 audit lines stay near 140 against the 1,000 a Worker invocation may make.
  */
 export const READ_PAGE_ROWS = 5_000
-/** A `snapshot` table is read whole inside one batch; past this the batch's result is too big to hold. */
-export const SNAPSHOT_MAX_ROWS = 10_000
+export { SNAPSHOT_MAX_ROWS }
 
 export type CellValue = string | number | null
 
@@ -135,7 +134,7 @@ const keyList = (rule: TableRule) => `(${orderList(rule)})`
 
 /** The creation column of a table read after the point batch (`insert_only`, `paged`, a bounded `append_only`). */
 export function createdKey(rule: TableRule): string {
-  if (rule.mode === 'snapshot' || rule.createdColumn === undefined) throw new BackupError('mode_rule', `${rule.name}: no createdColumn to bound by`)
+  if (rule.mode === 'snapshot' || rule.createdColumn === undefined || rule.createdColumn === null) throw new BackupError('mode_rule', `${rule.name}: no createdColumn to bound by`)
   return rule.createdColumn
 }
 

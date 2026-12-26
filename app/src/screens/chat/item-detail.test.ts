@@ -109,3 +109,29 @@ describe('a product setting', () => {
     expect(cardTitle({ title: 'Pause selling product 5001', detail: { rows: [{ ref: 'Product 5001', notFound: true }] } })).toBe('Pause selling product 5001')
   })
 })
+
+describe('a stock change reads by the store’s names', () => {
+  const stock = { rows: [{ ref: 'Item 8001', product: 'Trail Rain Jacket, M', sku: 'P4-0038' }, { ref: 'Location 601', product: 'Main $1 warehouse' }] }
+  const card = { title: 'Remove 2 units of stock from item 8001', lines: ['Location: 601', 'Reason: damaged'], detail: stock }
+
+  test('its title and lines say the product, SKU and location, with no rows of their own', () => {
+    expect(cardTitle(card)).toBe('Remove 2 units of stock from Trail Rain Jacket, M (P4-0038)')
+    expect(plainLines(card)).toEqual(['Location: Main $1 warehouse', 'Reason: damaged'])
+    expect(detailRows(stock)).toEqual([])
+  })
+  test('a batch row and a batch of one say them too', () => {
+    expect(rowView({ ref: 'Item 8001', change: 'Location 601 · damaged', amount: '-2' }, stock)).toEqual({ ref: 'Trail Rain Jacket, M (P4-0038)', main: 'Main $1 warehouse · damaged', amount: '-2' })
+    const batch = { itemCount: 1, firstDetails: [stock] } as unknown as Parameters<typeof cardTitle>[0]['batch']
+    expect(cardTitle({ title: card.title, batch })).toBe(cardTitle(card))
+  })
+  test('what the store didn’t name stays its id', () => {
+    const only = { rows: [stock.rows[1]!] }
+    expect(cardTitle({ ...card, detail: only })).toBe(card.title)
+    expect(plainLines({ lines: card.lines, detail: only })[0]).toBe('Location: Main $1 warehouse')
+    expect(rowView({ ref: 'Item 8001', change: 'Location 601 · damaged' }, only)).toEqual({ ref: 'Item 8001', main: 'Main $1 warehouse · damaged' })
+  })
+  test('a refund names its restock location', () => {
+    const detail = { rows: [{ ref: 'Order 1042', order: name(1042) }, { ref: 'Location 601', product: 'Main warehouse' }] }
+    expect(plainLines({ lines: ['Restock the items: yes, at location 601.'], detail })).toEqual(['Restock the items: yes, at Main warehouse.'])
+  })
+})

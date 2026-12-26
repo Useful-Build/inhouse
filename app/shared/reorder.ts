@@ -138,8 +138,11 @@ export const problemFacts = (reorder: Reorder, say: CardWords): ProblemFact[] =>
 /** A purchase order's name, as the brand and its supplier know it. */
 export const orderName = (number: number): string => `PO-${number}`
 
-function subOf({ lines, total }: Reorder, say: CardWords): string {
-  const { supplier, deliveryDays, daysLeft, sold, onWay, overdue } = lines[0]!
+/** The days of stock left on `today`, under zero once the run-out day has gone: a card is read after the day its sum counts from. */
+const leftOn = (l: ReorderLine, today: string): number => daysBetween(today, l.runOut)
+
+function subOf({ today, lines, total }: Reorder, say: CardWords): string {
+  const { supplier, deliveryDays, sold, onWay, overdue } = lines[0]!
   const more = total > 1 ? ` ${count(total - 1)} other ${total === 2 ? 'item needs' : 'items need'} an order too.` : ''
   const out = overdue === undefined ? '' : `${orderName(overdue.order)} was due ${say.day(overdue.expectedOn)}. Tell me if it came in. `
   if (deliveryDays === null) {
@@ -149,7 +152,7 @@ function subOf({ lines, total }: Reorder, say: CardWords): string {
     return `${out}${sells}${coming}.${more}`
   }
   const takes = supplier === null ? `Delivery takes ${days(deliveryDays)}` : `${cut(supplier, 60)} takes ${days(deliveryDays)} to deliver`
-  const gap = deliveryDays - daysLeft
+  const gap = deliveryDays - leftOn(lines[0]!, today)
   return `${out}${takes}, so an order placed today lands ${gap > 0 ? `${days(gap)} after it runs out` : 'just in time'}.${more}`
 }
 
@@ -163,22 +166,25 @@ function nextOf(lead: ReorderLine): string {
 }
 
 /** One other variant that needs an order: its name, and when it does. */
-const alsoRow = (l: ReorderLine, today: string, say: CardWords): [string, string] => [cut(l.title, 80), l.orderBy === null ? `${days(l.daysLeft)} of stock left` : `Order by ${orderDay(l.orderBy, today, say)}`]
+const alsoRow = (l: ReorderLine, today: string, say: CardWords): [string, string] => [cut(l.title, 80), l.orderBy === null ? `${days(Math.max(0, leftOn(l, today)))} of stock left` : `Order by ${orderDay(l.orderBy, today, say)}`]
 
 /**
  * The card's words, all from its lines: the same in the product and the demo. `number` is the lead's days of stock left.
- * The limits are the card's own (shared/contract/today.ts).
+ * The limits are the card's own (shared/contract/today.ts). `today`: the brand's local date the words are read on; the
+ * sum's own day when the card is made.
  */
-export function reorderCard(reorder: Reorder, say: CardWords) {
+export function reorderCard(sum: Reorder, say: CardWords, today: string = sum.today) {
+  const reorder = { ...sum, today }
   const { lines } = reorder
   const lead = lines[0]!
+  const out = lead.runOut === today ? 'runs out today' : `${lead.runOut < today ? 'was due to run out' : 'runs out'} ${say.day(lead.runOut)}`
   return {
-    title: `${cut(lead.title, 90)} runs out ${lead.daysLeft === 0 ? 'today' : say.day(lead.runOut)}`,
+    title: `${cut(lead.title, 90)} ${out}`,
     sub: cut(subOf(reorder, say), 200),
-    number: lead.daysLeft,
+    number: Math.max(0, leftOn(lead, today)),
     cost: null, costNote: '',
     next: cut(nextOf(lead), 140),
-    found: [...reorderFacts(reorder, say).map(f => [f.label, f.value]), ...lines.slice(1, 4).map(l => alsoRow(l, reorder.today, say))],
+    found: [...reorderFacts(reorder, say).map(f => [f.label, f.value]), ...lines.slice(1, 4).map(l => alsoRow(l, today, say))],
     sources: lines.slice(0, 10).map(l => ({
       n: cut(l.sku || l.title, 40),
       text: cut(`${cut(l.title, 70)}: ${count(l.available)} available${l.onWay > 0 ? `, ${count(l.onWay)} on the way` : ''}, ${count(l.sold)} sold in ${SOLD_DAYS} days`, 160),
@@ -191,9 +197,10 @@ export interface SumRow { label: string; value: string; note?: string; rule?: tr
 
 /**
  * The card's back: the lead's sum, a line each in the order it's worked out. It stops at a fact nobody saved, and `stop`
- * says what can't be worked out without it. `also`: the other variants that need an order.
+ * says what can't be worked out without it. `also`: the other variants that need an order, as read on `today`; the sum
+ * itself stays as counted on its own day.
  */
-export function reorderSteps({ today, lines, total }: Reorder, say: CardWords): { rows: SumRow[]; stop: string | null; lasts: string; also: [string, string][]; more: number } {
+export function reorderSteps({ today: summedOn, lines, total }: Reorder, say: CardWords, today: string = summedOn): { rows: SumRow[]; stop: string | null; lasts: string; also: [string, string][]; more: number } {
   const lead = lines[0]!
   const { sold, available, onWay, daysLeft, deliveryDays, need, quantity, cost, unitCost, minOrder, packSize, supplier } = lead
   const rows: SumRow[] = [{ label: 'Sells a day', value: pace(sold), note: `${count(sold)} in ${SOLD_DAYS} days` }]

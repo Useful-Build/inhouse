@@ -130,16 +130,19 @@ describe('the projection (failure 1)', () => {
   it('positions follow the order turns end in; a cancelled question keeps its row; a quote rides in extra_json', async () => {
     const c = await chat()
     await inAgent(async h => {
-      const a = await send(h, c, 'key-proj02'); await settle()
+      // The one being answered (claimed), so the person's Stop of it is said in the chat.
+      const x = await send(h, c, 'key-proj04'); await settle()
+      const a = await send(h, c, 'key-proj02')
       const b = await send(h, c, 'key-proj03', { quote: 'an earlier line' })
-      const x = await send(h, c, 'key-proj04')
+      h.push(x.turnId, ev.started(), ev.checkpoint(2, null, null)); await settle()
       h.clock.now = T0 + 1 * SEC
       expect(h.core.stop(x.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
+      h.push(x.turnId, ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null })); await settle()
       h.clock.now = T0 + 2 * SEC
       answer(h, a.turnId, 'first'); await settle()
       h.clock.now = T0 + 3 * SEC
       answer(h, b.turnId, 'second'); await settle()
-      // The stopped question keeps its stopped note (failure 5's end row, #177 round 1), so the rows after it move down one.
+      // The stopped question keeps its stopped note, so the rows after it move down one.
       expect(await d1Rows(c)).toEqual([
         user(x, 0, 'question key-proj04', T0),
         { id: `${x.turnId}.x`, run_id: x.runId, turn_id: x.turnId, pos: 1, role: 'event', author_id: null, text: '', part_json: null, extra_json: JSON.stringify({ outcome: 'stopped' }), model: null, at_ms: T0 + 1 * SEC },
@@ -147,6 +150,19 @@ describe('the projection (failure 1)', () => {
         user(b, 4, 'question key-proj03', T0, JSON.stringify({ quote: 'an earlier line' })), part(b, 0, 5, 'second', T0 + 3 * SEC),
       ])
       expect(await lastAt(c)).toBe(T0 + 3 * SEC)
+    })
+  })
+
+  it('a waiting message taken out of the queue takes no position and leaves no rows', async () => {
+    const c = await chat()
+    await inAgent(async h => {
+      const t = await send(h, c, 'key-proj40'); await settle()
+      const w = await send(h, c, 'key-proj41'); await settle()
+      expect(h.core.stop(w.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true }); await settle()
+      expect(h.turn(w.turnId)).toMatchObject({ state: 'ended', outcome: 'stopped' })
+      h.clock.now = T0 + 2 * SEC
+      answer(h, t.turnId, 'first'); await settle()
+      expect(await d1Rows(c)).toEqual([user(t, 0, 'question key-proj40', T0), part(t, 0, 1, 'first', T0 + 2 * SEC)])
     })
   })
 })
@@ -193,12 +209,14 @@ describe('a failed or never-run turn keeps its end (failure 5)', () => {
     const c = await chat()
     await inAgent(async h => {
       const a = await send(h, c, 'key-proj22'); await settle()
-      const s = await send(h, c, 'key-proj23')
-      expect(h.core.stop(s.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
       answer(h, a.turnId, 'done'); await settle()
+      // The one being answered, not yet started on the runner: the person's Stop is said at it.
+      const s = await send(h, c, 'key-proj23'); await settle()
+      expect(h.core.stop(s.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
+      h.push(s.turnId, ev.released(null)); await settle()
       const rows = await d1Rows(c)
-      expect(rows.map(r => r.id)).toEqual([`${s.turnId}.u`, `${s.turnId}.x`, `${a.turnId}.u`, `${a.turnId}.0`])
-      expect(rows[1]).toEqual(endRow(s, 'x', 1, { outcome: 'stopped' }, T0))
+      expect(rows.map(r => r.id)).toEqual([`${a.turnId}.u`, `${a.turnId}.0`, `${s.turnId}.u`, `${s.turnId}.x`])
+      expect(rows[3]).toEqual(endRow(s, 'x', 3, { outcome: 'stopped' }, T0))
       const page = await stores.chats.messages(c, null, 50)
       expect(page.find(m => m.id === `${s.turnId}.x`)).toMatchObject({ role: 'event', end: { outcome: 'stopped' } })
     })

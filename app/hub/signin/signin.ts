@@ -11,7 +11,7 @@ import { markOutcome, setAttrs, withSpan } from '../../server/trace/span'
 import { SIGNIN_START } from '../oauth/flow'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { connectors } from '../connectors/index'
-import type { ConnectReturn, HubResult } from '../index/contract'
+import type { CardStockIds, ConnectReturn, HubResult } from '../index/contract'
 import { err } from '../index/errors'
 import { drainPendingTestLogs, log } from '../index/log'
 import { keyRingFor } from '../crypto/keyring'
@@ -407,6 +407,9 @@ export class SignIn extends DurableObject<Env> {
       }
       return this.#core.query(rest)
     })
+  }
+  cardStock(accountId: string, shop: string, stock: CardStockIds) {
+    return this.#guard(() => this.#core.cardStock(accountId, shop, stock))
   }
   /**
    * A test shop's object, granted before ConnectGateway.listAccounts reads its status (oauth/entry.ts). The same

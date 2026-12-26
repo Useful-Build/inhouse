@@ -37,7 +37,7 @@ import type { StepRow } from '../../outbox/group/read.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
-import { failedForAgent, partForAgent } from '../../outbox/words.ts'
+import { failedForAgent, mayCallAgain, nowReadsForAgent, partForAgent, shortfallForAgent, withoutCallAgain } from '../../outbox/words.ts'
 import { changeAskedWords } from '../../prompt/change-asked.ts'
 import { JOB_NOTE_PREFIX } from '../../prompt/job.ts'
 import { ORDER_NEXT, outcome } from '../../prompt/outcome.ts'
@@ -46,6 +46,8 @@ import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import { SLACK_CARD_KIND, slackCardTask } from '../../slack/cards.ts'
+import { followSummary } from '../../slack/summary-redraw.ts'
+import { SUMMARY_CHAT } from '../../today/ids.ts'
 import { inSlack } from '../../slack/shared.ts'
 import type { AgentCore, TurnRow } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
@@ -248,11 +250,11 @@ export interface ActionTexts {
  * (egress/actions.ts `sentResult`, the waiter's envelope), to the person who asked only, so the resume points there only
  * when it runs as them, and otherwise says it can't be read. `byAdmin`: an admin answers the card, not the person who asked.
  */
-export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note' | 'approver_kind'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; byAdmin: boolean } {
+export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note' | 'approver_kind' | 'kind'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; byAdmin: boolean } {
   const readable = owner === row.asked_by
   const byAdmin = row.approver_kind === 'admins'
   const failed = { failCode: row.state === 'failed' ? row.error_code : null, failReason: row.state === 'failed' ? failedForAgent(row.result_json) : null }
-  const part = row.state === 'needs_check' ? null : partForAgent(row.state, row.result_json)
+  const part = row.state === 'needs_check' ? null : shortfallForAgent(row) ?? partForAgent(row.state, row.result_json)
   if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, part, readable, changeNote: row.change_note, byAdmin }
   const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
   const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable
@@ -274,12 +276,12 @@ function cameOf(row: OutboxActionRow, steps: readonly StepRow[] | null, owner: s
       + (row.state === 'waiting' && readable ? ` (approval_id: ${row.id})` : '')
   return steps !== null && (row.state === 'sent' || row.state === 'failed')
     ? `A fix you asked for as one card has a result: "${title}". ${stepsWords(steps, readable ? row.id : null)}`
-    : [`An action you asked for earlier has a result: "${title}" ${came}.`, failReason, part, changeNote === null ? null : changeAskedWords(changeNote, laterWait)].filter(w => w !== null).join(' ')
+    : [`An action you asked for earlier has a result: "${title}" ${came}.`, failReason, nowReadsForAgent(row, steps), part, changeNote === null ? null : changeAskedWords(changeNote, laterWait)].filter(w => w !== null).join(' ')
 }
 
 /** The same in a turn's line: with no square bracket or line break, as a title holds words the agent chose, and could otherwise end this line and open another. */
 export const owedWords = (...of: Parameters<typeof cameOf>): string =>
-  cameOf(...of).replace(/\s+/g, ' ').replaceAll('[', '(').replaceAll(']', ')')
+  withoutCallAgain(cameOf(...of)).replace(/\s+/g, ' ').replaceAll('[', '(').replaceAll(']', ')')
 
 export interface AsksDeps {
   texts: ActionTexts
@@ -338,6 +340,11 @@ export class Asks {
   turnLive(turnId: string): boolean {
     const t = this.p.core.turn(turnId)
     return t !== null && t.fenced === 0 && (t.state === 'live' || t.state === 'starting')
+  }
+
+  /** Live, and not stopped by its person: a stopped turn stays live until its runner lets go (as invocations.ts `admitAction`). */
+  turnWanted(turnId: string): boolean {
+    return this.turnLive(turnId) && this.p.core.turn(turnId)!.person_stop === 0
   }
 
   /** N14's `admitAction`, one synchronous step (invocations.ts). */
@@ -484,6 +491,8 @@ export class Asks {
       // `notifications`: the outbox's bell notices (a lapsed card, a send that needs a check) are written with a card's change.
       this.p.core.changed(['approvals', 'problems', 'activity', 'permissions', 'notifications'], null, row.chat_id)
       this.p.core.approvalChanged(row)
+      // From here on the day's summary follows its cards. What was handled while it was being sent is shown at once.
+      if (row.chat_id === SUMMARY_CHAT && row.state === 'sent' && row.tool_use_id !== null) followSummary(this.p.scheduler, row.tool_use_id, now)
       for (const r of left) this.changed(r.id)
     }
     // A list that gains an item keeps its revision, and its card in Slack has to show the item before a yes can cover it.
@@ -669,10 +678,12 @@ export class Asks {
   /** The resume turn's words: `off`, only the change asked for since the person ended the task. Else the action's outcome, or once any step of a whole fix ran, every step's; then, once, what its fix came to. */
   private async resumeText(row: OutboxActionRow, owner: string, off: boolean): Promise<string> {
     const { db, deps: { texts } } = this.p
-    if (off) return `${JOB_NOTE_PREFIX} ${cameOf(...await this.owedOf(row, owner))}`
+    if (off) return `${JOB_NOTE_PREFIX} ${withoutCallAgain(cameOf(...await this.owedOf(row, owner)))}`
     const facts = resumeFacts(row, owner)
     const card = JSON.parse(row.card_json) as StoredCard
     const now = this.p.now()
+    const owed = await this.owedOf(row, owner)
+    if (mayCallAgain(row, owed[1])) return `${JOB_NOTE_PREFIX} ${cameOf(...owed)} If the task it was part of isn't finished, carry on with it now, without asking: nobody may be watching this chat. Then tell the person in a sentence or two what happened, in plain words.${await fixResumeNote(db, row, now)}`
     if (row.group_id === null) return texts.result({ title: card.title, lines: card.lines, state: row.state, ...facts, laterWait: await laterItemsWait(db, row, now), order: row.operation === OWN_OPERATION }) + await fixResumeNote(db, row, now)
     const steps = await stepsOfOne(db, row.group_id)
     const cards = steps.map(s => JSON.parse(s.card_json) as StoredCard)

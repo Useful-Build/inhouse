@@ -24,7 +24,7 @@
 // malformed one is `invalid_args` before the take. Every refusal before the take is `invalid_args` or `state_invalid`
 // (#686). The start is the `signinStart` operation (connectionOp), which gets the pending store, randomness and the
 // hub's one return address here.
-import type { AccountStatus, HubResult, SignInState } from '../index/contract'
+import type { AccountStatus, CardStockFacts, CardStockIds, HubResult, SignInState } from '../index/contract'
 import type { Readiness } from '../registry/registry'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
@@ -83,6 +83,28 @@ export class SignInCore extends SignInCoreConnections {
     if (!this.d.readProvider.checkFields(document as string, vars.value).ok) return err('invalid_args', FIELD_NOT_ALLOWED)
     const read = this.d.readProvider.prepareRead(document as string, vars.value)
 
+    return this.send(accountId, apiVersion, read)
+  }
+
+  /**
+   * The names of a stock card's item and location, read by the provider's own fixed document from the store the card is
+   * for (`shop`): another store, or a paused account, answers nothing.
+   */
+  async cardStock(accountId: string, shop: string, stock: CardStockIds): Promise<HubResult<CardStockFacts>> {
+    if (isConnectionAccount(accountId)) return err('not_configured')
+    const r = this.recordFor(accountId)
+    if (!r) return err('internal')
+    if (r.paused) return err('paused')
+    if (this.d.shopify()?.shop !== shop) return err('connect_stale', 'shop')
+    const read = this.d.readProvider.cardStockRead(stock)
+    const sent = await this.send(accountId, read.apiVersion, read)
+    if (!sent.ok) return sent
+    const names = this.d.readProvider.readCardStock(stock, sent.value.data)
+    return names === null ? err('upstream_unavailable', 'card_stock') : ok(names)
+  }
+
+  /** One read with the account's token: a 401 grants once and re-sends once. */
+  private async send(accountId: string, apiVersion: string, read: { document: string; variables: Record<string, unknown> | undefined }): Promise<HubResult<{ data: unknown }>> {
     if (isConnectionAccount(accountId)) return err('not_configured')
     const r = this.recordFor(accountId)
     if (!r) return err('internal')

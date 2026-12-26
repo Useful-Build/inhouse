@@ -1383,6 +1383,48 @@ for _ in range(n): os.wait()
   )
 }
 
+/**
+ * Many connections at once to the root's proxy, opening and closing all the while: each is tied to the user that made it.
+ * Each caller has a route of its own, so the root's log shows whether any was taken for another. Neither user has a live run, so the proxy names each caller as one without a run; a caller it couldn't look up gets
+ * `unknown caller` instead. Control: root's own calls get root's answer, so the answer does follow the caller.
+ */
+async function probeProxyCallers() {
+  const [ROUNDS, AT_ONCE] = [20, 100]
+  const script = (route: string) => `
+const http = require('node:http')
+const ask = () => new Promise((resolve) => {
+  http.get({ host: '127.0.0.1', port: 8081, path: '/${route}/probe', agent: false, timeout: 20000 }, (res) => {
+    let body = ''
+    res.setEncoding('utf8').on('data', (d) => (body += d)).on('end', () => resolve(res.statusCode + ' ' + body))
+  }).on('timeout', function () { this.destroy(new Error('timed out')) }).on('error', (e) => resolve('error ' + (e.code || e.message)))
+})
+const seen = {}
+;(async () => {
+  for (let i = 0; i < ${ROUNDS}; i++) for (const a of await Promise.all(Array.from({ length: ${AT_ONCE} }, ask))) seen[a] = (seen[a] || 0) + 1
+  console.log(JSON.stringify(seen))
+})()`
+  const callAs = (route: string, u?: PoolUser) => runCommand('node', ['-e', script(route)], { ...(u ? { uid: u.uid, gid: u.gid } : {}), cwd: '/tmp' }).then((r) => r.out.trim())
+  const before = rootLog.length
+  const [s48, s50] = [userNamed('s48'), userNamed('s50')]
+  const [one, two, asRoot] = await Promise.all([callAs('model', s48), callAs('files', s50), callAs('mcp')])
+  const refusals = () => rootLog.slice(before).filter((l) => l.includes('"type":"proxy_refused"'))
+  await waitUntil(() => refusals().length >= 3 * ROUNDS * AT_ONCE, "every refusal in the root's log", 20_000).catch(() => undefined)
+  const pairs: Record<string, number> = {}
+  for (const l of refusals()) {
+    const { route, uid } = JSON.parse(l) as { route?: string; uid: number | null }
+    pairs[`${route} ${uid}`] = (pairs[`${route} ${uid}`] ?? 0) + 1
+  }
+  const expected = [`model ${s48.uid}`, `files ${s50.uid}`, 'mcp 0']
+  const paired = Object.keys(pairs).length === expected.length && expected.every((p) => pairs[p] === ROUNDS * AT_ONCE)
+  const all = (error: string) => JSON.stringify({ [`403 ${JSON.stringify({ error })}`]: ROUNDS * AT_ONCE })
+  const noRun = all('no live run for this user (or its stream has ended)')
+  record(
+    'proxy-callers.every-connection-tied-to-its-user',
+    paired && one === noRun && two === noRun && asRoot === all('root never calls through the proxy'),
+    `${ROUNDS} rounds of ${AT_ONCE} from each: s48 ${one.slice(0, 300)} | s50 ${two.slice(0, 300)} | root ${asRoot.slice(0, 300)} | route and uid pairs ${JSON.stringify(pairs)}, expected ${JSON.stringify(expected)} | not found ${rootLog.slice(before).filter((l) => l.includes('proxy_peer_unknown')).slice(0, 3).join(' ')}`,
+  )
+}
+
 const directUsers: Record<DirectVariant, string> = {
   plain: 's38',
   'four-tools': 's40',
@@ -2094,6 +2136,7 @@ await step('deck-preview', probeDeckPreview)
 await step('code-review', probeCodeReview)
 await step('isolation', probeIsolation)
 await step('process-limit', probeProcessLimit)
+await step('proxy-callers', probeProxyCallers)
 await step('direct', probeDirect)
 await step('inhouse-tools', probeInhouseTools)
 await step('structured', probeStructured)

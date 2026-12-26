@@ -201,6 +201,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             and claim-guard.property.test.ts (another tag set never covered, decide and the claim alike),
             e2e/real/actions-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
             e2e/ship/approval-card.spec.ts (the demo: Allow once and No in chat, Approvals, and a run report's Drafted approvals),
+            e2e/ship/must-fix.spec.ts (the reel: S1 stops the rest of a bulk change, S2 an edited question's card is taken back),
             src/agent/mock.asking.test.ts and e2e/asking-demo-phone.spec.ts (the demo: the ask cards, the nudge, Needs a
             check, Waiting on your team, the bell, Pause; axe and screenshots in light and dark),
             src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (the demo: the two
@@ -234,7 +235,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             allow for this routine", a grant for that routine only; not seeded, so no demo spec's counts or baselines
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
-            A refund that puts items back in stock, and a stock change, name the location by its number (#2658). That
+            A stock change's card, rows and Slack message name its item ("Trail Rain Jacket, M (P4-0038)") and location by
+            the store's names, and a refund's restock line names the location; the hub reads them over the read connection
+            when the card is made, the words the agent reads keep the ids, and a name that can't be read stays the id. That
             refund's card also says which items haven't shipped, so are cancelled, and which have, so are counted as
             returned (a refund with both names the items of each); if that changes, a line that shipped only in part
             included, before it goes out, nothing is sent and the card says why (a card asked for before
@@ -313,7 +316,18 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             for their own OK." and its Approve still names the count it opened on, so the server moves the rest to a new
             card; after such an answer the card says how many arrived and that they're in Approvals, and Approvals reads
             its list again once (new cards join the end); No covers what it showed too; an approved batch goes out at once, as a
-            single card does; a batch that needs a check offers "Check each change", which opens the list with It went out
+            single card does; while it goes out its card (in its chat and on Approvals, where it stays until it's out) offers a
+            quiet "Stop the rest" to the person who asked and the person who approved (nobody else, an Admin included; the
+            server decides, `POST /api/actions/:id/stop` with the card's rev), with the caption "What’s out or on its way stays. The
+            rest doesn’t go out." and in its chat the toast "Stopped. What’s out or on its way stays." (Approvals says it in its line
+            instead); what hadn't gone out is withdrawn, what
+            went out stays, one on its way keeps its result (and may still need a check; until then the card stays put as "Stopped",
+            without the button, and says "The rest is stopped. What’s already on its way still finishes.", in Slack too), and the card ends as "Sent. 20 of 40
+            went out; someone stopped the rest. 20 didn’t run." under "Partly done", or, with none out, "Withdrawn" with "Someone stopped it before
+            any of it went out.", or, with none out and some failed, "It didn’t go out. Someone stopped the rest: 1 failed and 4
+            didn’t run."; the Slack card and `approval_get` give the same counts, and the agent goes on only with what doesn't depend on all of it; the other of the two people gets one
+            notice with them ("An approved change was stopped"); a press with nothing left to stop shows the card as it is now; in the demo a batch goes out 20 at
+            a time, so one over 20 can be stopped; a batch that needs a check offers "Check each change", which opens the list with It went out
             and It didn't go out on each unclear item (route 124 with its position), never all at once; the list's
             answers go once the card stops waiting; a batch stopped before all of it ran is "Partly done", stays in view in its
             chat and says how many never ran apart from those that failed ("Sent. 3 of 12 went out. 1 didn’t go out. 8 didn’t
@@ -348,7 +362,11 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
             Moves money")
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
-            new card, the 450 approved all go out; axe and screenshots in light and dark),
+            new card, the 450 approved all go out; axe and screenshots in light and dark; a second batch stopped halfway: the
+            store's count is the card's, and an Admin who neither asked nor approved is refused),
+            server/outbox/batch/stop-rest.test.ts and the server/outbox/write-safety property tests (a stop at every point of a pass,
+            throttled, with a Pause, a lost pass, a pass that ends beside it, a whole fix's step), src/screens/chat/AskCard.stop.test.ts,
+            src/screens/approvals/board.test.ts,
             src/agent/mock-actions.test.ts and e2e/actions-demo-phone.spec.ts (the demo's batches in their chat and
             Approvals, the table, the sheet and its search, the send on the demo clock, No; both themes),
             e2e/visual.spec.ts (act-chat-batch, pop-batch-sheet, act-approvals), src/screens/chat/AskCard.test.ts,
@@ -391,6 +409,12 @@ Approvals: hold an order and release our hold
             told a hold is never for a late order. Shopify is asked to notify no one. The order's parts (Shopify splits an
             order by who ships it) are read again right before it goes out, and nothing is sent when the order is already on
             hold, has nothing left to ship, can't be held now or, for a release, has no hold of ours; the card says which.
+            When all of it is on hold and some of it only by another app or a person, the card says they hold some or all
+            of what's left, Inhouse has no hold on that and it can ship when their hold ends. Where only some parts are
+            theirs, ours go on the rest and the order is only partly held: "Inhouse holds only part of this order.
+            Another app or a person holds some of the rest. What Inhouse doesn’t hold may still ship." A hold on an
+            order with a shipment behind it says part of it had already shipped, on the card, a whole fix's step and in
+            Slack.
             When only part of it is held (a part was refused, is on its way out or is behind a permission the store hasn't
             given, or gave only to read) the card is "Partly done": "Only part of this order is on hold. The rest may still
             ship." (a release: "Inhouse’s hold came off only part of this order. The rest may still be on hold."), with the
@@ -400,7 +424,9 @@ Approvals: hold an order and release our hold
             One of the two fulfillment permissions is enough for the parts it covers. The card has no "Reaches customers"
             chip, Settings says "because it affects a customer" and the activity log's request line says "needs an exact
             approval, it affects a customer". In the demo, a settled card shows an order held for a fraud warning
-  Covered:  hub/outbox-entry/shopify-order-hold.test.ts, hub/outbox-entry/shopify-ops.test.ts,
+  Covered:  hub/outbox-entry/shopify-order-hold.test.ts (another's hold, a part already shipped, the longest ref), server/slack/cards.test.ts, src/screens/chat/fix-steps.property.test.ts, src/screens/approvals/LikeGroup.test.ts, hub/outbox-entry/shopify-ops.test.ts,
+            hub/packs/ecommerce-shopify/card-stock.test.ts, server/outbox/card-details.test.ts (a stock change's names),
+            src/screens/chat/item-detail.test.ts,
             server/outbox/hub-call.test.ts, server/outbox/words.test.ts, server/outbox/operations/operations.test.ts,
             server/outbox/demo-parity.test.ts, server/outbox/part-done.test.ts,
             server/mcp/tools/approvals/tools.test.ts, src/screens/chat/ask-card.test.ts,
@@ -536,8 +562,15 @@ demo's Larkdesk ticket chat)
             was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
             approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
             settles leaves the tool on Needs approval. The tool's other waiting cards still go out once approved when a
-            write tool is set to Always allow; any other change of its level, and Always allow on a read-only tool, still
-            stops them (the card says it didn't go out). A level changed while the agent is still working holds from its
+            write tool is set to Always allow. A read-only tool set to Always allow, from a card or its Permissions tab, runs
+            without asking, so its other waiting cards are withdrawn at once, for everyone who asked, wherever they show
+            (the task, Approvals, Slack): "This tool now runs without asking, so this approval isn’t needed. Your Inhouse
+            agent can use it right away.", and the agent is told to call the tool again
+            (only what came of it when the person had stopped that task). A whole fix with such a step goes
+            whole, saying the other steps are to be proposed again (or, when every step's tool runs without asking, that
+            no approval is needed). One approved at that same moment isn't withdrawn: it goes out, or says it didn't
+            because the tool now runs without asking (said only when the hub confirms that just then). Any other change of the level still stops them (the card says it
+            didn't go out). A level changed while the agent is still working holds from its
             next call in the same task: a tool now on Always allow runs with no card (a read-only one as a read, though
             the agent still calls it as the action it listed), and a read now on Needs approval doesn't run: the agent is told
             which action to call, or that it can use it from the person's next message
@@ -550,9 +583,12 @@ demo's Larkdesk ticket chat)
             act-approvals), src/screens/chat/allow-tool.test.ts ("Always allow this tool": who gets it, the level only
             after the use settles, the read-only mode, a tool not on Needs approval, a level set meanwhile, a refused
             approval or level), server/outbox/level-after-send.test.ts (sent before the level at the
-            pinned revision; a level set before the claim makes the hub refuse the use; no `levelTool` on a script's or an
+            pinned revision; a level set before the claim makes the hub refuse the use; a tool that became a read: which
+            cards are withdrawn, their words on the card, in Slack and to the agent, a whole fix, one approved at the same
+            moment; no `levelTool` on a script's or an
             `approval_request` card), server/egress/actions-egress.test.ts, server/egress/actions.test.ts and
-            server/egress/hub-not-listed.test.ts (a level changed mid-task: the next call), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
+            server/egress/hub-not-listed.test.ts (a level changed mid-task: the next call), server/api/tool-connections/copy-sync.test.ts
+            (route 169 withdraws a read's waiting cards and tells their tasks), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
             with the value it sent; how many stay in view; the fold and the joiner note), src/screens/chat/AskCard.inputs.test.ts
             (the rows in view, the "Show N more" count and the caption at 7, 8, 9 and 41 inputs), src/screens/chat/AskCard.test.ts (the fold, Show all,
@@ -649,7 +685,10 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             a quick write within moments (every 2 s while a person decides a card). A switch row is never a card: refused with no row when the gate is closed at the request
             (paused, the tool not On), withdrawn (the asker told) when it can't be claimed (a Pause before the claim, the
             mark taken off, the asker demoted or removed, a stale sweep). A member without the mark gets the admins
-            card; nothing changes for Ask each time. The volume cap: after 10 switch calls in one turn, or 100 in a day,
+            card; nothing changes for Ask each time. A change that needs no card (On, "Always allow", or a Slack post an
+            alerts channel allows) is stored only if its turn still runs right then: a Stop that lands while its details
+            are read leaves nothing to go out, and when that can't be told the call fails with nothing stored. A script
+            stops asking at the change where its turn was stopped. The volume cap: after 10 switch calls in one turn, or 100 in a day,
             per connection (one undone from before #1570 counts), the next call is a `count` card for the asker. A person's routine
             runs On tools as its creator; a system routine's call is refused (no one to ask). The tool's answer is kept
             up to 128 KiB in `result_json`, cut as a read's answer is, its structured content kept beside its text,
@@ -720,7 +759,8 @@ Approvals and chat: a whole fix on one card (product and demo)
             more" (`[data-step-more]`), so one yes never runs an input the card neither shows nor counts. A step opens inside the card, any number at once, to everything it changes: a batch step
             reads every item (over ten scroll in a box the keyboard reaches; a failed read says so with Try again). What
             reaches customers, moves money or can't be taken back is named with its step before the answers. There is no
-            Always allow and no Undo. While it runs each step says where it is ("Waiting its turn", "Going out now",
+            Always allow and no Undo. A bulk step going out offers "Stop the rest" as a batch card does (it stops that step by its
+            own id, so the steps after it don't run); in the demo a fix's steps go out in one go, so it isn't offered there. While it runs each step says where it is ("Waiting its turn", "Going out now",
             "Done"), and a screen reader hears each start. The card says Done only when every step is; otherwise "Stopped at
             step N", the server's counted line, and on each step, unopened, "Failed", "Not all done", "Partly done" (a step of many records some of which went out too), "Needs
             a check" or "Didn't run" with why. A step the store needed nothing for is

@@ -72,7 +72,7 @@ beforeAll(async () => {
 
 const call = (hub: Gateway, p: Principal, init: { method: string; body?: unknown; id?: string; query?: string }) => {
   const { c } = ctx(stores, p, { method: init.method, path: init.query ?? '', params: { id: init.id ?? 'mcp:helpdesk' }, ...(init.body !== undefined ? { body: init.body } : {}), nowMs: T })
-  return { ...c, env: { HUB_CONNECT: hub } } as unknown as Parameters<typeof listConnectionTools>[0]
+  return { ...c, env: { HUB_CONNECT: hub } } as unknown as Parameters<typeof confirmConnectionTools>[0]
 }
 const json = async (r: Response) => (await r.json()) as Record<string, any>
 const body = (over: Record<string, unknown> = {}) => ({ generation: 2, ifRev: 5, tools: [{ name: 'notes_write', defHash: H2, mode: 'write' }, { name: 'notes_read', defHash: H1, mode: 'off' }], ...over })

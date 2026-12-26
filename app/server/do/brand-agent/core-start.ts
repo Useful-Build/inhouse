@@ -17,14 +17,15 @@ import { safeError } from '../../safe-error.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { ownLines } from './start-notes.ts'
-import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, LAST_ROUTES, LATE_DRAWN_MAX, turnAttrs, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
-import { AgentCoreState, type ReserveAnswer } from './core-state.ts'
+import { submitterRefusal, refuse, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, LAST_ROUTES, LATE_DRAWN_MAX, turnAttrs, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
+import { AgentCoreAdmit } from './core-admit.ts'
+import type { ReserveAnswer } from './core-state.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { eager, once, type Read, type StartPrompt } from './start-read.ts'
 import { recheckIds, settleTurnSwitches } from './model-check.ts'
-import { reservedByOther, takeReserved } from './prestart-hold.ts'
+import { takeReserved } from './prestart-hold.ts'
 
-export class AgentCoreStart extends AgentCoreState {
+export class AgentCoreStart extends AgentCoreAdmit {
   // ---------- submit (4.3) ----------
 
   /** The job a question's resume picks up: the parked turn's own, or the one that turn was a resume of. */
@@ -59,6 +60,13 @@ export class AgentCoreStart extends AgentCoreState {
       if ('missing' in found) return refuse('invalid')
       files = found.files
     }
+    // Before the turn is there to start, and only for a send that would go in: one refused takes nothing back. The turn isn't
+    // claimed first: a reset during the write would leave it to start with the old cards still waiting.
+    if (extra === undefined && t.input.replacesTurn !== undefined) {
+      const back = this.admitRefusal(t) ?? await this.withdrawReplacedCards(t, t.input.replacesTurn)
+      if ('refused' in back) return back
+      return this.admit(t, hash, files, extra, back.tookBack)
+    }
     return this.admit(t, hash, files, extra)
   }
 
@@ -72,8 +80,8 @@ export class AgentCoreStart extends AgentCoreState {
     return this.answerOf(prior)
   }
 
-  /** The admission and the claim, in one synchronous step. */
-  protected admit(t: SubmitTurn, hash: string, files: ChatFile[], extra?: Extra): SendTurnResult | Refusal {
+  /** The admission and the claim, in one synchronous step. `tookBack`: as `admitRefusal`'s. */
+  protected admit(t: SubmitTurn, hash: string, files: ChatFile[], extra?: Extra, tookBack = false): SendTurnResult | Refusal {
     const prior = this.byKey(t.chatId, t.input.clientTurnKey)
     if (prior) return this.replay(prior, hash, t.by.memberId)
     if (extra?.admitIf !== undefined && !extra.admitIf()) return refuse('conflict')
@@ -82,34 +90,11 @@ export class AgentCoreStart extends AgentCoreState {
       const stale = this.jobs.admitRefusal(extra.job, t.chatId)
       if (stale) return stale
     }
+    const no = this.admitRefusal(t, extra, tookBack)
+    if (no) return no
     const member = t.by.memberId
-    if (this.sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", member).toArray().length > 0) {
-      // A re-invited member keeps their id and nothing tells the object: the sweep checks D1 now (authority.ts).
-      sweepBy(this.sql, this.d.scheduler, this.d.now())
-      return refuse('forbidden', 'removed')
-    }
-    // A deleted chat is not found, as route 29 answers it from D1 (that read may predate the delete).
-    if (this.sql.exec('SELECT 1 FROM chat_deletion WHERE chat_id = ? AND deleted = 1', t.chatId).toArray().length > 0) return refuse('not_found')
-    if (this.paused()) return refuse('forbidden', 'paused')
-    if (this.draining_()) return refuse('unavailable', 'draining')
     const cs = this.chatState(t.chatId)
-    // Another person's chat, or a new chat's id another person's page holds (prestart-hold.ts), is not found.
-    if (cs ? cs.owner_id !== member : reservedByOther(this.sql, t.chatId, member, this.d.now())) return refuse('not_found')
-    if (cs?.session === 'damaged') return refuse('conflict', 'session_damaged')
-    // Only the resume of the question the chat waits on passes a waiting chat.
-    if (cs?.session === 'waiting' && !(extra?.resume !== undefined && this.waitingOf(cs)?.questionId === extra.resume.questionId)) {
-      return refuse('conflict', 'waiting_answer')
-    }
-    // An answer's resume not yet running goes first (`advance`): a person's message (even `now`) or their fix queues behind
-    // it. The server's own turns come back by themselves (`RETRY_REFUSALS`, the job engine).
-    const answering = extra?.resume === undefined && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting')", t.chatId) > 0
-    if (answering && extra !== undefined && extra.source !== 'fix') return refuse('conflict', 'waiting_answer')
-    if (cs?.provider !== undefined && cs.provider !== null && cs.provider !== 'anthropic') return refuse('conflict', 'provider_changed')
-    // Never an answer's resume (one per waiting chat): what fills the queue may be the messages waiting behind it.
-    if (extra?.resume === undefined && (this.count("chat_id = ? AND state = 'queued'", t.chatId) >= QUEUE_MAX_CHAT
-      || this.count("owner_id = ? AND state = 'queued'", member) >= QUEUE_MAX_MEMBER
-      || this.count("state = 'queued'") >= QUEUE_MAX_BRAND)) return refuse('rate_limited', 'queue_full')
-
+    const answering = this.answering(t.chatId, extra)
     const now = this.d.now()
     if (!cs) {
       this.sql.exec("INSERT INTO chat_state (chat_id, owner_id, provider, session, next_pos, last_at_ms) VALUES (?, ?, 'anthropic', 'none', 0, ?)", t.chatId, member, now)
@@ -194,6 +179,8 @@ export class AgentCoreStart extends AgentCoreState {
     // While a turn exists the authority sweep runs every 5 minutes (4.10).
     sweepBy(this.sql, this.d.scheduler, now + SWEEP_EVERY_MS)
     const claimed = this.advance(runId)
+    // The brand was paused while the cards were taken back: the turn is cancelled as Pause cancels a queued one, its question kept.
+    if (tookBack && this.paused()) this.fence(this.turn(turnId)!, { cancel: 'paused' })
     const position = claimed === turnId ? 'starting' : 'queued'
     this.sql.exec('UPDATE turns SET answer_position = ? WHERE turn_id = ?', position, turnId)
     return { runId, turnId, messageId: `${turnId}.u`, position }
@@ -654,7 +641,7 @@ export class AgentCoreStart extends AgentCoreState {
     this.sql.exec(
       `UPDATE turns SET state = 'queued', gen = gen + 1, placed = 0, pool_queued = 0, runner = NULL, runner_last_seq = -1,
         watch_json = NULL, starting_deadline_ms = NULL, started_at_ms = NULL, last_push_ms = NULL, last_progress_ms = NULL,
-        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, held_prompt = 0, cap_cut = 0, budget_wait_since_ms = NULL,
+        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, held_prompt = 0, cap_cut = 0, script_reads_json = NULL, budget_wait_since_ms = NULL,
         requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
     this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
     if (advanceNow) this.advance(t.run_id)

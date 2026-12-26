@@ -57,6 +57,7 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
 import { HUB_PRELOAD_READS, SPEED_SWITCHES } from '../speed-switches.ts'
 import { PRELOAD_META, preloadNames } from './hub-preload.ts'
+import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 import { budgetText, type ReadBudget } from './read-budget.ts'
 import { mayBeTheInputs, outsideFields, refusedParts } from './hub-error-words.ts'
@@ -317,9 +318,14 @@ const nameListMirror = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), value: z.array(ToolInfoMirror), notListed: z.object({ why: z.string(), source: z.string() }).optional().catch(undefined) }),
   z.object({ ok: z.literal(false), error: HubErrorMirror }),
 ])
-const callMirror = resultMirror(z.object({ data: z.unknown() }))
+/** The product's copy of the hub contract's bound (product code never imports the hub's values). */
+export const FAILED_READS_MAX = 201
+const readNames = z.array(z.string().regex(/^[a-z][a-z0-9_:]{0,49}$/)).max(FAILED_READS_MAX)
+/** How a script's reads went, beside `data` so the model never reads it. Absent from a hub deployed before it. */
+const failedReadsMirror = z.object({ failed: readNames, worked: readNames }).optional()
+const callMirror = resultMirror(z.object({ data: z.unknown(), failedReads: failedReadsMirror }))
 /** A proposing call's answer: `proposals` in their own field (hub contract.ts `CallToolValue`). */
-const proposingMirror = resultMirror(z.object({ data: z.unknown(), proposals: z.array(z.object({ tool: z.string().min(1).max(200), args: z.unknown() })).max(50).optional() }))
+const proposingMirror = resultMirror(z.object({ data: z.unknown(), failedReads: failedReadsMirror, proposals: z.array(z.object({ tool: z.string().min(1).max(200), args: z.unknown() })).max(50).optional() }))
 /** The one tool whose call may propose (hub registry.ts PROPOSING_TOOLS). */
 const PROPOSING_TOOL = 'code_run'
 /** A connection read's answer (hub registry.ts `ConnectionReadAnswer`). Anything else from a connection is a binding failure. */
@@ -680,6 +686,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
             if (!isHubCode(error.code)) return done('unknown_hub_code', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
             return refusedBy({ ...error, code: error.code })
           }
+          // Before the set is kept: a replay is answered from it and never reaches the hub again.
+          if (got.data.value.failedReads !== undefined) await deps.scripts!.rpc.noteFailedReads(grant.turnId, await auditInputSha256(args ?? {}), got.data.value.failedReads)
           run = await keepScript(leg.admitted, { data: got.data.value.data, proposals: got.data.value.proposals ?? [] }, deps.scripts!)
         }
         let text: string
@@ -717,6 +725,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         }
         return refusedBy({ ...error, code: error.code })
       }
+      // Kept on the turn, so a routine's run that missed reads says it couldn't check.
+      if (parsed.data.value.failedReads !== undefined) await deps.scripts?.rpc.noteFailedReads(grant.turnId, await auditInputSha256(args ?? {}), parsed.data.value.failedReads)
       // A value JSON can't carry (a BigInt, a cycle) is a binding failure, never an uncaught 500.
       let text: string
       // A connected tool's own error: its framed text goes to the model marked as an error, captured like any answer.

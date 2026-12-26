@@ -105,7 +105,7 @@ describe('the mark, roles and leftover rows in any order (Phase 9 P2)', () => {
     /** How each card was made: the admins' from the start, or a person's. */
     const madeAs = new Map<string, 'person' | 'admins'>()
     const hub = fakeHub(db, () => 'ok')
-    const port = () => openOutbox({ db, requestId: fresh('p'), now: () => now, schedule: async () => {}, facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => TOOLS }) })
+    const port = () => openOutbox({ db, requestId: fresh('p'), now: () => now, turnLive: async () => true, schedule: async () => {}, facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => TOOLS }) })
     const cards = async (state: string) => (await db.prepare('SELECT * FROM outbox_actions WHERE state = ? ORDER BY created_at_ms, id').bind(state).all<OutboxActionRow>()).results
     const at = (actorId: string) => ({ actorId, requestId: fresh('r'), nowMs: now })
 

@@ -36,7 +36,7 @@ import { DataExportCheckSchema } from '../../../shared/contract/data-access-chec
 import { ToolDisconnectResultSchema, ToolPausedInputSchema, ToolListSchema, ToolPausedResultSchema, ToolsDataSchema } from '../../../shared/contract/tools'
 import { PutSlackTeammateSchema, SlackLinkStartSchema, SlackTeammateSchema, TeammateChannelChoicesSchema } from '../../../shared/contract/slack'
 import { AvailableChannelsSchema, NotifyChannelListSchema, PutNotifyChannelsSchema } from '../../../shared/contract/notify-slack'
-import { ActionCardSchema, ActionItemsPageSchema, ActionsListSchema, AnswerActionInputSchema, ResolveActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema } from '../../../shared/contract/actions'
+import { ActionCardSchema, ActionItemsPageSchema, ActionsListSchema, AnswerActionInputSchema, ResolveActionInputSchema, StopActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema } from '../../../shared/contract/actions'
 import { PermissionSchema, PermissionsListSchema, RemovePermissionInputSchema } from '../../../shared/contract/permissions'
 import { AnswerQuestionInputSchema, QuestionSchema, QuestionsListSchema } from '../../../shared/contract/questions'
 import { ChatJobSchema } from '../../../shared/contract/jobs'
@@ -203,6 +203,7 @@ export const BODIES = {
   answerAction: AnswerActionInputSchema, undoAction: UndoActionInputSchema, resolveAction: ResolveActionInputSchema,
   // The asker's withdraw (route 126).
   withdrawAction: WithdrawActionInputSchema,
+  stopAction: StopActionInputSchema,
   removePermission: RemovePermissionInputSchema, answerQuestion: AnswerQuestionInputSchema,
   updateCeiling: UpdateCeilingInputSchema,
   connectionDetect: DetectInputSchema, connectionPrepare: PrepareConnectionInputSchema, connectionCredential: ConnectionCredentialInputSchema, connectionConfirm: ConfirmToolsInputSchema,

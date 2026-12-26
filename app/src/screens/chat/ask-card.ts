@@ -51,6 +51,8 @@ export type CardButton =
   | { kind: 'answer'; choice: ActionChoice; label: string; primary: boolean; key: string }
   | { kind: 'resolve'; outcome: ActionResolution; label: string; primary: boolean; key: string }
   | { kind: 'withdraw'; label: string; primary: boolean; key: string }
+  /** Stops what hasn't gone out yet of a bulk change going out. */
+  | { kind: 'stop'; label: string; primary: boolean; key: string }
   /** A No that says what should be different: it opens the form (ChangeForm.tsx), whose words go with the answer. */
   | { kind: 'change'; label: string; primary: boolean; key: string }
   /** An Admin's "Always allow this tool" on a connected tool's card: approves it and sets the tool's level (`levelTool`). */
@@ -89,7 +91,7 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
       if (whose !== null) return `Waiting for ${whose}`
       return card.kind === 'exact' ? 'Needs your approval' : 'Your Inhouse agent asks first'
     case 'approved': return 'Approved'
-    case 'sending': return card.purchaseOrder ? 'Being made' : 'Going out now'
+    case 'sending': return card.purchaseOrder ? 'Being made' : restStopped(card) !== undefined ? 'Stopped' : 'Going out now'
     // A batch some of whose items didn’t go out is partly done, not done.
     // A connected tool that answered with an error did nothing the person can count on.
     case 'sent': return card.purchaseOrder ? 'Approved' : card.toolError ? "Didn't work" : partOnly(card) ? 'Partly done' : 'Done'
@@ -139,6 +141,9 @@ export function resultText({ result, batch }: Pick<ActionCard, 'result' | 'batch
   return [`${(result ?? 'Sent').replace(/\.$/, '')}.`, ...(failed ? [`${fmtCount(failed, display())} didn’t go out.`] : []), ...(notRun ? [`${fmtCount(notRun, display())} didn’t run.`] : [])].join(' ')
 }
 
+/** The server's words once the rest of a bulk change was stopped, while what was already on its way finishes. */
+const restStopped = (card: ActionCard): string | undefined => (card.state === 'sending' && (card.batch || card.steps) ? card.lapsed : undefined)
+
 /** How a card that did nothing ends its line: a purchase order is made in Inhouse, so it never "goes out". */
 const nothingText = (card: ActionCard): string => (card.purchaseOrder ? 'No order was made.' : 'Nothing went out.')
 
@@ -150,7 +155,8 @@ export function outcomeOf(card: ActionCard, whose: Whose = null): string | null 
   switch (card.state) {
     case 'waiting': return null
     // An approval goes out at once (no hold since 2026-12-11): approved and sending read the same.
-    case 'approved': case 'sending': return card.purchaseOrder ? "I'm making the order now." : card.steps ? 'The steps are running, one at a time.' : card.batch ? "They're going out now." : "It's going out now."
+    case 'approved': case 'sending':
+      return restStopped(card) ?? (card.purchaseOrder ? "I'm making the order now." : card.steps ? 'The steps are running, one at a time.' : card.batch ? "They're going out now." : "It's going out now.")
     // A batch that went out in part keeps the server's count of what went out and adds how many didn't (its card stays in view: card-fold.ts).
     case 'sent': return resultText(card)
     case 'failed': case NEEDS_CHECK: return card.result ?? null
@@ -167,7 +173,7 @@ export const ALWAYS_ALLOW_TOOL = 'Always allow this tool'
 
 /**
  * The buttons, from `can` and the card's kind (N15): Allow once, Always allow and No on an ask card (Always allow first when the server
- * nudges it), Approve and No on an exact one, each with Change something beside its No (and an Admin's "Always allow this tool" on a connected tool's), and
+ * nudges it), Approve and No on an exact one, Stop the rest while a bulk change goes out, each with Change something beside its No (and an Admin's "Always allow this tool" on a connected tool's), and
  * the two answers to "Needs a check".
  */
 export function buttonsOf(card: ActionCard): CardButton[] {
@@ -188,6 +194,7 @@ export function buttonsOf(card: ActionCard): CardButton[] {
     // Stage 1 M3 (N25): the asker takes back a card someone else answers.
     if (can.withdraw) out.push({ kind: 'withdraw', label: 'Withdraw', primary: false, key: 'withdraw' })
   }
+  if (card.state === 'sending' && can.stopRest) out.push({ kind: 'stop', label: 'Stop the rest', primary: false, key: 'stop' })
   // A batch's unclear items are settled one at a time, in its full list (BatchSheet), never all at once from the card.
   if (card.state === NEEDS_CHECK && can.resolve && card.partDone) out.push({ kind: 'resolve', outcome: 'sent', label: 'Got it', primary: false, key: 'sent' })
   else if (card.state === NEEDS_CHECK && can.resolve && !card.batch) {
@@ -327,8 +334,8 @@ export type Answer = CardButton | { kind: 'list'; label: string; primary: true; 
 /** A batch's one answer once some of its items need a check: it opens the full list, where each is settled. */
 export const CHECK_EACH: Answer = { kind: 'list', label: 'Check each change', primary: true, key: CHECK_EACH_KEY }
 
-/** Whether a card's answers may still be pressed: only while it waits or needs a check. Every other state keeps them disabled. */
-export const answerable = (card: Pick<ActionCard, 'state'>): boolean => card.state === 'waiting' || card.state === NEEDS_CHECK
+/** Whether a card's answers may still be pressed: only while it waits or needs a check, or while the rest of it can be stopped. Every other state keeps them disabled. */
+export const answerable = (card: Pick<ActionCard, 'state' | 'can'>): boolean => card.state === 'waiting' || card.state === NEEDS_CHECK || card.can.stopRest === true
 
 /** Where a card is, which its looks follow: waiting for an answer, going out (approved or sending), or done (every other state). */
 export type Phase = 'wait' | 'going' | 'done'
@@ -378,6 +385,7 @@ export function captionOf(card: ActionCard, key: string, hides: Hides = false): 
     case 'change': return plain('Say what should be different. You get a new card to approve.')
     case 'deny': return plain('Nothing goes out.')
     case 'withdraw': return plain('Takes your request back. Nothing goes out.')
+    case 'stop': return plain(`What’s out or on its way stays. ${card.steps ? 'The rest of it, and the steps after it, don’t run.' : 'The rest doesn’t go out.'}`)
     case 'sent': return plain(card.partDone ? 'Marks it as seen. Nothing more goes out.' : 'Marks it as sent.')
     case 'failed': return plain('Marks it as not sent.')
     case CHECK_EACH_KEY: return plain('Opens every change, to say for each whether it went out.')
@@ -488,7 +496,7 @@ export function refusalOf(e: unknown): { text: string; current: ActionCard | nul
  * no permission was made and the answer stood as Allow once.
  */
 export function answeredToast(
-  choice: ActionChoice | 'change' | 'withdraw' | ActionResolution,
+  choice: ActionChoice | 'change' | 'withdraw' | 'stop' | ActionResolution,
   cards: { shown?: Pick<ActionCard, 'alwaysForRoutine' | 'purchaseOrder'>; answered?: Pick<ActionCard, 'routineChanged' | 'partDone'> } = {},
 ): string {
   if (cards.shown?.purchaseOrder) {
@@ -502,6 +510,7 @@ export function answeredToast(
   }
   switch (choice) {
     case 'withdraw': return 'Withdrawn. Nothing goes out.'
+    case 'stop': return 'Stopped. What’s out or on its way stays.'
     case 'once': return "Allowed once. It's going out now."
     case 'always':
       if (cards.answered?.routineChanged) return 'Allowed once. The routine changed, so it will ask again.'

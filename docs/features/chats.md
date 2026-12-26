@@ -1015,6 +1015,7 @@ Chat: a task in Slack (product; the demo shows one)
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
             instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
+            An answer that also holds a part from a newer build (after a server rollback) is still posted: only its text is read.
             A file Inhouse refused to save is named in the answer, never a bare "Done."; a long job names at its end those
             no later step saved. A job the monthly spending limit ended says so, not the per-job limit.
   Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat, a private channel), server/slack/conversation.test.ts,
@@ -1720,8 +1721,22 @@ Chat: your message
   Expected: your message is a Message at the end with a Bubble in the app's look (the `bubble` fill, rounded, the
             reading size, up to the prose measure); a long one shows eight lines with Show more on Bubble's collapsible;
             Copy and Edit sit beside it on desktop (hover or focus) and under it on a phone or touch screen; files show
-            under it
-  Covered:  e2e/conversation.spec.ts, e2e/conversation-polish.spec.ts
+            under it. Asking a question again in its place (Edit, Regenerate, or Try again on a failed answer) first takes
+            back the cards it still has waiting, those of its follow-up turns too, before the new answer starts, also after
+            a reload: only the new answer's card can be approved. A card goes whole: a fix with every step, a shared list with
+            every item, an earlier question's items on it included. Once part of a list was answered, what's left waits on a
+            card of its own: it goes when this question put something on it, and stays when it holds only other questions'.
+            One approved, going out or gone keeps its course, a later question's card stays, and so does every card when the
+            send is refused. Once the cards are taken back the question is in the chat: a pause that lands at that moment
+            cancels it there as it does a waiting message, and a release only makes it wait. Undo brings the old answer back
+            with its card reading "Withdrawn": it isn't asked again. Retry on a stopped answer leaves its cards on the
+            screen, and waiting
+  Covered:  e2e/conversation.spec.ts, e2e/conversation-polish.spec.ts, server/do/brand-agent/replaced-turn.test.ts (which
+            cards go and which stay, a list answered in part, a refused send, a pause or a release while they're taken back, a
+            send again under its key), src/state/chat-run.test.ts (the turn sent, after
+            a reload too; the demo's edited question and its Undo)
+  Gaps:     the agent isn't told a card was withdrawn this way unless its turn had been stopped; a card a stopped turn
+            was still making as the edited question went in (up to about 5 s) can land after it and wait
 
 Chat: time markers
   Path:     a chat (`#/chats/refunds`), or a new question
@@ -1764,7 +1779,9 @@ Chat: queue and edit
             message queued behind it. Send now keeps the model the message was queued with, after a reload too; one
             refused because that model was turned off goes on the one picked since. Send now, Edit and Remove on a
             message the server holds count once: its buttons are off until the server has taken it out of its queue,
-            and come back if that fails (nothing is sent then). Escape in an edit restores the draft. Asked again after
+            and come back if that fails (nothing is sent then). A message taken out of the queue leaves nothing in the task,
+            no question and no "You stopped your Inhouse agent.", live and after a reload; one stopped while it was being
+            answered keeps both. Escape in an edit restores the draft. Asked again after
             a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and files. Send now ends the
             answer it replaces even before that one started (still getting its runner, or back in the queue after a
             start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step
@@ -1782,7 +1799,8 @@ Chat: queue and edit
             src/screens/chat/queued-chip.test.ts (the line about lost files and quote),
             server/do/brand-agent/core.test.ts and server/do/brand-agent/jobs/engine.test.ts (a now message before the
             turn it replaces went live), server/questions/questions.test.ts, src/screens/chat/view.test.ts and
-            src/state/chat-run.test.ts (a message queued behind a question)
+            src/state/chat-run.test.ts (a message queued behind a question), src/screens/chat/view.test.ts and
+            server/do/brand-agent/projection.test.ts (a message taken out of the queue shows nothing)
   Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own; the
             chip's missing Send now while a question waits has no browser test; the demo sends a queued message right
             after the question instead of holding it
@@ -1903,17 +1921,20 @@ Chat: a proposed team rule
             after it, and so does one whose rule an Admin removed.
             A failed read says so with Try again in the buttons' place. A turn
             the person stopped keeps its card, and an Admin still decides on it: the proposal waits whatever became of the
-            turn. A person's own saved facts never show a card
+            turn. A person's own saved facts never show a card. In the demo the card is drawn as it stands from its first
+            frame, so opening the task moves no row
   Covered:  e2e/memory-approve.spec.ts (an Admin approves and reloads; a Member has no buttons), e2e/visual.spec.ts
             (`act-chat-team-rule`), src/screens/chat/MemoryCard.test.ts (each state, the press, late and failed reads,
             line breaks, no read once settled), src/screens/chat/open-messages.test.ts (one card per proposal),
             src/screens/chat/bubbles.test.ts (the card under the answer, live and ended),
             server/api/memory-approvals.test.ts (how a proposal stands, and who is given the words),
             server/mcp/tools/memory/tools.test.ts and server/do/brand-agent/proposed-rule.test.ts (the card a tool call
-            sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts
+            sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts,
+            e2e/motion/switch.spec.ts (the demo task opens without a row moving)
   Gaps:     no product browser spec (it needs a container turn that proposes a rule); proposals made before the card
             existed show none; how a settled one ended is read from `audit_log`, which has no index on `target_id`, so
-            that read grows with the log; the demo proposes no rule from a typed "Remember that"
+            that read grows with the log; the demo proposes no rule from a typed "Remember that"; in the product the card
+            reads how it stands after the thread shows, so an Admin's can grow as its buttons come in
 
 Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo PR 2, the demo)
   Path:     a product chat whose question became a long job, or the demo's seeded job chats (`catalog-audit`,

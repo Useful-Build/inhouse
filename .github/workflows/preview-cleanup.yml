@@ -1,7 +1,9 @@
 # Deletes the Workers Previews (pr-<number>, from preview.yml) of closed PRs. Daily for PRs closed in the last
-# 7 days, so a missed run or a deploy that finished just after a PR closed still gets cleaned up, or by hand for
-# another window: gh workflow run preview-cleanup [-f days=30]. Wrangler has no command that lists previews, so it
-# tries each closed PR and treats a preview that doesn't exist as already gone (a cheap not-found).
+# 3 days, so a missed run or a deploy that finished just after a PR closed still gets cleaned up, or by hand for
+# another window: gh workflow run preview-cleanup [-f days=30]. One run takes at most 256 PRs, so a longer window is
+# done in parts: -f days=14 -f until=10 takes the PRs closed between 14 and 10 days ago. Wrangler has no command
+# that lists previews, so it tries each closed PR and treats a preview that doesn't exist as already gone (a cheap
+# not-found).
 name: preview-cleanup
 
 on:
@@ -12,7 +14,11 @@ on:
       days:
         description: Delete previews of PRs closed in the last this many days (1 to 365)
         required: false
-        default: "7"
+        default: "3"
+      until:
+        description: Leave out PRs closed in the last this many days (0 to one less than days)
+        required: false
+        default: "0"
 
 permissions: {}
 
@@ -29,19 +35,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          DAYS: ${{ inputs.days || '7' }}
+          DAYS: ${{ inputs.days || '3' }}
+          UNTIL: ${{ inputs.until || '0' }}
         run: |
           [[ "$DAYS" =~ ^[0-9]+$ ]] && [ "$DAYS" -ge 1 ] && [ "$DAYS" -le 365 ] ||
             { echo "::error::days must be a whole number from 1 to 365"; exit 1; }
+          [[ "$UNTIL" =~ ^[0-9]+$ ]] && [ "$UNTIL" -lt "$DAYS" ] ||
+            { echo "::error::until must be a whole number smaller than days"; exit 1; }
           since=$(date -u -d "$DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
+          before=$(date -u -d "$UNTIL days ago" +%Y-%m-%dT%H:%M:%SZ)
           # Every closed PR, every page. A PR closed in the window was updated in it too.
-          numbers=$(SINCE="$since" gh api --paginate "repos/$REPO/pulls?state=closed&sort=updated&direction=desc&per_page=100" \
-            --jq '.[] | select(.closed_at >= env.SINCE) | .number')
+          numbers=$(SINCE="$since" BEFORE="$before" gh api --paginate "repos/$REPO/pulls?state=closed&sort=updated&direction=desc&per_page=100" \
+            --jq '.[] | select(.closed_at >= env.SINCE and .closed_at < env.BEFORE) | .number')
           prs=$(jq -cs . <<< "$numbers")
           count=$(jq length <<< "$prs")
           # A matrix holds at most 256 jobs.
-          [ "$count" -le 256 ] || { echo "::error::$count PRs closed since $since. Use a smaller days."; exit 1; }
-          echo "Closed since $since: $prs"
+          [ "$count" -le 256 ] || { echo "::error::$count PRs closed between $since and $before. Use a smaller window."; exit 1; }
+          echo "Closed between $since and $before: $prs"
           echo "prs=$prs" >> "$GITHUB_OUTPUT"
 
   delete:

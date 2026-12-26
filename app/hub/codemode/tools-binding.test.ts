@@ -118,9 +118,12 @@ describe('an updated tool keeps working inside a script; a paused connection is 
     // A paused connection lists no tool (read.ts `readToolsOf`), so its object refuses the name before connectionCall.
     await expect(api.call('opn', 'notes_search', { query: 'fern' })).rejects.toThrow(/^unknown_tool: /)
     expect(toolCalls(url)).toEqual([])
+    // The hub says why, so it's a read that failed, not a made-up name.
+    expect(api.reads).toEqual({ failed: ['opn_notes_search'], worked: [] })
     expect((await w.core(id('opn')).setPaused(id('opn'), false)).ok).toBe(true)
     expect(await api.call('opn', 'notes_search', { query: 'fern' })).toMatchObject({ dropped: 0 })
     expect(toolCalls(url)).toHaveLength(1)
+    expect(api.reads).toEqual({ failed: [], worked: ['opn_notes_search'] })
   })
 })
 

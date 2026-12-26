@@ -31,6 +31,7 @@ import { itemsOf, orderDetail, type Item } from './mock-actions-items'
 import type { RawBatch, ToolKey, RawOperation, RawSingle, RawCeiling } from './mock-actions-raw'
 import { spendRow } from './mock-spend'
 import { orderMade, orderRow, type ProposedOrder } from './mock-order'
+import { batchGoing, batchItemsBack, batchStopped } from './mock-batch-run'
 import { answeredGroup, groupCard, runGroup, type Group } from './mock-group'
 import { instantOf as instant } from '../lib/format'
 
@@ -367,9 +368,8 @@ export class MockActions {
       row.sendAtMs = saved.sendAtMs
       if (saved.finalAtMs !== undefined) row.finalAtMs = saved.finalAtMs
       if (saved.markMoved === true) row.markMoved = true
-      // A batch's items follow its card: said no to or taken back, none goes; gone out, each did (the seeded partial one keeps its own).
-      if (row.card.batch && (row.card.state === 'denied' || row.card.state === 'withdrawn')) row.items = row.items.map(i => ({ ...i, state: 'withdrawn' as const }))
-      else if (row.card.batch && row.card.state === 'sent' && !raw.batches.some(b => b.id === row.card.id && b.settled)) row.items = row.items.map(i => ({ ...i, state: 'sent' as const, result: raw.resolved.sent }))
+      // A batch's items follow its card (the seeded partial one keeps its own).
+      if (row.card.batch && !raw.batches.some(b => b.id === row.card.id && b.settled)) row.items = batchItemsBack(row.card, row.items, raw.resolved.sent)
     }
     this.grants = snap.grants.slice()
     this.granted = snap.granted
@@ -379,13 +379,15 @@ export class MockActions {
   /** Reset demo: every card waits again, and only the seeded permissions stand. */
   reset() { this.rows = this.fresh(); this.grants = this.freshGrants(); this.asked = this.freshQuestions(); this.granted = 0; this.ceilingEdits.clear() }
 
-  /** The row, sent once its hold has passed on the demo clock (the send takes no time here), told as `action.updated` tells it. */
-  private settled(row: Row): Row {
+  /** The row, sent once its hold has passed on the demo clock (a long bulk change pass by pass, unless `whole`), told as `action.updated` tells it. */
+  private settled(row: Row, whole = false): Row {
     if (row.card.id === raw.closeTicket.memberId && this.memberApproves(row)) return row
     if (row.group) return this.ran(row, row.group)
-    if (row.card.state === 'approved' && row.sendAtMs !== null && this.h.now() >= row.sendAtMs) {
+    if ((row.card.state === 'approved' || row.card.state === 'sending') && row.sendAtMs !== null && this.h.now() >= row.sendAtMs) {
       // The claim checks the post's scope again (server/outbox/claim.ts): a channel that isn't listed lapses it, it doesn't go out.
       if (row.operation && !this.listed(row.operation)) { this.sendBack(row, raw.lapsed.channel_not_listed); return row }
+      const going = whole ? null : batchGoing(row, this.h.now() - row.sendAtMs, raw.resolved.sent)
+      if (going) { if (going.card.rev !== row.card.rev) this.h.changed({ actionId: row.card.id, rev: going.card.rev }); return Object.assign(row, going) }
       const n = row.card.batch?.itemCount ?? 0
       row.items = row.items.map(i => (i.n <= n ? { ...i, state: 'sent' as const, result: 'Sent.' } : i))
       const result = row.card.batch ? raw.batchResult.replaceAll('{n}', String(n)) : row.card.purchaseOrder ? orderMade(row.card.purchaseOrder, row.sendAtMs) : row.card.id === raw.refund.id ? raw.refund.result : raw.resolved.sent
@@ -506,15 +508,31 @@ export class MockActions {
     return this.view(row)
   }
 
-  /** A tool removed (route 171): its cards waiting, or approved and not out yet, are withdrawn, as the server's remove does. */
-  connectionRemoved(accountId: string) {
-    for (const row of this.rows.map(r => this.settled(r)).filter(r => r.card.tool.accountId === accountId && (r.card.state === 'waiting' || r.card.state === 'approved'))) {
-      const { waitingFor: _w, ...card } = row.card
-      row.card = { ...card, state: 'withdrawn', rev: card.rev + 1, can: NONE, lapsed: raw.withdrawn.account_changed }
-      row.sendAtMs = null; row.finalAtMs = this.h.now(); this.h.changed({ actionId: row.card.id, rev: row.card.rev })
+  /** Someone stops what's left of a bulk change going out (server/outbox/batch/stop-rest.ts). A whole fix's step is out in one pass here, so none offers it. */
+  stop(id: string, ifRev: number): ActionCard {
+    const row = this.settled(this.find(id))
+    if (row.card.rev !== ifRev || !row.card.can.stopRest) this.conflict(row)
+    Object.assign(row, batchStopped(row, NONE, raw.batchStopped), { sendAtMs: null, finalAtMs: this.h.now() }); this.h.followedUp(); return this.view(row)
+  }
+  /** A question asked again in place of the one these cards came with: the ones still waiting are taken back, each whole (server/outbox/replaced.ts). */
+  replaced(ids: readonly string[]) {
+    for (const row of this.rows.map(r => this.settled(r)).filter(r => ids.includes(r.card.id) && r.card.state === 'waiting' && r.card.askedBy === this.h.meId)) {
+      const { waitingFor: _w, lapsed: _l, ...card } = row.card
+      row.card = row.group ? answeredGroup(card, 'withdrawn', NONE) : { ...card, state: 'withdrawn', rev: card.rev + 1, can: NONE }
+      row.items = row.items.map(i => ({ ...i, state: 'withdrawn' as const }))
+      row.finalAtMs = this.h.now(); this.h.changed({ actionId: row.card.id, rev: row.card.rev })
     }
   }
 
+  /** A tool removed (route 171): its cards waiting, or approved and not out yet, are withdrawn, as the server's remove does. */
+  connectionRemoved(id: string) { this.over(id, ['waiting', 'approved'], raw.withdrawn.account_changed) }
+  /** A connection's tools that are reads now (route 169) run without asking: its waiting cards for one are withdrawn (server/outbox/now-reads.ts). */ toolsRead(id: string, reads: ReadonlySet<string>) { if (reads.has(raw.closeTicket.tool)) this.over(id, ['waiting'], raw.withdrawn.now_reads) }
+  private over(id: string, states: ActionCard['state'][], lapsed: string) {
+    for (const row of this.rows.map(r => this.settled(r)).filter(r => r.card.tool.accountId === id && states.includes(r.card.state))) {
+      const { waitingFor: _w, ...card } = row.card
+      Object.assign(row, { card: { ...card, state: 'withdrawn', rev: card.rev + 1, can: NONE, lapsed }, sendAtMs: null, finalAtMs: this.h.now() }); this.h.changed({ actionId: card.id, rev: card.rev + 1 })
+    }
+  }
   items(id: string, after: number): ActionItemsPage {
     const step = this.present().map(r => this.settled(r)).flatMap(r => r.group?.steps ?? []).find(s => s.card.id === id)
     const row = step ?? this.settled(this.find(id))
@@ -525,11 +543,11 @@ export class MockActions {
   }
 
   /**
-   * The agent was paused: an approval already went out at once (no hold since 2026-12-11) and stays sent; a
-   * waiting card takes no approval until it's resumed (`answer`).
+   * The agent was paused: an approval already went out at once (no hold since 2026-12-11) and stays sent, a long bulk change
+   * whole; a waiting card takes no approval until it's resumed (`answer`).
    */
   pause() {
-    for (const row of this.rows) this.settled(row)
+    for (const row of this.rows) this.settled(row, true)
   }
   /**
    * The member's own Larkdesk card follows the mark, as the server's answer and claim read it. Marked, it's

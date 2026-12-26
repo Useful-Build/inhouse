@@ -25,6 +25,7 @@ import { hubError } from '../index/errors'
 import { FIELD_NOT_ALLOWED } from '../signin/provider'
 import { checkVariables } from '../scope/variables'
 import { SCRIPT_PROPOSALS_MAX } from '../index/contract'
+import { FAILED_READS_MAX } from '../index/schemas'
 import { DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES } from './caps'
 import type { ScriptTools } from './types'
 
@@ -56,6 +57,18 @@ const SHOPIFY_SERVER = 'shopify'
 
 export const jsonBytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v) ?? 'null').byteLength
 
+/** Refusals of the request itself: the script's own mistake, which it corrects, not a source that couldn't be read. */
+const SCRIPT_MISTAKES: ReadonlySet<HubError['code']> = new Set(['invalid_args', 'unknown_tool'])
+
+type Read = { name: string }
+
+/** FNV-1a: tells two queries apart without keeping their text. */
+function shortHash(text: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
 /** A `tools` name part as a script may pass it: short and plain, or the call is refused before anything is asked. */
 const NAME_PART = /^[a-z0-9_]{1,64}$/
 
@@ -82,6 +95,11 @@ export class ScriptApi {
   #closed = false
   #tail: Promise<unknown> = Promise.resolve()
   readonly #sources = new Set<string>()
+  /** Read names whose last answer failed, and those whose last one worked. */
+  readonly #failed = new Set<string>()
+  readonly #worked = new Set<string>()
+  /** Reads asked for and not answered: queued, cut off, or past the call cap. Each counts as failed. */
+  readonly #open = new Set<Read>()
   /** When Shopify last asked this script to wait until (a rate_limited answer's retryAfterMs); 0 for no wait. */
   #shopifyWaitUntil = 0
 
@@ -108,6 +126,42 @@ export class ScriptApi {
     return [...this.#sources].sort()
   }
 
+  /** How the script's reads went, by name, or null when it asked for none. */
+  get reads(): { failed: string[]; worked: string[] } | null {
+    const failed = new Set([...this.#failed, ...[...this.#open].map(r => r.name)])
+    const worked = [...this.#worked].filter(n => !failed.has(n))
+    if (failed.size === 0 && worked.length === 0) return null
+    return { failed: [...failed].slice(0, FAILED_READS_MAX), worked: worked.slice(0, FAILED_READS_MAX) }
+  }
+
+  #ask(name: string): Read {
+    const read = { name }
+    this.#open.add(read)
+    return read
+  }
+
+  #askTool(server: unknown, tool: unknown): Read | null {
+    if (typeof server !== 'string' || typeof tool !== 'string' || !NAME_PART.test(server) || !NAME_PART.test(tool)) return null
+    const name = this.#tools.name(server, tool)
+    return name === null ? null : this.#ask(name)
+  }
+
+  /** The read worked, so it and every name in `also` has no failure left. */
+  #got(read: Read, ...also: string[]): void {
+    this.#open.delete(read)
+    for (const name of [read.name, ...also]) {
+      this.#failed.delete(name)
+      this.#worked.add(name)
+    }
+  }
+
+  /** The read's call ended with no answer: refused, failed or thrown. Nothing when it was already settled. */
+  #lost(read: Read): void {
+    if (!this.#open.delete(read)) return
+    this.#failed.add(read.name)
+    this.#worked.delete(read.name)
+  }
+
   close(): void {
     this.#closed = true
   }
@@ -119,12 +173,12 @@ export class ScriptApi {
 
   graphql(query: unknown, variables?: unknown): Promise<{ data: unknown }> {
     if (this.#closed) return Promise.reject(this.#refusedClosed())
-    if (++this.#calls > MAX_CALLS) return Promise.reject(new Error(CODE_CALLS_MESSAGE))
-    if (typeof query !== 'string') return Promise.reject(new Error(scriptErrorText(hubError('invalid_args'))))
     // Plain JSON only, at every depth, at most 16 KiB: a function or stub never reaches the hub's JSON.stringify.
     const vars = checkVariables(variables)
-    if (!vars.ok) return Promise.reject(new Error(scriptErrorText(hubError('invalid_args'))))
-    return this.#queue(() => this.#send(query, vars.value))
+    const read = typeof query === 'string' && vars.ok ? this.#ask(`graphql:${shortHash(JSON.stringify([query, vars.value ?? null]))}`) : null
+    if (++this.#calls > MAX_CALLS) return Promise.reject(new Error(CODE_CALLS_MESSAGE))
+    if (typeof query !== 'string' || !vars.ok) return Promise.reject(new Error(scriptErrorText(hubError('invalid_args'))))
+    return this.#queue(() => this.#send(query, vars.value, read!), read)
   }
 
   /** `tools.<server>.<tool>(args)`: through the backend, with every check it and the hub make. */
@@ -133,7 +187,10 @@ export class ScriptApi {
     const tools = this.#tools
     // A call that may be a proposal is counted in its turn, once the backend said it isn't one (#sendTool).
     const proposing = tools.propose !== undefined
-    if (!proposing && ++this.#calls > MAX_CALLS) return Promise.reject(new Error(CODE_CALLS_MESSAGE))
+    if (!proposing && ++this.#calls > MAX_CALLS) {
+      this.#askTool(server, tool)
+      return Promise.reject(new Error(CODE_CALLS_MESSAGE))
+    }
     // The hard cap on a proposing script's calls, before anything of the call is read or queued.
     if (proposing && ++this.#dispatches > MAX_PROPOSING_DISPATCHES) return Promise.reject(new Error(DISPATCH_MESSAGE))
     if (typeof server !== 'string' || typeof tool !== 'string' || !NAME_PART.test(server) || !NAME_PART.test(tool)) {
@@ -147,11 +204,15 @@ export class ScriptApi {
       return Promise.reject(new Error(scriptErrorText(hubError('invalid_args'))))
     }
     const plain = checked.value ?? {}
-    return this.#queue(() => this.#sendTool(tools, server, tool, plain))
+    const read = this.#askTool(server, tool)
+    return this.#queue(() => this.#sendTool(tools, server, tool, plain, read), read)
   }
 
-  #queue<T>(fn: () => Promise<T>): Promise<T> {
-    const turn = this.#tail.then(fn)
+  #queue<T>(fn: () => Promise<T>, read: Read | null): Promise<T> {
+    const turn = this.#tail.then(fn).catch((e: unknown) => {
+      if (read) this.#lost(read)
+      throw e
+    })
     this.#tail = turn.catch(() => {})
     return turn
   }
@@ -180,28 +241,38 @@ export class ScriptApi {
     this.#shopifyWaitUntil = Math.max(this.#shopifyWaitUntil, Math.min(this.#now() + e.retryAfterMs, this.#startedAt + DEADLINE_MS))
   }
 
-  async #send(query: string, variables: Record<string, unknown> | undefined): Promise<{ data: unknown }> {
+  async #send(query: string, variables: Record<string, unknown> | undefined, read: Read): Promise<{ data: unknown }> {
     if (this.#closed) throw this.#refusedClosed()
+    // A query stopped by a size cap is asked again smaller, in other text: any later query that works clears it.
+    const tooLarge = (): Error => {
+      read.name = 'graphql'
+      return new Error(CODE_BYTES_MESSAGE)
+    }
     // Nothing left to read (the total reached, or crossed): nothing more goes upstream.
-    if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(CODE_BYTES_MESSAGE)
+    if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw tooLarge()
     const held = this.#shopifyHeld()
     if (held) throw held
     const r = await this.#client.graphql(query, variables, this.#apiVersion)
     // An answer that lands after the deadline is dropped.
     if (this.#closed) throw this.#refusedClosed()
     if (!r.ok) {
+      if (SCRIPT_MISTAKES.has(r.error.code)) this.#open.delete(read)
+      // A query refused as wrong is corrected in other text, so any later query that works clears it. A missing
+      // permission isn't the query's fault: only the same query working clears that.
+      else if (r.error.code === 'result_too_large' || (r.error.code === 'upstream_rejected' && !r.error.message.includes('ACCESS_DENIED'))) read.name = 'graphql'
       this.#noteShopify(r.error)
       throw new Error(this.#shopifyText(r.error))
     }
     this.#bytes += jsonBytes(r.value.data)
     if (this.#bytes > MAX_READ_BYTES) {
       this.#spent = true
-      throw new Error(CODE_BYTES_MESSAGE)
+      throw tooLarge()
     }
+    this.#got(read, 'graphql')
     return { data: r.value.data }
   }
 
-  async #sendTool(tools: ScriptTools, server: string, tool: string, args: Record<string, unknown>): Promise<unknown> {
+  async #sendTool(tools: ScriptTools, server: string, tool: string, args: Record<string, unknown>, read: Read | null): Promise<unknown> {
     if (this.#closed) throw this.#refusedClosed()
     // Nothing left to read: nothing more goes upstream.
     if (this.#spent || this.#bytes >= MAX_READ_BYTES) throw new Error(CODE_BYTES_MESSAGE)
@@ -214,6 +285,8 @@ export class ScriptApi {
       const p = await tools.propose(server, tool, args)
       if (this.#closed) throw this.#refusedClosed()
       if (p !== null) {
+        // A write, not a read.
+        if (read) this.#open.delete(read)
         if (!p.ok) {
           // A refused proposal is one of the script's calls (a recorded one isn't).
           if (++this.#calls > MAX_CALLS) throw new Error(CODE_CALLS_MESSAGE)
@@ -240,6 +313,8 @@ export class ScriptApi {
       this.#spent = true
       throw new Error(CODE_BYTES_MESSAGE)
     }
+    if (read && r.ok) this.#got(read)
+    else if (read && !r.ok && !r.unread && SCRIPT_MISTAKES.has(r.error.code)) this.#open.delete(read)
     if (!r.ok) throw new Error(r.fixed ?? (server === SHOPIFY_SERVER ? this.#shopifyText(r.error) : scriptErrorText(r.error)))
     if (r.source !== undefined) this.#sources.add(r.source)
     return r.value

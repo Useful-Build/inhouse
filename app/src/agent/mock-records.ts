@@ -78,7 +78,14 @@ export class MockAgentRecords extends MockAgentCore {
     return {
       detect: url => step(c => c.detect(url)),
       prepare: input => step(c => c.prepare(input)),
-      confirmTools: (id, input) => step(c => c.confirmTools(id, input)),
+      // As route 169: a tool that is a read now runs without asking, so its waiting cards are withdrawn.
+      confirmTools: (id, input) => step(c => ({ r: c.confirmTools(id, input), tools: c.tools(id).tools })).then(async ({ r, tools }) => {
+        const a = await this.demoActions()
+        a.toolsRead(id, new Set(tools.filter(t => t.mode === 'read' && t.hidden === null).map(t => t.name)))
+        this.persistActions()
+        this.approvalsListeners.forEach(l => l())
+        return this.asksChanged(r)
+      }),
       setTrusted: (id, input) => step(c => c.setTrusted(id, input)),
       startSignIn: id => step(c => c.startSignIn(id)).then(
         s => s ?? this.rejected('unavailable', "Signing in isn't available in this demo.", false),
@@ -179,6 +186,7 @@ export class MockAgentRecords extends MockAgentCore {
   }
   resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)).then(this.asksChanged) }
   withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)).then(this.asksChanged) }
+  stopAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.stop(id, ifRev)).then(this.asksChanged) }
   /** A question or a card stopped waiting (or a question started): the bell reads what waits again. */
   private asksChanged = <T>(out: T): T => { this.questionsRev++; this.listeners.forEach(l => l()); return out }
   actionItems(id: string, after: number): Promise<ActionItemsPage> { return this.acted(a => a.items(id, after)) }
@@ -203,6 +211,15 @@ export class MockAgentRecords extends MockAgentCore {
   questionAsked() { this.persistActions(); this.questionsRev++; this.listeners.forEach(l => l()) }
   loadActions(): Promise<MockActions> { return this.demoActions() }
   loadedActions(): MockActions | null { return this.actionsInstance }
+  takeBackCards(messages: readonly StoredMessage[], turnId: string): void {
+    const at = messages.findIndex(m => m.turnId === turnId)
+    if (at < 0) return
+    // The person's message and all that came under it, up to their next (the server's core-admit.ts `replacedTurns`).
+    const from = messages.findLastIndex((m, i) => i <= at && m.role === 'user')
+    const next = messages.findIndex((m, i) => i > at && m.role === 'user')
+    const ids = messages.slice(Math.max(0, from), next < 0 ? undefined : next).flatMap(m => (m.role === 'agent' && m.part.type === 'ask' ? [m.part.actionId] : []))
+    if (ids.length > 0) void this.acted(a => a.replaced(ids)).then(this.asksChanged)
+  }
   loadJobs(): Promise<MockJobs> { return this.demoJobs() }
   loadedJobs(): MockJobs | null { return this.jobsInstance }
   async job(chatId: string): Promise<Job | null> { return (await this.demoJobs()).job(chatId) }
@@ -230,6 +247,9 @@ export class MockAgentRecords extends MockAgentCore {
 
   waitingMemory(): Promise<WaitingMemory[]> {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', WAITING_REFUSED, false)
+    return Promise.resolve(this.waitingFacts())
+  }
+  private waitingFacts(): WaitingMemory[] {
     // A change goes with its line: one the person forgot, or a brand with no such rule yet, has nothing to change.
     const counts = new Set(this.read().memory.team.flatMap(g => g.lines.map(l => l.key)).filter(k => !this.state.forgot[k]))
     const facts = this.server.memoryWaiting.filter(l => (l.proposed === undefined && l.retiring !== true) || counts.has(l.key)).map(l => {
@@ -237,7 +257,7 @@ export class MockAgentRecords extends MockAgentCore {
       this.seen[rec] = this.rev(rec, l.rev)
       return { ...l, rev: this.rev(rec, l.rev), scope: 'brand' as const, waiting: true as const, kind: 'memory' as const }
     })
-    return Promise.resolve([...facts].reverse())
+    return [...facts].reverse()
   }
   reviewMemory(key: string, rev: number, approved: boolean) {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
@@ -254,14 +274,17 @@ export class MockAgentRecords extends MockAgentCore {
     const memoryApproved = approved ? [...this.server.memoryApproved.filter(l => l.key !== key), { ...rest, text: proposed ?? line.text }] : this.server.memoryApproved
     return this.writeRecs([[rec, line.rev]], {}, { memoryWaiting, memoryApproved, memoryDecided })
   }
-  async memoryProposal(key: string, rev: number): Promise<ProposalStanding> {
+  memoryStandingNow(key: string, rev: number): ProposalStanding | undefined {
     const decided = this.server.memoryDecided[`${key}@${rev}`]
     if (decided !== undefined) return { state: decided ? 'approved' : 'rejected' }
     if (this.state.forgot[key]) return { state: 'removed' }
     const line = this.server.memoryWaiting.find(l => l.key === key)
-    if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for approval.', false)
-    const now = this.me()?.can.approveMemory ? (await this.waitingMemory()).find(l => l.key === key) : undefined
+    if (!line) return undefined
+    const now = this.me()?.can.approveMemory ? this.waitingFacts().find(l => l.key === key) : undefined
     return { state: this.rev(`memory:${key}`, line.rev) === rev ? 'waiting' : 'replaced', ...(now ? { now } : {}) }
+  }
+  async memoryProposal(key: string, rev: number): Promise<ProposalStanding> {
+    return this.memoryStandingNow(key, rev) ?? this.rejected(NOT_FOUND, 'That rule no longer waits for approval.', false)
   }
   setSetting(key: string, value: string | null) {
     const row = settingRow(key)

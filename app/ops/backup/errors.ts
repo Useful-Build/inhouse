@@ -8,9 +8,12 @@ export type BackupErrorCode =
 
 export class BackupError extends Error {
   readonly code: BackupErrorCode
-  constructor(code: BackupErrorCode, detail: string) {
+  /** A table's name from the rules, never a value: the one part of the detail a log may carry. */
+  readonly table: string | undefined
+  constructor(code: BackupErrorCode, detail: string, table?: string) {
     super(`backup: ${code} (${detail})`)
     this.code = code
+    this.table = table
     this.name = 'BackupError'
   }
 }

@@ -142,6 +142,16 @@ const route = (f: ReturnType<typeof fakeHub>, method: string, id: string, body?:
 }
 const confirm = (f: ReturnType<typeof fakeHub>, id: string, ifRev: number, tools: { name: string; defHash: string; mode: 'read' | 'write' | 'off' }[]) =>
   confirmConnectionTools(route(f, 'PUT', id, { generation: 1, ifRev, tools }))
+/** A card waiting for one of the connection's tools. */
+async function waitingCard(id: string, tool: string): Promise<string> {
+  const card = `ac_${slug()}`
+  await db.prepare(
+    `INSERT INTO outbox_actions (id, state, verdict, asked_by, approver, approver_kind, origin, via, chat_id, account_id, account_gen, operation, policy_rev, scope_json,
+       scope_key, args_json, payload_hash, records, units, card_json, created_at_ms, updated_at_ms, expires_at_ms)
+     VALUES (?, 'waiting', 'exact', 'm_x', 'role:admin', 'admins', 'chat', 'tool', 'c_x', ?, 1, 'mcp.tool.call', 1, ?, 'k', '{}', ?, 1, 1, '{}', ?, ?, ?)`,
+  ).bind(card, id, JSON.stringify({ connection: id, tool }), card, T, T, T + 7 * 86_400_000).run()
+  return card
+}
 const WRITE_ON = [{ name: 'notes_read', defHash: H('a'), mode: 'read' as const }, { name: 'notes_write', defHash: H('b'), mode: 'write' as const }]
 
 /** The turn's prompt over this D1. The accounts read is stubbed (none connected). */
@@ -363,4 +373,17 @@ describe('routes 69 and 166: a sign-in again or a new key over confirmed tools i
     expect(await db.prepare('SELECT state, generation FROM tool_connections WHERE account_id = ?').bind(id).first()).toEqual({ state: 'live', generation: 2 })
     expect(await promptConnections(db, true, null)).toEqual(named(s))
   })
+})
+
+it('169 that makes a tool a read withdraws its waiting cards before it answers, and tells each one\'s task', async () => {
+  const f = fakeHub()
+  const id = await seed(f, slug())
+  const [read, write] = [await waitingCard(id, 'notes_read'), await waitingCard(id, 'notes_write')]
+  const told: string[] = []
+  const c = route(f, 'PUT', id, { generation: 1, ifRev: 1, tools: WRITE_ON })
+  const BRAND_AGENT = { getByName: () => ({ actionChanged: async (card: string) => { told.push(card) } }) }
+  expect((await confirmConnectionTools({ ...c, env: { ...c.env, BRAND_AGENT } } as unknown as typeof c)).status).toBe(200)
+  expect(told).toEqual([read])
+  const states = await db.prepare('SELECT id, state FROM outbox_actions WHERE id IN (?, ?)').bind(read, write).all<{ id: string; state: string }>()
+  expect(Object.fromEntries(states.results.map(r => [r.id, r.state]))).toEqual({ [read]: 'withdrawn', [write]: 'waiting' })
 })

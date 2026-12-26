@@ -30,7 +30,9 @@ import { ceiling, insertGrant } from '../permissions/test-support.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, requestCtx, tagKey, world } from '../outbox/test-support.ts'
 import { timing } from '../outbox/timing.ts'
 import { outboxFacts } from '../outbox/facts.ts'
-import { handleHub, type ReadGatewayLike } from './hub.ts'
+import { REFUSAL_TEXT } from '../outbox/words.ts'
+import { FAILED_READS_MAX, handleHub, type ReadGatewayLike } from './hub.ts'
+import { FAILED_READS_MAX as HUB_FAILED_READS_MAX } from '../../hub/index/schemas.ts'
 import { HubTurnCache } from './hub.ts'
 import { ACTION_WORDS } from './actions.ts'
 import { handleEgress } from './index.ts'
@@ -78,6 +80,7 @@ class BrandAgentFace extends RpcTarget {
   scriptRun(...a: Parameters<ScriptRpc['scriptRun']>) { return this.#fake.scriptRun(...a) }
   keepScriptRun(...a: Parameters<ScriptRpc['keepScriptRun']>) { return this.#fake.keepScriptRun(...a) }
   markScriptPlain(...a: Parameters<ScriptRpc['markScriptPlain']>) { return this.#fake.markScriptPlain(...a) }
+  noteFailedReads(...a: Parameters<ScriptRpc['noteFailedReads']>) { return this.#fake.noteFailedReads(...a) }
   beginAskWait(...a: Parameters<ScriptRpc['beginAskWait']>) { return this.#fake.beginAskWait(...a) }
   endAskWait(...a: Parameters<ScriptRpc['endAskWait']>) { return this.#fake.endAskWait(...a) }
   askTurnLive(...a: Parameters<ScriptRpc['askTurnLive']>) { return this.#fake.askTurnLive(...a) }
@@ -96,7 +99,7 @@ class BrandAgentFace extends RpcTarget {
   }
 }
 
-type Answer = { data: unknown; proposals?: { tool: string; args: unknown }[] }
+type Answer = { data: unknown; failedReads?: { failed: string[]; worked: string[] }; proposals?: { tool: string; args: unknown }[] }
 
 /** A hub whose code_run answers `answer` (each call takes the next one); every call and its options kept. */
 function fakeHub(answers: Answer[]) {
@@ -107,7 +110,7 @@ function fakeHub(answers: Answer[]) {
     callTool: async (_scope: CallerScope, name: string, _args: unknown, options?: CallToolOptions) => {
       calls.push({ name, options })
       const a = answers[Math.min(calls.length - 1, answers.length - 1)]!
-      return { ok: true, value: options?.propose ? a : { data: a.data } }
+      return { ok: true, value: options?.propose ? a : { data: a.data, ...(a.failedReads === undefined ? {} : { failedReads: a.failedReads }) } }
     },
   }
   return { hub, calls, lists }
@@ -233,6 +236,16 @@ describe('under the threshold (failure 2)', () => {
     expect(all[0]).toMatchObject({ kind: 'single', state: 'approved', verdict: 'run', send_at_ms: T0 + timing().holdMs, tool_use_id: `${s.toolUseId}#1` })
     expect(out.proposals!.proposals[0]).toMatchObject({ n: 1, status: 'approved', approval_id: all[0]!.id })
     expect(s.rpc.calls.filter(c => c.method === 'poke')).toHaveLength(1)
+  })
+
+  it.each([['covered by a permission', true], ['asked on cards', false]])('a Stop after the first of three changes leaves the other two unmade (%s)', async (_name, covered) => {
+    if (covered) await grant()
+    const w = setup([{ data: null, proposals: [1, 2, 3].map(n => ({ tool: 'shopify_order_tag_add', args: { orderIds: [`gid://shopify/Order/${n}`], tags: ['vip'] } })) }])
+    w.rpc.actionChanged = async () => { w.rpc.askTurnLiveAnswer = false }
+    const { proposals } = await w.run()
+    expect(await rows()).toHaveLength(1)
+    expect(proposals!.proposals.map(p => p.status)).toEqual([covered ? 'approved' : 'waiting', 'refused', 'refused'])
+    expect(proposals!.proposals[2]!.message).toBe(REFUSAL_TEXT.turn_over)
   })
 
   it('a revoked grant lets nothing run: the proposal waits on a card', async () => {
@@ -471,7 +484,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const write = (text: string) => ({ tool: 'notes_notes_write', args: { folder: 'ops', text } })
     // Control: the same admin's own call to the same tool runs on its switch (approved at the insert, no card).
     const own = await openOutbox({
-      db, requestId: fresh('req'), now: () => T0, schedule: async () => {},
+      db, requestId: fresh('req'), now: () => T0, turnLive: async () => true, schedule: async () => {},
       facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES(true, 'write')] }),
     }).request(
       requestCtx({ nowMs: T0, asker: { memberId: ASKER, role: 'admin' }, chatId: 'c_k3_own', invocation: { runId: 'r_k3', turnId: 't_k3_own', toolUseId: fresh('tu') } }),
@@ -567,5 +580,41 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const out = await s.run()
     expect(out.proposals!.proposals.every(p => p.status === 'refused' && p.message === SCRIPT_WORDS.tooManyRecords)).toBe(true)
     expect(await rows()).toEqual([])
+  })
+})
+
+describe('a script\'s failed reads', () => {
+  const data = { result: { orders: 0 }, calls: 2, ms: 5 }
+  const noted = (s: ReturnType<typeof setup>) => s.rpc.calls.filter(c => c.method === 'noteFailedReads').map(c => c.args)
+
+  it('the bound is the hub contract\'s', () => {
+    expect(FAILED_READS_MAX).toBe(HUB_FAILED_READS_MAX)
+  })
+
+  const reads = { failed: ['desk_search'], worked: ['graphql'] }
+
+  for (const [leg, admit] of [['a plain read', 'no_match'], ['a proposing call', 'ok']] as const) {
+    it(`${leg}: kept on the turn under the call's input hash, and the model reads exactly what it read without them`, async () => {
+      const before = setup([{ data }], { admit })
+      const after = setup([{ data, failedReads: reads }], { admit })
+      expect((await after.run()).texts).toEqual((await before.run()).texts)
+      expect(noted(after)).toEqual([[after.turnId, await auditInputSha256(CODE), reads]])
+      expect(noted(before)).toEqual([])
+    })
+  }
+
+  it('a replay answers from the stored set and notes nothing again', async () => {
+    const s = setup([{ data, failedReads: reads }])
+    await s.run()
+    await s.run()
+    expect(noted(s)).toHaveLength(1)
+  })
+
+  it('a list past the bound, or a name that is no read name, is refused, never kept', async () => {
+    for (const bad of [{ failed: Array.from({ length: FAILED_READS_MAX + 1 }, () => 'a'), worked: [] }, { failed: ['query { orders }'], worked: [] }]) {
+      const s = setup([{ data, failedReads: bad }], { admit: 'no_match' })
+      expect((await s.run()).isError).toBe(true)
+      expect(noted(s)).toEqual([])
+    }
   })
 })

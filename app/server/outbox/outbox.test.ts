@@ -665,7 +665,7 @@ describe('review round 1', () => {
     // The request's audit line swapped for the sync's effect, landing inside the same batch, just after the insert.
     const port = openOutbox({
       db, now: clock, requestId: fresh('req'), facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS }),
-      schedule: async (id, atMs) => { scheduled.push({ id, atMs }) },
+      turnLive: async () => true, schedule: async (id, atMs) => { scheduled.push({ id, atMs }) },
       hook: () => stmt("UPDATE outbox_actions SET state = 'waiting', approved_rev = NULL, send_at_ms = NULL, lapsed_reason = 'paused' WHERE state = 'approved'"),
     })
     const r = await port.request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: tagArgs(1) }, { mode: 'tool' })

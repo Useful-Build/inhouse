@@ -90,6 +90,14 @@ describe('the backup task', () => {
     expect(errors).toEqual([{ event: 'backup_failed', taskId: BACKUP_TASK_ID, error: 'BackupError:fk_closure', code: 'fk_closure', attempt: 2 }])
   })
 
+  it('a backup over the size limit logs the table\'s name, and nothing from a row', async () => {
+    const errors: unknown[] = []
+    const err = vi.spyOn(console, 'error').mockImplementation(e => { errors.push(e) })
+    await createBackupTask(async () => { throw new BackupError('snapshot_too_large', 'settings: over 10000 rows', 'settings') })(task, fakeCtx().ctx)
+    err.mockRestore()
+    expect(errors).toEqual([{ event: 'backup_failed', taskId: BACKUP_TASK_ID, error: 'BackupError:snapshot_too_large', code: 'snapshot_too_large', table: 'settings', attempt: 1 }])
+  })
+
   it('the backup\'s D1 queries and R2 calls for the seeded brand are recorded against the stated ceiling', async () => {
     const c = counting(env.DB, env.FILES)
     const m = await backup({ db: c.db, bucket: c.bucket, nowMs: NOW + 5 })

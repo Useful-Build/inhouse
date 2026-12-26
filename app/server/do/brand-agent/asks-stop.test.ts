@@ -102,6 +102,13 @@ describe("a person's Stop (failure 1)", () => {
     expect(results(h, chat).map(t => t.client_key)).toEqual([resumeKey(id)])
   }))
 
+  it.each(['stop', 'interrupt'] as const)('a change that needs no card is no longer wanted from the moment of a %s, though its runner still works', act => inAgent(async h => {
+    const { turnId } = await liveTurn(h)
+    expect(asksOf(h).turnWanted(turnId)).toBe(true)
+    expect(h.core[act](turnId, by)).toEqual({ ok: true })
+    expect(asksOf(h).turnWanted(turnId)).toBe(false)
+  }))
+
   it('a turn that failed still gets its one result turn', () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const id = await asked(h, turnId, chat)

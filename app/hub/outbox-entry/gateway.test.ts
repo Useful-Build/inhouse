@@ -526,7 +526,7 @@ describe('Slack outbox operation (slack.channel.post)', () => {
     const { w, deps, connectedAtMs, saidByBot } = await slackOutboxWorld()
     const bot = { text: '1 thing needs the team today', blocks: [{ type: 'divider' }] }
     const args = { channelId: 'C0TEST0001', title: '1 thing needs the team today', text: '• A', link: { kind: 'today' }, bot }
-    expect(await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs }, args }))).toMatchObject({ ok: true, value: { ref: '#ops-alerts (1.5)' } })
+    expect(await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs }, args }))).toMatchObject({ ok: true, value: { ref: '#ops-alerts (1.5)', post: { ts: '1.5', bot: true } } })
     expect(saidByBot).toEqual([{ channelId: 'C0TEST0001', ...bot }])
     await core(w).setPaused(SLACK, true)
     expect(await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs }, args }))).toMatchObject({ ok: false, error: { code: 'paused' }, sent: 'no' })
@@ -540,7 +540,7 @@ describe('Slack outbox operation (slack.channel.post)', () => {
     const answering = (code: 'connect_refused' | 'upstream_unavailable') => runWriteAction({ ...deps, slackChannelPost: input => postSlackOutboxAction(stub, input, async () => ({ ok: false, error: hubError(code) })) }, baseSlackReq({ expect: { connectedAtMs }, args }))
     expect(await answering('upstream_unavailable')).toMatchObject({ ok: false, sent: 'unknown' })
     expect(w.web.posts).toEqual([])
-    expect(await answering('connect_refused')).toMatchObject({ ok: true })
+    expect(await answering('connect_refused')).toMatchObject({ ok: true, value: { post: { ts: expect.any(String), bot: false } } })
     expect(w.web.posts.map(m => m.text)).toEqual([expect.stringContaining('• A')])
   })
 

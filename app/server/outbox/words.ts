@@ -1,12 +1,13 @@
 // The outbox's words (N11, N14, N18): what the agent reads when a request is refused, and what a card says about a
 // lapse or an outcome. Server words only: never connector output, never the model's text.
+import { PART_SHIPPED_LINE } from '../../shared/order-part.ts'
 import type { OrderPart } from '../../shared/order-part.ts'
 import { failedWhy } from '../../shared/audit-text.ts'
-import { OWN_OPERATION } from '../../shared/packs/installed.ts'
+import { CONNECTED_TOOL_OPERATION, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { SETTING_REFUSALS } from '../../shared/setting-refusal.ts'
 import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import type { LapseReason } from './sql.ts'
-import type { OutboxRefuseReason } from './types.ts'
+import type { OutboxActionRow, OutboxRefuseReason } from './types.ts'
 // #487: what a partly-sent call stores beside its `needs_check` (`result_json`), read by shared/partial-send.ts.
 import type { PartialGroups } from '../../shared/partial-send.ts'
 import type { ActionDetail } from '../../shared/contract/actions.ts'
@@ -34,6 +35,7 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   too_many_waiting: 'Five of these are already waiting for an answer in this task, so nothing was asked or sent. Wait for an answer first.',
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
   paused: 'Your Inhouse agent is paused, so this change didn’t run and nothing was sent. It can be tried again once the agent is resumed.',
+  turn_over: 'This turn was already over, so nothing was asked or sent.',
   unclear: 'It isn’t clear whether this change already went out, so it can’t be asked for again until a person says so. Nothing was asked or sent.',
   not_a_fix: 'Steps on one card are only for a fix started from a Today card, so nothing was asked or sent. Make each change with its own tool.',
   steps_count: 'One card holds 2 to 10 steps, so nothing was asked or sent. Make a single change with its own tool, put the same change to many records in one step and split a longer fix into two cards, one after the other.',
@@ -62,6 +64,7 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
   over_limit: 'It’s over the limit set in Settings now, so it can’t be approved as it is.',
   step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
+  stopped: 'Someone stopped it.',
 }
 
 /**
@@ -75,6 +78,32 @@ export const WITHDRAWN_TEXT: Readonly<Partial<Record<LapseReason, string>>> = {
   chat_deleted: 'The task it was asked in was deleted, so this was withdrawn.',
   set_aside: 'Its problem was set aside on Today, so this was withdrawn.',
   over_limit: 'It’s over the limit set in Settings now, so this was withdrawn. Ask the agent to propose it again within the limit.',
+  stopped: 'Someone stopped it before any of it went out.',
+}
+
+/** `verdict`: left out for a whole fix's step, which is never a switch's own change. */
+type MaybeRead = Pick<OutboxActionRow, 'state' | 'lapsed_reason' | 'operation'> & Partial<Pick<OutboxActionRow, 'verdict'>>
+/** A card, or a whole fix's step, withdrawn because its connected tool became a read, which runs without asking (now-reads.ts). */
+export const nowReads = (row: MaybeRead): boolean =>
+  row.state === 'withdrawn' && row.lapsed_reason === 'permission_removed' && row.operation === CONNECTED_TOOL_OPERATION && row.verdict !== 'run'
+
+export const NOW_READS_TEXT = 'This tool now runs without asking, so this approval isn’t needed. Your Inhouse agent can use it right away.'
+/** The same of a whole fix, `every`: when all its steps' tools do. The others still need a yes, which this card can't take any more. */
+export const nowReadsStepsText = (every: boolean): string => every
+  ? 'The tools in these steps now run without asking, so this approval isn’t needed. Your Inhouse agent can use them right away.'
+  : 'A tool in these steps now runs without asking, so this was withdrawn and nothing changed. Ask the agent to propose the other steps again.'
+const CALL_IT = "If it's still right for the task, call the same tool again: it runs at once, with no card."
+const CALL_ALL = 'If the steps are still right for the task, call their tools yourself: they run at once, with no card.'
+const CALL_SOME = 'If the steps are still right for the task, make those calls yourself (they run at once, with no card) and ask for the other steps again.'
+/** The same words for a task the person ended: what came of the change, never to make it again. */
+export const withoutCallAgain = (words: string): string => [CALL_IT, CALL_ALL, CALL_SOME].reduce((w, next) => w.replaceAll(` ${next}`, ''), words)
+/** What the agent does after such a withdrawal, or null for any other end. `steps`: a whole fix's. */
+export function nowReadsForAgent(row: MaybeRead, steps: readonly (MaybeRead & { group_step: number })[] | null): string | null {
+  if (steps === null) return nowReads(row) ? `That tool now runs without asking, so no approval is needed. ${CALL_IT}` : null
+  const free = steps.filter(nowReads).map(s => s.group_step)
+  if (free.length === 0) return null
+  return `The ${free.length === 1 ? 'tool in step' : 'tools in steps'} ${free.join(', ')} now ${free.length === 1 ? 'runs' : 'run'} without asking, so the whole card was withdrawn and no step ran. `
+    + (free.length === steps.length ? CALL_ALL : CALL_SOME)
 }
 
 /**
@@ -98,6 +127,7 @@ export const SWITCH_WITHDRAWN_TEXT: Readonly<Record<LapseReason, string>> = {
   set_aside: 'Its problem was set aside on Today, so this change didn’t run.',
   over_limit: 'It’s over the limit set in Settings, so this change didn’t run.',
   step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
+  stopped: 'Someone stopped it, so it didn’t run.',
 }
 
 /**
@@ -180,8 +210,10 @@ export function partText(resultJson: string | null, names: OrderNames = NO_NAMES
   if (stored.partial !== undefined) return stored.partial.unclear.length > 0 ? null : partialSeenText('sent', resultJson, names)
   const p = stored.part
   if (p === undefined) return null
-  const did = p.did === 'held' ? 'Only part of this order is on hold. The rest may still ship.' : 'Inhouse’s hold came off only part of this order. The rest may still be on hold.'
-  return p.missingScope === undefined ? did : `${did} ${missingScopeText(p.missingScope)}`
+  const did = p.did === 'released' ? 'Inhouse’s hold came off only part of this order. The rest may still be on hold.'
+    : p.others ? 'Inhouse holds only part of this order. Another app or a person holds some of the rest. What Inhouse doesn’t hold may still ship.'
+      : 'Only part of this order is on hold. The rest may still ship.'
+  return [did, ...(p.shipped ? [PART_SHIPPED_LINE] : []), ...(p.missingScope === undefined ? [] : [missingScopeText(p.missingScope)])].join(' ')
 }
 
 /** What was done of an action or an item that did only part of what was approved, once that is known: null while a person still has to say, and for any other. */
@@ -240,6 +272,21 @@ function missingScopeIn(resultJson: string | null): string | null {
   return typeof scope === 'string' ? scope : null
 }
 
+/** A batch none of which went out, once a person had stopped the rest of it (batch/answer.ts `endBatchStmts`), or null. */
+const stoppedIn = (resultJson: string | null): { failed: number; notRun: number } | null =>
+  (resultJson ? JSON.parse(resultJson) as { stopped?: { failed: number; notRun: number } } : {}).stopped ?? null
+
+/** A change approved, or on its way, as its connected tool became a read: the hub refused it (dispatch.ts). */
+const failedAsRead = (resultJson: string | null): boolean =>
+  resultJson !== null && (JSON.parse(resultJson) as { nowReads?: unknown }).nowReads === true
+
+/**
+ * The tool runs without asking now, so the agent may make the same call again: the one end after which it does, so its resume
+ * turn never has the usual words (which say not to).
+ */
+export const mayCallAgain = (row: OutboxActionRow, steps: Parameters<typeof nowReadsForAgent>[1]): boolean =>
+  nowReadsForAgent(row, steps) !== null || (steps === null && row.state === 'failed' && failedAsRead(row.result_json))
+
 /** The missing permission and the step an Admin takes. */
 const missingScopeText = (scope: string): string =>
   `Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`
@@ -256,6 +303,7 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
   already: { why: 'It was already set that way in Shopify.', agent: NOTHING_LEFT },
   changed: { why: 'Its current setting in Shopify isn’t the one this change starts from.', agent: 'Read it again before you propose anything about it.' },
   already_held: { why: 'The order was already on hold in Shopify.', agent: NOTHING_LEFT },
+  held_elsewhere: { why: 'Another app or a person holds some or all of what’s left of this order in Shopify, and Inhouse has no hold on that. It can ship when their hold ends.', agent: 'Tell the person exactly that, and never that Inhouse holds all of it.' },
   nothing_to_hold: { why: 'The order has nothing left to ship: it already shipped or was cancelled.', agent: 'Tell the person: a hold can’t stop it now.' },
   cannot_hold: { why: 'Shopify doesn’t let what’s left of this order be held now. It may already be on its way out.', agent: 'Tell the person, so they can reach whoever ships it.' },
   no_hold: { why: 'Inhouse has no hold on this order. A hold from a person or another app has to be released in Shopify.', agent: 'Tell the person that.' },
@@ -270,8 +318,14 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
  * (do/brand-agent/asks.ts) say both. Null: only the closed code is known.
  */
 function failedBecause(resultJson: string | null): { why: string; agent: string } | null {
+  if (failedAsRead(resultJson)) return { why: 'This tool now runs without asking, so your Inhouse agent can use it right away.', agent: CALL_IT }
   const setting = settingRefusalIn(resultJson)
   if (setting !== null) return REFUSED[setting]
+  const stopped = stoppedIn(resultJson)
+  if (stopped !== null) return {
+    why: `Someone stopped the rest: ${stopped.failed} failed and ${stopped.notRun} didn’t run.`,
+    agent: 'Tell the person that, and don’t ask again for the rest unless they want it.',
+  }
   const scope = missingScopeIn(resultJson)
   return scope === null ? null : {
     why: missingScopeText(scope),
@@ -333,6 +387,12 @@ export function batchShortfall(row: { kind: string; state: string; result_json: 
   return ref === undefined || /^(\d+) of \1 went out$/.test(ref) ? null : ref
 }
 
+/** The same to the turn that carries the task on, as a change only partly done: what depends on all of it can't go ahead. */
+export function shortfallForAgent(row: Parameters<typeof batchShortfall>[0]): string | null {
+  const short = batchShortfall(row)
+  return short === null ? null : partToAgent(`${short}.`)
+}
+
 /**
  * Stage 1 M3-B (N22): a batch that stopped part way, to its approver: what went out, and where the rest is now ("Paused:
  * 12 of 40 went out; the other 28 need a new OK"), and any change that failed or that a person has to check.
@@ -346,5 +406,22 @@ export function batchStoppedText(p: { sent: number; unclear: number; failed: num
     ...(p.unclear > 0 ? [`${p.unclear} ${p.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
     ...(p.failed > 0 ? [`${p.failed} didn’t go out.`] : []),
     rest, p.why,
+  ].join(' ')
+}
+
+/** What a batch's stored count adds when a person stopped the rest of it: "20 of 40 went out; someone stopped the rest". */
+export const STOPPED_REST = 'someone stopped the rest'
+
+/** What a card says from the stop until what was on its way has ended. */
+export const REST_STOPPED_TEXT = 'The rest is stopped. What’s already on its way still finishes.'
+
+/** Someone stopped the rest of a batch, to the other person it concerns: who did, and what became of it as far as is known now. */
+export function restStoppedText(p: { byAsker: boolean; sent: number; going: number; unclear: number; failed: number; total: number; left: number }): string {
+  return [
+    `The person who ${p.byAsker ? 'asked for' : 'approved'} this stopped the rest. ${p.sent} of ${p.total} went out.`,
+    ...(p.going > 0 ? [`${p.going} ${p.going === 1 ? 'was' : 'were'} already on the way.`] : []),
+    ...(p.unclear > 0 ? [`${p.unclear} ${p.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
+    ...(p.failed > 0 ? [`${p.failed} didn’t go out.`] : []),
+    `${p.left} didn’t run.`,
   ].join(' ')
 }
