@@ -7,12 +7,13 @@
 // - the baseline gets a list other than the one the CLI was given (the hub's list moved between the two), so a kept
 //   process's next turn compares against a list its CLI never held;
 // - a second turn (another grant) is answered from the first turn's read.
+import { spawn } from 'node:child_process'
 import http from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { query } from '@anthropic-ai/claude-agent-sdk'
+import { query, type SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
 import { afterAll, describe, expect, it } from 'vitest'
 import { createScriptedModel } from '../../../test/scripted-model/index.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
@@ -60,6 +61,21 @@ const grantOf = (token: string): RunGrant => ({
   turnId: `t_${token}`, runId: `r_${token}`, chatId: 'chat-a', memberId: 'm_alice', sessionId: '00000000-0000-4000-8000-00000000000a',
   model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
 })
+
+/**
+ * The SDK's query with its CLI spawned here, so a test can wait for that process to exit: a session ends once the SDK has
+ * let go of the CLI, which may still be writing to its home then.
+ */
+function watchedQuery(): { query: QueryFn; exited: () => Promise<unknown> } {
+  const exits: Promise<void>[] = []
+  const spawnClaudeCodeProcess = ({ command, args, cwd, env, signal }: SpawnOptions) => {
+    const child = spawn(command, args, { cwd, env, signal, stdio: ['pipe', 'pipe', 'inherit'] })
+    // One that never started has no pid and no exit; the SDK reports its error.
+    if (child.pid !== undefined) exits.push(new Promise((r) => child.once('exit', () => r())))
+    return child
+  }
+  return { query: ({ prompt, options }) => query({ prompt, options: { ...options, spawnClaudeCodeProcess } }), exited: () => Promise.all(exits) }
+}
 
 /** `/mcp/` and `/actions/` as plain stubs, `/hub/` as the egress's handler over a counting hub, and the scripted model. */
 async function stub() {
@@ -125,9 +141,10 @@ describe('a fresh keepable turn reads the hub\'s list once', () => {
       const path = new URL(url).pathname
       return path === '/mcp/' || path === '/hub/' || path === '/actions/' ? globalThis.fetch(`${s.url}${path}`, init) : egress.fetch(url, init)
     }
+    const cli = watchedQuery()
     const done = runSession({
       channel: { send: (m) => void sent.push(m as (typeof sent)[number]), onMessage: (h) => (deliver = (v) => h({ ok: true, value: v })), onClose: (h) => (close = h) },
-      query: query as unknown as QueryFn,
+      query: cli.query,
       guards: testQueryGuards,
       cwd: temp(),
       env: {
@@ -159,9 +176,15 @@ describe('a fresh keepable turn reads the hub\'s list once', () => {
       next.baseline('tok2')
       expect(Object.keys((await next.settled()).apps?.tools ?? {})).toEqual(['orders_search', 'desk_search'])
       expect(s.hubLists).toHaveLength(2)
+    } catch (e) {
+      // Closing the channel ends only an idle session. A message it can't read ends its query whatever it's doing, so the
+      // CLI exits and this error is the one reported.
+      deliver({ type: 'unreadable' })
+      throw e
     } finally {
       close()
       await done
+      await cli.exited()
     }
   }, 90_000)
 })

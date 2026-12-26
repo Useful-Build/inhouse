@@ -645,7 +645,8 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             that tool, goes in approved with `approved_by` "switch" (no card), with no hold or Undo (#1570),
             and goes out once with the authority `switch` (the claim guard's third branch: the asker still an
             active admin, or a member the set still holds at the mark's rev, the tool still On at its generation, the
-            brand not paused). A switch row is never a card: refused with no row when the gate is closed at the request
+            brand not paused). The waiting turn reads the row after 100 ms, then at growing gaps up to 2 s, so it hears of
+            a quick write within moments (every 2 s while a person decides a card). A switch row is never a card: refused with no row when the gate is closed at the request
             (paused, the tool not On), withdrawn (the asker told) when it can't be claimed (a Pause before the claim, the
             mark taken off, the asker demoted or removed, a stale sweep). A member without the mark gets the admins
             card; nothing changes for Ask each time. The volume cap: after 10 switch calls in one turn, or 100 in a day,

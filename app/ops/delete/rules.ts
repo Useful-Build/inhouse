@@ -110,6 +110,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   library_uploads: { action: 'keep', why: 'the brand\'s own files: created_by is pseudonymous', kept: ['created_by'] },
   library_marks: { action: 'keep', why: 'the brand\'s trash: deleted_by is pseudonymous; a chat output\'s mark goes with the chat cascade', kept: ['deleted_by'] },
   'library/': { action: 'keep', why: 'the brand\'s own files, with their library_uploads rows (keys name files, not people)' },
+  'small/': { action: 'keep', why: 'copies of Library pictures: deleteKeys takes each one with its original, the person\'s chats included (keys name files, not people)' },
   // Keep brand connections and notice configuration. Member references resolve through the pseudonymised member row.
   connector_accounts: { action: 'keep', why: 'the brand owns the connection; attribution stays pseudonymous', kept: ['connected_by', 'disconnected_by'] },
   notify_channels: { action: 'keep', why: 'the brand owns the channel list and its history; attribution stays pseudonymous', kept: ['added_by', 'removed_by'] },

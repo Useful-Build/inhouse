@@ -14,16 +14,17 @@ export function scrollParent(el: HTMLElement): HTMLElement | null {
 
 /**
  * Whether `ref` has come within a screen's height of its scroller: `scrollerOf` finds it (null is the window). Once
- * near, it stays near.
+ * near, it stays near, unless it's to `follow`: then it's near only while it is.
  */
-export function useNear(ref: RefObject<HTMLElement | null>, scrollerOf: (el: HTMLElement) => Element | null): boolean {
+export function useNear(ref: RefObject<HTMLElement | null>, scrollerOf: (el: HTMLElement) => Element | null, follow = false): boolean {
   const [near, setNear] = useState(false)
+  const settled = near && !follow
   useEffect(() => {
     const el = ref.current
-    if (near || !el) return
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) setNear(true) }, { root: scrollerOf(el), rootMargin: '100% 0px' })
+    if (settled || !el) return
+    const io = new IntersectionObserver(es => { if (follow) setNear(es[es.length - 1].isIntersecting); else if (es[0].isIntersecting) setNear(true) }, { root: scrollerOf(el), rootMargin: '100% 0px' })
     io.observe(el)
     return () => io.disconnect()
-  }, [ref, near, scrollerOf])
+  }, [ref, settled, follow, scrollerOf])
   return near
 }

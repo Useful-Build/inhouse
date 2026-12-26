@@ -2,11 +2,13 @@
 // Oracles: the matrix and design 8.5 (owner only for an attachment, another member's chat is 404, the Admin is no
 // exception, the download's headers, HTML and SVG are never stored). Outputs (any person on the
 // brand, BD11) need a file a container run saved, so they wait for PR 2 and the Q2 deployment.
+import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, call, expectError } from './kit.ts'
-import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
+import { answerOf, createChat, needsContainer, send, Tab, textOf } from './chat-kit.ts'
 import { NOT_SAVED_ANSWER, WRITE_OUTSIDE_CONTENT } from '../../test/scripted-model/scenarios.ts'
+import { KEPT_INPUT, KEPT_INPUT_ALTERED, KEPT_REPORT, KEPT_REPORT_REPLACED } from '../../test/scripted-model/scenarios/kept-files.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
@@ -250,4 +252,48 @@ test('an attachment is named in the turn that carries it: the send is accepted a
   const otherChat = await createChat(request, dana)
   const bad = await call(request, dana, 'POST', `/api/chats/${otherChat}/turns`, { json: { clientTurnKey: 'e2e-attach-key-0002', text: 'scenario:hello', model: 'sonnet', attachments: [{ fileId: up.json.fileId, name: up.json.name }] } })
   expectError(bad, 400, 'invalid')
+})
+
+// A warm container keeps a PDF whose hash the file list names, and brings in one whose bytes aren't the chat's. Each turn
+// (test/scripted-model/scenarios/kept-files.ts) answers the hashes the agent's own Bash read. `files.restored` is sent
+// only by a turn that brought a file's bytes in, so its absence shows the copy on disk was used (not that no request was made:
+// runner/test/files/files.test.ts counts those). All four messages must land on one container, as they do seconds apart.
+test('a PDF is kept for the next message with the same bytes; a replaced one is read as replaced, and an altered copy is brought in again', { tag: '@remote' }, async ({ request }) => {
+  needsContainer()
+  test.setTimeout(300_000)
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+  const chat = await createChat(request, dana)
+  const up = await upload(request, dana, chat, 'brief.pdf', KEPT_INPUT)
+  expect(up.status, up.text).toBe(201)
+  expect(up.json.contentType).toBe('application/pdf')
+  /** Plays one message: the hashes the agent read (attachment, then report), and how many files each restore brought in. */
+  const play = async (scenario: string) => {
+    const tab = await Tab.open(dana)
+    try {
+      const sent = await send(request, dana, chat, `scenario:${scenario} read the PDFs`)
+      tab.attach(sent.runId, 0)
+      await tab.until(() => tab.turnFinished(sent.turnId), `the ${scenario} turn to finish`, 120_000)
+      const read = textOf(await answerOf(request, dana, chat, sent.turnId)).split('\n')
+      return { read, restored: tab.frames(sent.runId).filter(f => f.event.type === 'files.restored' && f.event.turnId === sent.turnId).map(f => f.event.restored) }
+    } finally {
+      tab.close()
+    }
+  }
+  /** Waits until the chat's current report is `body`: a save is confirmed after its turn's answer. */
+  const reportIs = (body: string) => expect.poll(async () => {
+    const l = await call(request, dana, 'GET', `/api/chats/${chat}/files`)
+    expect(l.status, l.text).toBe(200)
+    const report = l.json.items.find((f: { path: string }) => f.path === 'outputs/report.pdf') as { fileId: string } | undefined
+    return report === undefined ? null : (await call(request, dana, 'GET', `/api/files/${report.fileId}`)).text
+  }, { timeout: 60_000, message: 'the report in the chat\'s files' }).toBe(body)
+
+  expect(await play('kept-files-start')).toEqual({ read: [sha(KEPT_INPUT), sha(KEPT_REPORT)], restored: [1] })
+  await reportIs(KEPT_REPORT)
+  // The second message: both PDFs are the ones already on disk, byte for byte.
+  expect(await play('kept-files-again')).toEqual({ read: [sha(KEPT_INPUT), sha(KEPT_REPORT)], restored: [] })
+  // The agent replaces its report (a new file of the same size at the same path) and alters its copy of the attachment.
+  expect(await play('kept-files-change')).toEqual({ read: [sha(KEPT_INPUT_ALTERED), sha(KEPT_REPORT_REPLACED)], restored: [] })
+  await reportIs(KEPT_REPORT_REPLACED)
+  // The report reads as replaced; only the altered attachment is brought in again, as the person sent it.
+  expect(await play('kept-files-after')).toEqual({ read: [sha(KEPT_INPUT), sha(KEPT_REPORT_REPLACED)], restored: [1] })
 })

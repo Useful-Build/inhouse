@@ -264,7 +264,7 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
     // A big store or a rate limit: the next run carries on from the cursors after a minute (or the hub's retry time).
     const dueAtMs = now + (stop?.retryAfterMs ?? REARM_MS)
     console.log({ event: 'today_figures_rearmed', run: state.run, why: stop?.kind ?? 'pages', open })
-    ctx.scheduler.schedule({ id: task.id, kind: FIGURES_TASK, dueAtMs, payload: { ...state, run: state.run + 1 } })
+    ctx.scheduler.schedule({ id: task.id, kind: FIGURES_TASK, dueAtMs, payload: { ...state, run: state.run + 1 } }, task)
   }
   /** Writes the summary from the stored days; false when there is nothing to say. */
   const writeSummary = async (): Promise<boolean> => {

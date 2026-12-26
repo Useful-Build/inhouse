@@ -1,0 +1,56 @@
+{"everyS":30,"case":"one person","how":"steady","secs":10,"kind":"before","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"steady","secs":10,"kind":"after","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"steady","secs":55,"kind":"before","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"steady","secs":55,"kind":"after","waiting":"100/100","cold":"0/100","signals":200,"limited":4,"full":0,"started":100,"refreshed":96}
+{"everyS":30,"case":"one person","how":"steady","secs":61,"kind":"before","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"steady","secs":61,"kind":"after","waiting":"100/100","cold":"0/100","signals":300,"limited":10,"full":0,"started":100,"refreshed":190}
+{"everyS":30,"case":"one person","how":"steady","secs":90,"kind":"before","waiting":"0/100","cold":"100/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"steady","secs":90,"kind":"after","waiting":"100/100","cold":"0/100","signals":300,"limited":17,"full":0,"started":100,"refreshed":183}
+{"everyS":30,"case":"one person","how":"steady","secs":180,"kind":"before","waiting":"0/100","cold":"100/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"steady","secs":180,"kind":"after","waiting":"100/100","cold":"0/100","signals":600,"limited":29,"full":0,"started":117,"refreshed":454}
+{"everyS":30,"case":"one person","how":"steady","secs":300,"kind":"before","waiting":"0/100","cold":"100/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"steady","secs":300,"kind":"after","waiting":"100/100","cold":"0/100","signals":1000,"limited":50,"full":0,"started":139,"refreshed":811}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":10,"kind":"before","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":10,"kind":"after","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":55,"kind":"before","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":55,"kind":"after","waiting":"100/100","cold":"0/100","signals":200,"limited":33,"full":0,"started":100,"refreshed":67}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":61,"kind":"before","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":61,"kind":"after","waiting":"100/100","cold":"0/100","signals":300,"limited":45,"full":0,"started":100,"refreshed":155}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":90,"kind":"before","waiting":"0/100","cold":"100/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":90,"kind":"after","waiting":"99/100","cold":"1/100","signals":300,"limited":60,"full":0,"started":100,"refreshed":140}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":180,"kind":"before","waiting":"0/100","cold":"100/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":180,"kind":"after","waiting":"100/100","cold":"0/100","signals":600,"limited":115,"full":0,"started":148,"refreshed":337}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":300,"kind":"before","waiting":"0/100","cold":"100/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"slow 3G","secs":300,"kind":"after","waiting":"100/100","cold":"0/100","signals":1000,"limited":219,"full":0,"started":218,"refreshed":563}
+{"everyS":30,"case":"one person","how":"with pauses","secs":10,"kind":"before","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"with pauses","secs":10,"kind":"after","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"with pauses","secs":55,"kind":"before","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"with pauses","secs":55,"kind":"after","waiting":"100/100","cold":"0/100","signals":200,"limited":2,"full":0,"started":100,"refreshed":98}
+{"everyS":30,"case":"one person","how":"with pauses","secs":61,"kind":"before","waiting":"100/100","cold":"0/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"with pauses","secs":61,"kind":"after","waiting":"100/100","cold":"0/100","signals":221,"limited":3,"full":0,"started":100,"refreshed":118}
+{"everyS":30,"case":"one person","how":"with pauses","secs":90,"kind":"before","waiting":"0/100","cold":"100/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"with pauses","secs":90,"kind":"after","waiting":"100/100","cold":"0/100","signals":298,"limited":2,"full":0,"started":100,"refreshed":196}
+{"everyS":30,"case":"one person","how":"with pauses","secs":180,"kind":"before","waiting":"0/100","cold":"100/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"with pauses","secs":180,"kind":"after","waiting":"98/100","cold":"1/100","signals":568,"limited":9,"full":0,"started":106,"refreshed":453}
+{"everyS":30,"case":"one person","how":"with pauses","secs":300,"kind":"before","waiting":"0/100","cold":"100/100","signals":100,"limited":0,"full":0,"started":100,"refreshed":0}
+{"everyS":30,"case":"one person","how":"with pauses","secs":300,"kind":"after","waiting":"100/100","cold":"0/100","signals":906,"limited":16,"full":0,"started":112,"refreshed":778}
+{"everyS":30,"case":"others","long":1,"kind":"before","longWaiting":"0/30","shortWaiting":"180/180","full":0}
+{"everyS":30,"case":"others","long":1,"kind":"after","longWaiting":"30/30","shortWaiting":"180/180","full":0}
+{"everyS":30,"case":"others","long":2,"kind":"before","longWaiting":"0/60","shortWaiting":"180/180","full":0}
+{"everyS":30,"case":"others","long":2,"kind":"after","longWaiting":"60/60","shortWaiting":"180/180","full":0}
+{"everyS":30,"case":"others","long":3,"kind":"before","longWaiting":"0/90","shortWaiting":"180/180","full":0}
+{"everyS":30,"case":"others","long":3,"kind":"after","longWaiting":"90/90","shortWaiting":"180/180","full":0}
+{"everyS":30,"case":"others","long":4,"kind":"before","longWaiting":"0/120","shortWaiting":"120/180","full":60}
+{"everyS":30,"case":"others","long":4,"kind":"after","longWaiting":"120/120","shortWaiting":"0/180","full":180}
+{"everyS":30,"case":"others","long":5,"kind":"before","longWaiting":"0/150","shortWaiting":"120/180","full":90}
+{"everyS":30,"case":"others","long":5,"kind":"after","longWaiting":"120/150","shortWaiting":"0/180","full":356}
+{"everyS":30,"case":"others","long":6,"kind":"before","longWaiting":"0/180","shortWaiting":"120/180","full":120}
+{"everyS":30,"case":"others","long":6,"kind":"after","longWaiting":"120/180","shortWaiting":"0/180","full":530}
+{"everyS":30,"case":"two tabs","newTaskEveryS":60,"kind":"before","longWaiting":"0/30","otherWaiting":"90/90","limited":0,"full":0}
+{"everyS":30,"case":"two tabs","newTaskEveryS":60,"kind":"after","longWaiting":"30/30","otherWaiting":"90/90","limited":14,"full":0}
+{"everyS":30,"case":"two tabs","newTaskEveryS":30,"kind":"before","longWaiting":"0/30","otherWaiting":"180/180","limited":0,"full":0}
+{"everyS":30,"case":"two tabs","newTaskEveryS":30,"kind":"after","longWaiting":"30/30","otherWaiting":"101/180","limited":93,"full":0}
+{"everyS":30,"case":"two tabs","newTaskEveryS":15,"kind":"before","longWaiting":"0/30","otherWaiting":"284/390","limited":106,"full":0}
+{"everyS":30,"case":"two tabs","newTaskEveryS":15,"kind":"after","longWaiting":"30/30","otherWaiting":"108/390","limited":303,"full":0}
+{"everyS":30,"case":"one key, microseconds","host":"normal","held":{"median":0.53,"max":2.18},"models":{"median":8.74,"max":10.53}}
+{"everyS":30,"case":"keys","keys":1500,"modelLookups":10}

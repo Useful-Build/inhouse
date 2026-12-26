@@ -22,6 +22,7 @@ import { snapshotAll, token } from '../../delete/test-support.ts'
 import { planRetention, runRetention } from '../../retention/retention.ts'
 import { DEFAULT_DAYS, periodsFor } from '../../retention/rules.ts'
 import { tables } from '../../tables/index.ts'
+import { chatFilesTrash } from './retention-jobs.ts'
 import { addActivity, addChat, addMemory, addNotice, addRead } from './test-support.ts'
 
 const db = env.DB
@@ -132,6 +133,36 @@ describe('chats (failure 1)', () => {
     expect(await has('library_marks', 'file_id = ?', a.fileId)).toBe(0)
     expect(await object(b.fileKey)).toBe(true)
     expect(await has('chat_files', 'id = ?', b.fileId)).toBe(1)
+  })
+
+  it("the trash purge looks a round's marks up by key: its rows read don't grow with the expired backlog", async () => {
+    const trashCut = nextClock() - DEFAULT_DAYS.trash * DAY
+    await db.prepare(`WITH RECURSIVE c(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM c WHERE x < 499)
+      INSERT INTO library_marks (file_id, source, deleted_at_ms, rev) SELECT printf('f_backlog%03d', x * 7 % 500), 'chat', ? - 1 - x, 2 FROM c`).bind(trashCut).run()
+    // Every statement of the round, through `all` or a batch, with the rows D1 read for it.
+    const read: { sql: string; rows: number }[] = []
+    const counting = new Proxy(db, {
+      get(t, k) {
+        if (k === 'prepare') return (sql: string) => ({ bind: (...a: unknown[]) => {
+          const bound = t.prepare(sql).bind(...a)
+          return { sql, bound, all: async () => { const r = await bound.all(); read.push({ sql, rows: r.meta.rows_read }); return r } }
+        } })
+        if (k === 'batch') return async (batch: { sql: string; bound: D1PreparedStatement }[]) => {
+          const results = await t.batch(batch.map(b => b.bound))
+          results.forEach((r, i) => read.push({ sql: batch[i]!.sql, rows: r.meta.rows_read }))
+          return results
+        }
+        const v: unknown = Reflect.get(t, k)
+        return typeof v === 'function' ? v.bind(t) : v
+      },
+    })
+    const units = ['f_backlog003', 'f_backlog250', 'f_backlog499']
+    const removed = await chatFilesTrash.run({ db: counting, bucket, atMs: null, cutoffMs: null, cutoffs: { trash: trashCut }, limit: 90 }, { counts: {}, units, cutoffs: [], more: true }, async () => {})
+    expect(removed.library_marks).toBe(3)
+    expect(await has('library_marks', "file_id LIKE 'f_backlog%'")).toBe(497)
+    expect(read).toHaveLength(3)
+    for (const { sql, rows } of read) expect(rows, sql).toBeLessThan(20)
+    await db.prepare("DELETE FROM library_marks WHERE file_id LIKE 'f_backlog%'").run()
   })
 
   it("a file deleted from the Library today still goes with its task once the task's own trash time is past, and stays with a task that isn't", async () => {

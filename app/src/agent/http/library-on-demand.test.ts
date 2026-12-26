@@ -7,6 +7,7 @@
 //  - a connection that drops mid-read empties the list, or leaves the page loading for good;
 //  - a Delete's conflict or an Undo pressed from another page reads the whole list.
 import { describe, expect, test, vi } from 'vitest'
+import { LIBRARY_TEXT_HEADER } from '../../../shared/contract/files'
 import { HttpAgent } from './client'
 import type { SocketLike } from './stream/socket'
 import { chatRow, iso, openLibrary, reads, refusal, server, usage } from './testing/fake-server'
@@ -46,6 +47,8 @@ async function tab() {
     const url = new URL(String(input), 'http://x.test')
     const res = await s.fetch(input, init)
     if (url.pathname !== '/api/library') return res
+    // Every page is asked for without the files' text, by a header an older Worker ignores (its query is strict).
+    expect(new Headers(init?.headers).get(LIBRARY_TEXT_HEADER)).toBe('none')
     if (w.cut !== null && (url.searchParams.get('cursor') ?? '') === w.cut) throw new TypeError('Failed to fetch')
     if (gate) await gate
     return res
@@ -100,6 +103,16 @@ describe('what a tab reads of the Library', () => {
     expect(ids(t.agent)).toEqual([F('a'), F('b'), F('c')])
     await settle()
     expect(ids(t.agent)).toEqual([F('new'), F('a')])
+  })
+
+  test('the page asks for the visit\'s read, not for one of its own: after it ended, or before the app says the page shows', async () => {
+    const t = await tab()
+    let close = () => {}
+    expect(await t.reads(() => { close = t.agent.showLibrary() })).toBe(3)
+    expect(await t.reads(() => t.agent.libraryVisit()), 'its code arrived after the read ended').toBe(0)
+    close()
+    expect(await t.reads(() => { void t.agent.libraryVisit(); close = t.agent.showLibrary() }), 'the next visit, its code already here').toBe(3)
+    close()
   })
 
   test('the app started on the Library reads it once, after `me`, and the runs to follow are asked for while it is still out', async () => {

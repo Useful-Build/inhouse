@@ -301,17 +301,24 @@ export function BlankFace({ portrait = false }: { portrait?: boolean }) {
   return <div aria-hidden="true" className={cn('bg-paper', portrait ? PORTRAIT : SHEET)} />
 }
 
+/** A picture on a card or a row: its small copy when it has one, else (or when that can't be had) the picture itself. */
+export function SmallPicture({ file, ...img }: { file: LibraryFile; className: string; 'aria-hidden'?: 'true' }) {
+  const [failed, setFailed] = useState<string>()
+  const src = file.small !== undefined && file.small !== failed ? file.small : file.src
+  return <img src={src} alt="" loading="lazy" onError={() => setFailed(file.small)} {...img} />
+}
+
 /** A picture filling the tile. Content art: a picture keeps its own colours, a step dimmer in dark. */
-export function PictureFace({ src, contain }: { src: string; contain: boolean }) {
+export function PictureFace({ file, contain }: { file: LibraryFile; contain: boolean }) {
   // A chart or drawing sits whole on its own white card; a photo fills the tile.
   if (contain) {
     return (
       <div aria-hidden="true" className={cn('absolute inset-x-[22%] top-[19%] bottom-[9%] flex items-center justify-center rounded-lg bg-[#fff] p-[4%] shadow-sheet preview-dim', LIFT)}>
-        <img src={src} alt="" loading="lazy" className="block max-h-full max-w-full object-contain" />
+        <SmallPicture file={file} className="block max-h-full max-w-full object-contain" />
       </div>
     )
   }
-  return <img src={src} alt="" loading="lazy" aria-hidden="true" className="absolute inset-0 block size-full object-cover preview-dim" />
+  return <SmallPicture file={file} aria-hidden="true" className="absolute inset-0 block size-full object-cover preview-dim" />
 }
 
 /** A page of its own (a PDF the app drew, or a document's first page): white paper, its own colours, dimmed in dark. */

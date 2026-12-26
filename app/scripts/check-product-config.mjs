@@ -80,6 +80,8 @@
 //     plugin's own ESModule rule; `python_modules` anything but wrangler's default;
 //   - (not --hub) `placement` breaks the product's placement rule above, in every mode (the candidate builds from
 //     wrangler.product.jsonc); a hub config gives it no value (the any-other-key rule below);
+//   - (candidate only) `images` is anything but exactly `{ "binding": "IMAGES" }` or empty: the product's Cloudflare Images
+//     binding, which reaches no other Worker's resources. Every other mode may only leave it empty (the next rule);
 //   - any other top-level key holds anything but empty values (KV, queues, tail consumers, aliases, a tsconfig, `define`,
 //     `secrets`, the vite plugin's config paths and every other kind: this list fails closed on keys added later);
 //   - `services` isn't none or exactly one of SANDBOX_HUB_SETS (for the eval deployment EVAL_HUB_SETS), in any order, each
@@ -479,6 +481,8 @@ const EVAL_HUB_ENTRYPOINTS = { HUB: 'ReadGateway', HUB_CONNECT: 'ConnectGateway'
 /** (eval hub) The eval deployment's allowed sets: read and connect together, or those two and the write log; never delivery. */
 const EVAL_HUB_SETS = [['HUB', 'HUB_CONNECT'], ['HUB', 'HUB_CONNECT', 'HUB_WRITE']]
 const EVAL_SERVICES_SHAPE = 'services is set: the eval deployment may bind exactly { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway } to its own hub, or those two and HUB_WRITE -> EvalWriteGateway (its write log), each entry { binding, service, entrypoint } and nothing else (never HUB_DELIVERY, and HUB_WRITE never to WriteGateway)'
+/** The one Images binding the candidate may hold, as the product's config pins it (its small Library pictures). */
+const isImagesBinding = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 1 && v.binding === 'IMAGES'
 /**
  * (Stage 1 M3-R, N30) The one D1 binding the eval hub config may hold: the eval deployment's own database
  * (evalNames().d1), which EvalWriteGateway writes its log to (hub/testing/eval-write.ts reads `env.EVAL_WRITE_LOG`), and
@@ -623,6 +627,10 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
   for (const [key, value] of Object.entries(config)) {
     if (key === 'env' || key === 'ai' || key === 'services' || key === 'unsafe' || FORBIDDEN.has(key)) continue // each has its own rule
     if (key === 'placement' && !hub) continue // the product's placement rule, below; a hub config falls through and may not set it
+    if (key === 'images' && mode.candidate === true && !hub) {
+      if (!isEmpty(value) && !isImagesBinding(value)) fail('images may only be exactly { "binding": "IMAGES" } in the candidate\'s config')
+      continue
+    }
     if (hub && key === 'worker_loaders') { // (P5) a hub may hold exactly the LOADER binding; the product still may not
       if (!isEmpty(value)) { const fault = hubLoaderFault(value); if (fault) fail(fault) }
       continue

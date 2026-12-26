@@ -148,7 +148,7 @@ Whether a session was ready for a turn, and why not, is in the record of every t
 reason: how the chat's last waiting process there ended, in the words of its `kept_session_ended` or `spare_session_ended`
 line with `_` for spaces (`idle`, `unused`, `displaced`, `memory`, `full`, `pool`, `another_launch`, `dead`, `tools_removed`...),
 `not_kept` (the chat's last turn there ended with its session not kept: stopped, failed, or past what a kept one may
-carry), `setup_failed`, or `none` (that container knows of none for the chat: a new task, or the container restarted).
+carry, or with 5 minutes or less of its 30 left), `setup_failed`, or `none` (that container knows of none for the chat: a new task, or the container restarted).
 The Worker asks for it on each run (`COLD_WHY_HEADER`); a run whose Worker didn't ask says nothing.
 
 The top-level `prestart` (only with `SESSION_PRESTART` on) says what became of the chat's last signal since its last turn
@@ -239,6 +239,11 @@ Log lines to look for (Workers Observability, filter on `event`):
 - `langfuse_retention_failed` with `step` (`read`, `delete` or `run`) and `reason` (`status:<code>` or an error class
   such as `TimeoutError`). No key or response body is ever logged. `status:429` logs as a warning, everything else as
   an error.
+
+- `egress_tool_list` with `why` and `turnId`: a chat that keeps its tool list in `system` (`TOOL_LIST_CACHE`) sent a model
+  call as the CLI wrote it (`no_list`, `shape`, `twice`, `name`), or moved without a cache marker (`no_marker`).
+  `no_list` now and then is a chat the CLI compacted. On every call after a CLI bump, the CLI writes the list another way
+  and the saving is gone.
 
 `status:429` means the organization's daily deletion budget is spent; it resets on its own and the same ids go
 tomorrow. `status:403` on `delete` means the key isn't allowed to delete: Langfuse doesn't document which key preset

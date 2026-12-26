@@ -2,7 +2,7 @@
 // same order as sorting the whole list would. Counted in rows D1 read (`meta.rows_read`), never in time.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { libraryStore } from './store.ts'
+import { STILL_LIVE_SQL, libraryStore } from './store.ts'
 import type { LibraryRow } from './store.ts'
 
 const raw = env.DB
@@ -77,5 +77,35 @@ describe.each([
       .sort((a, b) => b[key]! - a[key]! || (a.id < b.id ? 1 : -1))
     expect(want.length).toBeGreaterThan(100)
     expect((await pages(deleted)).rows).toEqual(want)
+  })
+})
+
+describe('a lookup of files by id', () => {
+  // The listed files are one shared piece of SQL (`LISTED`), joined in a fixed order for the page: a lookup that read it
+  // from the front would answer the same and cost the whole Library, on every download, delete, restore and copy.
+  const byKey = (most: number) => {
+    expect(rowsRead).toBeLessThan(most)
+    expect(plans.join(' | ')).toMatch(/SEARCH f USING .*\(id=\?\).*SEARCH u USING .*\(id=\?\)/)
+    expect(plans.filter(p => /^SCAN (f|u|c|m)\b/.test(p))).toEqual([])
+  }
+  const some = async (n: number) => (await store.page({ deleted: false, limit: n, before: null })).rows
+
+  it.each([1, 100])('reads the rows of %i ids by key, never the list', async n => {
+    const want = await some(n)
+    rowsRead = 0
+    const got = await store.byIds(want.map(r => r.id))
+    expect([...got.values()].sort((a, b) => b.at_ms - a.at_ms || (a.id < b.id ? 1 : -1))).toEqual(want)
+    byKey(10 * n)
+  })
+
+  it("the copy's still-live check reads one file by key", async () => {
+    const live = await some(1000)
+    for (const source of ['chat', 'upload'] as const) {
+      const row = live.find(r => r.source === source)!
+      rowsRead = 0
+      const r = await db.prepare(`SELECT ${STILL_LIVE_SQL} AS live`).bind(row.id, row.source, row.rev).all<{ live: number }>()
+      expect(r.results).toEqual([{ live: 1 }])
+      byKey(10)
+    }
   })
 })

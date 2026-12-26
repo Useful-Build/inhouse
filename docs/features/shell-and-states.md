@@ -229,7 +229,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             src/state/late-card.test.ts (a card that reached its turn after the turn ended), server/api.test.ts (the
             lists each route names; the sign-in return; an invited person's first sign-in tells `members`),
             server/api/connect.test.ts (a refused sign-in return tells no one), src/agent/http/socket-client.test.ts (a
-            notice while a list's first read is out reads it again once it lands), server/do/brand-agent/sockets.test.ts (`personal` reaches its
+            notice while a list's first read is out reads it again once it lands; a chat deleted elsewhere stays gone when an
+            older answer about it lands late), server/do/brand-agent/sockets.test.ts (`personal` reaches its
             owner only; a run's end names `usage`), src/screens/approvals/agent-asks.test.ts (Always allowed and
             Activity read again on a notice), src/screens/settings/notify-store.test.ts (a quiet read on a notice),
             e2e/real/live-updates.spec.ts (two tabs: an action limit switched in one shows in the other with its audit

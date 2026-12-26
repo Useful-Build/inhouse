@@ -283,6 +283,19 @@ describe('spares in the kept table', () => {
     expect(t.refreshSpare('k', s.spare)).toBeNull()
   })
 
+  it.each([61, 90, 180, 300])('a first message written for %i s finds its spare when its page asked every 35 s, and none when it asked once', (seconds) => {
+    for (const again of [true, false]) {
+      const { t, clock } = table()
+      const s = fakeSpare('a', 30460)
+      t.addSpare(s)
+      for (let at = 1; at <= seconds; at++) {
+        clock.advance(1_000)
+        if (again && at % 35 === 0 && at < seconds) expect(t.refreshSpare('a', s.spare)).toBe('s_a')
+      }
+      expect(t.take(firstStart('a'), 11, false, BOTH)?.runId).toBe(again ? 's_a' : undefined)
+    }
+  })
+
   it.each([
     ['another model', firstStart('a', { model: 'claude-other' }), 11, false, 'another launch'],
     ['another system prompt', firstStart('a', { systemPrompt: 'other' }), 11, false, 'another launch'],
