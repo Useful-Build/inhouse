@@ -165,7 +165,6 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     else if (r.runId === null || r.sends > 0) { uploadAborts.get(r.token)?.abortAll(); set(s => { const cur = own(s.runs, chatId); return cur ? { runs: { ...s.runs, [chatId]: { ...cur, stopAsked: true } } } : {} }) }
     return true
   }
-  const stopChat = stopLive
   /** A chat's run ends for good here (it was deleted, or its question was taken back with nothing waiting): what waited in it goes back to the
    *  person's queue, paused, so none is lost, and `note` says the answer stopped (once). The agent cancels its own queue. */
   const parkRun = (chatId: string, note: boolean) => {
@@ -590,7 +589,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
     stopRun: chatId => {
       const id = chatId ?? openChatKey(get(), agent.read())
-      if (id !== null) stopChat(id)
+      if (id !== null) stopLive(id)
     },
     queueMessage: () => {
       const s = get()
@@ -783,7 +782,7 @@ export function backToSettingsMenu() {
   else useUi.getState().patch({ setMenu: true })
 }
 
-// ---------- phase 1 memory: save on change and on pagehide ----------
+// ---------- memory: save on change and on pagehide ----------
 useUi.subscribe((s, prev) => {
   if (!sessionChanged(s, prev)) return
   clearTimeout(saveTimer)

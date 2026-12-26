@@ -39,8 +39,7 @@ export interface JobNotice {
 }
 
 export interface JobDeps {
-  /** Null until M1-P wires the texts: no turn becomes a job. */
-  texts: JobTexts | null
+  texts: JobTexts
   /** The owner is an active member, read from D1 now (not only the removed-member cache). Throws when D1 can't answer. */
   memberActive(memberId: string): Promise<boolean>
   /** Route 29's settings for the root turn's picker id, read now. Throws when D1 can't answer. */

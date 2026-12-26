@@ -340,8 +340,7 @@ export type Script = {
 
 /** What a run replayed and made: its recorded trace, and the routine or skill it created (Regenerate updates those in place).
  *  `kept` is a routine an earlier run made that this failed run left standing: the next answer updates it in place, so it
- *  isn't made twice, but never takes it back (this run didn't make it). A failed run carries the earlier `skill` as its own.
- *  One per turn: the first turn's id is the run's, a turn started by `send` is `${runId}-t${n}`. */
+ *  isn't made twice, but never takes it back (this run didn't make it). A failed run carries the earlier `skill` as its own. */
 /**
  * A helper a demo turn started, as the server keeps it with the trace: its start and its end (`helper.ended.ms`) in ms
  * from the turn's start. The demo's recorded traces don't hold the turn's helpers, so they are added when it opens.

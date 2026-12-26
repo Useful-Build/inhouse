@@ -8,7 +8,6 @@
 //  - a release (SMOKE_BASE_URL set): the spec sends Access service-token headers and Access passes the Worker its own
 //    `Cf-Access-Jwt-Assertion` JWT, so the Worker's checks are the same ones. The ids and secrets come from the env
 //    vars named below, a missing one fails loudly, and none of them is ever logged or put in a message.
-// Run: see AGENTS.md ("The product Worker (P2)") and the `verify` skill.
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { z } from 'zod'

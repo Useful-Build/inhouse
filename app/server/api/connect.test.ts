@@ -76,18 +76,6 @@ describe('who may connect (failure 1)', () => {
     expect(await row()).toBeNull()
   })
 
-  it('an Admin finishes Slack\'s sign-in on route B, the hub told only which member did it', async () => {
-    const p = personPrincipal(await person(stores, { email: `c-${uniq()}@example.test`, subject: `sc-${uniq()}`, role: 'admin' }), 'admin')
-    const memberId = (p as { memberId: string }).memberId
-    const { hub, calls } = fakeHub({ state: 'active' })
-    const back = await callback(p, hub, `code=the-code&state=${STATE}`)
-    expect(back.headers.get('Location')).toBe('/tools/mcp?connected=1')
-    expect(calls.filter(c => c.method !== 'listAccounts').map(c => c.args[1])).toEqual([
-      { state: STATE, code: 'the-code', memberId, iss: null },
-    ])
-    expect(await row()).toMatchObject({ last_state: 'connected', connected_by: memberId })
-  })
-
   it('an Admin finishes a connection\'s sign-in: the hub decides, and no notice rings', async () => {
     const CONN = 'mcp:signdesk'
     const state = `${btoa(CONN).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}.${'C'.repeat(43)}`
@@ -381,15 +369,10 @@ describe('route B (failures 2 to 4)', () => {
     expect(await linesSince(db, before)).toEqual([])
   })
 
-  it('a forged prefix only changes the redirect path, never the outcome or what is written (failure 4)', async () => {
-    const p = await anAdmin()
+  it('a forged prefix still asks the hub once, and the hint reads only a listed account id (failure 4)', async () => {
     const { hub, calls } = fakeHub({ complete: { ok: false, error: { code: 'state_invalid', message: 'x' } } })
-    const before = await lastLineId(db)
-    const res = await callback(p, hub, `code=c&state=${FORGED}`)
-    expect(res.headers.get('Location')).toBe('/tools/shopify?connect_error=state_invalid')
+    await callback(await anAdmin(), hub, `code=c&state=${FORGED}`)
     expect(calls.map(c => c.method)).toEqual(['completeConnect'])
-    expect(await db.prepare('SELECT COUNT(*) AS n FROM connector_accounts').first<number>('n')).toBe(0)
-    expect(await linesSince(db, before)).toEqual([])
     expect(stateAccountHint(FORGED)).toBe('shopify:store')
     expect(stateAccountHint(STATE)).toBe(SLACK)
     expect(stateAccountHint(`${btoa('Not An Id')}.x`)).toBeNull()

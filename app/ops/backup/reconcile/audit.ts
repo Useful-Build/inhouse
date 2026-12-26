@@ -12,7 +12,7 @@
 // `restore.member_placeholder` line (actor `m_system`), appended after the re-appended lines so their ids stay theirs;
 // a re-run finds the row and the line and writes neither again. An actor id that isn't a member id refuses by name.
 import { backupManifestKey } from '../../../server/db/r2-keys.ts'
-import { listAll } from '../../delete/r2.ts'
+import { isMemberId, listAll } from '../../delete/r2.ts'
 import { RestoreRefusal } from '../errors.ts'
 import { auditInsert } from '../../../server/db/audit.ts'
 import { SYSTEM_MEMBER_ID } from '../../../server/db/ids.ts'
@@ -20,7 +20,6 @@ import { FORMER_MEMBER } from '../../../server/db/members.ts'
 import type { At } from '../../../server/db/members.ts'
 import { runBatch } from '../../../server/db/sql.ts'
 import { HOLD_LINES } from '../../../server/outbox/restore-hold.ts'
-import { isMemberId } from '../../delete/r2.ts'
 import { encodeRow, insertPartSql, isRowLine, linesAsArray, partLines, sha256, tableColumns } from '../format.ts'
 import { BackupManifestSchema, SnapshotManifestSchema } from '../manifest.ts'
 import type { Reconcile, RestoreRecord } from '../manifest.ts'
@@ -106,12 +105,11 @@ const PLACEHOLDER = 'restore.member_placeholder'
  * A placeholder row's `req_id`: which restore wrote it, so a re-run finds every one (and writes any line still missing).
  * The outbox hold's lines (step 4, server/outbox/restore-hold.ts) carry it too.
  */
-const stampOf = (restoreId: string) => `restore:${restoreId}`
-export const restoreStamp = stampOf
+export const restoreStamp = (restoreId: string) => `restore:${restoreId}`
 
 /** This restore's own step-4 lines (the outbox hold's): its two line kinds under this restore's `req_id`, nothing else. */
 const holdLines = async (target: D1Database, restoreId: string): Promise<number[]> =>
-  (await target.prepare(`SELECT id FROM audit_log WHERE ${HOLD_LINES}`).bind(stampOf(restoreId)).all<{ id: number }>()).results.map(r => r.id)
+  (await target.prepare(`SELECT id FROM audit_log WHERE ${HOLD_LINES}`).bind(restoreStamp(restoreId)).all<{ id: number }>()).results.map(r => r.id)
 
 /** This restore's placeholder lines in the target, by member id (their ids, so the conflict check can allow them). */
 async function placeholderLines(target: D1Database, restoreId: string): Promise<Map<string, number>> {
@@ -159,12 +157,12 @@ export async function reappendAudit(bucket: R2Bucket, target: D1Database, record
   for (const id of missing) {
     await target.prepare(`INSERT INTO members (id, kind, role, status, name, title, email_norm, subject, service_name, photo_key, rev, created_at_ms, invited_by, removed_at_ms, pseudonymised_at_ms, req_id)
       VALUES (?, 'person', 'member', 'removed', ?, NULL, NULL, NULL, NULL, NULL, 1, ?, ?, ?, ?, ?)`)
-      .bind(id, FORMER_MEMBER, at.nowMs, SYSTEM_MEMBER_ID, at.nowMs, at.nowMs, stampOf(record.restoreId)).run()
+      .bind(id, FORMER_MEMBER, at.nowMs, SYSTEM_MEMBER_ID, at.nowMs, at.nowMs, restoreStamp(record.restoreId)).run()
   }
   const sql = insertPartSql('audit_log', columns)
   for (let i = 0; i < toWrite.length; i += INSERT_LINES) await target.prepare(sql).bind(linesAsArray(toWrite.slice(i, i + INSERT_LINES))).run()
   // Every placeholder row this restore wrote has its line (a run stopped after the rows writes them on the next).
-  const placed = (await target.prepare('SELECT id FROM members WHERE req_id = ?').bind(stampOf(record.restoreId)).all<{ id: string }>()).results.map(r => r.id)
+  const placed = (await target.prepare('SELECT id FROM members WHERE req_id = ?').bind(restoreStamp(record.restoreId)).all<{ id: string }>()).results.map(r => r.id)
   const placeholders = [...new Set([...ours.keys(), ...missing, ...placed])].sort()
   const unlined = placeholders.filter(id => !ours.has(id))
   if (unlined.length > 0) {

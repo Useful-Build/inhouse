@@ -3,7 +3,7 @@
 // (the store isn't connected, or the check is off): why, the way back, beside the questions that still work.
 import type { ReactNode } from 'react'
 import type { Problem } from '../../../agent/types'
-import { bandOfCard } from '../../../state/today-scene'
+import { bandOfCard } from '../../../state/today'
 import { LogoTile } from '../../../ui'
 import { cn } from '@/lib/utils'
 import { ToolLogos } from '../ToolLogos'

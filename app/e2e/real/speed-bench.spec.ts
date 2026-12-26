@@ -56,7 +56,7 @@ import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { KEPT_FRESH_WHYS, McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
-import { actor, call, putSetting } from '../api/kit.ts'
+import { actor, call, ensureFastDefault } from '../api/kit.ts'
 import { connectorsReady, removeBenchConnections, seedConnections } from '../api/speed-kit.ts'
 import { KEY_EVERY_MS, SPARE_RUNS, countedDiffs, launchDiffers, pageOpened, signalSent, spareCodes, spareTally, untilSignalCounts } from '../api/spare-kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
@@ -449,24 +449,6 @@ async function openMetrics(page: Page): Promise<Record<string, number>> {
 
 const SEND_NOTE = 'badge_live_ms is the status line\'s first state painted (Starting, once the server took the send); first_words_ms is the first word written live, painted'
 const SPARE_NOTE = 'the page says the new chat ahead as a real one does (once its socket is open, and on the first key); the server takes 4 such signals in a row per person, then one per 30 s. S2-spare waits that out between runs; S2-fresh does not, so its first few runs may still take one started ahead. spare_taken and spare_wait_ms (how long the first start waited on the spare still being set up) are per run, and `spare` counts what became of each signal (prestart) and why no spare was taken (spare_why)'
-
-/**
- * The brand's default model is Fast, as e2e/api/questions.spec.ts makes it (an Admin writes it; left Fast): the scripted
- * model answers only Fast, and a new chat's page says its session ahead with the default, so a spare it starts can be
- * taken only when the default is the model the bench sends with.
- */
-async function ensureFastDefault(request: APIRequestContext): Promise<void> {
-  const read = async () => {
-    const r = await call(request, dana, 'GET', '/api/settings/technical')
-    expect(r.status, r.text).toBe(200)
-    return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
-  }
-  if ((await read()) !== 'Fast') {
-    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
-    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
-  }
-  expect(await read(), 'the default model reads back as Fast').toBe('Fast')
-}
 
 test('CAL before S1: edge reads and the data centre', async ({ context }) => {
   test.skip(!asked, NOT_ASKED)

@@ -76,7 +76,6 @@ import {
   encodeRunEvent,
   negotiateVersion,
   parseRunEvent,
-  parseRunEventLine,
   type RunEvent,
 } from '../../../shared/protocol/index.ts'
 import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, brandSkillBytes, brandSkillDescriptionProblem, brandSkillNameProblem, cleanBody } from '../../../shared/protocol/brand-skills.ts'
@@ -283,22 +282,22 @@ describe('run events', () => {
     const line = encodeRunEvent(event)
     expect(line.endsWith('\n')).toBe(true)
     expect(line.slice(0, -1)).not.toContain('\n')
-    expect(parseRunEventLine(line)).toEqual(JSON.parse(line))
+    expect(parseRunEvent(JSON.parse(line))).toEqual(JSON.parse(line))
   })
 
   it.prop([bodyArb, fc.string({ minLength: 1, maxLength: 12 }).filter((k) => !['type', 'runId', 'seq', '__proto__'].includes(k))])(
     'refuse an unknown field (the sdk message itself is open)',
     (body, key) => {
       if (key in body) return
-      expect(() => parseRunEventLine(JSON.stringify({ runId: 'r', seq: 0, ...body, [key]: 1 }))).toThrow()
+      expect(() => parseRunEvent({ runId: 'r', seq: 0, ...body, [key]: 1 })).toThrow()
     },
   )
 
   it('refuse a negative or fractional seq, and an unknown type', () => {
     const ok = { runId: 'r', type: 'heartbeat' }
-    expect(() => parseRunEventLine(JSON.stringify({ ...ok, seq: -1 }))).toThrow()
-    expect(() => parseRunEventLine(JSON.stringify({ ...ok, seq: 1.5 }))).toThrow()
-    expect(() => parseRunEventLine(JSON.stringify({ ...ok, seq: 0, type: 'mystery' }))).toThrow()
+    expect(() => parseRunEvent({ ...ok, seq: -1 })).toThrow()
+    expect(() => parseRunEvent({ ...ok, seq: 1.5 })).toThrow()
+    expect(() => parseRunEvent({ ...ok, seq: 0, type: 'mystery' })).toThrow()
   })
 })
 

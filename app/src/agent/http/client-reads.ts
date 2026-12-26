@@ -634,7 +634,7 @@ export class HttpAgentReads extends HttpAgentBase {
    */
   retry = (resource: ResourceKey): Promise<void> => {
     const held = resource !== 'meta' && this.s.res[resource].status === 'ready'
-    const load = { meta: () => this.reloadMeta(), members: () => this.loadMembers(held), audit: () => this.loadAudit(held), memory: () => this.loadMemory(held), usage: () => this.loadUsage(held), models: () => this.loadModels(held), chat: () => this.loadChats(held), activity: () => this.loadActivity(held), notifications: () => this.loadNotifications(held), library: () => this.loadLibrary(held), routines: () => this.loadRoutines(held), skills: () => this.loadSkills(true, held), problems: () => this.loadProblems(held), tools: () => this.loadTools(held) }[resource as Loaded] as (() => Promise<unknown>) | undefined
+    const load = { meta: () => this.loadFirst(), members: () => this.loadMembers(held), audit: () => this.loadAudit(held), memory: () => this.loadMemory(held), usage: () => this.loadUsage(held), models: () => this.loadModels(held), chat: () => this.loadChats(held), activity: () => this.loadActivity(held), notifications: () => this.loadNotifications(held), library: () => this.loadLibrary(held), routines: () => this.loadRoutines(held), skills: () => this.loadSkills(true, held), problems: () => this.loadProblems(held), tools: () => this.loadTools(held) }[resource as Loaded] as (() => Promise<unknown>) | undefined
     if (!load) return Promise.resolve()
     const running = this.retrying.get(resource)
     if (running) return running
@@ -643,7 +643,6 @@ export class HttpAgentReads extends HttpAgentBase {
     this.retrying.set(resource, p)
     return p
   }
-  private reloadMeta() { return this.loadFirst() }
 
   /** The next page of a list. A call while one is on its way for the same list waits for that one. */
   loadMore = (list: 'audit' | 'members' | 'chats'): Promise<void> => {

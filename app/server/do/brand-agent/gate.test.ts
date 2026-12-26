@@ -16,17 +16,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import type { AdmitAnswer, ModelCallUsage, ModelCallWorst, Refusal, UsageLedgerPort } from './ports.ts'
+import type { AdmitAnswer, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { turnCalls } from './turn-calls.ts'
 import { storedProjection } from './projection.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
-import { MEMBER, SEC, deferred, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, SEC, deferred, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const W = (micro: number): ModelCallWorst => ({ model: 'claude-sonnet-5-6', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro })
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
 
@@ -737,7 +733,6 @@ describe('the scripted property: the tally never passes the hold', () => {
     const worst = new Map<string, number>()
     const price = new Map<string, number>()
     const money = guardMoney(h, t, worst, price)
-    const granted: string[] = []
     const asked: Asked[] = []
     for (const o of ops) {
       if (o.op === 'ask') {
@@ -757,7 +752,6 @@ describe('the scripted property: the tally never passes the hold', () => {
           if (row.state === 'granted' || row.state === 'inflight') {
             expect(answer).toEqual({ ok: true })
             price.set(id, o.cut ? worst.get(id)! : actual)
-            granted.push(id)
           } else {
             expect(answer).toEqual({ gone: true })
           }
@@ -810,9 +804,6 @@ describe("the usage sweep's reader (8.3, 9; W4's `TurnCallsReader`)", () => {
     expect(turnCalls(h.sql, 't_AAAAAAAAAAAAAAAAAAAAAA')).toBeNull()
   }))
 })
-
-// Keeps the port's type in view for the wrappers above.
-export type _Ledger = UsageLedgerPort
 
 describe('#159 round 1 lows', () => {
   it('retry backoff: no resend before 5 s, then none before 10 s after the second failure (M20)', () => inAgent(async h => {

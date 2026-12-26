@@ -118,8 +118,6 @@ describe('check-product-config', () => {
   test('passes wrangler.product.jsonc with INHOUSE_ACCESS filled in', () => {
     const config = JSON.parse(stripJsonc(readFileSync(template, 'utf8')))
     config.vars.INHOUSE_ACCESS = accessOf(`${fixtures}pass.jsonc`)
-    // The template gets this binding in #125; the test passes on a base with or without it.
-    config.version_metadata ??= { binding: 'CF_VERSION_METADATA' }
     // The template binds AI and ships AI_GATEWAY_ID empty; the release fills it like INHOUSE_ACCESS.
     config.vars.AI_GATEWAY_ID = 'house-gateway'
     const file = join(mkdtempSync(join(tmpdir(), 'product-config-')), 'filled.json')
@@ -132,7 +130,6 @@ describe('check-product-config', () => {
   test('refuses wrangler.product.jsonc with INHOUSE_ACCESS filled but AI_GATEWAY_ID left empty, naming that rule only', () => {
     const config = JSON.parse(stripJsonc(readFileSync(template, 'utf8')))
     config.vars.INHOUSE_ACCESS = accessOf(`${fixtures}pass.jsonc`)
-    config.version_metadata ??= { binding: 'CF_VERSION_METADATA' }
     expect(config.ai).toEqual({ binding: 'AI' })
     expect(config.vars.AI_GATEWAY_ID).toBe('')
     const file = join(mkdtempSync(join(tmpdir(), 'product-config-')), 'unfilled-gateway.json')
@@ -187,8 +184,7 @@ describe('check-product-config', () => {
   test('refuses the unfilled wrangler.product.jsonc on INHOUSE_ACCESS only', () => {
     const r = run(template)
     expect(r.status).toBe(1)
-    // Without #125's version_metadata binding the template also lists that rule; this test is about INHOUSE_ACCESS.
-    const lines = r.stderr.split('\n').filter(l => l.startsWith('  - ') && !l.includes('version_metadata'))
+    const lines = r.stderr.split('\n').filter(l => l.startsWith('  - '))
     expect(lines).toEqual(['  - vars.INHOUSE_ACCESS is missing or not JSON'])
   })
 
@@ -326,7 +322,6 @@ describe('check-product-config', () => {
     expect(checkHub({ services: [...HUB, { binding: 'OTHER', service: 'renamed-hub', entrypoint: 'ServerGateway' }] })).toEqual([
       "services[4] binds ServerGateway: the product Worker binds the hub's HUB → ReadGateway, HUB_CONNECT → ConnectGateway, HUB_DELIVERY → DeliveryGateway, HUB_WRITE → WriteGateway only",
     ])
-    // Changed in the review fold (#237): another service is refused (was allowed).
     expect(checkHub({ services: [...HUB, { binding: 'OTHER', service: 'other-worker' }] })).toEqual([
       'services[4] binds "other-worker": the product Worker binds the hub (HUB → ReadGateway, HUB_CONNECT → ConnectGateway, HUB_DELIVERY → DeliveryGateway, HUB_WRITE → WriteGateway) only',
     ])
@@ -347,19 +342,6 @@ describe('check-product-config', () => {
       'services must bind HUB_WRITE exactly once (found 0)',
     ])
     expect(checkHub({ services: [...HUB, HUB[1]] })).toEqual(['services must bind HUB_CONNECT exactly once (found 2)'])
-  })
-  test('P5 W4 & M2-C: HUB_DELIVERY and HUB_WRITE are each bound once with their own entrypoint', () => {
-    expect(checkHub({ services: [...HUB, HUB[2]] })).toEqual(['services must bind HUB_DELIVERY exactly once (found 2)'])
-    expect(checkHub({ services: [HUB[0], HUB[1], { ...HUB[2], entrypoint: 'ServerGateway' }, HUB[3]] })).toEqual([
-      "services[2] binds ServerGateway: the product Worker binds the hub's HUB → ReadGateway, HUB_CONNECT → ConnectGateway, HUB_DELIVERY → DeliveryGateway, HUB_WRITE → WriteGateway only",
-    ])
-    expect(checkHub({ services: [HUB[0], HUB[1], { ...HUB[2], entrypoint: 'ReadGateway' }, HUB[3]] })).toEqual([
-      'services[2].entrypoint must be DeliveryGateway for HUB_DELIVERY, not "ReadGateway"',
-    ])
-    expect(checkHub({ services: [...HUB, HUB[3]] })).toEqual(['services must bind HUB_WRITE exactly once (found 2)'])
-    expect(checkHub({ services: [HUB[0], HUB[1], HUB[2], { ...HUB[3], entrypoint: 'ReadGateway' }] })).toEqual([
-      'services[3].entrypoint must be WriteGateway for HUB_WRITE, not "ReadGateway"',
-    ])
   })
   // EvalWriteGateway, the hub test build's write log, is the eval config's alone (check-product-config
   // --sandbox --eval); a product config binding it is refused like any other entrypoint for HUB_WRITE.

@@ -51,7 +51,7 @@ import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub
 import { LIST_CUT_DESCRIPTION, PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
-import { readCapped } from './http.ts'
+import { parseJson, readCapped } from './http.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
@@ -103,7 +103,6 @@ export type HubEgressLog = {
   /** `initialize` or `tools/list` read from the hub: the hub said the list is short of a connection it couldn't read now. */
   list_partial?: boolean
 }
-const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId', 'connect_hit', 'connect_bytes', 'connect_kept', 'list_partial']
 
 export interface HubRouteDeps {
   hub: ReadGatewayLike
@@ -478,10 +477,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
     markOutcome(span, code, code !== 'ok')
     if (errorName !== undefined) console.error({ event: 'egress_hub_binding_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, method, error: errorName })
     const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId, ...(connectHit !== undefined ? { connect_hit: connectHit } : {}), ...(connectRead !== undefined ? { connect_bytes: connectRead.bytes, connect_kept: connectRead.kept } : {}), ...(listPartial ? { list_partial: true } : {}) }
-    // The runtime allowlist behind the type: a field nobody listed never reaches the log.
-    const out: Record<string, unknown> = {}
-    for (const k of LOG_FIELDS) if (typeof line[k] === 'string' || typeof line[k] === 'number' || typeof line[k] === 'boolean') out[k] = line[k]
-    deps.log(out as unknown as HubEgressLog)
+    deps.log(line)
     return response
   }
 
@@ -496,12 +492,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
 
   const bytes = await readCapped(request, HUB_MAX_BODY_BYTES)
   if (bytes === null) return done('too_large', rpcError(null, INVALID_REQUEST, 'Body too large', 413))
-  let message: unknown
-  try {
-    message = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-  } catch {
-    return done('bad_request', rpcError(null, PARSE_ERROR, 'Parse error', 400))
-  }
+  const message = parseJson(bytes)
+  if (message === undefined) return done('bad_request', rpcError(null, PARSE_ERROR, 'Parse error', 400))
   if (Array.isArray(message)) return done('bad_request', rpcError(null, INVALID_REQUEST, 'Batches are not supported: send one message per POST', 400))
   if (!isObject(message) || message.jsonrpc !== '2.0') return done('bad_request', rpcError(null, INVALID_REQUEST, 'Invalid Request', 400))
 
@@ -648,9 +640,9 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       if ('refused' in entry) return entry.refused
       const trust = trustOf(entry)
       // A store check's connection past its read budget: refused before the hub is asked, so the other tools keep the turn.
-      const budgeted = trust !== 'own' ? connectionOf(entry) : undefined
-      if (budgeted !== undefined && deps.readBudget) {
-        const verdict = await deps.readBudget(grant, budgeted, deps.now())
+      const accountId = trust !== 'own' ? connectionOf(entry) : undefined
+      if (accountId !== undefined && deps.readBudget) {
+        const verdict = await deps.readBudget(grant, accountId, deps.now())
         if (!verdict.ok) return done('read_budget', rpcResult(id, { content: [{ type: 'text', text: budgetText(verdict.why, connectionName(entry)) }], isError: true }))
       }
       // The leak rule: toward a tool that isn't the brand's own or trusted, another tool's data never leaves. The
@@ -663,7 +655,6 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
           return done(code, rpcResult(id, { content: [{ type: 'text', text: leakText(verdict.code, entry) }], isError: true }))
         }
       }
-      const accountId = trust !== 'own' ? connectionOf(entry) : undefined
       const refusedBy = (error: { code: HubErrorCode; message: string; retryAfterMs?: number }) => {
         const response = rpcResult(id, { content: refusedParts(error, entry.inputSchema, trust === 'own' ? null : accountId ?? 'outside'), isError: true })
         // A connection's input fields are its server's text, captured as its own like any answer of it.
@@ -757,11 +748,10 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         // The files the read named are saved before the model reads the answer, so it is told the truth about each. A
         // save that throws never fails the read: the answer goes back, saying none of them was saved.
         const media = answerOf.data.media
-        const from = connectionOf(entry)
-        if (media !== undefined && from !== undefined && deps.media && !toolError) {
+        if (media !== undefined && accountId !== undefined && deps.media && !toolError) {
           let outcome: MediaOutcome
           try {
-            outcome = await timed('media_ms', () => deps.media!(grant, from, media))
+            outcome = await timed('media_ms', () => deps.media!(grant, accountId, media))
           } catch (err) {
             console.error({ event: 'egress_media_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, error: safeError(err) })
             outcome = { saved: [], already: [], failed: 0, retry: media.urls.length, left: 0, cut: media.cut ?? 0, deleted: 0 }

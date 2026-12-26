@@ -6,26 +6,11 @@
 import { describe, expect, test } from 'vitest'
 import { AgentError } from '../types'
 import { readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
-import { Transport } from './transport'
+import { fake } from './testing/fake-transport'
 
 const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const waitingLine = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'Kestrel wants PDFs', source: 'Sam told your Inhouse agent in a task', at: iso(1), rev: 3, scope: 'brand' as const, waiting: true as const }
 const LIST = { facts: [{ ...waitingLine, kind: 'memory' }] }
-
-function fake(answer: (method: string, path: string, body: unknown) => { status: number; body: unknown }) {
-  const sent: { method: string; path: string; body: unknown }[] = []
-  const http = new Transport({
-    origin: 'http://brand.test',
-    fetch: async (input, init) => {
-      const url = new URL(String(input))
-      const body = init?.body === undefined ? undefined : JSON.parse(String(init.body))
-      sent.push({ method: init?.method ?? 'GET', path: url.pathname + url.search, body })
-      const a = answer(init?.method ?? 'GET', url.pathname, body)
-      return new Response(JSON.stringify(a.body), { status: a.status, headers: { 'Content-Type': 'application/json' } })
-    },
-  })
-  return { http, sent }
-}
 
 describe('readWaitingMemory (route 77)', () => {
   test('reads the list, with no query, and parses it', async () => {

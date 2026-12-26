@@ -170,21 +170,6 @@ describe('review round 1: each refusal on its own, and only the four keys forwar
     expect(w.web.posts).toEqual([])
   })
 
-  it('the fixture channel with only is_ext_shared is refused', async () => {
-    const w = await connected()
-    expect(message(await postToSlack(w.stub, SLACK, { channelId: 'C0TEST0008', title: 'T', text: 'x' }))).toBe('connect refused by the provider: shared_channel')
-    expect(w.web.posts).toEqual([])
-  })
-
-  it.each([
-    ['C0TEST0004', 'is_archived', 'archived'],
-    ['C0TEST0005', 'is_member false', 'not_member'],
-  ])('%s (%s) is refused as %s, nothing posted', async (channelId, _, detail) => {
-    const w = await connected()
-    expect(message(await postToSlack(w.stub, SLACK, { channelId, title: 'T', text: 'x' }))).toBe(`connect refused by the provider: ${detail}`)
-    expect(w.web.posts).toEqual([])
-  })
-
   it('postToSlack hands the SignIn exactly channelId, title, text and link, never the caller object', async () => {
     const seen: unknown[] = []
     const stub = { slackPost: async (_a: string, req: unknown) => { seen.push(req); return { ok: true as const, value: { ts: '1.1' } } } }

@@ -2,7 +2,7 @@
 // escaped), a body that isn't `{ paused }`, an answer the shared schema refuses passed on, a failure swallowed.
 import { describe, expect, test } from 'vitest'
 import { AgentError } from '../types'
-import { Transport } from './transport'
+import { server } from './testing/fake-transport'
 import { postToolDisconnect, putToolPaused, readTools } from './tools'
 
 const instant = { iso: '2026-11-20T10:00:00.000Z', ms: Date.parse('2026-11-20T10:00:00.000Z') }
@@ -10,16 +10,6 @@ const TOOLS = {
   connected: ['slack'], channels: [], beingConnected: [], lastRead: { default: instant }, catalog: [],
   details: { slack: { accountId: 'mcp:teamslack', name: 'Slack', desc: 'd', ex: [], read: 'r', draft: 'd', run: 'r', conn: 'c', site: 'slack.com', paused: false, canDisconnect: true } },
   connection: {}, setup: {}, readDone: 1,
-}
-
-function server(status: number, body: unknown) {
-  const calls: { method: string; path: string; body: unknown }[] = []
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    calls.push({ method: init?.method ?? 'GET', path: String(input), body: init?.body ? JSON.parse(String(init.body)) : undefined })
-    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-  }
-  const transport = new Transport({ fetch })
-  return { transport, calls }
 }
 
 describe('tools calls', () => {

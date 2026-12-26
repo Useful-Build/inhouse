@@ -11,7 +11,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { actingMemberFor } from './acting.ts'
 import { createRoutine, deleteRoutine, readRoutine, runNow, updateRoutine } from './store.ts'
-import { addPerson, at, db, fresh, insertRoutine, insertSlot, routine, setStage, setZone } from './test-kit.ts'
+import { addPerson, at, db, fresh, insertRoutine, insertSlot, routine, setZone } from './test-kit.ts'
 
 const A = 'm_t4_acting_a'
 const B = 'm_t4_acting_b'
@@ -43,7 +43,6 @@ beforeEach(async () => {
   await addPerson(B, 'admin')
   await addPerson(M, 'member')
   await setZone('America/New_York')
-  await setStage('Act')
 })
 
 describe('a routine run', () => {

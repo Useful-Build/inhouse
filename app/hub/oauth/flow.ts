@@ -77,8 +77,6 @@ import { open, seal, sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
 import { jsonObject, MAX_SCOPES, McpFetchRefused, scopesFrom, scopeTokens, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, withOfflineAccess, type McpCredential, type Upstream } from './http'
-// Detect reads the same scope rules (connections/detect.ts), so they live beside the scope tokens.
-export { scopesFrom, withOfflineAccess } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
 import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenType, parseGrantedScopes, renewalBackoffMs, renewalKey } from './exceptions'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
@@ -105,33 +103,11 @@ export const CLIENT_ID_PATH = '/oauth/client.json'
 /** A token this close to its expiry is renewed before it's used. */
 export const RENEW_MARGIN_MS = 60_000
 
-export type ClientSource = 'saved' | 'cimd' | 'registered' | 'app'
-type AuthMethod = 'client_secret_basic' | 'client_secret_post' | 'none'
-
-/** A connection's pending sign-in (the state's item). Everything the return leg trusts comes from here. */
-export type ConnectionSignInItem = {
-  v: 4
-  accountId: string
-  memberId: string
-  generation: number
-  issuer: string
-  issSupported: boolean
-  clientId: string
-  clientSource: ClientSource
-  authMethods: string[]
-  resource: string
-  /** E9 (a named profile): `resource` is left out of the code exchange and every renewal. Absent: it's sent. */
-  omitResource?: true
-  scopes: string[]
-  redirectUri: string
-  authorize: string
-  token: string
-  /** The PKCE verifier, sealed under field `pkce`. */
-  pkce: Envelope
-  startedAtMs: number
-}
-
+const CLIENT_SOURCE = z.enum(['saved', 'cimd', 'registered', 'app'])
+export type ClientSource = z.infer<typeof CLIENT_SOURCE>
 const AUTH_METHOD = z.enum(['client_secret_basic', 'client_secret_post', 'none'])
+type AuthMethod = z.infer<typeof AUTH_METHOD>
+
 /** `redirectUri`: the return address it was registered with (absent on registrations saved before it was kept). */
 const RegisteredSchema = z.strictObject({ issuer: z.string(), clientId: z.string().min(1), clientSecret: z.string().nullable(), authMethod: AUTH_METHOD, expiresAtMs: z.number().nullable(), redirectUri: z.string().optional() })
 const AppSchema = z.strictObject({ clientId: z.string().min(1), clientSecret: z.string().nullable() })
@@ -154,11 +130,12 @@ const LoginSchema = z.strictObject({
   /** E9 (a named profile): renewals leave `resource` out. */
   omitResource: z.literal(true).optional(),
   clientId: z.string().min(1),
-  clientSource: z.enum(['saved', 'cimd', 'registered', 'app']),
+  clientSource: CLIENT_SOURCE,
   authMethods: z.array(z.string()),
 })
 export type SealedLogin = z.infer<typeof LoginSchema>
 
+/** A connection's pending sign-in (the state's item). Everything the return leg trusts comes from here. */
 const ItemSchema = z.strictObject({
   v: z.literal(4),
   accountId: z.string(),
@@ -167,17 +144,20 @@ const ItemSchema = z.strictObject({
   issuer: z.string(),
   issSupported: z.boolean(),
   clientId: z.string(),
-  clientSource: z.enum(['saved', 'cimd', 'registered', 'app']),
+  clientSource: CLIENT_SOURCE,
   authMethods: z.array(z.string()),
   resource: z.string(),
+  /** E9 (a named profile): `resource` is left out of the code exchange and every renewal. Absent: it's sent. */
   omitResource: z.literal(true).optional(),
   scopes: z.array(z.string()),
   redirectUri: z.string(),
   authorize: z.string(),
   token: z.string(),
+  /** The PKCE verifier, sealed under field `pkce`. */
   pkce: z.strictObject({ kid: z.string(), iv: z.string(), ct: z.string() }),
   startedAtMs: z.number(),
 })
+export type ConnectionSignInItem = z.infer<typeof ItemSchema>
 
 /** A stored pending item read back as a connection's, or null (another flow's item, or not an item). */
 export function signInItemOf(raw: unknown): ConnectionSignInItem | null {
@@ -341,12 +321,15 @@ export function mcpUpstream(send: GuardedSend, cls: CredentialClass, lastCheck: 
 /** The product's callback path: the only path a return address may have. */
 const CALLBACK_PATH = '/api/connect/callback'
 
+/** `CONNECT_REDIRECT_URI` as the hub's env holds it, raw (`returnAddress` validates it). */
+export type ReturnConfig = unknown
+
 /**
- * An https address at the product's callback path, with no user part, query or fragment, or null. A mistyped value
- * (a bare origin, another path) is no address, so a start fails closed as `not_configured` rather than sending the
- * person back somewhere the product doesn't take the code.
+ * The hub's one configured return address (the brand's), never a caller's: an https address at the product's callback
+ * path, with no user part, query or fragment, or null. A mistyped value (a bare origin, another path) is no address, so
+ * a start fails closed as `not_configured` rather than sending the person back somewhere the product doesn't take the code.
  */
-function httpsAddress(v: unknown): string | null {
+export function returnAddress(v: ReturnConfig): string | null {
   if (typeof v !== 'string' || v.length === 0 || v.length > 2048) return null
   try {
     const u = new URL(v)
@@ -354,14 +337,6 @@ function httpsAddress(v: unknown): string | null {
   } catch {
     return null
   }
-}
-
-/** `CONNECT_REDIRECT_URI` as the hub's env holds it, raw (`returnAddress` validates it). */
-export type ReturnConfig = unknown
-
-/** The hub's one configured return address (the brand's), never a caller's. Null when this deployment doesn't set it. */
-export function returnAddress(c: ReturnConfig): string | null {
-  return httpsAddress(c)
 }
 
 /** Our ID page (route 170) on the brand's host, from the configured return address. */
@@ -613,15 +588,14 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
   const reg = clients.registered
   // 1. A registration saved for this issuer, unexpired, made for today's return address (the brand's host can move;
   // a login server checks the redirect against the registration, so an old one would fail at the authorize page).
-  const back0 = returnAddress(ctx.connectReturn())
-  if (reg !== null && reg.issuer === issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS) && (reg.redirectUri === undefined || reg.redirectUri === back0)) {
+  const back = returnAddress(ctx.connectReturn())
+  if (reg !== null && reg.issuer === issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS) && (reg.redirectUri === undefined || reg.redirectUri === back)) {
     return ok({ clientId: reg.clientId, source: 'saved', secret: reg.clientSecret, method: reg.authMethod })
   }
   // 2. Registration, unless the start is past it (our ID page was chosen, so there was none or it was refused). A
   // refusal (4xx) falls through to the ID page.
   if (!pageRefused && typeof md.registration_endpoint === 'string') {
     const method = registrationMethod(md.token_endpoint_auth_methods_supported)
-    const back = returnAddress(ctx.connectReturn())
     if (method !== null && back !== null) {
       const seen = { status: 0 }
       try {
@@ -747,8 +721,9 @@ function noteRefusedSignIn(host: ReturnHost, item: ConnectionSignInItem, code: H
 const KEPT_REFUSALS: ReadonlySet<HubErrorCode> = new Set<HubErrorCode>(['connect_refused', 'client_fault'])
 
 /**
- * The error reply (`?error=`): its `iss` checked first; a match is noted only in the log (the reply's text is never
- * used or kept). Answers the account so the product can say the sign-in was refused.
+ * The error reply (`?error=`): its `iss` is checked, and the refusal is logged and kept on a connection that holds no
+ * login (`noteRefusedSignIn`). The reply's text is never used or kept. Answers the account so the product can say the
+ * sign-in was refused.
  */
 export function failSignIn(host: ReturnHost, item: ConnectionSignInItem, iss: readonly string[] | null): HubResult<{ accountId: string }> {
   const bad = issRefusal(item, iss)
@@ -1152,23 +1127,15 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
       log('signin_grant', { accountId: r.accountId, code: dropped ? 'registration_dropped' : 'registration_kept', generation: r.generation, state: 'sign_in_again' })
       return err('credentials_rejected')
     }
-    if (outcome.kind === 'client_fault') {
-      // E6 / E7: a fault with our ID page or an Admin's own app keeps the connection live and its credentials intact
-      // (the app's secret can be fixed), and backs off so repeated calls don't hammer the token endpoint (Opus M1).
-      const prev = tracker.backoff.get(key)
-      const failures = (prev?.failures ?? 0) + 1
-      const waitMs = renewalBackoffMs(failures)
-      tracker.backoff.set(key, { failures, notBeforeMs: ctx.nowMs + waitMs, code: 'client_fault' })
-      ctx.update(x => (same(x) && (x.lastError === null || x.lastError.code === 'client_fault') ? { ...x, lastError: { code: 'client_fault', atMs: ctx.nowMs } } : null))
-      log('signin_grant', { accountId: r.accountId, code: 'client_fault', generation: r.generation, state: r.state })
-      return err('client_fault', undefined, waitMs)
-    }
-    // Temporary / retryable failure: keep old credential intact, record backoff + Retry-After in tracker only
-    // (never overwrite ConnectionRecord.lastError, which the tool-list refresh uses for its failures).
-    const prev = tracker.backoff.get(key)
-    const failures = (prev?.failures ?? 0) + 1
-    const waitMs = renewalBackoffMs(failures, outcome.retryAfterMs)
+    // Kept: the old credential stays intact, and the next try backs off so repeated calls don't hammer the token endpoint.
+    const failures = (tracker.backoff.get(key)?.failures ?? 0) + 1
+    const waitMs = renewalBackoffMs(failures, outcome.kind === 'retry' ? outcome.retryAfterMs : undefined)
     tracker.backoff.set(key, { failures, notBeforeMs: ctx.nowMs + waitMs, code: outcome.code })
+    if (outcome.kind === 'client_fault') {
+      // E6 / E7: a fault with our ID page or an Admin's own app keeps the connection live (the app's secret can be
+      // fixed) and is shown on the record. A temporary failure never is: `lastError` is the tool-list refresh's.
+      ctx.update(x => (same(x) && (x.lastError === null || x.lastError.code === 'client_fault') ? { ...x, lastError: { code: 'client_fault', atMs: ctx.nowMs } } : null))
+    }
     log('signin_grant', { accountId: r.accountId, code: outcome.code, generation: r.generation, state: r.state })
     return err(outcome.code, undefined, waitMs)
   }

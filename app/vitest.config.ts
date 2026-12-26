@@ -4,7 +4,6 @@ import { randomInt } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { budgetLines, describeMode, readPropMode } from './shared/testing/prop-budget.ts'
-import { BINDING_FREE_FILES } from './server/testing/binding-free.ts'
 import UnitShardSequencer from './build-support/unit-shard-sequencer.ts'
 
 // Property tests live in src/**/*.property.test.ts, the other unit tests (the contract suite, the formatter tests) in
@@ -60,9 +59,6 @@ const propProvide = { propSeed, propMode: JSON.stringify(propMode), plantedFault
 //  - UNIT_NODE_NO_ISOLATE=1: the node project runs its files without a fresh module graph each (isolate: false).
 //  - UNIT_DEPS_OPTIMIZER=<pkg>,...: the node project pre-bundles these packages with Vitest's deps.optimizer.ssr, for this
 //    run only (the bundle sits in node_modules/.vite of the job's own checkout; no cache carries it to another run).
-//  - UNIT_SERVER_PURE=1: the server files in server/testing/binding-free.ts run in their own Workers project,
-//    server-pure, with every binding but no migrations applied. Its canary (server/testing/binding-free.canary.test.ts)
-//    fails in the wrong runtime, and a file there that needs a migrated table fails on the missing table.
 function unitSwitch(name: string, pattern: RegExp): string | undefined {
   const value = process.env[name]
   if (value === undefined || value === '') return undefined
@@ -72,7 +68,6 @@ function unitSwitch(name: string, pattern: RegExp): string | undefined {
 const maxWorkers = unitSwitch('UNIT_MAX_WORKERS', /^[2-8]$/)
 const nodeNoIsolate = unitSwitch('UNIT_NODE_NO_ISOLATE', /^1$/) === '1'
 const depsOptimizer = unitSwitch('UNIT_DEPS_OPTIMIZER', /^[@a-z0-9][\w@./-]*(,[@a-z0-9][\w@./-]*)*$/)?.split(',')
-const serverPure = unitSwitch('UNIT_SERVER_PURE', /^1$/) === '1'
 const alias = {
   // The demo client entry, as in tsconfig.app.json; vite.config.ts picks it by mode.
   '@client': fileURLToPath(new URL('./src/agent/client.demo.ts', import.meta.url)),
@@ -174,19 +169,10 @@ export default defineConfig({
           name: 'server',
           // The Workers-pool leak probe (build-support/unhandled-errors.test.ts), collected only with INHOUSE_LEAK_PROBE=1.
           include: ['server/**/*.test.ts', ...OPS_JOB_TESTS, ...(process.env.INHOUSE_LEAK_PROBE === '1' ? ['build-support/leak-probe/*.workers-probe.ts'] : [])],
-          ...(serverPure ? { exclude: ['**/node_modules/**', ...BINDING_FREE_FILES] } : {}),
           setupFiles: [PROP_SEED, 'server/testing/apply-migrations.ts', 'server/testing/timer-throws.ts'],
-          provide: { ...propProvide, migrated: true },
+          provide: propProvide,
         },
       },
-      // CH-46's no-migration project (UNIT_SERVER_PURE=1 only): the same runtime and bindings, no migrations.
-      ...(serverPure
-        ? [{
-            extends: true,
-            plugins: [workersRuntime()],
-            test: { name: 'server-pure', include: [...BINDING_FREE_FILES], setupFiles: [PROP_SEED, 'server/testing/timer-throws.ts'], provide: { ...propProvide, migrated: false } },
-          }]
-        : []),
     ],
   },
 })

@@ -8,7 +8,7 @@
 import { currencyDigits } from './currency-digits.ts'
 import { CHART_MAX_TEXT_LENGTH, CHART_TYPE_ALIASES, CHART_TYPES, type ChartType } from './chart-fence.ts'
 
-export { CHART_FENCE_WORDS, CHART_MAX_TEXT_LENGTH, CHART_TYPE_ALIASES, CHART_TYPES, type ChartType } from './chart-fence.ts'
+export { CHART_MAX_TEXT_LENGTH, CHART_TYPE_ALIASES, CHART_TYPES, type ChartType } from './chart-fence.ts'
 
 export const PALETTE_NAMES = ['brand', 'vivid', 'soft', 'warm', 'cool', 'mono'] as const
 export type PaletteName = (typeof PALETTE_NAMES)[number]

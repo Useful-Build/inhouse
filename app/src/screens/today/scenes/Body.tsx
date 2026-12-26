@@ -2,7 +2,6 @@
 // page's kind, the status card that matters most, a running check and the cards set aside today, and the header's right
 // shows the scene's figure and ring. Loaded on demand by ../TodayScenes.tsx, so a day with cards never downloads it.
 import { useState } from 'react'
-import type { ResourceKey } from '../../../agent/types'
 import { PROBLEM_KEYS } from '../../../../shared/contract/today-kinds'
 import { daysBefore, fmtClock, fmtTime } from '../../../lib/format'
 import { vendorTools } from '../../../state/derive'
@@ -11,6 +10,7 @@ import { useCtx, useUi } from '../../../state/store'
 import { checkStatus, lastFullCheck, listWords, morningCheck, nextText, STORE, type CheckCause } from '../../../state/today'
 import { checkClock, minutesIn, offTools, skippedTools, toolName, toolNotices } from '../../../state/today-day'
 import { checkDay, checkingTools, receiptGroups, receiptRows, stillAsk, stoppedAt, worthALook } from '../../../state/today-scene'
+import { LIST_WORDS } from '../lists'
 import { runCheck, runFix, viewRoutine as openRoutine } from '../fix'
 import { lastFullOf, nextCheckLabel, storeNameOf, useSceneMeter } from '../use-scene'
 import { SceneMeterView } from './Meter'
@@ -23,9 +23,6 @@ import { LoadFailed } from './LoadFailed'
 import { KeepList, OpenCardRow, StopCard, StopLayout, ToolQuestionRow, type StopAction, type StopRow } from './Stop'
 
 export { Handled } from './Handled'
-
-/** What each of Today's lists holds, for its error. */
-const LIST_WORDS: Partial<Record<ResourceKey, string>> = { problems: "today's cards", tools: 'your tools', routines: 'your routines' }
 
 /** What the scene puts on the header's right: its figure, what it counts and the 52px ring; nothing for the load error. */
 export function SceneSide(p: SceneProps) {

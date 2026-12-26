@@ -1,6 +1,7 @@
 // Preview (demo build, no sign-in): "Results" (docs/features/today.md). Monday's line on Today opens last week; October
 // says in one sentence what was found, approved, done and held; each number opens the records behind it, and the refunds
 // listed add up to the amount beside them. The scenario is saved in the browser: the finally puts Normal back.
+// qa-include: lib/demo.js
 const pg = await qa.open("__TARGET__/?demo#/today");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const main = pg.getByRole("main");
@@ -8,15 +9,7 @@ const sentence = pg.locator("[data-results-sentence]");
 const period = pg.locator("[data-results-period]");
 const proof = pg.getByRole("dialog");
 const rows = proof.locator("[data-results-row]");
-const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 
-async function scenario(name) {
-  await pg.getByRole("button", { name: /^Demo switches:/ }).click();
-  const panel = pg.getByRole("dialog", { name: "Demo switches" });
-  await panel.getByRole("button", { name, exact: true }).click();
-  await panel.getByRole("button", { name: "Close demo switches" }).click();
-  await pg.reload();
-}
 /** Opens a number of the sentence: the list behind it is as long as the number says. */
 async function proves(name, count) {
   await qa.click(sentence.getByRole("button", { name }), name);

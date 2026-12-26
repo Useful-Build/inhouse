@@ -96,23 +96,9 @@ export class TurnTimings {
       ...(claimedAtMs === null || liveAtMs === null ? {} : { start_ms: whole(liveAtMs - claimedAtMs) }),
       start,
       ...(container === undefined ? {} : {
-        container: {
-          marks: container.marks,
-          ...(container.spare === true ? { spare: true } : {}),
-          ...(container.spare_why === undefined ? {} : { spare_why: container.spare_why }),
-          ...(container.cold_why === undefined ? {} : { cold_why: container.cold_why }),
-          ...(container.launch_differs === undefined ? {} : { launch_differs: container.launch_differs }),
-          ...(container.boot === undefined ? {} : { boot: container.boot }),
-          ...(container.reconnects === undefined ? {} : { reconnects: container.reconnects }),
-          ...(container.tools_removed === undefined ? {} : { tools_removed: container.tools_removed }),
-          sdk: container.sdk,
-          // The tool_use ids stay on the Worker (the trace's tool spans): the record is numbers only.
-          tools: container.tools.map(t => ({ at: t.at, ms: t.ms, ...(t.audit_ms === undefined ? {} : { audit_ms: t.audit_ms }) })),
-          ...(container.exit === undefined ? {} : { exit: container.exit }),
-          ...(container.mcp_down === undefined ? {} : { mcp_down: container.mcp_down }),
-          ...(container.sdk_end === undefined ? {} : { sdk_end: container.sdk_end }),
-          ...(container.store === undefined ? {} : { store: container.store }),
-        },
+        // Every field of the runner's record as it is, a field added to `RunTiming` later too. Only the tool_use ids stay on
+        // the Worker (the trace's tool spans): the record is numbers and fixed codes.
+        container: { ...container, tools: container.tools.map(t => ({ at: t.at, ms: t.ms, ...(t.audit_ms === undefined ? {} : { audit_ms: t.audit_ms }) })) },
       }),
       model_calls: e.calls,
       ...readyOf(container),

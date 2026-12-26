@@ -3,15 +3,9 @@
 // marks nothing; a call that worked is marked; the result of a question answered later marks the resumed turn, or nothing.
 // A change that went out marks its step too (`step.ran`), and one still waiting for an OK never does.
 import { describe, expect, it } from 'vitest'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
-import type { Refusal } from './ports.ts'
-import { MEMBER, d1Chat, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, d1Chat, ev, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const calls = (...uses: [string, string][]): RunEventBody =>
   ({ type: 'sdk', truncated: false, message: { type: 'assistant', parent_tool_use_id: null, message: { content: uses.map(([id, name]) => ({ type: 'tool_use', id, name, input: {} })) } } })
 const results = (...blocks: Record<string, unknown>[]): RunEventBody =>

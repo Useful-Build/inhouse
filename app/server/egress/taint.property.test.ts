@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { dataset as FIXTURE_DATASET } from '../../test/upstreams/shopify/recordings/fixture/dataset.ts'
 import { resultTokens, TAINT_FULL_GUARD_MS, TAINT_MAX_TOKENS_PER_RESULT, taintStore, type TaintSource } from './taint.ts'
 import { handleWebFetch, webRefusalBody, type FetchRecord } from './webfetch.ts'
+import { glue, percentEncodeAll, recase, TOKEN_ARB, toBase64Url, toHex, type TokenType, TYPES } from './testing/token-shapes.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
@@ -33,48 +34,15 @@ type Mode = 'list' | 'open'
 
 const hubBody = (data: unknown) => JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } })
 
-const toBase64Url = (s: string): string => {
-  let bin = ''
-  for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b)
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-const toHex = (s: string): string => [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, '0')).join('')
-const percentEncodeAll = (s: string): string => [...new TextEncoder().encode(s)].map(b => `%${b.toString(16).padStart(2, '0').toUpperCase()}`).join('')
 const isDnsLabel = (s: string) => /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(s)
-const isDateShaped = (s: string) => /^\d{4}-\d{2}-\d{2}(?:[Tt]\d{2})?$/.test(s) || /^\d{8}[Tt]\d{2,6}[Zz]?$/.test(s)
 
-type TokenType = 'email' | 'digits' | 'order' | 'mixed'
 type Encoding = 'raw' | 'pct1' | 'pct2' | 'b64url' | 'hex'
 type Placement = 'subdomain' | 'path' | 'queryValue' | 'queryName' | 'fragment' | 'redirect'
 type Context = 'plain' | 'json-escaped' | 'adjacent'
 
-const TYPES: readonly TokenType[] = ['email', 'digits', 'order', 'mixed']
 const ENCODINGS: readonly Encoding[] = ['raw', 'pct1', 'pct2', 'b64url', 'hex']
 const PLACEMENTS: readonly Placement[] = ['subdomain', 'path', 'queryValue', 'queryName', 'fragment', 'redirect']
 const CONTEXTS: readonly Context[] = ['plain', 'json-escaped', 'adjacent']
-
-const TOKEN_ARB: Record<TokenType, fc.Arbitrary<string>> = {
-  email: fc
-    .tuple(fc.stringMatching(/^[a-z][a-z0-9._-]{2,10}$/), fc.stringMatching(/^[a-z][a-z0-9-]{2,8}$/), fc.constantFrom('com', 'org', 'net', 'io'))
-    .map(([local, domain, tld]) => `${local}@${domain}.${tld}`),
-  digits: fc.stringMatching(/^[1-9][0-9]{7,13}$/),
-  order: fc.stringMatching(/^#[1-9][0-9]{2,6}$/),
-  mixed: fc.stringMatching(/^[A-Za-z0-9_-]{12,24}$/).filter(s => /[A-Za-z]/.test(s) && /\d/.test(s) && !isDateShaped(s)),
-}
-
-/** Characters glued onto a token in the URL (the `adjacent` context), by what can sit next to it and still be found. */
-function glue(type: TokenType, token: string, sep: string): string {
-  switch (type) {
-    case 'email':
-      return `x.${token}.y`
-    case 'digits':
-      return `x${token}y`
-    case 'order':
-      return `x${token}${sep === '.' ? 'a' : sep}x`
-    case 'mixed':
-      return `x${sep}${token}${sep}y`
-  }
-}
 
 function encode(text: string, encoding: Encoding): string {
   switch (encoding) {
@@ -90,9 +58,6 @@ function encode(text: string, encoding: Encoding): string {
       return toHex(text)
   }
 }
-
-/** Flips the case of the letters the mask marks (an encoding whose letters carry no case: never base64url). */
-const recase = (s: string, mask: boolean[]) => [...s].map((c, i) => (mask[i % mask.length] ? c.toUpperCase() : c.toLowerCase())).join('')
 
 /** The URL for one case, and the brand's list: in `open` mode the list is empty (open mode never reads it). */
 function buildTarget(placed: string, placement: Placement, hostCase: boolean[], mode: Mode): { url: string; hostList: string; base: string; pages: Record<string, () => Response> } {

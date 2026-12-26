@@ -1,7 +1,6 @@
 // The dropdown, on the shadcn Select. Keyboard, focus and roles come from there. Its own file, apart from fields.tsx,
 // because only lazy screens (Settings, Usage, Library) use it: Radix Select stays out of Today's first load.
 import { useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 
@@ -20,8 +19,8 @@ function scrollAreaOf(el: HTMLElement | null) {
  * Escape closes, and focus goes back to the button. Typing on the closed button does nothing (Radix would pick a
  * match straight away), and Escape in the open list stays with the list.
  */
-export function Select({ value, options, onChange, label, disabled, align = 'right', minWidth = 150, style, className, display, placeholder = 'Choose one', blocked }: {
-  value: string; options: string[]; onChange: (v: string) => void; label: string; disabled?: boolean; align?: 'left' | 'right'; minWidth?: number; style?: CSSProperties; className?: string
+export function Select({ value, options, onChange, label, disabled, align = 'right', minWidth = 150, className, display, placeholder = 'Choose one', blocked }: {
+  value: string; options: string[]; onChange: (v: string) => void; label: string; disabled?: boolean; align?: 'left' | 'right'; minWidth?: number; className?: string
   /** What the button says when that isn't the value's own name ("Choose a channel" before one is picked). The list still offers the options. */
   display?: string
   /** What an empty value (`''`) shows, in the muted placeholder colour, instead of a blank button. */
@@ -52,7 +51,7 @@ export function Select({ value, options, onChange, label, disabled, align = 'rig
       onValueChange={v => { if (v !== value) onChange(v) }}
       onOpenChange={open => { if (open) place() }}>
       {/* disabled:opacity-100 cancels ui-base's fade: a locked Select keeps its look, like every non-primary button. */}
-      <SelectTrigger ref={trigger} aria-label={`${label}: ${display ?? (value || placeholder)}`} className={cn('max-w-full flex-none disabled:opacity-100', className)} style={{ minWidth, ...style }}
+      <SelectTrigger ref={trigger} aria-label={`${label}: ${display ?? (value || placeholder)}`} className={cn('max-w-full flex-none disabled:opacity-100', className)} style={{ minWidth }}
         // A printable key other than Space would pick a match while the list is closed. Radix skips its own handler when this one prevents it.
         onKeyDown={e => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault() }}>
         {/* Radix shows the placeholder, never the children, while the value is empty, so an empty value's `display` goes there. */}

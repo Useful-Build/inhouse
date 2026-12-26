@@ -6,11 +6,11 @@
 //  2. a clamp lets a call through whose hold is under what settlement books;
 //  3. a turn rate limited over and over books a worst case for each try.
 import { describe, expect, it } from 'vitest'
-import { harness as egressHarness, egressRequest, GRANT, NO_CAPTURE } from './testing/harness.ts'
-import type { Harness as EgressHarness } from './testing/harness.ts'
+import { egressRequest, NO_CAPTURE } from './testing/harness.ts'
 import { handleEgress } from './index.ts'
 import { ev, inAgent, MEMBER, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../testing/brand-agent/core-harness.ts'
+import { wired } from '../testing/brand-agent/egress-core.ts'
 
 const CAP = 10_000_000
 
@@ -24,16 +24,6 @@ async function tightTurn(h: Harness): Promise<string> {
   await settle()
   expect(h.turn(a.turnId).state).toBe('live')
   return a.turnId
-}
-
-/** The egress with its BrandAgent calls answered by the core (the real gate, room and ledger queue). */
-async function wired(h: Harness, turnId: string): Promise<EgressHarness> {
-  const e = await egressHarness({}, { ...GRANT, turnId })
-  e.rpc.admitModelCall = (t, c, w) => h.core.admitModelCall(t, c, w)
-  e.rpc.renewModelCall = async (t, c, u) => h.core.renewModelCall(t, c, u)
-  e.rpc.releaseModelCall = async (t, c, end) => h.core.releaseModelCall(t, c, end)
-  e.rpc.modelRoom = (t, w) => h.core.modelRoom(t, w)
-  return e
 }
 
 describe('a web-search call at a tight cap (S-45 round 1, failure 1)', () => {

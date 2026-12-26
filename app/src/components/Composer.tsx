@@ -10,7 +10,6 @@ import type { ChangeEvent, ClipboardEvent, DragEvent, MouseEvent, ReactElement }
 import { agent, demo } from '../agent'
 import type { Attachment } from '../agent/types'
 import { focusAtEnd } from '../lib/focus-field'
-import { showComposerDemoStubs } from '../lib/product-flow'
 import { dropFile, keepFile } from '../state/pending-files'
 import { activeMode, chatTools, emptyToolsNote, modelsReady, thinkingModes, toolDetail } from '../state/derive'
 import { adminNames } from '../lib/admins'
@@ -377,7 +376,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   }, [])
 
   // Stubs say what they are (M36).
-  const demoStubs = showComposerDemoStubs(demo !== null)
+  // Google Drive and the page screenshot aren't wired: the demo alone shows them.
+  const demoStubs = demo !== null
   const notConnected = (what: string) => useUi.getState().showToast(`${what} isn't connected in this demo.`, { icon: 'info' })
   const canSend = !!draft.trim() && !noModel && !modelsLoading && about !== ''
   const send = () => {

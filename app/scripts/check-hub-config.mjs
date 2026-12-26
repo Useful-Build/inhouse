@@ -36,65 +36,16 @@
 //     fetches hostnames a person typed; without the flag a fetch to a name in the Worker's own zone skips that zone's
 //     Workers and security settings; the test config carries it too, so the tests run the hub as it ships).
 // Not checked: other `compatibility_flags` (allowed; a flag changes runtime behaviour, not the route, secret or bundle rules).
-// It passes on wrangler.hub.jsonc and must FAIL on wrangler.hub.test.jsonc (CI asserts both). No dependencies: the
+// It passes on wrangler.hub.jsonc and must FAIL on wrangler.hub.test.jsonc (CI asserts both). No packages: the
 // hub's CI job doesn't install app/. scripts/check-hub-config.test.mjs runs it on one fixture per rule
 // (scripts/check-hub-config-fixtures/).
 import { readFileSync, realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { stripJsonc } from './check-product-config.mjs'
 
 const usage = () => {
   console.error('usage: node scripts/check-hub-config.mjs <wrangler config path>')
   process.exit(2)
-}
-
-/** JSONC to JSON: drops // and /* *\/ comments and trailing commas, leaving strings untouched. */
-export function stripJsonc(text) {
-  let out = ''
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c === '"') {
-      let j = i + 1
-      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1
-      out += text.slice(i, j + 1)
-      i = j + 1
-    } else if (c === '/' && text[i + 1] === '/') {
-      while (i < text.length && text[i] !== '\n') i++
-    } else if (c === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2)
-      if (end === -1) throw new Error('unterminated block comment')
-      i = end + 2
-    } else {
-      out += c
-      i++
-    }
-  }
-  // A comma followed only by whitespace before } or ] (comments are gone by now; strings can't hold a raw newline,
-  // but can hold ",}" so this runs on a string-free view).
-  return removeTrailingCommas(out)
-}
-
-function removeTrailingCommas(json) {
-  let out = ''
-  let i = 0
-  while (i < json.length) {
-    const c = json[i]
-    if (c === '"') {
-      let j = i + 1
-      while (j < json.length && json[j] !== '"') j += json[j] === '\\' ? 2 : 1
-      out += json.slice(i, j + 1)
-      i = j + 1
-    } else if (c === ',') {
-      let j = i + 1
-      while (j < json.length && /\s/.test(json[j])) j++
-      if (json[j] !== '}' && json[j] !== ']') out += c
-      i++
-    } else {
-      out += c
-      i++
-    }
-  }
-  return out
 }
 
 const has = (obj, key) => obj !== null && typeof obj === 'object' && Object.hasOwn(obj, key)

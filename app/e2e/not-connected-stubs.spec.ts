@@ -1,6 +1,5 @@
 // Buttons that nothing sits behind yet each say so in a toast, in the same sentence: "<What> isn't connected in this
 // demo." Google Drive (composer's Attach menu) and Slack (an answer's "Send to Slack").
-// The approver's "Ask Leo" button is checked in `sample-data.spec.ts`. Dictation is wired now: e2e/dictation.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 

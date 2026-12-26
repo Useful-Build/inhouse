@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 // any of them is seen.
 const coreParts = import.meta.glob<string>(['./core.ts', './core-*.ts', '!./core-*.test.ts'], { query: '?raw', import: 'default', eager: true })
 const coreSource = Object.keys(coreParts).sort().map(k => coreParts[k]).join('\n')
-import { canonicalJson, submitPayloadHash } from './run-start.ts'
+import { submitPayloadHash } from './run-start.ts'
 import { MEMBER, ev, inAgent, settle, MIN } from '../../testing/brand-agent/core-harness.ts'
 import type { TurnRow } from './core.ts'
 
@@ -19,8 +19,8 @@ describe('the payload hash (failure 1)', () => {
     expect(await submitPayloadHash(BASE)).toBe('2ece3f57b18c1c0d138116e364c5313238ba23e4a50e9a44d8e451dbb3c960d5')
   })
   it('ignores key order, undefined fields and attachment names; covers every listed field', async () => {
-    expect(canonicalJson({ b: 1, a: { d: undefined, c: [2, 1] } })).toBe('{"a":{"c":[2,1]},"b":1}')
     const base = await submitPayloadHash(BASE)
+    expect(await submitPayloadHash({ effort: undefined, ...BASE })).toBe(base)
     const renamed = [{ fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'renamed.pdf' }]
     expect(await submitPayloadHash({ ...BASE, attachments: renamed })).toBe(base)
     const changed = [

@@ -28,8 +28,8 @@ import { cn } from '@/lib/utils'
 import { focusBack } from '@/lib/focus-back'
 import { Button, Icon } from '../../ui'
 import {
-  alwaysCoversOf, answerable, answeredAs, answeredToast, batchApprovedToast, buttonsOf, CHECK_EACH, coversOf, isTable, itemsText, kickerTone, metaOf, moreArrivedText,
-  moreItemsText, outcomeOf, OPEN_STATES, phaseOf, previewRows, refusalOf, riskLine, settleDelayMs, settling, showsFullList, stepsApprovedToast,
+  answerable, answeredAs, answeredToast, batchApprovedToast, buttonsOf, CHECK_EACH, coversOf, isTable, itemsText, kickerTone, metaOf, moreArrivedText,
+  moreItemsText, outcomeOf, OPEN_STATES, phaseOf, refusalOf, riskLine, settleDelayMs, settling, showsFullList, stepsApprovedToast,
 } from './ask-card'
 import type { Answer, CardButton, Whose } from './ask-card'
 import { hasSettledDetails, whoseCard } from './ask-card'
@@ -66,7 +66,7 @@ export const BATCH_REFRESH_MS = 5000
 
 // The full list loads with its first opening, outside Today's first load (scripts/check-bundle.mjs). A module Vite's
 // preload-error handling left undefined never settles, so the fallback (nothing) stays until the reload.
-const BatchSheet = lazy(async () => {
+export const BatchSheet = lazy(async () => {
   const m = await import('./BatchSheet')
   return m === undefined ? new Promise<never>(() => {}) : { default: m.BatchSheet }
 })
@@ -77,7 +77,7 @@ const CardSheet = lazy(async () => {
 })
 
 /** A settled card's panel offers no answer: it has no buttons. */
-const NO_ANSWER = () => { throw new Error('Inhouse: a settled card has no answer to send.') }
+export const NO_ANSWER = () => { throw new Error('Inhouse: a settled card has no answer to send.') }
 const NO_PRESS = () => ({})
 
 /**
@@ -98,7 +98,7 @@ export function SettledCardDetails({ card, className }: { card: ActionCard; clas
       </Button>
       {open && (
         <Suspense fallback={null}>
-          <CardSheet card={card} whose={null} busy={false} refusal={null} onClose={() => setOpen(false)} onAnswer={NO_ANSWER} {...NO_CHANGE} buttons={[]} always={null} pressStart={NO_PRESS}>
+          <CardSheet card={card} whose={null} busy={false} refusal={null} onClose={() => setOpen(false)} onAnswer={NO_ANSWER} {...NO_CHANGE} buttons={[]} pressStart={NO_PRESS}>
             {card.steps ? <FixSteps card={card} className="mt-1 px-5" /> : <SheetDetails card={asked} unreviewed={unreviewed} args={args} className="px-5" />}
           </CardSheet>
         </Suspense>
@@ -145,7 +145,6 @@ const checksEach = (card: ActionCard) => !!card.batch && card.state === NEEDS_CH
 /** A card with something to press: its buttons, Check each change, or a whole fix's step that needs a check. */
 const pressable = (card: ActionCard) => buttonsOf(card).length > 0 || checksEach(card) || card.steps?.items.some(s => s.canResolve && s.state === NEEDS_CHECK) === true
 
-// Every card the chat's card reads: kept for the tab, and told to the thread.
 /** A card answered here, before the server's word: nothing more to press. */
 const ANSWERED: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
 
@@ -552,7 +551,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, { item: n }),
   } : null
   const cardSheetProps: Omit<CardSheetProps, 'children'> | null = sheet && !sheet.batch ? {
-    card: priced, whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: (b, note) => (note === undefined ? press(b) : send(b, priced, { note })), change, onChange: setChange, buttons, always: alwaysCoversOf(card, buttons), pressStart,
+    card: priced, whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: (b, note) => (note === undefined ? press(b) : send(b, priced, { note })), change, onChange: setChange, buttons, pressStart,
   } : null
   const meta = metaOf(card, whose)
   // The kicker's three words, by phase: as it waited (the card as pressed, or as it is), going out, and where it got to.
@@ -572,7 +571,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   const { steps } = card
   const risk = gone || unreviewed ? null : steps ? stepsRisk(card) : riskLine(card)
   const table = !!batch && isTable(batch)
-  const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
+  const rows = batch ? batch.firstRows.slice(0, CARD_ROWS) : []
   const more = batch ? batch.itemCount - rows.length : 0
   // A card that says its call in plain sentences (`says`) keeps every input behind Show more. So does one whose rows say
   // what a spend makes. Never one that moves real money, a refund too: it shows every row (as many as the panel opens

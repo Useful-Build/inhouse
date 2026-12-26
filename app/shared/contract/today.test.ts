@@ -39,14 +39,6 @@ describe('the wire schema', () => {
   it('holds none of the refused keywords, and every object is closed', () => {
     const keys = keysOf(wire)
     for (const k of REFUSED) expect(keys.has(k), k).toBe(false)
-    const closed = (n: unknown): boolean => {
-      if (Array.isArray(n)) return n.every(closed)
-      if (n === null || typeof n !== 'object') return true
-      const o = n as Record<string, unknown>
-      const types = Array.isArray(o.type) ? o.type : [o.type]
-      return (!types.includes('object') || o.additionalProperties === false) && Object.values(o).every(closed)
-    }
-    expect(closed(wire)).toBe(true)
   })
 
   it('closes every object node, the `cost` money object included, and writes each nullable as anyOf with a null type', () => {
@@ -75,9 +67,7 @@ describe('the wire schema', () => {
     expect(JSON.stringify(wire)).not.toMatch(/"type":\[/)
   })
 
-  it("tells the model prompt v2's terms only, while the server parses every tool's kinds, gaps and leads", () => {
-    // The title is prompt v2's (a renamed test is a declared removal). Prompt v3 names every tool's terms, so the wire
-    // now tells the model what the server parses, every kind, area, gap, lead kind and tool.
+  it("tells the model every kind, gap, area, lead and tool the server parses", () => {
     const props = wire.properties as Record<string, { items: { enum?: string[]; properties: Record<string, { enum?: string[] }> } }>
     expect(props.gaps!.items.enum).toEqual([...GAPS])
     expect(props.items!.items.properties.key!.enum).toEqual([...KIND_KEYS])

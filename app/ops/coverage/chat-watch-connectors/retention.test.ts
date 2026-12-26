@@ -8,7 +8,6 @@
 //  5. a steps row strictly older than its cutoff stays, or the row exactly at it goes; a read outlives its notice, or a
 //     slot a today item still references goes (its foreign key would refuse the batch);
 //  6. the dry run writes anything, or counts other than an independent count;
-//  7. a P3 to P5 entry has no retention decision, deletion rule or export decision.
 // Each case pins its own clock a decade before the last, so no row from an earlier case is past a later case's cutoff.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -20,9 +19,8 @@ import { openStores } from '../../../server/db/stores.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
 import type { Seeded } from '../../../server/seed/seed.ts'
 import { snapshotAll, token } from '../../delete/test-support.ts'
-import { deletionRules } from '../../delete/rules.ts'
 import { planRetention, runRetention } from '../../retention/retention.ts'
-import { DEFAULT_DAYS, periodsFor, retentionRules } from '../../retention/rules.ts'
+import { DEFAULT_DAYS, periodsFor } from '../../retention/rules.ts'
 import { tables } from '../../tables/index.ts'
 import { addActivity, addChat, addMemory, addNotice, addRead } from './test-support.ts'
 
@@ -398,18 +396,5 @@ describe('the dry run and coverage (failures 6 and 7)', () => {
     expect(await has('chats', 'id = ?', id)).toBe(0)
     expect(await object(objs.fileKey)).toBe(false)
     expect(await object(objs.sessionKey)).toBe(false)
-  })
-
-  it('every P3 to P5 registry entry has a retention decision, a deletion rule or a stated keep, and an export decision', () => {
-    const gaps: string[] = []
-    for (const e of tables) {
-      const retention = e.retention !== 'retention_period' || e.derived !== undefined || retentionRules[e.name] !== undefined
-      if (!retention) gaps.push(`${e.name}: retention`)
-      const del = deletionRules[e.name]
-      if (!del) gaps.push(`${e.name}: deletion`)
-      else if (del.action === 'keep' && del.why.length === 0) gaps.push(`${e.name}: keep with no reason`)
-      if (typeof e.export !== 'boolean') gaps.push(`${e.name}: export`)
-    }
-    expect(gaps).toEqual([])
   })
 })

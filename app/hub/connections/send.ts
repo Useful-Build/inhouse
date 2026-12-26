@@ -1,7 +1,7 @@
 // The one guarded way a request reaches a connection's servers. connectionCall's hops
 // (call.ts), the object operations and revocation (hooks.ts) and the gateway-side hooks all send
 // through `sendHop`; none of them is handed the raw upstream. Each hop, in order:
-// 1. a never-sent header (connections/headers.ts) refuses it: nothing is stripped silently;
+// 1. a never-sent header (index/schemas.ts) refuses it: nothing is stripped silently;
 // 2. the destination rule (destinations.ts): exactly one of the binding's addresses for the purpose, and a class that
 //    purpose takes; with no binding yet (detect), only a request with no credential, to a URL that passes the static
 //    address check;
@@ -12,7 +12,7 @@
 import type { ConnectionDestinations } from '../index/contract'
 import type { Upstream } from '../oauth/http'
 import { destinationRefusal, hostOf, staticRefusal, type CredentialClass, type DestinationPurpose, type DestinationRefusal, type ResolvePublic } from './destinations'
-import { firstNeverSent } from './headers'
+import { firstNeverSent } from '../index/schemas'
 
 export type HopRefusal = DestinationRefusal | 'never_sent' | 'aborted' | 'stopped'
 

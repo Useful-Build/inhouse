@@ -16,7 +16,7 @@
 import type { AccountStatus, AccountSummary, CallerScope, ConnectReturn, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
-import { AccountIdSchema, AuthCodeSchema, CallerScopeSchema, ConnectErrorSchema, ConnectReturnSchema, ConnectStateSchema, MemberIdSchema } from '../index/schemas'
+import { AccountIdSchema, AuthCodeSchema, ConnectErrorSchema, ConnectReturnSchema, ConnectStateSchema, MemberIdSchema } from '../index/schemas'
 import type { HubConnector, Registry } from '../registry/registry'
 import { stateAccount } from './protocol'
 import { settledAnswer } from '../../shared/rpc-answer'
@@ -27,6 +27,7 @@ export {
   applyConnectionDefaults, checkConnection, confirmConnectionTools, connectionIcon, detectConnection, getConnection, listConnections, listConnectionTools, listWriteTools, prepareConnection,
   reencryptConnections, refreshConnectionIcon, removeConnection, setConnectionCredential, setTrusted, startConnectionSignIn, teardownConnections, updateConnection,
 } from '../connections/gateway'
+import { serverScope } from '../index/schemas'
 
 /** The SignIn stub methods the gateway calls. */
 export type ConnectStub = {
@@ -61,11 +62,6 @@ export type ConnectDeps = {
   connectionListed?(accountId: string): Promise<boolean>
   /** The connections the index lists now (listAccounts' Slack row). Absent: none, so no Slack row. */
   listedConnections?(): Promise<HubResult<readonly { accountId: string }[]>>
-}
-
-export function serverScope(scope: unknown): boolean {
-  const parsed = CallerScopeSchema.safeParse(scope)
-  return parsed.success && parsed.data.kind === 'server'
 }
 
 const modulesFor = (deps: ConnectDeps, accountId: string) => deps.registry.modules.filter(m => m.accountId === accountId)

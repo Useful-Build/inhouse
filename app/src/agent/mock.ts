@@ -25,8 +25,7 @@ import { demoFile } from './demo-files'
 import { stepOf } from '../../shared/step-label'
 import type { TraceStep } from '../../shared/contract/trace'
 export { dataOverrideActive, memberIdOf, ME_ID } from './mock-data'
-export { MOCK_MARKER } from './mock-saved'
-export type { Script, RunInfo, MockTurn, MockRun, ScriptedTurn } from './mock-saved'
+export type { Script, ScriptedTurn } from './mock-saved'
 
 export class MockAgent extends MockAgentRecords implements AgentClient {
 

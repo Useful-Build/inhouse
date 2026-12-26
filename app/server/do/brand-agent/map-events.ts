@@ -2,6 +2,7 @@
 // `assistant` message's text blocks become `part`s, its `tool_use` blocks `step`s (labels below); a subagent's own
 // messages (`parent_tool_use_id` set) give steps only, never parts of the answer; `result` and every other SDK message
 // type are ignored. The outcome map turns a `finished` or `failed` event into the turn's outcome.
+import { capUtf8 } from '../../../shared/cap-utf8.ts'
 import { LINKS_CHECKED, TOOL_LINKS } from '../../../shared/answer-links.ts'
 import { TOOL_LINKS_MAX, toolLinkShape } from '../../../shared/protocol/tool-links.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, type HelperWork, type TurnFailure } from '../../../shared/contract/runs.ts'
@@ -53,26 +54,6 @@ export interface ToolOutcome {
   errorText?: string
   /** A write's change went out and its tool gave no error. */
   ran?: true
-}
-
-const utf8 = new TextEncoder()
-
-/** Cuts `text` to at most `maxBytes` UTF-8 bytes at a whole Unicode scalar value (no split surrogate pair). */
-export function capUtf8(text: string, maxBytes: number): string {
-  if (maxBytes <= 0 || text === '') return ''
-  // Every UTF-16 code unit encodes to at most 3 UTF-8 bytes (a surrogate pair of 2 units is 4 bytes <= 6),
-  // and at least 1 byte, so we only encode when the length sits between maxBytes/3 and maxBytes.
-  if (text.length * 3 <= maxBytes) return text
-  if (text.length <= maxBytes && utf8.encode(text).byteLength <= maxBytes) return text
-  let out = ''
-  let bytes = 0
-  for (const ch of text) {
-    const n = utf8.encode(ch).byteLength
-    if (bytes + n > maxBytes) break
-    out += ch
-    bytes += n
-  }
-  return out
 }
 
 function resultTexts(content: unknown): string[] {

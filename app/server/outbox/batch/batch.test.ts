@@ -22,7 +22,7 @@ import { ACTION_WORDS, wordsFor } from '../../egress/actions.ts'
 import { outboxStore } from '../store.ts'
 import { restoreHoldStmts } from '../restore-hold.ts'
 import { sweepOutbox } from '../sweep.ts'
-import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, tagKey, world } from '../test-support.ts'
+import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world, tagGrant } from '../test-support.ts'
 import type { OutboxActionRow, OutboxRequestResult } from '../types.ts'
 import { OPERATIONS } from '../operations/index.ts'
 import type { OperationEntry } from '../operations/types.ts'
@@ -69,14 +69,7 @@ const approve = async (b: OutboxActionRow, upTo = b.items_n) => {
   return r.action
 }
 
-const grant = async (o: { perDay?: number; unitsMax?: number } = {}) => {
-  const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
-  await insertGrant(db, {
-    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(),
-    perDay: o.perDay ?? 50, unitsMax: o.unitsMax ?? 5, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
-  })
-  return id
-}
+const grant = (o: { perDay?: number; unitsMax?: number } = {}) => tagGrant(db, { unitsMax: 5, ...o })
 
 const releases = async (actionId: string) =>
   (await db.prepare('SELECT n, units, reason FROM permission_item_releases WHERE action_id = ? ORDER BY n').bind(actionId).all<{ n: number; units: number; reason: string }>()).results

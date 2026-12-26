@@ -14,6 +14,7 @@
 import type { JWK } from 'jose'
 import { mintService } from '../../../../../server/auth/test-issuer-mint'
 import type { AgentClient } from '../../../types'
+import { need } from './me'
 import type { Signer } from './me'
 import { SHOPIFY_READ } from '../../../../../e2e/support/test-build/shopify-read'
 
@@ -25,13 +26,6 @@ export const ACTIONS_SERVED = [
 const OPERATION = 'shopify.order.tag_add'
 /** One of the fake write store's orders (test/upstreams/shopify/write/server.ts). */
 const ORDER = 'gid://shopify/Order/9002'
-
-const env: Record<string, string | undefined> = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
-const need = (name: string): string => {
-  const v = env[name]
-  if (!v) throw new Error(`The real contract target's actions part needs ${name} in the environment: run it through e2e/support/test-build/serve.ts.`)
-  return v
-}
 
 export interface ActionWorld {
   /** One action waiting on the Admin's answer, with a tag no other case used; answers its id. */

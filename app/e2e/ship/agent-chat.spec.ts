@@ -21,14 +21,14 @@
 //   PHONE=1 npx playwright test e2e/ship/agent-chat.spec.ts --project=ship-desktop --project=ship-phone
 // Container-free only (any test build, as ship.yml serves it): the same without E2E_TEST_BUILD_REMOTE; the container tests skip.
 import { readFile } from 'node:fs/promises'
-import type { Browser, BrowserContext, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { needsContainer } from '../api/chat-kit.ts'
-import { originFor, signInAs } from '../support/clients/real.js'
-import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
-import { settleAnimations } from '../support/settle-animations.js'
+import { pickFast } from '../support/composer.js'
+import { phone, shot, ready, openAs, pageFor, api, closeOpenedAfterEach } from '../support/ship.js'
 
-const phone = () => test.info().project.name === 'ship-phone'
+
+closeOpenedAfterEach()
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -46,52 +46,6 @@ const DONE_WAITING = 'Done waiting.'
 const MEMORY_PERSON = 'Likes the weekly stock report as a table.'
 const MEMORY_TEAM = 'We restock on Fridays.'
 
-/** Waits for menus and windows to finish their finite animations, then attaches a screenshot named by the item. */
-async function shot(page: Page, name: string) {
-  // The words of an answer are revealed over about a second (reveal.ts) and the log is busy until they are all there: shoot the finished answer.
-  await expect(page.locator('[role="log"][aria-busy="true"]')).toHaveCount(0)
-  await settleAnimations(page)
-  await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
-}
-
-async function ready(page: Page) {
-  if (phone()) await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible()
-  else await expect(page.getByRole('button', { name: /, account and settings$/ })).toBeVisible()
-}
-
-// One browser context per person, so a second person's tab never shares the first one's sign-in header. The test's own
-// `context` and `page` are the first person; the others close after the test.
-const opened: BrowserContext[] = []
-test.afterEach(async () => { for (const c of opened.splice(0)) await c.close() })
-
-async function newContext(browser: Browser): Promise<BrowserContext> {
-  const { viewport, hasTouch, isMobile, userAgent, deviceScaleFactor } = test.info().project.use
-  const context = await browser.newContext({ viewport, hasTouch, isMobile, userAgent, deviceScaleFactor })
-  opened.push(context)
-  return context
-}
-
-async function openAs(context: BrowserContext, page: Page, who: Who, hash = '') {
-  await signInAs(context, who)
-  await page.goto(`${originFor(who)}/${hash}`)
-  await ready(page)
-}
-
-/** A new tab for someone, loaded. */
-async function pageFor(browser: Browser, who: Who, hash = ''): Promise<Page> {
-  const context = await newContext(browser)
-  const page = await context.newPage()
-  await openAs(context, page, who, hash)
-  return page
-}
-
-/** A request from inside the page: same origin, so it carries the page's sign-in and Origin. */
-async function api(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
-  return page.evaluate(async ([m, p, b]) => {
-    const res = await fetch(p as string, { method: m as string, ...(b === null ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) })
-    return { status: res.status, json: await res.json().catch(() => null) }
-  }, [method, path, body ?? null] as const)
-}
 
 /** The sidebar (on a phone the drawer behind Menu, opened first). */
 async function sidebar(page: Page) {
@@ -117,17 +71,6 @@ async function goTo(page: Page, name: string) {
     return
   }
   await side.getByRole('button', { name, exact: true }).click()
-}
-
-/** Chooses the Fast model (Sonnet): the composer's default is Opus, and the scripted model answers only for Sonnet. */
-async function pickFast(page: Page) {
-  const modelMenu = page.getByRole('button', { name: /^Model:/ })
-  const plusMenu = page.getByRole('button', { name: 'Attach, tools and model' })
-  await expect(modelMenu.or(plusMenu), 'the composer shows neither a "Model: ..." button nor an "Attach, tools and model" button').toBeVisible({ timeout: 60_000 })
-  if (await modelMenu.isVisible()) await modelMenu.click()
-  else await plusMenu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
-  await page.keyboard.press('Escape')
 }
 
 /** Types a message into the open composer (Today's or a chat's), picks the Fast model and sends it; `queue` sends it into a running answer. */

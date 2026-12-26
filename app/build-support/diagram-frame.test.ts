@@ -1,8 +1,7 @@
 // The diagram frame's script and its headers. Ways it could break, written first: the font's bytes are written so
 // they could end the script or change what it does; the script is served somewhere other than where the frame's srcdoc
 // page loads it; public/_headers serves it without revalidation (a release's new Mermaid never arrives) or with a
-// Cross-Origin-Resource-Policy that stops the frame's opaque origin loading it; the old frame page's route is still
-// served (the drawing page is srcdoc, never an address). The wrapper page is not emitted, is served where
+// Cross-Origin-Resource-Policy that stops the frame's opaque origin loading it. The wrapper page is not emitted, is served where
 // the app loads it from, runs or loads something, or is served under the app's policy (whose `frame-ancestors 'none'`
 // refuses it its frame) or a wrapper policy other than WRAPPER_POLICY.
 import { readFileSync } from 'node:fs'
@@ -54,11 +53,6 @@ describe("the frame script's headers", () => {
     expect(DIAGRAM_WRAPPER_HEADERS['Cache-Control']).toBe('public, max-age=0, must-revalidate')
     // Its own X-Robots-Tag: the deploy job drops that header from the /* block alone, so production keeps this one.
     expect(DIAGRAM_WRAPPER_HEADERS['X-Robots-Tag']).toBe('noindex, nofollow')
-  })
-
-  it('serves no frame page: the old /diagram-frame route is gone', () => {
-    expect(block('/diagram-frame')).toBeNull()
-    expect(headers().join('\n')).not.toMatch(/diagram-frame\.html/)
   })
 })
 

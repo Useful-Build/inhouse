@@ -1,7 +1,7 @@
 // Path B, an API key, and the hand-registered app's id and secret: the `credentialFor` hook for
 // keys, the object operation behind route 166, and the one place a refused key turns the connection `needs_key`.
 //
-// Rules (each with a test in key.test.ts, key.property.test.ts and e2e/api/connections-key.spec.ts; plants in the PR body):
+// Rules (each with a test in key.test.ts, key.property.test.ts and e2e/api/connections-key.spec.ts):
 // - The record holds where the key goes (`binding.key`, confirmed at prepare), never the key in the clear: the key is one
 //   sealed envelope under field `key`. It is written once, whole, by one synchronous commit, and never read back: no
 //   method, route, log line, audit line or error carries it (a refusal is a fixed code or a listed reason).
@@ -40,10 +40,10 @@
 // connection would leave a secret nobody can see or re-read. The cost is one re-entry of an id and secret the brand
 // holds at the provider. A rebind drops it for another reason: it belongs to one issuer.
 import { z } from 'zod'
-import type { HubErrorCode, HubResult, ConnectionState } from '../index/contract'
+import type { ConnectionActor, ConnectionCredential, HubErrorCode, HubResult, ConnectionState } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { log } from '../index/log'
-import { ConnectionActorSchema, ConnectionCredentialSchema, ConnectionKeyPlaceSchema } from '../index/schemas'
+import { ConnectionActorSchema, ConnectionCredentialSchema, ConnectionKeyPlaceSchema, ConnectionStateSchema } from '../index/schemas'
 import { open, sameEnvelope, seal, type Envelope } from '../crypto/envelope'
 import type { KeyRing } from '../crypto/keyring'
 import { EraCache, sdkListTools } from '../connectors/mcp/sdk'
@@ -59,7 +59,6 @@ import { stateAfter, type ListRead } from './snapshot'
 import { refuse } from './refusal'
 import type { GuardedSend } from './send'
 import { endpointWithSettings } from './settings'
-import type { ConnectionActor, ConnectionCredential } from '../index/contract'
 import { settledAnswer } from '../../shared/rpc-answer'
 
 /** The op route 166 runs as, inside the connection's own object (hooks.ts `objectOps`). */
@@ -154,14 +153,13 @@ const RequestSchema = z.strictObject({ actor: ConnectionActorSchema, credential:
 
 const staleListing: Listing = { ok: false, passthrough: hubError('connect_stale') }
 
-/** The result a refused check answers: its reason or the fault, nothing a server said. */
 type Saved = HubResult<{ state: ConnectionState }>
 
 /** The gateway-side method: one call into the connection's own object, which checks, seals and saves. */
 export async function setCredentialMethod(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<Saved> {
   const r = await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CREDENTIAL_SET, { actor: req.actor, credential: req.credential }, req.actor.memberId))
   if (!r.ok) return r
-  const parsed = z.strictObject({ state: z.enum(['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable']) }).safeParse(r.value)
+  const parsed = z.strictObject({ state: ConnectionStateSchema }).safeParse(r.value)
   return parsed.success ? ok({ state: parsed.data.state }) : err('internal', 'credential_answer')
 }
 

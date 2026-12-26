@@ -1,22 +1,13 @@
 // Stage 1 PR 2 in the demo, on a phone (390px): running, finished (2 h 14 min), stopped-at-budget job cards and Cancel,
 // in both themes, checked with axe and for horizontal overflow. Desktop: src/agent/mock-jobs.test.ts and e2e/real/job-card.spec.ts.
-import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'
-import { settleAnimations } from './support/settle-animations.js'
+import { checked } from './support/checks.js'
 
 async function start(page: Page, hash: string, theme: Theme) {
   await fxFor(page, undefined).seed({ scenario: 'Normal', theme })
   await page.goto('/?demo' + hash)
 }
-async function checked(page: Page, name: string) {
-  await settleAnimations(page)
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-  expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(true)
-  await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
-}
-
 for (const theme of ['light', 'dark'] as const) {
   test(`running, finished and budget-stopped job cards fit a phone cleanly (${theme})`, async ({ page }) => {
     await start(page, '#/chats/catalog-audit', theme)

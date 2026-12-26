@@ -4,18 +4,12 @@
 // nothing), it settles a turn that may still run, or a start leaves the usage tasks unseeded.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { DueTask, TaskContext } from './scheduler.ts'
-import type { Refusal } from './ports.ts'
 import { taskHandlers } from './tasks/index.ts'
 import { createUsageLedger } from '../../usage/ledger.ts'
 import { resetUsage, turnIn, turnRow } from '../../usage/test-fixtures.ts'
-import { MIN, T0, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MIN, T0, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const usage = (micro: number) => ({ inputTokens: 1, outputTokens: 1, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
 const SWEEP: DueTask = { id: 'usage-sweep', kind: 'usage-sweep', gen: 1, dueAtMs: 0, payload: null, attempts: 0 } as unknown as DueTask
 
@@ -79,9 +73,8 @@ describe("W4's usage tasks on the BrandAgent", () => {
 
   it('a start ensures the hourly sweep and today\'s audit copy', () => inAgent(async h => {
     const h2 = h.restart()
-    const ids = h2.dueTasks().map(t => t.id)
     // T0 is 2100-01-01T00:00Z: the sweep an hour on, today's copy at 02:00 UTC.
-    expect(h2.dueTasks().filter(t => ids.includes(t.id) && (t.id === 'usage-sweep' || t.id.startsWith('audit-copy:')))).toEqual([
+    expect(h2.dueTasks().filter(t => t.id === 'usage-sweep' || t.id.startsWith('audit-copy:'))).toEqual([
       { id: 'audit-copy:2100-01-01', due_at_ms: T0 + 2 * 60 * MIN },
       { id: 'usage-sweep', due_at_ms: T0 + 60 * MIN },
     ])

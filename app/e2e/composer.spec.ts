@@ -1,4 +1,4 @@
-// PR 4, the composer: a growing multi-line field, Send that turns into Stop mid-answer and is off while empty,
+// The composer: a growing multi-line field, Send that turns into Stop mid-answer and is off while empty,
 // files by paste and drop with a limit, and a draft kept per chat (and Today's apart).
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'

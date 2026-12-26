@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SlotRow, SlotState } from './rows.ts'
 import { deleteRoutine, readRoutine, runNow, updateRoutine } from './store.ts'
 import { ON_TIME_MS, POKE_ID, TICK_ID } from './tick.ts'
-import { Crash, MIN, addPerson, at, db, fresh, harness, insertRoutine, routine, setStage, setZone, wrapD1 } from './test-kit.ts'
+import { Crash, MIN, addPerson, at, db, fresh, harness, insertRoutine, routine, setZone, wrapD1 } from './test-kit.ts'
 import type { FakeTurn, Harness } from './test-kit.ts'
 import { oracle } from './test-oracle.ts'
 
@@ -38,8 +38,8 @@ afterAll(() => {
   for (const s of silence) s.mockRestore()
 })
 
-type Write = 'disable' | 'enable' | 'delete' | 'restore' | 'edit' | 'watch' | 'act'
-const WRITES: readonly Write[] = ['disable', 'enable', 'delete', 'restore', 'edit', 'watch', 'act']
+type Write = 'disable' | 'enable' | 'delete' | 'restore' | 'edit'
+const WRITES: readonly Write[] = ['disable', 'enable', 'delete', 'restore', 'edit']
 
 let req = 0
 async function applyWrite(w: Write, id: string, now: number): Promise<void> {
@@ -49,10 +49,10 @@ async function applyWrite(w: Write, id: string, now: number): Promise<void> {
   if (w === 'disable' || w === 'enable') await updateRoutine(db, id, r.rev, { enabled: w === 'enable' }, by)
   else if (w === 'edit') await updateRoutine(db, id, r.rev, { minute: (r.minute + 7) % 60 }, by)
   else if (w === 'delete') await deleteRoutine(db, id, r.rev, by)
-  else if (w === 'restore') {
+  else {
     // Route 56: back from the trash, no backfill.
     await db.prepare('UPDATE routines SET deleted_at_ms = NULL, checked_until_ms = ?, rev = rev + 1 WHERE id = ? AND deleted_at_ms IS NOT NULL').bind(now, id).run()
-  } else await setStage(w === 'watch' ? 'Watch' : 'Act')
+  }
 }
 
 // ---------- property A: the invariants under everything at once ----------
@@ -87,7 +87,6 @@ describe('one run per slot (test 4)', () => {
       async p => {
         await fresh()
         await setZone(p.zone)
-        await setStage('Act')
         const h = harness()
         const r = await insertRoutine(routine({ creator_id: ADMIN, checked_until_ms: T0, days_mask: p.mask, hour: p.hour, minute: p.minute, missed: p.missed, catch_up_within_min: p.within }))
         let now = T0
@@ -212,7 +211,6 @@ describe('one run per slot (test 4)', () => {
       async p => {
         await fresh()
         await setZone(p.zone)
-        await setStage('Act')
         const h: Harness = harness()
         const r = await insertRoutine(routine({ creator_id: ADMIN, checked_until_ms: T0, days_mask: p.mask, hour: p.hour, minute: p.minute, missed: p.missed, catch_up_within_min: p.within }))
         let now = T0

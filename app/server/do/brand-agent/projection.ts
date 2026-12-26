@@ -76,8 +76,7 @@ const unsaid = (t: TurnForRows): boolean => resultNeverRan(t) || t.cancel_why ==
  * - `<turnId>.x` `{ outcome }`: a stopped or interrupted one (`turn.finished` stopped/interrupted, the stopped note);
  * - `<turnId>.x` `{ why }`: a turn cancelled (`turn.cancelled`) for a reason that has words, whether it was still waiting or had
  *   gone live (a pause stops an answer being written), whatever state the cancel left it in (a pause during a placement
- *   fences it to `ended`). The client words both live, so a reload agrees. (Until the first ship recording a turn that went
- *   live kept no row, because the client wordless-ignored its cancel.)
+ *   fences it to `ended`). The client words both live, so a reload agrees.
  * A long job's own turn ends keep no row: the job's progress row and result card speak for them, and the
  * next continuation's row says the agent carried on. That is a promoted root (it became the job, `job_n = 0`), and a
  * continuation that failed in a way the job carries on from, retries or ends for its budget (all but

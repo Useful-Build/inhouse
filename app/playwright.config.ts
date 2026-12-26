@@ -20,12 +20,6 @@ const regression = /(visual|a11y)\.spec/
 // *.real.spec.ts run on the test build, in `motion-real` (MOTION=1 with E2E_TEST_BUILD).
 const motion = /motion\.spec|e2e[\\/]motion[\\/].*\.spec\.ts$/
 const motionReal = /e2e[\\/]motion[\\/].*\.real\.spec\.ts$/
-// The visual baselines are Linux only (-linux.png). On macOS outside a container the visual projects match no test, so
-// nothing is compared and no -darwin.png is written. `npm run test:visual:linux` runs them in the Playwright image.
-const noVisual = process.platform === 'darwin'
-if (noVisual && process.env.TEST_WORKER_INDEX === undefined) {
-  console.warn('Visual tests are skipped on macOS: the baselines are Linux only. Run `npm run test:visual:linux` (Playwright Docker image) instead.')
-}
 const ci = !!process.env.CI
 // Phone support is FROZEN (docs/decisions/0031-desktop-first-phone-frozen.md). The phone projects (`phone`, `visual-phone`,
 // `real-phone`, `ship-phone`) stay registered under their usual conditions (SHIP, E2E_TEST_BUILD), so a command that names
@@ -53,8 +47,7 @@ const engineProjects: PlaywrightTestProject[] = process.env.E2E_ENGINES === '1'
 // `npm run test:e2e` and CI never run them. Video is always on at the viewport's size and the browser is slowed so a
 // person can follow it.
 const ship = /e2e[\\/]ship[\\/]/
-// The product build's specs (e2e/product/) run only in the `product` project, added only when E2E_PRODUCT=1, so no run
-// builds the product until CI gains its product step. It serves dist-product/ (npm run build:product) on its own port
+// The product build's specs (e2e/product/) run only in the `product` project, added only when E2E_PRODUCT=1. It serves dist-product/ (npm run build:product) on its own port
 // with `wrangler dev` on the build's own Worker config: the Cloudflare plugin's .wrangler/deploy/config.json redirect,
 // which `vite preview` follows, stays on the demo build (vite.config.ts). Every other project ignores e2e/product/.
 // Run: npm run build:product && E2E_PRODUCT=1 npx playwright test --project=product.
@@ -79,7 +72,7 @@ if (testBuildRemote) {
   if (missing.length > 0) throw new Error(`E2E_TEST_BUILD_REMOTE=1 runs against a deployed test build and needs ${missing.join(', ')}.`)
 }
 const testBuildPortNumber = testBuildPort()
-const visualMatch = noVisual ? { testIgnore: /.*/ } : { testMatch: /visual\.spec/, testIgnore: [ship, product, testBuild] }
+const visualMatch = { testMatch: /visual\.spec/, testIgnore: [ship, product, testBuild] }
 // E2E_NO_VISUAL=1: the visual-desktop project matches no test. ci.yml's e2e shards set it, since its visual job runs that
 // project on its own (on a push to fleet/** a changed shot there warns and leaves a baseline patch instead of failing).
 const visualDesktopMatch = process.env.E2E_NO_VISUAL === '1' ? { testIgnore: /.*/ } : visualMatch

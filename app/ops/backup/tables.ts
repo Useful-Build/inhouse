@@ -61,7 +61,6 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'usage_jobs', orderBy: ['job_id'], mode: 'paged', createdColumn: 'created_at_ms' },
   { name: 'usage_turns', orderBy: ['turn_id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['usage_months'] },
   { name: 'usage_extends', orderBy: ['turn_id', 'call_id'], mode: 'paged', createdColumn: 'at_ms', after: ['usage_turns'] },
-  // The audit copy's cursor; its reset after a restore is F1's.
   { name: 'audit_copy_state', orderBy: ['id'], mode: 'snapshot' },
   { name: 'connector_accounts', orderBy: ['account_id'], mode: 'snapshot', after: ['members'] },
   { name: 'notify_channels', orderBy: ['channel_id'], mode: 'snapshot', after: ['members'] },

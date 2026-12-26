@@ -203,7 +203,6 @@ export const fmtClock = (t: ClockTime, _d: Display): string => clockText(t.hour,
 
 // ---------- amounts and counts ----------
 
-/** A count ("1,314"). Every number over 999 on screen goes through it. */
 /** A row's share of the total, in whole percent. Nothing spent yet (a zero or missing total) is "0%", never "NaN%" from a 0/0. */
 export const fmtShare = (cost: number, total: number): string => (total > 0 && Number.isFinite(cost / total) ? `${Math.round((cost / total) * 100)}%` : '0%')
 /**
@@ -211,6 +210,7 @@ export const fmtShare = (cost: number, total: number): string => (total > 0 && N
  * reached with less than the cap spent, $0.00 of $0.01) the bar is full; else spend over cap in whole percent, at most 100%.
  */
 export const fmtCapFill = (spent: number, cap: number, reached: boolean): string => (reached ? '100%' : cap > 0 ? `${Math.min(100, Math.round((spent / cap) * 100))}%` : '0%')
+/** A count ("1,314"). Every number over 999 on screen goes through it. */
 export const fmtCount = (n: number, d: Display): string => nf(d.locale, {}).format(n)
 
 /**
@@ -257,7 +257,6 @@ export const fmtSpentSetting = (spent: Money, d: Display): string => fmtMoney(sp
 
 // ---------- durations ----------
 
-/** How long a step or a run took: "820ms", "11.6s", "1m 5s". */
 /** "12s", "1m 5s", "1h 2m": a running task's time, whole seconds. */
 export function elapsedText(ms: number): string {
   const s = Math.floor(ms / 1000)
@@ -266,6 +265,7 @@ export function elapsedText(ms: number): string {
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
 }
 
+/** How long a step or a run took: "820ms", "11.6s", "1m 5s". */
 export const fmtDuration = (ms: number, d: Display): string => {
   const s = ms / 1000
   // Never grouped: 999.6 ms is "1000ms", not "1,000ms".

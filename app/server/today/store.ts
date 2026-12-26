@@ -15,7 +15,7 @@ import { writeStamp } from '../db/ids.ts'
 import type { At, Outcome } from '../db/members.ts'
 import { all, first, runBatch, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
-import { intlZone } from '../routines/slots.ts'
+import { intlZone, prevDate } from '../routines/slots.ts'
 import { brandCurrency, brandZone, isKept, keptWords } from './result.ts'
 import { askableAdmins, cansOf, restocksBefore, stopWasSent } from './can.ts'
 import type { Restock } from './stopped.ts'
@@ -29,7 +29,7 @@ import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
 import { checkTools, isKindTool, shortListed, toolOwners } from './coverage.ts'
-import { byNewest, durationOf, nextCheckMs, offToolsOf, progressOf, receiptOf, shownStanding, skippedToolsOf, storedLeftOut, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
+import { byNewest, durationOf, endOf, nextCheckMs, offToolsOf, progressOf, receiptOf, shownStanding, skippedToolsOf, storedLeftOut, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, ProgressPlan, RoutineFacts, SlotFacts } from './view.ts'
 import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
@@ -38,8 +38,6 @@ import { safeError } from '../safe-error.ts'
 import { pendingRetry } from '../routines/retry.ts'
 import { CREATOR_PERSONAL, mayReadRunChat } from '../routines/run-access.ts'
 import type { RunAccess } from '../routines/run-access.ts'
-
-export { MORNING_CHECK_ROUTINE }
 
 interface AsideRow {
   asked: number | null
@@ -52,14 +50,7 @@ interface AsideRow {
 }
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-/** An ended slot's end: a shown run without one is a broken row, so it throws. */
-const endedAt = (s: SlotFacts): number => {
-  if (s.ended_at_ms === null) throw new Error(`today: the shown run ${s.slot_key} has no end time`)
-  return s.ended_at_ms
-}
 const record = (r: AsideRow): TodayAside => ({ reason: r.reason, ...(r.asked === null || r.reason !== 'done' ? {} : { asked: r.asked === 1 }), ...(r.why === null ? {} : { why: r.why }), at: instant(r.at_ms), by: r.by, loggedAt: instant(r.at_ms), rev: r.rev })
-const DAY = 86_400_000
-const dayBefore = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10)
 
 /**
  * Whether a record hides its item now: a snooze until the brand's next local day after `at`, a dismissal or a done for good
@@ -189,7 +180,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const slots = await all<SlotFacts>(db, stmt(
       `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, started_at_ms, ended_at_ms, turn_id,
           failed_step, read_areas_json, skipped_tools_json, left_out_json, submit_json FROM routine_slots
-        WHERE routine_id = ? AND local_date IN (?, ?)`, MORNING_CHECK_ROUTINE, today, dayBefore(today),
+        WHERE routine_id = ? AND local_date IN (?, ?)`, MORNING_CHECK_ROUTINE, today, prevDate(today),
     ))
     const view = todayView({ nowMs, tz, routine, slots })
     const currency = await brandCurrency(db)
@@ -230,7 +221,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       .map(i => [i.item.id, instant(i.row.created_at_ms)]))
     const nextMs = nextCheckMs(routine, tz, nowMs)
     const check = {
-      lastAt: view.shown === null ? null : instant(endedAt(view.shown)),
+      lastAt: view.shown === null ? null : instant(endOf(view.shown)),
       nextAt: nextMs === null ? null : instant(nextMs),
     }
     // The running check's turn: today's newest slot while it is claimed or started (its tool calls are its progress).
@@ -242,7 +233,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const progress = progressOf(slots, today, calls, plan)
     // The tools the shown run recorded it couldn't read, from the hub's word and its calls; a run from before it
     // recorded them names those its gaps cover.
-    const skipped = (view.shown === null ? null : storedSkippedTools(view.shown.skipped_tools_json, endedAt(view.shown))) ?? skippedToolsOf(view.cards)
+    const skipped = (view.shown === null ? null : storedSkippedTools(view.shown.skipped_tools_json, endOf(view.shown))) ?? skippedToolsOf(view.cards)
     // A failed card's run: the step it stopped on and what it read before, when it recorded them.
     const failedCard = view.cards.find(c => c.cause === 'failed')
     const stoppedSlot = failedCard === undefined ? undefined : slots.find(sl => sl.slot_key === failedCard.hashed)
@@ -267,15 +258,9 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     return { problems, fixed, free, setAside: new Set(asideToday), cards: canCards, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, redAt, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
   }
 
-  const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
-    const rows: AsideRow[] = []
-    // D1 binds at most 100 parameters per statement: look the rows up in chunks.
-    for (let i = 0; i < ids.length; i += 90) {
-      const chunk = ids.slice(i, i + 90)
-      rows.push(...await all<AsideRow>(db, stmt(`SELECT item_id, reason, asked, why, by, at_ms, rev FROM today_aside WHERE item_id IN (${chunk.map(() => '?').join(',')})`, ...chunk)))
-    }
-    return rows
-  }
+  const asideRows = (ids: readonly string[]): Promise<AsideRow[]> => all<AsideRow>(db, stmt(
+    'SELECT item_id, reason, asked, why, by, at_ms, rev FROM today_aside WHERE item_id IN (SELECT value FROM json_each(?))', JSON.stringify(ids),
+  ))
 
   /**
    * The newest summary the figures task stored, while it is at most 7 days old (the client turns it
@@ -365,7 +350,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
         const [withdraw, withdrawnLine] = withdrawForSetAside(closedByAside(w.id, stamp, at.nowMs), at)
         batch.push(prep(closeForAside(w.id, stamp, at.nowMs)), prep(withdraw), prep(hook(withdrawnLine)))
         batch.push(recordActivity(
-          db, { template: w.reason === 'done' ? 'today_done' : 'today_set_aside', fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs },
+          db, { template: w.reason === 'done' ? 'today_done' : 'today_set_aside', fields: {}, actorId: at.actorId, atMs: at.nowMs },
           { source: 'today-aside', key: `${w.id}|${w.ifRev + 1}` },
           { sql: 'EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)', params: [w.id, stamp] },
         ))

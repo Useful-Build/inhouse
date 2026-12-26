@@ -25,6 +25,10 @@ const numRuns = runs('default')
 const row = (o: Partial<LineRow> = {}): LineRow => ({
   n: 1, id: 'a_1', at_ms: 1_800_000_000_000, kind: 'change', min_stage: null, template: 'routine_made', fields_json: '{}', actor_id: 'm_ada', subject_id: null, trace: null, ...o,
 })
+const n = (o: Partial<NoticeRow> = {}): NoticeRow => ({
+  id: 'n1', audience: 'team', template: 'morning_check_found', fields_json: '{"items":3}', body: null, icon: 'notifications', person_id: null, at_ms: 5, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1, ...o,
+})
+const sampleFields = (spec: FieldSpec) => Object.fromEntries(Object.entries(spec).map(([k, t]) => [k, t === 'number' ? 3 : t === 'routine' ? 'rt_a' : 'run_failed']))
 
 describe('names at read (failure 1)', () => {
   it('shows the current name, A former member without one, and keeps the id on the line', () => {
@@ -57,21 +61,21 @@ describe('slots (failures 2 and 3)', () => {
       expect(renderLine(row({ template: 'library_uploaded', fields_json: JSON.stringify({ files }) }), new Map([['m_ada', 'Ada']])).text).toBe(`Ada added ${text} to the Library`)
     for (const [items, text] of [[0, '0 things'], [1, '1 thing'], [2, '2 things']] as const) {
       expect(renderLine(row({ template: 'morning_check_ran', kind: 'read', actor_id: null, fields_json: JSON.stringify({ items }) }), new Map()).text).toBe(`Ran the store check and found ${text}`)
-      expect(renderNotice({ id: 'n', audience: 'team', template: 'morning_check_found', fields_json: JSON.stringify({ items }), body: null, icon: 'x', person_id: null, at_ms: 1, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1 }, new Map()).text).toBe(`The store check found ${text}`)
+      expect(renderNotice(n({ template: 'morning_check_found', fields_json: JSON.stringify({ items }) }), new Map()).text).toBe(`The store check found ${text}`)
     }
     // A later check names only its new finds.
-    expect(renderNotice({ id: 'n', audience: 'team', template: 'check_found_later', fields_json: JSON.stringify({ items: 2 }), body: null, icon: 'x', person_id: null, at_ms: 1, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1 }, new Map()).text).toBe('A later check found 2 new')
+    expect(renderNotice(n({ template: 'check_found_later', fields_json: JSON.stringify({ items: 2 }) }), new Map()).text).toBe('A later check found 2 new')
   })
   it('a member named "{read} Kim" renders without the braces, so no text holds a demo placeholder', () => {
     const line = renderLine(row(), new Map([['m_ada', '{read} Kim']]))
     expect(line).toMatchObject({ text: 'read Kim set up a routine', who: 'read Kim' })
-    const notice = renderNotice({ id: 'n', audience: 'team', template: 'shown', fields_json: '{}', body: null, icon: 'x', person_id: 'm_ada', at_ms: 1, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1 },
+    const notice = renderNotice(n({ template: 'shown', fields_json: '{}', person_id: 'm_ada' }),
       new Map([['m_ada', '{read} Kim']]), { shown: { source: 't', text: '{person} did it', who: 'W', fields: {} } })
     expect(notice).toMatchObject({ text: 'read Kim did it', person: '{read} Kim' })
   })
   it('a template that names {actor} on a row with no actor fails loud, never "A former member" (failure 6)', () => {
     expect(() => renderLine(row({ actor_id: null }), new Map())).toThrow(/no value/)
-    expect(() => renderNotice({ id: 'n', audience: 'team', template: 'shown', fields_json: '{}', body: null, icon: 'x', person_id: null, at_ms: 1, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1 },
+    expect(() => renderNotice(n({ template: 'shown', fields_json: '{}' }),
       new Map(), { shown: { source: 't', text: '{person} did it', who: 'W', fields: {} } })).toThrow(/no value/)
   })
   it('a name with braces can\'t break `by` (the prose the screen formats)', () => {
@@ -84,17 +88,15 @@ describe('slots (failures 2 and 3)', () => {
 })
 
 describe('every template renders (failure 4)', () => {
-  const sample = (id: ActivityTemplateId) => Object.fromEntries(Object.entries(ACTIVITY_TEMPLATES[id].fields).map(([k, t]) => [k, t === 'number' ? 7 : 'run_failed']))
   test.prop([fc.constantFrom(...(Object.keys(ACTIVITY_TEMPLATES) as ActivityTemplateId[])), fc.string({ maxLength: 20 })], { numRuns })('no stray brace or undefined', (id, name) => {
     const t = ACTIVITY_TEMPLATES[id]
-    const line = renderLine(row({ template: id, kind: t.kind, fields_json: JSON.stringify(sample(id)), actor_id: 'm_ada' }), new Map([['m_ada', name.replace(/[{}]/g, '')]]))
+    const line = renderLine(row({ template: id, kind: t.kind, fields_json: JSON.stringify(sampleFields(t.fields)), actor_id: 'm_ada' }), new Map([['m_ada', name.replace(/[{}]/g, '')]]))
     for (const s of [line.text, line.why, line.result, line.who]) { expect(s).not.toMatch(/[{}]/); expect(s).not.toContain('undefined') }
   })
   it('an unknown template fails loud', () => expect(() => renderLine(row({ template: 'nope' }), new Map())).toThrow(/unknown activity template/))
 })
 
 describe('slot parity with the writers (failure 6)', () => {
-  const sampleFields = (spec: FieldSpec) => Object.fromEntries(Object.entries(spec).map(([k, t]) => [k, t === 'number' ? 3 : t === 'routine' ? 'rt_a' : 'run_failed']))
   it('every activity template: the ids its writer demands are exactly the ids its slots read, and that line renders', () => {
     for (const [id, t] of Object.entries(ACTIVITY_TEMPLATES)) {
       const slots = new Set([t.text, t.why, t.result, t.who].flatMap(slotsOf))
@@ -102,7 +104,7 @@ describe('slot parity with the writers (failure 6)', () => {
       const subjectId = slots.has('subject') ? 'm_bo' : undefined
       const fields = sampleFields(t.fields)
       // The writer takes exactly these ids (and refuses the others, checks.test.ts)...
-      expect(() => checkActivity({ template: id as ActivityTemplateId, fields, kind: t.kind, ...(actorId ? { actorId } : {}), ...(subjectId ? { subjectId } : {}), atMs: 1 }, { source: t.source, key: 'k' }), id).not.toThrow()
+      expect(() => checkActivity({ template: id as ActivityTemplateId, fields, ...(actorId ? { actorId } : {}), ...(subjectId ? { subjectId } : {}), atMs: 1 }, { source: t.source, key: 'k' }), id).not.toThrow()
       // ...and the reader, given those ids and no more, fills every slot.
       expect(() => renderLine(row({ template: id, kind: t.kind, fields_json: JSON.stringify(fields), actor_id: actorId ?? null, subject_id: subjectId ?? null }), new Map()), id).not.toThrow()
     }
@@ -114,15 +116,12 @@ describe('slot parity with the writers (failure 6)', () => {
       // Rows with a required body get one.
       const body = t.body && !t.body.optional ? { body: 'x' } : {}
       expect(() => checkNotice(NOTICE_TEMPLATES, { id: 'n', audience: 'team', template: id, fields, ...(person ? { personId: person } : {}), ...body, icon: 'x', link: { to: 'page', page: 'today' }, atMs: 1 }), id).not.toThrow()
-      expect(() => renderNotice({ id: 'n', audience: 'team', template: id, fields_json: JSON.stringify(fields), body: null, icon: 'x', person_id: person ?? null, at_ms: 1, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1 }, new Map()), id).not.toThrow()
+      expect(() => renderNotice(n({ template: id, fields_json: JSON.stringify(fields), person_id: person ?? null }), new Map()), id).not.toThrow()
     }
   })
 })
 
 describe('notices (failure 5)', () => {
-  const n = (o: Partial<NoticeRow> = {}): NoticeRow => ({
-    id: 'n1', audience: 'team', template: 'morning_check_found', fields_json: '{"items":3}', body: null, icon: 'notifications', person_id: null, at_ms: 5, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1, ...o,
-  })
   const withPerson = { ...NOTICE_TEMPLATES, shown: { source: 't', text: '{person} did it', who: 'W', fields: {} } }
   it('renders text, who, link and unread from the row', () => {
     expect(renderNotice(n(), new Map())).toEqual({ id: 'n1', icon: 'notifications', text: 'The store check found 3 things', who: 'Your Inhouse agent', at: { iso: '1970-01-01T00:00:00.005Z', ms: 5 }, unread: true, link: { to: 'page', page: 'today' } })

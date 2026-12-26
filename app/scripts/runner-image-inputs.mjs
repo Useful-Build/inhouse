@@ -87,7 +87,6 @@ function contextPath(p) {
 /** One test per input (repo-relative, globs as in Docker: * and ? within a path segment): the input itself or a file under it. */
 export function matcher(inputs) {
   const tests = inputs.map(input => {
-    if (input === '.' || input === '') return () => true
     const re = new RegExp(`^${input.split('/').map(seg => seg.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')).join('/')}(/|$)`)
     return f => re.test(f)
   })

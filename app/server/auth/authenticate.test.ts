@@ -269,7 +269,7 @@ describe('the access config', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       expect((await run(await person(), BRAND.origin, { env: authEnv(raw) })).out).toEqual({ refused: 'unavailable' })
       expect(checkOrigin(req(BRAND.origin, { Origin: BRAND.origin }, { method: 'POST' }), authEnv(raw))).toBe('bad_origin')
-      expect(error.mock.calls.length).toBeLessThanOrEqual(1)
+      expect(error.mock.calls).toEqual([[expect.objectContaining({ event: 'access_config_invalid' })]])
     })
   }
 })

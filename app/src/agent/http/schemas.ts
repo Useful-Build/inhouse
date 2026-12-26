@@ -18,8 +18,8 @@ import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from
 import { ResultsAnswerSchema } from '../../../shared/contract/results'
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
-import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
-import { RoutineDefSchema } from '../../../shared/contract/routine'
+import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
+import { RoutineDefSchema, RoutineRunSchema } from '../../../shared/contract/routine'
 import { ROUTINE_RUNS_MAX } from '../../../shared/contract/keys'
 import { FixResultSchema, KIND_KEYS, SetAsideBodySchema, StartFixBodySchema, StartFixResultSchema, TodayAnswerSchema, TodayAsideSchema, TodayCanSchema, TodayFixedSchema, TodayFixSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
 import { PicksReadSchema } from '../../../shared/contract/picks'
@@ -49,13 +49,7 @@ import {
   ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema, RemoveConnectionResultSchema, UpdateConnectionInputSchema,
 } from '../../../shared/contract/connections'
 
-/**
- * Route 57 as the client reads it: the server's strict `TodayAnswerSchema` with unknown keys dropped, not refused, at
- * every object level. The app reloads only when a chunk fails to load, so a tab open across a deploy that adds a key
- * (such as `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict. A value
- * a newer build adds (a receipt row's kind, the figures' tool, a pick's kind or icon) degrades as its read schema says.
- */
-/** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as above. */
+/** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as in `TodayAnswerReadSchema`. */
 export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSchema.shape)
 
 const isKindKey = (k: string) => (KIND_KEYS as readonly string[]).includes(k)
@@ -101,6 +95,12 @@ const knownById = <T,>(entry: z.ZodType<T>) => z.record(z.string(), z.unknown())
 
 const CheckRuleRead = z.object(CheckRuleSchema.shape)
 
+/**
+ * Route 57 as the client reads it: the server's strict `TodayAnswerSchema` with unknown keys dropped, not refused, at
+ * every object level. The app reloads only when a chunk fails to load, so a tab open across a deploy that adds a key
+ * (such as `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict. A value
+ * a newer build adds (a receipt row's kind, the figures' tool, a pick's kind or icon) degrades as its read schema says.
+ */
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
   aside: z.record(z.string(), TodayAsideReadSchema),
@@ -155,7 +155,7 @@ export const ANSWERS = {
   // The Library (rows 62, 63, 65 and 66).
   libraryPage: LibraryPageSchema, libraryFile: LibraryFileSchema, libraryFiles: LibraryFilesSchema,
   // The Routines page (routes 52 to 56), and routes 86 and 175.
-  routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatReadSchema,
+  routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatReadSchema,
   // Today (routes 57, 58 and 179; `todayFix` is a conflict's record).
   today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema, startFix: z.object(StartFixResultSchema.shape), todayFix: TodayFixReadSchema,
   // The store check's rules (routes 191 to 193): one this build can't read is left out. A removal answers 204: no body.

@@ -17,13 +17,7 @@ import { mintPerson, mintService } from '../../../../../server/auth/test-issuer-
 import { SLACK_ACCOUNT, signInBrandSlack, slackChannelShown } from '../../../../../test/upstreams/slack/connect'
 import type { AgentClient } from '../../../types'
 import type { WriteMethod } from '../../targets'
-
-const env: Record<string, string | undefined> = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
-const need = (name: string): string => {
-  const v = env[name]
-  if (!v) throw new Error(`The real contract target's connector part needs ${name} in the environment: run it through e2e/support/test-build/serve.ts.`)
-  return v
-}
+import { need } from './me'
 
 const ACCOUNT = SLACK_ACCOUNT
 const slackPath = (tail: string) => `/api/tools/${encodeURIComponent(ACCOUNT)}/${tail}`

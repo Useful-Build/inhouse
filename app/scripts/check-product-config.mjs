@@ -37,10 +37,8 @@
 //   - an `unsafe` block is set at all (its `metadata` overrides the upload metadata, `compatibility_flags` included);
 //   - `placement` is set but isn't exactly `{ region: "aws:us-east-1" }` (wrangler.product.jsonc's region hint): another
 //     region, a field beside it (`mode`, `hostname`...), `{}` or `null` is refused. Absent passes (see PLACEMENT_REGION);
-//   - (P4, p4-h1.md OC 4) `services` isn't exactly `[{ binding: "HUB", service: "inhouse-hub", entrypoint:
-//     "ReadGateway" }]`: no other service, no second hub entry, no other binding name or key, no missing or other
-//     entrypoint, and no `ServerGateway` entry: in P4 the product Worker reads through the hub and nothing more (P5's
-//     PR0 widens this for its gateways).
+//   - `services` isn't exactly the hub's bindings in HUB_BINDINGS, each once, each `{ binding, service: "inhouse-hub",
+//     entrypoint }`: no other service, binding name or key, no missing or other entrypoint, and no `ServerGateway` entry.
 //
 // Sandbox mode (P3 PR0 item 12), the prefix lock for the sandbox, which shares its Cloudflare account with live products:
 //   CF_SANDBOX_ACCOUNT_ID=<id> SBX_ZONE=<zone> node scripts/check-product-config.mjs --sandbox --per-pr <N> <config path>
@@ -84,15 +82,13 @@
 //     wrangler.product.jsonc); a hub config gives it no value (the any-other-key rule below);
 //   - any other top-level key holds anything but empty values (KV, queues, tail consumers, aliases, a tsconfig, `define`,
 //     `secrets`, the vite plugin's config paths and every other kind: this list fails closed on keys added later);
-//   - (P4, P5) `services` isn't exactly one of the allowed sets of hub entries, each `{ binding, service: <its hub>,
-//     entrypoint }` with no other key: none (a build before P4); `HUB` -> ReadGateway alone (P4, what main ships); or
-//     `HUB` -> ReadGateway, `HUB_CONNECT` -> ConnectGateway and `HUB_DELIVERY` -> DeliveryGateway together (P5), in
-//     any order. Exact sets, not any subset: a P5 build without one of its three, two entries, a binding twice, another
-//     binding or another entrypoint for a binding are refused. Its hub is PR N's (`inhouse-sbx-pr<N>-hub`), for the
-//     candidate exactly CANDIDATE_HUB (`inhouse-sbx-hub`, names.mjs), or for the eval deployment exactly its own
-//     (`inhouse-sbx-eval-hub`, `HUB` alone: see eval mode below), the same in every entry, and never the product's own
-//     name (the candidate product may not be named it either). A sandbox product Worker binds its own sandbox hub's
-//     gateways and nothing else (never the house's `inhouse-hub`, a live product or another deployment's hub);
+//   - `services` isn't none or exactly one of SANDBOX_HUB_SETS (for the eval deployment EVAL_HUB_SETS), in any order, each
+//     entry `{ binding, service: <its hub>, entrypoint }` with no other key and its binding's own entrypoint. Exact sets,
+//     not any subset: a missing, extra or repeated binding is refused. Its hub is PR N's (`inhouse-sbx-pr<N>-hub`), for
+//     the candidate exactly CANDIDATE_HUB (`inhouse-sbx-hub`, names.mjs), or for the eval deployment exactly its own
+//     (`inhouse-sbx-eval-hub`), the same in every entry, and never the product's own name. A sandbox product Worker binds
+//     its own sandbox hub's gateways and nothing else (never the house's `inhouse-hub`, a live product or another
+//     deployment's hub);
 //   - `env` is set, or `workers_dev` or `preview_urls` isn't explicitly false;
 //   - (not --hub) the product's `main` and `global_fetch_strictly_public` rule above fails (every sandbox product build runs
 //     WebFetch on the sandbox zone), except for a D1 migrations config, which every mode locks beside the Worker's and which
@@ -363,14 +359,14 @@ export function checkPool(config, { sandbox = false, evalMode = false } = {}) {
   return failures
 }
 
-/** The connector hub's Worker name (app/wrangler.hub.jsonc), the one entrypoint the product Worker may bind in P4, and its binding name. */
+/** The connector hub's Worker name (app/wrangler.hub.jsonc). */
 const HUB_SERVICE = 'inhouse-hub'
 /**
  * The hub entrypoints the product Worker binds, by binding name, and nothing else (P4 H1's ReadGateway; P5 W1's
  * ConnectGateway and P5 W4's DeliveryGateway, product server code only). ServerGateway is never bound. Keeping the runner off HUB_CONNECT and HUB_DELIVERY is code
  * discipline plus checks (the import-boundary rule, W5's runtime tests), not this config: every module shares `env`.
  */
-const HUB_BINDINGS = { HUB: 'ReadGateway', HUB_CONNECT: 'ConnectGateway', HUB_DELIVERY: 'DeliveryGateway', HUB_WRITE: 'WriteGateway' }
+export const HUB_BINDINGS = { HUB: 'ReadGateway', HUB_CONNECT: 'ConnectGateway', HUB_DELIVERY: 'DeliveryGateway', HUB_WRITE: 'WriteGateway' }
 const HUB_ENTRY_KEYS = new Set(['binding', 'service', 'entrypoint'])
 const HUB_LIST = Object.entries(HUB_BINDINGS).map(([b, e]) => `${b} → ${e}`).join(', ')
 
@@ -472,14 +468,12 @@ const DO_KEYS = new Set(['name', 'class_name'])
 const MIGRATION_KEYS = new Set(['tag', 'new_classes', 'new_sqlite_classes', 'renamed_classes', 'deleted_classes'])
 const OBSERVABILITY_KEYS = new Set(['enabled', 'head_sampling_rate', 'logs', 'traces'])
 const OBSERVABILITY_PART_KEYS = new Set(['enabled', 'head_sampling_rate', 'invocation_logs', 'persist'])
-/** (P4, P5, M2-C) Each hub binding a sandbox product Worker may hold, by name, and the hub entrypoint it must name. */
-const SANDBOX_HUB_ENTRYPOINTS = { HUB: 'ReadGateway', HUB_CONNECT: 'ConnectGateway', HUB_DELIVERY: 'DeliveryGateway', HUB_WRITE: 'WriteGateway' }
-/** (P4, P5, M2-C) The allowed sets of those bindings, exactly: P4's read binding alone, P5's three, or M2-C's four. */
-const SANDBOX_HUB_SETS = [['HUB'], ['HUB', 'HUB_CONNECT', 'HUB_DELIVERY'], ['HUB', 'HUB_CONNECT', 'HUB_DELIVERY', 'HUB_WRITE']]
+/** The sets of HUB_BINDINGS a sandbox product Worker may hold, exactly: the read binding alone, read, connect and delivery, or all four. */
+export const SANDBOX_HUB_SETS = [['HUB'], ['HUB', 'HUB_CONNECT', 'HUB_DELIVERY'], ['HUB', 'HUB_CONNECT', 'HUB_DELIVERY', 'HUB_WRITE']]
 /**
  * (eval hub) The eval deployment's hub bindings: read and connect, and from Stage 1 M3-R the write binding
  * to EvalWriteGateway, the hub test build's credential-free write log, never the real WriteGateway. No other config may
- * name EvalWriteGateway (SANDBOX_HUB_ENTRYPOINTS, and the product rule's exact list).
+ * name EvalWriteGateway (HUB_BINDINGS, and the product rule's exact list).
  */
 const EVAL_HUB_ENTRYPOINTS = { HUB: 'ReadGateway', HUB_CONNECT: 'ConnectGateway', HUB_WRITE: 'EvalWriteGateway' }
 /** (eval hub) The eval deployment's allowed sets: read and connect together, or those two and the write log; never delivery. */
@@ -644,28 +638,19 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
   if (Object.hasOwn(config, 'unsafe')) fail(UNSAFE_REFUSED)
   nameOk('name', config.name, hub ? 'hub' : 'worker')
   if (!perPr && !hub && config.name === CANDIDATE_HUB) fail(`name: the candidate product may not take the hub's name (${CANDIDATE_HUB})`)
-  // (P4, P5) services: nothing for the hub; for the product, nothing, HUB -> ReadGateway alone, or HUB -> ReadGateway,
-  // HUB_CONNECT -> ConnectGateway and HUB_DELIVERY -> DeliveryGateway together, each naming its own hub (the eval
-  // deployment: nothing, or HUB -> ReadGateway and HUB_CONNECT -> ConnectGateway together).
   const services = list('services')
   if (hub) {
     if (!isEmpty(services)) fail('services is set: a sandbox hub config binds no other Worker')
   } else if (!isEmpty(services)) {
     // Each entry exactly { binding, service, entrypoint } with its binding's entrypoint, and the bindings exactly one
     // allowed set (sorted, so order doesn't matter and a binding given twice can't stand in for another).
-    const entrypoints = evalMode ? EVAL_HUB_ENTRYPOINTS : SANDBOX_HUB_ENTRYPOINTS
+    const entrypoints = evalMode ? EVAL_HUB_ENTRYPOINTS : HUB_BINDINGS
     const entryOk = s => !!s && typeof s === 'object' && !Array.isArray(s) && Object.keys(s).length === 3 &&
       Object.hasOwn(s, 'service') && Object.hasOwn(entrypoints, s.binding) && s.entrypoint === entrypoints[s.binding]
     const bindings = JSON.stringify(services.map(s => s?.binding).sort())
     const shaped = services.every(entryOk) && (evalMode ? EVAL_HUB_SETS : SANDBOX_HUB_SETS).some(set => JSON.stringify([...set].sort()) === bindings)
     if (!shaped) fail(evalMode ? EVAL_SERVICES_SHAPE : SERVICES_SHAPE)
-    else {
-      services.forEach((s, i) => {
-        const before = failures.length
-        nameOk(`services[${i}].service`, s.service, 'hub')
-        if (failures.length === before && s.service === config.name) fail(`services[${i}].service: the hub may not be the product's own name (${JSON.stringify(s.service)})`)
-      })
-    }
+    else services.forEach((s, i) => nameOk(`services[${i}].service`, s.service, 'hub'))
   }
   if (hub) {
     if (config.main === undefined) fail('main must be set in a sandbox hub config (the bundle\'s entry, inside the build folder)')
@@ -891,8 +876,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       try { config = JSON.parse(stripJsonc(text)) } catch (err) { usage(`${args[0]} isn't valid JSONC: ${err.message}`) }
       if (!config || typeof config !== 'object' || Array.isArray(config)) usage(`${args[0]} isn't a config object`)
     }
-    // Product mode adds P3's pool and gateway rules and P4's hub binding rule; sandbox mode runs the pool rules inside
-    // checkSandboxConfig (a sandbox config holds no service binding at all).
+    // Product mode adds the pool and gateway rules and the hub binding rule; sandbox mode runs its own inside
+    // checkSandboxConfig.
     const failures = sandbox ? checkSandboxConfig(config, sandboxEnv) : [...checkConfig(config), ...checkPool(config), ...checkHub(config)]
     const where = sandbox ? ` to the sandbox (${mode.candidate ? 'candidate' : mode.eval ? 'eval' : `PR ${mode.perPr}`}${mode.hub ? ' hub' : ''})` : ''
     if (failures.length) {

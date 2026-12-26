@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'vitest'
 import { HUB_WORKER_LOADERS, bindHub, hubDeployConfig, isHubSet, main } from './deploy-config.mjs'
-import { ACCOUNT, APP_DIR, ZONE, app } from './test-support.mjs'
+import { ACCOUNT, APP_DIR, ZONE, three } from './test-support.mjs'
 
 const ENV = { CF_SANDBOX_ACCOUNT_ID: ACCOUNT, SBX_ZONE: ZONE }
 const JWKS = { keys: [{ kty: 'RSA', n: 'abc', e: 'AQAB', kid: '0011223344556677', alg: 'RS256', use: 'sig' }] }
@@ -260,9 +260,9 @@ describe('usage', () => {
   })
 })
 
-// (P4) The connector hub. The hub's configs in the JSONC shape of app/wrangler.hub.jsonc and wrangler.hub.test.jsonc
-// (comments included), with invented values.
-const HUB_SOURCE = `/** The connector hub. */
+// The connector hub's test config, in the JSONC shape of app/wrangler.hub.test.jsonc (comments included), with invented
+// values.
+const HUB_TEST_SOURCE = `/** The connector hub. */
 {
 	"$schema": "./hub/node_modules/wrangler/config-schema.json",
 	"name": "inhouse-hub",
@@ -275,21 +275,16 @@ const HUB_SOURCE = `/** The connector hub. */
 	"observability": { "enabled": true },
 	"durable_objects": { "bindings": [{ "name": "SIGNIN", "class_name": "SignIn" }] },
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["SignIn"] }],
-	"define": { "__INHOUSE_HUB_TEST__": "false" },
-	"vars": { "SHOPIFY_SHOP": "", "SHOPIFY_CLIENT_ID": "" },
-	"secrets": { "required": ["HUB_TOKEN_KEYS", "SHOPIFY_CLIENT_SECRET"] }
+	"define": { "__INHOUSE_HUB_TEST__": "true" },
+	"vars": { "INHOUSE_TEST_BUILD": "1", "SHOPIFY_SHOP": "example-fixture", "SHOPIFY_CLIENT_ID": "test-client" }
 }
 `
-const HUB_TEST_SOURCE = HUB_SOURCE
-  .replace('"__INHOUSE_HUB_TEST__": "false"', '"__INHOUSE_HUB_TEST__": "true"')
-  .replace('"vars": { "SHOPIFY_SHOP": "", "SHOPIFY_CLIENT_ID": "" },', '"vars": { "INHOUSE_TEST_BUILD": "1", "SHOPIFY_SHOP": "example-fixture", "SHOPIFY_CLIENT_ID": "test-client" },')
-  .replace(',\n\t"secrets": { "required": ["HUB_TOKEN_KEYS", "SHOPIFY_CLIENT_SECRET"] }', '')
 const HUB = { binding: 'HUB', service: 'inhouse-hub', entrypoint: 'ReadGateway' }
 const withHub = (c = generated()) => ({ ...c, services: [{ ...HUB }] })
 const hubFiles = (config = HUB_TEST_SOURCE) => ({ 'hub/index.js': 'export default {}\n', ...(config === null ? {} : { 'hub/wrangler.jsonc': config }) })
-/** The hub deploy config both modes write, but for name and vars. */
-const hubConfig = (name, vars) => ({
-  name,
+/** The hub deploy config a per-PR run writes. */
+const HUB_CONFIG = {
+  name: 'inhouse-sbx-pr12-hub',
   account_id: ACCOUNT,
   main: 'index.js',
   no_bundle: true,
@@ -300,15 +295,15 @@ const hubConfig = (name, vars) => ({
   observability: { enabled: true },
   durable_objects: { bindings: [{ name: 'SIGNIN', class_name: 'SignIn' }] },
   migrations: [{ tag: 'v1', new_sqlite_classes: ['SignIn'] }],
-  vars,
-})
+  vars: { INHOUSE_TEST_BUILD: '1', SHOPIFY_SHOP: 'example-fixture', SHOPIFY_CLIENT_ID: 'test-client' },
+}
 
 describe('(P4) config.mjs and the hub, per-PR (failure 6)', () => {
   test('writes PR 12\'s hub from the PR\'s test config, and the product binds it', async () => {
     const out = outDir()
     await main(args(artifact(withHub(), hubFiles()), out), ENV)
     assert.deepEqual(read(join(out, 'inhouse_product/wrangler.json')).services, [{ binding: 'HUB', service: 'inhouse-sbx-pr12-hub', entrypoint: 'ReadGateway' }])
-    assert.deepEqual(read(join(out, 'hub/wrangler.json')), hubConfig('inhouse-sbx-pr12-hub', { INHOUSE_TEST_BUILD: '1', SHOPIFY_SHOP: 'example-fixture', SHOPIFY_CLIENT_ID: 'test-client' }))
+    assert.deepEqual(read(join(out, 'hub/wrangler.json')), HUB_CONFIG)
     assert.deepEqual(listAll(join(out, 'hub')), ['index.js', 'wrangler.json'])
   })
   test('a build without a hub writes no hub folder', async () => {
@@ -341,11 +336,6 @@ describe('(P4) config.mjs and the hub, per-PR (failure 6)', () => {
 })
 
 describe('(P5) the three hub bindings: exact sets, not any subset (failure 6)', () => {
-  const three = hub => [
-    { binding: 'HUB', service: hub, entrypoint: 'ReadGateway' },
-    { binding: 'HUB_CONNECT', service: hub, entrypoint: 'ConnectGateway' },
-    { binding: 'HUB_DELIVERY', service: hub, entrypoint: 'DeliveryGateway' },
-  ]
   test('per-PR: all three, in any order, are rewritten to PR 12\'s hub and pass the lock', async () => {
     for (const services of [three('inhouse-hub'), three('inhouse-hub').reverse()]) {
       const out = outDir()
@@ -439,27 +429,12 @@ describe('(P5) the hub\'s Worker Loader (failures 12 to 14)', () => {
       assert.throws(() => hubDeployConfig({ ...source, worker_loaders: loaders }, opts), /worker_loaders must be exactly \[\{"binding":"LOADER"\}\]/)
     })
   }
-  // The app's own sandbox lock decides the rest, and the test asks it first (not a version guess): the lock is run on PR
-  // 12's hub config as config.mjs writes it, without and with the loader. Without, it must pass (else this test can't
-  // tell). With, it either passes (app #316 and later: the end-to-end write MUST succeed and carry the loader) or refuses
-  // only by naming worker_loaders (before #316: the write MUST be refused by name, writing nothing).
-  test('per-PR end to end: a lock that admits the loader must get it written; one that doesn\'t must refuse it by name, writing nothing', async () => {
+  // hub/wrangler.json is written only once the app's own sandbox lock passed it, so a lock that refused the loader fails here.
+  test('per-PR end to end: a hub with the loader passes the lock and is written with it', async () => {
     const withLoader = HUB_TEST_SOURCE.replace('"migrations": [', '"worker_loaders": [{ "binding": "LOADER" }],\n\t"migrations": [')
     assert.notEqual(withLoader, HUB_TEST_SOURCE)
-    const probe = hubConfig('inhouse-sbx-pr12-hub', { INHOUSE_TEST_BUILD: '1', SHOPIFY_SHOP: 'example-fixture', SHOPIFY_CLIENT_ID: 'test-client' })
-    const lock = c => app.checkSandboxConfig(c, { accountId: ACCOUNT, zone: ZONE, mode: { perPr: 12, hub: true }, configDir: tmpdir() })
-    assert.deepEqual(lock(probe), [], 'the lock passes PR 12\'s hub without the loader')
-    const withIt = lock({ ...probe, worker_loaders: [{ binding: 'LOADER' }] })
-    const admits = withIt.length === 0
-    if (!admits) assert.ok(withIt.every(f => /worker_loaders/.test(f)), `a lock that refuses the loader names it, and only it: ${withIt.join('; ')}`)
     const out = outDir()
-    const run = main(args(artifact(withHub(), hubFiles(withLoader)), out), ENV)
-    if (admits) {
-      await run
-      assert.deepEqual(read(join(out, 'hub/wrangler.json')), { ...probe, worker_loaders: [{ binding: 'LOADER' }] })
-    } else {
-      await assert.rejects(run, /hub: .*worker_loaders/)
-      assert.throws(() => readdirSync(out), /ENOENT/)
-    }
+    await main(args(artifact(withHub(), hubFiles(withLoader)), out), ENV)
+    assert.deepEqual(read(join(out, 'hub/wrangler.json')), { ...HUB_CONFIG, worker_loaders: [{ binding: 'LOADER' }] })
   })
 })

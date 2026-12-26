@@ -2,7 +2,6 @@
 //  1. paging skips or repeats a line, or isn't newest first;
 //  2. `who` shows a stale name, or a pseudonymised member's old name (it must read "Former member");
 //  3. the CSV's rows don't match the lines the page shows (text, order, count), or it misses its header or headers;
-//  4. (gone with the support grant: a read logged a grant that ran out first);
 //  5. a bad cursor or an extra query parameter reaches the store.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -24,6 +23,9 @@ beforeEach(async () => {
   admin = await person(stores, { email: `a-${++u}@example.test`, subject: `sa-${u}`, role: 'admin', name: 'Ann Example' })
 })
 
+/** A line as its writer stored it, whatever its kind. */
+const insertLine = (action: string, args: object, atMs = 1_800_000_000_000) =>
+  db.prepare("INSERT INTO audit_log (at_ms, actor_id, action, args_json, req_id) VALUES (?, ?, ?, ?, 'r')").bind(atMs, admin, action, JSON.stringify(args)).run()
 const read = async (path: string, nowMs?: number) => {
   const res = await readAudit(ctx(stores, personPrincipal(admin, 'member'), { path, nowMs }).c)
   return { status: res.status, body: (await res.json()) as unknown }
@@ -91,8 +93,6 @@ describe('input (failure 5)', () => {
 })
 
 describe('fix round 1', () => {
-  const insertLine = (action: string, args: object, actor = admin) =>
-    db.prepare("INSERT INTO audit_log (at_ms, actor_id, action, args_json, req_id) VALUES (?, ?, ?, ?, 'r')").bind(1_800_000_000_000, actor, action, JSON.stringify(args)).run()
   const csvOf = async () => (await exportAudit(ctx(stores, personPrincipal(admin, 'member'), { path: '/api/audit/export.csv' }).c)).text()
 
   it('reads and exports an old setting line whose key left the registry or is no longer audit-safe, showing no value', async () => {
@@ -155,10 +155,7 @@ describe('fix round 1', () => {
     const write = (args: unknown) => () => auditInsert({ atMs: 1, actorId: admin, requestId: 'r', target: null, args: args as AuditArgs }, null)
     expect(write({ action: 'proactive.settings_changed', changed: ['budget'], budgetMicro: 1 })).toThrow()
     expect(write({ action: 'support.access', grantId, method: 'DELETE', route: '/api/watchlist/:id' })).toThrow()
-    expect(write({ action: 'support.access', grantId, method: 'GET', route: '/api/watchlist' })).toThrow()
     expect(write({ action: 'unreadable', storedAction: 'x', known: false })).toThrow()
-    // One door: the support grant's lines are retired too, a route that once wrote one included.
-    expect(write({ action: 'support.access', grantId, method: 'GET', route: '/api/members' })).toThrow()
     expect(write({ action: 'support.attach', grantId, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' })).toThrow()
     expect(write({ action: 'grant.created', grantId, hours: 4 })).toThrow()
     expect(write({ action: 'member.removed', memberId: admin })).not.toThrow()
@@ -192,15 +189,11 @@ describe('fix round 1', () => {
 })
 
 describe('the page reads as plain lines; the CSV keeps every change', () => {
-  const insertLine = (action: string, args: object, atMs = 1_800_000_000_000) =>
-    db.prepare("INSERT INTO audit_log (at_ms, actor_id, action, args_json, req_id) VALUES (?, ?, ?, ?, 'r')").bind(atMs, admin, action, JSON.stringify(args)).run()
   const toolChanged = (accountId: string, tool: string, change: string, atMs?: number) =>
     insertLine('connection.tool_changed', { accountId, tool, defHash: 'a'.repeat(64), change }, atMs)
   const csvRows = async () => (await (await exportAudit(ctx(stores, personPrincipal(admin, 'member'), { path: '/api/audit/export.csv' }).c)).text()).split('\r\n').filter(Boolean).slice(1)
 
   it("one refresh's tool changes on one connection are one line naming the tools; another connection or refresh is its own", async () => {
-    await reset(db)
-    admin = await person(stores, { email: `a-${++u}@example.test`, subject: `sa-${u}`, role: 'admin', name: 'Ann Example' })
     await toolChanged('mcp:linear', 'linear_create_issue', 'new', 1_800_000_000_100)
     for (const [tool, change] of [['linear_list_issues', 'new'], ['linear_get_issue', 'new'], ['linear_whoami', 'changed']]) await toolChanged('mcp:linear', tool, change)
     await toolChanged('mcp:stripe', 'stripe_list_customers', 'new')

@@ -75,7 +75,6 @@ test("A skill's page and a routine's panel don't say which stage they work from"
   const instructions = 'article[aria-labelledby="skill-instructions"]'
   await expect(page.locator(instructions)).toContainText('PDF')
   await expectNoStageWords(page, 'the pdf skill', instructions)
-  await expect(page.getByRole('main').getByText('Works from', { exact: true })).toHaveCount(0)
 
   // The morning check: the one routine the test build always has.
   await open(page, 'admin', '#/routines')
@@ -117,7 +116,6 @@ test('The view is pinned to Act whatever the stored stage: Approvals has no "In 
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/approvals')
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals', exact: true })).toBeVisible()
-  await expect(page.locator('[data-watch-block]')).toHaveCount(0)
   await expectNoStageWords(page, 'Approvals')
 
   // Pause is offered at Act (it was locked at the stored Watch): a click pauses the brand, the next resumes it, each

@@ -15,7 +15,6 @@ const reference = (code: string) => `cr1-${createHash('sha256').update(`code_run
 describe('codeScriptId', () => {
   test.prop([fc.string({ unit: 'binary' })])('is the SHA-256 of `code_run`, the version and the code; stable', async code => {
     expect(await codeScriptId(code)).toBe(reference(code))
-    expect(await codeScriptId(code)).toBe(await codeScriptId(code))
   })
 
   test.prop([fc.string(), fc.nat(), fc.string({ minLength: 1, maxLength: 1 })])('codes one character apart get two ids', async (code, at, ch) => {
@@ -51,10 +50,6 @@ describe('codeWorkerCode', () => {
       env: {},
     })
     expect(codeUserModule(code)).toBe(`export default async (shop, tools) => {\n${code}\n}\n`)
-  })
-
-  test.prop([fc.string()])('the same code gives exactly the same WorkerCode', code => {
-    expect(codeWorkerCode(code)).toEqual(codeWorkerCode(code))
   })
 
   it('the wrapper names no server, tool or connection: `tools` answers every name through the one binding', () => {

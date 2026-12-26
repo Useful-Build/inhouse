@@ -5,6 +5,7 @@
 //  4. the page drops the where-alerts-go, readiness or guests rule, or names a stage (neither build has one);
 //  5. the demo saves a shared or non-member channel, or a stale save.
 import { describe, expect, it, vi } from 'vitest'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
@@ -12,7 +13,6 @@ const { settingsPage } = await import('./content')
 type Env = Parameters<typeof settingsPage>[1]
 type View = Env['notify']
 
-const noop = () => {}
 const LIST: NonNullable<View['list']> = { rev: 4, channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true }, { channelId: 'C0TEST0002', name: 'general', alerts: false }], posting: { on: false } }
 const AVAILABLE = [
   { channelId: 'C0TEST0001', name: 'ops-alerts' }, { channelId: 'C0TEST0002', name: 'general' }, { channelId: 'C0TEST0005', name: 'warehouse' },
@@ -26,12 +26,7 @@ function view(over: Partial<View> = {}) {
   }
   return { v, calls }
 }
-const env = (notify: View): Env => ({
-  agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-  me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify,
-})
+const env = (notify: View) => testEnv(agent, { notify })
 const page = (v: View) => settingsPage('team-slack', env(v))
 const rows = (v: View) => page(v).sections.flatMap(s => s.rows)
 
@@ -114,8 +109,6 @@ describe('Slack notices only with Slack connected (CI round)', async () => {
   it('a brand without Slack gets no menu row and no page; with it as a tool or a channel, both show', () => {
     expect(hasSlack(none)).toBe(false)
     expect(tabs(menuFor(none))).not.toContain('team-slack')
-    // The demo's menu (`menuFor` without `product`): every page but Slack notices (What the agent can do is in it since the
-    // demo catch-up's PR 3).
     expect(tabs(menuFor(none))).toEqual(tabs(SECTIONS).filter(id => id !== 'team-slack'))
     for (const t of [{ connected: ['slack'], channels: [] }, { connected: [], channels: [{ key: 'slack' }] }]) {
       expect(hasSlack(t)).toBe(true)

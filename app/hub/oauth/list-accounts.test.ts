@@ -11,39 +11,15 @@ import type { AccountStatus, AccountSummary, CallerScope, HubResult } from '../i
 import { log } from '../index/log'
 import { settledAnswer } from '../../shared/rpc-answer'
 import * as G from './gateway'
-import { connectors } from '../connectors/index'
 import { brandSlack } from '../connectors/slack/connection'
-import { buildRegistry, type HubConnector, type Registry } from '../registry/registry'
+import { type HubConnector, type Registry } from '../registry/registry'
 import { firstAdmin } from '../connections/testing/kit'
-import { connectSlack, must, SLACK, slackWorld, type SlackWorld } from '../connectors/slack/testing/kit'
+import { connectDeps, connectSlack, must, SLACK, slackWorld, type SlackWorld } from '../connectors/slack/testing/kit'
 
 const SERVER: CallerScope = { kind: 'server', job: 'test', requestId: 'req-accounts' }
 const RUN: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-accounts' }
 const MEMBER = firstAdmin.memberId
 const SHOP = 'shopify:store'
-
-/** ConnectGateway's deps over a Slack world: each object's SignIn, and the index for what is listed. */
-function connectDeps(s: SlackWorld, extra: Partial<G.ConnectDeps> = {}): G.ConnectDeps {
-  const { w } = s
-  return {
-    registry: buildRegistry(connectors as readonly HubConnector[]),
-    isConfigured: () => true,
-    signIn: id => {
-      const core = w.core(id)
-      return {
-        completeConnect: r => core.completeConnect(r),
-        failConnect: r => core.failConnect(r),
-        disconnect: a => core.disconnect(a),
-        setPaused: (a, p) => core.setPaused(a, p),
-        status: a => core.accountStatus(a),
-        slackStatus: a => core.slackStatus(a),
-      } satisfies G.ConnectStub
-    },
-    connectionListed: async id => must(await w.index().indexList()).some(e => e.accountId === id),
-    listedConnections: () => w.index().indexList(),
-    ...extra,
-  }
-}
 
 const connected = async (): Promise<SlackWorld> => {
   const s = slackWorld()

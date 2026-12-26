@@ -10,7 +10,7 @@
 // or PROJECT=all with no FILES: the whole unit suite, every project, as ci.yml's unit job runs it (the A/B unit, CH-46).
 // SWITCHES turns on vitest.config.ts's unit-internals switches for these runs (CH-46; off unless named):
 //   workers=<2..8> (UNIT_MAX_WORKERS), node_no_isolate (UNIT_NODE_NO_ISOLATE=1),
-//   deps_optimizer=<pkg>,<pkg>... (UNIT_DEPS_OPTIMIZER), server_pure (UNIT_SERVER_PURE=1).
+//   deps_optimizer=<pkg>,<pkg>... (UNIT_DEPS_OPTIMIZER).
 // Each run's inventory (scripts/test-inventory-vitest-reporter.mjs) is written to OUT_DIR/run-<n>.json and its metrics
 // (scripts/unit-metrics-vitest-reporter.mjs, CH-44) to OUT_DIR/metrics-<n>.json. The inputs are checked again here
 // (targeted.yml's check job checks them first).
@@ -26,10 +26,9 @@ const SWITCHES = {
   workers: { env: 'UNIT_MAX_WORKERS', value: /^[2-8]$/ },
   node_no_isolate: { env: 'UNIT_NODE_NO_ISOLATE' },
   deps_optimizer: { env: 'UNIT_DEPS_OPTIMIZER', value: /^[@a-z0-9][\w@./-]*(,[@a-z0-9][\w@./-]*)*$/ },
-  server_pure: { env: 'UNIT_SERVER_PURE' },
 }
 
-/** SWITCHES ("workers=3 server_pure") as the environment vitest.config.ts reads; throws on an unknown or malformed one. */
+/** SWITCHES ("workers=3 node_no_isolate") as the environment vitest.config.ts reads; throws on an unknown or malformed one. */
 export function parseSwitches(text = '') {
   const env = {}
   for (const word of text.split(/\s+/).filter(Boolean)) {
@@ -60,15 +59,14 @@ export function parseInputs(env) {
   return { project, files, grep: env.GREP || undefined, repeat, outDir: env.OUT_DIR, switches }
 }
 
-/** server_pure moves the binding-free server files into server-pure (vitest.config.ts): a server run runs both. */
-export function vitestArgs({ project, files, grep, switches = {} }) {
-  const projects = project === 'all' ? [] : project === 'server' && switches.UNIT_SERVER_PURE ? ['--project=server', '--project=server-pure'] : [`--project=${project}`]
+export function vitestArgs({ project, files, grep }) {
+  const projects = project === 'all' ? [] : [`--project=${project}`]
   return ['vitest', 'run', ...projects, ...(grep ? ['-t', grep] : []), '--reporter=default', '--reporter=./scripts/test-inventory-vitest-reporter.mjs', '--reporter=./scripts/unit-metrics-vitest-reporter.mjs', ...files]
 }
 
-/** Every project a whole run must run; a file run, each named file in its project (or server-pure's, when moved). */
-export function requiredSelectors({ project, files, switches = {} }) {
-  if (project === 'all') return ['node', 'server', ...(switches.UNIT_SERVER_PURE ? ['server-pure'] : [])]
+/** Every project a whole run must run; a file run, each named file in its project. */
+export function requiredSelectors({ project, files }) {
+  if (project === 'all') return ['node', 'server']
   return files.map(f => `${project}|${f}`)
 }
 
@@ -85,10 +83,8 @@ function main() {
     let inventory = 'no inventory written'
     let ok = r.status === 0
     try {
-      // A moved file (server_pure) runs in server-pure: a named server file may be found in either.
       const run = toInventory(JSON.parse(readFileSync(out, 'utf8')))
-      const merged = inputs.switches.UNIT_SERVER_PURE && inputs.project === 'server' ? { ...run, tests: run.tests.map(t => (t.project === 'server-pure' ? { ...t, project: 'server' } : t)) } : run
-      const c = check(merged, { require: requiredSelectors(inputs) })
+      const c = check(run, { require: requiredSelectors(inputs) })
       inventory = `${c.tests} tests${c.empty.length ? `; ran nothing in ${c.empty.join(', ')}` : ''}`
       ok &&= c.empty.length === 0
     } catch (e) {

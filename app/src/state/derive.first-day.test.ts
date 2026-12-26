@@ -3,19 +3,16 @@
 //  1. a real first-day agent (data arrived, no tool connected) doesn't light a first-day screen, because the screen still
 //     waits for the demo switch to say "First day";
 //  2. a client that is still loading with no tool known yet (the product's stub) is taken for day one;
-//  3. day one shows the cap banner (a cap of $0 is "reached" with nothing spent) or a "goes live by" line for a tool that
-//     has a date, when nothing is live yet;
+//  3. day one shows the cap banner (a cap of $0 is "reached" with nothing spent);
 //  4. the first connected tool doesn't end day one;
-//  5. the setup list comes out in another order, under a rebuilt key, or with other words than the demo showed;
-//  6. a tool being set up needs a connected or going-live date to show its row (a real first-day tool has neither);
-//  7. a setup entry for a tool the data doesn't describe is dropped silently;
-//  8. the demo's screens change: a flag differs from what the scenario name gave in some scenario.
+//  5. a tool being set up needs a connected or going-live date to show its row (a real first-day tool has neither);
+//  6. the demo's screens change: a flag differs from what the scenario name gave in some scenario.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, vi } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import { isFirstDayScenario, SCENARIOS } from '../agent/types'
 import type { AgentData, Instant, Scenario, StageIndex, ToolDetail, ToolsData } from '../agent/types'
-import { emptyToolsNote, flags, goingLive, isFirstDay, listState, modelsReady, noToolsYet, pendingIds, setupRows, todayCopy, toolState, toolView } from './derive'
+import { emptyToolsNote, flags, isFirstDay, listState, modelsReady, noToolsYet, pendingIds, todayCopy, toolState, toolView } from './derive'
 import type { Ctx } from './derive'
 import { fmtWeekday } from '../lib/format'
 import { display, setNow } from './display'
@@ -70,10 +67,6 @@ describe('a real first-day agent, from its data alone', () => {
     expect(copy.headline).toBe("We're setting up your Inhouse agent.")
   })
 
-  test('shows no "goes live by" line, though a tool has a date: nothing is live yet', () => {
-    expect(goingLive(ctxOf(firstDay()))).toBeNull()
-  })
-
   test('is never at the cap, even with the cap set to $0', () => {
     const f = flags(ctxOf(firstDay(), 1, { 's:cap': '$0' }))
     expect(f.cap).toBe(false)
@@ -92,7 +85,7 @@ describe('a real first-day agent, from its data alone', () => {
       expect(todayCopy(ctx).greeting).toBe(`Good ${part}, Ada.`)
     }
     clockAt(8)
-    expect(goingLive(ctx)).toEqual({ name: 'Ads', by: fmtWeekday(LIVE_BY, display()) })
+    expect(toolView(ctx, 'ads').listLine).toBe(`Live by ${fmtWeekday(LIVE_BY, display())}`)
     expect(flags(ctxOf(afterFirstTool(), 1, { 's:cap': '$0' })).cap).toBe(true)
   })
 
@@ -117,9 +110,7 @@ describe('a real first-day agent, from its data alone', () => {
   test('a demo switch left on the selectors\' input changes nothing: only the data decides', () => {
     const withSwitch = (data: AgentData, scenario: Scenario): Ctx => ({ ...ctxOf(data), scenario } as Ctx)
     expect(flags(withSwitch(afterFirstTool(), 'First day')).isFirst).toBe(false)
-    expect(goingLive(withSwitch(afterFirstTool(), 'First day'))).not.toBeNull()
     expect(flags(withSwitch(firstDay(), 'Normal')).isFirst).toBe(true)
-    expect(goingLive(withSwitch(firstDay(), 'Normal'))).toBeNull()
   })
 })
 
@@ -158,12 +149,6 @@ describe('day one with nothing connected: only a brand the server holds nothing 
     expect(isFirstDay(withData({ routines: [routine({ result: 'found 1 thing' })] }))).toBe(false)
   })
 
-  test('the "goes live by" line follows the same rule (shown once a routine has run, hidden on day one)', () => {
-    const ran = withData({ routines: [routine({ result: "didn't finish" })] })
-    expect(goingLive(ctxOf(ran))).not.toBeNull()
-    expect(goingLive(ctxOf(withData({})))).toBeNull()
-  })
-
   test('with cards but no connected list the stage-0 line names no tools and has no empty list or double space', () => {
     const ctx = ctxOf(withData({ problems: [card('p1')], routines: [routine({ result: 'found 1 thing' })] }), 0)
     const { headSub } = todayCopy(ctx)
@@ -192,18 +177,6 @@ describe('day one with nothing connected: only a brand the server holds nothing 
 })
 
 describe('the setup list, by tool key', () => {
-  test('follows the order the tools are being connected in, with each tool\'s own key, name and the words for when', () => {
-    expect(setupRows(firstDay())).toEqual([
-      { key: 'store', name: 'Store', when: 'Connecting today' },
-      { key: 'help-desk', name: 'Help Desk', when: 'Tomorrow' },
-      { key: 'ads', name: 'Ads', when: 'This week' },
-    ])
-  })
-
-  test('a tool being connected that has no setup entry is not in it', () => {
-    expect(setupRows(firstDay({ setup: { store: { due: 'today' } } })).map(r => r.key)).toEqual(['store'])
-  })
-
   test('a tool being set up says when it connects on its Tools row, with no connected or going-live date', () => {
     const ctx = ctxOf(firstDay())
     expect(toolView(ctx, 'store').listLine).toBe('Connecting today')
@@ -213,16 +186,6 @@ describe('the setup list, by tool key', () => {
 
   test('with no setup entry, a tool being connected says when it goes live', () => {
     expect(toolView(ctxOf(afterFirstTool()), 'ads').listLine).toBe(`Live by ${fmtWeekday(LIVE_BY, display())}`)
-  })
-
-  test('a setup entry for a tool the data doesn\'t describe stops loudly, not silently', () => {
-    const data = firstDay({ beingConnected: ['store', 'ghost'], setup: { store: { due: 'today' }, ghost: { due: 'tomorrow' } } })
-    expect(() => setupRows(data)).toThrow('Unknown tool key: ghost')
-  })
-
-  test('once the data is past day one the list is empty', () => {
-    expect(setupRows(afterFirstTool())).toEqual([])
-    expect(setupRows(EMPTY)).toEqual([])
   })
 })
 
@@ -245,15 +208,6 @@ const demoCtx = (scenario: Scenario): Ctx => {
   mock.setDemo({ scenario })
   return { S: 1, agent: mock.getSnapshot(), data: mock.read(), noStages: true }
 }
-/** `goingLive` before day one's rule: the first tool being connected that has a going-live date. */
-const firstWithLiveBy = (ctx: Ctx): { name: string; by: string } | null => {
-  for (const [key, d] of Object.entries(ctx.data.tools.details)) if (d.liveBy && toolState(ctx, key) === 'connecting') return { name: d.name, by: fmtWeekday(d.liveBy, display()) }
-  return null
-}
-/** Today's setup list as scenarios.json held it before the reshape: the name shown and the words beside it, in order. */
-const SETUP_BEFORE: [string, string][] = [['Shopify', 'Connecting today'], ['Amazon', 'Tomorrow'], ['ShipBob', 'Tomorrow'], ['Xero', 'This week'], ['Gorgias', 'This week'], ['Meta Ads', 'This week']]
-/** The key Today rebuilt from a setup name before the reshape. */
-const keyBefore = (name: string) => name.toLowerCase().replace(/\s+/g, '-')
 const everyDemo = SCENARIOS
 
 describe('the demo shows what the scenario name used to decide', () => {
@@ -269,14 +223,6 @@ describe('the demo shows what the scenario name used to decide', () => {
     expect(f.cap).toBe(scenario === 'Cap reached')
   })
 
-  test.each(everyDemo)('the "goes live by" line in %s', scenario => {
-    const ctx = demoCtx(scenario)
-    // The sample data has a tool with a going-live date in every scenario but First check due (its tools are all connected),
-    // Quiet day and All handled (that tool is connected, and signed out), so elsewhere only day one's rule hides the line.
-    expect(firstWithLiveBy(ctx) === null).toBe(['First check due', 'Quiet day', 'All handled'].includes(scenario))
-    expect(goingLive(ctx)).toEqual(isFirstDayScenario(scenario) ? null : firstWithLiveBy(ctx))
-  })
-
   test("Couldn't load: no cards and no scene beside the failed read, so Today shows the error", () => {
     const ctx = demoCtx("Couldn't load")
     expect(ctx.data.resources.problems.status).toBe('error')
@@ -287,15 +233,6 @@ describe('the demo shows what the scenario name used to decide', () => {
     const ctx = demoCtx('First check due')
     expect(ctx.data.tools.connected).toEqual(['shopify', 'klaviyo'])
     expect(ctx.data.tools.connected.map(k => toolState(ctx, k))).toEqual(['connected', 'connected'])
-  })
-
-  test.each(everyDemo)('the setup list in %s', scenario => {
-    const ctx = demoCtx(scenario)
-    const rows = setupRows(ctx.data)
-    if (!isFirstDayScenario(scenario)) { expect(rows).toEqual([]); return }
-    expect(rows.map(r => [r.name, r.when])).toEqual(SETUP_BEFORE)
-    expect(rows.map(r => r.key)).toEqual(SETUP_BEFORE.map(([name]) => keyBefore(name)))
-    for (const r of rows) expect(toolView(ctx, r.key).listLine).toBe(r.when)
   })
 })
 

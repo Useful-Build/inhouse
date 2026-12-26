@@ -1,14 +1,11 @@
-// Today's first load has a 272 KB gzip budget (scripts/check-bundle.mjs), and zod's runtime is ~360 KB of source. The
+// Today's first load has a gzip budget (scripts/check-bundle.mjs), and zod's runtime is ~360 KB of source. The
 // client files in the entry (the mock, the HTTP client, the types) therefore take only plain values from shared/contract:
 // the lists in keys.ts, the settings table, the error constants. A schema (anything from a file that imports zod) belongs
 // to the server and the tests. Fails when one of them imports a value from another contract file, or when a plain
 // module starts importing something at run time.
-import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { readApp as read, runtimeImports, sourceFiles } from './source-scan.ts'
 
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
-/** The modules a file imports at run time (`import type` is erased by the build). */
-const runtimeImports = (src: string) => [...src.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\bfrom\s+)?'([^']+)'/gm)].map(m => m[1])
 /** The files the mock, the HTTP client and the store are split into: the entry files above only re-export them. */
 const SPLIT_PARTS = [
   'src/agent/http/client-shared.ts', 'src/agent/http/client-reads.ts', 'src/agent/http/client-writes.ts',
@@ -17,9 +14,6 @@ const SPLIT_PARTS = [
   'src/state/store-navigation.ts', 'src/state/store-session.ts', 'src/state/store-toasts.ts', 'src/state/store-types.ts',
 ]
 const PLAIN = ['keys', 'settings-table', 'error-codes', 'chat-codes', 'today-kinds']
-/** Every non-test .ts/.tsx file under dir. */
-const files = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })
-  .flatMap(e => (e.isDirectory() ? files(`${dir}/${e.name}`) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [`${dir}/${e.name}`] : []))
 
 describe('runtimeImports', () => {
   it('reads multi-line imports and re-exports, and skips type-only ones', () => {
@@ -44,7 +38,7 @@ describe('the entry reaches no zod', () => {
 })
 
 describe('the upload and download code loads with the first file, not with Today', () => {
-  // scripts/check-bundle.mjs holds Today's first load to 241 KB gzip: files.ts and chat/upload.ts load lazily (a dynamic import in the client, the chat chunk for the store).
+  // Today's first load has a budget: files.ts and chat/upload.ts load lazily (a dynamic import in the client, the chat chunk for the store).
   const LAZY = [/\/files$/, /chat\/upload$/]
   for (const file of ['src/agent/http/client.ts', 'src/state/store.ts', 'src/components/Composer.tsx', 'src/screens/Chats.tsx', ...SPLIT_PARTS]) {
     it(`${file} imports them only as types or at run time later`, () => {
@@ -54,7 +48,7 @@ describe('the upload and download code loads with the first file, not with Today
 })
 
 describe('the screens Today does not need load on first visit, not with the entry', () => {
-  // scripts/check-bundle.mjs holds Today's first load to 241 KB gzip. Today and Chats stay in the entry; every other screen is a
+  // Today and Chats stay in the entry; every other screen is a
   // lazy route in App.tsx (a dynamic import), and nothing else in src imports one at run time (that would pull it back in).
   const LAZY_SCREENS = ['Approvals', 'Routines', 'Activity', 'Tools', 'Skills', 'Library', 'Usage', 'Settings']
   for (const name of LAZY_SCREENS) {
@@ -62,7 +56,7 @@ describe('the screens Today does not need load on first visit, not with the entr
       const app = read('src/App.tsx')
       expect(app, `${name} is not lazy in App.tsx`).toMatch(new RegExp(`chunk\\(\\(\\) => import\\('\\./screens/${name}'\\)\\)`))
       const re = new RegExp(`(^|/)screens/${name}(\\.tsx?)?$|^\\./${name}$`)
-      for (const file of files('src')) {
+      for (const file of sourceFiles('src')) {
         const hit = runtimeImports(read(file)).filter(i => re.test(i))
         expect(hit, `${file} imports ${name} up front`).toEqual([])
       }
@@ -99,19 +93,18 @@ describe('the New chat prompt cards load with the page', () => {
     expect(runtimeImports(read('src/ui/chat.tsx'))).toContain('./PromptBento')
   })
   it('nothing in src imports PromptBento lazily', () => {
-    for (const file of files('src')) expect(read(file), `${file} imports PromptBento lazily`).not.toMatch(/import\(\s*['"][^'"]*PromptBento['"]/)
+    for (const file of sourceFiles('src')) expect(read(file), `${file} imports PromptBento lazily`).not.toMatch(/import\(\s*['"][^'"]*PromptBento['"]/)
   })
 })
 
 describe('what opens only on a click loads then, not with Today', () => {
-  // scripts/check-bundle.mjs holds Today's first load to 241 KB gzip.
   it("the sample skills' instructions are a dynamic import in the data layer, and nothing imports them up front", () => {
     expect(read('src/agent/data.ts')).toContain("await import('@sample/skill-bodies.json')")
-    for (const file of files('src')) expect(runtimeImports(read(file)).filter(i => /skill-bodies/.test(i)), `${file} imports the skill bodies up front`).toEqual([])
+    for (const file of sourceFiles('src')) expect(runtimeImports(read(file)).filter(i => /skill-bodies/.test(i)), `${file} imports the skill bodies up front`).toEqual([])
   })
   it("the demo Library's files are the demo Library's own chunk, and nothing else imports them", () => {
     expect(read('src/agent/mock-data.ts')).toContain("import('./mock-library')")
-    const upFront = files('src').filter(f => runtimeImports(read(f)).some(i => /\/(library\.json|mock-library)$/.test(i)))
+    const upFront = sourceFiles('src').filter(f => runtimeImports(read(f)).some(i => /\/(library\.json|mock-library)$/.test(i)))
     expect(upFront).toEqual(['src/agent/mock-library.ts'])
   })
   for (const name of ['ProblemPanel']) {
@@ -122,7 +115,7 @@ describe('what opens only on a click loads then, not with Today', () => {
       expect(app).toMatch(new RegExp(`lazyRoute\\(${c}, `))
       expect(prefetchList()).toContain(`${c}.load`)
       expect(app.split(`import('./overlays/${name}')`).length - 1).toBe(1)
-      for (const file of files('src')) expect(runtimeImports(read(file)).filter(i => new RegExp(`overlays/${name}$`).test(i)), `${file} imports ${name} up front`).toEqual([])
+      for (const file of sourceFiles('src')) expect(runtimeImports(read(file)).filter(i => new RegExp(`overlays/${name}$`).test(i)), `${file} imports ${name} up front`).toEqual([])
     })
   }
 })

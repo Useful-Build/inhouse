@@ -12,7 +12,7 @@ import { objectOps } from './hooks'
 import { connectionReads } from './read'
 import type { ConnectionRecord } from './record'
 import { LIST_TTL } from './snapshot'
-import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
+import { binding, ConnWorld, deferred, firstAdmin, server, connectTools } from './testing/kit'
 
 const URL_2025 = `https://${HOSTS.legacy}/mcp`
 const ID = 'mcp:helpdesk'
@@ -39,12 +39,7 @@ const settled = async () => { for (let i = 0; i < 200; i++) await new Promise<vo
 const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 5 })
 
 /** Connected with `notes_read` confirmed a read, its list just stored. */
-async function live(): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding(URL_2025, { path: 'none' }) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })).ok).toBe(true)
-  const tool = record().tools.find(t => t.name === 'notes_read')!
-  expect(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: record().generation, ifRev: record().policyRev, tools: [{ name: tool.name, defHash: tool.defHash, mode: 'read' }] })).toMatchObject({ ok: true })
-}
+const live = () => connectTools(w, { slug: 'helpdesk', url: URL_2025, modes: { notes_read: 'read' } })
 
 describe("a run's tool listing warms a stale list", () => {
   it('the listing answers the stored tools without waiting, and the call after it lists nothing', async () => {

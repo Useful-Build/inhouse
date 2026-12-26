@@ -9,13 +9,13 @@
 // - Today's cards name another permission than the one the write needs;
 // - the server can't read which permission is missing from the hub's real answer, or reads anything else as one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AccountStatus, HubResult, WriteResult } from '../index/contract'
+import type { AccountStatus, WriteResult } from '../index/contract'
 import { hubError, ok } from '../index/errors'
-import { parseKeyRing } from '../crypto/keyring'
-import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { SCOPES_ASK_AGAIN_MS, ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
+import { START_MS } from '../signin/testing/kit'
+import { SCOPES_ASK_AGAIN_MS } from '../packs/ecommerce-shopify/write/core'
 import { holdsScope, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES } from '../packs/ecommerce-shopify/write/provider'
-import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/write/server'
+import { writeAccountStatus, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
+import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../test/upstreams/shopify/write/server'
 import { missingScopeOf } from '../../shared/missing-scope'
 import { HOLD_ORDERS, KIND_ACTIONS } from '../../shared/contract/today-actions'
 import { SHOPIFY_WRITE_OPS } from '../packs/ecommerce-shopify/write/ops/index'
@@ -44,18 +44,13 @@ afterEach(() => vi.restoreAllMocks())
 function world(scope: readonly string[]) {
   const fake = createShopifyWriteUpstream()
   fake.scope = [...scope]
-  const ring = parseKeyRing(ringJson(['k1'], 'k1'))
-  const at = { iso: new Date(START_MS).toISOString(), ms: START_MS }
-  const status: AccountStatus = {
-    accountId: SHOPIFY_WRITE_ACCOUNT, state: 'active', kid: 'k1', expiresAt: at, scopes: ['read_orders'], lastError: null, paused: false,
-    kind: 'client_credentials', connectedBy: null, connectedAt: at, revokeFailedAt: null, needsReconnect: false,
-  }
+  const status = writeAccountStatus()
   let now = START_MS
   let gate = Promise.resolve()
-  const core = new ShopifyWriteCore({
-    store: new MemStore(), now: () => now, upstream: async () => async (req: Request) => { await gate; return fake.fetch(req) }, keyring: async () => ring,
-    config: () => ({ shop: SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }),
-    accountStatus: async (): Promise<HubResult<AccountStatus>> => ok(status),
+  const core = writeCore(fake, {
+    now: () => now,
+    upstream: async () => async (req: Request) => { await gate; return fake.fetch(req) },
+    accountStatus: async () => ok(status),
   })
   const run = (operation: string, args: unknown): Promise<WriteResult> =>
     core.run({ operation, accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, args, idempotencyKey: `${operation}:1` })

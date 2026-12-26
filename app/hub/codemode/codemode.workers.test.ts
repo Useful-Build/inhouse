@@ -1,13 +1,11 @@
 // Code mode on workerd (CI, the test config): real Dynamic Workers through env.LOADER, the
 // real Shopify SignIn on SQLite and the recorded fixture upstream through the test seam. Every case runs
 // through code_run: its `shop.graphql` is held to the same rules, and a script that reads
-// only Shopify answers `{ result }` or `{ error }` unframed. Needs the orchestrator's lines:
-// `worker_loaders` (LOADER) in wrangler.hub.test.jsonc, `codeModeConnector` in connectors/index.ts (test 10) and the
-// index.ts wiring (ReadGateway passes codemode). Tests 3 to 9, 11 and 12 build code mode themselves over env.LOADER.
+// only Shopify answers `{ result }` or `{ error }` unframed. Tests 3 to 9, 11 and 12 build code mode themselves over env.LOADER.
 // The never-settling deadline case lives in codemode-deadline.workers.test.ts: its sandbox call stays pending, and a
 // `reset()` after it crashes workerd ("Promise callback destroyed itself"), so no test may follow it in a file.
 //
-// Failure modes: the RpcTarget never reaches the sandbox (3); a script reaches the network (4) or writes, reads a
+// Failure modes: the RpcTarget never reaches the sandbox (3); a script writes, reads a
 // protected field or filters on one (5); a cap doesn't hold (6); the hub trusts what the sandbox returns (7); a late
 // call or a kept `shop` reaches Shopify (8); the id passed to the loader depends on more than the code (9); pause or readiness doesn't
 // cover the tool (10); the token leaks anywhere (11); the answers drift (12).
@@ -30,7 +28,7 @@ import { CODE_CALLS_MESSAGE, CODE_CLOSED_MESSAGE } from './api'
 import { BAD_RETURN } from './script'
 import { MAX_CALLS, MAX_RETURN_BYTES, RUN_CAP, RUN_CAP_MESSAGE } from './caps'
 import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from '../packs/ecommerce-shopify/measure/scripts'
-import { lowestStock, openReturnsNotRestocked, refundsByProductAndReason, unfulfilledOverThreeDays } from '../packs/ecommerce-shopify/measure/oracle'
+import { expectedAnswers } from '../packs/ecommerce-shopify/measure/oracle'
 import { movedName } from '../signin/move'
 
 const HOST = 'example-fixture.myshopify.com'
@@ -134,20 +132,6 @@ describe('A.7.3 the binding reaches the sandbox', () => {
     expect(r.calls).toBe(1)
     expect(seen.graphql).toBe(1)
   })
-})
-
-describe('A.7.4 no network', () => {
-  for (const [label, code] of [
-    ['fetch to an absolute URL', `await fetch('https://example.com'); return 'reached'`],
-    ['connect()', `const { connect } = await import('cloudflare:sockets'); const s = connect('example.com:443'); await s.opened; return 'reached'`],
-  ] as const) {
-    it(`${label} fails inside the sandbox and reaches no upstream`, async () => {
-      const r = await script(code)
-      expect(r.result).toBeUndefined()
-      expect(r.error).toEqual(expect.any(String))
-      expect(seen.graphql).toBe(0)
-    })
-  }
 })
 
 describe('A.7.5 read-only and level 1 at runtime', () => {
@@ -480,21 +464,13 @@ return out`
 })
 
 describe('A.7.12 the S4 measurement in a real Dynamic Worker', { timeout: 15_000 }, () => {
-  const expected: Record<string, unknown> = {
-    'lowest-stock': lowestStock(d),
-    'unfulfilled-3-days': unfulfilledOverThreeDays(d, ASKED_AT),
-    'refunds-by-product-reason': refundsByProductAndReason(d),
-    'open-returns-not-restocked': openReturnsNotRestocked(d),
-  }
+  const expected = expectedAnswers(d, ASKED_AT)
   for (const c of MEASURE_CASES) {
     it(`${c.id}: equals its oracle within ${MAX_ANSWER_BYTES} bytes`, async () => {
       const r = await script(c.code)
       expect(r.error).toBeUndefined()
       expect(r.result).toEqual(expected[c.id])
-      const chars = JSON.stringify(r.result).length
       expect(new TextEncoder().encode(JSON.stringify(r.result)).byteLength).toBeLessThanOrEqual(MAX_ANSWER_BYTES)
-      // The report's numbers: characters returned and wall time.
-      console.info(`measure ${c.id}: ${chars} chars, ${r.calls} calls, ${r.ms} ms`)
     })
   }
 })

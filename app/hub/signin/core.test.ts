@@ -397,7 +397,6 @@ describe('expiry and backoff (property 7)', () => {
     const h = harness()
     await readQuery(h)
     h.clock.ms = START_MS + LIFETIME_S * 1000
-    vi.spyOn(console, 'log').mockImplementation(() => {})
     h.ring.json = undefined
     ;(h.store as MemStore).put('record', { ...h.store.record()!, failures: 2 })
     await expect(h.core.alarm()).resolves.toBeUndefined()
@@ -418,7 +417,6 @@ describe('rotation (property 2)', () => {
   test.prop([fc.array(op, { maxLength: 12 })])(
     'opens while its kid is in the ring, re-seals under current on read, and a removed kid is key_unavailable',
     async ops => {
-      vi.spyOn(console, 'log').mockImplementation(() => {})
       const keys = new Map<string, string>()
       let kids = ['k0']
       let current = 'k0'
@@ -440,7 +438,6 @@ describe('rotation (property 2)', () => {
         }
       }
       for (const a of accounts) {
-        expect(a.kid).toBeDefined()
         const inRing = kids.includes(a.kid)
         const re = await a.h.core.reencrypt(ACCOUNT)
         if (inRing) {

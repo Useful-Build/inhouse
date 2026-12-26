@@ -15,7 +15,7 @@
 // - At most 3 root fields (aliased fan-out per call).
 // - Directives: `@include` and `@skip` only.
 import { Kind, parse, type DocumentNode, type FieldNode, type FragmentDefinitionNode, type OperationDefinitionNode, type SelectionSetNode, type ValueNode } from 'graphql'
-import { QUANTITY_NAMES } from '../documents'
+import { QUANTITY_NAMES, VARIANT_GID } from '../documents'
 import { DENIED_FIELDS, DOCUMENT_FIELDS, ORDER_NOTE } from '../fields'
 import { parseSearchQuery, type SearchRoot } from './search-query'
 
@@ -43,7 +43,6 @@ export const MAX_SPREAD_DEPTH = 20
 export const MAX_VISITS = 10_000
 export const MAX_FIRST = 250
 const MAX_CURSOR = 1_000
-const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/[0-9]{1,20}$/
 const QUANTITIES_PATH = /\.inventoryLevels\.nodes\.quantities$/
 const DENIED = new Set(DENIED_FIELDS)
 

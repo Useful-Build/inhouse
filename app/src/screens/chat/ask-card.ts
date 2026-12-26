@@ -261,9 +261,6 @@ export function coversLine(b: Batch): string {
  */
 export const isTable = (b: Batch): boolean => b.heads !== undefined
 
-/** How many rows the card previews: the one cap every card kind shares (ask-look.ts). */
-export const previewRows = (_b: Batch): number => CARD_ROWS
-
 /** A table's total, in its header and its list's footer: "12 changes · 2,400 stock units". */
 export function tableTotal(b: Batch): string {
   return `${fmtCount(b.itemCount, display())} ${b.itemCount === 1 ? 'change' : 'changes'} · ${coversText(b)}`
@@ -281,15 +278,14 @@ export const footerTotal = (b: Batch): string | null => (isTable(b) ? tableTotal
  */
 export function subtitleOf(card: ActionCard, whose: Whose = null): { text: string; warn: boolean } {
   const tool = toolsOf(card)
-  if (card.state !== 'waiting') return { text: `${tool} · ${kickerOf(card, whose)}`, warn: card.state === NEEDS_CHECK }
-  if (card.approverKind === 'admins') {
-    if (card.can.approve) return { text: whose === null ? `${tool} · Needs an admin's approval` : `${cap(whose)} asks an admin`, warn: false }
-    return { text: `${tool} · Waiting for ${whose ?? card.waitingFor ?? 'an admin'}`, warn: false }
+  const kicker = kickerOf(card, whose)
+  if (card.state === 'waiting' && card.approverKind === 'admins') {
+    if (card.can.approve && whose !== null) return { text: kicker, warn: false }
+  } else if (card.state === 'waiting' && whose === null && card.batch) {
+    // A table says its total once, in its header: the line under the title is the tool alone.
+    return { text: isTable(card.batch) ? tool : `${tool} · ${coversLine(card.batch)}`, warn: false }
   }
-  if (whose !== null) return { text: `${tool} · Waiting for ${whose}`, warn: false }
-  // A table says its total once, in its header: the line under the title is the tool alone.
-  if (card.batch) return { text: isTable(card.batch) ? tool : `${tool} · ${coversLine(card.batch)}`, warn: false }
-  return { text: `${tool} · ${card.kind === 'exact' ? 'Needs your approval' : 'Your Inhouse agent asks first'}`, warn: false }
+  return { text: `${tool} · ${kicker}`, warn: card.state === NEEDS_CHECK }
 }
 
 /**
@@ -406,7 +402,7 @@ export const hasSettledDetails = (card: ActionCard): boolean =>
 /** "See all 450": the full list, for a batch with more items than its card previews, or once its items have outcomes. */
 export function showsFullList(card: ActionCard): boolean {
   if (!card.batch || card.batch.itemCount === 0) return false
-  return card.batch.itemCount > previewRows(card.batch) || card.state === 'sending' || card.state === 'sent' || card.state === 'failed' || card.state === NEEDS_CHECK
+  return card.batch.itemCount > CARD_ROWS || card.state === 'sending' || card.state === 'sent' || card.state === 'failed' || card.state === NEEDS_CHECK
 }
 
 /** A finished batch's toast after an approval: how many, and that they start going out (in passes, N22). */

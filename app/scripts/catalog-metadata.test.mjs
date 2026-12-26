@@ -1,9 +1,11 @@
 // The nightly catalog metadata check against literal metadata documents, no network. Ways it could go wrong: a moved
 // login server, address, registration or PKCE list passing; Airtable's pathless resource or Stripe's slashless one failing
 // when they still match; a document from a redirect or an error answer being read.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CATALOG, catalogEntry } from '../shared/catalog.ts'
-import { checkCatalog, checkEntry, issuerAddresses, resourceAddresses } from './catalog-metadata.mjs'
+import { checkCatalog, checkEntry, getJson, issuerAddresses, resourceAddresses } from './catalog-metadata.mjs'
+
+afterEach(() => vi.unstubAllGlobals())
 
 /** A fake GET over a map of address to body; any other address answers 404. */
 const server = (docs) => async (address) => (Object.hasOwn(docs, address) ? { status: 200, body: docs[address] } : { status: 404, body: null })
@@ -72,8 +74,24 @@ describe('the catalog metadata check', () => {
     expect(await checkEntry(e, server({}))).toEqual(['no resource metadata at https://mcp.squareup.com/.well-known/oauth-protected-resource/mcp or https://mcp.squareup.com/.well-known/oauth-protected-resource'])
     const prmOnly = server({ [resourceAddresses(e.endpoint)[0]]: { resource: e.endpoint, authorization_servers: [e.signIn.issuer] } })
     expect(await checkEntry(e, prmOnly)).toEqual(['no login server metadata at https://mcp.squareup.com/.well-known/oauth-authorization-server or https://mcp.squareup.com/.well-known/openid-configuration'])
-    const redirected = async () => ({ status: 302, body: null })
-    expect(await checkEntry(e, redirected)).toHaveLength(1)
+  })
+
+  it('getJson reads a 200 JSON object only, follows no redirect, and gives a failed read as an answer', async () => {
+    const fetched = vi.fn()
+    vi.stubGlobal('fetch', fetched)
+    const answer = async (res) => {
+      fetched.mockResolvedValueOnce(res)
+      return getJson('https://x.example/doc')
+    }
+    const big = JSON.stringify({ a: 'x'.repeat(256 * 1024) })
+    const broken = new Response(new ReadableStream({ start: c => c.error(new Error('reset')) }))
+    expect(await answer(new Response('{"a":1}'))).toEqual({ status: 200, body: { a: 1 } })
+    expect(await answer(new Response('{"a":1}', { status: 302, headers: { location: '/b' } }))).toEqual({ status: 302, body: null })
+    expect(await answer(new Response('[1]'))).toEqual({ status: 200, body: null })
+    expect(await answer(new Response('<p>'))).toEqual({ status: 200, body: null, error: 'not JSON' })
+    expect(await answer(new Response(big))).toEqual({ status: 200, body: null, error: 'over the size cap' })
+    expect(await answer(broken)).toEqual({ status: 200, body: null, error: 'reset' })
+    for (const [, init] of fetched.mock.calls) expect(init.redirect).toBe('manual')
   })
 
   it('a different issuer in the login server\'s own document is a difference', async () => {

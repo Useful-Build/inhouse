@@ -10,49 +10,11 @@
 //  5. the test build's undrain (`DELETE /api/ops/drain`) answers anything but 404 outside the test build (compiled out,
 //     or compiled in but not switched on), or inside it doesn't clear the drain.
 // Expected bodies and statuses are literals here.
-import { env as baseEnv } from 'cloudflare:workers'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { api } from '../api.ts'
-import type { ApiParts } from '../api.ts'
-import { routes } from '../routes.ts'
-import type { Route } from '../routes.ts'
+import { describe, expect, it, vi } from 'vitest'
 import { undrainHandler } from './drain.ts'
-import { accessMatrix } from '../access-matrix.ts'
-import { authenticate, checkAccess, checkOrigin } from '../auth/index.ts'
-import { mintPerson, mintService } from '../auth/test-issuer-mint.ts'
-import { BRAND, RELEASE_ID, TEAM, authEnv, fakeStores, issuer } from '../testing/auth-fixtures.ts'
-import type { Issuer } from '../testing/auth-fixtures.ts'
+import { opsRouteHarness } from '../testing/ops-route-harness.ts'
 
-let good: Issuer
-beforeAll(async () => { good = await issuer() })
-const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
-
-/**
- * The whole /api path on the real route table. `mode` sets the undrain's two switches: `compiled` stands in for the
- * build-time `__INHOUSE_TEST_BUILD__` (false in this test's own compile, so the default table is the product build's),
- * `flag` for the runtime `INHOUSE_TEST_BUILD` var.
- */
-function setup(mode?: { compiled: boolean; flag: string | undefined; eval?: boolean }) {
-  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } } })
-  const table: readonly Route[] = mode === undefined ? routes
-    : routes.map(r => (r.method === 'DELETE' && r.pattern === '/api/ops/drain' ? { ...r, handler: undrainHandler(mode.compiled, mode.eval ?? false) } : r))
-  const parts: ApiParts = {
-    authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
-    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix, changed: async () => {},
-  }
-  const env = { ...baseEnv, ...authEnv() } as Env & { INHOUSE_TEST_BUILD?: string }
-  if (mode !== undefined) {
-    if (mode.flag === undefined) delete env.INHOUSE_TEST_BUILD
-    else env.INHOUSE_TEST_BUILD = mode.flag
-  }
-  return (path: string, init: RequestInit = {}) => api(parts, new Request(`${BRAND.origin}${path}`, init), env, ctx, 'req-1')
-}
-const release = async () => ({ 'Cf-Access-Jwt-Assertion': await mintService({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, clientId: RELEASE_ID }), Origin: BRAND.origin })
-const person = async (who: 'member' | 'admin') => ({
-  'Cf-Access-Jwt-Assertion': await mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, sub: who, email: `${who}@example.test` }),
-  Origin: BRAND.origin,
-})
-const bodyOf = async (r: Response) => JSON.parse(await r.text())
+const { setup, release, person, bodyOf } = opsRouteHarness({ method: 'DELETE', pattern: '/api/ops/drain', handler: undrainHandler })
 const quiet = () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})

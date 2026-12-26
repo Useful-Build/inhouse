@@ -46,7 +46,7 @@ describe('resolveTurnSettings (F)', () => {
     expect(await resolveTurnSettings(store({ 't:webfetch': null, 't:webfetch_on': false }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
   })
 
-  it('defaults: the catalogue effort, Haiku as the side model, 50 turns, no WebFetch host until an Admin lists one, web search off without a row', async () => {
+  it('defaults: the catalogue effort, Haiku as the side model, 100 turns, no WebFetch host until an Admin lists one, web search off without a row', async () => {
     expect(await resolveTurnSettings(store({}), 'sonnet')).toEqual({
       model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 100, webFetchDomains: [], webFetchOn: true, webFetchTyped: true, webSearch: false,
       subagentModel: 'claude-sonnet-5-6',

@@ -1,4 +1,4 @@
-// Stage 1 M7-K (N75, N77): the shape of a pack's data and of one write operation's browser-safe data. Core owns these
+// The shape of a pack's data and of one write operation's browser-safe data. Core owns these
 // types; a pack's `pack.ts` declares its data `as const satisfies PackData`. Types only: this file imports nothing, so
 // the browser, the product Worker and the hub can all bundle the data built on it. Server-only text (the prompt's words,
 // the ceiling page's line) is never here: it is a field on the operation's server entry.

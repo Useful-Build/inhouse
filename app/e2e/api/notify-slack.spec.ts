@@ -20,13 +20,13 @@ import type { APIRequestContext } from '@playwright/test'
 import { actor, call, me } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
 import { createChat } from './chat-kit.ts'
+import { markAlerts } from './fakes-kit.ts'
 import {
   CHANNEL, ensureDisconnected, expectNoRunnerPathToDelivery, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, newRun, notifySend, setCeiling,
   setListedChannels, setStage, slackTool,
 } from './fakes-kit.ts'
 
 const dana = actor('memberA')
-const admin = actor('admin')
 test.describe.configure({ mode: 'serial' })
 const POST = 'slack.channel.post'
 
@@ -59,12 +59,6 @@ const audited = (mark: number, detail: string) =>
 /** The channel list as a member reads it (route F): each channel, the alerts mark and, on the alerts channel, the brand's grant. */
 const listed = async (request: APIRequestContext) =>
   (await call(request, dana, 'GET', '/api/notify/channels')).json.channels as { channelId: string; name: string; alerts: boolean; permission?: { id: string; scope: string; perDay: number } }[]
-/** A brand admin saves the list with the alerts mark on `alertsChannelId` (route H): the mark gives the brand's grant. */
-async function markAlerts(request: APIRequestContext, alertsChannelId: string | null) {
-  const cur = await call(request, admin, 'GET', '/api/notify/channels')
-  const r = await call(request, admin, 'PUT', '/api/notify/channels', { json: { channelIds: (cur.json.channels as { channelId: string }[]).map(c => c.channelId), alertsChannelId, ifRev: cur.json.rev } })
-  expect(r.status, r.text).toBe(200)
-}
 /** The card the outbox made for a recipient, from the tool's structured answer. */
 const actionOf = (out: { result: { structuredContent: { recipients: { to: string; approval_id?: string; status?: string; created?: boolean; detail?: string }[] } } }, to = '#ops-alerts') =>
   out.result.structuredContent.recipients.find(r => r.to === to)!

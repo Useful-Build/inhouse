@@ -5,32 +5,25 @@
 // 2025 server's list and call); the handshake skipped for a 403; a refused credential no longer `unauthorized` (the
 // dead-credential rows: every request refused, a modern server's real 401, a server that takes no `initialize`); an
 // outage after the probe read as a refused credential; a modern error followed by `initialize`.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN } from '../../testing/fixtures/kit'
 import type { WireEvent } from '../../oauth/http'
-import { EraCache, sdkCallTool, sdkListTools, type McpTarget, type SdkDeps } from './sdk'
+import { EraCache, sdkCallTool, sdkListTools, type SdkDeps } from './sdk'
+import { def, expectSilentConsole, target } from '../../testing/fixtures/sdk-kit'
 
 let fx: McpFixtures
 let deps: SdkDeps
-const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const
-let spies: ReturnType<typeof vi.spyOn>[]
 
 beforeEach(() => {
   fx = fixtures()
   deps = { upstream: fx.fetch, now: () => 1_000_000, eras: new EraCache(), timeoutMs: 2_000 }
-  spies = CONSOLE.map(m => vi.spyOn(console, m).mockImplementation(() => {}))
 })
 
-afterEach(() => {
-  for (const [i, s] of spies.entries()) expect(s, `console.${CONSOLE[i]}`).not.toHaveBeenCalled()
-  vi.restoreAllMocks()
-})
+expectSilentConsole()
 
 const URL_2025 = `${LEGACY}/mcp`
-const target = (endpoint: string, credential: McpTarget['credential'] = null): McpTarget => ({ endpoint, generation: 1, credential })
-const def = (name: string) => ({ name, inputSchema: { type: 'object' as const } })
 /** What the operation sent and what came back, request by request. */
 const sent = (record: WireEvent[]) => record.map(e => `${e.rpc}:${e.fate}${e.status !== undefined ? `:${e.status}` : ''}`)
 const challenge = (status: number, body: string | null = null) =>
@@ -82,8 +75,8 @@ describe('a credential the server refuses is still refused', () => {
 
   it("a modern server's own 401 to a wrong key: `unauthorized` (its handshake refused the same)", async () => {
     const url = `${MODERN}/key/mcp`
-    expect(await sdkListTools(deps, target(url, { header: 'X-Api-Key', value: MODERN_KEY }))).toMatchObject({ kind: 'ok', era: 'modern' })
-    const out = await sdkCallTool({ ...deps, eras: new EraCache() }, target(url, { header: 'X-Api-Key', value: 'wrong' }), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })
+    expect(await sdkListTools(deps, target(url, { credential: { header: 'X-Api-Key', value: MODERN_KEY } }))).toMatchObject({ kind: 'ok', era: 'modern' })
+    const out = await sdkCallTool({ ...deps, eras: new EraCache() }, target(url, { credential: { header: 'X-Api-Key', value: 'wrong' } }), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })
     expect(out).toMatchObject({ kind: 'error', reason: 'unauthorized', sent: 'no' })
     expect(sent(out.wire)).toEqual(['server/discover:sent:401', 'initialize:sent:401'])
   })

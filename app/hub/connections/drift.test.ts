@@ -17,8 +17,8 @@ import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
 import { objectOps, type ConnectionHooks } from './hooks'
 import { LAST_READ_STEP_MS, checkRecord, viewOf, withCredential, type ConnectionRecord } from './record'
-import { callFresh, LIST_TTL } from './snapshot'
-import { binding, ConnWorld, deferred, fixtureResolver, firstAdmin, server } from './testing/kit'
+import { LIST_TTL } from './snapshot'
+import { binding, ConnWorld, deferred, fixtureResolver, firstAdmin, server, freshRead as kitFreshRead } from './testing/kit'
 
 const MODERN = `https://${HOSTS.modern}`
 const ID = 'mcp:helpdesk'
@@ -59,13 +59,43 @@ const confirm = (modes: Record<string, 'read' | 'write' | 'off'>, over: { genera
   })
 const call = (req: ConnectionCallRequest) => w.core(ID).connectionCall(ID, req)
 const read = (tool: string, args: Record<string, unknown> = { id: 'n1' }) => call({ kind: 'read', tool, args })
-/** A read as the read path makes it (the list refreshed first when stale, then the call: snapshot.ts `callFresh`). */
-const freshRead = (tool: string, args: Record<string, unknown> = { id: 'n1' }) => {
-  const core = w.core(ID)
-  return callFresh({ read: () => record(), now: () => w.clock.ms, call: req => core.connectionCall(ID, req), commit: () => null }, { kind: 'read', tool, args })
-}
+const freshRead = (tool: string, args: Record<string, unknown> = { id: 'n1' }) => kitFreshRead(w, ID, tool, args)
 const later = (ms: number) => {
   w.clock.ms += ms
+}
+/** Holds the first answer to `rpc` until `release`; `reached` resolves once it is held. */
+const holdAnswer = (rpc: string) => {
+  const reached = deferred()
+  const release = deferred()
+  let held = false
+  const plant = through
+  through = async (req, next) => {
+    const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
+    const res = await plant(req, next)
+    if (body.method === rpc && !held) {
+      held = true
+      reached.resolve()
+      await release.promise
+    }
+    return res
+  }
+  return { reached: reached.promise, release: () => release.resolve() }
+}
+/** Holds the first list's answer between its hashing and its store. */
+const holdStore = () => {
+  const reached = deferred()
+  const release = deferred()
+  let held = false
+  const after = w.hooks.afterCall
+  w.hooks.afterCall = async ctx => {
+    if (ctx.request.kind === 'list' && ctx.result.ok && !held) {
+      held = true
+      reached.resolve()
+      await release.promise
+    }
+    return after(ctx)
+  }
+  return { reached: reached.promise, release: () => release.resolve() }
 }
 
 describe('a new tool is never callable; a confirmed one is', () => {
@@ -178,21 +208,11 @@ describe('an updated tool keeps its mode and keeps working (the fixture\'s chang
     await prepare(url)
     await tools()
     await confirm({ region_lookup: 'read', notes_search: 'read' })
-    const answered = deferred()
-    const release = deferred()
-    through = async (req, next) => {
-      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
-      const res = await next(req)
-      if (body.method === 'tools/call') {
-        answered.resolve()
-        await release.promise
-      }
-      return res
-    }
+    const answer = holdAnswer('tools/call')
     const pending = read('region_lookup', { region: 'eu' })
-    await answered.promise
+    await answer.reached
     expect(await confirm({ notes_search: 'off' })).toMatchObject({ ok: true })
-    release.resolve()
+    answer.release()
     expect(await pending).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'unknown' })
     expect(record().list).toMatchObject({ complete: false })
   })
@@ -278,9 +298,9 @@ describe('freshness (N43)', () => {
     const fetched = record().list!.fetchedAtMs
     later(LIST_TTL.callFloorMs)
     // A token naming a list newer than the stored one: refused.
-    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched + 1 } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched + 1, untilMs: fetched + LIST_TTL.callGraceMs } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
     later(LIST_TTL.callGraceMs)
-    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched, untilMs: fetched + LIST_TTL.callGraceMs } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
     expect(count(url, 'tools/call')).toBe(0)
   })
 
@@ -290,24 +310,13 @@ describe('freshness (N43)', () => {
     await prepare(url)
     await tools()
     await confirm({ notes_read: 'read' })
-    const reached = deferred()
-    const release = deferred()
-    const plant = through
-    through = async (req, next) => {
-      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
-      const res = await plant(req, next)
-      if (body.method === 'tools/call' && count(url, 'tools/call') === 1) {
-        reached.resolve()
-        await release.promise
-      }
-      return res
-    }
+    const answer = holdAnswer('tools/call')
     later(1)
     const a = freshRead('notes_read')
-    await reached.promise
+    await answer.reached
     later(1)
     expect(await freshRead('notes_read')).toMatchObject({ ok: true })
-    release.resolve()
+    answer.release()
     expect(await a).toMatchObject({ ok: true })
     expect(count(url, 'tools/call')).toBe(2)
   })
@@ -319,21 +328,12 @@ describe('freshness (N43)', () => {
     await tools()
     await confirm({ notes_read: 'read' })
     // The list has answered and is being hashed when the confirm lands: its store is refused by the fence.
-    const listing = deferred()
-    const release = deferred()
-    const after = w.hooks.afterCall
-    w.hooks.afterCall = async ctx => {
-      if (ctx.request.kind === 'list' && ctx.result.ok) {
-        listing.resolve()
-        await release.promise
-      }
-      return after(ctx)
-    }
+    const answer = holdStore()
     later(LIST_TTL.callFloorMs)
     const pending = freshRead('notes_read')
-    await listing.promise
+    await answer.reached
     expect(await confirm({ notes_search: 'read' })).toMatchObject({ ok: true })
-    release.resolve()
+    answer.release()
     expect(await pending).toMatchObject({ ok: false, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(0)
   })
@@ -533,23 +533,13 @@ describe('a call racing a confirm sees one or the other', () => {
     await prepare(url)
     await tools()
     await confirm({ notes_read: 'read', notes_search: 'read' })
-    const answered = deferred()
-    const release = deferred()
-    through = async (req, next) => {
-      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
-      const res = await next(req)
-      if (body.method === 'tools/call') {
-        answered.resolve()
-        await release.promise
-      }
-      return res
-    }
+    const answer = holdAnswer('tools/call')
     const rev = record().policyRev
     const pending = read('notes_read')
-    await answered.promise
+    await answer.reached
     expect(count(url, 'tools/call')).toBe(1)
     expect(await confirm({ notes_read: 'off' })).toMatchObject({ ok: true, value: { policyRev: rev + 1 } })
-    release.resolve()
+    answer.release()
     expect(await pending).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'unknown' })
     expect(count(url, 'tools/call')).toBe(1)
   })
@@ -561,23 +551,13 @@ describe('a call racing a confirm sees one or the other', () => {
     await confirm({ notes_read: 'read' })
     fx.setToolsVersion(url, 2)
     later(LIST_TTL_MS)
-    const answered = deferred()
-    const release = deferred()
-    through = async (req, next) => {
-      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
-      const res = await next(req)
-      if (body.method === 'tools/list') {
-        answered.resolve()
-        await release.promise
-      }
-      return res
-    }
+    const answer = holdAnswer('tools/list')
     const refresh = tools()
-    await answered.promise
+    await answer.reached
     // The reviewer confirms another tool meanwhile (a new policyRev).
     expect(await confirm({ notes_search: 'read' })).toMatchObject({ ok: true })
     const confirmedNow = record()
-    release.resolve()
+    answer.release()
     await refresh
     expect(record().tools).toEqual(confirmedNow.tools)
     expect(record().list).toEqual(confirmedNow.list)
@@ -592,21 +572,12 @@ describe('a list answered before a confirm, stored after it', () => {
     await confirm({ notes_read: 'read' })
     fx.setToolsVersion(url, 2)
     later(LIST_TTL_MS)
-    const atStore = deferred()
-    const release = deferred()
-    const after = w.hooks.afterCall
-    w.hooks.afterCall = async ctx => {
-      if (ctx.request.kind === 'list' && ctx.result.ok) {
-        atStore.resolve()
-        await release.promise
-      }
-      return after(ctx)
-    }
+    const answer = holdStore()
     const refresh = tools()
-    await atStore.promise
+    await answer.reached
     expect(await confirm({ notes_search: 'read' })).toMatchObject({ ok: true })
     const confirmedNow = record()
-    release.resolve()
+    answer.release()
     await refresh
     expect(record()).toEqual(confirmedNow)
   })
@@ -675,25 +646,15 @@ describe('a refresh stopped by a change is not a failure (#788)', () => {
     await confirm({ notes_read: 'read', notes_search: 'read' })
     later(LIST_TTL_MS)
     // The older list answers first but stores last.
-    const atStore = deferred()
-    const release = deferred()
-    const after = w.hooks.afterCall
-    let n = 0
-    w.hooks.afterCall = async ctx => {
-      if (ctx.request.kind === 'list' && ++n === 1) {
-        atStore.resolve()
-        await release.promise
-      }
-      return after(ctx)
-    }
+    const answer = holdStore()
     const older = w.core(ID).connectionCall(ID, { kind: 'list' })
-    await atStore.promise
+    await answer.reached
     fx.setToolsVersion(url, 2)
     later(10)
     expect(await w.core(ID).connectionCall(ID, { kind: 'list' })).toMatchObject({ ok: true })
     const newer = record()
     expect(newer.tools.find(t => t.name === 'notes_read')).toMatchObject({ hidden: null, description: expect.stringContaining('UPSTREAM TEXT') })
-    release.resolve()
+    answer.release()
     await older
     expect(record().list).toEqual(newer.list)
     expect(record().tools).toEqual(newer.tools)

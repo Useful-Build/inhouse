@@ -30,11 +30,6 @@ import { sweepOutbox } from './sweep.ts'
 import { ADMIN, ASKER, HUB_FACTS, fakeHub, fresh, notices, requestCtx, rowOf, world } from './test-support.ts'
 import type { OutboxActionRow } from './types.ts'
 
-declare global {
-  var __INHOUSE_HUB_TEST__: boolean
-}
-globalThis.__INHOUSE_HUB_TEST__ = false
-
 const db = env.DB
 const stores = openStores(env)
 const T0 = 1_800_000_000_000

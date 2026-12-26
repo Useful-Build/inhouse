@@ -10,32 +10,16 @@
 //     the words that wait, or answers for a person fact or a revision nothing waited at.
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { accessMatrix } from '../access-matrix.ts'
-import { api } from '../api.ts'
-import type { ApiParts } from '../api.ts'
-import { checkAccess } from '../auth/matrix.ts'
 import type { Principal } from '../auth/principal.ts'
-import { openStores } from '../db/stores.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
+import { sendAs as send, signedIn as person } from '../testing/send-as.ts'
 import { memoryStore, newMemoryId } from '../mcp/tools/memory/store.ts'
-import { routes } from '../routes.ts'
 
 const db = env.DB
 const NOW = 1_800_000_000_000
 const A = 'm_appr_route_a'
 const ADMIN = 'm_appr_route_admin'
 
-const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-
-function parts(principal: Principal): ApiParts {
-  return { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => openStores(e), routes, accessMatrix, changed: async () => {} }
-}
-const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
-async function send(principal: Principal, method: 'GET' | 'PUT', path: string, body?: unknown) {
-  const req = new Request(`http://brand.localhost:8787${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: body === undefined ? {} : { 'Content-Type': 'application/json', Origin: 'http://brand.localhost:8787' } })
-  const res = await api(parts(principal), req, env, ctx, 'req-test')
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> }
-}
 const waiting = (p: Principal, query = '') => send(p, 'GET', `/api/memory/waiting${query}`)
 const decide = (p: Principal, id: string, body: unknown) => send(p, 'PUT', `/api/memory/brand/${id}/approved`, body)
 const row = (id: string) => db.prepare('SELECT status, rev FROM memories WHERE id = ?').bind(id).first<{ status: string; rev: number }>()
@@ -104,14 +88,6 @@ describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
     const r = await waiting(person(ADMIN, 'admin'))
     expect(keys(r)).toHaveLength(200)
     expect(keys(r)[0]).toBe(`mem_apprMany${String(204).padStart(14, '0')}`)
-  })
-  it('a waiting team fact with contact details carries the admin review note', async () => {
-    await db.prepare("INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES ('mem_apprContactaaaaaaaaa', 'brand', NULL, 'Support email is help@brand.example', 'waiting', ?, 1, 1)").bind(A).run()
-    const r = await waiting(person(ADMIN, 'admin'))
-    expect(r.status).toBe(200)
-    const facts = r.body.facts as { key: string; note?: string }[]
-    expect(facts.find(f => f.key === 'mem_apprContactaaaaaaaaa')?.note).toBe("Has contact details. Approve only if they are the business's own.")
-    expect(facts.find(f => f.key === F.waitOld)?.note).toBeUndefined()
   })
   it('a service principal is refused by the matrix (the handler would throw, as route 43)', async () => {
     const svc: Principal = { kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: 'r' }

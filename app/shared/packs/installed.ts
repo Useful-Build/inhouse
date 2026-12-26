@@ -1,4 +1,4 @@
-// Stage 1 M7-K (N75, N77): the installed packs and the one source of the write operations' keys. Pure data, imported by
+// The installed packs and the one source of the write operations' keys. Pure data, imported by
 // every bundle (the browser, the product Worker, the hub): it imports nothing but its own types and the packs' data.
 // The hub's contract re-exports `HUB_OPERATIONS` and `HubOperationKey` as its `WRITE_OPERATIONS` and `WriteOperationKey`;
 // both zod enums (hub/index/schemas.ts, shared/contract/audit.ts) are built from here.
@@ -20,7 +20,7 @@ export const CORE_OPERATIONS = [
 ] as const satisfies readonly OperationData[]
 
 /**
- * The one write to tools connected by address (Stage 1 M4-W2, N46): a confirmed write tool of a connection, exact only.
+ * The one write to tools connected by address: a confirmed write tool of a connection, exact only.
  * It has no ceiling row and so no data here. What governs it: each tool's mode (an Admin confirmed it `write` at its
  * pinned hash, on a live, unpaused connection; the hub checks), an OK for each exact call, the leak rule, and pausing
  * the tool or the agent. It is the last write operation, and its connector id (`mcp`) is the core's.

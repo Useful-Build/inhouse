@@ -12,19 +12,15 @@
 //  8. personData counts or deletes the system member's rows.
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
-import type { InternalSubmit, PauseEvent, Refusal } from './ports.ts'
+import type { InternalSubmit, PauseEvent } from './ports.ts'
 import type { TaskHandler } from './scheduler.ts'
 import { createAgentTables } from './schema.ts'
 import { internalSubmit } from './task-ops.ts'
 
 const SYSTEM = { kind: 'service' as const, memberId: 'm_system' }
 const ADMIN = { kind: 'person' as const, memberId: 'm_admin' }
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const qid = (turnId: string) => `q_${turnId.slice(2)}`
 const CP = { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }
 const chatRow = (h: Harness, chatId: string) =>

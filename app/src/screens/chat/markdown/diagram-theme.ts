@@ -28,8 +28,7 @@ const SECURE: string[] = [
  *   paragraphs, spans, and bold, italic, sub, sup and code text, with no attributes at all (no `src`, `href`, `style` or
  *   anything else; DOMPurify still keeps `data-` and `aria-` ones, which load nothing). Any other tag goes and its text
  *   stays. Mermaid's default only forbids `<style>`, so everything that can load (images, media, embedded pages, `<svg>`,
- *   `<use>`, table backgrounds, image inputs) got through. A backstop behind checkSource (diagram-svg.ts), which refuses
- *   such a source before Mermaid sees it. Only label text goes through it: a `classDef` or `style` colour reaches the
+ *   `<use>`, table backgrounds, image inputs) got through. Only label text goes through it: a `classDef` or `style` colour reaches the
  *   figure as Mermaid's own CSS and attributes, not through this. In `secure`, so a diagram can't widen it.
  */
 const DOMPURIFY_CONFIG: NonNullable<MermaidConfig['dompurifyConfig']> = {

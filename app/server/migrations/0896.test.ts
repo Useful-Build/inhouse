@@ -8,19 +8,17 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { entriesOf, statementsOf } from '../testing/migration-kit.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const migrations = e.TEST_MIGRATIONS
 const db = e.RESTORE_DB
-const clean = (q: string) => q.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
 const m0896 = migrations.find(m => m.name.startsWith('0896_'))
-const statements = (m0896?.queries ?? []).map(clean).filter(q => q.length > 0)
+const statements = statementsOf(m0896)
 const COLUMNS = 'id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms, rev, req_id, visibility'
 type Row = Record<string, unknown>
 const tableSql = async () => (await db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'brand_skills'").first<{ sql: string }>())!.sql
-const otherSchema = async () => (await db.prepare(
-  "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' AND name NOT IN ('brand_skills', 'brand_skills_new') ORDER BY type, name",
-).all()).results
+const otherSchema = () => entriesOf(db, 'brand_skills', 'brand_skills_new')
 let before: Row[]
 let after: Row[]
 let sqlBefore: string

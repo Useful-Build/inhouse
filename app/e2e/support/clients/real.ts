@@ -4,7 +4,7 @@
 // Access sets `Cf-Access-Jwt-Assertion` on each request it lets through; here the browser context sets it on every one
 // (`extraHTTPHeaders`, so a spec that leaves the app's origin would send it there too: none does). The token is the
 // test issuer's, for the app the page will open, and lasts 10 minutes: sign in per test.
-import type { BrowserContext, Page, Response } from '@playwright/test'
+import type { BrowserContext, Page, Response, Route } from '@playwright/test'
 import { SEED_PEOPLE } from '../../../server/seed/brand.ts'
 import { appOrigin, signIn } from '../test-build/issuer.js'
 
@@ -32,4 +32,12 @@ export const storedSession = (page: Page): Promise<string | null> => page.evalua
 /** The sidebar is collapsed to its rail before the page's first script (src/state/store-navigation.ts keeps it per browser). */
 export async function startCollapsed(page: Page): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('inhouse.ui.sidebar.v1', 'collapsed'))
+}
+
+/** Holds every `/api/me` from now on until the returned function is called; each is then answered by `answer`. */
+export async function holdMe(page: Page, answer: (route: Route) => Promise<void> = route => route.continue()): Promise<() => void> {
+  let release!: () => void
+  const held = new Promise<void>(r => { release = r })
+  await page.route('**/api/me', async route => { await held; await answer(route) })
+  return release
 }

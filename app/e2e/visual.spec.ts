@@ -16,6 +16,27 @@ if (!CHARTS) throw new Error('The chat charts visual state is missing.')
 // areas show everything. Widths, and so the layout breakpoints, stay as they are. Each measure waits until the hidden
 // height holds for 3 frames in a row: a chat's Message Scroller resizes its spacer a frame or two after the viewport
 // grows, and measuring before that grew the same chat to different heights from run to run.
+/** A seeded new task in the theme, ready to type in; answers its field. */
+async function newChat(page: Page, theme: (typeof THEMES)[number]) {
+  await page.emulateMedia({ colorScheme: theme })
+  const client = mockClient(page)
+  await client.seed({ scenario: 'Normal', theme, once: false })
+  await client.open('#/chats/new')
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+  await expect(field).toBeVisible()
+  await fontsReady(page)
+  return field
+}
+
+/** Steps the paused page clock by `stepMs` until `ready`. */
+async function runUntil(page: Page, ready: () => Promise<boolean>, stepMs: number, message: string, timeout: number) {
+  await expect.poll(async () => {
+    if (await ready()) return true
+    await page.clock.runFor(stepMs)
+    return ready()
+  }, { intervals: [25], timeout, message }).toBe(true)
+}
+
 async function growToContent(page: Page) {
   const { width } = page.viewportSize()!
   // A chat's Message Scroller holds room under its newest question while the view is pinned to it, and sizes that room
@@ -98,13 +119,7 @@ for (const theme of THEMES) {
 for (const theme of THEMES) {
   test(`${theme} · chat-bubbles`, async ({ page }) => {
     await page.clock.install()
-    await page.emulateMedia({ colorScheme: theme })
-    const client = mockClient(page)
-    await client.seed({ scenario: 'Normal', theme, once: false })
-    await client.open('#/chats/new')
-    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
-    await expect(field).toBeVisible()
-    await fontsReady(page)
+    const field = await newChat(page, theme)
     await pointerAway(page)
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     await field.fill('Which products will run out before Black Friday?')
@@ -115,11 +130,7 @@ for (const theme of THEMES) {
       && !['Getting started', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
       // The third note's words all shown (they come a few at a time, on the same paused clock).
       && (await log.locator('[data-note]').nth(2).innerText()).includes('how much room it has.')
-    await expect.poll(async () => {
-      if (await live()) return true
-      await page.clock.runFor(50)
-      return live()
-    }, { intervals: [25], timeout: 15_000, message: 'three notes, all their words and the third step show' }).toBe(true)
+    await runUntil(page, live, 50, 'three notes, all their words and the third step show', 15_000)
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-live.png`)
 
     await page.clock.resume()
@@ -142,13 +153,7 @@ for (const theme of THEMES) {
 for (const theme of THEMES) {
   test(`${theme} · chat-bubbles-table`, async ({ page }) => {
     await page.clock.install()
-    await page.emulateMedia({ colorScheme: theme })
-    const client = mockClient(page)
-    await client.seed({ scenario: 'Normal', theme, once: false })
-    await client.open('#/chats/new')
-    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
-    await expect(field).toBeVisible()
-    await fontsReady(page)
+    const field = await newChat(page, theme)
     await pointerAway(page)
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     await field.fill('Which purchase orders are running late?')
@@ -158,11 +163,7 @@ for (const theme of THEMES) {
     const live = async () => (await log.locator('[data-note]').count()) === 2 && (await table.count()) === 1
       && (await page.locator('[data-thinking]').count()) === 1 && !['Getting started', 'Thinking'].includes(await page.locator('[data-thinking] [data-slot=trace-title]').innerText())
       && (await log.locator('[data-note]').nth(1).innerText()).includes("Summit Fleece's stock lasts.")
-    await expect.poll(async () => {
-      if (await live()) return true
-      await page.clock.runFor(50)
-      return live()
-    }, { intervals: [25], timeout: 15_000, message: 'two notes with the table between them, and the third step' }).toBe(true)
+    await runUntil(page, live, 50, 'two notes with the table between them, and the third step', 15_000)
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-table-live.png`)
 
     await page.clock.resume()
@@ -180,13 +181,7 @@ for (const theme of THEMES) {
 for (const theme of THEMES) {
   test(`${theme} · chat-side-panel`, async ({ page }, info) => {
     test.skip(info.project.name === 'visual-phone', 'The side panel is desktop only (decision 0031).')
-    await page.emulateMedia({ colorScheme: theme })
-    const client = mockClient(page)
-    await client.seed({ scenario: 'Normal', theme, once: false })
-    await client.open('#/chats/new')
-    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
-    await expect(field).toBeVisible()
-    await fontsReady(page)
+    const field = await newChat(page, theme)
     await field.fill("Make a dashboard of this week's numbers")
     await page.locator('[data-composer] [data-composer-send]').click()
     const log = page.getByRole('log', { name: 'Conversation' })
@@ -216,13 +211,7 @@ for (const theme of THEMES) {
   test(`${theme} · chat-status-line`, async ({ page }, info) => {
     test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
     await page.clock.install()
-    await page.emulateMedia({ colorScheme: theme })
-    const client = mockClient(page)
-    await client.seed({ scenario: 'Normal', theme, once: false })
-    await client.open('#/chats/new')
-    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
-    await expect(field).toBeVisible()
-    await fontsReady(page)
+    const field = await newChat(page, theme)
     await pointerAway(page)
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     try {
@@ -233,11 +222,7 @@ for (const theme of THEMES) {
       // The third note's words all shown (they come a few at a time, on the same paused clock), and the step's line under it.
       const live = async () => (await log.locator('[data-note]').count()) === 3 && (await line.count()) === 1
         && (await log.locator('[data-note]').nth(2).innerText()).includes('how much room it has.')
-      await expect.poll(async () => {
-        if (await live()) return true
-        await page.clock.runFor(50)
-        return live()
-      }, { intervals: [25], timeout: 15_000, message: 'the third step shows as the status line' }).toBe(true)
+      await runUntil(page, live, 50, 'the third step shows as the status line', 15_000)
       await expect(line.locator('img, svg:not([data-mark])').first(), 'the tool\'s logo').toBeVisible()
       await expect(line).toHaveScreenshot(`${theme}-chat-status-line.png`)
     } finally {
@@ -255,13 +240,7 @@ for (const theme of THEMES) {
   test(`${theme} · chat-helpers`, async ({ page }, info) => {
     test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
     await page.clock.install()
-    await page.emulateMedia({ colorScheme: theme })
-    const client = mockClient(page)
-    await client.seed({ scenario: 'Normal', theme, once: false })
-    await client.open('#/chats/new')
-    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
-    await expect(field).toBeVisible()
-    await fontsReady(page)
+    const field = await newChat(page, theme)
     await pointerAway(page)
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     try {
@@ -270,11 +249,7 @@ for (const theme of THEMES) {
       const line = page.getByRole('log', { name: 'Conversation' }).locator('[data-thinking][data-status="helpers"]')
       const rows = line.locator('[data-helper]')
       const ready = async () => (await rows.count()) === 3 && (await rows.nth(1).getAttribute('data-helper')) === 'failed'
-      await expect.poll(async () => {
-        if (await ready()) return true
-        await page.clock.runFor(200)
-        return ready()
-      }, { intervals: [25], timeout: 20_000, message: 'the second helper ends' }).toBe(true)
+      await runUntil(page, ready, 200, 'the second helper ends', 20_000)
       await expect(rows.nth(1).getByRole('button', { name: /^Try / })).toBeVisible()
       await expect(line).toHaveScreenshot(`${theme}-chat-helpers.png`, { animations: 'disabled' })
     } finally {

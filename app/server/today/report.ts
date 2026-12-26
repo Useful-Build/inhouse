@@ -9,13 +9,9 @@ import { leadQuestion } from '../../shared/picks.ts'
 import { isModelStop } from '../../shared/today-cards.ts'
 import type { ModelStop } from '../../shared/today-cards.ts'
 import type { SlotRow } from '../routines/rows.ts'
+import { SKIP_NOTES } from './coverage.ts'
 import type { SkippedTool } from './coverage.ts'
 import { gapsOfSummary, toolsOfSummary } from './words.ts'
-
-/** Why the hub couldn't read a skipped tool, in fixed words; a tool the turn just never read has none. */
-const SKIP_NOTES: Readonly<Record<SkippedTool['reason'], string | null>> = {
-  not_read: null, login_expired: 'Needs someone to sign in again', paused: 'Paused in Tools', unavailable: "Wasn't answering",
-}
 
 const toolNames = (tools: readonly CheckTool[]): string[] => tools.map(t => CHECK_TOOL_NAMES[t])
 

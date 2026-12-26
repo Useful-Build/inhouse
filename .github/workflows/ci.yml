@@ -96,8 +96,8 @@ jobs:
           persist-credentials: false
       # A push to fleet/** whose branch has a ready PR into main, from this repo, with this commit as its head and no
       # known merge conflict (Wasim, 2026-12-14): that PR's own run (pull_request: synchronize, the whole suite on this
-      # commit merged with main) is the proof, so this run skips the app's jobs instead of running the suite twice and
-      # queueing both behind GitHub's 20-job limit. GitHub runs no pull_request workflow on a PR with a conflict, so only
+      # commit merged with main) is the proof, so this run skips the app's jobs instead of running the suite twice.
+      # GitHub runs no pull_request workflow on a PR with a conflict, so only
       # a PR it calls MERGEABLE counts. Every push to a PR's head resets its answer to UNKNOWN while GitHub works it out
       # again, so the step asks again every 5 seconds while it says UNKNOWN, 7 answers at most; a PR still UNKNOWN after
       # that (it may be conflicting) or CONFLICTING runs this push. Every other event, a draft, a fork's PR, a PR whose
@@ -265,7 +265,6 @@ jobs:
       tree: ${{ steps.lookup.outputs.tree }}
       base: ${{ steps.lookup.outputs.base }}
       proven: ${{ steps.final.outputs.proven }}
-      run: ${{ steps.final.outputs.run }}
       run_url: ${{ steps.final.outputs.run_url }}
     steps:
       # Full history: the base, and the commits a candidate run tested, are read from this checkout (nothing is fetched).
@@ -311,11 +310,10 @@ jobs:
         env:
           PROVEN: ${{ steps.lookup.outputs.proven }}
           CARRY: ${{ steps.carry.outcome }}
-          RUN: ${{ steps.lookup.outputs.run }}
           RUN_URL: ${{ steps.lookup.outputs.run_url }}
         run: |
           if [ "$PROVEN" = true ] && [ "$CARRY" = success ]; then
-            printf 'proven=true\nrun=%s\nrun_url=%s\n' "$RUN" "$RUN_URL" >> "$GITHUB_OUTPUT"
+            printf 'proven=true\nrun_url=%s\n' "$RUN_URL" >> "$GITHUB_OUTPUT"
           elif [ "$PROVEN" = true ]; then
             echo "::warning::Proven by $RUN_URL, but its test ids couldn't be carried, so everything runs."
             echo "proven=false" >> "$GITHUB_OUTPUT"
@@ -642,7 +640,7 @@ jobs:
       # Beside the default reporter, the shard's test inventory (scripts/test-inventory.mjs), kept as its unit-inventory-<n>
       # artifact: the inventory job reads the head's ids from the four, and a layout diff compares them. The check after it
       # fails a shard in which either project ran nothing. And the shard's metrics
-      # (scripts/unit-metrics-vitest-reporter.mjs): setup count and time, SQL, workers, time by project and peak memory,
+      # (scripts/unit-metrics-vitest-reporter.mjs): setup count and time, workers, time by project and peak memory,
       # in this job's summary and its unit-metrics-<n> artifact.
       # PROP_SEED: the queue's pin when it's on (QUEUE_PROP_SEED above), else empty and the shard draws its own; printed first.
       - env:
@@ -1000,13 +998,12 @@ jobs:
         working-directory: app/hub
       - run: npm run build:product-test
       - run: mkdir -p e2e-artifacts/inventory
-      # The migration job, fresh install: every migration in server/migrations/ on an empty local D1. From P3 it also
-      # upgrades from the last release tag and runs that tag's API specs on the new schema.
+      # The migration job, fresh install: every migration in server/migrations/ on an empty local D1.
       - name: Migrations, fresh install
         if: matrix.leg == 'api'
         run: rm -rf .wrangler/test-build && npm run test-build:migrate
       # The deployable-config check must refuse the test build's config (it sets the test flag and test origins).
-      # The script's fixture tests run with test:unit (the unit job). The fast job runs this same step on a fleet PR.
+      # The script's fixture tests run with test:unit (the unit job). The fast job runs this same step on a draft PR.
       # Its exit codes (AGENTS.md): 0 deployable, 1 refused, 2 usage or a crash. Only 1 counts as refusing here: a crash
       # (2) or any other code fails this step too.
       - name: The config check refuses wrangler.test.jsonc
@@ -1099,7 +1096,7 @@ jobs:
             inv check "e2e-artifacts/inventory/$LEG.json" --require real-desktop
           fi
       # One artifact per leg: playwright-test-build-api, -real-1, -real-2 and -contract. targeted.yml's failed_run reads
-      # them, the two-leg runs' playwright-test-build-real, and the single playwright-test-build of runs before that.
+      # them.
       # include-hidden-files: the .last-run.json files for targeted.yml's failed_run, as in e2e's upload.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1267,7 +1264,7 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run build:product && npm run build:product-test && npm run build:product-eval && node scripts/check-product-build.mjs
       # As the test-build job: every migration on an empty local D1 (the fresh install), so a broken migration shows on
-      # its own fleet PR, not a few merges later.
+      # its own draft PR, not a few merges later.
       - name: Migrations, fresh install
         if: ${{ !cancelled() }}
         run: rm -rf .wrangler/test-build && npm run test-build:migrate

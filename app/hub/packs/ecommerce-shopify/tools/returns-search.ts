@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, ORDER_WINDOW_NOTE, RETURNS_SEARCH, type Clause } from '../documents'
-import { buildQuery } from '../search'
+import { pageVariables } from '../search'
 import { cap, enumValue, instant, nextCursor, runQuery, within, zCursor, zHasNext, zId, zPage, zSku, type Cut } from '../shape'
 import { mapReturnLines, zReturn } from './order-get'
 
@@ -37,11 +37,7 @@ export function clausesFor(i: Input): Clause[] {
   return c
 }
 
-export function variablesFor(i: Input): Record<string, unknown> {
-  const v: Record<string, unknown> = { first: i.first ?? L.defaultFirst, query: buildQuery(clausesFor(i)) }
-  if (i.after !== undefined) v.after = i.after
-  return v
-}
+export const variablesFor = (i: Input): Record<string, unknown> => pageVariables(i, L.defaultFirst, clausesFor(i))
 
 function map(d: Data, first: number) {
   const items = []

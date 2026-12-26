@@ -6,7 +6,7 @@ import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../test/upstreams/shopify/server'
 import { handDataset } from './test-kit'
 
-// Test 10 of the brief's section 9: the live script's canary. It runs against the recorded upstream, which issues
+// The live script's canary. It runs against the recorded upstream, which issues
 // `shpat_test_<n>` tokens, with console spies over the whole run: no token, secret, body or header is ever printed.
 
 const ENV = { SHOPIFY_SHOP: 'example-fixture', SHOPIFY_CLIENT_ID: TEST_CLIENT_ID, SHOPIFY_CLIENT_SECRET: TEST_CLIENT_SECRET }

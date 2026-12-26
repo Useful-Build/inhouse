@@ -82,9 +82,8 @@ export function Tools() {
   const hit = (name: string, desc: string) => !needle || `${name} ${desc}`.toLowerCase().includes(needle)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const who = whoIs(me?.can)
-  const { manage } = useToolControls()
   // An Admin connects a tool by its address (a dialog over Tools), in the demo too (it skips the sign-in). A Member never sees the button.
-  const byAddress = manage
+  const { manage: byAddress } = useToolControls()
   const { slack } = useSlack()
   // Each row's state and line come from the agent's data (toolView), so the list, the count and the tool page agree (M17).
   const { connected, notConnected } = toolsList({

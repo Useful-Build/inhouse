@@ -1,5 +1,4 @@
-// Pause and resume over HTTP: route 35 reads, 36 pauses (Admin, or Inhouse for an emergency), 37
-// resumes. Plain code (the entry's size budget, schemas.ts).
+// Pause and resume over HTTP: route 35 reads, 36 pauses and 37 resumes (Admin). Plain code (the entry's size budget, schemas.ts).
 import type { PauseState } from '../types'
 import type { Transport } from './transport'
 

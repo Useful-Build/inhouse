@@ -30,6 +30,25 @@ async function everyListedHasARecord(w: ConnWorld): Promise<void> {
   for (const id of await listedIds(w)) expect(isStoredConnection(w.raw(id)), `${id} is listed with no record`).toBe(true)
 }
 
+const hold = () => ({ at: deferred(), release: deferred() })
+/** Holds the nth call (1-based) of `method` on `accountId` until released; `at` resolves when it is reached. */
+function gates(w: ConnWorld, holds: Record<string, { at: ReturnType<typeof deferred<void>>; release: ReturnType<typeof deferred<void>> }>, before: Record<string, () => Promise<unknown>> = {}) {
+  const seen = new Map<string, number>()
+  w.around = async (accountId, method, call) => {
+    const k = `${accountId}.${method}`
+    const n = (seen.get(k) ?? 0) + 1
+    seen.set(k, n)
+    const key = `${k}#${n}`
+    if (before[key]) await before[key]!()
+    const hold = holds[key]
+    if (hold) {
+      hold.at.resolve()
+      await hold.release.promise
+    }
+    return call()
+  }
+}
+
 describe('prepare, list, remove', () => {
   it('prepare writes the record, then the index; list shows it; remove tombstones it, then unlists it', async () => {
     const w = world()
@@ -319,7 +338,7 @@ describe('the index under parallel prepares and removes', () => {
     },
   )
 
-  // Neon's re-check: with disconnects in the mix, prepare's stale branch (settleMovedRecord) runs under the same
+  // With disconnects in the mix, prepare's stale branch (settleMovedRecord) runs under the same
   // interleavings. Once settled: every live record marked listed is in the index, and nothing listed is a removed slug.
   test.prop([fc.scheduler(), fc.array(fc.tuple(fc.constantFrom('prepare', 'remove', 'disconnect'), fc.integer({ min: 0, max: 5 })), { minLength: 1, maxLength: 30 })], { numRuns: 150 })(
     'with disconnects: no live listed record missing from the index, no entry left for a removed slug',
@@ -514,25 +533,6 @@ describe('Fable round 2: a prepare whose record moved to another generation leav
 })
 
 describe('Neon round 3: the stale branch never leaves a live listed record out of the index', () => {
-  /** Holds the nth call (1-based) of `method` on `accountId` until released; `at` resolves when it is reached. */
-  function gates(w: ConnWorld, holds: Record<string, { at: ReturnType<typeof deferred<void>>; release: ReturnType<typeof deferred<void>> }>, before: Record<string, () => Promise<unknown>> = {}) {
-    const seen = new Map<string, number>()
-    w.around = async (accountId, method, call) => {
-      const k = `${accountId}.${method}`
-      const n = (seen.get(k) ?? 0) + 1
-      seen.set(k, n)
-      const key = `${k}#${n}`
-      if (before[key]) await before[key]!()
-      const hold = holds[key]
-      if (hold) {
-        hold.at.resolve()
-        await hold.release.promise
-      }
-      return call()
-    }
-  }
-  const hold = () => ({ at: deferred(), release: deferred() })
-
   it('#1: a concurrent prepare\'s unlisting up to an older generation can\'t take out the entry of a record marked listed at a newer one', async () => {
     const w = world()
     // P1 and P1a both write or join gen 1 and index it; each stops before its mark. P1a stops again before its unlisting.
@@ -593,33 +593,17 @@ describe('Neon round 3: the stale branch never leaves a live listed record out o
 })
 
 describe('Opus re-check of 29946cef: a prepare that indexed a moved record unlists it when it is found gone', () => {
-  const hold = () => ({ at: deferred(), release: deferred() })
-  /** Holds the nth call (1-based) of `method` on `accountId` until released. */
-  function gate(w: ConnWorld, key: string, h: ReturnType<typeof hold>) {
-    const seen = new Map<string, number>()
-    w.around = async (accountId, method, call) => {
-      const k = `${accountId}.${method}`
-      const n = (seen.get(k) ?? 0) + 1
-      seen.set(k, n)
-      if (`${k}#${n}` === key) {
-        h.at.resolve()
-        await h.release.promise
-      }
-      return call()
-    }
-  }
-
   it('a remove between the stale branch\'s index write at gen 2 and its mark leaves no entry behind', async () => {
     const w = world()
     const first = hold()
-    gate(w, 'mcp:foo.markListed#1', first)
+    gates(w, { 'mcp:foo.markListed#1': first })
     const p = prep(w, 'foo')
     await first.at.promise
     // The record moves to gen 2 while P waits to mark gen 1.
     await w.core('mcp:foo').disconnect('mcp:foo')
     // P's stale branch will index gen 2, then stop before marking it.
     const second = hold()
-    gate(w, '__connections__.indexAdd#1', second)
+    gates(w, { '__connections__.indexAdd#1': second })
     first.release.resolve()
     await second.at.promise
     // A whole remove runs here: tombstone at gen 3, then the index entry (still at gen 1) taken out.
@@ -636,12 +620,12 @@ describe('Opus re-check of 29946cef: a prepare that indexed a moved record unlis
   it('the abandon variant: an abandon between the index write at gen 2 and the mark leaves no entry behind', async () => {
     const w = world()
     const first = hold()
-    gate(w, 'mcp:foo.markListed#1', first)
+    gates(w, { 'mcp:foo.markListed#1': first })
     const p = prep(w, 'foo')
     await first.at.promise
     await w.core('mcp:foo').disconnect('mcp:foo')
     const second = hold()
-    gate(w, 'mcp:foo.markListed#1', second)
+    gates(w, { 'mcp:foo.markListed#1': second })
     first.release.resolve()
     await second.at.promise
     // Gen 2 is indexed but not yet marked: a cap-refused prepare's abandon at gen 2 wins.

@@ -9,13 +9,13 @@
 //    exists, with a way to Auto-approvals where it is removed;
 //  - the page showed a row or a switch for a connected tool's writes (they have none: one-door slice 4);
 //  - any of these screens failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
-import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { actor, call } from '../api/kit.ts'
 import { CHANNEL, ensureDisconnected, fakeReset, freshConnect, hook, setListedChannels } from '../api/fakes-kit.ts'
+import { checkBothThemes } from '../support/checks.js'
 
 const OP = 'shopify.draft_order.create'
 const TITLE = 'Create draft orders'
@@ -28,22 +28,6 @@ const rowOf = (page: Page, op: string) => main(page).locator(`[data-ceiling="${o
 async function ceiling(request: APIRequestContext, operation: string, enabled: boolean, perDayMax = 50) {
   const r = await hook(request, { op: 'ceiling', operation, enabled, perDayMax })
   expect(r.status, r.text).toBe(200)
-}
-
-/** axe on the page as it is, then the same in dark; a named screenshot of each for the run's artifacts. */
-async function checkBothThemes(page: Page, name: string) {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
-    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
-    // Radix and the toasts animate in; axe reads colours mid-animation as low contrast (as a11y.spec.ts waits).
-    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${name} ${scheme}`).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} ${scheme} scrolls sideways`).toBe(true)
-    await page.screenshot({ path: test.info().outputPath(`${name}-${scheme}.png`), fullPage: true })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
 }
 
 async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who: Who, hash: string) {
@@ -105,11 +89,10 @@ test.describe('Actions and limits', () => {
     await expect(page.locator('[data-toast]').filter({ hasText: `${TITLE} is off.` })).toBeVisible()
   })
 
-  test('an admin is offered the edit on every action, with no note that someone else sets them', async ({ page, context, request }) => {
+  test('an admin is offered the edit on every action', async ({ page, context, request }) => {
     await ceiling(request, OP, true, 30)
     await signedIn(page, context, 'admin', '#/settings/team-ceiling')
     await expect(page.getByRole('heading', { level: 1, name: 'Actions and limits', exact: true })).toBeVisible()
-    await expect(main(page).getByText('The Inhouse team sets these.', { exact: true })).toHaveCount(0)
     await expect(rowOf(page, OP)).toContainText('30 draft orders a day')
     await expect(rowOf(page, OP).getByRole('button', { name: `Edit limits: ${TITLE}` })).toBeVisible()
     await expect(rowOf(page, OP).getByRole('switch', { name: TITLE })).toBeChecked()

@@ -16,41 +16,16 @@
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { describe, expect, test, vi } from 'vitest'
 import { AgentDataSchema, AgentStateSchema, MeSchema } from '../../../shared/contract'
-import { CAN_KEYS } from '../../../shared/contract/keys'
 import type { AgentClient, AgentNotice } from '../types'
 import { AgentError } from '../types'
 import { HttpAgent } from './client'
+import { can, iso, me, ME_ID, record, refusal, server } from './testing/fake-server'
+import type { Answer, Req } from './testing/fake-server'
 import { MESSAGE } from './transport'
 import { startScreen } from '../../shell/start-screen'
 
-const ME_ID = 'm_sam'
-const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-const can = (on: boolean) => Object.fromEntries(CAN_KEYS.map(k => [k, on]))
-const me = (o: Record<string, unknown> = {}) => ({ memberId: ME_ID, name: 'Sam Mercer', email: 'sam@example.test', role: 'admin', can: can(true), photoUrl: null, ...o })
 const member = (id: string, o: Record<string, unknown> = {}) => ({ id, name: id, email: `${id}@example.test`, title: null, role: 'member', status: 'active', photo: null, rev: 1, ...o })
 const line = (id: number) => ({ id, at: iso(id * 1000), actorId: ME_ID, who: 'Sam', what: 'Changed', detail: '' })
-
-type Req = { method: string; path: string; headers: Record<string, string>; body: string | undefined; credentials: string | undefined }
-type Answer = { status?: number; body?: unknown; text?: string }
-/** Answers by "METHOD path" (query included); a request nobody answers is a test mistake and throws. */
-function server(routes: Record<string, Answer | ((r: Req) => Answer)>) {
-  const calls: Req[] = []
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    const url = new URL(String(input), 'http://x.test')
-    const req: Req = {
-      method: init?.method ?? 'GET', path: decodeURIComponent(url.pathname) + url.search, headers: (init?.headers ?? {}) as Record<string, string>,
-      body: typeof init?.body === 'string' ? init.body : undefined, credentials: init?.credentials,
-    }
-    calls.push(req)
-    const route = routes[`${req.method} ${req.path}`]
-    if (!route) throw new Error(`no answer for ${req.method} ${req.path}`)
-    const a = typeof route === 'function' ? route(req) : route
-    const status = a.status ?? 200
-    return new Response(a.text ?? JSON.stringify(a.body ?? {}), { status })
-  }
-  return { fetch, calls }
-}
-const refusal = (status: number, code: string, extra: Record<string, unknown> = {}): Answer => ({ status, body: { error: { code, ...extra } } })
 
 /** The reads a brand Admin's first load makes. */
 const reads = (o: { me?: unknown; members?: unknown[]; settings?: Record<string, unknown[]> } = {}): Record<string, Answer> => ({
@@ -95,7 +70,6 @@ const EMPTY_USAGE = {
   month: 'November', cap: { minor: 32000, currency: 'USD' }, alertAt: 80, total: { minor: 0, currency: 'USD' }, conversations: 0, questionsAsked: 0, jobsRun: 0,
   daily: [], breakdown: { person: [], job: [], model: [], tool: [] }, monthKey: '2026-11', months: ['2026-11'],
 }
-const record = (key: string, value: unknown, rev: number) => ({ key, value, rev, updatedAt: null, updatedBy: null })
 
 async function loaded(routes: Record<string, Answer | ((r: Req) => Answer)>) {
   const s = server(routes)

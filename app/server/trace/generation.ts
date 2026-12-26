@@ -9,6 +9,7 @@
 import type { TokenUsage as PricedUsage } from '../model/pricing.ts'
 import { MAX_ATTRIBUTE_BYTES, escapedBytes } from './langfuse.ts'
 import type { TraceSpan } from './langfuse.ts'
+import { sseEvents } from '../model/sse-events.ts'
 
 /** What the collector keeps of an answer, in UTF-16 units over every block (about 1 MB of ASCII). */
 export const MAX_OUTPUT_CHARS = 1_048_576
@@ -25,9 +26,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** Collects a Messages API event stream into its content blocks. Never throws on odd input: it skips what it can't read. */
 export function createOutputCollector(): OutputCollector {
-  const decoder = new TextDecoder()
   const blocks: Block[] = []
-  let buffer = ''
   let chars = 0
   let cut = false
   const room = (n: number) => {
@@ -73,15 +72,7 @@ export function createOutputCollector(): OutputCollector {
     else if (d.type === 'input_json_delta') append('partialJson', d.partial_json)
   }
   return {
-    push(chunk) {
-      buffer += decoder.decode(chunk, { stream: true })
-      for (;;) {
-        const m = /\r?\n\r?\n/.exec(buffer)
-        if (!m) break
-        onEvent(buffer.slice(0, m.index))
-        buffer = buffer.slice(m.index + m[0].length)
-      }
-    },
+    push: sseEvents(onEvent),
     output() {
       const content = blocks.filter(Boolean).map(({ partialJson, ...b }) => {
         if (partialJson === undefined) return b

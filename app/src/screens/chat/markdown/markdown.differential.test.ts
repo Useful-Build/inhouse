@@ -65,12 +65,4 @@ describe('the corpus', () => {
   test.each(CASES)('$name', ({ md, look = 'chat', hosts = [], was, now }) => {
     expect(outline(renderToStaticMarkup(createElement(Markdown, { text: md, look, linkHosts: hosts })))).toBe(now ?? was)
   })
-
-  test('every intended difference says why, and differs', () => {
-    for (const c of CASES) {
-      if (c.now === undefined) { expect(c.why, c.name).toBeUndefined(); continue }
-      expect(c.why?.length, c.name).toBeGreaterThan(10)
-      expect(c.now, c.name).not.toBe(c.was)
-    }
-  })
 })

@@ -456,4 +456,3 @@ export function sessionOf(s: UiState): SavedSession {
   const session = { started: s.started, chats, todayDraft: s.todayDraft, todayAbout: s.todayAbout, drafts, modelSel: s.modelSel, feedback: s.feedback, libraryView: s.libraryView, answering: Object.keys(s.runs), queued, questionSteps: s.questionSteps }
   return product ? withoutContent(session) : session
 }
-// ---------- end phase 1 memory ----------

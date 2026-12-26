@@ -65,7 +65,7 @@ export interface Generated {
   audit: Record<string, string | number | null>[]
 }
 
-/** Rows for every canonical table: members (some pseudonymised, some with a photo key), settings, grants, audit lines. */
+/** Rows for four tables: members (some pseudonymised, some with a photo key), settings, grants, audit lines. */
 export function generatedArb(existingMembers: readonly string[]): fc.Arbitrary<Generated> {
   const memberArb = fc.record({
     name: fc.option(textArb, { nil: null }), title: fc.option(textArb, { nil: null }), pseudonymised: fc.boolean(),
@@ -117,10 +117,7 @@ export async function insertRows(db: D1Database, table: string, rows: readonly R
   }
 }
 
-/**
- * A seed for `fc.sample`. The Workers pool doesn't show a passing test's console, so the caller puts it in the test's
- * title, where a failing run prints it; `ROUND_TRIP_SEED` in the test file replays one.
- */
+/** A seed for `fc.sample`. The caller prints it when the test fails; `ROUND_TRIP_SEED` in the test file replays one. */
 export const testSeed = (): number => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) | 0
 
 /** A registry entry for a derived FTS5 table the test creates, built from `settings`. */

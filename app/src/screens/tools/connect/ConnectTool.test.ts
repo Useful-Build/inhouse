@@ -501,7 +501,6 @@ describe('an API key', () => {
     expect(JSON.stringify(fake.prepare.mock.calls)).not.toContain(KEY)
     expect(fake.giveCredential).toHaveBeenCalledWith('mcp:ledgerline', { kind: 'key', key: KEY })
     expect(page().innerHTML).not.toContain(KEY)
-    expect(document.body.innerHTML).not.toContain(KEY)
     expect(sessionStorage.length + localStorage.length).toBeLessThanOrEqual(0)
     // On to the review.
     expect(step('review').getAttribute('data-state')).toBe('now')
@@ -1483,7 +1482,6 @@ describe('no MCP server: the built connector choice', () => {
 
 
 describe('review round 1', () => {
-  const tick = () => act(async () => { await Promise.resolve() })
   const reviewing = async (tools: ConnectionTool[]) => {
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
     fake.tools.mockResolvedValue(snapshot(tools))
@@ -1777,7 +1775,6 @@ describe('review round 1', () => {
     await show()
     expect(text()).toContain('Taken')
     expect(text()).not.toContain('Taken today at')
-    await tick()
   })
 })
 

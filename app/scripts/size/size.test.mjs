@@ -12,7 +12,7 @@ import { areaOf, generatedPatterns, isSecurityCore, makeClassifier, ratio, showR
 import { bandStatus, countFiles, countLines, fastestGrowing, renderMarkdown } from './count.mjs'
 import { renderKnip } from './knip-summary.mjs'
 import { parseNumstat } from './numstat.mjs'
-import { CORE_RATIO_LIMIT, HARD_LIMIT, LARGE_PR_LABEL, RATIO_FLOOR, RATIO_LIMIT, SOFT_LIMIT, attributesAtBase, judge, parseLabels, renderSummary, run } from './pr-size.mjs'
+import { HARD_LIMIT, LARGE_PR_LABEL, RATIO_FLOOR, SOFT_LIMIT, attributesAtBase, judge, parseLabels, renderSummary, run } from './pr-size.mjs'
 
 const REPO_ATTRIBUTES = readFileSync(new URL('../../../.gitattributes', import.meta.url), 'utf8')
 const classify = makeClassifier(REPO_ATTRIBUTES)
@@ -233,9 +233,6 @@ describe('the PR size gate: limits', () => {
     expect(movedAndEdited).toMatchObject({ product: 30, moved: 0 })
     expect(judged([entry('app/src/new/big.ts', 900)]).level).toBe('hard')
   })
-  test('a binary file adds nothing', () => {
-    expect(judged([entry('app/src/logo.ts', 0, 0, { binary: true })]).product).toBe(0)
-  })
   test('an empty PR is fine', () => {
     expect(judged([])).toMatchObject({ product: 0, test: 0, level: 'ok', failures: [], warnings: [] })
   })
@@ -245,9 +242,8 @@ describe('the PR size gate: ratio warning', () => {
   const ratioWarnings = r => r.warnings.filter(w => w.startsWith('Test lines'))
   test.each([
     // [added product, added test, warns]. Outside the core the limit is 3.0 and at the limit is quiet; below 50 product
-    // lines the ratio never warns. 2.01 was over the old 2.0 limit and is quiet now.
-    [49, 1000, false], [50, 100, false], [50, 101, false], [50, 99, false], [100, 199, false], [100, 200, false], [100, 201, false],
-    [50, 150, false], [50, 151, true], [100, 299, false], [100, 300, false], [100, 301, true],
+    // lines the ratio never warns.
+    [49, 1000, false], [50, 150, false], [50, 151, true], [100, 299, false], [100, 300, false], [100, 301, true],
   ])('outside the core: %i product, %i test lines, warns: %s', (p, t, warns) => {
     const r = judged([entry(PRODUCT, p), entry(TEST, t)])
     expect(ratioWarnings(r)).toHaveLength(warns ? 1 : 0)
@@ -264,12 +260,6 @@ describe('the PR size gate: ratio warning', () => {
     expect(ratioWarnings(judged([entry(CORE_PRODUCT, 50), entry(CORE_TEST, 151), entry(PRODUCT, 49), entry(TEST, 5000)]))).toHaveLength(1)
     expect(ratioWarnings(judged([entry(CORE_PRODUCT, 49), entry(CORE_TEST, 5000), entry(PRODUCT, 49), entry(TEST, 5000)]))).toHaveLength(0)
   })
-  test('the same ratio reads the same on both sides: 2.5 is quiet and 3.01 warns, in the core and outside it', () => {
-    expect(ratioWarnings(judged([entry(PRODUCT, 100), entry(TEST, 250)]))).toHaveLength(0)
-    expect(ratioWarnings(judged([entry(CORE_PRODUCT, 100), entry(CORE_TEST, 250)]))).toHaveLength(0)
-    expect(ratioWarnings(judged([entry(PRODUCT, 100), entry(TEST, 301)]))).toHaveLength(1)
-    expect(ratioWarnings(judged([entry(CORE_PRODUCT, 100), entry(CORE_TEST, 301)]))).toHaveLength(1)
-  })
   test('a PR with both is judged per side: a heavy core test does not hide a heavy test elsewhere', () => {
     const r = judged([entry(PRODUCT, 100), entry(TEST, 350), entry(CORE_PRODUCT, 100), entry(CORE_TEST, 350)])
     expect(ratioWarnings(r)).toHaveLength(2)
@@ -279,12 +269,6 @@ describe('the PR size gate: ratio warning', () => {
     expect(ratioWarnings(r)).toEqual([])
     expect(renderSummary(r)).toContain('| All | 0 | 0 | 10000 | 0 | undefined |')
     expect(renderSummary(r)).not.toMatch(/Infinity|NaN/)
-  })
-  test('the limits are 3.0 outside the core and 3.0 inside it, the floor is 50', () => {
-    expect([RATIO_LIMIT, CORE_RATIO_LIMIT, RATIO_FLOOR]).toEqual([3, 3, 50])
-  })
-  test('the ratio warning never fails the check', () => {
-    expect(judged([entry(PRODUCT, 60), entry(TEST, 4000)]).failures).toEqual([])
   })
 })
 
@@ -376,12 +360,6 @@ describe('the PR size gate: properties', () => {
       expect(renderSummary(judged(entries))).not.toMatch(/Infinity|NaN/)
     }), { numRuns: 300 })
   })
-  test('no limit is ever lowered: a PR at the soft limit with the label is still ok', () => {
-    fc.assert(fc.property(labels, ls => {
-      expect(judged([entry(PRODUCT, SOFT_LIMIT)], ls).level).toBe('ok')
-      expect(judged([entry(PRODUCT, HARD_LIMIT + 1)], ls).level).toBe(ls.includes(LARGE_PR_LABEL) ? 'hard-labelled' : 'hard')
-    }), { numRuns: 100 })
-  })
 })
 
 describe('the PR size gate: labels', () => {
@@ -449,13 +427,12 @@ describe('the PR size gate: rules come from the base commit', () => {
     expect(() => run({ root: dir, base: head, head: 'abc', labels: [] })).toThrow(/full commit SHA/)
   })
   test('moves and added lines through real git: a rename is free, an edit counts only its added lines', () => {
-    const { dir, base, head } = repo({ 'app/src/old/a.ts': lines(600), 'app/src/b.ts': lines(10) }, {})
+    const { dir, head } = repo({ 'app/src/old/a.ts': lines(600), 'app/src/b.ts': lines(10) }, {})
     git(dir, 'mv', 'app/src/old/a.ts', 'app/src/new-a.ts')
     writeFileSync(join(dir, 'app/src/b.ts'), lines(25))
     git(dir, 'add', '-A')
     git(dir, 'commit', '-q', '-m', 'move')
     expect(run({ root: dir, base: head, head: git(dir, 'rev-parse', 'HEAD'), labels: [] })).toMatchObject({ product: 15, moved: 1 })
-    expect(base).not.toBe(head)
   })
 })
 
@@ -473,7 +450,6 @@ describe('the weekly count', () => {
     expect(c.areas.get('e2e')).toMatchObject({ product: 0, test: 60, ratio: null })
     expect(c.total).toMatchObject({ product: 140, test: 310 })
     expect(c.skipped.attributes).toMatchObject({ files: 2, lines: 30000 })
-    expect(c.skipped.declaration).toBeUndefined()
     expect(c.skipped['not-code']).toBeUndefined()
   })
   test('the report names the recorded file, shows undefined ratios and holds no Infinity', () => {

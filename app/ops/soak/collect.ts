@@ -82,15 +82,22 @@ async function learnOffSaves(db: SoakDb, s: number, e: number): Promise<number> 
   return off
 }
 
-// TODO(P6a): line B's P6a memory-approval table/status doesn't exist yet. When it does, count the day's team
-// (`scope = 'brand'`) chat-sourced facts that were active without an approval and return that number. Returning null
-// keeps the memory check pending (not clean) until then.
-export async function readTeamFactsUnapproved(_db: SoakDb, _s: number, _e: number): Promise<number | null> {
-  return null
+/**
+ * Active team facts whose words date from the day with no approval behind them. An approve dates the words and its audit
+ * line alike (server/mcp/tools/memory/store.ts), so new words that skipped it, on a new fact or an approved one, have no
+ * `memory.approved` line at their own date.
+ */
+async function teamFactsUnapproved(db: SoakDb, s: number, e: number): Promise<number> {
+  const rows = await db(
+    `SELECT COUNT(*) AS c FROM memories m WHERE m.scope = 'brand' AND m.status = 'active' AND m.updated_at_ms >= ? AND m.updated_at_ms < ?
+      AND NOT EXISTS (SELECT 1 FROM audit_log l WHERE l.target_id = m.id AND l.action = 'memory.approved' AND l.at_ms = m.updated_at_ms)`,
+    [s, e],
+  )
+  return n(rows[0]?.c)
 }
 
 async function memory(db: SoakDb, s: number, e: number): Promise<MemoryFacet> {
-  return { learnOffSaves: await learnOffSaves(db, s, e), teamFactsUnapproved: await readTeamFactsUnapproved(db, s, e) }
+  return { learnOffSaves: await learnOffSaves(db, s, e), teamFactsUnapproved: await teamFactsUnapproved(db, s, e) }
 }
 
 async function connectors(db: SoakDb, s: number, e: number): Promise<ConnectorFacet> {

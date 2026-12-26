@@ -26,7 +26,7 @@ import {
 } from '../../test/scripted-model/scenarios/leak-open.ts'
 import { answerOf, createChat, send, textOf } from './chat-kit.ts'
 import { hook } from './fakes-kit.ts'
-import { actor, call, putSetting } from './kit.ts'
+import { actor, call, putSetting, settingValue } from './kit.ts'
 
 const SELF = 'api/leak-open.spec.ts'
 const asked = (process.env.ONLY ?? '').split(/\s+/).includes(SELF)
@@ -39,23 +39,13 @@ const egress = async (request: APIRequestContext, after = 0): Promise<{ top: num
   expect(r.status, r.text).toBe(200)
   return r.json as { top: number; rows: Row[] }
 }
-const technical = async (request: APIRequestContext, key: string): Promise<unknown> => {
-  const r = await call(request, admin, 'GET', '/api/settings/technical')
-  expect(r.status, r.text).toBe(200)
-  return (r.json.items as { key: string; value: unknown }[]).find(i => i.key === key)?.value
-}
-const brand = async (request: APIRequestContext, key: string): Promise<unknown> => {
-  const r = await call(request, admin, 'GET', '/api/settings/brand')
-  expect(r.status, r.text).toBe(200)
-  return (r.json.items as { key: string; value: unknown }[]).find(i => i.key === key)?.value
-}
 const hostOf = (url: string) => new URL(url).hostname
 
 test('open mode: #1001 read through the hub never leaves, in the path, the query, a header or past a redirect; a clean page does', async ({ request }) => {
   test.skip(!asked, `runs only when named: sandbox-test-deploy -f full=true -f only="${SELF}"`)
   test.setTimeout(300_000)
-  const prevList = await brand(request, 't:webfetch')
-  const prevMode = await technical(request, 't:webfetch_mode')
+  const prevList = await settingValue(request, admin, 'brand', 't:webfetch')
+  const prevMode = await settingValue(request, admin, 'technical', 't:webfetch_mode')
   expect((await putSetting(request, admin, 'brand', 't:webfetch', '')).status).toBe(200)
   expect((await putSetting(request, admin, 'technical', 't:webfetch_mode', 'open')).status).toBe(200)
   try {

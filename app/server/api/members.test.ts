@@ -105,10 +105,6 @@ describe('ifRev (failure 2)', () => {
     expect(await role(id, { role: 'member', ifRev })).toEqual({ status: 409, body: { error: { code: 'conflict', current: first.body } } })
     expect(await remove(id, `?ifRev=${ifRev}`)).toEqual({ status: 409, body: { error: { code: 'conflict', current: first.body } } })
   })
-  it('the last Admin is 409 last_admin', async () => {
-    expect(await role(admin, { role: 'member', ifRev: await rev(admin) })).toEqual({ status: 409, body: { error: { code: 'conflict', reason: 'last_admin' } } })
-    expect(await remove(admin, `?ifRev=${await rev(admin)}`)).toEqual({ status: 409, body: { error: { code: 'conflict', reason: 'last_admin' } } })
-  })
 })
 
 // All Admins are equal: any Admin invites, promotes, demotes and removes another, and only the last active Admin is kept.

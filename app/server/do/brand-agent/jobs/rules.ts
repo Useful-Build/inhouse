@@ -1,6 +1,6 @@
 // The job engine's rules as pure functions over stored rows: which turn becomes a job, what a job turn's
-// end means for its job, which crashed turn keeps its session (spike variant A), and what a person's message does
-// to a running job (Wasim's Q4 = B: the agent answers, the job carries on). No storage here: engine.ts applies them.
+// end means for its job and which crashed turn keeps its session (spike variant A). A person's message never ends a job:
+// the agent answers it in its own turn, then the job carries on; only Cancel stops it. No storage here: engine.ts applies them.
 import type { JobEndCause, JobOutcome } from '../../../../shared/contract/jobs.ts'
 import { JOB_DONE_LINE, endsWithDoneLine } from '../../../../shared/job-done-line.ts'
 import type { CutCause } from './types.ts'
@@ -107,7 +107,7 @@ export const MAX_BUSY = 5
 
 /** What `promotable` reads besides the turn. */
 export interface PromoteFacts {
-  /** The texts port is wired. */
+  /** The job ports are wired. */
   textsWired: boolean
   /** The chat's session after this turn's end. */
   session: string | null
@@ -210,9 +210,3 @@ export function rerunsAfterStop(
 ): boolean {
   return stop === 'stopped' && t.source === 'task' && t.job_id === null && t.requeues === 0 && t.mirror_error === 0 && !calledWrite
 }
-
-/**
- * Wasim's Q4 = B (2026-11-26): a person's message in a job's chat never ends the job. The agent answers it in its own
- * turn, then the job carries on; only Cancel stops it. M1-I would change this one line.
- */
-export const PERSON_MESSAGE_ENDS_JOB = false

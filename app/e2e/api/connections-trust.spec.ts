@@ -11,6 +11,7 @@ import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { auditAfter, auditMax, writeSql } from './db.ts'
 import { actor, call, expectConflict, expectError, me } from './kit.ts'
+import { removeConnection } from './fakes-kit.ts'
 
 // Read once, by truthiness as the inline checks had it (the sandbox workflow greps specs for the negated form).
 const remote = Boolean(process.env.E2E_TEST_BUILD_REMOTE)
@@ -30,11 +31,6 @@ async function prepare(request: APIRequestContext, slug: string) {
   })
   expect(r.status, r.text).toBe(201)
   return r.json as Record<string, any>
-}
-
-async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
-  expect([200, 404], r.text).toContain(r.status)
 }
 
 test('an Admin flips trusted true/false (bumps rev, updates reads, writes audit line); stale ifRev answers 409', async ({ request }) => {
@@ -74,7 +70,7 @@ test('an Admin flips trusted true/false (bumps rev, updates reads, writes audit 
       ])
     }
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -92,7 +88,7 @@ test('a Member cannot flip trust (403, zero side effects)', async ({ request }) 
       expect(auditAfter(mark).filter(l => l.target_id === id)).toEqual([])
     }
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -108,6 +104,6 @@ test('the hub is the authority on trust even if the D1 copy is tampered with (lo
     expect(page.status, page.text).toBe(200)
     expect(page.json.details[id]?.connection).toMatchObject({ id, trusted: false })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })

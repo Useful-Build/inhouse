@@ -28,11 +28,6 @@ import { ADMIN, ASKER, HUB_FACTS, fresh, notices, requestCtx, rowOf, world } fro
 import type { OutboxRequestCtx } from './types.ts'
 import { SWITCH_WITHDRAWN_TEXT } from './words.ts'
 
-declare global {
-  var __INHOUSE_HUB_TEST__: boolean
-}
-globalThis.__INHOUSE_HUB_TEST__ = false
-
 const db = env.DB
 const T0 = 1_800_000_000_000
 const tools = (accountId: string, name: string, mode: 'write' | 'ask'): ConnectionWriteTools => ({

@@ -6,8 +6,8 @@
 //  2. the turn's `ask` part is added twice, or after the turn ended; `action.updated` is missed for a new revision;
 //  3. a turn holds a fourth wait, or a wait starts on a turn that isn't live;
 //  4. a turn that ended any way but `done` leaves its `tool` rows; one that ended `done` loses them;
-//  5. a resume turn goes out with another key, without `source: 'action'`, while the texts port is null, or into a
-//     deleted chat; a refused submit is lost instead of tried again with the same key;
+//  5. a resume turn goes out with another key, without `source: 'action'`, or into a deleted chat; a refused
+//     submit is lost instead of tried again with the same key;
 //  6. the D1 report store changes a row it shouldn't (another `from`), or anything but `report`.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,20 +23,18 @@ import { ACTION_TEXTS, UNREADABLE_WORDS } from '../../prompt/actions.ts'
 import { sentResult } from '../../egress/actions.ts'
 import type { DueTask, TaskContext } from './scheduler.ts'
 import type { ActionTexts, AsksDeps } from './asks.ts'
-import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
+import { recordInvocation } from './invocations.ts'
 import { storedProjection } from './projection.ts'
 import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
+import { cp, db, maxTurns, results, send, SETTINGS, TOOL } from '../../testing/brand-agent/stop-kit.ts'
 import type { TraceSpan } from '../../trace/langfuse.ts'
 import { sendSystemNotice } from '../../notify-slack/send.ts'
 import { noticeReader } from '../../notices/read.ts'
 
-const db = env.DB
-const TOOL = `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add`
-const SETTINGS = { model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-6' }
 const TEXTS: ActionTexts = { result: p => `An automatic note from Inhouse: ${p.title} is ${p.state}.`, steps: p => `An automatic note from Inhouse: ${p.title} ran.` }
 
 const asks = (h: Harness, deps: Partial<AsksDeps> = {}) =>
-  new Asks({ sql: h.sql, scheduler: h.sched, db, core: h.core, deps: { texts: null, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS, ...deps }, now: () => h.clock.now })
+  new Asks({ sql: h.sql, scheduler: h.sched, db, core: h.core, deps: { texts: TEXTS, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS, ...deps }, now: () => h.clock.now })
 
 const entry = async (o: Partial<AuditEntry> & { args?: unknown } = {}): Promise<AuditEntry> => {
   const { args = tagArgs(1), ...rest } = o
@@ -283,10 +281,10 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
   }))
 
   it('the send task\'s end puts its action\'s deliver task due now, so the result is live without the sweep', () => inAgent(async h => {
-    const send = vi.fn(async () => ({ done: true as const }))
+    const task = vi.fn(async () => ({ done: true as const }))
     const ctx = { scheduler: h.sched, nowMs: h.clock.now } as unknown as TaskContext
-    await withDelivery(send)({ id: 'outbox-send:ac_sendsendsendsendsendse' } as DueTask, ctx)
-    expect(send).toHaveBeenCalledOnce()
+    await withDelivery(task)({ id: 'outbox-send:ac_sendsendsendsendsendse' } as DueTask, ctx)
+    expect(task).toHaveBeenCalledOnce()
     expect(h.dueTasks()).toContainEqual(expect.objectContaining({ id: deliverTaskId('ac_sendsendsendsendsendse'), due_at_ms: h.clock.now }))
   }))
 })
@@ -320,9 +318,22 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     return { ...t, id }
   }
 
+  /** The claimed action's turn fails and its result is delivered (twice, as a retry would): the resume turn that carries it. */
+  async function resumeAfterFailure(h: Harness, { turnId, chat, id }: { turnId: string; chat: string; id: string }, texts: ActionTexts = TEXTS) {
+    const a = asks(h, { texts })
+    h.core.addFinalHook(t => a.onTurnFinal(t))
+    h.push(turnId, ev.started(), ev.finished('error_during_execution'), ev.released(cp(2)))
+    await settle()
+    await a.turnEnded(turnId)
+    await a.deliver(id)
+    await a.deliver(id)
+    await settle()
+    return h.turns().find(t => t.chat_id === chat && t.source === 'action')!
+  }
+
   it('a turn that fails flips its tool rows to later, and with the texts port on, one resume turn goes out with key act_<id>', () => inAgent(async h => {
     const { turnId, chat, id } = await claimed(h)
-    const a = asks(h, { texts: TEXTS })
+    const a = asks(h)
     h.core.addFinalHook(t => a.onTurnFinal(t))
     h.push(turnId, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
     await settle()
@@ -342,15 +353,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
 
   it('the connections switched off for the asking message stay off for its resume: on the turn and its grant', () => inAgent(async h => {
     const { turnId, chat, id } = await claimed(h, ['mcp:notes'])
-    const a = asks(h, { texts: TEXTS })
-    h.core.addFinalHook(t => a.onTurnFinal(t))
-    h.push(turnId, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
-    await settle()
-    await a.turnEnded(turnId)
-    await a.deliver(id)
-    await a.deliver(id)
-    await settle()
-    const resume = h.turns().find(t => t.chat_id === chat && t.source === 'action')!
+    const resume = await resumeAfterFailure(h, { turnId, chat, id })
     expect(resume.connections_off_json).toBe('["mcp:notes"]')
     const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', resume.turn_id).one().token_hash
     expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: resume.turn_id, connectionsOff: ['mcp:notes'] })
@@ -361,15 +364,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
   it('the resume carries on the asking turn\'s request id: on the turn and its grant', () => inAgent(async h => {
     const { turnId, chat, id } = await claimed(h)
     h.sql.exec('UPDATE turns SET request_id = ? WHERE turn_id = ?', 'req-ask', turnId)
-    const a = asks(h, { texts: TEXTS })
-    h.core.addFinalHook(t => a.onTurnFinal(t))
-    h.push(turnId, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
-    await settle()
-    await a.turnEnded(turnId)
-    await a.deliver(id)
-    await a.deliver(id)
-    await settle()
-    const resume = h.turns().find(t => t.chat_id === chat && t.source === 'action')!
+    const resume = await resumeAfterFailure(h, { turnId, chat, id })
     expect(resume.request_id).toBe('req-ask')
     const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', resume.turn_id).one().token_hash
     expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: resume.turn_id, requestId: 'req-ask' })
@@ -379,13 +374,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     const { turnId, chat, id } = await claimed(h)
     await db.prepare("UPDATE outbox_actions SET operation = 'mcp.tool.call', account_id = 'mcp:notes', result_json = ? WHERE id = ?")
       .bind(JSON.stringify({ ref: 'Notes desk answered with an error', result: 'Folder is locked.', toolError: true }), id).run()
-    const a = asks(h, { texts: ACTION_TEXTS })
-    h.core.addFinalHook(t => a.onTurnFinal(t))
-    h.push(turnId, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
-    await settle()
-    await a.turnEnded(turnId)
-    await a.deliver(id)
-    const resume = h.turns().find(t => t.chat_id === chat && t.source === 'action')!
+    const resume = await resumeAfterFailure(h, { turnId, chat, id }, ACTION_TEXTS)
     expect(resume.text).toContain(`"Add a tag to order 1" went out, but it didn't succeed (Notes desk answered with an error). Don't tell the person it's done.`)
     expect(resume.text).toContain(`approval_get (approval_id: ${id})`)
     // The tool's own words never ride in the turn's text: approval_get frames them as its data.
@@ -433,7 +422,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
 
   it('a turn that ends done keeps its tool rows: the waiter told the agent', () => inAgent(async h => {
     const { turnId, id } = await claimed(h)
-    const a = asks(h, { texts: TEXTS })
+    const a = asks(h)
     h.sql.exec('INSERT INTO ask_waits (action_id, turn_id, started_at_ms, until_ms, finished, delivered) VALUES (?, ?, ?, ?, 1, 1)', id, turnId, h.clock.now, h.clock.now + 1)
     h.push(turnId, ...[ev.started(), ev.text('done'), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 })])
     await settle()
@@ -443,22 +432,12 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     expect(h.turns().filter(t => t.source === 'action')).toEqual([])
   }))
 
-  it('the texts port off: nothing is submitted, the report waits for M2-G', () => inAgent(async h => {
-    const { turnId, id } = await claimed(h)
-    h.core.fence(h.turn(turnId), { outcome: 'failed', reason: 'session_crashed' })
-    await settle()
-    await asks(h).turnEnded(turnId)
-    await asks(h).deliver(id)
-    expect((await rowOf(db, id))!.report).toBe('later')
-    expect(h.turns().filter(t => t.source === 'action')).toEqual([])
-  }))
-
   it('a deleted chat gets none: no turn goes in', () => inAgent(async h => {
     const { turnId, chat, id } = await claimed(h)
     h.core.fence(h.turn(turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     await d1Chat(chat, ASKER, 1)
-    const a = asks(h, { texts: TEXTS })
+    const a = asks(h)
     await a.turnEnded(turnId)
     await a.deliver(id)
     expect((await rowOf(db, id))!.report).toBe('none')
@@ -469,7 +448,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     const { turnId, chat, id } = await claimed(h)
     h.core.fence(h.turn(turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
-    const a = asks(h, { texts: TEXTS })
+    const a = asks(h)
     await a.turnEnded(turnId)
     await h.core.pause({ kind: 'person', memberId: ASKER })
     await a.deliver(id)
@@ -483,46 +462,44 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
   }))
 })
 
+/** A turn that crashed with its action sent and its result not told yet. */
+async function ended(h: Harness) {
+  const t = await liveTurn(h)
+  const id = await action(h, t.turnId, t.chat)
+  await db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later' WHERE id = ?").bind(id).run()
+  h.core.fence(h.turn(t.turnId), { outcome: 'failed', reason: 'session_crashed' })
+  await settle()
+  return { ...t, id }
+}
+
 // M2-G (from #444's review, Fable). Ways it can fail: a resume is dropped (`none`) while the chat and its owner are there,
 // because the asking turn's row is gone or its model is off; a card first made in an earlier turn and asked again in a
-// turn that then fails keeps its `tool` report (no one tells the agent); a final row left `later` while the texts port
-// was null is never delivered once it is wired.
+// turn that then fails keeps its `tool` report (no one tells the agent); a final row left `later` is never
+// delivered.
 describe('reports that must not be lost (M2-G)', () => {
   const DEFAULT = { ...SETTINGS, model: 'claude-haiku-5-5', pickerId: 'haiku' }
-  async function ended(h: Harness) {
-    const t = await liveTurn(h)
-    const e = await entry()
-    recordInvocation(h.sql, t.turnId, e, h.clock.now)
-    expect(asks(h).admit(t.turnId, TOOL, e.inputSha256!)).toMatchObject({ replay: false })
-    const id = await action(h, t.turnId, t.chat)
-    await db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later', result_json = '{\"ref\":\"vip\"}' WHERE id = ?").bind(id).run()
-    h.core.fence(h.turn(t.turnId), { outcome: 'failed', reason: 'session_crashed' })
-    await settle()
-    return { ...t, id }
-  }
-  const resumes = (h: Harness, chat: string) => h.turns().filter(t => t.chat_id === chat && t.source === 'action')
 
   it('the asking turn\'s row gone: the chat\'s owner gets the resume on the default model', () => inAgent(async h => {
     const { chat, id } = await ended(h)
     await db.prepare("UPDATE outbox_actions SET turn_id = 't_gone' WHERE id = ?").bind(id).run()
-    await asks(h, { texts: TEXTS, defaultSettings: async () => DEFAULT }).deliver(id)
+    await asks(h, { defaultSettings: async () => DEFAULT }).deliver(id)
     expect((await rowOf(db, id))!.report).toBe('resume')
-    expect(resumes(h, chat).map(t => [t.client_key, t.owner_id, t.picker_id])).toEqual([[resumeKey(id), ASKER, 'haiku']])
+    expect(results(h, chat).map(t => [t.client_key, t.owner_id, t.picker_id])).toEqual([[resumeKey(id), ASKER, 'haiku']])
   }))
 
   it('the asking turn\'s model off now: the default model', () => inAgent(async h => {
     const { chat, id } = await ended(h)
-    await asks(h, { texts: TEXTS, settings: async () => ({ refused: 'model_off' }), defaultSettings: async () => DEFAULT }).deliver(id)
-    expect(resumes(h, chat).map(t => t.picker_id)).toEqual(['haiku'])
+    await asks(h, { settings: async () => ({ refused: 'model_off' }), defaultSettings: async () => DEFAULT }).deliver(id)
+    expect(results(h, chat).map(t => t.picker_id)).toEqual(['haiku'])
   }))
 
   it('no usable model at all: the report stays `resume` and is tried again later, nothing goes in', () => inAgent(async h => {
     const { chat, id } = await ended(h)
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    await asks(h, { texts: TEXTS, settings: async () => ({ refused: 'model_off' }), defaultSettings: async () => ({ refused: 'model_off' }) }).deliver(id)
+    await asks(h, { settings: async () => ({ refused: 'model_off' }), defaultSettings: async () => ({ refused: 'model_off' }) }).deliver(id)
     errors.mockRestore()
     expect((await rowOf(db, id))!.report).toBe('resume')
-    expect(resumes(h, chat)).toEqual([])
+    expect(results(h, chat)).toEqual([])
     expect(h.dueTasks()).toContainEqual(expect.objectContaining({ id: deliverTaskId(id) }))
   }))
 
@@ -531,18 +508,16 @@ describe('reports that must not be lost (M2-G)', () => {
     const id = await action(h, first.turnId, first.chat)
     h.push(first.turnId, ev.started(), ev.text('asked'), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
     await settle()
-    const second = await h.submit(first.chat, `key-${fresh('k').replace(/[^A-Za-z0-9_-]/g, '')}`.slice(0, 60), { member: ASKER })
-    if ('refused' in second) throw new Error('refused')
-    await settle()
-    expect(h.turn(second.turnId).state).toBe('live')
-    const a = asks(h, { texts: TEXTS })
-    a.noted(second.turnId, id)
-    expect(a.beginWait(second.turnId, id)).toMatchObject({ wait: true })
+    const second = await send(h, first.chat)
+    expect(h.turn(second).state).toBe('live')
+    const a = asks(h)
+    a.noted(second, id)
+    expect(a.beginWait(second, id)).toMatchObject({ wait: true })
     expect(await d1Reports(db).set(id, 'tool', [null])).toBe(true)
     await db.prepare("UPDATE outbox_actions SET state = 'sent' WHERE id = ?").bind(id).run()
-    h.push(second.turnId, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }))
+    h.push(second, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }))
     await settle()
-    await a.turnEnded(second.turnId)
+    await a.turnEnded(second)
     expect((await rowOf(db, id))!.report).toBe('later')
   }))
 
@@ -567,22 +542,12 @@ describe('reports that must not be lost (M2-G)', () => {
 // a full pool, the chat starting to wait on a question while it was queued) is answered `submitted` on every keyed retry,
 // so the report is lost; or a try is made again after a final cancel, or without end.
 describe('a resume turn cancelled before it started (M2-G)', () => {
-  async function ended(h: Harness) {
-    const t = await liveTurn(h)
-    const id = await action(h, t.turnId, t.chat)
-    await db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later' WHERE id = ?").bind(id).run()
-    h.core.fence(h.turn(t.turnId), { outcome: 'failed', reason: 'session_crashed' })
-    await settle()
-    return { ...t, id }
-  }
   const keys = (h: Harness, chat: string) => h.turns().filter(t => t.chat_id === chat && t.source === 'action').map(t => [t.client_key, t.state, t.cancel_why])
 
   it('a Pause cancels the queued resume: its deliver task is due again, and once resumed the next try goes in, once', () => inAgent(async h => {
     const { chat, id } = await ended(h)
-    const busy = await h.submit(chat, `key-${fresh('k').replace(/[^A-Za-z0-9_-]/g, '')}`.slice(0, 60), { member: ASKER })
-    if ('refused' in busy) throw new Error('refused')
-    await settle()
-    const a = asks(h, { texts: TEXTS })
+    await send(h, chat)
+    const a = asks(h)
     h.core.addFinalHook(t => a.onTurnFinal(t))
     await a.deliver(id)
     expect(keys(h, chat)).toEqual([[resumeKey(id), 'queued', null]])
@@ -618,7 +583,7 @@ describe('a resume turn cancelled before it started (M2-G)', () => {
 
   it('a final cancel (the member removed) is never tried again: the report is given up', () => inAgent(async h => {
     const { chat, id } = await ended(h)
-    const a = asks(h, { texts: TEXTS })
+    const a = asks(h)
     await a.deliver(id)
     cancelLast(h, chat, 'removed')
     await a.deliver(id)
@@ -628,7 +593,7 @@ describe('a resume turn cancelled before it started (M2-G)', () => {
 
   it('passing cancels stop after MAX_RESUME_TRIES, given up loud; a full pool doesn\'t count', () => inAgent(async h => {
     const { chat, id } = await ended(h)
-    const a = asks(h, { texts: TEXTS })
+    const a = asks(h)
     await a.deliver(id)
     // Seven full-pool cancels in a row: none counts, each is tried again.
     for (let n = 1; n <= 7; n++) {
@@ -651,7 +616,7 @@ describe('a resume turn cancelled before it started (M2-G)', () => {
 
   it('a try cancelled for a passing cause gets its next delivery RESUME_RETRY_MS later, never at once', () => inAgent(async h => {
     const { chat, id } = await ended(h)
-    const a = asks(h, { texts: TEXTS })
+    const a = asks(h)
     await a.deliver(id)
     h.sched.cancel(deliverTaskId(id))
     const [t] = h.turns().filter(x => x.chat_id === chat && x.source === 'action')
@@ -665,7 +630,7 @@ describe('a resume turn cancelled before it started (M2-G)', () => {
     const { turnId, chat, id } = await ended(h)
     h.push(turnId, ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
     await settle()
-    await asks(h, { texts: TEXTS }).deliver(id)
+    await asks(h).deliver(id)
     await settle()
     const [t] = h.turns().filter(x => x.chat_id === chat && x.source === 'action')
     expect(t!.state).toBe('live')
@@ -734,12 +699,10 @@ describe('the D1 report store (failure 6)', () => {
 })
 
 describe('a late result of a job that ran out, asked before its turn became the job (failure 5)', () => {
-  const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
-  const maxTurns = (n: number) => [ev.started(), ev.tool('Bash'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
   const sent = (id: string) => db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later', result_json = '{\"ref\":\"vip\"}' WHERE id = ?").bind(id).run()
   /** The resume turn an action's result started, once delivered. */
   const resumeOf = async (h: Harness, chat: string, id: string) => {
-    await asks(h, { texts: TEXTS }).deliver(id)
+    await asks(h).deliver(id)
     await settle()
     return h.turns().find(x => x.chat_id === chat && x.client_key === resumeKey(id))!
   }

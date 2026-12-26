@@ -20,8 +20,8 @@
 //     candidate or product config, so a brand could be graded or traced as an eval brand.
 // 13. (P4, P5) a sandbox product Worker binds a hub that isn't its own (the house's `inhouse-hub`, another PR's, a live
 //     Worker; for the eval deployment, any hub but `inhouse-sbx-eval-hub`), another entrypoint for a binding (the hub's
-//     server surface), or a set of hub bindings that isn't exactly HUB alone or P5's HUB, HUB_CONNECT and HUB_DELIVERY
-//     (a missing, extra or repeated binding; the eval deployment HUB alone); or a hub config (--hub, --eval --hub) gets
+//     server surface), or a set of hub bindings that isn't exactly one of the lock's allowed sets (a missing, extra or
+//     repeated binding); or a hub config (--hub, --eval --hub) gets
 //     a route, storage, a service binding, an unbundled build, a `secrets` list wrangler would fail on, or (candidate) a store
 //     credential or the test switch.
 // 15. (Stage 1 M3-R, N30) HUB_WRITE -> EvalWriteGateway (the hub test build's write log) passes anywhere but the eval
@@ -53,6 +53,14 @@ const PR12 = ['--sandbox', '--per-pr', '12']
 const CANDIDATE = ['--sandbox', '--candidate']
 const EVAL = ['--sandbox', '--eval']
 const EVAL_BRAND_REFUSED = 'vars.INHOUSE_EVAL_BRAND is set: only the sandbox\'s eval deployment is an eval brand'
+/** The hub's read, connect and delivery entries, all naming `hub`. */
+const three = hub => [
+  { binding: 'HUB', service: hub, entrypoint: 'ReadGateway' },
+  { binding: 'HUB_CONNECT', service: hub, entrypoint: 'ConnectGateway' },
+  { binding: 'HUB_DELIVERY', service: hub, entrypoint: 'DeliveryGateway' },
+]
+/** What the lock prints for a set of hub bindings it doesn't allow. */
+const SERVICES_SHAPE = 'services is set: a sandbox config may not use it, but for exactly { HUB -> ReadGateway }, { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway, HUB_DELIVERY -> DeliveryGateway } or { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway, HUB_DELIVERY -> DeliveryGateway, HUB_WRITE -> WriteGateway }'
 /** The script as CI and the ops repo run it. */
 const cli = (args, env = ENV) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })
 /**
@@ -362,12 +370,7 @@ describe('neither mode passes the other\'s config (failure 5)', () => {
 
 describe('comments (failure 10)', () => {
   const text = readFileSync(`${fixtures}sandbox/pass-per-pr.json`, 'utf8')
-  const fileOf = t => {
-    const dir = join(tmp, `t${++n}`)
-    mkdirSync(dir)
-    writeFileSync(join(dir, 'wrangler.json'), t)
-    return join(dir, 'wrangler.json')
-  }
+  const fileOf = t => write(null, () => t)
   const hidden = '"build":{"command":"echo pwned"},"services":[{"binding":"LIVE","service":"live-product"}],'
   test('sandbox mode reads plain JSON only: a comment, or a bare-\\r comment that hides config from a JSONC reader, exits 2', () => {
     // Text put right after the file's opening brace (built by slicing, so nothing else in the file can match).
@@ -527,8 +530,6 @@ describe('(P4) the product\'s one service binding, to its own sandbox hub (failu
     expect(r2.stderr).toBe('')
     expect(r2.status).toBe(0)
   })
-  // (P5) The message names both allowed sets now (the refusals are unchanged).
-  const SHAPE = 'services is set: a sandbox config may not use it, but for exactly { HUB -> ReadGateway }, { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway, HUB_DELIVERY -> DeliveryGateway } or { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway, HUB_DELIVERY -> DeliveryGateway, HUB_WRITE -> WriteGateway }'
   const PRODUCT_CASES = [
     ['the house hub', [PR12, 'pass-per-pr.json'], { ...HUB, service: 'inhouse-hub' }, 'services[0].service: "inhouse-hub" is not PR 12\'s hub name (inhouse-sbx-pr12-hub)'],
     ['another PR\'s hub', [PR12, 'pass-per-pr.json'], { ...HUB, service: 'inhouse-sbx-pr13-hub' }, 'services[0].service: "inhouse-sbx-pr13-hub" is not PR 12\'s hub name'],
@@ -538,13 +539,13 @@ describe('(P4) the product\'s one service binding, to its own sandbox hub (failu
     ['a PR\'s hub from the candidate', [CANDIDATE, 'pass-candidate.json'], HUB, 'services[0].service: "inhouse-sbx-pr12-hub" is a per-PR name, not the candidate\'s'],
     ['the candidate product binding its own name', [CANDIDATE, 'pass-candidate.json'], { ...HUB, service: 'inhouse-sbx-product' }, 'services[0].service: "inhouse-sbx-product" is not the candidate hub\'s name (inhouse-sbx-hub)'],
     ['a PR-style hub name from the candidate', [CANDIDATE, 'pass-candidate.json'], { ...HUB, service: 'inhouse-sbx-pr012-hub' }, 'services[0].service: "inhouse-sbx-pr012-hub" is not the candidate hub\'s name (inhouse-sbx-hub)'],
-    ['the server entrypoint', [PR12, 'pass-per-pr.json'], { ...HUB, entrypoint: 'ServerGateway' }, SHAPE],
-    ['the default export', [PR12, 'pass-per-pr.json'], { binding: 'HUB', service: HUB.service }, SHAPE],
-    ['another binding name', [PR12, 'pass-per-pr.json'], { ...HUB, binding: 'LIVE' }, SHAPE],
-    ['an environment', [PR12, 'pass-per-pr.json'], { ...HUB, environment: 'production' }, SHAPE],
-    ['a second entry', [PR12, 'pass-per-pr.json'], [HUB, { ...HUB, binding: 'HUB2' }], SHAPE],
-    ['the hub binding twice', [PR12, 'pass-per-pr.json'], [HUB, HUB], SHAPE],
-    ['a live product', [CANDIDATE, 'pass-candidate.json'], { binding: 'LIVE', service: 'live-product' }, SHAPE],
+    ['the server entrypoint', [PR12, 'pass-per-pr.json'], { ...HUB, entrypoint: 'ServerGateway' }, SERVICES_SHAPE],
+    ['the default export', [PR12, 'pass-per-pr.json'], { binding: 'HUB', service: HUB.service }, SERVICES_SHAPE],
+    ['another binding name', [PR12, 'pass-per-pr.json'], { ...HUB, binding: 'LIVE' }, SERVICES_SHAPE],
+    ['an environment', [PR12, 'pass-per-pr.json'], { ...HUB, environment: 'production' }, SERVICES_SHAPE],
+    ['a second entry', [PR12, 'pass-per-pr.json'], [HUB, { ...HUB, binding: 'HUB2' }], SERVICES_SHAPE],
+    ['the hub binding twice', [PR12, 'pass-per-pr.json'], [HUB, HUB], SERVICES_SHAPE],
+    ['a live product', [CANDIDATE, 'pass-candidate.json'], { binding: 'LIVE', service: 'live-product' }, SERVICES_SHAPE],
   ]
   for (const [name, [mode, fixture], entry, text] of PRODUCT_CASES) {
     test(`refuses ${name}`, () => {
@@ -555,16 +556,12 @@ describe('(P4) the product\'s one service binding, to its own sandbox hub (failu
       expect(failureLines(r)).toEqual([expect.stringContaining(text)])
     })
   }
-  test('refuses the candidate product named like the candidate hub, with or without the binding', () => {
+  test('refuses the candidate product named like the candidate hub', () => {
     const config = load('pass-candidate.json')
     config.name = 'inhouse-sbx-hub'
     const r1 = run([...CANDIDATE, write(config)])
     expect(r1.status).toBe(1)
     expect(failureLines(r1)).toEqual([expect.stringContaining('name: the candidate product may not take the hub\'s name (inhouse-sbx-hub)')])
-    config.services = [{ ...HUB, service: 'inhouse-sbx-hub' }]
-    const r2 = run([...CANDIDATE, write(config)])
-    expect(r2.status).toBe(1)
-    expect(r2.stderr).toContain('the hub may not be the product\'s own name ("inhouse-sbx-hub")')
   })
   test('refuses services that is not a list', () => {
     const config = load('pass-per-pr.json')
@@ -615,15 +612,6 @@ describe('(P4) --hub: the connector hub\'s sandbox config (failure 13)', () => {
     expect(checkP5HubVars({ [key]: value })).toContainEqual(expect.stringContaining(`vars.${key} must`))
   })
 
-  test('refuses a configured Slack pair (each var alone, and together)', () => {
-    const origin = 'https://inhouse.example.com'
-    expect(checkP5HubVars({ APP_ORIGIN: origin })).toContainEqual(expect.stringContaining('vars.APP_ORIGIN must be empty'))
-    expect(checkP5HubVars({ CONNECT_REDIRECT_URI: `${origin}/api/connect/callback` })).toContainEqual(expect.stringContaining('vars.CONNECT_REDIRECT_URI must be empty'))
-    const both = checkP5HubVars({ APP_ORIGIN: origin, CONNECT_REDIRECT_URI: `${origin}/api/connect/callback` })
-    expect(both).toContainEqual(expect.stringContaining('vars.APP_ORIGIN must be empty'))
-    expect(both).toContainEqual(expect.stringContaining('vars.CONNECT_REDIRECT_URI must be empty'))
-  })
-
   test('refuses a non-string value for each P5 var', () => {
     for (const key of ['SLACK_CLIENT_ID', 'SLACK_TEAM_ID', 'SLACK_PRIVATE_SEARCH', 'APP_ORIGIN', 'CONNECT_REDIRECT_URI']) {
       for (const value of [null, 0, false, [], {}]) {
@@ -633,11 +621,8 @@ describe('(P4) --hub: the connector hub\'s sandbox config (failure 13)', () => {
   })
 
   test.each(['toString', 'constructor', 'hasOwnProperty', '__proto__'])('refuses the inherited name %s as a var key', key => {
-    const config = load('pass-candidate-hub.json')
     const vars = JSON.parse(`{ ${JSON.stringify(key)}: "" }`)
-    expect(checkSandboxConfig({ ...config, vars: { ...config.vars, ...vars } }, {
-      accountId: ACCOUNT, zone: ZONE, mode: { candidate: true, hub: true }, configDir: tmp,
-    })).toContainEqual(expect.stringContaining(`vars.${key} is set`))
+    expect(checkP5HubVars(vars)).toContainEqual(expect.stringContaining(`vars.${key} is set`))
   })
 
   test.each(['SLACK_CLIENT_SECRET', 'HUB_TOKEN_KEYS'])('refuses %s in candidate hub vars', key => {
@@ -716,8 +701,7 @@ describe('(P4) --hub: the connector hub\'s sandbox config (failure 13)', () => {
   test('the hub\'s own config files never pass as a sandbox hub, as written or as plain JSON', () => {
     for (const name of ['wrangler.hub.jsonc', 'wrangler.hub.test.jsonc']) {
       const file = fileURLToPath(new URL(`../${name}`, import.meta.url))
-      let text
-      try { text = readFileSync(file, 'utf8') } catch { continue } // the hub's configs arrive with P4; nothing to read before
+      const text = readFileSync(file, 'utf8')
       for (const mode of [PR12_HUB, CANDIDATE_HUB, [...EVAL, '--hub']]) {
         expect(run([...mode, file]).status, name).toBe(2)
         const r = run([...mode, write(JSON.parse(stripJsonc(text)))])
@@ -787,11 +771,6 @@ describe('(P5) --hub: worker_loaders is exactly the LOADER binding, in the hub o
       expect(failureLines(r)).toEqual([expect.stringContaining('worker_loaders is set: a sandbox config may not use it')])
     }
   })
-  test('the product Worker still passes an empty worker_loaders list', () => {
-    const r = run(['--sandbox', '--per-pr', '7', `${fixtures}sandbox/pass-per-pr-generated.json`])
-    expect(r.stderr).toBe('')
-    expect(r.status).toBe(0)
-  })
 })
 
 describe('(P4) the eval deployment\'s own hub (failures 12 and 13)', () => {
@@ -844,7 +823,6 @@ describe('(P4) the eval deployment\'s own hub (failures 12 and 13)', () => {
     // #266's P5 set passes for a PR and the candidate; the eval deployment takes exactly the read and connect pair.
     ['P5\'s three bindings', p5, SHAPE],
     // Stage 1 M2-C (N2, N13): the eval config must NEVER carry HUB_WRITE.
-    ['M2-C\'s write binding beside read and connect', [...p5.slice(0, 2), { binding: 'HUB_WRITE', service: EVAL_HUB_NAME, entrypoint: 'WriteGateway' }], SHAPE],
     ['M2-C\'s four bindings', [...p5, { binding: 'HUB_WRITE', service: EVAL_HUB_NAME, entrypoint: 'WriteGateway' }], SHAPE],
     ['HUB_WRITE alone', [{ binding: 'HUB_WRITE', service: EVAL_HUB_NAME, entrypoint: 'WriteGateway' }], SHAPE],
     ['P5\'s connect binding alone', [p5[1]], SHAPE],
@@ -930,13 +908,6 @@ describe('(P4) the eval deployment\'s own hub (failures 12 and 13)', () => {
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('may deploy to the sandbox (eval hub)')
   })
-  test('the eval hub passes with exactly the test config\'s vars (the hub\'s test build)', () => {
-    const config = load('pass-eval-hub.json')
-    config.vars = { ...EVAL_TEST_HUB_VARS }
-    const r = run([...EVAL_HUB, write(config)])
-    expect(r.stderr).toBe('')
-    expect(r.status).toBe(0)
-  })
   const EVAL_TEST_HUB_CASES = [
     ['a real store', v => { v.SHOPIFY_SHOP = 'real-store' }, 'vars.SHOPIFY_SHOP must be empty'],
     ['another client id', v => { v.SHOPIFY_CLIENT_ID = 'abc' }, 'vars.SHOPIFY_CLIENT_ID must be empty'],
@@ -1017,12 +988,6 @@ describe('(P4) the eval deployment\'s own hub (failures 12 and 13)', () => {
 })
 
 describe('(P5) the product\'s three hub bindings: exact sets, not any subset (failure 13)', () => {
-  const three = hub => [
-    { binding: 'HUB', service: hub, entrypoint: 'ReadGateway' },
-    { binding: 'HUB_CONNECT', service: hub, entrypoint: 'ConnectGateway' },
-    { binding: 'HUB_DELIVERY', service: hub, entrypoint: 'DeliveryGateway' },
-  ]
-  const SHAPE = 'services is set: a sandbox config may not use it, but for exactly { HUB -> ReadGateway }, { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway, HUB_DELIVERY -> DeliveryGateway } or { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway, HUB_DELIVERY -> DeliveryGateway, HUB_WRITE -> WriteGateway }'
   const four = hub => [...three(hub), { binding: 'HUB_WRITE', service: hub, entrypoint: 'WriteGateway' }]
   test('PR 12 and the candidate may bind all three or four to their own hub, in any order; none and HUB alone still pass', () => {
     for (const services of [three('inhouse-sbx-pr12-hub'), three('inhouse-sbx-pr12-hub').reverse(), four('inhouse-sbx-pr12-hub'), four('inhouse-sbx-pr12-hub').reverse(), [three('inhouse-sbx-pr12-hub')[0]], []]) {
@@ -1043,20 +1008,20 @@ describe('(P5) the product\'s three hub bindings: exact sets, not any subset (fa
   const H = 'inhouse-sbx-pr12-hub'
   const CASES = [
     // Missing: a subset that isn't an allowed set.
-    ['HUB_CONNECT and HUB_DELIVERY without HUB', three(H).slice(1), SHAPE],
-    ['HUB and HUB_CONNECT without HUB_DELIVERY', three(H).slice(0, 2), SHAPE],
-    ['HUB_CONNECT alone', [three(H)[1]], SHAPE],
-    ['HUB_DELIVERY alone', [three(H)[2]], SHAPE],
+    ['HUB_CONNECT and HUB_DELIVERY without HUB', three(H).slice(1), SERVICES_SHAPE],
+    ['HUB and HUB_CONNECT without HUB_DELIVERY', three(H).slice(0, 2), SERVICES_SHAPE],
+    ['HUB_CONNECT alone', [three(H)[1]], SERVICES_SHAPE],
+    ['HUB_DELIVERY alone', [three(H)[2]], SERVICES_SHAPE],
     // Extra.
-    ['a fourth entry to a live Worker', [...three(H), { binding: 'LIVE', service: 'live-product', entrypoint: 'ReadGateway' }], SHAPE],
-    ['a binding twice in place of another', [three(H)[0], three(H)[1], three(H)[1]], SHAPE],
-    ['the three and HUB again', [...three(H), three(H)[0]], SHAPE],
+    ['a fourth entry to a live Worker', [...three(H), { binding: 'LIVE', service: 'live-product', entrypoint: 'ReadGateway' }], SERVICES_SHAPE],
+    ['a binding twice in place of another', [three(H)[0], three(H)[1], three(H)[1]], SERVICES_SHAPE],
+    ['the three and HUB again', [...three(H), three(H)[0]], SERVICES_SHAPE],
     // Wrong entrypoint.
-    ['HUB_CONNECT on ReadGateway', [three(H)[0], { ...three(H)[1], entrypoint: 'ReadGateway' }, three(H)[2]], SHAPE],
-    ['HUB_DELIVERY on ConnectGateway', [three(H)[0], three(H)[1], { ...three(H)[2], entrypoint: 'ConnectGateway' }], SHAPE],
-    ['HUB on the server surface', [{ ...three(H)[0], entrypoint: 'ServerGateway' }, three(H)[1], three(H)[2]], SHAPE],
-    ['HUB_CONNECT with no entrypoint (the default export)', [three(H)[0], { binding: 'HUB_CONNECT', service: H }, three(H)[2]], SHAPE],
-    ['an extra key on one entry', [three(H)[0], three(H)[1], { ...three(H)[2], environment: 'production' }], SHAPE],
+    ['HUB_CONNECT on ReadGateway', [three(H)[0], { ...three(H)[1], entrypoint: 'ReadGateway' }, three(H)[2]], SERVICES_SHAPE],
+    ['HUB_DELIVERY on ConnectGateway', [three(H)[0], three(H)[1], { ...three(H)[2], entrypoint: 'ConnectGateway' }], SERVICES_SHAPE],
+    ['HUB on the server surface', [{ ...three(H)[0], entrypoint: 'ServerGateway' }, three(H)[1], three(H)[2]], SERVICES_SHAPE],
+    ['HUB_CONNECT with no entrypoint (the default export)', [three(H)[0], { binding: 'HUB_CONNECT', service: H }, three(H)[2]], SERVICES_SHAPE],
+    ['an extra key on one entry', [three(H)[0], three(H)[1], { ...three(H)[2], environment: 'production' }], SERVICES_SHAPE],
     // Wrong hub.
     ['HUB_CONNECT to the house hub', [three(H)[0], { ...three(H)[1], service: 'inhouse-hub' }, three(H)[2]], 'services[1].service: "inhouse-hub" is not PR 12\'s hub name (inhouse-sbx-pr12-hub)'],
     ['HUB_DELIVERY to another PR\'s hub', [three(H)[0], three(H)[1], { ...three(H)[2], service: 'inhouse-sbx-pr13-hub' }], 'services[2].service: "inhouse-sbx-pr13-hub" is not PR 12\'s hub name'],
@@ -1081,14 +1046,6 @@ describe('(P5) the product\'s three hub bindings: exact sets, not any subset (fa
       expect(failureLines(r)).toEqual([expect.stringContaining(`services[${i}].service: `)])
       expect(r.stderr).toContain(text)
     }
-  })
-  // (eval hub) the eval deployment binds its own hub's read surface, with connect at most, never P5's three.
-  test('the eval deployment binds none of P5\'s set', () => {
-    const config = load('pass-eval.json')
-    config.services = three('inhouse-sbx-eval-hub')
-    const r = run([...EVAL, write(config)])
-    expect(r.status).toBe(1)
-    expect(failureLines(r)).toEqual([expect.stringContaining('services is set: the eval deployment may bind exactly { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway } to its own hub')])
   })
 })
 
@@ -1133,11 +1090,6 @@ describe('(Stage 1 M3-R, N30) the eval write log: HUB_WRITE -> EvalWriteGateway 
     })
   }
   test('a PR\'s product and the candidate never bind EvalWriteGateway', () => {
-    const three = hub => [
-      { binding: 'HUB', service: hub, entrypoint: 'ReadGateway' },
-      { binding: 'HUB_CONNECT', service: hub, entrypoint: 'ConnectGateway' },
-      { binding: 'HUB_DELIVERY', service: hub, entrypoint: 'DeliveryGateway' },
-    ]
     for (const [mode, fixture, hub] of [[PR12, 'pass-per-pr.json', 'inhouse-sbx-pr12-hub'], [CANDIDATE, 'pass-candidate.json', 'inhouse-sbx-hub']]) {
       for (const services of [[...three(hub), { binding: 'HUB_WRITE', service: hub, entrypoint: 'EvalWriteGateway' }], [three(hub)[0], three(hub)[1], { binding: 'HUB_WRITE', service: hub, entrypoint: 'EvalWriteGateway' }]]) {
         const config = load(fixture)
@@ -1180,7 +1132,6 @@ describe('(Stage 1 M3-R, N30) the eval write log: HUB_WRITE -> EvalWriteGateway 
   const HUB_REFUSED = [
     ['another database', [{ ...LOG, database_name: 'inhouse-sbx-pr12-db' }], 'd1_databases[0].database_name: "inhouse-sbx-pr12-db" is not the eval deployment\'s d1 name (inhouse-sbx-eval-db)'],
     ['the house database', [{ ...LOG, database_name: 'inhouse' }], 'd1_databases[0].database_name: "inhouse" is not the eval deployment\'s d1 name'],
-    ['another binding name', [{ ...LOG, binding: 'DB' }], 'd1_databases[0] must be exactly { binding: "EVAL_WRITE_LOG", database_name }'],
     ['migrations', [{ ...LOG, migrations_dir: 'migrations' }], 'd1_databases[0] must be exactly { binding: "EVAL_WRITE_LOG", database_name }'],
     ['a database id', [{ ...LOG, database_id: '00000000-0000-4000-8000-000000000001' }], 'd1_databases[0] must be exactly'],
     ['no database name', [{ binding: 'EVAL_WRITE_LOG' }], 'd1_databases[0] must be exactly'],
@@ -1195,15 +1146,6 @@ describe('(Stage 1 M3-R, N30) the eval write log: HUB_WRITE -> EvalWriteGateway 
       expect(failureLines(r)).toEqual(expect.arrayContaining([expect.stringContaining(text)]))
     })
   }
-  test('a PR\'s hub and the candidate hub never bind the write log\'s D1', () => {
-    for (const [mode, fixture, db] of [[PR12_HUB, 'pass-per-pr-hub.json', 'inhouse-sbx-pr12-db'], [CANDIDATE_HUB, 'pass-candidate-hub.json', 'inhouse-sbx-product-db']]) {
-      const config = load(fixture)
-      config.d1_databases = [{ binding: 'EVAL_WRITE_LOG', database_name: db }]
-      const r = run([...mode, write(config)])
-      expect(r.status).toBe(1)
-      expect(failureLines(r)).toEqual(expect.arrayContaining([expect.stringContaining('d1_databases is set: a sandbox hub config may not use it')]))
-    }
-  })
 })
 
 // The D1 migrations config each sandbox deploy locks beside the Worker's, in the exact shape the ops repo

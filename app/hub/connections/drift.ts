@@ -34,7 +34,7 @@ import type { HubErrorCode } from '../index/contract'
 import { hubError } from '../index/errors'
 import type { AfterCallContext, BeforeCallContext } from './hooks'
 import type { CallResult } from './call'
-import { freshForCall, listFailed, listRefused, markedStale, readList, withList } from './snapshot'
+import { freshForCall, listFailed, markedStale, readList, withList } from './snapshot'
 import { isWriteMode, readStampDue, type ConnectionToolRecord } from './record'
 import { loadManifests } from '../connectors/mcp/manifests/index'
 import { manifestOf } from './defaults'
@@ -77,15 +77,7 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
       // A script's refresh read the list whether or not it is stored: each failure below keeps its bytes.
       const read = list.bytes !== undefined ? { bytes: list.bytes } : {}
       // Hashing is async; the commit isn't, so every tool is hashed and judged first.
-      let listed: Awaited<ReturnType<typeof readList>>
-      try {
-        listed = await readList(list, ctx.record.binding.transport === 'connector')
-      } catch {
-        // Defence only (readList judges what it can't read as rejected): a list that can't be read is a failed one, and
-        // answers so, never as a list a caller could take for stored.
-        ctx.commit(r => listRefused(r, 'internal', ctx.nowMs))
-        return { ok: false, error: hubError('internal', 'list_unreadable'), sent: 'no', ...read }
-      }
+      const listed = await readList(list, ctx.record.binding.transport === 'connector')
       // A reviewed server's fixed arguments are left out of the schemas stored (call.ts already left its hidden tools out).
       const manifest = manifestOf(ctx.record, await loadManifests())
       // The list answers ok only when this call stored it: a change that broke the fence meanwhile (a confirm, a pause,

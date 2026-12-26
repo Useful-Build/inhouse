@@ -5,17 +5,12 @@
 //  2. a model now off doesn't fall to the turn's own model (as route 29 picks it), so the turn's helpers lose their model;
 //  3. with the switch off the start changes the turn's settings (the egress reads them live then, as before).
 import { describe, expect, it } from 'vitest'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { admitModel } from './admit-model.ts'
-import type { ModelAdmitAnswer, Refusal, SubmitTurn } from './ports.ts'
-import { MEMBER, d1Chat, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import type { ModelAdmitAnswer, SubmitTurn } from './ports.ts'
+import { MEMBER, d1Chat, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const HAIKU = 'claude-haiku-5-5'
 const SONNET = 'claude-sonnet-5-6'
 const OPUS = 'claude-opus-5-6'

@@ -503,7 +503,6 @@ export const STATES: UiState[] = [
   page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "Couldn't load your custom tools."),
 ]
 
-/** Opens a state from a clean demo: a fixed theme, no agent-mark animation, no dot sweep. */
 /**
  * Parks the pointer where it hovers nothing: the window's top right corner, over the page's top edge. Not 0,0: on
  * desktop that corner is inside the sidebar, whose rows wake (turn from quiet to ink) while the pointer is in it, so
@@ -513,6 +512,7 @@ export async function pointerAway(page: Page) {
   await page.mouse.move(page.viewportSize()!.width - 1, 0)
 }
 
+/** Opens a state from a clean demo: a fixed theme, no agent-mark animation, no dot sweep. */
 export async function openState(page: Page, s: UiState, theme: Theme) {
   await page.emulateMedia({ colorScheme: theme })
   const client = mockClient(page)

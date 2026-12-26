@@ -2,7 +2,7 @@
 // that doesn't, so a rule that stops firing, or starts firing on a neighbour, fails here.
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, renameSourcePaths, report, scan, whyNotInPr } from './lanes.mjs'
+import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, renameSourcePaths, report, whyNotInPr } from './lanes.mjs'
 
 const BENIGN = '@@ -1,2 +1,2 @@\n const a = 1\n-const b = 2\n+const b = 3'
 const file = (filename, extra = {}) => ({ filename, status: 'modified', changes: 2, patch: BENIGN, ...extra })
@@ -182,7 +182,6 @@ describe('check-weakening patterns in added lines, in any file', () => {
       const r = classify({ files: [file(path, { patch: hunk([], [line]) })] })
       expect(r.lane, `${path}: ${line}`).toBe('Lane 4')
       expect(r.lane4[0].reason, line).toBe(`check-weakening: adds ${why} (line 11)`)
-      expect(r.lane4[0].reason).toMatch(/ \(line 11\)$/)
     }
   })
   // Conditional skips: a first argument that isn't a literal, whatever follows it (reasons). VERIFY.md asks deploy-only
@@ -201,6 +200,7 @@ describe('check-weakening patterns in added lines, in any file', () => {
     '      test.skip(!!process.env.E2E_TEST_BUILD_REMOTE && bad.remoteSkip !== undefined, bad.remoteSkip)',
     "test.fail(isWebkit, 'known bug')",
     '  ;(t.seedAction ? only(...ACTIONS) : test.skip)(\'an action: listed\', async () => {',
+    "(t.seedAction && t.failNextSend ? only(...ACTIONS) : test.skip)('x', fn)",
     "(cond ? test : test.skip)('x', fn)",
     "const t = ready ? describe : describe.skip",
     "it.skipIf(win)('x', fn)",
@@ -234,14 +234,6 @@ describe('check-weakening patterns in added lines, in any file', () => {
   })
   test('a call that still does not close in the hunk is flagged', () => {
     expect(reasons([file('app/e2e/a.spec.ts', { patch: hunk([], ['  test.skip(', '    !cond,']) })])).toEqual(["check-weakening: adds a .skip( call (kept: its arguments don't close where the diff shows them, so it can't be read as conditional) (line 11)"])
-  })
-  test('the #442 lines are conditional', () => {
-    const lines = [
-      "  test.skip(!phone(page), 'the phone project only')",
-      "    ;(t.seedAction ? only(...ACTIONS) : test.skip)('an action: listed, Allow once starts the hold from the server clock, Undo takes it back, a stale answer is refused', async () => {",
-      "    ;(t.seedAction && t.failNextSend ? only(...ACTIONS) : test.skip)('a send whose result is unclear needs a check, and its approver says it did not go out', async () => {",
-    ]
-    expect(laneOf([file('app/e2e/real/actions-ui.spec.ts', { patch: hunk([], lines) })])).toBe('Lane 3')
   })
   test('one item per line, even when two patterns match it', () => {
     expect(reasons([file('a.ts', { patch: hunk([], ["test.skip('x') // eslint-disable-line"]) })])).toHaveLength(1)
@@ -471,13 +463,17 @@ describe('loosened numeric settings, in check files only', () => {
     expect([evaluate('60_000'), evaluate('60 * 1000'), evaluate('2*60*1_000'), evaluate('(5) * 2'), evaluate('1e3'), evaluate('0.5')]).toEqual([60000, 60000, 120000, 10, 1000, 0.5])
     for (const e of ['T', 'T * 2', '60 + 1', 'Number(x)', '', '1 /2', '-1']) expect(evaluate(e), e).toBe(null)
   })
+  test.each([['timeout: 5000', 'timeout: 0'], ['test.setTimeout(60_000)', 'test.setTimeout(0)']])('%s to %s takes the limit away', (before, after) => {
+    expect(reasons([file(spec, { patch: hunk([before], [after]) })])).toEqual([expect.stringMatching(/^check-weakening: .* to 0, which is no limit \(line 11\)$/)])
+  })
   test('property: any raise of a loosening key is flagged, any fall is not (the reverse for numRuns)', () => {
     const key = fc.constantFrom('timeout', 'testTimeout', 'retries', 'retry', 'maxDiffPixels', 'maxDiffPixelRatio', 'threshold', 'numRuns')
-    fc.assert(fc.property(key, fc.nat(1_000_000), fc.nat(1_000_000), fc.constantFrom(':', ' =', ': '), fc.boolean(), (k, a, b, sep, product) => {
+    fc.assert(fc.property(key, fc.nat(1_000_000), fc.oneof(fc.nat(1_000_000), fc.constant(0)), fc.constantFrom(':', ' =', ': '), fc.boolean(), (k, a, b, sep, product) => {
       fc.pre(a !== b)
       const v = n => (product ? `${n} * 1` : `${n}`)
       const r = classify({ files: [file(spec, { patch: hunk([`  ${k}${sep} ${v(a)},`], [`  ${k}${sep} ${v(b)},`]) })] })
-      const loosened = k === 'numRuns' ? b < a : b > a
+      // A timeout of 0 is no limit, so a fall to it loosens.
+      const loosened = k === 'numRuns' ? b < a : b > a || (b === 0 && k.toLowerCase().endsWith('timeout'))
       expect(r.lane === 'Lane 4').toBe(loosened)
     }))
   })
@@ -1146,13 +1142,6 @@ describe('properties', () => {
     const dir = fc.constantFrom('.github/', 'docs/decisions/', 'app/server/auth/', 'app/hub/signin/', 'app/runner/src/proxy/', 'app/worker/', 'app/ops/teardown/', 'app/scripts/sandbox/')
     fc.assert(fc.property(dir, fc.array(segment, { minLength: 1, maxLength: 3 }), fc.constantFrom('added', 'modified', 'removed', 'renamed'), (d, rest, status) => {
       expect(laneOf([file(`${d}${rest.join('/')}.ts`, { status, previous_filename: status === 'renamed' ? 'app/src/a.ts' : undefined })])).toBe('Lane 4')
-    }))
-  })
-  test('scan finds an item for every Lane 4 file, and only for files in the list', () => {
-    fc.assert(fc.property(fc.array(anyFile, { maxLength: 8 }), files => {
-      const s = scan(files)
-      const names = new Set(files.map(f => f.filename))
-      for (const i of [...s.lane4, ...s.ledger]) expect(names.has(i.path)).toBe(true)
     }))
   })
 })

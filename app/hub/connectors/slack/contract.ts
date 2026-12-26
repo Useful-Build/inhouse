@@ -4,9 +4,6 @@ import type { NoticeLinkKind } from '../../index/contract.js'
 
 export type { DeliveryGateway, PostNoticeRequest, SlackChannel } from '../../index/contract.js'
 
-/** Why `postNotice` refused a channel: the `connect_refused` error's detail. */
-export type ChannelRefusal = 'shared_channel' | 'archived' | 'not_public' | 'not_member' | 'not_found'
-
 /** What `slackPost` takes (the SignIn stub method), and so `postToSlack` (the outbox's). */
 export type SlackPostRequest = { channelId: string; title: string; text: string; link?: { kind: NoticeLinkKind; id?: string } }
 

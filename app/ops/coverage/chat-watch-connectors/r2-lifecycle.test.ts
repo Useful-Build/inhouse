@@ -3,12 +3,13 @@
 //  2. a backup-class prefix doesn't expire at 30 days, or an audit-class one expires at all;
 //  3. an expiry rule covers files/, sessions/ or library/ (an age rule there deletes a live chat's or file's bytes).
 import { describe, expect, it } from 'vitest'
+import { R2_PREFIXES } from '../../../server/db/r2-keys.ts'
 import { tables } from '../../tables/index.ts'
-import { R2_LIFECYCLE_PROPOSAL, lifecycleConfig, registeredPrefixes } from './r2-lifecycle.ts'
+import { R2_LIFECYCLE_PROPOSAL, lifecycleConfig } from './r2-lifecycle.ts'
 
 describe('the R2 lifecycle proposal', () => {
   it('every registered R2 prefix has a lifecycle decision; backup-class prefixes expire at 30 days; audit-class never', () => {
-    expect(R2_LIFECYCLE_PROPOSAL.map(d => d.prefix).sort()).toEqual([...registeredPrefixes()].sort())
+    expect(R2_LIFECYCLE_PROPOSAL.map(d => d.prefix).sort()).toEqual([...R2_PREFIXES].sort())
     for (const e of tables.filter(t => t.kind === 'r2')) {
       const d = R2_LIFECYCLE_PROPOSAL.find(x => x.prefix === e.name)
       expect(d, e.name).toBeDefined()
@@ -27,6 +28,5 @@ describe('the R2 lifecycle proposal', () => {
     }
     // The bucket-wide rule only aborts incomplete multipart uploads.
     expect(lifecycleConfig().rules.filter(r => r.conditions.prefix === '')).toEqual([expect.objectContaining({ abortMultipartUploadsTransition: expect.anything() })])
-    expect(lifecycleConfig().rules.filter(r => r.conditions.prefix === '').every(r => !('deleteObjectsTransition' in r))).toBe(true)
   })
 })

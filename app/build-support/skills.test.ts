@@ -133,8 +133,10 @@ describe('each SKILL.md', () => {
   })
 })
 
-/** The skill's own `safe_cell`, run here as a port of the documented rule (the regex is copied from the file, checked below). */
-const NUMBER = /^[+-]?\$?\d[\d,]*(\.\d+)?%?$/
+/** The skill's own `safe_cell`, run here as a port of the documented rule (the regex is read from the file). */
+const pattern = /NUMBER = re\.compile\(r"([^"]+)"\)/.exec(text('spreadsheet'))?.[1]
+if (pattern === undefined) throw new Error("the spreadsheet skill's safe_cell has no NUMBER pattern")
+const NUMBER = new RegExp(`^(?:${pattern})$`)
 const safeCell = (v: string): string => {
   if (v === '') return v
   if (['=', '@', '\t', '\r'].includes(v[0]!)) return `'${v}`

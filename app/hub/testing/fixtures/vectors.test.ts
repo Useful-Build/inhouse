@@ -7,7 +7,6 @@ import { fixtures, LEGACY, MODERN } from './kit'
 
 describe('modern vectors (2026-07-28)', () => {
   it.each(MODERN_VECTORS.map(v => [v.id, v] as const))('%s', async (_id, v) => {
-    expect(v.rule.length).toBeGreaterThan(10)
     const fx = fixtures()
     expect(await normalise(await fx.fetch(vectorRequest(v, MODERN)))).toMatchObject(v.expect)
   })
@@ -15,7 +14,6 @@ describe('modern vectors (2026-07-28)', () => {
 
 describe('legacy vectors (2025-11-25)', () => {
   it.each(LEGACY_VECTORS.map(v => [v.id, v] as const))('%s', async (_id, v) => {
-    expect(v.rule.length).toBeGreaterThan(10)
     const fx = fixtures()
     const session = JSON.stringify(v.request.headers).includes('{session}') ? (await fx.fetch(legacyInitialize(`${LEGACY}/mcp`, 99))).headers.get('Mcp-Session-Id')! : undefined
     expect(await normalise(await fx.fetch(vectorRequest(v, LEGACY, session)))).toMatchObject(v.expect)

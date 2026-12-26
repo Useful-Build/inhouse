@@ -17,7 +17,7 @@ import { avatarName, initials, memberFor, photoOf, userName } from '../state/der
 import { useAgentData, useAgentState, useUi } from '../state/store'
 import { Icon as BaseIcon } from '@/components/ui/icon'
 import { ICON_NAMES, type IconName } from './icon-manifest'
-import { logoSrc } from './logo'
+import { logoSrc } from '../../shared/logo-keys'
 import { RELAY } from './relay'
 import { NO_MOTION } from './motion'
 import { TAP, TAP_Y } from './fields'

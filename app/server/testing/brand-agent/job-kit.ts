@@ -1,6 +1,8 @@
 // The job engine's test fakes: the texts port, the owner's membership read, the settings read and the bell
 // notice, each a field a test sets, with what the engine asked for recorded. `wireJobs(h)` wires them on a harness's
 // engine (again after every `restart()`, as index.ts does on every start).
+import type { RunEventBody } from '../../../shared/protocol/index.ts'
+import { ev } from './core-harness.ts'
 import type { Harness } from './core-harness.ts'
 import type { JobDeps, JobNotice, JobTurnSettings } from '../../do/brand-agent/jobs/types.ts'
 
@@ -11,6 +13,11 @@ export interface FakeJobDeps extends JobDeps {
   settingsAnswer: JobTurnSettings | { refused: 'model_off' | 'invalid' }
   notifyThrows: { on: boolean }
 }
+
+/** A checkpoint at `n` entries. */
+export const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
+/** A job's step that ran out of turns, its session saved at `n` entries. */
+export const maxTurns = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), ev.text('working'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
 
 export const CARRY_ON = (n: number) => `carry on ${n}`
 export const AFTER_CUT_OFF = (n: number) => `after cut off ${n}`

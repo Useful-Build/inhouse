@@ -25,7 +25,7 @@
 //
 // Rules: as ./index.ts. Reached only from ./index.ts, so the deployable bundle drops it.
 import type { WireEntry, WireLog } from '../../test/upstreams/mcp/wire'
-import type { FakeStorage } from './write-store'
+import { type FakeStorage, unconfirmedWrites } from './write-store'
 
 /** Bumped when the kept shape changes (WireEntry, or this layout): a kept log of another version is dropped. */
 export const FIXTURE_LOG_VERSION = 1
@@ -38,12 +38,6 @@ type Meta = { v: number; seq: number }
 const isMeta = (v: unknown): v is Meta =>
   typeof v === 'object' && v !== null && (v as Meta).v === FIXTURE_LOG_VERSION && Number.isSafeInteger((v as Meta).seq) && (v as Meta).seq >= 0
 
-/** The async KV API takes at most 128 keys per call. */
-const KEYS_PER_CALL = 128
-const loud = (what: string) => (e: unknown) => {
-  console.error(`fixture log store: ${what} failed (${e instanceof Error ? e.name : 'error'}); the DO resets`)
-}
-
 /**
  * Binds `log` to `storage`: puts back the log kept there when this code wrote it (none kept, or kept by other code:
  * drops what's kept and writes this log over it), then keeps every later change. Answers whether a kept log was put back.
@@ -51,16 +45,7 @@ const loud = (what: string) => (e: unknown) => {
 export function bindFixtureLogStore(log: WireLog, storage: FakeStorage): boolean {
   const { kv } = storage
   const entryKeys = () => [...kv.list({ prefix: ENTRY_PREFIX })].map(([k]) => k)
-  const del = (keys: string[]) => {
-    for (let i = 0; i < keys.length; i += KEYS_PER_CALL) {
-      void storage.delete(keys.slice(i, i + KEYS_PER_CALL), { allowUnconfirmed: true }).catch(loud('a delete'))
-    }
-  }
-  const put = (entries: [string, unknown][]) => {
-    for (let i = 0; i < entries.length; i += KEYS_PER_CALL) {
-      void storage.put(Object.fromEntries(entries.slice(i, i + KEYS_PER_CALL)), { allowUnconfirmed: true }).catch(loud('a put'))
-    }
-  }
+  const { del, put } = unconfirmedWrites(storage, 'fixture log store')
   const meta = kv.get<unknown>(FIXTURE_LOG_META_KEY)
   const restored = isMeta(meta)
   if (restored) {

@@ -1,6 +1,5 @@
 // Re-exported from `shared/taint/` so existing egress callers keep their import path.
 export {
-  decodePercentTwoRounds,
   extractArgCandidates,
   extractTokens,
   extractUrlTokens,

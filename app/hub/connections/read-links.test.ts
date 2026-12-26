@@ -7,12 +7,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { FIXTURE_DOMAIN, HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
-import * as G from './gateway'
 import { objectOps } from './hooks'
 import { connectionReads } from './read'
 import { MAX_RESULT_BYTES } from '../registry/registry'
-import type { ConnectionRecord } from './record'
-import { binding, ConnWorld, firstAdmin, server } from './testing/kit'
+
+import { ConnWorld, connectTools } from './testing/kit'
 
 // The node project ships the deployable manifests; these tests also see the fixtures', as the workers project does, so
 // `/lossy-known/mcp` is a server whose review names a link host and `/open/mcp` one no manifest knows.
@@ -38,19 +37,7 @@ beforeEach(() => {
   w.ops = objectOps
 })
 
-const record = (slug: string): ConnectionRecord => w.raw(`mcp:${slug}`) as ConnectionRecord
-async function ready(slug: string, url: string) {
-  const p = await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(url) })
-  expect(p.ok, JSON.stringify(p)).toBe(true)
-  const t = await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: `mcp:${slug}` })
-  expect(t.ok, JSON.stringify(t)).toBe(true)
-  const r = record(slug)
-  const c = await G.confirmConnectionTools(w.deps(), server, {
-    actor: firstAdmin, accountId: `mcp:${slug}`, generation: r.generation, ifRev: r.policyRev,
-    tools: [{ name: 'notes_search', defHash: r.tools.find(x => x.name === 'notes_search')!.defHash, mode: 'read' }],
-  })
-  expect(c.ok, JSON.stringify(c)).toBe(true)
-}
+const ready = (slug: string, url: string) => connectTools(w, { slug, url, modes: { notes_search: 'read' } })
 /** Every `tools/call` is answered with `result` instead of the fixture's own. */
 const answering = (result: Record<string, unknown>) => async (req: Request, next: Upstream) => {
   const body = req.method === 'POST' ? ((await req.clone().json().catch(() => null)) as { id?: unknown; method?: string } | null) : null

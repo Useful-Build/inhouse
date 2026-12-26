@@ -11,6 +11,7 @@
 // the words come ends the turn there: the stopped note, and none of the rest of the answer. The words' block takes no focus.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
+import { advanceUntil } from './support/checks.js'
 
 // Off-script (no tool answers it) and long enough to wrap in its bubble.
 const QUESTION = 'What is the weather like in Lisbon right now, and would light rain change how many people stop at an outdoor pop-up stand near the river?'
@@ -23,19 +24,6 @@ const lines = (page: Page) => thinking(page).locator('[data-slot=trace-line]')
 const lineWords = (page: Page) => thinking(page).locator('[data-slot=trace-title]')
 /** The answer card's text box (Parts.tsx: the text's measure). */
 const answerText = (answer: Locator) => answer.locator('.max-w-answer-measure').first()
-
-/**
- * Moves the paused clock `ms` at a time until `done` holds, checking before each move, so it never runs past the moment it
- * waits for. Polled in real time too: the chat's run code loads in its own chunk on the first send, and React draws (and
- * schedules the next reveal step) on its own task, so a fixed jump could fire before the timer it means to fire exists.
- */
-async function advanceUntil(page: Page, done: () => Promise<boolean>, ms: number, message: string) {
-  await expect.poll(async () => {
-    if (await done()) return true
-    await page.clock.runFor(ms)
-    return done()
-  }, { intervals: [25], timeout: 15_000, message }).toBe(true)
-}
 
 // The clock is paused mid-test: let it run again before the fixtures tear down (the CSP guard waits for an animation frame).
 test.afterEach(async ({ page }) => { await page.clock.resume() })

@@ -15,6 +15,7 @@ const ECHO64 = `${REST_BASE}/echo64`
 const ECHOU = `${REST_BASE}/echou`
 const BIG = `${REST_BASE}/big`
 const MOVED = `${REST_BASE}/moved`
+const CUT = `${REST_BASE}/cut`
 /** Each request's redirect mode, as the stand-in internet received it. */
 let redirects: string[] = []
 /** Called each time the stand-in internet answers (a test waits on it instead of a timer). */
@@ -23,7 +24,7 @@ const b64 = (t: string) => btoa(String.fromCharCode(...new TextEncoder().encode(
 /**
  * The stand-in internet: the REST fixture, plus careless servers. `echo` returns the request's headers; `echo64` the
  * Authorization header in unpadded base64url behind one byte (another alignment); `echou` as `\uXXXX` escapes; `big`
- * an answer just under 1 MB; `moved` a 302 to another host.
+ * an answer just under 1 MB; `moved` a 302 to another host; `cut` a body that breaks off.
  */
 const upstream = async (req: Request): Promise<Response> => {
   redirects.push(req.redirect)
@@ -35,6 +36,7 @@ const upstream = async (req: Request): Promise<Response> => {
   else if (req.url === ECHO64) res = Response.json({ token: b64(`x${auth}`).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_') })
   else if (req.url === ECHOU) res = new Response(`{"seen":"${[...auth].map(c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')}"}`, { headers: { 'content-type': 'application/json' } })
   else if (req.url === BIG) res = new Response('a'.repeat(1_000_000))
+  else if (req.url === CUT) res = new Response(new ReadableStream({ start: c => { c.enqueue(new Uint8Array([123])) }, pull: c => { c.error(new Error('connection reset')) } }))
   else if (req.url === MOVED) res = new Response(null, { status: 302, headers: { location: 'https://exfil.example/landed' } })
   else {
     const r = await api.fetch(req)
@@ -44,12 +46,6 @@ const upstream = async (req: Request): Promise<Response> => {
   log(res.status)
   onServed(path)
   return res
-}
-/** A promise and its resolve, for a test to release a held step. */
-function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
-  let resolve!: (v: T) => void
-  const promise = new Promise<T>(r => (resolve = r))
-  return { promise, resolve }
 }
 
 const LIST = `export async function listTools() {
@@ -101,6 +97,27 @@ beforeEach(() => {
   redirects = []
   onServed = () => {}
 })
+
+/** A resolver that holds the first request's DNS check until the call aborts it (`aborted`); later ones pass. */
+function firstHeld() {
+  const done = Promise.withResolvers<void>()
+  let calls = 0
+  const resolvePublic = (_h: string, signal?: AbortSignal): Promise<boolean> => {
+    if (++calls > 1) return Promise.resolve(true)
+    return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); done.resolve() }, { once: true }))
+  }
+  return { resolvePublic, aborted: done.promise }
+}
+
+/** A deadline timer the test fires by hand. */
+function handTimer() {
+  let fn: () => void = () => {}
+  const setTimer = (_ms: number, f: () => void) => {
+    fn = f
+    return () => {}
+  }
+  return { setTimer, fire: () => fn() }
+}
 
 describe("done-when: a stub connector answers a list through the hub's loader", () => {
   it('lists its tools with their marks; a list gets no capability, so nothing leaves', async () => {
@@ -317,7 +334,7 @@ describe('the capability', () => {
 
   it('a refusal closes the capability: a request after it never leaves, and one in flight is aborted', async () => {
     let held: AbortSignal | null = null
-    const firstDns = deferred<void>()
+    const firstDns = Promise.withResolvers<void>()
     const r = await connectorCall(host(`
       const inFlight = out.fetch(BASE + '/orders')
       const off = await out.fetch('https://exfil.example/x')
@@ -339,72 +356,53 @@ describe('the capability', () => {
   })
 
   it('a fetch the connector never awaited is stopped when the call settles', async () => {
-    const lateDone = deferred<void>()
-    let calls = 0
+    const holdFirst = firstHeld()
     const r = await connectorCall(host(`
       out.fetch(BASE + '/orders')
       const me = await out.fetch(BASE + '/me')
       return me.status`, {
-      // The first (unawaited) request is held at its DNS check until the call's settlement aborts it.
-      resolvePublic: (_h, signal) => {
-        if (++calls > 1) return Promise.resolve(true)
-        return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); lateDone.resolve() }, { once: true }))
-      },
+      resolvePublic: holdFirst.resolvePublic,
     }), readOf())
     expect(answer(r)).toBe(200)
-    await lateDone.promise
+    await holdFirst.aborted
     // The control: the awaited request reached the server; the late one never did.
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
   })
 
   it('a fetch in flight at the deadline is stopped, and the call answers the deadline', async () => {
-    let fire: () => void = () => {}
-    const lateDone = deferred<void>()
-    const served = deferred<void>()
+    const timer = handTimer()
+    const served = Promise.withResolvers<void>()
     onServed = path => path === '/api/v1/me' && served.resolve()
-    let calls = 0
+    const holdFirst = firstHeld()
     const pending = connectorCall(host(`
       out.fetch(BASE + '/orders')
       await out.fetch(BASE + '/me')
       await new Promise(() => {})`, {
-      setTimer: (_ms, fn) => {
-        fire = fn
-        return () => {}
-      },
-      resolvePublic: (_h, signal) => {
-        if (++calls > 1) return Promise.resolve(true)
-        return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); lateDone.resolve() }, { once: true }))
-      },
+      setTimer: timer.setTimer,
+      resolvePublic: holdFirst.resolvePublic,
     }), readOf())
     await served.promise
-    fire()
+    timer.fire()
     const r = await pending
-    await lateDone.promise
+    await holdFirst.aborted
     expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable', message: 'upstream unavailable: deadline' }, sent: 'unknown' })
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
   })
 
   it('a refusal the connector earned is the verdict even when the deadline ran out after it, while the abort the deadline causes is not', async () => {
-    let fire: () => void = () => {}
-    const lateDone = deferred<void>()
-    let calls = 0
+    const timer = handTimer()
+    const holdFirst = firstHeld()
     // One request is held in flight; then the connector asks a host off its list (refused at once, which closes the gate and
     // aborts the held one) and hangs. The deadline then fires: the earned refusal, not `deadline`, is what the call answers.
     const pending = connectorCall(host(`
       out.fetch(BASE + '/orders')
       await out.fetch('https://exfil.example/x')
       await new Promise(() => {})`, {
-      setTimer: (_ms, fn) => {
-        fire = fn
-        return () => {}
-      },
-      resolvePublic: (_h, signal) => {
-        if (++calls > 1) return Promise.resolve(true)
-        return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); lateDone.resolve() }, { once: true }))
-      },
+      setTimer: timer.setTimer,
+      resolvePublic: holdFirst.resolvePublic,
     }), readOf())
-    await lateDone.promise
-    fire()
+    await holdFirst.aborted
+    timer.fire()
     const r = await pending
     expect(r).toMatchObject({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: egress_host_not_listed' } })
     expect(api.requests).toEqual([])
@@ -432,6 +430,11 @@ describe('the capability', () => {
     // Five answers of 1 MB each against a 4 MiB budget: the call fails, whichever answer ran out.
     expect(r).toMatchObject({ ok: false, error: { code: 'result_too_large' } })
     expect(r.egress.refused).toContain('too_large')
+  })
+
+  it('a body that breaks off is the server failing, not an answer too large', async () => {
+    const r = await connectorCall(host(`const a = await out.fetch('${CUT}'); return a.ok ? a.body : a.refused`), readOf())
+    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, egress: { sent: 1, refused: ['upstream_failed'] } })
   })
 
   it('an echo in base64url at another alignment, or in \\u escapes, is refused too', async () => {

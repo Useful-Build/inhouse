@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Markdown } from './renderer'
 import { rehypeNumberBlocks } from './plugins'
-import { DRAWING_BOX_PX, DiagramCard, MIN_FIGURE_SCALE, figureBoxStyle } from './diagram'
+import { DRAWING_BOX_PX, DiagramCard, figureBoxStyle } from './diagram'
 import { figureSizeOf } from './figure-cache'
 import { MERMAID_CONFIG, readTheme } from './diagram-theme'
 import { endsInOpenFence } from './policy'
@@ -134,7 +134,6 @@ describe('the inline figure fits the card', () => {
   const card = (w: number) => renderToStaticMarkup(createElement(DiagramCard, { n: 1, source: FLOW, view: { kind: 'ready', svg: sized(w) } }))
 
   it('is as wide as the figure but never wider than the card, and never under 70% of its width', () => {
-    expect(MIN_FIGURE_SCALE).toBe(0.7)
     // Narrow: natural size (the card is wider than 400px, so min() picks 400px).
     expect(figureBoxStyle(sized(400))).toEqual({ width: 'min(100%, 400px)', minWidth: '280px' })
     // Slightly wide: the card's width wins in min(); the floor (490px) is below any card of 588px.

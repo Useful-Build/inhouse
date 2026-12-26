@@ -548,7 +548,6 @@ export class ModelGate {
       if (computed === null) return true
       args = computed
       this.sql.exec("UPDATE ledger_queue SET state = 'sent', args_json = ? WHERE turn_id = ? AND n = ?", JSON.stringify(args), turnId, q.n)
-      if (q.op === 'close') this.sql.exec('UPDATE model_calls SET close_sent = 1 WHERE turn_id = ? AND call_id = ?', turnId, q.call_id)
     } else {
       args = JSON.parse(q.args_json!) as typeof args
     }
@@ -650,7 +649,6 @@ export class ModelGate {
         return
       }
       case 'close':
-        this.sql.exec('UPDATE model_calls SET close_answered = 1 WHERE turn_id = ? AND call_id = ?', turnId, q.call_id)
         this.maybeSettle(turnId)
         return
       case 'settle':
@@ -699,7 +697,6 @@ export class ModelGate {
         return
       }
       case 'close':
-        this.sql.exec('UPDATE model_calls SET close_answered = 1 WHERE turn_id = ? AND call_id = ?', turnId, q.call_id)
         this.maybeSettle(turnId)
         return
       case 'settle':

@@ -305,8 +305,8 @@ describe('an Admin\'s export holds a routine run\'s ids only where route 33 show
       const slot = await insertSlot({ routine_id: r.id, local_date: '2097-01-01', claimed_at_ms: BASE, creator_id: creator, chat_id: ids.chat, run_id: ids.run, turn_id: ids.turn })
       const item = `p_${who}${tag}`
       await db.batch([
-        recordActivity(db, { template: 'morning_check_ran', fields: { items: 1 }, kind: 'read', trace: ids.run, atMs: BASE }, { source: 'routine-slot', key: slot.slot_key }),
-        recordActivity(db, { template: 'routine_lost', fields: {}, kind: 'problem', trace: ids.run, atMs: BASE }, { source: 'routine-slot', key: `${slot.slot_key}|lost` }),
+        recordActivity(db, { template: 'morning_check_ran', fields: { items: 1 }, trace: ids.run, atMs: BASE }, { source: 'routine-slot', key: slot.slot_key }),
+        recordActivity(db, { template: 'routine_lost', fields: {}, trace: ids.run, atMs: BASE }, { source: 'routine-slot', key: `${slot.slot_key}|lost` }),
         db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, 'late-orders', '2097-01-01', ?, ?, ?, ?, ?)")
           .bind(item, slot.slot_key, BASE, ids.run, JSON.stringify({ id: item, title: `Item ${who}`, routineRun: ids.run }), BASE),
       ])

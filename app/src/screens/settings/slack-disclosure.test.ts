@@ -8,6 +8,7 @@
 //     to remove it (or someone who can't remove it there is sent there).
 import { describe, expect, it, vi } from 'vitest'
 import type { Me } from '../../../shared/contract/me'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
@@ -31,12 +32,7 @@ const view = (l: List, canEdit = true): View => ({
 const meAs = (role: Me['role']): Me => ({ ...agent.me()!, role })
 function page(v: View, role: Me['role'], product = true) {
   const opened: string[] = []
-  const e: Env = {
-    agent: agent.getSnapshot(), data: { ...agent.read(), tools: { ...agent.read().tools, connected: ['slack'] } }, spent: agent.read().usage.total, phone: false,
-    openPop: noop, openSettings: t => opened.push(t), newChat: noop, goSkills: noop, togglePause: noop,
-    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-    me: meAs(role), invite: noop, removeMember: noop, product, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify: v,
-  }
+  const e = testEnv(agent, { data: { ...agent.read(), tools: { ...agent.read().tools, connected: ['slack'] } }, openSettings: t => opened.push(t), me: meAs(role), product, notify: v })
   const p = settingsPage('team-slack', e)
   return { rows: p.sections.flatMap(s => s.rows), opened }
 }

@@ -9,7 +9,7 @@
 import { describe, expect, test } from 'vitest'
 import { createScriptedModel, SCENARIOS } from '../../test/scripted-model/index.ts'
 import { HARNESS_MODEL } from '../../test/scripted-model/scenarios.ts'
-import { JOB_RUN_DONE, JOB_RUN_STEPS, SOAK_DONE, SOAK_STEP_SECONDS, SOAK_STEP_TIMEOUT_MS, SOAK_STEPS, stepIdPrefix } from '../../test/scripted-model/scenarios/jobs.ts'
+import { JOB_RUN_DONE, SOAK_DONE, SOAK_STEP_SECONDS, SOAK_STEP_TIMEOUT_MS, SOAK_STEPS, stepIdPrefix } from '../../test/scripted-model/scenarios/jobs.ts'
 
 type Msg = { role: 'user' | 'assistant'; content: unknown }
 type Tool = { type: 'tool_use'; id: string; name: string; input: { command: string } }
@@ -48,7 +48,6 @@ describe('long-job-run', () => {
     const { ids, final } = await play('long-job-run', 'abc123xyz', new Set([2]))
     expect(ids).toEqual(['toolu_jobrun_abc123xyz_1_0', 'toolu_jobrun_abc123xyz_2_0', 'toolu_jobrun_abc123xyz_2_1', 'toolu_jobrun_abc123xyz_3_0'])
     expect(final).toBe(JOB_RUN_DONE)
-    expect(JOB_RUN_STEPS).toBe(3)
   })
   test("a step's command is one the Bash guard allows and writes its line", async () => {
     const { answer } = await ask('long-job-run', [{ role: 'user', content: 'scenario:long-job-run run=abc123xyz Go.' }])

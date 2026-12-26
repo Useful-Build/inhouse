@@ -494,8 +494,8 @@ export interface AgentClient {
   // ---------- The agent's actions, the permissions and the questions ----------
   // Plain calls: none changes the snapshot or sends a notice. Each resolves with the server's answer or rejects with an
   // `AgentError`, and the card that asked says what happened. A 401, or a 403 for someone who left the team, puts the
-  // client in the signed-out state as any read does. The demo's actions and permissions are its sample ones
-  // (mock-actions.ts); it has no questions: that list is empty and every answer is refused (not found).
+  // client in the signed-out state as any read does. The demo's actions, permissions and questions are its
+  // sample ones (mock-actions.ts).
   /** Route 120: the cards this person may see, newest first, narrowed to some states or one chat. */
   actions(filter?: ActionFilter): Promise<ActionCard[]>
   /** Route 121: one card. Rejects with not found for one this person may not see. */
@@ -510,7 +510,6 @@ export interface AgentClient {
    * (shared/question-answers.ts `ownWords`): nothing goes out, and the agent drafts it again as a new card.
    */
   answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: AnswerCovers, changeNote?: string): Promise<ActionCard>
-  /** Route 123: takes an approved action back during its hold. Once it started going out: `conflict` with the card as it is now. */
   /**
    * Route 124: says whether a "Needs a check" action went out (`sent`) or not (`failed`). The approver or an admin only. A
    * batch's unclear items are settled one at a time: `item` is its position; a single card's takes none. A whole fix's step is settled on its own id and rev,

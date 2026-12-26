@@ -22,10 +22,8 @@ import { priceWorst } from '../model/pricing.ts'
 import { admitModel } from '../do/brand-agent/admit-model.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
 import { hashOf, partsOf } from '../testing/brand-agent/admit-parts.ts'
-import { inAgent, settle } from '../testing/brand-agent/core-harness.ts'
+import { inAgent, settle, ok } from '../testing/brand-agent/core-harness.ts'
 import type { Harness as AgentHarness } from '../testing/brand-agent/core-harness.ts'
-import type { SendTurnResult } from '../../shared/contract/runs.ts'
-import type { Refusal } from '../do/brand-agent/ports.ts'
 
 const MSG = '/model/v1/messages'
 const SONNET = 'claude-sonnet-5-6'
@@ -289,10 +287,6 @@ describe('a cut on the loose byte bound (failure 7)', () => {
 })
 
 describe('on the real gate and the ledger fake (failure 2)', () => {
-  const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-    if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-    return r
-  }
   /** The egress over the harness's BrandAgent: its token, gate, lease and close, the money in cap mode. */
   async function wired(a: AgentHarness, cap: number, spent = 0): Promise<{ h: Harness; turnId: string }> {
     a.usage.capMicro = cap
@@ -348,10 +342,6 @@ describe('on the real gate and the ledger fake (failure 2)', () => {
 })
 
 describe('a call granted beside its extend (failure 8)', () => {
-  const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-    if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-    return r
-  }
   /** The egress over the harness's BrandAgent, $10 cap, nothing spent, the ledger's extends held until `out()`. */
   async function riding(a: AgentHarness): Promise<{ h: Harness; turnId: string; out: () => void; renews: string[] }> {
     a.usage.capMicro = 10_000_000

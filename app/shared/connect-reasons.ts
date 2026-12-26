@@ -1,7 +1,7 @@
 // What each plain reason says, in words. The hub's list of codes is `CONNECT_REASONS` in
 // app/hub/connections/reasons.ts; it travels as `connect_refused: <reason>` and the API answers it as `error.reason`.
 // This file holds the sentences and the closed list the product and the browser check a code against (the client bundle
-// imports nothing from the hub at run time, so the list is written out; the type checks below keep it equal to the hub's,
+// imports nothing from the hub at run time, so the list is written out; its `satisfies` keeps it equal to the hub's,
 // and reasons.test.ts keeps the two arrays equal too). One sentence per code, plain, no server text and no address.
 import type { ConnectReason } from '../hub/connections/reasons.ts'
 
@@ -47,10 +47,6 @@ export const REASON_SIGNIN_CHANGED = 'signin_changed' as const satisfies Connect
 
 /** The codes, in the list's order: the error body's `reason` accepts each (shared/contract/common.ts), so a browser reads a refusal's reason. */
 export const CONNECT_REASON_CODES = Object.keys(CONNECT_REASON_TEXT) as [ConnectReasonCode, ...ConnectReasonCode[]]
-
-// Both directions: a code added to one list and not the other fails the type check.
-type SameCodes = [ConnectReason] extends [ConnectReasonCode] ? ([ConnectReasonCode] extends [ConnectReason] ? true : never) : never
-export const CONNECT_REASONS_MATCH: SameCodes = true
 
 export const isConnectReasonCode = (v: unknown): v is ConnectReasonCode => typeof v === 'string' && Object.hasOwn(CONNECT_REASON_TEXT, v)
 

@@ -32,8 +32,24 @@ export interface FakeStorage {
 
 /** The async KV API takes at most 128 keys per call. */
 const KEYS_PER_CALL = 128
-const loud = (what: string) => (e: unknown) => {
-  console.error(`fake write store: ${what} failed (${e instanceof Error ? e.name : 'error'}); the DO resets`)
+
+/** Unconfirmed writes in the KV's key batches; a failed one is said aloud under `label`. */
+export function unconfirmedWrites(storage: FakeStorage, label: string) {
+  const loud = (what: string) => (e: unknown) => {
+    console.error(`${label}: ${what} failed (${e instanceof Error ? e.name : 'error'}); the DO resets`)
+  }
+  return {
+    del(keys: string[]): void {
+      for (let i = 0; i < keys.length; i += KEYS_PER_CALL) {
+        void storage.delete(keys.slice(i, i + KEYS_PER_CALL), { allowUnconfirmed: true }).catch(loud('a delete'))
+      }
+    },
+    put(entries: [string, unknown][]): void {
+      for (let i = 0; i < entries.length; i += KEYS_PER_CALL) {
+        void storage.put(Object.fromEntries(entries.slice(i, i + KEYS_PER_CALL)), { allowUnconfirmed: true }).catch(loud('a put'))
+      }
+    },
+  }
 }
 
 export const WRITE_STORE_CORE_KEY = 'test-fakes:shopify-write:core'
@@ -50,6 +66,7 @@ export type WriteStore = { save: () => void; restored: boolean }
  */
 export function bindWriteStore(fake: FakeShopifyWriteUpstream, storage: FakeStorage): WriteStore {
   const { kv } = storage
+  const writes = unconfirmedWrites(storage, 'fake write store')
   const core = kv.get<unknown>(WRITE_STORE_CORE_KEY)
   const logs = () => Object.fromEntries(WRITE_LOG_NAMES.map(n => [n, [...kv.list({ prefix: logPrefix(n) })].map(([, v]) => v)]))
   const restored = core !== undefined && fake.restore(core, logs() as Pick<FakeShopifyWriteUpstream, WriteLogName>)
@@ -73,12 +90,8 @@ export function bindWriteStore(fake: FakeShopifyWriteUpstream, storage: FakeStor
     }
     // Deletes first, then puts (a key a reset cleared and a later entry wrote again ends written): the KV applies
     // unawaited writes in the order they're made.
-    for (let i = 0; i < gone.length; i += KEYS_PER_CALL) {
-      void storage.delete(gone.slice(i, i + KEYS_PER_CALL), { allowUnconfirmed: true }).catch(loud('a delete'))
-    }
-    for (let i = 0; i < puts.length; i += KEYS_PER_CALL) {
-      void storage.put(Object.fromEntries(puts.slice(i, i + KEYS_PER_CALL)), { allowUnconfirmed: true }).catch(loud('a put'))
-    }
+    writes.del(gone)
+    writes.put(puts)
   }
   fake.onChange = save
   save()

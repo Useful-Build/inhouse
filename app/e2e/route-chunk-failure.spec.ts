@@ -27,10 +27,14 @@ async function openUsage(page: Page) {
 const crashHeading = (page: Page) => page.getByRole('heading', { name: 'Something went wrong.' })
 
 test('A lazy chunk that fails once reloads into the route, keeps the draft and never shows the crash screen', async ({ fx, page }) => {
+  let loads = 0
+  page.on('load', () => { loads++ })
   await start(page, fx, '#/today')
   const composer = page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ })
   await composer.fill('A question I had half typed')
 
+  // Only Usage's chunk: the account row's press reads the Settings chunk ahead (shell/page-chunks.ts), and a failure there
+  // would reload the tab before Usage opens.
   let failed = 0
   await page.route(CHUNK, route => {
     if (failed === 0) { failed++; return route.abort() }
@@ -40,6 +44,7 @@ test('A lazy chunk that fails once reloads into the route, keeps the draft and n
 
   await expect(page.getByRole('heading', { level: 1, name: 'Usage' })).toBeVisible()
   expect(failed).toBe(1)
+  expect(loads, 'the first load and one reload').toBe(2)
   await expect(crashHeading(page)).toHaveCount(0)
   expect(await crashSeen(page), 'the crash screen was never in the page').toBe(false)
 

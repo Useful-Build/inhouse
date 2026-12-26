@@ -118,7 +118,7 @@ function descNode(desc: string) {
   return keepUnitsTogether(desc).replaceAll(' \u00b7 ', '\u00a0\u00b7 ')
 }
 
-function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk, switchOk, caption }: { row: Row; locked: boolean; on: boolean; onToggle: () => void; onAsk: (a: Ask) => void; readOnly: boolean; denied: boolean; effortOk: boolean; switchOk: boolean; caption?: string }) {
+function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, caption }: { row: Row; locked: boolean; on: boolean; onToggle: () => void; onAsk: (a: Ask) => void; readOnly: boolean; denied: boolean; caption?: string }) {
   // A button, action or photo upload the person's role doesn't allow isn't offered (S5).
   if (denied && (row.kind === 'button' || row.kind === 'photo')) return null
   // A team setting on a phone is read, not changed: its value shows as text under the description (see ReadValue).
@@ -154,11 +154,11 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk,
           <div className="flex flex-col gap-1.5">
             {/* Below the card's @xl width the rows wrap and the section's top caption is hidden, so the first picker carries it. */}
             {caption && <span className="text-xs text-muted-foreground @xl:hidden">{caption}</span>}
-            <Select label={`Thinking effort: ${row.title}`} value={row.value} options={row.options ?? []} onChange={v => tell(agent.setSetting(row.key!, v), row)} disabled={!effortOk} />
+            <Select label={`Thinking effort: ${row.title}`} value={row.value} options={row.options ?? []} onChange={v => tell(agent.setSetting(row.key!, v), row)} />
           </div>
           {/* The switch's visible label: whether the team can use this model. */}
           <span className="inline-flex h-9.5 items-center gap-2">
-            <Switch on={!!row.switchOn} label={`${row.title}: the team can use this model`} reason={row.switchTip} onChange={switchOk ? () => tell(agent.setSetting(row.switchKey!, row.switchOn ? 'off' : 'on'), row) : undefined} />
+            <Switch on={!!row.switchOn} label={`${row.title}: the team can use this model`} reason={row.switchTip} onChange={() => tell(agent.setSetting(row.switchKey!, row.switchOn ? 'off' : 'on'), row)} />
             <span aria-hidden="true" className="w-6 text-sm text-foreground-3">{row.switchOn ? 'On' : 'Off'}</span>
           </span>
         </div>
@@ -240,8 +240,7 @@ export function Settings() {
   const env: Env = {
     agent: st, data,
     spent: usage.total,
-    phone,
-    openPop: ui.openPop, openSettings: ui.openSettings, newChat: ui.newChat,
+    openSettings: ui.openSettings, newChat: ui.newChat,
     goSkills: () => ui.go('skills'),
     togglePause: ui.togglePause,
     theme, setTheme,
@@ -274,7 +273,7 @@ export function Settings() {
   }
   const page = settingsPage(setTab, env)
   // Slack notices is listed only for a brand with Slack connected.
-  const menu = menuFor(data.tools, demo === null, agent.me()?.role)
+  const menu = menuFor(data.tools, agent.me()?.role)
   const readOnly = phone && setTab.startsWith('team-')
   // The note is for a page where a control became text; a page of buttons and plain facts has nothing to explain.
   const hidesControls = readOnly && page.sections.some(sec => sec.rows.some(r => r.kind === 'toggle' || r.kind === 'select' || r.kind === 'text' || r.kind === 'mode'))
@@ -379,8 +378,7 @@ export function Settings() {
                   const locked = stageLocked(ctx, row.need)
                   const on = !locked && (st.toggles[row.key ?? ''] ?? row.def ?? false)
                   // A value shown as text (a team page on a phone) sits under the description, in the title's column.
-                  const al = allowance(row, me?.can, demo === null)
-                  const denied = !al.control
+                  const denied = !allowance(row, me?.can, demo === null)
                   const asText = (readOnly || denied) && row.kind !== 'button' && row.kind !== 'photo'
                   return (
                     <div key={`${row.title}|${i}`} className={cn('flex gap-x-6 gap-y-3 py-4', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', row.also && '@sm:flex-nowrap', i > 0 && 'border-t border-divider')}>
@@ -393,7 +391,7 @@ export function Settings() {
                         </div>
                       </div>
                       {row.avatar?.at === 'control' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={28} fontSize={11} /></span>}
-                      <Control readOnly={readOnly || denied} denied={denied} effortOk={al.effort} switchOk={al.switch} row={row} locked={locked} on={on} onToggle={() => tell(agent.setToggle(row.key!, !on), row)} onAsk={setAsk} caption={i === 0 && !readOnly ? sec.caption : undefined} />
+                      <Control readOnly={readOnly || denied} denied={denied} row={row} locked={locked} on={on} onToggle={() => tell(agent.setToggle(row.key!, !on), row)} onAsk={setAsk} caption={i === 0 && !readOnly ? sec.caption : undefined} />
                       {row.also && !denied && <Button variant="outline" size="lg" aria-label={row.also.ariaLabel} disabled={row.busy} onClick={() => (row.also!.ask ? setAsk({ ...row.also!.ask, go: row.also!.go }) : row.also!.go())}>{row.also.label}</Button>}
                       {row.remove && showsRemove(row, me?.can) && !readOnly && <Button variant="outline" size="lg" aria-label={row.remove.label} onClick={() => setAsk({ title: row.remove!.title, text: row.remove!.text, action: row.remove!.action, go: row.remove!.go })}>Remove</Button>}
                     </div>

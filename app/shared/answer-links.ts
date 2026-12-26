@@ -2,9 +2,9 @@
 // (Stage 2 S-26). The egress runs every address found here through the leak check before the answer is stored
 // (server/egress/answer-links.ts), re-scans what it leaves, and the chat's tests render the result.
 //
-// Rounds 1 to 3 of PR #921 found a link's address with a hand-written scan of the Markdown, and each round it read some
-// text differently from the renderer (a CRLF, a quote mark on a continued line, a space inside `<...>`). Since round 4
-// the text is parsed by the renderer's own parser, the same packages and options Streamdown's remark step runs
+// A hand-written scan of the Markdown reads some text differently from the renderer (a CRLF, a quote mark on a continued
+// line, a space inside `<...>`), so the text is parsed by the renderer's own parser, the same packages and options
+// Streamdown's remark step runs
 // (mdast-util-from-markdown with micromark's GFM, after the renderer's one rewrite of the text, `keepBareGreaterThan`),
 // and an address is read from what that parser produced:
 // - every link, image and reference definition's address, as the parser decoded it and as it was written, read on its

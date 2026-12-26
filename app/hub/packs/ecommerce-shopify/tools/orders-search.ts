@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, ORDER_WINDOW_NOTE, ORDERS_SEARCH, type Clause } from '../documents'
-import { buildQuery, rangeClauses } from '../search'
+import { pageVariables, rangeClauses } from '../search'
 import {
   cap,
   capNullable,
@@ -100,13 +100,7 @@ export function clausesFor(i: Input): Clause[] {
   return c
 }
 
-export function variablesFor(i: Input): Record<string, unknown> {
-  const v: Record<string, unknown> = { first: i.first ?? L.defaultFirst }
-  if (i.after !== undefined) v.after = i.after
-  const q = buildQuery(clausesFor(i))
-  if (q !== undefined) v.query = q
-  return v
-}
+export const variablesFor = (i: Input): Record<string, unknown> => pageVariables(i, L.defaultFirst, clausesFor(i))
 
 /**
  * Shopify gets whole-minute bounds (clausesFor), so a page can hold orders up to a minute outside the asked window: at

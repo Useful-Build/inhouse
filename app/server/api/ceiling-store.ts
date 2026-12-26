@@ -12,7 +12,6 @@
 // route's check, where the caller is known.
 import { CeilingRowSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingRow, CeilingValues } from '../../shared/contract/ceiling.ts'
-import type { Guardrail } from '../../shared/contract/permissions.ts'
 import { CEILING_OPERATIONS, operationData } from '../../shared/packs/installed.ts'
 import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
 import { auditInsert } from '../db/audit.ts'
@@ -24,11 +23,10 @@ import { ACCOUNT_IDS } from '../outbox/facts.ts'
 import { ceilingEntry } from '../outbox/operations/index.ts'
 import type { AccountConnector } from '../outbox/operations/types.ts'
 import { CEILING_LIMIT_DEFAULTS, ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
+import { EFFECT_GUARDRAILS } from '../permissions/decide.ts'
 
 /** The tool each operation on the ceiling writes to (every one writes to an account connector). */
 export const TOOL: Readonly<Record<AccountConnector, string>> = { shopify: 'Shopify', slack: 'Slack' }
-/** The guardrails an operation's effects always apply, each an `Effects` flag (contract-coverage.test.ts checks every one is). */
-export const EFFECT_GUARDRAILS = ['money', 'customer', 'destructive', 'access', 'unreviewed'] as const satisfies readonly Guardrail[]
 
 interface CeilingDbRow {
   operation: string

@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { badFileName } from '../files/names.ts'
 import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
-import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
+import { HOSTNAME, TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 import { RunTiming } from './timing.ts'
 import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
@@ -77,7 +77,7 @@ export const TITLES_VERSION = 9
 /**
  * The first version (the speed milestone's one bump) whose terminal events may carry `timing` and whose runner answers
  * `GET /boot`. Every field, event and route the milestone adds is gated on it: a runner strips `timing` for a Worker
- * below it (`timingForPeer`), and a Worker asks `/boot` only of a runner it negotiated it with.
+ * below it (`terminalForPeer`), and a Worker asks `/boot` only of a runner it negotiated it with.
  */
 export const SPEED_VERSION = 10
 /**
@@ -192,7 +192,7 @@ export function negotiateVersion(peer: ProtocolInfo, ours: readonly number[] = A
 const Id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 /** The SDK takes session ids as UUIDs. */
 const SessionId = z.uuid()
-const Hostname = z.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/)
+const Hostname = z.string().regex(HOSTNAME)
 
 /** Caps on the files a run saves from `outputs/`, and the budget for bringing the chat's files back at its start. */
 export const FileCaps = z.strictObject({
@@ -219,11 +219,7 @@ export const OUTPUT_SCHEMA_MAX_BYTES = 16 * 1024
 export const STRUCTURED_OUTPUT_MAX_BYTES = 64 * 1024
 /** Within the caps for structured output: at most `maxBytes` as JSON and `STRUCTURED_MAX_DEPTH` deep. Never throws. */
 export function structuredWithinCaps(value: unknown, maxBytes: number): boolean {
-  try {
-    return jsonDepth(value) <= STRUCTURED_MAX_DEPTH && jsonBytes(value) <= maxBytes
-  } catch {
-    return false
-  }
+  return jsonDepth(value) <= STRUCTURED_MAX_DEPTH && jsonBytes(value) <= maxBytes
 }
 
 /**
@@ -663,11 +659,6 @@ export function parseRunEvent(raw: unknown): RunEvent {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('run event is not an object')
   const { runId, seq, ...body } = raw as Record<string, unknown>
   return { ...RunEventEnvelope.parse({ runId, seq }), ...RunEventBody.parse(body) }
-}
-
-/** Parses one NDJSON line into a run event; throws on anything else. */
-export function parseRunEventLine(line: string): RunEvent {
-  return parseRunEvent(JSON.parse(line))
 }
 
 export function encodeRunEvent(event: RunEvent): string {

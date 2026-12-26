@@ -66,19 +66,14 @@ export function listingOfSdk(out: McpListOk | McpFail): Listing {
  * the list it is live on must be this credential's own, never the snapshot the old one left (a tool the new login's
  * scopes add would be listed to no one until some call read the list again, and one it lost would still be listed).
  * As every list, less the tools the manifest hides under the policies on now (call.ts). `atMs`: when the list answered.
- * Null: a list that can't be hashed (defence only, as drift.ts), so nothing is stored and the next list says why.
  */
 export type CheckedList = { listed: ListedTool[]; era: ListRead['era']; ttlMs: number | null; atMs: number; manifest: McpManifest | null }
 
-export async function checkedList(r: Pick<ConnectionRecord, 'binding'>, list: ListRead, policies: readonly string[], atMs: number): Promise<CheckedList | null> {
+export async function checkedList(r: Pick<ConnectionRecord, 'binding'>, list: ListRead, policies: readonly string[], atMs: number): Promise<CheckedList> {
   const manifest = manifestOf(r, await loadManifests())
   const hidden = hiddenTools(manifest, policies)
   const shown = (tools: ListRead['tools']) => tools.filter(t => !hidden.has(t.name))
-  try {
-    return { listed: await readList({ ...list, tools: shown(list.tools), excluded: shown(list.excluded) }), era: list.era, ttlMs: list.ttlMs, atMs, manifest }
-  } catch {
-    return null
-  }
+  return { listed: await readList({ ...list, tools: shown(list.tools), excluded: shown(list.excluded) }), era: list.era, ttlMs: list.ttlMs, atMs, manifest }
 }
 
 /** The record a new credential made (its list dropped), with the list that credential's check read stored (snapshot.ts `withList`); with none, as it is. */
@@ -86,11 +81,7 @@ export const withCheckedList = (r: ConnectionRecord, c: CheckedList | null): Con
 
 /** The rule: one list, with the credential when the connection has one. It never calls a tool. */
 export async function runCheck(list: () => Promise<Listing>): Promise<HubResult<{ listed: number }>> {
-  return answerOf(await list())
-}
-
-/** A listing as the check's answer: the count, or its failure. */
-export function answerOf(l: Listing): HubResult<{ listed: number }> {
+  const l = await list()
   return l.ok ? ok({ listed: l.listed }) : failureOf(l)
 }
 
@@ -110,7 +101,6 @@ export function upstreamOver(send: GuardedSend): Upstream {
   }
 }
 
-/** `timeoutMs`: the SDK's per-request deadline (tests shorten it; the default is the hub's). */
 /**
  * The op inside the object for a connection with no credential (hooks.ts `objectOps.checkGate`): the record must exist, be
  * listed (connectionOp refuses an unlisted one `not_configured` before this runs) and not be paused, before the check's
@@ -122,12 +112,15 @@ export async function checkGateOp(ctx: ObjectOpContext): Promise<HubResult<{ rea
   return r.paused ? err('paused') : ok({ ready: true })
 }
 
-/** `era`: a server the review pins to the 2025 protocol (manifests/types.ts `era`), never probed with `server/discover`. */
-export type CheckOptions = { now?: () => number; timeoutMs?: number; era?: 'legacy' }
+/**
+ * `timeoutMs`: the SDK's per-request deadline (tests shorten it; the default is the hub's). `era`: a server the review pins
+ * to the 2025 protocol (manifests/types.ts `era`), never probed with `server/discover`.
+ */
+export type CheckOptions = { timeoutMs?: number; era?: 'legacy' }
 
 /** A list with no credential (an open connection's), from a fresh client with no session and no era cache, through the sender with no binding. */
 export async function anonymousListing(send: GuardedSend, endpoint: string, opts: CheckOptions = {}): Promise<Listing> {
-  const deps = { upstream: upstreamOver(send), now: opts.now ?? Date.now, eras: new EraCache(), ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}) }
+  const deps = { upstream: upstreamOver(send), now: Date.now, eras: new EraCache(), ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}) }
   const out = await sdkListTools(deps, { endpoint, generation: 0, credential: null }, opts.era !== undefined ? { era: opts.era } : {})
   return listingOfSdk(out)
 }

@@ -68,7 +68,7 @@ describe('RoutinePart', () => {
   test('a routine the person may not manage has a switch that does nothing', async () => {
     fake.ctx.data.routines = [routine({ canManage: false })]
     await show()
-    await act(async () => { sw()?.click() })
+    await act(async () => { sw()!.click() })
     expect(fake.setToggle).not.toHaveBeenCalled()
   })
   test('a deleted routine says so and has no switch', async () => {

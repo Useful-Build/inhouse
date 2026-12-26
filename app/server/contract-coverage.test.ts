@@ -20,7 +20,7 @@ import type { WriteOperationKey } from '../shared/packs/installed.ts'
 import { ActionFailCodeSchema, ConnectOutcomeSchema, WriteOperationArgSchema } from '../shared/contract/audit.ts'
 import type { Guardrail } from '../shared/contract/permissions.ts'
 import { GuardrailSchema } from '../shared/contract/permissions.ts'
-import { EFFECT_GUARDRAILS as CEILING_GUARDRAILS, TOOL as CEILING_TOOL } from './api/ceiling-store.ts'
+import { TOOL as CEILING_TOOL } from './api/ceiling-store.ts'
 import { HUB_ERROR_CODES } from './egress/hub.ts'
 import { ACCOUNT_IDS } from './outbox/facts.ts'
 import { OPERATION_KEYS, OPERATIONS, ceilingEntry } from './outbox/operations/index.ts'
@@ -102,10 +102,9 @@ describe('WriteOperationKey (failure 3)', () => {
 })
 
 describe('Effects (failure 4)', () => {
-  it('each effect flag names its guardrail, in decide and on the ceiling screen', () => {
+  it('each effect flag names its guardrail', () => {
     const all = members(EFFECT_FLAGS)
     expect(sorted(EFFECT_GUARDRAILS)).toEqual(all)
-    expect(sorted(CEILING_GUARDRAILS)).toEqual(all)
     for (const flag of all) expect(GuardrailSchema.options as readonly string[], flag).toContain(flag)
   })
   it("every operation's effects hold each flag, and no compiled operation is unreviewed", () => {

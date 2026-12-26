@@ -1,10 +1,10 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { addDays, dayStartMs, DayTotals, daysBetween, isZone, localDate, MAX_RANGE_DAYS, rangeInstants } from './figures'
-import { currencyExponent, MapError } from './shape'
-import { call, dataClient } from './test-kit'
+import { MapError } from './shape'
+import { call, dataClient, decimal } from './test-kit'
 
-// Today build 2, PR 2: the brand-local day logic and exact sums behind the figure reads. Failure modes first:
+// The brand-local day logic and exact sums behind the figure reads. Failure modes first:
 // - a day boundary on a 23- or 25-hour day is an hour out, so an order lands on the wrong day or on two;
 // - the buckets don't partition the orders (one counted twice, or lost) around a daylight saving change;
 // - a minor-unit sum is off for a currency with no or three decimals (JPY, KWD), or drifts as a float;
@@ -100,13 +100,6 @@ describe('ranges', () => {
 // ---------- exact sums in minor units ----------
 
 const CURRENCIES = ['USD', 'JPY', 'KWD'] as const
-/** Shopify's Decimal for a minor amount: the currency's fraction digits, and one digit for a currency with none ("1500.0"). */
-function decimal(minor: bigint, currency: string): string {
-  const exponent = currencyExponent(currency)
-  const neg = minor < 0n
-  const digits = (neg ? -minor : minor).toString().padStart(exponent + 1, '0')
-  return `${neg ? '-' : ''}${digits.slice(0, digits.length - exponent)}.${exponent ? digits.slice(digits.length - exponent) : '0'}`
-}
 
 type Sale = { at: number; minor: bigint; cancelled: boolean; test: boolean }
 const sale = (startMs: number, endMs: number): fc.Arbitrary<Sale> =>
