@@ -173,7 +173,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             open questions and the waiting actions (the sidebar's count) are held by the store, read on their notice
             (the bell also on any card's change) and after a reconnect or the window coming back, never on a page change. On Approvals' notice every open card and the list share one read of the open questions and one of
             the open actions (a notice during a read reads once more after it), and a card reads itself only when its
-            revision moved. A chat deleted in another tab leaves the list. A run that starts for this person elsewhere
+            revision moved. A chat deleted in another tab leaves the list, and if it's the open one the tab says the task isn't
+            available and moves to another (the list is one page, so the chat's own read decides: an older one stays open). A run that starts for this person elsewhere
             (another tab, an answer on Approvals) sends `run.started` to that person's sockets only, and an open chat
             follows it live. The person's chat list goes to their own sockets only; every other list goes to every
             socket. A reconnect, and the window getting focus back (at most once per 30 s), reads every list and the
@@ -230,7 +231,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             lists each route names; the sign-in return; an invited person's first sign-in tells `members`),
             server/api/connect.test.ts (a refused sign-in return tells no one), src/agent/http/socket-client.test.ts (a
             notice while a list's first read is out reads it again once it lands; a chat deleted elsewhere stays gone when an
-            older answer about it lands late), src/state/started-chat.test.ts (so does one the tab itself started), server/do/brand-agent/sockets.test.ts (`personal` reaches its
+            older answer about it lands late), src/state/started-chat.test.ts (so does one the tab itself started; the open
+            one is marked gone, an older one off the list isn't), server/do/brand-agent/sockets.test.ts (`personal` reaches its
             owner only; a run's end names `usage`), src/screens/approvals/agent-asks.test.ts (Always allowed and
             Activity read again on a notice), src/screens/settings/notify-store.test.ts (a quiet read on a notice),
             e2e/real/live-updates.spec.ts (two tabs: an action limit switched in one shows in the other with its audit
