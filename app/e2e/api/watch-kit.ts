@@ -153,17 +153,17 @@ export async function slotWhere(id: string, what: string, ok: (s: SlotRow) => bo
 }
 
 /**
- * Ends the run a Run now started. Its turn is the system's, so no person can stop it: an Admin's pause cancels it, and the
- * brand is resumed at once. For a spec that only checks the route: with no container the turn may wait in the placement
- * queue, retried every 5 s, and after 30 s the health signal `pool_shortfall` is red for every later spec.
+ * Calls off the run a Run now started. Its turn is the system's, so no person can stop it: an Admin's pause cancels it, and
+ * the brand is resumed at once. For a spec that only checks the route: with no container the turn may wait in the placement
+ * queue, retried every 5 s, and after 30 s the health signal `pool_shortfall` is red for every later spec. One already
+ * sent to a runner takes a minute to end, but never waits in that queue again, so nothing here waits for it.
  */
-export async function endRunNow(request: APIRequestContext, id: string): Promise<void> {
+export async function callOffRunNow(request: APIRequestContext, id: string): Promise<void> {
   await slotWhere(id, 'the Run now to start its turn', s => s.turn_id !== null)
   for (const path of ['/api/pause', '/api/resume']) {
     const r = await call(request, actor('admin'), 'POST', path, { json: {} })
     expect(r.status, r.text).toBe(200)
   }
-  await slotWhere(id, 'the run to end', s => s.state === 'ended')
 }
 
 /** Soft-deletes (and switches off) every routine this spec seeded, so no later pass touches them. */
