@@ -2,6 +2,9 @@
 // `loneToolCall` (src/guards/defer.ts).
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 
+/** The API message id an SDK message carries (an `assistant` message's, shared by every block of one model reply). */
+const apiMessageId = (sdk: { message?: { id?: unknown } }): unknown => sdk.message?.id
+
 /**
  * Tool calls the model made in its current turn (since the last tool results came back), by id: the main thread's
  * only (`parent_tool_use_id === null`), not a subagent's. A deferral the CLI honoured with more than one call in the
@@ -37,7 +40,7 @@ export class TurnToolUses {
       if (event?.type === 'message_stop' && this.#streaming !== null) this.#closed.add(this.#streaming)
     } else {
       const content = (m as { message?: { content?: unknown } }).message?.content
-      const messageId = (m as { message?: { id?: unknown } }).message?.id
+      const messageId = apiMessageId(m as { message?: { id?: unknown } })
       if (!Array.isArray(content)) return
       if (m.type === 'user' && content.some((b) => (b as { type?: unknown })?.type === 'tool_result')) this.#ids.clear()
       if (m.type === 'assistant') {
