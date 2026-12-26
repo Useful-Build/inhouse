@@ -127,24 +127,42 @@ describe('the projection (failure 1)', () => {
     })
   })
 
-  it('positions follow the order turns end in; a waiting one taken out takes none; a quote rides in extra_json', async () => {
+  it('positions follow the order turns end in; a cancelled question keeps its row; a quote rides in extra_json', async () => {
     const c = await chat()
     await inAgent(async h => {
-      const a = await send(h, c, 'key-proj02'); await settle()
+      // The one being answered (claimed), so the person's Stop of it is said in the chat.
+      const x = await send(h, c, 'key-proj04'); await settle()
+      const a = await send(h, c, 'key-proj02')
       const b = await send(h, c, 'key-proj03', { quote: 'an earlier line' })
-      const x = await send(h, c, 'key-proj04')
+      h.push(x.turnId, ev.started(), ev.checkpoint(2, null, null)); await settle()
       h.clock.now = T0 + 1 * SEC
       expect(h.core.stop(x.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
+      h.push(x.turnId, ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null })); await settle()
       h.clock.now = T0 + 2 * SEC
       answer(h, a.turnId, 'first'); await settle()
       h.clock.now = T0 + 3 * SEC
       answer(h, b.turnId, 'second'); await settle()
-      // Taken out while it waited: no rows of it, and it takes no position.
+      // The stopped question keeps its stopped note, so the rows after it move down one.
       expect(await d1Rows(c)).toEqual([
-        user(a, 0, 'question key-proj02', T0), part(a, 0, 1, 'first', T0 + 2 * SEC),
-        user(b, 2, 'question key-proj03', T0, JSON.stringify({ quote: 'an earlier line' })), part(b, 0, 3, 'second', T0 + 3 * SEC),
+        user(x, 0, 'question key-proj04', T0),
+        { id: `${x.turnId}.x`, run_id: x.runId, turn_id: x.turnId, pos: 1, role: 'event', author_id: null, text: '', part_json: null, extra_json: JSON.stringify({ outcome: 'stopped' }), model: null, at_ms: T0 + 1 * SEC },
+        user(a, 2, 'question key-proj02', T0), part(a, 0, 3, 'first', T0 + 2 * SEC),
+        user(b, 4, 'question key-proj03', T0, JSON.stringify({ quote: 'an earlier line' })), part(b, 0, 5, 'second', T0 + 3 * SEC),
       ])
       expect(await lastAt(c)).toBe(T0 + 3 * SEC)
+    })
+  })
+
+  it('a waiting message taken out of the queue takes no position and leaves no rows', async () => {
+    const c = await chat()
+    await inAgent(async h => {
+      const t = await send(h, c, 'key-proj40'); await settle()
+      const w = await send(h, c, 'key-proj41'); await settle()
+      expect(h.core.stop(w.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true }); await settle()
+      expect(h.turn(w.turnId)).toMatchObject({ state: 'ended', outcome: 'stopped' })
+      h.clock.now = T0 + 2 * SEC
+      answer(h, t.turnId, 'first'); await settle()
+      expect(await d1Rows(c)).toEqual([user(t, 0, 'question key-proj40', T0), part(t, 0, 1, 'first', T0 + 2 * SEC)])
     })
   })
 })
@@ -217,21 +235,6 @@ describe('a failed or never-run turn keeps its end (failure 5)', () => {
       answer(h, a.turnId, 'done'); await settle()
       expect((await d1Rows(c)).map(r => [r.id, r.pos])).toEqual([[`${a.turnId}.u`, 0], [`${a.turnId}.0`, 1]])
       expect(h.turn(result.turnId)).toMatchObject({ outcome: 'stopped', d1_flushed: 1 })
-    })
-  })
-
-  it('a waiting message taken out of the queue keeps nothing of itself; the one being answered keeps its note', async () => {
-    const c = await chat()
-    await inAgent(async h => {
-      const t = await send(h, c, 'key-proj40'); await settle()
-      const w = await send(h, c, 'key-proj41'); await settle()
-      h.clock.now = T0 + 5 * SEC
-      expect(h.core.stop(w.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true }); await settle()
-      expect(h.turn(w.turnId)).toMatchObject({ state: 'ended', outcome: 'stopped' })
-      h.clock.now = T0 + 6 * SEC
-      expect(h.core.stop(t.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
-      h.push(t.turnId, ev.released(null)); await settle()
-      expect((await d1Rows(c)).map(r => [r.id, r.pos])).toEqual([[`${t.turnId}.u`, 0], [`${t.turnId}.x`, 1]])
     })
   })
 

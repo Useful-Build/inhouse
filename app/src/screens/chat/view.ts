@@ -300,10 +300,12 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       if (!t || t.state === 'done' || t.state === 'interrupted' || t.state === 'stopped' || t.state === 'failed' || t.state === 'cancelled') return v
       const state: TurnState = ev.outcome
       // A message taken out of the queue (something was still ahead of it), or an action's result turn stopped while it
-      // waited, never ran: nothing of it shows (projection.ts keeps no row of either).
-      const behind = v.live !== null || v.waiting || (v.starting !== null && v.starting !== ev.turnId)
+      // waited, never ran: nothing of it shows (projection.ts keeps no row of either). One whose question is already on
+      // screen was being answered before it went back in the queue, and keeps it.
+      const waited = (v.live !== null || v.waiting || (v.starting !== null && v.starting !== ev.turnId))
+        && !v.messages.some(m => m.id === t.messageId)
       const neverRan = t.state === 'queued' && (ev.outcome === 'stopped' || ev.outcome === 'interrupted')
-        && (t.source === 'action' || (t.source === undefined && behind))
+        && (t.source === 'action' || (t.source === undefined && waited))
       let messages = v.messages
       // A turn that ended before it started (a failure at the claim) still shows what was asked.
       if (t.state === 'queued' && !neverRan) messages = withAsked(messages, t)

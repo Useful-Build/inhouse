@@ -64,6 +64,14 @@ describe('a message taken out of the queue', () => {
     expect(ids(v)).toEqual([`${T}.u`])
     expect(v.waiting).toBe(true)
   })
+  // Claimed, then put back in the queue: the server keeps its question and note.
+  test.each(['starting', 'live'] as const)('one that was being answered and lost its place to an answer still %s keeps both', ahead => {
+    const A = 't_Answeraaaaaaaaaaaaaaaa'
+    const resume: ChatEvent = { type: 'turn.queued', turnId: A, messageId: `${A}.u`, text: '', attachments: [], priority: 'next', by: 'm_sam', source: 'question' }
+    const v = run(queued, resume, ...(ahead === 'live' ? [{ type: 'turn.started', turnId: A, model: 'sonnet' } as const] : []), { type: 'turn.finished', turnId: T, outcome: 'stopped' })
+    expect(ids(v)).toContain(`${T}.u`)
+    expect(ids(v)).toContain(`${T}.x`)
+  })
   test('a message stopped while it was starting keeps its question and note', () => {
     const v = run(queued, { type: 'turn.finished', turnId: T, outcome: 'stopped' })
     expect(ids(v)).toEqual([`${T}.u`, `${T}.x`])
