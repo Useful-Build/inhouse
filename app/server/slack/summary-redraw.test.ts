@@ -14,7 +14,8 @@
 //  12. a line keeps its tick though its fix was started again, or its set-aside was undone.
 //  13. a card set aside and then dropped by a check, before the summary was looked at, reads as open;
 //  14. a fix that isn't done any more still says Fixed, as its card is gone;
-//  15. telling the summary of a change throws into the work that told it, or brings a quarantined task back.
+//  15. telling the summary of a change throws into the work that told it, or brings a quarantined task back;
+//  16. a fix that isn't finished, as its orders wait on hold or its stock is on its way, says Fixed.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -130,8 +131,8 @@ const changed = async () => {
   await run()
 }
 const aside = async (id: string, reason: 'done' | 'snoozed' | 'dismissed' | null, ifRev = 0) => expect(await stores.today.setAside({ id, reason, ifRev }, at())).toHaveProperty('ok')
-const fixed = (key: Key, itemOf: string, outcome: string, closedAt = clock) => db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 'x')")
-  .bind(`fx_${crypto.randomUUID()}`, key, itemOf, `c_${crypto.randomUUID()}`, ADA, closedAt, outcome).run()
+const fixed = (key: Key, itemOf: string, outcome: string, closedAt = clock, o: { finished?: boolean } = {}) => db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line, fixed_at_ms) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 'x', ?)")
+  .bind(`fx_${crypto.randomUUID()}`, key, itemOf, `c_${crypto.randomUUID()}`, ADA, closedAt, outcome, outcome === 'done' && o.finished !== false ? closedAt : null).run()
 
 type Block = { type: string; text?: { text: string }; accessory?: { value: string }; elements?: unknown[] }
 const blocks = () => w.slack.messages[0]!.blocks as Block[]
@@ -186,6 +187,16 @@ describe('a card handled in the app', () => {
     await changed()
     expect(shows()).toEqual(['Both handled today', [`✓ ${OVER} · Fixed`, null], [`✓ ${OUT} · Closed`, null], ['Not checked: refunds.', null]])
     expect(JSON.stringify(w.slack.messages)).not.toMatch(/Jane|slacksum/)
+  })
+
+  it('a fix that only put orders on hold, or waits for stock on its way, is only Closed, also once a check drops its card (failure 16)', async () => {
+    await fixed('oversold', over, 'done', clock, { finished: false })
+    await changed()
+    expect(shows()[1]).toEqual([`✓ ${OVER} · Closed`, null])
+    const s = await addSlot({ claimed: clock + 1, state: 'ended', ended: clock + 2, text: 'found 1 thing', localDate: date, time: '12:01' })
+    await found('out-of-stock', { on: s })
+    await changed()
+    expect(shows()[1]).toEqual([`✓ ${OVER} · Closed`, null])
   })
 
   it('a later check: what it doesn’t find is no longer found, what was fixed stays fixed, and found again it’s open', async () => {

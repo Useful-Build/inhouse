@@ -25,7 +25,7 @@ import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { resultsStore } from '../results/store.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
-import { FIX_SETTLE_KIND, checkedFixes, fixResumeNote, fixSettle, fixTurnFinal, settleFix } from './fix-close.ts'
+import { FIX_SETTLE_KIND, checkedFixes, closedKey, finishedFixes, fixResumeNote, fixSettle, fixTurnFinal, settleFix } from './fix-close.ts'
 import { runBatch } from '../db/sql.ts'
 import { STARTING_MS, openFixes, restartStmt } from './fixes.ts'
 import { itemId } from './ids.ts'
@@ -448,6 +448,21 @@ describe('what a later check says of it (failure 5)', () => {
 
 describe('a fix that holds orders', () => {
   const order = (op: 'hold' | 'release_hold', n: number) => ({ op: `shopify.order.${op}`, args: { orderId: `gid://shopify/Order/${n}` } })
+
+  it('is finished only while none of its orders is on hold', async () => {
+    const isFinished = async (chat: string) => (await finishedFixes(db, 0, LATER)).has(closedKey('oversold', (await row(chat))!.closed_at_ms!))
+    await found(['oversold'], NOW)
+    const chat = await start('oversold')
+    await action(chat, 'sent', order('hold', 1))
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(true)
+    expect(await isFinished(chat)).toBe(false)
+    await action(chat, 'sent', order('release_hold', 1))
+    await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)
+    expect(await isFinished(chat)).toBe(true)
+    await action(chat, 'sent', order('hold', 2))
+    await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)
+    expect(await isFinished(chat)).toBe(false)
+  })
 
   it('says on hold, never done or confirmed, on Today, at its close, after a later check and in the resume note', async () => {
     await found(['oversold'], NOW)
