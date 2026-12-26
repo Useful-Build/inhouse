@@ -18,6 +18,13 @@ export function readsTogether(db: D1Database): D1Database {
   const all = (st: D1PreparedStatement) => new Promise<D1Result>((done, failed) => {
     if (asked.push({ st, done, failed }) === 1) queueMicrotask(() => { void send() })
   })
-  const read = (st: D1PreparedStatement) => ({ bind: (...values: unknown[]) => read(st.bind(...values)), all: () => all(st), first: async () => (await all(st)).results[0] ?? null })
+  const read = (st: D1PreparedStatement) => ({
+    bind: (...values: unknown[]) => read(st.bind(...values)),
+    all: () => all(st),
+    first: async (column?: string) => {
+      if (column !== undefined) throw new Error('readsTogether: first has no column')
+      return (await all(st)).results[0] ?? null
+    },
+  })
   return { prepare: (sql: string) => read(db.prepare(sql)) } as unknown as D1Database
 }
