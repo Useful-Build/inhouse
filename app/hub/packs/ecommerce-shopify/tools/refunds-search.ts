@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, ORDER_WINDOW_NOTE, REFUNDS_SEARCH, type Clause } from '../documents'
-import { buildQuery, rangeClause } from '../search'
+import { pageVariables, rangeClause, REFUNDED_ORDERS } from '../search'
 import { cap, capNullable, instant, money, nextCursor, runQuery, within, zCursor, zId, zInstantInput, zPage, zSku, type Cut } from '../shape'
 import { mapRefundLines, zRefund } from './order-get'
 
@@ -26,13 +26,7 @@ type Data = z.infer<typeof parser>
 
 export function clausesFor(i: Input): Clause[] {
   const c: Clause[] = [
-    {
-      kind: 'any',
-      of: [
-        { kind: 'eq', field: 'financial_status', value: 'refunded' },
-        { kind: 'eq', field: 'financial_status', value: 'partially_refunded' },
-      ],
-    },
+    REFUNDED_ORDERS,
     // A refund updates its order, so its order was updated at or after the refund was created. Floored to the minute
     // (search.ts rangeClause); `map` keeps the refunds inside the exact window.
     rangeClause('updated_at', '>=', i.createdFrom),
@@ -41,11 +35,7 @@ export function clausesFor(i: Input): Clause[] {
   return c
 }
 
-export function variablesFor(i: Input): Record<string, unknown> {
-  const v: Record<string, unknown> = { first: i.first ?? L.defaultFirst, query: buildQuery(clausesFor(i)) }
-  if (i.after !== undefined) v.after = i.after
-  return v
-}
+export const variablesFor = (i: Input): Record<string, unknown> => pageVariables(i, L.defaultFirst, clausesFor(i))
 
 function map(d: Data, i: Input, first: number) {
   const from = Date.parse(i.createdFrom)

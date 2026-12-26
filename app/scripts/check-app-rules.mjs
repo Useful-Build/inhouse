@@ -69,23 +69,8 @@ const arbitrary = line => {
 }
 
 // ---------- inline styles ----------
-// Splits `src` at top-level occurrences of the characters in `seps`, skipping strings, templates and brackets.
-const splitTop = (src, seps) => {
-  const parts = []; let depth = 0, quote = null, start = 0
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]
-    if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue }
-    if (c === '"' || c === "'" || c === '`') quote = c
-    else if ('([{'.includes(c)) depth++
-    else if (')]}'.includes(c)) depth--
-    else if (depth === 0 && seps.includes(c)) { parts.push([src.slice(start, i), start]); start = i + 1 }
-  }
-  parts.push([src.slice(start), start])
-  return parts
-}
-const LITERAL = /^(?:-?\d[\d.]*|'[^']*'|"[^"]*"|`[^`$]*`)$/
-// Splits `src` at top-level `op` (a `?` that is not `??` or `?.`).
-const splitOp = (src, op) => {
+// Splits `src` at top-level `op` (a `?` is not `??` or `?.`), skipping strings, templates and brackets: [part, its start].
+const splitTop = (src, op) => {
   const parts = []; let depth = 0, quote = null, start = 0
   for (let i = 0; i < src.length; i++) {
     const c = src[i]
@@ -94,12 +79,14 @@ const splitOp = (src, op) => {
     else if ('([{'.includes(c)) depth++
     else if (')]}'.includes(c)) depth--
     else if (depth === 0 && src.startsWith(op, i) && !(op === '?' && (src[i + 1] === '?' || src[i + 1] === '.' || src[i - 1] === '?'))) {
-      parts.push(src.slice(start, i)); start = i + op.length; i += op.length - 1
+      parts.push([src.slice(start, i), start]); start = i + op.length; i += op.length - 1
     }
   }
-  parts.push(src.slice(start))
+  parts.push([src.slice(start), start])
   return parts
 }
+const splitOp = (src, op) => splitTop(src, op).map(([part]) => part)
+const LITERAL = /^(?:-?\d[\d.]*|'[^']*'|"[^"]*"|`[^`$]*`)$/
 // A style value carries a literal when it is one, holds a var(--...), or picks between branches (ternaries, nested too)
 // or falls back (`??`, `||`, `&&`) to one.
 const carriesLiteral = value => {
@@ -129,9 +116,9 @@ const inlineStyles = text => {
     for (const [prop, at] of splitTop(body, ',')) {
       const p = prop.trim()
       if (!p || p.startsWith('...')) continue
-      const colon = splitTop(p, ':')
+      const colon = splitOp(p, ':')
       if (colon.length < 2) continue
-      if (carriesLiteral(colon.slice(1).map(c => c[0]).join(':'))) {
+      if (carriesLiteral(colon.slice(1).join(':'))) {
         const index = open + 1 + at + prop.indexOf(p)
         found.push([text.slice(0, index).split('\n').length, p])
       }

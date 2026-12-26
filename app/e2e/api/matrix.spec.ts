@@ -11,18 +11,16 @@ import type { CallOptions, Row, Who } from './kit.ts'
 import { writeSql } from './db.ts'
 import { needsLocalD1, retireRoutines, seedFailedRun, seedRoutine } from './watch-kit.ts'
 
-// The matrix POSTs /api/pause (route 36): resume after this file so the test build's agent isn't left paused for later
-// specs (#153 round 1, L7; approved exception to the orchestrator-owned specs, this hook only).
+// The sweep POSTs /api/pause (route 36): resume so later specs don't find the test build's agent paused.
 test.afterAll(async ({ request }) => { await call(request, actor('admin'), 'POST', '/api/resume', { json: {} }) })
 
-type Principal = Who
-const PRINCIPALS: Principal[] = ['admin', 'memberA', 'memberB', 'smoke', 'monitor', 'release']
+const PRINCIPALS: Who[] = ['admin', 'memberA', 'memberB', 'smoke', 'monitor', 'release']
 const rows = matrixRows()
 
 type Verdict = { allowed: true } | { allowed: false; reason?: string }
 
 /** The design's rule for one route and one principal, from the case's `design` (cases.ts), never from the server's row. */
-function verdict(row: Row, who: Principal): Verdict {
+function verdict(row: Row, who: Who): Verdict {
   const design = caseFor(row).design
   if (who === 'smoke' || who === 'monitor' || who === 'release') {
     // A service token reaches only the rows that name it: monitor and release `open` rows, smoke its own chat rows.
@@ -33,7 +31,7 @@ function verdict(row: Row, who: Principal): Verdict {
   return { allowed: design.allow.includes(who === 'admin' ? 'admin' : 'member') }
 }
 
-async function sweep(request: APIRequestContext, row: Row, who: Principal): Promise<void> {
+async function sweep(request: APIRequestContext, row: Row, who: Who): Promise<void> {
   const c = caseFor(row)
   const options: CallOptions = {
     ...(c.json !== undefined ? { json: c.json } : {}),

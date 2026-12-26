@@ -1,5 +1,6 @@
 // Helpers for the reconcile's tests. Never imported by a job.
 import { restoreKey } from '../../../server/db/r2-keys.ts'
+import { listAll } from '../../delete/r2.ts'
 import type { RebuildDeps, RebuildResult } from '../fts/rebuild.ts'
 import { readRecord } from './record.ts'
 
@@ -21,4 +22,10 @@ export function ftsStub(status: 'rebuilt' | 'failed' = 'rebuilt') {
     },
   }
   return stub
+}
+
+/** Deletes every object, the backup set included (a job's own `deleteKeys` refuses that one). */
+export async function emptyBucket(bucket: R2Bucket): Promise<void> {
+  const keys = (await listAll(bucket, '')).map(o => o.key)
+  for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000))
 }

@@ -1,5 +1,4 @@
-// The unit metrics reporter's arithmetic: per project sums and percentiles, wall time, workers used, the
-// migration SQL count, memory in MB, and the table it prints.
+// The unit metrics reporter's arithmetic: per project sums and percentiles, wall time, workers used, memory in MB, and the table it prints.
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -23,18 +22,15 @@ describe('unit metrics', () => {
       ],
       wall: 12_345, maxWorkers: 3, availableParallelism: 4,
       memory: { total: 16 * 2 ** 30, baselineInUse: 2 ** 30, peakInUse: 5 * 2 ** 30, ownPeakRss: 300 * 2 ** 20, samples: 12 },
-      sql: { migrations: 55, statements: 241 },
     })
     expect(m.wall).toBe(12.345)
     expect(m.projects.server).toMatchObject({ files: 2, setupFiles: 2, setupSum: 4, setupP50: 1, setupP90: 3, setupMax: 3, testsSum: 0.008, wall: 9, workersUsed: 2 })
     expect(m.projects.node).toMatchObject({ files: 1, setupFiles: 0, setupSum: 0, wall: 1, workersUsed: 1 })
-    expect(m.sql).toEqual({ migrations: 55, statementsPerFile: 298, statementsTotal: 596, roundTripsPerFile: { oneBatch: 3, perMigration: 57 } })
     expect(m.memory).toEqual({ peakInUseMb: 5120, baselineInUseMb: 1024, totalMb: 16384, reporterPeakRssMb: 300, samples: 12 })
     const md = metricsMarkdown(m)
     expect(md).toContain('| Measure | node | server |')
     expect(md).toContain('| Setup, sum / p50 / p90 / max (s) | 0 / 0 / 0 / 0 | 4 / 1 / 3 / 3 |')
     expect(md).toContain('Workers: 3 resolved, 4 CPUs available.')
-    expect(md).toContain('SQL per server file, derived from the migration files (not measured): 298 statements in 3 round trips (57 one migration at a time), 596 in all')
     expect(md).toContain('peak 5120 MB of 16384 MB')
   })
 

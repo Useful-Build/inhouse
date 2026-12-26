@@ -1,5 +1,5 @@
 // The soak's rules (master plan, "The Watch soak"). A day counts only when every check is present and clean and all
-// of P4, P5, P6a and P8a are live. A missing, pending or budget-skipped check is not clean. A bypass or a lost or
+// of P4, P5, P6a and P8a are live. A missing or budget-skipped check is not clean. A bypass or a lost or
 // doubled notice restarts the count, and so does a day with a release that changes behaviour (that day mixes two
 // builds, so it doesn't count; the next day can). The gate is 3 consecutive clean days.
 import { CHECK_NAMES, REQUIRED_PHASES } from './types.ts'

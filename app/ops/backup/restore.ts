@@ -11,7 +11,7 @@
 // The target is never the live database: the audit log's triggers refuse every DELETE, so it can't be cleared, and
 // pointing the deployment at the restored database is the runbook's step. The restore writes no audit line: the
 // record is its record. Success here is `restored_unreconciled`, never done: P8a R's reconcile
-// (ops/backup/reconcile/) appends the audit lines back (step 3), leaves step 4 to P8b (the outbox hold), replays the
+// (ops/backup/reconcile/) appends the audit lines back (step 3), holds the outbox (step 4), replays the
 // deletion log (step 5), and only an admin's audited confirm makes it `restored`.
 import { backupManifestKey, backupPartKey, restoreKey } from '../../server/db/r2-keys.ts'
 import type { At } from '../../server/db/members.ts'

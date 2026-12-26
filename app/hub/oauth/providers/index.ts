@@ -13,7 +13,7 @@
 // - E11 has no profile: a present `iss` is always compared exactly (plan section 0; oauth/flow.ts `issRefusal`).
 //
 // A profile is matched only from the connection's confirmed issuer (an Admin's confirm at prepare), never from a
-// login server's answer. Tests pass profiles pinned to the fixture login server through `SignInCoreDeps.providerProfiles`;
+// login server's answer. Tests pass profiles pinned to the fixture login server through `SignInDeps.providerProfiles`;
 // a deployment never does (absent: `PROVIDER_PROFILES`).
 import { MICROSOFT_ENTRA_TEMPLATE_ISSUER, MICROSOFT_V2_NO_RESOURCE } from './microsoft'
 
@@ -73,12 +73,10 @@ function tenantIn(template: string, path: string, tenant: RegExp, shared: readon
   return t !== undefined && !shared.includes(t) && tenant.test(t) ? t : null
 }
 
-/** An E8 match for a connection: the profile, its published template (full), the tenant, and where discovery may go. */
+/** An E8 match for a connection: the profile's published template (full), the tenant, and where discovery may go. */
 export type TemplateMatch = {
-  readonly profile: TemplateIssuerProfile
   readonly published: string
   readonly tenant: string
-  readonly issuer: string
   readonly discovery: readonly string[]
 }
 
@@ -97,7 +95,7 @@ export function templateIssuerFor(issuer: string, profiles: readonly ProviderPro
       const concrete = `${p.origin}${template.replace(TENANT, () => tenant)}`
       // The issuer is exactly the template with its tenant (no other spelling of the same address).
       if (concrete !== issuer) continue
-      return { profile: p, published: `${p.origin}${template}`, tenant, issuer: concrete, discovery: p.shared.map(s => `${p.origin}${template.replace(TENANT, () => s)}`) }
+      return { published: `${p.origin}${template}`, tenant, discovery: p.shared.map(s => `${p.origin}${template.replace(TENANT, () => s)}`) }
     }
   }
   return null

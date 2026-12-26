@@ -9,7 +9,7 @@
 // Same command locally and in CI, from the repo root: node app/scripts/check-feature-map.mjs FEATURE_MAP.md
 // The index comes in as an argument, so no app code names it and a map-only PR keeps the docs-only fast path.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const MAX_LINE = 1000
@@ -73,15 +73,6 @@ export function checkMap({ files, specs, exists, featureFiles, linked }) {
   return errors
 }
 
-function specsUnder(dir, app) {
-  const out = []
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name)
-    if (e.isDirectory()) { if (e.name !== 'node_modules') out.push(...specsUnder(p, app)) } else if (e.name.endsWith('.spec.ts')) out.push(relative(app, p))
-  }
-  return out.sort()
-}
-
 function main() {
   const indexPath = process.argv[2]
   if (!indexPath) {
@@ -100,7 +91,8 @@ function main() {
     if (!existsSync(p)) { console.error(`${indexPath}: links docs/features/${name}, which doesn't exist`); process.exit(1) }
     files.push({ name: `docs/features/${name}`, text: readFileSync(p, 'utf8') })
   }
-  const errors = checkMap({ files, specs: specsUnder(join(app, 'e2e'), app), exists: p => existsSync(join(app, p)), featureFiles, linked })
+  const specs = readdirSync(join(app, 'e2e'), { recursive: true }).filter(f => f.endsWith('.spec.ts')).map(f => `e2e/${f}`).sort()
+  const errors = checkMap({ files, specs, exists: p => existsSync(join(app, p)), featureFiles, linked })
   if (errors.length === 0) {
     console.log(`feature map: ${files.length - 1} area files, every Covered path exists, every spec named or listed unmapped`)
     return

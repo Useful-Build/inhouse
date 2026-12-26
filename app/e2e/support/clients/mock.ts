@@ -1,10 +1,8 @@
 // The mock client's side of the spec fixtures: where the mock's storage keys, its demo URL and its sample data live
-// (with support/capture/ and support/fixtures/). Specs go through `fx` (../fx.ts); P2 adds clients/real.ts beside this one.
+// (with support/fixtures/). Specs go through `fx` (../fx.ts).
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import type { Fx, Names, Restage, Saved, Seed, SavedDemo, Theme } from '../fx.js'
-
-export type { Names, Seed, Theme } from '../fx.js'
 
 /** What the mock keeps in the browser. Never change these: a returning visitor keeps their demo. */
 const KEYS = {

@@ -1,4 +1,4 @@
-// scripts/cleanup.mjs and lib/teardown.mjs. Ways they could fail, written down first:
+// cleanup.mjs and teardown.mjs. Ways they could fail, written down first:
 //  1. a live product's resource, the candidate's, or the shared sandbox's is deleted;
 //  2. an open PR's deployment, or one whose state couldn't be read, is deleted;
 //  3. a per-PR-shaped name this tool never makes (inhouse-sbx-pr15-x) is deleted, by prefix;
@@ -9,8 +9,8 @@
 // Cloudflare client that records every call.
 import assert from 'node:assert/strict'
 import { describe, test } from 'vitest'
-import { cleanupExitCode, cleanupResult, holdDeploying, planCleanup, prStates, runCleanupDeletions } from './cleanup.mjs'
-import { runTeardown } from './teardown.mjs'
+import { cleanupResult, holdDeploying, planCleanup, prStates, runCleanupDeletions } from './cleanup.mjs'
+import { planTeardown, runTeardown } from './teardown.mjs'
 import { ZONE, app } from './test-support.mjs'
 
 const LISTING = {
@@ -58,10 +58,6 @@ describe('planCleanup (failures 1 to 4)', () => {
       { name: 'inhouse-sbx-pr15-runner', why: 'per-PR-shaped, but not a name this tool makes' },
       { name: 'inhouse-sbx-pr15-other', why: 'per-PR-shaped, but not a name this tool makes' },
     ])
-  })
-  test('the run fails (exit 1) when any PR\'s state is unknown, and passes when every state was read', () => {
-    assert.equal(cleanupExitCode(planCleanup(LISTING, STATES, { app, zone: ZONE })), 1)
-    assert.equal(cleanupExitCode(planCleanup(LISTING, new Map([[12, 'closed'], [13, 'open'], [14, 'open'], [15, 'closed']]), { app, zone: ZONE })), 0)
   })
   test('the run\'s result: 1 for an unreadable state or a failed teardown, 0 otherwise (ops #2 round 4)', () => {
     const allRead = planCleanup(LISTING, new Map([[12, 'closed'], [13, 'open'], [14, 'open'], [15, 'closed']]), { app, zone: ZONE })
@@ -270,8 +266,7 @@ describe('runner images', () => {
     assert.deepEqual(plan.deletions, [{ pr: 12, kind: 'image', name: 'inhouse-sbx-pr12', tag: 'aaa' }, { pr: 12, kind: 'image', name: 'inhouse-sbx-pr12', tag: 'bbb' }])
     assert.ok(plan.skipped.some(s => s.name === 'inhouse-sbx-pr12-other'))
   })
-  test('keepImageTags keeps the tag a deploy just pushed', async () => {
-    const { planTeardown } = await import('./teardown.mjs')
+  test('keepImageTags keeps the tag a deploy just pushed', () => {
     const { deletions } = planTeardown(listing, [12], { app, zone: ZONE, keepImageTags: ['bbb'] })
     assert.deepEqual(deletions, [{ pr: 12, kind: 'image', name: 'inhouse-sbx-pr12', tag: 'aaa' }])
   })
@@ -284,12 +279,6 @@ describe('runner images', () => {
 })
 
 describe('runner images: digests and refusals never stop a teardown half way', () => {
-  test('a sha256 digest entry is never planned (images() drops it; planTeardown takes only plain tags it is given)', async () => {
-    const { planTeardown } = await import('./teardown.mjs')
-    const listing = { workers: ['inhouse-sbx-pr12'], domains: [], d1: [], r2: [], containers: [], images: [{ name: 'inhouse-sbx-pr12', tags: ['aaa'] }] }
-    const { deletions } = planTeardown(listing, [12], { app, zone: ZONE })
-    assert.deepEqual(deletions.map(d => d.kind), ['worker', 'image'])
-  })
   test('one bad deletion anywhere in the list is refused before the first call', async () => {
     const cf = fakeCf()
     const plan = [

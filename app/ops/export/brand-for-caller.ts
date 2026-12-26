@@ -6,7 +6,7 @@
 // Every `export: true` store in the registry declares here how this scope reads it (brand-for-caller.test.ts fails on a store
 // with no policy, or a policy for a store that isn't exported), and `planExport` refuses a store it finds none for:
 // - `whole`: every row or object; brand data the matrix shows every caller of route 95.
-// - `rows`: D1 rows matching `where` (null: none for this caller), each optionally cut by `project` (which reads and
+// - `rows`: D1 rows matching `where`, each optionally cut by `project` (which reads and
 //   drops any `columns` the policy adds to the row).
 // - `own_objects`: R2 objects under the caller's own `<memberId>` pattern.
 // - `own_chat_files`: R2 objects of the caller's own chats (`files/<chatId>/`).
@@ -33,7 +33,7 @@ type Project = (row: Record<string, unknown>, caller: ExportCaller) => Record<st
 
 export type CallerPolicy =
   | { kind: 'whole'; why: string }
-  | ({ kind: 'rows'; why: string; where: (caller: ExportCaller) => RowFilter | null } & (
+  | ({ kind: 'rows'; why: string; where: (caller: ExportCaller) => RowFilter } & (
     | { columns?: undefined; project?: Project }
     /** Extra SELECT columns (SQL, no parameters) computed per row: only with a `project`, which reads and drops them. */
     | { columns: string; project: Project }
@@ -43,7 +43,7 @@ export type CallerPolicy =
 
 /** The caller's own chats, as a subquery on one parameter (their member id). */
 export const OWN_CHATS = 'SELECT id FROM chats WHERE owner_id = ?'
-const ownChatRows = (column: string) => (c: ExportCaller): RowFilter | null =>
+const ownChatRows = (column: string) => (c: ExportCaller): RowFilter =>
   ({ where: `${column} IN (${OWN_CHATS})`, params: [c.memberId] })
 const everyRow = (): RowFilter => ({ where: '1', params: [] })
 /** The row without the named columns (one door: another person's chat, run and turn ids stay out of an Admin's export). */

@@ -5,27 +5,18 @@
 //  - the frames go anywhere but skeleton then rows (one swap: no blank, no hero, no second skeleton);
 //  - a row moves, grows or shrinks more than 2 px after the swap (its card, diagram or steps row landing late), or
 //    the layout shifts after it.
-// A line its flow misses today is recorded, not checked: `MISSED_TODAY` below (budget.ts says how a fix turns it on).
 // Runs in the `motion-real` project only (MOTION=1 with the test build: `gh workflow run motion`).
 import { firstFrameAfter, layoutShiftAfter, maxRowGrowth, maxRowShift, sampleFrames, saveFrames, stateRuns } from '../support/frames.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 import { MARKS_JS, budget, ms, px, report, settleMarks } from './budget.js'
-import type { MissedToday } from './budget.js'
 import { heldChat } from './held-chat.js'
 
-/**
+/*
  * The cold-open budgets: null where the flow meets them. budget.ts says what a number means. The diagram this browser
  * never drew holds the box its source gives while it draws (figure-estimate.ts), so it lands without moving a row. A
  * turn with no steps summary no longer grows: its row is drawn from the first frame.
  */
-export const MISSED_TODAY = {
-  skeletonFirstFrame: null,
-  oneSwap: null,
-  rowsHold: null,
-  noShiftAfterRows: null,
-  rowsKeepSize: null,
-} satisfies MissedToday
 const ROW_PX = 2
 /** The most layout shift (the browser's score) after the swap to rows: as the reload budget. */
 const MAX_SHIFT = 0.02
@@ -78,14 +69,14 @@ test('a cold chat: its skeleton in the first frame, one swap to rows, no row mov
       open_to_painted_ms: ms(m['chat-painted'] !== undefined ? m['chat-painted'] - m['chat-open']! : undefined),
       open_to_settled_ms: ms(m['chat-settled'] !== undefined ? m['chat-settled'] - m['chat-open']! : undefined),
     }
-    report('cold-open', measured, MISSED_TODAY)
+    report('cold-open', measured)
     saveFrames(test.info(), 'cold-open', run, measured)
 
     // Lines with no value (no rows ever showed) count as infinitely over.
-    budget('first frames after the click without the skeleton', MISSED_TODAY.skeletonFirstFrame, after[0]?.threadSkeleton === true ? 0 : 1, 0, `first frame: ${states[0] ?? 'none'}`)
-    budget('states besides skeleton then rows', MISSED_TODAY.oneSwap, states.join(' > ') === 'skeleton > rows' ? 0 : Math.max(1, states.length - 2), 0, `states: ${states.join(' > ')}`)
-    budget('px any row moves after the swap', MISSED_TODAY.rowsHold, shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
-    budget('px any row grows or shrinks after the swap', MISSED_TODAY.rowsKeepSize, growth?.px ?? Infinity, ROW_PX, growth ? `${px(growth.px)} px (row ${growth.id}, frame ${growth.frame})` : 'no rows showed')
-    budget('layout shift after the swap', MISSED_TODAY.noShiftAfterRows, layout ?? Infinity, MAX_SHIFT, layout === null ? 'no rows showed' : layout.toFixed(3))
+    budget('first frames after the click without the skeleton', after[0]?.threadSkeleton === true ? 0 : 1, 0, `first frame: ${states[0] ?? 'none'}`)
+    budget('states besides skeleton then rows', states.join(' > ') === 'skeleton > rows' ? 0 : Math.max(1, states.length - 2), 0, `states: ${states.join(' > ')}`)
+    budget('px any row moves after the swap', shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
+    budget('px any row grows or shrinks after the swap', growth?.px ?? Infinity, ROW_PX, growth ? `${px(growth.px)} px (row ${growth.id}, frame ${growth.frame})` : 'no rows showed')
+    budget('layout shift after the swap', layout ?? Infinity, MAX_SHIFT, layout === null ? 'no rows showed' : layout.toFixed(3))
   } finally { chat.release(); chat.releaseSteps() }
 })

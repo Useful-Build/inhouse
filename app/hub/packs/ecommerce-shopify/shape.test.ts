@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { LIMITS } from './documents'
 import { MAX_RANGE_DAYS } from './figures'
 import { cap, currencyExponent, instant, MapError, money, RESULT_BUDGET_BYTES } from './shape'
-import { bytes, call, dataClient, MAXIMAL, TOOLS } from './test-kit'
+import { bytes, call, dataClient, decimal, MAXIMAL, TOOLS } from './test-kit'
 
-// Tests 1 and 3 of the brief's section 9: bounds by construction, money and instants.
+// Bounds by construction, money and instants.
 
 /** Every array a result can hold, by key path, and its cap. */
 const ARRAY_CAPS: Record<string, Record<string, number>> = {
@@ -113,7 +113,6 @@ describe('bounds by construction (worst case)', () => {
       if (!SHARED_CAPS.has(name)) for (const [path, max] of Object.entries(ARRAY_CAPS[name]!)) {
         expect(Math.max(...found.filter(a => a.path === path).map(a => a.length)), `${name}: ${path}`).toBe(max)
       }
-      console.log(`${name}: worst case ${bytes(r.value)} bytes`)
     })
   }
 })
@@ -155,20 +154,11 @@ describe('bounds over arbitrary data at every cap', () => {
 })
 
 describe('money', () => {
-  const formatter = (minor: bigint, exponent: number) => {
-    const neg = minor < 0n
-    const digits = (neg ? -minor : minor).toString().padStart(exponent + 1, '0')
-    const whole = digits.slice(0, digits.length - exponent)
-    const frac = digits.slice(digits.length - exponent)
-    // Shopify's Decimal always prints a fraction digit: "1500.0" for JPY.
-    return `${neg ? '-' : ''}${whole}.${exponent ? frac : '0'}`
-  }
-
   test.prop([fc.constantFrom('USD', 'JPY', 'KWD', 'EUR'), fc.bigInt({ min: -(2n ** 53n) + 1n, max: 2n ** 53n - 1n })])(
     'decimal to minor is exact for any amount within the exponent, round trip through a formatter',
     (currency, minor) => {
       const exponent = currencyExponent(currency)
-      const amount = formatter(minor, exponent)
+      const amount = decimal(minor, currency)
       expect(money(amount, currency)).toEqual({ minor: Number(minor) || 0, currency })
       // Fewer fraction digits than the exponent is the same amount.
       if (exponent > 0 && amount.endsWith('0')) expect(money(amount.slice(0, -1), currency).minor).toBe(Number(minor) || 0)

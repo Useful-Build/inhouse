@@ -5,40 +5,30 @@ import { describe, expect, it } from 'vitest'
 import { checkShopifyFields } from '../scope/fields'
 import { ScriptApi } from '../../../codemode/api'
 import { MAX_CALLS } from '../../../codemode/caps'
+import { noTools } from '../../../codemode/testing/kit'
 import { SHOPIFY_API_VERSION } from '../documents'
-import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../../test/upstreams/shopify/server'
+import { token } from '../test-kit'
+import { createShopifyUpstream } from '../../../../test/upstreams/shopify/server'
 import { dataset } from '../../../../test/upstreams/shopify/recordings/fixture/dataset'
 import type { Dataset } from '../../../../test/upstreams/shopify/dataset'
 import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from './scripts'
-import { lowestStock, openReturnsNotRestocked, refundsByProductAndReason, unfulfilledOverThreeDays } from './oracle'
+import { expectedAnswers } from './oracle'
 
-const d = dataset as Dataset
-export const EXPECTED: Record<string, unknown> = {
-  'lowest-stock': lowestStock(d),
-  'unfulfilled-3-days': unfulfilledOverThreeDays(d, ASKED_AT),
-  'refunds-by-product-reason': refundsByProductAndReason(d),
-  'open-returns-not-restocked': openReturnsNotRestocked(d),
-}
+const EXPECTED = expectedAnswers(dataset as Dataset, ASKED_AT)
 
 const BASE = 'https://example-fixture.myshopify.com'
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (arg: string, body: string) => (shop: unknown) => Promise<unknown>
 
 async function client() {
   const upstream = createShopifyUpstream(dataset)
-  const t = await upstream(
-    new Request(`${BASE}/admin/oauth/access_token`, {
-      method: 'POST',
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: TEST_CLIENT_ID, client_secret: TEST_CLIENT_SECRET }),
-    }),
-  )
-  const token = ((await t.json()) as { access_token: string }).access_token
+  const tok = await token(upstream)
   return {
     graphql: async (document: string, variables?: Record<string, unknown>, apiVersion?: string) => {
       if (!checkShopifyFields(document, variables).ok) throw new Error('field not allowed')
       const res = await upstream(
         new Request(`${BASE}/admin/api/${apiVersion}/graphql.json`, {
           method: 'POST',
-          headers: { 'X-Shopify-Access-Token': token },
+          headers: { 'X-Shopify-Access-Token': tok },
           body: JSON.stringify({ query: document, variables }),
         }),
       )
@@ -52,7 +42,7 @@ async function client() {
 describe('the S4 measurement (Node level)', () => {
   for (const c of MEASURE_CASES) {
     it(`${c.id}: equals its oracle, within ${MAX_ANSWER_BYTES} bytes and ${MAX_CALLS} calls`, async () => {
-      const api = new ScriptApi(await client(), SHOPIFY_API_VERSION)
+      const api = new ScriptApi(await client(), SHOPIFY_API_VERSION, {}, noTools)
       const result = await new AsyncFunction('shop', c.code)(api)
       const json = JSON.stringify(result)
       expect(JSON.parse(json)).toEqual(EXPECTED[c.id])

@@ -107,11 +107,7 @@ jobs:
           read -r pr merge_sha <<< "$vals"
           info=$(gh api "repos/$REPO/pulls/$pr" --jq '[.state, .head.sha] | @tsv')
           read -r state head <<< "$info"
-          if [ "$state" != open ] || [ "$head" != "$SHA" ]; then
-            echo "::notice::PR #$pr is $state at $head, not open at $SHA. Nothing to deploy."
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          { [ "$state" = open ] && [ "$head" = "$SHA" ]; } || none "PR #$pr is $state at $head, not open at $SHA."
           { echo "ok=true"; echo "pr=$pr"; echo "sha=$SHA"; echo "merge_sha=$merge_sha"; } >> "$GITHUB_OUTPUT"
 
   deploy:

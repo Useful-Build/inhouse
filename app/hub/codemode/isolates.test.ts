@@ -15,6 +15,7 @@ import { IsolateLedger, type Timer } from './isolates'
 import { codeRun } from './route'
 import { createSandbox } from './sandbox'
 import { codeScriptId } from './script'
+import { noTools } from './testing/kit'
 import { shopifyConnector } from '../packs/ecommerce-shopify/route'
 
 const run: CallerScope = { kind: 'run', runId: 'run-iso', principalId: 'p-1', requestId: 'req-iso' }
@@ -147,7 +148,7 @@ describe('the sandbox says whether a run loaded its isolate', () => {
     const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger: new IsolateLedger(), bindingFor: api => api })
     const done: Script = async () => 'done'
     for (const code of ['return 1', 'return 2']) loader.scripts.set(await codeScriptId(code), done)
-    const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10')
+    const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, noTools)
     expect(await sandbox.run('return 1', api())).toMatchObject({ outcome: 'ok', cold: true })
     expect(await sandbox.run('return 1', api())).toMatchObject({ outcome: 'ok', cold: false })
     expect(await sandbox.run('return 2', api())).toMatchObject({ outcome: 'ok', cold: true })
@@ -213,7 +214,7 @@ describe('one live run per id (#808 round 1, 2b)', () => {
 
 describe('the ledger', () => {
   it('cold clears, warm unions, a warm id with no history stays unknown, and the oldest id is forgotten past the cap', () => {
-    const l = new IsolateLedger(2)
+    const l = new IsolateLedger({ max: 2 })
     expect(l.settle('a', true, ['mcp:x'])).toEqual([])
     expect(l.settle('a', false, ['mcp:y'])).toEqual(['mcp:x'])
     expect(l.settle('a', false, [])).toEqual(['mcp:x', 'mcp:y'])

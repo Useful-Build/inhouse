@@ -3,6 +3,7 @@
 // of the run stays but its Activity lines. Only a card that is not red is set aside. `rule` keeps the id of the rule its
 // Save made in the page's storage, under one QA key (the only one read here); `after` removes that rule alone, or none.
 // qa-interval: 1000
+// qa-include: lib/house.js
 const STAGE = "__ARG__";
 const pg = await qa.open(STAGE === "check" ? "__TARGET__/#/routines" : "__TARGET__/#/today");
 await pg.setViewportSize({ width: 1440, height: 900 });
@@ -12,11 +13,6 @@ const dock = pg.getByRole("toolbar", { name: "Card actions" });
 const dots = pg.getByRole("group", { name: "Cards by band" }).getByRole("button");
 const hint = pg.locator("[data-ring-hint], [data-list-hint]");
 const rules = pg.getByRole("dialog", { name: "Rules for the check" });
-const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
-async function skip(why) {
-  await qa.check(`SKIPPED: ${why}`, async () => false);
-  throw new Error(why);
-}
 const KEY = "qa-check-rule";
 // What the rules route answers the page, held in the page until its next load: Save's answer (POST) and the list the
 // rules window draws (GET). The page's own fetch is wrapped for it, as the speed probe wraps the chat socket.

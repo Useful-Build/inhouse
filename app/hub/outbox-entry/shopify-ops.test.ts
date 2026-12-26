@@ -11,18 +11,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, HubResult, WriteOperationKey, WriteRequest } from '../index/contract'
 import { WriteResultSchema } from '../index/schemas'
 import { ok } from '../index/errors'
-import { parseKeyRing } from '../crypto/keyring'
-import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
+import { START_MS } from '../signin/testing/kit'
 import { SHOPIFY_WRITE_ACCOUNT, throttleWaitMs } from '../packs/ecommerce-shopify/write/provider'
 import { SHOPIFY_WRITE_OPS } from '../packs/ecommerce-shopify/write/ops/index'
 import { ORDERS_PER_CALL_MAX } from '../packs/ecommerce-shopify/write/ops/tags'
+import { writeAccountStatus, writeConfig, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import {
   createShopifyWriteUpstream,
   FAKE_THROTTLE,
   SHOPIFY_WRITE_SHOP,
-  SHOPIFY_WRITE_TEST_CLIENT_ID,
-  SHOPIFY_WRITE_TEST_CLIENT_SECRET
 } from '../../test/upstreams/shopify/write/server'
 import { runWriteAction, type WriteGatewayDeps } from './gateway'
 
@@ -30,22 +27,6 @@ const CONNECTED_AT_MS = START_MS
 const ORDER = (n: number) => `gid://shopify/Order/${n}`
 const VARIANT = (n: number) => `gid://shopify/ProductVariant/${n}`
 const PRODUCT = (n: number) => `gid://shopify/Product/${n}`
-
-const status = (overrides: Partial<AccountStatus> = {}): AccountStatus => ({
-  accountId: SHOPIFY_WRITE_ACCOUNT,
-  state: 'active',
-  kid: 'k1',
-  expiresAt: { iso: new Date(START_MS + 3600_000).toISOString(), ms: START_MS + 3600_000 },
-  scopes: ['read_orders'],
-  lastError: null,
-  paused: false,
-  kind: 'client_credentials',
-  connectedBy: null,
-  connectedAt: { iso: new Date(CONNECTED_AT_MS).toISOString(), ms: CONNECTED_AT_MS },
-  revokeFailedAt: null,
-  needsReconnect: false,
-  ...overrides,
-})
 
 type ShopifyKey = Extract<WriteOperationKey, `shopify.${string}`>
 
@@ -97,13 +78,9 @@ afterEach(() => vi.restoreAllMocks())
 
 function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: () => string; writeTimeoutMs?: number } = {}) {
   const fake = createShopifyWriteUpstream()
-  const core = new ShopifyWriteCore({
-    store: new MemStore(),
-    now: () => START_MS,
-    upstream: async () => fake.fetch,
-    keyring: async () => parseKeyRing(ringJson(['k1'], 'k1')),
-    config: () => ({ shop: opts.shop?.() ?? SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }),
-    accountStatus: opts.status ?? (async () => ok(status())),
+  const core = writeCore(fake, {
+    config: () => writeConfig({ shop: opts.shop?.() ?? SHOPIFY_WRITE_SHOP }),
+    accountStatus: opts.status,
     writeTimeoutMs: opts.writeTimeoutMs,
   })
   const deps: WriteGatewayDeps = {
@@ -174,11 +151,11 @@ describe.each(KEYS)('%s', key => {
   })
 
   it('refuses a stale account generation, another store, a paused account and no expected store, before any request', async () => {
-    const stale = world({ status: async () => ok(status({ connectedAt: { iso: '', ms: CONNECTED_AT_MS + 1 } })) })
+    const stale = world({ status: async () => ok(writeAccountStatus({ connectedAt: { iso: '', ms: CONNECTED_AT_MS + 1 } })) })
     expect(await stale.run(req(key))).toMatchObject({ ok: false, error: { code: 'connect_stale' }, sent: 'no' })
     const other = world({ shop: () => 'other-store' })
     expect(await other.run(req(key))).toMatchObject({ ok: false, error: { code: 'connect_stale' }, sent: 'no' })
-    const paused = world({ status: async () => ok(status({ paused: true })) })
+    const paused = world({ status: async () => ok(writeAccountStatus({ paused: true })) })
     expect(await paused.run(req(key))).toMatchObject({ ok: false, error: { code: 'paused' }, sent: 'no' })
     const unnamed = world()
     expect(await unnamed.run(req(key, ARGS[key], { expect: { connectedAtMs: CONNECTED_AT_MS } }))).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })

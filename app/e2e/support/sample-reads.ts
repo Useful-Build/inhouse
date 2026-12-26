@@ -11,7 +11,6 @@ export const sampleJson = (name: string): any => JSON.parse(readFileSync(new URL
 /** The names of every sample data file. */
 export const sampleFiles = (): string[] => readdirSync(DATA).filter(f => f.endsWith('.json'))
 
-/** The source of the mock module, for the checks on the answers it writes in code. */
 /** The demo agent's source: the mock, and the files its scripted answers, long jobs and chat engine moved to. The answers written in code are checked wherever they are. */
 export const mockSource = (): string => ['mock.ts', 'mock-core.ts', 'mock-data.ts', 'mock-records.ts', 'mock-saved.ts', 'mock-script.ts', 'mock-chat.ts', 'mock-jobs.ts'].map(f => readFileSync(new URL(`../../src/agent/${f}`, import.meta.url), 'utf8')).join('\n')
 

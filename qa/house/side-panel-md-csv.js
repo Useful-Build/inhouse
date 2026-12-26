@@ -2,6 +2,7 @@
 // the side panel; at 1100 px the panel gives way first (the sidebar only once the panel is at its least), and back at
 // 1440 the panel grows again. Needs no other flow to have run.
 // qa-interval: 1000
+// qa-include: lib/house.js
 const pg = await qa.open("__TARGET__/#/chats/new");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const box = pg.getByRole("textbox", { name: "Message Inhouse" });
@@ -12,9 +13,7 @@ const panelOf = (file) => pg.getByRole("region", { name: `File: ${file}` });
 
 await qa.step("Ask for a Markdown and a CSV file", async () => {
   await qa.waitFor(box, "The composer", { timeout: 10000 });
-  await qa.fill(box, "QA check: save a small Markdown file qa-notes.md and a CSV qa-table.csv with 3 rows.", { label: "Message" });
-  await qa.click(pg.getByRole("button", { name: "Send" }), "Send");
-  await qa.waitFor(stop, "The agent starts", { timeout: 15000 });
+  await ask(pg, "QA check: save a small Markdown file qa-notes.md and a CSV qa-table.csv with 3 rows.");
   await qa.waitFor(stop, "The answer finished", { state: "hidden", timeout: 50000 });
 });
 

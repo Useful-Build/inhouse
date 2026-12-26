@@ -42,6 +42,7 @@ import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { api } from './e2e-shards.mjs'
 
 export const WORKFLOW = '.github/workflows/ci.yml'
 /** The jobs a whole-suite run runs, by display name (a matrix job is `<name> (<leg>)`). */
@@ -199,14 +200,7 @@ export const gitAt = cwd => ({
   },
 })
 
-async function api(route) {
-  const res = await fetch(`${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${process.env.GITHUB_REPOSITORY}/${route}`, {
-    headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(FETCH_MS),
-  })
-  if (!res.ok) throw new Error(`GET ${route}: ${res.status} ${(await res.text()).slice(0, 200)}`)
-  return res.json()
-}
+const read = route => api(route, { token: process.env.GH_TOKEN, signal: AbortSignal.timeout(FETCH_MS) })
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { EVENT: event, MQ_BASE: mqBase, GITHUB_REPOSITORY: repo, GITHUB_SHA: sha, GITHUB_OUTPUT: out } = process.env
@@ -225,7 +219,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (!res.ok) throw new Error(`GET ${OIDC_ISSUER}/.well-known/jwks: ${res.status}`)
     return res.json()
   }
-  const deps = { repo, read: api, git, readRecord, jwks }
+  const deps = { repo, read, git, readRecord, jwks }
   const { run, why, warn } = await decide(event, { tree: t.tree, baseTree: t.baseTree }, deps, { full: process.env.FULL === 'true' })
   // `why` can quote bytes from another run's record (an unverified token header): one line, so it can't start a workflow
   // command, and no `##[` (the runner finds that legacy form anywhere in a line).

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, call, me, putSetting } from './kit.ts'
+import { actor, call, me } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { readSql, writeSql } from './db.ts'
 import { localClock } from '../support/watch-pure.ts'
@@ -162,12 +162,6 @@ export const routineRow = (id: string) =>
     'SELECT rev, enabled, deleted_at_ms, checked_until_ms, creator_id, need, source_chat_id FROM routines WHERE id = ?', id)[0]
 
 export const memberIdOf = async (request: APIRequestContext, who: Actor): Promise<string> => (await me(request, who)).memberId
-
-/** The brand's stage, set as the Admin. */
-export async function setStage(request: APIRequestContext, stage: 'Watch' | 'Act' | 'Run'): Promise<void> {
-  const done = await putSetting(request, actor('admin'), 'technical', 'stage', stage)
-  expect(done.status, done.text).toBe(200)
-}
 
 /** Every P4 route (access rows 52 to 66) as `<method> <pattern>`: the specs' 401 sweep keys on these, with cases.ts's requests. */
 export const P4_ROUTES: readonly string[] = [

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { FIGURES_WAITING_PAGE, LIMITS, type Clause } from '../documents'
-import { buildQuery } from '../search'
+import { pageVariables } from '../search'
 import type { Instant } from '../../../index/contract'
 import { instant, nextCursor, runQuery, within, zCursor, zPage } from '../shape'
 
@@ -22,32 +22,26 @@ export const figuresWaitingPageParser = z.object({
 type Data = z.infer<typeof figuresWaitingPageParser>
 
 /** Open (not archived), paid or partially refunded, and not yet shipped in full: unfulfilled, partially fulfilled or on hold. */
-export function clausesFor(_i: Input): Clause[] {
-  return [
-    { kind: 'eq', field: 'status', value: 'open' },
-    {
-      kind: 'any',
-      of: [
-        { kind: 'eq', field: 'financial_status', value: 'paid' },
-        { kind: 'eq', field: 'financial_status', value: 'partially_refunded' },
-      ],
-    },
-    {
-      kind: 'any',
-      of: [
-        { kind: 'eq', field: 'fulfillment_status', value: 'unfulfilled' },
-        { kind: 'eq', field: 'fulfillment_status', value: 'partial' },
-        { kind: 'eq', field: 'fulfillment_status', value: 'on_hold' },
-      ],
-    },
-  ]
-}
+const WAITING: readonly Clause[] = [
+  { kind: 'eq', field: 'status', value: 'open' },
+  {
+    kind: 'any',
+    of: [
+      { kind: 'eq', field: 'financial_status', value: 'paid' },
+      { kind: 'eq', field: 'financial_status', value: 'partially_refunded' },
+    ],
+  },
+  {
+    kind: 'any',
+    of: [
+      { kind: 'eq', field: 'fulfillment_status', value: 'unfulfilled' },
+      { kind: 'eq', field: 'fulfillment_status', value: 'partial' },
+      { kind: 'eq', field: 'fulfillment_status', value: 'on_hold' },
+    ],
+  },
+]
 
-export function variablesFor(i: Input): Record<string, unknown> {
-  const v: Record<string, unknown> = { first: i.first ?? L.waitingFirst, query: buildQuery(clausesFor(i)) }
-  if (i.after !== undefined) v.after = i.after
-  return v
-}
+export const variablesFor = (i: Input): Record<string, unknown> => pageVariables(i, L.waitingFirst, WAITING)
 
 /** The page's waiting orders (not cancelled, not test) and the oldest one's processed time. */
 export function mapWaiting(d: Data, first: number) {

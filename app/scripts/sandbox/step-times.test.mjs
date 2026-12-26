@@ -26,6 +26,10 @@ describe('step-times.mjs', () => {
     expect(md).toContain('| deploy phase: teardown | 21 s | |')
     expect(md).toContain('<summary>deploy: 4 min 55 s (success)</summary>')
   })
+  test('a phase is rounded to whole seconds before it is split into minutes', () => {
+    const md = stepTimes(JOBS, 'deploy: phase migrate: 119.7 s\ndeploy: phase seed: 59.7 s\n')
+    expect(md).toContain('| deploy phase: migrate | 2 min 0 s | |\n| deploy phase: seed | 1 min 0 s | |')
+  })
   test('a missing step, a skipped one and a missing deploy log are said, not dropped', () => {
     const jobs = JOBS.map(j => (j.name === 'pr-code' ? { ...j, steps: [{ ...j.steps[0], conclusion: 'skipped' }] } : j))
     const md = stepTimes(jobs, null)

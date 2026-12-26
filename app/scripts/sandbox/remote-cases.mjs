@@ -1,10 +1,10 @@
-// The sandbox run's check of what actually ran (sandbox-test-deploy.yml's "Specs against the deployment", CH-50):
+// The sandbox run's check of what actually ran (sandbox-test-deploy.yml's "Specs against the deployment"):
 //   node <main checkout>/app/scripts/sandbox/remote-cases.mjs --report <playwright json> --root <the PR's app folder> \
 //     --gated "<the files the gate grep found>" --skip "<AGENT_SKIP files>" --containers <true|false> --per-file <1|0> \
 //     <the spec files run...>
 // main's code (pr-code checks it out from the dispatched commit), Node builtins only.
 //
-// Two guards, side by side until the tag one has shown parity on real runs (codebase-health A-6):
+// Two guards, side by side until the tag one has shown parity on real runs:
 //  - the current one: at least one test ran, and with --per-file 1 (the agent set, or `only`) a test ran in every file
 //    run. Its gap: a file with two remote cases can lose one (a new skip, a broken gate) and stay green.
 //  - the tag one: every test tagged @remote (it runs only on the per-PR deployment) in the files run must have run, not
@@ -16,9 +16,8 @@
 //    sits in a test, hook or describe that carries the tag, so an untagged gated test can't hide in a tagged file.
 // The executed ids and every skip reason go to the job summary.
 //
-// A head from before the tags has neither the tags nor chat-kit's check for them, and gets the current guard alone with
-// a warning. Any tag, or the check, turns the rest on, and one without the other is an error, so a later edit to either
-// can't quietly switch the tag guard off. The fallback ends with #961: remove it once no open PR predates #960.
+// The tags and chat-kit's check for them go together: with either one missing the run is red, so a later edit can't
+// quietly switch the tag guard off.
 import { appendFileSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -54,11 +53,10 @@ const inFile = (spec, t) => Boolean(t.file) && (spec === t.file || spec.endsWith
 /**
  * The verdict. `chosen`: the spec files run (paths like e2e/api/x.spec.ts); `perFile`: each must show a test that ran;
  * `gated` and `tagged`: the source's files by the grep and by the tag; `marker`: chat-kit.ts requires the tag;
- * `untagged`: gates whose test isn't tagged (scanSource). Returns { errors, warnings, lines }.
+ * `untagged`: gates whose test isn't tagged (scanSource). Returns { errors, lines }.
  */
 export function checkRemote({ report, chosen, perFile, containers, agentSkip, gated, tagged, marker = true, untagged = [] }) {
   const errors = []
-  const warnings = []
   const lines = []
   const tests = testsOf(report)
   const { expected = 0, unexpected = 0, flaky = 0, skipped = 0 } = report.stats ?? {}
@@ -73,15 +71,13 @@ export function checkRemote({ report, chosen, perFile, containers, agentSkip, ga
     }
   }
 
-  // Adopted: any tag, or chat-kit's check for them. One without the other is a mistake, never an old head.
-  const adopted = marker || tagged.length > 0
-  if (!adopted) warnings.push(`this head predates the ${TAG} tags (no spec tags one and its e2e/api/chat-kit.ts doesn't require one), so only the current guard ran: merge main for the tag guard and the parity check`)
-  if (tagged.length > 0 && !marker) errors.push(`specs tag tests ${TAG}, but e2e/api/chat-kit.ts no longer shows needsContainer() requiring the tag (${MARKER}): keep that check, or update MARKER in app/scripts/sandbox/remote-cases.mjs with it`)
-  if (marker && tagged.length === 0) errors.push(`e2e/api/chat-kit.ts requires ${TAG}, but no api or real spec tags a test ${TAG} (a tag went missing)`)
-  if (adopted) errors.push(...untagged)
+  // The tags and chat-kit's check for them: one missing is a mistake.
+  if (!marker) errors.push(`e2e/api/chat-kit.ts no longer shows needsContainer() requiring the tag (${MARKER}): keep that check, or update MARKER in app/scripts/sandbox/remote-cases.mjs with it`)
+  if (tagged.length === 0) errors.push(`no api or real spec tags a test ${TAG} (a tag went missing)`)
+  errors.push(...untagged)
 
   // The tag guard.
-  if (containers && adopted) {
+  if (containers) {
     for (const spec of chosen) {
       if (agentSkip.includes(spec)) continue
       const remote = tests.filter(t => inFile(spec, t) && t.tags.includes(TAG))
@@ -91,8 +87,8 @@ export function checkRemote({ report, chosen, perFile, containers, agentSkip, ga
   }
 
   // Parity of the two guards' sources.
-  if (adopted) for (const f of gated) if (!tagged.includes(f)) errors.push(`${f}: the deployment gate grep finds it, but no test in it is tagged ${TAG} (tag each test that runs only on the deployment)`)
-  if (adopted) for (const f of tagged) if (!gated.includes(f)) errors.push(`${f}: it tags a test ${TAG}, but the deployment gate grep doesn't find it (gate it with needsContainer() or test.skip(!process.env.E2E_TEST_BUILD_REMOTE, ...))`)
+  for (const f of gated) if (!tagged.includes(f)) errors.push(`${f}: the deployment gate grep finds it, but no test in it is tagged ${TAG} (tag each test that runs only on the deployment)`)
+  for (const f of tagged) if (!gated.includes(f)) errors.push(`${f}: it tags a test ${TAG}, but the deployment gate grep doesn't find it (gate it with needsContainer() or test.skip(!process.env.E2E_TEST_BUILD_REMOTE, ...))`)
 
   // What ran, and why the rest didn't.
   const ran = tests.filter(t => t.status !== 'skipped')
@@ -102,7 +98,7 @@ export function checkRemote({ report, chosen, perFile, containers, agentSkip, ga
   lines.push(`${remoteRan} of ${tests.filter(t => t.tags.includes(TAG)).length} ${TAG} tests ran; ${ran.length - remoteRan} untagged tests ran`)
   lines.push('', '<details><summary>Executed ids</summary>', '', ...ran.map(t => `- ${t.status === 'expected' ? '' : `(${t.status}) `}${t.id}${t.tags.includes(TAG) ? ` ${TAG}` : ''}`), '', '</details>')
   lines.push('', '<details><summary>Skip reasons</summary>', '', ...[...why].flatMap(([r, ids]) => [`- ${r} (${ids.length})`, ...ids.map(id => `  - ${id}`)]), '', '</details>')
-  return { errors, warnings, lines }
+  return { errors, lines }
 }
 
 const DECL = /^\s*test((?:\.[A-Za-z]+)*)\s*\(/
@@ -198,7 +194,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const f = parseArgs(process.argv.slice(2))
     const gated = f.gated.split(/\s+/).filter(Boolean)
     const { tagged, marker, untagged } = scanSource(f.root, gated)
-    const { errors, warnings, lines } = checkRemote({
+    const { errors, lines } = checkRemote({
       report: JSON.parse(readFileSync(f.report, 'utf8')),
       chosen: f.files,
       perFile: f['per-file'] === '1',
@@ -211,9 +207,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     })
     console.log(lines[0])
     console.log(lines[1])
-    for (const w of warnings) console.log(`::warning::${w}`)
     for (const e of errors) console.log(`::error::${e}`)
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, ['## Specs against the deployment', '', ...errors.map(e => `- **error:** ${e}`), ...warnings.map(w => `- **warning:** ${w}`), ...lines, ''].join('\n'))
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, ['## Specs against the deployment', '', ...errors.map(e => `- **error:** ${e}`), ...lines, ''].join('\n'))
     if (errors.length) process.exitCode = 1
   } catch (err) {
     console.log(`::error::remote-cases: ${err?.message ?? err}`)

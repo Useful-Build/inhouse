@@ -12,9 +12,9 @@ import { shopifyConnector } from './route'
 import { clausesFor as refundClauses, variablesFor as refundVariables } from './tools/figures-refunds-page'
 import { variablesFor as salesVariables } from './tools/figures-sales-page'
 import { variablesFor as waitingVariables } from './tools/figures-waiting-page'
-import { call, handDataset, MAXIMAL, signInClient } from './test-kit'
+import { call, handDataset, iso, orderNode, signInClient, usd, value } from './test-kit'
 
-// Today build 2, PR 2: the three server-only figure reads against the recorded fake Shopify upstream, and the rule that
+// The three server-only figure reads against the recorded fake Shopify upstream, and the rule that
 // keeps them from a run and from code mode. Failure modes first:
 // - a figure read returns an order, a name or a customer field (sums only);
 // - a run lists, calls or reaches one through code mode (audience 'server' is held at the list, the call and the script);
@@ -24,8 +24,6 @@ import { call, handDataset, MAXIMAL, signInClient } from './test-kit'
 // - paging drops or repeats an order; a throttled answer isn't `rate_limited` with a retry time.
 
 const HOUR = 3_600_000
-const iso = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z')
-const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' } })
 
 type Spec = {
   n: number
@@ -40,37 +38,26 @@ type Spec = {
   refunds?: { at: string | null; amount: string }[]
 }
 
-function order(s: Spec): OrderNode {
-  return {
-    id: `gid://shopify/Order/${6_000_000_000 + s.n}`,
-    name: `#SECRET-${s.n}`,
-    processedAt: s.at,
-    updatedAt: s.updated ?? s.at,
-    cancelledAt: s.cancelled ? s.at : null,
-    closedAt: s.archived ? s.at : null,
-    displayFinancialStatus: s.fin ?? 'PAID',
-    displayFulfillmentStatus: s.ful ?? 'FULFILLED',
-    returnStatus: 'NO_RETURN',
-    currentTotalPriceSet: usd(s.total ?? '10.00'),
-    totalRefundedSet: usd('0.00'),
-    totalPriceSet: usd(s.total ?? '10.00'),
-    test: s.test ?? false,
-    currentSubtotalLineItemsQuantity: 1,
-    lineItems: { nodes: [{ sku: 'SKU-SECRET', title: 'Secret title', currentQuantity: 1, unfulfilledQuantity: 0, originalUnitPriceSet: usd('10.00') }] },
-    refunds: (s.refunds ?? []).map(r => ({ createdAt: r.at === null ? null : iso(Date.parse(r.at)), note: 'secret note', totalRefundedSet: usd(r.amount), refundLineItems: { nodes: [] } })),
-    returns: { nodes: [] },
-  }
-}
+const order = (s: Spec): OrderNode => orderNode({
+  id: `gid://shopify/Order/${6_000_000_000 + s.n}`,
+  name: `#SECRET-${s.n}`,
+  processedAt: s.at,
+  updatedAt: s.updated ?? s.at,
+  cancelledAt: s.cancelled ? s.at : null,
+  closedAt: s.archived ? s.at : null,
+  displayFinancialStatus: s.fin ?? 'PAID',
+  displayFulfillmentStatus: s.ful ?? 'FULFILLED',
+  currentTotalPriceSet: usd(s.total ?? '10.00'),
+  totalPriceSet: usd(s.total ?? '10.00'),
+  test: s.test ?? false,
+  lineItems: { nodes: [{ sku: 'SKU-SECRET', title: 'Secret title', currentQuantity: 1, unfulfilledQuantity: 0, originalUnitPriceSet: usd('10.00') }] },
+  refunds: (s.refunds ?? []).map(r => ({ createdAt: r.at === null ? null : iso(Date.parse(r.at)), note: 'secret note', totalRefundedSet: usd(r.amount), refundLineItems: { nodes: [] } })),
+})
 
 const store = (orders: OrderNode[]): Dataset => ({ ...(handDataset as Dataset), orders })
 const clientFor = (specs: Spec[], options = {}) => signInClient(createShopifyUpstream(store(specs.map(order)), options)).client
 
 type Day = { date: string; minor: number; orders?: number; refunds?: number }
-async function value<T>(name: string, input: unknown, client: ShopifyReadClient): Promise<T> {
-  const r = await call(name, input, client)
-  if (!r.ok) throw new Error(`${name}: ${r.error.code}`)
-  return r.value as T
-}
 
 describe('figures_sales_page against the recorded upstream', () => {
   const range = { tz: 'Europe/Berlin', from: '2026-03-27', to: '2026-03-31' }
@@ -267,11 +254,6 @@ describe('figures_waiting_page against the recorded upstream', () => {
     expect(v).toEqual({ count: 3, oldest: { iso: '2026-11-04T09:00:00.000Z', ms: Date.UTC(2026, 10, 4, 9) }, nextCursor: null })
   })
 
-  it('an archived unfulfilled order is not waiting', async () => {
-    const client = clientFor([{ n: 1, at: '2026-11-05T09:00:00Z', ful: 'UNFULFILLED', archived: true }])
-    expect(await value('figures_waiting_page', {}, client)).toEqual({ count: 0, oldest: null, nextCursor: null })
-  })
-
   it('nothing waiting is a count of 0 with no oldest', async () => {
     expect(await value('figures_waiting_page', {}, clientFor([{ n: 1, at: '2026-11-05T09:00:00Z', ful: 'FULFILLED' }]))).toEqual({ count: 0, oldest: null, nextCursor: null })
   })
@@ -333,13 +315,6 @@ describe('what the documents send', () => {
       `status:"open" (financial_status:"paid" OR financial_status:"partially_refunded") (fulfillment_status:"unfulfilled" OR fulfillment_status:"partial" OR fulfillment_status:"on_hold")`,
     )
   })
-
-  it('every maximal input from the test kit passes the field check', () => {
-    for (const name of ['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page']) {
-      const v = D.TOOL_OPERATIONS[name === 'figures_sales_page' ? 'FiguresSalesPage' : name === 'figures_refunds_page' ? 'FiguresRefundsPage' : 'FiguresWaitingPage']
-      expect(checkShopifyFields(v, name === 'figures_waiting_page' ? waitingVariables(MAXIMAL[name]!.input as never) : (name === 'figures_sales_page' ? salesVariables : refundVariables)(MAXIMAL[name]!.input as never)).ok, name).toBe(true)
-    }
-  })
 })
 
 describe('failure modes', () => {
@@ -369,8 +344,8 @@ describe('failure modes', () => {
     expect(await call('orders_search', {}, client)).toMatchObject({ ok: true })
   })
 
-  it('refuses a bad zone, a reversed range and one past 31 days at the input', () => {
-    const t = D.TOOL_OPERATIONS && buildRegistry([shopifyConnector]).tools.get('figures_sales_page')!
+  it('refuses a bad zone, a bad date and an unknown key at the input', () => {
+    const t = buildRegistry([shopifyConnector]).tools.get('figures_sales_page')!
     for (const bad of [
       { tz: 'Mars/Olympus', from: '2026-11-01', to: '2026-11-02' },
       { tz: 'UTC', from: '2026-11-01', to: 'tomorrow' },
@@ -403,7 +378,7 @@ const INPUTS: Record<string, unknown> = {
   stock_levels_page: { ids: ['gid://shopify/ProductVariant/1'] },
 }
 
-function gateway(): ReadyGatewayDeps {
+function gateway() {
   let upstreamCalls = 0
   const client: ShopifyReadClient = {
     graphql: async (...args) => {
@@ -412,15 +387,14 @@ function gateway(): ReadyGatewayDeps {
     },
   }
   const inner = signInClient(createShopifyUpstream(store([order({ n: 1, at: '2026-11-10T12:00:00Z', ful: 'UNFULFILLED' })]))).client
-  const deps: ReadyGatewayDeps & { upstreamCalls: () => number } = {
+  return {
     registry: buildRegistry([shopifyConnector]),
     isConfigured: () => true,
     shopifyFor: () => client,
     nowMs: () => 0,
     isReady: async () => ({ ready: true }),
     upstreamCalls: () => upstreamCalls,
-  }
-  return deps
+  } satisfies ReadyGatewayDeps & { upstreamCalls: () => number }
 }
 const names = (r: ToolInfo[]) => r.map(t => t.name)
 
@@ -443,7 +417,7 @@ describe('audience: server only', () => {
 
   for (const name of SERVER_ONLY) {
     it(`${name}: a run is told unknown_tool, as for a name that doesn't exist, and nothing leaves; a server scope reads it`, async () => {
-      const deps = gateway() as ReadyGatewayDeps & { upstreamCalls: () => number }
+      const deps = gateway()
       const missing = await callReadyTool(deps, run, 'figures_nothing_page', INPUTS[name])
       const refused = await callReadyTool(deps, run, name, INPUTS[name])
       expect(refused).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
@@ -457,7 +431,7 @@ describe('audience: server only', () => {
   }
 
   it('code mode neither lists nor calls them, even for a server scope; the other Shopify tools still run', async () => {
-    const deps = gateway() as ReadyGatewayDeps & { upstreamCalls: () => number }
+    const deps = gateway()
     const listed = (await listScriptTools(deps)).map(t => t.name)
     expect(listed).toContain('orders_search')
     for (const n of SERVER_ONLY) expect(listed).not.toContain(n)

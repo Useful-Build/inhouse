@@ -151,63 +151,30 @@ test('a test bundle carrying an SDK module the hub must not have fails the scan'
   }
 })
 
-// The eval fixtures canary in the test bundle's source map alone (tree-shaken from the script) fails the scan.
-test('the eval fixtures canary only in the test bundle\'s map, not its script: the scan fails', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'check-hub-build-map-'))
-  try {
-    const canary = 'INHOUSE_EVAL_FIXTURES_CANARY_8c3f'
-    const seam = readFileSync(join(app, TEST, 'index.js'), 'utf8')
-    assert.ok(seam.includes(canary))
-    const mapOnly = bundleFolder(tmp, 'map-only', seam.split(canary).join('REMOVED'))
-    writeFileSync(join(mapOnly, 'index.js.map'), JSON.stringify({ version: 3, sourcesContent: [`export const EVAL_FIXTURES_CANARY = '${canary}'`] }))
-    const r = run('--deploy', `${FIXTURES}/deploy-clean`, '--test', mapOnly)
-    assert.equal(r.status, 1, r.out)
-    assert.match(r.out, /ok {4}eval fixtures canary: caught the test bundle/)
-    assert.match(r.out, /FAIL {2}eval fixtures canary in the script: the test bundle .* holds "INHOUSE_EVAL_FIXTURES_CANARY_8c3f" in no script/)
-    assert.match(run('--deploy', `${FIXTURES}/deploy-clean`, '--test', TEST).out, /ok {4}eval fixtures canary in the script/)
-  } finally {
-    rmSync(tmp, { recursive: true, force: true })
-  }
-})
-
-// The eval Slack canary in the test bundle's source map alone (tree-shaken from the script) fails the scan.
-test('the eval slack canary only in the test bundle\'s map, not its script: the scan fails', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'check-hub-build-map-'))
-  try {
-    const canary = 'INHOUSE_EVAL_SLACK_CANARY_5d1e'
-    const seam = readFileSync(join(app, TEST, 'index.js'), 'utf8')
-    assert.ok(seam.includes(canary))
-    const mapOnly = bundleFolder(tmp, 'map-only', seam.split(canary).join('REMOVED'))
-    writeFileSync(join(mapOnly, 'index.js.map'), JSON.stringify({ version: 3, sourcesContent: [`export const EVAL_SLACK_CANARY = '${canary}'`] }))
-    const r = run('--deploy', `${FIXTURES}/deploy-clean`, '--test', mapOnly)
-    assert.equal(r.status, 1, r.out)
-    assert.match(r.out, /ok {4}eval slack canary: caught the test bundle/)
-    assert.match(r.out, /FAIL {2}eval slack canary in the script: the test bundle .* holds "INHOUSE_EVAL_SLACK_CANARY_5d1e" in no script/)
-    // The fixture test bundle, with the canary in its script, passes that part.
-    assert.match(run('--deploy', `${FIXTURES}/deploy-clean`, '--test', TEST).out, /ok {4}eval slack canary in the script/)
-  } finally {
-    rmSync(tmp, { recursive: true, force: true })
-  }
-})
-
-// The MCP fixtures canary in the test bundle's map alone fails the scan the same way.
-test('the mcp fixtures canary only in the test bundle\'s map, not its script: the scan fails', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'check-hub-build-map-'))
-  try {
-    const canary = 'INHOUSE_MCP_FIXTURES_CANARY_61a9'
-    const seam = readFileSync(join(app, TEST, 'index.js'), 'utf8')
-    assert.ok(seam.includes(canary))
-    const mapOnly = bundleFolder(tmp, 'map-only', seam.split(canary).join('REMOVED'))
-    writeFileSync(join(mapOnly, 'index.js.map'), JSON.stringify({ version: 3, sourcesContent: [`export const MCP_FIXTURES_CANARY = '${canary}'`] }))
-    const r = run('--deploy', `${FIXTURES}/deploy-clean`, '--test', mapOnly)
-    assert.equal(r.status, 1, r.out)
-    assert.match(r.out, /ok {4}mcp fixtures canary: caught the test bundle/)
-    assert.match(r.out, /FAIL {2}mcp fixtures canary in the script: the test bundle .* holds "INHOUSE_MCP_FIXTURES_CANARY_61a9" in no script/)
-    assert.match(run('--deploy', `${FIXTURES}/deploy-clean`, '--test', TEST).out, /ok {4}mcp fixtures canary in the script/)
-  } finally {
-    rmSync(tmp, { recursive: true, force: true })
-  }
-})
+// A canary in the test bundle's source map alone (tree-shaken from the script) fails the scan.
+for (const [label, constant, canary] of [
+  ['eval fixtures canary', 'EVAL_FIXTURES_CANARY', 'INHOUSE_EVAL_FIXTURES_CANARY_8c3f'],
+  ['eval slack canary', 'EVAL_SLACK_CANARY', 'INHOUSE_EVAL_SLACK_CANARY_5d1e'],
+  ['mcp fixtures canary', 'MCP_FIXTURES_CANARY', 'INHOUSE_MCP_FIXTURES_CANARY_61a9'],
+]) {
+  test(`the ${label} only in the test bundle's map, not its script: the scan fails`, () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'check-hub-build-map-'))
+    try {
+      const seam = readFileSync(join(app, TEST, 'index.js'), 'utf8')
+      assert.ok(seam.includes(canary))
+      const mapOnly = bundleFolder(tmp, 'map-only', seam.split(canary).join('REMOVED'))
+      writeFileSync(join(mapOnly, 'index.js.map'), JSON.stringify({ version: 3, sourcesContent: [`export const ${constant} = '${canary}'`] }))
+      const r = run('--deploy', `${FIXTURES}/deploy-clean`, '--test', mapOnly)
+      assert.equal(r.status, 1, r.out)
+      assert.match(r.out, new RegExp(`ok {4}${label}: caught the test bundle`))
+      assert.match(r.out, new RegExp(`FAIL {2}${label} in the script: the test bundle .* holds "${canary}" in no script`))
+      // The fixture test bundle, with the canary in its script, passes that part.
+      assert.match(run('--deploy', `${FIXTURES}/deploy-clean`, '--test', TEST).out, new RegExp(`ok {4}${label} in the script`))
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+}
 
 test('a test bundle that is clean fails the scan: it proves nothing', () => {
   const r = run('--deploy', `${FIXTURES}/deploy-clean`, '--test', `${FIXTURES}/deploy-clean`)

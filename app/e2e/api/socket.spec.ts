@@ -9,7 +9,7 @@
 // 4401; an upgrade sent to any host but the app's is 401 (one app, one host); a live notice of a person's own list (`chat`)
 // reaches only that person's sockets, and one of a shared list reaches every socket (S2b's two audiences).
 import { expect, test } from '@playwright/test'
-import { actor, appOrigin, call, expectError, mint, newIdentity, OTHER_AUD, personActor } from './kit.ts'
+import { actor, allPages, appOrigin, call, expectError, mint, newIdentity, OTHER_AUD, personActor } from './kit.ts'
 import { Tab, contiguousFrom, createChat, needsContainer, send, sendTurn, answerOf } from './chat-kit.ts'
 
 const dana = actor('memberA')
@@ -172,14 +172,8 @@ test('an upgrade sent to any host but the app\'s is 401, even with that host\'s 
 })
 
 async function currentRev(request: Parameters<typeof call>[0], id: string): Promise<number> {
-  const r = await call(request, admin, 'GET', '/api/members?limit=100')
-  expect(r.status, r.text).toBe(200)
-  let page = r.json as { items: { id: string; rev: number }[]; nextCursor: string | null }
-  for (let n = 0; n < 100; n++) {
-    const found = page.items.find(m => m.id === id)
-    if (found) return found.rev
-    if (page.nextCursor === null) break
-    page = (await call(request, admin, 'GET', `/api/members?limit=100&cursor=${encodeURIComponent(page.nextCursor)}`)).json
-  }
-  throw new Error(`member ${id} not found`)
+  const { items } = await allPages<{ id: string; rev: number }>(request, admin, '/api/members', 100)
+  const found = items.find(m => m.id === id)
+  if (!found) throw new Error(`member ${id} not found`)
+  return found.rev
 }

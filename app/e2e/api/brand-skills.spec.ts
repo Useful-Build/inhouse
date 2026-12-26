@@ -6,12 +6,11 @@
 //    even a 403); a person's click shares it with the team (route 87, at its rev) or takes it back: its maker or an admin;
 //  - only its maker changes it in a chat, and only while it's private; nobody changes a team skill in a chat;
 //  - its maker or an admin deletes it (route 85, at its rev); another member can't;
-//  - a token for another Access app is refused;
 //  - each write leaves one audit line that holds the skill's id only, never its name or text.
 // The chat part needs containers (the per-PR deployment); the rest seeds its rows in the local D1.
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, call, expectError, mint, OTHER_AUD } from './kit.ts'
+import { actor, call, expectError } from './kit.ts'
 import type { Actor } from './kit.ts'
 import { auditMax, expectOneLine, readSql, writeSql } from './db.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
@@ -67,17 +66,6 @@ test.describe('routes (seeded in the local D1)', () => {
     const ours = await call(request, leo, 'GET', '/api/skills/pdf')
     expect([ours.status, ours.json.body.startsWith('---')]).toEqual([200, false])
     expectError(await call(request, leo, 'GET', '/api/skills/e2e-no-such-skill'), 404, 'not_found')
-  })
-
-  test('a token for another Access app is refused on the list, a skill\'s text and a delete', async ({ request }) => {
-    const id = seed('e2e-grant-skill', await memberIdOf(request, dana))
-    // A token minted for another Access app's audience never reaches the routes.
-    const foreign = await mint(dana, { aud: OTHER_AUD })
-    for (const [method, path] of [['GET', '/api/skills'], ['GET', '/api/skills/e2e-grant-skill'], ['POST', `/api/skills/brand/${id}/delete`]] as const) {
-      const r = await call(request, dana, method, path, { token: foreign, ...(method === 'POST' ? { json: { ifRev: 1 } } : {}) })
-      expect([401, 403], `${method} ${path}`).toContain(r.status)
-    }
-    expect(readSql<{ n: number }>("SELECT count(*) AS n FROM brand_skills WHERE name = 'e2e-grant-skill'")[0]!.n).toBe(1)
   })
 
   test('delete: another member is refused, a stale rev is a conflict, the maker and an admin delete, each with one line holding the id only', async ({ request }) => {

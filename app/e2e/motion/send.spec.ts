@@ -7,25 +7,13 @@
 //    are in place in the frame the turn ends, nothing pops in later), or the page's layout shifts;
 //  - after Stop on an answer being written, a row moves or grows more than 2 px once the turn has ended (its steps row
 //    is there from that frame, never a moment later), or the layout shifts.
-// A line its flow misses today is recorded, not checked: `MISSED_TODAY` below (budget.ts says how a fix turns it on).
 // Runs in the `motion` project only (MOTION=1: `gh workflow run motion`).
 import type { Page } from '@playwright/test'
 import { firstFrameAfter, framesWhere, layoutShiftAfter, maxRowGrowth, maxRowShift, sampleFrames, saveFrames } from '../support/frames.js'
 import type { FrameRun } from '../support/frames.js'
 import { expect, test } from '../support/fx.js'
 import { budget, px, report, settleMarks } from './budget.js'
-import type { MissedToday } from './budget.js'
 
-/** The send budgets: null where the flow meets them. budget.ts says what a number means. */
-export const MISSED_TODAY = {
-  questionHolds: null,
-  endRowsHold: null,
-  endRowsKeepSize: null,
-  endNoShift: null,
-  stopRowsHold: null,
-  stopRowsKeepSize: null,
-  stopNoShift: null,
-} satisfies MissedToday
 const ROW_PX = 2
 /** The most layout shift (the browser's score) after the turn ends: as the reload budget. */
 const MAX_SHIFT = 0.02
@@ -89,13 +77,13 @@ test.describe('send, stream and the turn end', () => {
       end_row_shift_px: px(shift.px), end_row_shift_id: shift.id, end_row_growth_px: px(growth.px), end_row_growth_id: growth.id, end_growth_frame: growth.frame,
       end_layout_shift: Math.round(layout * 1000) / 1000,
     }
-    report('send-stream-end', measured, MISSED_TODAY)
+    report('send-stream-end', measured)
     saveFrames(test.info(), 'send-stream-end', run, measured)
 
-    budget('px the question moves while the answer streams', MISSED_TODAY.questionHolds, questionMoved ?? Infinity, ROW_PX, questionMoved === null ? 'no words or no question in view' : `${px(questionMoved)} px`)
-    budget('px any row moves once the turn ends', MISSED_TODAY.endRowsHold, shift.px, ROW_PX, `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})`)
-    budget('px any row grows or shrinks once the turn ends', MISSED_TODAY.endRowsKeepSize, growth.px, ROW_PX, `${px(growth.px)} px (row ${growth.id}, frame ${growth.frame})`)
-    budget('layout shift once the turn ends', MISSED_TODAY.endNoShift, layout, MAX_SHIFT, layout.toFixed(3))
+    budget('px the question moves while the answer streams', questionMoved ?? Infinity, ROW_PX, questionMoved === null ? 'no words or no question in view' : `${px(questionMoved)} px`)
+    budget('px any row moves once the turn ends', shift.px, ROW_PX, `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})`)
+    budget('px any row grows or shrinks once the turn ends', growth.px, ROW_PX, `${px(growth.px)} px (row ${growth.id}, frame ${growth.frame})`)
+    budget('layout shift once the turn ends', layout, MAX_SHIFT, layout.toFixed(3))
   })
 
   test('Stop while the words come: once the turn ends nothing moves, grows or shifts (its steps row is there from that frame)', async ({ page }) => {
@@ -122,11 +110,11 @@ test.describe('send, stream and the turn end', () => {
       stop_row_shift_px: px(shift.px), stop_row_shift_id: shift.id, stop_row_growth_px: px(growth.px), stop_row_growth_id: growth.id, stop_growth_frame: growth.frame,
       stop_layout_shift: Math.round(layout * 1000) / 1000,
     }
-    report('send-stop', measured, MISSED_TODAY)
+    report('send-stop', measured)
     saveFrames(test.info(), 'send-stop', run, measured)
 
-    budget('px any row moves once the stopped turn ends', MISSED_TODAY.stopRowsHold, shift.px, ROW_PX, `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})`)
-    budget('px any row grows or shrinks once the stopped turn ends', MISSED_TODAY.stopRowsKeepSize, growth.px, ROW_PX, `${px(growth.px)} px (row ${growth.id}, frame ${growth.frame})`)
-    budget('layout shift once the stopped turn ends', MISSED_TODAY.stopNoShift, layout, MAX_SHIFT, layout.toFixed(3))
+    budget('px any row moves once the stopped turn ends', shift.px, ROW_PX, `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})`)
+    budget('px any row grows or shrinks once the stopped turn ends', growth.px, ROW_PX, `${px(growth.px)} px (row ${growth.id}, frame ${growth.frame})`)
+    budget('layout shift once the stopped turn ends', layout, MAX_SHIFT, layout.toFixed(3))
   })
 })

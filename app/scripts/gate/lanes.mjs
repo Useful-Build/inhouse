@@ -383,8 +383,8 @@ function inNewTest(view, i) {
 // Adding or tightening a test is never check-weakening; loosening an existing one is. In check files only (tests, specs,
 // e2e code, test folders, test, lint and type configs):
 // - On a modified line (a removed and an added line in the same hunk with the same key or call): a raised timeout,
-//   retries, retry, threshold, maxDiffPixels or maxDiffPixelRatio (by key suffix: testTimeout counts), a raised
-//   test.setTimeout, a lowered numRuns, and a changed value that can't be read.
+//   retries, retry, threshold, maxDiffPixels or maxDiffPixelRatio (by key suffix: testTimeout counts), a timeout set to 0
+//   (no limit), a raised test.setTimeout, a lowered numRuns, and a changed value that can't be read.
 // - On an added line with nothing removed to compare: retries or retry above 0, any maxDiffPixels, maxDiffPixelRatio or
 //   threshold, a numRuns below 100 or unreadable, and any test.setTimeout or testInfo.setTimeout. An unreadable retries
 //   or retry counts only in a test, it, describe or configure call, or in a call the hunk changes (`retry` is also a
@@ -495,6 +495,8 @@ function loosenedIn(hunk, newFile) {
       if (was) {
         if (was.raw === s.raw) continue
         if (s.value === null || was.value === null) { found.push(`check-weakening: ${s.key} changed to a value that can't be read (${s.raw}) ${at}`); continue }
+        // A timeout of 0 is no limit at all, the loosest value there is.
+        if (s.kind === 'timeout' && s.value === 0) { if (was.value !== 0) found.push(`check-weakening: ${s.key} changed from ${was.raw} to ${s.raw}, which is no limit ${at}`); continue }
         const loosened = s.kind === 'numruns' ? s.value < was.value : s.value > was.value
         if (loosened) found.push(`check-weakening: ${s.key} ${s.kind === 'numruns' ? 'lowered' : 'raised'} from ${was.raw} to ${s.raw} ${at}`)
         continue

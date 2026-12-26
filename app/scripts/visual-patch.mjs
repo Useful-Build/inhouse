@@ -17,13 +17,12 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } fro
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
+import { args, UsageError } from './test-inventory.mjs'
 
 export const ARTIFACT = 'visual-baseline-patch'
 const FAILED = new Set(['failed', 'timedOut', 'interrupted'])
 // What a screenshot-only failure says: a comparison that failed, or a baseline that wasn't there yet.
 const SCREENSHOT_ERROR = /toHaveScreenshot\(.*\) failed|A snapshot doesn't exist at /s
-
-class UsageError extends Error {}
 
 /** Every test in a Playwright JSON report with its last result: `{ title, project, result }`. */
 function testsOf(report) {
@@ -91,18 +90,6 @@ export function summaryOf({ files, problems }, env = {}) {
   }
   if (problems.length) lines.push('', `${problems.length} failed test(s) the patch doesn't settle:`, ...problems.map(p => `- ${p}`))
   return lines.join('\n') + '\n'
-}
-
-function args(argv) {
-  const out = { _: [] }
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (!a.startsWith('--')) { out._.push(a); continue }
-    const v = argv[++i]
-    if (v === undefined) throw new UsageError(`${a} needs a value`)
-    out[a.slice(2)] = v
-  }
-  return out
 }
 
 export function main(argv, env = process.env, log = console.log) {

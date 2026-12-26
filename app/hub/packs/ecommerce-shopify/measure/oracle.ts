@@ -81,3 +81,11 @@ export function openReturnsNotRestocked(d: Dataset) {
   bySku.sort((a, b) => b.units - a.units || ((a.sku ?? '') < (b.sku ?? '') ? -1 : 1))
   return { returns, skus: bySku.slice(0, 5) }
 }
+
+/** Each reference script's answer, by its case id. */
+export const expectedAnswers = (d: Dataset, askedAt: string): Record<string, unknown> => ({
+  'lowest-stock': lowestStock(d),
+  'unfulfilled-3-days': unfulfilledOverThreeDays(d, askedAt),
+  'refunds-by-product-reason': refundsByProductAndReason(d),
+  'open-returns-not-restocked': openReturnsNotRestocked(d),
+})

@@ -11,30 +11,16 @@
 //      names (build-support/unit-shard-sequencer.ts) plans every shard and runs its own. With no times, a ::warning::
 //      and Vitest's hash split.
 // Env: GITHUB_REPOSITORY, GITHUB_TOKEN (actions: read), GITHUB_API_URL, GITHUB_OUTPUT.
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { durationsOf, TIMINGS_FORMAT } from '../build-support/unit-shards.ts'
-import { findSource } from './e2e-shards.mjs'
+import { findSource, output } from './e2e-shards.mjs'
+import { args, UsageError } from './test-inventory.mjs'
 
 const METRICS_ARTIFACT = /^unit-metrics-\d+$/
 
-class UsageError extends Error {}
-
-const output = (k, v) => { if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`) }
 const writeTimings = (file, data) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ format: TIMINGS_FORMAT, ...data }) + '\n') }
-
-function args(argv) {
-  const out = { _: [] }
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (!a.startsWith('--')) { out._.push(a); continue }
-    const v = argv[++i]
-    if (v === undefined) throw new UsageError(`${a} needs a value`)
-    out[a.slice(2)] = v
-  }
-  return out
-}
 
 export async function main(argv, log = console.log, find = findSource) {
   const [cmd, ...rest] = argv

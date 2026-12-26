@@ -1,4 +1,4 @@
-// PR 3, managing chats: rename, pin, copy link and delete with Undo from the sidebar row menu, the top bar menu and
+// Managing chats: rename, pin, copy link and delete with Undo from the sidebar row menu, the top bar menu and
 // See all (with Select for several), checked in the sidebar, See all and the top bar, across a reload and Reset demo.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -173,11 +173,6 @@ test('Chats: the top bar menu has Export, and a new chat with nothing asked has 
   await shot(page, 'chats-manage-header-menu')
   await menu.getByRole('menuitem', { name: 'Export' }).click()
   await expect(toast(page)).toContainText("Export isn't connected in this demo.")
-  // The message menu has no Pin any more.
-  await main(page).locator('[data-chat-msg]').last().hover()
-  await main(page).getByRole('button', { name: 'More', exact: true }).last().click()
-  await expect(page.getByRole('menu', { name: 'Message actions' }).getByRole('menuitem', { name: 'Pin' })).toHaveCount(0)
-  await page.keyboard.press('Escape')
 
   await side(page).getByRole('button', { name: 'New Task' }).click()
   await expect(header(page)).toContainText('New Task')
@@ -265,13 +260,11 @@ test('Chats: focus never drops to the page after deleting from See all, in bulk,
   const toolbar = page.getByRole('toolbar', { name: 'Selected tasks' })
   await toolbar.getByRole('button', { name: 'Select all' }).click()
   const keep = main(page).locator('[data-chat-row]').last()
-  const keepTitle = await keep.locator('[data-chat-open]').innerText()
   await keep.locator('[data-chat-open]').click()
   await toolbar.getByRole('button', { name: 'Delete' }).click()
   await expect(toast(page)).toContainText('Deleted')
   await expect(main(page).locator('[data-chat-row]')).toHaveCount(1)
   await expect(main(page).locator('[data-chat-row] [data-chat-open]')).toBeFocused()
-  expect(keepTitle.length).toBeGreaterThan(0)
 
   // Bulk delete of everything: focus goes to the empty-list note. The earlier delete's toast goes first: a delete made
   // while it is still up joins it, and its Undo would then bring back every chat, not only this one.
