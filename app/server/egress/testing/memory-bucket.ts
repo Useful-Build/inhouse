@@ -4,7 +4,7 @@
  * memory-bucket.test.ts holds it to the real one. An option it doesn't have throws: ignored, a test would pass on an
  * answer R2 never gives. Test code only.
  */
-export function memoryBucket(): R2Bucket {
+export function memoryBucket(): Env['FILES'] {
   const objects = new Map<string, { text: string; etag: string; size: number }>()
   const hex = async (algorithm: 'MD5' | 'SHA-256', s: string) => [...new Uint8Array(await crypto.subtle.digest(algorithm, new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('')
   const only = (call: string, o: object | undefined, known: string[]) => {
@@ -35,5 +35,5 @@ export function memoryBucket(): R2Bucket {
       const truncated = from + page.length < keys.length
       return { objects: page.map(key => ({ key, etag: objects.get(key)!.etag, size: objects.get(key)!.size })), truncated, cursor: truncated ? String(from + page.length) : undefined, delimitedPrefixes: [] }
     },
-  } as unknown as R2Bucket
+  } as unknown as Env['FILES']
 }
