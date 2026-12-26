@@ -82,6 +82,35 @@ describe('the projection (failure 1)', () => {
     })
   })
 
+  it('the chat moves to when the end was shown, not to when it was stored: a person watching has read it', async () => {
+    const c = await chat()
+    await inAgent(async h => {
+      const t = await send(h, c, 'key-proj30'); await settle()
+      h.clock.now = T0 + 5 * SEC
+      h.push(t.turnId, ev.started(), ev.text('Watched'), ev.checkpoint(2, null, null), ev.success()); await settle()
+      expect(h.events(t.runId).filter(e => e.type === 'turn.finished')).toHaveLength(1)
+      // The open tab saves "opened" about now; the turn's last step comes after it.
+      h.clock.now = T0 + 5 * SEC + 30
+      h.push(t.turnId, ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null })); await settle()
+      expect(h.turn(t.turnId)).toMatchObject({ state: 'ended', ended_at_ms: T0 + 5 * SEC + 30, d1_flushed: 1 })
+      expect(await lastAt(c)).toBe(T0 + 5 * SEC)
+    })
+  })
+
+  it('an end held back until the release moves the chat to when it was shown at last', async () => {
+    const c = await chat()
+    await inAgent(async h => {
+      const t = await send(h, c, 'key-proj31'); await settle()
+      h.clock.now = T0 + 5 * SEC
+      h.push(t.turnId, ev.started(), ev.failed('stopped')); await settle()
+      expect(h.events(t.runId).filter(e => e.type === 'turn.finished')).toHaveLength(0)
+      h.clock.now = T0 + 8 * SEC
+      h.push(t.turnId, ev.released(null)); await settle()
+      expect(h.events(t.runId).filter(e => e.type === 'turn.finished')).toHaveLength(1)
+      expect(await lastAt(c)).toBe(T0 + 8 * SEC)
+    })
+  })
+
   it('positions follow the order turns end in; a cancelled question keeps its row; a quote rides in extra_json', async () => {
     const c = await chat()
     await inAgent(async h => {

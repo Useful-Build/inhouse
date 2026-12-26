@@ -440,6 +440,11 @@ export abstract class AgentCoreState extends AgentCoreStatics {
    * here, in the same step; `onFinal` is that seam (tests count it).
    */
   protected storeFinal(turnId: string, state: 'ended' | 'cancelled', o: { outcome: string | null; failure: string | null; why: string | null }, now: number) {
+    const before = this.turn(turnId)!
+    // The chat's last activity is when the turn's end was shown, not this step a moment after it: an open tab saves "opened"
+    // as it sees the end, and a later time here would mark a task the person just watched finish as not read. A held end
+    // (`held_json`) wasn't shown when `ending` began.
+    const shownAt = before.outcome !== null && before.held_json === null ? before.ending_since_ms ?? now : now
     this.sql.exec(
       `UPDATE turns SET state = ?, gen = gen + 1, outcome = COALESCE(outcome, ?), failure = COALESCE(failure, ?),
         cancel_why = COALESCE(cancel_why, ?), pool_queued = 0, ended_at_ms = ? WHERE turn_id = ?`,
@@ -475,7 +480,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     // above, is that job's next step already).
     if (t.resume_json !== null && !deferredEnd && t.job_id === null) this.jobs.answered(t.chat_id)
     // The D1 projection (4.8): the rows fixed here, the batch after; the task is its durable retry.
-    fixTurnRows(this.sql, turnId, now)
+    fixTurnRows(this.sql, turnId, shownAt)
     this.d.scheduler.schedule({ id: `${FLUSH_TURN_PREFIX}${turnId}`, kind: 'flush-turn', dueAtMs: now + FLUSH_RETRY_MS })
     void this.flushTurn(turnId)
     this.onFinal?.(this.turn(turnId)!)

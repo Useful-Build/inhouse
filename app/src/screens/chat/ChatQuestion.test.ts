@@ -229,6 +229,25 @@ describe('ChatQuestion', () => {
       await again()
     } finally { vi.useRealTimers() }
   })
+  test('once the composer asks the question, the thread never says it is loading, though its own read is still out', async () => {
+    vi.useFakeTimers()
+    try {
+      const release: ((list: Question[]) => void)[] = []
+      fake.questions.mockImplementation(() => new Promise<Question[]>(r => { release.push(r) }))
+      act(() => { root.render(createElement(ChatQuestion, { questionId: Q })) })
+      await flush()
+      // Asked while the first read is out: the card waits for a second read, and the composer's list takes the first.
+      act(() => { fake.listeners.forEach(l => l({ questionId: Q, state: 'open' })) })
+      await act(async () => { release[0]!([question()]); await Promise.resolve() })
+      await flush()
+      expect(release).toHaveLength(2)
+      act(() => { vi.advanceTimersByTime(SLOW_MS) })
+      expect(host.innerHTML).toBe('')
+      await act(async () => { release[1]!([question()]); await Promise.resolve() })
+      await flush()
+      expect(host.innerHTML).toBe('')
+    } finally { vi.useRealTimers() }
+  })
   test('a card drawn as last read holds its answers until it is read again', async () => {
     const id = 'q_HHHHHHHHHHHHHHHHHHHHHH'
     await act(async () => { skip(id) })
