@@ -13,7 +13,8 @@
 //   (`defaults`: the hub's `applyConnectionDefaults` decides each mode, hub/connections/defaults.ts). The hub decides and
 //   records; a stale generation, revision or hash is 409. Then one `connection.tools_confirmed` line, counts by mode as
 //   the hub set them, and this connection's copy is synced from the hub before the answer (`refreshCopy`), so the tool
-//   rows the prompt reads are current at once; a failure there is logged only.
+//   rows the prompt reads are current at once; a failure there is logged only. Each card that sync withdrew (a tool that
+//   became a read) is told to its task at once.
 import { ConfirmToolsInputSchema, ConnectionIdSchema, ConnectionToolsAnswerSchema, ConnectionToolsQuerySchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionToolsAnswer } from '../../../shared/contract/connections.ts'
 import type { ConnectGateway, ConnectionTools } from '../../../hub/index/contract.ts'
@@ -21,7 +22,8 @@ import { apiError, apiJson } from '../../http.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import { actorOf, connectionFailure, readerOf, refreshCopy, scopeOf } from './kit.ts'
-import type { ConnectionsCtx } from './kit.ts'
+import type { ConnectionsCtx, WithdrawingCtx } from './kit.ts'
+import { tellActionChanged } from '../actions.ts'
 
 type ToolsGateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools' | 'applyConnectionDefaults'>
 const gatewayOf = (c: ConnectionsCtx): ToolsGateway => c.env.HUB_CONNECT as unknown as ToolsGateway
@@ -73,7 +75,7 @@ export async function listConnectionTools(c: ConnectionsCtx): Promise<Response> 
 export const CONFIRM_TOOLS_MAX_BODY_BYTES = 128 * 1024
 
 /** Route 169, `PUT /api/tools/connections/:id/tools`: Admins. */
-export async function confirmConnectionTools(c: ConnectionsCtx): Promise<Response> {
+export async function confirmConnectionTools(c: WithdrawingCtx): Promise<Response> {
   const actor = actorOf(c)
   if (!actor) return apiError('forbidden')
   const id = idOf(c)
@@ -95,6 +97,6 @@ export async function confirmConnectionTools(c: ConnectionsCtx): Promise<Respons
     counts = { policyRev: r.value.policyRev, read: count('read'), write: count('write'), ask: count('ask'), off: count('off') }
   }
   await storesOf(c).toolConnections.toolsConfirmed({ accountId: id, generation, ...counts }, writer(c))
-  await refreshCopy(c, id, 'tool_connections.confirm')
+  for (const card of await refreshCopy(c, id, 'tool_connections.confirm')) await tellActionChanged(c, card)
   return apiJson({ rev: counts.policyRev })
 }

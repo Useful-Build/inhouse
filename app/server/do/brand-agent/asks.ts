@@ -37,7 +37,7 @@ import type { StepRow } from '../../outbox/group/read.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
-import { failedForAgent, partForAgent } from '../../outbox/words.ts'
+import { failedForAgent, mayCallAgain, nowReadsForAgent, partForAgent } from '../../outbox/words.ts'
 import { changeAskedWords } from '../../prompt/change-asked.ts'
 import { JOB_NOTE_PREFIX } from '../../prompt/job.ts'
 import { ORDER_NEXT, outcome } from '../../prompt/outcome.ts'
@@ -276,7 +276,7 @@ function cameOf(row: OutboxActionRow, steps: readonly StepRow[] | null, owner: s
       + (row.state === 'waiting' && readable ? ` (approval_id: ${row.id})` : '')
   return steps !== null && (row.state === 'sent' || row.state === 'failed')
     ? `A fix you asked for as one card has a result: "${title}". ${stepsWords(steps, readable ? row.id : null)}`
-    : [`An action you asked for earlier has a result: "${title}" ${came}.`, failReason, part, changeNote === null ? null : changeAskedWords(changeNote, laterWait)].filter(w => w !== null).join(' ')
+    : [`An action you asked for earlier has a result: "${title}" ${came}.`, failReason, nowReadsForAgent(row, steps), part, changeNote === null ? null : changeAskedWords(changeNote, laterWait)].filter(w => w !== null).join(' ')
 }
 
 /** The same in a turn's line: with no square bracket or line break, as a title holds words the agent chose, and could otherwise end this line and open another. */
@@ -682,6 +682,8 @@ export class Asks {
     const facts = resumeFacts(row, owner)
     const card = JSON.parse(row.card_json) as StoredCard
     const now = this.p.now()
+    const owed = await this.owedOf(row, owner)
+    if (mayCallAgain(row, owed[1])) return `${JOB_NOTE_PREFIX} ${cameOf(...owed)} If the task it was part of isn't finished, carry on with it now, without asking: nobody may be watching this chat. Then tell the person in a sentence or two what happened, in plain words.${await fixResumeNote(db, row, now)}`
     if (row.group_id === null) return texts.result({ title: card.title, lines: card.lines, state: row.state, ...facts, laterWait: await laterItemsWait(db, row, now), order: row.operation === OWN_OPERATION }) + await fixResumeNote(db, row, now)
     const steps = await stepsOfOne(db, row.group_id)
     const cards = steps.map(s => JSON.parse(s.card_json) as StoredCard)

@@ -14,7 +14,7 @@ import { apiError, apiJson } from '../../http.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import type { At } from '../../db/members.ts'
 import { actorOf, connectionFailure, detailOf, gatewayOf, scopeOf } from './kit.ts'
-import type { ConnectionsCtx, RemoveConnectionsCtx } from './kit.ts'
+import type { ConnectionsCtx, WithdrawingCtx } from './kit.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../../shared/contract/settings-table.ts'
 import { BRAND_OWNER } from '../../db/settings.ts'
@@ -127,7 +127,7 @@ export async function updateConnection(c: ConnectionsCtx): Promise<Response> {
  * under the same name inherits neither. A connection neither the hub nor the copy holds is 404, nothing written (the
  * hub's remove still runs, so an index entry whose record was lost goes too).
  */
-export async function removeConnection(c: RemoveConnectionsCtx): Promise<Response> {
+export async function removeConnection(c: WithdrawingCtx): Promise<Response> {
   const actor = actorOf(c)
   if (!actor) return apiError('forbidden')
   const id = idOf(c)
@@ -141,7 +141,7 @@ export async function removeConnection(c: RemoveConnectionsCtx): Promise<Respons
  * knows the connection exists (a removed member's own), so a hub that can't read it for this actor and a copy with no
  * row still ends in the line alone, not a 404.
  */
-async function removeOne(c: RemoveConnectionsCtx, actor: ConnectionActor, id: string, owned: boolean): Promise<{ ok: { revoked: boolean } } | { failed: Response }> {
+async function removeOne(c: WithdrawingCtx, actor: ConnectionActor, id: string, owned: boolean): Promise<{ ok: { revoked: boolean } } | { failed: Response }> {
   const hub = gatewayOf(c)
   const store = storesOf(c).toolConnections
   const before = await settledAnswer(hub.getConnection(scopeOf(c, 'tool_connections.remove'), { actor, accountId: id }))
@@ -165,7 +165,7 @@ async function removeOne(c: RemoveConnectionsCtx, actor: ConnectionActor, id: st
  * cap. Whose a connection is comes from the hub's list; one the hub lists but can't read now is theirs only when the
  * copy says so. Called after the removal committed, so nothing here can undo it: a failure is logged at error level.
  */
-export async function removeOwnedConnections(c: RemoveConnectionsCtx, ownerId: string): Promise<void> {
+export async function removeOwnedConnections(c: WithdrawingCtx, ownerId: string): Promise<void> {
   const actor = actorOf(c)
   if (!actor) return
   const listed = await settledAnswer(gatewayOf(c).listConnections(scopeOf(c, 'tool_connections.member_removed')))
@@ -202,7 +202,7 @@ export async function removeOwnedConnections(c: RemoveConnectionsCtx, ownerId: s
  * every pass. A member re-invited since is not removed (only a `removed` row counts), and a Member reading does nothing
  * (a remove is an Admin's).
  */
-export async function removeLeftConnections(c: RemoveConnectionsCtx, listed: readonly { owner: string | null }[]): Promise<void> {
+export async function removeLeftConnections(c: WithdrawingCtx, listed: readonly { owner: string | null }[]): Promise<void> {
   if (!actorOf(c)) return
   const members = storesOf(c).members
   for (const owner of new Set(listed.flatMap(x => (x.owner === null ? [] : [x.owner])))) {

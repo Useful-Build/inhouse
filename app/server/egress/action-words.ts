@@ -8,7 +8,7 @@ import { stepsOfOne } from '../outbox/group/read.ts'
 import { MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
-import { failedWhyForAgent, partForAgent } from '../outbox/words.ts'
+import { failedWhyForAgent, nowReadsForAgent, partForAgent } from '../outbox/words.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { changeAskedWords } from '../prompt/change-asked.ts'
 import { ORDER_NEXT } from '../prompt/outcome.ts'
@@ -131,6 +131,7 @@ const refOf = (resultJson: string | null): string | null => {
 const toolErrored = (resultJson: string | null): boolean => resultJson !== null && (JSON.parse(resultJson) as { toolError?: unknown }).toolError === true
 /** A row that went out and its tool answered with an error of its own: its spans are errors (`upstream_rejected`, as egress.hub's). */
 export const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boolean => row.state === 'sent' && toolErrored(row.result_json)
+const withdrawnWords = (next: string | null): string => [ACTION_WORDS.withdrawn, next].filter(w => w !== null).join(' ')
 /** `laterWait`: a declined batch's later items still wait on their own card (outbox/batch/answer.ts `laterItemsWait`). */
 export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
   if (row.operation === OWN_OPERATION && row.state === 'sent') return ACTION_WORDS.orderMade(refOf(row.result_json) ?? '')
@@ -153,7 +154,7 @@ export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean)
     }
     case 'needs_check': return ACTION_WORDS.needsCheck(name)
     case 'undone': return ACTION_WORDS.undone(name)
-    case 'withdrawn': return ACTION_WORDS.withdrawn
+    case 'withdrawn': return withdrawnWords(row.group_id === null ? nowReadsForAgent(row, null) : null)
     case 'expired': return ACTION_WORDS.expired
   }
 }
@@ -166,8 +167,9 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
   return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json, error_code: item.error_code }, name, laterWait)
 }
 
-/** `wordsFor`, and once any step of a whole fix ran, every step's outcome. */
+/** `wordsFor`, and once any step of a whole fix ran, every step's outcome; one withdrawn because a step's tool runs without asking now says which. */
 export async function cardWords(db: D1Database, row: OutboxActionRow, name: string, laterWait: boolean): Promise<string> {
+  if (row.group_id !== null && row.state === 'withdrawn') return withdrawnWords(nowReadsForAgent(row, await stepsOfOne(db, row.group_id)))
   if (row.group_id === null || (row.state !== 'sent' && row.state !== 'failed' && row.state !== 'needs_check')) return wordsFor(row, name, laterWait)
   const steps = await stepsOfOne(db, row.group_id)
   return `${steps.some(s => s.unclear === 1) ? `${ACTION_WORDS.needsCheck(name)} ` : ''}${stepsWords(steps, row.id)}`

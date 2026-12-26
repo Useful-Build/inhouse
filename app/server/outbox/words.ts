@@ -3,11 +3,11 @@
 import { PART_SHIPPED_LINE } from '../../shared/order-part.ts'
 import type { OrderPart } from '../../shared/order-part.ts'
 import { failedWhy } from '../../shared/audit-text.ts'
-import { OWN_OPERATION } from '../../shared/packs/installed.ts'
+import { CONNECTED_TOOL_OPERATION, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { SETTING_REFUSALS } from '../../shared/setting-refusal.ts'
 import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import type { LapseReason } from './sql.ts'
-import type { OutboxRefuseReason } from './types.ts'
+import type { OutboxActionRow, OutboxRefuseReason } from './types.ts'
 // #487: what a partly-sent call stores beside its `needs_check` (`result_json`), read by shared/partial-send.ts.
 import type { PartialGroups } from '../../shared/partial-send.ts'
 import type { ActionDetail } from '../../shared/contract/actions.ts'
@@ -79,6 +79,28 @@ export const WITHDRAWN_TEXT: Readonly<Partial<Record<LapseReason, string>>> = {
   set_aside: 'Its problem was set aside on Today, so this was withdrawn.',
   over_limit: 'It’s over the limit set in Settings now, so this was withdrawn. Ask the agent to propose it again within the limit.',
   stopped: 'Someone stopped it before any of it went out.',
+}
+
+/** `verdict`: left out for a whole fix's step, which is never a switch's own change. */
+type MaybeRead = Pick<OutboxActionRow, 'state' | 'lapsed_reason' | 'operation'> & Partial<Pick<OutboxActionRow, 'verdict'>>
+/** A card, or a whole fix's step, withdrawn because its connected tool became a read, which runs without asking (now-reads.ts). */
+export const nowReads = (row: MaybeRead): boolean =>
+  row.state === 'withdrawn' && row.lapsed_reason === 'permission_removed' && row.operation === CONNECTED_TOOL_OPERATION && row.verdict !== 'run'
+
+export const NOW_READS_TEXT = 'This tool now runs without asking, so this approval isn’t needed. Your Inhouse agent can use it right away.'
+/** The same of a whole fix, `every`: when all its steps' tools do. The others still need a yes, which this card can't take any more. */
+export const nowReadsStepsText = (every: boolean): string => every
+  ? 'The tools in these steps now run without asking, so this approval isn’t needed. Your Inhouse agent can use them right away.'
+  : 'A tool in these steps now runs without asking, so this was withdrawn and nothing changed. Ask the agent to propose the other steps again.'
+const CALL_IT = "If it's still right for the task, call the same tool again: it runs at once, with no card."
+/** What the agent does after such a withdrawal, or null for any other end. `steps`: a whole fix's. */
+export function nowReadsForAgent(row: MaybeRead, steps: readonly (MaybeRead & { group_step: number })[] | null): string | null {
+  if (steps === null) return nowReads(row) ? `That tool now runs without asking, so no approval is needed. ${CALL_IT}` : null
+  const free = steps.filter(nowReads).map(s => s.group_step)
+  if (free.length === 0) return null
+  return `The ${free.length === 1 ? 'tool in step' : 'tools in steps'} ${free.join(', ')} now ${free.length === 1 ? 'runs' : 'run'} without asking, so the whole card was withdrawn and no step ran. `
+    + (free.length === steps.length ? "If the steps are still right for the task, call their tools yourself: they run at once, with no card."
+      : 'If the steps are still right for the task, make those calls yourself (they run at once, with no card) and ask for the other steps again.')
 }
 
 /**
@@ -251,6 +273,17 @@ function missingScopeIn(resultJson: string | null): string | null {
 const stoppedIn = (resultJson: string | null): { failed: number; notRun: number } | null =>
   (resultJson ? JSON.parse(resultJson) as { stopped?: { failed: number; notRun: number } } : {}).stopped ?? null
 
+/** A change approved, or on its way, as its connected tool became a read: the hub refused it (dispatch.ts). */
+const failedAsRead = (resultJson: string | null): boolean =>
+  resultJson !== null && (JSON.parse(resultJson) as { nowReads?: unknown }).nowReads === true
+
+/**
+ * The tool runs without asking now, so the agent may make the same call again: the one end after which it does, so its resume
+ * turn never has the usual words (which say not to).
+ */
+export const mayCallAgain = (row: OutboxActionRow, steps: Parameters<typeof nowReadsForAgent>[1]): boolean =>
+  nowReadsForAgent(row, steps) !== null || (steps === null && row.state === 'failed' && failedAsRead(row.result_json))
+
 /** The missing permission and the step an Admin takes. */
 const missingScopeText = (scope: string): string =>
   `Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`
@@ -282,6 +315,7 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
  * (do/brand-agent/asks.ts) say both. Null: only the closed code is known.
  */
 function failedBecause(resultJson: string | null): { why: string; agent: string } | null {
+  if (failedAsRead(resultJson)) return { why: 'This tool now runs without asking, so your Inhouse agent can use it right away.', agent: CALL_IT }
   const setting = settingRefusalIn(resultJson)
   if (setting !== null) return REFUSED[setting]
   const stopped = stoppedIn(resultJson)

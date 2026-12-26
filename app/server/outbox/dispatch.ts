@@ -29,8 +29,9 @@ import type { ActionFailCodeSchema } from '../../shared/contract/audit.ts'
 import { writeStamp } from '../db/ids.ts'
 import { first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
+import { isReadNow } from '../do/brand-agent/connections-sync.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
-import { OWN_OPERATION } from '../../shared/packs/installed.ts'
+import { CONNECTED_TOOL_OPERATION, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { makeOrder } from '../stock/orders.ts'
 import { toolLinkStore, type ToolLinkStore } from '../egress/tool-links.ts'
 import { safeError } from '../safe-error.ts'
@@ -75,6 +76,11 @@ export interface DispatchDeps {
   again: (atMs: number) => void
   notify: OutboxNotifier
   requestId: string
+  /**
+   * Whether the row's connected tool is a read now, asked when the hub knows no such change: its level moved after the
+   * approval, and the card and the agent are told that. Never throws. Absent: the row keeps the closed code alone.
+   */
+  nowReads?: (row: OutboxActionRow) => Promise<boolean>
   /** The call's late result, stored after a timeout, settles this (the object keeps it alive: `ctx.waitUntil`). */
   onLate?: (p: Promise<void>) => void
   /** The real clock at the permit (default: `nowMs`, the pass's clock). */
@@ -201,8 +207,10 @@ async function recordToolLinks(d: Pick<DispatchDeps, 'toolLinks'>, row: Pick<Out
  * Stores one result for the claim's attempt: from `sending`, or (a late result) from an unresolved `needs_check`. A
  * late `needs_check` is stored only when it says which part was done (`sendOne`): what's known replaces what wasn't. Returns whether it applied.
  */
-async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' | 'toolLinks'>, row: OutboxActionRow, outcome: SendOutcome, nowMs: number, late: boolean, items?: (SummaryItem | null)[]): Promise<boolean> {
-  if (outcome.kind === 'not_claimed') return false
+async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' | 'toolLinks' | 'nowReads'>, row: OutboxActionRow, came: SendOutcome, nowMs: number, late: boolean, items?: (SummaryItem | null)[]): Promise<boolean> {
+  if (came.kind === 'not_claimed') return false
+  const refusedAsRead = came.kind === 'failed' && came.code === 'unknown_tool' && row.operation === CONNECTED_TOOL_OPERATION && await d.nowReads?.(row) === true
+  const outcome: Exclude<SendOutcome, { kind: 'not_claimed' }> = refusedAsRead ? { ...came, nowReads: true } : came
   const stamp = writeStamp(d.requestId)
   const mine = stamped(row.id, stamp)
   const useRev = row.approved_rev as number
@@ -411,6 +419,7 @@ export const outboxSendWith = (detachAfterMs: number) => async (task: DueTask, c
       return answer
     }, clock: () => Date.now(), notify: outboxNotifier(ctx.env), requestId: `outbox-send-${crypto.randomUUID()}`,
     toolLinks: toolLinkStore(ctx.env.DB, ctx.env.AUDIT_HASH_KEY),
+    nowReads: row => isReadNow(ctx.env, row, lists => ctx.agent.changed(lists, null)),
     again: atMs => ctx.scheduler.schedule({ id: task.id, kind: SEND_KIND, dueAtMs: atMs }),
     onLate: p => ctx.waitUntil(p),
     detach: {

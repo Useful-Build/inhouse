@@ -56,7 +56,7 @@ export type SendOutcome =
   | { kind: 'not_claimed' }
   | { kind: 'sent'; ref: string; result?: string; toolError?: true; links?: string[]; post?: SlackPosted }
   /** `missingScope`: the permission the store hasn't given, when the hub named one. `setting`: why a setting's or a hold's write wasn't sent. */
-  | { kind: 'failed'; code: string; retryAfterMs?: number; missingScope?: string; setting?: SettingRefusal }
+  | { kind: 'failed'; code: string; retryAfterMs?: number; missingScope?: string; setting?: SettingRefusal; nowReads?: true }
   /** `partial`: a multi-order call the hub says went out in part, its groups by order number. `part`: one order held or released in part. */
   | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups; part?: OrderPart }
 
@@ -69,7 +69,7 @@ export const partialJson = (o: SendOutcome): string | null =>
 
 /** What a `failed` stores in `result_json`: the permission an Admin must add, why a setting was left as it is, or nothing. */
 export const failedJson = (o: Extract<SendOutcome, { kind: 'failed' }>): string | null =>
-  o.missingScope !== undefined ? JSON.stringify({ missingScope: o.missingScope }) : o.setting !== undefined ? JSON.stringify({ [o.setting]: true }) : null
+  o.nowReads ? JSON.stringify({ nowReads: true }) : o.missingScope !== undefined ? JSON.stringify({ missingScope: o.missingScope }) : o.setting !== undefined ? JSON.stringify({ [o.setting]: true }) : null
 
 /** A safe ref as the card shows it: no control characters, at most `REF_MAX` characters. */
 const safeRef = (ref: string) => ref.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, REF_MAX)

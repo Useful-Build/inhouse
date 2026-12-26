@@ -17,6 +17,9 @@
 //   to an older list (FRESH orders by the hub's list time), so a sync that read the hub earlier but commits later can't
 //   make a change be written twice, while a change that comes back later is written again. The notice's id is its
 //   changes and the hub state they were read in.
+// - A tool that is a read now (an Admin's Always allow on one that only reads) runs without asking: the cards still waiting
+//   for it are withdrawn in the same batch (outbox/now-reads.ts). Read from what the hub says now and not from the change,
+//   so a card made while the level moved goes with the next sync.
 // - When a working connection's login ends (`sign_in_again`, `needs_key`), one notice in the same batch (`loginEndedNotice`).
 // - The freshness stamp (`synced_at_ms`) is the clock read after the hub answered, not the request's start, here
 //   and in routes 161 and 163: a writer that started first but read the hub last isn't taken for the older one. An
@@ -39,6 +42,7 @@ import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { checkNotice } from '../notices/store.ts'
 import { withdrawForRemovedConnection } from '../outbox/connection-removed.ts'
+import { WAITING_TOOLS, withdrawNowReads } from '../outbox/now-reads.ts'
 import { revokeAccountGrantsStmts } from '../permissions/grants.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from './ids.ts'
@@ -170,7 +174,8 @@ export interface SyncDeps {
 export interface ListedConnection { hub: HubConnection; text: ConnectionText; toolsLeftOut: boolean }
 
 export type SyncResult =
-  | { ok: true; listed: ListedConnection[]; writes: number }
+  /** `withdrawn`: the cards it withdrew, whose tasks the caller may tell at once (the asks' sweep finds them within a minute). */
+  | { ok: true; listed: ListedConnection[]; writes: number; withdrawn: string[] }
   | { ok: false; code: string }
 
 const ListAnswerSchema = z.discriminatedUnion('ok', [
@@ -341,7 +346,7 @@ const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlVal
   ]
 }
 
-/** The cards whose actions `endsWith` withdrew, read from the last statement of its batch. */
+/** The cards a batch withdrew, read from its last statement. */
 const withdrawnOf = (results: readonly D1Result[]): { id: string }[] =>
   results.at(-1)!.results as { id: string }[]
 
@@ -576,9 +581,10 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   // The freshness stamp: after the hub answered.
   const nowMs = d.now()
 
-  const [rowList, toolList] = await Promise.all([
+  const [rowList, toolList, waitingList] = await Promise.all([
     all<ToolConnectionRow>(d.db, stmt('SELECT * FROM tool_connections')),
     all<ToolRow>(d.db, stmt('SELECT * FROM tool_connection_tools ORDER BY account_id, name')),
+    all<{ tool: string }>(d.db, WAITING_TOOLS),
   ])
   const rows = new Map(rowList.map(r => [r.account_id, r] as const))
   const toolRows = new Map<string, ToolRow[]>()
@@ -587,7 +593,8 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     list.push(t)
     toolRows.set(t.account_id, list)
   }
-  const batches: Stmt[][] = []
+  const waiting = new Set(waitingList.map(w => w.tool))
+  const batches: { stmts: Stmt[]; withdraws: boolean }[] = []
   for (const c of listed) {
     const row = rows.get(c.accountId) ?? null
     // A write the statement would refuse runs nothing, its tools' statements included.
@@ -595,20 +602,26 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     const stamp = writeStamp(d.requestId)
     const at = { actorId: SYSTEM_MEMBER_ID, requestId: d.requestId, nowMs, stamp }
     const tools = await toolStatements(c, toolRows.get(c.accountId) ?? [], at)
-    if (row !== null && sameFacts(row, c) && tools.length === 0) continue
-    batches.push([copyStmt(c, nowMs, stamp), ...tools, ...loginEndedNotice(c, row, at)])
+    const withdraws = c.tools.some(t => t.mode === 'read' && t.hidden === null && waiting.has(`${c.accountId}|${t.name}`))
+    if (row !== null && sameFacts(row, c) && tools.length === 0 && !withdraws) continue
+    batches.push({
+      withdraws,
+      stmts: [copyStmt(c, nowMs, stamp), ...tools, ...loginEndedNotice(c, row, at), ...(withdraws ? withdrawNowReads(c.accountId, at, { sql: LANDED, params: [c.accountId, stamp] }) : [])],
+    })
   }
   if (!blind) {
     for (const row of rows.values()) {
       if (d.only !== undefined && row.account_id !== d.only) continue
-      if (row.removed === null && !named.has(row.account_id)) batches.push(tombstoneBatch(row.account_id, 'absent', nowMs, writeStamp(d.requestId), askedAtMs))
+      if (row.removed === null && !named.has(row.account_id)) batches.push({ withdraws: false, stmts: tombstoneBatch(row.account_id, 'absent', nowMs, writeStamp(d.requestId), askedAtMs) })
     }
   }
-  for (const [n, batch] of batches.entries()) {
+  const withdrawn: string[] = []
+  for (const [n, { stmts, withdraws }] of batches.entries()) {
     await d.beforeBatch?.(n)
-    await runBatch(d.db, batch)
+    const results = await runBatch(d.db, stmts)
+    if (withdraws) withdrawn.push(...withdrawnOf(results).map(w => w.id))
   }
-  return { ok: true, writes: batches.length, listed: listed.map(hub => ({ hub, text: textOf(rows.get(hub.accountId), hub.slug), toolsLeftOut: rows.get(hub.accountId)?.tools_left_out === 1 })) }
+  return { ok: true, writes: batches.length, withdrawn, listed: listed.map(hub => ({ hub, text: textOf(rows.get(hub.accountId), hub.slug), toolsLeftOut: rows.get(hub.accountId)?.tools_left_out === 1 })) }
 }
 
 const textOf = (row: ToolConnectionRow | undefined, slug: string): ConnectionText => (row ? { name: row.name, about: row.about } : { name: slug, about: '' })
