@@ -741,9 +741,6 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   }
 }
 
-export type OutboxStore = ReturnType<typeof openOutbox>
-export type { OutboxActor, OutboxChange }
-
 /**
  * The request's outbox store (db/stores.ts): data in, data out (the store contract), one port per call with that
  * call's request id and clock. It schedules nothing: the route asks BrandAgent for an approved action's send itself.

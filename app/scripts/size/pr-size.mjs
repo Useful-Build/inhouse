@@ -25,7 +25,6 @@ export const SOFT_LIMIT = 400
 export const HARD_LIMIT = 800
 export const LARGE_PR_LABEL = 'large-pr'
 export const RATIO_LIMIT = 3
-export const CORE_RATIO_LIMIT = 3
 /** A side needs at least this many added product lines before its ratio can warn. */
 export const RATIO_FLOOR = 50
 
@@ -64,9 +63,9 @@ export function judge({ entries, labels = [], classify }) {
   if (level === 'soft') warnings.push(`This PR adds ${product} hand-written product lines (soft limit ${SOFT_LIMIT}). Consider splitting it.`)
   if (level === 'hard-labelled') warnings.push(`This PR adds ${product} hand-written product lines (hard limit ${HARD_LIMIT}); the ${LARGE_PR_LABEL} label allows it.`)
   if (level === 'hard') failures.push(`This PR adds ${product} hand-written product lines, over the hard limit of ${HARD_LIMIT}. Split it, or add the ${LARGE_PR_LABEL} label and re-run this job.`)
-  for (const [name, g, limit] of [['the security core', groups.core, CORE_RATIO_LIMIT], ['everything else', groups.other, RATIO_LIMIT]]) {
+  for (const [name, g] of [['the security core', groups.core], ['everything else', groups.other]]) {
     const r = ratio(g.test, g.product)
-    if (g.product >= RATIO_FLOOR && r > limit) warnings.push(`Test lines are ${showRatio(r)} times product lines in ${name} (${g.test} test, ${g.product} product added; advisory limit ${limit.toFixed(1)}).`)
+    if (g.product >= RATIO_FLOOR && r > RATIO_LIMIT) warnings.push(`Test lines are ${showRatio(r)} times product lines in ${name} (${g.test} test, ${g.product} product added; advisory limit ${RATIO_LIMIT.toFixed(1)}).`)
   }
   return { product, test, groups, notCounted, moved, level, warnings, failures }
 }

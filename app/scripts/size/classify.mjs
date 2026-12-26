@@ -17,8 +17,7 @@ const TEST = /(?:\.test\.|\.spec\.|\.property\.|\/__tests__\/|\/test\/|\/tests\/
 
 /**
  * The security core: write paths, egress, auth and credentials, the sandbox boundary. REVIEW.md's Lane 3 and 4 paths
- * (scripts/gate/lanes.mjs) are the source; a PR's ratio warning is looser here (3.0, not 2.0) because these tests carry
- * the product's promises about client data and money. Matched on the path without a leading slash.
+ * (scripts/gate/lanes.mjs) are the source; a PR's ratio warning is judged apart here. Matched on the path without a leading slash.
  */
 const SECURITY_CORE = [
   /^app\/server\/(?:egress|permissions|outbox|usage|auth|notify-slack|migrations)\//,

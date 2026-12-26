@@ -15,6 +15,7 @@ import type { SkillDef } from '../../shared/contract/skill.ts'
 import { REASON } from '../../shared/contract/error-codes.ts'
 import { brandSkillNameProblem } from '../../shared/protocol/brand-skills.ts'
 import { z } from 'zod'
+import { instantOf } from '../activity/render.ts'
 import { readBody, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { apiError, apiJson } from '../http.ts'
@@ -24,7 +25,6 @@ import { SKILLS } from '../skills/list.ts'
 import { ourSkillPage, ourSkillVersion } from '../skills/pages.ts'
 
 const SkillsAnswerSchema = z.array(SkillDefSchema)
-const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
 /** Who may change a brand skill: a person who made it, or an admin (when its maker's data is cleared, only admins). */
 const changerOf = (c: ApiCtx): ((s: BrandSkillListed) => boolean) => {
@@ -46,7 +46,7 @@ const memberIdOf = (c: ApiCtx): string | null => (c.principal.kind === 'person' 
 /** A brand skill as the Skills page lists it: its owner (`by`), whether the reader made it, its sharing and its rev. */
 export const brandSkillDef = (s: BrandSkillListed, canChange: boolean, memberId: string | null): SkillDef => ({
   n: s.name, d: s.description, icon: 'menu_book', need: 0, by: s.creator_name ?? 'a former member', used: '', mine: true,
-  updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, canChange, visibility: s.visibility,
+  updatedAt: instantOf(s.updated_at_ms), id: s.id, rev: s.rev, canChange, visibility: s.visibility,
   madeByMe: memberId !== null && s.created_by === memberId, makerLeft: s.creator_name === null,
 })
 
@@ -62,16 +62,16 @@ export const listSkills: Handler = async c => {
 /** Route 84: one skill's instructions (no frontmatter) and reference files, the tools it reads (none of ours reads a connected tool) and when it last changed. */
 export const readSkill: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
-  const answer = (p: { body: string; references?: SkillReference[]; version?: string; tools: string[]; updatedAt: ReturnType<typeof instant> } & Record<string, unknown>) =>
+  const answer = (p: { body: string; references?: SkillReference[]; version?: string; tools: string[]; updatedAt: ReturnType<typeof instantOf> } & Record<string, unknown>) =>
     apiJson(SkillPageSchema.parse(p))
   const name = c.params.name ?? ''
   const ours = ourSkillPage(name)
-  if (ours) return answer({ body: ours.body, references: ours.references, version: await ourSkillVersion(name), tools: [], updatedAt: instant(ours.changedAtMs) })
+  if (ours) return answer({ body: ours.body, references: ours.references, version: await ourSkillVersion(name), tools: [], updatedAt: instantOf(ours.changedAtMs) })
   if (brandSkillNameProblem(name) !== null) return apiError('not_found')
   const s = await storesOf(c).brandSkills.get(name, readerOf(c))
   if (!s) return apiError('not_found')
   // The id and rev the sharing click sends (route 87), so it shares the version read here.
-  return answer({ body: s.body, tools: [], updatedAt: instant(s.updated_at_ms), id: s.id, rev: s.rev, description: s.description, visibility: s.visibility })
+  return answer({ body: s.body, tools: [], updatedAt: instantOf(s.updated_at_ms), id: s.id, rev: s.rev, description: s.description, visibility: s.visibility })
 }
 
 /** Route 85: a brand skill at the rev last read. Unknown id 404 before who may; a stale rev is a conflict with the skill as it is. */

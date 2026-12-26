@@ -8,7 +8,7 @@ import {
   ResolveActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema,
 } from '../../shared/contract/actions.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
-import { readBody, readQuery, storesOf } from '../db/handler-kit.ts'
+import { personViewer, readBody, readQuery, storesOf } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import type { Stores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
@@ -17,13 +17,6 @@ import type { Viewer } from '../outbox/card.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import type { OutboxActionRow, OutboxChange } from '../outbox/types.ts'
 import { z } from 'zod'
-
-/** The person asking. The matrix lets only brand people through; anything else is a wiring bug. */
-function viewerOf(c: ApiCtx): Viewer {
-  const p = c.principal
-  if (p.kind !== 'person') throw new Error('actions: only a brand person reaches these routes')
-  return { memberId: p.memberId, role: p.role }
-}
 
 type Ctx = ApiCtx & { env: Pick<Env, 'BRAND_AGENT'> }
 const at = (c: Ctx) => ({ requestId: c.requestId, nowMs: c.nowMs })
@@ -70,7 +63,7 @@ export async function listActions(c: Ctx): Promise<Response> {
     ...(query.ok.chatId !== undefined ? { chatId: query.ok.chatId } : {}),
   })
   if (!filter.success) return apiError('invalid')
-  const viewer = viewerOf(c)
+  const viewer = personViewer(c)
   const rows = await storesOf(c).outbox.list(viewer, filter.data)
   return apiJson(ActionsListSchema.parse({ items: await storesOf(c).outbox.cards(viewer, rows, c.nowMs) }))
 }
@@ -79,7 +72,7 @@ export async function listActions(c: Ctx): Promise<Response> {
 export async function getAction(c: Ctx): Promise<Response> {
   const id = ActionIdSchema.safeParse(c.params.id)
   if (!id.success) return apiError('not_found')
-  const viewer = viewerOf(c)
+  const viewer = personViewer(c)
   const row = await storesOf(c).outbox.get(viewer, id.data)
   return row ? apiJson(ActionCardSchema.parse(await cardFor(c, row, viewer))) : apiError('not_found')
 }
@@ -88,7 +81,7 @@ const cardFor = async (c: Ctx, row: OutboxActionRow, viewer: Viewer) => (await s
 
 /** A change's answer: the card; a stale or lost race is 409 with the current card; other refusals by their code. */
 async function answerOf(c: Ctx, id: string, change: OutboxChange): Promise<Response> {
-  const viewer = viewerOf(c)
+  const viewer = personViewer(c)
   if ('action' in change) {
     const card = await cardFor(c, change.action, viewer)
     return apiJson(change.routineChanged ? { ...card, routineChanged: true } : card)
@@ -105,15 +98,15 @@ async function answerOf(c: Ctx, id: string, change: OutboxChange): Promise<Respo
  * Route 122, `POST /api/actions/:id/answer` `{ choice, ifRev, upTo?, totals?, steps?, from? }`: a batch's answer carries the items it
  * covers and their totals as the card showed them (the outbox refuses it for a single action, and refuses a batch's
  * without them, `invalid`; totals that no longer match are 409 `totals_changed`). A whole fix's carries how many `steps` the
- * card showed, and one answer covers them all (refused `invalid` without it, and with it for any other card). `from` 'chat' (the card in its chat)
- * holds an approval for the shorter chat hold; anything else, the full one.
+ * card showed, and one answer covers them all (refused `invalid` without it, and with it for any other card). `from` is
+ * accepted and ignored.
  */
 export async function answerAction(c: Ctx): Promise<Response> {
   const id = ActionIdSchema.safeParse(c.params.id)
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, AnswerActionInputSchema)
   if ('error' in body) return body.error
-  return answerOf(c, id.data, await answerCard(c, storesOf(c).outbox, viewerOf(c), id.data, body.ok))
+  return answerOf(c, id.data, await answerCard(c, storesOf(c).outbox, personViewer(c), id.data, body.ok))
 }
 
 type Answering = Pick<Ctx, 'env' | 'requestId' | 'nowMs'>
@@ -134,7 +127,7 @@ export async function undoAction(c: Ctx): Promise<Response> {
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, UndoActionInputSchema)
   if ('error' in body) return body.error
-  const change = await storesOf(c).outbox.undo(viewerOf(c), id.data, body.ok, at(c))
+  const change = await storesOf(c).outbox.undo(personViewer(c), id.data, body.ok, at(c))
   await tellAgent(c, change)
   return answerOf(c, id.data, change)
 }
@@ -149,7 +142,7 @@ export async function resolveAction(c: Ctx): Promise<Response> {
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, ResolveActionInputSchema)
   if ('error' in body) return body.error
-  const change = await storesOf(c).outbox.resolve(viewerOf(c), id.data, body.ok, at(c))
+  const change = await storesOf(c).outbox.resolve(personViewer(c), id.data, body.ok, at(c))
   await tellAgent(c, change)
   return answerOf(c, id.data, change)
 }
@@ -165,7 +158,7 @@ export async function withdrawAction(c: Ctx): Promise<Response> {
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, WithdrawActionInputSchema)
   if ('error' in body) return body.error
-  const change = await storesOf(c).outbox.withdraw(viewerOf(c), id.data, body.ok, at(c))
+  const change = await storesOf(c).outbox.withdraw(personViewer(c), id.data, body.ok, at(c))
   await tellAgent(c, change)
   return answerOf(c, id.data, change)
 }
@@ -179,7 +172,7 @@ export async function listActionItems(c: Ctx): Promise<Response> {
   if (!id.success) return apiError('not_found')
   const query = readQuery(c.request, ActionItemsQuerySchema)
   if ('error' in query) return query.error
-  const got = await storesOf(c).outbox.items(viewerOf(c), id.data, query.ok)
+  const got = await storesOf(c).outbox.items(personViewer(c), id.data, query.ok)
   if ('refused' in got) return apiError(got.refused.code)
   return apiJson(ActionItemsPageSchema.parse(got.page))
 }

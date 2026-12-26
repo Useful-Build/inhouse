@@ -2,6 +2,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
+import { noSidewaysScroll, nothingUnderSwitcher } from './support/checks.js'
 
 const seeded = new WeakSet<Page>()
 async function start(page: Page, fx: Fx, hash: string) {
@@ -11,12 +12,6 @@ async function start(page: Page, fx: Fx, hash: string) {
     await fx.seed({ demo: { ambient: 'Always', animateMark: true } })
   }
   await page.goto('/?demo' + hash)
-}
-
-async function noSidewaysScroll(page: Page) {
-  // Polled: right after a resize or a navigation the layout may not have settled yet. A real overflow still fails.
-  await expect.poll(() => page.evaluate(() => Math.max(...[document.documentElement, document.querySelector('main')!].map(e => e.scrollWidth - e.clientWidth))),
-    { message: 'horizontal overflow in px (page or main)' }).toBeLessThanOrEqual(1)
 }
 
 test('Phone: Today, panel, Approvals and Chats fit 390 px; the drawer closes on navigation', async ({ fx, page }) => {
@@ -151,24 +146,6 @@ test('Phone: Library shows places as chips, one list, a filter sheet, and a view
 
 const outDir = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 const keep = async (page: Page, name: string, fullPage = false) => { await atRest(page); await page.screenshot({ path: `${outDir}/${name}.png`, fullPage }) }
-
-/** No button, link or field overlaps the demo switcher's circle. */
-async function nothingUnderSwitcher(page: Page) {
-  const hits = await page.evaluate(() => {
-    const sw = document.querySelector<HTMLElement>('button[aria-label^="Demo switches"]')
-    if (!sw) return ['the switcher is missing']
-    const r = sw.getBoundingClientRect()
-    const found: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>('button, a[href], input, textarea, select, [role="button"]')) {
-      if (el === sw || sw.contains(el)) continue
-      const b = el.getBoundingClientRect()
-      if (!b.width || !b.height) continue
-      if (b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) found.push((el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim().slice(0, 40))
-    }
-    return found
-  })
-  expect(hits, 'controls under the demo switcher').toEqual([])
-}
 
 test('Phone: with ?demo nothing sits under the switcher, and Library file names show whole', async ({ fx, page }) => {
   for (const hash of ['#/library', '#/settings/you-general', '#/today', '#/chats/refunds']) {

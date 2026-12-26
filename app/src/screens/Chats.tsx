@@ -750,9 +750,9 @@ function Thread() {
               ))}
             </div>
           )}
-          {/* What holds the agent back, said where the person is about to type: a pause, a busy budget, a damaged session, a lost link. */}
           {/* The chat's long job, its progress and Cancel, then how it ended. */}
           <Suspense fallback={null}><JobStatus chatId={openId} view={view} /></Suspense>
+          {/* What holds the agent back, said where the person is about to type: a pause, a busy budget, a damaged session, a lost link. */}
           {notices}
           <DraftNote row={noteRow} />
           {/* Always there, so a screen reader hears each change to the queue. */}

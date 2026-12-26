@@ -10,10 +10,12 @@ import { SignInCore } from '../../signin/core'
 import type { Upstream } from './signin/provider'
 import { FakeAlarm, MemStore, START_MS, ringJson } from '../../signin/testing/kit'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET, type ShopifyUpstreamOptions } from '../../../test/upstreams/shopify/server'
+import type { OrderNode } from '../../../test/upstreams/shopify/dataset'
 import { dataset as handDataset } from '../../../test/upstreams/shopify/recordings/hand/dataset'
 import * as D from './documents'
 import { shopifyReadProvider } from './read-provider'
 import { shopifyConnector } from './route'
+import { currencyExponent } from './shape'
 import { figuresRefundsPage, figuresRefundsPageParser } from './tools/figures-refunds-page'
 import { figuresSalesPage, figuresSalesPageParser } from './tools/figures-sales-page'
 import { figuresWaitingPage, figuresWaitingPageParser } from './tools/figures-waiting-page'
@@ -30,20 +32,20 @@ export { handDataset }
 
 export const SCOPE: CallerScope = { kind: 'server', job: 'test', requestId: 'req-test' }
 
-export type ToolSpec = { tool: ToolDef<any>; operation: keyof typeof D.TOOL_OPERATIONS; document: string; parser: z.ZodType<unknown> }
+export type ToolSpec = { tool: ToolDef<any>; operation: keyof typeof D.TOOL_OPERATIONS; parser: z.ZodType<unknown> }
 
 export const TOOLS: Record<string, ToolSpec> = {
-  orders_search: { tool: ordersSearch, operation: 'OrdersSearch', document: D.ORDERS_SEARCH, parser: ordersSearchParser },
-  order_get: { tool: orderGet, operation: 'OrderGet', document: D.ORDER_GET, parser: orderGetParser },
-  refunds_search: { tool: refundsSearch, operation: 'RefundsSearch', document: D.REFUNDS_SEARCH, parser: refundsSearchParser },
-  returns_search: { tool: returnsSearch, operation: 'ReturnsSearch', document: D.RETURNS_SEARCH, parser: returnsSearchParser },
-  products_search: { tool: productsSearch, operation: 'ProductsSearch', document: D.PRODUCTS_SEARCH, parser: productsSearchParser },
-  inventory_levels_get: { tool: inventoryLevelsGet, operation: 'InventoryLevelsGet', document: D.INVENTORY_LEVELS_GET, parser: inventoryLevelsGetParser },
-  figures_sales_page: { tool: figuresSalesPage, operation: 'FiguresSalesPage', document: D.FIGURES_SALES_PAGE, parser: figuresSalesPageParser },
-  figures_refunds_page: { tool: figuresRefundsPage, operation: 'FiguresRefundsPage', document: D.FIGURES_REFUNDS_PAGE, parser: figuresRefundsPageParser },
-  figures_waiting_page: { tool: figuresWaitingPage, operation: 'FiguresWaitingPage', document: D.FIGURES_WAITING_PAGE, parser: figuresWaitingPageParser },
-  stock_sales_page: { tool: stockSalesPage, operation: 'StockSalesPage', document: D.STOCK_SALES_PAGE, parser: stockSalesPageParser },
-  stock_levels_page: { tool: stockLevelsPage, operation: 'StockLevelsPage', document: D.STOCK_LEVELS_PAGE, parser: stockLevelsPageParser },
+  orders_search: { tool: ordersSearch, operation: 'OrdersSearch', parser: ordersSearchParser },
+  order_get: { tool: orderGet, operation: 'OrderGet', parser: orderGetParser },
+  refunds_search: { tool: refundsSearch, operation: 'RefundsSearch', parser: refundsSearchParser },
+  returns_search: { tool: returnsSearch, operation: 'ReturnsSearch', parser: returnsSearchParser },
+  products_search: { tool: productsSearch, operation: 'ProductsSearch', parser: productsSearchParser },
+  inventory_levels_get: { tool: inventoryLevelsGet, operation: 'InventoryLevelsGet', parser: inventoryLevelsGetParser },
+  figures_sales_page: { tool: figuresSalesPage, operation: 'FiguresSalesPage', parser: figuresSalesPageParser },
+  figures_refunds_page: { tool: figuresRefundsPage, operation: 'FiguresRefundsPage', parser: figuresRefundsPageParser },
+  figures_waiting_page: { tool: figuresWaitingPage, operation: 'FiguresWaitingPage', parser: figuresWaitingPageParser },
+  stock_sales_page: { tool: stockSalesPage, operation: 'StockSalesPage', parser: stockSalesPageParser },
+  stock_levels_page: { tool: stockLevelsPage, operation: 'StockLevelsPage', parser: stockLevelsPageParser },
 }
 
 /** A read client over a fresh SignIn core and `upstream`. */
@@ -81,6 +83,54 @@ export async function call(name: string, input: unknown, shopify: ShopifyReadCli
   const parsed = spec.tool.input.safeParse(input)
   if (!parsed.success) throw new Error(`bad input for ${name}: ${parsed.error.message}`)
   return spec.tool.run(ctxFor(shopify, nowMs), parsed.data)
+}
+
+/** `call`'s value; a refusal throws with its code. */
+export async function value<T>(name: string, input: unknown, shopify: ShopifyReadClient = fakeClient()): Promise<T> {
+  const r = await call(name, input, shopify)
+  if (!r.ok) throw new Error(`${name} failed: ${r.error.code}`)
+  return r.value as T
+}
+
+/** A client credentials grant asked of a recorded upstream itself, past the SignIn core. */
+export const grant = (up: Upstream, secret = TEST_CLIENT_SECRET): Promise<Response> =>
+  up(
+    new Request('https://example-fixture.myshopify.com/admin/oauth/access_token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: TEST_CLIENT_ID, client_secret: secret }).toString(),
+    }),
+  )
+export const token = async (up: Upstream): Promise<string> => ((await (await grant(up)).json()) as { access_token: string }).access_token
+
+export const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' } })
+/** An instant on a whole second, as Shopify writes it. */
+export const iso = (ms: number): string => new Date(ms).toISOString().replace('.000Z', 'Z')
+
+/** A paid, shipped order of one line, with no refund or return, but for what `over` says. */
+export const orderNode = (over: Pick<OrderNode, 'id' | 'name' | 'processedAt'> & Partial<OrderNode>): OrderNode => ({
+  updatedAt: over.processedAt,
+  cancelledAt: null,
+  displayFinancialStatus: 'PAID',
+  displayFulfillmentStatus: 'FULFILLED',
+  returnStatus: 'NO_RETURN',
+  currentTotalPriceSet: usd('10.00'),
+  totalRefundedSet: usd('0.00'),
+  totalPriceSet: usd('10.00'),
+  test: false,
+  currentSubtotalLineItemsQuantity: 1,
+  lineItems: { nodes: [{ sku: 'SKU-1', title: 'Title', currentQuantity: 1, unfulfilledQuantity: 0, originalUnitPriceSet: usd('10.00') }] },
+  refunds: [],
+  returns: { nodes: [] },
+  ...over,
+})
+
+/** Shopify's Decimal for a minor amount: the currency's fraction digits, and one digit for a currency with none ("1500.0"). */
+export function decimal(minor: bigint, currency: string): string {
+  const exponent = currencyExponent(currency)
+  const neg = minor < 0n
+  const digits = (neg ? -minor : minor).toString().padStart(exponent + 1, '0')
+  return `${neg ? '-' : ''}${digits.slice(0, digits.length - exponent)}.${exponent ? digits.slice(digits.length - exponent) : '0'}`
 }
 
 export const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).byteLength

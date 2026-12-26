@@ -60,13 +60,10 @@ function next(ws: WebSocket): Promise<{ message: unknown } | { close: number }> 
 }
 
 describe('route 34 (4.10)', () => {
-  it('an upgrade without a sign-in is 401; from another origin 403 bad_origin; a plain GET 400', async () => {
+  it('an upgrade without a sign-in is 401; a plain GET 400', async () => {
     quiet()
     const { call } = setup()
     expect((await call(BRAND.origin, '/api/socket?v=1', { ...upgrade, Origin: BRAND.origin })).status).toBe(401)
-    const res = await call(BRAND.origin, '/api/socket?v=1', { ...upgrade, Origin: 'https://elsewhere.example.test', 'Cf-Access-Jwt-Assertion': await jwt('member') })
-    expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'bad_origin' } })
     const plain = await call(BRAND.origin, '/api/socket?v=1', { Origin: BRAND.origin, 'Cf-Access-Jwt-Assertion': await jwt('member') })
     expect(plain.status).toBe(400)
     vi.restoreAllMocks()

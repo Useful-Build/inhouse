@@ -16,6 +16,7 @@ import { apiError, apiJson } from '../http.ts'
 import { decodeCursor, encodeCursor, readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ChatKey, ChatRecord } from '../db/chats.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
+import type { Actor } from '../do/brand-agent/ports.ts'
 import { actorOf } from './runs.ts'
 import { settledQuestion } from '../questions/flow.ts'
 import { toQuestion } from '../questions/types.ts'
@@ -32,12 +33,6 @@ const ListQuerySchema = z.object({
   deleted: z.enum(['true', 'false']).optional(),
 }).strict()
 const HistoryQuerySchema = z.object({ cursor: CursorSchema.optional() }).strict()
-
-/** Who reads: a member (an Admin included) or the smoke member reads their own chats; nobody else. */
-function reader(c: HandlerContext): { ownerId: string } | null {
-  const by = actorOf(c.principal)
-  return by ? { ownerId: by.memberId } : null
-}
 
 /**
  * The chats among `ids` with a live run in the BrandAgent. A deleted chat whose running turn is in its stop grace still
@@ -67,8 +62,8 @@ function chatKey(cursor: string | undefined): ChatKey | null | undefined {
 
 /** Route 22, `GET /api/chats?cursor&limit&deleted`: newest first, `(last_at_ms DESC, id DESC)`; the first live page brings the older pinned ones too (`pinned`). */
 export const listChats: Handler = async c => {
-  const who = reader(c)
-  if (!who) return apiError('forbidden')
+  const by = actorOf(c.principal)
+  if (!by) return apiError('forbidden')
   const q = readQuery(c.request, ListQuerySchema)
   if ('error' in q) return q.error
   const after = chatKey(q.ok.cursor)
@@ -76,10 +71,10 @@ export const listChats: Handler = async c => {
   const { chats } = storesOf(c)
   const deleted = q.ok.deleted === 'true'
   const [rows, pins] = await Promise.all([
-    chats.list({ ownerId: who.ownerId, deleted, limit: q.ok.limit + 1, after }),
-    after === null && !deleted ? chats.pinned(who.ownerId) : null,
+    chats.list({ ownerId: by.memberId, deleted, limit: q.ok.limit + 1, after }),
+    after === null && !deleted ? chats.pinned(by.memberId) : null,
   ])
-  c.access.requireObject({ ownerId: who.ownerId })
+  c.access.requireObject({ ownerId: by.memberId })
   const page = rows.slice(0, q.ok.limit)
   const last = page.at(-1)
   const onPage = new Set(page.map(r => r.id))
@@ -109,8 +104,8 @@ export const createChat: Handler = async c => {
  * summary (`steps`), so its steps row is final in the first frame without reading the trace.
  */
 export const getChat: Handler = async c => {
-  const who = reader(c)
-  if (!who) return apiError('forbidden')
+  const by = actorOf(c.principal)
+  if (!by) return apiError('forbidden')
   const chatId = ChatIdSchema.safeParse(c.params.id)
   if (!chatId.success) return apiError('not_found')
   const before = historyCursor(c)
@@ -119,8 +114,8 @@ export const getChat: Handler = async c => {
   // messages by id, so both is fine; read the other way round, it could be in neither). The steps summaries come in the
   // same call, since the page's ids aren't known before it is read. Then the page, in one D1 batch. A chat that isn't
   // the caller's throws the BrandAgent's answer away (its steps are the caller's own only) and reads nothing of the chat.
-  const open = await brandAgent(c.env).chatOpen(chatId.data, { owner: who.ownerId }, before, HISTORY_PAGE)
-  const page = await historyPage(storesOf(c), chatId.data, who.ownerId, before)
+  const open = await brandAgent(c.env).chatOpen(chatId.data, { owner: by.memberId }, before, HISTORY_PAGE)
+  const page = await historyPage(storesOf(c), chatId.data, by.memberId, before)
   if (!page) return apiError('not_found')
   c.access.requireObject({ ownerId: page.chat.ownerId })
   const messages = page.messages.map(m => (m.role === 'agent' && Object.hasOwn(open.steps, m.trace) ? { ...m, steps: open.steps[m.trace] } : m))
@@ -175,8 +170,8 @@ export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: s
   return { chat: page.chat, messages: page.messages, files: page.files, nextCursor: page.next === null ? null : encodeCursor(`p${page.next}`), slack: page.slack }
 }
 
-/** The owner's own chat for a write (25, 26, 177), or the 404 answer; `requireObject` passed. */
-async function ownChat(c: HandlerContext): Promise<{ chatId: string; ownerId: string } | { error: Response }> {
+/** The owner's own chat (25, 26, 49, 100, 177), deleted or not, or the 404 answer; `requireObject` passed. */
+export async function ownChat(c: HandlerContext): Promise<{ by: Actor; chatId: string; ownerId: string; deleted: boolean } | { error: Response }> {
   const by = actorOf(c.principal)
   if (!by) return { error: apiError('forbidden') }
   const chatId = ChatIdSchema.safeParse(c.params.id)
@@ -184,7 +179,7 @@ async function ownChat(c: HandlerContext): Promise<{ chatId: string; ownerId: st
   const owner = await storesOf(c).chats.ownerOf(chatId.data)
   if (!owner || owner.ownerId !== by.memberId) return { error: apiError('not_found') }
   c.access.requireObject({ ownerId: owner.ownerId })
-  return { chatId: chatId.data, ownerId: owner.ownerId }
+  return { by, chatId: chatId.data, ownerId: owner.ownerId, deleted: owner.deleted }
 }
 
 /** The answer to a guarded write: the chat, or 409 with the chat as it is now. */
@@ -276,13 +271,9 @@ export const restoreChats: Handler = deleteOrRestore(false)
  * session on the next turn; the history stays. Another person's chat is 404 before the object check.
  */
 export const resetSession: Handler = async c => {
-  const by = actorOf(c.principal)
-  if (!by) return apiError('forbidden')
-  const chatId = ChatIdSchema.safeParse(c.params.id)
-  if (!chatId.success) return apiError('not_found')
-  const chat = await storesOf(c).chats.ownerOf(chatId.data)
-  if (!chat || chat.ownerId !== by.memberId || chat.deleted) return apiError('not_found')
-  c.access.requireObject({ ownerId: chat.ownerId })
-  const answer = await brandAgent(c.env).resetSession(chatId.data, by)
+  const own = await ownChat(c)
+  if ('error' in own) return own.error
+  if (own.deleted) return apiError('not_found')
+  const answer = await brandAgent(c.env).resetSession(own.chatId, own.by)
   return 'refused' in answer ? apiError(answer.refused.code, answer.refused.reason === undefined ? {} : { reason: answer.refused.reason }) : apiJson(answer)
 }

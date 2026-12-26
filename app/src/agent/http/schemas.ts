@@ -49,13 +49,7 @@ import {
   ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema, RemoveConnectionResultSchema, UpdateConnectionInputSchema,
 } from '../../../shared/contract/connections'
 
-/**
- * Route 57 as the client reads it: the server's strict `TodayAnswerSchema` with unknown keys dropped, not refused, at
- * every object level. The app reloads only when a chunk fails to load, so a tab open across a deploy that adds a key
- * (such as `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict. A value
- * a newer build adds (a receipt row's kind, the figures' tool, a pick's kind or icon) degrades as its read schema says.
- */
-/** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as above. */
+/** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as in `TodayAnswerReadSchema`. */
 export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSchema.shape)
 
 const isKindKey = (k: string) => (KIND_KEYS as readonly string[]).includes(k)
@@ -101,6 +95,12 @@ const knownById = <T,>(entry: z.ZodType<T>) => z.record(z.string(), z.unknown())
 
 const CheckRuleRead = z.object(CheckRuleSchema.shape)
 
+/**
+ * Route 57 as the client reads it: the server's strict `TodayAnswerSchema` with unknown keys dropped, not refused, at
+ * every object level. The app reloads only when a chunk fails to load, so a tab open across a deploy that adds a key
+ * (such as `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict. A value
+ * a newer build adds (a receipt row's kind, the figures' tool, a pick's kind or icon) degrades as its read schema says.
+ */
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
   aside: z.record(z.string(), TodayAsideReadSchema),

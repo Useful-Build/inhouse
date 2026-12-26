@@ -4,10 +4,11 @@
 // brand's chart colours, in light and in dark. The parse of each sample is unit-tested (src/agent/mock-diagrams.test.ts);
 // the layout needs a browser, so drawing is here.
 import { expect, fxFor, test } from './support/fx.js'
-import type { Frame, Locator, Page, Request } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, FETCH_ATTACK_SAMPLES, DRAWN_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
 import { FETCH_PROBE_PATH, NAV_PROBE_HOST, NAV_PROBE_PATH, SCRIPT_PROBE_PARAM } from './support/csp-probes.js'
 import { strayRequests } from './support/frame-requests.js'
+import { bootPolicy, drawingFrame } from './support/diagram.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 
@@ -36,18 +37,6 @@ const wrapperPage = (page: Page) => new URL(DIAGRAM_WRAPPER_PAGE, page.url()).hr
  */
 const stray = (page: Page, all: Request[]) =>
   strayRequests(all.map(r => ({ url: r.url(), type: r.resourceType(), blocked: blockedInBrowser(r) })), frameScript(page), wrapperPage(page))
-/** The policy the frame's drawing page is written with (src/screens/chat/markdown/diagram-policy.ts), written out. */
-const bootPolicy = (script: string) => `default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; ` +
-  "connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
-/** The policy the frame's script locks the drawing page with before anything else of its runs (round 4): no script source at all. */
-const LOCKED_POLICY = bootPolicy("'none'")
-
-/** The diagram frame's drawing frame (inside the app's wrapper page), where Mermaid runs. */
-async function drawingFrame(page: Page): Promise<Frame> {
-  const wrapper = await page.locator('iframe[data-diagram-frame]').elementHandle()
-  const inner = await (await wrapper!.contentFrame())!.locator('iframe').elementHandle()
-  return (await inner!.contentFrame())!
-}
 
 /** One word of label text from each type's sample (src/agent/mock-script.ts DIAGRAM_SAMPLES): its labels survive the sanitizer's allowlist. */
 const LABEL: Record<(typeof DRAWN_DIAGRAM_TYPES)[number], string> = {
@@ -80,34 +69,8 @@ test('Diagram types: one of each type the prompt names draws as a figure through
     await expect.soft(card.locator('svg[role="img"]'), `${type} draws its labels`).toContainText(LABEL[type])
   }
   expect(logged.filter(t => t.includes('could not draw diagram')), 'no diagram failed to draw').toEqual([])
-  // They were drawn in one frame, sandboxed to its own scripts (no allow-same-origin: an opaque origin with no
-  // access to the app's page, cookies or storage). Round 3: the drawing page is srcdoc (no address), the wrapper runs
-  // nothing and refuses any frame navigation, and the drawing page's only script is the frame's, by its exact address.
-  // The wrapper is the app's own page at its fixed address, its policy in its header and, less frame-ancestors, in
-  // its own markup (so it holds without the header).
-  // Round 4: that script locked the drawing page as it started (a second policy, with no script source), so the page
-  // holds both policies, and the script was asked for exactly once.
-  const wrapper = page.locator('iframe[data-diagram-frame]')
-  await expect(wrapper).toHaveCount(1)
-  await expect(wrapper).toHaveAttribute('src', wrapperPage(page))
-  await expect(wrapper).not.toHaveAttribute('sandbox')
-  const inner = page.frameLocator('iframe[data-diagram-frame]').locator('iframe')
-  await expect(inner).toHaveCount(1)
-  await expect(inner).toHaveAttribute('sandbox', 'allow-scripts')
-  await expect(inner).not.toHaveAttribute('src')
-  const script = frameScript(page)
-  const policy = bootPolicy(script)
-  const policies = (f: Frame) => f.evaluate(() => [...document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map(m => m.getAttribute('content')))
-  const drawing = await drawingFrame(page)
-  expect(await drawing.parentFrame()!.evaluate(() => location.href)).toBe(wrapperPage(page))
-  expect(await policies(drawing.parentFrame()!)).toEqual([bootPolicy("'self'")])
-  expect(await policies(drawing)).toEqual([policy, LOCKED_POLICY])
-  expect(await drawing.evaluate(() => [...document.scripts].map(s => s.src))).toEqual([script])
-  expect(all.filter(r => r.url().startsWith(script)).map(r => r.url()), "the frame's script was asked for once, at its exact address").toEqual([script])
-  expect(await drawing.evaluate(() => {
-    try { return `read ${parent.document.title}` } catch { return 'blocked' }
-  })).toBe('blocked')
-  expect(await drawing.evaluate(() => typeof RTCPeerConnection)).toBe('undefined')
+  // One frame for them all (its shape and policies are diagram-engines.spec.ts's).
+  expect(all.filter(r => r.url().startsWith(frameScript(page))).map(r => r.url()), "the frame's script was asked for once, at its exact address").toEqual([frameScript(page)])
   // The app's own page never loads Mermaid: its code is in the frame's script alone.
   expect(all.filter(r => /mermaid/i.test(new URL(r.url()).pathname)).map(r => r.url())).toEqual([])
   // Drawing every supported type fetches nothing but the app's own code and the frame's script.

@@ -19,6 +19,7 @@ import type { OutboxActionRow } from '../outbox/types.ts'
 import { d1Chat, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import { cardsOf } from '../outbox/card.ts'
 import { cardRow } from '../outbox/group/read.ts'
+import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { cardWith, drain, fixWorld, stepHub, tag } from '../outbox/group/test-support.ts'
 import { inboxDeps } from './inbox.ts'
 import { cardMessage, outcomeText, showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
@@ -442,7 +443,7 @@ it('a list that gains a change, and what a yes left over, reach their cards in t
   await settle()
   let broken = false
   const flaky = new Proxy(db, { get: (t, k) => (k === 'prepare' ? (q: string) => { if (broken && q.includes('moved_from')) throw new Error('D1 is away'); return t.prepare(q) } : (Reflect.get(t, k) as () => unknown).bind(t)) })
-  const asks = new Asks({ sql: h.sql, scheduler: h.sched, db: flaky, core: h.core, deps: { texts: null, settings: async () => ({}) as never, defaultSettings: async () => ({}) as never }, now: () => h.clock.now })
+  const asks = new Asks({ sql: h.sql, scheduler: h.sched, db: flaky, core: h.core, deps: { texts: ACTION_TEXTS, settings: async () => ({}) as never, defaultSettings: async () => ({}) as never }, now: () => h.clock.now })
   const propose = async (order: number) => {
     const r = await outbox(db, () => h.clock.now).request(
       requestCtx({ nowMs: h.clock.now, chatId: chat, invocation: { runId: t.runId, turnId: t.turnId, toolUseId: `toolu_${order}` } }), { operation: 'shopify.order.tag_add', args: tagArgs(order) }, { mode: 'tool' })

@@ -1,6 +1,6 @@
 // Stage 1 M2 (frozen by W0-A; M2-B builds it, N11 and N12): the outbox's row, its gate row and its port. Types only.
 // `request` is the only way a write gets in. Every other change to a row goes through this port, bound to `ifRev`.
-import type { ActionAnswerTotals, ActionApproverKind, ActionChoice, ActionItemsPage, ActionItemState, ActionResolution, ActionState } from '../../shared/contract/actions.ts'
+import type { ActionAnswerTotals, ActionApproverKind, ActionChoice, ActionItemState, ActionResolution, ActionState } from '../../shared/contract/actions.ts'
 import type { AgentErrorCode, ErrorReason } from '../../shared/contract/common.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import type { DecideCtx, Guardrail, Origin, Proposed, RefuseReason, WriteOperationKey } from '../permissions/types.ts'
@@ -260,12 +260,4 @@ export interface OutboxPort {
    * a batch's unclear item by its position `item`; the batch ends once none is unclear.
    */
   resolve(actor: OutboxActor, actionId: string, input: { outcome: ActionResolution; ifRev: number; item?: number }): Promise<OutboxChange>
-}
-
-/**
- * Stage 1 M3 (N22, N33; M3-B builds it): a batch's full item list, `GET /api/actions/:id/items?after=n`, for a person
- * who may see the card. A single action has no items (`not_found`).
- */
-export interface OutboxItemsPort {
-  items(viewer: OutboxActor, actionId: string, query: { after: number }): Promise<{ page: ActionItemsPage } | OutboxRefusal>
 }

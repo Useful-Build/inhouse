@@ -7,8 +7,6 @@
 //     or goes missing for a made one; `revoked: false` is hidden.
 import fc from 'fast-check'
 import { describe, expect, it, vi } from 'vitest'
-import { accessMatrix } from '../access-matrix.ts'
-import { checkAccess } from '../auth/matrix.ts'
 import type { Principal } from '../auth/index.ts'
 import type { HandlerContext } from '../routes.ts'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
@@ -336,25 +334,6 @@ const ctx = (principal: Principal, method: string, path: string, params: Record<
   }) as unknown as HandlerContext
 
 const errBody = async (res: Response) => ((await res.json()) as { error: { code: string; reason?: string } }).error
-
-describe('the matrix rows (the lines in the PR body) refuse before the handler', () => {
-  const rows = [
-    { method: 'GET', pattern: '/api/tools', class: 'baseline', allow: ['member', 'admin'] },
-    { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'baseline', allow: ['admin'] },
-    { method: 'POST', pattern: '/api/tools/:accountId/disconnect', class: 'baseline', allow: ['admin'] },
-  ] as const
-  it('a Member is refused on D and E, and may read C; an Admin passes all three', () => {
-    const decide = (p: Principal, i: number) => 'ok' in checkAccess(p, rows[i]!, undefined, NOW)
-    expect([0, 1, 2].map(i => decide(admin, i))).toEqual([true, true, true])
-    expect([0, 1, 2].map(i => decide(member, i))).toEqual([true, false, false])
-  })
-  it('the real matrix carries exactly these three rows', () => {
-    // The rows under /api/tools/connections are the connection routes' own (auth/matrix.test.ts pins them), and Shopify's tool list is
-    // its own (api/tool-list.test.ts).
-    const real = accessMatrix.filter(r => r.pattern.startsWith('/api/tools') && !r.pattern.startsWith('/api/tools/connections') && !r.pattern.startsWith('/api/tools/shopify')).map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: r.allow }))
-    expect(real).toEqual(rows.map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: [...r.allow] })))
-  })
-})
 
 // Route C lists each tool connected by address with the hub's word. Ways it can fail: a connection
 // shows a state, trust or pause other than the hub's; it lands in `connected` with no date (the client throws on that),

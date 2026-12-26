@@ -206,9 +206,7 @@ it('a confirm whose record write failed leaves its line, and a re-reconcile and 
   if (!('ok' in done)) throw new Error(done.refused)
   expect(done.ok).toMatchObject({ status: 'restored', reconciled: true, reconcile: { confirm: { actorId: ids.admin, approvedBy: ids.admin } } })
   expect(done.ok.d1.derived.every(d => d.state === 'rebuilt')).toBe(true)
-  const [line] = await lines()
   expect(await lines()).toEqual([{ id: done.ok.reconcile?.confirm?.auditId, actor_id: ids.admin, args_json: JSON.stringify({ restoreId: record.restoreId, backupId: record.backup.backupId, approvedBy: ids.admin }) }])
-  expect(line.id).toBe(done.ok.reconcile?.confirm?.auditId)
   expect(await confirm(B + 90, ids.admin, ids.admin)).toEqual(done)
   // A restored record is never reconciled again.
   expect(await reconcile(deps())).toMatchObject({ refused: 'not_reconcilable: restored' })

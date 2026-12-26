@@ -10,7 +10,7 @@ import {
   LANGFUSE_RETENTION_TASK_ID, MAX_DELETE_IDS, RUN_DEADLINE_MS, SPREAD_MINUTES, createLangfuseRetentionTask, cursorOf, cutoffMs,
   deleteExpiredTraces, deletePersonTraces, deleteRequest, nextRunMs, spreadMinute,
 } from './retention.ts'
-// The exporter's own recipe, which the job imports: the pin below holds the two together.
+// The exporter's own recipe, which the job imports; langfuse.test.ts pins it.
 import { traceIdOf } from './langfuse.ts'
 
 const DAY = 86_400_000
@@ -49,12 +49,6 @@ afterEach(() => {
 })
 
 describe('the recipe and the request', () => {
-  it('names a trace the way the tracker contract does: the first 32 hex of SHA-256 of the turn id', async () => {
-    // SHA-256("abc") = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
-    expect(await traceIdOf('abc')).toBe('ba7816bf8f01cfea414140de5dae2223')
-    expect(await traceIdOf('t_1')).toMatch(/^[0-9a-f]{32}$/)
-  })
-
   it('cuts off exactly 90 days back', () => {
     expect(cutoffMs(NOW)).toBe(CUTOFF)
   })

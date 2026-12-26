@@ -170,8 +170,7 @@ test('`m:ask` off: an admin\'s restore (route 45\'s undo) still waits', async ({
   await reset(request)
   const danaId = (await me(request, dana)).memberId as string
   const key = `mem_${randomBytes(16).toString('base64url')}`
-  const now = Date.now()
-  writeSql('INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', key, 'brand', null, 'E2E toggles restore: returns within 45 days.', 'active', danaId, now, now)
+  seedFact(key, 'brand', null, 'E2E toggles restore: returns within 45 days.', danaId)
   try {
     await put(request, admin, 'brand', 'm:ask', false)
     const forgot = await call(request, admin, 'PUT', `/api/memory/brand/${key}/forgotten`, { json: { forgotten: true, ifRev: 1 } })

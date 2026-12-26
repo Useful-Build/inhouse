@@ -1,4 +1,4 @@
-// The level 1 field allowlists (Acceptance 3). DOCUMENT_FIELDS holds every selected leaf path of every document (tool
+// The level 1 field allowlists. DOCUMENT_FIELDS holds every selected leaf path of every document (tool
 // and recorder), RESULT_FIELDS every key path a tool's result can carry. fields.test.ts asserts each document parses to
 // exactly its list, each tool's parser reads exactly its document's list, and a maximal result has exactly its result
 // list; so a new field fails until both lists change, in review. DENIED_FIELDS is checked over every path.
@@ -212,7 +212,7 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
 }
 
 /**
- * Never selected anywhere: Shopify's level 2 customer fields and nearby free text about the customer (OC 7). Matched
+ * Never selected anywhere: Shopify's level 2 customer fields and nearby free text about the customer. Matched
  * against every path segment. The order's own `note` is denied by path (ORDER_NOTE); the merchant's refund note stays.
  */
 export const DENIED_FIELDS: readonly string[] = [

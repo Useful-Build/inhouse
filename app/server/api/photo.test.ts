@@ -34,15 +34,15 @@ const JPEG = [0xff, 0xd8, 0xff]
 const webp = (rest: number[] = []) => [0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50, ...rest]
 const bytesOf = (head: number[], size = 64) => { const b = new Uint8Array(size); b.set(head); return b }
 
-/** This test's member's objects (R2 isn't reset between tests; every member has its own prefix). */
 /** The member row's rev, read back: what a photo answer must carry. */
 const revOf = async () => (await db.prepare('SELECT rev FROM members WHERE id = ?').bind(me).first<number>('rev'))!
-/** The photo URL the row's key makes now: the path, versioned by the key's last part (null: no photo). */
 const keyNow = async () => db.prepare('SELECT photo_key FROM members WHERE id = ?').bind(me).first<string | null>('photo_key')
+/** The photo URL the row's key makes now: the path, versioned by the key's last part (null: no photo). */
 const urlNow = async () => {
   const key = await keyNow()
   return key === null ? null : `/api/members/${me}/photo?v=${key.slice(key.lastIndexOf('/') + 1)}`
 }
+/** This test's member's objects (R2 isn't reset between tests; every member has its own prefix). */
 const objects = async () => (await files.list({ prefix: `photos/${me}/` })).objects.map(o => o.key).sort()
 
 function photoCtx(body: BodyInit | null, headers: Record<string, string>, s: Stores = stores, objectsSeen: unknown[] = []): ApiCtx {
@@ -102,8 +102,7 @@ describe('R2 and D1 together (failures 3, 4)', () => {
     const failing = openStores(env, undefined, { beforePhotoBatch: async () => { throw new Error('D1 down') } })
     await expect(put(bytesOf(JPEG), 'image/jpeg', failing)).rejects.toThrow('D1 down')
     expect(await objects()).toEqual(kept)
-    const row = await db.prepare('SELECT photo_key FROM members WHERE id = ?').bind(me).first<string>('photo_key')
-    expect([row]).toEqual(kept)
+    expect([await keyNow()]).toEqual(kept)
   })
   it('a replaced photo deletes the old object; the line holds only the type and size', async () => {
     const before = await lastLineId(db)
@@ -162,7 +161,7 @@ describe('after the commit, and races (fix round 1)', () => {
       const s = store({ files: { delete: async (k: string | string[]) => { if (k === old) throw new Error('R2 down'); await files.delete(k) } } })
       expect(await s.set({ memberId: me, bytes: bytesOf(JPEG), type: 'image/jpeg' }, at(me))).toEqual({ ok: true, rev: await revOf(), key: await keyNow() })
       expect(error.mock.calls).toEqual([[{ event: 'photo_old_delete_failed', key: old, error: 'StoreUnavailableError' }]])
-      const row = await db.prepare('SELECT photo_key FROM members WHERE id = ?').bind(me).first<string>('photo_key')
+      const row = await keyNow()
       expect(row).not.toBe(old)
       expect(await objects()).toEqual([old, row].sort())
     } finally {
@@ -179,8 +178,7 @@ describe('after the commit, and races (fix round 1)', () => {
       },
     })
     expect(await store({ db: lostReply }).set({ memberId: me, bytes: bytesOf(PNG), type: 'image/png' }, at(me))).toEqual({ ok: true, rev: await revOf(), key: await keyNow() })
-    const row = await db.prepare('SELECT photo_key FROM members WHERE id = ?').bind(me).first<string>('photo_key')
-    expect(await objects()).toEqual([row])
+    expect(await objects()).toEqual([await keyNow()])
   })
   it('a removal that loses a race is 409 conflict with the photo as it is now, and logs nothing', async () => {
     await put(bytesOf(PNG), 'image/png')

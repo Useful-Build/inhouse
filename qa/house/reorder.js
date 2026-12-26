@@ -4,30 +4,20 @@
 // `close` marks it as never sent, so its units stop counting as on their way. Run it after a store check has read stock.
 // STAYS: the task, the file in the Library, the closed order and the supply facts of one test product.
 // qa-interval: 1000
+// qa-include: lib/house.js
 const STAGE = "__ARG__";
 const pg = await qa.open("__TARGET__/#/chats/new");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const log = pg.getByRole("log", { name: "Conversation" });
-const box = pg.getByRole("textbox", { name: "Message Inhouse" });
 const stop = pg.getByRole("button", { name: "Stop", exact: true });
 const waiting = log.locator('[data-action-card="waiting"]');
 const answer = log.locator("[data-answer-card]").last();
-const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 const NAME = "QA reorder";
-async function skip(why) {
-  await qa.check(`SKIPPED: ${why}`, async () => false);
-  throw new Error(why);
-}
 async function openTask() {
   const row = pg.getByRole("group", { name: "Recent tasks" }).getByRole("button").filter({ hasText: NAME }).first();
   if (!(await row.waitFor({ timeout: 15000 }).then(() => true, () => false))) await skip("no QA reorder task: the plan stage didn't leave one");
   await qa.click(row, "The QA reorder task");
   await qa.waitFor(log, "The task", { timeout: 10000 });
-}
-async function send(text) {
-  await qa.fill(box, text, { label: "Message" });
-  await qa.click(pg.getByRole("button", { name: "Send", exact: true }), "Send");
-  await qa.waitFor(stop, "The agent starts", { timeout: 20000 });
 }
 const ends = (ms) => qa.waitFor(stop, "The agent is done", { state: "hidden", timeout: ms });
 
@@ -63,7 +53,7 @@ function pricedInPacks(said) {
 const STAGES = {
   async plan() {
     await qa.step("Ask what to reorder and by when", async () => {
-      await send("What should I reorder, and by when? Show the sum for the first product, and name any fact you don't know. Don't order anything yet.");
+      await ask(pg, "What should I reorder, and by when? Show the sum for the first product, and name any fact you don't know. Don't order anything yet.", 20000);
       await ends(80000);
       await answerIfAsked("I'll type them here, for one product at a time. First show what you know now: the first product's sum, and which facts are missing.");
       const said = await says(answer);
@@ -83,7 +73,7 @@ const STAGES = {
   async facts() {
     await qa.step("Tell it the facts once", async () => {
       await openTask();
-      await send("For the first product on that list: the supplier is QA Test Supplier, delivery takes 60 days, the minimum order is 12, it comes in packs of 6 and one unit costs 10.00 in the shop's own currency. Save that and show its new run-out date, order-by date, quantity and cost.");
+      await ask(pg, "For the first product on that list: the supplier is QA Test Supplier, delivery takes 60 days, the minimum order is 12, it comes in packs of 6 and one unit costs 10.00 in the shop's own currency. Save that and show its new run-out date, order-by date, quantity and cost.", 20000);
       await ends(80000);
       await answerIfAsked("Only that product for now. Show its new run-out date, order-by date, quantity and cost.");
       const said = await says(answer);
@@ -96,7 +86,7 @@ const STAGES = {
   async order() {
     await qa.step("One purchase order waits for my yes", async () => {
       await openTask();
-      await send("Make the purchase order for that product with the quantity from the plan, or 12 units when the plan has none.");
+      await ask(pg, "Make the purchase order for that product with the quantity from the plan, or 12 units when the plan has none.", 20000);
       await qa.waitFor(waiting, "The purchase order's card", { timeout: 80000 });
       const card = await says(waiting.last());
       qa.note(`card: ${card.slice(0, 500)}`);
@@ -127,7 +117,7 @@ const STAGES = {
   async close() {
     await qa.step("The order is closed as never sent", async () => {
       await openTask();
-      await send("I never sent that purchase order. Close it.");
+      await ask(pg, "I never sent that purchase order. Close it.", 20000);
       await ends(60000);
       const said = await says(answer);
       qa.note(`closed: ${said.slice(0, 400)}`);

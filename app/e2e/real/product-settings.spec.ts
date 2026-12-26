@@ -9,8 +9,6 @@ import { open, signInAs } from '../support/clients/real.js'
 import { SEED_SETTINGS } from '../../server/seed/brand.ts'
 
 const BRAND = String(SEED_SETTINGS.find(([, key]) => key === 'b:name')![2])
-/** The test build's brand is seeded with web search on (a brand seeded since S-42; an older one with no row reads off). */
-const SEARCH_SEEDED = SEED_SETTINGS.find(([, key]) => key === 't:websearch')?.[2] === true
 const phone = (w: number | undefined) => (w ?? 1440) < 600
 
 test('General and Data and privacy leave out Language, Text size and Inhouse team access', async ({ page, context }) => {
@@ -84,7 +82,6 @@ test('An Admin flips Search the web and Read web pages, and they stay after a re
   // The seeded brand: search as the seed stored it (on), reading on (the default, never seeded). The test build runs this
   // project on its own fresh D1, and every api spec puts back what it changed, so the seed is what's here. The websites it
   // may read are a list below them (no field: Add is its own row).
-  expect(SEARCH_SEEDED, 'the seed stores search on').toBe(true)
   await expect(search).toBeChecked()
   await expect(read).toBeChecked()
   await expect(main.getByRole('region', { name: 'Allowed websites', exact: true })).toContainText('example.com')

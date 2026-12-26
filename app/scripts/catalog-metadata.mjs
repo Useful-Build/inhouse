@@ -11,20 +11,23 @@ const MAX_BYTES = 256 * 1024
 
 /** One GET of a JSON document: `{ status, body }`, body null unless a 200 answered a JSON object within the cap. */
 export async function getJson(address) {
-  let res
+  let status = 0
+  let text
   try {
-    res = await fetch(address, { redirect: 'manual', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) })
+    const res = await fetch(address, { redirect: 'manual', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) })
+    status = res.status
+    if (status !== 200) return { status, body: null }
+    // Inside the try: the time limit covers the body too, so a server that stalls after its headers rejects here.
+    text = await res.text()
   } catch (e) {
-    return { status: 0, body: null, error: e instanceof Error ? e.message : String(e) }
+    return { status, body: null, error: e instanceof Error ? e.message : String(e) }
   }
-  if (res.status !== 200) return { status: res.status, body: null }
-  const text = await res.text()
-  if (text.length > MAX_BYTES) return { status: res.status, body: null, error: 'over the size cap' }
+  if (text.length > MAX_BYTES) return { status, body: null, error: 'over the size cap' }
   try {
     const body = JSON.parse(text)
-    return { status: res.status, body: body !== null && typeof body === 'object' && !Array.isArray(body) ? body : null }
+    return { status, body: body !== null && typeof body === 'object' && !Array.isArray(body) ? body : null }
   } catch {
-    return { status: res.status, body: null, error: 'not JSON' }
+    return { status, body: null, error: 'not JSON' }
   }
 }
 

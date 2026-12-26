@@ -17,7 +17,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { auditText } from '../../../../shared/audit-text.ts'
 import { AuditArgsSchema } from '../../../../shared/contract/audit.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
-import { lastLineId, linesSince } from '../../../db/test-support.ts'
+import { lastLineId, linesSince, withBarrier } from '../../../db/test-support.ts'
 import { memoryStore } from './store.ts'
 
 const db = env.DB
@@ -36,49 +36,15 @@ async function seed(scope: 'brand' | 'person', status: 'active' | 'waiting' | 'f
 const row = (id: string) => db.prepare('SELECT status, rev, text FROM memories WHERE id = ?').bind(id).first<{ status: string; rev: number; text: string }>()
 const lines = async (before: number) => (await linesSince(db, before)).map(l => [l.action, l.actor_id, l.target_kind, l.target_id, JSON.parse(l.args_json)])
 
-/** `db` whose batches matching `when` run, then throw as if the reply was lost on the way back. */
-function replyLost(when: RegExp): D1Database {
-  return new Proxy(db, {
-    get(target, prop) {
-      if (prop === 'batch') return async (stmts: D1PreparedStatement[]) => {
-        const r = await target.batch(stmts)
-        if (stmts.some(s => when.test(sqlOf.get(s) ?? ''))) throw new Error('network: reply lost')
-        return r
-      }
-      if (prop === 'prepare') return (sql: string) => tagged(target.prepare(sql), sql)
-      const v = Reflect.get(target, prop, target)
-      return typeof v === 'function' ? v.bind(target) : v
-    },
-  })
-}
-const sqlOf = new WeakMap<object, string>()
-function tagged(s: D1PreparedStatement, sql: string): D1PreparedStatement {
-  return new Proxy(s, { get(t, p) { const v = Reflect.get(t, p, t); return p === 'bind' ? (...a: unknown[]) => { const b = (v as (...x: unknown[]) => D1PreparedStatement).apply(t, a); sqlOf.set(b, sql); return b } : typeof v === 'function' ? v.bind(t) : v } })
-}
+/** `db` whose first batch matching `when` runs, then throws as if the reply was lost on the way back. */
+const replyLost = (when: RegExp): D1Database => withBarrier(db, when, async () => {}, async () => { throw new Error('network: reply lost') })
 /** Two `db`s whose first batch matching `when` each waits until both have reached it (a barrier), then both run. */
 function racing(when: RegExp): [D1Database, D1Database] {
   let arrived = 0
   let open!: () => void
   const gate = new Promise<void>(r => { open = r })
-  const one = (): D1Database => {
-    let fired = false
-    return new Proxy(db, {
-      get(target, prop) {
-        if (prop === 'batch') return async (stmts: D1PreparedStatement[]) => {
-          if (!fired && stmts.some(s => when.test(sqlOf.get(s) ?? ''))) {
-            fired = true
-            if (++arrived === 2) open()
-            await gate
-          }
-          return target.batch(stmts)
-        }
-        if (prop === 'prepare') return (sql: string) => tagged(target.prepare(sql), sql)
-        const v = Reflect.get(target, prop, target)
-        return typeof v === 'function' ? v.bind(target) : v
-      },
-    })
-  }
-  return [one(), one()]
+  const meet = () => { if (++arrived === 2) open(); return gate }
+  return [withBarrier(db, when, meet), withBarrier(db, when, meet)]
 }
 const DECIDE = /^\s*UPDATE memories SET status = \?, text = \?/
 

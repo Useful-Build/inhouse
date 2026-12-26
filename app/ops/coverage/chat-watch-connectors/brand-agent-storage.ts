@@ -17,7 +17,7 @@ export const CHAT_TABLES = [...RUN_TABLES, 'chat_state', 'chat_deletion', 'jobs'
 export type AgentTable = (typeof CHAT_TABLES)[number]
 
 /** The columns these functions read, per table: the schema-pin test checks the object still has each. */
-export const USED_COLUMNS: Readonly<Record<AgentTable, readonly string[]>> = {
+const USED_COLUMNS: Readonly<Record<AgentTable, readonly string[]>> = {
   runs: ['run_id', 'chat_id', 'state', 'ended_at_ms'],
   turns: ['turn_id', 'run_id', 'chat_id', 'state', 'reserved', 'settled', 'd1_flushed'],
   events: ['run_id'],
@@ -33,7 +33,6 @@ export const USED_COLUMNS: Readonly<Record<AgentTable, readonly string[]>> = {
   jobs: ['chat_id'],
 }
 
-const exists = (sql: SqlStorage, table: string) => sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table).toArray().length > 0
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ')
 
 /** A turn that isn't safe to drop (personData's `busy` conditions, per turn). */
@@ -84,7 +83,6 @@ function chatWhere(table: AgentTable, chatIds: readonly string[]): Where {
 function countWhere(sql: SqlStorage, tables: readonly AgentTable[], whereOf: (t: AgentTable) => Where): Record<string, number> {
   const out: Record<string, number> = {}
   for (const t of tables) {
-    if (!exists(sql, t)) continue
     const w = whereOf(t)
     out[t] = sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t} WHERE ${w.where}`, ...w.args).one().n
   }
@@ -95,7 +93,6 @@ function deleteWhere(sql: SqlStorage, tables: readonly AgentTable[], whereOf: (t
   // Counted first, then deleted children first, so a per-turn table's rows are found through turns that still exist.
   const counts = countWhere(sql, tables, whereOf)
   for (const t of tables) {
-    if (!exists(sql, t)) continue
     const w = whereOf(t)
     sql.exec(`DELETE FROM ${t} WHERE ${w.where}`, ...w.args)
   }

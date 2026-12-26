@@ -1,7 +1,6 @@
 // Route B: a connection's sign-in comes back (the start is route 165, api/tool-connections/signin.ts) through the hub's
 // ConnectGateway (binding `HUB_CONNECT`, product server code only). Its row is `baseline` and allows `admin` only,
-// so a Member gets 403 from the matrix before any hub call; the handler checks the principal again. Route A, the
-// static Slack account's connect, is gone since open-tools T3b: Slack signs in as a connection by address.
+// so a Member gets 403 from the matrix before any hub call; the handler checks the principal again.
 // - No token, code or verifier is logged by our code, stored in D1 or returned. Route B forwards only `code`, `state`,
 //   `iss` and `error` to the hub. The AS's `error` and `error_description` come back to the page only bounded
 //   (shared/vendor-error.ts), only once the hub accepted the state, and only for Copy details; never logged or audited.
@@ -16,11 +15,11 @@ import { ConnectOutcomeSchema, ConnectorAccountIdSchema } from '../../shared/con
 import type { ConnectOutcome } from '../../shared/contract/audit.ts'
 import { respond } from '../../shared/security-headers.ts'
 import { apiError, changedNothing, SECURITY_HEADERS } from '../http.ts'
-import { storesOf, writer } from '../db/handler-kit.ts'
+import { decodeCursor, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import type { ConnectorLastState } from '../db/connector-accounts.ts'
 import type { HandlerEnv } from '../routes.ts'
-import { actorOf, reasonOf, refreshCopy } from './tool-connections/kit.ts'
+import { actorOf, reasonOf, refreshCopy, scopeOf } from './tool-connections/kit.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { CONNECT_VENDOR_DETAIL_PARAM, CONNECT_VENDOR_ERROR_PARAM } from '../../shared/contract/error-codes.ts'
@@ -44,8 +43,6 @@ export type ConnectCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_CONNECT'> }
  */
 const gateway = (c: ConnectCtx): ConnectBinding => c.env.HUB_CONNECT as unknown as ConnectBinding
 
-const scope = (c: ApiCtx) => ({ kind: 'server' as const, job: 'connect', requestId: c.requestId })
-
 /** `mcp:helpdesk` → `mcp`. */
 const connectorOf = (accountId: string) => accountId.split(':')[0]!
 
@@ -58,13 +55,8 @@ export function stateAccountHint(state: string | null): string | null {
   if (!state) return null
   const dot = state.indexOf('.')
   if (dot <= 0 || dot !== state.lastIndexOf('.') || dot > 120) return null
-  try {
-    const b64 = state.slice(0, dot).replaceAll('-', '+').replaceAll('_', '/')
-    const id = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), ch => ch.charCodeAt(0)))
-    return ConnectorAccountIdSchema.safeParse(id).success ? id : null
-  } catch {
-    return null
-  }
+  const id = decodeCursor(state.slice(0, dot))
+  return id !== null && ConnectorAccountIdSchema.safeParse(id).success ? id : null
 }
 
 /**
@@ -88,7 +80,7 @@ export const PROVEN: ReadonlySet<ConnectOutcome> = new Set<ConnectOutcome>([
 async function hubLastState(c: ConnectCtx, accountId: string): Promise<Exclude<ConnectorLastState, 'connecting'>> {
   let rows: Awaited<ReturnType<ConnectBinding['listAccounts']>>
   try {
-    rows = await gateway(c).listAccounts(scope(c))
+    rows = await gateway(c).listAccounts(scopeOf(c, 'connect'))
   } catch {
     return 'failed'
   }
@@ -136,7 +128,7 @@ async function callback(c: ConnectCtx, span: Span): Promise<Response> {
   let said: VendorError | null = null
   try {
     if (error !== null) {
-      const r = await hub.failConnect(scope(c), { state: state ?? '', memberId, error: error.slice(0, 512), ...forwarded })
+      const r = await hub.failConnect(scopeOf(c, 'connect'), { state: state ?? '', memberId, error: error.slice(0, 512), ...forwarded })
       if (r.ok && r.value.accountId) {
         outcome = 'connect_refused'
         confirmed = r.value.accountId
@@ -149,7 +141,7 @@ async function callback(c: ConnectCtx, span: Span): Promise<Response> {
     } else if (!state || !code) {
       outcome = 'state_invalid'
     } else {
-      const r = await hub.completeConnect(scope(c), { state, code, memberId, ...forwarded })
+      const r = await hub.completeConnect(scopeOf(c, 'connect'), { state, code, memberId, ...forwarded })
       outcome = r.ok ? 'ok' : asOutcome(r.error.code)
       if (!r.ok && outcome === 'connect_refused') refusal = reasonOf(r.error)
       if (r.ok) confirmed = r.value.accountId

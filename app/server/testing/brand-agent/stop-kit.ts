@@ -7,15 +7,15 @@ import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { ASKER, fresh, outbox, requestCtx, rowOf, tagArgs } from '../../outbox/test-support.ts'
 import { d1Chat, ev, settle } from './core-harness.ts'
 import type { Harness } from './core-harness.ts'
-import { jobsOf, wireJobs } from './job-kit.ts'
+import { cp, jobsOf, wireJobs } from './job-kit.ts'
 import { Asks, d1Reports } from '../../do/brand-agent/asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from '../../do/brand-agent/invocations.ts'
 
+export { cp }
 export const db = env.DB
 export const TOOL = `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add`
 export const SETTINGS = { model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-6' }
 export const by = { kind: 'person' as const, memberId: ASKER }
-export const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
 export const maxTurns = (n: number) => [ev.started(), ev.tool('Bash'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
 
 export const asksOf = (h: Harness, d1: D1Database = db) => new Asks({
@@ -93,6 +93,13 @@ export const stopped = async (h: Harness, turnId: string, n: number) => {
 }
 export const wireOwed = (h: Harness) => { h.core.owedLine = (t, context) => asksOf(h).owedLine(t, context) }
 export const results = (h: Harness, chat: string) => h.turns().filter(t => t.chat_id === chat && t.source === 'action')
+/** The person's turn hits its step limit at `n` entries and becomes a long job: the job's live step. */
+export async function intoJob(h: Harness, turnId: string, chat: string, n: number): Promise<string> {
+  h.push(turnId, ...maxTurns(n))
+  await settle()
+  await h.tick(0)
+  return h.turns().find(t => t.chat_id === chat && t.state === 'live')!.turn_id
+}
 /** A long job whose first turn asked for a change; it settled, and its result's turn (none of the job's own) is live between two steps. */
 export async function jobResultTurn(h: Harness): Promise<{ chat: string; result: string; jobId: string }> {
   wireJobs(h)

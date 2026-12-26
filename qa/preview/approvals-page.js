@@ -1,6 +1,7 @@
 // Preview (demo build, no sign-in): "Approvals in a minute" (docs/features/approvals.md). Every request in full, two
 // to a row, each answered in one press; three like requests take one answer with one left out; the keyboard moves and
 // answers; a refund is answered alone; Activity opens from the account menu. The browser keeps the demo's answers, so each run resets the demo first and last.
+// qa-include: lib/demo.js
 const pg = await qa.open("__TARGET__/?demo#/approvals");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const requests = pg.locator("[data-request]");
@@ -8,23 +9,13 @@ const said = pg.locator("[data-said]");
 const group = pg.locator("[data-like-group]");
 const refund = requests.filter({ has: pg.getByRole("heading", { name: /^Refund/ }) }).first();
 const badge = pg.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Approvals/ });
-const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 const waitingNow = async () => Number(/\d+/.exec(await says(badge))?.[0] ?? 0);
-
-async function reset() {
-  await pg.getByRole("button", { name: /^Demo switches:/ }).click();
-  const panel = pg.getByRole("dialog", { name: "Demo switches" });
-  await panel.getByRole("button", { name: "Reset demo" }).click();
-  await panel.getByRole("button", { name: "Close demo switches" }).click();
-  await pg.goto("__TARGET__/?demo#/approvals");
-  await pg.reload();
-}
 
 const GROUP = "Tagging orders “Wholesale”";
 const LEFT = "Add a tag to order 4519";
 
 try {
-  await reset();
+  await scenario(null, { reset: true, at: "__TARGET__/?demo#/approvals" });
   await qa.step("Every request in full, two to a row", async () => {
     await qa.waitFor(pg.locator("[data-section=answer]").first(), "What needs an answer", { timeout: 15000 });
     await qa.check("Two cards share the first row", async () => {
@@ -79,5 +70,5 @@ try {
     await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Activity" }), "Activity", { timeout: 8000 });
   });
 } finally {
-  await reset();
+  await scenario(null, { reset: true, at: "__TARGET__/?demo#/approvals" });
 }

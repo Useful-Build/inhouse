@@ -7,46 +7,21 @@
 //  5. an undone team fact counts at once instead of waiting for an admin's OK again.
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { accessMatrix } from '../access-matrix.ts'
-import { api } from '../api.ts'
-import type { ApiParts } from '../api.ts'
-import { checkAccess } from '../auth/matrix.ts'
 import type { Principal } from '../auth/principal.ts'
-import { openStores } from '../db/stores.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
-import { routes } from '../routes.ts'
+import { sendAs as send, signedIn as person } from '../testing/send-as.ts'
 
 const db = env.DB
-const NOW = 1_800_000_000_000
 const A = 'm_mem_a'
 const B = 'm_mem_b'
 const ADMIN = 'm_mem_admin'
 
-const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-
-function parts(principal: Principal, matrix = accessMatrix): ApiParts {
-  return {
-    authenticate: async () => ({ principal }),
-    checkOrigin: () => null,
-    checkAccess,
-    stores: e => openStores(e),
-    routes,
-    accessMatrix: matrix,
-    changed: async () => {},
-  }
-}
-const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
-async function send(principal: Principal, method: 'GET' | 'PUT', path: string, body?: unknown, matrix = accessMatrix) {
-  const req = new Request(`http://brand.localhost:8787${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: body === undefined ? {} : { 'Content-Type': 'application/json', Origin: 'http://brand.localhost:8787' } })
-  const res = await api(parts(principal, matrix), req, env, ctx, 'req-test')
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> }
-}
 const page = async (p: Principal) => {
   const r = await send(p, 'GET', '/api/memory')
   const b = r.body as { team: { group: string; lines: { key: string; text: string }[] }[]; personal: { key: string; text: string }[] }
   return { status: r.status, team: b.team?.flatMap(g => g.lines.map(l => l.text)).sort(), personal: b.personal?.map(l => l.text).sort() }
 }
-const forget = (p: Principal, kind: 'personal' | 'brand', id: string, body: unknown, matrix = accessMatrix) => send(p, 'PUT', `/api/memory/${kind}/${id}/forgotten`, body, matrix)
+const forget = (p: Principal, kind: 'personal' | 'brand', id: string, body: unknown) => send(p, 'PUT', `/api/memory/${kind}/${id}/forgotten`, body)
 const row = (id: string) => db.prepare('SELECT status, rev FROM memories WHERE id = ?').bind(id).first<{ status: string; rev: number }>()
 
 const F = {

@@ -153,7 +153,7 @@ export interface VendorTool { vendor: string; key: string; name: string }
 /** A connected vendor none of whose tools can be read now: paused, or every connection with its logo paused or lost. */
 export interface StoppedTool extends VendorTool { paused: boolean; lost: 'login' | 'key' | 'down' | null }
 /**
- * The tools by vendor, as the server names them in the day's picks (server/today/picks.ts `readableConnectionTools`): a
+ * The tools by vendor, as the server names them in the day's picks (server/today/picks.ts `starterToolsOf`): a
  * built-in tool by its own key, and a tool connected by address by the logo its address earns (`mcp:<slug>` with logo
  * `stripe` is Stripe). Readable: a built-in tool connected and read now, or a connection that has worked, is live and
  * isn't paused. Stopped: a vendor that is connected but has no readable entry (paused, its login ended or down). One

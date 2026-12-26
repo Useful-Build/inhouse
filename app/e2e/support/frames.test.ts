@@ -1,7 +1,7 @@
 // The frame sampler's checks (frames.ts) on hand-made frames: what each one counts, so a motion scenario's budget reads
 // as written.
 import { describe, expect, it } from 'vitest'
-import { firstFrameAfter, firstRowsFrame, fps, framesWhere, layoutShiftAfter, maxRowGrowth, maxRowShift, showsNewRows, stateOf, stateRuns, statesForward } from './frames.ts'
+import { firstFrameAfter, firstRowsFrame, framesWhere, layoutShiftAfter, maxRowGrowth, maxRowShift, showsNewRows, stateOf, stateRuns, statesForward } from './frames.ts'
 import type { FrameSample } from './frames.ts'
 
 const frame = (t: number, over: Partial<FrameSample> = {}): FrameSample => ({
@@ -83,15 +83,11 @@ describe('maxRowShift', () => {
   })
 })
 
-describe('layoutShiftAfter and fps', () => {
+describe('layoutShiftAfter', () => {
   it('sums the shifts from a time on, leaving out those after input', () => {
     const run = { frames: [], clicks: [], shifts: [{ t: 5, value: 0.5, hadRecentInput: false }, { t: 20, value: 0.01, hadRecentInput: false }, { t: 30, value: 0.3, hadRecentInput: true }, { t: 40, value: 0.02, hadRecentInput: false }] }
     expect(layoutShiftAfter(run, 20)).toBeCloseTo(0.03)
     expect(layoutShiftAfter(run, 50)).toBe(0)
-  })
-  it('counts frames a second', () => {
-    expect(fps(Array.from({ length: 61 }, (_, i) => frame(i * (1000 / 60))))).toBeCloseTo(60)
-    expect(fps([frame(0)])).toBe(0)
   })
 })
 

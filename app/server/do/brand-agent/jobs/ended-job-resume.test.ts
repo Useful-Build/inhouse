@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { setTimings } from '@test-controls'
 import { MEMBER, MIN, d1Chat, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
-import { CARRY_ON, allEvents, jobsOf, wireJobs } from '../../../testing/brand-agent/job-kit.ts'
+import { CARRY_ON, allEvents, jobsOf, wireJobs, cp, maxTurns } from '../../../testing/brand-agent/job-kit.ts'
 import type { SubmitTurn } from '../ports.ts'
 import { JOB_DONE_LINE } from './rules.ts'
 import type { RunEventBody } from '../../../../shared/protocol/index.ts'
@@ -20,8 +20,6 @@ let chats = 0
 beforeEach(() => { CHAT = `c_spent${++chats}_${Math.random().toString(36).slice(2, 8)}` })
 const HOUR = 60 * MIN
 
-const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
-const maxTurns = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), ev.text('working'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
 const deferredEnd = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), ev.deferred(), ev.checkpoint(n, `u${n}`, n - 1), ev.success(), ev.released(cp(n))]
 const liveTurn = (h: Harness) => h.turns().find(t => t.chat_id === CHAT && t.state === 'live')
 const openJobs = (h: Harness) => h.usage.calls.filter(c => c.method === 'openJob').length

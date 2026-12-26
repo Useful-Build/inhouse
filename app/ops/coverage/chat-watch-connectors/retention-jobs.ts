@@ -60,15 +60,12 @@ export interface JobPlan {
   nextAfter?: string
 }
 
-export interface JobRun {
-  removed: Record<string, number>
-  /** Each round's ids or keys per store, for the log's `progress` entries. */
-  rounds: { store: string; ids?: string[]; keys?: string[]; count: number }[][]
-}
+/** One round's ids or keys per store, for the log's `progress` entries. */
+type RoundEntries = { store: string; ids?: string[]; keys?: string[]; count: number }[]
 
 export interface RetentionJob {
   plan(ctx: JobContext): Promise<JobPlan>
-  run(ctx: JobContext, plan: JobPlan, round: (entries: JobRun['rounds'][number]) => Promise<void>): Promise<Record<string, number>>
+  run(ctx: JobContext, plan: JobPlan, round: (entries: RoundEntries) => Promise<void>): Promise<Record<string, number>>
 }
 
 /** A fixed period's cutoff from the plan's clock. */
@@ -163,7 +160,7 @@ export const chatCascade: RetentionJob = {
       if (quiet.length === 0) continue
       const objects = await deleteCascadeObjects(ctx.bucket, quiet)
       const rows = await deleted(ctx.db, cascadeRowStatements(chatsIn(quiet)))
-      const entries: JobRun['rounds'][number] = [{ store: 'chats', ids: quiet, count: rows.chats ?? 0 }]
+      const entries: RoundEntries = [{ store: 'chats', ids: quiet, count: rows.chats ?? 0 }]
       for (const p of CASCADE_R2) entries.push({ store: p, keys: objects[p], count: objects[p].length })
       for (const [store, n] of Object.entries(rows)) if (store !== 'chats') entries.push({ store, count: n })
       add(removed, rows)

@@ -12,7 +12,7 @@ import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts
 import { ProposedRuleSchema, RoutineCardSchema } from '../../../shared/contract/chat.ts'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
-import { asksDeps, checkBackDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
+import { asksDeps, checkBackDeps, composePorts, jobDeps, wireP6 } from './compose.ts'
 import { CheckBacks } from './check-back.ts'
 import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import { Asks, actionsOn, createAskTables } from './asks.ts'
@@ -174,7 +174,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
           return c === null || c.deleted
         },
       })
-      wireP6(this.core, p6Hooks(env, parts))
+      wireP6(this.core, env, parts)
       this.core.setJobs(jobDeps(env))
       // A turn that proposed a write gets its turn-end task in `storeFinal`'s own step.
       this.core.addFinalHook(t => this.asks().onTurnFinal(t))

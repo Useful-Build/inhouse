@@ -11,20 +11,15 @@
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
 import { StoreUnavailableError } from '../../db/sql.ts'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 import { admitModel } from './admit-model.ts'
 import { REACH_FRESH_MS } from './gate.ts'
-import type { ModelAdmitAnswer, ModelCallUsage, Refusal } from './ports.ts'
+import type { ModelAdmitAnswer, ModelCallUsage } from './ports.ts'
 import { SEC, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
 
 const SONNET = 'claude-sonnet-5-6'
 const CAP = 10_000_000
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
 
 type Op =
@@ -56,7 +51,7 @@ test.prop([fc.integer({ min: 0, max: 9_000_000 }), fc.array(opArb, { minLength: 
       const r = await h.submit(chat, key)
       // A cap that can't take a start hold refuses the turn at submit or start: nothing to admit, nothing to check.
       if ('refused' in r) return
-      turns.push(ok(r).turnId)
+      turns.push(r.turnId)
     }
     await settle()
     const live = turns.filter(t => h.turn(t).state === 'live')

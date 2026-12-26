@@ -72,7 +72,7 @@ describe('the Shopify tools through ReadGateway', () => {
     expect(await exports.ReadGateway.callTool(run, 'inventory_levels_get', { sku: 'a', productId: 'b' })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 
-  // Today build 2: the figure reads are for product server code. The gateway holds that by scope, not by name.
+  // The figure reads are for product server code. The gateway holds that by scope, not by name.
   const server: CallerScope = { kind: 'server', job: 'today-figures', requestId: 'req-2' }
   const FIGURES: [string, Record<string, unknown>][] = [
     ['figures_sales_page', { tz: 'Europe/Berlin', from: '2026-11-01', to: '2026-11-20' }],

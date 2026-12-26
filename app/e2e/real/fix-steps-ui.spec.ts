@@ -15,14 +15,12 @@ import { actor, call, me, mint, withNewAdmin } from '../api/kit.ts'
 import type { Actor } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { writeSql } from '../api/db.ts'
-import { hook, hubCall, setCeiling } from '../api/fakes-kit.ts'
+import { hook, hubCall, setCeiling, connectNotes } from '../api/fakes-kit.ts'
 import { needsLocalD1 } from '../api/watch-kit.ts'
-import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { openRequest } from '../support/approvals.js'
 
 const admin = actor('admin')
 const TAG_ADD = 'shopify.order.tag_add'
-const NOTES = `https://${HOSTS.modern}/open/mcp`
 
 /** What this run's changes carry (the tag, the note's text and the connection's name), so no other spec's writes are counted. */
 let mark = ''
@@ -41,18 +39,7 @@ test.beforeEach(async ({ request }) => {
   // The store's connect date reaches D1 with the first request after a read.
   expect((await hubCall(request, SHOPIFY_READ.method, SHOPIFY_READ.name, SHOPIFY_READ.args)).ok).toBe(true)
   await setCeiling(request, TAG_ADD, true, 10_000, { room: true })
-  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
-    slug: mark, name: 'Notes desk', about: 'Team notes',
-    binding: { transport: 'https', path: 'none', destinations: { mcp: NOTES, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
-  } })
-  expect(made.status, made.text).toBe(201)
-  const snap = await call(request, admin, 'GET', `/api/tools/connections/${connection}/tools`)
-  expect(snap.status, snap.text).toBe(200)
-  const write = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_write')!
-  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${connection}/tools`, { json: {
-    generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode: 'write' }],
-  } })
-  expect(confirmed.status, confirmed.text).toBe(200)
+  await connectNotes(request, mark)
 })
 test.afterEach(async ({ request }) => {
   await fault(request, 'succeed')

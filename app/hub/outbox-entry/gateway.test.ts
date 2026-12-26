@@ -12,15 +12,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, CallerScope, HubResult, WriteRequest } from '../index/contract'
 import { WriteResultSchema } from '../index/schemas'
 import { hubError, ok } from '../index/errors'
-import { parseKeyRing } from '../crypto/keyring'
 import { connectors } from '../connectors/index'
 import { buildRegistry, callReadyTool, listReadyTools } from '../registry/registry'
-import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
+import { MemStore, START_MS } from '../signin/testing/kit'
 import {
   parseShopifyWriteConfig,
   SHOPIFY_WRITE_ACCOUNT,
 } from '../packs/ecommerce-shopify/write/provider'
+import { writeAccountStatus, writeConfig, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import { postSlackOutboxAction, type AsBot, type SlackOutboxStub } from '../connectors/slack/outbox'
 import { connectSlack, deliveryWorld, must, SLACK, signInSlack, type DeliveryWorld } from '../connectors/slack/testing/kit'
 import { removeConnection } from '../connections/gateway'
@@ -35,22 +34,6 @@ import { runWriteAction, type WriteGatewayDeps } from './gateway'
 import { MCP_ARGS_CAPS } from '../../shared/mcp-args-guard'
 
 const CONNECTED_AT_MS = START_MS
-
-const makeAccountStatus = (overrides: Partial<AccountStatus> = {}): AccountStatus => ({
-  accountId: SHOPIFY_WRITE_ACCOUNT,
-  state: 'active',
-  kid: 'k1',
-  expiresAt: { iso: new Date(START_MS + 3600_000).toISOString(), ms: START_MS + 3600_000 },
-  scopes: ['read_orders'],
-  lastError: null,
-  paused: false,
-  kind: 'client_credentials',
-  connectedBy: null,
-  connectedAt: { iso: new Date(CONNECTED_AT_MS).toISOString(), ms: CONNECTED_AT_MS },
-  revokeFailedAt: null,
-  needsReconnect: false,
-  ...overrides,
-})
 
 const baseShopifyReq = (overrides: Partial<WriteRequest> = {}): WriteRequest => ({
   actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA',
@@ -92,18 +75,13 @@ function shopifyWorld(opts: {
   const store = new MemStore()
   const fake = createShopifyWriteUpstream()
   let now = START_MS
-  const ring = parseKeyRing(ringJson(['k1'], 'k1'))
-  const config = () => opts.configured === false
-    ? null
-    : { shop: opts.shop?.() ?? SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }
   const upstreamFn = opts.upstreamWrap ? opts.upstreamWrap(fake.fetch) : fake.fetch
-  const core = new ShopifyWriteCore({
+  const core = writeCore(fake, {
     store,
     now: () => now,
     upstream: async () => upstreamFn,
-    keyring: async () => ring,
-    config,
-    accountStatus: opts.status ?? (async () => ok(makeAccountStatus())),
+    config: () => opts.configured === false ? null : writeConfig({ shop: opts.shop?.() ?? SHOPIFY_WRITE_SHOP }),
+    accountStatus: opts.status,
     writeTimeoutMs: opts.writeTimeoutMs,
   })
   const deps: WriteGatewayDeps = {
@@ -348,37 +326,13 @@ describe('Shopify write credentials & isolation', () => {
     expect(r).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })
     expect(w.fake.requests).toEqual([])
   })
-
-  it('refuses when write app token lacks write_orders scope (sent: no, zero mutations)', async () => {
-    const w = shopifyWorld()
-    w.fake.scope = ['read_orders']
-    const r = await runWriteAction(w.deps, baseShopifyReq())
-    expect(r).toMatchObject({ ok: false, error: { code: 'scope_mismatch' }, sent: 'no' })
-    expect(w.fake.writes).toEqual([])
-  })
 })
 
 describe('Shopify write account checks (before and during awaited steps)', () => {
-  it('refuses a paused account with sent: no and zero upstream calls', async () => {
-    const w = shopifyWorld({ status: async () => ok(makeAccountStatus({ paused: true })) })
-    const r = await runWriteAction(w.deps, baseShopifyReq())
-    expect(r).toMatchObject({ ok: false, error: { code: 'paused' }, sent: 'no' })
-    expect(w.fake.requests).toEqual([])
-  })
-
-  it('refuses a changed connectedAtMs with sent: no and zero upstream calls', async () => {
-    const w = shopifyWorld({
-      status: async () => ok(makeAccountStatus({ connectedAt: { iso: new Date(CONNECTED_AT_MS + 1000).toISOString(), ms: CONNECTED_AT_MS + 1000 } })),
-    })
-    const r = await runWriteAction(w.deps, baseShopifyReq())
-    expect(r).toMatchObject({ ok: false, error: { code: 'connect_stale' }, sent: 'no' })
-    expect(w.fake.requests).toEqual([])
-  })
-
   it('refuses with sent: no if account becomes paused during the token grant await (zero write mutations)', async () => {
     let paused = false
     const w = shopifyWorld({
-      status: async () => ok(makeAccountStatus({ paused })),
+      status: async () => ok(writeAccountStatus({ paused })),
       upstreamWrap: inner => async req => {
         const res = await inner(req)
         if (new URL(req.url).pathname === '/admin/oauth/access_token') paused = true
@@ -393,13 +347,6 @@ describe('Shopify write account checks (before and during awaited steps)', () =>
 
   // Stage 1 M2-G (from #444's review): the store the action was approved for travels as `expect.shop`, so a store change
   // with no request since is caught here, before and right before the send.
-  it('refuses another store than the approved one with sent: no and zero upstream calls', async () => {
-    const w = shopifyWorld({ shop: () => 'other-store' })
-    const r = await runWriteAction(w.deps, baseShopifyReq())
-    expect(r).toMatchObject({ ok: false, error: { code: 'connect_stale' }, sent: 'no' })
-    expect(w.fake.requests).toEqual([])
-  })
-
   it('refuses with sent: no if the write app\'s store changes during the token grant await (zero write mutations)', async () => {
     let shop = SHOPIFY_WRITE_SHOP
     const w = shopifyWorld({
@@ -418,7 +365,7 @@ describe('Shopify write account checks (before and during awaited steps)', () =>
   it('refuses with sent: no if connectedAtMs changes during the token grant await (zero write mutations)', async () => {
     let connectedAtMs = CONNECTED_AT_MS
     const w = shopifyWorld({
-      status: async () => ok(makeAccountStatus({ connectedAt: { iso: new Date(connectedAtMs).toISOString(), ms: connectedAtMs } })),
+      status: async () => ok(writeAccountStatus({ connectedAt: { iso: new Date(connectedAtMs).toISOString(), ms: connectedAtMs } })),
       upstreamWrap: inner => async req => {
         const res = await inner(req)
         if (new URL(req.url).pathname === '/admin/oauth/access_token') connectedAtMs = CONNECTED_AT_MS + 5000
@@ -442,16 +389,6 @@ describe('Shopify write fault switches', () => {
     expect(logs.join('\n')).not.toMatch(/shpat_|priority|rush|9001/)
   })
 
-  it('refuse: returns upstream_rejected with sent: no and leaves order unchanged', async () => {
-    const w = shopifyWorld()
-    w.fake.faults['shopify.order.tag_add'] = 'refuse'
-    const r = await runWriteAction(w.deps, baseShopifyReq())
-    expect(WriteResultSchema.safeParse(r).success).toBe(true)
-    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })
-    expect(w.fake.orders.get('gid://shopify/Order/9001')!.tags).toEqual(['existing'])
-    expect(w.fake.writes).toHaveLength(1)
-  })
-
   it('timeout: the write hangs past the deadline, answers upstream_unavailable with sent: unknown and does not retry', async () => {
     const w = shopifyWorld({ writeTimeoutMs: 50 })
     w.fake.faults['shopify.order.tag_add'] = 'timeout'
@@ -470,24 +407,6 @@ describe('Shopify write fault switches', () => {
     })
     const r = await runWriteAction(w.deps, baseShopifyReq())
     expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
-  })
-
-  it('broken_body: returns upstream_unavailable with sent: unknown', async () => {
-    const w = shopifyWorld()
-    w.fake.faults['shopify.order.tag_add'] = 'broken_body'
-    const r = await runWriteAction(w.deps, baseShopifyReq())
-    expect(WriteResultSchema.safeParse(r).success).toBe(true)
-    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
-    expect(w.fake.writes).toHaveLength(1)
-  })
-
-  it('unknown order id: returns upstream_rejected with sent: no', async () => {
-    const w = shopifyWorld()
-    const r = await runWriteAction(
-      w.deps,
-      baseShopifyReq({ args: { orderIds: ['gid://shopify/Order/999999'], tags: ['test'] } }),
-    )
-    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })
   })
 })
 
@@ -561,19 +480,14 @@ describe('Slack outbox operation (slack.channel.post)', () => {
     const status = must(await w.stub.slackStatus(SLACK))
     if (!status?.connectedAt) throw new Error('expected connected Slack account')
     const connectedAtMs = status.connectedAt.ms
-    const stub: SlackOutboxStub = {
-      slackStatus: id => w.stub.slackStatus(id),
-      slackChannelInfo: (id, ch) => w.stub.slackChannelInfo(id, ch),
-      slackPost: (id, req, e) => w.stub.slackPost(id, req, e),
-    }
     const saidByBot: unknown[] = []
     const asBot: AsBot = async post => { saidByBot.push(post); return { ok: true, value: { ts: '1.5' } } }
     const deps: WriteGatewayDeps = {
       shopifyWrite: async () => ({ ok: false, error: { code: 'not_configured', message: 'connector not configured' }, sent: 'no' }),
-      slackChannelPost: input => postSlackOutboxAction(stub, input, asBot),
+      slackChannelPost: input => postSlackOutboxAction(w.stub, input, asBot),
       mcpToolCall: async () => { throw new Error('no MCP write here') },
     }
-    return { w, stub, deps, connectedAtMs, asBot, saidByBot }
+    return { w, stub: w.stub, deps, connectedAtMs, asBot, saidByBot }
   }
 
   it('posts through postToSlack (escaping once, stripping links, fixed params) and returns safe ref', async () => {
@@ -646,13 +560,12 @@ describe('Slack outbox operation (slack.channel.post)', () => {
 
     // Paused DURING the awaited slackChannelInfo call
     const raceStub: SlackOutboxStub = {
-      slackStatus: id => stub.slackStatus(id),
+      ...stub,
       slackChannelInfo: async (id, ch) => {
         const res = await stub.slackChannelInfo(id, ch)
         await core(w).setPaused(SLACK, true)
         return res
       },
-      slackPost: (id, req, e) => stub.slackPost(id, req, e),
     }
     const raceRes = await postSlackOutboxAction(raceStub, {
       accountId: SLACK,

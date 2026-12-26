@@ -2,19 +2,11 @@
 // before Shopify is connected, just after, and while the check reads. The demo shows each as a scene of its own; that one
 // leads to the next with no reload is proven in e2e/api/today.spec.ts against the real hub, since house's store is
 // connected already. The scenario is saved in the browser: the finally puts Normal back.
+// qa-include: lib/demo.js
 const pg = await qa.open("__TARGET__/?demo#/today");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const setup = pg.locator("[data-setup]");
 const step = (name) => setup.locator(`[data-setup-step=${name}]`);
-const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
-
-async function scenario(name) {
-  await pg.getByRole("button", { name: /^Demo switches:/ }).click();
-  const panel = pg.getByRole("dialog", { name: "Demo switches" });
-  await panel.getByRole("button", { name, exact: true }).click();
-  await panel.getByRole("button", { name: "Close demo switches" }).click();
-  await pg.reload();
-}
 
 try {
   await qa.step("Day one: the check waits for Shopify, not for a time", async () => {

@@ -7,7 +7,7 @@
 //                   the same in every share (CH-32's seed -203137931 rerun), run by deep.yml's share 1.
 // The tests are read from the source of every test file the unit run holds (ROOTS below, vitest.config.ts's two
 // projects; scripts/prop-fixed-runs.test.mjs reads the same folders). A gate is imported under its own name and used only as `it.runIf(<gate>)('<title>'`, `test.runIf(...)` or `describe.runIf(...)`, with a fixed title; any other
-// use of DEEP, DEEP_SHARE_ONE or DEEP_TIER (its old name) outside an import fails (OTHER_USES names the one helper
+// use of DEEP or DEEP_SHARE_ONE outside an import fails (OTHER_USES names the one helper
 // allowed to read DEEP, by count), so no deep-only test can hide from the list. Each gate's count is pinned (EXPECTED below), so a deleted test fails until the pin moves with it, and
 // each link file must hold a DEEP test. Each test is listed with its status: passed, failed, skipped or missing (in
 // the source, not in the run's inventory). Any but passed fails the run.
@@ -52,7 +52,7 @@ const TEST_FILE = /\.test\.(ts|tsx|mjs)$/
 /** Test files whose gate names are text in sample sources, not uses: this check's own tests. */
 export const SAMPLES = ['scripts/deep-checks.test.mjs']
 
-const NAMES = /\b(DEEP|DEEP_SHARE_ONE|DEEP_TIER)\b/g
+const NAMES = /\b(DEEP|DEEP_SHARE_ONE)\b/g
 const RUN_IF = /\b(it|test|describe)\.runIf\((DEEP|DEEP_SHARE_ONE)\)\(\s*(['"`])((?:\\.|(?!\3)[^\\])*)\3/g
 
 /**
@@ -60,7 +60,7 @@ const RUN_IF = /\b(it|test|describe)\.runIf\((DEEP|DEEP_SHARE_ONE)\)\(\s*(['"`])
  * other two) and its source, or a bare side-effect import. Nothing past its own source can be blanked with it.
  */
 const IMPORT = /^[ \t]*import\s+(?:type\s+)?(?:(?:[\w$]+\s*,\s*)?(?:\{[^{}]*\}|\*\s*as\s+[\w$]+)|[\w$]+)\s*from\s*(['"])[^'"\n]+\1|^[ \t]*import\s*(['"])[^'"\n]+\2/gm
-const ALIASED = /\b(DEEP|DEEP_SHARE_ONE|DEEP_TIER)\s+as\b/
+const ALIASED = /\b(DEEP|DEEP_SHARE_ONE)\s+as\b/
 
 /** The source with its comments and import statements blanked (their line count kept), where a gate's name is free. */
 function code(text, file) {
@@ -86,7 +86,7 @@ export function scanSource(text, file, otherUses = OTHER_USES) {
   const uses = [...src.matchAll(NAMES)]
   if (uses.length - tests.length > (otherUses[file] ?? 0) || uses.length < tests.length) {
     const lines = uses.map(u => src.slice(0, u.index).split('\n').length)
-    throw new Error(`${file}: ${uses.length} uses of DEEP, DEEP_SHARE_ONE or DEEP_TIER (lines ${lines.join(', ')}), ${tests.length} of them as \`it|test|describe.runIf(<gate>)('<title>'\`: use a gate only that way`)
+    throw new Error(`${file}: ${uses.length} uses of DEEP or DEEP_SHARE_ONE (lines ${lines.join(', ')}), ${tests.length} of them as \`it|test|describe.runIf(<gate>)('<title>'\`: use a gate only that way`)
   }
   return tests
 }

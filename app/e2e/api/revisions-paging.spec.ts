@@ -1,8 +1,8 @@
 // Revisions and paging (p2-design section 5): a stale `ifRev` is 409 with the record as it is now, a missing one is 400
 // (never last-write-wins), and the audit log and the member list page by keyset cursor to the end with no item twice.
 import { expect, test } from '@playwright/test'
-import { actor, allPages, call, expectConflict, expectError, newIdentity, personActor, sampleValue, settingRev, someKey, withNewAdmin } from './kit.ts'
-import { auditMax, readSql } from './db.ts'
+import { actor, allPages, call, expectConflict, expectError, newIdentity, sampleValue, settingRev, someKey, withNewAdmin } from './kit.ts'
+import { readSql } from './db.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
@@ -59,25 +59,6 @@ test.describe('ifRev on a setting', () => {
       expect(first.json.rev).toBe(1)
       expectConflict(await call(request, who, 'PUT', path, { json: { value: sampleValue(key, 1), ifRev: 0 } }))
     })
-  })
-})
-
-test.describe('ifRev on members', () => {
-  test('a missing ifRev is 400 on a role change and a removal; a stale one is 409', async ({ request }) => {
-    const who = newIdentity('rev')
-    const invited = await call(request, admin, 'POST', '/api/members/invites', { json: { name: who.name, email: who.email, role: 'member' } })
-    expect(invited.status, invited.text).toBe(201)
-    const id = invited.json.id as string
-    const mark = auditMax()
-    expectError(await call(request, admin, 'PUT', `/api/members/${id}/role`, { json: { role: 'admin' } }), 400, 'invalid')
-    expectError(await call(request, admin, 'DELETE', `/api/members/${id}`), 400, 'invalid')
-    expectConflict(await call(request, admin, 'PUT', `/api/members/${id}/role`, { json: { role: 'admin', ifRev: 40 } }))
-    expectConflict(await call(request, admin, 'DELETE', `/api/members/${id}?ifRev=40`))
-    expect(auditMax(), 'no stale or missing ifRev added a line').toBe(mark)
-    // Tidy: the invitee signs in and is removed, so the team list holds no half-made member from this test.
-    expect((await call(request, personActor(who), 'GET', '/api/me')).status).toBe(200)
-    const rev = (await allPages<{ id: string; rev: number }>(request, admin, '/api/members', 100)).items.find(m => m.id === id)?.rev
-    expect((await call(request, admin, 'DELETE', `/api/members/${id}?ifRev=${rev}`)).status).toBe(200)
   })
 })
 

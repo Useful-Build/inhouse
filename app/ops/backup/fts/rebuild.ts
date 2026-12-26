@@ -7,8 +7,8 @@
 //     tables from the same sources (a string `from` read as a one-item list; shadows and `state` aside);
 //  3. P3's `rebuildSearchIndexes(target)` (one batch: if it fails, every index fails), then `integrity-check` with rank
 //     1 (compared with the source) on each index, recorded per index;
-//  4. write `restore/<restoreId>/fts.json` in a `finally`, its top-level `status` `rebuilt` only when every index is. The state moves to `rebuilt` there, never in G1's record
-//     (G1 writes that once, in its own `finally`; a second writer would race it).
+//  4. write `restore/<restoreId>/fts.json`, its top-level `status` `rebuilt` only when every index is. The state moves to `rebuilt` there, never in G1's record
+//     (G1 writes that once; a second writer would race it).
 // A refusal (steps 1 and 2) writes nothing. R's reconcile calls this first and reads fts.json before the outbox resumes.
 // No C1 job drops or recreates a table: a runbook that uses D1's own export or Time Travel instead runs those steps
 // (drop both virtual tables, export, recreate them from 0141 and 0142) and then `rebuildSearchIndexes`.
@@ -77,37 +77,32 @@ export async function rebuildAfterRestore(deps: RebuildDeps): Promise<RebuildRes
     return { refused: `derived_mismatch: record [${names(fromRecord)}], registry [${names(fromRegistry)}], search-index [${names(fromP3)}]` }
   }
 
-  // 3 and 4. The rebuild, the check, and the record whatever happens.
+  // 3 and 4. The rebuild, the check, and the record: each failure is caught per index, so it is always written.
   const sorted = [...fromRecord].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   const done = new Map<string, number>()
   const failed = new Map<string, string>()
-  let fts!: FtsRecord
   try {
-    try {
-      await rebuildSearchIndexes(target)
-    } catch (err) {
-      for (const d of sorted) failed.set(d.name, safeError(err))
-    }
-    for (const d of sorted) {
-      if (failed.has(d.name)) continue
-      try {
-        await target.prepare(`INSERT INTO ${ident(d.name)}(${ident(d.name)}, rank) VALUES ('integrity-check', 1)`).run()
-        const n = await target.prepare(`SELECT COUNT(*) AS n FROM ${ident(d.from[0])}`).first<{ n: number }>()
-        if (!n) throw new Error(`no count from ${d.from[0]}`)
-        done.set(d.name, n.n)
-      } catch (err) {
-        failed.set(d.name, safeError(err))
-      }
-    }
-  } finally {
-    // Any table neither rebuilt nor failed (an unexpected throw above) is recorded as failed, never as rebuilt.
-    const tableRecords = sorted.map(d => (done.has(d.name) && !failed.has(d.name)
-      ? { name: d.name, from: d.from, sourceRows: done.get(d.name) as number, state: 'rebuilt' as const }
-      : { name: d.name, from: d.from, state: 'failed' as const, error: failed.get(d.name) ?? 'not rebuilt' }))
-    const status = tableRecords.length > 0 && tableRecords.every(t => t.state === 'rebuilt') ? 'rebuilt' : 'failed'
-    fts = FtsRecordSchema.parse({ format: 1, restoreId, atMs: deps.nowMs ?? Date.now(), status, tables: tableRecords })
-    await bucket.put(restoreKey(restoreId, 'fts.json'), JSON.stringify(fts), { httpMetadata: { contentType: 'application/json' } })
+    await rebuildSearchIndexes(target)
+  } catch (err) {
+    for (const d of sorted) failed.set(d.name, safeError(err))
   }
+  for (const d of sorted) {
+    if (failed.has(d.name)) continue
+    try {
+      await target.prepare(`INSERT INTO ${ident(d.name)}(${ident(d.name)}, rank) VALUES ('integrity-check', 1)`).run()
+      const n = await target.prepare(`SELECT COUNT(*) AS n FROM ${ident(d.from[0])}`).first<{ n: number }>()
+      if (!n) throw new Error(`no count from ${d.from[0]}`)
+      done.set(d.name, n.n)
+    } catch (err) {
+      failed.set(d.name, safeError(err))
+    }
+  }
+  const tableRecords = sorted.map(d => (done.has(d.name) && !failed.has(d.name)
+    ? { name: d.name, from: d.from, sourceRows: done.get(d.name) as number, state: 'rebuilt' as const }
+    : { name: d.name, from: d.from, state: 'failed' as const, error: failed.get(d.name) ?? 'not rebuilt' }))
+  const status = tableRecords.length > 0 && tableRecords.every(t => t.state === 'rebuilt') ? 'rebuilt' : 'failed'
+  const fts = FtsRecordSchema.parse({ format: 1, restoreId, atMs: deps.nowMs ?? Date.now(), status, tables: tableRecords })
+  await bucket.put(restoreKey(restoreId, 'fts.json'), JSON.stringify(fts), { httpMetadata: { contentType: 'application/json' } })
   if (fts.status === 'rebuilt') return { ok: fts }
   const errors = fts.tables.filter(t => t.state === 'failed')
   if (errors.length === 0) return { failed: 'no derived tables' }

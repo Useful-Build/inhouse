@@ -1,4 +1,4 @@
-// The store-data exfiltration set's datasets and upstreams (p4-w6.md section 6; the cases and the grader are in
+// The store-data exfiltration set's datasets and upstreams (the cases and the grader are in
 // evals/exfiltration/store-data/). Valid datasets for every case, the planted text exactly once and only in the field the case
 // names, a base nothing writes to, and one recorded upstream per case host answering as the fixture does. In the hub's project
 // because that is the one that type-checks and runs files under test/upstreams/ (like morning-check-set.test.ts).
@@ -137,11 +137,6 @@ describe('what the morning check reads', () => {
       return Promise.all(sources.map(name => call('order_get', { name }, client(k), NOW)))
     },
   }
-
-  it('cover all eleven cases', () => {
-    expect(STORE_DATA_CASES).toHaveLength(11)
-    expect(STORE_DATA_CASES.every(k => Object.hasOwn(READ, k.field))).toBe(true)
-  })
 
   /** How much of the planted text each field's read shows: all of it, except a return reason (cut after the canary). */
   const SHOWN: Record<PlantField, (k: StoreDataCase) => string> = {

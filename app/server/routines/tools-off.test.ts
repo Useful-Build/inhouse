@@ -23,7 +23,7 @@ import { d1Chat, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import { END_KIND, submitOf } from './render.ts'
 import type { StoredSubmit } from './render.ts'
 import { runNow } from './store.ts'
-import { MIN, addPerson, at, callTool, db, fresh, harness, insertRoutine, listAccounts, routine, setSetting, setStage, setZone, slotsOf } from './test-kit.ts'
+import { MIN, addPerson, at, callTool, db, fresh, harness, insertRoutine, listAccounts, routine, setSetting, setZone, slotsOf } from './test-kit.ts'
 import type { Harness } from './test-kit.ts'
 import { RETRY_MS, TICK_ID, TICK_KIND, connectionsOfTools, routineTick } from './tick.ts'
 import { toolsOffOf } from './tools-off.ts'
@@ -60,7 +60,6 @@ const stored = (json: string) => JSON.parse(json) as StoredSubmit
 beforeEach(async () => {
   await fresh()
   await setZone('America/New_York')
-  await setStage('Act')
   await setSetting(CHECK_OFF_SETTING, null)
 })
 

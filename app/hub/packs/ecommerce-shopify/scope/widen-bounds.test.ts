@@ -107,8 +107,9 @@ describe('shop.graphql through SignIn.query against the minute-reading fake', ()
     returns: { nodes: [] },
   })
   const dataset: Dataset = { ...(handDataset as Dataset), orders: [order(1, '2026-10-21T01:52:32Z'), order(2, '2026-10-21T01:51:10Z'), order(3, '2026-10-21T01:53:20Z')] }
+  const ask = (query: string) => signInClient(createShopifyUpstream(dataset)).client.graphql(ORDERS_SEARCH, { first: 10, query })
   const names = async (query: string) => {
-    const r = await signInClient(createShopifyUpstream(dataset)).client.graphql(ORDERS_SEARCH, { first: 10, query })
+    const r = await ask(query)
     if (!r.ok) throw new Error(r.error.code)
     return (r.value.data as { orders: { nodes: { name: string }[] } }).orders.nodes.map(n => n.name)
   }
@@ -119,6 +120,10 @@ describe('shop.graphql through SignIn.query against the minute-reading fake', ()
 
   it('a >= bound off the minute still returns the order seconds inside it', async () => {
     expect(await names(`processed_at:>='2026-10-21T01:51:41Z' processed_at:<'2026-10-21T01:53:00Z'`)).toEqual(['#3001', '#3002'])
+  })
+
+  it('a bound that is no instant is refused as bad arguments, not thrown', async () => {
+    expect(await ask(`processed_at:>='2026-13-01T00:00:00Z'`)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 
   it('a whole-minute query reads as written', async () => {

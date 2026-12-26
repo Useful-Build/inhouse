@@ -4,21 +4,16 @@
 // deferred call's outcome that came in the resume turn; no key still reads and builds.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it, vi } from 'vitest'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { ROOT_KEY } from '../../trace/langfuse.ts'
 import type { TraceSpan } from '../../trace/langfuse.ts'
 import { spanSink } from '../../trace/export.ts'
-import { d1Chat, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { d1Chat, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
-import type { ModelCallUsage, Refusal } from './ports.ts'
+import type { ModelCallUsage } from './ports.ts'
 import { internalSubmit } from './task-ops.ts'
 import type { ApprovalRow } from './trace-export.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
 const sdk = (message: Record<string, unknown>): RunEventBody => ({ type: 'sdk', truncated: false, message })
 const toolUse = (id: string, name: string, parent?: string) =>

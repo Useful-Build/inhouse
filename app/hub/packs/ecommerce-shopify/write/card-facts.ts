@@ -14,7 +14,7 @@
 // - https://shopify.dev/docs/api/admin-graphql/latest/objects/ProductVariant (`title`, `sku`, `product`; `read_products`)
 import { z } from 'zod'
 import { CARD_FACTS_CAPS } from '../../../index/contract'
-import type { CardFacts, CardOrderFacts, CardVariantFacts } from '../../../index/contract'
+import type { CardOrderFacts, CardVariantFacts } from '../../../index/contract'
 import { cap, type Cut } from '../shape'
 import type { MutationDoc } from './provider'
 
@@ -87,5 +87,3 @@ export function readVariants(ids: readonly string[], data: Record<string, unknow
     }
   })
 }
-
-export type { CardFacts }

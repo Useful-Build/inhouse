@@ -1,8 +1,8 @@
 // Counts product and test lines per area, for the weekly size report (.github/workflows/size-report.yml) and by hand.
 //   node app/scripts/size/count.mjs [--format markdown|json] [--top <n>] [--growth-days <n>]
 // Run from anywhere inside the repo. It reads the tracked files (`git ls-files`), so build output and node_modules never
-// count. A line is a non-blank line, comments included (what scc calls Code plus Comment). Generated files, `.d.ts`
-// files and recorded data (classify.mjs says which) are reported apart, never in the product or test totals.
+// count. A line is a non-blank line, comments included (what scc calls Code plus Comment). Generated files
+// and recorded data (those .gitattributes marks linguist-generated) are reported apart, never in the product or test totals.
 // Growth: the files that grew most in the last N days (default 7, the report's cadence; net lines added), found with `git diff` against the last commit
 // before that; the checkout needs the history (fetch-depth: 0).
 import { execFileSync } from 'node:child_process'
@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isSecurityCore, makeClassifier, ratio, showRatio } from './classify.mjs'
-import { CORE_RATIO_LIMIT, RATIO_FLOOR, RATIO_LIMIT } from './pr-size.mjs'
+import { RATIO_FLOOR, RATIO_LIMIT } from './pr-size.mjs'
 import { parseNumstat } from './numstat.mjs'
 
 /** Non-blank lines of a text. */
@@ -53,14 +53,11 @@ export function countFiles(files, classify) {
   return { areas: new Map([...areas].map(([k, v]) => [k, withRatio(v)])), total: withRatio(total), skipped, bands: new Map([...bands].map(([k, v]) => [k, withRatio(v)])) }
 }
 
-/** The PR gate's advisory limit for a group: 3.0 in the security core and 3.0 elsewhere, kept as two constants. */
-export const bandLimit = group => (group === 'core' ? CORE_RATIO_LIMIT : RATIO_LIMIT)
-
-/** 'within' or 'over' the group's limit; under the gate's 50-product-line floor (its ratio never warns there) 'test only' with no product lines, else 'too small'. */
-export function bandStatus({ group, product, ratio: r }) {
+/** 'within' or 'over' the PR gate's advisory limit; under the gate's 50-product-line floor (its ratio never warns there) 'test only' with no product lines, else 'too small'. */
+export function bandStatus({ product, ratio: r }) {
   if (product === 0) return 'test only'
   if (product < RATIO_FLOOR) return 'too small'
-  return r > bandLimit(group) ? 'over' : 'within'
+  return r > RATIO_LIMIT ? 'over' : 'within'
 }
 
 /** The files that grew most, from numstat entries: net lines added to product and test files, biggest first. */
@@ -82,13 +79,11 @@ export function renderMarkdown({ counts, growth, growthDays, head }) {
   const row = (name, t) => `| ${name} | ${num(t.product)} | ${num(t.test)} | ${num(t.productFiles)} | ${num(t.testFiles)} | ${showRatio(t.ratio)} |`
   for (const [name, t] of [...areas].sort((a, b) => b[1].product + b[1].test - (a[1].product + a[1].test))) out.push(row(name, t))
   out.push(row('**Total**', total), '')
-  if (bands) {
-    out.push('### Bands per area', '', `The PR gate's advisory limits (${RATIO_LIMIT.toFixed(1)} test lines per product line, ${CORE_RATIO_LIMIT.toFixed(1)} in the security core) read against the tree, one row per area and group. An area under ${RATIO_FLOOR} product lines in a group is too small to judge. Never blocking.`, '', '| Area | Group | Product | Test | Test / product | Limit | Band |', '|---|---|---:|---:|---:|---:|---|')
-    for (const b of [...bands.values()].sort((x, y) => x.area.localeCompare(y.area) || x.group.localeCompare(y.group))) {
-      out.push(`| ${b.area} | ${b.group === 'core' ? 'security core' : 'other'} | ${num(b.product)} | ${num(b.test)} | ${showRatio(b.ratio)} | ${bandLimit(b.group).toFixed(1)} | ${bandStatus(b)} |`)
-    }
-    out.push('')
+  out.push('### Bands per area', '', `The PR gate's advisory limit (${RATIO_LIMIT.toFixed(1)} test lines per product line) read against the tree, one row per area and group. An area under ${RATIO_FLOOR} product lines in a group is too small to judge. Never blocking.`, '', '| Area | Group | Product | Test | Test / product | Limit | Band |', '|---|---|---:|---:|---:|---:|---|')
+  for (const b of [...bands.values()].sort((x, y) => x.area.localeCompare(y.area) || x.group.localeCompare(y.group))) {
+    out.push(`| ${b.area} | ${b.group === 'core' ? 'security core' : 'other'} | ${num(b.product)} | ${num(b.test)} | ${showRatio(b.ratio)} | ${RATIO_LIMIT.toFixed(1)} | ${bandStatus(b)} |`)
   }
+  out.push('')
   out.push('### Not counted', '', '| Why | Files | Lines |', '|---|---:|---:|')
   const reasons = Object.entries(skipped)
   if (!reasons.length) out.push('| none | 0 | 0 |')

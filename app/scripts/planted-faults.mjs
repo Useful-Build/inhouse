@@ -163,7 +163,7 @@ export function summaryLines(s, seeds) {
   ]
 }
 
-/** One Vitest run of the three files with `fault` planted ('' for none) on `seed`; its json report is `out`. */
+/** One Vitest run of the property files with `fault` planted ('' for none) on `seed`; its json report is `out`. */
 function runFiles(fault, seed, out) {
   const args = ['vitest', 'run', '--project=server', '--reporter=dot', '--reporter=json', `--outputFile.json=${out}`, ...FILES]
   console.log(`\n=== ${fault || 'no fault (the baseline)'}, seed ${seed}: PLANTED_FAULT=${fault} PROP_SEED=${seed} npx ${args.join(' ')}`)

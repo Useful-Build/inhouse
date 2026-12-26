@@ -12,6 +12,7 @@ import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { ProposedRule } from '../../../../shared/contract/chat.ts'
 import { handleMcp } from '../../server/index.ts'
+import { withBarrier } from '../../../db/test-support.ts'
 import { memoryStore } from './store.ts'
 import { dataOf } from '../../server/test-support.ts'
 
@@ -30,28 +31,6 @@ const status = (memoryId: string) => db.prepare('SELECT status, text, rev FROM m
 const saved = async (who: string, scope: string, text: string) => ((await call(who, 'memory_save', { scope, text })).structuredContent.fact as { memory_id: string }).memory_id
 const search = async (who: string, query: string) => ((await call(who, 'memory_search', { query })).structuredContent.facts as { text: string }[]).map(f => f.text)
 
-/** `db` with a step run just before the first batch whose SQL matches `when` (a barrier at the store's await). */
-function withBarrier(when: RegExp, step: () => Promise<unknown>): D1Database {
-  const sqlOf = new WeakMap<object, string>()
-  let fired = false
-  return new Proxy(db, {
-    get(target, prop) {
-      if (prop === 'prepare') return (sql: string) => {
-        const s = target.prepare(sql)
-        return new Proxy(s, { get(t, p) { const v = Reflect.get(t, p, t); return p === 'bind' ? (...a: unknown[]) => { const b = (v as (...x: unknown[]) => D1PreparedStatement).apply(t, a); sqlOf.set(b, sql); return b } : typeof v === 'function' ? v.bind(t) : v } })
-      }
-      if (prop === 'batch') return async (stmts: D1PreparedStatement[]) => {
-        if (!fired && stmts.some(s => when.test(sqlOf.get(s) ?? ''))) {
-          fired = true
-          await step()
-        }
-        return target.batch(stmts)
-      }
-      const v = Reflect.get(target, prop, target)
-      return typeof v === 'function' ? v.bind(target) : v
-    },
-  })
-}
 
 beforeAll(async () => {
   await db.batch([
@@ -118,17 +97,17 @@ describe('a change between the read and the write (failure 4)', () => {
   it('update and forget refuse with conflict and leave the other change standing', async () => {
     const mine = await saved(A, 'person', 'Ann orders on Mondays')
     const meddle = () => db.prepare("UPDATE memories SET text = 'Ann orders on Tuesdays', rev = rev + 1 WHERE id = ?").bind(mine).run()
-    const up = await call(A, 'memory_update', { memory_id: mine, text: 'Ann orders on Wednesdays' }, withBarrier(/^\s*UPDATE memories SET text/, meddle))
+    const up = await call(A, 'memory_update', { memory_id: mine, text: 'Ann orders on Wednesdays' }, withBarrier(db, /^\s*UPDATE memories SET text/, meddle))
     expect(dataOf(up)).toEqual({ error: 'conflict' })
     expect(await status(mine)).toEqual({ status: 'active', text: 'Ann orders on Tuesdays', rev: 2 })
-    const forget = await call(A, 'memory_forget', { memory_id: mine }, withBarrier(/^\s*UPDATE memories SET status = 'forgotten'/, () => db.prepare('UPDATE memories SET rev = rev + 1 WHERE id = ?').bind(mine).run()))
+    const forget = await call(A, 'memory_forget', { memory_id: mine }, withBarrier(db, /^\s*UPDATE memories SET status = 'forgotten'/, () => db.prepare('UPDATE memories SET rev = rev + 1 WHERE id = ?').bind(mine).run()))
     expect(dataOf(forget)).toEqual({ error: 'conflict' })
     expect(await status(mine)).toMatchObject({ status: 'active', rev: 3 })
   })
   it('a route forget racing an agent update: whichever lands second sees the other (store level)', async () => {
     const store = memoryStore({ db })
     const mine = await saved(A, 'person', 'Ann reads reports at nine')
-    const r = await memoryStore({ db: withBarrier(/^\s*UPDATE memories SET text/, () => store.setPersonForgotten({ id: mine, ownerId: A, forgotten: true, ifRev: 1 }, { actorId: A, requestId: 'r', nowMs: 1 })) })
+    const r = await memoryStore({ db: withBarrier(db, /^\s*UPDATE memories SET text/, () => store.setPersonForgotten({ id: mine, ownerId: A, forgotten: true, ifRev: 1 }, { actorId: A, requestId: 'r', nowMs: 1 })) })
       .update({ memberId: A, id: mine, text: 'Ann reads reports at ten', nowMs: 2, requestId: 'r2' })
     expect(r).toEqual({ conflict: true })
     expect(await status(mine)).toEqual({ status: 'forgotten', text: 'Ann reads reports at nine', rev: 2 })

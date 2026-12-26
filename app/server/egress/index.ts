@@ -30,7 +30,7 @@ import { othersRead } from '../slack/shared.ts'
 import { storeCheckBudget } from './read-budget.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
-import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
+import { jsonAnswer, messagesError, parseJson, readCapped, RUN_TOKEN_HEADER } from './http.ts'
 import { LIVE_PATH } from '../../shared/protocol/index.ts'
 import { homeObject } from '../../shared/home-region.ts'
 import { mcpCaptureParts, mcpCaptureSource, mcpHandler } from '../mcp/server/index.ts'
@@ -91,18 +91,16 @@ type RpcAsk = { method: string | null; tool: string | null }
  */
 async function rpcAsk(copy: Request, cap: number): Promise<RpcAsk> {
   const bytes = await readCapped(copy, cap)
-  if (bytes === null) return { method: null, tool: null }
-  try {
-    const message: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-    if (typeof message !== 'object' || message === null) return { method: null, tool: null }
-    const method = (message as { method?: unknown }).method
-    if (typeof method !== 'string') return { method: null, tool: null }
-    const name = method === 'tools/call' ? (message as { params?: { name?: unknown } }).params?.name : undefined
-    return { method, tool: typeof name === 'string' ? name : null }
-  } catch {
-    return { method: null, tool: null }
-  }
+  const message = bytes === null ? undefined : parseJson(bytes)
+  if (typeof message !== 'object' || message === null) return { method: null, tool: null }
+  const method = (message as { method?: unknown }).method
+  if (typeof method !== 'string') return { method: null, tool: null }
+  const name = method === 'tools/call' ? (message as { params?: { name?: unknown } }).params?.name : undefined
+  return { method, tool: typeof name === 'string' ? name : null }
 }
+
+/** The methods a capture's span may name: the request's method is the container's own text, so anything else is `other`. */
+const SPAN_METHODS: ReadonlySet<string> = new Set(['initialize', 'ping', 'tools/list', 'tools/call'])
 
 /**
  * Awaits taint capture on a 200 `/hub/` or `/mcp/` response before returning it, in a span (the tokens written, whether
@@ -110,9 +108,6 @@ async function rpcAsk(copy: Request, cap: number): Promise<RpcAsk> {
  * never reaches the container. Too many tokens: a call (`method` `tools/call`, or unread) answers a JSON-RPC tool error
  * with a plain reason (`TAINT_OVERFLOW_TEXT`); any other method never takes that shape (`overflowAnswer`).
  */
-/** The methods a capture's span may name: the request's method is the container's own text, so anything else is `other`. */
-const SPAN_METHODS: ReadonlySet<string> = new Set(['initialize', 'ping', 'tools/list', 'tools/call'])
-
 function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture, links?: AnswerToolLinks, parts: ReturnType<typeof mcpCaptureParts> = []): Promise<Response> {
   if (res.status !== 200) return Promise.resolve(res)
   return withSpan('egress.capture', { 'inhouse.route': source.route, 'inhouse.method': method === null ? 'unknown' : SPAN_METHODS.has(method) ? method : 'other' }, async span => {
@@ -220,13 +215,8 @@ export const LIST_ONLY_STORE_OPS: readonly string[] = ['/store/load', '/store/li
 async function listOnlyRefusal(copy: Request): Promise<Response | null> {
   if (copy.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
   const bytes = await readCapped(copy, HUB_MAX_BODY_BYTES)
-  let message: { method?: unknown; id?: unknown } | null = null
-  try {
-    const parsed: unknown = bytes === null ? null : JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) message = parsed
-  } catch {
-    message = null
-  }
+  const parsed = bytes === null ? undefined : parseJson(bytes)
+  const message: { method?: unknown; id?: unknown } | null = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : null
   if (typeof message?.method === 'string' && LIST_ONLY_METHODS.includes(message.method)) return null
   const id = typeof message?.id === 'string' || typeof message?.id === 'number' ? message.id : null
   return jsonAnswer({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Not before the turn.' } })

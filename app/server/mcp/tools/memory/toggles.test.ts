@@ -14,6 +14,7 @@ import { handleMcp } from '../../server/index.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { memberStore } from '../../../db/members.ts'
 import { settingStore } from '../../../db/settings.ts'
+import { withBarrier } from '../../../db/test-support.ts'
 import { memoryStore } from './store.ts'
 import { dataOf } from '../../server/test-support.ts'
 
@@ -49,29 +50,6 @@ const ask = (v: Switch) => setSwitch('brand', 'm:ask', v)
 const row = (id: string) => db.prepare('SELECT status, text, rev FROM memories WHERE id = ?').bind(id).first<{ status: string; text: string; rev: number }>()
 const savedId = (r: { structuredContent: Record<string, unknown> }) => (r.structuredContent.fact as { memory_id: string }).memory_id
 const reset = async () => { await learn(P1, 'missing'); await learn(P2, 'missing'); await learn(ADMIN, 'missing'); await ask('missing') }
-
-/** `db` with a step run once, just before the first batch whose SQL matches `when` (a barrier at the store's await). */
-function withBarrier(when: RegExp, step: () => Promise<unknown>, after?: () => Promise<unknown>): D1Database {
-  const sqlOf = new WeakMap<object, string>()
-  let fired = false
-  return new Proxy(db, {
-    get(target, prop) {
-      if (prop === 'prepare') return (sql: string) => {
-        const s = target.prepare(sql)
-        return new Proxy(s, { get(t, p) { const v = Reflect.get(t, p, t); return p === 'bind' ? (...a: unknown[]) => { const b = (v as (...x: unknown[]) => D1PreparedStatement).apply(t, a); sqlOf.set(b, sql); return b } : typeof v === 'function' ? v.bind(t) : v } })
-      }
-      if (prop === 'batch') return async (stmts: D1PreparedStatement[]) => {
-        const hit = !fired && stmts.some(s => when.test(sqlOf.get(s) ?? ''))
-        if (hit) { fired = true; await step() }
-        const out = await target.batch(stmts)
-        if (hit && after) await after()
-        return out
-      }
-      const v = Reflect.get(target, prop, target)
-      return typeof v === 'function' ? v.bind(target) : v
-    },
-  })
-}
 
 beforeAll(async () => {
   await db.batch([
@@ -198,14 +176,14 @@ describe('the reason is the right one (failure 1)', () => {
   })
   it('the switch flipped back on after a refused save still gives learning_off for an active member', async () => {
     await reset(); await learn(P1, false)
-    const r = await call(P1, 'memory_save', { scope: 'person', text: 'Tia flipped back' }, withBarrier(/^\s*INSERT INTO memories/, async () => {}, () => learn(P1, true)))
+    const r = await call(P1, 'memory_save', { scope: 'person', text: 'Tia flipped back' }, withBarrier(db, /^\s*INSERT INTO memories/, async () => {}, () => learn(P1, true)))
     expect(dataOf(r)).toEqual({ error: 'learning_off' })
   })
   it('a lost rev race with m:learn off is a conflict, not learning_off', async () => {
     await reset()
     const id = savedId(await call(P1, 'memory_save', { scope: 'person', text: 'Tia rev race' }))
     const meddle = async () => { await db.prepare('UPDATE memories SET rev = rev + 1 WHERE id = ?').bind(id).run(); await learn(P1, false) }
-    const r = await call(P1, 'memory_update', { memory_id: id, text: 'Tia rev race two' }, withBarrier(/^\s*UPDATE memories SET text/, meddle))
+    const r = await call(P1, 'memory_update', { memory_id: id, text: 'Tia rev race two' }, withBarrier(db, /^\s*UPDATE memories SET text/, meddle))
     expect(dataOf(r)).toEqual({ error: 'conflict' })
   })
 })
@@ -257,20 +235,20 @@ describe('memory at stage Watch: a pin that the server has no stage check, not a
 describe('races (failure 1)', () => {
   it('the switch is written between the read and the save: the save is refused, nothing is written', async () => {
     await reset()
-    const r = await call(P1, 'memory_save', { scope: 'person', text: 'Tia raced save' }, withBarrier(/^\s*INSERT INTO memories/, () => learn(P1, false)))
+    const r = await call(P1, 'memory_save', { scope: 'person', text: 'Tia raced save' }, withBarrier(db, /^\s*INSERT INTO memories/, () => learn(P1, false)))
     expect(dataOf(r)).toEqual({ error: 'learning_off' })
     expect(await db.prepare("SELECT COUNT(*) AS n FROM memories WHERE text = 'Tia raced save'").first<number>('n')).toBe(0)
   })
   it('the switch is written between the read and the reword: refused, the fact is unchanged', async () => {
     await reset()
     const id = savedId(await call(P1, 'memory_save', { scope: 'person', text: 'Tia race reword' }))
-    const r = await call(P1, 'memory_update', { memory_id: id, text: 'Tia race reword two' }, withBarrier(/^\s*UPDATE memories SET text/, () => learn(P1, false)))
+    const r = await call(P1, 'memory_update', { memory_id: id, text: 'Tia race reword two' }, withBarrier(db, /^\s*UPDATE memories SET text/, () => learn(P1, false)))
     expect(dataOf(r)).toEqual({ error: 'learning_off' })
     expect(await row(id)).toEqual({ status: 'active', text: 'Tia race reword', rev: 1 })
   })
   it('the batch committed but the reply was lost: the same save sent again finds the first', async () => {
     await reset()
-    const lost = withBarrier(/^\s*INSERT INTO memories/, async () => {}, async () => { throw new Error('reply lost') })
+    const lost = withBarrier(db, /^\s*INSERT INTO memories/, async () => {}, async () => { throw new Error('reply lost') })
     await expect(memoryStore({ db: lost }).save({ memberId: P1, scope: 'brand', text: 'Lost reply fact', chatId: null, nowMs: 1, requestId: 'r-lost' })).rejects.toMatchObject({ name: 'StoreUnavailableError', cause: { message: 'reply lost' } })
     const again = await call(P1, 'memory_save', { scope: 'brand', text: 'Lost reply fact' })
     expect(again.structuredContent).toMatchObject({ already_saved: true })

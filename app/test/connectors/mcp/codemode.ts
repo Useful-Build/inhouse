@@ -5,17 +5,11 @@
 import { dataset } from '../../upstreams/shopify/recordings/fixture/dataset'
 import type { Dataset } from '../../upstreams/shopify/dataset'
 import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from '../../../hub/packs/ecommerce-shopify/measure/scripts'
-import { lowestStock, openReturnsNotRestocked, refundsByProductAndReason, unfulfilledOverThreeDays } from '../../../hub/packs/ecommerce-shopify/measure/oracle'
+import { expectedAnswers } from '../../../hub/packs/ecommerce-shopify/measure/oracle'
 import type { NightlyHub } from './client'
 import type { NightlyCase } from './cases'
 
-const d = dataset as Dataset
-const ORACLE: Record<string, unknown> = {
-  'lowest-stock': lowestStock(d),
-  'unfulfilled-3-days': unfulfilledOverThreeDays(d, ASKED_AT),
-  'refunds-by-product-reason': refundsByProductAndReason(d),
-  'open-returns-not-restocked': openReturnsNotRestocked(d),
-}
+const ORACLE = expectedAnswers(dataset as Dataset, ASKED_AT)
 
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
 

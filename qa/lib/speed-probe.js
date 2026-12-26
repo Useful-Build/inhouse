@@ -1,8 +1,8 @@
 // In-page send probe (read-only, in memory only; no storage, cookie or token is read).
 // It records, on the page's own clock: the Send button's pointerdown, every chat-socket message's
 // arrival (type, turn id, seq, live state, text LENGTH only; the timing record on turn.finished,
-// which is numbers only), every message the page sends on the socket (type only), the `ih:` marks
-// and the resource timing of /api/ requests. Not a flow: qa/run.mjs puts it in front of a flow that says
+// which is numbers only) and every message the page sends on the socket (type only).
+// Not a flow: qa/run.mjs puts it in front of a flow that says
 // `qa-include: lib/speed-probe.js`. qa/speed-check.mjs reads what `dump` notes.
 const PROBE = `(() => {
   if (window.__lat) return "already hooked=" + window.__lat.hooked;
@@ -18,8 +18,6 @@ const PROBE = `(() => {
         const ev = (m.frame && m.frame.event) || {};
         const rec = { t, k: "frame", type: ev.type, turnId: ev.turnId, seq: m.frame.seq, runId: m.frame.runId || ev.runId };
         if (ev.type === "part") { rec.part = ev.part && ev.part.type; rec.len = ev.part && typeof ev.part.text === "string" ? ev.part.text.length : undefined; }
-        if (ev.type === "step") { rec.tool = ev.tool; rec.app = ev.app; }
-        if (ev.type === "turn.started") rec.model = ev.model;
         if (ev.type === "turn.finished") { rec.outcome = ev.outcome; rec.timing = ev.timing; }
         if (ev.type === "turn.cancelled") rec.why = ev.why;
         if (ev.type === "notice") rec.code = ev.code;
@@ -46,8 +44,6 @@ const PROBE = `(() => {
   window.__latMark = (label) => L.labels.push({ label, t: Math.round(performance.now() * 10) / 10, epoch: Date.now() });
   window.__latDump = () => JSON.stringify({
     ...L, end: Math.round(performance.now()), epochEnd: Date.now(), hash: location.hash,
-    marks: performance.getEntriesByType("mark").filter((m) => m.name.startsWith("ih:")).map((m) => ({ n: m.name, t: Math.round(m.startTime * 10) / 10 })),
-    res: performance.getEntriesByType("resource").filter((r) => r.name.includes("/api/")).map((r) => ({ n: r.name.replace(location.origin, "").replace(/\\?.*$/, "?").slice(0, 90), s: Math.round(r.startTime), d: Math.round(r.duration), req: Math.round(r.requestStart), ttfb: Math.round(r.responseStart), end: Math.round(r.responseEnd), proto: r.nextHopProtocol, conn: Math.round(r.connectEnd - r.connectStart) })),
   });
   return "ok";
 })()`;

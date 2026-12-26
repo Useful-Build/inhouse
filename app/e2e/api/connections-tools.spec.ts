@@ -9,11 +9,10 @@
 //  - the change gave no line or notice, or more than one of either.
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
-import { createHash } from 'node:crypto'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, expectError } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
-import { hook } from './fakes-kit.ts'
+import { hook, removeConnection } from './fakes-kit.ts'
 
 const admin = actor('admin')
 const member = actor('memberA')
@@ -35,10 +34,6 @@ async function prepare(request: APIRequestContext, slug: string) {
   expect(r.status, r.text).toBe(201)
   return r.json as Record<string, any>
 }
-async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
-  expect([200, 404], r.text).toContain(r.status)
-}
 type Tool = { name: string; hubName: string; defHash: string; mode: string; hidden: string | null; description: string }
 const snapshot = async (request: APIRequestContext, id: string, who = admin) => {
   const r = await call(request, who, 'GET', `/api/tools/connections/${id}/tools`)
@@ -46,9 +41,6 @@ const snapshot = async (request: APIRequestContext, id: string, who = admin) => 
   return r.json as { generation: number; rev: number; list: { fetchedAt: { ms: number }; ttlMs: number; complete: boolean } | null; tools: Tool[] }
 }
 const toolOf = (s: { tools: Tool[] }, name: string) => s.tools.find(t => t.name === name)!
-/** The notice's id (db/tool-connections.ts) for one changed tool: the change and the hub state it was read in. */
-const noticeId = (id: string, tool: string, defHash: string, change: string, at: { generation: number; rev: number; list: { fetchedAt: { ms: number } } | null }) =>
-  `tool-changed-${createHash('sha256').update(`${id}|${JSON.stringify([[tool, defHash, change]])}|${at.generation}|${at.rev}|${at.list?.fetchedAt.ms ?? 'none'}`).digest('hex').slice(0, 40)}`
 
 test.afterEach(async ({ request }) => {
   await toolsVersion(request, 1)
@@ -101,11 +93,9 @@ test('the fixture\'s changing tool keeps its mode end to end: the Tools page sho
     const lines = auditAfter(mark).filter(l => l.target_id === id)
     expect(lines.filter(l => l.action === 'connection.tool_changed').map(l => JSON.parse(l.args_json)).filter(c => c.change !== 'new')).toEqual([])
     expect(lines.filter(l => l.action === 'connection.tools_updated').map(l => JSON.parse(l.args_json))).toEqual([{ accountId: id, count: 1 }])
-    for (const change of ['updated', 'changed']) {
-      expect(readSql('SELECT audience, template FROM notices WHERE id = ?', noticeId(id, 'notes_read', after.defHash, change, updatedAt))).toEqual([])
-    }
+    expect(readSql("SELECT template FROM notices WHERE id LIKE 'tool-changed-%' AND fields_json LIKE ?", `%${id}%`)).toEqual([])
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -130,6 +120,6 @@ test('who reads and who confirms; a confirm for another generation or hash chang
     expect(toolOf(await snapshot(request, id), 'notes_read')).toMatchObject({ mode: 'read', confirmedHash: json.tools[0]!.defHash })
     expectError(await call(request, admin, 'GET', '/api/tools/connections/mcp:e2enobodyhere/tools'), 404, 'not_found')
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })

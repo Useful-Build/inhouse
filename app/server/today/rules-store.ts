@@ -38,7 +38,7 @@ export function checkRuleStore({ db, hook = s => s }: { db: D1Database; hook?: A
       { table: 'check_rules', where: 'id = ?', params: [id], stamp },
     ))),
     recordActivity(
-      db, { template: `check_rule_${did}`, fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs }, { source: 'check-rule', key: `${id}|${did}` },
+      db, { template: `check_rule_${did}`, fields: {}, actorId: at.actorId, atMs: at.nowMs }, { source: 'check-rule', key: `${id}|${did}` },
       { sql: 'EXISTS (SELECT 1 FROM check_rules WHERE id = ? AND req_id = ?)', params: [id, stamp] },
     ),
   ]))

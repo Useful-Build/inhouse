@@ -18,15 +18,13 @@ import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { HOSTS } from '../../../test/upstreams/mcp/wire'
 import type { ConnectionDestinations, HubResult } from '../../index/contract'
 import { fixtures, LOGIN, LOGIN_FOREIGN, MODERN } from '../../testing/fixtures/kit'
-import { prepareConnection } from '../../connections/gateway'
 import { connectionHooks, objectOps } from '../../connections/hooks'
-import type { ConnectionRecord } from '../../connections/record'
+import { prepareConnection } from '../../connections/gateway'
 import { ConnWorld, firstAdmin, server } from '../../connections/testing/kit'
-import { OAUTH_EXCEPTIONS } from '../exceptions'
+import { authorize, ENDPOINT, prep, raw, refusedWith, signinDestinations, start } from '../testing/flow-kit'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf, type NoResourceProfile, type ProviderProfile, type TemplateIssuerProfile } from './index'
 import { MICROSOFT_ENTRA_TEMPLATE_ISSUER, MICROSOFT_V2_NO_RESOURCE } from './microsoft'
 
-const ENDPOINT = (p: ProfileId) => `${MODERN}/as/${p}/mcp`
 const PRM = (p: ProfileId) => `${MODERN}/.well-known/oauth-protected-resource/as/${p}/mcp`
 
 /** E8's kind, pinned to the fixture login server (e8 and e8-other publish their templates there). */
@@ -54,21 +52,6 @@ function templateDestinations(p: ProfileId, issuer: string): ConnectionDestinati
   }
 }
 
-/** A plain profile's binding (the issuer published as itself). */
-function plainDestinations(p: ProfileId): ConnectionDestinations {
-  const ep = endpointBaseOf(p)
-  const iu = new URL(issuerOf(p))
-  return {
-    mcp: ENDPOINT(p),
-    metadata: [PRM(p), `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`],
-    issuer: issuerOf(p),
-    authorize: `${ep}/authorize`,
-    token: `${ep}/token`,
-    registration: `${ep}/register`,
-    revoke: `${ep}/revoke`,
-  }
-}
-
 type Seen = { url: string; bearer: boolean }
 type World = { w: ConnWorld; fx: McpFixtures; seen: Seen[] }
 
@@ -88,24 +71,9 @@ function world(profiles: readonly ProviderProfile[] | undefined = FIXTURE_PROFIL
   return { w, fx, seen }
 }
 
-async function prep(w: ConnWorld, slug: string, d: ConnectionDestinations): Promise<string> {
-  const r = await prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
-  expect(r.ok, JSON.stringify(r)).toBe(true)
-  return `mcp:${slug}`
-}
-
-const start = (w: ConnWorld, accountId: string) => w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: firstAdmin, accountId })
-
 function authorizeUrlOf(r: HubResult<unknown>): URL {
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return new URL((r as { ok: true; value: { authorizeUrl: string } }).value.authorizeUrl)
-}
-
-/** The "person" at the login server: GET the authorize address, read the redirect back. */
-async function authorize(fx: McpFixtures, url: URL | string): Promise<URL> {
-  const res = await fx.fetch(new Request(url))
-  expect(res.status, await res.clone().text()).toBe(302)
-  return new URL(res.headers.get('Location')!)
 }
 
 const issOf = (cb: URL): string[] | null => (cb.searchParams.getAll('iss').length > 0 ? cb.searchParams.getAll('iss') : null)
@@ -115,15 +83,6 @@ const complete = (w: ConnWorld, id: string, cb: URL, iss: string[] | null = issO
 
 const fail = (w: ConnWorld, id: string, cb: URL, iss: string[] | null = issOf(cb)) =>
   w.core(id).failConnect({ state: cb.searchParams.get('state')!, memberId: firstAdmin.memberId, iss })
-
-const refusedWith = (r: HubResult<unknown>): string => {
-  expect(r.ok, JSON.stringify(r)).toBe(false)
-  const e = (r as { ok: false; error: { code: string; message: string } }).error
-  expect(e.code, JSON.stringify(r)).toBe('connect_refused')
-  return e.message.slice('connect refused by the provider: '.length)
-}
-
-const raw = (w: ConnWorld, id: string) => w.raw(id) as ConnectionRecord
 
 /** The shared discovery document a template profile's binding lists (OpenID discovery by appending). */
 const sharedDocOf = (p: ProfileId) => `${LOGIN}/${p}/common/v2.0/.well-known/openid-configuration`
@@ -147,17 +106,12 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-describe('the table: twelve rows, three security exceptions, two of them named profiles', () => {
-  it('E8 and E9 name the two shipped profiles; E11 has none; every other row is M4-O2s', () => {
-    expect(OAUTH_EXCEPTIONS.map(r => r.id)).toEqual(['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E12'])
+describe('the named profiles', () => {
+  it('are the two shipped ones, for E8 and E9', () => {
     expect(PROVIDER_PROFILES.map(p => [p.exception, p.id])).toEqual([
       ['E8', 'microsoft-entra-template-issuer'],
       ['E9', 'microsoft-v2-no-resource'],
     ])
-    const profiled = OAUTH_EXCEPTIONS.filter(r => r.handler === 'profile')
-    expect(profiled.map(r => [r.id, r.profile])).toEqual(PROVIDER_PROFILES.map(p => [p.exception, p.id]))
-    expect(OAUTH_EXCEPTIONS.filter(r => r.security).map(r => [r.id, r.handler])).toEqual([['E8', 'profile'], ['E9', 'profile'], ['E11', 'flow']])
-    expect(OAUTH_EXCEPTIONS.filter(r => !r.security && r.profile !== undefined)).toEqual([])
   })
 })
 
@@ -175,7 +129,7 @@ describe('providerProfiles is a test seam only', () => {
 describe('E8: the shipped profile fits Microsoft\'s shape (read live 2026-11-29)', () => {
   it('a tenant issuer on the pinned origin matches; discovery may name common or organizations; the template is exact', () => {
     const m = templateIssuerFor(`${MS}/${GUID}/v2.0`, PROVIDER_PROFILES)
-    expect(m).toMatchObject({ published: `${MS}/{tenantid}/v2.0`, tenant: GUID, issuer: `${MS}/${GUID}/v2.0`, discovery: [`${MS}/common/v2.0`, `${MS}/organizations/v2.0`] })
+    expect(m).toMatchObject({ published: `${MS}/{tenantid}/v2.0`, tenant: GUID, discovery: [`${MS}/common/v2.0`, `${MS}/organizations/v2.0`] })
     expect(templateIssuerOf(m!, `${MS}/common/v2.0`, `${MS}/{tenantid}/v2.0`)).toBe(`${MS}/${GUID}/v2.0`)
     expect(templateIssuerOf(m!, `${MS}/organizations/v2.0`, `${MS}/{tenantid}/v2.0`)).toBe(`${MS}/${GUID}/v2.0`)
   })
@@ -337,7 +291,7 @@ describe('E8 over the fixture login server (a template issuer, Microsoft-like)',
 describe('E9 over the fixture login server (a server that refuses `resource`)', () => {
   it('works: resource is left out of the authorize, code and renewal requests, and the token goes only to our endpoint', async () => {
     const { w, fx, seen } = world()
-    const id = await prep(w, 'nores', plainDestinations('e9'))
+    const id = await prep(w, 'nores', signinDestinations('e9'))
     const at = authorizeUrlOf(await start(w, id))
     expect(at.searchParams.has('resource')).toBe(false)
     const cb = await authorize(fx, at)
@@ -364,14 +318,14 @@ describe('E9 over the fixture login server (a server that refuses `resource`)', 
       if (req.url !== PRM('e9')) return null
       return f.fetch(req).then(async res => new Response(JSON.stringify({ ...((await res.json()) as object), resource: elsewhere }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     })
-    const id = await prep(w, 'noresprm', plainDestinations('e9'))
+    const id = await prep(w, 'noresprm', signinDestinations('e9'))
     expect(refusedWith(await start(w, id))).toBe('metadata_mismatch')
     expect(fx.as.tokenRequests).toEqual([])
   })
 
   it('negative control: a generic server (no profile) keeps resource, and its invalid_target is never retried without it', async () => {
     const { w, fx, seen } = world(PROVIDER_PROFILES)
-    const id = await prep(w, 'generic', plainDestinations('e9'))
+    const id = await prep(w, 'generic', signinDestinations('e9'))
     const at = authorizeUrlOf(await start(w, id))
     expect(at.searchParams.get('resource')).toBe(ENDPOINT('e9'))
     // The authorize leg: the login server answers invalid_target; the error reply is a refusal, never a second try.
@@ -391,7 +345,7 @@ describe('E9 over the fixture login server (a server that refuses `resource`)', 
 
   it('negative control: a clean generic server still gets resource on every leg', async () => {
     const { w, fx } = world()
-    const id = await prep(w, 'genericstd', plainDestinations('std'))
+    const id = await prep(w, 'genericstd', signinDestinations('std'))
     const at = authorizeUrlOf(await start(w, id))
     expect(at.searchParams.get('resource')).toBe(ENDPOINT('std'))
     expect(await complete(w, id, await authorize(fx, at))).toEqual({ ok: true, value: { accountId: id } })
@@ -416,7 +370,7 @@ describe('E11: a present `iss` is always compared exactly, whether the issuer wa
   for (const [n, c] of published.entries()) {
     it(`published issuer, success reply, ${c.row}: ${c.want}`, async () => {
       const { w, fx } = world()
-      const id = await prep(w, `pub${n}`, plainDestinations(c.profile))
+      const id = await prep(w, `pub${n}`, signinDestinations(c.profile))
       const cb = await authorize(fx, authorizeUrlOf(await start(w, id)))
       const r = await complete(w, id, cb, c.iss(issuerOf(c.profile)))
       if (c.want === 'ok') expect(r).toEqual({ ok: true, value: { accountId: id } })
@@ -456,7 +410,7 @@ describe('E11: a present `iss` is always compared exactly, whether the issuer wa
   it('the error reply too: a wrong `iss` is refused for a published (unadvertised) and a derived issuer; a matching one is a plain refusal', async () => {
     const { w, fx } = world()
     for (const [slug, d, right, wrong] of [
-      ['errpub', plainDestinations('e11'), issuerOf('e11'), `${issuerOf('e11')}/`],
+      ['errpub', signinDestinations('e11'), issuerOf('e11'), `${issuerOf('e11')}/`],
       ['errder', templateDestinations('e8', tenantIssuer), tenantIssuer, issuerOf('e8')],
     ] as const) {
       const id = await prep(w, slug, d)

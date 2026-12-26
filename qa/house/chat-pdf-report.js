@@ -2,6 +2,7 @@
 // and opens in the side panel; the panel shows the document, not an error. Judge the report from the stills: a title,
 // a table or chart, no raw markdown (# or ** or pipes), nothing cut off.
 // qa-interval: 1000
+// qa-include: lib/house.js
 const NAME = "qa-orders-report.pdf";
 const pg = await qa.open("__TARGET__/#/chats/new");
 await pg.setViewportSize({ width: 1440, height: 900 });
@@ -11,9 +12,7 @@ const panel = pg.getByRole("region", { name: `File: ${NAME}` });
 
 await qa.step("Ask for a one-page PDF report of last week's orders", async () => {
   await qa.waitFor(box, "The composer", { timeout: 8000 });
-  await qa.fill(box, `QA check: make a one-page PDF report of last week's orders, with a title, a short summary and a table, saved as ${NAME}.`, { label: "Message" });
-  await qa.click(pg.getByRole("button", { name: "Send" }), "Send");
-  await qa.waitFor(stop, "The agent starts", { timeout: 15000 });
+  await ask(pg, `QA check: make a one-page PDF report of last week's orders, with a title, a short summary and a table, saved as ${NAME}.`);
 });
 
 await qa.step("The PDF opens in the side panel", async () => {

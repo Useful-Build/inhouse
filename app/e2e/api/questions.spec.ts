@@ -13,7 +13,7 @@ import { QUESTION_ASKED, QUESTION_REPLY } from '../../test/scripted-model/scenar
 import { QUESTION_ROUTINE_CREATED, ROUTINE_CHOICE } from '../../test/scripted-model/scenarios/acceptance.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
 import { killRunners } from './job-kit.ts'
-import { actor, call, putSetting } from './kit.ts'
+import { actor, call, ensureFastDefault } from './kit.ts'
 import type { Actor } from './kit.ts'
 
 const dana = actor('memberA')
@@ -107,24 +107,6 @@ test('a question beside another call is not asked; the agent asks again on its o
   expect(answered.status, answered.text).toBe(200)
   expect(await agentSays(request, dana, chatId, QUESTION_REPLY)).toContain(QUESTION_ASKED.options[0])
 })
-
-/**
- * A routine's turn takes the brand's default model, which nothing seeds (so Opus), and the scripted model answers only the
- * harness's chat model: the default must be Fast first. As e2e/ship/watch.spec.ts does it: an Admin writes the
- * technical settings. Left Fast.
- */
-async function ensureFastDefault(request: APIRequestContext): Promise<void> {
-  const read = async () => {
-    const r = await call(request, dana, 'GET', '/api/settings/technical')
-    expect(r.status, r.text).toBe(200)
-    return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
-  }
-  if ((await read()) !== 'Fast') {
-    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
-    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
-  }
-  expect(await read(), 'the default model reads back as Fast').toBe('Fast')
-}
 
 test("a routine's question goes to its creator's inbox with no chat; the run waits for the answer, then finishes", { tag: '@remote' }, async ({ request }) => {
   needsContainer()

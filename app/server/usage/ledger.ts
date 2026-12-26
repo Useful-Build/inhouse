@@ -36,8 +36,6 @@ export interface LedgerDeps {
   db: D1Database
   /** Stamps `usage_extends.at_ms` (extend and close take no time). */
   now?: () => number
-  /** A fresh batch stamp; random by default. */
-  stamp?: () => string
 }
 
 type Val = string | number | null
@@ -116,7 +114,7 @@ const runnerCostOf = (turnId: string, runnerCostMicro: number | null): number | 
 export function createUsageLedger(deps: LedgerDeps): UsageLedger {
   const { db } = deps
   const now = deps.now ?? (() => Date.now())
-  const stamp = deps.stamp ?? (() => crypto.randomUUID())
+  const stamp = () => crypto.randomUUID()
 
   const batch = async (qs: Q[]): Promise<D1Result[]> => {
     try {

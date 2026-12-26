@@ -6,8 +6,10 @@
 // and a person says what became of it. The same goes for an order made on a later day than the stock read it starts from: what
 // landed between the two would count as its own. One case is left: an order the count closed at nine tenths, whose last units land after
 // the day it was expected, can have them counted as a small new order's.
+import { recordActivity } from '../activity/store.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { intlZone } from '../routines/slots.ts'
+import { orderName } from '../../shared/reorder.ts'
 import type { StockedItem } from '../../shared/reorder.ts'
 
 /** Whether an order can be made: the store's stock was read. A condition in SQL, beside the operations an Admin turned on. */
@@ -70,10 +72,17 @@ export function onOrder(orders: readonly OpenOrder[], variantId: string, today: 
 
 export type CloseWhy = 'arrived' | 'not_sent' | 'cancelled'
 
-/** Closes an open order, so its units stop counting as on their way; false when it isn't open. */
+/** Closes an open order, so its units stop counting as on their way; false when it isn't open. A person's close commits with its Activity line; the count's own has none. */
 export async function closeOrder(db: D1Database, number: number, why: CloseWhy, by: { memberId: string; nowMs: number }): Promise<boolean> {
-  const closed = await db.prepare('UPDATE purchase_orders SET closed_why = ?, closed_by = ?, closed_at_ms = ? WHERE number = ? AND closed_at_ms IS NULL').bind(why, by.memberId, by.nowMs, number).run()
-  return closed.meta.changes === 1
+  const batch = [db.prepare('UPDATE purchase_orders SET closed_why = ?, closed_by = ?, closed_at_ms = ? WHERE number = ? AND closed_at_ms IS NULL').bind(why, by.memberId, by.nowMs, number)]
+  if (by.memberId !== SYSTEM_MEMBER_ID) {
+    batch.push(recordActivity(
+      db, { template: 'purchase_order_closed', fields: { number }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: orderName(number) },
+      { sql: 'EXISTS (SELECT 1 FROM purchase_orders WHERE number = ? AND closed_by = ? AND closed_at_ms = ?)', params: [number, by.memberId, by.nowMs] },
+    ))
+  }
+  const [closed] = await db.batch(batch)
+  return closed!.meta.changes === 1
 }
 
 /** Closes the orders whose stock has all come in, as the newest read shows it. */

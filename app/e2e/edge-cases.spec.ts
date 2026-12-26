@@ -1,5 +1,5 @@
 // Modals sit above the Sidebar, a chat's additions survive a stale link, a failed save and a failed
-// photo are told, a removed approver is flagged on the rules that still name them. Screenshots go to VERIFY_DIR (or e2e-artifacts/).
+// photo are told. Screenshots go to VERIFY_DIR (or e2e-artifacts/).
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import path from 'node:path'
@@ -98,8 +98,7 @@ test('A photo that cannot be saved is told and reverted, and a failure that is n
   await keep(page, 'photo-generic-failure-1440')
 })
 
-// The Removed tag on Who approves what's rules left with that page (decision A13: the demo has no stages, as the product).
-test('Members: Invite adds a person, Remove asks first and names them, and says nothing about approval rules', async ({ page }) => {
+test('Members: Invite adds a person, Remove asks first and names them', async ({ page }) => {
   await start(page, '#/settings/team-members')
   await main(page).getByRole('button', { name: 'Invite member', exact: true }).click()
   const invite = page.getByRole('dialog', { name: 'Invite a member' })
@@ -120,31 +119,11 @@ test('Members: Invite adds a person, Remove asks first and names them, and says 
   // Remove names the person; Cancel keeps them.
   await main(page).getByRole('button', { name: 'Remove Robin Lee' }).click()
   const ask = page.getByRole('dialog', { name: 'Remove Robin Lee?' })
-  await expect(ask).toBeVisible()
+  await expect(ask).toContainText('Robin will lose access to Inhouse. Their past actions stay in the audit log.')
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('combobox', { name: 'Robin Lee: Member' })).toBeVisible()
   await main(page).getByRole('button', { name: 'Remove Robin Lee' }).click()
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Robin Lee: Member' })).toHaveCount(0)
 
-  // Dana is named on an approval rule: removing her says nothing about it (no note, no toast), and the rule keeps her name with a tag.
-  await main(page).getByRole('button', { name: 'Remove Dana Kim' }).click()
-  await expect(page.getByRole('dialog', { name: 'Remove Dana Kim?' })).toContainText('Dana will lose access to Inhouse. Their past actions stay in the audit log.')
-  await expect(page.getByRole('dialog', { name: 'Remove Dana Kim?' })).not.toContainText(/approval rule|approver/i)
-  await page.getByRole('dialog', { name: 'Remove Dana Kim?' }).getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: 'Dana Kim: Member' })).toHaveCount(0)
-  await expect(page.getByRole('status').filter({ hasText: /still named on/ })).toHaveCount(0)
-})
-
-test("Usage: a saved cap below this month's spend shows the capped state, and there's no month picker", async ({ page }) => {
-  await start(page, '#/settings/team-spend')
-  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('$50')
-  await page.getByRole('textbox', { name: 'Monthly spending limit' }).blur()
-  await page.goto('/?demo#/usage')
-  await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
-  await expect(page.getByText('Spending limit reached with 14 days of the month left')).toBeVisible()
-  await expect(page.getByText('Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.')).toBeVisible()
-  await keep(page, 'usage-low-cap-1440', true)
-  // November is the first month with spend (the first tool was connected on Nov 2), the only one: no month picker.
-  await expect(page.getByRole('combobox', { name: /^Month/ })).toHaveCount(0)
 })

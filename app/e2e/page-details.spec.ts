@@ -18,7 +18,6 @@ test("Routines: a team routine's row shows its last run's tools, write and waiti
   await expect(amazon.getByRole('img', { name: 'Uses Amazon, Xero and Slack' })).toBeVisible()
   const refund = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Refund ticket watch', exact: true }) })
   await expect(refund).toContainText('Waiting on Dana to answer a question')
-  await expect(refund).not.toContainText('Which supplier')
 })
 
 test("Routines: a run's deep link survives a reload, and Back walks run, routine, list", async ({ fx, page }) => {

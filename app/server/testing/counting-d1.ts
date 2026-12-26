@@ -40,3 +40,16 @@ export function countingD1(db: D1Database): { db: D1Database; n: D1Counts } {
   })
   return { db: proxy, n }
 }
+
+/** A D1 binding that notes the text of every statement prepared on it, in order. */
+export function recordingD1(db: D1Database): { db: D1Database; sql: string[] } {
+  const sql: string[] = []
+  const proxy = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') return (q: string) => { sql.push(q); return target.prepare(q) }
+      const v = Reflect.get(target, prop) as unknown
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v
+    },
+  })
+  return { db: proxy, sql }
+}

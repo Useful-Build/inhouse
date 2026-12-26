@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-// The five times CH-49 names, by the step that holds each (the migrate one is a deploy phase).
+// The five times to watch, by the step that holds each (the migrate one is a deploy phase).
 export const KEY = [
   ['image build', 'pr-code', /^Build the runner image$/],
   ['deploy wait', 'pr-code', /^Wait for the deploy job$/],
@@ -16,7 +16,11 @@ export const KEY = [
 ]
 
 const secs = (a, b) => (a && b ? (Date.parse(b) - Date.parse(a)) / 1000 : null)
-const fmt = s => (s === null ? 'not finished' : s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${s.toFixed(0)} s`)
+const fmt = s => {
+  if (s === null) return 'not finished'
+  const whole = Math.round(s)
+  return whole >= 60 ? `${Math.floor(whole / 60)} min ${whole % 60} s` : `${whole} s`
+}
 
 /** `jobs`: the API's job objects; `deployLog`: the deploy job's log text, or null. Returns Markdown. */
 export function stepTimes(jobs, deployLog) {

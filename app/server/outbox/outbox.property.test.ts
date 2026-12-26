@@ -22,6 +22,7 @@ import type { HubOperationKey } from '../../shared/packs/installed.ts'
 import { runBatch } from '../db/sql.ts'
 import { insertGrant } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
+import { afterNthCall } from './batch/test-support.ts'
 import { claimStmt } from './claim.ts'
 import { sendAction } from './dispatch.ts'
 import { syncGate } from './gate.ts'
@@ -83,47 +84,6 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
   { weight: 1, arbitrary: fc.record({ k: fc.constant('late' as const), result: fc.constantFrom('ok' as const, 'no' as const) }) },
   { weight: 2, arbitrary: fc.record({ k: fc.constant('resolve' as const), i: idx, outcome: fc.constantFrom('sent' as const, 'failed' as const), by: fc.constantFrom('asker' as const, 'admin' as const, 'other' as const) }) },
 )
-
-/** `db`, calling `then` once its `n`-th call (a statement's run, first or all, or a batch) settles. */
-function afterNthCall(db: D1Database, n: number, then: () => void): D1Database {
-  let calls = 0
-  const tick = () => {
-    if (++calls === n) then()
-  }
-  const real = new WeakMap<object, D1PreparedStatement>()
-  const wrap = (st: D1PreparedStatement): D1PreparedStatement => {
-    const proxy = new Proxy(st, {
-      get(target, key) {
-        if (key === 'bind') return (...v: unknown[]) => wrap(target.bind(...v))
-        if (key === 'first' || key === 'all' || key === 'run' || key === 'raw') {
-          return async (...a: unknown[]) => {
-            const r = await (target[key] as (...x: unknown[]) => Promise<unknown>).apply(target, a)
-            tick()
-            return r
-          }
-        }
-        const v = Reflect.get(target, key) as unknown
-        return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(target) : v
-      },
-    })
-    real.set(proxy, st)
-    return proxy
-  }
-  return new Proxy(db, {
-    get(target, key) {
-      if (key === 'prepare') return (sql: string) => wrap(target.prepare(sql))
-      if (key === 'batch') {
-        return async (stmts: D1PreparedStatement[]) => {
-          const r = await target.batch(stmts.map(x => real.get(x) ?? x))
-          tick()
-          return r
-        }
-      }
-      const v = Reflect.get(target, key) as unknown
-      return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(target) : v
-    },
-  })
-}
 
 const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   waiting: ['waiting', 'approved', 'denied', 'withdrawn', 'expired'],

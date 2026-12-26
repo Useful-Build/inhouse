@@ -9,7 +9,7 @@ import type { StoredCard } from './card.ts'
 import { detailJson } from './detail.ts'
 import { CHAT_TAKES_ACTIONS, routineColumns, waitingWith } from './sql.ts'
 import type { Exists } from './sql.ts'
-import { SWITCH_APPROVER } from './switch.ts'
+import { SWITCH_APPROVER } from '../permissions/policy.ts'
 import { timing } from './timing.ts'
 import type { OutboxRequestCtx } from './types.ts'
 

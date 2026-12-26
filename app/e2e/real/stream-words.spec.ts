@@ -13,6 +13,7 @@
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { sendFromToday } from '../support/today-ask.js'
+import { pickFast } from '../support/composer.js'
 
 const FIRST_SENTENCE = 'Streaming words arrive a few at a time while the model writes them.'
 
@@ -23,14 +24,7 @@ test('the answer streams in as the model writes it, inert, and its stored part t
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/today')
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('scenario:stream-words write it as you go')
-  // The scripted model answers only for the harness model (the picker's "Fast"), as socket-csp.spec.ts picks it.
-  const modelMenu = page.getByRole('button', { name: /^Model:/ })
-  const plusMenu = page.getByRole('button', { name: 'Attach, tools and model' })
-  await expect(modelMenu.or(plusMenu)).toBeVisible({ timeout: 60_000 })
-  if (await modelMenu.isVisible()) await modelMenu.click()
-  else await plusMenu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
-  await page.keyboard.press('Escape')
+  await pickFast(page)
   // Every change of the page while the answer is written: what the live words held, whether any of it was a link or a
   // picture, and whether a status line showed beside them. Read once the answer is stored.
   await page.evaluate(() => {

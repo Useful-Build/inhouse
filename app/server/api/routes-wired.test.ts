@@ -1,12 +1,11 @@
 // Routes 1 and 3 to 20 as server/routes.ts wires them, through the whole /api/* path (server/api.ts): the real sign-in (a
 // local issuer), the committed access rows, the stores on the test D1. Ways it can fail, written down first:
-//  1. a route still answers the `notYet` stub (503), or another handler than its own;
+//  1. a route answers with another handler than its own;
 //  2. a principal the row refuses reaches a store call (a read or a write) before the 403;
 //  3. a handler on a row whose rule needs the object (7, 8, 13, 14, and 12 for an Admin) answers 2xx without calling
 //     requireObject: api.ts must turn that into 500, so the wiring can't pass with a skipped check;
 //  4. such a handler reads or writes a store before its requireObject (harmless while the owner is the caller, but a
 //     later owner-from-input change would read another person's data before the refusal);
-//  5. (retired: one actor signs in, a person or a service);
 //  6. the photo route's stricter CSP and caching are lost in api.ts's wrap, or another handler can loosen the site's.
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,8 +54,8 @@ const parts = (table: readonly Route[] = routes, open: (e: Env) => Stores = e =>
   authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
   checkOrigin, checkAccess, stores: e => recorded(open(e)), routes: table, accessMatrix, changed: async () => {},
 })
-const send = (path: string, init: { method?: string; token: string; body?: unknown; raw?: BodyInit; type?: string; origin?: string; table?: readonly Route[]; open?: (e: Env) => Stores }) => {
-  const origin = init.origin ?? BRAND.origin
+const send = (path: string, init: { method?: string; token: string; body?: unknown; raw?: BodyInit; type?: string; table?: readonly Route[]; open?: (e: Env) => Stores }) => {
+  const origin = BRAND.origin
   const type = init.type ?? (init.body === undefined ? undefined : 'application/json')
   return api(parts(init.table, init.open), new Request(`${origin}${path}`, {
     method: init.method ?? 'GET',
@@ -120,19 +119,22 @@ describe('each wired route runs its handler (failure 1)', () => {
 })
 
 describe('a refused principal gets the access error before any store call (failure 2)', () => {
-  const cases: [string, string, () => string, unknown, string?, string?][] = [
+  const cases: [string, string, () => string, unknown][] = [
     ['POST', '/api/members/invites', () => tokens.member, { name: 'X Example', email: 'x@example.test', role: 'admin' }],
     ['PUT', '/api/members/m_x/role', () => tokens.member, { role: 'admin', ifRev: 1 }],
     ['DELETE', '/api/members/m_x?ifRev=1', () => tokens.member, undefined],
     ['PUT', '/api/settings/brand/g:tz', () => tokens.member, { value: 'Europe/Paris', ifRev: 0 }],
     ['GET', '/api/settings/technical', () => tokens.smoke, undefined],
     ['PUT', '/api/settings/technical/stage', () => tokens.member, { value: 'Run', ifRev: 0 }],
+    ['GET', '/api/health', () => tokens.member, undefined],
+    ['GET', '/api/members/m_x/photo', () => tokens.smoke, undefined],
+    ['GET', '/api/audit/export.csv', () => tokens.smoke, undefined],
   ]
-  it.each(cases)('%s %s', async (method, path, tok, body, origin, reason) => {
+  it.each(cases)('%s %s', async (method, path, tok, body) => {
     const before = await db.prepare('SELECT COUNT(*) AS n FROM audit_log').first<number>('n')
-    const res = await call(path, { method, token: tok(), body, origin })
+    const res = await call(path, { method, token: tok(), body })
     expect(res.status).toBe(403)
-    expect(res.body).toEqual({ error: { code: 'forbidden', ...(reason ? { reason } : {}) } })
+    expect(res.body).toEqual({ error: { code: 'forbidden' } })
     expect(handlerCalls()).toEqual([])
     expect(await db.prepare('SELECT COUNT(*) AS n FROM audit_log').first<number>('n')).toBe(before)
   })
@@ -140,29 +142,6 @@ describe('a refused principal gets the access error before any store call (failu
     const monitor = await mintService({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, clientId: MONITOR_ID })
     expect((await call('/api/settings/brand', { token: monitor })).status).toBe(403)
     expect(handlerCalls()).toEqual([])
-  })
-})
-
-describe('an object-check row that skips requireObject is 500, never a 2xx (failure 3)', () => {
-  /** The committed table with one route's handler given a requireObject that does nothing (the mutation). */
-  const skipping = (method: string, pattern: string): Route[] => routes.map(r => {
-    if (r.method !== method || r.pattern !== pattern) return r
-    const handler: Handler = c => r.handler({ ...c, access: { requireObject: () => {} } })
-    return { ...r, handler }
-  })
-  it.each([
-    ['GET', '/api/settings/personal', '/api/settings/personal', 'member', undefined],
-    ['PUT', '/api/settings/personal/:key', '/api/settings/personal/g:theme', 'member', { value: 'Light', ifRev: 0 }],
-  ] as const)('%s %s', async (method, pattern, path, role, body) => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      expect((await call(path, { method, token: tokens[role], body })).status).toBe(200)
-      const mutated = await call(path, { method, token: tokens[role], body: body && { ...body, ifRev: 1 }, table: skipping(method, pattern) })
-      expect(mutated).toEqual({ status: 500, body: { error: { code: 'unknown' } } })
-      expect(error.mock.calls.some(([l]) => (l as { event?: string }).event === 'object_check_skipped')).toBe(true)
-    } finally {
-      vi.restoreAllMocks()
-    }
   })
 })
 
@@ -207,27 +186,12 @@ describe('routes 1 and 13 to 20 run their handlers (failure 1)', () => {
 })
 
 describe('an Admin writes any technical setting (route 12)', () => {
-  it('a model switch, a reset, its effort and another key all pass, each by the Admin; a Member is refused before any store call', async () => {
-    expect(await call('/api/settings/technical/stage', { method: 'PUT', token: tokens.member, body: { value: 'Run', ifRev: 0 } })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    expect(handlerCalls()).toEqual([])
+  it('a model switch, a reset, its effort and another key all pass, each by the Admin', async () => {
     const off = await call('/api/settings/technical/tm:fable:on', { method: 'PUT', token: tokens.admin, body: { value: 'off', ifRev: 0 } })
     expect(off).toMatchObject({ status: 200, body: { key: 'tm:fable:on', value: 'off', updatedBy: who.admin } })
     expect(await call('/api/settings/technical/tm:fable:on', { method: 'PUT', token: tokens.admin, body: { value: null, ifRev: off.body.rev } })).toMatchObject({ status: 200, body: { value: null } })
     expect(await call('/api/settings/technical/tm:fable:effort', { method: 'PUT', token: tokens.admin, body: { value: 'High', ifRev: 0 } })).toMatchObject({ status: 200, body: { value: 'High', updatedBy: who.admin } })
     expect(await call('/api/settings/technical/t:max_turns', { method: 'PUT', token: tokens.admin, body: { value: '50', ifRev: 0 } })).toMatchObject({ status: 200, body: { value: '50', updatedBy: who.admin } })
-  })
-})
-
-describe('refused before any store call: routes 1 and 13 to 20 (failure 2)', () => {
-  const cases: [string, string, () => string, unknown, string?][] = [
-    ['GET', '/api/health', () => tokens.member, undefined],
-    ['GET', '/api/members/m_x/photo', () => tokens.smoke, undefined],
-    ['GET', '/api/audit/export.csv', () => tokens.smoke, undefined],
-  ]
-  it.each(cases)('%s %s', async (method, path, tok, body, origin) => {
-    const res = await call(path, { method, token: tok(), body, origin })
-    expect(res.status).toBe(403)
-    expect(handlerCalls()).toEqual([])
   })
 })
 
@@ -253,11 +217,12 @@ describe('object-check rows: requireObject comes before any store call, and skip
       vi.restoreAllMocks()
     }
   })
-  it.each(rows.slice(2))('%s %s: skipping requireObject is 500', async (method, pattern, path, role, body, raw) => {
+  it.each(rows)('%s %s: skipping requireObject is 500', async (method, pattern, path, role, body, raw) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const res = await send(path, { method, token: tokens[role], body, raw, type: raw ? 'image/png' : undefined, table: swapped(method, pattern, 'skip') })
       expect(res.status).toBe(500)
+      expect(await res.json()).toEqual({ error: { code: 'unknown' } })
       expect(error.mock.calls.some(([l]) => (l as { event?: string }).event === 'object_check_skipped')).toBe(true)
     } finally {
       vi.restoreAllMocks()

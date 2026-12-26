@@ -58,7 +58,7 @@ export const started = (r: HubResult<unknown>): Started => {
 }
 
 /** The "person" at the login server: GET the authorize address, read the redirect back. */
-export async function authorize(fx: McpFixtures, url: string): Promise<URL> {
+export async function authorize(fx: McpFixtures, url: URL | string): Promise<URL> {
   const res = await fx.fetch(new Request(url))
   expect(res.status, await res.clone().text()).toBe(302)
   return new URL(res.headers.get('Location')!)

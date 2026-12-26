@@ -15,7 +15,7 @@
 //   `ended` write (routes closed, the next turn's chance, the run's end) is one synchronous step.
 // - Nothing that must happen after a reset lives only in memory: the watchdog, the queue and the hold's return are due
 //   tasks; `ensureSeeds()` re-arms them on every start.
-import type { PauseState, SendTurnResult, TurnFailure } from '../../../shared/contract/runs.ts'
+import type { PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import type { Actor, BrandAgentPorts, ChatStatus, DeferDecision, DeferredQuestion, DrainState, OnDeferredHook, OnEnd, PauseHook, PersonDataAnswer, PersonDataTable, Refusal, SubmitTurn } from './ports.ts'
 import { PERSON_DATA_TABLES } from './ports.ts'
@@ -40,7 +40,7 @@ import type { TurnRow } from './core-shared.ts'
 import { AgentCoreIngest } from './core-ingest.ts'
 import { prepareChat, type PrestartDeps, type PrestartOutcome } from './prestart.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
-export { STARTING_DEADLINE_MS, WATCH_EVERY_MS, PUSH_SILENT_MS, PUSH_PROBLEM_MS, CONFIRM_GAP_MS, INACTIVITY_MS, TURN_MAX_MS, GRACE_MS, RELEASE_WAIT_MS, BUDGET_RETRY_MS, BUDGET_WAIT_MAX_MS, MAX_REQUEUES, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, RESUME_RETRY_MS, questionIdOf, resumeKeyOf } from './core-shared.ts'
+export { STARTING_DEADLINE_MS, PUSH_SILENT_MS, INACTIVITY_MS, GRACE_MS, RELEASE_WAIT_MS } from './core-shared.ts'
 export type { TurnRow, CoreDeps } from './core-shared.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
@@ -302,8 +302,7 @@ export class AgentCore extends AgentCoreIngest {
     // A job between its turns would carry on in a fresh session it never saw: the person's reset ends it.
     this.jobs.endWhere('chat_id = ?', [chatId], 'cancelled')
     this.fireParked(cs, 'session_reset')
-    this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
-      checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, chatId)
+    this.freshSession(chatId)
     for (const h of this.sessionResetHooks) h(chatId)
     return { ok: true }
   }
@@ -350,14 +349,13 @@ export class AgentCore extends AgentCoreIngest {
     for (const r of runs) this.holding.add(r)
     try {
       const turns = this.sql.exec<{ turn_id: string }>(
-        `SELECT turn_id FROM turns WHERE chat_id IN (${marks}) AND (state IN ('queued', 'starting', 'live')
-          OR state = 'ending') ORDER BY created_at_ms, ord`, ...chatIds).toArray()
+        `SELECT turn_id FROM turns WHERE chat_id IN (${marks}) AND state IN ('queued', 'starting', 'live', 'ending') ORDER BY created_at_ms, ord`, ...chatIds).toArray()
       for (const { turn_id } of turns) {
         const fresh = this.turn(turn_id)
         // A held platform stop too: deleted, never placed again in a deleted chat. An `ending` turn too: the
         // fence keeps its outcome and writes `cancel_why`, so a turn deleted at its limit never becomes a job (an already
         // fenced one gets the reason through the fence's own path).
-        if (fresh && (fresh.state === 'queued' || fresh.state === 'starting' || fresh.state === 'live' || fresh.state === 'ending')) this.fence(fresh, { cancel: 'deleted' })
+        if (fresh) this.fence(fresh, { cancel: 'deleted' })
       }
     } finally {
       for (const r of runs) this.holding.delete(r)
@@ -557,7 +555,7 @@ export class AgentCore extends AgentCoreIngest {
   // ---------- P6's deferral seams (P6 asks 4 and 5) ----------
 
   private onDeferred: OnDeferredHook | null = null
-  /** P6's anchor (compose.ts) sets it; null until P6 W3 fills the anchor. */
+  /** Set once per object by compose.ts `wireP6`. */
   setOnDeferred(h: OnDeferredHook | null): void { this.onDeferred = h }
 
   /**
@@ -796,5 +794,3 @@ export class AgentCore extends AgentCoreIngest {
     }, memberId, chatId, pickerId)
   }
 }
-
-export type { TurnFailure }
