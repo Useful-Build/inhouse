@@ -42,14 +42,15 @@ export const skillBySlug = (data: { skills: SkillDef[] }, state: { skillsExtra: 
 export interface ChatEntry { id: string; title: string; at: Instant; pinned?: boolean; naming?: boolean; made?: true }
 
 /** Every chat that wasn't deleted, newest first (the ones started here, then the agent's), with the person's titles. A chat
- *  started here that the agent lists too (the real client lists it once saved) is listed once, as the agent's. */
+ *  started here that the agent lists too (the real client lists it once saved) is listed once, as the agent's. Once its
+ *  create is confirmed (`made`) only the agent's list says it exists: missing there, it was deleted elsewhere. */
 const liveChats = (data: AgentData, started: ChatEntry[], st: AgentState): ChatEntry[] => {
   const agents = new Set(data.chat.chats.map(c => c.id))
   // A chat still waiting for its short title (`naming`, set from the first send to the run's end) draws a quiet bar in place
   // of its words, but only while the title is still the cut it was made with: the side model's title shows the moment the
   // agent lists it, mid-run. A title the person gave shows at once.
   const naming = new Map(started.filter(c => c.naming).map(c => [c.id, c.title]))
-  return [...started.filter(c => !agents.has(c.id)), ...data.chat.chats].filter(c => !st.chatDeleted[c.id])
+  return [...started.filter(c => !c.made && !agents.has(c.id)), ...data.chat.chats].filter(c => !st.chatDeleted[c.id])
     .map(c => ({ id: c.id, title: st.chatTitles[c.id] ?? c.title, at: c.at, pinned: !!st.chatPinned[c.id], naming: naming.get(c.id) === c.title && st.chatTitles[c.id] === undefined }))
 }
 
