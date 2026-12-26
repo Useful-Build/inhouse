@@ -214,17 +214,21 @@ export class JobEngine {
 
   /**
    * A job turn ended deferred on a question (its end task waits for the resume turn): the job waits, and its 8-hour
-   * clock stops until the answer comes (the question's own 7-day expiry bounds the wait).
+   * clock stops until the answer comes (the question's own 7-day expiry bounds the wait). Its cap task goes now: while
+   * the job waits there is nothing for it to cap, and re-arming it every minute would burn wakeups for no end.
    */
   parked(onEnd: OnEnd): void {
     const jobId = this.jobOfStep(onEnd)
-    if (jobId !== null) this.h.sql.exec("UPDATE jobs SET state = 'waiting', waiting_since_ms = ? WHERE job_id = ? AND state = 'running'", this.h.now(), jobId)
+    if (jobId === null) return
+    if (this.h.sql.exec("UPDATE jobs SET state = 'waiting', waiting_since_ms = ? WHERE job_id = ? AND state = 'running'", this.h.now(), jobId).rowsWritten > 0) {
+      this.h.scheduler.cancel(deadlineTaskId(jobId))
+    }
   }
   /**
    * The question's resume took the job's end task over (in `admit()`'s step): the resume is the job's turn in the parked
    * turn's place (its hold names the job, its cost counts, Cancel and the cap reach it, a crash recovers it), the job's
-   * last turn, and the job runs again, its deadline moved on by the time it waited. An ended job stays ended and its
-   * resume is no job turn.
+   * last turn, and the job runs again, its deadline moved on by the time it waited with exactly one cap task. An ended
+   * job stays ended and its resume is no job turn.
    */
   resumed(onEnd: OnEnd, turnId: string, parkedJobN: number | null): void {
     const jobId = this.jobOfStep(onEnd)
@@ -234,7 +238,8 @@ export class JobEngine {
     this.h.sql.exec('UPDATE turns SET job_id = ?, job_n = ? WHERE turn_id = ?', jobId, parkedJobN, turnId)
     const deadline = job.deadline_ms + (job.waiting_since_ms === null ? 0 : Math.max(0, this.h.now() - job.waiting_since_ms))
     this.h.sql.exec("UPDATE jobs SET state = 'running', last_turn_id = ?, deadline_ms = ?, waiting_since_ms = NULL WHERE job_id = ?", turnId, deadline, jobId)
-    if (deadline !== job.deadline_ms) this.h.scheduler.schedule({ id: deadlineTaskId(jobId), kind: 'job-deadline', dueAtMs: deadline })
+    // Always: even a wait of no elapsed time leaves the cap unchanged, and the park cancelled the old task either way.
+    this.h.scheduler.schedule({ id: deadlineTaskId(jobId), kind: 'job-deadline', dueAtMs: deadline })
   }
 
   private jobOfStep(onEnd: OnEnd): string | null {
@@ -605,19 +610,14 @@ export class JobEngine {
   }
 
   /**
-   * `job-deadline:<jobId>`: the 8-hour cap, a fence on a running job. A job waiting on a person doesn't use up its time:
-   * while it waits this task looks again when the time it had left would run out from now, and the resume moves the
-   * deadline on by the time waited.
+   * `job-deadline:<jobId>`: the 8-hour cap, a fence on a running job. A waiting job has no cap task, so a task left
+   * in storage by the version that re-armed it every minute ends here without re-arming; the resume schedules the cap
+   * moved on by the time waited.
    */
   deadline(task: DueTask): TaskResult {
     const jobId = task.id.slice('job-deadline:'.length)
     const job = this.job(jobId)
-    if (!job || job.state === 'ended') return { done: true }
-    if (job.state === 'waiting' && job.waiting_since_ms !== null) {
-      const left = Math.max(0, job.deadline_ms - job.waiting_since_ms)
-      this.h.scheduler.schedule({ id: task.id, kind: 'job-deadline', dueAtMs: this.h.now() + Math.max(left, jobRetryMs()) })
-      return { done: true }
-    }
+    if (!job || job.state !== 'running') return { done: true }
     if (this.h.now() < job.deadline_ms) {
       this.h.scheduler.schedule({ id: task.id, kind: 'job-deadline', dueAtMs: job.deadline_ms })
       return { done: true }
@@ -644,10 +644,10 @@ export class JobEngine {
     return { done: true }
   }
 
-  /** After a reset: every live job has its deadline task and every ended one not yet told its `job-end` (ensure). */
+  /** After a reset: every running job has its deadline task and every ended one not yet told its `job-end` (ensure). */
   seeds(): void {
     const now = this.h.now()
-    for (const j of this.h.sql.exec<{ job_id: string; deadline_ms: number }>("SELECT job_id, deadline_ms FROM jobs WHERE state != 'ended'").toArray()) {
+    for (const j of this.h.sql.exec<{ job_id: string; deadline_ms: number }>("SELECT job_id, deadline_ms FROM jobs WHERE state = 'running'").toArray()) {
       this.h.scheduler.ensure({ id: deadlineTaskId(j.job_id), kind: 'job-deadline', dueAtMs: j.deadline_ms })
     }
     for (const j of this.h.sql.exec<{ job_id: string }>("SELECT job_id FROM jobs WHERE state = 'ended' AND result_sent = 0").toArray()) {
