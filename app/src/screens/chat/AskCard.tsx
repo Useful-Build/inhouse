@@ -413,7 +413,9 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
 
   // A card that came to need a check has its own answers: an earlier press's answers never come back after it settles.
   // So does one whose rest can still be stopped: that takes the place of the answer that sent it.
-  if (card !== null && (card.state === NEEDS_CHECK || card.can.stopRest) && pressed !== null && !busy) setPressed(null)
+  // Stop itself leaves as soon as nothing is left to stop, while what's on its way finishes: the card already says so.
+  const stopOver = card !== null && card.state === 'sending' && pressed !== null && pressed.answers.some(b => b.kind === 'stop')
+  if (card !== null && (card.state === NEEDS_CHECK || card.can.stopRest || stopOver) && pressed !== null && !busy) setPressed(null)
   // Once done, the answers pressed here fold away and then leave the card: nothing hidden stays to tab to or read.
   const foldsNow = card !== null && pressed !== null && !gone && failed === null && card.state !== NEEDS_CHECK && phaseOf(card) === 'done'
   useEffect(() => {

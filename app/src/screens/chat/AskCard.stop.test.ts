@@ -93,12 +93,12 @@ test('approved here, it takes the place of the answers while some of it is still
   await tick(1000)
   expect(buttons()).toEqual(['See all 40'])
 })
-test('once the last of it is on its way, Stop takes no press, and the keyboard stays on the card', async () => {
+test('once the last of it is on its way, Stop leaves, and the keyboard stays on the card', async () => {
   fake.action.mockResolvedValue(going({ can: NONE }))
   await show({ actionId: AC, initial: going() })
   ;[...host.querySelectorAll('button')].find(b => label(b) === 'Stop the rest')!.focus()
   await tick(settleDelayMs(0))
-  expect(enabled()).toEqual(['See all 40'])
+  expect(buttons()).toEqual(['See all 40'])
   expect(document.activeElement).toBe(host.querySelector('h3'))
 })
 test('refused as the last of it went: it says so and shows the card as it is now', async () => {
@@ -124,7 +124,8 @@ test('stopped with one still on its way: it says so until that one ends, never t
   fake.action.mockResolvedValue(finishing)
   await show({ actionId: AC, initial: going() })
   await press('Stop the rest')
-  expect([meta()[1], enabled()]).toEqual(['Stopped', ['See all 40']])
+  expect([meta()[1], buttons()]).toEqual(['Stopped', ['See all 40']])
+  expect(document.activeElement).toBe(host.querySelector('h3'))
   expect(host.querySelector('[data-card-outcome]')!.textContent).toBe(lapsed)
   fake.action.mockResolvedValue(stopped())
   await tick(settleDelayMs(0))

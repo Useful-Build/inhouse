@@ -318,8 +318,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             server decides, `POST /api/actions/:id/stop` with the card's rev), with the caption "What’s out or on its way stays. The
             rest doesn’t go out." and in its chat the toast "Stopped. What’s out or on its way stays." (Approvals says it in its line
             instead); what hadn't gone out is withdrawn, what
-            went out stays, one on its way keeps its result (and may still need a check; until then the card stays put as "Stopped"
-            and says "The rest is stopped. What’s already on its way still finishes.", in Slack too), and the card ends as "Sent. 20 of 40
+            went out stays, one on its way keeps its result (and may still need a check; until then the card stays put as "Stopped",
+            without the button, and says "The rest is stopped. What’s already on its way still finishes.", in Slack too), and the card ends as "Sent. 20 of 40
             went out; someone stopped the rest. 20 didn’t run." under "Partly done", or, with none out, "Withdrawn" with "Someone stopped it before
             any of it went out.", or, with none out and some failed, "It didn’t go out. Someone stopped the rest: 1 failed and 4
             didn’t run."; the Slack card and `approval_get` give the same counts; the other of the two people gets one
