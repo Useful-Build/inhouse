@@ -54,6 +54,8 @@ export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 const AddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/)
 /** The MCP endpoint's address: as above, and it may carry a query (a server's own options), part of the exact address. */
 const McpAddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/)
+/** A resource-metadata address: as above, and it may carry a query (RFC 9728 allows one); the hub refuses a secret query. */
+const ResourceMetadataAddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/)
 /** A tool definition's hash: SHA-256, lower-case hex. */
 export const DefHashSchema = z.string().regex(/^[0-9a-f]{64}$/)
 /** The server's own tool name, as the wire carries it. */
@@ -65,7 +67,7 @@ const SettingsSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.st
 /** Every address a connection may reach, by purpose. The screen names them for the person connecting to confirm. */
 export const ConnectionDestinationsSchema = z.object({
   mcp: McpAddressSchema,
-  metadata: z.array(AddressSchema).max(4),
+  metadata: z.array(ResourceMetadataAddressSchema).max(4),
   issuer: AddressSchema.nullable(),
   authorize: AddressSchema.nullable(),
   token: AddressSchema.nullable(),

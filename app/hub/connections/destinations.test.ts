@@ -78,6 +78,12 @@ describe('the destination rule', () => {
     for (const q of ['project_ref=abc&read_only=true', 'region=eu', '']) expect(bindingRefusal(at(`https://mcp.example.com/mcp?${q}`)), q).toBeNull()
   })
 
+  it('a metadata address whose query names a secret is refused at prepare; any other metadata query is taken', () => {
+    const at = (metadata: string): ConnectionDestinations => ({ mcp: 'https://mcp.example.com/mcp', metadata: [metadata], issuer: null, authorize: null, token: null, registration: null, revoke: null })
+    for (const q of ['token=x', 'api_key=x', 'password=x']) expect(bindingRefusal(at(`https://mcp.example.com/.well-known/oauth-protected-resource/mcp?${q}`)), q).toEqual({ purpose: 'metadata', refusal: 'secret_query' })
+    for (const q of ['tenant=acme', 'project_ref=abc&read_only=true']) expect(bindingRefusal(at(`https://mcp.example.com/.well-known/oauth-protected-resource/mcp?${q}`)), q).toBeNull()
+  })
+
   it('the short secret names count only as a whole parameter name', () => {
     for (const q of ['auth=x', 'sig=x', 'Signature=x', 'pwd=x', 'pass=x', 'JWT=x']) expect(secretQuery(`https://mcp.example.com/mcp?${q}`), q).toBe(true)
     for (const q of ['author=x', 'design=x', 'passenger=x', 'assigned=x', 'oauth_mode=x']) expect(secretQuery(`https://mcp.example.com/mcp?${q}`), q).toBe(false)

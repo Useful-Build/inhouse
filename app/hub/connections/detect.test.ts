@@ -26,6 +26,7 @@ import { bearerChallenge, boundResourceMetadata, DETECT_LIMITS, detectConnection
 import { resourceCovers } from './destinations'
 import { CONNECT_REASONS } from './reasons'
 import { MCP_ADDRESS } from '../index/schemas'
+import { MCP_LIST_MAX_VALUES } from '../oauth/http'
 import type { MethodHookContext } from './hooks'
 
 type Seen = { method: string; url: string; headers: Record<string, string>; body: string | null }
@@ -98,7 +99,6 @@ describe('six addresses, six outcomes', () => {
     const viaPlain: Upstream = req => fx.fetch(new Request(req.url.replace(':8443', ''), req))
     expect(value(await detect(rig(viaPlain, catalog).ctx, `https://${restHost}:8443/api/v1`))).toMatchObject({ outcome: 'not_mcp', connector: null })
   })
-
   it('a sign-in names its addresses by purpose, from the metadata it read: nothing else', async () => {
     const fx = fixtures()
     const { ctx } = rig(fx.fetch)
@@ -115,7 +115,6 @@ describe('six addresses, six outcomes', () => {
     const noreg = value(await detect(ctx, DETECT_ADDRESSES.signin_needs_app))
     expect(noreg.destinations).toMatchObject({ issuer: `${LOGIN}/noreg`, authorize: `${LOGIN}/noreg/authorize`, token: `${LOGIN}/noreg/token`, registration: null })
   })
-
   it('a registration-only login server is a sign-in too, and the OpenID document is read when the RFC 8414 one is absent', async () => {
     const fx = fixtures()
     const { ctx } = rig(fx.fetch)
@@ -126,7 +125,6 @@ describe('six addresses, six outcomes', () => {
       expect(r.destinations.issuer, profile).toBe(`${LOGIN}/${profile}`)
     }
   })
-
   it('the two key servers detect can\'t tell from the scheme are keys: a bare Bearer challenge, and no challenge', async () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
@@ -135,7 +133,6 @@ describe('six addresses, six outcomes', () => {
     // found none (control).
     expect(seen.filter(s => s.method === 'GET').map(s => s.url)).toEqual(['key-bearer', 'key-none'].flatMap(k => [`${MODERN}/.well-known/oauth-protected-resource/${k}/mcp`, `${MODERN}/.well-known/oauth-protected-resource`, `${MODERN}/.well-known/oauth-authorization-server`]))
   })
-
   it('a sign-in the challenge doesn\'t show is found from the metadata: no challenge at all, and a login server at the endpoint\'s own origin', async () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
@@ -155,7 +152,6 @@ describe('six addresses, six outcomes', () => {
     expect(boundResourceMetadata(silent.destinations)).toBe(`${MODERN}/.well-known/oauth-protected-resource/silent/mcp`)
     expect(originLoginDocument(`${ORIGIN}/a/mcp?x=1`)).toBe(`${ORIGIN}/.well-known/oauth-authorization-server`)
   })
-
   it('a challenge that names another scheme, or a 403, is a key server\'s: no metadata is read', async () => {
     for (const refusal of [new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'ApiKey realm="x"' } }), new Response(null, { status: 403 })]) {
       const { ctx, seen } = rig(async () => refusal.clone())
@@ -163,7 +159,6 @@ describe('six addresses, six outcomes', () => {
       expect(seen.filter(s => s.method === 'GET')).toEqual([])
     }
   })
-
   it('a 2025-11-25 server is open, found by the fallback to initialize, on its own session', async () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
@@ -179,7 +174,6 @@ describe('six addresses, six outcomes', () => {
 
 describe('what it never does', () => {
   const addresses = [...Object.values(DETECT_ADDRESSES), ...Object.values(DETECT_KEY_VARIANTS), ...Object.values(DETECT_SIGNIN_VARIANTS), ...Object.values(DETECT_HOSTILE).map(h => h.url), `${MODERN}/as/e10-redirect/mcp`, `${LEGACY}/mcp`]
-
   it('sends no credential, registers no client, calls no tool, deletes no session, and stays under its caps', async () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
@@ -211,7 +205,6 @@ describe('what it never does', () => {
       expect(fx.log.entries[0]!.rpc, url).toBeDefined()
     }
   })
-
   it('every request that left was a probe, a list or a metadata read (control: the expected lines are all there for a sign-in)', async () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
@@ -236,7 +229,6 @@ describe('a web page, a challenge page or a redirect answered, not the tool', ()
     // Not a sign-in question: it didn't go on to read metadata, and it asked once (a page isn't a reason to probe again).
     expect(fx.log.entries).toHaveLength(1)
   })
-
   it('a 200 HTML page (a web page, not a challenge) is `blocked` too', async () => {
     const { ctx } = rig(async () => new Response('<!doctype html><html><body>Welcome</body></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }))
     expect(value(await detect(ctx, 'https://site.example.com/mcp'))).toMatchObject({ outcome: 'blocked', reason: 'firewall_page' })
@@ -253,7 +245,6 @@ describe('a web page, a challenge page or a redirect answered, not the tool', ()
       expect(fx.log.entries.filter(e => e.path === '/open/mcp')).toEqual([])
     })
   }
-
   it('a 307 or 308 to the same origin is followed once, and detect answers the new address for the Admin to confirm', async () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
@@ -274,7 +265,6 @@ describe('a web page, a challenge page or a redirect answered, not the tool', ()
       expect(known.seen).toHaveLength(1)
     }
   })
-
   it('a redirect on a metadata address is "not here", never followed, and the next address is tried (E10)', async () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
@@ -321,14 +311,12 @@ describe('an address a server names is a hop like any other', () => {
       expect(seen.map(s => new URL(s.url).host)).toEqual(['res.example.com', 'res.example.com'])
     })
   }
-
   it('a challenge naming a private resource-metadata address is refused and never sent', async () => {
     const upstream: Upstream = async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer resource_metadata="https://10.0.0.7/prm"' } })
     const { ctx, seen } = rig(upstream)
     expect(refusedWith(await detect(ctx, 'https://res.example.com/mcp'))).toBe('metadata_address_refused')
     expect(seen).toHaveLength(1)
   })
-
   it('a pasted address that is private, or that resolves to one, is refused as the person\'s own address', async () => {
     const { ctx, seen } = rig(async () => new Response('no'))
     expect(refusedWith(await detect(ctx, 'https://10.0.0.7/mcp'))).toBe('address_not_public')
@@ -340,10 +328,10 @@ describe('an address a server names is a hop like any other', () => {
 })
 
 describe('what a server\'s metadata may say', () => {
-  const rm = 'https://res.example.com/.well-known/oauth-protected-resource/mcp'
-  const challenge = new Response(null, { status: 401, headers: { 'WWW-Authenticate': `Bearer resource_metadata="${rm}"` } })
-  const world = (prm: unknown, as?: unknown): Upstream => async req => {
-    if (req.method === 'POST') return challenge.clone()
+  const rmDefault = 'https://res.example.com/.well-known/oauth-protected-resource/mcp'
+  const challenge = new Response(null, { status: 401, headers: { 'WWW-Authenticate': `Bearer resource_metadata="${rmDefault}"` } })
+  const world = (prm: unknown, as?: unknown, rm: string = rmDefault): Upstream => async req => {
+    if (req.method === 'POST') return rm === rmDefault ? challenge.clone() : new Response(null, { status: 401, headers: { 'WWW-Authenticate': `Bearer resource_metadata="${rm}"` } })
     const u = new URL(req.url)
     if (u.host === 'res.example.com') return typeof prm === 'string' ? new Response(prm, { headers: { 'Content-Type': 'application/json' } }) : Response.json(prm)
     if (as !== undefined) return typeof as === 'string' ? new Response(as, { headers: { 'Content-Type': 'application/json' } }) : Response.json(as)
@@ -351,7 +339,6 @@ describe('what a server\'s metadata may say', () => {
   }
   const prm = (over: Record<string, unknown> = {}) => ({ resource: 'https://res.example.com/mcp', authorization_servers: ['https://login.example.com'], ...over })
   const doc = (over: Record<string, unknown> = {}) => ({ issuer: 'https://login.example.com', authorization_endpoint: 'https://login.example.com/authorize', token_endpoint: 'https://login.example.com/token', client_id_metadata_document_supported: true, code_challenge_methods_supported: ['S256'], ...over })
-
   it('a resource that names another resource is not trusted; one that names the endpoint\'s origin or a path prefix of it is', async () => {
     for (const other of ['https://other.example.com/mcp', 'https://res.example.com/x', 'https://res.example.com/m', 'https://res.example.com/mcp/sub', 'https://res.example.com/?a=1']) {
       expect(refusedWith(await detect(rig(world(prm({ resource: other }), doc())).ctx, 'https://res.example.com/mcp')), other).toBe('metadata_mismatch')
@@ -366,7 +353,6 @@ describe('what a server\'s metadata may say', () => {
     expect(resourceCovers('https://h.example.com:8443/', 'https://h.example.com/mcp')).toBe(false)
     expect(resourceCovers('not a url', 'https://h.example.com/mcp')).toBe(false)
   })
-
   it('another issuer\'s document is never taken (the issuer must equal the one asked for, as a plain string)', async () => {
     expect(refusedWith(await detect(rig(world(prm(), doc({ issuer: 'https://login.example.com/' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
     // As the MCP SDK's echo check: a named issuer ending in `/` takes its document's issuer without it (Google's
@@ -377,7 +363,6 @@ describe('what a server\'s metadata may say', () => {
     expect(refusedWith(await detect(rig(world(prm(), doc({ issuer: 'https://evil.example.com' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
     expect(value(await detect(rig(world(prm(), doc())).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin' })
   })
-
   it('a known vendor\'s sign-in page is taken only with that vendor\'s own token address and issuer', async () => {
     const page = 'https://mcp.notion.com/authorize'
     // No resource metadata: the endpoint's own origin is its login server, and names itself.
@@ -390,7 +375,6 @@ describe('what a server\'s metadata may say', () => {
     expect(refusedWith(await detect(rig(world(prm(), doc({ authorization_endpoint: page }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
     expect(value(await detect(rig(world(prm(), doc({ token_endpoint: 'https://tokens.example.net/token' }))).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin' })
   })
-
   it('a vendor\'s sign-in page is taken only for a tool on that vendor\'s hosts; an account many tools take, for any', async () => {
     const at = (issuer: string, page: string, token: string) => detect(rig(world(prm({ authorization_servers: [issuer] }), doc({ issuer, authorization_endpoint: page, token_endpoint: token }))).ctx, 'https://res.example.com/mcp')
     expect(refusedWith(await at('https://mcp.notion.com', 'https://mcp.notion.com/authorize', 'https://mcp.notion.com/token'))).toBe('metadata_mismatch')
@@ -403,7 +387,6 @@ describe('what a server\'s metadata may say', () => {
     expect(refusedWith(await run({ code_challenge_methods_supported: 'S256' }))).toBe('metadata_unreadable')
     expect(value(await run({ code_challenge_methods_supported: ['plain', 'S256'] }))).toMatchObject({ outcome: 'signin' })
   })
-
   it('endpoints that are private, not https, carry a query, or are missing are refused with one reason each', async () => {
     const run = async (over: Record<string, unknown>) => refusedWith(await detect(rig(world(prm(), doc(over))).ctx, 'https://res.example.com/mcp'))
     expect(await run({ token_endpoint: 'https://10.0.0.7/token' })).toBe('metadata_address_refused')
@@ -412,14 +395,12 @@ describe('what a server\'s metadata may say', () => {
     expect(await run({ token_endpoint: undefined })).toBe('metadata_unreadable')
     expect(await run({ registration_endpoint: 'https://127.0.0.1/register' })).toBe('metadata_address_refused')
   })
-
   it('metadata that isn\'t a JSON object is unreadable; absent metadata is a key server', async () => {
     expect(refusedWith(await detect(rig(world('[1]')).ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
     expect(refusedWith(await detect(rig(world(prm({ authorization_servers: [] }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
     const none: Upstream = async req => (req.method === 'POST' ? challenge.clone() : new Response(null, { status: 404 }))
     expect(value(await detect(rig(none).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'key' })
   })
-
   it('an address past 2048 characters is unreadable and never sent: the challenge\'s, an endpoint\'s, and an issuer\'s discovery address', async () => {
     const long = (n: number) => 'a'.repeat(n)
     // The challenge names a resource-metadata address of 2100 characters.
@@ -437,7 +418,17 @@ describe('what a server\'s metadata may say', () => {
     expect(refusedWith(await detect(c.ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
     expect(c.seen.filter(s => new URL(s.url).host === 'login.example.com')).toEqual([])
   })
-
+  it('a resource-metadata address may carry a non-secret query; a secret query there or any query elsewhere is refused', async () => {
+    const meta = `${rmDefault}?tenant=acme`
+    const found = rig(world(prm(), doc(), meta))
+    expect(value(await detect(found.ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin', destinations: { metadata: [meta, 'https://login.example.com/.well-known/oauth-authorization-server'] } })
+    expect(found.seen.filter(s => s.method === 'GET').map(s => s.url)).toContain(meta)
+    const secret = rig(world(prm(), doc(), 'https://res.example.com/prm?token=abc'))
+    expect(refusedWith(await detect(secret.ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+    expect(secret.seen.filter(s => s.method === 'GET')).toEqual([])
+    // The query is allowed only on a metadata address: an issuer with one is still refused.
+    expect(refusedWith(await detect(rig(world(prm({ authorization_servers: ['https://login.example.com/?tenant=acme'] }), doc())).ctx, 'https://res.example.com/mcp'))).toBe('metadata_unreadable')
+  })
   it('reads the challenge and the discovery order as the specs say', () => {
     expect(bearerChallenge('Bearer realm="x", resource_metadata="https://a.example.com/prm"')).toEqual({ bearer: true, resourceMetadata: 'https://a.example.com/prm' })
     expect(bearerChallenge('ApiKey realm="x", header="X-Api-Key"')).toEqual({ bearer: false, resourceMetadata: null })
@@ -457,7 +448,6 @@ describe('the request and byte caps hold', () => {
       expect(seen.filter(s => s.method === 'POST').map(rpcOf)).toEqual(['server/discover', 'initialize'])
     }
   })
-
   it('6 metadata GETs at most, when every address answers a document or nothing', async () => {
     const seenUrls: string[] = []
     const upstream: Upstream = async req => {
@@ -492,7 +482,6 @@ describe('the request and byte caps hold', () => {
     expect(value(await detect(rig(far).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin', destinations: { issuer } })
     expect(longest).toHaveLength(5)
   })
-
   it('an open server\'s list as big as a call\'s answer (1 MiB) is read whole: open', async () => {
     const tools = Array.from({ length: 2000 }, (_, i) => ({ name: `tool_${i}`, description: 'd'.repeat(480), inputSchema: { type: 'object' } }))
     const big: Upstream = async req => {
@@ -517,6 +506,18 @@ describe('the request and byte caps hold', () => {
     }
     expect(listAnswer(1, catalog).length).toBeGreaterThan(DETECT_LIMITS.probeBytes)
     expect(value(await detect(rig(big).ctx, 'https://site.example.com/mcp'))).toMatchObject({ outcome: 'open', era: 'modern' })
+  })
+
+  it.each(['application/json', 'text/event-stream'])('a list past the value cap is refused before parsing (%s)', async type => {
+    // 1,000,000 empty objects plus the envelope's own values: past MCP_LIST_MAX_VALUES, well under the 8 MiB page cap.
+    const body = `{"jsonrpc":"2.0","id":2,"result":{"tools":[${'{},'.repeat(MCP_LIST_MAX_VALUES).slice(0, -1)}]}}`
+    const capped: Upstream = async req => {
+      if (req.method === 'GET') return new Response(null, { status: 404 })
+      const ask = JSON.parse(await req.text()) as { id: number; method: string }
+      if (ask.method !== 'tools/list') return Response.json({ jsonrpc: '2.0', id: ask.id, result: { capabilities: { tools: {} }, serverInfo: { name: 's', version: '1' } } })
+      return new Response(type === 'application/json' ? body : `event: message\ndata: ${body}\n\n`, { status: 200, headers: { 'Content-Type': type } })
+    }
+    expect(refusedWith(await detect(rig(capped).ctx, 'https://site.example.com/mcp'))).toBe('answer_too_large')
   })
 
   it('a request past the limits throws before it is sent (the guard itself)', async () => {
