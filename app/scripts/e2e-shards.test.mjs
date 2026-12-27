@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { balance, findSource, guard, keyOf, lineOf, listOf, loaderOf, main, selects, testsOf, TIMINGS_FORMAT } from './e2e-shards.mjs'
+import { balance, balanceFiles, findSource, guard, keyOf, lineOf, listOf, loaderOf, main, selects, testsOf, TIMINGS_FORMAT } from './e2e-shards.mjs'
 
 const spec = (title, project, ms) => ({ title, file: 'a.spec.ts', tests: [{ projectName: project, results: ms === undefined ? [] : [{ duration: ms }] }] })
 const report = suites => ({ config: {}, suites, errors: [] })
@@ -81,6 +81,33 @@ describe('balance and guard', () => {
   test('the guard fails a line that would also select another test (a title path that starts another)', () => {
     const tests = [t('desktop', 'a.spec.ts', 'save'), t('desktop', 'a.spec.ts', 'save', 'twice')]
     expect(guard(tests, [{ tests }])).toEqual([expect.stringContaining('selects 2 tests')])
+  })
+})
+
+describe('balanceFiles: whole files, in order', () => {
+  const suite = files => files.flatMap(([name, ...ms]) => ms.map((x, i) => ({ project: 'api', file: name, specFile: name, titles: [`t${i}`], ms: x })))
+  const timingsOf = tests => Object.fromEntries(tests.map(x => [keyOf(x), x.ms]))
+  test('the runs whose longest is shortest, each a stretch of the suite', () => {
+    const tests = suite([['a', 9], ['b', 1, 1], ['c', 5], ['d', 4], ['e', 3]])
+    const shards = balanceFiles(tests, timingsOf(tests), 3)
+    expect(shards.map(s => [...new Set(s.tests.map(x => x.file))])).toEqual([['a'], ['b', 'c'], ['d', 'e']])
+    expect(shards.map(s => s.ms)).toEqual([9, 7, 7])
+  })
+  test('property: the lists put back together are the suite in its order, no file is cut and none is empty', () => {
+    fc.assert(fc.property(fc.array(fc.array(fc.integer({ min: 0, max: 60_000 }), { minLength: 1, maxLength: 5 }), { minLength: 4, maxLength: 40 }), fc.integer({ min: 1, max: 4 }), (files, of) => {
+      const tests = suite(files.map((ms, i) => [`f${i}`, ...ms]))
+      const shards = balanceFiles(tests, timingsOf(tests), of)
+      expect(guard(tests, shards)).toEqual([])
+      expect(shards).toHaveLength(of)
+      expect(shards.flatMap(s => s.tests)).toEqual(tests)
+      const homes = shards.map(s => new Set(s.tests.map(x => x.file)))
+      expect(homes.every(h => h.size > 0)).toBe(true)
+      expect(homes.reduce((n, h) => n + h.size, 0)).toBe(files.length)
+    }))
+  })
+  test('fewer files than shards fails loud', () => {
+    const tests = suite([['a', 1], ['b', 1]])
+    expect(() => balanceFiles(tests, {}, 3)).toThrow("2 spec file(s) can't fill 3 shards")
   })
 })
 

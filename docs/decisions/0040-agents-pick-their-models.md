@@ -1,6 +1,7 @@
 # 0040. The agent picks its workers and reviewers, within limits
 
 - Status: accepted, 2026-12-21 (Wasim)
+- Items 2, 3, 5 and 7 replaced by [0041](0041-build-loop-then-ship-loop.md), 2026-12-27
 - Replaces: [0029](0029-reviewers-by-builder-model.md) items 1 to 3 (reviewers by the builder's model)
 - Amends: [0038](0038-fleet-and-milestone-reviewers.md) (its two parallel reviews stay; Fable no longer does the fleet review)
 - Rules: `AGENTS.md` §5, `REVIEW.md` §2 and §4
