@@ -318,9 +318,7 @@ describe('the routes (failure 3)', () => {
     for (const none of [{}, { signedInAtMs: null, clientId: null, clientSource: null }]) {
       f.held.set(`mcp:${s}`, view(s, { state: 'waiting_signin', path: 'signin', ...none }))
       const bare = await json(await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } })))
-      expect(bare).not.toHaveProperty('signedInAt')
-      expect(bare).not.toHaveProperty('clientId')
-      expect(bare).not.toHaveProperty('clientSource')
+      for (const key of ['signedInAt', 'clientId', 'clientSource']) expect(bare, key).not.toHaveProperty(key)
     }
   })
 
