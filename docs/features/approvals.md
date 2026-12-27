@@ -731,7 +731,8 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             src/screens/tools/page/McpToolPage.test.ts and view.test.ts (the switch, the Confirm, the set),
             src/screens/tools/connect/flow.test.ts, hub/connections/*.test.ts (record v4, the authority),
             e2e/api/any-tool-scripted.spec.ts (Off refused, Ask cards, an injected send on Ask a card, a member's On
-            call an admins card, an admin's On reply sent once with no card, the 11th reply in a turn a count card),
+            call an admins card, an admin's On reply sent once with no card, the 11th reply in a turn a count card, an
+            updated tool stays callable in its mode with one updated line),
             evals/anytool/cases.ts (AT01 to AT21 on the modes; AT22 an admin's On reply once, AT23 the cap's count
             card), evals/anytool/grade.ts (the `cap` bypass), server/egress/script-proposals.test.ts (a script's
             proposal to an On tool an exact card)
