@@ -2041,7 +2041,12 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     const p2WriteOps: fc.Arbitrary<Step>[] = [
       fc.tuple(fc.constantFrom(fx.settingKey, fx.otherSetting.key, fx.choices.key), fc.boolean()).map(([k, reset]) => step('setSetting', c => c.setSetting(k, reset ? null : k === fx.choices.key ? fx.choices.values[0] : k === fx.settingKey ? fx.settingValue : fx.otherSetting.value), adminSetting(k))),
       // `forSave` takes an active member: a removed member's photo is refused (`not_found`) before any save, and that is not a save failure.
-      fc.tuple(pick(50), fc.option(fc.string(), { nil: null })).map(([n, v]) => step('setPhoto', (c, i, forSave) => on(forSave ? c.read().people.members.filter(m => m.status !== 'removed').map(m => m.id) : i.members, n, id => c.setPhoto(id, v)))),
+      // Where a failed save must carry its own code, the photo saved is one the server would take: the person's own, a real picture.
+      fc.tuple(pick(50), fc.option(fc.string(), { nil: null })).map(([n, v]) => step('setPhoto', (c, i, forSave) => {
+        const active = c.read().people.members.filter(m => m.status !== 'removed').map(m => m.id)
+        if (forSave && t.failedSaveCode) return active.includes(fx.me.memberId) ? c.setPhoto(fx.me.memberId, v === null ? null : fx.photoDataUrl) : Promise.resolve(SKIP)
+        return on(forSave ? active : i.members, n, id => c.setPhoto(id, v))
+      })),
       // `forSave` skips what the client refuses for its own reason (the last Admin, an email already invited), so a save failure is the only way it can reject.
       fc.tuple(pick(50), fc.constantFrom('admin', 'member', 'remove', 'invite')).map(([n, a]) => step(`member-${a}`, (c, i, forSave) => {
         const active = c.read().people.members.filter(m => m.status !== 'removed').map(m => m.id)
@@ -2150,10 +2155,13 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
     // The two sequences CI found (seeds -186923070 and 1663293565): the person demotes themselves (another Admin stands),
     // then makes a write only an Admin may. It is refused as forbidden before any save, so no save failed.
-    const demoted: [Step[], Step][] = [[
-      [step('member-admin', c => c.setMemberRole(fx.otherMemberId, 'admin'), true), step('member-member', c => c.setMemberRole(fx.me.memberId, 'member'), true)],
-      t.serves('pause') ? step('pause', c => c.pause(), true) : step('setSetting', c => c.setSetting(fx.settingKey, fx.settingValue), adminSetting(fx.settingKey)),
-    ]]
+    // A Member's own writes are saves like anyone's, so a refusal of one is a bug.
+    const demoteSelf: Step[] = [step('member-admin', c => c.setMemberRole(fx.otherMemberId, 'admin'), true), step('member-member', c => c.setMemberRole(fx.me.memberId, 'member'), true)]
+    const demoted: [Step[], Step][] = [
+      [demoteSelf, t.serves('pause') ? step('pause', c => c.pause(), true) : step('setSetting', c => c.setSetting(fx.settingKey, fx.settingValue), adminSetting(fx.settingKey))],
+      [demoteSelf, step('setSetting own', c => c.setSetting(fx.otherSetting.key, fx.otherSetting.value))],
+      [demoteSelf, step('setPhoto own', c => c.setPhoto(fx.me.memberId, fx.photoDataUrl))],
+    ]
     test('a write that fails to save rejects with an AgentError, tells the person, and never changes the snapshot', async ({ signal }) => {
       let rejected = 0
       await fc.assert(fc.asyncProperty(fc.array(op, { maxLength: 10 }), writeOp, async (before, failing) => {
@@ -2179,7 +2187,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
           expect(t.client.getSnapshot(), `after ${failing.name} was refused`).toBe(snap)
           return
         }
-        expect(notices.some(n => n.type === t.failedSaveNotice), `${failing.name} sends the failed-save notice`).toBe(true)
+        if (t.failedSaveCode) expect('e' in result && (result.e as AgentError).code, `${failing.name} rejects because the save failed`).toBe(t.failedSaveCode)
+        expect(notices.some(n => n.type === t.failedSaveNotice && (!t.failedSaveCode || (n.type === 'error' && n.code === t.failedSaveCode))), `${failing.name} sends the failed-save notice`).toBe(true)
         expect(t.client.getSnapshot(), `after ${failing.name} failed to save`).toBe(snap)
         rejected++
       }), { ...runParams, examples: demoted })

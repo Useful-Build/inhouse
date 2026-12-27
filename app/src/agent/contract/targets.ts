@@ -90,6 +90,8 @@ export interface ContractTarget {
   teardown(): Promise<void>
   /** The notice kind a write that couldn't save sends: the mock's `save.failed` (as `types.ts` says), a server's `error`. Tests assert exactly this. */
   failedSaveNotice: 'save.failed' | 'error'
+  /** The code a write that couldn't save rejects with and names in its notice, where the target injects one: any other refusal is not a failed save. */
+  failedSaveCode?: AgentErrorCode
   capabilities: {
     /**
      * Writes the agent makes by itself (the hold's send, a routine or skill an answer creates) are saves in the client, so
