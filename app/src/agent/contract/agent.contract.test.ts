@@ -33,6 +33,7 @@ import { AgentError, SCENARIOS } from '../types'
 import type { ContractTarget, WriteMethod } from './targets'
 import { targets } from './targets'
 import { NO_TOOLS, SHOPIFY_POOL, SLACK_QUESTION } from '../../state/sample-questions'
+import { settingRow } from '../../../shared/contract/settings-table'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 import { checkTimeBoxed } from '../../../server/testing/time-boxed.ts'
 
@@ -2015,11 +2016,13 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     type Ids = ReturnType<typeof ids>
     /** `forSave`: the step is there to be failed by a save, so it skips what a client would refuse for another reason (undo of nothing approved). */
     type Op = (c: ContractTarget['client'], i: Ids, forSave?: boolean) => Promise<unknown>
-    interface Step { name: string; run: Op }
+    /** `adminOnly`: the write is on an access-matrix row only an Admin may call, so a Member is refused it before any save. */
+    interface Step { name: string; run: Op; adminOnly?: boolean }
     // First day has no problems and Loading no routines: an op with nothing to act on does nothing (SKIP).
     const nth = <T,>(list: T[], n: number): T | undefined => list[n % Math.max(1, list.length)]
     const on = <T,>(list: T[], n: number, f: (x: T) => Promise<unknown>): Promise<unknown> => { const x = nth(list, n); return x === undefined ? Promise.resolve(SKIP) : f(x) }
-    const step = (name: string, run: Op): Step => ({ name, run })
+    const step = (name: string, run: Op, adminOnly = false): Step => ({ name, run, ...(adminOnly ? { adminOnly } : {}) })
+    const adminSetting = (key: string) => settingRow(key)?.scope !== 'personal'
     /** A Slack post (the product's post card): it takes no note, and no approval while the agent is paused. A refusal for either reason isn't a save, so `forSave` skips it. */
     const isPost = (c: ContractTarget['client'], id: string) => c.read().problems.find(p => p.id === id)?.draft.kind === 'Slack post'
 
@@ -2028,15 +2031,15 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       pick(50).map(n => step(`approve#${n}`, (c, i, forSave) => on(i.problems, n, id => (c.getSnapshot().approved[id] || (forSave && c.getSnapshot().paused !== null && isPost(c, id)) ? Promise.resolve(SKIP) : c.approve(id))))),
       fc.tuple(pick(50), fc.string()).map(([n, s]) => step('editDraft', (c, i, forSave) => on(i.problems, n, id => (forSave && isPost(c, id) ? Promise.resolve(SKIP) : c.editDraft(id, s))))),
       fc.tuple(pick(50), fc.boolean()).map(([n, undo]) => step('undoHandled', (c, i) => on(i.problems, n, id => (undo ? c.undoHandled(id) : c.redoHandled(id))))),
-      fc.boolean().map(p => step('pause', c => (p ? c.pause() : c.resume()))),
+      fc.boolean().map(p => step('pause', c => (p ? c.pause() : c.resume()), true)),
       // A switch is a routine or skill switch (`r:`, `s:`) or a registry switch; any other key is `invalid` (the tests below), not a save failure.
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToggle', c => c.setToggle(`r:${k}`, b))),
-      fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToolPaused', c => c.setToolPaused(k, b))),
+      fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToolPaused', c => c.setToolPaused(k, b), true)),
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('forgetMemory', c => c.forgetMemory(k, b))),
     ]
     /** The writes the members, revisions and settings methods serve: what a target without runs, approvals or a library still runs. */
     const p2WriteOps: fc.Arbitrary<Step>[] = [
-      fc.tuple(fc.constantFrom(fx.settingKey, fx.otherSetting.key, fx.choices.key), fc.boolean()).map(([k, reset]) => step('setSetting', c => c.setSetting(k, reset ? null : k === fx.choices.key ? fx.choices.values[0] : k === fx.settingKey ? fx.settingValue : fx.otherSetting.value))),
+      fc.tuple(fc.constantFrom(fx.settingKey, fx.otherSetting.key, fx.choices.key), fc.boolean()).map(([k, reset]) => step('setSetting', c => c.setSetting(k, reset ? null : k === fx.choices.key ? fx.choices.values[0] : k === fx.settingKey ? fx.settingValue : fx.otherSetting.value), adminSetting(k))),
       // `forSave` takes an active member: a removed member's photo is refused (`not_found`) before any save, and that is not a save failure.
       fc.tuple(pick(50), fc.option(fc.string(), { nil: null })).map(([n, v]) => step('setPhoto', (c, i, forSave) => on(forSave ? c.read().people.members.filter(m => m.status !== 'removed').map(m => m.id) : i.members, n, id => c.setPhoto(id, v)))),
       // `forSave` skips what the client refuses for its own reason (the last Admin, an email already invited), so a save failure is the only way it can reject.
@@ -2045,7 +2048,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         if (a === 'invite') return c.inviteMember({ ...fx.invite, email: forSave ? 'save-fails@example.test' : `person${n}@example.test` })
         if (forSave && a !== 'admin') return Promise.resolve(SKIP)
         return on(forSave ? active : i.members, n, id => (a === 'remove' ? c.removeMember(id) : c.setMemberRole(id, a)))
-      })),
+      }, true)),
     ]
     const laterWriteOps: fc.Arbitrary<Step>[] = [
       fc.boolean().map(all => step('markNoticesRead', c => {
@@ -2148,8 +2151,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     // The two sequences CI found (seeds -186923070 and 1663293565): the person demotes themselves (another Admin stands),
     // then makes a write only an Admin may. It is refused as forbidden before any save, so no save failed.
     const demoted: [Step[], Step][] = [[
-      [step('member-admin', c => c.setMemberRole(fx.otherMemberId, 'admin')), step('member-member', c => c.setMemberRole(fx.me.memberId, 'member'))],
-      t.serves('pause') ? step('pause', c => c.pause()) : step('setSetting', c => c.setSetting(fx.settingKey, fx.settingValue)),
+      [step('member-admin', c => c.setMemberRole(fx.otherMemberId, 'admin'), true), step('member-member', c => c.setMemberRole(fx.me.memberId, 'member'), true)],
+      t.serves('pause') ? step('pause', c => c.pause(), true) : step('setSetting', c => c.setSetting(fx.settingKey, fx.settingValue), adminSetting(fx.settingKey)),
     ]]
     test('a write that fails to save rejects with an AgentError, tells the person, and never changes the snapshot', async ({ signal }) => {
       let rejected = 0
@@ -2168,9 +2171,10 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         expect('e' in result, `${failing.name} rejects when it can't save`).toBe(true)
         expect('e' in result && result.e).toBeInstanceOf(AgentError)
         notices.forEach((n, i) => parse(AgentNoticeSchema, n, `notice ${i} of ${failing.name}`))
-        // A Member's write that only an Admin may make (the run demoted the person) is refused before any save: no save failed.
+        // A Member's write on an admin-only row (the run demoted the person) is refused before any save: no save failed.
+        // Any other write a Member is refused is a bug, so it falls through to the failed-save checks.
         const member = t.client.read().people.members.find(m => m.id === fx.me.memberId)?.role === 'member'
-        if (member && 'e' in result && (result.e as AgentError).code === 'forbidden') {
+        if (member && failing.adminOnly === true && 'e' in result && (result.e as AgentError).code === 'forbidden') {
           expect(notices.some(n => n.type === 'error' && n.code === 'forbidden'), `${failing.name} tells the Member it was refused`).toBe(true)
           expect(t.client.getSnapshot(), `after ${failing.name} was refused`).toBe(snap)
           return

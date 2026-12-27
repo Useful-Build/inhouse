@@ -274,6 +274,31 @@ export const withPaused = (t: ToolsData | null, key: string, paused: boolean): T
   t && t.details[key] ? { ...t, details: { ...t.details, [key]: { ...t.details[key], paused } } } : t
 export const replaceById = (list: MemberRecord[], m: MemberRecord) => (list.some(x => x.id === m.id) ? list.map(x => (x.id === m.id ? m : x)) : [...list, m])
 
+/** Whether two data slices carry the same value (the server's plain objects, arrays and primitives). */
+function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => sameData(v, b[i]))
+  }
+  const ao = a as Record<string, unknown>
+  const bo = b as Record<string, unknown>
+  const keys = Object.keys(ao)
+  return keys.length === Object.keys(bo).length && keys.every(k => Object.hasOwn(bo, k) && sameData(ao[k], bo[k]))
+}
+/**
+ * `next` with any slice that changed identity but holds the same data as `held` keeping `held`'s object. A refresh that
+ * brings back equal data then leaves `read()` and the derived values with the identities they had. `state` is never
+ * swapped: a rollback hands back its own snapshot, and a setting that `read()` doesn't carry still moves it.
+ */
+export function keepEqualSlices(held: Slices, next: Slices): Slices {
+  const equal = (Object.keys(next) as (keyof Slices)[]).filter(k => k !== 'state' && next[k] !== held[k] && sameData(next[k], held[k]))
+  if (equal.length === 0) return next
+  const copy = { ...next }
+  for (const k of equal) (copy as unknown as Record<string, unknown>)[k] = held[k]
+  return copy
+}
+
 export class HttpAgentBase {
   /** A 401, or a 403 that says the person isn't on the team (never invited, or removed): the signed-out state, whichever request met it. */
   protected static gone(err: AgentError): boolean {

@@ -27,7 +27,7 @@ import { readTools } from './tools'
 import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
 import type { ChatPageParts, Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -133,6 +133,8 @@ export class HttpAgentReads extends HttpAgentBase {
 
   /** Replaces the slices and tells the listeners. */
   protected commit(next: Slices) {
+    // A read that brings back the same data holds the slices already here, so `read()` and the derived values keep their identities.
+    next = keepEqualSlices(this.s, next)
     // What follows from the chats, the pause and the settings is worked out here, so every change to them (a read, a write, a
     // refusal taking one back) keeps it in step.
     // Each derived part is put in only when it differs from what `next.state` already holds: a rollback that hands back the
