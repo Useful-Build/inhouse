@@ -598,7 +598,8 @@ Old tab after a deploy
             must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
             (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
             release, then drops the older shape (route 84 did so with a header, now retired)
-  Covered:  e2e/route-chunk-failure.spec.ts (a read-ahead's failure keeps the tab, the visit reloads),
+  Covered:  e2e/route-chunk-failure.spec.ts (a failed read-ahead keeps typed search text, a failed visit reloads
+            even while Settings is still loading in the background),
             src/shell/page-chunks.test.ts (which failures count as only read ahead),
             src/shell/chunk-reload.test.ts (a held file, one reload)
   Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file)
