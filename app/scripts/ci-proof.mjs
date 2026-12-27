@@ -30,7 +30,7 @@
 // proving run skipped them only when its change reaches none of the image's inputs, so this tree's inputs are its base
 // tree's, which main's runs (or this proof's own base) already built and probed; nightly.yml probes main's image each
 // night either way. What reuse gives up is the queue's backstop for an input the derivation misses.
-// Every event may be proven by a PR run, but only REUSE_EVENTS may skip on one: a PR run's e2e shard builds its preview.
+// Every event may be proven by a PR run, but only REUSE_EVENTS may skip on one: a PR run is what later runs are proven by.
 //
 // On a miss it also asks whether an earlier run already listed the base's test ids (`idsRun`): a passed PR run whose
 // merge commit has exactly the base's tree, or a passed merge-queue run whose head commit has it, ran the base's own
@@ -251,6 +251,7 @@ async function commitTree(sha, deps) {
 async function idsRefusal(run, tree, deps) {
   const foreign = notOurs(run, deps.repo)
   if (foreign) return foreign
+  if (run.event !== 'pull_request' && run.event !== 'merge_group') return `it's a ${run.event} run (inventory-base.mjs looks those up by commit)`
   const short = await listRefusal(run, deps.read)
   if (short) return short
   if (run.event === 'merge_group') {
@@ -259,7 +260,6 @@ async function idsRefusal(run, tree, deps) {
     if (t.no) return t.no
     return t.tree === tree ? null : `it tested tree ${t.tree}`
   }
-  if (run.event !== 'pull_request') return `it's a ${run.event} run (inventory-base.mjs looks those up by commit)`
   const t = await orRefuse(() => testedByPr(run, tree, deps))
   if (t.no) return t.no
   return t.tree === tree ? null : `it tested tree ${t.tree}`

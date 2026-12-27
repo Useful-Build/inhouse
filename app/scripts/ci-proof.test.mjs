@@ -406,3 +406,16 @@ test('LIST_JOB is the ci.yml job that uploads test-ids', () => {
 test('the carry step the scorecard reads is in ci.yml', () => {
   expect(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')).toContain(`- name: ${CARRY_STEP}\n`)
 })
+
+// A merge-queue pass records its tree so a later run can reuse its test ids; dropping the event from the step's
+// condition would silently bring back the 12 to 17 minute base collects. Proof refusal is pinned in idsRun's tests.
+test('ci.yml records a merge-queue pass for its test ids (never as a proof)', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  const at = yml.indexOf("- name: Record this tree's proof")
+  expect(at).toBeGreaterThan(0)
+  const next = yml.indexOf('\n      - ', at + 10)
+  const block = yml.slice(at, next > at ? next : undefined)
+  const condition = /^ {8}if: (.+)$/m.exec(block)?.[1] ?? ''
+  expect(condition).toContain("needs.proof.outputs.proven == 'false'")
+  expect(condition).not.toContain("github.event_name != 'merge_group'")
+})
