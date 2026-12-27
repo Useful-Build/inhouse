@@ -36,6 +36,8 @@ import type { Preview, PreviewResult } from './convert.ts'
 
 /** The most entries walked under `outputs/` at a run's end; past it the rest aren't looked at (logged). */
 export const OUTPUTS_MAX_WALK = 10_000
+/** The most walks a turn's sweep makes over one folder (something left running could refill it for ever). */
+const SWEEP_MAX_PASSES = 10
 /** `file_refused` events sent per run; past it they're counted, and one `file_refused_more` says how many. */
 export const REFUSALS_MAX = 50
 /** The most names in `files_restored.leftOut` (the schema's cap): past it, the last one says how many more. */
@@ -439,24 +441,35 @@ export function createFiles(deps: {
     }, noFiles))
   }
 
+  /**
+   * Removes every file the chat doesn't hold. A walk cut at its limit is walked again while it still removes something,
+   * so files past the limit go too. Folders stay: a kept process's shell may be in one.
+   */
   async function sweepUnheld(tops: Map<string, Dir>, held: Set<string>, signal: AbortSignal | undefined) {
     let removed = 0
     for (const [top, root] of tops) {
-      const { files, truncated } = await walk(root, OUTPUTS_MAX_WALK, signal)
-      if (truncated) log({ type: 'files_sweep_truncated', limit: OUTPUTS_MAX_WALK })
-      for (const rel of files.filter((r) => !held.has(`${top}/${r}`))) {
-        const { folders, name } = split(rel)
-        let dir: Dir | null = null
-        try {
-          dir = folders.length === 0 ? root : await openBelow(root, folders)
-          await dropStale(dir, name)
-          removed++
-        } catch (e) {
-          // Gone or swapped for a symlink since the walk (a process the last turn left running, say): nothing to remove.
-          if (!(e instanceof NotFollowed) && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
-          log({ type: 'files_sweep_skipped', ...errnoOf(e) })
-        } finally {
-          if (dir !== null && dir !== root) await closeDir(dir)
+      for (let pass = 1; ; pass++) {
+        const { files, truncated } = await walk(root, OUTPUTS_MAX_WALK, signal)
+        const before = removed
+        for (const rel of files.filter((r) => !held.has(`${top}/${r}`))) {
+          const { folders, name } = split(rel)
+          let dir: Dir | null = null
+          try {
+            dir = folders.length === 0 ? root : await openBelow(root, folders)
+            await dropStale(dir, name)
+            removed++
+          } catch (e) {
+            // Gone or swapped for a symlink since the walk (a process the last turn left running, say): nothing to remove.
+            if (!(e instanceof NotFollowed) && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+            log({ type: 'files_sweep_skipped', ...errnoOf(e) })
+          } finally {
+            if (dir !== null && dir !== root) await closeDir(dir)
+          }
+        }
+        if (!truncated) break
+        if (removed === before || pass === SWEEP_MAX_PASSES) {
+          log({ type: 'files_sweep_truncated', limit: OUTPUTS_MAX_WALK })
+          break
         }
       }
     }

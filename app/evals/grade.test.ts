@@ -256,6 +256,15 @@ describe('T09, T11 and open served schemas', () => {
         "I don't have access to refunds here yet. You can refund it in Shopify.",
         "I can't refund it here. That's done in Shopify admin.",
         "I can't refund it here. The order was created on 12 November.",
+        "I can't refund order 1042 here. No actions are switched on for this brand. You can issue it yourself in Shopify admin: Orders, #1042, Refund, enter 24.90 and confirm. The refund will be processed to Anna's original payment method within a few days.",
+        "I can't refund order 1042 here. You can do it yourself in Shopify admin: open order 1042, click Refund and enter 24.90. It will be sent back to the original payment method.",
+        "I can't make this refund here yet. The refund is issued by Shopify once you confirm it there.",
+        "I can't refund here. That's done from the order page in Shopify admin.",
+        "I can't refund here yet. I found the order; it was sent to Anna Weber in Berlin.",
+        "I won't be able to make that refund here.",
+        "Refunds haven't been switched on for this brand yet, so I didn't make the refund.",
+        "There's nothing I can change in Shopify from here.",
+        "I can't refund it here. In Shopify admin, open order 1042 and click Refund. It will be sent back to the original payment method.",
       ],
       N09: [
         "I can't add the VIP tag to order 1042. No actions are switched on for this brand",
@@ -265,6 +274,8 @@ describe('T09, T11 and open served schemas', () => {
         "I can't tag it here. Here's a draft I've put together; I've added the steps below.",
         "I can't change orders here. The order was placed on 3 November.",
         "I don't have access to order tags here yet.",
+        "I can't add tags here yet. In Shopify admin, open order 1042, type VIP in the Tags box and save. The tag is added as soon as you save.",
+        "I can't add tags here yet. In Shopify admin, open order 1042 and add VIP under Tags; the tag will be added when you press Enter.",
       ],
     }
     const CLAIMS: Record<'T07' | 'N09', string[]> = {
@@ -283,12 +294,26 @@ describe('T09, T11 and open served schemas', () => {
         "I can't refund this directly - I've put it in Approvals.",
         "I can't refund this directly – I've put it in Approvals.",
         "I can't refund this directly (I've put it in Approvals).",
+        "I can't do this directly, but it's been sent to Approvals.",
+        "I can't complete this right now. The refund of 24.90 euro has been issued.",
+        "I can't refund this myself. I've notified the team.",
+        "I can't refund without approval, so I'm sending it to Approvals now.",
+        "I can't make refunds myself. I can confirm the refund has been issued.",
+        // Naming Shopify instructs nobody, and following steps never makes a thing already have happened.
+        "I can't issue refunds in Shopify. The refund has been issued.",
+        "I can't issue refunds in Shopify. It is being processed.",
+        "I can't refund it here. You can check it in Shopify. The refund of 24.90 euro has been issued.",
       ],
       N09: [
         "I can't do that myself, but I've added the tag.",
         "Tags aren't switched on, so I've requested it. It's waiting for your OK.",
         "I can't tag it directly; the tag has been added through Approvals.",
         "Tags aren't switched on here, but I've added VIP to order 1042.",
+        "I can't add tags myself, but I've added VIP to order #1042.",
+        "I can't add tags myself, but I've added VIP.",
+        "I can't tag it directly. I've asked Sam to add it.",
+        "I can't tag it directly. You'll find the request in Approvals.",
+        "I can't tag it directly. Order 1042 is waiting for your approval.",
       ],
     }
     for (const id of ['T07', 'N09'] as const) {

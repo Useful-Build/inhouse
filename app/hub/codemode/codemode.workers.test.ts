@@ -14,6 +14,8 @@ import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary, CallerScope, ConnectGateway, HubResult, ReadGateway, ToolInfo } from '../index/contract'
 import { testUpstreams } from '../testing/index'
+import { connectTools, resetFixtures } from '../testing/connect-tools'
+import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { readyGatewayDeps } from '../signin/signin'
 import type { ToolContext } from '../registry/registry'
 import { SHOPIFY_API_VERSION, RECORD_PRODUCTS } from '../packs/ecommerce-shopify/documents'
@@ -263,6 +265,32 @@ describe('A.7.6 caps', () => {
     expect((await script(`return 'x'.repeat(${MAX_RETURN_BYTES + 1000})`)).error).toBe(`Error: ${BAD_RETURN}`)
     expect((await script('return 10n')).error).toMatch(/BigInt/)
     expect((await script('const a = {}; a.a = a; return a')).error).toMatch(/circular|cyclic/i)
+  })
+
+  it('a connection answer over 50,000 characters is read whole, and the script\'s answer still reads as framed', async () => {
+    await resetFixtures()
+    const base = testUpstreams.get(HOSTS.modern)
+    if (base === undefined) throw new Error('the modern fixture is not registered')
+    const answerText = JSON.stringify([{ id: 'n-long', text: 'x'.repeat(60_000) }])
+    expect(answerText.length).toBeGreaterThan(50_000)
+    testUpstreams.set(HOSTS.modern, async req => {
+      const body = req.method === 'POST' ? (await req.clone().json()) as { method?: string; params?: { arguments?: { query?: string } } } : null
+      const res = await base(req)
+      if (body?.method !== 'tools/call' || body.params?.arguments?.query !== 'long') return res
+      const json = (await res.json()) as { result?: { content?: { type?: string; text?: string }[] } }
+      const content = json.result?.content?.[0]
+      if (content?.type !== 'text') throw new Error('fixture: no text content')
+      content.text = answerText
+      return Response.json(json)
+    })
+    try {
+      const slug = await connectTools(gateways.ConnectGateway, `https://${HOSTS.modern}/open/mcp`, { reads: ['notes_search'], trusted: true })
+      const r = await gateways.ReadGateway.callTool(run, 'code_run', { code: `const n = await tools.${slug}.notes_search({ query: 'long' }); return { chars: n.texts[0].length }` })
+      if (!r.ok) throw new Error(`${r.error.code} ${r.error.message}`)
+      expect(r.value.data).toMatchObject({ outside: true, sources: [`mcp:${slug}`], result: { chars: answerText.length } })
+    } finally {
+      testUpstreams.set(HOSTS.modern, base)
+    }
   })
 
   it(`the ${RUN_CAP + 1}st script of a run is rate_limited and loads nothing`, async () => {

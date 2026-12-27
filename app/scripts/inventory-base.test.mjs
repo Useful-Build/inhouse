@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 import { listRefusal } from './ci-proof.mjs'
-import { COLLECTOR, decide, sourceRuns } from './inventory-base.mjs'
+import { COLLECTOR, WAIT_MS, decide, sourceRuns, unitState } from './inventory-base.mjs'
 
 const BASE = 'a'.repeat(40)
 const run = (id, over = {}) => ({ id, head_sha: BASE, event: 'merge_group', status: 'completed', conclusion: 'success', run_attempt: 1, path: '.github/workflows/ci.yml', html_url: `u/${id}`, ...over })
@@ -94,6 +94,68 @@ describe('decide: reuse, or collect here and say why', () => {
   test('an API error collects here and names the error', async () => {
     const d = await decide(BASE, { read: async () => { throw new Error('GET x: 502') } })
     expect(d).toEqual({ run: null, why: 'the lookup failed (GET x: 502)' })
+  })
+})
+
+describe('a base the queue is still testing: its unit ids come from its unit shards', () => {
+  const shards = (over = {}, n = 8) => Array.from({ length: n }, (_, i) => ({ name: `unit (${i + 1}/8)`, status: 'completed', conclusion: 'success', ...over[i + 1] }))
+  const going = { status: 'in_progress', conclusion: null }
+  const lists = Array.from({ length: 8 }, (_, i) => ({ name: `unit-inventory-${i + 1}`, expired: false }))
+  /** `looks`: what each look at the run finds, `{ run, jobs }`; the last one stays. The clock moves only when it waits. */
+  const queue = (looks, { artifacts = lists, passed = [] } = {}) => {
+    let clock = 0, at = 0
+    const look = () => looks[Math.min(at, looks.length - 1)]
+    const now = () => clock
+    const wait = async ms => { clock += ms; at++ }
+    const read = async route => {
+      if (route.includes('&status=success')) return { workflow_runs: passed }
+      if (route.startsWith('actions/workflows/')) return { workflow_runs: look() ? [run(7, look().run)] : [] }
+      if (route.includes('/artifacts?')) return { artifacts }
+      if (route.includes('/jobs?')) return { jobs: look().jobs }
+      return run(7, look().run)
+    }
+    return decide(BASE, { read, wait, now }).then(d => ({ ...d, waited: clock }))
+  }
+
+  test('all its unit shards passed: their ids are taken while the run goes on, with no wait', async () => {
+    expect(await queue([{ run: going, jobs: [...shards(), { name: 'e2e (1/8)', ...going }] }])).toMatchObject({ run: null, unitRun: { id: 7 }, waited: 0 })
+  })
+  test('it waits for shards not made yet, then still going, and takes them once they pass', async () => {
+    const d = await queue([{ run: going, jobs: [] }, { run: going, jobs: shards({ 3: going }) }, { run: going, jobs: shards() }])
+    expect(d).toMatchObject({ unitRun: { id: 7 }, waited: 30_000 })
+  })
+  test('a shard that failed, was cancelled or was skipped (docs-only or proven) collects here at once', async () => {
+    for (const conclusion of ['failure', 'cancelled', 'skipped']) {
+      const d = await queue([{ run: going, jobs: shards({ 1: going, 5: { conclusion } }) }])
+      expect(d, conclusion).toMatchObject({ run: null, why: expect.stringContaining(`its unit (5/8) job is ${conclusion}`), waited: 0 })
+      expect(d.unitRun, conclusion).toBeUndefined()
+    }
+  })
+  test('shards that never finish stop the wait at its limit', async () => {
+    const d = await queue([{ run: going, jobs: shards({ 3: going }) }])
+    expect(d).toMatchObject({ run: null, why: expect.stringContaining("hadn't all passed after 8 minutes"), waited: WAIT_MS })
+    expect(d.unitRun).toBeUndefined()
+  })
+  test('a re-run, a short list of shards, or an ended run without them is never read', async () => {
+    expect(unitState(run(7, { ...going, run_attempt: 2 }), shards()).no).toContain('on attempt 2')
+    expect(unitState(run(7, going), shards({}, 7))).toEqual({})
+    expect(unitState(run(7), shards({}, 7)).no).toBe('it ended with 7 unit jobs')
+    expect(unitState(run(7), []).no).toBe('it ended with 0 unit jobs')
+  })
+  test('a run whose lists expired, or lost one, collects here instead of failing on the download', async () => {
+    for (const artifacts of [lists.map(a => ({ ...a, expired: true })), lists.slice(1)]) {
+      const d = await queue([{ jobs: shards() }], { artifacts, passed: [run(7)] })
+      expect(d).toMatchObject({ run: null, why: expect.stringContaining('of its 8 unit-inventory artifacts') })
+      expect(d.unitRun).toBeUndefined()
+    }
+  })
+  test('no queue run of the base collects here', async () => {
+    expect((await queue([])).why).toContain('no queue run is testing it')
+  })
+  test('ci.yml reads one list per unit shard, at the head and at the base', () => {
+    const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+    const matrix = yml.match(/\n {2}unit:\n[\s\S]*?shard: \[([\d, ]+)\]/)[1].replaceAll(' ', '')
+    expect([...yml.matchAll(/unit-inventory-\{([\d,]+)\}\.json/g)].map(m => m[1])).toEqual([matrix, matrix])
   })
 })
 

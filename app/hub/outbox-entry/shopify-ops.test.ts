@@ -264,6 +264,21 @@ describe('shopify.draft_order.create', () => {
       .toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
   })
 
+  it.each([
+    ['a newline', '#D1\nrefunded', false],
+    ['65 characters', 'D'.repeat(65), false],
+    ['a bidi mark', '#D1\u202e', false],
+    ['a line separator', '#D1\u2028', false],
+    ['64 characters', 'D'.repeat(64), true],
+  ])('a draft name with %s is taken only as one short plain line', async (_, name, plain) => {
+    const w = world()
+    const inner = w.fake.fetch
+    w.fake.fetch = async (q: Request) => new URL(q.url).pathname.endsWith('/graphql.json')
+      ? (await inner(q), new Response(JSON.stringify({ data: { draftOrderCreate: { draftOrder: { id: 'gid://shopify/DraftOrder/1001', name }, userErrors: [] } } }), { status: 200, headers: { 'X-Shopify-API-Version': '2026-10' } }))
+      : inner(q)
+    expect(await w.run(req('shopify.draft_order.create'))).toMatchObject(plain ? { ok: true, value: { ref: `draft order ${name}: 2 items` } } : { ok: false, sent: 'unknown' })
+  })
+
   it('an unknown variant is refused by Shopify: sent: no, no draft', async () => {
     const w = world()
     expect(await w.run(req('shopify.draft_order.create', { lines: [{ variantId: VARIANT(8888), quantity: 1 }] }))).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })

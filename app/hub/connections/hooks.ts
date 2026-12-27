@@ -104,8 +104,11 @@ export type RevokeContext = {
 }
 
 export type ConnectionHooks = {
-  /** `key`: a key's raw value, for a built connector's capability, which attaches it itself. Never logged or answered. */
-  credentialFor(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: Extract<CredentialClass, 'key' | 'access_token'>; key?: string }>>
+  /**
+   * `key`: a key's raw value, for a built connector's capability, which attaches it itself. Never logged or answered.
+   * `token`: the sign-in's envelope this very credential came from; the record may hold a newer one by the time it's read.
+   */
+  credentialFor(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: Extract<CredentialClass, 'key' | 'access_token'>; key?: string; token?: Envelope }>>
   beforeCall(ctx: BeforeCallContext): HubErrorCode | null
   afterCall(ctx: AfterCallContext): Promise<CallResult>
   write(ctx: WriteContext): Promise<CallResult>

@@ -34,6 +34,8 @@ export type WriteTokenRecord = {
   obtainedAtMs: number | null
   expiresAtMs: number | null
   scopes: string[]
+  /** The store that granted it. Absent on a record saved before it was kept. */
+  shop?: string
 }
 
 export type ShopifyWriteDeps = {
@@ -97,6 +99,9 @@ export function checkShopifyAccountState(status: HubResult<AccountStatus>, expec
   return null
 }
 
+/** A grant from another store than the configured one says nothing of this one. */
+const grantedElsewhere = (r: WriteTokenRecord, config: ShopifyConfig): boolean => r.shop !== undefined && r.shop !== config.shop
+
 export class ShopifyWriteCore {
   readonly #d: ShopifyWriteDeps
   #inflight: Promise<{ ok: true } | { ok: false; code: HubErrorCode; detail?: string }> | null = null
@@ -143,6 +148,7 @@ export class ShopifyWriteCore {
       obtainedAtMs: grant.startMs,
       expiresAtMs: grant.expiresAtMs,
       scopes: check.scopes,
+      shop: config.shop,
     })
     log('signin_grant', { accountId: SHOPIFY_WRITE_SIGNIN_ACCOUNT, code: 'ok', kid: token.kid, state: 'active' })
     return { ok: true }
@@ -160,23 +166,26 @@ export class ShopifyWriteCore {
     config: ShopifyConfig,
     upstream: Upstream,
     need: readonly ShopifyWriteScope[],
-  ): Promise<{ ok: true; token: string; envelope: Envelope; scopes: string[] } | { ok: false; code: HubErrorCode; detail?: string }> {
+  ): Promise<{ ok: true; token: string; envelope: Envelope; scopes: string[] } | { ok: false; code: HubErrorCode; detail?: string; saved?: number }> {
+    // `#tokensSaved` as this call's own grant left it: a failure after it is this call's, not another caller's new token.
+    let saved: number | undefined
     for (let attempt = 0; attempt < 2; attempt++) {
       const r = this.#read()
       // The second look follows a new grant: nothing more to ask Shopify for, so what it gave is what there is.
       const covers = r !== undefined && (attempt > 0 || need.every(s => r.scopes.includes(s)))
-      if (r?.token && covers && r.expiresAtMs !== null && this.#d.now() < r.expiresAtMs - EXPIRY_MARGIN_MS) {
+      if (r?.token && covers && !grantedElsewhere(r, config) && r.expiresAtMs !== null && this.#d.now() < r.expiresAtMs - EXPIRY_MARGIN_MS) {
         const opened = await open(ring, SHOPIFY_WRITE_SIGNIN_ACCOUNT, 'token', r.token)
         if (opened.ok && this.#d.now() < r.expiresAtMs - EXPIRY_MARGIN_MS) {
           return { ok: true, token: opened.plaintext, envelope: r.token, scopes: [...r.scopes] }
         }
       }
       const g = await this.#grant(ring, config, upstream)
-      if (!g.ok) return g
+      if (!g.ok) return { ...g, saved }
+      saved = this.#tokensSaved
       const granted = this.#read()
       if (need.length > 0 && granted !== undefined && !need.some(s => granted.scopes.includes(s))) return { ok: false, code: 'scope_mismatch', detail: `missing ${need[0]}` }
     }
-    return { ok: false, code: 'upstream_unavailable' }
+    return { ok: false, code: 'upstream_unavailable', saved }
   }
 
   /**
@@ -255,8 +264,8 @@ export class ShopifyWriteCore {
   /**
    * Stage 1 M3-S2 (N21): the write store's currency (`shop.currencyCode`), for the connect/status answer the product copies
    * into `connector_accounts`. Read with the write token at most once a day per store and kept; null when there's no
-   * config, no token or no readable answer (the product then refuses every refund). One query, no retry, and a failed read
-   * is remembered for `CURRENCY_RETRY_AFTER_MS` (for those credentials, until a new token), so a failing store isn't asked
+   * config, no token or no readable answer (the product then refuses every refund). A paused or disconnected store is never
+   * contacted: a kept currency still answers, else null. One query, no retry, and a failed read is remembered for `CURRENCY_RETRY_AFTER_MS` (for those credentials, until a new token), so a failing store isn't asked
    * again by every caller.
    */
   async currency(): Promise<string | null> {
@@ -283,11 +292,16 @@ export class ShopifyWriteCore {
       return null
     }
     try {
+      // Not a failed read, so nothing is remembered: the store is asked at once when it is back.
+      if (!(await this.#mayContact())) return null
       const ring = await this.#d.keyring()
       if (!ring.ok) return unread()
       const upstream = await this.#d.upstream()
       const acquired = await this.#acquire(ring.ring, config, upstream, [])
-      if (!acquired.ok) return unread()
+      if (!acquired.ok) {
+        saved = acquired.saved ?? saved
+        return unread()
+      }
       saved = this.#tokensSaved
       const answer = await postMutation(upstream, config, acquired.token, { query: SHOP_CURRENCY_QUERY, variables: {} }, this.#d.writeTimeoutMs)
       if (!answer.ok) {
@@ -314,8 +328,8 @@ export class ShopifyWriteCore {
 
   /**
    * The permissions the store has given the write app, from its newest grant, for the connect/status answer; null when
-   * there's no config or no grant yet. It never waits for Shopify: when an operation has none of the permissions that let
-   * it run, or Shopify refused one the grant lists, a new grant is asked for behind the answer, at most once per
+   * there's no config or no grant from this store yet. It never waits for Shopify: when an operation has
+   * none of the permissions that let it run, or Shopify refused one the grant lists, a new grant is asked for behind the answer, at most once per
    * `SCOPES_ASK_AGAIN_MS`, and a later call reads it. When Shopify gives none, the last one's stand.
    */
   grantedScopes(): string[] | null {
@@ -323,19 +337,26 @@ export class ShopifyWriteCore {
     const r = this.#read()
     if (!config || !r) return null
     const now = this.#d.now()
+    const elsewhere = grantedElsewhere(r, config)
     const lacking = Object.values(SHOPIFY_WRITE_OPS).some(op => !op.scopes.some(s => r.scopes.includes(s)))
-    const asked = Math.max(r.obtainedAtMs ?? 0, this.#d.store.get<number>(SCOPES_ASKED_KEY) ?? 0)
-    if ((lacking || r.token === null) && now - asked >= SCOPES_ASK_AGAIN_MS) {
+    // Another store's grant time says nothing of when this one was last asked.
+    const asked = Math.max(elsewhere ? 0 : (r.obtainedAtMs ?? 0), this.#d.store.get<number>(SCOPES_ASKED_KEY) ?? 0)
+    if ((elsewhere || lacking || r.token === null) && now - asked >= SCOPES_ASK_AGAIN_MS) {
       this.#d.store.put(SCOPES_ASKED_KEY, now)
       this.#renew(config).catch(() => log('hub_internal', { code: 'write_scopes_unrenewed' }))
     }
-    return [...r.scopes]
+    return elsewhere ? null : [...r.scopes]
   }
 
-  /** A new grant for `grantedScopes`, unless the store is paused or disconnected: no one can send it a write then. */
-  async #renew(config: ShopifyConfig): Promise<void> {
+  /** False for a paused or disconnected store (no one can send it a write then), or one whose state can't be read. */
+  async #mayContact(): Promise<boolean> {
     const status = await this.#d.accountStatus(SHOPIFY_WRITE_ACCOUNT)
-    if (!status.ok || status.value.paused || status.value.state === 'disconnected') return
+    return status.ok && !status.value.paused && status.value.state !== 'disconnected'
+  }
+
+  /** A new grant for `grantedScopes`. */
+  async #renew(config: ShopifyConfig): Promise<void> {
+    if (!(await this.#mayContact())) return
     const ring = await this.#d.keyring()
     if (ring.ok) await this.#grant(ring.ring, config, await this.#d.upstream())
   }

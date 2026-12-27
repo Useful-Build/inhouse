@@ -16,7 +16,7 @@ let queue: Promise<unknown> = Promise.resolve()
 export function drawDiagram(source: string, id: string, label: string, theme: DiagramTheme, scope: string): Promise<string> {
   const run = queue.then(async () => {
     checkSource(source)
-    return tidySvg(await drawInFrame(id, source, theme, scope), label, id)
+    return tidySvg(await drawInFrame(id, source, theme, scope), label, id, source)
   })
   // The next draw waits for this one whether it worked or not; its error reaches its own caller through `run`.
   queue = run.then(() => undefined, () => undefined)

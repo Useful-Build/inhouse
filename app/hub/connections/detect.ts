@@ -37,10 +37,10 @@
 import type { ConnectionDestinations, ConnectionEra, DetectOutcome, DetectResult, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
-import { HTTPS_ADDRESS, MCP_ADDRESS } from '../index/schemas'
+import { HTTPS_ADDRESS, MCP_ADDRESS, METADATA_ADDRESS } from '../index/schemas'
 import { closedEntryFor } from '../../shared/catalog'
 import { mixedLoginServer } from '../../shared/login-server'
-import { challengeScope, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, scopesFrom, scopeTokens, eventSplitter, withOfflineAccess } from '../oauth/http'
+import { challengeScope, jsonValuesOver, MCP_LIST_MAX_BYTES, MCP_LIST_MAX_VALUES, MCP_MAX_BYTES, scopesFrom, scopeTokens, eventSplitter, withOfflineAccess } from '../oauth/http'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -127,7 +127,7 @@ async function readText(res: Response, cap: number, signal: AbortSignal): Promis
 }
 
 /** A server-sent event stream read event by event, stopped at the message that answers `id` (a stream may stay open). */
-async function readStream(res: Response, id: number, cap: number, signal: AbortSignal): Promise<Obj | null> {
+async function readStream(res: Response, id: number, cap: number, signal: AbortSignal, maxValues?: number): Promise<Obj | null> {
   if (!res.body) return null
   const reader = res.body.getReader()
   const decoder = new TextDecoder('utf-8')
@@ -141,6 +141,7 @@ async function readStream(res: Response, id: number, cap: number, signal: AbortS
       if (total > cap) throw new Stop('answer_too_large')
       for (const event of events.push(decoder.decode(value, { stream: true }))) {
         const data = event.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n')
+        if (maxValues !== undefined && data.length > 0 && jsonValuesOver(data, maxValues)) throw new Stop('answer_too_large')
         const message = parseJson(data)
         if (isObj(message) && message.id === id && ('result' in message || 'error' in message)) return message
       }
@@ -165,7 +166,7 @@ function sessionOf(res: Response): string | null {
 }
 
 /** What a POST's answer is: a redirect, a challenge page, a refusal to sign in, a JSON-RPC message, or something else. */
-async function readProbe(res: Response, id: number, cap: number, signal: AbortSignal): Promise<Verdict> {
+async function readProbe(res: Response, id: number, cap: number, signal: AbortSignal, maxValues?: number): Promise<Verdict> {
   const status = res.status
   if (status >= 300 && status < 400) {
     await cancel(res)
@@ -189,10 +190,11 @@ async function readProbe(res: Response, id: number, cap: number, signal: AbortSi
     throw new Stop('unreachable')
   }
   if (type.includes('text/event-stream')) {
-    const message = await readStream(res, id, cap, signal)
+    const message = await readStream(res, id, cap, signal, maxValues)
     return message ? { v: 'rpc', message, session: sessionOf(res) } : { v: 'other' }
   }
   const text = await readText(res, cap, signal)
+  if (maxValues !== undefined && jsonValuesOver(text, maxValues)) throw new Stop('answer_too_large')
   const message = parseJson(text)
   if (isObj(message) && message.jsonrpc === '2.0' && ('result' in message || 'error' in message)) return { v: 'rpc', message, session: sessionOf(res) }
   // A page with no content type that says so: still not a tool.
@@ -263,7 +265,8 @@ class Run {
   /** A POST of one JSON-RPC request to the pasted address. */
   post(url: string, headers: Record<string, string>, id: number, method: string, params: Obj): Promise<Verdict> {
     const body = JSON.stringify({ jsonrpc: '2.0', id, method, params })
-    return this.request({ method: 'POST', url, own: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body }, (res, signal) => readProbe(res, id, method === 'tools/list' ? this.limits.listBytes : this.limits.probeBytes, signal))
+    const list = method === 'tools/list'
+    return this.request({ method: 'POST', url, own: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body }, (res, signal) => readProbe(res, id, list ? this.limits.listBytes : this.limits.probeBytes, signal, list ? MCP_LIST_MAX_VALUES : undefined))
   }
 
   /** A GET of a metadata address (the hop is a server's to name, so a refusal of it is `metadata_address_refused`). */
@@ -303,8 +306,11 @@ export function issuerDocumentAddresses(issuer: URL): string[] {
 
 const MAX_ADDRESS = 2048
 
-/** An address a server named, as a destination: public (static check) and exact (no query, fragment or user part). */
-function namedAddress(raw: unknown, required: boolean): string | null {
+/**
+ * An address a server named, as a destination: public (static check) and exact (no fragment or user part). Only a
+ * metadata address may carry a query (RFC 9728 allows one), and its query may name no secret.
+ */
+function namedAddress(raw: unknown, required: boolean, metadata = false): string | null {
   if (raw === undefined || raw === null) {
     if (required) throw new Stop('metadata_unreadable')
     return null
@@ -313,7 +319,7 @@ function namedAddress(raw: unknown, required: boolean): string | null {
   // unreadable here, before it is sent or answered.
   if (typeof raw !== 'string' || raw.length > MAX_ADDRESS) throw new Stop('metadata_unreadable')
   if (staticRefusal(raw) !== null) throw new Stop('metadata_address_refused')
-  if (!HTTPS_ADDRESS.test(raw)) throw new Stop('metadata_unreadable')
+  if ((metadata && secretQuery(raw)) || !(metadata ? METADATA_ADDRESS : HTTPS_ADDRESS).test(raw)) throw new Stop('metadata_unreadable')
   return raw
 }
 
@@ -329,7 +335,7 @@ async function resourceDoc(run: Run, target: URL, named: string | null, onBad: '
     ? [named]
     : [`${target.origin}/.well-known/oauth-protected-resource${target.pathname === '/' ? '' : target.pathname}`, ...(target.pathname === '/' ? [] : [`${target.origin}/.well-known/oauth-protected-resource`])]
   for (const raw of addresses) {
-    const address = namedAddress(raw, true)!
+    const address = namedAddress(raw, true, true)!
     const d = await run.doc(address)
     if (d.v === 'bad') {
       if (onBad === 'refuse') throw new Stop('metadata_unreadable')
@@ -393,7 +399,7 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
   let doc: Obj | null = null
   let docAddress: string | null = null
   for (const address of documentAddresses) {
-    const checked = namedAddress(address, true)!
+    const checked = namedAddress(address, true, true)!
     const d = await run.doc(checked)
     if (d.v === 'bad') throw new Stop('metadata_unreadable')
     if (d.v === 'doc') {

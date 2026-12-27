@@ -634,7 +634,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
             host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
-            exact address, and one whose parameter names a key, a token, a secret or a password is refused,
+            exact address, and one whose parameter names a key, a token, a secret or a password (or is exactly `auth`,
+            `sig`, `signature`, `pwd`, `pass` or `jwt`) is refused,
             `address_secret_query`, with advice to add the key in the next step), asks it with no login and says in one
             line what is asked ("Asking <host> what it needs. No login is sent."). An address whose first answer is a
             307 or 308 to another address on the same origin is asked there instead, once (never a known server's), and
@@ -643,8 +644,11 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             at the well-known address describes one, whatever the challenge says (none at all included), or, with no
             resource metadata, when the endpoint's origin publishes a login server's RFC 8414 document (then no
             `resource` is sent); a challenge naming another scheme, or a 403, is a key. The resource metadata may name
-            the endpoint or a same-origin path prefix of it. A prepare refused for the brand's cap, a name another tool
-            uses, a name Inhouse keeps, a key with no place or a refused address says which, in its own sentence. A name
+            the endpoint or a same-origin path prefix of it, and its address may carry a non-secret query (such as
+            `?tenant=acme`), which is read and bound; a query naming a secret is `metadata_unreadable`, and an issuer
+            or login server endpoint with a query is refused too. A prepare refused for the brand's cap, a name another tool
+            uses, a name Inhouse keeps (its own, or the first word of one of its tools' names,
+            such as Orders or Products, for a tool not connected before), a key with no place or a refused address says which, in its own sentence. A name
             may use letters, numbers, spaces and . & ' ( ) + / , : - (40 at most). A tool that was removed can be
             connected again under the same name: it starts at a new generation, so nothing approved before the remove
             applies. Every refusal is one sentence of ours from the fixed list (`app/shared/connect-reasons.ts`) with
@@ -801,7 +805,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             connection holds (500 tools, or 2 MiB of their text) the first by name are stored, the ones already held
             first, and the page counts the rest (`[data-not-stored]`: "<n> more tools aren't shown. One connection holds
             up to 500 tools, fewer when their descriptions and inputs are long."). A vendor that lists its whole API in one page
-            (Klaviyo, about 350 tools past 4 MiB) is read up to 8 MiB a page and 12 MiB a list (a call's answer keeps
+            (Klaviyo, about 350 tools past 4 MiB) is read up to 8 MiB a page and 12 MiB a list, a page holding at most
+            one million JSON values, so a smaller page can be refused too (a call's answer keeps
             4 MiB), and Confirm and connect names every tool shown in one body of up to 128 KiB (route 169; Gorgias's
             250 tools were refused at the usual 16 KiB as "That isn't allowed"). A tool's inputs are held to 64 KiB, 12
             levels and 500 property entries (Mailchimp's campaign create and edit take 232 and 231, and were left out at
@@ -1321,9 +1326,10 @@ only)
             took the pencil, cancelled or saved is dropped: it never reopens the form or replaces their words. A Member sees nothing there. The Sign-in line ends with when it signed in ("Signed in at
             <login host> today at 9:41" / "on Dec 2 at 9:41", the hub's `signedInAtMs`). A sign-in that uses a
             hand-registered app shows an Admin the row "App" with its Client ID (`[data-client-id]`, never the secret)
-            and "Replace app" (view.ts `appRowOf`); an app saved before the hub kept its Client ID (a login server with no
-            registration that has signed in, unless the catalog says it signs in through our ID page alone) shows
-            "Its ID isn't shown here." (`[data-client-id-unshown]`) with the same Replace app: a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
+            and "Replace app" (view.ts `appRowOf`). The hub records which client a sign-in used, so a sign-in through our ID page
+            or a registration shows no row; a hand-registered app whose Client ID isn't held (and, for a sign-in saved before
+            the source was recorded, a login server with no registration that has signed in, unless the catalog says it signs
+            in through our ID page alone) shows "Its ID isn't shown here." (`[data-client-id-unshown]`) with the same Replace app: a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
             empties on send) and saves through route 166; over a working login it says "<name> moves to Sign in again
             until someone signs in with the new app. Its tools and permissions stay as they are.", and the hub drops
             the old login (no revoke at the provider) and moves the tool to Sign in again (or waits for its sign-in
@@ -1400,9 +1406,9 @@ only)
             was confirmed, not its text); no e2e drives the trust switch; the Connection list's "Last read" is the hub's last answered
             read (stamped at most once a minute); a 403 `insufficient_scope` while the tool is used answers
             `scope_mismatch` with no state of its own: the hub keeps the scopes (`stepUp`) and the sign-in line says "Sign in
-            again to allow this", with a "Sign in again" button beside it for an Admin; a login server with no
-            registration that signs in through our ID page and isn't in the catalog as such also shows "Its ID isn't
-            shown here." with Replace app (the page can't tell it from an app saved before the hub kept its ID);
+            again to allow this", with a "Sign in again" button beside it for an Admin; a sign-in saved before
+            the hub recorded its client source, to a login server with no registration that takes our ID page and isn't in
+            the catalog as such, shows "Its ID isn't shown here." with Replace app until someone signs in again;
             Replace app drops the old login without revoking
             it at the provider; no e2e drives the pencil, Check now, Replace app or the search, and no browser run
             measures the off-screen rows
@@ -1541,7 +1547,11 @@ Tools: connected by address (Stage 1 M4; the server side)
             refused (its confirmed tools no longer fit the snapshot) gets no such grace, and calls stop at once; a
             sign-in no renewal can bring back (its access token expired or the server refused it with no refresh token
             held, or the client it renews with is gone) ends (`sign_in_again`, "Sign in again"), never `unavailable`
-            ("isn't answering"); a server's 401 to a sign-in that holds a refresh token renews the token once, whatever
+            ("isn't answering"); so does one whose renewals are answered 15 times in a row with a success that can't be
+            read (no token and no error, or an `expires_in` or `refresh_token` of the wrong kind), at least 55 minutes
+            of backoff; a 429, a 5xx, a timeout or a named refusal never counts toward that and starts the run again
+            (hub/oauth/renewal.property.test.ts; the count is held in memory, so a restarted connection object starts
+            it again); an ended login keeps no earlier error beside "Sign in again"; a server's 401 to a sign-in that holds a refresh token renews the token once, whatever
             its expiry says (calls refused together renew once), and a list or handshake is sent again with the new
             token (a `tools/call` that may have left is never sent twice: the next call uses the new token); a read
             or a write already under way stops only on a change that concerns it (its own tool's mode, definition or
@@ -1582,9 +1592,12 @@ Tools: connected by address (Stage 1 M4; the server side)
             `invalid_args`, on a brand's own tool too, and an `inhouse` tool's refused arguments carry them as well; a
             connection's are framed and captured as its data) (an error whose only payload is
             `structuredContent` carries that JSON as its text; one with nothing to hand on, and a script's read, still
-            get the bare refusal), and one past 128 KB is cut, never refused (S-21: what fits, in order, then a last
-            part "cut here: N more bytes"; the leak check reads the whole kept answer, JSON cut short included, and a
-            dense answer is cut to the ids it can read; a tool's call, a read's or a write's, waits up to 60 s, S-23); a
+            get the bare refusal), and one past 128 KB is cut, never refused (S-21: what fits, in order, then the
+            `cutBytes` field says how many text bytes were left out, which the egress says as our `cutNote` beside the
+            server's content and a write appends after its joined text; the leak check reads the whole kept answer,
+            JSON cut short included, and a dense answer is cut to the ids it can read; a tool's call, a read's or a
+            write's, waits up to 60 s, S-23; a built connector keeps its own 20 s fetch and 30 s call deadline, not
+            S-23's 60 s); a
             call to an untrusted connection carrying another tool's data is refused in plain words before anything is
             sent ("too long" for arguments the leak check can't read); routes 71 and 72 take a connection's id (pause
             hides its tools; an open connection has nothing to disconnect) A confirmed write tool's call (Stage 1 M4-W2,
@@ -1596,7 +1609,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             `code_run` runs a script over `shop.graphql` and `tools.<server>.<tool>` (Shopify's read tools and trusted
             connections only, the brand's Slack connection among them once trusted; an untrusted one isn't there and
             isn't described), with 200 calls, 32 MiB read, 120 s, 24 KB returned and one call in flight across all of
-            them (S-22, Wasim 2026-12-03; a Shopify THROTTLED answer holds the script's later Shopify calls until the
+            them (S-22, Wasim 2026-12-03; a script that holds all 32 MiB as parsed data may exceed the Dynamic Worker's
+            memory and fails closed with no answer; a cancelled run holds its code id for 125 s, its 120 s deadline plus
+            a 5 s margin; a connection's answer over 50,000 characters is read whole, and the script's answer still
+            reads as framed outside data; a Shopify THROTTLED answer holds the script's later Shopify calls until the
             wait it gave has passed, each refused with "retry after N ms", never past the script's deadline; an HTTP 429
             from Shopify counts the same, with its Retry-After); code mode is listed while Shopify is connected or
             (S-25) while a trusted connection has a read tool, so pausing Shopify no longer stops scripts over trusted
@@ -1637,7 +1653,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             server/egress/mcp-writes.test.ts, hub/connections/write-call.test.ts, e2e/api/connections.spec.ts,
             e2e/api/connections-tools.spec.ts, e2e/api/mcp-reads.spec.ts, e2e/api/code-run.spec.ts,
             hub/codemode/code-run.workers.test.ts, hub/codemode/proposals.workers.test.ts,
-            hub/codemode/{tools-binding,code-script,isolates,script-bytes,proposals,list-cap}.test.ts,
+            hub/codemode/codemode.workers.test.ts (a connection answer over 50,000 characters is read whole and the
+            script's answer is still framed), hub/codemode/{tools-binding,code-script,isolates,script-bytes,proposals,list-cap}.test.ts,
             server/egress/script-proposals.test.ts, server/do/brand-agent/script-runs.test.ts,
             hub/codemode/caps.property.test.ts, hub/connections/read.test.ts, hub/connections/names.property.test.ts,
             hub/registry/connections.test.ts, server/egress/hub-reads.test.ts, server/api/tools.test.ts,
