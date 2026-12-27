@@ -117,8 +117,6 @@ export class Tab {
   streamed: ChatMessage[] = []
   history: Stored | null = null
   cards: Record<string, string> = {}
-  /** File notes that came after their turn's end was shown, and what the live thread has between the two. */
-  readonly afterEnd = new Set<string>()
   /** The job as the server last told this tab, read when the job's card reads it (JobStatus.tsx). */
   private job: Job | null = null
   /** Events the browser's schema couldn't read: it skips them, so the person never sees them. */
@@ -205,10 +203,6 @@ export class Tab {
     if (ev.type === 'question.updated') changed.add(ev.questionId)
     if (ev.type === 'action.updated') changed.add(ev.actionId)
     if (jobKey(this.view) !== jobKey(before)) this.job = this.chat.h.core.chatJob(this.chat.id)
-    if (ev.type === 'file.refused' && before.turns[ev.turnId]?.state !== 'live') {
-      const from = this.streamed.findLastIndex(m => m.id === `${ev.turnId}.x` || m.id === `${ev.turnId}.f`)
-      for (const m of this.streamed.slice(from + 1)) this.afterEnd.add(m.id)
-    }
     if (ev.type !== 'run.finished') return
     await this.chat.h.say(this.ws, { type: 'detach', runId })
     this.following = null

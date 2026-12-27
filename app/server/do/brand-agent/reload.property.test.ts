@@ -6,7 +6,7 @@
 // One property: a random task on the real engine (chat-script.ts), seen by a tab that watched from the start, by tabs
 // that reloaded somewhere in the middle and by one opened after the end, all three on the browser's own functions
 // (chat-readers.ts). At the end they show the same messages in the same order, the same files, steps, helpers and cards
-// and the same end of the job. `RULES` names every place where they may differ on purpose; there is no other. The second
+// and the same end of the job. `smallPrint` is the one place where they may differ on purpose. The second
 // half holds the script complete: a new kind of event or part fails here until someone says what a reload does with it.
 import { env } from 'cloudflare:workers'
 import { fc } from '@fast-check/vitest'
@@ -27,20 +27,12 @@ import type { Move } from '../../testing/brand-agent/chat-script.ts'
 
 // ---------- where a reload may differ, on purpose ----------
 
-const RULES = {
-  /**
-   * Two lines keep their words and lose their small print. A question's card that came after its turn was stored is drawn
-   * from the question's own row (db/chats.ts), with the time and the model of the message it stands under. A failed
-   * turn's line has the time its runner let go, a moment after the failure an open tab was told of.
-   */
-  smallPrint: (line: string) => (/^t_[^ ]+\.[qf] /.test(line) ? line.replace(/ \| [^|]* at \d+ \| turn /, ' | turn ') : line),
-  /**
-   * A file that couldn't be saved while a stopped turn let go: its note comes after the turn's end was shown, so an open
-   * tab has it at the foot of the thread. The stored thread has it with its turn, and that is the order that stays
-   * (notes.ts `mergeHistory`). The note is there either way; only its place isn't held.
-   */
-  lateNotePlace: (ids: readonly string[], late: ReadonlySet<string>) => ids.filter(id => !late.has(id)),
-}
+/**
+ * Two lines keep their words and lose their small print. A question's card that came after its turn was stored is drawn
+ * from the question's own row (db/chats.ts), with the time and the model of the message it stands under. A failed
+ * turn's line has the time its runner let go, a moment after the failure an open tab was told of.
+ */
+const smallPrint = (line: string) => (/^t_[^ ]+\.[qf] /.test(line) ? line.replace(/ \| [^|]* at \d+ \| turn /, ' | turn ') : line)
 
 /** What a known fault leaves out of the comparison: messages one side doesn't have, and turns that stand elsewhere. */
 interface Allowed { unsaid: string[]; misplaced: string[] }
@@ -76,6 +68,26 @@ const KNOWN_FAULTS: { sees: string; turns: string; allows: (turnId: string) => P
     says: /the order differs/,
   },
   {
+    // The turn before it has ended and only its runner still holds the place, so the open tab shows the message as starting; the server never claimed it.
+    sees: 'a message stopped right after the turn before it ended leaves the thread, with its question',
+    turns: `source = 'person' AND claimed_at_ms IS NULL AND outcome IN ('stopped', 'interrupted') AND 'turn.finished' = (
+      SELECT json_extract(e.json, '$.type') FROM events e JOIN turns a ON a.turn_id = e.turn_id AND a.started_at_ms IS NOT NULL
+        WHERE e.run_id = turns.run_id AND json_extract(e.json, '$.type') IN ('turn.started', 'turn.finished')
+          AND e.seq < (SELECT MAX(seq) FROM events WHERE run_id = turns.run_id AND turn_id = turns.turn_id) ORDER BY e.seq DESC LIMIT 1)`,
+    allows: turnId => ({ unsaid: [`${turnId}.u`, `${turnId}.x`] }),
+    script: [SEND, { do: 'wait', ms: 120_000 }, { do: 'wait', ms: 120_000 }, SEND, { do: 'stop', late: false }],
+    says: /a message differs/,
+  },
+  {
+    // The job began in an earlier run, so a tab opened since doesn't know the answer's turn is the job's: it says a failure the job carries on from, and has no Try again on the others.
+    sees: "in a tab reloaded while a long job waited on its question, the answer's failure shows as if there were no job",
+    turns: `source = 'question' AND outcome = 'failed'
+      AND run_id <> (SELECT r.run_id FROM turns r WHERE r.job_id = turns.job_id AND r.job_n = 0)`,
+    allows: turnId => ({ unsaid: [`${turnId}.f`] }),
+    script: [SEND, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'in the turn' }, { do: 'reload' }, { do: 'refuse the next start', why: 'rejected' }, { do: 'answer' }],
+    says: /a message differs/,
+  },
+  {
     // The page looks for owed cards among the turns it shows a message of (db/chats.ts `page`).
     sees: "a question asked by a turn with nothing else to show (it took in an answer, or checked back) loses its card",
     turns: "source IN ('question', 'check_back') AND parts_n = 0",
@@ -99,14 +111,14 @@ const allowed = (h: Harness, chatId: string): Allowed => {
 }
 
 /** The first thing `tab` shows that the stored thread doesn't, or the other way round, in words; null when they agree. */
-function firstDifference(tab: Seen, stored: Seen, late: ReadonlySet<string>, { unsaid, misplaced }: Allowed): string | null {
-  const [live, after] = [tab.messages, stored.messages].map(ms => new Map(ms.map(m => [m.split(' | ')[0]!, RULES.smallPrint(m)])))
+function firstDifference(tab: Seen, stored: Seen, { unsaid, misplaced }: Allowed): string | null {
+  const [live, after] = [tab.messages, stored.messages].map(ms => new Map(ms.map(m => [m.split(' | ')[0]!, smallPrint(m)])))
   const differ = (what: string, a: unknown, b: unknown) => `${what}\n    in the tab:     ${typeof a === 'string' ? a : JSON.stringify(a) ?? 'nothing'}\n    after a reload: ${typeof b === 'string' ? b : JSON.stringify(b) ?? 'nothing'}`
   for (const id of new Set([...after!.keys(), ...live!.keys()])) {
     if (unsaid.includes(id)) continue
     if (live!.get(id) !== after!.get(id)) return differ('a message differs', live!.get(id), after!.get(id))
   }
-  const [a, b] = [tab.ids, stored.ids].map(all => all.filter(id => !unsaid.includes(id))).map(ids => RULES.lateNotePlace(ids, late).filter(id => !misplaced.includes(id.split('.')[0]!)))
+  const [a, b] = [tab.ids, stored.ids].map(all => all.filter(id => !unsaid.includes(id) && !misplaced.includes(id.split('.')[0]!)))
   const at = b!.findIndex((id, i) => id !== a![i])
   if (at >= 0) return differ(`the order differs at message ${at + 1}`, a!.slice(at), b!.slice(at))
   for (const [id, was] of Object.entries(stored.turns)) {
@@ -149,7 +161,7 @@ async function check(moves: readonly Move[], faults = true): Promise<{ events: S
     }
     for (const t of tabs) {
       if (t.unread.length > 0) throw wrong(`${t.name} couldn't read an event: ${t.unread[0]}`)
-      const difference = firstDifference(t.seen(), after, t.afterEnd, faults ? allowed(h, chat.id) : { unsaid: [], misplaced: [] })
+      const difference = firstDifference(t.seen(), after, faults ? allowed(h, chat.id) : { unsaid: [], misplaced: [] })
       if (difference !== null) throw wrong(`${t.name}: ${difference}`)
     }
   }, playOptions)
@@ -191,6 +203,8 @@ const FIXED: Move[][] = [
   [SEND, { do: 'refuse the next start', why: 'budget_busy' }, { do: 'end', how: 'max_turns' }, { do: 'server turn', source: 'fix' }],
   // A question's card that came after its turn's end stood under the end line of the job's step behind it.
   [SEND, { do: 'server turn', source: 'fix' }, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'after it' }, { do: 'answer' }],
+  // So did a note about a file that couldn't be saved, which put the next question above the stopped answer's end line in a reloaded tab.
+  [SEND, SEND, { do: 'stop', late: true }, { do: 'reload' }, { do: 'ask', card: 'after it' }],
   // A stopped answer's end line, held while the answer could still become a job, came under the next turn's failure.
   [SEND, { do: 'server turn', source: 'fix' }, { do: 'refuse the next start', why: 'model_off' }, { do: 'interrupt' }],
   // A job that ended while it waited on its question went on as running in an open tab.

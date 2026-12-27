@@ -250,7 +250,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
             not for a scripted refusal; after a reload, a message a pause cancelled, or a long job's step a Cancel
             stopped, stands above the answer it waited behind, a message put back to wait for money stands below a newer one
-            answered first though the open tab has it above, a question asked by a turn with nothing else to show has no card in the thread, and a long job's step
+            answered first though the open tab has it above, a question asked by a turn with nothing else to show has no card in the thread, a message stopped just after the turn before it ended is gone with its question, a tab reloaded while a long job waited
+            on its question says the answer's own failure as if there were no job, and a long job's step
             cut by a message that was taken back says "You stopped your Inhouse agent." though the open tab didn't
             (`KNOWN_FAULTS` in reload.property.test.ts)
 

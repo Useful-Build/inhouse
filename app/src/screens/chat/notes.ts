@@ -51,16 +51,22 @@ export const CONNECTION_TEXT = {
 } as const
 
 /**
- * Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). A question's card
- * that comes after its turn's end (`<turnId>.q`), maybe after another turn's lines too, goes under what its own turn said,
- * where the stored history has it (db/chats.ts `page`).
+ * Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). Two lines can come
+ * after their turn's end, even after another turn's lines, and go where the stored history has them (db/chats.ts `page`,
+ * projection.ts): a question's card (`<turnId>.q`) under what the turn said, a file that wasn't saved (`<turnId>.r.<name>`)
+ * above its end line.
  */
 export function upsert(messages: ChatMessage[], m: ChatMessage): ChatMessage[] {
   const i = messages.findIndex(x => x.id === m.id)
   if (i < 0) {
-    const under = m.role !== 'agent' || m.id !== `${m.trace}.q` ? -1
-      : messages.findLastIndex(x => (x.role === 'agent' ? x.trace === m.trace && x.part.type !== 'error' : x.id === `${m.trace}.u`))
-    return under < 0 ? [...messages, m] : [...messages.slice(0, under + 1), m, ...messages.slice(under + 1)]
+    const [turn, row] = m.id.split('.')
+    const mine = (x: ChatMessage) => x.id.startsWith(`${turn}.`)
+    // The turn's lines that stay under this one: its notes (r, l) and its end line (x, f).
+    const under = row === 'q' ? 'rlxf' : row === 'r' ? 'xf' : null
+    if (under === null || !messages.some(mine)) return [...messages, m]
+    const last = messages.findLastIndex(x => mine(x) && !under.includes(x.id.split('.')[1]!))
+    const at = last >= 0 ? last + 1 : messages.findIndex(mine)
+    return [...messages.slice(0, at), m, ...messages.slice(at)]
   }
   const next = messages.slice()
   next[i] = m
