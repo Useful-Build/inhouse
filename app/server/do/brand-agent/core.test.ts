@@ -601,6 +601,16 @@ describe('ingest and the session (4.5, 4.7)', () => {
     expect(typesOf(h.events(a.runId)).slice(-3)).toEqual(['turn.finished', 'file', 'run.finished'])
   }))
 
+  it("a file's page count rides from the runner's event to the chat's file event", () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-prt01'))
+    await settle()
+    const sha = 'e'.repeat(64)
+    h.files.pending.set(`c1 ${a.turnId} outputs/r.pdf ${sha}`, { id: 'f_EEEEEEEEEEEEEEEEEEEEEE', chatId: 'c1', kind: 'output', path: 'outputs/r.pdf', name: 'r.pdf', contentType: 'application/pdf', bytes: 10, sha256: sha, turnId: a.turnId })
+    h.push(a.turnId, ev.started(), ev.fileCounted('outputs/r.pdf', sha, 12), ev.checkpoint(2, null, null), ev.success(), ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null }))
+    await settle()
+    expect(h.events(a.runId).find(e => e.type === 'file')).toMatchObject({ fileId: 'f_EEEEEEEEEEEEEEEEEEEEEE', parts: 12 })
+  }))
+
   // Ways it can fail, written first: a file the server saved for a live turn (a connected tool's picture) is shown
   // without its confirm, takes a runner event's place in the order, comes out of order when several wait, or is shown
   // for a turn that is over.

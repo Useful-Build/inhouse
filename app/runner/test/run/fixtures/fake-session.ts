@@ -66,6 +66,7 @@
 //                      that at once, then waits for its calls still open and writes their answers, by toolUseId, to
 //                      `tool-replies.json` in its cwd before it ends);
 //                      `crash`: then exits with code 3, no terminal event
+//   parts              sends a `file_saved` event with `parts`, then finished
 //   late-title         sends one `Bash` audit entry and awaits its answer, then finished, then a `title` event
 //                      (`Best sellers by channel`), as a streaming run's title comes after its end
 // Every stop message it gets is written to `stop-message.json` in its cwd, as sent.
@@ -497,6 +498,12 @@ channel.onMessage((line) => {
       // What the root told this session about previews, then a deck's preview event: the root passes it on from v8 only.
       event({ type: 'sdk', message: { type: 'previews', previews: (raw as { previews?: boolean }).previews ?? null }, truncated: false })
       event({ type: 'file_preview', path: 'outputs/deck.pptx', sha256: '0'.repeat(64), pages: 3 })
+      finished()
+      end()
+      break
+    case 'parts':
+      // A saved file with its sheet count: the root passes `parts` on from v12 only.
+      event({ type: 'file_saved', path: 'outputs/book.xlsx', bytes: 1, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', sha256: '0'.repeat(64), parts: 3 })
       finished()
       end()
       break

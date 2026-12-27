@@ -283,7 +283,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       case 'file_saved':
         progress()
         this.sql.exec('INSERT INTO turn_effects (turn_id, seq, kind, json) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
-          t.turn_id, ev.seq, 'confirm', JSON.stringify({ path: ev.path, sha256: ev.sha256 }))
+          t.turn_id, ev.seq, 'confirm', JSON.stringify({ path: ev.path, sha256: ev.sha256, parts: ev.parts }))
         return false
       case 'file_preview':
         progress()
@@ -598,14 +598,14 @@ export class AgentCoreIngest extends AgentCoreStart {
           `SELECT e.seq, e.kind, e.json, t.chat_id, t.run_id FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id
             WHERE e.turn_id = ? ORDER BY e.seq LIMIT 1`, turnId).toArray()[0]
         if (!row) break
-        const { path, sha256, pages } = JSON.parse(row.json) as { path: string; sha256: string; pages?: number | null }
+        const { path, sha256, pages, parts } = JSON.parse(row.json) as { path: string; sha256: string; pages?: number | null; parts?: number }
         // A preview follows its deck's confirm in seq order, so the deck is saved by the time its word is recorded.
         const preview = row.kind === 'preview'
         let file: ChatFile | null
         try {
           file = preview
             ? await this.d.ports.files.previewed(row.chat_id, turnId, path, sha256, pages ?? null)
-            : await this.d.ports.files.confirm(row.chat_id, turnId, path, sha256, this.d.now())
+            : await this.d.ports.files.confirm(row.chat_id, turnId, path, sha256, this.d.now(), parts)
         } catch (err) {
           console.error({ event: 'file_confirm_failed', error: safeError(err) })
           this.d.scheduler.schedule({ id: `run-advance:${row.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() + EFFECT_RETRY_MS })
@@ -615,7 +615,7 @@ export class AgentCoreIngest extends AgentCoreStart {
         if (!gone && file && preview) {
           this.emit(row.run_id, turnId, { type: 'file.preview', turnId, fileId: file.id, pages: file.previewPages ?? 0 })
         } else if (!gone && file) {
-          this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType })
+          this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType, ...(file.parts === undefined ? {} : { parts: file.parts }) })
           // A saved file is a Library file and an Activity line for the whole team.
           this.d.live?.changed(['library', 'activity'], null)
         }
