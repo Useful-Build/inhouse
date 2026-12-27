@@ -54,6 +54,18 @@ describe('a single card\'s rows and the search words', () => {
   })
 })
 
+describe('a card for several orders', () => {
+  const lines = ['Orders: 9001, 9002']
+  test.each([['nothing was read', undefined], ['only one order has a row', { rows: [order(9001)] }]])('keeps its orders line when %s', (_, detail) => {
+    expect(plainLines({ lines, detail })).toEqual(lines)
+  })
+  test('names each order once, by its row, when every order has one', () => {
+    const detail = { rows: [order(9001), { ref: 'Order 9002', notFound: true as const }] }
+    expect(plainLines({ lines, detail })).toEqual([])
+    expect(detailRows(detail).map(r => r.ref)).toEqual([name(3901), 'Order 9002'])
+  })
+})
+
 describe('cardTitle', () => {
   // A real store's order: Shopify's id is a long number, its name the short one the shop and its people use.
   const real = (o: Record<string, unknown> = {}) => ({ rows: [{ ref: 'Order 7366245810432', order: name(1311), customer: 'Alex Moore', ...o }] })
