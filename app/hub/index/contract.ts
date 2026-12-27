@@ -425,7 +425,13 @@ export type ConnectionView = {
    * hand, or one saved before the ID was kept beside it.
    */
   clientId?: string | null
+  /** Which client the last saved sign-in used. Null or absent: none, or a sign-in saved before this was kept. */
+  clientSource?: ClientSource | null
 }
+
+/** Where a sign-in's client comes from: a kept registration, our ID page, a new registration or the app registered by hand. */
+export const CLIENT_SOURCES = ['saved', 'cimd', 'registered', 'app'] as const
+export type ClientSource = (typeof CLIENT_SOURCES)[number]
 
 /**
  * A tool's review state: `new` until an Admin confirms it, and never listed while it is. A write tool is `write` (shown

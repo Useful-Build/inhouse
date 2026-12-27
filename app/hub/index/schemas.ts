@@ -6,7 +6,7 @@ import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
-import { CARD_FACTS_CAPS, CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
+import { CARD_FACTS_CAPS, CLIENT_SOURCES, CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
 
 const id = z.string().min(1).max(200)
 /** A caller's request id, as `CallerScope.requestId` takes it: carried on into a connection's own call, for its span. */
@@ -425,6 +425,7 @@ export const ConnectionViewSchema = z.strictObject({
   lastReadAtMs: z.int().nonnegative().nullable().optional(),
   signedInAtMs: z.int().nonnegative().nullable().optional(),
   clientId: z.string().min(1).max(512).regex(/^[\x21-\x7e]+$/).nullable().optional(),
+  clientSource: z.enum(CLIENT_SOURCES).nullable().optional(),
 })
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])

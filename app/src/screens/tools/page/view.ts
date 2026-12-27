@@ -217,13 +217,15 @@ export const APP_ID_UNSHOWN = "Its ID isn't shown here."
 
 /**
  * The App row of a sign-in connection's Overview: the ID of the app registered by hand it signs in with, `unshown` for an
- * app saved before the hub kept its ID, null for none. A login server with no registration signs in only through an app
- * registered by hand, or our ID page where the catalog says it signs in through that alone; so one of those that has
- * signed in, with no ID held, holds an app whose ID isn't known, and Replace app is still the way to change it.
+ * app saved before the hub kept its ID, null for none. The hub says which client the sign-in used. One saved before it
+ * did is inferred: a login server with no registration signs in only through an app registered by hand, or our ID page
+ * where the catalog says it signs in through that alone; so one of those that has signed in, with no ID held, holds an app
+ * whose ID isn't known, and Replace app is still the way to change it.
  */
-export function appRowOf(c: Pick<ConnectionDetail, 'transport' | 'path' | 'destinations' | 'clientId'>, signedIn: boolean): { clientId: string } | 'unshown' | null {
+export function appRowOf(c: Pick<ConnectionDetail, 'transport' | 'path' | 'destinations' | 'clientId' | 'clientSource'>, signedIn: boolean): { clientId: string } | 'unshown' | null {
   if (c.transport !== 'https' || c.path !== 'signin') return null
   if (c.clientId !== undefined) return { clientId: c.clientId }
+  if (c.clientSource !== undefined) return c.clientSource === 'app' ? 'unshown' : null
   if (!signedIn || c.destinations === null || c.destinations.registration !== null) return null
   return catalogEntryFor(c.destinations.mcp)?.client === 'cimd' ? null : 'unshown'
 }
