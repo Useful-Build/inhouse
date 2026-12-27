@@ -2253,7 +2253,10 @@ Chat: a follow-up reuses the chat's session process
             and `outputs/` (one deleted from the chat, or never saved, is gone, even from a warm container's folder for
             the chat). At each kept turn's end, what its user left in the shared temp folders goes (a wipe that fails
             ends the process). One difference from a fresh process: the shell's folder carries
-            over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
+            over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. Once its
+            process has ended, a chat's work folder stays only while its runner's disk has 2 GB free: under that, a start
+            first deletes such folders, longest ended first (never one of a running or waiting process), and is refused,
+            so it goes to another runner, if the disk is still low. The chat's files come back at its next turn. At most
             16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process (a waiting one ends at its
             30 minutes, and one with 5 or less left at an answer's end ends there while sessions may be started ahead, so the
             next one is up before the next message). Off (the Worker's switch, read on
@@ -2266,6 +2269,8 @@ Chat: a follow-up reuses the chat's session process
             lost, a list unread, paged or refused twice, one failing once read again, a baseline read that throws, a stop
             during the read, the shared temp wipe per kept turn and one that fails), runner/test/guards/host.test.ts and
             runner/test/guards/users.test.ts (that wipe: shared places only, the live session's own user only),
+            runner/test/guards/host.test.ts and runner/test/run/root.test.ts (a low disk: which folders go and which
+            never do, and the refused start),
             runner/test/run/session.test.ts (a fresh process's first turn in a folder an earlier run left), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, a short list read
             once and its missing tools kept, the session's check against it), server/egress/tools-list-counts.test.ts (a short
             write list marked and not kept for the turn), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
