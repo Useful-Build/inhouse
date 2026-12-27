@@ -15,7 +15,7 @@ import { PLACES, readLibrary, reconcileSides } from './library'
 import { readTeam } from './team'
 import { readToday } from './today'
 import { readSkills } from './skills'
-import { readMemory, stillForgotten } from './memory'
+import { newerMemory, readMemory, stillForgotten } from './memory'
 import { readRoutines } from './routines'
 import { listedModels, readModels } from './models'
 import { readPause } from './pause'
@@ -440,8 +440,8 @@ export class HttpAgentReads extends HttpAgentBase {
    */
   private async loadMemory(refresh = false) {
     try {
-      const memory = await this.fresh('memory', () => readMemory(this.http))
-      if (memory === null) return
+      const read = await this.fresh('memory', () => readMemory(this.http)); if (read === null) return
+      const memory = newerMemory(this.s.memory, read)
       const forgot = stillForgotten(this.s.state.forgot, memory, key => this.depthOf(`memory:${key}`) > 0)
       this.patch({ memory, state: forgot === this.s.state.forgot ? this.s.state : { ...this.s.state, forgot }, res: { ...this.s.res, memory: { status: 'ready' } } })
     } catch (e) {

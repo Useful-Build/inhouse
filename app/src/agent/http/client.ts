@@ -659,14 +659,26 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
      * mark is on screen (`shown`) and stays until that write settles it.
      */
     const settle = (next: Slices, others: boolean, shown: Slices) => mark(next, others ? shown.state.routinesDeleted[id] === true : deletedOnServer(next))
+    let notFound = false
     return this.write<RoutineState | null>({
       lane: `routine:${id}`,
       apply: s => mark(s, what === 'delete'),
       // Nothing to send when the write ahead of this one in the lane was refused and left the routine where this one
       // would put it (an Undo queued behind a delete that failed): no request, no notice.
-      send: async () => (deletedOnServer(this.s) === (what === 'delete') ? null : postRoutineRev(this.http, k, id, what, this.routineOf(id)?.r.rev ?? found.r.rev).catch((e: unknown) => { throw HttpAgent.revRefusal(e) })),
+      send: async () => (deletedOnServer(this.s) === (what === 'delete') ? null : postRoutineRev(this.http, k, id, what, this.routineOf(id)?.r.rev ?? found.r.rev).catch((e: unknown) => {
+        if (e instanceof AgentError && e.code === NOT_FOUND) {
+          notFound = true
+          this.listWrites.routines.dirty = true
+        }
+        throw HttpAgent.revRefusal(e)
+      })),
       done: (s, st, others) => settle(st === null ? s : this.withRoutine(s, st.routine, what === 'delete'), others, s),
-      undo: (s, _before, others) => settle(s, others, s),
+      undo: (s, _before, others) => {
+        // A 404 means the routine is already on the side this write asked for (someone else restored or deleted it):
+        // move it there in the server lists so a queued write behind this one doesn't skip sending.
+        const r = notFound ? (what === 'restore' ? s.routinesGone : s.routines).find(x => x.id === id) : undefined
+        return settle(r ? this.withRoutine(s, r, what === 'delete') : s, others, s)
+      },
       // A restored routine goes back to its place in the server's order (newest first), which only the list knows.
       after: what === 'restore' ? () => this.loadRoutines(true) : undefined,
       onConflict: (s, current, others) => {

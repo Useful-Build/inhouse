@@ -209,6 +209,33 @@ const FIXED: { [L in keyof typeof LISTS]?: Story[] } = {
     { do: 'page', page: 0, record: 0, slow: false, fate: 'answered' }, { ...PASSES, fate: 'fails' }, PASSES,
     { do: 'page', page: 0, record: 0, slow: false, fate: 'answered' },
     { do: 'here', write: 1, record: 'the same', n: 0, slow: false, fate: 'answered' }, { do: 'here', write: 0, record: 'the same', n: 0, slow: false, fate: 'answered' },
+  ] }] },
+  // Retry while saves are queued falls back to a plain read; its answer landed after newer saves and put an older rev back.
+  { booting: false, readsFail: true, drops: false, rounds: [{ newestFirst: true, steps: [
+    { do: 'page', page: 0, record: 0, slow: false, fate: 'answered' }, { ...PASSES, fate: 'fails' }, PASSES,
+    { do: 'here', write: 0, record: 0, n: 0, slow: false, fate: 'answered' },
+    { do: 'here', write: 1, record: 0, n: 0, slow: false, fate: 'answered' },
+    { do: 'here', write: 0, record: 0, n: 0, slow: false, fate: 'answered' },
+    { do: 'here', write: 1, record: 0, n: 0, slow: false, fate: 'answered' },
+    { do: 'page', page: 2, record: 0, slow: false, fate: 'answered' },
+    PASSES, PASSES,
+    { ...PASSES, pick: 1 }, PASSES,
+    PASSES,
+  ] }] }],
+  // Someone else restored a deleted routine; Undo here got 404, and a queued Delete sent nothing so it stayed live on the server.
+  routines: [{ booting: false, readsFail: false, drops: false, rounds: [{ newestFirst: false, steps: [
+    { do: 'elsewhere', write: 1, record: 2, n: 0 },
+    { do: 'here', write: 1, record: 2, n: 0, slow: false, fate: 'answered' },
+    { do: 'here', write: 0, record: 2, n: 0, slow: false, fate: 'answered' },
+    { do: 'here', write: 2, record: 0, n: 0, slow: false, fate: 'answered' },
+    { do: 'here', write: 2, record: 1, n: 1, slow: false, fate: 'answered' },
+    { ...PASSES, pick: 3 }, { ...PASSES, pick: 3 },
+    { ...PASSES, pick: 1, fate: 'fails' }, { ...PASSES, pick: 3 },
+    { ...PASSES, pick: 2 }, { ...PASSES, pick: 2 },
+    { ...PASSES, pick: 1, fate: 'fails' }, { ...PASSES, pick: 2 },
+    { ...PASSES, pick: 1 }, { ...PASSES, pick: 1 },
+    { ...PASSES, pick: 0 }, { ...PASSES, pick: 1 },
+    { ...PASSES, pick: 0 },
   ] }] }],
   // A read left before a save and landed after it. It was dropped, but the next change, refused, went back to what it said.
   settings: [{ booting: false, readsFail: false, drops: false, rounds: [{ newestFirst: false, steps: [
