@@ -536,6 +536,18 @@ export async function pointerAway(page: Page) {
   await page.mouse.move(page.viewportSize()!.width - 1, 0)
 }
 
+/** What waits on the demo's Admin in Normal: the drafts, and the agent's cards and questions. */
+const NORMAL_WAITING = 16
+
+/**
+ * The Approvals badge counts the drafts at once and the agent's cards and questions only after a lazy read, so a shot
+ * could catch either number. Only Normal has cards and questions. A phone keeps the sidebar in a closed drawer.
+ */
+export async function approvalsCounted(page: Page, scenario: string) {
+  if (scenario !== 'Normal' || page.viewportSize()!.width <= 760) return
+  await expect(page.locator('#sidebar nav').getByText(`Approvals, ${NORMAL_WAITING} waiting`, { exact: true })).toHaveCount(1)
+}
+
 /** Opens a state from a clean demo: a fixed theme, no agent-mark animation, no dot sweep. */
 export async function openState(page: Page, s: UiState, theme: Theme) {
   await page.emulateMedia({ colorScheme: theme })
@@ -545,6 +557,7 @@ export async function openState(page: Page, s: UiState, theme: Theme) {
   if (s.before) await s.before(page)
   await client.open(s.hash)
   await expect(page.getByText(s.ready, { exact: false }).first()).toBeVisible()
+  await approvalsCounted(page, s.scenario)
   await pointerAway(page)
   if (s.act) await s.act(page)
   await routeReady(page)
