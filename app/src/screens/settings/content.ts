@@ -384,6 +384,8 @@ export function settingsPage(tab: string, env: Env): Page {
   const saved = agent.settings
   const sel = (title: string, desc: string, key: string, def: string, options: string[], need = 0) => ({ ...SEL(title, desc, key, saved[key] ?? def, options, need), defaultValue: def })
   const txt = (title: string, desc: string, key: string, def: string, need = 0) => ({ ...TXT(title, desc, key, saved[key] ?? def, need), defaultValue: def })
+  /** A limit's row. One nobody saved shows the limit in force, which comes with the usage: until then there is nothing to show. */
+  const inForce = (key: string, row: Row): Row[] => (saved[key] === undefined && listState(data, 'usage') !== 'ready' ? [] : [row])
   const reach = webFetchMode(saved['t:webfetch_mode'])
   // The spend bar: this month's spend against the cap the ledger enforces.
   const spendInfo = (): SpendInfo => {
@@ -463,7 +465,12 @@ export function settingsPage(tab: string, env: Env): Page {
     ] },
     'team-spend': { title: 'Spending limits', sections: [
       { label: 'This month', needs: ['usage'], rows: [], spend: spendInfo() },
-      { label: 'Limits and currency', needs: ['usage'], rows: [{ ...txt('Monthly spending limit', 'Tasks, routines and jobs pause once this limit is reached. A web search can take it slightly over.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' }, sel('Spending alert', `Notifies admins under the bell${usage.alertsChannel ? ' and posts to your alerts channel' : ''} when monthly spend reaches this percentage of your limit.`, 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
+      { label: 'Limits and currency', rows: [
+        ...inForce('s:cap', { ...txt('Monthly spending limit', 'Tasks, routines and jobs pause once this limit is reached. A web search can take it slightly over.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }),
+        { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' },
+        ...inForce('s:alert', sel('Spending alert', `Notifies admins under the bell${usage.alertsChannel ? ' and posts to your alerts channel' : ''} when monthly spend reaches this percentage of your limit.`, 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%'])),
+        sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)']),
+      ] },
       // The one stop for everything at once, next to the cap that stops it by itself.
       // Pause and Resume are Admin only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key
       // with the same class and allow list (row 10, pause-can.test.ts); a Member sees no button instead of one the server refuses.

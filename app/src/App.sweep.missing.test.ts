@@ -3,10 +3,13 @@
 // app starts with every list empty, so a page that forgets to ask whether its list is in says "0 members", "No model yet"
 // or nothing at all, and a person believes it. Each page opens once for every answer it reads and once with all of them
 // missing: held, then failed, then given again. Until they're in, it may say only what it also says with everything in,
-// or that it's loading or couldn't load; when they fail it says so, and its Retry brings the whole page back.
+// or that it's loading or couldn't load; when they fail it says so, and its Retry brings the whole page back. What it leaves
+// out while it waits isn't judged: a grey row has no words.
 import { act } from 'react'
 import { expect, test } from 'vitest'
 import type { Answer } from './agent/http/transport'
+import { ideasOf } from './state/new-task-ideas'
+import { setsOf } from './state/new-task-sets'
 import { plainly } from './testing/app-sweep/answers'
 import { openApp, stubBrowser } from './testing/app-sweep/app'
 import type { Fate } from './testing/app-sweep/app'
@@ -24,33 +27,44 @@ const retry = () => [...document.querySelectorAll('button')].find(b => {
   return beside !== null && FAILED.test(beside.textContent)
 })
 
+const strings = (v: unknown): string[] => (typeof v === 'string' ? [v.trim()] : typeof v === 'object' && v !== null ? Object.values(v).flatMap(strings) : [])
+/** The words of New Task's ideas when its tools can't be read, and of the ones it had before (state/new-task-ideas.ts). */
+const IDEAS = new Set((['error', 'ready'] as const).flatMap(list => {
+  const ideas = ideasOf({ list, readable: [], custom: [], empty: list === 'ready' ? 'unreadable' : null, fix: null, picks: null })
+  return strings([ideas, setsOf(ideas.deal)])
+}))
+
 /** A line a page may say or lose without an answer, and why nobody is misled. Each is needed: one no page uses fails. */
 interface Fine {
   missing: Answer[]
   /** Only these pages; else every page. */
   pages?: string[]
-  line: RegExp
+  line: { test: (line: string) => boolean }
   why: string
-  /** Only until Retry: with the answer in, the whole page is back. */
-  standIn?: true
 }
 const FINE: Fine[] = [
   { missing: ['actions', 'questions', 'today', 'routines', 'tools'], line: /^\d+(?: waiting.*)?$|^,$/, why: "the Approvals badge and Today's line count what is read so far (shell/asks-count.ts)" },
   { missing: ['notifications'], line: /^(?:Notifications.*|\d+)$/, why: 'the bell has no number without its list, and says why once opened' },
   { missing: ['tools'], line: /tools connected$|^Tools read in this task$/, why: "the composer's tools button has no count without the list" },
-  { missing: ['tools'], pages: ['New Task'], line: /./, why: 'the ideas are then the starters for any tool, with no line about which are connected (state/new-task-ideas.ts)' },
+  { missing: ['tools'], pages: ['New Task'], line: { test: l => IDEAS.has(l) || /^(?:Under a minute|About \d+ min)$/.test(l) }, why: 'the ideas are then the starters for any tool, with no line about which are connected' },
+  { missing: ['chatJob'], pages: ['a task'], line: /^(?:Working on a long job.*|(?:\w+ ){2}\d{5}|·|\d+ helpers working|Cancel job)$/, why: "the job's card is read again on the next event of its run (screens/chat/JobStatus.tsx)" },
   { missing: ['tools'], pages: ['Usage'], line: /^(?:\w+ ){2}\d{5}$/, why: 'a tool goes by the name Usage has for it' },
-  { missing: ['tools'], pages: ['a tool', 'Slack'], line: /./, why: 'the Tools page stands in until its list knows the tool', standIn: true },
   { missing: ['tools'], pages: ['Routines', 'a routine'], line: /^(?:Uses .*|(?:1 tool · )?Read only)$/, why: 'that it only reads is right; which tool it reads comes with the list' },
   { missing: ['connection'], pages: ['a tool being connected'], line: /^(?:Address|Today at|\d+:\d\d\s[AP]M|Copy details)$/, why: 'a screen reader hears the first step until the connection says which it is at; a failure says when, and gives its details' },
-  { missing: ['skills'], pages: ['a skill'], line: /./, why: 'the Skills page stands in until its list knows the skill', standIn: true },
   { missing: ['members'], pages: ['Usage'], line: /^[A-Z]{2}$/, why: 'initials stand in for the photos the team list has' },
   { missing: ['members'], pages: ['Settings, you-general'], line: /(?:^| · )Member$/, why: 'the role is right; only the job title beside it is missing' },
   { missing: ['models'], pages: ['Today'], line: /^(?:Model: )?(?:\w+ ){2}\d{5}$|^Send$/, why: 'Send says why it waits; the bar with Retry shows once the composer is open' },
   { missing: ['tools'], line: /^Slack notifications$/, why: 'the Settings menu offers it once the tools say Slack is connected' },
-  { missing: ['chatJob'], pages: ['a task'], line: /./, why: "the job's card is read again on the next event of its run (screens/chat/JobStatus.tsx)" },
   { missing: ['trace'], pages: ['a routine'], line: /^Steps$/, why: "steps that couldn't be read aren't offered (screens/chat/traces.ts)" },
 ]
+
+/** A page its list's own page stands in for until that list is in: meanwhile it may say what that one says with everything in. */
+const STAND_IN: Record<string, { missing: Answer; page: string }> = {
+  'a tool': { missing: 'tools', page: 'Tools' },
+  'a tool connected by address': { missing: 'tools', page: 'Tools' },
+  'Slack': { missing: 'tools', page: 'Tools' },
+  'a skill': { missing: 'skills', page: 'Skills' },
+}
 
 /** What a page can't open without: with one of these missing there's no app yet, only its start screen. */
 const START: Answer[] = ['me', 'settings']
@@ -58,11 +72,20 @@ const used = new Set<Fine>()
 
 stubBrowser()
 
+/** The words of a page with everything in. */
+async function wholeOf(page: string) {
+  const hash = PAGES.find(([name]) => name === page)![1](serverOf(plainly))
+  if (hash === null) return expect.fail(`the plain answers hold nothing for "${page}" to open: fix its link (testing/app-sweep/sweep.ts)`)
+  const { lines, reads, problems } = await openApp(hash, serverOf(plainly))
+  expect(problems).toEqual([])
+  return { hash, lines, reads: [...new Set(reads.map(r => r.schema))] }
+}
+
 /** Opens the page with `missing` held, then failed, then given again: what's wrong with what it says, a line each. */
-async function without(page: string, hash: string, whole: readonly string[], missing: readonly Answer[]): Promise<string[]> {
+async function without(page: string, hash: string, whole: readonly string[], missing: readonly Answer[], standIn: readonly string[]): Promise<string[]> {
   const wrong: string[] = []
-  const fine = (line: string, retried = false) => FINE.some(f => !(retried && f.standIn) && f.missing.some(a => missing.includes(a)) && (f.pages?.includes(page) ?? true) && f.line.test(line) && used.add(f))
-  const beyond = (lines: readonly string[]) => [...new Set(lines)].filter(l => !whole.includes(l) && !TELLS.test(l) && !fine(l))
+  const fine = (line: string) => FINE.some(f => f.missing.some(a => missing.includes(a)) && (f.pages?.includes(page) ?? true) && f.line.test(line) && used.add(f))
+  const beyond = (lines: readonly string[]) => [...new Set(lines)].filter(l => !whole.includes(l) && !standIn.includes(l) && !TELLS.test(l) && !fine(l))
   const lost = (lines: readonly string[]) => [...new Set(whole)].filter(l => !lines.includes(l))
   const list = (lines: readonly string[]) => lines.slice(0, 4).map(l => `"${l.slice(0, 100)}"`).join(', ')
   const what = missing.length > 1 ? 'every answer' : missing[0]!
@@ -87,18 +110,18 @@ async function without(page: string, hash: string, whole: readonly string[], mis
       await act(async () => { again.click() })
       await settle()
     }
-    const back = lost(lines()).filter(l => !fine(l, true))
+    const back = lost(lines()).filter(l => !fine(l))
     if (back.length) wrong.push(`when ${what} can be read again, Retry doesn't bring back ${list(back)}`)
   })
   return wrong
 }
 
-test.each(PAGES)('%s says nothing false while an answer is missing', async (name, link) => {
-  const hash = link(serverOf(plainly))!
-  const whole = await openApp(hash, serverOf(plainly))
-  const reads = [...new Set(whole.reads.map(r => r.schema))]
+test.each(PAGES)('%s says nothing false while an answer is missing', async name => {
+  const { hash, lines, reads } = await wholeOf(name)
+  const standIn = STAND_IN[name]
+  const itsLines = standIn ? (await wholeOf(standIn.page)).lines : []
   const wrong: string[] = []
-  for (const missing of [...reads.map(r => [r]), reads.filter(r => !START.includes(r))]) wrong.push(...await without(name, hash, whole.lines, missing))
+  for (const missing of [...reads.map(r => [r]), reads.filter(r => !START.includes(r))]) wrong.push(...await without(name, hash, lines, missing, standIn && missing.includes(standIn.missing) ? itsLines : []))
   if (wrong.length > 0) expect.fail(wrong.join('\n'))
 }, 120_000)
 

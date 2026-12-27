@@ -125,6 +125,8 @@ export async function openApp(hash: string, server: Server, fate: (r: Read) => F
     const { default: App } = await import('../../App')
     await act(async () => { root.render(createElement(TooltipProvider, null, createElement(App))) })
     await still()
+    // The app sends a link it can't open to another page: the sweep would then look at that one.
+    if (location.hash !== hash) problems.push(`the link ${hash} opened ${location.hash} instead`)
     if (look) await look({ lines: () => wordsOf(document.body), settle: async () => { const go = held; held = []; go.forEach(f => { f() }); await still() } })
     if (reads.length === 0) throw new Error("the app never asked the sweep's server, so this proves nothing: fix src/testing/app-sweep/app.ts")
     return { lines: wordsOf(document.body), reads, problems }

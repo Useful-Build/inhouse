@@ -12,6 +12,8 @@ import type { Server } from './promises'
 /** A page's address, or null when these answers hold nothing for it to open (an empty list has no first file). */
 type Link = (server: Server) => string | null
 const to = (path: string, id: string | undefined) => (id === undefined ? null : `#/${path}/${encodeURIComponent(id)}`)
+/** The app writes a tool's key as it is (`#/tools/mcp:kestrel`). */
+const toTool = (key: string | undefined) => (key === undefined ? null : `#/tools/${key}`)
 
 const byAddress = (s: Server) => Object.entries(s('/api/tools', 'tools').details).find(([, d]) => d.connection)?.[0]
 
@@ -25,8 +27,8 @@ const LINKS: Record<Page, Record<string, Link>> = {
   activity: { 'Activity': () => '#/activity' },
   apps: { 'Tools': () => '#/tools' },
   app: {
-    'a tool': s => to('tools', s('/api/tools', 'tools').connected[0]),
-    'a tool connected by address': s => to('tools', byAddress(s)),
+    'a tool': s => toTool(s('/api/tools', 'tools').connected[0]),
+    'a tool connected by address': s => toTool(byAddress(s)),
     'Slack': () => '#/tools/slack',
   },
   connect: { 'Connect a tool': () => '#/tools/connect', 'a tool being connected': s => to('tools/connect', byAddress(s)?.replace('mcp:', '')) },

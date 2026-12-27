@@ -274,6 +274,8 @@ export function Settings() {
     waiting: approves ? { state: waitingState, decide: waitingStore.decide, retry: () => { void waitingStore.read() } } : undefined,
   }
   const page = settingsPage(setTab, env)
+  // The first part whose list is still being read: its loading rows stand in its place, so nothing else on the page moves.
+  const onItsWay = page.sections.find(sec => sec.needs?.some(k => listState(data, k) === 'loading'))
   // Slack notices is listed only for a brand with Slack connected.
   const menu = menuFor(data.tools, agent.me()?.role)
   const readOnly = phone && setTab.startsWith('team-')
@@ -351,7 +353,7 @@ export function Settings() {
           {pageResources(setTab).filter(k => data.resources[k].status === 'error').map(k => (
             <LoadError key={k} what={RESOURCE_NAMES[k] ?? k} error={data.resources[k].error} onRetry={() => { agent.retry(k).catch(() => undefined) }} />
           ))}
-          {pageResources(setTab).some(k => listState(data, k) === 'loading') && <ListLoading />}
+          {!onItsWay && pageResources(setTab).some(k => listState(data, k) === 'loading') && <ListLoading />}
           {hidesControls && (
             <p role="note" className="mt-3 flex items-center gap-2 text-sm text-foreground-3">
               <Icon name="desktop_windows" size={16} className="flex-none" />Open Inhouse on a computer to change these settings.
@@ -361,7 +363,7 @@ export function Settings() {
           {setTab === 'you-permissions' && <Permissions />}
           {/* What the agent can do draws itself too. */}
           {setTab === 'team-ceiling' && <Ceiling />}
-          {page.sections.filter(sec => (sec.rows.length > 0 || sec.empty || sec.websites || sec.spend) && !sec.needs?.some(k => listState(data, k) !== 'ready')).map((sec, si) => sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
+          {page.sections.filter(sec => sec === onItsWay || ((sec.rows.length > 0 || sec.empty || sec.websites || sec.spend) && !sec.needs?.some(k => listState(data, k) !== 'ready'))).map((sec, si) => sec === onItsWay ? <ListLoading key="loading" rows={sec.rows.length || (sec.spend ? 1 : 3)} /> : sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
             <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null)} />
           ) : (
             <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>
