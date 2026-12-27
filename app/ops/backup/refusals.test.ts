@@ -14,6 +14,7 @@ import { backupManifestKey, backupPartKey, restoreKey } from '../../server/db/r2
 import { SYSTEM_MEMBER_ID } from '../../server/db/ids.ts'
 import { openStores } from '../../server/db/stores.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 import { backup, timeId } from './backup.ts'
 import { RestoreRecordSchema } from './manifest.ts'
 import type { BackupManifest, RestoreRecord } from './manifest.ts'
@@ -228,7 +229,7 @@ describe('a target whose schema is not the backup\'s (failures 1, 3)', () => {
     }
   })
 
-  test.prop([fc.nat(), fc.boolean()], { numRuns: 20 })('refuses one dropped or altered trigger or index, naming it', async (pick, alter) => {
+  test.prop([fc.nat(), fc.boolean()], { numRuns: runs('default') })('refuses one dropped or altered trigger or index, naming it', async (pick, alter) => {
     const all = await extras()
     const o = all[pick % all.length]
     const column = await e.RESTORE_DB.prepare('SELECT name FROM pragma_table_info(?) LIMIT 1').bind(o.tbl_name).first<string>('name')
