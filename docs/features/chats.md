@@ -2252,7 +2252,7 @@ Chat: a follow-up reuses the chat's session process
             write list) keeps the kept process without a second read: a tool it lacks is unknown, not removed, and the
             next turn reads the lists again. Every turn, a fresh process's too, sees only the chat's files in `inputs/`
             and `outputs/` (one deleted from the chat, or never saved, is gone, even from a warm container's folder for
-            the chat, and so is a folder that leaves empty). At the end of each turn whose process is kept, what its user left in the shared temp folders goes (a wipe that fails
+            the chat). At the end of each turn whose process is kept, what its user left in the shared temp folders goes (a wipe that fails
             ends the process). One difference from a fresh process: the shell's folder carries
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
             16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process (a waiting one ends at its

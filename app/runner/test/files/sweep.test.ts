@@ -74,23 +74,13 @@ describe('the kept turn\'s sweep', () => {
     expect(existsSync(join(elsewhere, 'b.txt'))).toBe(true)
   })
 
-  it('removes the folders it empties, and leaves one that still holds something', async () => {
-    put('outputs/Acme layoffs/notes/a.txt')
-    mkdirSync(join(cwd, 'inputs', 'empty', 'deeper'), { recursive: true })
-    mkdirSync(join(cwd, 'outputs', 'linked'))
-    symlinkSync(elsewhere, join(cwd, 'outputs', 'linked', 'l'))
-    const { run } = sweep()
-    await run()
-    expect(readdirSync(join(cwd, 'outputs'))).toEqual(['linked'])
-    expect(readdirSync(join(cwd, 'inputs'))).toEqual([])
-  })
-
-  it('past the walk limit it walks again, so no unheld file or folder name is left', async () => {
+  it('past the walk limit it walks again, so no unheld file is left', async () => {
     put('outputs/deleted-name/a.txt')
     for (let i = 0; i < OUTPUTS_MAX_WALK; i++) writeFileSync(join(cwd, 'outputs', `f${i}`), '')
     const { run, logs } = sweep()
     await run()
-    expect(readdirSync(join(cwd, 'outputs'))).toEqual([])
+    expect(readdirSync(join(cwd, 'outputs'))).toEqual(['deleted-name'])
+    expect(readdirSync(join(cwd, 'outputs', 'deleted-name'))).toEqual([])
     expect(logs.filter((l) => l.type === 'files_sweep_truncated')).toEqual([])
     // Ten thousand real files, written and removed.
   }, 30_000)
