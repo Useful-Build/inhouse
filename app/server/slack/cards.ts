@@ -73,14 +73,14 @@ const titleOf = (c: Pick<CardPart, 'title' | 'detail'>, said?: Set<string>) => w
 function whatItDoes(card: ActionCard): string[] {
   /** What the store calls each row, but for an order `said` has by its name already. */
   const namesIn = (d: ActionCard['detail'] | null, said: ReadonlySet<string>) => (d?.rows ?? []).filter(r => !isStockRow(r) && !said.has(r.ref.replace(/^Order /, '')))
-    .flatMap(r => { const name = r.notFound ? 'not found in the store' : r.order ?? (r.product !== undefined && r.ref.startsWith('Payment ') ? `${r.product}, ${r.amount}` : r.product); return name === undefined ? [] : [{ ref: r.ref, name }] })
+    .flatMap(r => { const name = r.notFound ? 'not found in the store' : r.order ?? (r.product !== undefined && r.ref.startsWith('Payment ') ? `${r.product}, ${r.amount}` : r.product); return name === undefined ? [] : [{ ref: r.ref.startsWith('Order ') && r.order !== undefined ? '' : r.ref, name }] })
   const listOf = (c: CardPart) => {
     const { batch } = c
     if (batch === undefined) {
       const said = new Set<string>()
       titleOf(c, said)
       const lines = c.lines.map(l => withStockNames(withOrderNames(l, IN_LINE, c.detail, said), c.detail))
-      return [...lines, ...namesIn(c.detail, said).map(n => `${n.ref}: ${n.name}`), ...(c.detail?.note === undefined ? [] : [c.detail.note])]
+      return [...lines, ...namesIn(c.detail, said).map(n => (n.ref === '' ? n.name : `${n.ref}: ${n.name}`)), ...(c.detail?.note === undefined ? [] : [c.detail.note])]
     }
     const more = batch.itemCount - batch.firstLines.length
     const lines = batch.firstLines.map((l, i) => {

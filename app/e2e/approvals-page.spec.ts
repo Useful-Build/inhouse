@@ -102,9 +102,14 @@ test('four answers sit on one line at desktop width, on Approvals with their key
   await expect(at).toContainText(title)
   const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
   // With their keys shown (each key ends its button's text) the row is the widest it gets on this page.
-  await expect(card.locator('[data-answers] button')).toHaveText(['Allow onceA', 'Always allow', 'Change somethingC', 'NoN'])
+  const answers = card.locator('[data-answers] button')
+  await expect(answers).toHaveText(['Allow onceA', 'Always allow', 'Change somethingC', 'NoN'])
   await card.scrollIntoViewIfNeeded()
-  await oneLine(card.locator('[data-answers] button'))
+  await oneLine(answers)
+  // The longest label a card draws: a connected tool's "Always allow this tool" (the demo's Larkdesk is on Always allow).
+  await answers.nth(1).evaluate(el => { el.lastChild!.textContent = 'Always allow this tool' })
+  await expect(answers.nth(1)).toHaveText('Always allow this tool')
+  await oneLine(answers)
 
   await page.goto('/?demo#/chats/order-tags')
   const inTask = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Add a tag to order 4512', exact: true }) })

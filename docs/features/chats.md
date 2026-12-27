@@ -1894,7 +1894,8 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             answer with the app's focus ring when the keyboard gave it (`:focus-visible`), rows, more, says, the risk line and the routine line stepping back to muted-foreground once
             done (`data-out`; by colour, not the board's .6 fade, which broke the contrast floor), and the answers
             (`CardAnswers`) folding away (`[data-card-fold="folded"]`, inert, then gone after the fold), also when the
-            card was answered elsewhere; the time moves on each minute from the server's clock; the logo sits on its
+            card was answered elsewhere; four answers stay on one line at desktop width, in the card and its side sheet,
+            with the connected tool's "Always allow this tool" label too; the time moves on each minute from the server's clock; the logo sits on its
             light tile (DESIGN_APP's logo rule); a teammate's card in a run report says whose it is; the answer
             pressed here stays drawn and disabled, its arrow out, while the card goes out, and a card read cold as going
             out draws none; a refusal stays in view after the fold; a failed read again stands in the answers' place

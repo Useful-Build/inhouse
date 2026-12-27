@@ -98,6 +98,17 @@ describe('the card (failure 1)', () => {
     expect(said).not.toContain('Order 9001:')
   })
 
+  it('names a card with no order line by the store names alone, never the internal ids', async () => {
+    const a = await waits()
+    const card = { ...JSON.parse(a.card_json) as object, title: 'Tag 2 orders as “vip”', lines: [] }
+    await db.prepare('UPDATE outbox_actions SET card_json = ?, detail_json = ? WHERE id = ?').bind(JSON.stringify(card), JSON.stringify({ rows: [{ ref: 'Order 9001', order: '#1042' }, { ref: 'Order 9002', order: '#1043' }] }), a.id).run()
+    await show(a.id)
+    const said = JSON.stringify(cardsIn()[0]!.blocks)
+    expect(said).toContain('#1042\\n#1043')
+    expect(said).not.toContain('9001')
+    expect(said).not.toContain('9002')
+  })
+
   it('names the orders of a list and of a fix’s steps too, each by its own row', async () => {
     const card = (await cardsOf(db, [await waits()], { memberId: ASKER, role: 'admin' }, Date.now()))[0]!
     const said = (o: Partial<typeof card>) => JSON.stringify(cardMessage({ card: { ...card, ...o }, came: null, appOnly: null, who: 'Ada', origin: 'https://inhouse.example.com', chatId: CHAT, answerable: true }).blocks)
