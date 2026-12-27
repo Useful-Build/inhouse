@@ -1,6 +1,7 @@
 # 0038. Fable reviews the fleet diff, Opus the milestone, both at once
 
 - Status: accepted, 2026-12-13 (Wasim, in the UI polish 2 orchestrator thread)
+- Replaced by [0041](0041-build-loop-then-ship-loop.md), 2026-12-27
 - Amends: [0029](0029-reviewers-by-builder-model.md) item 3 (who reviews a milestone's consolidated PR) and the fleet
   review of 2026-12-09 (`REVIEW.md` §4)
 
