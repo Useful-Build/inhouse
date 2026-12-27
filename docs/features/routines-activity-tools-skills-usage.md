@@ -57,7 +57,7 @@ Routines: runs that miss their time
             its end is still to run (after 8 days it is, whatever is due);
             Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
             it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
-            `routine_list` tells the agent the same
+            `routine_list` tells the agent the same (in a channel task it also says who made each routine)
   Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
             server/api/routines.test.ts (`notRun`), server/mcp/tools/routines/tools.test.ts (`routine_list`), src/screens/routine-lines.test.ts (the row)
   Gaps:     nothing goes to the Slack alerts channel for these; the demo has no routine that missed its time
