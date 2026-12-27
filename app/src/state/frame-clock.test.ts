@@ -41,6 +41,23 @@ describe('frameClock', () => {
     c.arrived(6_000, 11_000)
     expect(c.at(11_000)).toBe(6_000)
   })
+  test('a replayed frame after sleep does not widen the gap', () => {
+    for (const wakeMono of [0, 100]) {
+      let mono = 0
+      const c = frameClock(() => mono)
+      // The browser starts 10 s ahead of the server.
+      c.arrived(1_000, 11_000)
+      // The computer sleeps 5 minutes (monotonic clock paused, or barely ticked on wake),
+      // then a replayed frame from 4 s into the sleep arrives.
+      mono += wakeMono
+      c.arrived(5_000, 311_000 + wakeMono)
+      expect(c.at(311_000 + wakeMono)).toBe(301_000 + wakeMono)
+      // The next live frame keeps the original gap.
+      mono += 1_000
+      c.arrived(302_000 + wakeMono, 312_000 + wakeMono)
+      expect(c.at(312_000 + wakeMono)).toBe(302_000 + wakeMono)
+    }
+  })
   test('a replayed frame older than the newest seen moves nothing', () => {
     const c = frameClock(() => 0)
     c.arrived(1_000, 5_000)

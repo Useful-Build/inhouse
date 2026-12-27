@@ -34,8 +34,13 @@ export function frameClock(monotonic: () => number = () => performance.now()): F
       else {
         // A frame older than the newest one seen is a replay: its gap is bigger, so it moves nothing.
         if (at <= lastAt) return
-        const step = (now - lastNow) - (mono - lastMono)
-        if (Math.abs(step) >= CLOCK_STEP_MS) gap += step
+        const monoElapsed = mono - lastMono
+        const serverElapsed = at - lastAt
+        const step = (now - lastNow) - monoElapsed
+        // During sleep the monotonic clock pauses while wall and server clocks keep moving, so a
+        // replayed frame from early in the sleep would otherwise look like a large forward step.
+        const slept = step >= CLOCK_STEP_MS && (monoElapsed <= 0 || serverElapsed - monoElapsed >= CLOCK_STEP_MS)
+        if (Math.abs(step) >= CLOCK_STEP_MS && !slept) gap += step
         const seen = now - at
         if (seen < gap) gap = seen
       }

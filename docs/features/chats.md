@@ -131,7 +131,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
             reload or a chat first opened mid-task counts from the message's time on the frames' clock
             (`state/frame-clock.ts`), so a browser clock ahead of or behind the server's carries the same elapsed
-            time, and a mid-session clock correction moves the gap with it; switching to another chat and back
+            time, and a mid-session clock correction while awake moves the gap with it (a forward step across
+            sleep is ignored so a replayed frame doesn't drag it back); switching to another chat and back
             mid-task carries the clock on; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             OK" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending your OK" from the
@@ -366,7 +367,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
             times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the gap
             between a frame's time and its arrival, a newer live frame's and a corrected browser clock's step moving
-            it), so a browser clock ahead of the server's, behind it or corrected mid-session shows the
+            it, ignoring a forward step across sleep), so a browser clock ahead of the server's, behind it or corrected mid-session shows the
             same seconds, a helper seen starting live counts from when it was seen and one replayed from its frame's time.
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
@@ -397,7 +398,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             shared/contract/trace.test.ts (a step's helper and finding), shared/contract/runs.test.ts (the frames' caps
             and summary cap), src/agent/mock.helpers-reload.test.ts (the demo's summary, trace and finding after a reload),
             src/screens/chat/view.test.ts (`helperFrames` through a turn: steps, ends, stopped and failed turns),
-            src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older never widens it, a browser clock corrected in either direction moves it, throws before any frame),
+            src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older or after sleep never widens it, a browser clock corrected in either direction moves it, throws before any frame),
             src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
             character and its state through a helper's life, Try again and a draft, the opened steps, the folded
             characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
