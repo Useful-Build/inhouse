@@ -71,11 +71,13 @@ Approvals: a card in its Slack thread (product)
             outbox's own rule for the linked person: a Member on an Admin's card is refused privately. There's no Edit
             and no Always allow in Slack. A second press does nothing more. The same card in the app says beside Change
             something, as a question of the task does, that everyone in the channel can read what comes of it.
+            A connected tool's call done only in part says which part went out and which didn't, in the app too. A card
+            whose message time wasn't saved loses its buttons when someone next presses it.
             An order is named as the store does (#1042), by its id only when its name isn't known.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
             a refund), server/do/brand-agent/asks.test.ts
-  Gaps:     a card whose post Slack took but whose answer was lost, and whose change ended meanwhile, keeps its buttons;
-            nothing can be approved from it.
+  Gaps:     a card whose post Slack took but whose answer was lost, and whose change ended meanwhile, keeps its buttons
+            until someone presses it; nothing can be approved from it.
 
 Approvals: Slack posts follow the post card (demo)
   Path:     Approvals -> the payout or the stuck order -> Approve and post; Settings > Slack notifications; Pause

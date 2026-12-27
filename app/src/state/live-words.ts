@@ -1,8 +1,9 @@
 // A chat's live words: the answer's text as the model writes it and the turn's state (thinking, writing), from the run's
-// live frames (`AgentClient.attach`'s `onLive`). Never stored and never replayed: a reload, a reopened chat and a v1
-// server show the stored parts as before. The server sends each frame in the order of the stored events around it, so the
+// live frames (`AgentClient.attach`'s `onLive`). Never stored: a reload or a reopened chat gets what the server still
+// holds in memory, and otherwise, as on a v1 server, shows the stored parts. The server sends each frame in the order of the stored events around it, so the
 // rules here are plain:
-//   - a block's text grows only at its end: a frame at any other offset drops the block (a frame was lost);
+//   - a block's text grows only at its end: a frame at any other offset drops the block (a frame was lost), except
+//     offset 0, which is the whole block so far (sent after an attach) and takes what is held's place;
 //   - any stored event of the turn drops the live text (its stored part, or a step after it, holds those words), and the
 //     blocks it had are closed, so a late frame of one never shows it again;
 //   - the turn's end (finished or cancelled), the person's Stop, or the run's end, drops everything.
@@ -40,14 +41,14 @@ export function withFrames(cur: LiveTurn | undefined, frames: readonly LiveFrame
     if (f.block < t.from) continue
     const i = t.blocks.findIndex(b => b.block === f.block)
     const held = i < 0 ? 0 : t.blocks[i].text.length
-    if (f.offset !== held) {
+    if (f.offset !== 0 && f.offset !== held) {
       // A lost frame: the block's live text goes, and the stored part brings it whole.
       t = { ...t, blocks: t.blocks.filter(b => b.block > f.block), from: f.block + 1 }
       continue
     }
     const blocks = i < 0
       ? [...t.blocks, { block: f.block, text: f.text }].sort((a, b) => a.block - b.block)
-      : t.blocks.map((b, j) => (j === i ? { block: b.block, text: b.text + f.text } : b))
+      : t.blocks.map((b, j) => (j === i ? { block: b.block, text: f.offset === 0 ? f.text : b.text + f.text } : b))
     t = { ...t, blocks }
   }
   return t

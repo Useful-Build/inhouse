@@ -167,7 +167,7 @@ const DO: Do = {
   async thread(c, a) {
     // Slack gives a thread's earliest messages first, so its last ones are at the end of its last page. A thread with
     // more pages than we read is answered `cut`: what we hold stops short of `beforeTs`.
-    const messages = new Map<string, { userId: string | null; text: string; ts: string }>()
+    const messages = new Map<string, { userId: string | null; text: string; ts: string; files?: string[] }>()
     let cursor: string | undefined
     for (let page = 0; page < THREAD_PAGES_MAX; page++) {
       const r = await c.call('conversations.replies', { channel: a.channelId, ts: a.threadTs, latest: a.beforeTs, limit: String(THREAD_PAGE), cursor })
@@ -175,7 +175,8 @@ const DO: Do = {
       if (!Array.isArray(r.value.messages)) return err('upstream_malformed')
       for (const m of r.value.messages.filter(isObject)) {
         const at = str(m.ts)
-        if (at !== null && Number(at) < Number(a.beforeTs)) messages.set(at, { userId: str(m.user), text: typeof m.text === 'string' ? m.text : '', ts: at })
+        const files = Array.isArray(m.files) ? m.files.filter(isObject).flatMap(f => { const name = str(f.name) ?? str(f.title); return name === null ? [] : [name.slice(0, 255)] }).slice(0, 20) : []
+        if (at !== null && Number(at) < Number(a.beforeTs)) messages.set(at, { userId: str(m.user), text: typeof m.text === 'string' ? m.text : '', ts: at, ...(files.length > 0 ? { files } : {}) })
       }
       cursor = (isObject(r.value.response_metadata) ? str(r.value.response_metadata.next_cursor) : null) ?? undefined
       if (cursor === undefined) break

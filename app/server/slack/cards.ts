@@ -215,7 +215,7 @@ async function whoAnswered(db: D1Database, row: OutboxActionRow): Promise<string
 }
 
 export type CardDeps = SayDeps & { db: D1Database }
-const postKey = (actionId: string) => `action:${actionId}`
+export const postKey = (actionId: string) => `action:${actionId}`
 
 /** Shows the card as it is now: posted once while it waits, and edited in place after. It does nothing for a task that isn’t in Slack. */
 export async function showCard(d: CardDeps, actionId: string): Promise<void> {

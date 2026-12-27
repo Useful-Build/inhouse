@@ -30,6 +30,7 @@ import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
 import { operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { operationForTool } from '../outbox/operations/index.ts'
+import { withConsent, type McpCallArgs } from '../outbox/operations/mcp-tool-call.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
 import { REFUSAL_TEXT } from '../outbox/words.ts'
@@ -152,33 +153,41 @@ export async function requestProposals(
   const outcomes: (ProposalOutcome | null)[] = proposals.map(() => null)
   const asked: { i: number; proposed: Proposed }[] = []
   const connections = new Map<string, ConnectionWriteTools>()
-  // The first proposal of each payload (tool and arguments, canonical); later equal ones answer as it.
+  // The first proposal of each call its card carries (a connected tool's `confirm` set), canonical; later equal ones answer as it.
   const firstOf = new Map<string, number>()
   const sameAs = new Map<number, number>()
   for (const [i, p] of proposals.entries()) {
     const n = i + 1
-    const payload = await auditInputSha256({ tool: p.tool, args: p.args ?? null })
-    const earlier = firstOf.get(payload)
-    if (earlier !== undefined) { sameAs.set(i, earlier); continue }
-    firstOf.set(payload, i)
     const refuse = (status: string, message: string) => { outcomes[i] = { n, tool: p.tool, status, message } }
     if (!isObject(p.args)) { refuse('refused', SCRIPT_WORDS.invalidArgs); continue }
+    let proposed: Proposed
+    let payload: string
     const operation = operationForTool(p.tool)
     if (operation) {
       const off = await operationSwitchedOff(operation, () => rpc.hubAccounts(), grant.connectionsOff)
-      if (off !== null) refuse('refused', off)
-      else asked.push({ i, proposed: { operation, args: p.args } })
-      continue
+      if (off !== null) { refuse('refused', off); continue }
+      proposed = { operation, args: p.args }
+      payload = await auditInputSha256(proposed)
+    } else {
+      // The grant's switched-off connections too: a script's proposal to one is refused here whatever the hub did.
+      const run = { ownerId: admitted.ownerId, chatId: admitted.chatId, ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}) }
+      const c = await connectedCall(once, run, p.tool, p.args)
+      if (!c) { refuse('refused', SCRIPT_WORDS.unknownTool); continue }
+      if ('refused' in c) { refuse('refused', c.refused.content[0]!.text); continue }
+      if ('described' in c) { refuse('refused', SCRIPT_WORDS.schemaAsk); continue }
+      if (!c.target.trusted) { refuse('refused', SCRIPT_WORDS.untrusted); continue }
+      connections.set(c.target.accountId, c.target)
+      proposed = c.proposed
+      // A script's proposal always makes a card, so a connected tool's `confirm` switch is set as the outbox sets it.
+      const tool = c.target.writeTools.find(t => t.hubName === p.tool)
+      if (tool === undefined) throw new Error('hub: a connected proposal names a tool its connection no longer lists')
+      const args = c.proposed.args as { arguments: McpCallArgs['arguments'] }
+      payload = await auditInputSha256({ ...c.proposed, args: { ...c.proposed.args, arguments: withConsent(tool.inputSchema, args.arguments) } })
     }
-    // The grant's switched-off connections too: a script's proposal to one is refused here whatever the hub did.
-    const run = { ownerId: admitted.ownerId, chatId: admitted.chatId, ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}) }
-    const c = await connectedCall(once, run, p.tool, p.args)
-    if (!c) { refuse('refused', SCRIPT_WORDS.unknownTool); continue }
-    if ('refused' in c) { refuse('refused', c.refused.content[0]!.text); continue }
-    if ('described' in c) { refuse('refused', SCRIPT_WORDS.schemaAsk); continue }
-    if (!c.target.trusted) { refuse('refused', SCRIPT_WORDS.untrusted); continue }
-    connections.set(c.target.accountId, c.target)
-    asked.push({ i, proposed: c.proposed })
+    const earlier = firstOf.get(payload)
+    if (earlier !== undefined) { sameAs.set(i, earlier); continue }
+    firstOf.set(payload, i)
+    asked.push({ i, proposed })
   }
 
   const port = openOutbox({
