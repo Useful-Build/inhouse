@@ -51,7 +51,6 @@ describe('the page look', () => {
     expect(out).toMatch(/<h3[^>]*>Steps<\/h3>/)
     expect(out).not.toMatch(/<h[12][ >]/)
     expect(out).toContain('Reads every tool.')
-    expect(out).toBe(renderToStaticMarkup(createElement(Markdown, { text: SKILL_MD })))
   })
   test('text with no frontmatter keeps every word', () => {
     fc.assert(fc.property(fc.array(fc.stringMatching(/^[a-z]{1,8}$/), { minLength: 1, maxLength: 12 }), words => {

@@ -1038,7 +1038,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(h.usage.holds.get(t)).toBe(400_000)
   }))
 
-  // Round 1, with the pinned CLI's own handling (runner/test/run/max-tokens.test.ts): an answer cut at max_tokens is
+  // With the CLI's own handling (seen on 2.1.328): an answer cut at max_tokens is
   // continued; when every continuation is cut too, the result is subtype success with is_error. A clamped call that
   // was cut (capCut) makes that end the cap's, in its words; without one it stays sdk_error; a whole answer stays done.
   it('a clamped call cut at max_tokens: the turn records it, and its error end reads cap_reached, not sdk_error', () => inAgent(async h => {

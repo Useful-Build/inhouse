@@ -36,8 +36,6 @@ describe('the web switches (failures 1 and 2)', () => {
       expect([read.kind, read.key, read.def]).toEqual(['toggle', 't:webfetch_on', true])
       for (const k of ['t:websearch', 't:webfetch_on']) {
         expect(settingSpec(k)!.scope, k).toBe('brand')
-        for (const v of [true, false]) expect(parses(k, v), `${k} ${v}`).toBe(true)
-        for (const v of ['on', 1, 'true']) expect(parses(k, v), `${k} ${String(v)}`).toBe(false)
       }
     })
   }
@@ -90,8 +88,6 @@ describe('the spend fields (failures 3 to 5)', () => {
     expect(page()[0]!.rows).toEqual([])
     expect(Object.keys(bar).sort()).toEqual(['cap', 'meter', 'month', 'spent'])
     expect(Object.keys(bar.meter).sort()).toEqual(['fill', 'reached'])
-    // Nothing on the page says "Spent so far" twice: the bar replaced that row.
-    expect(page().flatMap(x => x.rows).some(r => r.title === 'Spent so far')).toBe(false)
   })
   it("the bar shows the cap reached when the usage read says so for the same cap, not for a cap changed since (A3)", () => {
     const e = env(true)

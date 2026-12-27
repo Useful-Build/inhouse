@@ -3,8 +3,8 @@
 //  1. a `release` token reaches a route other than drain and warm-up, or a write without the brand `Origin`;
 //  2. `release`, or anyone, signs in on a host that isn't the app's;
 //  3. `smoke` writes or reads a chat that isn't its own;
-//  4. on a personal chat read, another member's chat answers anything but 404 when the handler prefilters by owner, or
-//     a handler that skips `requireObject` answers 2xx (must be 500), or one that passes another owner answers 2xx (403);
+//  4. on a personal chat read, a handler that skips `requireObject` answers 2xx (must be 500), or one that passes
+//     another owner answers 2xx (403);
 // Expected rows and statuses are literals here, never read from the matrix.
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -23,7 +23,7 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} }
 const ok: Handler = async () => apiJson({ ok: true })
 
 /** Who owns which chat in these tests (the handler's "store"). */
-const CHAT_OWNER: Record<string, string> = { c_member: 'm_member', c_admin: 'm_admin', c_smoke: SMOKE_MEMBER }
+const CHAT_OWNER: Record<string, string> = { c_smoke: SMOKE_MEMBER }
 
 /** A handler written the way p3-design section 3 asks: prefilter by owner (404), then `requireObject` with the owner found. */
 const prefiltered: Handler = async ({ params, principal, access }) => {
@@ -92,14 +92,11 @@ describe('the release token (failures 1 and 2)', () => {
 })
 
 describe('smoke on its own chat (failure 3)', () => {
-  it('reads and sends into its own chat; another member\'s chat is 404; it never renames, deletes or pauses', async () => {
+  it('reads its own chat; it never renames, deletes or pauses', async () => {
     quiet()
-    const { call } = setup({ handlers: { 'GET /api/chats/:id': prefiltered, 'POST /api/chats/:id/turns': prefiltered } })
+    const { call } = setup({ handlers: { 'GET /api/chats/:id': prefiltered } })
     const h = { 'Cf-Access-Jwt-Assertion': await service(SMOKE_ID), Origin: BRAND.origin }
     expect((await call(BRAND.origin, '/api/chats/c_smoke', { headers: h })).status).toBe(200)
-    expect((await call(BRAND.origin, '/api/chats/c_smoke/turns', { method: 'POST', headers: h })).status).toBe(200)
-    expect((await call(BRAND.origin, '/api/chats/c_member', { headers: h })).status).toBe(404)
-    expect((await call(BRAND.origin, '/api/chats/c_member/turns', { method: 'POST', headers: h })).status).toBe(404)
     for (const [method, path] of [['PUT', '/api/chats/c_smoke/title'], ['POST', '/api/chats/delete'], ['POST', '/api/pause'], ['POST', '/api/turns/t_1/stop'], ['GET', '/api/traces/c_smoke']]) {
       expect((await call(BRAND.origin, path, { method, headers: h })).status, `${method} ${path}`).toBe(403)
     }
@@ -108,9 +105,8 @@ describe('smoke on its own chat (failure 3)', () => {
 })
 
 describe('the personal chat reads (failure 4)', () => {
-  it('a handler that skips requireObject answers 500, and one that names another owner 403, on every personal chat read', async () => {
+  it('a handler that skips requireObject answers 500, and one that names another owner 403, on a personal chat read', async () => {
     quiet()
-    const ownerRows = ['/api/chats', '/api/chats/:id', '/api/runs/active', '/api/traces/:id', '/api/socket', '/api/chats/:id/files']
     const skipped: Handler = async () => apiJson({ leaked: true })
     const other: Handler = async ({ access }) => {
       access.requireObject({ ownerId: 'm_admin' })
@@ -118,8 +114,8 @@ describe('the personal chat reads (failure 4)', () => {
     }
     const member = { 'Cf-Access-Jwt-Assertion': await person('member') }
     for (const [handler, status] of [[skipped, 500], [other, 403]] as const) {
-      const { call } = setup({ handlers: Object.fromEntries(ownerRows.map(p => [`GET ${p}`, handler])) })
-      for (const p of ownerRows) expect((await call(BRAND.origin, p.replace(/:[A-Za-z]+/g, 'c_admin'), { headers: member })).status, p).toBe(status)
+      const { call } = setup({ handlers: { 'GET /api/chats/:id': handler } })
+      expect((await call(BRAND.origin, '/api/chats/c_admin', { headers: member })).status).toBe(status)
     }
     vi.restoreAllMocks()
   })

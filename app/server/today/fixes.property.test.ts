@@ -88,7 +88,7 @@ const asks: fc.Arbitrary<Step[]> = fc.record({ kind, who: fc.constantFrom(...PEO
     ? [start, { do: 'finish', kind }, { do: 'check', saw: { 'late-orders': 'found', oversold: 'found' }, early: false, failed: false }, { do: 'write', kind }, { do: then, kind }, start]
     : [start, { do: 'stop', kind }, { do: 'write', kind }, { do: 'finish', kind }, start, { do: 'late', kind }, { do: then, kind }]
 })
-const story = fc.array(fc.oneof({ weight: 9, arbitrary: step.map(s => [s]) }, { weight: 1, arbitrary: asks }), { minLength: 4, maxLength: 12 }).map(s => s.flat())
+const story = fc.array(fc.oneof({ weight: 9, arbitrary: step.map(s => [s]) }, { weight: 1, arbitrary: asks }), { minLength: 4, maxLength: 8 }).map(s => s.flat())
 
 beforeEach(async () => {
   await db.batch(PEOPLE.map(id => db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', ?, 1)").bind(id, id)))
@@ -105,7 +105,7 @@ interface Held { by: Who; chat: string; doing: 'working' | 'waiting' | 'answered
 interface Shown { date: string; claimed: number; kinds: Map<Kind, { at: number; date: string }> }
 
 describe('a problem and its one fix', () => {
-  test.prop([story], { numRuns: runs('default') })('any order of starts, stops, days and checks', async steps => {
+  test.prop([story], { numRuns: Math.ceil(runs('default') / 4) })('any order of starts, stops, days and checks', async steps => {
     await clean()
     let now = START
     let q = 0

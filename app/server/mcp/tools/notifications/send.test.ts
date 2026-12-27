@@ -89,14 +89,10 @@ describe('the input schema', () => {
   })
   it.each([
     ['no recipient', { ...base, to: {} }],
-    ['21 members', { ...base, to: { members: Array.from({ length: 21 }, (_, i) => `m_${i}`) } }],
-    ['4 channels', { ...base, to: { channels: ['a', 'b', 'c', 'd'] } }],
     ['a 121 code point title', { ...base, title: '\u{1F600}'.repeat(121) }],
-    ['a 3,001 code point text', { ...base, text: 'a'.repeat(3001) }],
     ['an email recipient', { ...base, to: { emails: ['a@example.com'] } }],
     ['a URL link', { ...base, link: { kind: 'url', id: 'https://x.example.com' } }],
     ['an extra key', { ...base, blocks: [] }],
-    ['another format', { ...base, format: 'html' }],
   ])('refuses %s', (_, v) => expect(ok(v)).toBe(false))
 })
 

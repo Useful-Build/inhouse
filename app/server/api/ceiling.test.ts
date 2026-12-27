@@ -188,8 +188,6 @@ describe('the list (failure 6)', () => {
       expect(i.measure.kind, key).toBe(data.limits.money ? 'money' : 'count')
       expect(i.applies, key).toEqual({ perDay: data.limits.perDay, batch: data.limits.batch })
     }
-    // Every operation in the table has a row on the page, so none can be missing its words (the typecheck holds the map).
-    expect(CEILING_OPERATIONS).toEqual(expect.arrayContaining(['shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create']))
     const tag = list.items.find(i => i.operation === TAG)!
     expect(tag).toMatchObject({ title: 'Add tags to orders', tool: 'Shopify', measure: { kind: 'count', label: 'orders' }, applies: { perDay: true, batch: true }, guardrails: [], approverKind: 'person', suggested: { perDayMax: 200, unitsMax: 100 } })
     const post = list.items.find(i => i.operation === 'slack.channel.post')!

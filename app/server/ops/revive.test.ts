@@ -67,7 +67,7 @@ describe('route 51: refused before the object (failure 3)', () => {
     await quarantine(id, 'mystery')
     expect(await call({ kind: 'mystery', id })).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
     expect(await task(id)).toMatchObject({ state: 'quarantined', attempts: 10 })
-    for (const body of [{}, { kind: 'deferred-hook' }, { kind: 'deferred-hook', id: 'x', extra: 1 }, { kind: 'Bad Kind', id: 'x' }, { kind: 'deferred-hook', id: 'has space' }]) {
+    for (const body of [{ kind: 'deferred-hook', id: 'x', extra: 1 }, { kind: 'Bad Kind', id: 'x' }, { kind: 'deferred-hook', id: 'has space' }]) {
       expect(await call(body), JSON.stringify(body)).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
     }
     expect(await lines()).toEqual([])

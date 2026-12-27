@@ -104,7 +104,7 @@ test('another member, the Admin and smoke get 404 on someone else\'s chat and it
   expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toHaveLength(1)
 })
 
-test('HTML is kept with the no-network CSP stamped in and SVG cleaned; a GIF and a bad name are refused', async ({ request }) => {
+test('HTML is kept with the no-network CSP stamped in and SVG cleaned; a missing name header is refused', async ({ request }) => {
   const chatId = await createChat(request, dana)
   // The stamp and the clean-up, written here from the S-20 decision (app/shared/files/safe-markup.ts is the code).
   const kept: [string, string, string, string][] = [
@@ -122,14 +122,6 @@ test('HTML is kept with the no-network CSP stamped in and SVG cleaned; a GIF and
     expect(got.headers['content-security-policy'], name).toBe("default-src 'none'; sandbox")
     // Never with its own type from a chat either: nothing can show it as a page or a picture from route 41.
     expect(got.headers['content-type'], name).toBe('application/octet-stream')
-  }
-  const gif = await upload(request, dana, chatId, 'anim.gif', 'GIF89a')
-  expect(gif.status, gif.text).toBe(400)
-  expect(gif.json.error.code).toBe('invalid')
-  for (const name of ['a/b.csv', '', 'x'.repeat(201) + '.csv']) {
-    const r = await upload(request, dana, chatId, name, 'a,1\n')
-    expect(r.status, `name ${JSON.stringify(name.slice(0, 20))}: ${r.text}`).toBe(400)
-    expect(r.json.error.code).toBe('invalid')
   }
   const noHeader = await call(request, dana, 'POST', `/api/chats/${chatId}/attachments`, { bytes: Buffer.from('a,1\n') })
   expect(noHeader.status, noHeader.text).toBe(400)

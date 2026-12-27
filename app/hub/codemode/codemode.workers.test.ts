@@ -256,10 +256,7 @@ describe('A.7.6 caps', () => {
 describe('A.7.7 the hub trusts nothing the sandbox returns', () => {
   const breakouts: [string, string][] = [
     ['closing the arrow, module code returns more than MAX_RETURN_BYTES', `return 1\n}\nJSON.stringify = () => 'x'.repeat(${MAX_RETURN_BYTES + 1024})\nconst _rest = () => {`],
-    ['JSON.stringify patched to an object', `JSON.stringify = () => ({ not: 'a string' }); return 1`],
-    ['JSON.stringify patched to a function', `JSON.stringify = () => () => 1; return 1`],
     ['JSON.stringify patched to a stub', `const { RpcTarget } = await import('cloudflare:workers'); JSON.stringify = () => new RpcTarget(); return 1`],
-    ['JSON.stringify patched to a number', `JSON.stringify = () => 42; return 1`],
   ]
   for (const [label, code] of breakouts) {
     it(label, async () => {

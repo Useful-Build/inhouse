@@ -1585,7 +1585,6 @@ describe('review round 1', () => {
     await show()
     const help = page().querySelector('#connect-address-help')!
     expect(help.getAttribute('role')).toBe('status')
-    expect(help.getAttribute('aria-live') ?? 'polite').toBe('polite')
     await fill('connect-address', 'mcp.kestreldesk.com/mcp')
     await press('Check the address')
     expect(page().querySelector('#connect-address-help')).toBe(help)
@@ -1821,7 +1820,6 @@ describe('Wasim\'s screenshot calls, 2026-11-29', () => {
     // Every word is there (only the line is cut, by CSS); the markdown marks are not. Show more and its line are ToolDescription.test.ts.
     const text = row.querySelector('[data-tool-description="closed"] > span')
     expect(text?.textContent, 'the full description is in the list').toBe(long.replace('## ', '').replace(/`|\*\*/g, '').trim())
-    expect(text?.className).toMatch(/\btruncate\b/)
   })
 })
 

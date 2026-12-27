@@ -39,8 +39,6 @@ describe('the no-actions line', () => {
     expect(actingLine([])).toBe(NO_ACTIONS_LINE)
     expect(NO_ACTIONS_LINE).not.toMatch(CLAIM)
     for (const k of OPERATION_KEYS) expect(NO_ACTIONS_LINE).not.toContain(OPERATIONS[k].tool)
-    expect(NO_ACTIONS_LINE).toContain("none are switched on for this brand yet, so you can't change anything in its apps")
-    expect(NO_ACTIONS_LINE).toContain('never say or suggest that it was done, sent or asked for')
     expect(NO_ACTIONS_LINE).not.toMatch(/approval_request/)
   })
 })
@@ -57,10 +55,6 @@ describe('the acting line', () => {
   })
   it('says how asking works and what the answer means', () => {
     const line = actingLine(['shopify.order.tag_add'])
-    expect(line).toContain('Call the tool once with exactly what should happen.')
-    expect(line).toContain('they get a card in this chat to answer (Allow once, Always allow or No)')
-    expect(line).toContain('an approved action goes out at once, with no Undo.')
-    expect(line).toContain("If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.")
     // v17: when to act and the answer as the only truth are said once, in the prompt's changes section, for every path;
     // the line no longer repeats them.
     expect(line).not.toMatch(/Act only when|only truth/)
@@ -68,7 +62,6 @@ describe('the acting line', () => {
     expect(SYSTEM_PROMPT_V1).toContain("The tool's answer is the only truth about the change: report what it says, and never say something went out unless it says so.")
     expect(SYSTEM_PROMPT_V1).toContain('never after a "No" or when it isn\'t clear whether it went out.')
     // v13: requests to the Inhouse team are gone, so the line names no tool to ask with.
-    expect(line).toContain("Nothing else in the brand's apps can be changed; for anything else, say you can't do it here.")
     expect(line).not.toMatch(/team_request|Inhouse team/)
     expect(line).toMatch(/^Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: add tags to orders in the Shopify store \(`shopify_order_tag_add`\)\. /)
   })

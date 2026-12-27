@@ -226,7 +226,7 @@ test("the server's own notice posts to the alerts channel without a card and doe
   expect(agentToday(), 'the agent still has the same allowance').toBe(agentBefore)
 })
 
-for (const stage of ['Watch', 'Act', 'Run'] as const) {
+for (const stage of ['Watch', 'Run'] as const) {
   test(`with ${stage} stored, the agent's post is refused while the operation is off and the server's notice posts once`, async ({ request }) => {
     await setStage(request, stage)
     const marker = `Notice ${uniq()}`

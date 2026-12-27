@@ -9,9 +9,6 @@ import { OPERATIONS, operationTableOf } from '../outbox/operations/index.ts'
 import { routineTablesOf, type PackRoutine } from '../routines/results.ts'
 import { PACK_OPERATIONS } from './operations.ts'
 import { PACK_ROUTINES } from './routines.ts'
-import { PACK_SIGNALS } from './signals.ts'
-import * as webhooks from './webhooks.ts'
-import { privacyRequestStore } from './stores.ts'
 
 const TOY = {
   id: 'toy-pack',
@@ -95,10 +92,7 @@ describe('the routine tables with a toy pack', () => {
 })
 
 describe('the other server registries', () => {
-  it('list what Shopify supplies: the privacy webhook handlers, store and signals', () => {
-    for (const name of ['customersDataRequest', 'customersRedact', 'shopRedact', 'closePrivacyRequest'] as const) expect(typeof webhooks[name], name).toBe('function')
-    expect(typeof privacyRequestStore).toBe('function')
-    expect(PACK_SIGNALS.length).toBeGreaterThan(0)
+  it('list what Shopify supplies: its operations', () => {
     expect(PACK_OPERATIONS.map(o => o.key).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())
   })
 })

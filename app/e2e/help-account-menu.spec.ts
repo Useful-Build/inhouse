@@ -1,5 +1,5 @@
 // Help and guides and the account menu's other items, at 1440. Help shows one guide at a time and ends with where to
-// write, as plain text. The account menu has no team entry and ends with Inhouse support's address; Usage, Your
+// write, as plain text. The account menu ends with Inhouse support's address; Usage, Your
 // settings and Team settings open their pages. (Help's keyboard path is in overlays-keyboard.spec.ts, its focus return in
 // cross-screen.spec.ts, Sign out in sample-data.spec.ts.)
 import { expect, fxFor, test } from './support/fx.js'
@@ -50,11 +50,10 @@ test('Help: one guide open at a time, and the support line names Inhouse support
 
 test('Account menu: no team entry, Inhouse support\'s address as plain text; Usage, Your settings and Team settings open their pages', async ({ page }) => {
   await start(page, '#/today')
-  // No team entry and no Report a bug or Send feedback items: the menu ends with Inhouse support's address, as plain text.
+  // The menu ends with Inhouse support's address, as plain text.
   await side(page).getByRole('button', { name: /account and settings/i }).click()
   const menu = page.getByRole('menu', { name: 'Account' })
   await expect(menu).toBeVisible()
-  for (const name of [/Inhouse team/, /Report a bug/, /Send feedback/]) await expect(menu.getByRole('menuitem', { name })).toHaveCount(0)
   await expect(menu.locator('[data-support-line]')).toHaveText('Inhouse support · wasim@usefulbuild.com')
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)

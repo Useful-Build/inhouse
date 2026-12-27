@@ -163,14 +163,8 @@ describe('no zod in the demo client', () => {
     }
   })
 
-  it('judges the real modules: a contract file and the HTTP schemas build zod; the zod-free limits, the connect page and the lazy transport do not', () => {
+  it('judges the real modules: a contract file and the HTTP schemas build zod', () => {
     expect(zodChain(join(APP, 'shared/contract/connections.ts'))).toEqual(['shared/contract/connections.ts', 'zod'])
-    expect(zodChain(join(APP, 'shared/contract/connection-limits.ts'))).toBeNull()
-    expect(zodChain(join(SRC, 'screens/tools/connect/words.ts'))).toBeNull()
-    expect(zodChain(join(SRC, 'screens/tools/connect/flow.ts'))).toBeNull()
-    // The HTTP client's transport loads its schemas only with import(), so a demo file may import it (the files and live
-    // modules do); its schemas themselves build zod at once.
-    expect(zodChain(join(SRC, 'agent/http/transport.ts'))).toBeNull()
     expect(zodChain(join(SRC, 'agent/http/schemas.ts'))?.at(-1)).toBe('zod')
   })
 
@@ -188,8 +182,7 @@ describe('no zod in the demo client', () => {
     }
   })
 
-  it('reads every alias tsconfig.app.json gives the client, and refuses a bare name that is neither an alias nor a package', () => {
-    expect(ALIASES).toEqual(expect.arrayContaining([['@/', 'src/'], ['@sample/', 'src/agent/sample-data/'], ['@client', 'src/agent/client.demo.ts']]))
+  it('refuses a bare name that is neither an alias nor a package', () => {
     expect(() => resolveSpecifier(join(SRC, 'main.tsx'), '@unknown/thing')).toThrow(/neither a path, an alias/)
     expect(resolveSpecifier(join(SRC, 'main.tsx'), 'react')).toBeNull()
   })

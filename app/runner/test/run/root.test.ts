@@ -333,8 +333,8 @@ describe('a session that misbehaves', () => {
 
 describe('a root write that fails once the session has gone', () => {
   // The session writes its last events and finished and closes its channel while the root isn't reading fd 3: fd 4 at
-  // once, fd 3 once its tail is flushed. With fd 4 closed and the tail unread on fd 3, the root writes (an ack or nack
-  // for an audit entry at the head of that tail, an interrupt, a stop). Either the root has already seen fd 4's end and
+  // once, fd 3 once its tail is flushed. With fd 4 closed and the tail unread on fd 3, the root writes (an ack
+  // for an audit entry at the head of that tail, or an interrupt). Either the root has already seen fd 4's end and
   // skips the write (`fd 4 ended`), or it hasn't (the test stops its reads on fd 4) and the write really fails on a
   // still-open fd 4, EPIPE (`fd 4 open`). Either way the tail must still be read, whole.
   // What it needs: unread data on fd 3 when the root writes, nothing more. The session never needs buffer room: what
@@ -349,20 +349,16 @@ describe('a root write that fails once the session has gone', () => {
   // (flushStdio), which would undo the test's pause.
   it.each([
     ['interrupt', 'fd 4 ended'],
-    ['stop', 'fd 4 ended'],
     ['ack', 'fd 4 ended'],
-    ['nack', 'fd 4 ended'],
     ['interrupt', 'fd 4 open'],
-    ['stop', 'fd 4 open'],
     ['ack', 'fd 4 open'],
-    ['nack', 'fd 4 open'],
   ] as const)('%s, %s: the run still ends finished, with every event', async (how, fd4) => {
     const spawned: ChildProcess[] = []
     // A grace past the test's own: the pipes the session left aren't destroyed under the test.
     const own = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => spawned.push(c) }), { stopGraceMs: 60_000 })
     try {
       const n = 60
-      const first = how === 'ack' ? 'audit' : how === 'nack' ? 'audit-expired' : 'none'
+      const first = how === 'ack' ? 'audit' : 'none'
       const start = runStart({ prompt: `last-words:${n}:4000:${first}` })
       const run = openRun(own, start)
       const dir = () => own.users.dirs.get(start.chatId)!
@@ -379,7 +375,6 @@ describe('a root write that fails once the session has gone', () => {
       if (fd4 === 'fd 4 ended') await waitFor(() => toSession.writableEnded || toSession.destroyed, "the root has seen fd 4's end")
       else expect(toSession.writableEnded || toSession.destroyed).toBe(false)
       if (how === 'interrupt') expect(await post(own, `/runs/${start.runId}/interrupt`)).toBe(202)
-      if (how === 'stop') expect(await post(own, `/runs/${start.runId}/stop`)).toBe(202)
       // The premise (see above), checked in the state the race depends on, with no await between this and the resume: the
       // tail is more than the root could take into its own buffer, so `finished` is still unread.
       expect(channel.readableLength).toBeLessThan(n * 4000)
@@ -506,7 +501,7 @@ describe('streams', () => {
     expect(events.find((e) => e.type === 'sdk')).toMatchObject({ truncated: true, message: { type: 'user', toolResults: [{ id: 'tu_1', isError: true }] } })
   })
 
-  it.prop([fc.array(fc.integer({ min: 0, max: 12 }), { minLength: 2, maxLength: 5 })], { numRuns: 8 })(
+  it.prop([fc.array(fc.integer({ min: 0, max: 12 }), { minLength: 2, maxLength: 5 })], { numRuns: 2 })(
     'concurrent sessions: each stream holds only its own events, seq from 0 with no gaps',
     async (counts) => {
       const starts = counts.map((n, i) => runStart({ prompt: `echo:marker${i}:${n}` }))

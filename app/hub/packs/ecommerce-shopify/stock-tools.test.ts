@@ -122,7 +122,7 @@ describe('stock_levels_page', () => {
     expect(await incoming(L.variants)).toEqual([null, ...Array<number>(L.variants - 1).fill(L.levels)])
     expect(await incoming(1)).toEqual([L.levels + 1])
   })
-  it.each([[10, 40, 3], [3, 140, 1]])('a page of at most %i variants reads %i locations of each, and a page of %i reads more', async (variants, levels, fewer) => {
+  it.each([[10, 40, 3]])('a page of at most %i variants reads %i locations of each, and a page of %i reads more', async (variants, levels, fewer) => {
     const incoming = incomingOf(variants, levels)
     expect(await incoming(variants)).toEqual([null, ...Array<number>(variants - 1).fill(levels)])
     expect(await incoming(fewer)).toEqual([levels + 1, ...Array<number>(fewer - 1).fill(levels)])

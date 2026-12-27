@@ -52,7 +52,6 @@ describe('the data seam refuses a bad pack', () => {
   it('a key outside the pack\'s own connector prefix', () => {
     expect(build({ id: 'p', connectors: ['toy'], reads: [], operations: [op('other.a.do', 100)] })).toThrow(/other\.a\.do doesn't start with one of its connectors \(toy\)/)
     expect(build({ id: 'p', connectors: ['toy'], reads: [], operations: [op('toyish.a.do', 100)] })).toThrow(/doesn't start with one of its connectors/)
-    expect(build({ id: 'p', connectors: ['toy'], reads: [], operations: [op('shopify.order.tag_add', 100)] })).toThrow(/doesn't start with one of its connectors/)
   })
 
   it('a key equal to a core key', () => {

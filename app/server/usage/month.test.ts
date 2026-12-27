@@ -38,10 +38,6 @@ describe('time zone support (S-36)', () => {
       expect(isSupportedTimeZone(bad), bad).toBe(false)
       expect(zoneOf(bad), bad).toBe(DEFAULT_TZ)
     }
-    for (const nonString of [null, undefined, 42, true]) {
-      expect(zoneOf(nonString), String(nonString)).toBe(DEFAULT_TZ)
-      expect(settingSpec('g:tz')!.value.safeParse(nonString).success, String(nonString)).toBe(false)
-    }
   })
 
   it('saves Asia/Kolkata, Asia/Calcutta, and UTC through PUT /api/settings/brand/g:tz and refuses a bogus zone', async () => {

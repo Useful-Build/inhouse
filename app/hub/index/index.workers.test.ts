@@ -9,16 +9,14 @@ import { FIXTURE_ACCOUNT } from '../registry/testing/fixture-connector'
 
 // The hub has no HTTP surface: the default export answers 404 for every method and path.
 describe('the default export', () => {
-  const paths = ['/', '/mcp', `/${crypto.randomUUID()}`]
-  for (const method of ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']) {
-    for (const path of paths) {
-      it(`${method} ${path} is 404`, async () => {
-        const res = await exports.default.fetch(new Request(`https://hub.example${path}`, { method }))
-        expect(res.status).toBe(404)
-        expect(res.headers.get('Cache-Control')).toBe('no-store')
-        expect(await res.json()).toEqual({ error: 'not_found' })
-      })
-    }
+  const requests = [['GET', '/'], ['POST', '/mcp'], ['OPTIONS', `/${crypto.randomUUID()}`]] as const
+  for (const [method, path] of requests) {
+    it(`${method} ${path} is 404`, async () => {
+      const res = await exports.default.fetch(new Request(`https://hub.example${path}`, { method }))
+      expect(res.status).toBe(404)
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(await res.json()).toEqual({ error: 'not_found' })
+    })
   }
 })
 

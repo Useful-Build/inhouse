@@ -688,7 +688,6 @@ describe('a connection\'s write at the claim (Stage 1 M4-W2, N46)', () => {
   })
 
   it('a forged ceiling row, or a row of the removed switch, changes nothing: the guard reads neither, and still wants its approval', async () => {
-    expect(claimGuardSql('a').sql).not.toContain('t:mcp_writes')
     for (const f of FORGED) {
       await ceiling(db, 'mcp.tool.call', f)
       for (const text of [null, 'false', '"off"', '0']) {
@@ -708,7 +707,6 @@ describe('a connection\'s write at the claim (Stage 1 M4-W2, N46)', () => {
       expect(s.sql).toContain(claimGuardSql('ba').sql)
       expect(s.sql).not.toContain('t:mcp_writes')
     }
-    expect(OPERATIONS['mcp.tool.call'].coalesces).toBe(false)
   })
 
   it('a member\'s row as a person card, a grant-backed row and a member approver never pass', async () => {

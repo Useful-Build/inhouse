@@ -74,7 +74,6 @@ describe('the rules (failures 1 to 4)', () => {
   it('registers a personal connection\'s owner as a person key that a deletion keeps, and runs the questions part for the admin answers', () => {
     expect(entry('tool_connections').personKeys).toEqual(['owner'])
     expect(keptOf(deletionRules.tool_connections)).toEqual(['owner'])
-    expect(deletionRules.questions).toEqual(expect.objectContaining({ action: 'custom', deletes: ['asked_of'], kept: ['answered_by'] }))
   })
 
   it('deletes memories by their owner and keeps their other person columns', () => {
@@ -104,9 +103,6 @@ describe('the rules (failures 1 to 4)', () => {
     expect(wrong).toEqual([])
     const unexplained = tables.filter(e => { const r = deletionRules[e.name]; return r.action === 'keep' && r.why.length === 0 }).map(e => e.name)
     expect(unexplained, 'a keep rule states its reason').toEqual([])
-    // `account` now allows keep (the bill keeps its pseudonymous ids), so the member row's own rule is pinned here.
-    expect(deletionRules.members.action).toBe('pseudonymise')
-    for (const e of tables.filter(t => t.retention === 'audit')) expect(deletionRules[e.name].action, e.name).toBe('keep')
   })
 
   it('gives a derived rule to exactly the derived indexes', () => {

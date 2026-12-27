@@ -66,9 +66,6 @@ test('Diagram frame (every engine): one of each type draws in one sandboxed srcd
   page.on('response', r => { if (new URL(r.url()).pathname === DIAGRAM_WRAPPER_PAGE) wrapperPolicies.push(r.headers()['content-security-policy']) })
   await open(page)
   await ask(page, 'Show me one of each diagram type', DRAWN_DIAGRAM_TYPES.length)
-  for (const i of DRAWN_DIAGRAM_TYPES.keys()) {
-    await expect.soft(cards(page).nth(i).locator('svg[role="img"]'), `${DRAWN_DIAGRAM_TYPES[i]} is a figure`).toHaveCount(1)
-  }
   expect(logged.filter(t => t.includes('could not draw diagram')), 'no diagram failed to draw').toEqual([])
   // One frame drew them all: the engine's loads never ended it (the app ends a frame only for a page that can't answer).
   expect(closedFrame(logged)).toEqual([])

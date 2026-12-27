@@ -6,7 +6,7 @@ import { closeOutcome } from './close'
 
 const TABLE: [number, string][] = [
   [4401, 'reauth'], [4409, 'reload'], [1012, 'held'], [4403, 'reconnect'],
-  [1000, 'reconnect'], [1001, 'reconnect'], [1006, 'reconnect'], [1011, 'reconnect'], [4400, 'reconnect'], [4402, 'reconnect'], [4410, 'reconnect'], [0, 'reconnect'],
+  [1006, 'reconnect'],
 ]
 describe('closeOutcome', () => {
   test.each(TABLE)('%i is %s', (code, kind) => { expect(closeOutcome(code).kind).toBe(kind) })

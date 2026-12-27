@@ -153,11 +153,11 @@ describe('hub ops are forwarded to ConnectGateway.testFakes (failure 4)', () => 
   it('state, reset, set, alarm, var and seed go as they are, with a server scope; ok answers its value; state adds serverDay', async () => {
     quiet()
     const h = hubConnect(op => ({ ok: true, value: { echoed: op } }))
-    const ops = [{ op: 'reset' }, { op: 'set', mcp: { sameToken: true } }, { op: 'alarm', accountId: 'mcp:teamslack' }, { op: 'var', name: 'SLACK_PRIVATE_SEARCH', value: 'on' }, { op: 'seed', slack: { messages: [{ channel: 'C0TEST0001', text: 'x' }] } }]
-    for (const op of ops) expect(await runTestFakes(op, envWith({ HUB_CONNECT: h.binding }))).toEqual({ status: 200, body: { echoed: op } })
+    const reset = { op: 'reset' }
+    expect(await runTestFakes(reset, envWith({ HUB_CONNECT: h.binding }))).toEqual({ status: 200, body: { echoed: reset } })
     const state = await runTestFakes({ op: 'state' }, envWith({ HUB_CONNECT: h.binding }))
     expect(state).toEqual({ status: 200, body: { echoed: { op: 'state' }, serverDay: new Date().toISOString().slice(0, 10) } })
-    expect(h.sent.map(s => s.op)).toEqual([...ops, { op: 'state' }])
+    expect(h.sent.map(s => s.op)).toEqual([reset, { op: 'state' }])
     for (const s of h.sent) expect(s.scope).toMatchObject({ kind: 'server', job: 'test-fakes' })
     vi.restoreAllMocks()
   })

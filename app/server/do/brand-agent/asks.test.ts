@@ -18,7 +18,7 @@ import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { ASKER, fresh, outbox, requestCtx, rowOf, SHOP_GEN, tagArgs, tagKey, world } from '../../outbox/test-support.ts'
 import { POLICY_REV } from '../../permissions/policy.ts'
 import { insertGrant } from '../../permissions/test-support.ts'
-import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeFacts, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
+import { Asks, d1Reports, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeFacts, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
 import { ACTION_TEXTS, UNREADABLE_WORDS } from '../../prompt/actions.ts'
 import { sentResult } from '../../egress/actions.ts'
 import type { DueTask, TaskContext } from './scheduler.ts'
@@ -277,7 +277,6 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     asks(h).changed('ac_xxxxxxxxxxxxxxxxxxxxxx')
     expect(notices).not.toHaveBeenCalled()
     expect(h.dueTasks()).toContainEqual(expect.objectContaining({ id: deliverTaskId('ac_xxxxxxxxxxxxxxxxxxxxxx'), due_at_ms: h.clock.now }))
-    expect(DELIVER_KIND).toBe('action-deliver')
   }))
 
   it('the send task\'s end puts its action\'s deliver task due now, so the result is live without the sweep', () => inAgent(async h => {

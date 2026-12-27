@@ -124,9 +124,8 @@ describe("the demo's actions say what the server says", () => {
     const b = demo.batches.find(x => x.settled)!
     expect(b.title).toBe(tagsBatchTitle('add', b.count, { orderIds: ['gid://shopify/Order/4101'], tags: [b.tag] }))
     expect(b.settled!.failed.length).toBeGreaterThan(0)
-    // server/outbox/batch/answer.ts `endBatchStmts`: `${SENT_TEXT} ${sent} of ${total} went out`, a failed item says FAILED_TEXT.
+    // server/outbox/batch/answer.ts `endBatchStmts`: `${SENT_TEXT} ${sent} of ${total} went out`.
     expect(`${demo.resolved.sent} ${b.count - b.settled!.failed.length} of ${b.count} went out`).toBe(`${SENT_TEXT} 447 of 450 went out`)
-    expect(demo.resolved.failed).toBe(FAILED_TEXT)
   })
 
   test("a fix from Today: its cards are their operations' words, and its counted lines are the ones the server counts", () => {

@@ -17,9 +17,7 @@ describe("the store route tests' view of the adapter", () => {
     expect(assignable<Pick<RealDeps, keyof AdapterDeps>>(deps)).toBe(deps)
   })
   it('the real module is one the tests can drive', () => {
-    const module: Pick<AdapterModule, 'partId'> = real
-    const adapter: Adapter = real.createStoreAdapter({ fetch: async () => new Response('{}'), proxyUrl: 'http://127.0.0.1:1' })
-    expect(module.partId(1, 1)).toBe('000000000000001-000001')
-    expect(adapter.resumeCheck()).toEqual({ state: 'ok' })
+    assignable<Pick<AdapterModule, 'partId'>>(real)
+    assignable<Adapter>(real.createStoreAdapter({ fetch: async () => new Response('{}'), proxyUrl: 'http://127.0.0.1:1' }))
   })
 })

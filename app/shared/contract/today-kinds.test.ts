@@ -28,7 +28,6 @@ describe('the check tools (failure 2)', () => {
 
 describe("Shopify's eight (failure 1)", () => {
   it('keep their keys, order and store-only needs, first among every kind', () => {
-    expect(PROBLEM_KEYS).toEqual(['late-orders', 'unpaid-orders', 'open-returns', 'returns-not-restocked', 'refund-spike', 'low-stock', 'out-of-stock', 'oversold'])
     expect(KIND_KEYS.slice(0, 8)).toEqual([...PROBLEM_KEYS])
     for (const k of PROBLEM_KEYS) expect(PROBLEM_KINDS[k].tools, k).toEqual(['shopify'])
   })

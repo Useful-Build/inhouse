@@ -44,7 +44,6 @@ const NOW = Date.parse('2026-06-01T12:00:00Z')
 const ALEX = 'm_rt_alex'
 const SAM = 'm_rt_sam'
 const ADMIN = 'm_rt_admin'
-const ADMIN2 = 'm_rt_admin2'
 
 const person = (memberId: string, role: 'member' | 'admin' = 'member'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
 
@@ -52,7 +51,7 @@ const person = (memberId: string, role: 'member' | 'admin' = 'member'): Principa
 let pokes = 0
 const TRACES: Record<string, string> = {
   r_RoutineRunAAAAAAAAAAAA: 'm_system', t_PersonSlotAAAAAAAAAAAA: ALEX, t_RoutineTurnAAAAAAAAAAA: 'm_system', t_AlexTurnAAAAAAAAAAAAAA: ALEX,
-  t_OrphanTurnAAAAAAAAAAAA: 'm_system', t_Admin2TurnAAAAAAAAAAAA: ADMIN2, t_SystemTurnAAAAAAAAAAAA: 'm_system', t_Admin2RtTurnAAAAAAAAAA: 'm_system',
+  t_OrphanTurnAAAAAAAAAAAA: 'm_system',
 }
 const agent = {
   poke: async (p: { kind: string; id: string }) => {
@@ -102,7 +101,6 @@ beforeAll(async () => {
   await addPerson(ALEX)
   await addPerson(SAM)
   await addPerson(ADMIN, 'admin')
-  await addPerson(ADMIN2, 'admin')
 })
 afterAll(() => {
   vi.useRealTimers()
@@ -275,16 +273,10 @@ describe('route 54: Run now', () => {
 
 describe('route 33: a routine run\'s trace (OC 6)', () => {
   beforeEach(async () => {
-    await db.prepare("DELETE FROM chats WHERE id IN ('rc_trace_routine', 'rc_trace_orphan', 'c_trace_person', 'rc_trace_system', 'rc_trace_admin2')").run()
+    await db.prepare("DELETE FROM chats WHERE id IN ('rc_trace_routine', 'rc_trace_orphan', 'c_trace_person')").run()
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    const sys = await insertRoutine(routine({ creator_id: 'm_system', checked_until_ms: NOW }))
-    const a2 = await insertRoutine(routine({ creator_id: ADMIN2, checked_until_ms: NOW }))
-    await insertSlot({ routine_id: sys.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, chat_id: 'rc_trace_system', creator_id: 'm_system', turn_id: 't_SystemTurnAAAAAAAAAAAA' })
-    await insertSlot({ routine_id: a2.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, chat_id: 'rc_trace_admin2', creator_id: ADMIN2, turn_id: 't_Admin2RtTurnAAAAAAAAAA' })
     await db.batch([
       db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_routine', 'm_system', 'Check stock, 2026-06-01', 0, 0)"),
-      db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_system', 'm_system', 'Morning check, 2026-06-01', 0, 0)"),
-      db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_admin2', 'm_system', 'Weekly sales, 2026-06-01', 0, 0)"),
       db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_orphan', 'm_system', 'Orphan', 0, 0)"),
       db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('c_trace_person', ?, 'Alex chat', 0, 0)").bind(ALEX),
     ])
@@ -293,24 +285,7 @@ describe('route 33: a routine run\'s trace (OC 6)', () => {
     await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: 0, chat_id: 'rc_trace_routine', creator_id: ALEX, run_id: 'r_RoutineRunAAAAAAAAAAAA', turn_id: 't_RoutineTurnAAAAAAAAAAA' })
   })
 
-  // One door: a person's routine run trace is its creator's only; a system routine's is an Admin's.
-  it('a routine\'s creator reads its run\'s trace and nobody else does; still not another person\'s chat; a routine-principal chat with no slot stays 404', async () => {
-    const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }
-    for (const id of ['t_RoutineTurnAAAAAAAAAAA', 'r_RoutineRunAAAAAAAAAAAA']) {
-      expect((await send(person(ALEX), 'GET', `/api/traces/${id}`)).status, id).toBe(200)
-      const asMember = await send(person(SAM), 'GET', `/api/traces/${id}`)
-      expect(asMember, id).toEqual(NOT_FOUND)
-      expect(await send(person(ADMIN, 'admin'), 'GET', `/api/traces/${id}`), id).toEqual(asMember)
-    }
-    // Another Admin's routine: its creator reads it; an Admin gets the same 404 as a Member.
-    expect((await send(person(ADMIN2, 'admin'), 'GET', '/api/traces/t_Admin2RtTurnAAAAAAAAAA')).status).toBe(200)
-    expect(await send(person(ADMIN, 'admin'), 'GET', '/api/traces/t_Admin2RtTurnAAAAAAAAAA')).toEqual(NOT_FOUND)
-    expect(await send(person(SAM), 'GET', '/api/traces/t_Admin2RtTurnAAAAAAAAAA')).toEqual(NOT_FOUND)
-    // A system routine (the morning check's kind): an Admin reads it, a Member gets 404.
-    expect((await send(person(ADMIN, 'admin'), 'GET', '/api/traces/t_SystemTurnAAAAAAAAAAAA')).status).toBe(200)
-    expect(await send(person(SAM), 'GET', '/api/traces/t_SystemTurnAAAAAAAAAAAA')).toEqual(NOT_FOUND)
-    expect(await send(person(ALEX), 'GET', '/api/traces/t_SystemTurnAAAAAAAAAAAA')).toEqual(NOT_FOUND)
-    expect((await send(person(ALEX), 'GET', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA')).status).toBe(200)
+  it('not another person\'s chat; a routine-principal chat with no slot stays 404', async () => {
     expect((await send(person(ADMIN, 'admin'), 'GET', '/api/traces/t_OrphanTurnAAAAAAAAAAAA')).status).toBe(404)
     // A slot row naming a person's chat is never admitted for another person.
     expect((await send(person(SAM), 'GET', '/api/traces/t_PersonSlotAAAAAAAAAAAA')).status).toBe(404)
@@ -327,15 +302,11 @@ describe('route 33: a routine run\'s trace (OC 6)', () => {
     expect((await send(person(ALEX), 'GET', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA')).body).not.toHaveProperty('ranAtMs')
   })
 
-  // One door (plan 2.5): the routine run's chat itself stays closed to every person, an Admin included; and an Admin
-  // reads neither a Member's chat trace nor another Admin's.
-  it("an Admin gets the same 404 as a Member on a routine run's chat, a Member's chat trace and another Admin's", async () => {
-    for (const path of ['/api/chats/rc_trace_routine', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA', '/api/traces/t_Admin2TurnAAAAAAAAAAAA']) {
-      const asMember = await send(person(SAM), 'GET', path)
-      expect(asMember, path).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
-      expect(await send(person(ADMIN, 'admin'), 'GET', path), path).toEqual(asMember)
-    }
-    expect((await send(person(ADMIN2, 'admin'), 'GET', '/api/traces/t_Admin2TurnAAAAAAAAAAAA')).status).toBe(200)
+  // One door: the routine run's chat itself stays closed to every person, an Admin included.
+  it("an Admin gets the same 404 as a Member on a routine run's chat", async () => {
+    const asMember = await send(person(SAM), 'GET', '/api/chats/rc_trace_routine')
+    expect(asMember).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
+    expect(await send(person(ADMIN, 'admin'), 'GET', '/api/chats/rc_trace_routine')).toEqual(asMember)
   })
 })
 

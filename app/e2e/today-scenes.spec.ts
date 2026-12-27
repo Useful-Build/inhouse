@@ -1,4 +1,4 @@
-// Today with no finding cards, at 1440 in both themes: each scene from its demo scenario, with the board's
+// Today with no finding cards, at 1440 in the dark theme: each scene from its demo scenario, with the board's
 // (TodayScene.dc.html) numbers where a part's size is the point. It would fail if:
 //  - a scene's header said the wrong thing (a running check "all caught up", All handled the quiet day's words, a stopped
 //    or paused check an amber notice repeating its card's button, day one or the load error no status line);
@@ -16,10 +16,9 @@ import type { Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { atRest, fontsReady, pointerAway } from './states.js'
 
-type Theme = 'dark' | 'light'
-async function open(page: Page, fx: Fx, scenario: string, theme: Theme = 'dark') {
-  await page.emulateMedia({ colorScheme: theme })
-  await fx.seed({ scenario, theme, demo: { ambient: 'Off' } })
+async function open(page: Page, fx: Fx, scenario: string) {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await fx.seed({ scenario, theme: 'dark', demo: { ambient: 'Off' } })
   await page.goto('/?demo#/today')
 }
 const scene = (page: Page, name: string) => page.locator(`[data-scene="${name}"]`)
@@ -40,9 +39,9 @@ const box = async (page: Page, selector: string) => {
   return { width: Math.round(b.width), radius: await el.evaluate(e => getComputedStyle(e).borderTopLeftRadius) }
 }
 
-for (const theme of ['dark', 'light'] as const) {
+for (const theme of ['dark'] as const) {
   test(`${theme}: Checking now: the live card with each source, the count found, and the dimmed cards either side`, async ({ fx, page }) => {
-    await open(page, fx, 'Checking now', theme)
+    await open(page, fx, 'Checking now')
     // The header says the check is running and since when, never that the day is done.
     await expect(h1(page)).toHaveText(/^Good (morning|afternoon|evening), Sam\.Checking your tools now\.$/)
     await expect(status(page)).toHaveText(/^The 7:30\sAM check started\. Usually done in about 3 minutes\.$/)
@@ -64,7 +63,7 @@ for (const theme of ['dark', 'light'] as const) {
   })
 
   test(`${theme}: Clear day: the receipt with every check, the figures and Worth a look, each putting its question in the composer`, async ({ fx, page }) => {
-    await open(page, fx, 'Quiet day', theme)
+    await open(page, fx, 'Quiet day')
     await expect(h1(page)).toContainText("You're all caught up.")
     await expect(status(page)).toHaveText(/^Checked 7:30\sAM\. Next at 11:30\sAM\.$/)
     const receipt = page.locator('[data-scene-card=clear]')
@@ -113,7 +112,7 @@ for (const theme of ['dark', 'light'] as const) {
   })
 
   test(`${theme}: All handled: the tallies, a row per card with Undo, and how many come back tomorrow`, async ({ fx, page }) => {
-    await open(page, fx, 'All handled', theme)
+    await open(page, fx, 'All handled')
     await expect(h1(page)).toContainText('Nothing else needs you today.')
     await expect(status(page)).toHaveText(/^Checked 7:30\sAM\. Next at 11:30\sAM\.$/)
     const card = page.locator('[data-scene-card=handled]')
@@ -155,7 +154,7 @@ for (const theme of ['dark', 'light'] as const) {
   })
 
   test(`${theme}: Day one: the steps with Connect on the first, the example morning and the questions that need no tools`, async ({ fx, page }) => {
-    await open(page, fx, 'First day', theme)
+    await open(page, fx, 'First day')
     await expect(status(page)).toHaveText('The first check runs as soon as Shopify is connected.')
     const setup = page.locator('[data-setup]')
     await expect(setup).toContainText('GET READY')
@@ -176,7 +175,7 @@ for (const theme of ['dark', 'light'] as const) {
   })
 
   test(`${theme}: Check stopped: what stopped, Run the check now and View routine, beside the cards still open`, async ({ fx, page }) => {
-    await open(page, fx, 'Check failed', theme)
+    await open(page, fx, 'Check failed')
     // A plain amber line says what happened; the card's own button is the one way to run it again.
     await expect(status(page)).toHaveText(/^Stopped 7:33\sAM\. Last full check Fri, Nov 13, 6:00\sPM\.$/)
     await expect(h1(page)).toContainText('The 7:30 AM check stopped early.')
@@ -203,7 +202,7 @@ for (const theme of ['dark', 'light'] as const) {
   })
 
   test(`${theme}: Store disconnected: checks paused, Reconnect Shopify and Open Tools, and what still works`, async ({ fx, page }) => {
-    await open(page, fx, 'Store disconnected', theme)
+    await open(page, fx, 'Store disconnected')
     await expect(page.locator('[data-check-line=amber]')).toHaveCount(0)
     await expect(page.locator('[data-today-header]').getByRole('button', { name: 'Open Tools' })).toHaveCount(0)
     await expect(status(page)).toHaveText(/^Disconnected yesterday at 4:12\sPM\.$/)
@@ -222,7 +221,7 @@ for (const theme of ['dark', 'light'] as const) {
   })
 
   test(`${theme}: Couldn't load: one centred card with Try again`, async ({ fx, page }) => {
-    await open(page, fx, "Couldn't load", theme)
+    await open(page, fx, "Couldn't load")
     await expect(status(page)).toHaveText("Couldn't reach Inhouse.")
     const card = page.locator('[data-scene-card=error]')
     await expect(card).toHaveRole('alert')

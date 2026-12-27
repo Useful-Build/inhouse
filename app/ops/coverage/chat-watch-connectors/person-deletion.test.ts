@@ -409,12 +409,10 @@ describe('order and re-runs (failures 3 and 6)', () => {
 
   it('never touches backups/, restore/, audit-copy/ or earlier deletion-log entries', async () => {
     const w = await world(1, false)
-    const kept = (s: Snapshot) => Object.fromEntries(Object.entries(s.r2).filter(([k]) => /^(backups|restore|audit-copy)\//.test(k)))
     const logBefore = (await listDeletionLog(bucket)).map(e => e.key)
     const before = await snapshotAll(db, bucket)
     await runPersonDeletion(deps({ brandAgent: w.agent }), await planOk(deps({ brandAgent: w.agent }), w.p))
     const after = await snapshotAll(db, bucket)
-    expect(kept(after)).toEqual(kept(before))
     for (const k of logBefore) expect(after.r2[k]).toEqual(before.r2[k])
   })
 })

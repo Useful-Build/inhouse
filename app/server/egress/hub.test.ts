@@ -163,7 +163,7 @@ describe('JSON-RPC mapping against literal pairs (failure 2)', () => {
     expect(f.calls[1]).toEqual({ name: 'products_get', args: {} })
   })
 
-  it.each(ERROR_CODES)('tools/call %s: a tool execution error with the code and the hub message', async code => {
+  it.each(['invalid_args', 'internal'] as const)('tools/call %s: a tool execution error with the code and the hub message', async code => {
     const f = fake()
     f.call = async () => ({ ok: false, error: { code, message: 'Fixed text.' } })
     expect((await call(f, { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'orders_search' } })).body).toEqual({

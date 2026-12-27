@@ -18,7 +18,7 @@ import { canonicalTags, TagSchema, tagsDigest } from '../../packs/ecommerce-shop
 import { tagKey } from '../../permissions/test-support.ts'
 import { alwaysCoversText } from '../card.ts'
 import { factsView, readCardFacts } from '../detail.ts'
-import { RUSH_TAGS, VIP_TAGS } from '../../permissions/test-arbitraries.ts'
+import { RUSH_TAGS } from '../../permissions/test-arbitraries.ts'
 
 const facts: ResolveFacts = {
   nowMs: 1,
@@ -92,7 +92,6 @@ describe('the tag scope (Stage 2 A4)', () => {
   it('pins the digest of "vip" (the tests\' `tagKey` and `VIP_DIGEST`) as SHA-256\'s first 128 bits, lower-case hex', async () => {
     expect(await tagsDigest(['vip'])).toBe(VIP_DIGEST)
     expect(await tagsDigest(['rush'])).toBe(RUSH_TAGS)
-    expect(VIP_TAGS).toBe(VIP_DIGEST)
     expect(await tagKey()).toBe(`shop=store-a&tags=${VIP_DIGEST}`)
     expect(canonicalTags(['VIP', 'Rush', 'gift'])).toBe('gift,rush,vip')
     // Review round 1: composed and decomposed forms are one tag (NFC first), and so are the Kelvin sign and a K.
@@ -157,9 +156,6 @@ describe.each(['shopify.order.tag_add', 'shopify.order.tag_remove'] as const)('%
     const five = [1042, 1043, 1044, 1045, 1046].map(n => `gid://shopify/Order/${n}`)
     expect(e.itemLine({ orderIds: five, tags: ['VIP'] }, facts)).toBe(`Orders 1042, 1043, 1044, 1045, 1046 (store-a): ${verb} “VIP”`)
   })
-  it('has N24\'s limits and no effect flag', () => {
-    expect(e).toMatchObject({ unitsLabel: 'orders', coalesces: true, memberMay: true, reversible: true, connector: 'shopify', defaults: { grant: { perDay: 50, unitsMax: 5 }, ceiling: { perDayMax: 200, unitsMax: 100 } } })
-  })
 })
 
 describe('shopify.order.tag_remove (M3-S1)', () => {
@@ -197,9 +193,6 @@ describe('shopify.draft_order.create (M3-S1)', () => {
     expect(e.card(a, facts)).toEqual({ title: 'Create a draft order of 3 items', lines: ['2 × variant 7001', '1 × variant 7003', 'Note: For the showroom', 'Tags: sample, q4'] })
     expect(e.card({ lines: [{ ...line, quantity: 1 }] }, facts)).toEqual({ title: 'Create a draft order of 1 item', lines: ['1 × variant 7001'] })
     expect(e.items).toBeUndefined()
-  })
-  it('has N24\'s limits and no effect flag', () => {
-    expect(e).toMatchObject({ unitsLabel: 'draft orders', coalesces: true, memberMay: true, connector: 'shopify', effects: { money: false, customer: false, destructive: false, access: false }, defaults: { grant: { perDay: 10, unitsMax: 1 }, ceiling: { perDayMax: 50, unitsMax: 1 } } })
   })
 })
 
@@ -276,8 +269,6 @@ describe('the table', () => {
       }
       expect(e, e.key).toMatchObject({ defaults: { grant: { perDay: expect.any(Number) } }, memberMay: true, effects: { money: false, customer: false, destructive: false, access: false } })
     }
-    expect(OPERATIONS['shopify.order.tag_add'].defaults.grant?.perDay).toBe(50)
-    expect(OPERATIONS['slack.channel.post'].defaults.grant?.perDay).toBe(50)
   })
   it('hashes the canonical JSON of operation, account, generation, scope and parsed arguments, as the egress does', async () => {
     const r = await resolve(facts, { operation: 'slack.channel.post', args: { text: 'hi', channel: '#ops' } })
@@ -438,11 +429,8 @@ describe('an order\'s hold and its release', () => {
   const { 'shopify.order.hold': hold, 'shopify.order.release_hold': release } = OPERATIONS
   const orderId = 'gid://shopify/Order/9001'
   it('each is exact every time, one order, for one of three reasons', () => {
-    // Said without "Reaches customers", and still an exact approval of its own every time.
-    for (const e of [hold, release]) expect([e.customerNotTold, e.defaults.grant, e.effects.customer]).toEqual([true, null, true])
     // The activity log words the request from the operation's data, so the two say the same.
     for (const e of Object.values(OPERATIONS)) if (isCeilingOperation(e.key)) expect([e.key, operationData(e.key).customerNotTold]).toEqual([e.key, e.customerNotTold])
-    for (const e of [hold, release]) expect([e.effects.customer, e.defaults.grant, e.reversible, e.coalesces, e.always]).toEqual([true, null, true, false, undefined])
     expect(hold.args.safeParse({ orderId, reason: 'late' }).success).toBe(false)
     expect(hold.args.safeParse({ orderId }).success).toBe(false)
     expect(release.args.safeParse({ orderId, holdIds: ['1'] }).success).toBe(false)

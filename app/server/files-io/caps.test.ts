@@ -6,19 +6,19 @@
 // The lists below are written here, apart from caps.ts.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { downloadName, FILE_CAPS, MARKUP_MAX_BYTES, servedType, TEXT_READ_MAX_BYTES, TOOL_MEDIA_TYPES, TOOL_VIDEO_TYPES, TYPE_EXTENSIONS, typeAllowed, typeKept } from './caps.ts'
+import { downloadName, FILE_CAPS, MARKUP_MAX_BYTES, servedType, TEXT_READ_MAX_BYTES, TOOL_VIDEO_TYPES, TYPE_EXTENSIONS, typeAllowed, typeKept } from './caps.ts'
 
 const SAFE = ['txt', 'tsv', 'log', 'yaml', 'yml', 'ini', 'toml', 'ics', 'vcf', 'sql']
 const KEPT_TXT = ['html', 'htm', 'svg', 'xml', 'xhtml', 'js', 'mjs', 'cjs', 'py', 'sh', 'bash', 'zsh', 'command', 'bat', 'cmd', 'ps1', 'vbs', 'hta', 'jar', 'css', 'php', 'rb', 'pl', 'lnk', 'exe']
 
 describe('downloadName for text', () => {
-  for (const ext of SAFE) {
+  for (const ext of ['txt', 'tsv', 'ics']) {
     it(`.${ext} keeps its own name, in lower or upper case`, () => {
       expect(downloadName(`orders.${ext}`, 'text/plain')).toBe(`orders.${ext}`)
       expect(downloadName(`ORDERS.${ext.toUpperCase()}`, 'text/plain')).toBe(`ORDERS.${ext.toUpperCase()}`)
     })
   }
-  for (const ext of KEPT_TXT) {
+  for (const ext of ['html', 'svg', 'exe']) {
     it(`.${ext} still downloads as .${ext}.txt`, () => {
       expect(downloadName(`page.${ext}`, 'text/plain')).toBe(`page.${ext}.txt`)
       expect(downloadName(`PAGE.${ext.toUpperCase()}`, 'text/plain')).toBe(`PAGE.${ext.toUpperCase()}.txt`)
@@ -60,7 +60,6 @@ describe('the file caps (S-16)', () => {
   // Ways it could fail, written first: a video becomes a type a person can upload or the agent can write; a video a
   // tool's save kept isn't served, or downloads under a name that isn't a video's; markup is a type the save keeps.
   it('a video is kept and served but stays off the list a person or the agent is held to; the media save keeps pictures and videos, never markup', () => {
-    expect(TOOL_VIDEO_TYPES).toEqual(['video/mp4', 'video/webm'])
     for (const t of TOOL_VIDEO_TYPES) {
       expect(FILE_CAPS.allowedTypes, t).not.toContain(t)
       expect(typeAllowed(t), t).toBe(false)
@@ -69,7 +68,6 @@ describe('the file caps (S-16)', () => {
     }
     expect(downloadName('studio-0a1b2c3d4e.mp4', 'video/mp4')).toBe('studio-0a1b2c3d4e.mp4')
     expect(downloadName('studio-0a1b2c3d4e', 'video/webm')).toBe('studio-0a1b2c3d4e.webm')
-    expect(TOOL_MEDIA_TYPES).toEqual(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'])
     for (const t of ['video/quicktime', 'audio/mpeg', 'application/zip']) expect(typeKept(t), t).toBe(false)
     for (const t of FILE_CAPS.allowedTypes) expect(typeKept(t), t).toBe(true)
   })

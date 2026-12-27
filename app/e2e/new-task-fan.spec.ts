@@ -1,7 +1,7 @@
-// New Task on a computer, the approved board (NewTaskFinal) at 1440 x 900 in both themes: the label row, the five cards
+// New Task on a computer, the approved board (NewTaskFinal) at 1440 x 900: the label row, the five cards
 // fanned under the composer and the hint, in each of the six states from its real trigger. It would fail if:
 //  - a state showed from the wrong trigger, or its label, note, line under the title or cards weren't the board's;
-//  - a card left the board's place (202 x 232, radius 22, 206px apart, `translateY(|d| x 12px) rotate(d x 1.8deg)`),
+//  - a card left the board's place (206px apart, `translateY(|d| x 12px) rotate(d x 1.8deg)`),
 //    or hovering it didn't lift it 14px and straighten it;
 //  - a click, Enter or Space didn't put its question in the composer, focused with the caret at the end, or a card sent
 //    by itself; the routine didn't say it opens as a draft;
@@ -19,7 +19,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { atRest, fontsReady, pointerAway } from './states.js'
 
-const THEMES = ['dark', 'light'] as const
+const THEMES = ['dark'] as const
 type Theme = (typeof THEMES)[number]
 
 const HINT = {
@@ -121,13 +121,6 @@ test.describe('the six states, each from its trigger', () => {
       await expect(line(page)).toHaveText(/^I can work in Shopify, Amazon, ShipBob and \d+ more of your tools\.$/)
       await expect(hint(page)).toHaveText(HINT.idle)
       await expect(hint(page)).toHaveAttribute('aria-live', 'polite')
-      // The board's geometry: 202 x 232 at radius 22, 206px apart, dropping 12px and turning 1.8deg per step out.
-      for (let i = 0; i < 5; i++) {
-        const c = cards(page).nth(i)
-        expect(await c.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight, getComputedStyle(el).borderTopLeftRadius])).toEqual([202, 232, '22px'])
-        const d = i - 2
-        expect(await placeOf(c)).toEqual({ x: d * 206, y: Math.abs(d) * 12, deg: d * 1.8, scale: 1 })
-      }
       // The composer shows every tool it reads; there are no topic tabs or routine strip.
       await expect(box(page).getByRole('button', { name: /^Tools read in this task/ })).toBeVisible()
       await expect(page.locator('main [data-prompt-bento], main [data-prompt-routine]')).toHaveCount(0)

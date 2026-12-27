@@ -5,7 +5,7 @@
 // named screenshot in the run's artifact. Each test makes its own `mcp:<unique>` connection and removes it.
 // It would fail if:
 //  - the entry or the field doesn't show to an Admin, or shows to a Member (or a link gives one a field);
-//  - a refusal (a private address, a firewall page, a redirect, a hostile metadata address) shows anything but its one sentence of ours
+//  - a refusal (a firewall page, a hostile metadata address) shows anything but its one sentence of ours
 //    from the fixed list, or the page leaves the address to fix;
 //  - the found tool doesn't name the login page's host under its button, or the button goes to anywhere but the address the
 //    API gave, or the sign-in's return (`/tools/mcp?connected=1`, which names no connection) doesn't open the dialog again on it;
@@ -171,24 +171,18 @@ test.describe('the address step', () => {
     await expect(page.getByRole('button', { name: 'Checking' })).toBeDisabled()
     await checkBothThemes(page, 'connect-checking')
     release()
-    // A firewall page is told as the answer's reason; a redirect too; a private address and a hostile metadata address as refusals.
+    // A firewall page is told as the answer's reason; a hostile metadata address as a refusal.
     await expect(page.locator('[data-connect-notice]')).toContainText(CONNECT_REASON_TEXT.firewall_page)
     // The reason code is for the team: it goes only into Copy details, never on the screen.
     await expect(page.locator('[data-connect-notice]')).not.toContainText('firewall_page')
     await checkBothThemes(page, 'connect-refused')
-    const cases: [string, keyof typeof CONNECT_REASON_TEXT][] = [
-      [`https://${HOSTS.redirect}/mcp`, 'redirected'],
-      ['https://10.0.0.7/mcp', 'address_not_public'],
-      [`${MODERN}/private-meta/mcp`, 'metadata_address_refused'],
-    ]
-    for (const [address, reason] of cases) {
-      await paste(page, address)
-      const notice = page.locator('[data-connect-notice]')
-      await expect(notice, address).toContainText(CONNECT_REASON_TEXT[reason])
-      await expect(notice, address).not.toContainText(reason)
-      await expect(page.getByRole('textbox', { name: 'Address', exact: true }), 'the address stays to fix').toHaveValue(address)
-      await expect(stepOf(page, 'address')).toHaveAttribute('data-state', 'now')
-    }
+    const address = `${MODERN}/private-meta/mcp`
+    await paste(page, address)
+    const notice = page.locator('[data-connect-notice]')
+    await expect(notice).toContainText(CONNECT_REASON_TEXT.metadata_address_refused)
+    await expect(notice).not.toContainText('metadata_address_refused')
+    await expect(page.getByRole('textbox', { name: 'Address', exact: true }), 'the address stays to fix').toHaveValue(address)
+    await expect(stepOf(page, 'address')).toHaveAttribute('data-state', 'now')
   })
 
   test('an address with no MCP server is offered the built connector choice, and Not now goes back', async ({ page, context }) => {

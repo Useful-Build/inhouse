@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
-import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
+import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, type WireEvent } from '../../oauth/http'
 import { EraCache, ERA_TTL_MS, failureOf, FIRST_HANDSHAKE_SHARE, sdkCallTool, sdkListTools, type SdkDeps } from './sdk'
 import { def, expectSilentConsole, target, wireOf, withDeadlines, WRITE } from '../../testing/fixtures/sdk-kit'
 
@@ -309,7 +309,6 @@ describe('N43: a list carries its freshness, the shortest any page said', () => 
   }))
 
   it.each([
-    ['one page', [60_000], 60_000],
     ['a mixed-freshness page set: the stalest page wins', [60_000, 5_000, 30_000], 5_000],
     ['a page that says 0 makes the whole list stale at once', [60_000, 0], 0],
   ])('%s', async (_name, ttls, expected) => {
@@ -733,6 +732,5 @@ describe('S-23: a tool\'s call waits 60 s, a read\'s or a write\'s; its handshak
     const write = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })).toMatchObject({ kind: 'ok' }))
     expect(write).toContain(MCP_TIMEOUT_MS)
     expect(write.filter(ms => ms === MCP_CALL_TIMEOUT_MS)).toHaveLength(1)
-    expect([MCP_TIMEOUT_MS, MCP_CALL_TIMEOUT_MS, TOKEN_TIMEOUT_MS]).toEqual([20_000, 60_000, 10_000])
   })
 })

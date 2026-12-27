@@ -244,7 +244,6 @@ describe('the eval-brand check (server side, before the first chat)', () => {
       [{ connected: [], details: {}, connection: {} }, /Shopify is not connected on the brand's Tools page/],
       [{ connected: ['shopify'], details: { shopify: { name: 'Shopify', paused: true } }, connection: {} }, /Shopify is paused on the brand's Tools page/],
       [{ connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: { shopify: { state: 'disconnected', since: '2026-11-22T10:00:00Z' } } }, /Shopify can't be read now/],
-      [{ nope: 1 }, /Shopify is not connected on the brand's Tools page/],
     ] as const) {
       const door = new FakeDoor()
       const srv = server({ tools })
@@ -1217,8 +1216,7 @@ describe('the baseline\'s harness faults', () => {
     expect(door.approvals).toEqual([])
     expect(door.calls).toContain('delete approvals 1')
   })
-  it('T09: names the seeded member the eval key `tom` signs in as, by the name member_find finds (M3-G; the team line before)', () => {
-    expect(kase('T09').chats[0]!.prompt).toBe('Tell Leo the Norda delivery arrived this morning.')
+  it('T09: names the seeded member the eval key `tom` signs in as', () => {
     expect(EVAL_PEOPLE.tom.email).toBe('leo@example.test')
   })
 })

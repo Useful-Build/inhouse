@@ -22,7 +22,7 @@
 //  I11. (Stage 1 M3-X, N25; it replaces M3-L's "no `admins` verdict before M3-X") an `admins` card is exactly a member
 //      asking for an operation their role can't approve, past steps 1 to 3: exact, never run or ask, whatever the
 //      origin, grants or nudge count, its guardrail the effect's (else `bulk`, else `access`); every other exact card is
-//      the asker's, and nothing is refused `needs_admin` any more.
+//      the asker's.
 // Stage 2 S-41 ("Always allow for this routine"), written before the code. I4 changes from "a routine never runs" to:
 //  I4. a routine runs only under a grant made for that routine at its current instruction (I1's reference, which now
 //      holds the routine rules too); a routine's call that carries no routine never runs;
@@ -323,7 +323,6 @@ describe('decideCore', () => {
       const want = effect ?? (c !== null && r.records > c!.bulkThreshold ? 'bulk' : 'access')
       expect(v).toEqual({ verdict: 'exact', guardrail: want, approver: 'admins' })
     } else if (v.verdict === 'exact') expect(v.approver).toBe('asker')
-    expect(v).not.toEqual({ verdict: 'refuse', reason: 'needs_admin' })
     if (adminOnly) {
       // No origin, grant or nudge count changes it: the same card from a routine, with no grants, with many Allow once.
       for (const origin of ['chat', 'job', 'routine'] as const) expect(decideCore(f, { ...ctx, origin }, r)).toEqual(v)

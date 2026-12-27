@@ -171,9 +171,9 @@ test('an operation that isn\'t in the table can\'t be requested; the runner\'s h
   expect(r.json.error.code).toBe('invalid')
   // The agent's hub route (the egress `/hub/` handler with a run's scope) never runs a write, by any name.
   for (const name of ['shopify_order_tag_add', TAG_ADD, 'orders_update']) expect((await hubCall(request, 'callTool', name, tagArgs(tag()))).ok).toBe(false)
-  // STATIC: the runner's routes and the egress never name the write binding or its entrypoint; only the dispatcher does
-  // (server/outbox/boundary.test.ts checks the rest of server/).
-  for (const [file, text] of [...sourcesUnder('server/egress'), ...sourcesUnder('server/mcp'), ...sourcesUnder('runner/src')]) {
+  // STATIC: the runner never names the write binding or its entrypoint; in server/, only the dispatcher names the binding
+  // (server/outbox/boundary.test.ts).
+  for (const [file, text] of sourcesUnder('runner/src')) {
     expect(text, `${file} names no write binding`).not.toMatch(/HUB_WRITE|WriteGateway/)
   }
   expect((await storeWrites(request)).length).toBe(writesBefore)

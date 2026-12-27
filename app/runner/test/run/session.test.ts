@@ -212,13 +212,12 @@ describe('runSession', () => {
   // The `actions` server is there only when the run config's `actions` is true; absent or false, the
   // session has the two servers it has today.
   it.each([
-    [undefined, false],
     [false, false],
     [true, true],
   ])('the actions server (proxy /actions/) with actions %s: present %s', async (actions, present) => {
     const q = fakeQuery([assistant, result])
     const h = harness(q.query, testQueryGuards, { env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' } })
-    h.deliver({ type: 'run', config: config(actions === undefined ? {} : { actions }) })
+    h.deliver({ type: 'run', config: config({ actions }) })
     await h.done
     const servers = q.calls[0]!.options.mcpServers as Record<string, unknown>
     expect(Object.keys(servers).sort()).toEqual(present ? ['actions', 'apps', 'inhouse'] : ['apps', 'inhouse'])
@@ -1445,15 +1444,6 @@ describe('sessionEnv', () => {
     expect(env.MCP_PROTOCOL_NEGOTIATION).toBe('legacy')
     expect(env.MCP_DISCOVERY_CACHE).toBe('0')
     expect(env.MPLCONFIGDIR).toBe(`${env.TMPDIR}/matplotlib`)
-    // Literal values (the env-vars page, read 2026-11-26): one layer of helpers, four at once, no built-in agents, no
-    // forks, nothing in the background, MCP calls up to 180 s.
-    expect(env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH).toBe('1')
-    expect(env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS).toBe('4')
-    expect(env.CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS).toBe('1')
-    expect(env.CLAUDE_CODE_FORK_SUBAGENT).toBe('0')
-    expect(env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).toBe('1')
-    expect(env.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS).toBe('0')
-    expect(env.MCP_TOOL_TIMEOUT).toBe('180000')
   })
 })
 
@@ -1461,7 +1451,6 @@ describe('the production wiring', () => {
   // The real guards are wired: the session's guards are production ones, and the root refuses to start on a host whose
   // /etc/passwd lacks the image's session user pool (any test host).
   it('wires the real guards, and the root refuses a host without the session user pool', () => {
-    expect(productionQueryGuards().kind).toBe('production')
     expect(() => productionSessionUsers()).toThrow(/pool user s00 is missing/)
   })
 

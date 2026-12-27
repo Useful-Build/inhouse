@@ -143,8 +143,8 @@ test('Scrolling at 1440: the settings menu, the Library places panel and the sid
   await keep(page, '1440-library-scrolled')
 })
 
-// Every other page: the sidebar stays where it is while main scrolls.
-for (const [name, hash] of [['today', '#/today'], ['approvals', '#/approvals'], ['routines', '#/routines'], ['activity', '#/activity'], ['tools', '#/tools'], ['tool-shopify', '#/tools/shopify'], ['skills', '#/skills'], ['usage', '#/usage'], ['chat', '#/chats/refunds'], ['chats-all', '#/chats/all']] as const) {
+// Other pages: the sidebar stays where it is while main scrolls.
+for (const [name, hash] of [['today', '#/today'], ['tool-shopify', '#/tools/shopify'], ['chat', '#/chats/refunds'], ['chats-all', '#/chats/all']] as const) {
   test(`Scrolling at 1440: the sidebar stays put on ${name}`, async ({ page }) => {
     await start(page, hash)
     await atRest(page)

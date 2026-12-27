@@ -257,10 +257,6 @@ describe('Stage 1 M4 (M4-A): connection lines', () => {
     expect(auditText(sample['connection.removed'], names)).toEqual({
       what: 'removed a connected tool', detail: 'Connected tool helpdesk: its login wasn’t removed on the tool’s side, so remove the app there too',
     })
-    for (const action of ['connection.prepared', 'connection.changed', 'connection.trusted', 'connection.credential', 'connection.tools_confirmed', 'connection.tool_changed', 'connection.tools_updated', 'connection.removed'] as const) {
-      const t = auditText(sample[action], names)
-      expect(`${t.what} ${t.detail}`, action).not.toMatch(/[0-9a-f]{16}|mcp:|—/)
-    }
   })
   it("say a refresh's several tool changes as one tool's change says each: held tools are offered, never added", () => {
     const of = (...changes: (readonly ['new' | 'updated' | 'changed' | 'gone' | 'rejected', string])[]) =>

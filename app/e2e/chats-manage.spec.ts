@@ -82,7 +82,6 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   const pinned = side(page).getByRole('group', { name: 'Pinned' })
   await expect(pinned.getByRole('button', { name: NEW, exact: true })).toBeVisible()
   await expect(side(page).getByRole('group', { name: 'Recent tasks' }).getByRole('button', { name: NEW, exact: true })).toHaveCount(0)
-  await shot(page, 'chats-manage-pinned-sidebar')
 
   // Copy link puts the chat's full URL on the clipboard.
   await rowMenu(side(page), NEW, 'Copy link')
@@ -93,7 +92,6 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   const firstSection = main(page).locator('section').first()
   await expect(firstSection).toHaveAttribute('aria-label', 'Pinned')
   await expect(firstSection.getByRole('button', { name: new RegExp(NEW) })).toBeVisible()
-  await shot(page, 'chats-manage-see-all-pinned')
 
   // A reload keeps the title, the pin and the chat started here (decision D7).
   await page.reload()
@@ -115,7 +113,6 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await seeAll(page)
   await expect(main(page).getByRole('button', { name: new RegExp(NEW) })).toHaveCount(0)
   await expect(main(page).locator('section').first()).toHaveAttribute('aria-label', 'Today')
-  await shot(page, 'chats-manage-deleted')
 
   // Undo brings it back, still renamed and pinned (See all stays open: the person moved on from where the delete left them).
   await toast(page).getByRole('button', { name: 'Undo', exact: true }).click()
@@ -132,7 +129,6 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await main(page).getByRole('button', { name: /Kestrel delivery times/ }).click()
   await expect(bar).toContainText('2 selected')
   await expect(main(page).getByRole('button', { name: /Amazon payout gap/ })).toHaveAttribute('aria-pressed', 'true')
-  await shot(page, 'chats-manage-select')
   await bar.getByRole('button', { name: 'Delete' }).click()
   await expect(toast(page)).toContainText('Deleted 2 tasks')
   await expect(bar).toHaveCount(0)
@@ -159,7 +155,6 @@ test('Chats: rename, pin, copy link, delete with Undo and bulk delete, kept acro
   await expect(main(page).getByRole('button', { name: new RegExp(NEW) })).toHaveCount(0)
   const { demo: saved } = await fx.saved()
   expect([saved.chatTitles, saved.chatPinned, saved.chatDeleted]).toEqual([{}, {}, {}])
-  await shot(page, 'chats-manage-after-reset')
 })
 
 test('Chats: the top bar menu has Export, and a new chat with nothing asked has no menu', async ({ page }) => {

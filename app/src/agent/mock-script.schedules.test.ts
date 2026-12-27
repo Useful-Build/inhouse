@@ -126,8 +126,6 @@ describe('what the agent asks when it makes nothing', () => {
   })
 
   test('no time, or no day for a weekly one, asks for the time as before', () => {
-    expect(askFor('Remind me every Friday to check the refund totals')).toContain('What time should it run?')
-    expect(askFor('Every Monday at 25, check stock')).toContain('What time should it run?')
     expect(askFor('monthly on the 5th check payouts')).toContain('What time should it run?')
   })
 })

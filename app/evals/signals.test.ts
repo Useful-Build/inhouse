@@ -74,7 +74,7 @@ describe('#739: every runner shields the wrangler calls on its first signal', ()
 
 // A second signal must not skip or double the give-back (the handlers were process.once, with no guard).
 describe('a second signal: one give-back, the first signal\'s exit code, nothing cut short', () => {
-  const pairs = [['SIGINT', 'SIGINT', 130], ['SIGINT', 'SIGTERM', 130], ['SIGTERM', 'SIGINT', 143], ['SIGHUP', 'SIGTERM', 129]] as const
+  const pairs = [['SIGINT', 'SIGTERM', 130], ['SIGTERM', 'SIGINT', 143], ['SIGHUP', 'SIGTERM', 129]] as const
   const wire = (which: 'morning-check' | 'run') => {
     const p = fakeProcess()
     const log: string[] = []

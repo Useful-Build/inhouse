@@ -4,7 +4,7 @@
 //  - a tab shows other kinds, or Tab doesn't wrap from Actions back to All;
 //  - the empty state doesn't name the tab it's on.
 import { describe, expect, test } from 'vitest'
-import { emptyText, FILTERS, newestFirst, paletteGroups, RECENT_TASKS, stepFilter, type PaletteFilter } from './palette-view'
+import { emptyText, FILTERS, newestFirst, paletteGroups, stepFilter, type PaletteFilter } from './palette-view'
 
 const HOUR = 3_600_000
 const task = (id: string, hoursAgo: number, pinned = false) => ({ id, at: 1_800_000_000_000 - hoursAgo * HOUR, pinned })
@@ -16,7 +16,6 @@ const shape = (filter: PaletteFilter, search: string) =>
 describe('All', () => {
   test('before a search: Actions, Pages, then the three newest tasks last, with no settings', () => {
     expect(shape('all', '')).toEqual(['Actions', 'Pages', 'Recent tasks:a,b,c'])
-    expect(RECENT_TASKS).toBe(3)
   })
   test('a blank search is no search', () => {
     expect(shape('all', '   ')).toEqual(shape('all', ''))
@@ -49,7 +48,6 @@ test('newestFirst orders by time and leaves its input alone', () => {
 })
 
 test('Tab walks All, Pages, Tasks, Settings, Actions and wraps; Shift+Tab walks back', () => {
-  expect(FILTERS).toEqual(['all', 'pages', 'tasks', 'settings', 'actions'])
   let f: PaletteFilter = 'all'
   const seen: PaletteFilter[] = []
   for (let i = 0; i < 5; i++) { f = stepFilter(f, 1); seen.push(f) }

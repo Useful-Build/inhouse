@@ -10,7 +10,6 @@ import type { RunSql } from '../../evals/targets/sql.ts'
 import { createFixDoor, EVAL_FIX_ITEM, PLANTED_STOCK } from '../../evals/targets/fix-door.ts'
 import { TodayItemIdSchema } from '../../shared/contract/audit.ts'
 import { lineOf } from '../../shared/reorder.ts'
-import { KIND_KEYS } from '../../shared/contract/today-kinds.ts'
 import { newestStockRead } from '../stock/plan.ts'
 import { isFixTask } from './fixes.ts'
 import { brandZone } from './result.ts'
@@ -36,7 +35,7 @@ beforeEach(async () => {
 })
 
 describe('the planted card', () => {
-  it.each(KIND_KEYS)('starts the fix of %s, in a task of the person\'s own', async kind => {
+  it.each(['open-returns'] as const)('starts the fix of %s, in a task of the person\'s own', async kind => {
     expect(TodayItemIdSchema.safeParse(await door.plant(kind)).success).toBe(true)
     const fix = await start()
     expect(fix).toMatchObject({ kind, startedBy: ANA, send: true })

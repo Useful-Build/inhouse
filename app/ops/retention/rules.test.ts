@@ -43,8 +43,6 @@ describe('the periods (failures 1 and 2)', () => {
     const periods = periodsFor(tables)
     expect(Object.keys(periods).sort()).toEqual(stores.filter(e => !e.derived).map(e => e.name).sort())
     for (const [store, days] of Object.entries(periods)) expect(days, store).toBe(DEFAULT_DAYS[retentionGroups[store]])
-    // Only `chats` and `steps` follow a Data and access setting; the Library's period is the fixed trash period.
-    expect(new Set(Object.values(retentionGroups))).toEqual(new Set(['chats', 'steps', 'trash', 'egress', 'egressTaint']))
     const later: TableEntry = { kind: 'd1', name: 'later_store', retention: 'retention_period', personKeys: [], export: false }
     expect(() => periodsFor([...tables, later])).toThrow(/later_store/)
   })

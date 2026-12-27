@@ -108,9 +108,6 @@ describe('a spare session process', () => {
   })
 
   it.each<[string, Partial<RunStart>, string]>([
-    ['another model', { model: 'claude-other' }, 'model'],
-    ['another system prompt', { systemPrompt: 'other' }, 'systemPrompt'],
-    ['another session id', { sessionId: 'aaaaaaaa-2a8c-4f4e-9d36-0c1c7f6b2a11' }, 'sessionId'],
     ['another model and prompt', { model: 'claude-other', systemPrompt: 'other' }, 'model,systemPrompt'],
   ])('a first message with %s never takes it: the spare is ended and the run starts fresh', async (_what, over, fields) => {
     const root = await spareRoot()

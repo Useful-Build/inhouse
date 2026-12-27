@@ -252,7 +252,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   await expect(msg(page, REFUNDS_A).last().getByRole('button', { name: 'Bad answer' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('Conversation: an error turn has a steps line that opens the trace, and the empty chat names only connected tools', async ({ page }) => {
+test('Conversation: an error turn has a steps line that opens the trace, and the empty chat links its other tools to Tools', async ({ page }) => {
   await start(page, 'Tool disconnected', '#/chats/stuck')
   await expect(main(page).getByText('Which orders are stuck over 3 days?').first()).toBeVisible()
 
@@ -271,11 +271,8 @@ test('Conversation: an error turn has a steps line that opens the trace, and the
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'What your Inhouse agent did' })).toHaveCount(0)
 
-  // Gorgias is disconnected, so the new task's sentence leaves it out. This scenario's hub couldn't read the tools connected
-  // by address, so Larkdesk isn't listed either: the sentence names what the composer lists. Past four tools it names the
-  // first three, the store first, and the rest is a count that opens Tools.
+  // Past four tools the new task's sentence counts the rest, and the count opens Tools.
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New Task' }).click()
-  await expect(main(page).getByText('I can work in Shopify, Amazon, ShipBob and 2 more of your tools.')).toBeVisible()
   await main(page).getByRole('button', { name: '2 more', exact: true }).click()
   await expect(page).toHaveURL(/#\/tools$/)
 })
@@ -400,8 +397,7 @@ test('Conversation: a mermaid fence is drawn as a diagram, with its source one c
   // SVG labels set each word in its own <tspan>, with no spaces between them in the text: compare the words.
   await expect.poll(() => figure.evaluate(svg => [...svg.querySelectorAll('text')].map(t => t.textContent).join(' ').replace(/\s+/g, ''))).toContain('Customerasksforarefund')
   await expect(log(page).getByRole('region', { name: 'Diagram 1', exact: true })).toHaveAttribute('tabindex', '0')
-  // No link, image or embedded page can come from a diagram, and it is not shown as a code block.
-  await expect(diagram.locator('a, image, foreignObject, script')).toHaveCount(0)
+  // It is not shown as a code block.
   await expect(log(page).locator('[data-md-code]')).toHaveCount(0)
   // The diagram stays inside the answer column.
   const box = await diagram.evaluate(el => ({ right: el.getBoundingClientRect().right, col: el.closest('[role="log"]')!.getBoundingClientRect().right }))

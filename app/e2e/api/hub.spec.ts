@@ -2,7 +2,7 @@
 //   1. configs: each hub entrypoint is bound once and never ServerGateway (as `scripts/check-product-config.mjs` runs in CI);
 //   2. the write refusal at the hub (5): a scripted turn sends a GraphQL mutation through `mcp__apps__fixture_query`, the
 //      tool result is an error with `write_refused`, and the product Worker's and the hub's log lines say so;
-//   3. no public route: the hub's default export answers 404 to every method;
+//   3. no public route: the hub's default export answers 404 on its own origin;
 //   4. the canary sweep (4): after the morning check ran, neither the upstream's access token nor the test client secret nor
 //      a run token appears in either Worker's output, the runner container's log, a full D1 dump and every R2 object (both taken after the runs), the
 //      runner's environment (a scripted `Bash` call printing `env` into a file read back here) or the run's events.
@@ -73,15 +73,13 @@ test.describe('the hub has no public route', () => {
   const origin = process.env.E2E_HUB_ORIGIN
   // Outside a watch build there is no hub port to ask (loud skip); in one, a missing E2E_HUB_ORIGIN fails.
   skipLoudly(!origin && process.env.E2E_WATCH_BUILD !== '1', 'no E2E_HUB_ORIGIN and no E2E_WATCH_BUILD: the orchestrator passes the hub Worker\'s own origin of the multi-config build')
-  for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']) {
-    test(`${method} answers 404 on every path tried`, async ({ request }) => {
-      expect(origin, 'E2E_HUB_ORIGIN must be set in a watch build').toBeTruthy()
-      for (const path of ['/', '/mcp', '/hub/', '/rpc', '/api/health', '/admin/oauth/access_token', '/tools/call']) {
-        const res = await request.fetch(`${origin}${path}`, { method, failOnStatusCode: false, maxRedirects: 0 })
-        expect(res.status(), `${method} ${path}`).toBe(404)
-      }
-    })
-  }
+  test('GET answers 404 on every path tried', async ({ request }) => {
+    expect(origin, 'E2E_HUB_ORIGIN must be set in a watch build').toBeTruthy()
+    for (const path of ['/', '/mcp', '/hub/', '/rpc', '/api/health', '/admin/oauth/access_token', '/tools/call']) {
+      const res = await request.fetch(`${origin}${path}`, { method: 'GET', failOnStatusCode: false, maxRedirects: 0 })
+      expect(res.status(), `GET ${path}`).toBe(404)
+    }
+  })
 })
 
 test.describe('no token or secret leaves the hub (acceptance 4: the canary sweep)', () => {

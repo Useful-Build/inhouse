@@ -18,11 +18,11 @@ describe('the answer link check and the renderer run one parser', () => {
   const IMPORTED = ['mdast-util-from-markdown', 'mdast-util-gfm', 'micromark-extension-gfm', 'decode-named-character-reference']
   const UNDER = ['micromark', 'micromark-extension-gfm-autolink-literal', 'mdast-util-gfm-autolink-literal', 'mdast-util-find-and-replace', 'micromark-core-commonmark']
 
-  it.each([...IMPORTED, ...UNDER])('%s is installed once', name => {
-    expect(copies(name)).toEqual([`node_modules/${name}`])
+  it('each parser package is installed once', () => {
+    for (const name of [...IMPORTED, ...UNDER]) expect(copies(name), name).toEqual([`node_modules/${name}`])
   })
 
-  it.each(IMPORTED)('%s is pinned in package.json to the version installed', name => {
-    expect(manifest.dependencies[name]).toBe(lock.packages[`node_modules/${name}`]!.version)
+  it('each imported package is pinned in package.json to the version installed', () => {
+    for (const name of IMPORTED) expect(manifest.dependencies[name], name).toBe(lock.packages[`node_modules/${name}`]!.version)
   })
 })

@@ -213,6 +213,12 @@ describe('a chat read before a gap', () => {
       await settle()
       expect(t.shown()).toEqual(rows(0, 99))
     })
+
+    test('and then on here again: only what is before the gap leaves', async () => {
+      const t = await live([0, 1, 9])
+      await t.again(stored(t.id, 50, 99))
+      expect(t.shown()).toEqual(rows(50, 99))
+    })
   })
 
   test('a chat whose first read is still out, or failed, is not marked: its own read or its Retry is the way on', async () => {

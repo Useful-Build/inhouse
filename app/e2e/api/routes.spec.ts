@@ -39,8 +39,6 @@ test('the matrix keeps the design\'s invariants over every row', () => {
     for (const role of row.allow) expect(['member', 'admin'], `${where}: allow names only people's roles`).toContain(role)
     // Decision 19b: every role change makes or unmakes an Admin, so it is Admin-only.
     if (row.method === 'PUT' && row.pattern === '/api/members/:id/role') expect(row.allow, `${where}: only an Admin changes a role`).toEqual(['admin'])
-    // The audit log is every person's to read, as the team list is.
-    if (row.pattern.startsWith('/api/audit')) expect(row.allow, `${where}: every person reads the audit log`).toEqual(['member', 'admin'])
     if (row.services.includes('monitor')) expect(row.class, `${where}: monitor is for open rows`).toBe('open')
     // Changed in P3 (p3-design section 3): smoke is no longer GET-only; it's never on open or report rows.
     if (row.services.includes('smoke')) expect(['open', 'report'], `${where}: smoke never on open or report rows`).not.toContain(row.class)

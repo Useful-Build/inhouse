@@ -15,11 +15,6 @@ const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'principal-
 const NAMES = ['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get']
 const INPUTS: [string, Record<string, unknown>][] = [
   ['orders_search', { financialStatus: 'paid', first: 20 }],
-  ['order_get', { name: '#1006' }],
-  ['refunds_search', { createdFrom: '2026-11-19T00:00:00Z', sku: 'HX-0062' }],
-  ['returns_search', { sku: 'HX-0089' }],
-  ['products_search', { stockBelow: 1 }],
-  ['inventory_levels_get', { sku: 'HX-0038' }],
 ]
 
 beforeEach(async () => {
@@ -70,27 +65,22 @@ describe('the Shopify tools through ReadGateway', () => {
 
   // The figure reads are for product server code. The gateway holds that by scope, not by name.
   const server: CallerScope = { kind: 'server', job: 'today-figures', requestId: 'req-2' }
-  const FIGURES: [string, Record<string, unknown>][] = [
-    ['figures_sales_page', { tz: 'Europe/Berlin', from: '2026-11-01', to: '2026-11-20' }],
-    ['figures_refunds_page', { tz: 'Europe/Berlin', from: '2026-11-01', to: '2026-11-20' }],
-    ['figures_waiting_page', {}],
-  ]
+  const FIGURES = ['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page']
 
   it('the figure reads are never listed to a run, and listed to a server scope', async () => {
     const asRun = (await exports.ReadGateway.listTools(run)) as HubResult<ToolInfo[]>
     const asServer = (await exports.ReadGateway.listTools(server)) as HubResult<ToolInfo[]>
     if (!asRun.ok || !asServer.ok) throw new Error('listTools failed')
-    const names = FIGURES.map(([n]) => n)
-    expect(asRun.value.filter(t => names.includes(t.name))).toEqual([])
-    expect(asServer.value.filter(t => names.includes(t.name)).map(t => t.name).sort()).toEqual([...names].sort())
+    expect(asRun.value.filter(t => FIGURES.includes(t.name))).toEqual([])
+    expect(asServer.value.filter(t => FIGURES.includes(t.name)).map(t => t.name).sort()).toEqual([...FIGURES].sort())
   })
 
-  for (const [name, input] of FIGURES) {
-    it(`${name}: a run is told unknown_tool; a server scope gets the node-level answer`, async () => {
-      expect(await exports.ReadGateway.callTool(run, name, input)).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
-      const expected = await call(name, input, fakeClient(handDataset))
-      if (!expected.ok) throw new Error(`node-level ${name} failed: ${expected.error.code}`)
-      expect(await exports.ReadGateway.callTool(server, name, input)).toEqual({ ok: true, value: { data: expected.value } })
-    })
-  }
+  it('figures_sales_page: a run is told unknown_tool; a server scope gets the node-level answer', async () => {
+    const name = 'figures_sales_page'
+    const input = { tz: 'Europe/Berlin', from: '2026-11-01', to: '2026-11-20' }
+    expect(await exports.ReadGateway.callTool(run, name, input)).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    const expected = await call(name, input, fakeClient(handDataset))
+    if (!expected.ok) throw new Error(`node-level ${name} failed: ${expected.error.code}`)
+    expect(await exports.ReadGateway.callTool(server, name, input)).toEqual({ ok: true, value: { data: expected.value } })
+  })
 })

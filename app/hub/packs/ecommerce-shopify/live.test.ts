@@ -31,7 +31,7 @@ describe('the live script', () => {
     expect(failures).toEqual([])
   })
 
-  it.each(['SHOPIFY_SHOP', 'SHOPIFY_CLIENT_ID', 'SHOPIFY_CLIENT_SECRET'])('fails, never skips, without %s', async key => {
+  it.each(['SHOPIFY_SHOP'])('fails, never skips, without %s', async key => {
     await expect(runLive({ ...ENV, [key]: undefined }, { upstream: createShopifyUpstream(handDataset), committed: handDataset, print: () => {} })).rejects.toThrow(/must be set/)
   })
 

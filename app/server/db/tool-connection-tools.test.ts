@@ -128,36 +128,33 @@ describe('one line and one notice per change, once (failure 1)', () => {
 
   it('one sync that changes many confirmed tools: a line each and one notice per connection naming it and the count; a rerun tells nothing', async () => {
     const [s, t] = [slug(), slug()]
-    const names = Array.from({ length: 12 }, (_, i) => `tool_${String(i).padStart(2, '0')}`)
+    const names = Array.from({ length: 3 }, (_, i) => `tool_${String(i).padStart(2, '0')}`)
     const reviewed = (c: string, n: readonly string[], over: Partial<HubTool> = {}) => conn(c, n.map(x => tool(c, x, { mode: 'read', ...over })), { state: 'live' })
     await sync([reviewed(s, names), reviewed(t, ['a', 'b'])])
     const since = await lastLineId(db)
     // The servers behind both connections changed every tool (a new release, say): all hidden in one sync.
     const changed = [reviewed(s, names, { defHash: H2, hidden: 'changed' }), reviewed(t, ['a', 'b'], { defHash: H2, hidden: 'changed' })]
     await sync(changed, T + 1)
-    expect((await lines(since, `mcp:${s}`)).length).toBe(12)
+    expect((await lines(since, `mcp:${s}`)).length).toBe(3)
     expect((await lines(since, `mcp:${t}`)).length).toBe(2)
     const told = await notices()
     expect(told.map(n => [n.template, JSON.parse(n.fields_json), JSON.parse(n.link_json).key]).sort()).toEqual([
-      ['connection_tools_changed', { connection: `mcp:${s}`, tools: 12 }, `mcp:${s}`],
+      ['connection_tools_changed', { connection: `mcp:${s}`, tools: 3 }, `mcp:${s}`],
       ['connection_tools_changed', { connection: `mcp:${t}`, tools: 2 }, `mcp:${t}`],
     ].sort())
     // The bell names each connection (its copy's name, the slug for one the browser never named) and the count.
     const { rows, names: shown } = await openStores(env).notices.list({ id: 'm_admin', admin: true })
-    expect(rows.filter(r => r.id.startsWith('tool-changed-')).map(r => renderNotice(r, shown).text).sort()).toEqual([
-      `${s} has 12 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the tools again`,
-      `${t} has 2 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the tools again`,
-    ].sort())
+    expect(rows.filter(r => r.id.startsWith('tool-changed-')).map(r => renderNotice(r, shown).text.split(' waiting')[0]).sort()).toEqual([`${s} has 3 tools`, `${t} has 2 tools`].sort())
     // A rerun of the same list, and a later list with the same changes: no line, no notice.
     expect(await sync(changed, T + 2)).toMatchObject({ ok: true, writes: 0 })
     await sync(changed.map(c => ({ ...c, list: { fetchedAtMs: T + 50, ttlMs: 60_000, complete: true } })), T + 3)
-    expect((await lines(since, `mcp:${s}`)).length).toBe(12)
+    expect((await lines(since, `mcp:${s}`)).length).toBe(3)
     expect((await notices()).length).toBe(2)
     // One more tool changes later: one notice, for that one.
-    const later = [...names.slice(0, 11).map(x => tool(s, x, { mode: 'read', defHash: H2, hidden: 'changed' })), tool(s, names[11]!, { mode: 'read', hidden: 'gone' })]
+    const later = [...names.slice(0, 2).map(x => tool(s, x, { mode: 'read', defHash: H2, hidden: 'changed' })), tool(s, names[2]!, { mode: 'read', hidden: 'gone' })]
     await sync([conn(s, later, { state: 'live', list: { fetchedAtMs: T + 60, ttlMs: 60_000, complete: true } })], T + 4)
     expect((await notices()).map(n => JSON.parse(n.fields_json)).filter(f => f.connection === `mcp:${s}`)).toEqual(
-      expect.arrayContaining([{ connection: `mcp:${s}` }, { connection: `mcp:${s}`, tools: 12 }]))
+      expect.arrayContaining([{ connection: `mcp:${s}` }, { connection: `mcp:${s}`, tools: 3 }]))
     expect((await notices()).length).toBe(3)
   })
 

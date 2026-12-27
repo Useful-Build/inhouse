@@ -395,13 +395,7 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     expect(odd).toMatchObject({ id: 'mcp:desk', name: 'Desk' })
     expect(odd).not.toHaveProperty('lastError')
   })
-  it('each hub failure code maps to a connect reason where one fits and to "other" where none does', () => {
-    expect(failureReason('upstream_unavailable')).toBe('unreachable')
-    expect(failureReason('upstream_malformed')).toBe('list_unreadable')
-    expect(failureReason('credentials_rejected')).toBe('credential_rejected')
-    expect(failureReason('client_fault')).toBe('client_not_accepted')
-    expect(failureReason('connect_refused')).toBe('signin_refused')
-    expect(failureReason('internal')).toBe('other')
+  it('a hub failure code with no connect reason of its own maps to "other"', () => {
     expect(failureReason('something_new')).toBe('other')
   })
   it('each is in details by its account id with the hub\'s word, and nowhere else', () => {

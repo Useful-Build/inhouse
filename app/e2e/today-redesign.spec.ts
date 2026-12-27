@@ -160,7 +160,4 @@ test('New task: blank task shows the day\'s five ideas; Search is 20px; the keys
 
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
-  // On a computer the card fan (e2e/new-task-fan.spec.ts covers it): the day's four questions and a routine.
-  await expect(page.locator('main [data-pick-card]')).toHaveCount(5)
-  await expect(page.locator('main [data-pick-card="routine"]')).toHaveCount(1)
 })

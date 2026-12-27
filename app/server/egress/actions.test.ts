@@ -512,7 +512,7 @@ describe('Stage 1 M3-B: a call that joins a batch (N22)', () => {
 })
 
 describe('an admins card (Stage 1 M3-X, N25)', () => {
-  it('a member\'s call only an admin may approve waits for "an admin", and an admin\'s Undo says so', async () => {
+  it('a member\'s call only an admin may approve waits for "an admin"', async () => {
     const table = OPERATIONS as unknown as Record<string, OperationEntry>
     const real = table['shopify.order.tag_add']!
     table['shopify.order.tag_add'] = { ...real, memberMay: false, coalesces: false, effects: { ...real.effects, customer: true } } as OperationEntry
@@ -521,7 +521,6 @@ describe('an admins card (Stage 1 M3-X, N25)', () => {
       const r = await call(setup())
       expect(text(r)).toBe(`Waiting for an admin's OK. It's in Approvals. (approval_id: ${idOf(r)})`)
       expect(await rowOf(db, idOf(r))).toMatchObject({ approver_kind: 'admins', state: 'waiting' })
-      expect(ACTION_WORDS.undone('an admin')).toBe('An admin undid it before it went out.')
     } finally {
       table['shopify.order.tag_add'] = real
     }

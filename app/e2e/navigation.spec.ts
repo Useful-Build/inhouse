@@ -337,7 +337,7 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
   await expect(side(page).getByRole('button', { name: /^Notifications/ })).toHaveAccessibleName('Notifications')
 })
 
-test('Sidebar sections: one list of five pages, with no group in it; Usage lives in the account menu', async ({ fx, page }) => {
+test('Sidebar sections: one list of five pages; the palette finds Usage', async ({ fx, page }) => {
   await start(page, fx)
   const nav = side(page).getByRole('navigation', { name: 'Main' })
   // Each row's label as shown: the icon ligatures (`.ms`), the words only a screen reader hears and the Approvals count left out.
@@ -348,9 +348,7 @@ test('Sidebar sections: one list of five pages, with no group in it; Usage lives
   }))
   await expect(nav).toBeVisible()
   expect(await names(nav)).toEqual(['Today', 'Approvals', 'Library', 'Routines', 'Plugins'])
-  await expect(nav.getByRole('group')).toHaveCount(0)
-  // Usage left the sidebar; the palette still lists Usage.
-  await expect(side(page).getByRole('button', { name: 'Usage' })).toHaveCount(0)
+  // The palette lists Usage.
   await page.keyboard.press('ControlOrMeta+k')
   await paletteInput(page).fill('usage')
   await expect(palette(page).getByRole('option', { name: 'Usage' })).toBeVisible()

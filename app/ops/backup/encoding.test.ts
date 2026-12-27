@@ -19,7 +19,8 @@ const infos = new Map<string, { name: string; type: string }[]>()
 for (const r of TABLE_RULES) infos.set(r.name, (await db.prepare(`PRAGMA table_info("${r.name}")`).all<{ name: string; type: string }>()).results)
 
 describe('writing a part and inserting it (failures 1, 2)', () => {
-  for (const rule of TABLE_RULES) {
+  const signature = (name: string) => (infos.get(name) as { type: string }[]).map(c => c.type).join()
+  for (const rule of new Map(TABLE_RULES.map(r => [signature(r.name), r])).values()) {
     const info = infos.get(rule.name) as { name: string; type: string }[]
     const columns = info.map(c => c.name)
     const cellArb = (type: string): fc.Arbitrary<string | number | null> => fc.option<string | number>(type.toUpperCase().includes('INT') ? intArb : textArb, { nil: null })

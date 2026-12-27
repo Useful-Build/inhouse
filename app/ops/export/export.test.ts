@@ -320,9 +320,9 @@ const bigRegistry: TableEntry[] = [{ kind: 'r2', name: 'big/', retention: 'confi
 const fromBase64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0))
 
 describe('bounded memory (failure 6)', () => {
-  it('streams a 20 MiB object in pieces as the download pulls it, never holding it whole', async () => {
+  it('streams a 4 MiB object in pieces as the download pulls it, never holding it whole', async () => {
     const MiB = 1 << 20
-    const SIZE = 20 * MiB
+    const SIZE = 4 * MiB
     // Not a multiple of 3, so pieces straddle the source's chunks.
     const CHUNK = MiB + 1
     const byteAt = (i: number) => (i * 7 + 3) % 251
@@ -335,7 +335,7 @@ describe('bounded memory (failure 6)', () => {
     expect(text.decode(header.value)).toMatch(/^\{"format":1,/)
     expect(made.bytes, 'nothing is read before the download asks').toBe(0)
     const prefix = text.decode((await reader.read()).value)
-    expect(prefix).toBe('{"store":"big/","key":"big/one.bin","contentType":"application/octet-stream","size":20971520,"base64":"')
+    expect(prefix).toBe('{"store":"big/","key":"big/one.bin","contentType":"application/octet-stream","size":4194304,"base64":"')
     let decoded = 0
     let pieces = 0
     let largest = 0

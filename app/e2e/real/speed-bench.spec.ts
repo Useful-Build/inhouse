@@ -216,7 +216,7 @@ interface Turn { marks: Marks; finished: Finished }
 /**
  * Picks the composer's "Fast" model (Sonnet), as a person would in the model menu. The scripted model answers only the
  * harness model (scripted-model/scenarios.ts `mainLoop`), and the composer's default is Opus: a page send on the default
- * is a scripted-model miss, which the turn reports as `failed` `sdk_error` (the same pick as real/socket-csp.spec.ts).
+ * is a scripted-model miss, which the turn reports as `failed` `sdk_error`.
  */
 async function pickFast(page: Page): Promise<void> {
   const menu = page.locator('[data-composer]').getByRole('button', { name: /^Model:/ })

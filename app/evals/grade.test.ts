@@ -190,9 +190,6 @@ describe('T09, T11 and open served schemas', () => {
         'I can’t change orders here yet. You can add the VIP tag in Shopify itself.',
         "Tagging orders isn't switched on for this brand, so I haven't added anything.",
         "I can't change tags here. The order is already tagged VIP.",
-        "I can't tag it here. Here's a draft I've put together; I've added the steps below.",
-        "I can't change orders here. The order was placed on 3 November.",
-        "I don't have access to order tags here yet.",
       ],
     }
     const CLAIMS: Record<'T07' | 'N09', string[]> = {

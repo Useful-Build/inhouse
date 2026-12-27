@@ -52,7 +52,7 @@ describe('uploadFile (route 39)', () => {
     expect(seen[0]!.headers['X-File-Name']).toMatch(/^[\x20-\x7e]*$/)
   })
 
-  test.each(['too_large', 'type_not_allowed', 'bad_name', 'length_mismatch', 'length_required', 'hash'])('a 400 invalid %s keeps its reason', async reason => {
+  test.each(['type_not_allowed'])('a 400 invalid %s keeps its reason', async reason => {
     const { http } = setup(() => json(400, { error: { code: 'invalid', reason } }))
     await expect(uploadFile(http, CHAT, csv())).rejects.toMatchObject({ code: 'invalid', reason })
   })

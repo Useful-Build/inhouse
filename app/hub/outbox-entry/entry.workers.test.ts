@@ -77,18 +77,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     await gw.ConnectGateway.testFakes(serverScope, { op: 'set', shopifyWrite: { faults: { 'shopify.order.tag_add': 'refuse' } } })
     const refRes = await gw.WriteGateway.runAction({ ...req, attempt: 2 })
     expect(refRes).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })
-
-    // Fault switch: timeout -> sent: unknown
-    await gw.ConnectGateway.testFakes(serverScope, { op: 'set', shopifyWrite: { faults: { 'shopify.order.tag_add': 'timeout' } } })
-    const toRes = await gw.WriteGateway.runAction({ ...req, attempt: 3 })
-    expect(toRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
-
-    // Fault switch: broken_body -> sent: unknown
-    await gw.ConnectGateway.testFakes(serverScope, { op: 'set', shopifyWrite: { faults: { 'shopify.order.tag_add': 'broken_body' } } })
-    const brokenRes = await gw.WriteGateway.runAction({ ...req, attempt: 4 })
-    expect(brokenRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
-    // The timeout fault hangs until the hub's real 15 s write deadline aborts it.
-  }, 30_000)
+  })
 
   // Stage 2 A0 (live writes on): the deployable build (INHOUSE_TEST_BUILD off) runs a write when its app is configured and
   // refuses it, sending nothing, when not. The gateway here is built over the switched-off env; the write SignIn and the

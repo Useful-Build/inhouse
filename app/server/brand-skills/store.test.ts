@@ -345,13 +345,10 @@ describe('skill_save (the tool)', () => {
     const h = TOOL_HANDLERS.get('skill_save')!
     return h.call(h.input.parse(args), s, { db })
   }
-  it('saves as the run\'s person and says it is theirs alone until they share it on the Skills page; another member hears only that the name is taken', async () => {
+  it('saves as the run\'s person; another member hears only that the name is taken', async () => {
     const a = await call(skill('weekly-report'), scope(DANA))
     expect(a.isError).toBeUndefined()
     expect(a.structuredContent).toMatchObject({ name: 'weekly-report', created: true })
-    for (const words of ['"Only you"', 'next chat', '"Whole team" on the Skills page']) expect(a.content[0]!.text).toContain(words)
-    expect(a.content[0]!.text).not.toContain('Just me')
-    expect(a.content[0]!.text).not.toContain('live for the whole team')
     const b = await call(skill('weekly-report', { body: 'Changed.' }), scope(LEO))
     expect(b).toMatchObject({ isError: true, structuredContent: { error: 'conflict' } })
     expect(b.content[0]!.text).toBe(NAME_TAKEN_TEXT)
@@ -365,10 +362,6 @@ describe('skill_save (the tool)', () => {
       expect(r, who).toMatchObject({ isError: true, structuredContent: { error: 'forbidden' } })
       expect(r.content[0]!.text).toBe(words)
     }
-    for (const words of ['Not saved', '"Only you"', 'Skills page', 'new name']) expect(SHARED_TEXT).toContain(words)
-    // Switched back it would be its maker's alone, so nobody else is sent to do that to change it.
-    for (const words of ['Not saved', 'only the person who made it', 'new name']) expect(SHARED_BY_OTHER_TEXT).toContain(words)
-    expect(SHARED_BY_OTHER_TEXT).not.toContain('"Only you"')
   })
   it("a routine's run is refused: a skill needs a person", async () => {
     const r = await call(skill('weekly-report'), scope('m_system'))

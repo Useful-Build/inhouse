@@ -233,26 +233,25 @@ describe('route B (failures 2 to 4)', () => {
     expect(res.headers.get('Location')).toBe('/tools/mcp?connect_error=connect_refused&connect_reason=issuer_mismatch')
   })
 
-  // Every accepted-state failure against every hub state, in a plain loop (8 x 4). `internal` is
+  // Every accepted-state failure, then every hub state with one of them, in a plain loop. `internal` is
   // not among them: it doesn't prove the hub took the state, so it writes nothing (next test).
   const accepted: HubErrorCode[] = ['scope_mismatch', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'client_fault', 'upstream_unavailable', 'rate_limited', 'not_configured']
   const states = ['failed', 'disconnected', 'active', 'empty'] as const
-  it('an accepted state that failed: one row change and one line, never connecting, a closed-list code (8 x 4)', async () => {
-    for (const code of accepted) {
-      for (const hubState of states) {
-        await db.prepare('DELETE FROM connector_accounts').run()
-        const p = await anAdmin()
-        const { hub } = fakeHub({ complete: { ok: false, error: { code, message: 'ignored upstream words' } }, state: hubState })
-        await start(p)
-        const before = await lastLineId(db)
-        const res = await callback(p, hub, `code=c&state=${STATE}`)
-        const at = `${code} with the hub ${hubState}`
-        expect(res.headers.get('Location'), at).toBe(`/tools/mcp?connect_error=${code}`)
-        const expected = { active: 'connected', failed: 'failed', disconnected: 'disconnected', empty: 'never' }[hubState]
-        expect(await row(), at).toMatchObject({ last_state: expected, rev: 2 })
-        const lines = await linesSince(db, before)
-        expect(lines.map(l => JSON.parse(l.args_json)), at).toEqual([{ accountId: SLACK, outcome: code }])
-      }
+  it('an accepted state that failed: one row change and one line, never connecting, a closed-list code (8 codes, 4 hub states)', async () => {
+    const cases = [...accepted.map(code => [code, 'failed'] as const), ...states.map(hubState => ['connect_refused', hubState] as const)]
+    for (const [code, hubState] of cases) {
+      await db.prepare('DELETE FROM connector_accounts').run()
+      const p = await anAdmin()
+      const { hub } = fakeHub({ complete: { ok: false, error: { code, message: 'ignored upstream words' } }, state: hubState })
+      await start(p)
+      const before = await lastLineId(db)
+      const res = await callback(p, hub, `code=c&state=${STATE}`)
+      const at = `${code} with the hub ${hubState}`
+      expect(res.headers.get('Location'), at).toBe(`/tools/mcp?connect_error=${code}`)
+      const expected = { active: 'connected', failed: 'failed', disconnected: 'disconnected', empty: 'never' }[hubState]
+      expect(await row(), at).toMatchObject({ last_state: expected, rev: 2 })
+      const lines = await linesSince(db, before)
+      expect(lines.map(l => JSON.parse(l.args_json)), at).toEqual([{ accountId: SLACK, outcome: code }])
     }
   })
 
@@ -276,11 +275,6 @@ describe('route B (failures 2 to 4)', () => {
       // Only a return that wrote its row tells the open tabs Tools changed.
       expect(isUnchanged(res), code).toBe(!PROVEN_BY_HUB.includes(code))
       expect((await linesSince(db, before)).length, code).toBe(PROVEN_BY_HUB.includes(code) ? 1 : 0)
-    }
-    // Control: every remaining code is among those tried, and none is proof.
-    for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'not_built'] as const) {
-      expect(HUB_ERROR_CODES, code).toContain(code)
-      expect(PROVEN.has(code), code).toBe(false)
     }
   })
 

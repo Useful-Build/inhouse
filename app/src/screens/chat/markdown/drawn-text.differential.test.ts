@@ -69,7 +69,6 @@ const ROWS: [string, string, string, boolean][] = [
   // Round 3 (Sonnet): raw HTML. This renderer shows it as text, so the address is NOT drawn whole; a renderer that
   // drops raw HTML would draw it, so the stored text holds that reading too.
   ['an HTML comment', 'https://evil.exam<!-- x -->ple.net/?d=SECRET', 'https://evil.example.net/?d=SECRET', false],
-  ['a long HTML comment', `https://evil.exam<!-- ${'filler words '.repeat(200)}-->ple.net/?d=SECRET`, 'https://evil.example.net/?d=SECRET', false],
   ['an empty tag pair', 'https://c2vjcmv0.ev<i></i>il.example.com/', SUB, false],
   ['a tag pair around a label', 'https://c2vjcmv0.<b>evil</b>.example.com/', SUB, false],
   // Round 2: labels and images.

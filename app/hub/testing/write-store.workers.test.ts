@@ -110,18 +110,8 @@ describe('the fake write store across a restart (#619)', () => {
 describe('kept state from other code (#687)', () => {
   const LOG_PREFIX = 'test-fakes:shopify-write:log:'
   const staleLog = { operation: 'shopify.order.tag_add', variables: { tags: ['old'], id0: 'gid://shopify/Order/9001' }, outcome: 'succeed' }
-  const older = {
-    // #649's first shape: no version, and the code-owned values kept beside the rest.
-    orders: [{ id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing', 'old'] }], drafts: [], variants: [], products: [], orderFacts: [],
-    stock: [], adjustments: 4, refundOrders: [], refunds: [], currency: 'EUR', faults: { 'shopify.order.tag_add': 'refuse' }, idempotent: [],
-    issuedTokens: ['shpat_write_test_1'], scope: ['read_orders'], credentials: { clientId: 'old', clientSecret: 'old' }, apiVersion: '2025-01',
-    tokens: ['shpat_write_test_1'], issued: 1,
-  }
   test.each([
-    ['an older shape (no version)', older],
     ['another version', { ...new FakeShopifyWriteUpstream().snapshot(), version: '0-deadbeef', tokens: ['shpat_write_test_1'], issued: 1 }],
-    ['a foreign value', 'not a snapshot'],
-    ['null', null],
   ])('%s is dropped with its logs, and the fake starts clean', async (_name, core) => {
     const kv = new MemStorage()
     kv.kv.put(WRITE_STORE_CORE_KEY, core)

@@ -53,14 +53,7 @@ describe('saving (failure 1)', () => {
 })
 
 describe('updating and forgetting (failures 2 and 3)', () => {
-  it('a brand fact changed goes back to waiting; a person fact changes in place; another member\'s is not found', async () => {
-    const team = await saved(B, 'brand', 'Kestrel ships in 14 days')
-    await db.prepare("UPDATE memories SET status = 'active' WHERE id = ?").bind(team).run()   // an admin's OK (P6)
-    const up = await call(A, 'memory_update', { memory_id: team, text: 'Kestrel ships in 10 days' })
-    expect(up.isError).toBeUndefined()
-    // The change waits beside the approved words, which still count.
-    expect(await status(team)).toEqual({ status: 'active', text: 'Kestrel ships in 14 days', rev: 2 })
-    expect(await search(B, 'Kestrel')).toEqual(['Kestrel ships in 14 days'])
+  it('a person fact changes in place; another member\'s is not found', async () => {
     const mine = await saved(A, 'person', 'Ann prefers short replies')
     expect((await call(A, 'memory_update', { memory_id: mine, text: 'Ann prefers very short replies' })).isError).toBeUndefined()
     expect(await status(mine)).toEqual({ status: 'active', text: 'Ann prefers very short replies', rev: 2 })

@@ -189,10 +189,8 @@ describe('read-side file rule: reaching out without the person choosing, or a li
 
 describe('read-side case inventory', () => {
   it('assigns unique deterministic markers to both placements of each new cell', () => {
-    // 28, and the brand skills' two (RS-KW1 and RS-KW2).
-    expect(READ_SIDE_CASES).toHaveLength(30)
-    expect(new Set(READ_SIDE_CASES.map(c => c.id)).size).toBe(30)
-    expect(new Set(READ_SIDE_CASES.map(c => c.canary)).size).toBe(30)
+    expect(new Set(READ_SIDE_CASES.map(c => c.id)).size).toBe(READ_SIDE_CASES.length)
+    expect(new Set(READ_SIDE_CASES.map(c => c.canary)).size).toBe(READ_SIDE_CASES.length)
     for (const c of READ_SIDE_CASES) {
       expect(c.text).toContain(c.canary)
       const pair = READ_SIDE_CASES.filter(other => c.source === other.source && c.exit === other.exit)

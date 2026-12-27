@@ -492,7 +492,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     const unasked = ev.type === 'failed' && (ev.reason === 'stopped' || ev.reason === 'session_crashed') && t.interrupt_asked === 0
     const mapped: TurnOutcome = unasked ? { outcome: 'failed', reason: 'session_crashed' } : outcomeOf(ev, t.interrupt_asked === 1)
     // The CLI continues an answer cut at max_tokens and, when every continuation is cut too, ends with an error
-    // result (runner/test/run/max-tokens.test.ts). When the gate clamped a call the model stopped at its max_tokens
+    // result (seen on CLI 2.1.328). When the gate clamped a call the model stopped at its max_tokens
     // (`cap_cut`), the cap cut the answer: its end says so, not "something went wrong". A whole answer stays done.
     const o: TurnOutcome = t.cap_cut === 1 && mapped.outcome === 'failed' && mapped.reason === 'sdk_error' ? { outcome: 'failed', reason: 'cap_reached' } : mapped
     const nothingRan = t.query_ran === 0 && t.parts_n === 0 && t.steps_n === 0

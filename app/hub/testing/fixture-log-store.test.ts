@@ -10,7 +10,7 @@
 //  6. a write the DO lost passes unseen (it must show as a gap in the numbers, which the spec's check fails on);
 //  7. over any mix of adds, answers, clears and restarts, the restored log differs from one that never restarted.
 // Storage is an in-memory stand-in for the DO's KV (get, put, delete, list by prefix in key order, values copied in and
-// out as the DO's structured clone does); the workers test (fixture-log-store.workers.test.ts) runs it on the real DO.
+// out as the DO's structured clone does).
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, vi } from 'vitest'
 import { HOSTS, WireLog, wireEvidenceLost, type WireEntry } from '../../test/upstreams/mcp/wire'
@@ -260,8 +260,6 @@ describe('the evidence rule a reader applies', () => {
     ['every number after the mark', [3, 4, 5, 6], 6, 4, false],
     ['the log went back', [1], 1, 4, true],
     ['a number after the mark missing', [5, 7], 7, 4, true],
-    ['the last number with no entry', [5], 6, 4, true],
-    ['the first number with no entry', [6], 6, 4, true],
   ] as const)('%s', (_name, seqs, seqNow, mark, lost) => {
     expect(wireEvidenceLost(seqs.map(seq => ({ seq })), seqNow, mark)).toBe(lost)
   })

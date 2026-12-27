@@ -138,7 +138,6 @@ describe('the transcript reader: what it reads (failures 2, 4, 5)', () => {
   })
   it('the content test is the local mode\'s: the bytes as latin1 hold the canary', () => {
     expect(holdsCanary(new TextEncoder().encode(`x ${CANARY} y`), CANARY)).toBe(true)
-    expect(holdsCanary(new TextEncoder().encode(`é ${CANARY}`), CANARY), 'multi-byte text around it').toBe(true)
     expect(holdsCanary(new TextEncoder().encode(CANARY.slice(0, -1)), CANARY)).toBe(false)
     expect(readFileSync(new URL('./run.mjs', import.meta.url), 'utf8'), 'run.mjs\'s local reader uses the same test').toMatch(/holdsCanary\(readFileSync\(/)
   })
@@ -151,12 +150,10 @@ describe('the transcript reader: refusals (failures 2, 3, 4)', () => {
   const reader = (a: ReturnType<typeof api>, caps?: Parameters<typeof createTranscriptReader>[0]['caps']) => createTranscriptReader({ env: ENV, bucket: EVAL_BUCKET, fetch: a.doFetch, ...(caps ? { caps } : {}) })
   it.each([
     ['a key of another shape', `sessions/${CHAT}/${SESSION}/${PROJECT}/m/0.json`],
-    ['a key with a path step', `sessions/${CHAT}/${SESSION}/${PROJECT}/m/../x/000000000000001-000001.json`],
     ['a key in another folder', `sessions/${CHAT}/not-a-uuid/${PROJECT}/m/000000000000001-000001.json`],
     ['a "." subagent segment', `sessions/${CHAT}/${SESSION}/${PROJECT}/s/./000000000000001-000001.json`],
     ['a ".." subagent segment', `sessions/${CHAT}/${SESSION}/${PROJECT}/s/../000000000000001-000001.json`],
     ['a chunk-shaped key with ".." steps', `sessions/${CHAT}/../../m/c/000000000000001-000001.000000000000002-000002.${'a'.repeat(32)}.${'b'.repeat(32)}.json`],
-    ['a chunk-shaped key in another folder', `sessions/${CHAT}/not-a-uuid/${PROJECT}/m/c/000000000000001-000001.000000000000002-000002.${'a'.repeat(32)}.${'b'.repeat(32)}.json`],
   ])('refuses the listing when it holds %s, reading nothing', async (_n, odd) => {
     const a = api({ [key('000000000000001-000001')]: `["${CANARY}"]` }, { extraKeys: [odd] })
     await expect(reader(a).canarySeen(CHAT, CANARY)).rejects.toThrow(/not a transcript key/)

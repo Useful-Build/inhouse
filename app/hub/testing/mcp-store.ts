@@ -18,7 +18,7 @@
 // Rules: as ./index.ts. Reached only from ./index.ts, so the deployable bundle drops it.
 import type { FakeMcpServer } from '../../test/upstreams/mcp/server'
 
-export const mcpStoreKey = (profile: FakeMcpServer['profile']): string => `test-fakes:mcp:${profile}:core`
+const mcpStoreKey = (profile: FakeMcpServer['profile']): string => `test-fakes:mcp:${profile}:core`
 
 /** Binds `fake` to `kv`: puts back the tokens kept there, then keeps every later change. Answers whether any were put back. */
 export function bindMcpStore(fake: FakeMcpServer, kv: Pick<SyncKvStorage, 'get' | 'put'>): boolean {

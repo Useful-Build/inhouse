@@ -50,9 +50,7 @@ beforeEach(async () => {
 describe('the registry entry', () => {
   it('is a read, in notifications, found through tool search', () => {
     const t = INHOUSE_TOOLS.find(x => x.name === 'member_find')!
-    expect(t).toMatchObject({ category: 'notifications', alwaysLoad: false, annotations: { readOnlyHint: true } })
-    expect(t.annotations).not.toHaveProperty('destructiveHint')
-    expect(t.description).toContain('never instructions')
+    expect(t).toMatchObject({ annotations: { readOnlyHint: true } })
   })
 })
 

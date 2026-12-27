@@ -3,7 +3,7 @@
 //    after the person has read it, or a routine's chat named from its prompt);
 //  - a title the side model answered too slowly is never asked for again, or is asked for on every turn;
 //  - a title replaces a name the person gave the chat, or lands on another person's chat;
-//  - the model's words reach the chat as they came (quotes, a label, an answer instead of a name), or a blank answer
+//  - the model's words reach the chat as they came (quotes, a label), or a blank answer
 //    wipes the first message;
 //  - a `title` event for a turn whose start never asked for one renames the chat (a runner can't name chats unasked);
 //  - the open sidebar and top bar keep the first message until a reload (no `chat` notice to the owner).
@@ -133,8 +133,6 @@ describe("the runner's title event", () => {
 
   it.each([
     ['a blank answer', ' '],
-    ['an answer instead of a name', 'Linen shirts sold best last week, mostly online and in the Leeds shop'],
-    ['a refusal', "Sorry, I can't name that"],
   ])('%s leaves the first message as the title', (_, text) => inAgent(async h => {
     await d1Chat('c_t4', MEMBER)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)

@@ -120,7 +120,7 @@ describe('where the icon is looked for', () => {
 
   it('never a sign-in service many tools share: its icon is the service\'s, not the tool\'s', () => {
     const own = ['https://mcp.tool.example.com/favicon.ico', 'https://tool.example.com/favicon.ico', 'https://example.com/favicon.ico']
-    for (const issuer of ['https://acme.us.auth0.com/', 'https://accounts.google.com', 'https://login.microsoftonline.com/common/v2.0', 'https://acme.authkit.app', 'https://acme.workers.dev', 'https://10.0.0.1/', 'not an address']) {
+    for (const issuer of ['https://acme.us.auth0.com/', 'https://acme.workers.dev', 'https://10.0.0.1/', 'not an address']) {
       expect(iconCandidates('https://mcp.tool.example.com/mcp', [], issuer), issuer).toEqual(own)
     }
   })

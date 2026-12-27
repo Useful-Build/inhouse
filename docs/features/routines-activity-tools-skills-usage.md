@@ -317,7 +317,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             a working note stays out, failed, invalid, running, lost and older runs, the newest page only),
             shared/check-report.test.ts (the fixed words, and a card's words never drawing as markdown),
             server/today/multi-tool.test.ts (skipped tools, leads and an overtaken run in the stored report),
-            server/migrations/0915.test.ts, server/auth/matrix.test.ts,
+            server/auth/matrix.test.ts,
             server/routines/end.test.ts (the ready notice, quiet runs, a run that couldn't read its tools, a card an earlier run left waiting and the
             summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts, and which actions it names), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
@@ -400,8 +400,8 @@ Routines: schedules (Stage 2 S-44; the demo's chat reads them too)
             time or a list); a routine made before reads exactly as it did (migration 0885 adds two empty columns)
   Covered:  e2e/mock-behaviour.spec.ts (the demo: Regenerate, take-back, Try again),
             src/agent/mock-script.routines.test.ts, src/agent/mock-script.schedules.test.ts,
-            server/routines/slots.times.test.ts (the slot math against a brute-force oracle, and the old reading against
-            the new), server/routines/migration-0885.test.ts, server/routines/schedule.test.ts,
+            server/routines/slots.times.test.ts (the slot math against a brute-force oracle),
+            server/routines/schedule.test.ts,
             server/routines/tick.test.ts, server/mcp/tools/routines/tools.test.ts, server/api/routines.test.ts
   Gaps:     the Routines page has no form to pick a schedule (routines are made and changed in a chat), so there is no
             picker to cover
@@ -1121,9 +1121,9 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             never named as everyone's (a turn that finds unfilled rows syncs once first, so it names them; one that starts while another turn's sync runs waits for it). The actions route lists its writes the same way, and an outbox write carries its
             asker as the acting member. Taint stays brand-wide and the Library is the team's (decision 0033)
   Covered:  hub/connections/personal.test.ts, hub/connectors/slack/delivery.test.ts (a personal Slack is never the
-            brand's), server/routines/acting.test.ts, server/migrations/0904.test.ts, server/prompt/connections.test.ts
+            brand's), server/routines/acting.test.ts, server/prompt/connections.test.ts
             (failure 8), server/prompt/connection-owner.test.ts (the copy's owner against the old hub-list path, an
-            unfilled row, random partly filled copies), server/migrations/0907.test.ts,
+            unfilled row, random partly filled copies),
             server/egress/hub.test.ts (the acting member from the grant only),
             server/egress/acting-writes.test.ts, server/outbox/hub-call.test.ts, server/api/tools.test.ts (route C to
             its owner only), server/db/tool-connections.test.ts (the owner's notice),
@@ -1412,7 +1412,7 @@ Tools: a connection's tools left out of the agent's list (too much to check at o
             tool still being set up never says it. The demo's Tidewell shows the state on sample data.
   Covered:  server/egress/list-capture.test.ts (the refusal marks that connection only, a fitting list clears it, a
             memo hit writes nothing, a failed write is logged and the list still answered), server/db/tool-connections.test.ts
-            (written only where it changes, the sync carries it and never writes it), server/migrations/0910.test.ts,
+            (written only where it changes, the sync carries it and never writes it),
             server/api/tools.test.ts (route C carries `leftOut`), src/screens/tools/page/view.test.ts (status, amber and
             the notice per state and role), src/screens/tools/page/McpToolPage.left-out.test.ts (the notice for an Admin and a
             Member, Choose tools opens Permissions), src/agent/mock.connections.test.ts (Tidewell), `act-tool-tidewell`
@@ -1859,7 +1859,7 @@ Skills: a skill's page
             server/skills/built-in.test.ts, build-support/skills.test.ts, src/screens/skill-read.test.ts,
             src/agent/mock.upgrade.test.ts (visual states `act-skill-loading`, `act-skill-references`,
             `act-skill-reference-open`), server/brand-skills/skill-caps.property.test.ts,
-            server/migrations/0896.test.ts, shared/brand-skills.property.test.ts
+            shared/brand-skills.property.test.ts
 
 Usage
   Path:     account menu -> Usage (it isn't in the sidebar; the palette lists it)

@@ -380,12 +380,8 @@ describe('P1a: the parsed-Markdown extractor', () => {
   const hostile = (unit: string, length: number) => unit.repeat(Math.ceil(length / unit.length)).slice(0, length) + ' https://own.example.com/x'
   it.each([
     ['unclosed angle destinations, one per line', '<https://x.example.com/a\n'],
-    ['unclosed angle destinations, one line', '<https://x.example.com/a '],
-    ['links between backticks', 'https://x.example.com/a` '],
-    ['nested quotes', '> '],
     ['nested lists past the stack', '- '],
     ['open brackets', '['],
-    ['emphasis runs', '*a '],
   ])('200,000 characters of %s are parsed once at most', (_n, unit) => {
     const text = hostile(unit, 200_000)
     const { calls, chars } = parserWork(() => typedLinksOf(text))

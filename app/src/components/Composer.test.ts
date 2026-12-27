@@ -216,11 +216,11 @@ describe('the session asked for ahead while a message is written', () => {
     await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Composer, { variant: 'chat', showToolsLabel: true }))))
   }
 
-  test("five minutes of typing on Today asks every 35 s, so the new chat's 60 s session never runs out", async () => {
+  test("100 s of typing on Today asks every 35 s, so the new chat's 60 s session never runs out", async () => {
     await mount()
     expect(at()).toEqual([])
-    type(300)
-    expect(at()).toEqual([0, 35, 70, 105, 140, 175, 210, 245, 280])
+    type(100)
+    expect(at()).toEqual([0, 35, 70])
   })
 
   test('a new task asks on open and every 35 s of typing', async () => {

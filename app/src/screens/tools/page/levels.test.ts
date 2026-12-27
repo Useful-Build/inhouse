@@ -157,10 +157,12 @@ describe('after a change', () => {
 })
 
 describe('a long group shows its first rows', () => {
-  test.prop([fc.integer({ min: 0, max: 40 })])('past SHOWN + 1 rows it shows the first SHOWN, else all; opened, all', n => {
-    const rows = Array.from({ length: n }, (_, i) => ({ i, note: null }))
-    expect(shownRows(rows, true)).toEqual(rows)
-    expect(shownRows(rows, false)).toEqual(n > SHOWN + 1 ? rows.slice(0, SHOWN) : rows)
+  test('past SHOWN + 1 rows it shows the first SHOWN, else all; opened, all', () => {
+    for (const n of [0, SHOWN, SHOWN + 1, SHOWN + 2, 40]) {
+      const rows = Array.from({ length: n }, (_, i) => ({ i, note: null }))
+      expect(shownRows(rows, true)).toEqual(rows)
+      expect(shownRows(rows, false)).toEqual(n > SHOWN + 1 ? rows.slice(0, SHOWN) : rows)
+    }
   })
   test.prop([fc.array(fc.boolean(), { maxLength: 40 })])('a row with a note is never folded away: noted rows come first and all show, then the rest fold as before', noted => {
     const rows = noted.map((n, i) => ({ i, note: n ? 'changed' : null }))

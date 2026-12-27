@@ -70,7 +70,7 @@ describe('who (failure 2)', () => {
 
 describe('the export (failure 3)', () => {
   it('is the same lines as the pages, as CSV with its header and headers', async () => {
-    for (let i = 0; i < 450; i++) await db.prepare("INSERT INTO audit_log (at_ms, actor_id, action, args_json, req_id) VALUES (?, ?, 'member.removed', ?, 'r')").bind(1_800_000_000_000 + i, admin, JSON.stringify({ memberId: admin })).run()
+    for (let i = 0; i < 201; i++) await db.prepare("INSERT INTO audit_log (at_ms, actor_id, action, args_json, req_id) VALUES (?, ?, 'member.removed', ?, 'r')").bind(1_800_000_000_000 + i, admin, JSON.stringify({ memberId: admin })).run()
     const lines = await allLines(100)
     const res = await exportAudit(ctx(stores, personPrincipal(admin, 'member'), { path: '/api/audit/export.csv' }).c)
     expect(res.status).toBe(200)

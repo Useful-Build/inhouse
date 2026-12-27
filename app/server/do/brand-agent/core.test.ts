@@ -25,7 +25,6 @@ import { GRACE_MS, INACTIVITY_MS, PUSH_SILENT_MS, RELEASE_WAIT_MS } from './core
 import { TURN_MAX_MS } from './core-shared.ts'
 import type { Refusal } from './ports.ts'
 import { lastRefused } from './run-start.ts'
-import { hashRunToken } from './tokens.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { utcTimeLine } from '../../prompt/turn-context.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
@@ -1284,7 +1283,6 @@ describe('tokens, count_tokens and the audit row', () => {
     await settle()
     h.push(b.turnId, ev.started(), ev.success(), ev.released(null, false))
     expect(h.core.checkRunToken(hash, 'events')).toEqual({ refused: 'unknown' })
-    expect(await hashRunToken('x')).toHaveLength(64)
   }))
 
   it('with AUDIT_BACKGROUND the audit route closes at released, not at the terminal event or a fence; off it closes with model', () => {

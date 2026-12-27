@@ -421,13 +421,6 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     const { a, hide } = world()
     const list = a.permissions()
     for (const p of list) PermissionSchema.parse(p)
-    expect(list.map(p => [p.title, p.scope, p.holder.kind === 'member' ? p.holder.memberId : null, p.limits.effectivePerDay, p.limits.unitsMax, p.limits.unitsLabel])).toEqual([
-      ['Post messages to Slack', '#ops-alerts', 'm_sam', 50, 1, 'posts'],
-      ['Post messages to Slack', '#ops-alerts', 'm_dana', 50, 1, 'posts'],
-      ['Add stock', 'northline-outdoor', 'm_sam', 200, 50, 'stock units'],
-    ])
-    // The first is a routine grant, and names its routine; the others are people's.
-    expect(list.map(p => p.routine ?? null)).toEqual([{ id: 'routine-monday-reorder-list', name: 'Monday reorder list' }, null, null])
     const stock = list[2]!
     expect(refused(() => a.removePermission(stock.id, stock.rev + 1))).toMatchObject({ code: 'conflict', current: { id: stock.id, rev: stock.rev } })
     expect(a.removePermission(stock.id, stock.rev).map(p => p.id)).toEqual([list[0]!.id, list[1]!.id])

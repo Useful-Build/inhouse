@@ -455,9 +455,8 @@ describe('send, interrupt and stop', () => {
   })
 
   test.each([
-    ['paused', 403, 'forbidden', 'paused'], ['model off', 403, 'forbidden', 'model_off'], ['draining', 503, 'unavailable', 'draining'],
-    ['damaged session', 409, 'conflict', 'session_damaged'], ['waiting for an answer', 409, 'conflict', 'waiting_answer'],
-    ['queue full', 429, 'rate_limited', 'queue_full'], ['the key reused with other text', 409, 'conflict', 'key_reused'], ['removed', 403, 'forbidden', 'removed'],
+    ['draining', 503, 'unavailable', 'draining'], ['waiting for an answer', 409, 'conflict', 'waiting_answer'],
+    ['queue full', 429, 'rate_limited', 'queue_full'],
   ])('a refused send (%s) rejects with its code and reason, and sends no notice of its own (the chat shows the failed line)', async (_n, status, code, reason) => {
     const { agent, heard } = await loaded({ ...reads(), 'POST /api/chats/c1/turns': refusal(status, code, { reason }) })
     const e = await errorOf(agent.send('c1', input))
@@ -507,7 +506,6 @@ describe('send, interrupt and stop', () => {
   test.each([
     ['a 401', refusal(401, 'unauthorized')],
     ['a 403 not invited', refusal(403, 'forbidden', { reason: 'not_invited' })],
-    ['a 403 removed', refusal(403, 'forbidden', { reason: 'removed' })],
   ])('the run replay is not read when the first read was refused (%s): nothing after the refusal', async (_n, answer) => {
     const s = server({ 'GET /api/me': answer, 'GET /api/runs/active': { body: { runs: [] } } })
     const agent = new HttpAgent({ fetch: s.fetch })

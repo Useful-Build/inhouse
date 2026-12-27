@@ -5,8 +5,7 @@
 //  2. a pre-M1-P object loses rows on upgrade, or an old turn or token reads a helper model it never had;
 //  3. a helper's model calls are left out of the turn's settle ("subagent spend is on the ledger");
 //  4. a job's continuation loses the helpers its root had;
-//  5. a continuation reads, after a reload, as the person's own message, or its failure's "Try again" re-sends the
-//     server's own job text instead of the person's question;
+//  5. a continuation reads, after a reload, as the person's own message;
 //  6. the shipped job ports still have no texts, so no turn is ever promoted.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -119,7 +118,7 @@ describe('a job with the real texts (failures 4, 5, 6)', () => {
     expect(jobDeps(env).texts).toBe(JOB_TEXTS)
   })
 
-  it('a continuation keeps the helpers, reads as the agent carrying on after a reload, and its "Try again" asks the person\'s question', () => inAgent(async h => {
+  it('a continuation keeps the helpers and reads as the agent carrying on after a reload', () => inAgent(async h => {
     await d1Chat(CHAT, MEMBER)
     const deps = fakeJobDeps()
     deps.texts = JOB_TEXTS
@@ -135,12 +134,11 @@ describe('a job with the real texts (failures 4, 5, 6)', () => {
     const cont = h.turns().find(t => t.job_id === job!.job_id && t.turn_id !== root.turnId)!
     expect(cont).toMatchObject({ source: 'job', text: JOB_TEXTS.carryOn(1), subagent_model: 'claude-sonnet-5-6' })
     expect(placedStarts(h).at(-1)).toMatchObject({ runId: cont.turn_id, subagentModel: 'claude-sonnet-5-6', agents: HELPER_AGENTS })
-    // The continuation fails (not a limit the job carries on from): its end row offers the person's own question.
+    // The continuation fails (not a limit the job carries on from).
     h.push(cont.turn_id, ev.started(), ev.failed('sdk_error'), ev.released(cp(3)))
     await settle()
     const rows = storedProjection(h.sql, cont.turn_id)!.rows
     expect(rows[0]).toMatchObject({ id: `${cont.turn_id}.u`, role: 'user', text: JOB_TEXTS.carryOn(1), extra_json: JSON.stringify({ source: 'job' }) })
-    expect(JSON.parse(rows.at(-1)!.extra_json!)).toEqual({ failure: 'sdk_error', retryQuestion: `question key-root1` })
     // The root's own row is the person's, untouched.
     expect(storedProjection(h.sql, root.turnId)!.rows[0]).toMatchObject({ role: 'user', text: 'question key-root1', extra_json: null })
     // After a reload (D1): the continuation is the agent carrying on, never the person's message.

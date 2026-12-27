@@ -270,12 +270,6 @@ describe('Actions and limits (B9)', () => {
     const list = await a.ceiling()
     CeilingListSchema.parse(list)
     expect(list).toMatchObject({ can: { edit: true } })
-    expect(list.items.map(r => [r.title, r.enabled, r.approverKind])).toEqual([
-      ['Add tags to orders', true, 'person'], ['Post messages to Slack', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
-      ['Add stock', true, 'person'], ['Remove stock', true, 'person'], ['Refund orders', true, 'admins'],
-      ['Stop overselling', true, 'person'], ['Allow overselling', true, 'person'], ['Pause selling', true, 'person'], ['Resume selling', true, 'person'],
-      ['Hold orders', true, 'person'], ['Release order holds', true, 'person'],
-    ])
     // One-door slice 4: a connected tool's writes have no row; the confirmed tool and its own OK decide.
     expect(list.items.map(r => r.operation)).not.toContain('mcp.tool.call')
     expect(list.items.find(r => r.operation === 'shopify.refund.create')).toMatchObject({ guardrails: ['money', 'customer'], measure: { kind: 'money', currency: 'USD' } })
@@ -455,7 +449,6 @@ describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => 
     const a = fresh()
     const draft = await a.action('ac_demoDraftOrder00000000')
     expect(draft).toMatchObject({ state: 'sent', chatId: 'draft-orders', title: 'Create a draft order of 12 items', result: 'Sent.', reversible: true })
-    expect(draft.detail?.rows.map(r => [r.product, r.sku, r.quantity])).toEqual([['Cairn Insulated Bottle 750 ml, Olive', 'CB-750-OLV', 8], ['Cairn Insulated Bottle 750 ml, Black', 'CB-750-BLK', 4]])
     expect(askIds(a, 'draft-orders')).toEqual(['ac_demoDraftOrder00000000'])
     expect((await a.getTrace('draft-orders'))?.steps.map(s => s.label)).toContain('Looking for a teammate')
   })

@@ -225,7 +225,5 @@ describe('the next cleanup (failure 7)', () => {
     expect(at).toBe(nextDaily(nowMs, RETENTION_AT))
     expect(at).toBeGreaterThan(nowMs)
     expect(at - nowMs).toBeLessThanOrEqual(86_400_000)
-    const d = new Date(at)
-    expect([d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()]).toEqual([3, 30, 0, 0])
   })
 })

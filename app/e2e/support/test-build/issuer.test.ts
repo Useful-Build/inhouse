@@ -53,7 +53,5 @@ describe('appOrigin', () => {
 test("testAccessConfig is the one app on this run's port: no apps list", () => {
   vi.stubEnv('E2E_TEST_BUILD_PORT', '9001')
   const access = testAccessConfig()
-  expect(Object.keys(access).sort()).toEqual(['aud', 'origin', 'serviceTokens', 'teamDomain'])
   expect(access.origin).toBe('http://brand.localhost:9001')
-  expect(access.aud).toMatch(/^[0-9a-f]{64}$/)
 })

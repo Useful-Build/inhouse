@@ -60,7 +60,7 @@ on:
         type: boolean
         default: false
       only:
-        description: 'Narrow the set to these spec files, space-separated, e.g. "api/runs.spec.ts real/socket-csp.spec.ts".'
+        description: 'Narrow the set to these spec files, space-separated, e.g. "api/runs.spec.ts real/stream-words.spec.ts".'
         type: string
         default: ''
 

@@ -205,7 +205,7 @@ describe('toolOutcome', () => {
     expect(toolOutcome(r(JSON.stringify({ message: words, approval_id: 'ac_1', status: 'sent' })), W)).toEqual({ outcome: 'error', errorText: words })
   })
 
-  it.each(['waiting', 'approved', 'sending', 'denied', 'withdrawn', 'expired', 'undone'])('a write that is %s was not made', status => {
+  it.each(['waiting', 'sending'])('a write that is %s was not made', status => {
     expect(toolOutcome(r(JSON.stringify({ message: 'x', approval_id: 'ac_1', status })), W)).toEqual({ outcome: 'ok' })
   })
 

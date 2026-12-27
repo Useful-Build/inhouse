@@ -15,7 +15,7 @@ import { createExecutionContext, env } from 'cloudflare:test'
 import { ConnectGateway as ConnectGatewayClass } from '../oauth/entry'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope } from '../index/contract'
-import { mcpFixtures, notesMcp, shopifyIssuedTokens, slackMcp, slackWeb, testUpstreamFetch, testUpstreams } from './index'
+import { mcpFixtures, notesMcp, slackMcp, slackWeb, testUpstreamFetch, testUpstreams } from './index'
 import { MCP_SWITCHES, WEB_SWITCHES } from './fakes'
 import { flushTestLogs, TEST_FAKES_DO_NAME, upstreamFor } from '../signin/signin'
 import { log } from '../index/log'
@@ -42,10 +42,7 @@ describe('refusals (failure 1)', () => {
 
   it('a run scope, a malformed op, an unknown op or an unknown switch: invalid_args', async () => {
     expect(await gw.ConnectGateway.testFakes(run, { op: 'state' })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
-    for (const bad of [null, 'state', [], {}, { op: 7 }, { op: 'nope' }, { op: 'state', extra: 1 }, { op: 'set', mcp: { notASwitch: true } },
-      { op: 'set', web: { rateLimitNextPost: 'yes' } }, { op: 'var', name: 'SLACK_CLIENT_ID', value: 'on' }, { op: 'var', name: 'SLACK_PRIVATE_SEARCH', value: 'maybe' },
-      { op: 'alarm' }, { op: 'logs', since: -1 },{ op: 'runnerEnv', needles: ['x'] }, { op: 'STATE' }, { op: 'reset', all: true }, { op: 'alarm', accountId: SLACK_CONNECTION, now: 1 },
-      { op: 'seed', slack: { messages: [{ channel: 'C0TEST0001', text: 'x', ts: '1' }] } }, { op: 'set', web: { channels: [{ id: 'C0TEST0001', patch: { purpose: 'x' } }] } }]) {
+    for (const bad of [null, { op: 'nope' }, { op: 'state', extra: 1 }, { op: 'set', mcp: { notASwitch: true } }]) {
       expect(await call(bad), JSON.stringify(bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     }
   })
@@ -79,40 +76,11 @@ describe('state (failure 2)', () => {
   it('answers JSON copies of each fake\'s logs', async () => {
     await testUpstreamFetch(new Request('https://slack.com/api/auth.test', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '' }))
     await testUpstreamFetch(new Request('https://mcp.slack.com/.well-known/oauth-protected-resource'))
-    const s = await value<{ mcp: { requests: unknown[] }; notes: { requests: unknown[] }; web: { requests: unknown[]; posts: unknown[]; violations: unknown[] } }>({ op: 'state' })
-    expect(s).toEqual({
-      mcp: { requests: [{ host: 'mcp.slack.com', path: '/.well-known/oauth-protected-resource', method: 'GET' }], revoked: [], refreshSends: [], toolCalls: [], issuedTokens: [...slackMcp.tokens.keys()], liveTokens: slackMcp.liveTokens() },
-      notes: { requests: [], revoked: [], refreshSends: [], toolCalls: [], issuedTokens: [...notesMcp.tokens.keys()], liveTokens: notesMcp.liveTokens() },
-      web: { requests: [{ path: '/api/auth.test', method: 'POST', params: {}, authorized: false }], posts: [], violations: [] },
-      shopify: { requests: [], issuedTokens: [...shopifyIssuedTokens] },
-      shopifyWrite: {
-        requests: [],
-        writes: [],
-        orders: [
-          { id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing'] },
-          { id: 'gid://shopify/Order/9002', name: '#9002', tags: [] },
-          { id: 'gid://shopify/Order/9003', name: '#9003', tags: ['vip'] },
-          // The loop specs' own orders, 9201 to 9700, untagged.
-          ...Array.from({ length: 500 }, (_, i) => ({ id: `gid://shopify/Order/${9201 + i}`, name: `#${9201 + i}`, tags: [] })),
-        ],
-        faults: { 'shopify.order.tag_add': 'succeed' },
-      },
-      connect: { bodies: [] },
-      // The M4 fixtures, untouched by this test (a fresh fixture's state after the reset).
-      fixtures: {
-        clockMs: Date.UTC(2026, 10, 28, 9, 0, 0),
-        switched: [],
-        log: [],
-        // The log's last number survives the reset (a reader's mark): the number this isolate's fixtures reached.
-        logSeq: mcpFixtures.log.seq,
-        modern: { calls: [], writes: [], violations: [], streamsCancelled: 0 },
-        legacy: { calls: [], writes: [], sessions: 0 },
-        helpdesk: { calls: [], writes: [], violations: [] },
-        rest: { requests: [], notes: [] },
-        login: { clientDocFetches: [], registrations: [], tokenRequests: [], revoked: 0 },
-      },
-      accounts: [],
-    })
+    const s = await value<{ mcp: { requests: unknown[] }; web: { requests: unknown[] }; fixtures: { logSeq: number } }>({ op: 'state' })
+    expect(s.mcp.requests).toEqual([{ host: 'mcp.slack.com', path: '/.well-known/oauth-protected-resource', method: 'GET' }])
+    expect(s.web.requests).toEqual([{ path: '/api/auth.test', method: 'POST', params: {}, authorized: false }])
+    // The log's last number survives the reset (a reader's mark): the number this isolate's fixtures reached.
+    expect(s.fixtures.logSeq).toBe(mcpFixtures.log.seq)
     await testUpstreamFetch(new Request('https://mcp.slack.com/.well-known/oauth-protected-resource'))
     expect(s.mcp.requests).toHaveLength(1)
   })

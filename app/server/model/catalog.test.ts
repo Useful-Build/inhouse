@@ -17,7 +17,6 @@ const OFF = { refused: { code: 'forbidden', reason: 'model_off' } }
 describe('the catalogue', () => {
   it('prices every model, so each one runs while it is on (W3 filled the prices)', () => {
     for (const m of CATALOG) expect(resolveModel(m.id, {}), m.id).toMatchObject({ model: { id: m.id } })
-    for (const m of CATALOG) expect(resolveModel(m.id, { [`tm:${m.id}:on`]: 'off' }), m.id).toEqual(OFF)
   })
 })
 

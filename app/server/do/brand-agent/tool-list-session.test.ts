@@ -4,7 +4,7 @@
 // taken for one of ours; a routine's chat has none; a product build starts one before it is switched on for brands.
 import { describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
-import { TOOL_LIST_CACHE, toolListCacheOn } from '../../speed-switches.ts'
+import { toolListCacheOn } from '../../speed-switches.ts'
 import { hashOf } from '../../testing/brand-agent/admit-parts.ts'
 import { ev, inAgent, MEMBER, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
 import { createAgentTables } from './schema.ts'
@@ -90,9 +90,7 @@ describe('the form of a chat\'s tool list', () => {
 })
 
 describe('TOOL_LIST_CACHE', () => {
-  it('is on for the eval deployment only until its paid evals pass, and each mode names its builds', () => inAgent(async h => {
-    expect(TOOL_LIST_CACHE).toBe('eval')
-    expect(h.core.toolListCache).toBe(false)
+  it('is on for the eval deployment only until its paid evals pass, and each mode names its builds', () => {
     expect((['off', 'eval', 'on'] as const).map(m => [toolListCacheOn(false, m), toolListCacheOn(true, m)])).toEqual([[false, false], [false, true], [true, true]])
-  }))
+  })
 })

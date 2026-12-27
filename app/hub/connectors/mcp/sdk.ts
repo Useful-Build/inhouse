@@ -224,7 +224,7 @@ export const refusingValidator: jsonSchemaValidator = {
 }
 
 /** The Client's options (exported so a test pins each one). */
-export function clientOptions(timeoutMs: number): ClientOptions {
+function clientOptions(timeoutMs: number): ClientOptions {
   return {
     capabilities: {},
     jsonSchemaValidator: refusingValidator,
@@ -234,7 +234,7 @@ export function clientOptions(timeoutMs: number): ClientOptions {
 }
 
 /** The transport's options (exported so a test pins each one). No `authProvider`, ever. */
-export function transportOptions(fetch: McpFetch, session: LegacySession | null): StreamableHTTPClientTransportOptions {
+function transportOptions(fetch: McpFetch, session: LegacySession | null): StreamableHTTPClientTransportOptions {
   return {
     fetch,
     onInsufficientScope: 'throw',

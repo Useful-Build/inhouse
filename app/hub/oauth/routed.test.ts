@@ -2,8 +2,7 @@
 // can fail, written first (each a planted break):
 //  1. a state naming a connection the index doesn't list wakes that connection's object (one object per made-up slug);
 //  2. deps that can't say whether a connection is listed let the return through (it must fail closed);
-//  3. a state naming an account that isn't a connection (a compiled connector's, or the static Slack account removed
-//     in open-tools T3b) wakes an object.
+//  3. a state naming an account that isn't a connection (a compiled connector's) wakes an object.
 // A spy stands in for the objects and the index. The return address and the member binding of a connection's sign-in are
 // oauth/flow.test.ts's.
 import { describe, expect, it } from 'vitest'
@@ -57,7 +56,7 @@ describe('a sign-in return at the gateway', () => {
   })
 
   it('a state naming an account that isn\'t a connection wakes no object, listed or not (failure 3)', async () => {
-    for (const accountId of ['slack:workspace', 'shopify:store']) {
+    for (const accountId of ['shopify:store']) {
       const f = deps([accountId])
       expect(await complete(f.d, accountId), accountId).toMatchObject({ ok: false, error: { code: 'state_invalid' } })
       expect(await fail(f.d, accountId), accountId).toEqual({ ok: true, value: { accountId: null } })

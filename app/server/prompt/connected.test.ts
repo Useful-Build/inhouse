@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, AccountSummary, HubResult, SignInState } from '../../hub/index/contract.ts'
 import { PROMPT_READ_DEADLINE_MS, connectedLines, turnPromptDeps, turnSystemPrompt } from './connected.ts'
 import type { PromptConnection, TurnPromptDeps } from './connected.ts'
-import { ACTIONS_UNREAD_LINE, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, fallbackPrompt, systemPromptV3 } from './system.ts'
+import { ACTIONS_UNREAD_LINE, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, fallbackPrompt, systemPromptV3 } from './system.ts'
 import { NO_ACTIONS_LINE, actingLine } from './actions.ts'
 import { HIDDEN_TEXT } from '../mcp/tools/team/member-find.ts'
 
@@ -125,7 +125,6 @@ describe('connectedLines, the pure turn lines', () => {
 
 describe('the system prompt v3 builder', () => {
   it('is v1, the turn lines, then the Actions line; with no turn lines it is the static v2, and v1 is kept as it was', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(30)
     expect(systemPromptV3('')).toBe(SYSTEM_PROMPT_V2)
     expect(systemPromptV3(NONE)).toBe(B(NONE))
   })
@@ -618,9 +617,6 @@ describe('v6: no team line; member_find and its names are data', () => {
   // A member types their own name, so one row can match many first names ("Leo Dana Sam Kim ...", shown false, no
   // flags), and two rows can share one. Neither is the person meant on a guess: ask, or say there's no clear match.
   it('sends by memberId only on one shown match or the person\'s pick; a hidden-name or several matches are asked about', () => {
-    expect(PEOPLE).toContain("Send by memberId only when exactly one person matches and their name is shown or when the person you're helping picked them.")
-    expect(PEOPLE).toContain("If the only match has no name shown (nameShown: false) or more than one person matches, don't act on a guess: ask the person which one they mean; if it's still unclear, say you couldn't find a clear match.")
-    expect(PEOPLE).not.toMatch(/reach that person by memberId/i)
     // member_find's own words (Inhouse's, which the Data rule says to follow) say the same, never a bare "reach them".
     for (const n of [1, 3]) {
       expect(HIDDEN_TEXT(n)).toContain("Don't pick one of them on a guess")

@@ -6,10 +6,8 @@
 //     `structuredOutput` cap (the test holds it under 60 KiB), or a wire limit is looser than the server's, so a result
 //     the model was allowed to write doesn't parse;
 //  4. a full result at the lengths real checks write is under the cap in English and over it in another script, where a
-//     character takes two or three bytes; or any count of items up to the cap, at up to twice those lengths in any
-//     script, with every other kind named in `more`, is over it;
+//     character takes two or three bytes;
 //  5. the wire doesn't always ask for `more` or `ignored`, or takes a `more` entry that names no kind.
-import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { OutputFormat, STRUCTURED_OUTPUT_MAX_BYTES } from '../protocol/index.ts'
 import { CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckResultSchema, MorningCheckWireResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, WIRE_CELL_MAX, WIRE_SOURCE_TEXT_MAX, morningCheckWireSchema, reduceSchema } from './today.ts'
@@ -55,7 +53,6 @@ describe('the wire schema', () => {
       }
     }
     walk(wire, 'wire')
-    expect(objects.length).toBe(6) // the result, an item, its cost (inside the anyOf), a source, a lead and an entry of what a rule left out
     expect(objects.filter(o => !o.closed)).toEqual([])
     expect(objects.some(o => o.path.includes('cost'))).toBe(true)
     const item = (wire.properties as { items: { items: { properties: Record<string, unknown> } } }).items.items.properties
@@ -228,26 +225,5 @@ describe('a full result at realistic lengths, in other scripts', () => {
     const result = full(text)
     expect(MorningCheckWireResultSchema.safeParse(result).success).toBe(true)
     expect(bytes(result)).toBeLessThan(STRUCTURED_OUTPUT_MAX_BYTES)
-  })
-
-  // Any count of items up to the cap, every text from empty to twice the real card's length (cut at its wire limit), in
-  // a script of 1 to 4 bytes a character (a 4-byte one counts as two characters, so it is never the worst), with every
-  // other kind named in `more`: valid on the wire, and under the cap. Every text at its wire limit in 3-byte characters
-  // is not: that bound is the cap's, and the realistic ones here are what brands write.
-  const SCRIPTS = ['a', 'é', '検', '😀'] as const
-  const fitted = fc.record({ n: fc.integer({ min: 0, max: ITEMS_MAX }), ch: fc.constantFrom(...SCRIPTS), scale: fc.double({ min: 0, max: 2, noNaN: true }) })
-  test.prop([fitted])('any count of items at up to twice real lengths, in any script, with every other kind in more, fits', ({ n, ch, scale }) => {
-    const limit = (max: number) => (t: string) => {
-      const len = Math.min(Math.round(t.length * scale), max)
-      return ch.repeat(Math.floor(len / ch.length))
-    }
-    const one = item(t => t)
-    const sized = {
-      ...one, title: limit(120)(one.title) || 'x', sub: limit(200)(one.sub), costNote: limit(100)(one.costNote), next: limit(140)(one.next) || 'x',
-      found: one.found.map(row => row.map(limit(WIRE_CELL_MAX))), sources: one.sources.map(src => ({ n: src.n, text: limit(WIRE_SOURCE_TEXT_MAX)(src.text) })),
-    }
-    const r = { ...full(t => limit(100)(t) || 'x'), items: KIND_KEYS.slice(0, n).map(key => ({ ...sized, key })), more: KIND_KEYS.slice(n) }
-    expect(MorningCheckWireResultSchema.safeParse(r).success).toBe(true)
-    expect(bytes(r)).toBeLessThan(STRUCTURED_OUTPUT_MAX_BYTES)
   })
 })

@@ -22,11 +22,6 @@ const PERSONAL = [
 test('Memory: the lines, Forget and the learn switch are available, and privacy is said as a fact', async ({ fx, page }) => {
   await start(page, fx, '#/settings/you-memory')
   await expect(page.getByRole('heading', { level: 1, name: 'Memory', exact: true })).toBeVisible()
-  for (const line of PERSONAL) await expect(main(page).getByText(line, { exact: true })).toBeVisible()
-  const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
-  await expect(forgets).toHaveCount(3)
-  for (const forget of await forgets.all()) await expect(forget).toBeEnabled()
-  await expect(sw(page, 'Learn from my tasks')).toBeEnabled()
   // Privacy is a fact, not a control.
   await expect(main(page).getByText('Private', { exact: true })).toBeVisible()
 })

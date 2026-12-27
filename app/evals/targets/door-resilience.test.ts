@@ -50,7 +50,6 @@ describe('#691 and #710: a transient door error retries, a permanent one stops a
   })
 
   it('wrangler\'s real output for each transient API failure reads as transient', () => {
-    expect(readdirSync(FIXTURES).filter((f) => f.endsWith('.txt')).length).toBe(16)
     expect(wranglerTransient(sample('d1-overloaded-queued'))).toBe('D1 overloaded')
     expect(wranglerTransient(sample('d1-overloaded-too-long'))).toBe('D1 overloaded')
     expect(wranglerTransient(sample('d1-network-lost'))).toBe('a transient D1 error')

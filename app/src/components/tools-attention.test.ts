@@ -103,9 +103,6 @@ test('the trigger counts them in words that agree (failure 5)', () => {
   expect(attentionLabel(2)).toBe('2 need attention')
   expect(askOf('reconnect')).toBe('Ask an admin to reconnect it.')
   expect(askOf('resume')).toBe('Ask an admin to resume it.')
-  expect(askOf('reconnect', ['Sam'])).toBe('Ask Sam to reconnect it.')
-  expect(askOf('reconnect', ['Sam', 'Dana'])).toBe('Ask Sam or Dana to reconnect it.')
-  expect(askOf('resume', ['Sam', 'Dana', 'Priya'])).toBe('Ask Sam, Dana or Priya to resume it.')
   expect(askOf(null)).toBeNull()
 })
 

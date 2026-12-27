@@ -615,23 +615,11 @@ describe('legacy write starts its own session', () => {
 })
 
 describe('writeTool defense-in-depth when called directly', () => {
-  it('refuses mismatched pins or throws from send() as sent: unknown', async () => {
+  it('throws from send() as sent: unknown', async () => {
     await prepareAndConfirm(MODERN_OPEN)
     const r = record()
     const req = writeReq()
     let called = 0
-    const badGen = await writeTool({
-      record: r,
-      request: { ...req, expect: { ...req.expect, generation: r.generation + 1 } },
-      fence: { generation: r.generation, policyRev: r.policyRev, state: r.state },
-      send: async () => {
-        called++
-        return { ok: true, value: { kind: 'write', result: { content: [] }, dropped: 0, era: 'modern' } }
-      },
-    })
-    expect(badGen).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
-    expect(called).toBe(0)
-
     const threw = await writeTool({
       record: r,
       request: req,

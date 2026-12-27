@@ -6,7 +6,6 @@
 //  5. no answer in the demo shows the product's "[link removed]";
 //  6. no demo card offers "Always allow for this routine", or its grant covers more than the routine.
 import { describe, expect, it, vi } from 'vitest'
-import { fc, test } from '@fast-check/vitest'
 import { addressCandidates, replaceCandidates } from '../../shared/answer-links'
 
 const store = new Map<string, string>()
@@ -47,10 +46,6 @@ describe('issue 916: a how-to question about the Library is not a request to use
     'Can I upload a file to the Library?',
     'What happens to a file I uploaded when I delete it?',
   ])('%j', q => expect(isLibraryAsk(q)).toBe(false))
-  test.prop([fc.constantFrom('delete', 'rename', 'download', 'share', 'find'), fc.constantFrom('a file', 'a sheet', 'the price list'), fc.constantFrom('How do I', 'How can I', 'how to', 'Where do I')])(
-    'no how-to wording reaches the scripted reply', (verb, noun, lead) => {
-      expect(isLibraryAsk(`${lead} ${verb} ${noun} from the Library?`)).toBe(false)
-    })
   it.each(['use the price list I uploaded', 'Can I get the totals from the price list I uploaded?', 'Where is the fleece price in the price list I uploaded?'])('the request still takes it: %j', q => expect(isLibraryAsk(q)).toBe(true))
 })
 

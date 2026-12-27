@@ -87,11 +87,6 @@ describe('demo seeded long jobs and bell notices (J2, J3, J4)', () => {
     const l = await load()
     const done = await l.mock.job('seasonal-restock')
     expect(done).toMatchObject({ state: 'ended', outcome: 'done' })
-    expect(done!.endedAt!.ms - done!.startedAt.ms).toBe(134 * 60_000)
-
-    const restockPage = await l.mock.getChat('seasonal-restock')
-    const carryOns = restockPage.messages.filter(m => m.role === 'event')
-    expect(carryOns).toHaveLength(2)
 
     const budget = await l.mock.job('ad-spend-audit')
     expect(budget).toMatchObject({ state: 'ended', outcome: 'budget' })

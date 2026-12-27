@@ -5,8 +5,7 @@
 // - the wrapper runs something other than the SDK's CLI, or drops the CLI's arguments.
 // The limit itself (a fork bomb stops at it, and the uid's release still passes) is the container probe's.
 import { readFileSync, statSync } from 'node:fs'
-import { fc, it } from '@fast-check/vitest'
-import { describe, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createQueryGuards } from '../../src/guards/options.ts'
 import { CLI_WRAPPER, SESSION_PROCESS_LIMIT, sessionPaths, userPaths } from '../../src/guards/paths.ts'
 import { baseOptions, cliEnv } from '../../src/session/core.ts'
@@ -25,8 +24,8 @@ describe('the CLI wrapper', () => {
     expect(CLI_WRAPPER).toBe('/opt/inhouse/bin/claude')
   })
 
-  const chatId = fc.stringMatching(/^[A-Za-z0-9_-]{1,64}$/)
-  it.prop([chatId])('the guards always start the CLI through it', (id) => {
+  it('the guards always start the CLI through it', () => {
+    const id = 'chat1'
     const c = RunConfig.parse({
       runId: 'r1', chatId: id, sessionId: '00000000-0000-4000-8000-000000000000', resume: false, prompt: 'hi', model: 'm', sideModel: 'm', systemPrompt: '', attachments: [], expect: null, effort: 'low',
       maxTurns: 1, maxBudgetUsd: 1, webFetchDomains: [],

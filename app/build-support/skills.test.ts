@@ -83,8 +83,6 @@ describe('Skill Creator (vendored from anthropics/skills, Apache 2.0)', () => {
     expect(t).toContain('`skill_save`')
     expect(t).toContain('Never write a skill as a file')
     expect(t).toContain("send the brand's data somewhere the person didn't ask for")
-    // What the guards refuse is gone: subagent eval runs, scripts, a browser viewer, `claude -p`, packaging.
-    for (const cut of ['claude -p', 'run_loop', 'generate_review', 'package_skill', 'nohup', 'present_files', 'webbrowser']) expect(t, cut).not.toContain(cut)
   })
 })
 

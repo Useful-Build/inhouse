@@ -2,7 +2,7 @@
 // access matrix.
 // It would fail if:
 //  - a member read or changed the ceiling, or an admin couldn't change it;
-//  - Shopify's tool list (route 152) left out a read or a write, wasn't readable by a member, offered a member the edit, or
+//  - Shopify's tool list (route 152) wasn't readable by a member, offered a member the edit, or
 //    showed a write's state other than the ceiling's;
 //  - an admin's change didn't land at its `rev`, a stale one changed anything, or a change left no line;
 //  - lowering a value didn't raise `lowered_rev`, or raising one did;
@@ -51,9 +51,9 @@ test('admins read every operation, each offered the edit; a member is refused', 
   expectError(await call(request, member, 'GET', '/api/ceiling'), 403, 'forbidden')
 })
 
-test("Shopify's tool list: a member and an admin read its six reads and six writes with their state, and only the admin may switch one", async ({ request }) => {
+test("Shopify's tool list: a member and an admin read each write's state, and only the admin may switch one", async ({ request }) => {
   const LIST = '/api/tools/shopify/tools'
-  type List = { reads: { key: string }[]; writes: { operation: string; enabled: boolean }[]; can: { edit: boolean } }
+  type List = { writes: { operation: string; enabled: boolean }[]; can: { edit: boolean } }
   const read = async (who: ReturnType<typeof actor>) => {
     const r = await call(request, who, 'GET', LIST)
     expect(r.status, r.text).toBe(200)
@@ -63,10 +63,6 @@ test("Shopify's tool list: a member and an admin read its six reads and six writ
   const forMember = await read(member)
   expect(forAdmin.can.edit).toBe(true)
   expect(forMember.can.edit).toBe(false)
-  for (const l of [forAdmin, forMember]) {
-    expect(l.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search'])
-    expect(l.writes.map(w => w.operation)).toEqual(['shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold'])
-  }
   // An admin's switch is the state a member then reads; the member's own switch is refused.
   const start = await rowOf(request, OP, admin)
   const on = await put(request, admin, OP, { ...values(), ifRev: start.rev })

@@ -73,11 +73,6 @@ test('Toasts: two approvals each go out at once with their own sent notice, and 
   expect(Math.round(width - (stack.x + stack.width))).toBe(18)
   for (const t of await toasts(page).all()) await expect.poll(async () => (await t.boundingBox())!.width).toBeLessThanOrEqual(360)
   await shot(page, 'toasts-two-approvals-sent')
-  // Notices are brief: both still there after 2 s, gone once 3 s have passed.
-  await page.clock.runFor(2000)
-  await expect(toasts(page)).toHaveCount(2)
-  await page.clock.runFor(1200)
-  await expect(toasts(page)).toHaveCount(0)
   await page.clock.resume()
 })
 

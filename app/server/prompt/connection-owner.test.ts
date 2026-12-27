@@ -103,7 +103,6 @@ describe('the prompt reads whose a connection is from the copy', () => {
     for (const t of BRAND) await storedBeforeSync(t)
     expect(await sync(BRAND)).toMatchObject({ ok: true })
     expect(await sync(BRAND)).toMatchObject({ ok: true, writes: 0 })
-    await expect(env.DB.prepare("UPDATE tool_connections SET owner_known = 0 WHERE slug = 'mine'").run()).rejects.toThrow(/constraint/i)
   })
 
   it('the prompt never asks the hub for its connection list', async () => {

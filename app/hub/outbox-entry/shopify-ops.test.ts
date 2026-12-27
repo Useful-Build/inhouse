@@ -14,7 +14,6 @@ import { ok } from '../index/errors'
 import { START_MS } from '../signin/testing/kit'
 import { SHOPIFY_WRITE_ACCOUNT, throttleWaitMs } from '../packs/ecommerce-shopify/write/provider'
 import { SHOPIFY_WRITE_OPS } from '../packs/ecommerce-shopify/write/ops/index'
-import { ORDERS_PER_CALL_MAX } from '../packs/ecommerce-shopify/write/ops/tags'
 import { writeAccountStatus, writeConfig, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import {
   createShopifyWriteUpstream,
@@ -102,10 +101,8 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
 }
 
 describe('the table', () => {
-  it('has one hub entry per Shopify operation the contract names, and a call takes at most the bulk threshold', () => {
+  it('has one hub entry per Shopify operation the contract names', () => {
     expect(Object.keys(SHOPIFY_WRITE_OPS).sort()).toEqual([...KEYS].sort())
-    // shared/contract/ceiling.ts BULK_THRESHOLD_MAX (the hub's typecheck can't reach that file's .ts imports).
-    expect(ORDERS_PER_CALL_MAX).toBe(5)
   })
 })
 

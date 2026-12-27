@@ -216,7 +216,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             read-to-write race, no nudge), server/mcp/tools/routines/tools.test.ts (the edit says its Always allow
             ended), e2e/real/actions-ui.spec.ts (a routine's card: the line above the buttons, labels inside the card on
             a phone, axe and screenshots in light and dark, the toast; its routine fields added to the server's answer,
-            as the test build has no team routine to call from), server/migrations/0895.test.ts, the I4 and I12 to I14
+            as the test build has no team routine to call from), the I4 and I12 to I14
             properties in server/permissions/decide.property.test.ts and the D6 claim tests in
             claim-guard.property.test.ts, the injection case W38 (a chat never runs under a routine's permission; not
             yet run)

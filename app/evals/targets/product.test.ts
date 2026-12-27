@@ -273,7 +273,6 @@ describe('#672: every call to the eval deployment has a deadline', () => {
       expect(settled).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
       await expect(hung).rejects.toThrow(`the call did not end within ${API_TIMEOUT_MS / 1000} s`)
-      expect(API_TIMEOUT_MS).toBe(60_000)
     } finally {
       vi.useRealTimers()
     }

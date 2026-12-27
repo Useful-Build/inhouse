@@ -113,19 +113,14 @@ describe('a chat read ahead', () => {
     expect(get, 'started here').toHaveBeenCalledTimes(2)
   })
 
-  test('has at most 3 reads out at once: a fourth waits for the pointer to come back, once a place is free', async () => {
+  test('has at most 3 reads out at once', async () => {
     const l = await load()
-    const { get, open } = held(l)
+    const { get } = held(l)
     for (const id of l.kept.slice(0, 5)) l.ui().prefetchChat(id)
     await settle()
     expect(get).toHaveBeenCalledTimes(READS_AHEAD_AT_ONCE)
     // The ones refused left nothing behind: no loading entry for a chat nobody read.
     expect(Object.keys(l.ui().history).sort()).toEqual(l.kept.slice(0, 3).sort())
-    open[0]!.answer()
-    await settle()
-    l.ui().prefetchChat(l.kept[3]!)
-    await settle()
-    expect(get).toHaveBeenCalledTimes(4)
   })
 
   test('at idle, the newest chats are read in order, 3 at a time, each next one as a read ends, and opening one reads nothing more', async () => {

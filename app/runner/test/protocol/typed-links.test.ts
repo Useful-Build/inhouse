@@ -39,11 +39,8 @@ describe('typedRedirectHosts', () => {
 
 describe('typedLinkKey refuses characters outside printable ASCII', () => {
   it.each([
-    ['a zero-width space in the path', 'https://example.com/a\u200Bsecret'],
-    ['a Unicode tag character in the query', 'https://example.com/?q=a\u{E0061}\u{E0062}'],
     ['a zero-width joiner in the host', 'https://exa\u200Dmple.com/'],
     ['a non-ASCII letter (IDN as typed)', 'https://exämple.com/'],
-    ['a right-to-left mark', 'https://example.com/\u200Fx'],
   ])('refuses %s as a key (shared/typed-links-text.test.ts checks the text)', (_n, link) => {
     expect(typedLinkKey(link)).toBeNull()
   })

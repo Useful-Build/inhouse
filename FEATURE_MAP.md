@@ -70,7 +70,7 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
 - Export workspace data downloads invented data in the demo. Sign out is a demo stub: specs check it says so and changes
   nothing. In the product Sign out goes to Access's logout; `e2e/real/sign-out.spec.ts` checks the account menu goes to
   that path on the test build (no Access there); the real Access logout is checked on the candidate deploy (pending).
-- The chat WebSocket under the enforced CSP (`e2e/real/socket-csp.spec.ts`) needs a run, so it is checked on the sandbox
+- The chat WebSocket under the enforced CSP (`e2e/real/stream-words.spec.ts`) needs a run, so it is checked on the sandbox
   deploy (`E2E_TEST_BUILD_REMOTE=1`), not on the local test build, which has no container.
   `e2e/real/csp-download-photo.spec.ts` covers the audit CSV download and a member photo on both.
 - Previewed pages: no spec loads a real CDN (`e2e/file-download.spec.ts` stands a stub in for cdnjs), so a library

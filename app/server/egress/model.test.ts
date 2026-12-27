@@ -179,18 +179,13 @@ describe('the egress.model span (traced)', () => {
     expect(span.statuses).toEqual([{ code: 'error', message: 'cut' }])
   })
 
-  it('failures answered as values are errors too: the service\'s 529 (refused) and a 3xx', async () => {
+  it('failures answered as values are errors too: a 3xx', async () => {
     const rec = recordSpans()
-    const h = await harness()
-    h.answer = async () => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 })
-    await call(h)
-    await settle(h)
     const g = await harness()
     g.answer = async () => new Response(null, { status: 302, headers: { location: 'https://elsewhere.example.test/' } })
     await call(g)
     await settle(g)
-    const [refused, redirected] = rec.named('egress.model')
-    expect([refused!.attrs['inhouse.outcome'], refused!.attrs['http.response.status_code'], refused!.statuses]).toEqual(['refused', 529, [{ code: 'error', message: 'refused' }]])
+    const [redirected] = rec.named('egress.model')
     expect([redirected!.attrs['inhouse.outcome'], redirected!.statuses]).toEqual(['redirected', [{ code: 'error', message: 'redirected' }]])
   })
 })

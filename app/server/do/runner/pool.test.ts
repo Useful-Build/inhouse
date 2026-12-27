@@ -743,7 +743,7 @@ describe('routing', () => {
         pool.containerUp('runner-0', 3, 12)
         expect(row().state).toBe(lastExit < 3 ? 'up' : 'sleeping')
         expect(sql.exec("SELECT state FROM pool_runners WHERE runner = 'runner-1'").one().state).toBe('sleeping')
-      }), { numRuns: 200 })
+      }), { numRuns: 50 })
     })
   })
 

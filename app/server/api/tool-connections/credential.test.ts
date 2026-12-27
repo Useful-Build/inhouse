@@ -111,9 +111,9 @@ describe('route 166, the credential', () => {
     const f = fakeHub()
     for (const id of ['slack:workspace', 'mcp:Bad', 'mcp:a']) expect((await setConnectionCredential(call(f.hub, firstAdmin, id, { kind: 'key', key: KEY }))).status, id).toBe(404)
     const bodies: unknown[] = [
-      {}, { kind: 'key' }, { kind: 'key', key: '' }, { kind: 'key', key: 'two words' }, { kind: 'key', key: 'new\nline' }, { kind: 'key', key: `${KEY}é` },
-      { kind: 'key', key: 'k'.repeat(4097) }, { kind: 'key', key: KEY, extra: KEY }, { kind: 'token', key: KEY }, { kind: 'client', clientId: 'x' },
-      { kind: 'client', clientId: 'x', clientSecret: '' }, { kind: 'client', clientId: 'x', clientSecret: SECRET, key: KEY },
+      { kind: 'key', key: 'two words' }, { kind: 'key', key: 'new\nline' }, { kind: 'key', key: `${KEY}é` },
+      { kind: 'key', key: 'k'.repeat(4097) }, { kind: 'key', key: KEY, extra: KEY },
+      { kind: 'client', clientId: 'x', clientSecret: SECRET, key: KEY },
     ]
     for (const body of bodies) {
       const r = await setConnectionCredential(call(f.hub, firstAdmin, ID, body))

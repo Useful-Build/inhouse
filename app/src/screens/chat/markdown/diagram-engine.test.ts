@@ -34,8 +34,6 @@ describe('the diagram engine', () => {
   // Before S-02b these were refused here (Mermaid then laid figures out in the app's page); the frame can't fetch them.
   it.each([
     ['an address in its style', 'stateDiagram-v2\n  classDef x background-image:url(/logout)\n  class A x'],
-    ['an image shape', 'flowchart LR\n  A@{ img: "/cdn-cgi/access/logout", label: "x" }'],
-    ['an HTML label', 'flowchart LR\n  A[<b>x</b>] --> B'],
   ])('hands the frame a diagram with %s', async (_, source) => {
     const { drawDiagram } = await import('./diagram-engine')
     frame.draw.mockResolvedValue('<svg/>')

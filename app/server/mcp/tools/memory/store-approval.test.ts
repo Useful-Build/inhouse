@@ -189,7 +189,8 @@ describe('waiting: the only read of waiting facts (failure 6)', () => {
     expect((await store.waiting(200)).map(f => f.id)).not.toContain(personWaiting)
   })
   it('the limit is held to 1 to 200 in the store: never unbounded (SQLite LIMIT -1), zero or past 200; a non-number throws', async () => {
-    for (let i = 0; i < 205; i++) await seed('brand', 'waiting', `Waiting ${i}`)
+    const insert = db.prepare("INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES (?, 'brand', NULL, ?, 'waiting', ?, 1, 1)")
+    await db.batch(Array.from({ length: 205 }, (_, i) => insert.bind(newId(), `Waiting ${i}`, A)))
     for (const [n, want] of [[201, 200], [1e12, 200], [Number.MAX_SAFE_INTEGER, 200], [200, 200], [57.9, 57], [1, 1], [0.5, 1], [0, 1], [-1, 1], [-5, 1]] as const) {
       expect(await store.waiting(n), String(n)).toHaveLength(want)
     }

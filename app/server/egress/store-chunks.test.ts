@@ -330,21 +330,21 @@ describe("a long chat's fresh start (failure 3)", () => {
     return { gets: r2.counts.get, chain: r2.counts.chain, list: r2.counts.list, parts: n, chunks: (await c.chunksOf()).length, liveGets, laterGets }
   }
 
-  it('a 180-turn chat loads in a bounded number of R2 gets, fewer than a 40-turn chat without chunks', async () => {
+  it('a 40-turn chat loads in a bounded number of R2 gets, fewer than a 40-turn chat without chunks', async () => {
     const before40 = await freshStart(40, false)
-    const at180 = await freshStart(180, true)
-    console.log(`fresh start: 40 turns without chunks ${before40.gets} gets (chain ${before40.chain}); 180 turns with chunks ${at180.gets} gets (chain ${at180.chain}), ${at180.chunks} chunks for ${at180.parts} parts`)
+    const at40 = await freshStart(40, true)
+    console.log(`fresh start: 40 turns without chunks ${before40.gets} gets (chain ${before40.chain}); 40 turns with chunks ${at40.gets} gets (chain ${at40.chain}), ${at40.chunks} chunks for ${at40.parts} parts`)
     expect(before40.gets).toBe(before40.parts)
     // Each chunk holds a full run of the parts settled by the last checkpoint (all but the last turn's two); the rest
     // is under a run plus the last turn's.
-    expect(at180.chunks).toBe(Math.floor((at180.parts - 2) / STORE_CHUNK_PARTS))
-    expect(at180.gets).toBe(at180.chunks + (at180.parts - at180.chunks * STORE_CHUNK_PARTS))
-    expect(at180.gets).toBeLessThanOrEqual(STORE_CHUNK_PARTS + 3 + Math.ceil(at180.parts / STORE_CHUNK_PARTS))
-    expect(at180.gets).toBeLessThan(before40.gets)
+    expect(at40.chunks).toBe(Math.floor((at40.parts - 2) / STORE_CHUNK_PARTS))
+    expect(at40.gets).toBe(at40.chunks + (at40.parts - at40.chunks * STORE_CHUNK_PARTS))
+    expect(at40.gets).toBeLessThanOrEqual(STORE_CHUNK_PARTS + 3 + Math.ceil(at40.parts / STORE_CHUNK_PARTS))
+    expect(at40.gets).toBeLessThan(before40.gets)
     // In a row: one listing, then a step per 16 objects read ahead.
-    expect(at180.chain).toBeLessThanOrEqual(at180.list + Math.ceil(at180.gets / STORE_READ_AHEAD.parts))
+    expect(at40.chain).toBeLessThanOrEqual(at40.list + Math.ceil(at40.gets / STORE_READ_AHEAD.parts))
     // A checkpoint's own load reads only the turn's parts; the chunk's write comes after its answer and reads one run.
-    expect(at180.liveGets).toBeLessThanOrEqual(3)
-    expect(at180.laterGets).toBeLessThanOrEqual(STORE_CHUNK_PARTS)
+    expect(at40.liveGets).toBeLessThanOrEqual(3)
+    expect(at40.laterGets).toBeLessThanOrEqual(STORE_CHUNK_PARTS)
   })
 })

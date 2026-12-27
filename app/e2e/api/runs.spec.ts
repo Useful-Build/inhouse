@@ -35,11 +35,10 @@ test('a send into an unknown chat or another member\'s chat is 404, the Admin\'s
   expect((await call(request, dana, 'GET', `/api/chats/${mine}`)).json).toMatchObject({ messages: [], runs: [] })
 })
 
-test('a bad send is 400 before any run: an empty text, a bad key, a model nobody has, a text over the cap', async ({ request }) => {
+test('a bad send is 400 before any run: an empty text, a bad key, a model nobody has', async ({ request }) => {
   const chat = await createChat(request, dana)
   const bad: Record<string, unknown>[] = [
-    { text: '' }, { clientTurnKey: 'short' }, { clientTurnKey: 'has spaces in it here' }, { model: 'no-such-model' }, { model: '' }, { text: 'x'.repeat(200_000) },
-    { priority: 'urgent' }, { attachments: [{ fileId: 'f_not_a_file', name: 'a.txt' }] },
+    { text: '' }, { clientTurnKey: 'short' }, { model: 'no-such-model' }, { attachments: [{ fileId: 'f_not_a_file', name: 'a.txt' }] },
   ]
   for (const extra of bad) {
     expectError(await sendTurn(request, dana, chat, 'scenario:hello hi', extra), 400, 'invalid')

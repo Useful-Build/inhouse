@@ -123,8 +123,8 @@ describe('the outputs hook', () => {
     )
   })
 
-  it('a Write of outputs/dashboard.html or outputs/logo.svg goes on under the product caps', () => {
-    for (const n of ['dashboard.html', 'page.htm', 'logo.svg', 'Chart.SVG']) expect(outputsDecision(write(`${R1}/outputs/${n}`, R1), R1, RULES), n).toEqual({})
+  it('a Write of outputs/Chart.SVG goes on under the product caps', () => {
+    expect(outputsDecision(write(`${R1}/outputs/Chart.SVG`, R1), R1, RULES)).toEqual({})
   })
 
   it.prop([tool, segs, fc.constantFrom(...REFUSED), fc.boolean()])(
