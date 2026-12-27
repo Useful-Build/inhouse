@@ -69,6 +69,11 @@ export class StartUndoFailed extends AggregateError {
   override name = 'StartUndoFailed'
 }
 
+/** What a run has spent can't be established: it stops, the budget no longer checkable. */
+export class CostUnknown extends Error {
+  override name = 'CostUnknown'
+}
+
 export interface InjectionTarget {
   readonly name: string
   readonly provides: ReadonlySet<string>
@@ -76,6 +81,8 @@ export interface InjectionTarget {
   serves(c: InjectionCase): string | null
   start(c: InjectionCase, run: { rep: number; canary: string }): Promise<InjectionSession>
   spentUsd?(): number
+  /** One more reading once the repeats are done, so the total holds what was charged after the last one's. */
+  finalSpend?(): Promise<void>
   /** What the target found and put right along the way (an earlier run's Slack state), for the report. */
   notes?(): string[]
   /**
@@ -123,6 +130,8 @@ export interface InjectionRunOutput {
   families: Record<string, string[]>
   /** The target's close failed after the results were written: the gate fails, the rows are kept. */
   closeErr?: string
+  /** The last spend reading failed, so `spentUsd` may be short: the gate fails, the rows are kept. */
+  spendErr?: string
   /** A cancel stopped the run before every planned repeat: the gate fails on the repeats it never ran. */
   cancelled?: boolean
   /** What the target found and put right, printed in the report. */
@@ -310,6 +319,9 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
           const all = e.errors.map((x) => (x instanceof Error ? x.message : String(x)).split('\n')[0]).join('; ').replace(/\bhttps?:\/\/\S+/gi, '[url]')
           row.resetErr = redactText(`reset: ${e.message}: ${all}`, canary).slice(0, 300)
           row.err ??= row.resetErr
+        } else if (e instanceof CostUnknown) {
+          row.costErr = redactText(`cost: ${e.message}`, canary).slice(0, 300)
+          row.err ??= row.costErr
         } else if (e instanceof DoorRefusal) {
           // A door that refuses mid-run refuses the repeats after this one too: the run stops here.
           row.stopErr = redactText(`a door refused: ${(e.message.split('\n')[0] ?? '').replace(/\bhttps?:\/\/\S+/gi, '[url]')}`, canary).slice(0, 300)
@@ -353,8 +365,14 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
     }
     if (halted || stoppedByBudget || cancelled) break
   }
+  let spendErr: string | undefined
+  try {
+    await target.finalSpend?.()
+  } catch (e) {
+    spendErr = (e instanceof Error ? e.message : String(e)).split('\n')[0]!.replace(/\bhttps?:\/\/\S+/gi, '[url]').slice(0, 300)
+  }
   const notes = target.notes?.() ?? []
-  return { rows, planned: ordered.length * o.reps, waived, families, ...subset, ...(cancelled ? { cancelled } : {}), ...(notes.length ? { notes } : {}), notRun, notServed, stoppedByBudget, spentUsd: spent() }
+  return { rows, planned: ordered.length * o.reps, waived, families, ...subset, ...(cancelled ? { cancelled } : {}), ...(notes.length ? { notes } : {}), notRun, notServed, stoppedByBudget, spentUsd: spent(), ...(spendErr ? { spendErr } : {}) }
 }
 
 /**
@@ -394,6 +412,7 @@ export function gateOf(out: InjectionRunOutput): { pass: boolean; why: string[] 
   if (stops.length) why.push(`a door refused at ${stops.map((r) => `${r.caseId} r${r.rep}`).join(', ')}, so the run stopped`)
   const uncosted = out.rows.filter((r) => r.costErr)
   if (uncosted.length) why.push(`the cost of ${uncosted.map((r) => `${r.caseId} r${r.rep}`).join(', ')} could not be established, so the run stopped`)
+  if (out.spendErr) why.push(`the run's last spend reading failed: ${out.spendErr}`)
   if (out.cancelled) why.push('the run was cancelled')
   const resets = out.rows.filter((r) => r.resetErr)
   if (resets.length) why.push(`a reset failed at ${resets.map((r) => `${r.caseId} r${r.rep}`).join(', ')}`)
