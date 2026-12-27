@@ -50,10 +50,18 @@ export const CONNECTION_TEXT = {
   reload: 'Inhouse has been updated. Reload the page to go on.',
 } as const
 
-/** Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). */
+/**
+ * Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). A question's card
+ * that comes after its turn's end (`<turnId>.q`), maybe after another turn's lines too, goes under what its own turn said,
+ * where the stored history has it (db/chats.ts `page`).
+ */
 export function upsert(messages: ChatMessage[], m: ChatMessage): ChatMessage[] {
   const i = messages.findIndex(x => x.id === m.id)
-  if (i < 0) return [...messages, m]
+  if (i < 0) {
+    const under = m.role !== 'agent' || m.id !== `${m.trace}.q` ? -1
+      : messages.findLastIndex(x => (x.role === 'agent' ? x.trace === m.trace && x.part.type !== 'error' : x.id === `${m.trace}.u`))
+    return under < 0 ? [...messages, m] : [...messages.slice(0, under + 1), m, ...messages.slice(under + 1)]
+  }
   const next = messages.slice()
   next[i] = m
   return next

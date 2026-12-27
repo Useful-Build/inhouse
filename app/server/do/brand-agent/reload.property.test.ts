@@ -40,20 +40,6 @@ const RULES = {
    * (notes.ts `mergeHistory`). The note is there either way; only its place isn't held.
    */
   lateNotePlace: (ids: readonly string[], late: ReadonlySet<string>) => ids.filter(id => !late.has(id)),
-  /**
-   * A question whose card came after its turn was stored stands right under what the turn said, above the turn's notes
-   * and its end line (db/chats.ts); live it came after them.
-   */
-  lateQuestionPlace: (ids: readonly string[]) => {
-    const out: string[] = []
-    for (const id of ids) {
-      const [turn, row] = id.split('.')
-      let at = out.length
-      if (row === 'q') while (at > 0 && new RegExp(`^${turn}\\.[xflr]`).test(out[at - 1]!)) at--
-      out.splice(at, 0, id)
-    }
-    return out
-  },
 }
 
 /** What a known fault leaves out of the comparison: messages one side doesn't have, and turns that stand elsewhere. */
@@ -69,6 +55,24 @@ const KNOWN_FAULTS: { sees: string; turns: string; allows: (turnId: string) => P
     turns: "cancel_why = 'paused' AND started_at_ms IS NULL",
     allows: turnId => ({ misplaced: [turnId] }),
     script: [SEND, SEND, { do: 'pause' }],
+    says: /the order differs/,
+  },
+  {
+    // The same for a turn that was stopped while it waited: a long job's step, or a message that had been starting.
+    sees: "after a long job is cancelled, its waiting step's end line stands above the answer it waited behind",
+    turns: `started_at_ms IS NULL AND outcome IN ('stopped', 'interrupted')
+      AND EXISTS (SELECT 1 FROM turns a WHERE a.chat_id = turns.chat_id AND a.started_at_ms <= turns.ended_at_ms AND a.pos_from > turns.pos_from)`,
+    allows: turnId => ({ misplaced: [turnId] }),
+    script: [SEND, { do: 'server turn', source: 'fix' }, { do: 'end', how: 'max_turns' }, { do: 'cancel the job' }],
+    says: /the order differs/,
+  },
+  {
+    // The open tab showed the question when it was starting, and a message never moves once it is in the thread.
+    sees: 'a message that went back to waiting for money stands above a newer one that was answered before it',
+    turns: `gen > 1 AND started_at_ms IS NOT NULL
+      AND EXISTS (SELECT 1 FROM turns a WHERE a.run_id = turns.run_id AND a.ord > turns.ord AND a.pos_from < turns.pos_from)`,
+    allows: turnId => ({ misplaced: [turnId] }),
+    script: [SEND, { do: 'refuse the next start', why: 'budget_busy' }, { do: 'end', how: 'broken_output' }, { ...SEND, prio: 'later' }, SEND],
     says: /the order differs/,
   },
   {
@@ -102,7 +106,7 @@ function firstDifference(tab: Seen, stored: Seen, late: ReadonlySet<string>, { u
     if (unsaid.includes(id)) continue
     if (live!.get(id) !== after!.get(id)) return differ('a message differs', live!.get(id), after!.get(id))
   }
-  const [a, b] = [tab.ids, stored.ids].map(all => all.filter(id => !unsaid.includes(id))).map(ids => RULES.lateQuestionPlace(RULES.lateNotePlace(ids, late)).filter(id => !misplaced.includes(id.split('.')[0]!)))
+  const [a, b] = [tab.ids, stored.ids].map(all => all.filter(id => !unsaid.includes(id))).map(ids => RULES.lateNotePlace(ids, late).filter(id => !misplaced.includes(id.split('.')[0]!)))
   const at = b!.findIndex((id, i) => id !== a![i])
   if (at >= 0) return differ(`the order differs at message ${at + 1}`, a!.slice(at), b!.slice(at))
   for (const [id, was] of Object.entries(stored.turns)) {
@@ -185,6 +189,8 @@ const FIXED: Move[][] = [
   [SEND, { do: 'server turn', source: 'check_back' }, SEND],
   // So did a fix from Today, behind a long job's step that waited for money.
   [SEND, { do: 'refuse the next start', why: 'budget_busy' }, { do: 'end', how: 'max_turns' }, { do: 'server turn', source: 'fix' }],
+  // A question's card that came after its turn's end stood under the end line of the job's step behind it.
+  [SEND, { do: 'server turn', source: 'fix' }, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'after it' }, { do: 'answer' }],
   // A stopped answer's end line, held while the answer could still become a job, came under the next turn's failure.
   [SEND, { do: 'server turn', source: 'fix' }, { do: 'refuse the next start', why: 'model_off' }, { do: 'interrupt' }],
   // A job that ended while it waited on its question went on as running in an open tab.
