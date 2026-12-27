@@ -12,6 +12,8 @@ import { d1Chat, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { ModelCallUsage } from './ports.ts'
 import { internalSubmit } from './task-ops.ts'
+import { TOOL_ERROR_MAX_BYTES } from './map-events.ts'
+import { TOOL_IO_TURN_MAX_BYTES } from './tool-io.ts'
 import type { ApprovalRow } from './trace-export.ts'
 
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
@@ -109,6 +111,68 @@ describe('which turns are sent, and when', () => {
     expect(await Promise.all(kept)).toEqual(['sent'])
     expect(fetches).toHaveBeenCalledTimes(1)
   })
+})
+
+describe("a tool call's arguments and result", () => {
+  const KEY = 'sk-ant-api03-abcdefghijklmnop'
+  const call = (id: string, input: unknown) => ({ type: 'tool_use', id, name: 'Bash', input })
+  const answer = (id: string, content: string, isError = false) => ({ type: 'tool_result', tool_use_id: id, is_error: isError, content })
+  const turn = (calls: unknown[], results: unknown[]) => [
+    ev.started(), sdk({ type: 'assistant', message: { content: calls } }), sdk({ type: 'user', message: { content: results } }), ...fullAnswer('done', 2),
+  ]
+  const rows = (h: Harness) => h.sql.exec<{ json: string }>('SELECT json FROM turn_trace').toArray().map(r => r.json).join('\n')
+
+  it('go out on its span, scrubbed of credentials and capped, and the run trace a person reads has neither', () => traced(async (h, sent) => {
+    const a = ok(await h.submit('c1', 'key-tio01'))
+    await settle()
+    h.push(a.turnId, ...turn(
+      [call('tu_1', { command: `lookup order 4821 --key ${KEY}`, password: 'hunter2-not-real' }), call('tu_2', {})],
+      [answer('tu_1', `key ${KEY} ${'r'.repeat(TOOL_ERROR_MAX_BYTES * 2)}`), answer('tu_2', 'Exit code 1', true)],
+    ))
+    await settle()
+    const by = (k: string) => sent[0]!.find(s => s.key === k)!
+    const input = by('tool:tu_1').input as string
+    const output = by('tool:tu_1').output as string
+    expect(input).toContain('lookup order 4821')
+    expect(output).toContain('[secret:anthropic]')
+    expect(output.endsWith('r [cut]')).toBe(true)
+    expect(new TextEncoder().encode(output).byteLength).toBe(TOOL_ERROR_MAX_BYTES + ' [cut]'.length)
+    for (const text of [input, output, rows(h)]) {
+      expect(text).not.toContain(KEY)
+      expect(text).not.toContain('hunter2-not-real')
+    }
+    expect(by('tool:tu_2')).toMatchObject({ input: '{}', output: { error: 'Exit code 1' } })
+    const shown = JSON.stringify(h.core.readTrace(a.turnId, { owner: 'm_owner' }))
+    expect(shown).toContain('Bash')
+    expect(shown).not.toContain('lookup order 4821')
+    expect(shown).not.toContain('rrrr')
+  }))
+
+  it('stop being kept once a turn holds its most, however many calls it makes', () => traced(async h => {
+    const ids = Array.from({ length: 70 }, (_, i) => `tu_${i}`)
+    const long = 'x'.repeat(TOOL_ERROR_MAX_BYTES)
+    const a = ok(await h.submit('c1', 'key-tio02'))
+    await settle()
+    h.push(a.turnId, ...turn(ids.map(id => call(id, { text: long })), ids.map(id => answer(id, long))))
+    await settle()
+    const kept = h.sql.exec<{ json: string }>('SELECT json FROM turn_trace').toArray()
+      .flatMap(r => { const rec = JSON.parse(r.json) as { args?: string; result?: string }; return [rec.args ?? '', rec.result ?? ''] })
+    const bytes = kept.reduce((n, t) => n + t.replace(/ \[cut\]$/, '').length, 0)
+    // Within the turn's most (the marks count toward it), and filled up to it.
+    expect(bytes).toBeLessThanOrEqual(TOOL_IO_TURN_MAX_BYTES)
+    expect(bytes).toBeGreaterThan(TOOL_IO_TURN_MAX_BYTES - 1024)
+    expect(kept.at(-1)).toBe(' [cut]')
+  }))
+
+  it('are not stored at all while trace export is off', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-tio03'))
+    await settle()
+    h.push(a.turnId, ...turn([call('tu_1', { command: 'lookup order 4821' })], [answer('tu_1', 'twelve rows')]))
+    await settle()
+    expect(rows(h)).toContain('tu_1')
+    expect(rows(h)).not.toContain('lookup order 4821')
+    expect(rows(h)).not.toContain('twelve rows')
+  }))
 })
 
 describe('what a turn carries', () => {
