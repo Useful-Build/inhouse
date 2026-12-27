@@ -463,6 +463,18 @@ describe('the end of a turn (failure 6)', () => {
     expect([...w.slack.files.values()]).toMatchObject([{ name: 'stock.csv', sharedIn: { channel: CH, thread_ts: ts } }])
   })
 
+  it('a file whose answer was lost is not sent again once the thread already has it', async () => {
+    const { chatId } = await ask()
+    await env.FILES.put('files/slack-lost', 'sku,units\nTEE-1,4\n')
+    await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', 'outputs/stock.csv', 'stock.csv', 'text/csv', 18, 'x', 'files/slack-lost', 'saved', ?, 1)").bind(`f_${chatId.slice(-20)}`, chatId, turnOf(chatId)).run()
+    w.slack.loseAnswer.add('files.completeUploadExternal')
+    expect(await ends(chatId, { texts: ['Here.'] })).toHaveLength(1)
+    expect([...w.slack.files.values()].filter(f => f.name === 'stock.csv')).toHaveLength(1)
+    expect(await ends(chatId, { texts: ['Here.'] })).toEqual([])
+    expect([...w.slack.files.values()].filter(f => f.name === 'stock.csv')).toHaveLength(1)
+    expect([...w.slack.files.values()].filter(f => f.sharedIn).map(f => f.name)).toEqual(['stock.csv'])
+  })
+
   it('a chart Slack refuses comes as a table', async () => {
     const { ts, chatId } = await ask()
     w.slack.failNext.set('chat.postMessage', 'invalid_blocks')
@@ -530,6 +542,7 @@ describe('the end of a turn (failure 6)', () => {
       expect(await ends(chatId, { texts: ['Two run out.'] })).toEqual([])
       expect(said(ts)).toEqual([])
       w.slack.channels.get(CH)!.is_ext_shared = false
+      await db.prepare("INSERT OR IGNORE INTO slack_channels (channel_id, name, added_by, added_at_ms) VALUES (?, 'ops-alerts', ?, 1)").bind(CH, ada).run()
     }
   })
 
@@ -539,6 +552,17 @@ describe('the end of a turn (failure 6)', () => {
     expect(await ends(chatId, { texts: ['Two run out.'] })).toEqual([])
     expect(said(ts)).toEqual([])
   })
+
+  it.each([['made private', { is_private: true }], ['archived', { is_archived: true }], ['shared with another company', { is_ext_shared: true }]])(
+    'a picked channel %s since an answer was due is taken off the list, so the task offers a new task instead of a thread', async (_what, change) => {
+      const { ts, chatId } = await ask()
+      Object.assign(w.slack.channels.get(CH)!, change)
+      expect(await ends(chatId, { texts: ['Two run out.'] })).toEqual([])
+      expect(said(ts)).toEqual([])
+      expect((await stores.slack.setup()).channels).toEqual([])
+      expect(await stores.slack.placeOf(chatId)).toBeNull()
+    },
+  )
 
   it('nothing is said for a task in the trash, and nothing is left working', async () => {
     const { ts, chatId } = await ask()

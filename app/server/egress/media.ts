@@ -21,10 +21,12 @@
 //
 // A file that fails never costs another its turn: only a save takes one of the read's places, each file has its own time
 // limit, and the next read tries the files that failed last, the one tried longest ago first (`tried`).
+import type { TurnFile } from '../../shared/contract/runs.ts'
+import type { ToolMedia } from '../../shared/protocol/tool-media.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
-import { declaredLength, streamFile } from '../files-io/bytes.ts'
 import { FILE_CAPS, TEXT_READ_MAX_BYTES, TOOL_MEDIA_TYPES } from '../files-io/caps.ts'
+import { declaredLength, newFileId, streamFile } from '../files-io/bytes.ts'
 import type { FileStore } from '../files-io/store.ts'
 import { safeError } from '../safe-error.ts'
 import type { HubTurnCache } from './hub.ts'
@@ -44,8 +46,7 @@ export const MEDIA_HEADERS: Readonly<Record<string, string>> = { accept: 'image/
 /** The endings a saved name keeps from its address. The type itself is always read from the bytes. */
 const NAME_ENDINGS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm']
 
-/** The hub's `ConnectionMedia` (hub/registry/registry.ts), as the egress's mirror parsed it. */
-export type ToolMedia = { hosts: readonly string[]; urls: readonly string[]; cut?: number }
+export type { ToolMedia }
 
 /**
  * What one read's media came to: the names saved now, the names this chat already held, and how many weren't saved:
@@ -254,4 +255,38 @@ async function saveOne(grant: Pick<RunGrant, 'chatId' | 'turnId'>, url: URL, hos
       }
     }
   }
+}
+
+export interface WriteMediaDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'record'> {
+  files: MediaDeps['files'] & Pick<FileStore, 'confirm' | 'chatOwner'>
+  /** Shows a saved file in its chat (BrandAgent `fileMade`). */
+  fileMade(chatId: string, file: TurnFile): void
+}
+
+/**
+ * The media an approved write's answer named (outbox/dispatch.ts), saved with a read's limits and checks. The turn that
+ * asked is usually over by now, so no turn confirms the file: it is confirmed here and shown in the chat, under that
+ * turn. A chat that was deleted takes nothing, and no later read names these files again.
+ */
+export async function saveWriteMedia(write: { chatId: string; turnId: string | null; connection: string }, media: ToolMedia, d: WriteMediaDeps): Promise<void> {
+  const { chatId, turnId, connection } = write
+  if (turnId === null || await d.files.chatOwner(chatId) === null) {
+    console.log({ event: 'egress_media_not_kept', connection, why: turnId === null ? 'no_turn' : 'chat_deleted' })
+    return
+  }
+  await saveToolMedia({ chatId, turnId }, connection, media, {
+    ...d,
+    async emit(_turnId, path, sha256) {
+      const f = await d.files.confirm(chatId, turnId, path, sha256, Date.now())
+      if (f === null) return false
+      d.fileMade(chatId, { turnId, fileId: f.id, name: f.name, bytes: f.bytes, contentType: f.contentType })
+      return true
+    },
+    // The order failed files are tried in by a later read; a write has none.
+    tried: { get: () => undefined, set: () => {} },
+    timeout: ms => AbortSignal.timeout(ms),
+    newFileId,
+    now: () => Date.now(),
+    log: entry => console.log(entry),
+  })
 }

@@ -282,6 +282,15 @@ export interface Extra {
   admitIf?: () => boolean
 }
 
+/** No answer is coming for the call the session ends in: the chat goes on in it, its later runs leaving that call out. */
+export function leaveCallOut(sql: SqlStorage, chatId: string, toolUseId: string): void {
+  // A runner that left nothing out can ask the same call again, so the wait is settled even for an id already listed.
+  sql.exec(`UPDATE chat_state SET session = 'resumable', waiting_json = NULL, dropped_calls = CASE
+      WHEN EXISTS (SELECT 1 FROM json_each(COALESCE(dropped_calls, '[]')) WHERE value = ?1) THEN dropped_calls
+      ELSE json_insert(COALESCE(dropped_calls, '[]'), '$[#]', ?1) END
+    WHERE chat_id = ?2`, toolUseId, chatId)
+}
+
 /** Refusals a resume waits out: it's tried again by the `deferred-resume` task, never counted toward quarantine. */
 export const waitRefusal = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')

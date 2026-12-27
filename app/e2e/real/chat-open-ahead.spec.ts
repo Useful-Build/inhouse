@@ -22,15 +22,15 @@ const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
 const RUN = 'r_AAAAAAAAAAAAAAAAAAAAAA'
 const WORDS = 'words that only this test put in the chat'
 
-/** A chat of dana's, and the page the test answers for it: the chat as the server has it, with one message of ours (and an answer, when given). */
-async function chatWithWords(request: Parameters<typeof createChat>[0], words = WORDS, answer?: string): Promise<{ id: string; title: string; words: string; page: unknown }> {
+/** A chat, and the page the test answers for it: the chat as the server has it, with one message of ours (and an answer, when given). */
+async function chatWithWords(request: Parameters<typeof createChat>[0], words = WORDS, answer?: string | { type: 'memory'; rule: { key: string; rev: number; text: string } }, owner = dana): Promise<{ id: string; title: string; words: string; page: unknown }> {
   const title = `Read ahead ${Date.now().toString(36)}`
-  const id = await createChat(request, dana, undefined, title)
-  const real = await call(request, dana, 'GET', `/api/chats/${id}`)
+  const id = await createChat(request, owner, undefined, title)
+  const real = await call(request, owner, 'GET', `/api/chats/${id}`)
   expect(real.status, real.text).toBe(200)
   const at = { iso: new Date(1_800_000_000_000).toISOString(), ms: 1_800_000_000_000 }
   const messages = [
-    ...(answer === undefined ? [] : [{ id: `${TURN}.0`, role: 'agent', part: { type: 'text', text: answer }, trace: TURN, model: 'sonnet', turnId: TURN, runId: RUN, pos: 1, at }]),
+    ...(answer === undefined ? [] : [{ id: `${TURN}.0`, role: 'agent', part: typeof answer === 'string' ? { type: 'text', text: answer } : answer, trace: TURN, model: 'sonnet', turnId: TURN, runId: RUN, pos: 1, at }]),
     { id: `${TURN}.u`, role: 'user', text: words, turnId: TURN, runId: RUN, pos: 0, at },
   ]
   return { id, title, words, page: { ...real.json, messages } }
@@ -137,4 +137,33 @@ test('loading a chat\'s address with the markdown renderer late: the answer neve
   } finally { renderer.release(); served.release() }
   await expect(page.locator('[data-answer-card] strong').filter({ hasText: 'Ridge 30L' })).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { rawMarkdown: number }).rawMarkdown), 'raw markdown in the page').toBe(0)
+})
+
+test('the last message stays in place when an Admin’s waiting team rule loads', async ({ page, context, request }) => {
+  const rule = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, text: 'Restock on Fridays.' }
+  const chat = await chatWithWords(request, 'Stock by supplier\n'.repeat(80), { type: 'memory', rule }, actor('admin'))
+  await signInAs(context, 'admin')
+  await page.route(`**/api/chats/${chat.id}`, route => route.fulfill({ json: chat.page }))
+  const path = `/api/memory/brand/${rule.key}/proposals/1`
+  await page.route(`**${path}`, route => route.fulfill({ json: {
+    state: 'waiting', now: { ...rule, source: 'Sam', scope: 'brand', kind: 'memory', waiting: true },
+  } }))
+  const read = await holdRoute(page, url => url.pathname === path)
+  const card = page.locator('[data-rule-card]')
+  const position = () => card.evaluate(async el => {
+    await document.fonts.ready
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    const { top, bottom } = el.getBoundingClientRect()
+    return { top, bottom }
+  })
+  let before
+  try {
+    await open(page, 'admin', `#/chats/${chat.id}`)
+    await expect(card).toHaveAttribute('data-rule-card', 'loading')
+    await expect(card).toBeInViewport()
+    before = await position()
+  } finally { read.release() }
+  await expect(card).toHaveAttribute('data-rule-card', 'waiting')
+  await expect(card.getByRole('button', { name: /Approve/ })).toBeEnabled()
+  await expect.poll(position).toEqual(before)
 })

@@ -159,6 +159,19 @@ test('a read that fails takes the buttons away and offers another try, which bri
   expect(buttons()).toEqual(['Approve', 'Reject'])
 })
 
+test('the first Admin draw reserves the answers and caption without allowing a decision', async () => {
+  let finish!: (value: ProposalStanding) => void
+  fake.memoryProposal.mockReturnValue(new Promise<ProposalStanding>(resolve => { finish = resolve }))
+  await show()
+  expect(state()).toBe('loading')
+  expect(all('button:disabled')).toEqual(['Approve', 'Reject'])
+  const caption = host.querySelector('[data-card-answer-captions]')
+  expect(caption).not.toBeNull()
+  await act(async () => finish(waits))
+  expect(host.querySelector('[data-card-answer-captions]')).toBe(caption)
+  expect(all('button:enabled')).toEqual(['Approve', 'Reject'])
+})
+
 test('a standing the client already holds is in the first draw, buttons and all', async () => {
   fake.memoryStandingNow.mockReturnValue(waits)
   fake.memoryProposal.mockReturnValue(new Promise(() => {}))

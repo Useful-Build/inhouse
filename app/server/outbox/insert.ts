@@ -17,7 +17,7 @@ const INSERT_COLUMNS = [
   'id', 'rev', 'state', 'verdict', 'guardrail', 'origin', 'via', 'asked_by', 'approver', 'chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id',
   'account_id', 'account_gen', 'operation', 'policy_rev', 'scope_json', 'scope_key', 'args_json', 'payload_hash', 'records', 'units', 'card_json',
   'grant_id', 'approved_by', 'approved_rev', 'approved_at_ms', 'send_at_ms', 'expires_at_ms', 'created_at_ms', 'updated_at_ms', 'stamp', 'approver_kind',
-  'detail_json', 'routine_id', 'instruction_sha', 'kind', 'items_n', 'group_id', 'group_step', 'report',
+  'detail_json', 'routine_id', 'instruction_sha', 'kind', 'items_n', 'group_id', 'group_step', 'report', 'request_id',
 ] as const
 
 export interface NewRow {
@@ -34,6 +34,8 @@ export interface NewRow {
   onSwitch?: true
   nowMs: number
   stamp: string
+  /** The request that asked (the outbox port's). */
+  requestId: string
   /** Stage 1 M3-X (N25): `admins` for a card any active admin answers (`approver = 'role:admin'`); a waiting single only. */
   approverKind: 'person' | 'admins'
   /** Stage 1 M3 (card details): the card's display-only detail rows (detail.ts), or null. */
@@ -65,7 +67,7 @@ export function insertAction(n: NewRow, also: readonly Exists[]): Stmt {
     n.r.records, n.r.units, JSON.stringify(n.card),
     n.grantId, approved ? (n.onSwitch ? SWITCH_APPROVER : `grant:${n.grantId}`) : null, approved ? 1 : null, approved ? n.nowMs : null, approved ? n.nowMs + t.holdMs : null,
     n.nowMs + t.expiresMs, n.nowMs, n.nowMs, n.stamp, n.approverKind, detailJson(n.detail), ...routineColumns(n.ctx),
-    n.step !== undefined && n.step.itemsN > 0 ? 'batch' : 'single', n.step?.itemsN ?? 0, n.step?.groupId ?? null, n.step?.n ?? null, reports ? null : 'none',
+    n.step !== undefined && n.step.itemsN > 0 ? 'batch' : 'single', n.step?.itemsN ?? 0, n.step?.groupId ?? null, n.step?.n ?? null, reports ? null : 'none', n.requestId,
   ]
   const held = waitingWith(n.ctx, [n.r.payloadHash], n.nowMs)
   const conds = [

@@ -23,6 +23,14 @@ const hash = (page: Page) => new URL(page.url()).hash
 const box = (page: Page) => page.getByRole('searchbox', { name: 'Search library' })
 const noSideways = (page: Page) => page.evaluate(() => [document.documentElement, document.querySelector('main')!].every(e => e.scrollWidth - e.clientWidth <= 1))
 
+test('the file types fit without scrolling and All files needs no tooltip on a narrow desktop', async ({ page }) => {
+  await start(page, '#/library', 1100)
+  await expect(tab(page, 'Other')).toBeVisible()
+  const types = page.getByRole('radiogroup', { name: 'File type' })
+  await expect.poll(() => types.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveAttribute('data-state', 'closed')
+})
+
 test('Search with no results offers Clear, and every count follows the search', async ({ page }) => {
   await start(page)
   const total = await num(tab(page, 'All'))

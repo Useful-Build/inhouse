@@ -311,8 +311,8 @@ export async function runSession(deps: {
    */
   let interrupted = false
   const abort = new AbortController()
-  /** The run's Worker takes deck previews (the root says so with the run). */
-  let previews = false
+  /** The latest `run` message: whether its Worker takes deck previews, and the session's closed questions. */
+  let runMsg: Extract<RootMessage, { type: 'run' }> | undefined
   /** The first run said `keep`: the query is a kept one, and a clean run ends `idle` rather than ending the process. */
   let keep = false
   /** A kept process between runs: it sends nothing, and anything but the next `run` ends it. */
@@ -395,7 +395,7 @@ export async function runSession(deps: {
       }
       gotRun = true
       idle = false
-      previews = m.previews === true
+      runMsg = m
       timing = new SessionTiming(m.t0 ?? monotonicMs())
       live = m.live === true ? new LiveWords() : null
       toolLists = m.toolLists ?? null
@@ -457,6 +457,7 @@ export async function runSession(deps: {
     proxyUrl: deps.io.proxyUrl,
     expect: setupFrom.resume ? setupFrom.expect : null,
     delta: setupFrom.storeDelta === true,
+    dropCalls: runMsg?.dropCalls,
     log,
     onCall: (op, status, ms) => timing?.storeCall(op, status, ms),
     onResumeRefused: (why) => {
@@ -471,7 +472,7 @@ export async function runSession(deps: {
   })
   // The main agent's tool calls in its current turn: the deferral check at the end, and the defer hook's `loneToolCall`.
   let turn = new TurnToolUses()
-  const filesFor = (config: Pick<RunConfig, 'fileCaps'>) => createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log, preview: previews ? deps.preview ?? null : null })
+  const filesFor = (config: Pick<RunConfig, 'fileCaps'>) => createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log, preview: runMsg?.previews === true ? deps.preview ?? null : null })
   let files = filesFor(setupFrom)
   // A `library_get` mid-run brings its copy's path in through the run's own restore step.
   const hooks: Options['hooks'] = { PostToolUse: [libraryGetHook((path) => files.bringIn(path, stopCut.signal), log)] }
