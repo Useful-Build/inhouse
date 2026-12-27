@@ -33,108 +33,15 @@ import { cutKnownStart, decodedLayers, failureTable, inLastLayer, knownNeedles, 
 import type { CutNeedle, Levels, NeedleIndex } from './scrub-known.ts'
 import { marker, markerAt, MARKER_SOURCE, MARKER_START } from './scrub-marker.ts'
 import type { Kind } from './scrub-marker.ts'
-import { credentialKind, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, oauthContext, QUERY_BOUNDARY, queryHasOAuth } from './scrub-names.ts'
-import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
+import { credentialKind, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, normalizedName, oauthContext, QUERY_BOUNDARY, queryHasOAuth, softName, softSecret } from './scrub-names.ts'
+import type { SoftName } from './scrub-names.ts'
+import { escapeRe, JWT_HERE, source } from './scrub-patterns.ts'
+import { AUTH_NEXT_LINE, AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, cookieEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
 
 /** Nested values deeper than this are replaced by a marker rather than walked. */
 const MAX_DEPTH = 64
 /** Objects, arrays and strings walked in one value; past it each is replaced by a marker rather than walked. */
 const MAX_NODES = 200_000
-
-// ---------- patterns ----------
-
-const ci = (word: string): string => [...word].map((c) => (/[a-z]/i.test(c) ? `[${c.toUpperCase()}${c.toLowerCase()}]` : c)).join('')
-const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
-
-// A secret glued to a letter or digit is part of a longer word (`task-force` holds `sk-force`), so most kinds need a
-// clean left edge. The last letter of a JSON escape (`\n`, `\t`, `\u0020`) is not part of a word, so it counts as one.
-const ESCAPE_BEFORE = String.raw`\\[nrtbf]|\\u[0-9A-Fa-f]{4}`
-const EDGE = String.raw`(?<=^|[^A-Za-z0-9]|${ESCAPE_BEFORE})`
-// A JWT's segments are base64url, so `_` and `-` before `eyJ` mean the same run.
-const JWT_EDGE = String.raw`(?<=^|[^A-Za-z0-9_-]|${ESCAPE_BEFORE})`
-// A name starts a word: not after a word character, a hyphen (`x-api-key` is read whole) or a backslash (`\\npassword` is
-// an escaped newline, then the name). One character back only: a marker's `]` must never let a name start sooner than
-// the text it replaced did, or the next scrub would find more.
-// A command-line flag follows a space or a quote, never a word or another flag's hyphen.
-const CLI_EDGE = String.raw`(?<=^|[^A-Za-z0-9_-]|${ESCAPE_BEFORE})`
-const NAME_EDGE = String.raw`(?:(?<=${ESCAPE_BEFORE})|(?<![A-Za-z0-9_.\\-]))`
-
-const PEM_LABEL = String.raw`(?:[ +][A-Z0-9]{1,12}){0,4}[ +]PRIVATE[ +]KEY(?:[ +]BLOCK)?-----`
-// The body is base64, whitespace and escapes, plus the header lines an encrypted PEM (`Proc-Type:`, `DEK-Info:`) or a
-// PGP block (`Version:`, `Comment:`) carries at the start of a line. A header line never crosses `-----`: one that
-// swallowed the next block's BEGIN line would read every block to the end of the text. A truncated block ends where
-// `truncatedPemEnd` says.
-const PEM =
-  String.raw`-----BEGIN${PEM_LABEL}` +
-  String.raw`(?:(?<=[\r\n]|\\n|-----)[A-Za-z][A-Za-z0-9-]{0,30}:[ \t+](?:(?!-----)[^\r\n\\]){0,256}|[A-Za-z0-9+/=\s\\])*` +
-  String.raw`(?<pemEnd>-----END${PEM_LABEL})?`
-
-const SEG = '[A-Za-z0-9_-]'
-// Header and payload both start with base64url of `{"`, which is why `eyJ` is required: a bare dotted string is also a
-// file name or a domain. Five parts is a JWE (its key segment is empty in `dir` mode), three a JWS.
-const JWT = String.raw`eyJ${SEG}{4,}\.(?:${SEG}*\.${SEG}+\.${SEG}+\.${SEG}*|${SEG}{4,}\.${SEG}*)`
-
-const API_KEYS = [
-  // Langfuse keys are `pk-lf-<uuid>` and `sk-lf-<uuid>`.
-  '(?:pk|sk)-lf-[A-Za-z0-9-]{8,}',
-  // OpenAI keys: a project, service account or admin key, or a legacy `sk-` and an unbroken run of 20+ letters and
-  // digits. A SKU or a slug (`sk-1234-ABCD-blue-cotton-tee-xl`) breaks into short hyphenated words.
-  'sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}',
-  'sk-(?=[A-Za-z0-9]{0,100}[0-9])(?=[A-Za-z0-9]{0,100}[A-Za-z])[A-Za-z0-9]{20,}[A-Za-z0-9_-]*',
-  'gh[pousr]_[A-Za-z0-9]{20,}',
-  'github_pat_[A-Za-z0-9_]{20,}',
-  'xox[a-z]-[A-Za-z0-9-]{8,}',
-  'xapp-[A-Za-z0-9-]{8,}',
-  'shp[a-z]{2,4}_[A-Za-z0-9]{16,}',
-  '(?:AKIA|ASIA)[A-Z0-9]{16}',
-  'AIza[A-Za-z0-9_-]{35}',
-  '(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}',
-  'whsec_[A-Za-z0-9]{16,}',
-]
-const GOOGLE_OAUTH = [
-  String.raw`ya29\.[A-Za-z0-9_-][A-Za-z0-9_.-]{14,}[A-Za-z0-9_-]`,
-  // A refresh token is `1//0...`; a JSON encoder may write the slashes as `\/`.
-  String.raw`1(?:\\{0,3}/){2}0[A-Za-z0-9_-]{16,}`,
-  'GOCSPX-[A-Za-z0-9_-]{16,}',
-]
-// `curl -u user:password` and its long forms. The whole pair goes: with Stripe's `-u sk_live_...:` the user is the key.
-const CLI_USER = String.raw`(?:-[uU]|--(?:proxy-)?user)(?:[ \t+]{1,8}|=)\\{0,3}["']?(?<cliValue>[^\s:'"\\[\]]{1,128}:[^\s'"\\]{0,256})`
-// `scheme://user:password@host`: the password is the secret; the last `@` before the path ends it.
-const URL_CREDENTIAL = String.raw`[A-Za-z][A-Za-z0-9+.-]{1,20}:(?:\\{0,3}/){2}[^\s/?#@:"'<>\\[\]]{0,128}:[^\s/?#"'<>\\[\]]{1,256}@`
-const TOKEN_CHAR = String.raw`(?:[A-Za-z0-9._~+/%-]|\\/)`
-// A bare `Bearer <token>` in a log line or an error text. "Bearer" and "Basic" are ordinary words, so a bare one needs a
-// long token that holds a digit (or, base64 for Basic, a digit or `+/=`).
-const BARE_AUTH = [
-  String.raw`${ci('bearer')}[ \t+]{1,8}(?=${TOKEN_CHAR}{0,512}[0-9])${TOKEN_CHAR}{16,}=*`,
-  String.raw`${ci('basic')}[ \t+]{1,8}(?=[A-Za-z0-9+/]{0,512}[0-9+/=])[A-Za-z0-9+/]{12,}={0,2}`,
-]
-
-/**
- * The combined pattern. Order matters only where two alternatives start at the same place: the more specific goes first.
- * The name alternative is last, because it is the only one a value check can turn down, and a turned-down match moves
- * one character on without trying what came after it.
- */
-function source(needles: readonly string[], edges: boolean, afterKnown = false, names = true): string {
-  const at = (edge: string): string => (edges ? edge : '')
-  const all = [
-    `(?<marker>${MARKER_SOURCE})`,
-    // A known value takes the rest of the word it ends in as a hit that runs to a known value's end does (`scanHits`).
-    ...(needles.length > 0 ? [`(?<known>${needles.map(escapeRe).join('|')})`] : []),
-    `(?<pem>${PEM})`,
-    `(?<jwt>${at(JWT_EDGE)}${JWT})`,
-    `(?<anthropic>${at(EDGE)}sk-ant-[A-Za-z0-9_-]{8,})`,
-    `(?<apiKey>${at(EDGE)}(?:${API_KEYS.join('|')}))`,
-    `(?<oauthToken>${at(EDGE)}(?:${GOOGLE_OAUTH.join('|')}))`,
-    `(?<urlCredential>${at(EDGE)}${URL_CREDENTIAL})`,
-    `(?<bareAuth>${at(EDGE)}(?:${BARE_AUTH.join('|')}))`,
-    `(?<cliUser>${at(CLI_EDGE)}${CLI_USER})`,
-    // Where a hit ran to the end of a known value, a name glued on may start mid-word (`...6token:`, `..._token=`). The
-    // name's run is taken whole (a lookahead and its backreference, an atomic group): no shorter run can be followed by
-    // a closing quote or a separator, so trying each one at every position of a long word is wasted.
-    String.raw`${at(NAME_EDGE)}(?<name>${afterKnown ? '' : '-{0,2}'}(?=(?<nameRun>${afterKnown ? '[A-Za-z0-9_.-]' : '[A-Za-z]'}[A-Za-z0-9_.-]{0,63}))\k<nameRun>)(?<close>\\*["']|\])?(?<sep>[ \t+]{0,8}[:=][ \t+]{0,8})`,
-  ]
-  return (names ? all : all.slice(0, -1)).join('|')
-}
 
 interface Scanner {
   /** Finds the next hit, honouring each pattern's left edge. */
@@ -215,7 +122,8 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   const { name, close, sep } = m.groups as { name: string; close?: string; sep: string }
   const codeOrState = isCodeOrState(name)
   const kind: Kind | null = codeOrState ? 'oauth' : credentialKind(name)
-  if (kind === null) return undefined
+  const soft = kind === null ? softName(name) : null
+  if (kind === null && soft === null) return undefined
   const at = m.index + m[0].length
   // The level the field is written at: its `=` or `:`.
   const level = levelAt(levels, at - sep.length + sep.search(/[:=]/))
@@ -227,12 +135,15 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   while (text[q] === '\\') q++
   const quoted = (text[q] === '"' || text[q] === "'") && levelAt(levels, q) <= level
   const start = quoted ? q + 1 : at
+  if (kind === null) return markerAt(text, start) ? undefined : readSoft(text, levels, start, quoted ? levelAt(levels, q) : level, soft!)
   const end = quoted ? stringEnd(text, start, text[q]!, q - at, levels, levelAt(levels, q)) : bareEnd(text, at, levels, level)
   // No value, or one already replaced: the scan goes on from the next character, which the first scrub also read.
   if (end === start || markerAt(text, start)) return undefined
   // An Authorization value is a scheme and a credential, in a header line, after `=` (a Java map, a form field) or bare
   // after a quoted name. Read before the prose check, which would take the scheme word and leave the credential.
   if (kind === 'bearer' && !quoted) {
+    AUTH_NEXT_LINE.lastIndex = start
+    if (AUTH_NEXT_LINE.test(text)) return hitOf(start, bareEnd(text, AUTH_NEXT_LINE.lastIndex, levels, level), kind)
     AUTH_SCHEME.lastIndex = start
     let credential = AUTH_SCHEME.test(text) ? AUTH_SCHEME.lastIndex - 1 : -1
     if (credential < 0) {
@@ -248,13 +159,42 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
     }
     if (credential >= 0) return hitOf(start, tight || quotedKey ? bareEnd(text, credential, levels, level) : lineEnd(text, start, levels, level), kind)
   }
+  if (tight && !quoted && kind === 'cookie' && text.slice(start, end).includes('=')) return hitOf(start, cookieEnd(text, end, levels, level), kind)
   if (quoted || tight) return hitOf(start, end, kind)
   if (quotedKey) return /^(?:null|true|false)$/.test(text.slice(start, end)) ? undefined : hitOf(start, end, kind)
   // `name: value` or `name = value`: a header line, YAML, an INI file, or prose.
   const value = end - start > MAX_PROSE_VALUE ? null : text.slice(start, end)
   // A cookie header starts `name=value`. Decided on that first token, so turning a line down never costs the line.
   if (kind === 'cookie') return value === null || value.includes('=') ? hitOf(start, lineEnd(text, start, levels, level), kind) : undefined
-  return value === null || credentialShaped(value, name) ? hitOf(start, end, kind) : undefined
+  // No word of prose after `Authorization:` is this long.
+  return value === null || credentialShaped(value, name) || (kind === 'bearer' && value.length >= 20) ? hitOf(start, end, kind) : undefined
+}
+
+// A soft name's value is its first unbroken run, quoted or not: a marker only ever shortens a run, so what is turned
+// down stays turned down. As with the prose check, only a short one may be.
+function readSoft(text: string, levels: Levels, start: number, level: number, soft: SoftName): Read {
+  // Both turned down before the run is read, so a row of them costs nothing more: a path, and a JWT, which goes as one.
+  if (!soft.paths && '/~.'.includes(text[start] ?? ' ')) return undefined
+  JWT_HERE.lastIndex = start
+  if (JWT_HERE.test(text)) return undefined
+  const end = bareEnd(text, start, levels, level)
+  const taken = end - start > MAX_PROSE_VALUE || softSecret(text.slice(start, end), soft)
+  return taken ? hitOf(start, end, 'credential') : undefined
+}
+
+function readFlag(text: string, levels: Levels, flag: string, at: number): Read {
+  const kind = credentialKind(flag)
+  if (kind === null) return undefined
+  let q = at
+  while (text[q] === '\\') q++
+  const quoted = text[q] === '"' || text[q] === "'"
+  const level = levelAt(levels, at - 1)
+  const start = quoted ? q + 1 : at
+  const end = quoted ? stringEnd(text, start, text[q]!, q - at, levels, levelAt(levels, q)) : bareEnd(text, at, levels, level)
+  if (end === start || markerAt(text, start)) return undefined
+  // Bare, a word after a flag may be help text (`--password option`).
+  if (!quoted && end - start <= MAX_PROSE_VALUE && !credentialShaped(text.slice(start, end), '')) return undefined
+  return hitOf(start, end, kind)
 }
 
 interface Contexts {
@@ -282,8 +222,11 @@ function read(text: string, levels: Levels, m: RegExpExecArray, contexts: Contex
     const password = m[0].indexOf(':', m[0].indexOf(':') + 1) + 1
     return hitOf(start + password, end - 1, 'credential')
   }
+  if (g.urlUser !== undefined) return hitOf(start + m[0].lastIndexOf('/') + 1, end - 1, 'credential')
   if (g.bareAuth !== undefined) return hitOf(start, end, 'bearer')
   if (g.cliUser !== undefined) return hitOf(end - g.cliValue!.length, end, 'credential')
+  if (g.cliFlag !== undefined) return readFlag(text, levels, g.flag!, end)
+  if (g.mysql !== undefined) return hitOf(end - g.mysqlValue!.length, end, 'credential')
   return readName(text, levels, m, contexts)
 }
 
@@ -666,6 +609,22 @@ export function secretSpans(text: string, known: readonly string[]): readonly { 
 const headerKind = (name: unknown): Kind | null =>
   typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(name) ? credentialKind(name) : null
 
+/** A soft name's field: a string that looks like a secret, or a list holding one. Anything else is walked. */
+const softHit = (name: unknown, value: unknown): boolean => {
+  const soft = typeof name === 'string' ? softName(name) : null
+  if (soft === null) return false
+  const items: readonly unknown[] = Array.isArray(value) ? value : [value]
+  // One holding a space is a sentence, one holding a marker was read around an earlier hit: both are walked.
+  return items.some((v) => typeof v === 'string' && (soft.paths || !'/~.'.includes(v[0] ?? ' ')) && !/\s/.test(v) && !v.includes(MARKER_START) && softSecret(v, soft))
+}
+
+/** The kind of the argument after a flag in an argument list (`["--token", "..."]`). */
+const flagKind = (flag: unknown): Kind | null =>
+  typeof flag === 'string' && /^--[A-Za-z][A-Za-z0-9-]{0,63}$/.test(flag) ? credentialKind(flag) : null
+
+const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && !('toJSON' in v)
+
 /** A credential field's value, replaced whole. Nothing to hide in an empty, null or boolean one. */
 const redacted = (value: unknown, kind: Kind): unknown =>
   value === undefined || value === null || value === '' || typeof value === 'boolean' ? value : marker(kind)
@@ -718,7 +677,12 @@ class Walker {
   private items(list: readonly unknown[], depth: number): unknown[] {
     const pairKind = list.length === 2 ? headerKind(list[0]) : null
     const out: unknown[] = new Array(list.length)
-    for (let i = 0; i < list.length; i++) out[i] = i === 1 && pairKind !== null ? redacted(list[1], pairKind) : this.walk(list[i], depth + 1)
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i]
+      const kind = i === 1 && pairKind !== null ? pairKind : typeof item === 'string' && !item.startsWith('-') ? flagKind(list[i - 1]) : null
+      if (kind !== null) out[i] = redacted(item, kind)
+      else out[i] = i === 1 && list.length === 2 && softHit(list[0], item) ? marker('credential') : this.walk(item, depth + 1)
+    }
     return out
   }
 
@@ -727,12 +691,21 @@ class Walker {
     const oauth = oauthContext(entries, false)
     // A `{name, value}` or `{key, value}` header entry: the value of one named like a credential.
     let valueKind: Kind | null = null
-    for (const [key, v] of entries) if (key === 'name' || key === 'key') valueKind ??= headerKind(v)
+    let valueName: unknown
+    for (const [key, v] of entries) {
+      if (key !== 'name' && key !== 'key') continue
+      valueKind ??= headerKind(v)
+      if (typeof v === 'string' && softName(v) !== null) valueName = v
+    }
     // `fromEntries` defines own properties, so a `__proto__` key stays data instead of changing the prototype.
     return Object.fromEntries(
       entries.map(([key, v]) => {
         const kind = key === 'value' && valueKind !== null ? valueKind : (credentialKind(key) ?? (oauth && isCodeOrState(key) ? 'oauth' : null))
-        return [key, kind === null ? this.walk(v, depth + 1) : redacted(v, kind)]
+        if (kind !== null) return [key, redacted(v, kind)]
+        if (softHit(key === 'value' ? valueName : key, v)) return [key, marker('credential')]
+        // `{ api: { key } }`: `key` alone is too ordinary a name.
+        const apiKey = normalizedName(key) === 'api' && isPlainRecord(v) && typeof v.key === 'string'
+        return [key, this.walk(apiKey ? { ...v, key: redacted(v.key, 'credential') } : v, depth + 1)]
       }),
     )
   }
