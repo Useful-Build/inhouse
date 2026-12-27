@@ -23,6 +23,9 @@ import { RoutineDefSchema, RoutineRunSchema } from '../../../shared/contract/rou
 import { ROUTINE_RUNS_MAX } from '../../../shared/contract/keys'
 import { FixResultSchema, KIND_KEYS, SetAsideBodySchema, StartFixBodySchema, StartFixResultSchema, TodayAnswerSchema, TodayAsideSchema, TodayCanSchema, TodayFixedSchema, TodayFixSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
 import { PicksReadSchema } from '../../../shared/contract/picks'
+import { ProblemSchema } from '../../../shared/contract/problem'
+import type { Problem } from '../../../shared/contract/problem'
+import { ReorderLineSchema, ReorderSchema } from '../../../shared/contract/reorder'
 import type { TodayAnswer, TodayAside, TodayCan, TodayFix, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema, StoredMessageSchema } from '../../../shared/contract/chats'
@@ -54,6 +57,12 @@ export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSc
 
 const isKindKey = (k: string) => (KIND_KEYS as readonly string[]).includes(k)
 
+/** A card as Today's read takes it: unknown keys dropped on it and in its reorder sum, and `reorderShort` read as `reorder`. */
+const LINE = ReorderLineSchema.shape
+const ReorderRead = z.object({ ...ReorderSchema.shape, lines: z.array(z.object({ ...LINE, overdue: z.object(LINE.overdue.unwrap().shape).optional() })).min(1) })
+const ProblemRead = z.object({ ...ProblemSchema.shape, reorder: ReorderRead.optional(), reorderShort: ReorderRead.optional() })
+  .transform(({ reorderShort, ...p }): Problem => (reorderShort === undefined ? p : { ...p, reorder: reorderShort }))
+
 const SCENE = TodaySceneSchema.shape
 /**
  * The scenes' fields as the client reads them, unknown keys dropped at every level (as above), each defaulting to
@@ -62,8 +71,8 @@ const SCENE = TodaySceneSchema.shape
  */
 const OffToolsRead = z.array(z.object(SCENE.offTools.unwrap().element.shape)).optional()
 const TodaySceneRead = {
-  handled: z.array(z.object({ item: SCENE.handled.element.shape.item, aside: TodayAsideReadSchema })).default([]),
-  previous: SCENE.previous.default([]),
+  handled: z.array(z.object({ item: ProblemRead, aside: TodayAsideReadSchema })).default([]),
+  previous: z.array(ProblemRead).default([]),
   progress: z.object({ ...TodayProgressSchema.shape, sources: z.array(z.object(TodayProgressSourceSchema.shape)), offTools: OffToolsRead }).nullable().default(null),
   receipt: z.array(z.object({ ...TodayReceiptRowSchema.shape, key: z.string() }))
     .transform(rows => rows.filter((r): r is TodayReceiptRow => isKindKey(r.key))).nullable().default(null),
@@ -103,6 +112,7 @@ const CheckRuleRead = z.object(CheckRuleSchema.shape)
  */
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
+  items: z.array(ProblemRead),
   aside: z.record(z.string(), TodayAsideReadSchema),
   check: z.object(TodayAnswerSchema.shape.check.shape),
   fixes: knownById(TodayFixReadSchema).optional(),

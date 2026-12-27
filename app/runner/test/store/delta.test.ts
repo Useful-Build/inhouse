@@ -131,6 +131,21 @@ describe('the adapter', () => {
     expect([...history.keys()].sort()).toEqual([partId(T0 + 4, 1), partId(T0 + 5, 1)])
     expect(egress.entries(key).map((e) => (e as { uuid: string }).uuid)).toEqual(['h', 'a1'])
   })
+
+  it('without delta, a load from a Worker that names no last part is taken, and raises no floor', async () => {
+    const egress = fakeEgress()
+    const history = new Map<string, unknown[]>([[partId(T0 + 4, 1), [{ type: 'user', uuid: 'h' }]]])
+    egress.parts.set(JSON.stringify([key.projectKey, key.sessionId, null]), history)
+    // An older Worker's answer: the same body, no header.
+    const older: typeof egress.fetch = async (url, init) => {
+      const res = await egress.fetch(url, init)
+      return new Response(res.body, { status: res.status })
+    }
+    const a = createStoreAdapter({ fetch: older, proxyUrl: PROXY_URL, now: () => T0 - 1000 })
+    expect(await a.store.load(key)).toEqual([{ type: 'user', uuid: 'h' }])
+    await a.store.append(key, [{ type: 'assistant', uuid: 'a1' }])
+    expect([...history.keys()].sort()).toEqual([partId(T0 - 1000, 1), partId(T0 + 4, 1)])
+  })
 })
 
 describe('the root and the switch', () => {

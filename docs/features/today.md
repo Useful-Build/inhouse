@@ -378,7 +378,10 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             faster than those days say: the card's back says so, and `supply_get` marks it for the agent to ask first. Amber, or red when any of them
             runs out before a delivery ordered today could land. One card: the variant to order first leads and its back
             lists the others (20 at most, then a count). A variant sold out, oversold, deleted or that Shopify doesn't
-            count isn't on it. A team rule for low stock takes out the products whose SKU it names, one by one: the rest make
+            count isn't on it. When a product on the card could sell on only some of the days, the sum is sent as
+            `reorderShort`, so a tab opened before a deploy still reads Today: until it reloads, its card keeps the
+            title, note and facts, and its back shows the sources, rule and findings in place of the sum.
+            A team rule for low stock takes out the products whose SKU it names, one by one: the rest make
             the card, with its lead, sum and colour worked out without them, and Today says how many each rule left out (urgent
             when one of them was late). With every product left out there is no card, and low stock isn't clear.
             Whole-supplier saves also keep delivery days, minimum order and pack size in `supplier_supply` for later
@@ -408,7 +411,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
-            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, the days a variant could sell (task.test.ts), e2e/ship/worth-it.spec.ts (the reel: S1),
+            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, the days a variant could sell (task.test.ts),
+            server/today/problem.test.ts and src/agent/http/today.test.ts (an open tab's read, a key a newer server adds),
+            e2e/ship/worth-it.spec.ts (the reel: S1),
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A person's saved price in

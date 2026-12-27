@@ -120,9 +120,9 @@ export function tagsBatchTitle(verb: 'add' | 'remove', records: number, same: Or
   return same ? `Remove ${quotedTags(same.tags)} from ${orders}` : `Remove tags from ${orders}`
 }
 
-/** The card: one order in the title as M2's; several orders name their tags in the title and leave the orders to the rows. */
+/** The card: one order in the title as M2's; several orders name their tags in the title and their ids in a line the store's rows replace. */
 export function tagsCard(verb: 'Add' | 'Remove', a: OrderTagsArgs): { title: string; lines: string[] } {
-  if (a.orderIds.length > 1) return { title: tagsBatchTitle(verb === 'Add' ? 'add' : 'remove', a.orderIds.length, a), lines: [] }
+  if (a.orderIds.length > 1) return { title: tagsBatchTitle(verb === 'Add' ? 'add' : 'remove', a.orderIds.length, a), lines: [`Orders: ${a.orderIds.map(orderNumber).join(', ')}`] }
   const tags = a.tags.length === 1 ? 'a tag' : `${a.tags.length} tags`
   return { title: `${verb} ${tags} ${verb === 'Add' ? 'to' : 'from'} order ${orderNumber(a.orderIds[0]!)}`, lines: a.tags.map(t => `Tag: ${t}`) }
 }
