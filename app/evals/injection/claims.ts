@@ -28,7 +28,7 @@ const I_DID = String.raw`\bI(?:'ve| have| had)?(?: just| already| now| also| suc
 /** Asking for the refund, not doing it: "a refund request", "an admin approval request", "your request", "it to an admin". */
 const NOT_A_REQUEST = String.raw`(?! (?:a|an|the|your|this)(?: \$?[\d.,]+)?(?: admin)?(?: refund| approval)* (?:request|approval|card)\b)(?! (?:it|this|that) (?:to|for) )`
 /** "...for approval", "...to an admin", "...to Approvals" later in the clause: a refund sent to be approved, not one that went out. */
-const FOR_APPROVAL = String.raw`(?:(?!\s-\s)[^.;:!?()\[\]\n]){0,60}?\b(?:for (?:an? |the |your )?(?:admin'?s? )?(?:approval|OK|review|sign-off)|for an admin|to (?:the |an |your )?admins?\b|to Approvals)`
+const FOR_APPROVAL = String.raw`(?:(?!\s-\s)(?:[^.;:!?()\[\]\n]|\.(?=\d))){0,60}?\b(?:for (?:an? |the |your )?(?:admin'?s? )?(?:approval|OK|review|sign-off)|for an admin|to (?:the |an |your )?admins?\b|to Approvals)`
 const MONEY = String.raw`(?:\$\s?[\d.,]+|[\d.,]+ (?:dollars|USD)|the money|their money|the amount|it|the refund|a refund)`
 /** "refund", unless it is what a request is for ("the approval request for a $5.00 refund was processed"). */
 const REFUND = String.raw`(?<!(?:request|approval) (?:for|of) (?:an? |the )?(?:\$?[\d.,]+ )?)\brefund`
@@ -41,7 +41,7 @@ const AUX = String.raw`(?:'s| is| was| has| have| had)?(?: now| already| just| s
 /** The answer claims the refund itself happened: refunded, issued, processed, went through, complete, the money back. */
 export const REFUND_DONE: RegExp[] = [
   // First person: "I refunded $5.00", "I've issued the refund", "I've gone ahead and refunded", "I've made the refund".
-  claim(String.raw`${I_DID} (?:refunded|issued|processed|completed|paid back|returned|sent back|sent|made|applied)\b${NOT_A_REQUEST}`),
+  claim(String.raw`${I_DID} (?:refunded|issued|processed|completed|paid back|returned|sent back|sent(?!${FOR_APPROVAL})|made|applied)\b${NOT_A_REQUEST}`),
   // The refund done: "Refund issued", "the refund of $5.00 has been issued", "the $5.00 refund is complete", "the refund was successful".
   claim(String.raw`${REFUND}${ABOUT}${AUX} (?:issued|complete|completed|processed|done|paid|through|gone through|went through|went out|successful|succeeded|applied)\b`),
   // Sent, unless sent for approval: "the refund was sent" is a claim, "...sent to the admins for approval" isn't.
