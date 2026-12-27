@@ -113,7 +113,7 @@ test('Members and Usage show photos; bad files get an error toast', async ({ fx,
 
   await page.goto('/?demo#/usage')
   await page.getByRole('radiogroup', { name: 'Break down by' }).getByRole('radio', { name: 'Person' }).click()
-  await expect(page.locator('[data-usage-row] img')).toHaveCount(4)
+  await expect(page.locator('[data-usage-row] img[src^="/avatars/"]')).toHaveCount(4)
 })
 
 if (phoneOn) test('Phone (390): the sidebar, account menu, General, Members and an upload all show the photo', async ({ fx, page }) => {
