@@ -241,7 +241,8 @@ export interface TurnSeen {
 }
 export interface Seen { messages: string[]; ids: string[]; turns: Record<string, TurnSeen>; cards: Record<string, string>; job: string }
 
-const fileSeen = (f: TurnFile): string => `${f.name} (${f.fileId}, ${f.bytes} bytes, ${f.contentType}, preview ${f.previewPages ?? 'none said'})`
+/** The whole record, so a field it gets later is compared from that day. */
+const fileSeen = (f: TurnFile): string => `${f.name}: ${JSON.stringify(f, Object.keys(f).sort())}`
 const stepSeen = (label: string, tool: string | undefined, failed: boolean, ran: boolean): string =>
   `${label} [${tool ?? ''}]${failed ? ' failed' : ''}${ran ? ' ran' : ''}`
 const helperSeen = (h: HelperInfo): string =>

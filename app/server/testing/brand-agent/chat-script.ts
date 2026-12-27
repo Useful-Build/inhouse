@@ -32,6 +32,7 @@ export type Move =
   | { do: 'step'; end: 'ok' | 'error' | 'refused' | 'sent' | 'not sent' | 'open'; helper: boolean }
   | { do: 'helper starts' }
   | { do: 'helper ends'; well: boolean }
+  /** `pages`: of a deck's preview, or of any other file as counted when it was saved. */
   | { do: 'file'; deck: boolean; pages: number | null | 'unsaid' }
   | { do: 'file refused'; reason: FileRefusalReason }
   | { do: 'files left out' }
@@ -237,7 +238,7 @@ export class Play {
         // The runner uploads one file at a time and says so in that order, so each row is newer than the one before.
         await env.DB.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, preview_key, preview_bytes)
           VALUES (?, ?, 'output', ?, ?, ?, 10, ?, ?, 'pending', ?, NULL, ?, ?, ?)`).bind(id, chat, `outputs/${name}`, name, type, sha, `chats/${id}`, t.turn_id, h.clock.now + ++this.files, m.deck && m.pages !== null ? `chats/${id}.pdf` : null, m.deck && m.pages !== null ? 5 : null).run()
-        this.push({ type: 'file_saved', path: `outputs/${name}`, bytes: 10, contentType: type, sha256: sha }, ...(m.deck && m.pages !== 'unsaid' ? [ev.filePreview(`outputs/${name}`, sha, m.pages)] : []))
+        this.push({ type: 'file_saved', path: `outputs/${name}`, bytes: 10, contentType: type, sha256: sha, ...(!m.deck && typeof m.pages === 'number' && m.pages > 0 ? { parts: m.pages } : {}) }, ...(m.deck && m.pages !== 'unsaid' ? [ev.filePreview(`outputs/${name}`, sha, m.pages)] : []))
         return this.said(m)
       }
       case 'file refused':

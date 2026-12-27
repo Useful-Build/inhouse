@@ -13,7 +13,7 @@ import { fc } from '@fast-check/vitest'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { MessagePartSchema } from '../../../shared/contract/chat.ts'
 import type { MessagePart } from '../../../shared/contract/chat.ts'
-import { ChatEventSchema } from '../../../shared/contract/runs.ts'
+import { ChatEventSchema, TurnFileSchema } from '../../../shared/contract/runs.ts'
 import type { ChatEvent } from '../../../shared/contract/runs.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 import { HISTORY_PAGE } from '../../api/chats.ts'
@@ -139,9 +139,9 @@ function firstDifference(tab: Seen, stored: Seen, { unsaid, misplaced }: Allowed
 
 // ---------- the comparison over one script ----------
 
-/** Runs the script, then compares every tab with a reload. `faults`: with the known faults let through. Answers the kinds of event and part it made. */
-async function check(moves: readonly Move[], faults = true): Promise<{ events: Set<string>; parts: Set<string> }> {
-  const made = { events: new Set<string>(), parts: new Set<string>() }
+/** Runs the script, then compares every tab with a reload. `faults`: with the known faults let through. Answers the kinds of event and part it made, and the fields its files had. */
+async function check(moves: readonly Move[], faults = true): Promise<{ events: Set<string>; parts: Set<string>; fileFields: Set<string> }> {
+  const made = { events: new Set<string>(), parts: new Set<string>(), fileFields: new Set<string>() }
   await inAgent(async h => {
     const play = await new Play(h).open()
     const chat = { h, id: play.chat, owner: ASKER }
@@ -159,6 +159,7 @@ async function check(moves: readonly Move[], faults = true): Promise<{ events: S
       if (e.type === 'part') made.parts.add(e.part.type)
     }
     const stored = await readStored(chat)
+    for (const f of stored.files) for (const field of Object.keys(f)) made.fileFields.add(field)
     const after = storedSeen(chat, stored)
     const wrong = (why: string) => new Error(`${why}\n  the script:\n${play.log.map((l, i) => `    ${i + 1}. ${l}`).join('\n')}`)
     for (const size of [HISTORY_PAGE, 5]) {
@@ -182,7 +183,7 @@ const EVERYTHING: Move[] = [
   { do: 'step', end: 'ok', helper: false }, { do: 'step', end: 'error', helper: false }, { do: 'step', end: 'refused', helper: false }, { do: 'step', end: 'sent', helper: false }, { do: 'step', end: 'not sent', helper: false },
   { do: 'helper starts' }, { do: 'step', end: 'error', helper: true }, { do: 'helper ends', well: true }, { do: 'helper starts' }, { do: 'helper ends', well: false }, { do: 'helper starts' },
   { do: 'reload' },
-  { do: 'file', deck: false, pages: 'unsaid' }, { do: 'file', deck: true, pages: 3 }, { do: 'file', deck: true, pages: null }, { do: 'file', deck: true, pages: 'unsaid' }, { do: 'file refused', reason: 'too_large' },
+  { do: 'file', deck: false, pages: 4 }, { do: 'file', deck: true, pages: 3 }, { do: 'file', deck: true, pages: null }, { do: 'file', deck: true, pages: 'unsaid' }, { do: 'file refused', reason: 'too_large' },
   { do: 'card', card: 'routine' }, { do: 'card', card: 'memory' }, { do: 'propose' }, { do: 'propose' },
   { do: 'end', how: 'max_turns' }, { do: 'job progress' }, { do: 'say', parts: 1 }, { do: 'settle', as: 'sent' }, { do: 'end', how: 'session_crashed' }, { do: 'end', how: 'done' }, { do: 'settle', as: 'denied' }, { do: 'say', parts: 1 }, { do: 'reload' }, { do: 'end', how: 'done' },
   SEND, { do: 'say', parts: 1 }, { do: 'ask', card: 'in the turn' }, { do: 'reload' }, { do: 'answer' }, { do: 'say', parts: 1 }, { do: 'ask', card: 'after it' }, { do: 'answer' }, { do: 'end', how: 'sdk_error' },
@@ -232,6 +233,7 @@ describe('a reload shows the same chat a person watched live', () => {
     const kinds = (options: readonly { shape: { type: { value: string } } }[]) => options.map(o => o.shape.type.value).sort()
     expect([...made.events].sort(), 'a kind of event no script makes: add a move for it (chat-script.ts)').toEqual(kinds(ChatEventSchema.options))
     expect([...made.parts, ...Object.keys(NEVER_STORED)].sort(), 'a kind of part no script makes: add a move for it, or say in NEVER_STORED why no stored chat has one').toEqual(kinds(MessagePartSchema.options))
+    expect([...made.fileFields].sort(), 'a field of a saved file no script sends: send it from the `file` move (chat-script.ts)').toEqual(Object.keys(TurnFileSchema.shape).sort())
   })
 
   it.each(KNOWN_FAULTS)('still to fix: $sees', async ({ script, says }) => {
