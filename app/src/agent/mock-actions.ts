@@ -299,14 +299,14 @@ export class MockActions {
     const id = ROUTINE_ASK_ID
     const old = this.rows.find(r => r.card.id === id)
     if (old && old.card.state === 'waiting') return
-    const op = operationOf(POST)
+    const op = operationOf(POST), at = instant(this.h.now())
     const row: Row = {
       sendAtMs: null, items: [], waitingCan: ASK_CAN, operation: POST, routine,
       card: {
         id, rev: old ? old.card.rev + 1 : 1, kind: 'ask', state: 'waiting', title: 'Post to #ops-alerts in Slack', lines: [raw.routineAsk.line], tool: raw.tools[op.tool], records: 1,
-        reachesCustomer: false, reversible: op.reversible ?? true, chatId: null, askedBy: this.h.meId, askedAt: instant(this.h.now()), serverNow: instant(this.h.now()),
+        reachesCustomer: false, reversible: op.reversible ?? true, chatId: null, askedBy: this.h.meId, askedAt: at, serverNow: at,
         can: ASK_CAN, nudgeAlways: false, approverKind: 'person', alwaysForRoutine: true, alwaysCovers: raw.routineAsk.always,
-        routineRun: { routineId: routine.id, routineName: routine.name, runAt: instant(this.h.now()) },
+        routineRun: { routineId: routine.id, routineName: routine.name, runAt: at },
       },
     }
     this.rows = [...this.rows.filter(r => r.card.id !== id), row]
