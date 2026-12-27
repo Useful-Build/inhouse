@@ -227,6 +227,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             lists and its own person lists once; a quiet team, or an older change, tells it nothing),
             src/agent/http/live.property.test.ts (which lists a notice makes stale; each listener told once; a read
             never overlaps and the last change is always read; a held notice lands once on release),
+            src/agent/http/answers-in-any-order.property.test.ts (whatever order answers, notices and drops arrive in, chats,
+            the Library, settings, members, routines, memory, the bell, tools and skills end up as the server has them),
             src/agent/http/stream/heartbeat.test.ts (a silent socket is replaced, a live one kept, a server that never
             answered is left alone), server/api/socket.test.ts (the real object's runtime answers `ping` with `pong`),
             src/state/history-gap.test.ts (an open chat's history after a gap; a chat outside the list follows a run),

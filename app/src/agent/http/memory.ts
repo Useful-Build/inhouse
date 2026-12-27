@@ -25,6 +25,15 @@ export function findMemoryLine(data: MemoryData, key: string): { line: MemoryLin
 }
 
 /**
+ * The marks on forgotten lines (`state.forgot`) that still hold once `data` is read: the server lists no forgotten line,
+ * so one it lists was brought back elsewhere. The very same object when every mark stays, so nothing re-renders for it.
+ */
+export function stillForgotten(forgot: Record<string, true>, data: MemoryData): Record<string, true> {
+  const back = Object.keys(forgot).filter(key => findMemoryLine(data, key))
+  return back.length === 0 ? forgot : Object.fromEntries(Object.entries(forgot).filter(([key]) => !back.includes(key)))
+}
+
+/**
  * Routes 44 and 45: forgets the line (`forgotten: true`) or undoes that, at the rev last read. Answers the line as the
  * server holds it after the write; rejects with the transport's `AgentError` (a conflict carries `current`).
  */

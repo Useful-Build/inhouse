@@ -56,9 +56,11 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       lane: `chat:${temp.id}`,
       apply: s => (known ? s : { ...s, chats: [temp, ...s.chats].sort(byRecent) }),
       // A first message that carried the title saved the chat already, whichever answer comes first: the chat exists and
-      // its answer is running, so this save failing changes nothing and takes nothing back.
-      send: () => saveChat(this.http, k, body.data).catch(async (e: unknown) => { if (await this.savedByTurn.get(temp.id)) return null; throw e }),
-      done: (s, c) => (c === null ? s : { ...s, chats: replaceChat(s.chats, confirmChat(this.confirmed, c)).sort(byRecent) }),
+      // its answer is running, so this save failing changes nothing and takes nothing back. The same when the server has
+      // listed the chat since: only this save's answer was lost.
+      send: () => saveChat(this.http, k, body.data).catch(async (e: unknown) => { if (this.confirmed.has(`chat:${temp.id}`) || await this.savedByTurn.get(temp.id)) return null; throw e }),
+      done: (s, c) => (c === null ? s : this.settleChats(s, [confirmChat(this.confirmed, c)])),
+      // Its row goes even while a rename waits behind it: left in, it would read as a chat the server has.
       undo: s => (known ? s : { ...s, chats: s.chats.filter(c => c.id !== temp.id) }),
     })
     const mine = { title: temp.title, save: this.lanes.get(`chat:${temp.id}`) }
@@ -79,14 +81,19 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   /**
    * One chat's own answer, merged in when it lands. An answer from before the chat was deleted elsewhere can land after a
    * list read has dropped it: that one is left out, or the deleted chat would come back. A newer rev was restored since.
+   * Any other about a chat no longer listed (gone, or held as deleted) may be older or newer than a list read since: the
+   * list is asked again.
    */
   private async landChat<T>(id: string, answer: Promise<T>, chatOf: (a: T) => ChatSummary): Promise<T> {
     const holds = () => this.s.chats.some(c => c.id === id)
     const held = holds()
+    const { landed } = this.listWrites.chat
     const a = await answer
     const chat = chatOf(a)
     const dropped = held && !holds() && chat.rev <= ((this.confirmed.get(`chat:${id}`) as ChatSummary | undefined)?.rev ?? 0)
+    const unsure = !dropped && !this.s.chats.some(c => c.id === id && !c.deleted) && this.listWrites.chat.landed !== landed
     if (!dropped) this.patch({ chats: this.mergeChats([chat]) })
+    if (unsure) void this.refreshList('chat', true)
     return a
   }
   getChat = async (id: string, cursor?: string) => {
@@ -104,7 +111,14 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     await this.landChat(id, postOpened(this.http, id), chat => chat)
   }
 
-  /** What a refused chat write goes back to: the chat as the server last confirmed it, unless a later write to it is on screen. */
+  /** Chats as the server last confirmed them, once no other write to one is on its way (that one's change is on screen). */
+  private settleChats = (s: Slices, kept: readonly ChatSummary[]): Slices => ({ ...s, chats: kept.filter(c => this.writesTo(c.id) < 2).reduce(replaceChat, s.chats).sort(byRecent) })
+  /** The same after a refusal. One the server never confirmed goes: its start failed. */
+  private unsettleChats = (s: Slices, ids: readonly string[]): Slices => {
+    const back = ids.filter(id => this.writesTo(id) < 2)
+    const kept = back.flatMap(id => (this.confirmed.get(`chat:${id}`) as ChatSummary | undefined) ?? [])
+    return this.settleChats({ ...s, chats: s.chats.filter(c => !back.includes(c.id)) }, kept)
+  }
   private chatAs = (s: Slices, c: ChatSummary): Slices => ({ ...s, chats: replaceChat(s.chats, c).sort(byRecent) })
   private chatWrite(id: string, change: (c: ChatSummary) => ChatSummary, send: (k: Contract, rev: number) => Promise<ChatSummary>, k: Contract): Promise<void> {
     const have = this.s.chats.find(c => c.id === id)
@@ -114,13 +128,12 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       apply: s => this.chatAs(s, change(s.chats.find(c => c.id === id) ?? have)),
       // The rev as it is when the write leaves: an earlier write on this chat has answered by then.
       send: () => send(k, (this.confirmed.get(`chat:${id}`) as ChatSummary | undefined)?.rev ?? this.s.chats.find(c => c.id === id)?.rev ?? have.rev),
-      done: (s, c, others) => { const kept = confirmChat(this.confirmed, c); return others ? s : this.chatAs(s, kept) },
-      undo: (s, _before, others) => { const c = this.confirmed.get(`chat:${id}`) as ChatSummary | undefined; return others || !c ? s : this.chatAs(s, c) },
-      onConflict: (s, current, others) => {
+      done: (s, c) => this.settleChats(s, [confirmChat(this.confirmed, c)]),
+      undo: s => this.unsettleChats(s, [id]),
+      onConflict: (s, current) => {
         const c = k.ANSWERS.chat.safeParse(current)
         if (!c.success) return s
-        const kept = confirmChat(this.confirmed, c.data)
-        return others ? s : this.chatAs(s, kept)
+        return this.settleChats(s, [confirmChat(this.confirmed, c.data)])
       },
     })
   }
@@ -140,8 +153,8 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       field: `chats:${[...ids].sort().join(',')}`,
       apply: s => mark(s, deleted),
       send: () => postDeleted(this.http, k, ids, deleted),
-      done: (s, r) => ({ ...s, chats: r.items.map(c => confirmChat(this.confirmed, c)).reduce(replaceChat, s.chats).sort(byRecent) }),
-      undo: s => ({ ...s, chats: s.chats.map(c => (ids.includes(c.id) ? ((this.confirmed.get(`chat:${c.id}`) as ChatSummary | undefined) ?? c) : c)) }),
+      done: (s, r) => this.settleChats(s, r.items.map(c => confirmChat(this.confirmed, c))),
+      undo: s => this.unsettleChats(s, ids),
     })
   }
   deleteChats = this.needs((k, ids: string[]) => this.deleteOrRestore(k, ids, true))
@@ -297,8 +310,9 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       onConflict: (st, current) => {
         if (current === null) return remove(st)
         const skill = k.ANSWERS.skill.safeParse(current)
+        // As for the sharing below: a refusal older than what a read has shown since says nothing new.
         return skill.success && skill.data.id === id
-          ? { ...st, skills: st.skills.map(x => x.id === id ? skill.data : x) }
+          ? { ...st, skills: st.skills.map(x => x.id === id && !(x.rev !== undefined && skill.data.rev !== undefined && x.rev > skill.data.rev) ? skill.data : x) }
           : st
       },
     })
@@ -352,13 +366,15 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   setToolPaused = (key: string, paused: boolean): Promise<void> => {
     const id = this.s.tools?.details[key]?.accountId
     if (!id) return guard(Promise.reject(new AgentError(NOT_FOUND, MESSAGE[NOT_FOUND])))
-    const was = this.s.tools?.details[key]?.paused ?? false
+    const lane = `tool:${id}`
+    // What a refusal goes back to: with an earlier press still on its way, what shows isn't the server's word.
+    if (this.depthOf(lane) === 0) this.confirmed.set(lane, this.s.tools?.details[key]?.paused ?? false)
     return this.write({
-      lane: `tool:${id}`,
+      lane,
       apply: s => ({ ...s, tools: withPaused(s.tools, key, paused) }),
       send: async () => putToolPaused(this.http, await this.http.contract(), id, paused),
-      done: (s, r) => ({ ...s, tools: withPaused(s.tools, key, r.paused) }),
-      undo: s => ({ ...s, tools: withPaused(s.tools, key, was) }),
+      done: (s, r, others) => { this.confirmed.set(lane, r.paused); return others ? s : { ...s, tools: withPaused(s.tools, key, r.paused) } },
+      undo: s => ({ ...s, tools: withPaused(s.tools, key, this.confirmed.get(lane) === true) }),
     })
   }
   /** The hub account id a tool key names: a connected or being-connected tool's detail, or a catalog tool's. */
@@ -469,6 +485,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const after: 'live' | 'gone' = to === 'delete' ? 'gone' : 'live'
     const before: 'live' | 'gone' = to === 'delete' ? 'live' : 'gone'
     const flight = this.libraryInFlight
+    const queued = flight.size > 0
     for (const id of ids) flight.set(id, (flight.get(id) ?? 0) + 1)
     /** This write's files that a later queued write also names: that write decides their side. */
     const named = () => new Set(ids.filter(id => (flight.get(id) ?? 0) > 1))
@@ -484,7 +501,8 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       apply: s => place(s, to === 'delete' ? rowsOf(s).map(f => ({ ...f, deletedAt })) : rowsOf(s), after),
       send: () => postLibraryWrite(this.http, k, to, ids.map(id => ({ id, ifRev: there(this.s, id)?.rev ?? 1 }))),
       done: (s, r) => settle(s, r.items, after),
-      undo: s => settle(s, rowsOf(s), before),
+      // Behind another write that was refused too, the files never moved: only the server says which side they are on.
+      undo: s => { this.libraryRelist ||= queued; return settle(s, rowsOf(s), before) },
       onConflict: (s, current) => {
         const c = k.ANSWERS.libraryFiles.safeParse(current)
         this.libraryRelist = true
@@ -494,7 +512,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const finish = () => {
       for (const id of ids) { const n = (flight.get(id) ?? 1) - 1; if (n > 0) flight.set(id, n); else flight.delete(id) }
       this.libraryWritesDone++
-      if (this.libraryRelist) { this.libraryRelist = false; if (this.libraryShown) void this.loadLibrary() }
+      if (this.libraryRelist) { this.libraryRelist = false; void this.refreshList('library', true) }
     }
     void run.then(finish, finish)
     return run
@@ -650,7 +668,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       done: (s, st, others) => settle(st === null ? s : this.withRoutine(s, st.routine, what === 'delete'), others, s),
       undo: (s, _before, others) => settle(s, others, s),
       // A restored routine goes back to its place in the server's order (newest first), which only the list knows.
-      after: what === 'restore' ? () => this.loadRoutines() : undefined,
+      after: what === 'restore' ? () => this.loadRoutines(true) : undefined,
       onConflict: (s, current, others) => {
         const st = k.ANSWERS.routineState.safeParse(current)
         // Refused: it's still where it was before this write (deleted for a restore, live for a delete).

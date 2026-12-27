@@ -49,8 +49,15 @@ export class HttpAgentWrites extends HttpAgentReads {
     const field = o.field ?? lane
     const prior = lane ? this.lanes.get(lane) : undefined
     if (field) this.depth.set(field, (this.depth.get(field) ?? 0) + 1)
+    let counted = field !== undefined
+    const settle = () => {
+      if (!counted || !field) return
+      counted = false
+      const n = (this.depth.get(field) ?? 1) - 1
+      if (n > 0) this.depth.set(field, n); else this.depth.delete(field)
+    }
     const others = () => field !== undefined && (this.depth.get(field) ?? 0) > 1
-    const guarded = HttpAgent.guardedList(lane)
+    const guarded = HttpAgent.guardedList(lane) ?? HttpAgent.guardedList(field)
     const w = guarded ? this.listWrites[guarded] : null
     let finished = () => {}
     let sending = () => {}
@@ -66,11 +73,15 @@ export class HttpAgentWrites extends HttpAgentReads {
         const answer = await o.send()
         this.commit(o.done(this.s, answer, others()))
         finished()
+        // Its answer is in, so what `after` reads (or any read meanwhile) is newer than what it showed.
+        settle()
         await o.after?.()
       } catch (e) {
         finished()
         const err = e instanceof AgentError ? e : new AgentError('unknown', MESSAGE.unknown)
         const undone = !prior && this.s === mine ? before : o.undo(this.s, before, others())
+        // Queued behind another write, it found that one's change on screen, not what the server has: the list is read again.
+        if (prior && w) w.dirty = true
         this.commit(err.current !== undefined && o.onConflict ? o.onConflict(undone, err.current, others()) : undone)
         throw this.fail(err)
       } finally {
@@ -78,7 +89,7 @@ export class HttpAgentWrites extends HttpAgentReads {
         // A read of this list was given up on (or taken as it came) while writes were on their way: the last one reads it
         // again, without holding up this write.
         if (guarded && w?.dirty && w.queued.size === 0) { w.dirty = false; void this.refreshList(guarded, true) }
-        if (field) { const n = (this.depth.get(field) ?? 1) - 1; if (n > 0) this.depth.set(field, n); else this.depth.delete(field) }
+        settle()
       }
     })()
     if (lane) {
@@ -571,9 +582,11 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
   /**
    * One routine as the server answered it, in whichever list it belongs to now (`deleted`: it's in the trash). An answer
-   * without `last` keeps the one on screen (a write never changes which run ended last).
+   * without `last` keeps the one on screen (a write never changes which run ended last). One older than what a read has
+   * shown since changes nothing.
    */
   protected withRoutine(s: Slices, answered: RoutineDef, deleted: boolean): Slices {
+    if ([...s.routines, ...s.routinesGone].some(x => x.id === answered.id && x.rev > answered.rev)) return s
     const last = answered.last ?? this.lastOf(s, answered.id)
     const r: RoutineDef = { ...answered, ...(last ? { last } : {}) }
     const live = s.routines.filter(x => x.id !== r.id)
@@ -602,7 +615,9 @@ export class HttpAgentWrites extends HttpAgentReads {
     if (!found || found.deleted) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
     const was = this.s.state.toggles[`r:${id}`] ?? true
     const take = (s: Slices, st: { routine: RoutineDef; enabled: boolean }, others: boolean) => {
-      const next = this.withRoutine(s, st.routine, false)
+      const took = this.withRoutine(s, st.routine, false)
+      // A delete pressed since is on screen: its own answer settles it.
+      const next = this.depthOf(`routine:${id}`) > 0 ? { ...took, state: { ...took.state, routinesDeleted: s.state.routinesDeleted } } : took
       return others ? next : this.withToggle(next, id, st.enabled)
     }
     return this.write({
