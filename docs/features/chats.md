@@ -1095,7 +1095,7 @@ Chat: answer actions
             into both builds, with the font as bytes) under a no-network policy, and that script locks the page as it
             starts (a second policy with no script source at all, so its own address can't be asked for again with data
             in the query), so nothing a diagram asks for (an image shape, an image in a label, an address in its style,
-            which the frame also makes inert before Mermaid sees it) leaves the browser, and script in the frame can't
+            which the frame also makes inert across multiline and early-ending directives) leaves the browser, and script in the frame can't
             navigate it anywhere, open a window or navigate the app; its one window message is `ready` from the drawing
             frame's window, carrying a MessagePort, and every draw and answer goes over that port in the protocol's
             exact shapes (a page the frame navigates to can't answer); the frame is ready on that `ready`, never by
@@ -1361,7 +1361,7 @@ Chat: answer actions
             their `_headers` blocks, and no drawing page route), `build-support/figure-class-prefix.test.ts`,
             `src/diagram-frame/style-addresses.test.ts`, `diagram-svg.property.test.ts` (any text is written so XML
             reads it), `diagram-svg.test.ts` (hostile figures, CSS held to the figure, ids and references kept to the
-            figure, the same safe tree as HTML and XML, the narrowed source check, jsdom), `diagram-config.test.ts` (the
+            figure, the same safe tree as HTML and XML, a date axis that invents an address, the narrowed source check, jsdom), `diagram-config.test.ts` (the
             config lock, real Mermaid), `diagram-remount.test.ts` (a finished answer doesn't remount or redraw its
             diagram), e2e/diagram-states.spec.ts (a fence Mermaid can't parse says its syntax has a mistake over its
             source and logs it; Expand by keyboard and both downloads with their file types; a theme change draws the
@@ -1451,9 +1451,9 @@ Chat: answer actions
             says to send less), so its checks remove their addresses; a diagram's labels are read as Mermaid 12.3.0
             decodes them, checked by drawing fixed and generated labels with real Mermaid under jsdom (six layout
             stubs), not in a browser: the reading covers the spellings found so far, so a Mermaid upgrade, or a spelling
-            the generator doesn't make, can draw an address the check didn't read (refusing a figure whose text holds an
-            address its source doesn't spell, in `tidySvg`, is a later package; d3 drawing a token's digits from a
-            task's date through `axisFormat` is one it would catch); the fail-closed rules cost some clean diagrams, by
+            the generator doesn't make, can draw an address the check didn't read. Before display or export, `tidySvg`
+            refuses a figure whose text, title or description holds an HTTP, HTTPS or www. address absent from the
+            source after decoding entities and joining wrapped lines. The fail-closed rules cost some clean diagrams, by
             decision: one that holds an address and also `<<interface>>`, `a <b` or `<span style=...>` is removed, and
             so is any diagram with a directive on a line of text; since #965, a link with no path in a round, curly,
             circle or hexagon node followed by short nodes and a glued edge (`A("https://shop.example.test")`,
