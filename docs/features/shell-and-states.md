@@ -743,6 +743,15 @@ Visual and a11y
   Expected: visual shots match the Linux baselines in light and dark; axe finds no new WCAG 2.1 A or AA issue
   Covered:  e2e/visual.spec.ts, e2e/a11y.spec.ts
 
+Layout at every desktop size
+  Path:     every state in `e2e/states.ts`, at 1100x700, 1280x800, 1440x900 and 1920x1080
+  Selector: every text, control and open pop-up (the rules are in `e2e/support/layout-rules.ts`)
+  Expected: nothing scrolls sideways; no text is cut without a sign, spills out of its card, or is shortened with nowhere to
+            read the rest; every control can be reached with nothing over it; what's drawn stays put while the page
+            settles; Escape on a pop-up leaves the focus on something real
+  Covered:  e2e/layout-sweep.spec.ts (the demo, light)
+  Gaps:     the faults there today are the spec's `KNOWN` list, each with its reason
+
 Motion (30 fps)
   Path:     send, stream and finish an answer
   Selector: every animation frame's scrollTop, scrollHeight and last message bottom
