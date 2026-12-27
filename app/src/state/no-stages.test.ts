@@ -4,16 +4,12 @@
 //  2. the demo stops locking what its stage doesn't reach;
 //  3. a tool's page in the product offers "Do by itself" (a later stage's ability) or tags an ability with a stage;
 //  4. an Activity line is hidden in the product because of the stage it was written for, or shown in the demo below it;
-//  5. Today in the product says "approved" or "caught up" over the morning check's cards, which nobody approved (their
-//     drafts are placeholders, server/today/problem.ts);
-//  6. a tool's page in the product claims drafting while no write operation on it is enabled, or hides it once one is.
+//  5. a tool's page in the product claims drafting while no write operation on it is enabled, or hides it once one is.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { ActivityLine, AgentData, Instant, StageIndex, ToolDetail } from '../agent/types'
-import { STAGE_TAGS, activityRows, lookIds, stageLocked, todayCopy, toolAccess, toolView } from './derive'
-import { cardProblem } from '../../server/today/problem'
+import { STAGE_TAGS, activityRows, stageLocked, toolAccess, toolView } from './derive'
 import type { Ctx } from './derive'
-import { setNow } from './display'
 
 const stub = new HttpAgent()
 const EMPTY = stub.read()
@@ -59,32 +55,6 @@ describe("a tool's abilities and access", () => {
       expect(toolAccess(ctx, 'shopify')).toBe('Read, plus drafts you approve')
     }
     expect(toolAccess(ctxOf(0, false, { tools: toolsWith(true) }), 'shopify')).toBe('Read only')
-  })
-})
-
-describe("Today over the morning check's cards (placeholder drafts)", () => {
-  const item = { ...cardProblem({ cause: 'not_run', localDate: '2026-11-26', hashed: 'h1', clock: null, atMs: Date.parse('2026-11-26T11:00:00.000Z'), areas: [], tooMany: false }, 'p_status', 'USD') }
-  const found = { ...cardProblem({ cause: 'failed', localDate: '2026-11-26', hashed: 'h2', clock: '6:00 AM', atMs: Date.parse('2026-11-26T11:00:00.000Z'), areas: [], tooMany: false }, 'p_found', 'USD'), title: 'Two late orders' }
-  const approvedClaim = /approved|caught up/i
-  setNow(() => Date.parse('2026-11-26T15:00:00.000Z'))
-  test('one card: the product says it needs you, with "1 to look at", never approved', () => {
-    const ctx = ctxOf(1, true, { problems: [item] })
-    expect(lookIds(ctx)).toEqual(['p_status'])
-    const c = todayCopy(ctx)
-    expect(c.headline).toBe('1 thing needs you today.')
-    expect(c.countLabel).toBe('1 to look at')
-    expect(`${c.headline} ${c.countLabel}`).not.toMatch(approvedClaim)
-  })
-  test('two cards, then one set aside: the count follows what is still shown', () => {
-    const ctx = ctxOf(1, true, { problems: [item, found] })
-    expect(todayCopy(ctx)).toMatchObject({ headline: '2 things need you today.', countLabel: '2 to look at' })
-    const aside = ctxOf(1, true, { problems: [item, found] })
-    const withAside = { ...aside, agent: { ...aside.agent, setAside: { p_found: { reason: 'dismissed', at: { iso: '2026-11-26T12:00:00.000Z', ms: Date.parse('2026-11-26T12:00:00.000Z') }, by: 'm_a' } } } } as unknown as Ctx
-    expect(lookIds(withAside)).toEqual(['p_status'])
-    expect(todayCopy(withAside)).toMatchObject({ headline: '1 thing needs you today.', countLabel: '1 to look at' })
-  })
-  test('the demo has none to look at: its Act copy is unchanged', () => {
-    expect(lookIds(ctxOf(1, false, { problems: [item] }))).toEqual([])
   })
 })
 

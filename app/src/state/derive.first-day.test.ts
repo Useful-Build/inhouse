@@ -12,7 +12,7 @@ import { describe, expect, vi } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import { isFirstDayScenario, SCENARIOS } from '../agent/types'
 import type { AgentData, Instant, Scenario, StageIndex, ToolDetail, ToolsData } from '../agent/types'
-import { emptyToolsNote, flags, isFirstDay, listState, modelsReady, noToolsYet, pendingIds, todayCopy, toolState, toolView } from './derive'
+import { emptyToolsNote, flags, isFirstDay, listState, modelsReady, noToolsYet, pendingIds, toolState, toolView } from './derive'
 import type { Ctx } from './derive'
 import { fmtWeekday } from '../lib/format'
 import { display, setNow } from './display'
@@ -62,9 +62,6 @@ describe('a real first-day agent, from its data alone', () => {
     expect(f.isLoading).toBe(false)
     expect(f.noData).toBe(true)
     expect(pendingIds(ctx)).toEqual([])
-    const copy = todayCopy(ctx)
-    expect(copy.greeting).toBe('Welcome, Ada.')
-    expect(copy.headline).toBe("We're setting up your Inhouse agent.")
   })
 
   test('is never at the cap, even with the cap set to $0', () => {
@@ -78,13 +75,6 @@ describe('a real first-day agent, from its data alone', () => {
     const f = flags(ctx)
     expect(f.isFirst).toBe(false)
     expect(f.noData).toBe(false)
-    expect(todayCopy(ctx).greeting).toBe('Good morning, Ada.')
-    // The greeting follows the app's clock: morning from 5:00, afternoon from 12:00, evening from 17:00 until 4:59.
-    for (const [h, m, part] of [[4, 59, 'evening'], [5, 0, 'morning'], [11, 59, 'morning'], [12, 0, 'afternoon'], [16, 59, 'afternoon'], [17, 0, 'evening'], [0, 0, 'evening']] as const) {
-      clockAt(h, m)
-      expect(todayCopy(ctx).greeting).toBe(`Good ${part}, Ada.`)
-    }
-    clockAt(8)
     expect(toolView(ctx, 'ads').listLine).toBe(`Live by ${fmtWeekday(LIVE_BY, display())}`)
     expect(flags(ctxOf(afterFirstTool(), 1, { 's:cap': '$0' })).cap).toBe(true)
   })
@@ -147,14 +137,6 @@ describe('day one with nothing connected: only a brand the server holds nothing 
     }
     // Every card set aside leaves no cards, but the run happened.
     expect(isFirstDay(withData({ routines: [routine({ result: 'found 1 thing' })] }))).toBe(false)
-  })
-
-  test('with cards but no connected list the stage-0 line names no tools and has no empty list or double space', () => {
-    const ctx = ctxOf(withData({ problems: [card('p1')], routines: [routine({ result: 'found 1 thing' })] }), 0)
-    const { headSub } = todayCopy(ctx)
-    // Nothing it can say for sure (no "this morning", no "changed nothing").
-    expect(headSub).toBe('')
-    expect(headSub).not.toMatch(/ {2}|read\s+and/)
   })
 
   test('screens may claim "no tools connected" on day one only, not when the server holds Today data', () => {
@@ -245,7 +227,6 @@ describe('lists being read are not empty lists (U-03)', () => {
       const data = withRes({ [k]: { status: 'loading' } })
       expect(isFirstDay(data), k).toBe(false)
       expect(flags(ctxOf(data)).isLoading, k).toBe(true)
-      expect(todayCopy(ctxOf(data)).headline, k).not.toMatch(/setting up/)
     }
   })
   test('a failed read is not day one and not loading: the page shows its error', () => {

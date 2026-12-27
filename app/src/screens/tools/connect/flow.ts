@@ -19,8 +19,6 @@ export const sameAddress = (a: string, b: string): boolean => {
 
 /** A connection's account id, `mcp:<slug>`. */
 export const idOfSlug = (slug: string): string => `mcp:${slug}`
-/** The slug in a connection's account id, or null for any other id. */
-export const slugOfId = (id: string): string | null => /^mcp:([a-z][a-z0-9]{1,23})$/.exec(id)?.[1] ?? null
 
 export type Address = { ok: true; url: string } | { ok: false; text: string }
 

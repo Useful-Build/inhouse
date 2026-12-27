@@ -12,7 +12,7 @@ import type { ConnectionTool } from '../../../agent/types'
 import { reviewGroups } from '../page/levels'
 import {
   RESERVED_SLUGS, appWhere, credentialProblem, foundOf, foundSub, keyWhere, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, defaultName, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
-  signInHost, slugOfId, slugOfName, personalSlugOf, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, usableLine, connectDefaults,
+  signInHost, slugOfName, personalSlugOf, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, usableLine, connectDefaults,
 } from './flow'
 import { CATALOG } from '../../../../shared/catalog'
 import { KNOWN_ENDPOINTS } from '../../../../shared/known-logo'
@@ -131,10 +131,8 @@ describe('names', () => {
     expect(long).toMatch(/^[a-z][a-z0-9]{1,23}$/)
   })
 
-  test('the reserved slugs are the contract\'s, and an id round-trips only for a well-formed slug', () => {
+  test('the reserved slugs are the contract\'s', () => {
     expect([...RESERVED_SLUGS].sort()).toEqual([...RESERVED_CONNECTION_SLUGS].sort())
-    expect(slugOfId('mcp:kestrel')).toBe('kestrel')
-    for (const bad of ['slack:workspace', 'mcp:', 'mcp:K', 'mcp:a', 'mcp:a-b', 'mcp:kestrel:x']) expect(slugOfId(bad), bad).toBeNull()
   })
 })
 

@@ -71,5 +71,3 @@ export const CONNECT_REASONS = [
 ] as const
 
 export type ConnectReason = (typeof CONNECT_REASONS)[number]
-
-export const isConnectReason = (v: unknown): v is ConnectReason => typeof v === 'string' && (CONNECT_REASONS as readonly string[]).includes(v)
