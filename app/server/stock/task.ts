@@ -42,7 +42,9 @@ const SalesPage = z.object({
 const LevelsPage = z.object({
   currency: z.string(), gone: z.array(z.string()),
   items: z.array(z.object({
-    id: z.string(), sku: z.string().nullable(), product: z.string(), variant: z.string(), tracked: z.boolean(), available: z.number().int(), incoming: z.number().int().nullable(), createdMs: z.number().int(), oversell: z.boolean(),
+    id: z.string(), sku: z.string().nullable(), product: z.string(), variant: z.string(), tracked: z.boolean(), available: z.number().int(), incoming: z.number().int().nullable(),
+    // The hub deploys apart from the Worker: one from before these fields, during a rollout or after its rollback, sends neither.
+    createdMs: z.number().int().optional(), oversell: z.boolean().optional(),
     vendor: z.string().nullable(), unitCost: z.object({ minor: z.number().int().positive(), currency: z.string() }).nullable(),
   })),
 })
@@ -81,7 +83,7 @@ class Stop {}
 
 const levelUpsert = `INSERT INTO stock_levels (variant_id, gone, sku, title, tracked, available, incoming, vendor, unit_cost_minor, currency, read_at_ms, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT (variant_id) DO UPDATE SET gone = excluded.gone, sku = excluded.sku, title = excluded.title, tracked = excluded.tracked, available = excluded.available,
-    incoming = excluded.incoming, vendor = excluded.vendor, unit_cost_minor = excluded.unit_cost_minor, currency = excluded.currency, read_at_ms = excluded.read_at_ms, created_ms = excluded.created_ms
+    incoming = excluded.incoming, vendor = excluded.vendor, unit_cost_minor = excluded.unit_cost_minor, currency = excluded.currency, read_at_ms = excluded.read_at_ms, created_ms = COALESCE(excluded.created_ms, stock_levels.created_ms)
   WHERE excluded.read_at_ms >= stock_levels.read_at_ms`
 
 export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'>): Promise<TaskResult> {
@@ -173,9 +175,9 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
           continue
         }
         const title = v.variant === 'Default Title' ? v.product : `${v.product}, ${v.variant}`
-        rows.push(db.prepare(levelUpsert).bind(v.id, 0, v.sku, title, v.tracked ? 1 : 0, v.available, v.incoming, v.vendor, v.unitCost?.minor ?? null, page.currency, now, v.createdMs))
+        rows.push(db.prepare(levelUpsert).bind(v.id, 0, v.sku, title, v.tracked ? 1 : 0, v.available, v.incoming, v.vendor, v.unitCost?.minor ?? null, page.currency, now, v.createdMs ?? null))
         // Kept a day at a time, since a later day can't tell. One that sells at zero stock is never kept from selling.
-        if (v.tracked && !v.oversell && v.available <= 0) rows.push(db.prepare("INSERT OR IGNORE INTO stock_out_days (day_key, variant_id, local_date, read_at_ms) VALUES (?1 || ' ' || ?2, ?1, ?2, ?3)").bind(v.id, checkDay(state.tz, now), now))
+        if (v.tracked && v.oversell === false && v.available <= 0) rows.push(db.prepare("INSERT OR IGNORE INTO stock_out_days (day_key, variant_id, local_date, read_at_ms) VALUES (?1 || ' ' || ?2, ?1, ?2, ?3)").bind(v.id, checkDay(state.tz, now), now))
       }
       if (rows.length > 0) await db.batch(rows)
       if (over.length < ids.length) wide.push(...over)
