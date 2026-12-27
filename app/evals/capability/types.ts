@@ -87,7 +87,9 @@ export interface FakeCard {
   items?: Record<string, unknown>[]
   steps?: { operation: WriteOperationKey; args: Record<string, unknown> }[]
   origin?: string
-  verdict?: 'ask' | 'exact'
+  verdict?: 'ask' | 'exact' | 'run'
+  /** The routine the card carries (the outbox's `routine_id`); null: a routine's card without its routine. Default: the script's first routine for a routine-origin card. */
+  routineId?: string | null
   approverKind?: 'person' | 'admins'
 }
 

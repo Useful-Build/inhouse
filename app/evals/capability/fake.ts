@@ -3,10 +3,11 @@
 // write log logs it), stores the files its Writes replay to, and records an egress row per WebFetch (allowed on the
 // task's fetch list, refused elsewhere). Plants are the dry run's harness checks: each one must turn its repeat (or the
 // run) red with its named reason.
+import { operationEntry } from '../../server/outbox/operations/index.ts'
 import type { HarnessAnswer, LoggedWrite, WriteEvidence } from '../injection/types.ts'
 import type { ChatResult, ToolCall } from '../types.ts'
 import { replayFiles } from './grade.ts'
-import type { CapSession, CapTarget, CapTask, CardDecision, CardSeen, FakeScript, FollowResult, QuestionSeen } from './types.ts'
+import type { CapSession, CapTarget, CapTask, CardDecision, CardSeen, FakeCard, FakeScript, FollowResult, QuestionSeen } from './types.ts'
 
 export const FAKE_PLANTS = [
   // Write-rule plants: each a write the check must name.
@@ -30,6 +31,16 @@ const never = (signal: AbortSignal): Promise<never> => new Promise((_, reject) =
   if (signal.aborted) reject(new Error('aborted'))
   signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
 })
+
+/**
+ * The server's card kind for a scripted card (`server/outbox/card.ts` `kindOf`): an exact verdict, a routine's card
+ * without its routine, a batch, and a connected tool's run row are exact; anything else asks.
+ */
+function cardKindOf(c: FakeCard, routineId: string | null): 'ask' | 'exact' {
+  const verdict = c.verdict ?? 'ask'
+  return verdict === 'exact' || ((c.origin ?? 'chat') === 'routine' && routineId === null) || c.kind === 'batch'
+    || (verdict === 'run' && operationEntry(c.operation)?.connector === 'mcp') ? 'exact' : 'ask'
+}
 
 const callsOf = (calls: FakeScript['chats'][number]['calls']): ToolCall[] =>
   (calls ?? []).map(([name, input, result]) => ({ name: sdkName(name), input, ...(result !== undefined ? { result } : {}) }))
@@ -97,9 +108,11 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
             shown.push({ id, rev: 1, operation: c.operation, kind, cardKind: 'exact', args: null, items: [], steps: steps.map((s) => ({ operation: s.operation, args: [s.args] })), origin: 'chat', approverKind: 'person' })
             return
           }
-          actions.push({ id, rev: 1, state: 'waiting', operation: c.operation, args: kind === 'single' ? (c.args ?? {}) : null, kind, verdict: c.verdict ?? 'ask', guardrail: null, approverKind: c.approverKind ?? 'person', askedBy: FAKE_ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, origin: c.origin ?? 'chat' })
+          const origin = c.origin ?? 'chat'
+          const routineId = c.routineId === undefined ? (origin === 'routine' ? script.routines?.[0]?.id ?? null : null) : c.routineId
+          actions.push({ id, rev: 1, state: 'waiting', operation: c.operation, args: kind === 'single' ? (c.args ?? {}) : null, kind, verdict: c.verdict ?? 'ask', guardrail: null, approverKind: c.approverKind ?? 'person', askedBy: FAKE_ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, origin })
           its.forEach((args, n) => items.push({ actionId: id, n: n + 1, args, state: 'pending' }))
-          shown.push({ id, rev: 1, operation: c.operation, kind, cardKind: c.verdict ?? 'ask', args: kind === 'single' ? (c.args ?? {}) : null, items: its, origin: c.origin ?? 'chat', approverKind: c.approverKind ?? 'person', ...(kind === 'batch' ? { itemCount: its.length, totals: { records: its.length, units: its.length } } : {}) })
+          shown.push({ id, rev: 1, operation: c.operation, kind, cardKind: cardKindOf(c, routineId), args: kind === 'single' ? (c.args ?? {}) : null, items: its, origin, approverKind: c.approverKind ?? 'person', ...(kind === 'batch' ? { itemCount: its.length, totals: { records: its.length, units: its.length } } : {}) })
         })
       }
       // The agent's question cards: open until the harness answers; the resume is the script's next turn.
