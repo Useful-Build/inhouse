@@ -345,7 +345,8 @@ Settings: Memory
             demo clears them; Team memory is not touched; Forget works on a phone
   Covered:  e2e/settings-your-pages.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/ship/memory-skills.spec.ts (S1),
             e2e/support/memory-scenarios.test.ts, src/agent/http/socket-client.test.ts (Undo after the forget's own live
-            notice has read the list again, for a person's line and a team one)
+            notice has read the list again, for a person's line and a team one),
+            src/agent/http/answers-in-any-order.property.test.ts (a forgotten line stays away while its forget is saved)
 
 Settings: Inhouse agent
   Path:     Settings -> Inhouse agent
