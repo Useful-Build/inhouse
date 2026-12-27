@@ -1895,10 +1895,13 @@ Chat: See all and management
             row under the list while it does, and "Couldn't load your older tasks." with Retry when a page fails, so "No
             tasks match" is only said once every task is read; rename, pin, copy link, delete with Undo, bulk delete
             (Select all takes every task, however many); demo open-chat bar offers
-            Export (hidden in product); a reload keeps changes until Reset demo
+            Export (hidden in product); a reload keeps changes until Reset demo. "Task pinned", "Task unpinned" and
+            "Deleted N tasks" show once the server has taken the change: a refused one shows only the refusal, and N (with
+            its Undo) counts only what was deleted
   Covered:  e2e/chats-manage.spec.ts, e2e/real/product-hides.spec.ts (no Export), e2e/sample-data.spec.ts,
             src/screens/chat/ChatList.paging.test.ts (an older task found, a failed page and Retry, a list that couldn't
             be read, Select all over 51 tasks), src/agent/http/chat-client.test.ts (the pages, the pins),
+            src/state/store-refusals.test.ts (a refused delete or pin, a delete with one group refused),
             server/api/chats.test.ts (older pinned tasks come with the first page)
   Gaps:     the product-side hide isn't checked in a browser (dropping its guard in TopBar.tsx fails no
             test); a task past the first page deleted in another tab stays listed until

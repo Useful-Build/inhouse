@@ -1026,8 +1026,11 @@ Today: Not a problem, and the check's rules
             The demo: Normal's check left out 2 late orders by one of its three rules; its rules are in memory, and Reset demo
             brings the first three back. Activity shows each rule added or removed.
             The phone's More menu and the problem panel ask the same question. Undo from Activity or the toast
-            also removes a rule made with that dismissal during this visit.
+            also removes a rule made with that dismissal during this visit. From the problem panel's window, "Dismissed
+            for today." or "Rule saved." (with Undo) shows once the server has taken the dismissal; a refused one shows
+            only the refusal.
   Covered:  e2e/today-ring.spec.ts (the flow, and the line to the window with axe and screenshots in light and dark),
+            src/screens/today/not-a-problem.test.ts (no message for a refused dismissal),
             src/screens/today/today-page.test.ts, src/overlays/ProblemPanel.test.ts, src/overlays/check-rules.test.ts, src/agent/http/today.test.ts; the server
             side is "Today: the team's rules for the store check (server)"
   Gaps:     after a reload Undo brings back the card but leaves the rule
