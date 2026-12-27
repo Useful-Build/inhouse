@@ -79,7 +79,8 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   /**
    * One chat's own answer, merged in when it lands. An answer from before the chat was deleted elsewhere can land after a
    * list read has dropped it: that one is left out, or the deleted chat would come back. A newer rev was restored since.
-   * Any other that a list read since doesn't hold may be older or newer than that read: the list is asked again.
+   * Any other about a chat no longer listed (gone, or held as deleted) may be older or newer than a list read since: the
+   * list is asked again.
    */
   private async landChat<T>(id: string, answer: Promise<T>, chatOf: (a: T) => ChatSummary): Promise<T> {
     const holds = () => this.s.chats.some(c => c.id === id)
@@ -88,7 +89,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const a = await answer
     const chat = chatOf(a)
     const dropped = held && !holds() && chat.rev <= ((this.confirmed.get(`chat:${id}`) as ChatSummary | undefined)?.rev ?? 0)
-    const unsure = !dropped && !holds() && this.listWrites.chat.landed !== landed
+    const unsure = !dropped && !this.s.chats.some(c => c.id === id && !c.deleted) && this.listWrites.chat.landed !== landed
     if (!dropped) this.patch({ chats: this.mergeChats([chat]) })
     if (unsure) void this.refreshList('chat', true)
     return a
