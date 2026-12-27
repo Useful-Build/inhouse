@@ -38,7 +38,7 @@ export type LogFields = {
   calls?: number
   bytes?: number
   outcome?: string
-  /** Where a write's lookup failed (errors.ts `lookupStep`): fixed words and GraphQL error codes only. */
+  /** Where a write's lookup failed (errors.ts `lookupError`): fixed words and GraphQL error codes only. */
   step?: string
   /** Whether this code_run had its isolate loaded for it (true) or reused a warm one (false). */
   cold?: boolean

@@ -34,7 +34,7 @@
 import { z } from 'zod'
 import { CARD_FACTS_CAPS } from '../../../../index/contract'
 import type { CardLineFacts, CardPaymentFacts, CardRefundFacts, RefundAsk, RefundProblem } from '../../../../index/contract'
-import { hubError } from '../../../../index/errors'
+import { hubError, lookupError } from '../../../../index/errors'
 import { cap } from '../../shape'
 import { writeErr } from '../provider'
 import { CURRENCY_CODE, fromMinor, isKnownCurrency, toMinor } from './money'
@@ -157,7 +157,7 @@ const no = (why: RefundProblem | 'lookup'): Checked => ({ ok: false, why })
 /** Reads the lookup: the facts the mutation is built from, or why it isn't sent. */
 export function decideRefund(data: Record<string, unknown>, a: RefundCreateArgs): LookupVerdict<Looked> {
   const c = checkRefund(data, a)
-  return c.ok ? c : { ok: false, result: { ok: false, error: hubError(c.why === 'lookup' ? 'upstream_unavailable' : 'upstream_rejected', c.why), sent: 'no' } }
+  return c.ok ? c : { ok: false, result: { ok: false, error: c.why === 'lookup' ? lookupError('upstream_unavailable') : hubError('upstream_rejected', c.why), sent: 'no' } }
 }
 
 /** What a card says of a refund before anyone is asked: whether it would be refused as things are, and each line by name. Null when the answer doesn't read. */

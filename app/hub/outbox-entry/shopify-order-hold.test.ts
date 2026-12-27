@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WriteResult } from '../index/contract'
 import { START_MS } from '../signin/testing/kit'
-import { hubError, lookupStep } from '../index/errors'
+import { hubError, lookupError } from '../index/errors'
 import { orderHold } from '../packs/ecommerce-shopify/write/ops/order-hold'
 import { SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SCOPES } from '../packs/ecommerce-shopify/write/provider'
 import { errorOf, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
@@ -335,7 +335,7 @@ describe('what a real store answers to the lookup', () => {
     const w = looking(change)
     for (const r of [await w.hold(9001), await w.release(9005)]) {
       expect(r).toMatchObject({ ok: false, error: { message }, sent: 'no' })
-      expect(lookupStep(errorOf(r))).toBe(message.slice(message.indexOf('lookup')))
+      expect(errorOf(r).step).toBe(message.slice(message.indexOf('lookup')))
     }
     expect(w.fake.writes).toEqual([])
   })
@@ -354,7 +354,9 @@ describe('what a real store answers to the lookup', () => {
   })
 
   it('only a lookup\'s own words are a step', () => {
-    for (const detail of [undefined, 'deadline', 'not_found', 'lookup example.com', 'lookup two words', `lookup ${'x'.repeat(65)}`]) expect(lookupStep(hubError('upstream_unavailable', detail))).toBeUndefined()
+    expect(lookupError('upstream_unavailable')).toEqual({ code: 'upstream_unavailable', message: 'upstream unavailable: lookup', step: 'lookup' })
+    for (const why of ['example.com', 'two words', 'x'.repeat(65)]) expect(lookupError('upstream_unavailable', why)).not.toHaveProperty('step')
+    expect(hubError('upstream_unavailable', 'lookup shape')).not.toHaveProperty('step')
   })
 })
 

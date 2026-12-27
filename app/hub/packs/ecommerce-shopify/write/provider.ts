@@ -109,8 +109,8 @@ export type MutationDoc = { query: string; variables: Record<string, unknown>; o
  */
 export type LookupDoc = MutationDoc | { query: `query ${string}`; variables: Record<string, unknown>; optionalRoot: string }
 
-/** The transport's answer: the response's `data` object (the operation reads it), or a finished WriteResult. */
-export type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult }
+/** The transport's answer: the response's `data` object (the operation reads it), or a finished WriteResult and the detail it was made with (`why`). */
+export type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult; why?: string }
 
 /**
  * A throttled answer's wait, from Shopify's cost extension: the points the request asked for beyond what's available now,
@@ -147,7 +147,7 @@ export function postMutation(
 ): Promise<MutationAnswer> {
   return withDeadline(
     timeoutMs,
-    (): MutationAnswer => ({ ok: false, result: writeErr('upstream_unavailable', 'unknown', 'deadline') }),
+    () => fail('upstream_unavailable', 'unknown', 'deadline'),
     signal => post(upstream, config, token, doc, signal),
   )
 }
@@ -155,6 +155,7 @@ export function postMutation(
 const fail = (code: HubErrorCode, sent: 'no' | 'unknown', detail?: string, retryAfterMs?: number): MutationAnswer => ({
   ok: false,
   result: writeErr(code, sent, detail, retryAfterMs),
+  why: detail,
 })
 
 async function post(upstream: Upstream, config: ShopifyConfig, token: string, doc: LookupDoc, signal: AbortSignal): Promise<MutationAnswer> {

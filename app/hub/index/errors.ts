@@ -1,6 +1,6 @@
 // HubError construction: a fixed text per code, plus safe names only (a tool name, scope handles). Never an upstream
 // body, header, token, secret, document or argument value.
-import type { HubError, HubErrorCode, HubResult } from './contract.js'
+import { LOOKUP_STEP, type HubError, type HubErrorCode, type HubResult } from './contract.ts'
 
 const TEXT: Record<HubErrorCode, string> = {
   invalid_args: 'invalid arguments',
@@ -39,17 +39,12 @@ export function hubError(code: HubErrorCode, detail?: string, retryAfterMs?: num
   return error
 }
 
-/** The same failure, its detail naming the lookup before a write as the step that failed: `lookup`, then the detail it had. */
-export function inLookup(error: HubError): HubError {
-  const detail = error.message.slice(TEXT[error.code].length + 2)
-  return hubError(error.code, detail ? `lookup ${detail}` : 'lookup', error.retryAfterMs)
-}
-
-const LOOKUP_STEP = /^lookup(?: [A-Za-z_]{1,64}(?:,[A-Za-z_]{1,64}){0,10})?$/
-/** The step a failed lookup names, for the log; undefined for any other failure, whose detail stays out of it. */
-export function lookupStep(error: HubError): string | undefined {
-  const detail = error.message.slice(TEXT[error.code].length + 2)
-  return LOOKUP_STEP.test(detail) ? detail : undefined
+/** The lookup before a write failed: its step is the detail, and `step` for the log. Words of any other form never become a step. */
+export function lookupError(code: HubErrorCode, why?: string, retryAfterMs?: number): HubError {
+  const step = why ? `lookup ${why}` : 'lookup'
+  const error = hubError(code, step, retryAfterMs)
+  if (LOOKUP_STEP.test(step)) error.step = step
+  return error
 }
 
 export const err = <T = never>(code: HubErrorCode, detail?: string, retryAfterMs?: number): HubResult<T> => ({

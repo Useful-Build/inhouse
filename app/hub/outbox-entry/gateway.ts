@@ -5,7 +5,7 @@
 // `WriteRequestSchema` strictly at run time; an unknown operation or malformed request is refused with `sent: 'no'`.
 import { z } from 'zod'
 import { WRITE_OPERATIONS, type WriteRequest, type WriteResult } from '../index/contract'
-import { hubError, lookupStep } from '../index/errors'
+import { hubError } from '../index/errors'
 import { log } from '../index/log'
 import { CONNECTION_ACCOUNT_ID, HubErrorCodeSchema, ServerToolNameSchema, WriteRequestSchema, WriteResultSchema } from '../index/schemas'
 import { mcpArgsRefusal } from '../../shared/mcp-args-guard'
@@ -152,7 +152,7 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
     tool: operation,
     code: result.ok ? 'ok' : result.error.code,
     outcome: result.ok ? 'sent' : result.sent,
-    step: result.ok ? undefined : lookupStep(result.error),
+    step: result.ok ? undefined : result.error.step,
     ms: now() - started,
   })
   return result

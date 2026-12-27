@@ -33,7 +33,7 @@
 // - https://shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits (one query costs at most 1,000 points)
 import { z } from 'zod'
 import type { WriteResult } from '../../../../index/contract'
-import { hubError } from '../../../../index/errors'
+import { hubError, lookupError } from '../../../../index/errors'
 import { writeErr, type LookupDoc } from '../provider'
 import { PART_ALREADY_SHIPPED, REF_MAX } from '../../../../../shared/order-part'
 import { rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
@@ -130,7 +130,7 @@ const OVER: readonly string[] = ['CLOSED', 'CANCELLED', 'INCOMPLETE']
 
 const refuse = (detail: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } })
 const lacks = (scope: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('scope_mismatch', `missing ${scope}`), sent: 'no' } })
-const unread = (step: 'shape' | 'more_parts'): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_unavailable', `lookup ${step}`), sent: 'no' } })
+const unread = (step: 'shape' | 'more_parts'): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: lookupError('upstream_unavailable', step), sent: 'no' } })
 
 const partsDoc = (a: { orderId: string }): LookupDoc => ({ query: ORDER_PARTS_QUERY, variables: { id: a.orderId, ...PAGES }, optionalRoot: 'shipments' })
 
