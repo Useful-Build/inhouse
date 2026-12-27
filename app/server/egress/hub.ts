@@ -63,7 +63,7 @@ import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRoute
 import { budgetText, type ReadBudget } from './read-budget.ts'
 import { mayBeTheInputs, outsideFields, refusedParts } from './hub-error-words.ts'
 import type { MediaOutcome, ToolMedia } from './media.ts'
-import { ToolMediaSchema } from '../../shared/protocol/tool-media.ts'
+import { ToolMediaSchema, toolMediaOf, ToolPicturesSchema } from '../../shared/protocol/tool-media.ts'
 import { savedWords } from './media-words.ts'
 import type { QuoteKeeper } from './spend-quote.ts'
 import { ToolLinksSchema } from './tool-links.ts'
@@ -336,6 +336,7 @@ const ConnectionAnswerMirror = z.object({
   links: ToolLinksSchema.optional(),
   // The full files a reviewed read named, with the hosts its manifest lists (hub registry.ts `ConnectionMedia`).
   media: ToolMediaSchema.optional(),
+  pictures: ToolPicturesSchema.optional(),
   // The hub cut the answer and left out this many text bytes (hub registry/cut.ts). Optional so a hub deployed before
   // it still parses, and stripped as an unknown key by an older Worker rather than failing it.
   cutBytes: z.number().int().min(1).optional(),
@@ -765,14 +766,14 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         }
         // The files the read named are saved before the model reads the answer, so it is told the truth about each. A
         // save that throws never fails the read: the answer goes back, saying none of them was saved.
-        const media = answerOf.data.media
+        const media = toolMediaOf(answerOf.data.media, answerOf.data.pictures)
         if (media !== undefined && accountId !== undefined && deps.media && !toolError) {
           let outcome: MediaOutcome
           try {
             outcome = await timed('media_ms', () => deps.media!(grant, accountId, media))
           } catch (err) {
             console.error({ event: 'egress_media_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, error: safeError(err) })
-            outcome = { saved: [], already: [], failed: 0, retry: media.urls.length, left: 0, cut: media.cut ?? 0, deleted: 0 }
+            outcome = { saved: [], already: [], failed: 0, retry: media.urls.length + (media.pictures?.length ?? 0), left: 0, cut: media.cut ?? 0, deleted: 0 }
           }
           text = framedResult(entry, answerOf.data, outcome)
         }

@@ -28,7 +28,7 @@ const FROM = '2026-11-02'
 
 /** An order on a local date: units by variant number. One with more than 10 lines is left to be read alone. */
 interface Order { day: string; lines: { v: number; n: number }[] }
-interface Hub { page?: number; fail?: (name: string, n: number) => HubError | null; manyLocations?: number[]; /** How few variants a read must ask for to hold all the locations of one at many. */ fitting?: number; gone?: number[]; soldOut?: number[]; oversell?: number[]; madeMs?: Record<number, number> }
+interface Hub { page?: number; fail?: (name: string, n: number) => HubError | null; manyLocations?: number[]; /** How few variants a read must ask for to hold all the locations of one at many. */ fitting?: number; gone?: number[]; soldOut?: number[]; oversell?: number[]; madeMs?: Record<number, number>; olderHub?: boolean }
 function fakeStore(orders: readonly Order[], o: Hub = {}) {
   const calls: { name: string; args: Record<string, unknown> }[] = []
   const sorted = [...orders].sort((a, b) => a.day.localeCompare(b.day))
@@ -47,7 +47,8 @@ function fakeStore(orders: readonly Order[], o: Hub = {}) {
         currency: 'USD', gone: ids.filter(id => o.gone?.includes(number(id))),
         items: ids.filter(id => !o.gone?.includes(number(id))).map(id => ({
           id, sku: `SKU-${number(id)}`, product: 'Cap', variant: number(id) === 1 ? 'Default Title' : 'Large', tracked: true, available: o.soldOut?.includes(number(id)) ? 0 : number(id) * 10,
-          createdMs: o.madeMs?.[number(id)] ?? 0, oversell: o.oversell?.includes(number(id)) ?? false,
+          // The hub deploys apart from the Worker, and one from before these two fields sends an item without them.
+          ...(o.olderHub ? {} : { createdMs: o.madeMs?.[number(id)] ?? 0, oversell: o.oversell?.includes(number(id)) ?? false }),
           incoming: ids.length > (o.manyLocations?.includes(number(id)) ? o.fitting ?? 10 : 30) ? null : 5, vendor: 'Kestrel Supply', unitCost: { minor: 1250, currency: 'USD' },
         })),
       } } }
@@ -250,6 +251,18 @@ describe('the days a variant could sell', () => {
     const read = (await stockRead(db, TZ, TODAY, NOW))!
     // 1: the seven days it sold. 2: all 14. 3: Nov 12 to 15, and Nov 3 for its sale.
     expect(read.variants.map(v => [v.variantId, v.stock.sold, v.stock.days])).toEqual([[variant(1), 147, 7], [variant(2), 7, undefined], [variant(3), 8, 5]])
+  })
+})
+
+describe('a hub from before this release', () => {
+  it('has its stock stored, with no day called sold out and the made date read earlier kept', async () => {
+    const orders: Order[] = [{ day: '2026-11-10', lines: [{ v: 1, n: 3 }] }]
+    const made = Date.parse('2026-10-20T15:00:00Z')
+    await drain(fakeStore(orders, { madeMs: { 1: made } }).hub)
+    const at = NOW + 3_600_000
+    await drain(fakeStore(orders, { olderHub: true, soldOut: [1] }).hub, start(at), at)
+    expect((await db.prepare('SELECT variant_id, available, read_at_ms, created_ms FROM stock_levels').all()).results).toEqual([{ variant_id: variant(1), available: 0, read_at_ms: at, created_ms: made }])
+    expect((await db.prepare('SELECT * FROM stock_out_days').all()).results).toEqual([])
   })
 })
 

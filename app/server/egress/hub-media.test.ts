@@ -7,10 +7,14 @@
 //  3. a tool's own error, the brand's own tool or an answer with no media starts a save;
 //  4. our words about the files count against the answer's cap, so a full answer that named a file is refused whole;
 //  5. the addresses themselves reach the save changed, or go to it under another connection's name.
+import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
-import { framedResult, handleHub, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, resetKnownToolsForTests, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
-import type { MediaOutcome, ToolMedia } from './media.ts'
+import { newFileId } from '../files-io/bytes.ts'
+import { fileStore } from '../files-io/store.ts'
+import { bytes as utf8, concat, noise, png } from '../files-io/testing/images.ts'
+import { framedResult, handleHub, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, resetKnownToolsForTests, HubTurnCache, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { saveToolMedia, type MediaDeps, type MediaOutcome, type ToolMedia } from './media.ts'
 import { RETRY_NOTE, OUTSIDE_SAVED_NOTE, savedWords } from './media-words.ts'
 import { GRANT } from './testing/harness.ts'
 
@@ -122,3 +126,48 @@ describe("a read's media is saved before the model reads the answer", () => {
     expect(saves).toEqual([])
   })
 })
+
+describe('a picture an answer carried itself is saved as a chat file', () => {
+  const files = fileStore({ db: env.DB, bucket: env.FILES })
+  const b64 = (b: Uint8Array) => btoa(Array.from(b, x => String.fromCharCode(x)).join(''))
+  const rows = async () => (await env.DB.prepare("SELECT path, state, content_type, r2_key FROM chat_files WHERE chat_id = ? AND kind = 'output'").bind(GRANT.chatId).all<{ path: string; state: string; content_type: string; r2_key: string }>()).results
+  const asked: unknown[] = []
+  const deps: MediaDeps = {
+    files, fetch: (async input => { asked.push(input); throw new Error('nothing is fetched') }) as typeof fetch,
+    ownHosts: () => [], record: async r => void asked.push(r),
+    emit: async (turnId, path, sha256) => (await files.confirm(GRANT.chatId, turnId, path, sha256, 2)) !== null,
+    tried: new HubTurnCache(), timeout: ms => AbortSignal.timeout(ms), newFileId, now: () => Date.now(), log: () => undefined,
+  }
+  const save: NonNullable<HubRouteDeps['media']> = (grant, connection, media) => saveToolMedia(grant, connection, media, deps)
+
+  beforeEach(async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Ada', 'hub-media@example.com', 1)").bind(GRANT.memberId).run()
+    await env.DB.prepare("INSERT OR IGNORE INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Media', 1, 1)").bind(GRANT.chatId, GRANT.memberId).run()
+    asked.length = 0
+  })
+
+  it('bytes that are not one of the four pictures are refused, whatever the part claimed to be', async () => {
+    const svg = utf8('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+    const mp4 = concat(Uint8Array.from([0, 0, 0, 32, ...utf8('ftypisom'), 0, 0, 2, 0, ...utf8('isomiso2avc1mp41'), 0, 0, 7, 246, ...utf8('moov')]), noise(64))
+    const got = await call(route(ok({ ...ANSWER, pictures: [b64(svg), b64(mp4), b64(utf8('<!doctype html><p>hi</p>'))] }), save))
+    expect(JSON.parse(got.text).saved).toEqual({ notSaved: savedWords({ saved: [], already: [], failed: 3, retry: 0, left: 0, cut: 0, deleted: 0 })!.notSaved })
+    expect(await rows()).toEqual([])
+    expect(asked).toEqual([])
+  })
+
+  it('a picture is saved by its bytes with nothing fetched, the model reads its name, and the same one again is held', async () => {
+    const image = concat(await png(), noise(300))
+    const answer = ok({ ...ANSWER, pictures: [b64(image)] })
+    const got = await call(route(answer, save))
+    const [name] = (JSON.parse(got.text) as { saved: { files: string[] } }).saved.files
+    expect(name).toMatch(/^studio-[0-9a-f]{10}\.png$/)
+    expect(got.text).not.toContain(b64(image))
+    const kept = await rows()
+    expect(kept.map(r => [r.path, r.state, r.content_type])).toEqual([[`outputs/${name}`, 'saved', 'image/png']])
+    expect(new Uint8Array(await (await env.FILES.get(kept[0]!.r2_key))!.arrayBuffer())).toEqual(image)
+    expect((await call(route(answer, save))).text).toBe(got.text)
+    expect(await rows()).toHaveLength(1)
+    expect(asked).toEqual([])
+  })
+})
+
