@@ -22,7 +22,7 @@
 #   failure once whatever repeat_each says: the failures are picked with `--last-failed --last-failed-file`, written as
 #   a --test-list, and run from that list.
 # - repeat_each: 1 to 20 (--repeat-each; for kind=unit, that many separate Vitest runs, all of them run).
-# - workers: 1 to 4 Playwright workers (E2E_WORKERS, read by app/playwright.config.ts), 1 by default as in ci.yml; above 1 for the demo projects only (the product and test-build projects share one database).
+# - workers: 1 to 4 Playwright workers (E2E_WORKERS, read by app/playwright.config.ts), 1 by default; ci.yml's e2e shards run 2 and its visual job 3, so a flake from there may need as many to show. Above 1 for the demo projects only (the product and test-build projects share one database).
 # - files (kind=unit only): space-separated Vitest test files under app/ (server/x.test.ts). Each must run a test.
 # - prop_runs (kind=unit only): VITE_PROP_RUNS, the property run count for the tests that read it (1 to 99999).
 # - prop_seed (kind=unit only): PROP_SEED, the run's seed, as a failed run printed it first (`Property seed <n>
@@ -73,7 +73,7 @@ on:
         type: string
         default: "1"
       workers:
-        description: Playwright workers (1 to 4); ci.yml runs 1. Above 1 only for the demo projects
+        description: Playwright workers (1 to 4); ci.yml runs its e2e shards at 2 and visual at 3. Above 1 only for the demo projects
         required: false
         type: string
         default: "1"

@@ -2,7 +2,7 @@
 # merge_group trigger serves main's merge queue (on since decision 0028): each queued group runs the whole suite here.
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Eight e2e jobs, an eighth of the suite each by measured
-# time, and the visual job (the visual-desktop project) beside them, each about 6 minutes. A PR into main runs at most 25
+# time, and the visual job (the visual-desktop project) beside them, each about 5 minutes. A PR into main runs at most 25
 # jobs at once (changes, proof and timings first, then 8 e2e, visual, 4 unit, the 4 test-build legs, runner, hub,
 # ignore-scripts and inventory-lists, with pr-gates beside them; inventory after the unit shards, ci last), well under
 # GitHub Team's 60 concurrent jobs.
@@ -415,8 +415,9 @@ jobs:
     # run from under a second to a minute, so count-split quarters ran 6 to 15 minutes (the test steps 881, 345, 667 and
     # 451 s in a queue run on 2026-12-17). The matrix below is the one place the shard count lives: each job plans
     # strategy.job-total lists from the timings job's numbers and this commit's own --list (app/scripts/e2e-shards.mjs; the
-    # plan fails unless the lists hold every listed test exactly once), runs its own list with --test-list, one test at
-    # a time, and then checks its report ran exactly that list. With no timings it runs --shard, by count, after a
+    # plan fails unless the lists hold every listed test exactly once), runs its own list with --test-list, two tests
+    # at a time (E2E_WORKERS: the runner has four cores, but at three or four at a time timing-sensitive tests failed now and
+    # then), and then checks its report ran exactly that list. With no timings it runs --shard, by count, after a
     # ::warning::. E2E_NO_VISUAL leaves the visual-desktop project to the visual job (below). Phone is frozen
     # (docs/decisions/0031-desktop-first-phone-frozen.md): the phone, visual-phone and real-phone projects don't run
     # (PHONE=1 brings them back); the phone-smoke project does. The other work stays where it was: the unit suite has
@@ -498,6 +499,7 @@ jobs:
           E2E_PREBUILT: "1"
           E2E_ENGINES: "1"
           E2E_NO_VISUAL: "1"
+          E2E_WORKERS: "2"
           INHOUSE_QUARANTINE: "1"
           VERIFY_DIR: e2e-artifacts/shard-${{ matrix.shard }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -547,7 +549,7 @@ jobs:
           retention-days: 7
 
   # The visual-desktop project (the baselines in app/e2e/visual.spec.ts-snapshots/), in a job of its own beside the e2e
-  # shards, which leave it out (E2E_NO_VISUAL): about 4 minutes of shots. It runs wherever e2e does but on a fleet PR:
+  # shards, which leave it out (E2E_NO_VISUAL): about 3 minutes of shots, three at a time. It runs wherever e2e does but on a fleet PR:
   # there stale baselines would hold up every PR into the fleet, which runs the rest of the suite. On a push to
   # fleet/** a run whose only failures are changed screenshots passes with a warning, so the fleet stays green while its
   # baselines catch up; a test that failed any other way still fails the job. Everywhere else (a PR into main, the merge
@@ -583,8 +585,10 @@ jobs:
         continue-on-error: ${{ github.event_name == 'push' }}
         env:
           E2E_PREBUILT: "1"
+          # Its tests are all in one file, so --fully-parallel is what lets the three workers share them.
+          E2E_WORKERS: "3"
           VERIFY_DIR: e2e-artifacts/visual
-        run: npx playwright test --forbid-only --project=visual-desktop
+        run: npx playwright test --forbid-only --fully-parallel --project=visual-desktop
       # The report holds exactly the listed tests, and some (a run that never started has no report and fails here).
       - name: The visual job ran its list
         if: ${{ !cancelled() }}
