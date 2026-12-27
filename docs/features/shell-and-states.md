@@ -748,7 +748,8 @@ Layout at every desktop size
   Selector: every text, control and open pop-up (the rules are in `e2e/support/layout-rules.ts`)
   Expected: nothing scrolls sideways; no text is cut without a sign, spills out of its card, or is shortened with nowhere to
             read the rest; a row of buttons never leaves its last one alone on a second line; every control can be
-            reached with nothing over it; what's drawn stays put while the page settles; Escape on a pop-up leaves the focus on something real
+            reached with nothing over it; what's drawn stays put while the page settles; Escape on a pop-up leaves the
+            focus on something real
   Covered:  e2e/layout-sweep.spec.ts (the demo, light)
   Gaps:     the faults there today are the spec's `KNOWN` list, each with its reason
 

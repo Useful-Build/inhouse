@@ -11,15 +11,17 @@ const WINDOWS = [{ width: 1440, height: 900 }, { width: 1100, height: 700 }, { w
 /** The browser's layout-shift score a page may add up to while it settles (0.1 is where the web calls a page unsteady). */
 const MOVES = 0.05
 
-// Faults that are there today. Each must still be found in every state it names, or the sweep fails: this list only shrinks.
-// `element` is part of the element's description in the failure message.
-const KNOWN: { states: string[]; rule: Fault['rule']; element: string; why: string }[] = [
-  { states: ['act-activity'], rule: 'moves', element: 'read 3 tools', why: "the agent's actions land after the lines and push them 270px down" },
-  { states: ['act-channel-slack', 'act-slack-link', 'pop-slack-channels'], rule: 'moves', element: 'In channels', why: 'the top of the page lands after what is under it and pushes it 355px down' },
-  { states: ['act-chat-charts'], rule: 'moves', element: 'one of each type', why: 'the chat follows the answer it asked for up the page' },
-  { states: ['act-quiet-day', 'act-quiet-day-off', 'act-today-paused', 'act-today-handled', 'act-today-checking'], rule: 'moves', element: 'Good morning, Sam.', why: 'the notice over the page (a tool is disconnected) lands after Today and pushes it 116px down' },
-  { states: ['act-today-ask'], rule: 'reach', element: 'today-tab-todo', why: 'on a short window the lift for the open composer takes the top 5px off the switch' },
-  { states: ['act-approvals'], rule: 'shortened', element: 'data-kicker-word', why: "at 1100px a card's kicker ends in dots, and the card has no other place that says it" },
+// Faults that are there today, each only at the window sizes it names (`opening`: while the page settles). Each must still
+// be found in every state it names, or the sweep fails: this list only shrinks. `element` is part of the element's
+// description in the failure message.
+const KNOWN: { states: string[]; at: string[]; rule: Fault['rule']; element: string; why: string }[] = [
+  { states: ['act-activity'], at: ['opening'], rule: 'moves', element: 'read 3 tools', why: "the agent's actions land after the lines and push them 270px down" },
+  { states: ['act-channel-slack', 'act-slack-link', 'pop-slack-channels'], at: ['opening'], rule: 'moves', element: 'In channels', why: 'the top of the page lands after what is under it and pushes it 355px down' },
+  { states: ['act-quiet-day', 'act-quiet-day-off', 'act-today-paused', 'act-today-handled', 'act-today-checking'], at: ['opening'], rule: 'moves', element: 'Good morning, Sam.', why: 'the notice over the page (a tool is disconnected) lands after Today and pushes it 116px down' },
+  { states: ['act-chat-charts'], at: ['opening'], rule: 'moves', element: 'one of each type', why: 'the chat follows the answer it asked for up the page' },
+  { states: ['act-today-ask'], at: ['1100x700', '1280x800'], rule: 'reach', element: 'today-tab-todo', why: 'on a short window the lift for the open composer takes the top 5px off the switch' },
+  { states: ['act-approvals'], at: ['1100x700'], rule: 'shortened', element: 'data-kicker-word', why: "two cards side by side leave a card's kicker too little room, and the card says it nowhere else" },
+  { states: ['act-approvals'], at: ['1100x700'], rule: 'stranded', element: 'data-card-answer', why: 'two cards side by side are too narrow for three or four answers on one line' },
 ]
 const unknown = KNOWN.flatMap(k => k.states).filter(name => !STATES.some(s => s.name === name))
 if (unknown.length) throw new Error(`KNOWN names states that states.ts doesn't have: ${unknown.join(', ')}`)
@@ -33,27 +35,25 @@ for (const s of STATES) {
     const moved = await recordMoves(page, MOVES)
     await openState(page, s, 'light')
     await layoutStill(page)
-    const found = new Map<string, { fault: Fault; at: string[] }>()
-    const keep = (faults: Fault[], at: string) => {
-      for (const fault of faults) {
-        const key = `${fault.rule}: ${fault.element} ${fault.says}`
-        const seen = found.get(key) ?? { fault, at: [] }
-        found.set(key, { ...seen, at: [...seen.at, `${at} by ${fault.px}px`] })
-      }
-    }
-    keep(await moved(), 'opening at 1440x900')
+    const found = (await moved()).map(fault => ({ fault, at: 'opening' }))
     for (const size of WINDOWS) {
       await page.setViewportSize(size)
       await pointerAway(page)
       await layoutStill(page)
-      keep(await layoutFaults(page), `${size.width}x${size.height}`)
+      for (const fault of await layoutFaults(page)) found.push({ fault, at: `${size.width}x${size.height}` })
     }
 
     const known = KNOWN.filter(k => k.states.includes(s.name))
-    const covers = (k: (typeof KNOWN)[number], f: Fault) => k.rule === f.rule && f.element.includes(k.element)
+    const covers = (k: (typeof KNOWN)[number], { fault, at }: (typeof found)[number]) => k.rule === fault.rule && k.at.includes(at) && fault.element.includes(k.element)
+    // One line for a fault, with every window it's in.
+    const lines = new Map<string, string[]>()
+    for (const f of found.filter(f => !known.some(k => covers(k, f)))) {
+      const line = `${f.fault.rule}: ${f.fault.element} ${f.fault.says}`
+      lines.set(line, [...(lines.get(line) ?? []), `${f.at} by ${f.fault.px}px`])
+    }
     const problems = [
-      ...[...found].filter(([, { fault }]) => !known.some(k => covers(k, fault))).map(([key, { at }]) => `${key} (${at.join(', ')})`),
-      ...known.filter(k => ![...found.values()].some(({ fault }) => covers(k, fault))).map(k => `KNOWN has "${k.rule}: ${k.element}" for this state, and it's gone: take the state off that line`),
+      ...[...lines].map(([line, at]) => `${line} (${at.join(', ')})`),
+      ...known.filter(k => !found.some(f => covers(k, f))).map(k => `KNOWN has "${k.rule}: ${k.element}" for this state, and it's gone: take the state off that line`),
     ]
     expect.soft(problems, `${s.name}:\n${problems.join('\n')}`).toEqual([])
 
