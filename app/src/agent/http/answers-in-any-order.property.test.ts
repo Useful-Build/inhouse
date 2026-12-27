@@ -68,8 +68,8 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
 
   /** The last change this tab made to each record: what it showed before and after the press, and the server's revision then. */
   const pressed = new Map<string, { words: string; was: string | undefined; now: string | undefined; rev: number; answered: boolean }>()
-  /** From a press until its request is out. */
-  let pressing = false
+  /** The records whose last change here hasn't left yet: just pressed, or behind another save that is still out. */
+  const unsent = new Set<string>()
   const saysOf = (id: string) => list.shown(agent).find(s => s.id === id)?.says
   /** The revisions of a record that say this. */
   const revsOf = (id: string, says: string) => (server.versions.get(id) ?? []).filter(r => {
@@ -78,33 +78,32 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
   }).map(r => r.rev)
   const texts = new Map<Rec, string | undefined>()
   // What the person sees at each change: no older revision over a newer one, no list back to loading.
-  let shown = new Map<string, number>()
+  let shown = new Map<string, { rev: number; says: string }>()
   let was = 'loading'
   let broken: Error | null = null
   const look = () => {
     const { status } = agent.read().resources[list.resource]
     if (was === 'ready' && status !== 'ready' && !(list.tellsFailure && status === 'error')) broken ??= wrong(`The list was on screen and went to ${status}.`)
     was = status
-    const now = new Map<string, number>()
+    const now: typeof shown = new Map()
     const all = list.shown(agent)
     const twice = all.find((s, i) => all.findIndex(x => x.id === s.id) !== i)
     if (twice) broken ??= wrong(`${server.name(twice.id)} shows twice.`)
     for (const s of all) {
       const { id, says } = s
-      const before = shown.get(id) ?? 0
-      const mine = pressing || server.out.some(o => o.id === id) ? pressed.get(id) : undefined
-      if (mine && !mine.answered && server.readArrived && !list.readsMayGoBack && says === mine.was && says !== mine.now && !revsOf(id, says).some(r => r > mine.rev)) broken ??= wrong(`A read put ${server.name(id)} back to ${says} while this tab's change is on its way.`)
+      const before = shown.get(id)?.rev ?? 0
+      const mine = unsent.has(id) || server.out.some(o => o.id === id) ? pressed.get(id) : undefined
+      if (mine && !mine.answered && server.readArrived && shown.get(id)?.says !== says && !list.readsMayGoBack && says === mine.was && says !== mine.now && !revsOf(id, says).some(r => r > mine.rev)) broken ??= wrong(`A read put ${server.name(id)} back to ${says} while this tab's change is on its way.`)
       // A list that shows no revision: the first from `before` on that says this, or else the last one that did.
       const revs = s.rev === undefined && !mine ? revsOf(id, says) : []
       const rev = s.rev ?? revs.find(r => r >= before) ?? revs.at(-1) ?? before
       if (rev < before && !(list.readsMayGoBack && server.readArrived)) broken ??= wrong(`${server.name(id)} went back from revision ${before} to ${rev} (${says}).`)
-      now.set(id, rev)
+      now.set(id, { rev, says })
     }
     shown = now
   }
   const settled = async () => {
     await settle()
-    pressing = false
     if (server.answered.length > 0) {
       for (const o of server.answered.splice(0)) {
         server.out.splice(server.out.indexOf(o), 1)
@@ -113,6 +112,8 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
       }
       look()
     }
+    // With no save out there is nothing to wait for: it left, or it had nothing to send.
+    for (const id of unsent) if (server.out.length === 0 || server.out.some(o => o.id === id)) unsent.delete(id)
     if (server.unknown.length > 0) throw wrong(`The model has no answer for ${server.unknown.join(', ')}.`)
     if (broken) throw broken
     if (errors.length > 0) throw wrong(`The client reported: ${errors.map(e => e.map(String).join(' ')).join('; ')}`)
@@ -161,7 +162,7 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
           writing++
           const over = () => { writing-- }
           const was = saysOf(id)
-          pressing = true
+          unsent.add(id)
           pressed.set(id, { words: w.words(body), was, now: was, rev: server.versions.get(id)?.at(-1)?.rev ?? 0, answered: false })
           w.tab(agent, id, body).then(over, over)
           pressed.get(id)!.now = saysOf(id)
@@ -192,10 +193,21 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
   } finally { stopLive(); stop(); agent.disconnect() }
 }
 
+/** Stories that found a fault in the client, fixed since: always played, before the drawn ones. */
+const FIXED: { [L in keyof typeof LISTS]?: Story[] } = {
+  // The page's read failed and was asked again: a line forgotten behind another save came back until that forget was saved.
+  memory: [{ booting: false, readsFail: true, drops: false, rounds: [{ newestFirst: false, steps: [
+    { do: 'page', page: 0, record: 0, slow: false, fate: 'answered' }, { do: 'time passes', pick: 0, fate: 'fails' }, { do: 'time passes', pick: 0, fate: 'answered' },
+    { do: 'page', page: 0, record: 0, slow: false, fate: 'answered' },
+    { do: 'here', write: 1, record: 'the same', n: 0, slow: false, fate: 'answered' }, { do: 'here', write: 0, record: 'the same', n: 0, slow: false, fate: 'answered' },
+  ] }] }],
+}
+
 describe('whatever order answers arrive in, the tab ends up showing what the server has', () => {
   // No bias: it favours short stories, and a crossing needs a few steps. The time limit ends a long search for the
   // shortest story, so a failure always prints one.
-  test.each(Object.entries<List>(LISTS))('%s', async (_name, list) => {
-    await fc.assert(fc.asyncProperty(fc.noBias(story), s => play(list, s)), { numRuns: runs('default'), interruptAfterTimeLimit: 15_000, markInterruptAsFailure: true })
+  test.each(Object.entries<List>(LISTS))('%s', async (name, list) => {
+    const examples = (FIXED[name as keyof typeof LISTS] ?? []).map((s): [Story] => [s])
+    await fc.assert(fc.asyncProperty(fc.noBias(story), s => play(list, s)), { numRuns: runs('default'), interruptAfterTimeLimit: 15_000, markInterruptAsFailure: true, examples })
   })
 })

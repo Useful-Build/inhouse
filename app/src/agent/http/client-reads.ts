@@ -442,7 +442,7 @@ export class HttpAgentReads extends HttpAgentBase {
     try {
       const memory = await this.fresh('memory', () => readMemory(this.http))
       if (memory === null) return
-      const forgot = stillForgotten(this.s.state.forgot, memory)
+      const forgot = stillForgotten(this.s.state.forgot, memory, key => this.depthOf(`memory:${key}`) > 0)
       this.patch({ memory, state: forgot === this.s.state.forgot ? this.s.state : { ...this.s.state, forgot }, res: { ...this.s.res, memory: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the memory')
