@@ -70,7 +70,7 @@ export function takeRuleBack(ruleId: string, failed: (e: unknown) => void = logF
 export const rulesGone = async (): Promise<void> => { await Promise.all(leaving) }
 
 /** Applies a change to one card, sends it, and puts this visit's word on the card back if the write is refused. */
-function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write: () => Promise<void>, failed: string): void {
+function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write: () => Promise<void>, failed: string, saved?: () => void): void {
   const mine = (latest.get(id) ?? 0) + 1
   latest.set(id, mine)
   const was = useTodayVisit.getState()
@@ -81,7 +81,7 @@ function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write:
   // there and count it as not made by that press. A rule already there (`added` false) is not this press's to take.
   const put = useTodayVisit.getState().rules[id]
   const made = put?.added && put.id !== was.rules[id]?.id ? put : undefined
-  write().catch((e: unknown) => {
+  write().then(() => { if (latest.get(id) === mine) saved?.() }, (e: unknown) => {
     logFailure(failed)(e)
     if (latest.get(id) !== mine) return
     useTodayVisit.setState(s => ({
@@ -100,9 +100,10 @@ export type AsideState = Exclude<HandledState, 'closed'>
 
 /**
  * Handles a card. `asked`: the task its question started, and who asked. `onList`: a Redo, so the list stays. `why`: what
- * the person said of a card that isn't a problem, and `rule` the rule they saved with it.
+ * the person said of a card that isn't a problem, and `rule` the rule they saved with it. `saved` hears the server take
+ * the change, unless the card was handled again meanwhile.
  */
-export function setCardAside(id: string, state: AsideState, opts: { asked?: { chatId: string; by: string } | undefined; onList?: boolean; why?: string | undefined; rule?: SavedRule | undefined } = {}): void {
+export function setCardAside(id: string, state: AsideState, opts: { asked?: { chatId: string; by: string } | undefined; onList?: boolean; why?: string | undefined; rule?: SavedRule | undefined; saved?: () => void } = {}): void {
   const { asked } = opts
   change(id, s => ({
     acts: [...s.acts.filter(x => x !== id), id],
@@ -110,7 +111,7 @@ export function setCardAside(id: string, state: AsideState, opts: { asked?: { ch
     stay: opts.onList === true && s.stay,
     asked: putIn(s.asked, id, state === 'asked' && asked ? { ...asked, atMs: Date.now() } : undefined),
     rules: putIn(s.rules, id, opts.rule),
-  }), () => (state === 'asked' ? agent.setAside(id, 'done', true) : agent.setAside(id, state, false, opts.why)), 'could not set the card aside')
+  }), () => (state === 'asked' ? agent.setAside(id, 'done', true) : agent.setAside(id, state, false, opts.why)), 'could not set the card aside', opts.saved)
 }
 
 /** Activity and the toast have an id but no list row to keep for Redo. */

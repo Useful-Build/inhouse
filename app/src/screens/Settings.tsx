@@ -87,7 +87,7 @@ function TextField({ row, disabled }: { row: Row; disabled: boolean }) {
  * A plain field saves as you type. The registry refuses an empty value and one over 80 characters (the name and the
  * sign-off), so those aren't saved: the field says why and keeps what was typed.
  */
-function PlainField({ row, disabled }: { row: Row; disabled: boolean }) {
+export function PlainField({ row, disabled }: { row: Row; disabled: boolean }) {
   const [draft, setDraft] = useState(row.value)
   const [saved, setSaved] = useState(row.value)
   // The field's own save comes back trimmed: that is no change made elsewhere, so the space being typed after stays.
@@ -99,7 +99,11 @@ function PlainField({ row, disabled }: { row: Row; disabled: boolean }) {
       <Input {...fieldProps(row, disabled)} value={draft} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
         onChange={e => {
           setDraft(e.target.value)
-          if (e.target.value.trim() && e.target.value.length <= 80) { tell(agent.setSetting(row.key!, e.target.value), row); toastSaved() }
+          if (!e.target.value.trim() || e.target.value.length > 80) return
+          const write = agent.setSetting(row.key!, e.target.value)
+          tell(write, row)
+          // A refusal also drops an earlier keystroke's "Saved" still waiting: the field no longer holds what was typed.
+          write.then(toastSaved, () => clearTimeout(savedTimer))
         }} />
       {error && <p id={errorId} className="m-0 w-55 max-w-full text-sm text-destructive-text">{error}</p>}
     </div>

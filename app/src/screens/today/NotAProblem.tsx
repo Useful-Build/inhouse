@@ -31,9 +31,8 @@ export function WhyWindow({ id, about, onBack, onDone }: {
     return () => { active.current = false }
   }, [])
   const answer = (a: WhyAnswer) => {
-    setCardAside(id, 'dismissed', a)
+    setCardAside(id, 'dismissed', { ...a, saved: () => useUi.getState().showToast(a.rule ? 'Rule saved.' : 'Dismissed for today.', { icon: 'check_circle', undo: () => undoAside(id) }) })
     onDone()
-    useUi.getState().showToast(a.rule ? 'Rule saved.' : 'Dismissed for today.', { icon: 'check_circle', undo: () => undoAside(id) })
   }
   const hold = () => {
     const clicks = cardClicks(id)

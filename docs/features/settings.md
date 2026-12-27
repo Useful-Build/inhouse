@@ -391,7 +391,8 @@ Settings: Spending limits
             and e2e/state.spec.ts (Pause and its Undo), src/agent/mock.asking.test.ts (Pause in a card's hold),
             src/screens/settings/web-and-spend.test.ts, e2e/api/web-switches.spec.ts, e2e/real/product-settings.spec.ts,
             src/screens/settings/spend-meter.test.ts, src/screens/settings/typed-field.test.ts ("Saved" only once saved;
-            the agent's rollback keeps what was typed since), e2e/stage2-ui-demo.spec.ts,
+            the agent's rollback keeps what was typed since), src/screens/plain-field.test.ts (a plain field too says
+            "Saved" only once saved), e2e/stage2-ui-demo.spec.ts,
             e2e/stage2-ui-demo-phone.spec.ts
 
 Settings: Data and privacy
