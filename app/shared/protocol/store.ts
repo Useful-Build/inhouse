@@ -21,11 +21,12 @@ export const StorePart = z.string().regex(/^[0-9]{15}-[0-9]{6}$/)
  */
 export const StoreAppend = z.strictObject({ key: StoreKey, entries: z.array(StoreEntry), part: StorePart })
 /**
- * `POST /store/load` -> `StoreLoadResult` (`entries: null` for a key never written). With `delta` (only from a runner
- * whose start says `storeDelta`) -> `StoreDeltaResult`: the parts after `delta.after` (every part when null).
+ * `POST /store/load` -> `StoreLoadResult` (`entries: null` for a key never written, `last`: the id of its last part, or
+ * null when none; absent from an older Worker). With `delta` (only from a runner whose start says `storeDelta`) ->
+ * `StoreDeltaResult`: the parts after `delta.after` (every part when null).
  */
 export const StoreLoad = z.strictObject({ key: StoreKey, delta: z.strictObject({ after: StorePart.nullable() }).optional() })
-export const StoreLoadResult = z.strictObject({ entries: z.array(StoreEntry).nullable() })
+export const StoreLoadResult = z.strictObject({ entries: z.array(StoreEntry).nullable(), last: StorePart.nullable().optional() })
 /**
  * What a key's parts at or before a point were: how many, and a SHA-256 (hex) over each one's id and R2 etag, one line
  * each in part order. Any part added, removed or rewritten there changes it.

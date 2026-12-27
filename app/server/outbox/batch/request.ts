@@ -73,14 +73,14 @@ const BATCH_COLUMNS = [
   'id', 'rev', 'state', 'verdict', 'guardrail', 'origin', 'via', 'asked_by', 'approver', 'chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id',
   'account_id', 'account_gen', 'operation', 'policy_rev', 'scope_json', 'scope_key', 'args_json', 'payload_hash', 'records', 'units', 'card_json',
   'grant_id', 'approved_by', 'approved_rev', 'approved_at_ms', 'send_at_ms', 'expires_at_ms', 'created_at_ms', 'updated_at_ms', 'stamp',
-  'kind', 'items_n', 'coalesce_key', 'routine_id', 'instruction_sha',
+  'kind', 'items_n', 'coalesce_key', 'routine_id', 'instruction_sha', 'request_id',
 ] as const
 
 /** The batch row's insert, only where `also` holds, never into a deleted chat. An approved row takes the gate's epoch. */
 function insertBatchRow(c: Call, b: {
   id: string; state: 'waiting' | 'approved'; verdict: 'run' | 'exact'; guardrail: string | null; toolUseId: string | null; args: unknown
   payloadHash: string; records: number; units: number; card: StoredCard; grantId: string | null; itemsN: number; coalesceKey: string | null
-  nowMs: number; stamp: string
+  nowMs: number; stamp: string; requestId: string
   /** Stage 2 A4: a collecting card's scope (`collectScope`); left out, the call's own. */
   scope?: { scope: Record<string, string>; scopeKey: string }
 }, also: readonly Exists[], conflict: 'ignore' | 'fail'): Stmt {
@@ -95,7 +95,7 @@ function insertBatchRow(c: Call, b: {
     b.records, b.units, JSON.stringify(b.card),
     b.grantId, approved ? `grant:${b.grantId}` : null, approved ? 1 : null, approved ? b.nowMs : null, approved ? b.nowMs + t.holdMs : null,
     b.nowMs + t.expiresMs, b.nowMs, b.nowMs, b.stamp,
-    'batch', b.itemsN, b.coalesceKey, ...routineColumns(c.ctx),
+    'batch', b.itemsN, b.coalesceKey, ...routineColumns(c.ctx), b.requestId,
   ]
   const conds = [CHAT_TAKES_ACTIONS, ...also.map(e => `EXISTS (${e.sql})`)]
   return stmt(
@@ -161,7 +161,7 @@ export async function oneCallBatch(d: BatchRequestDeps, c: Call, how: OneCallBat
   const card: StoredCard = { title: words.title, lines: words.lines, label: c.label, nudge: false }
   const row = (state: 'waiting' | 'approved', verdict: 'run' | 'exact', guardrail: string | null, grantId: string | null, also: Exists[]) => insertBatchRow(c, {
     id, state, verdict, guardrail, toolUseId: c.ctx.invocation?.toolUseId ?? null, args: c.r.args, payloadHash: c.r.payloadHash,
-    records: c.r.records, units: c.r.units, card, grantId, itemsN: items.length, coalesceKey: null, nowMs: d.nowMs, stamp,
+    records: c.r.records, units: c.r.units, card, grantId, itemsN: items.length, coalesceKey: null, nowMs: d.nowMs, stamp, requestId: d.requestId,
   }, [noWaitingDup(c.ctx, c.r.payloadHash, d.nowMs), fitsBatchMax(c.r.operation, items.length), ...also], 'ignore')
   const line = (verdict: 'run' | 'exact', guardrail: 'bulk' | null, permissionId: string | null) => d.hook(actionLine({
     atMs: d.nowMs, actorId: asker.memberId, requestId: d.requestId,
@@ -314,7 +314,7 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
       const full = fullBatch(c, d.nowMs)
       stmts.push(insertBatchRow(c, {
         id, state: 'waiting', verdict: 'exact', guardrail, toolUseId: null, args: null, payloadHash: batchPayloadHash(id), records: 0, units: 0,
-        card, grantId: null, itemsN: 0, coalesceKey: key, nowMs: d.nowMs, stamp: writeStamp(d.requestId), scope,
+        card, grantId: null, itemsN: 0, coalesceKey: key, nowMs: d.nowMs, stamp: writeStamp(d.requestId), scope, requestId: d.requestId,
       }, [{ sql: `SELECT 1 WHERE NOT EXISTS (${full.sql})`, params: full.params }, unseen], 'ignore'))
     }
     // The compare on the tip: raised only where it's still the one read, the batch still collecting under this key for

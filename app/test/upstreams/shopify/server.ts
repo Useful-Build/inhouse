@@ -452,7 +452,7 @@ const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> 
  * Documents written after the live recording, by the hash they had when added: such a recording has no hash of them and
  * answers with what withLaterFields and withStockFields fill in. A change to one fails loud, as above.
  */
-const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = { StockSalesPage: '69400938', StockLevelsPage: '01bf84d5' }
+const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = { StockSalesPage: '69400938', StockLevelsPage: 'c615847e' }
 
 const stillAnswers = (d: Dataset, op: string, text: string): boolean => {
   const recorded = d.documentHashes[op]
@@ -464,7 +464,7 @@ const stillAnswers = (d: Dataset, op: string, text: string): boolean => {
 const numberOf = (gid: string) => gid.slice(gid.lastIndexOf('/') + 1)
 
 /**
- * The fields a dataset may leave out, as a plain store would have them: a line numbered after its order and sold with no discount, nothing shipped on record, selling stops at zero,
+ * The fields a dataset may leave out, as a plain store would have them: a line numbered after its order and sold with no discount, nothing shipped on record, selling stops at zero, a variant is older than any order,
  * the sellable quantity is the sum of `available`, the inventory item's number is its variant's and a location's is its
  * name's hash. No cost is saved, and the vendor is the shop itself, as Shopify fills it in for a store that never set one.
  */
@@ -490,6 +490,7 @@ function withLaterFields(d: Dataset): Dataset {
           return {
             ...v,
             inventoryPolicy: v.inventoryPolicy ?? 'DENY',
+            createdAt: v.createdAt ?? '2025-01-01T00:00:00Z',
             inventoryQuantity: v.inventoryQuantity ?? levels.reduce((n, l) => n + l.quantities.reduce((m, q) => m + (q.name === 'available' ? q.quantity : 0), 0), 0),
             inventoryItem: { ...v.inventoryItem, unitCost: v.inventoryItem.unitCost ?? null, id: v.inventoryItem.id ?? `gid://shopify/InventoryItem/${numberOf(v.id)}`, inventoryLevels: { nodes: levels } },
           }

@@ -30,7 +30,7 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 const { agent, demo } = await import('../../agent')
 const { scenesReady } = await import('../../agent/mock-data')
 const { useUi } = await import('../../state/store')
-const { useTodayVisit } = await import('../../state/today-visit')
+const { useTodayVisit, undoAside } = await import('../../state/today-visit')
 const { Today } = await import('../Today')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
@@ -138,6 +138,26 @@ describe('Not a problem', () => {
     await press('Save the rule', side)
     return title
   }
+
+  test('the phone menu asks why before dismissal and Undo by id removes only the new rule', async () => {
+    await open('Busy morning')
+    await act(async () => useUi.setState({ phone: true }))
+    const before = await rules()
+    const more = q('article[data-finding] button[aria-label^="More actions"]')!
+    const id = more.closest('article')!.getAttribute('data-finding')!
+    await act(async () => { more.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })) })
+    const dismiss = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(el => el.textContent?.includes('Not a problem'))!
+    await act(async () => { dismiss.click() })
+    expect(document.body.textContent).toContain("Why isn't this a problem?")
+    expect(agent.getSnapshot().setAside[id]).toBeUndefined()
+    await act(async () => { document.querySelector<HTMLElement>('[data-reason]')!.click() })
+    await act(async () => { document.querySelector<HTMLElement>('[data-save-rule]')!.click() })
+    expect(await rules()).toHaveLength(before.length + 1)
+    expect(agent.read().activity.today[0]?.text).toContain('added a rule')
+    await act(async () => { undoAside(id) })
+    expect(await rules()).toEqual(before)
+    expect(agent.read().activity.today[0]?.text).toContain('removed a rule')
+  })
 
   test('a reason offers its rule in plain words, and only Save the rule makes it; Undo takes both back', async () => {
     await open('Busy morning')
@@ -381,6 +401,30 @@ describe('Not a problem', () => {
     expect(useUi.getState().toasts.at(-1)?.text).toBe("The rule couldn't be saved again, so the card is still on Today. The check already follows as many rules as it can. Remove one first.")
     expect(await rules()).toEqual(before)
     expect(q('[data-handled][data-reason=back]')).not.toBeNull()
+  })
+
+  test.each([
+    ['pressed Done on it', () => press('Done'), ['To do4', 'Handled today2']],
+    ['turned to another card', () => press('Turn on'), ['To do5', 'Handled today1']],
+  ] as const)('a slow Save the rule leaves the cards alone, and takes its rule back, when the person has %s', async (_, moveOn, after) => {
+    await open('Busy morning')
+    await press('Done')
+    const before = await rules()
+    const side = await why()
+    await press('The customer asked us to wait', side)
+    let letAdd = () => {}
+    const held = new Promise<void>(resolve => { letAdd = resolve })
+    const add = agent.checkRules.add.bind(agent.checkRules)
+    vi.spyOn(agent.checkRules, 'add').mockImplementationOnce(async rule => { await held; return add(rule) })
+    const pressedOn = front()
+    await press('Save the rule', side)
+    await moveOn()
+    expect(front()).not.toBe(pressedOn)
+    const next = front()
+    letAdd(); await flush()
+    expect(counts()).toEqual(after)
+    expect(front()).toBe(next)
+    expect(await rules()).toEqual(before)
   })
 
   test('a few words are quoted in the rule, as one plain line; Just this once makes none', async () => {
@@ -657,6 +701,18 @@ describe('Ask Inhouse', () => {
     await flush()
     expect(useUi.getState()).toMatchObject({ todayAbout: null, todayDraft: question })
     expect(q<HTMLButtonElement>('[data-composer-send]')?.disabled).toBe(false)
+  })
+
+  test("a card restored without its words is attached again once Today loads after a failed read", async () => {
+    await open('Busy morning')
+    const card = agent.read().problems.find(p => p.title === UNSHIPPED)!
+    await act(async () => demo!.setDemo({ scenario: "Couldn't load", viewAs: 'admin' })); await flush()
+    const question = 'What should I do about this?'
+    act(() => useUi.setState({ todayDraft: question, todayAbout: { id: card.id, title: '', quote: '', task: null, question } }))
+    await flush()
+    expect(useUi.getState().todayAbout).toBeNull()
+    await act(async () => demo!.setDemo({ scenario: 'Busy morning', viewAs: 'admin' })); await flush()
+    expect(useUi.getState()).toMatchObject({ todayAbout: { id: card.id, title: UNSHIPPED, question }, todayDraft: question })
   })
 })
 

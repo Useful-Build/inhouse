@@ -105,7 +105,9 @@ export function SceneBody(p: SceneProps) {
         ? <StopCard scene="paused" tag="CHECKS PAUSED" area="Routines" title={(status?.problem.title ?? 'The store check is off').replace(/\.$/, '')}
             sub={status?.problem.sub ?? "Today's list may be out of date."} rows={rows} main={routine ? viewRoutine : null} second={null} />
         : <StopCard scene="paused" tag="CHECKS PAUSED" area="Tools" title={`I can't read your store until ${storeName} is back`}
-            sub="The connection was removed from Tools. Reconnecting takes a minute, and today's check runs right after." rows={rows}
+            sub={ctx.data.tools.connection[STORE]?.status === 'disconnected'
+              ? `The ${storeName} login expired. Reconnect to run today's check.`
+              : "The connection was removed from Tools. Reconnecting takes a minute, and today's check runs right after."} rows={rows}
             main={connects ? reconnect : openTools} second={connects ? openTools : null} />
       } />
     </div>

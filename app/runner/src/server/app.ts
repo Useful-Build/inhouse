@@ -6,9 +6,8 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
 import {
   ACCEPTED_VERSIONS,
-  PROTOCOL_HEADER,
-  PROTOCOL_VERSION,
-  SPEED_VERSION,
+  DROP_CALLS_HEADER,
+  PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION,
   RunStart,
   type AuditEntry,
   type BootMarks,
@@ -73,6 +72,8 @@ type LiveRun = {
   protocol: number
   /** The start asked for the `actions` MCP server (`RunStart.actions`); the proxy's `/actions/` is closed otherwise. */
   actions: boolean
+  /** The session's closed questions (`DROP_CALLS_HEADER`), for the run's process. */
+  dropCalls?: string[]
   /** `monotonicMs()` when the root took the run's `POST /runs`, and the root's timing marks since (`RunTiming`). */
   t0: number
   marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'>
@@ -353,6 +354,7 @@ export function createRoot(deps: RootDeps): Root {
       auditSender: null,
       protocol,
       actions: config.actions === true,
+      dropCalls: typeof req.headers[DROP_CALLS_HEADER] === 'string' ? req.headers[DROP_CALLS_HEADER].split(',').map(decodeURIComponent) : undefined,
       t0,
       marks: {},
       taken: null,
@@ -581,6 +583,7 @@ export function createRoot(deps: RootDeps): Root {
       stream,
       config,
       protocol: live.protocol,
+      ...(live.dropCalls === undefined ? {} : { dropCalls: live.dropCalls }),
       recordAudit: (entry, expiresAt) => (live.auditSender === null ? recordAudit(live, entry, expiresAt, live.audits++) : live.auditSender.send(entry, expiresAt)),
       audit: live.auditSender,
       onQueryStarted: () => void (live.queryRan = true),

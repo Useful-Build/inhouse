@@ -15,13 +15,14 @@ import { fmtLongDay, fmtMoney, hasAmount, partOfDay } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { FIRST_DAY_LISTS, flags, listState, todayListsRead } from '../state/derive'
 import { useCtx, useUi } from '../state/store'
+import { logFailure } from '../state/store-helpers'
 import { useClearDoneSetup, useSetupHidden, setSetupHidden } from '../state/setup-hidden'
 import {
   approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, nextCheckName, nextText, sceneOf, setupOpen, setupSteps, stepsLeft,
   todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
 import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, toolRowsSayIt, type HandledCard } from '../state/today-day'
-import { leaveList, rulesGone, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
+import { cardClicks, leaveList, rulesGone, setCardAside, takeRuleBack, undoable, useTodayVisit } from '../state/today-visit'
 import type { AttachedCard } from '../state/store-types'
 import { mac } from '../shell/nav'
 import { useWaiting } from '../shell/asks-count'
@@ -55,6 +56,7 @@ import { useLastWeek } from './today/last-week'
 import { sceneHead } from './today/scene-head'
 
 const LeftOut = lazy(() => import('./today/LeftOut').then(m => ({ default: m.LeftOut })))
+const WhyWindow = lazy(() => import('./today/NotAProblem').then(m => ({ default: m.WhyWindow })))
 const WhySide = lazy(() => import('./today/NotAProblem').then(m => ({ default: m.WhySide })))
 
 export function Today() {
@@ -196,11 +198,20 @@ function DeskToday() {
   useEffect(() => {
     if (about && restored) setAbout({ ...attached(restored, d), task: about.task, question: about.question })
   }, [about, restored, d])
+  // A restored card dropped while Today couldn't load, to attach again once it does.
+  const dropped = useRef<AttachedCard | null>(null)
   useEffect(() => {
-    if (!about || kind === 'loading') return
+    if (kind === 'loading') return
     // Today couldn't load: a card restored without its words can't get them back, so its question stays as a plain draft.
-    if (kind === 'error') { if (about.title === '') setAbout(null); return }
-    if (aboutLive) return
+    if (kind === 'error') {
+      if (about?.title === '') { dropped.current = about; setAbout(null) }
+      return
+    }
+    const kept = dropped.current
+    dropped.current = null
+    // Only while the question is as it was: one sent or rewritten since is no longer about the card.
+    if (kept && !about && useUi.getState().todayDraft === kept.question) { setAbout(kept); return }
+    if (!about || aboutLive) return
     setAbout(null)
     if (useUi.getState().todayDraft === about.question) setComposerText('')
   }, [about, aboutLive, kind, setComposerText])
@@ -261,6 +272,25 @@ function DeskToday() {
     if (about?.id === p.id) {
       setAbout(null)
       if (useUi.getState().todayDraft === about.question) setComposerText('')
+    }
+  }
+  // A rule can save slowly, and by then the person may have handled the card or turned to another: the answer goes to
+  // the page as it is now, and only while its card is still the one in front and unhandled. Else its rule goes again.
+  const latest = useRef<{ frontId: string | null; act: typeof act } | null>(null)
+  useLayoutEffect(() => {
+    latest.current = { frontId: todoRing.frontId, act }
+    return () => { latest.current = null }
+  })
+  const holdAnswer = (id: string) => () => {
+    const clicks = cardClicks(id)
+    return (answer: WhyAnswer) => {
+      const page = latest.current
+      if (page?.frontId === id && cardClicks(id) === clicks) return page.act('dismissed', answer)
+      if (!answer.rule?.added) return
+      void takeRuleBack(answer.rule.id, e => {
+        logFailure('could not take the rule back')(e)
+        useUi.getState().showToast("The rule was saved after you moved on, and couldn't be removed. You can remove it from the check's rules.", { icon: 'error', tier: 'error' })
+      })
     }
   }
   const undos = undoable(acts, handled)
@@ -375,7 +405,7 @@ function DeskToday() {
                   hint={<><span className="flex-none">{`${handledRing.front + 1} of ${handled.length} handled.${frontHandled?.result ? '' : ' Bring any of them back to To do.'}`}</span>{v.left}</>} />
               ) : shown === 'todo' ? (
                 <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
-                  why={whyAbout && <Suspense fallback={null}><WhySide key={front!.id} about={whyAbout} open={asking} rulesGone={rulesGone} onAnswer={a => act('dismissed', a)}
+                  why={whyAbout && <Suspense fallback={null}><WhySide key={front!.id} about={whyAbout} open={asking} rulesGone={rulesGone} onAnswer={a => act('dismissed', a)} holdAnswer={holdAnswer(front!.id)}
                     onBack={() => { todoRing.flip(); panel.current?.querySelector<HTMLElement>('[role=toolbar] [aria-pressed]')?.focus() }} /></Suspense>}
                   onHow={() => { setWhy(null); todoRing.flip() }}
                   dock={front && <CardDock p={front} asked={about?.id === front.id} why={asking} onAct={act} onAsk={() => ask(front)} />}
@@ -525,6 +555,8 @@ function CheckProblem({ line }: { line: CheckLine }) {
  */
 function FindingCards({ findings }: { findings: Problem[] }) {
   const { openProblem, ask, setAside } = useUi.getState()
+  const [why, askWhy] = useState<string | null>(null)
+  const back = () => askWhy(null)
   const ids = findings.map(p => p.id)
   return (
     <div className={cn(COLUMN, 'mt-5 flex flex-col gap-4')}>
@@ -534,6 +566,7 @@ function FindingCards({ findings }: { findings: Problem[] }) {
         return (
           // The title is the card's one link: its ::after stretches over the card, and the card's other buttons sit above it.
           <article key={p.id} data-finding={p.id} className="today-card relative flex cursor-pointer flex-col rounded-2xl bg-card shadow-card transition focus-within:shadow-float hover:shadow-float" aria-label={p.title}>
+            {why === p.id && p.leaveOut && <Suspense fallback={null}><WhyWindow id={p.id} about={p.leaveOut} onBack={back} onDone={back} /></Suspense>}
             <div className="flex flex-1 flex-col pt-4 pr-4 pl-5.5">
               <div className="flex min-h-7 items-center gap-2">
                 {urgent && <Badge variant="destructive" size="lg">Urgent</Badge>}
@@ -553,7 +586,7 @@ function FindingCards({ findings }: { findings: Problem[] }) {
                     <MenuItem onSelect={() => setAside(p.id, 'snoozed')}>
                       <Icon name="snooze" size={18} /><span className="flex-1">Snooze until tomorrow</span>
                     </MenuItem>
-                    <MenuItem onSelect={() => setAside(p.id, 'dismissed')}>
+                    <MenuItem onSelect={() => p.leaveOut ? askWhy(p.id) : setAside(p.id, 'dismissed')}>
                       <Icon name="do_not_disturb_on" size={18} /><span className="flex-1">Not a problem</span>
                     </MenuItem>
                   </DropdownMenuContent>

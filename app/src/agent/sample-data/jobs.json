@@ -38,7 +38,7 @@
           },
           "trace": "catalog-audit-start",
           "model": "opus",
-          "at": "0d 07:39",
+          "at": "0d 07:42",
           "turnId": "t_demoCatalogAudit000001",
           "runId": "r_demoCatalogAudit000001"
         },
@@ -46,7 +46,7 @@
           "id": "t_demoCatalogAudit000002.u",
           "role": "event",
           "text": "Your Inhouse agent carried on with this task by itself.",
-          "at": "0d 07:48",
+          "at": "0d 07:42",
           "turnId": "t_demoCatalogAudit000002",
           "runId": "r_demoCatalogAudit000002"
         },
@@ -59,7 +59,7 @@
           },
           "trace": "catalog-audit-progress",
           "model": "opus",
-          "at": "0d 07:56",
+          "at": "0d 07:47",
           "turnId": "t_demoCatalogAudit000002",
           "runId": "r_demoCatalogAudit000002"
         }
@@ -81,12 +81,12 @@
         "rootTurnId": "t_demoRestockPlan0000001",
         "state": "ended",
         "outcome": "done",
-        "startedAt": "-3d 13:16",
-        "deadlineAt": "-3d 21:16",
+        "startedAt": "-3d 15:12",
+        "deadlineAt": "-3d 23:12",
         "endedAt": "-3d 15:30",
         "progress": null,
         "cost": {
-          "minor": 460,
+          "minor": 118,
           "currency": "USD"
         }
       },
@@ -95,7 +95,7 @@
           "id": "t_demoRestockPlan0000001.u",
           "role": "user",
           "text": "Build a full restock plan across Shopify, ShipBob and open purchase orders for every SKU under 30 days of cover.",
-          "at": "-3d 13:16",
+          "at": "-3d 15:12",
           "turnId": "t_demoRestockPlan0000001",
           "runId": "r_demoRestockPlan0000001"
         },
@@ -108,7 +108,7 @@
           },
           "trace": "restock-plan-part1",
           "model": "opus",
-          "at": "-3d 13:19",
+          "at": "-3d 15:19",
           "turnId": "t_demoRestockPlan0000001",
           "runId": "r_demoRestockPlan0000001"
         },
@@ -116,7 +116,7 @@
           "id": "t_demoRestockPlan0000002.u",
           "role": "event",
           "text": "Your Inhouse agent carried on with this task by itself.",
-          "at": "-3d 14:15",
+          "at": "-3d 15:19",
           "turnId": "t_demoRestockPlan0000002",
           "runId": "r_demoRestockPlan0000002"
         },
@@ -129,7 +129,7 @@
           },
           "trace": "restock-plan-part2",
           "model": "opus",
-          "at": "-3d 14:22",
+          "at": "-3d 15:26",
           "turnId": "t_demoRestockPlan0000002",
           "runId": "r_demoRestockPlan0000002"
         },
@@ -137,7 +137,7 @@
           "id": "t_demoRestockPlan0000003.u",
           "role": "event",
           "text": "Your Inhouse agent carried on with this task by itself.",
-          "at": "-3d 15:18",
+          "at": "-3d 15:26",
           "turnId": "t_demoRestockPlan0000003",
           "runId": "r_demoRestockPlan0000003"
         },
@@ -231,7 +231,7 @@
           },
           "trace": "ad-audit-part1",
           "model": "fable",
-          "at": "-3d 14:41",
+          "at": "-3d 15:00",
           "turnId": "t_demoAdSpendBudget00001",
           "runId": "r_demoAdSpendBudget00001"
         },
@@ -239,7 +239,7 @@
           "id": "t_demoAdSpendBudget00002.u",
           "role": "event",
           "text": "Your Inhouse agent carried on with this task by itself.",
-          "at": "-3d 15:10",
+          "at": "-3d 15:00",
           "turnId": "t_demoAdSpendBudget00002",
           "runId": "r_demoAdSpendBudget00002"
         },
@@ -252,7 +252,7 @@
           },
           "trace": "ad-audit-part2",
           "model": "fable",
-          "at": "-3d 15:24",
+          "at": "-3d 15:25",
           "turnId": "t_demoAdSpendBudget00002",
           "runId": "r_demoAdSpendBudget00002"
         }

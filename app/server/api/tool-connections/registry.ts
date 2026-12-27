@@ -12,6 +12,7 @@ import { ConnectionIdSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionActor, ConnectionView } from '../../../hub/index/contract.ts'
 import { apiError, apiJson } from '../../http.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
+import type { UnreadableConnection } from '../../db/tool-connections.ts'
 import type { At } from '../../db/members.ts'
 import { actorOf, connectionFailure, detailOf, gatewayOf, scopeOf } from './kit.ts'
 import type { ConnectionsCtx, WithdrawingCtx } from './kit.ts'
@@ -139,9 +140,10 @@ export async function removeConnection(c: WithdrawingCtx): Promise<Response> {
 /**
  * Route 171's remove, for one connection: the hub's remove, the unmark, the tombstone and its line. `owned`: the caller
  * knows the connection exists (a removed member's own), so a hub that can't read it for this actor and a copy with no
- * row still ends in the line alone, not a 404.
+ * row still ends in the line alone, not a 404. `retry`: an Admin's read of the Tools list finished a removal the member
+ * removal left behind, which the audit line records.
  */
-async function removeOne(c: WithdrawingCtx, actor: ConnectionActor, id: string, owned: boolean): Promise<{ ok: { revoked: boolean } } | { failed: Response }> {
+async function removeOne(c: WithdrawingCtx, actor: ConnectionActor, id: string, owned: boolean, retry = false): Promise<{ ok: { revoked: boolean } } | { failed: Response }> {
   const hub = gatewayOf(c)
   const store = storesOf(c).toolConnections
   const before = await settledAnswer(hub.getConnection(scopeOf(c, 'tool_connections.remove'), { actor, accountId: id }))
@@ -154,7 +156,7 @@ async function removeOne(c: WithdrawingCtx, actor: ConnectionActor, id: string, 
   const row = await store.get(id)
   const gone = row === null ? !owned : row.removed === 'removed'
   if (!before.ok && gone) return { failed: apiError('not_found') }
-  const withdrawn = await store.removed(id, r.value.revoked, r.value.generation, writer(c))
+  const withdrawn = await store.removed(id, r.value.revoked, r.value.generation, writer(c), retry)
   for (const action of withdrawn) await tellActionChanged(c, action.id)
   return { ok: { revoked: r.value.revoked } }
 }
@@ -164,8 +166,9 @@ async function removeOne(c: WithdrawingCtx, actor: ConnectionActor, id: string, 
  * can, a `connection.removed` line each), so their credentials don't stay stored, unseen, counting toward the brand's
  * cap. Whose a connection is comes from the hub's list; one the hub lists but can't read now is theirs only when the
  * copy says so. Called after the removal committed, so nothing here can undo it: a failure is logged at error level.
+ * `retry`: the later pass of route C's read finished what the removal left behind.
  */
-export async function removeOwnedConnections(c: WithdrawingCtx, ownerId: string): Promise<void> {
+export async function removeOwnedConnections(c: WithdrawingCtx, ownerId: string, retry = false): Promise<void> {
   const actor = actorOf(c)
   if (!actor) return
   const listed = await settledAnswer(gatewayOf(c).listConnections(scopeOf(c, 'tool_connections.member_removed')))
@@ -183,7 +186,7 @@ export async function removeOwnedConnections(c: WithdrawingCtx, ownerId: string)
   }
   for (const id of owned) {
     try {
-      const r = await removeOne(c, actor, id, true)
+      const r = await removeOne(c, actor, id, true, retry)
       // A 404: gone already (another remove got there first), which is what this wanted.
       if ('failed' in r && r.failed.status !== 404) {
         console.error({ event: 'owned_connection_left', memberId: ownerId, accountId: id, requestId: c.requestId, status: r.failed.status })
@@ -196,18 +199,25 @@ export async function removeOwnedConnections(c: WithdrawingCtx, ownerId: string)
 }
 
 /**
- * The retry for `removeOwnedConnections`, run where an Admin reads the connections list (route C): any listed connection
- * whose owner is a removed member is removed as the removal would have, so a hub call that failed then isn't final. The
- * list itself is the record of what is left, so no state is kept; a still-failing hub is logged again at error level on
- * every pass. A member re-invited since is not removed (only a `removed` row counts), and a Member reading does nothing
- * (a remove is an Admin's).
+ * The retry for `removeOwnedConnections`, run where an Admin reads the connections list (route C): any listed
+ * connection whose owner is a removed member is removed as the removal would have, so a hub call that failed then isn't
+ * final. `unreadable` carries entries the hub listed but couldn't read, whose owner only the copy knows (the sync
+ * returns them beside the readable ones). The list itself is the record of what is left, so no state is kept; a
+ * still-failing hub is logged again at error level on every pass. A member re-invited since is not removed (only a
+ * `removed` row counts), and a Member reading does nothing (a remove is an Admin's).
  */
-export async function removeLeftConnections(c: WithdrawingCtx, listed: readonly { owner: string | null }[]): Promise<void> {
+export async function removeLeftConnections(
+  c: WithdrawingCtx,
+  listed: readonly { owner: string | null }[],
+  unreadable: readonly UnreadableConnection[] = [],
+): Promise<void> {
   if (!actorOf(c)) return
-  const members = storesOf(c).members
-  for (const owner of new Set(listed.flatMap(x => (x.owner === null ? [] : [x.owner])))) {
-    if ((await members.get(owner))?.status !== 'removed') continue
-    await removeOwnedConnections(c, owner)
+  const owners = new Set<string>()
+  for (const x of [...listed, ...unreadable]) if (x.owner !== null) owners.add(x.owner)
+  if (owners.size === 0) return
+  const removed = new Set(await storesOf(c).members.removedAmong([...owners]))
+  for (const owner of owners) {
+    if (removed.has(owner)) await removeOwnedConnections(c, owner, true)
   }
 }
 

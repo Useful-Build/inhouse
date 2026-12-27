@@ -6,4 +6,5 @@ import type { TableEntry } from './types.ts'
 
 export const questionTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'questions', retention: 'retention_period', personKeys: ['asked_of', 'answered_by'], export: true },
+  { kind: 'd1', name: 'questions_fts', retention: 'retention_period', personKeys: [], export: false, derived: { from: ['questions'] } },
 ]

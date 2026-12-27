@@ -108,6 +108,7 @@ describe('a tool with a history here', () => {
       const firstFailed = ctxOf({ details: { shopify: detail({ name: 'Shopify', loginFailedAt: since }) } })
       expect(toolView(firstFailed, 'shopify').statusText).toBe(`Disconnected · login expired ${words}`)
       const ctx: Ctx = { ...base, data: { ...base.data, activity: { today: [{ at: at('2026-11-16T07:30:00.000Z'), kind: 'read', text: 'Morning check: read {read} tools, {result}', who: 'Read only', why: 'Scheduled routine.', result: 'Nothing was changed.', by: { text: 'Inhouse agent, on schedule.', times: {} }, trace: 'morning' }], earlier: [] } } }
+      expect(activityRows(ctx).find(r => r.text.startsWith("Couldn't read"))?.result).toContain("Today's list may be missing updates from Shopify.")
       expect(activityRows(ctx).find(r => r.text.startsWith("Couldn't read"))?.why).toBe(`The Shopify login expired ${words}.`)
     }
   })
