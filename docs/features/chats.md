@@ -2161,7 +2161,7 @@ Chat: the product's chat (real client)
             found); when both fail, Try again saves the chat again before it sends the question and its file
   Covered:  e2e/api/chats.spec.ts, e2e/api/runs.spec.ts, e2e/api/socket.spec.ts, e2e/api/live-turns.spec.ts,
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
-            e2e/api/usage.spec.ts, e2e/real/composer-no-models.spec.ts,
+            e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
             e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only); the timing record:
             e2e/api/timing.spec.ts (the sandbox deploy only), server/do/brand-agent/turn-timing.test.ts,
             runner/test/run/timing.test.ts; the read order: server/api/chats.test.ts, server/api/chat-open-counts.test.ts; the read ahead, the keep of 10 and its

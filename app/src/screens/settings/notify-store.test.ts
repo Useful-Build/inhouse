@@ -9,7 +9,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
-const { createNotifyStore, STALE_TEXT } = await import('./notify-store')
+const { createNotifyStore, SAVE_REFUSED, STALE_TEXT, SAVE_FAILED } = await import('./notify-store')
 const { AgentError } = await import('../../agent/types')
 type Agent = Parameters<typeof createNotifyStore>[0]['agent']
 type List = Awaited<ReturnType<Agent['listNotifyChannels']>>
@@ -147,6 +147,13 @@ describe('the Slack notices store', () => {
     await f.store.add('C0TEST0005')
     expect(f.toasts).toEqual([text])
     expect(f.store.getSnapshot().list).toEqual(LIST)
+  })
+
+  it('every refusal reason has its own text (none falls back to the generic line)', () => {
+    for (const r of ['shared_channel', 'archived', 'not_public', 'not_member', 'not_found', 'name_taken', 'slack_not_connected']) {
+      expect(Object.hasOwn(SAVE_REFUSED, r), r).toBe(true)
+      expect(SAVE_REFUSED[r as keyof typeof SAVE_REFUSED]('#x')).not.toBe(SAVE_FAILED)
+    }
   })
 
   it('maps the picker error: Slack not connected is "disconnected", anything else "unavailable"', async () => {

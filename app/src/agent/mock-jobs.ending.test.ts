@@ -138,6 +138,15 @@ describe('a stopped job\'s bell notice after a reload', () => {
     expect(stoppedNotices(third, 'catalog-audit')).toEqual([expect.objectContaining({ id: kept!.id, unread: false })])
   })
 
+  test('Delete then Undo keeps the notice', async () => {
+    const first = await load()
+    await first.deleteChats(['catalog-audit'])
+    await first.restoreChats(['catalog-audit'])
+    expect(stoppedNotices(first, 'catalog-audit')).toHaveLength(1)
+    const second = await load()
+    expect(stoppedNotices(second, 'catalog-audit')).toHaveLength(1)
+  })
+
   test('Cancel job keeps the notice, and Reset demo drops it', async () => {
     const first = await load()
     const job = await first.job('catalog-audit')

@@ -729,6 +729,13 @@ describe('a connected tool the turn never read (failure 9)', () => {
     expect(posts).toHaveLength(1)
   })
 
+  it('with the store and Klaviyo connected, a run that only scripted rings every Admin, the script tools listed', async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['code_describe', 'code_run'])
+    await end(s, result([LATE]), hubWith([...STORE_TOOLS, FLOWS, ...SCRIPTS]), listing([KLAVIYO]))
+    expect((await slotRow(s.key))?.failure).toBe('incomplete')
+    expect(await rung()).toEqual(['admins'])
+  })
+
   it("code mode listed without the store isn't the store: a Stripe-only read stays complete, with no store gap and no figures", async () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['payments_list_disputes'])
     await end(s, result([DISPUTE]), hubWith([DISPUTES, ...SCRIPTS]), listing([STRIPE]))

@@ -900,6 +900,11 @@ describe('the memory door', () => {
     expect(read[0]!.endsWith('/rel/sbx.jsonc')).toBe(true)
     expect(argv[0]![argv[0]!.indexOf('--config') + 1]).toBe(read[0])
   })
+  it('a non-sandbox database is refused when the runner is made, before any spawn', () => {
+    let spawned = 0
+    expect(() => wranglerRunner({ database: 'inhouse-prod', config: 'c', env: ok, spawn: () => { spawned++; return { status: 0, stdout: '[]' } } })).toThrow(DoorRefusal)
+    expect(spawned).toBe(0)
+  })
   it('builds quoted statements: a quote in a fact is doubled, an id that is not a memory id is refused', async () => {
     const sqls: string[] = []
     const door = createDoor(async (sql) => { sqls.push(sql); return [] })

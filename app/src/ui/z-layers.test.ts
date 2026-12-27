@@ -60,6 +60,22 @@ describe('the stacking layers', () => {
     expect(new Set(numbers).size, 'no two layers share a number').toBe(numbers.length)
   })
 
+  test('a sheet and the media viewer sit over what they can be opened from, and a question over the viewer', () => {
+    const values = layerValues()
+    const over = (above: string, below: string) =>
+      expect(values.get(above)!, `${above} over ${below}`).toBeGreaterThan(values.get(below)!)
+    over('sheet', 'panel')
+    over('sheet', 'window')
+    over('viewer', 'sheet')
+    over('viewer', 'window')
+    over('confirm', 'viewer')
+    over('confirm', 'sheet')
+    over('confirm', 'window')
+    over('trace', 'window')
+    over('confirm', 'trace')
+    over('toast', 'confirm')
+  })
+
   test('every scrim is exactly one below its layer, and lands on no other layer', () => {
     const values = layerValues()
     const mappings = classMappings()

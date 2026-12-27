@@ -24,10 +24,8 @@ import { fc } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import {
-  AgentDataSchema, AgentErrorCodeSchema, AgentNoticeSchema, AgentNotificationSchema, AgentStateSchema,
-  ApproveResultSchema, InstantSchema, ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema,
-  LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, ChatEventSchema, RunFrameSchema,
-  SendTurnResultSchema, SettingRecordSchema, ToolSetupSchema, TraceSchema,
+  AgentDataSchema, AgentErrorCodeSchema, AgentNoticeSchema, AgentNotificationSchema, AgentStateSchema, ApproveResultSchema, ErrorReasonSchema, InstantSchema,
+  ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema, LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, ChatEventSchema, RunFrameSchema, SendTurnResultSchema, SettingRecordSchema, ToolSetupSchema, TraceSchema,
 } from '../../../shared/contract'
 import { ActionCardSchema, ActionItemsPageSchema, JobSchema, PermissionSchema, QuestionSchema } from '../../../shared/contract'
 import type { AgentClient, AgentNotice, AgentState, RunEvent, RunFrame, Scenario, SendPriority, SendTurnResult } from '../types'
@@ -1315,6 +1313,12 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.listFiles().map(f => f.id)).toEqual(files.map(f => f.id))
     })
 
+    only('createChat')('createChat changes the snapshot (a write changes identity, so React sees the new chat)', async () => {
+      const before = t.client.getSnapshot()
+      await t.client.createChat(fx.newChat)
+      expect(t.client.getSnapshot()).not.toBe(before)
+    })
+
     only('createChat')('chats: create, rename, pin, delete, restore', async () => {
       const c = t.client
       const { id, title } = fx.newChat
@@ -1789,6 +1793,33 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.read().routines.find(r => r.id === routine.id)!.rev, 'the rev reads').toBeGreaterThan(routine.rev)
     })
 
+    test.skipIf(skipUnless('setMemberRole', 'setSetting'))('a member and a setting carry a rev that a write bumps', async () => {
+      members().forEach(m => expect(m.rev, `${m.id}`).toBeGreaterThanOrEqual(1))
+      const before = member(fx.otherMemberId)!.rev
+      await t.client.setMemberRole(fx.otherMemberId, 'admin')
+      expect(member(fx.otherMemberId)!.rev, 'a role change bumps the member').toBeGreaterThan(before)
+      // A setting's rev shows in the record a stale write is refused with: it counts up with every write.
+      await t.client.setSetting(fx.settingKey, fx.settingValue)
+      const revOf = async () => {
+        await t.writeElsewhere({ kind: 'setting', key: fx.settingKey }, fx.settingValue)
+        const e = await errorOf(t.client.setSetting(fx.settingKey, fx.settingValue))
+        return parse(SettingRecordSchema, (e as AgentError).current, 'current').rev
+      }
+      const r1 = await revOf()
+      expect(r1).toBeGreaterThanOrEqual(2)
+      expect(await revOf(), 'each write bumps it').toBeGreaterThan(r1)
+    })
+
+    only('deleteRoutine')('every editable record carries a rev that a write bumps', async () => {
+      const d = t.client.read()
+      d.routines.forEach(r => expect(r.rev).toBeGreaterThanOrEqual(1))
+      d.memory.team.flatMap(g => g.lines).concat(d.memory.personal).forEach(l => expect(l.rev).toBeGreaterThanOrEqual(1))
+      t.client.listFiles().forEach(f => expect(f.rev).toBeGreaterThanOrEqual(1))
+      const id = d.routines[0].id
+      await t.client.deleteRoutine(id)
+      expect(t.client.read().routines.find(r => r.id === id)!.rev).toBeGreaterThan(d.routines[0].rev)
+    })
+
     test('a setting outside the registry, or with a value it refuses, is invalid and changes nothing', async () => {
       const snap = t.client.getSnapshot()
       for (const [key, value] of [['no:such-key', 'x'], [fx.settingKey, ''], ['g:theme', 'Neon'], ['g:tz', 'Mars/Olympus'], ['s:cap', 'lots'], ['g:name', 'x'.repeat(81)]] as const) {
@@ -1865,6 +1896,18 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       const log = t.client.read().auditLog
       log.forEach(l => expect(l.actorId).toMatch(/^m_[A-Za-z0-9_-]+$/))
       expect(log.map(l => l.id)).toEqual([...log.map(l => l.id)].sort((a, b) => b - a))
+    })
+
+    test('the export and sign out links are what the target names', async () => {
+      expect(t.client.auditExportUrl()).toBe(fx.links.auditExport)
+      expect(t.client.dataExportUrl()).toBe(fx.links.dataExport)
+      expect(t.client.signOutUrl()).toBe(fx.links.signOut)
+    })
+
+    test.skipIf(skipUnless('inviteMember'))('a refusal carries its reason, and the reason parses', async () => {
+      await t.client.inviteMember(fx.invite)
+      const e = await refusal(t.client.inviteMember(fx.invite))
+      expect(parse(ErrorReasonSchema, e.reason, 'reason')).toBe('already_member')
     })
 
     test.skipIf(skipUnless('inviteMember', 'removeMember'))('a member who was in the data at the start, removed and invited again, is one record, invited', async () => {

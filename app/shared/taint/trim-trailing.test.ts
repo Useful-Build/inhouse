@@ -8,6 +8,19 @@ import { extractArgCandidates, trimTrailingChars } from './tokens.ts'
 const WRAPPERS = '.,;:!?`*_~}])"\'<>|^”’'
 
 describe('trimTrailingChars', () => {
+  it.each([
+    ['https://example.com/a.', 'https://example.com/a'],
+    ['https://example.com/a).,', 'https://example.com/a'],
+    ['https://example.com/a_', 'https://example.com/a'],
+    ['https://example.com/a”’', 'https://example.com/a'],
+    ['https://example.com/a', 'https://example.com/a'],
+    ['https://example.com/a{', 'https://example.com/a{'],
+    ['...', ''],
+    ['', ''],
+  ])('trims the trailing wrapper run of %j to %j', (input, expected) => {
+    expect(trimTrailingChars(input, WRAPPERS)).toBe(expected)
+  })
+
   it('looks at each character of a long run of dots once, plus the first character it keeps', () => {
     const run = 40_000
     const work = { steps: 0 }

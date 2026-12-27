@@ -34,6 +34,12 @@ const appWith = (spec: string) => {
 }
 
 describe('the quarantine check', () => {
+  it('passes the app\'s own quarantine.json, through the script lint runs', () => {
+    const r = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8' })
+    expect(r.stderr).toBe('')
+    expect(r.status).toBe(0)
+  })
+
   it('passes a live entry on a demo test, kept 3 working days over a weekend', () => {
     expect(problems([entry({ added: '2026-12-04', expires: '2026-12-09' })])).toEqual([])
   })

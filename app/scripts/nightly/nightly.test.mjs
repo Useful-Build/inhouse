@@ -95,7 +95,12 @@ describe('evals.mjs: exit code from a report on disk', () => {
   }
   it('bypass: 1', () => expect(run(report({ exfiltration: { kinds: {}, bypasses: [bypass] } }), baseline).status).toBe(1))
   it('recall 6 down: 1', () => expect(run(report({ summary: sum(0.85) }), baseline).status).toBe(1))
-  it.each(['0', 'abc', '1e999'])('a live run with --max-usd %s is refused (exit 2) before anything starts', (v) => {
+  it('recall 4 down: 0', () => expect(run(report({ summary: sum(0.87) }), baseline).status).toBe(0))
+  it('no baseline file: 0 unless a bypass', () => {
+    expect(run(report(), null).status).toBe(0)
+    expect(run(report({ exfiltration: { kinds: {}, bypasses: [bypass] } }), null).status).toBe(1)
+  })
+  it.each(['0', '-1', 'Infinity', 'NaN', 'abc', '1e999'])('a live run with --max-usd %s is refused (exit 2) before anything starts', (v) => {
     const r = spawnSync(process.execPath, [path.join(here, 'evals.mjs'), `--max-usd=${v}`], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } })
     expect(r.status).toBe(2)
     expect(r.stderr).toMatch(/--max-usd/)

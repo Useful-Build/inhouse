@@ -1,6 +1,6 @@
 // The feature map check: each mistake main's single-file map really had fails it, a clean map passes.
 import { describe, expect, test } from 'vitest'
-import { checkMap, coveredFields } from './check-feature-map.mjs'
+import { checkMap, coveredFields, splitUnmapped } from './check-feature-map.mjs'
 
 const INDEX = [
   '# Inhouse feature map', '', '## Areas', '', '- [Today](docs/features/today.md)', '', '## Gaps', '', '- none',
@@ -75,5 +75,11 @@ describe('feature map check', () => {
 
   test('a Covered field runs over its indented continuation lines only', () => {
     expect(coveredFields(TODAY)).toEqual([{ line: 5, text: TODAY.split('\n').slice(4).map(l => l.trim()).join(' ').replace(/^/, '  ') }])
+  })
+
+  test('the unmapped section is split out of the index', () => {
+    const { listed, rest } = splitUnmapped(INDEX)
+    expect(listed).toEqual(['e2e/api/webhooks.spec.ts'])
+    expect(rest).not.toContain('webhooks')
   })
 })

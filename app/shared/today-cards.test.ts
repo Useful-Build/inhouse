@@ -7,7 +7,7 @@
 //  4. a problem kind has no rule, receipt label or short name, or one with an em dash (the copy rules).
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS } from './contract/today.ts'
+import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES } from './contract/today.ts'
 import { ProblemSchema } from './contract/problem.ts'
 import type { Reorder } from './contract/reorder.ts'
 import { bandOf, citedFound, dueOf, factsOf, foundView, sourceRef } from './today-cards.ts'
@@ -23,6 +23,11 @@ describe('bandOf (failure 1)', () => {
     const due = (orderBy: string | null) => bandOf({ sev: '#b97a14', area: 'Stock', reorder: { lines: [{ orderBy }] } as Reorder })
     expect([due('2026-12-14'), due(null)]).toEqual(['today', 'week'])
     expect([bandOf({ sev: '#b97a14', area: 'Stock' }), bandOf({ sev: '#b97a14', area: 'Orders' }), bandOf({ sev: '#b97a14', area: 'Money' })]).toEqual(['week', 'today', 'today'])
+  })
+  it("every kind's severities give the bands the kinds table implies", () => {
+    for (const k of PROBLEM_KEYS) {
+      for (const sev of PROBLEM_KINDS[k].sevs) expect(bandOf({ sev, area: PROBLEM_KINDS[k].area })).toBe(sev === SEVERITIES[1] ? 'now' : PROBLEM_KINDS[k].area === 'Stock' ? 'week' : 'today')
+    }
   })
 })
 
@@ -40,6 +45,17 @@ describe('dueOf (failure 2)', () => {
     expect(dueOf('waiting', null, NOW)).toBeNull()
     expect(dueOf('started', NOW + 1, NOW)).toBeNull()
   })
+  prop.prop([fc.constantFrom('waiting' as const, 'started' as const), fc.integer({ min: 0, max: 400 * DAY }), fc.integer({ min: 0, max: 30 * DAY })])(
+    'the number is the whole days elapsed, never goes down as time passes, and the phrase is one of the two shapes',
+    (style, ago, later) => {
+      const since = NOW - ago
+      const days = (s: string | null) => (s === null ? -1 : /under a day/.test(s) ? 0 : Number(/(\d+) days?/.exec(s)![1]))
+      const now = dueOf(style, since, NOW)
+      expect(days(now)).toBe(Math.floor(ago / DAY))
+      expect(days(dueOf(style, since, NOW + later))).toBeGreaterThanOrEqual(days(now))
+      expect(now).toMatch(style === 'waiting' ? /^Waiting (under a day|1 day|([2-9]|\d{2,}) days)$/ : /^Started (under a day|1 day|([2-9]|\d{2,}) days) ago$/)
+    },
+  )
 })
 
 describe('factsOf (failure 3)', () => {

@@ -114,6 +114,14 @@ describe('LineReader', () => {
     },
   )
 
+  it('a line split inside a UTF-8 sequence reads as the whole character', () => {
+    const bytes = Buffer.from(encodeLine({ t: 'é😀' }))
+    const mid = bytes.indexOf(Buffer.from('😀')) + 2
+    const reader = new LineReader()
+    expect(reader.push(bytes.subarray(0, mid))).toEqual([])
+    expect(reader.push(bytes.subarray(mid))).toEqual([{ ok: true, value: { t: 'é😀' } }])
+  })
+
   it('a line of exactly the cap is read; one byte more is refused, whole or in pieces', () => {
     const exact = (n: number) => Buffer.from(`"${'a'.repeat(n - 2)}"\n`)
     expect(new LineReader(100).push(exact(100))).toEqual([{ ok: true, value: 'a'.repeat(98) }])

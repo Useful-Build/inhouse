@@ -34,6 +34,10 @@ describe('chat ids (failure 3)', () => {
     'match the runner protocol on any string',
     s => { expect(ChatIdSchema.safeParse(s).success, JSON.stringify(s)).toBe(protocolChatId.safeParse(s).success) },
   )
+  it('accept and refuse these', () => {
+    for (const ok of ['c', 'chat-1', 'A_b-9', 'x'.repeat(64)]) expect(ChatIdSchema.safeParse(ok).success, ok).toBe(true)
+    for (const bad of ['', 'x'.repeat(65), 'chat 1', 'chat.1', 'chat/1', 'é']) expect(ChatIdSchema.safeParse(bad).success, bad).toBe(false)
+  })
 })
 
 describe('a part frame on the live stream', () => {
@@ -69,6 +73,10 @@ describe("a helper's frames", () => {
 
 describe('a send (failure 4)', () => {
   const base = { clientTurnKey: 'key-0001', model: 'sonnet' }
+  it('takes a text up to 198,000 characters and refuses one more', () => {
+    expect(SendTurnInputSchema.safeParse({ ...base, text: 'a'.repeat(198_000) }).success).toBe(true)
+    expect(SendTurnInputSchema.safeParse({ ...base, text: 'a'.repeat(198_001) }).success).toBe(false)
+  })
   it('counts the quote and the attachment lines in the cap', () => {
     // "> q\n\n" is 5 characters before the text.
     expect(composeTurnPrompt({ text: 'hi', quote: 'q' })).toBe('> q\n\nhi')

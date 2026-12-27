@@ -14,7 +14,7 @@ import type { DueTask, TaskContext } from '../do/brand-agent/scheduler.ts'
 import { registrySeeds } from '../do/brand-agent/scheduler.ts'
 import { taskHandlers } from '../do/brand-agent/tasks/index.ts'
 import { inAgent } from '../testing/brand-agent/core-harness.ts'
-import { chatFileSweep, CONTINUE_MS, namedPreviewSql, namedSql, PENDING_SQL, PENDING_PAGE, PENDING_PAGES, SCAN_EVERY_MS, SCAN_PAGE, SCAN_PAGES, SWEEP_TASK_ID, sweepOnce } from './orphan-sweep.ts'
+import { chatFileSweep, CONTINUE_MS, namedPreviewSql, namedSql, PENDING_SQL, PENDING_PAGE, PENDING_PAGES, SAFETY_AGE_MS, SCAN_EVERY_MS, SCAN_PAGE, SCAN_PAGES, SWEEP_TASK_ID, sweepOnce } from './orphan-sweep.ts'
 
 const db = env.DB
 const bucket = env.FILES
@@ -64,6 +64,10 @@ const OLD = () => T0 + AGE + MIN
 const YOUNG = () => T0 + AGE - MIN
 
 describe('the safety age', () => {
+  it('is 60 minutes: the 45-minute run token plus 15 (failure 1)', () => {
+    expect(SAFETY_AGE_MS).toBe(3_600_000)
+  })
+
   it('an orphan past it is deleted; a younger one is kept (failure 1)', async () => {
     await put('files/c1/f_orphan')
     expect(await sweep(YOUNG())).toMatchObject({ scanned: 1, orphansDeleted: 0, cursor: null })

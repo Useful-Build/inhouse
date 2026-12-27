@@ -11,6 +11,17 @@ async function start(page: Page, fx: Fx, hash: string) {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
 }
 
+test('Team memory: the lines and Teach are available, and the page says when a rule counts', async ({ fx, page }) => {
+  await start(page, fx, '#/settings/team-memory')
+  await expect(main(page).getByText('Kestrel Supply ships in 14 days.')).toBeVisible()
+  const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
+  await expect(forgets).toHaveCount(7)
+  for (const forget of await forgets.all()) await expect(forget).toBeEnabled()
+  await expect(main(page).getByText('A team rule counts once an admin approves it.')).toBeVisible()
+  await expect(main(page).getByRole('switch')).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Add in a task', exact: true })).toBeEnabled()
+})
+
 test('Team memory: Forget (with Undo) works, survives a reload and Reset demo clears it; Add in a task opens a task', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-memory')
   const first = 'Kestrel Supply ships in 14 days.'

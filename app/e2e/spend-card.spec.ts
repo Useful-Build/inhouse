@@ -1,5 +1,5 @@
 // The demo's card for a call that spends, on Approvals. It would fail if: the price weren't the first thing read, the card
-// offered Always allow or showed the raw ref, or an approval or a No didn't settle it.
+// offered Always allow, showed the raw ref (or couldn't show it at all), or an approval or a No didn't settle it.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
@@ -28,6 +28,16 @@ test('light: says what will be made, with what, and the price, and offers Approv
   const { violations } = await new AxeBuilder({ page }).include('[data-card-spend]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(violations.map(v => v.id)).toEqual([])
   await card.screenshot({ path: test.info().outputPath('spend-card-light.png') })
+})
+
+test('the call itself is behind Show more, exactly as it goes out', async ({ page }) => {
+  await start(page)
+  await cardOf(page).getByRole('button', { name: `Show more: ${TITLE}` }).click()
+  const panel = page.getByRole('dialog', { name: TITLE })
+  await expect(panel).toContainText(REF)
+  await expect(panel).toContainText("These details are from Higgsfield's quote for this call.")
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
 })
 
 test('No spends nothing, and the card leaves what waits', async ({ page }) => {

@@ -20,6 +20,7 @@ import type { HubConnection } from '../db/tool-connections.ts'
 import { canDo, cardCan, restocksBefore, stopWasSent, stoppedText } from './can.ts'
 import type { CanCard, CanFacts } from './can.ts'
 import { itemId } from './ids.ts'
+import { stoppedNames } from './stopped.ts'
 import type { StopRow } from './stopped.ts'
 import { todayStore } from './store.ts'
 import type { TodayHub } from './store.ts'
@@ -181,6 +182,10 @@ describe('a stop that was done (failure 8)', () => {
     const raw = Object.values(import.meta.glob('../../src/agent/sample-data/today-scenes.json', { query: '?raw', import: 'default', eager: true }))[0] as string
     const { negative } = (JSON.parse(raw) as { scenes: { 'Partly checked': { can: { negative: TodayCan } } } }).scenes['Partly checked'].can
     expect(cardCan(card(['TRJ-M', 'TRJ-L']), READY, [change(STOP, '1', 'TRJ-M'), change(STOP, '2', 'TRJ-L')])).toEqual(negative)
+  })
+
+  it('stopped again after an undo counts', () => {
+    expect([...stoppedNames([change(STOP, '1', 'A-1'), change(ALLOW, '1', 'A-1'), change(STOP, '1', 'A-1')], STOP, ALLOW)].sort()).toEqual(['A-1', 'Shirt 1'])
   })
 })
 

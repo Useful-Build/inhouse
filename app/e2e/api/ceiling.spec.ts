@@ -73,6 +73,12 @@ test("Shopify's tool list: a member and an admin read each write's state, and on
   await off(request)
 })
 
+test('a member is refused a change, and nothing changes', async ({ request }) => {
+  const before = await rowOf(request, OP)
+  expectError(await put(request, member, OP, { ...values(), ifRev: before.rev }), 403, 'forbidden')
+  expect(await rowOf(request, OP)).toEqual(before)
+})
+
 test('an Admin changes one operation at its rev; a stale rev changes nothing; each change has its line', async ({ request }) => {
   const { memberId } = (await call(request, admin, 'GET', '/api/me')).json as { memberId: string }
   const start = await rowOf(request, OP)

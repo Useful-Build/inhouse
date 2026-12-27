@@ -107,6 +107,10 @@ describe('a flowchart\'s size from its source', () => {
     expect(Math.abs(height(source)! - await drawnHeight(source))).toBeLessThanOrEqual(1)
   })
 
+  it('reads the cold-open run\'s diagram as its drawn card does: 58 px, its card 116', () => {
+    expect(height('flowchart LR\n  A[Asked] --> B[Approved] --> C[Refunded]')).toBe(58)
+  })
+
   it.each([
     ['another diagram type', 'classDiagram\n  A <|-- B'],
     ['a sequence with a loop', 'sequenceDiagram\n  A->>B: hi\n  loop Daily\n    B->>A: x\n  end'],

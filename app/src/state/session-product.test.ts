@@ -618,6 +618,12 @@ describe('the saved session is the signed-in member\'s', () => {
     expect(storage.get(KEY)).not.toContain('first member')
   })
 
+  test('the same member keeps their session', async () => {
+    const page = await load('m_Same')
+    page.store.useUi.setState({ todayDraft: 'mine' })
+    expect((await load('m_Same')).ui().todayDraft).toBe('mine')
+  })
+
   test('Sign out removes the session, and the page saves nothing as it leaves', async () => {
     const page = await load()
     page.store.useUi.setState({ todayDraft: 'before signing out' })

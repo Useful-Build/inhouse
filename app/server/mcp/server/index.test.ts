@@ -159,6 +159,32 @@ describe("a routine's run (the system row, A1's ask H) (failure 4)", () => {
   })
 })
 
+describe('descriptions promise only what P3 does (failure 5)', () => {
+  it('history covers own chats only; notifications go to the bell, a listed channel by the Slack post rule, never email', async () => {
+    const { body } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    const d = Object.fromEntries((body as { result: { tools: { name: string; description: string }[] } }).result.tools.map(t => [t.name, t.description]))
+    expect(d.history_search).not.toMatch(/routine|run\b|activity/i)
+    expect(d.history_read).not.toMatch(/routine|run\b/i)
+    // The description: the bell for members; a listed channel's post follows the
+    // same rule as any Slack post (a person's OK unless a standing permission covers it), and no stage is named; email named
+    // only to rule it out. It never promises a post goes out on its own.
+    expect(d.notification_send).toContain('reaches their bell in the app (never a Slack DM, never email)')
+    expect(d.notification_send).toContain("`to.channels` takes the names of channels the brand's admin listed: each post follows the same rule as any Slack post, so it waits for a person's OK in Approvals unless a standing permission covers that channel (then it posts with no card to answer); while Slack posts are off (or Slack isn't connected) it goes to the bell instead, and the result says so.")
+    expect(d.notification_send).not.toMatch(/reaches the bell for now|posts (?:right away|at once|immediately)/)
+    expect(d.notification_send).not.toMatch(/\b(?:Watch|Act|Run|stage)\b/)
+    expect(d.notification_send.replace('never email', '')).not.toMatch(/email/i)
+  })
+})
+
+describe('a stored Watch stage changes nothing here (M2-F; it was the P8a S switch)', () => {
+  it('memory_save runs with Watch stored', async () => {
+    await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key = 'stage'").run()
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'stage', '\"Watch\"', 1, 0, 'm_x', 'r-watch')").run()
+    const saved = await call('memory_save', { scope: 'brand', text: 'We restock on Fridays at Watch.' })
+    expect(saved.isError).toBeFalsy()
+  })
+})
+
 describe('the live notice after a call', () => {
   const withNotice = (changed: (lists: readonly string[], scope: typeof SCOPE) => Promise<void>) => async (name: string, args: unknown) => {
     const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } }) }), SCOPE, { db, now: () => NOW, changed })

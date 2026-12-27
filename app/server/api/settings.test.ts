@@ -153,6 +153,13 @@ describe('an Admin holds every technical setting (route 12)', () => {
 
 describe('the mark "members can approve", t:mcp_member_approve (Stage 2 S-40, PR #915 round 1)', () => {
   const KEY = 't:mcp_member_approve'
+  it('is a brand setting only: the personal and technical routes refuse it, and write nothing', async () => {
+    const before = await snapshot(db)
+    expect(await json(put('personal', KEY, { value: 'mcp:notes', ifRev: 0 }, member, 'member').res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
+    expect(await json(put('personal', KEY, { value: 'mcp:notes', ifRev: 0 }, admin, 'admin').res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
+    expect(await json(techPut(KEY, { value: 'mcp:notes', ifRev: 0 }).res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
+    expect(await snapshot(db)).toEqual(before)
+  })
   it("an Admin's change writes one setting.changed line by the Admin, with the tool's id as it is (audit-safe); a bad value writes nothing", async () => {
     let before = await lastLineId(db)
     expect(await json(put('brand', KEY, { value: 'mcp:notes', ifRev: 0 }).res)).toMatchObject({ status: 200, body: { key: KEY, value: 'mcp:notes', rev: 1 } })

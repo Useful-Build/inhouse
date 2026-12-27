@@ -45,4 +45,8 @@ describe('only the test build exports it (failure 3)', () => {
     expect(entry).not.toContain('export *')
     expect(entry).toContain("export { EvalWriteGateway } from '../eval-write'")
   })
+  it('the test config builds from that main module, and the deployable config from its own', () => {
+    expect(src('../../wrangler.hub.test.jsonc')).toMatch(/\n\t"main": "hub\/testing\/entry\/index\.ts",\n/)
+    expect(src('../../wrangler.hub.jsonc')).toMatch(/\n\t"main": "hub\/index\/index\.ts",\n/)
+  })
 })

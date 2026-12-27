@@ -142,6 +142,17 @@ describe('the connections step', () => {
     expect(got.list.map(c => c.slug)).toEqual(['mine', 'team'])
     expect(h.asked).toEqual({ list: 0, writes: 1 })
   })
+
+  it('a row whose owner is unknown is named to no one, and the unfilled row is synced once before the prompt', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await seedRow({ slug: 'team' })
+    await seedRow({ slug: 'late', unfilled: true })
+    const h = hub({ writes: false, list: 'fails' })
+    for (const run of [{ ownerId: A, chatId: 'c_a' }, null]) {
+      expect(await newConnections(env.DB, h.connect, run)).toMatchObject({ list: [{ slug: 'team' }], unknown: 1 })
+    }
+    expect(h.asked.list).toBe(2)
+  })
 })
 
 describe('a row the sync leaves unfilled', () => {

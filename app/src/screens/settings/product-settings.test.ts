@@ -45,6 +45,10 @@ describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
   it("the account menu's Team settings opens a page each build has (no Stage and plan)", () => {
     expect(settingsTabs).toContain(TEAM_SETTINGS_TAB)
   })
+  it('Always allowed is in both builds (Stage 1 M2-H; the demo since its sample permissions)', () => {
+    expect(ids).toContain('you-permissions')
+    expect(settingsTabs).toContain('you-permissions')
+  })
   it('the section that holds the Spending cap is called Spending, in both builds', () => {
     const limits = menuFor(noTools).find(s => s.id === 'limits')!
     expect(limits.pages.map(p => p.id)).toEqual(['team-spend'])

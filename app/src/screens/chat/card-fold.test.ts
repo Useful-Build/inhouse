@@ -331,6 +331,12 @@ describe('cardFoldOf', () => {
     expect(read).toHaveBeenCalledTimes(2)
   })
 
+  it('a question\'s fold carries the question, not who it was read for', async () => {
+    const { cardFoldOf, noteQuestion } = await load()
+    noteQuestion(question('answered'))
+    expect(cardFoldOf({ type: 'question', questionId: Q })).toEqual({ kind: 'question', question: question('answered') })
+  })
+
   it('no card and a question not yet asked have nothing to read', async () => {
     const { agent, cardFoldOf } = await load()
     const read = vi.spyOn(agent, 'settledQuestion')

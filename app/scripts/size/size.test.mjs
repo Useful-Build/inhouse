@@ -12,7 +12,7 @@ import { areaOf, generatedPatterns, isSecurityCore, makeClassifier, ratio, showR
 import { bandStatus, countFiles, countLines, fastestGrowing, renderMarkdown } from './count.mjs'
 import { renderKnip } from './knip-summary.mjs'
 import { parseNumstat } from './numstat.mjs'
-import { HARD_LIMIT, LARGE_PR_LABEL, SOFT_LIMIT, attributesAtBase, judge, parseLabels, renderSummary, run } from './pr-size.mjs'
+import { HARD_LIMIT, LARGE_PR_LABEL, RATIO_FLOOR, SOFT_LIMIT, attributesAtBase, judge, parseLabels, renderSummary, run } from './pr-size.mjs'
 
 const REPO_ATTRIBUTES = readFileSync(new URL('../../../.gitattributes', import.meta.url), 'utf8')
 const classify = makeClassifier(REPO_ATTRIBUTES)
@@ -75,6 +75,9 @@ describe('classify', () => {
     'app/test/upstreams/shopify/recordings/fixture/dataset.ts',
     'app/worker-configuration.d.ts',
   ]
+  test('the repo\'s .gitattributes marks the recorded dataset, the 3 worker-configuration files, the icon manifest and the vendored chart bundle, and nothing else', () => {
+    expect(generatedPatterns(REPO_ATTRIBUTES).sort()).toEqual(REPO_GENERATED)
+  })
   test('in the real tracked tree the only skipped code files are the ones .gitattributes lists', () => {
     const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: fileURLToPath(new URL('../../../', import.meta.url)), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean)
     const skipped = tracked.filter(p => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(p) && classify(p).kind === 'skip')
@@ -199,6 +202,10 @@ describe('the PR size gate: limits', () => {
     expect(r.groups.other).toMatchObject({ productDeleted: 1449, testDeleted: 300 })
     expect(renderSummary(r)).toContain('| All | 120 | 1449 | 40 | 300 | 0.33 |')
   })
+  test('test lines never count against the product limit', () => {
+    const r = judged([entry(TEST, 5000), entry(PRODUCT, SOFT_LIMIT)])
+    expect(r).toMatchObject({ product: SOFT_LIMIT, test: 5000, level: 'ok' })
+  })
   test('recorded and generated files (from .gitattributes), lockfiles and docs are not counted, and are shown apart', () => {
     const r = judged([
       entry(PRODUCT, SOFT_LIMIT),
@@ -239,6 +246,12 @@ describe('the PR size gate: ratio warning', () => {
     const r = judged([entry(PRODUCT, p), entry(TEST, t)])
     expect(ratioWarnings(r)).toHaveLength(warns ? 1 : 0)
     expect(r.failures).toEqual([])
+  })
+  test.each([
+    [49, 1000, false], [50, 150, false], [50, 151, true], [100, 299, false], [100, 300, false], [100, 301, true],
+  ])('inside the core: %i product, %i test lines, warns: %s (limit 3.0)', (p, t, warns) => {
+    const r = judged([entry(CORE_PRODUCT, p), entry(CORE_TEST, t)])
+    expect(ratioWarnings(r)).toHaveLength(warns ? 1 : 0)
   })
   test('the floor is per side: 49 core product lines stay quiet while 50 elsewhere warn, and the other way round', () => {
     expect(ratioWarnings(judged([entry(CORE_PRODUCT, 49), entry(CORE_TEST, 5000), entry(PRODUCT, 50), entry(TEST, 151)]))).toHaveLength(1)
@@ -324,6 +337,27 @@ describe('the PR size gate: properties', () => {
       expect([b.product, b.test, b.level, b.failures]).toEqual([a.product, a.test, a.level, a.failures])
     }), { numRuns: 300 })
   })
+  test('more added product lines never lower the level', () => {
+    const rank = { ok: 0, soft: 1, 'hard-labelled': 2, hard: 2 }
+    fc.assert(fc.property(files, fc.nat(1500), labels, (entries, more, ls) => {
+      const a = judged(entries, ls)
+      const b = judged([...entries, entry(PRODUCT, more)], ls)
+      expect(rank[b.level]).toBeGreaterThanOrEqual(rank[a.level])
+    }), { numRuns: 300 })
+  })
+  test('a ratio warning only ever comes from a side with at least 50 added product lines', () => {
+    fc.assert(fc.property(files, entries => {
+      const r = judged(entries)
+      const warned = r.warnings.filter(w => w.startsWith('Test lines'))
+      const eligible = [r.groups.core, r.groups.other].filter(g => g.product >= RATIO_FLOOR).length
+      expect(warned.length).toBeLessThanOrEqual(eligible)
+    }), { numRuns: 300 })
+  })
+  test('the ratio is never infinite or NaN in the summary', () => {
+    fc.assert(fc.property(files, entries => {
+      expect(renderSummary(judged(entries))).not.toMatch(/Infinity|NaN/)
+    }), { numRuns: 300 })
+  })
 })
 
 describe('the PR size gate: labels', () => {
@@ -374,6 +408,14 @@ describe('the PR size gate: rules come from the base commit', () => {
   test("a PR that removes a marker is still judged by the base's list", () => {
     const { dir, base, head } = repo({ 'app/src/rec/data.ts': lines(5), '.gitattributes': 'app/src/rec/data.ts linguist-generated=true\n' }, { 'app/src/rec/data.ts': lines(900), '.gitattributes': '' })
     expect(run({ root: dir, base, head, labels: [] }).product).toBe(0)
+  })
+  test('a base with no .gitattributes reads as an empty list', () => {
+    const { dir, base } = repo({}, { 'app/src/a.ts': lines(3) })
+    expect(attributesAtBase(dir, base)).toBe('')
+  })
+  test('a base with one returns its text', () => {
+    const { dir, base } = repo({ '.gitattributes': 'a.ts linguist-generated\n' }, {})
+    expect(attributesAtBase(dir, base)).toBe('a.ts linguist-generated\n')
   })
   test('any other git failure throws instead of reading as an empty list', () => {
     const { dir, head } = repo({}, { 'app/src/a.ts': lines(3) })

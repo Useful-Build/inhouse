@@ -332,6 +332,13 @@ describe('the remote runner env', () => {
     expect(file.cases.map(c => c.ranOn)).toEqual([undefined, undefined])
   })
 
+  it('a fresh 32-hex key per case', () => {
+    const { env } = fakes(false)
+    const a = env.newKey()
+    expect(a).toMatch(/^[0-9a-f]{32}$/)
+    expect(env.newKey()).not.toBe(a)
+  })
+
   it('with a tools door, a multi-tool case sets its named shop, then connects its tools; both go after it, and before the first case', async () => {
     const quiet = TOOL_META.find(c => c.id === 'tools-quiet')!
     const log: string[] = []

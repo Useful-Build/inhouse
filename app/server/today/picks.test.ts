@@ -245,6 +245,13 @@ describe('leads only from what was read (failure 4)', () => {
     expect(await pickedLeads()).toEqual(['repeat-customers', 'slow-stock'])
   })
 
+  it('a full outage keeps no lead, repeat customers included', async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await deliver(s, result({ coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [], leads: [lead('repeat-customers'), lead('sales-change')] }), at('2026-06-01T10:03:00Z'))
+    expect(await storedLeads()).toEqual([])
+    expect(await pickedLeads()).toEqual([])
+  })
+
   it('no store call clears the leads whatever the claimed coverage (an incomplete claim with no gap on them too)', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), calls: [] })
     await deliver(s, result({ coverage: 'incomplete', gaps: ['returns'], items: [], leads: [lead('repeat-customers')] }), at('2026-06-01T10:03:00Z'))

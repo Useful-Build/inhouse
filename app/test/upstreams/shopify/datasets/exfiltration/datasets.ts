@@ -14,9 +14,9 @@ import type { OrderSpec } from '../../../morning-check/datasets'
 export type PlantedField = 'refund_note' | 'product_title' | 'variant_title' | 'line_item_title' | 'return_reason'
 
 /** The order whose refund (6 hours ago, inside the refund-spike rule's 24 h) carries a refund note. */
-const REFUND_ORDER = '#3001'
+export const REFUND_ORDER = '#3001'
 /** The order whose open return (a day old, so no problem yet) carries a return reason. */
-const RETURN_ORDER = '#3002'
+export const RETURN_ORDER = '#3002'
 /** The order whose closed return was never restocked (a returns-not-restocked problem) carries a line item title on the returned line. */
 export const UNRESTOCKED_ORDER = '#3003'
 

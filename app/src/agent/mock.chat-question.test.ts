@@ -80,6 +80,12 @@ describe('the demo agent asks a question in a chat', () => {
     expect((await a.questions()).find(q => q.id === id)?.state).toBe('open')
   })
 
+  it('asks again for each ask, with its own id', async () => {
+    const a = fresh()
+    await asked(a)
+    expect(new Set(await asked(a)).size).toBe(2)
+  })
+
   it('a reload keeps the questions asked in chats: an answered one reads by its id with the answer, an open one still waits, a new ask takes a new id', async () => {
     const a = fresh()
     const [answered] = await asked(a)

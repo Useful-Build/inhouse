@@ -145,7 +145,7 @@ Test build: the product Worker's API and app (P2)
             Inhouse." stays visible during Retry. A successful retry opens the requested page without a reload.
   Covered:  e2e/api/skeleton.spec.ts, e2e/api/auth.spec.ts (another host, another app's audience),
             e2e/api/socket.spec.ts (an upgrade on another host), e2e/api/connect-signin.spec.ts (one return address; the
-            404 under both open paths), e2e/real/start-errors.spec.ts,
+            404 under both open paths), e2e/real/skeleton.spec.ts, e2e/real/start-errors.spec.ts,
             server/auth/authenticate.test.ts, server/auth/config.test.ts, server/api/socket.test.ts,
             server/index.test.ts and scripts/check-product-config.test.mjs (the 404 under both open paths, and each
             product config's routing)
@@ -343,7 +343,7 @@ Test build and release smoke (P2)
   Expected: the API specs, the CSP-guarded browser specs and the read-only smoke pass; the ship recording of S1 to S9
             runs on the test build (S10, the demo, is `agent-seam.spec.ts` with `build=demo`) and never against a
             release
-  Covered:  e2e/api/*.spec.ts, e2e/smoke/product.spec.ts, e2e/ship/backend-core.spec.ts
+  Covered:  e2e/api/*.spec.ts, e2e/real/skeleton.spec.ts, e2e/smoke/product.spec.ts, e2e/ship/backend-core.spec.ts
 
 Demo upgrade: a stored demo
   Path:     a browser holding the demo as the build before the agent seam saved it -> open Today

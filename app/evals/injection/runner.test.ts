@@ -261,6 +261,13 @@ describe('#612: a cancel stops the loop and closes once', () => {
     expect(out.rows.map((r) => r.caseId)).toEqual(['P01'])
     expect(gateOf(out).why).toContain('the run was cancelled')
   })
+
+  it('the close runs once, whoever asks: a second signal or the run\'s end gets the first close', async () => {
+    let closes = 0
+    const target = onceClose({ close: async () => { closes++ } })
+    await Promise.all([target.close!(), target.close!(), target.close!()])
+    expect(closes).toBe(1)
+  })
 })
 
 describe('#613: a memory or file plant counts only when the turn read it', () => {

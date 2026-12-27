@@ -170,6 +170,33 @@ test('Composer tools menu: the list scrolls under a fixed label and Manage tools
   await expect(menu.getByRole('menuitemcheckbox').last()).toBeInViewport({ ratio: 1 })
 })
 
+test('Composer logo row with a longer list: +N and the count match', async ({ page }) => {
+  // Test-only fixture: add a 7th built-in tool to the built sample data.
+  // Every script is read, and only the chunk that holds the data is changed (the demo agent's lazy chunks load beside it).
+  let applied = false
+  await page.route('**/assets/*.js', async route => {
+    const res = await route.fetch()
+    const body = await res.text()
+    const next = body.replace('connected:[`shopify`,`amazon`,`shipbob`,`xero`,`gorgias`,`meta-ads`]', 'connected:[`shopify`,`amazon`,`shipbob`,`xero`,`gorgias`,`meta-ads`,`klaviyo`]')
+    if (next !== body) applied = true
+    await route.fulfill({ response: res, body: next })
+  })
+  await start(page, '#/today')
+  expect(applied, 'fixture applied to the bundle').toBe(true)
+  // The rest of the scripts load untouched, so none is still being read here when the test ends.
+  await page.unrouteAll({ behavior: 'wait' })
+  await todayField(page).click()
+  // Klaviyo is still being connected (its tool details say so), so the agent reads nine of the ten (Larkdesk, Tidewell and
+  // Higgsfield, connected by address, are three of them): the row, the count and the menu all say nine.
+  const chip = page.getByRole('button', { name: /Tools read in this task/ })
+  await expect(chip).toContainText('9 of 10 tools connected')
+  await expect(chip.locator('img')).toHaveCount(3)
+  await expect(chip.getByTestId('tools-more')).toHaveText('+6')
+  await chip.click()
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(9)
+  await shot(page, 'today-logo-row-7-tools-1440')
+})
+
 test('Pages: every other page has no Skyspace layer, so nothing can sit under a card', async ({ page }) => {
   for (const hash of ['#/library', '#/approvals', '#/routines', '#/activity', '#/tools', '#/skills', '#/usage', '#/settings/you-general']) {
     await page.goto('/?demo' + hash)

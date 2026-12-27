@@ -188,6 +188,12 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     expect(auditText(sample['data.exported'], names)).toEqual({ what: 'downloaded all brand data', detail: '1,234 items' })
     expect(auditText({ action: 'data.exported', scope: 'brand', stores: 24, items: 1 }, names)).toEqual({ what: 'downloaded all brand data', detail: '1 item' })
   })
+  it('never shows an id, a revision or an em dash', () => {
+    for (const action of ['memory.approved', 'memory.rejected', 'memory.proposal_ended', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
+      const t = `${auditText(sample[action], names).what} ${auditText(sample[action], names).detail}`
+      expect(t, action).not.toMatch(/mem_|bs_|\d|\u2014/)
+    }
+  })
 })
 
 describe('Stage 1 M2 lines (N18)', () => {

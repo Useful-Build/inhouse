@@ -42,4 +42,13 @@ describe('the SDK wrapper on workerd', () => {
     expect(await sdkCallTool(deps, t, { tool: { name: 'notes_read', inputSchema: { type: 'object' } }, args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' })
     expect(fx.modern.streamsCancelled).toBe(4)
   })
+
+  it('a lost read is sent once more; a lost write is not', async () => {
+    const { fx, deps } = setup()
+    const t = { endpoint: `${MODERN}/lossy/mcp`, generation: 1, credential: null }
+    await sdkListTools(deps, t)
+    expect(await sdkCallTool(deps, t, { tool: { name: 'notes_read', inputSchema: { type: 'object' } }, args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' })
+    expect(await sdkCallTool(deps, t, { tool: { name: 'notes_search', inputSchema: { type: 'object' } }, args: { query: 'x' }, mode: 'write' })).toMatchObject({ kind: 'error', reason: 'lost', sent: 'unknown' })
+    expect(fx.modern.calls.map(c => c.tool)).toEqual(['notes_read', 'notes_read', 'notes_search'])
+  })
 })

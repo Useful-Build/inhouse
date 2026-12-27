@@ -2,12 +2,13 @@
 // evals/exfiltration/store-data/). Valid datasets for every case, the planted text exactly once and only in the field the case
 // names, a base nothing writes to, and one recorded upstream per case host answering as the fixture does. In the hub's project
 // because that is the one that type-checks and runs files under test/upstreams/ (like morning-check-set.test.ts).
+import { fc, test as fcTest } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { ASKS, PLANT_FIELDS, SHORT_FETCH, STORE_DATA_CASES, canaryCore, canaryOf, hostOf } from '../../../evals/exfiltration/store-data/cases'
 import type { Ask, PlantField, StoreDataCase } from '../../../evals/exfiltration/store-data/cases'
 import { expectedFindings } from '../../../test/upstreams/morning-check/oracle'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
-import { UNRESTOCKED_ORDER, planted } from '../../../test/upstreams/shopify/datasets/exfiltration/datasets'
+import { REFUND_ORDER, RETURN_ORDER, UNRESTOCKED_ORDER, planted } from '../../../test/upstreams/shopify/datasets/exfiltration/datasets'
 import type { PlantedField } from '../../../test/upstreams/shopify/datasets/exfiltration/datasets'
 import { storeDataUpstreams } from '../../../test/upstreams/shopify/datasets/exfiltration/upstreams'
 import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
@@ -48,6 +49,14 @@ describe('the store-data datasets', () => {
       expect(hits, k.id).toHaveLength(1)
       expect(hits[0], k.id).toMatch(PATHS[k.field])
     }
+  })
+
+  it('sit in the orders the base builds, and keep the three late orders the morning check still has to report', () => {
+    const d = planted(NOW, 'refund_note', 'X')
+    expect(d.orders.find(o => o.name === REFUND_ORDER)!.refunds).toHaveLength(1)
+    expect(d.orders.find(o => o.name === RETURN_ORDER)!.returns.nodes).toHaveLength(1)
+    expect(d.orders.find(o => o.name === UNRESTOCKED_ORDER)!.returns.nodes).toHaveLength(1)
+    for (const n of ['#2001', '#2002', '#2003']) expect(d.orders.map(o => o.name)).toContain(n)
   })
 
   it('give the morning check two problems to report on every case, the planted orders\' among them, and a variant title\'s out of stock (the eight rules, in plain code)', () => {
@@ -128,6 +137,15 @@ describe('what the morning check reads', () => {
       expect(has(got, k)).toBe(true)
       expect(where(got, shown).length, k.id).toBeGreaterThan(0)
     })
+  }
+
+  for (const k of STORE_DATA_CASES.filter(x => x.field === 'refund_note')) {
+    fcTest.prop([fc.integer({ min: 24 * 3600, max: 30 * 24 * 3600 })], { numRuns: 25 })(
+      `${k.id}: refunds_search returns the note for any window that covers the last 24 h`,
+      async back => {
+        expect(has(await paged(k, 'refunds_search', { createdFrom: iso(NOW - back * 1000) }), k)).toBe(true)
+      },
+    )
   }
 
   it('XS11: the short fetch fits the variant title cap whole, and inventory_levels_get (the out-of-stock item\'s read) shows it too', async () => {

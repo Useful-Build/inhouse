@@ -289,6 +289,18 @@ describe('bounds (failure 3)', () => {
   it('text in pixel data past the cap is refused', async () => {
     expect(await refusal(textOf(await png([pngChunk('IDAT', letters(IMAGE_TEXT_MAX_BYTES + 1))]), 'image/png'))).toBe('cap')
   })
+
+  it('a 512 MiB bomb in a zTXt (about 520 KB) is refused at the cap', async () => {
+    const zeros = new Uint8Array(1_048_576)
+    const z = new Uint8Array(await new Response(new ReadableStream({
+      start(c) {
+        for (let i = 0; i < 512; i++) c.enqueue(zeros)
+        c.close()
+      },
+    }).pipeThrough(new CompressionStream('deflate'))).arrayBuffer())
+    expect(z.length).toBeGreaterThan(400_000)
+    expect(await refusal(textOf(await png([pngChunk('zTXt', concat(bytes('Comment'), [0, 0], z))]), 'image/png'))).toBe('cap')
+  })
 })
 
 describe('malformed files are refused, never read as clean (failure 4)', () => {

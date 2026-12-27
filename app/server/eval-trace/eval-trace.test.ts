@@ -30,6 +30,7 @@ import { buildTaskHandlers, taskHandlers } from '../do/brand-agent/tasks/index.t
 import { registrySeeds } from '../do/brand-agent/scheduler.ts'
 import type { AuditEntry } from '../../shared/protocol/index.ts'
 import * as on from './on.ts'
+import * as off from './off.ts'
 
 const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
@@ -220,6 +221,15 @@ describe('the TTL task (failure 6)', () => {
     expect(left).toEqual([1, 2])
     expect(schedule).toHaveBeenCalledWith({ id: on.IO_TTL_TASK, kind: on.IO_TTL_TASK, dueAtMs: now + 6 * 3_600_000 })
   }))
+})
+
+describe('the off module (failure 7)', () => {
+  it('keeps, reads and schedules nothing', () => {
+    expect(off.ioRecord({} as SqlStorage, 't_1', entry('tu_1', { url: 'x' }))).toBeNull()
+    expect(off.ioFrom({ io: 'tu_1', input: '"x"', bytes: '3' })).toBeNull()
+    expect(off.EVAL_TASKS).toEqual({})
+    expect(off.EVAL_TRACE_CANARY).toBe('')
+  })
 })
 
 describe('GET /api/me: evalBrand (failure 8)', () => {

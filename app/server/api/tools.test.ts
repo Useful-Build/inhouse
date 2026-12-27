@@ -428,6 +428,17 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     // None given: none listed.
     expect(Object.keys(buildToolsData({ accounts: [], rows: [], nowMs: NOW }).details)).toEqual([])
   })
+  it('the handler runs the sync beside the hub\'s account read, and lists what it read', async () => {
+    const order: string[] = []
+    const h = toolsHandlers(() => fake({ connections: [runtime('mcp:desk', { state: 'needs_review' })], order }).deps)
+    const r = await h.listTools(ctx(member, 'GET', '/api/tools', {}))
+    expect(r.status).toBe(200)
+    const data = ToolsDataSchema.parse(await r.json())
+    expect(data.details['mcp:desk']!.connection!.state).toBe('needs_review')
+    expect(data.connectionsUnreadable).toBeUndefined()
+    // The sync starts before the account read has answered: neither waits for the other.
+    expect(order.indexOf('sync:start')).toBeLessThan(order.indexOf('list:end'))
+  })
   it('the hub\'s account read, both D1 reads and the sync all start before any answers, and the answer is the one they give at once', async () => {
     const connections = [runtime('mcp:desk', { state: 'needs_review' })]
     const rows = [row('shopify:store', 'connected', NOW - 30 * MIN)]

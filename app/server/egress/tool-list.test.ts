@@ -106,6 +106,7 @@ describe('anything unexpected goes as it came, and says why', () => {
   it.each<[string, string, Body]>([
     ['a call that offers no tool search', 'side_call', { ...chat[0]!, tools: [{ name: 'web_search' }] }],
     ['no announcement', 'no_list', withText(() => 'Only the environment.')],
+    ['another CLI\'s words', 'no_list', withText(t => t.replace(FIRST, 'These tools can be loaded.'))],
     ['the second sentence changed', 'shape', withText(t => t.replace('Their schemas are NOT loaded', 'They are not loaded'))],
     ['the announcement inside a paragraph', 'shape', withText(t => t.replace(FIRST, `Note: ${FIRST}`))],
     ['nothing but the announcement', 'shape', withText(t => t.slice(t.indexOf(FIRST)).split('\n\n')[0]!)],

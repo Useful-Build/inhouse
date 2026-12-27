@@ -100,6 +100,17 @@ test('Chat: the stuck-orders question always gives the same table and a 6-step, 
   await page.screenshot({ path: test.info().outputPath('trace-replay.png') })
 })
 
+test('Chat: Stop ends a run and says nothing was changed', async ({ page }) => {
+  await page.clock.install() // time keeps flowing; runFor adds app time on top, so no real sleep
+  await start(page, 'Normal', '#/chats')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Why did refunds jump this week?')
+  await page.keyboard.press('Enter')
+  await page.locator('[data-composer]').getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByText('You stopped your Inhouse agent.', { exact: true })).toBeVisible()
+  await page.clock.runFor(30_000)
+  await expect(page.getByText(/Refund requests rose from 14/)).toHaveCount(0)
+})
+
 // S-38 demo parity: the product agent finds a Library file with library_search and reads it after library_get; the demo
 // answers the same ask from the sample price list in its Library, with the trace naming both steps.
 test('Chat: "use the price list I uploaded" answers from the Library file', async ({ page }) => {

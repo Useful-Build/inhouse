@@ -380,6 +380,11 @@ describe('skill_save (the tool)', () => {
     expect((await db.prepare('SELECT count(*) AS n FROM brand_skills').first<{ n: number }>())!.n).toBe(0)
     expect(await auditLines()).toEqual([])
   })
+  it('a bad name is refused with what to change', async () => {
+    const r = await call(skill('Weekly report'), scope(DANA))
+    expect(r).toMatchObject({ isError: true, structuredContent: { error: 'invalid' } })
+    expect(r.content[0]!.text).toContain('lower-case')
+  })
 })
 
 describe('routes 79, 84 and 85', () => {

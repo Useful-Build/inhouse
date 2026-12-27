@@ -16,6 +16,23 @@ import { storeSignedInHint, storedSignedInHint } from '../support/clients/signed
 const loadingScreen = (page: Page) => page.getByRole('status').filter({ hasText: 'Loading…' })
 const loadingHeading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Loading Inhouse', exact: true })
 
+test('the first read in flight shows the neutral loading screen, then the app', async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  const release = await holdMe(page)
+  await open(page, 'admin', '#/settings/team-data')
+  // A failed assertion must not leave /api/me held for the rest of the run: release in a finally.
+  try {
+    await expect(loadingScreen(page)).toBeVisible()
+    await expect(loadingHeading(page)).toBeAttached()
+    await expect(page.getByRole('heading', { name: 'Data and privacy', exact: true })).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy', exact: true })).toBeVisible()
+  await expect(loadingScreen(page)).toHaveCount(0)
+  await expect(loadingHeading(page)).toHaveCount(0)
+})
+
 test('a link followed while the loading screen shows opens that page, not the first one', async ({ page, context }) => {
   // Issue #461: the shell's hash listener mounts with the app, after the first read; a hash change before that was lost,
   // and the app opened the first link's page under the second link's address.

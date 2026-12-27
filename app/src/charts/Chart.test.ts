@@ -273,6 +273,11 @@ describe('a bar chart', () => {
     barsAtLabels()
   })
 
+  test('takes 187.5 onto an axis of 0, 50, 100, 150 and 200', () => {
+    draw(barModel({ series: [{ name: 'Orders', values: [187.5, 40, 12], color: 'var(--s1)' }] }))
+    expect(all('[data-chart-tick]').map(t => t.textContent)).toEqual(['$0', '$50', '$100', '$150', '$200'])
+  })
+
   test('the legend hides a series\' bars and keeps the other\'s colour', () => {
     draw(barModel())
     const app = all('[data-chart-legend] button')[1] as HTMLButtonElement

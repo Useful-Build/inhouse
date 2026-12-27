@@ -252,6 +252,14 @@ describe('S-39: the caps at their edges, and the words for each refusal', () => 
     expect(mcpArgsRefusal(values(MCP_ARGS_CAPS.values + 1))).toBe('values')
   })
 
+  it('a 5,000-word doc with Persian and emoji joiners passes, and its card gives back every byte', () => {
+    const doc = Array.from({ length: 5000 }, (_, k) => (k % 50 === 0 ? `می${ZWNJ}خواهم` : k % 77 === 0 ? `👩${ZWJ}💻` : 'word')).join(' ')
+    const args = { title: 'Launch notes', body: doc }
+    expect(new TextEncoder().encode(JSON.stringify(args)).length).toBeGreaterThan(24 * 1024)
+    expect(mcpArgsRefusal(args)).toBeNull()
+    expect(JSON.stringify(fromLines(argumentLines(args)))).toBe(JSON.stringify(args))
+  })
+
   it('the schema\'s words (an outbox request that skipped the egress) say the same reason and limit', () => {
     const issues = (args: Record<string, unknown>) => McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: args }).error!.issues
     expect(invalidArgsText(issues({ t: 'x'.repeat(MCP_ARGS_CAPS.bytes) }))).toContain('arguments is over 256 KB')

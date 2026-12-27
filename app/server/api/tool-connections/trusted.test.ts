@@ -99,6 +99,18 @@ describe('Route 164 PUT /api/tools/connections/:id/trusted (M4-L, N49)', () => {
     expect(await linesSince(db, since)).toEqual([])
   })
 
+  it('another Admin flips trust the same way: the hub is told an Admin acts, and the line names them', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    f.held.set(id, view(s))
+    const since = await lastLineId(db)
+    const r = await setConnectionTrusted(call(f.hub, admin, id, { trusted: true, ifRev: 1 }))
+    expect(r.status).toBe(200)
+    expect(f.calls.filter(c => c.method === 'setTrusted').map(c => (c.req as { actor: unknown }).actor)).toEqual([{ memberId: mid(admin) }])
+    expect(await linesFor(since, id)).toEqual([['connection.trusted', mid(admin), { accountId: id, trusted: true, policyRev: 2 }]])
+  })
+
   it('flips trust via hub, bumps rev, updates copy, writes audit line; same-value write does not add another line', async () => {
     const f = fakeHub()
     const s = slug()

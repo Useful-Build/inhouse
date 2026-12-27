@@ -437,6 +437,13 @@ describe("the tool lists' stamp", () => {
 
   const BASE: Lists = { tools: [{ name: 'desk_search', description: 'Finds.' }, { name: 'desk_reply', description: 'Sends.' }], writes: true, accounts: [SHOPIFY], operations: [], off: [], version: 'v1' }
 
+  it('a removed tool changes it', async () => {
+    await inStamps(async stamp => {
+      const before = await stamp(BASE)
+      expect(await stamp({ ...BASE, tools: BASE.tools.slice(0, 1) })).not.toBe(before)
+    }, BASE)
+  })
+
   it('a short list keeps the last good stamp, and the whole list again gives the same one; after a change, none', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await inStamps(async (stamp, copy, current) => {

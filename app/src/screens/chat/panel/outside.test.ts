@@ -9,8 +9,11 @@ describe('loadsFromOutside', () => {
     ['a CDN script', '<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>', true],
     ['a protocol-relative script', "<script src='//cdn.example.test/x.js'></script>", true],
     ['an http script, unquoted and in capitals', '<SCRIPT SRC=http://cdn.example.test/x.js></SCRIPT>', true],
+    ['a style sheet', '<link rel="stylesheet" href="https://styles.example.test/site.css">', true],
     ['a preload with no rel words it skips', '<link rel="preload" as="font" href="https://cdn.example.test/f.woff2">', true],
+    ['a picture', '<img alt="logo" src="https://example.test/logo.png">', true],
     ['a picture in a srcset', '<img src="a.png" srcset="a.png 1x, https://example.test/a@2x.png 2x">', true],
+    ['a frame', '<iframe src="https://example.test/embed"></iframe>', true],
     ['a video poster', '<video poster="https://example.test/p.jpg"></video>', true],
     ['an outside url() in a style element', '<style>body { background: url("https://example.test/bg.png") }</style>', true],
     ['an @import in a style element', "<style>@import 'https://example.test/x.css';</style>", true],
@@ -30,6 +33,7 @@ describe('loadsFromOutside', () => {
     ['Google Fonts as its snippet writes it', '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">', false],
     ['Google Fonts by @import, and a font file by url()', "<style>@import url('https://fonts.googleapis.com/css2?family=Inter');@font-face{src:url(https://fonts.gstatic.com/s/inter/v13/a.woff2)}</style>", false],
     ['a listed CDN in a srcset', '<img src="a.png" srcset="https://cdnjs.cloudflare.com/ajax/libs/flag-icons/7.2.3/flags/4x3/us.svg 2x">', false],
+    ['a CDN the policy doesn\'t list', '<script src="https://unpkg.com/d3@7"></script>', true],
     ['a listed CDN over http', '<script src="http://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>', true],
     ['a listed CDN on another port', '<script src="https://cdnjs.cloudflare.com:8443/ajax/libs/d3/7.9.0/d3.min.js"></script>', true],
     ['a look-alike host', '<script src="https://cdnjs.cloudflare.com.example.test/d3.min.js"></script>', true],
@@ -45,6 +49,7 @@ describe('loadsFromOutside', () => {
   const big = (unit: string) => unit.repeat(Math.ceil(MIB5 / unit.length))
   test.each([
     ['unbalanced double quotes in tags', big('<a "'), false],
+    ['unbalanced single quotes in tags', big("<a '"), false],
     ['a quoted value never closed', `<img alt="${big('x')}`, false],
     ['a comment never closed', `<!--${big('<script src="https://cdn.example.test/x.js"></script>')}`, false],
     ['a style element never closed, all spaces after url(', `<style>a{background:url(${big(' ')}`, false],

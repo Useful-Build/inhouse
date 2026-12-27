@@ -21,6 +21,7 @@ const { fmtTime } = await import('../lib/format')
 const { display, nowOf } = await import('../state/display')
 const { useUi } = await import('../state/store')
 const { TraceWindow } = await import('./TraceWindow')
+const { stepLater } = await import('../screens/chat/step-data')
 const { RUNNING_REREAD_MS, useTraces } = await import('../screens/chat/traces')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
@@ -84,6 +85,15 @@ describe('TraceWindow failed tool step', () => {
     expect(block?.getAttribute('data-variant')).toBe('destructive')
     expect(block?.textContent).toContain('failed')
     expect(block?.textContent).toContain('Error:\nOver the limit, nothing was asked or sent')
+  })
+
+  test('a stored trace step reads in the new plain words', async () => {
+    await openTrace('ticket-refund')
+    // The alias for an old label loads after the chat's code; the window draws again when it's in.
+    await act(async () => { await stepLater.load() })
+    const rows = [...document.body.querySelectorAll('[data-testid="trace-row"]')]
+    expect(rows.some(r => r.textContent?.includes('Working through your data'))).toBe(true)
+    expect(rows.some(r => r.textContent?.includes('Running a script'))).toBe(false)
   })
 })
 

@@ -219,6 +219,15 @@ describe('chart tokens in index.css', () => {
 })
 
 describe('seriesColors', () => {
+  test('assigns palette slots in order', () => {
+    expect(seriesColors('brand', ['Web', 'App', 'Store'])).toEqual({
+      Web: 'var(--app-chart-brand-1)',
+      App: 'var(--app-chart-brand-2)',
+      Store: 'var(--app-chart-brand-3)',
+    })
+    expect(seriesColors('warm', ['Only'])).toEqual({ Only: 'var(--app-chart-warm-1)' })
+  })
+
   test('an override named colour wins over the slot, at any position', () => {
     expect(seriesColors('brand', ['Web', 'App'], { Web: 'teal', App: 'coral' })).toEqual({
       Web: 'var(--app-chart-teal)',

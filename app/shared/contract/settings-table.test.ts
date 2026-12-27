@@ -84,4 +84,11 @@ describe('the table and the zod registry', () => {
     for (const v of [undefined, null, true, 1, '', 'shopify', ['stripe'], { stripe: true }]) expect(checkToolsOff(v), String(v)).toEqual([])
     expect(checkToolsOff('klaviyo\nstripe\nfuture-tool')).toEqual(['stripe', 'klaviyo'])
   })
+  it('take every option a list rule offers', () => {
+    for (const [k, row] of Object.entries(EXACT_ROWS)) {
+      if (row.rule.t !== 'enum') continue
+      for (const v of row.rule.values) expect(settingSpec(k)!.value.safeParse(v).success, `${k} = ${v}`).toBe(true)
+      expect(meetsRule(row.rule, `${row.rule.values[0]}!`), k).toBe(false)
+    }
+  })
 })

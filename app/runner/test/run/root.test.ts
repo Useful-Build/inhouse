@@ -290,6 +290,12 @@ describe('a session that misbehaves', () => {
     expect(events.at(-1)?.type).toBe('finished')
   })
 
+  it('console output in the session goes to stderr, never the channel', async () => {
+    const events = await postRun(root, runStart({ prompt: 'console-log' }))
+    expectOneEnd(events)
+    expect(events.at(-1)?.type).toBe('finished')
+  })
+
   it('a session that ignores stop is killed after the grace and ends as stopped', async () => {
     const short = await startTestRoot(spawnFixture('fake-session.ts'), { stopGraceMs: 50 })
     try {

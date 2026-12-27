@@ -10,8 +10,10 @@ import { describe, expect, it } from 'vitest'
 import { modelRequestHeaders } from '../egress/http.ts'
 import { CATALOG } from './catalog.ts'
 import { inspectRequest } from './request.ts'
+import { priceUsage } from './pricing.ts'
 
 const SONNET = CATALOG.find(m => m.id === 'sonnet')!.price!
+const STANDARD = { fast: false, geo: null }
 
 /** The shape of a main call from CLI 2.1.328 with `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` (the real CLI against the scripted model, 2026-12-10): a marker on the system block and one on the mid-conversation system message. */
 const cliRequest = {
@@ -52,5 +54,11 @@ describe('the one hour prompt cache on the model route', () => {
         expect(tier.cacheWrite5m).toBe(tier.input * 1.25)
       }
     }
+  })
+
+  it('prices 1,000,000 tokens written for an hour on Sonnet 5.6 at $4, twice its $2 input', () => {
+    const zero = { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0 }
+    expect(priceUsage(SONNET, STANDARD, { ...zero, cacheWrite1hTokens: 1_000_000 })).toBe(4_000_000)
+    expect(priceUsage(SONNET, STANDARD, { ...zero, inputTokens: 1_000_000 })).toBe(2_000_000)
   })
 })

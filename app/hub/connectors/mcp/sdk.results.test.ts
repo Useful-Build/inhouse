@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, LEGACY, MODERN } from '../../testing/fixtures/kit'
 import { EraCache, sdkCallTool, type SdkDeps } from './sdk'
-import { def, expectSilentConsole, target } from '../../testing/fixtures/sdk-kit'
+import { def, expectSilentConsole, target, WRITE } from '../../testing/fixtures/sdk-kit'
 
 let fx: McpFixtures
 let deps: SdkDeps
@@ -48,6 +48,13 @@ describe("a tool's own answer: its error and its parts", () => {
     const plain = await read(answering({ content: [{ type: 'text', text: 'fine' }], isError: false }), url)
     expect(plain.kind).toBe('ok')
     expect('isError' in plain).toBe(false)
+  })
+
+  it('a write that answers `isError` with text is an answer too: 1 POST, never sent again', async () => {
+    const url = `${MODERN}/open/mcp`
+    const out = await sdkCallTool(answering({ content: [{ type: 'text', text: 'Folder is locked.' }], isError: true }), target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })
+    expect(out).toMatchObject({ kind: 'ok', isError: true, result: { content: [{ type: 'text', text: 'Folder is locked.' }] } })
+    expect(calls(url)).toBe(1)
   })
 
   it.each(ERAS)('%s: an error whose only payload is `structuredContent` goes on marked, that JSON as its text', async (_era, url) => {

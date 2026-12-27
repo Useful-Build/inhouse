@@ -10,6 +10,13 @@ describe('localClock', () => {
 })
 
 describe('offsetMinutes (the literal table)', () => {
+  it('has the summer and winter offsets on both sides of each 2026 and 2027 change', () => {
+    const ny = (y: number, m: number, d: number, h: number) => offsetMinutes('America/New_York', Date.UTC(y, m, d, h))
+    expect([ny(2026, 2, 8, 6), ny(2026, 2, 8, 7), ny(2026, 10, 1, 5), ny(2026, 10, 1, 6)]).toEqual([-300, -240, -240, -300])
+    expect([ny(2027, 2, 14, 6), ny(2027, 2, 14, 7), ny(2027, 10, 7, 5), ny(2027, 10, 7, 6)]).toEqual([-300, -240, -240, -300])
+    const ln = (y: number, m: number, d: number, h: number) => offsetMinutes('Europe/London', Date.UTC(y, m, d, h))
+    expect([ln(2026, 2, 29, 0), ln(2026, 2, 29, 1), ln(2026, 9, 25, 0), ln(2026, 9, 25, 1)]).toEqual([0, 60, 60, 0])
+  })
   it('refuses a year it does not cover', () => {
     expect(() => offsetMinutes('Europe/London', TABLE_COVERS.toMs + 86_400_000)).toThrow(/2026 and 2027/)
   })
@@ -30,6 +37,9 @@ describe('expectedNextDaily', () => {
     expect(new Date(expectedNextDaily('America/New_York', 6, 0, Date.UTC(2026, 2, 7, 12))).toISOString()).toBe('2026-03-08T10:00:00.000Z')
     expect(new Date(expectedNextDaily('America/New_York', 6, 0, Date.UTC(2026, 2, 8, 12))).toISOString()).toBe('2026-03-09T10:00:00.000Z')
     expect(new Date(expectedNextDaily('America/New_York', 6, 0, Date.UTC(2026, 2, 8, 10))).toISOString()).toBe('2026-03-09T10:00:00.000Z')
+  })
+  it('London in November has no offset', () => {
+    expect(new Date(expectedNextDaily('Europe/London', 6, 0, Date.UTC(2026, 10, 21, 12))).toISOString()).toBe('2026-11-22T06:00:00.000Z')
   })
   fcTest.prop([fc.integer({ min: Date.UTC(2026, 0, 2), max: Date.UTC(2027, 11, 20) }), fc.constantFrom('America/New_York' as const, 'Europe/London' as const)])(
     'lands on 06:00 local by Intl, after the instant and within 25 hours of it',
@@ -59,5 +69,8 @@ describe('withoutConfigEcho', () => {
   it('leaves every line that carries the value anywhere else, so a leak elsewhere is still found', () => {
     const left = withoutConfigEcho(log, 'SHOPIFY_CLIENT_SECRET', 'test-secret-value')
     expect(leaks(left, { secret: 'test-secret-value' })).toEqual(['secret'])
+  })
+  it('changes nothing when no line echoes it', () => {
+    expect(withoutConfigEcho('a\nb', 'N', 'v')).toBe('a\nb')
   })
 })

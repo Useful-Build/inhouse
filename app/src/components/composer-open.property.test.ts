@@ -32,6 +32,31 @@ describe('composerOpen', () => {
     expect(composerOpen(h)).toBe(openers(h) || (h.wasOpen && (h.focused || h.busy)))
   })
 
+  test.prop([holds], params)('focus leaving closes it only when nothing else holds it', h => {
+    const left: OpenHolds = { ...h, fieldFocused: false, focused: false, wasOpen: true }
+    expect(composerOpen(left)).toBe(h.held || words(h.draft) || h.about || h.dragging || h.busy)
+  })
+
+  test.prop([holds], params)('quiet holds never open a box at rest', h => {
+    const resting: OpenHolds = { ...h, held: false, fieldFocused: false, draft: h.draft.replace(/\S/g, ' '), about: false, dragging: false, wasOpen: false }
+    expect(composerOpen(resting)).toBe(false)
+  })
+
+  test.prop([holds], params)('field focus, words, an attached card, a dragged file and the page hold still open it', h => {
+    const resting: OpenHolds = { ...h, held: false, fieldFocused: false, draft: '', about: false, dragging: false, wasOpen: false, focused: false, busy: false }
+    expect(composerOpen({ ...resting, fieldFocused: true })).toBe(true)
+    expect(composerOpen({ ...resting, draft: 'a' })).toBe(true)
+    expect(composerOpen({ ...resting, about: true })).toBe(true)
+    expect(composerOpen({ ...resting, dragging: true })).toBe(true)
+    expect(composerOpen({ ...resting, held: true })).toBe(true)
+  })
+
+  test.prop([holds], params)('with the box open, quiet holds never close it', h => {
+    const resting: OpenHolds = { ...h, held: false, fieldFocused: false, draft: ' ', about: false, dragging: false, wasOpen: true }
+    expect(composerOpen({ ...resting, focused: h.focused, busy: h.busy })).toBe(h.focused || h.busy)
+    if (composerOpen({ ...h, wasOpen: true })) expect(composerOpen({ ...h, wasOpen: true, focused: true, busy: true })).toBe(true)
+  })
+
   const idle: OpenHolds = { held: false, fieldFocused: false, draft: '', about: false, dragging: false, wasOpen: false, focused: false, busy: false }
   test.each([
     ['at rest', idle, false],

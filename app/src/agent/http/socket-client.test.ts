@@ -73,6 +73,15 @@ describe('frames through the real schemas', () => {
     vi.restoreAllMocks()
   })
 
+  test('a frame of a version this build can\'t read puts the link in reload, and nothing after it is delivered', async () => {
+    const t = await rig()
+    await t.open()
+    t.sockets[0].say(frame(1, { type: 'run.started', runId: RUN, chatId: 'c1' }, 3))
+    t.sockets[0].say(frame(2, { type: 'run.started', runId: RUN, chatId: 'c1' }))
+    expect(t.agent.link()).toBe('reload')
+    expect(t.got).toEqual([])
+  })
+
   test('a refused run calls onRefused with the code', async () => {
     const t = await rig()
     const refused: string[] = []

@@ -477,6 +477,11 @@ describe('an Admin and the connect dialog', () => {
     expect(fake.disconnectTool).toHaveBeenCalledTimes(1)
     expect(fake.toast).not.toHaveBeenCalled()
   })
+  test('a tool that needs nothing says nothing: connected, no notice', async () => {
+    await show({ state: 'live' })
+    expect(noticeBox()).toBeNull()
+    expect(host.querySelector('[data-tool-setup]')).toBeNull()
+  })
 })
 
 describe('switching to another tool (review round 1)', () => {

@@ -72,6 +72,15 @@ describe('a connection\'s answer (cutConnectionAnswer)', () => {
     expect(out.texts[1]).toBe(cutLine(utf8(doc) - utf8(out.texts[0]!)))
   })
 
+  it('a cut never ends on half a character', () => {
+    // Each 😀 is two UTF-16 units and four UTF-8 bytes: every cap here lands the cut at a different point inside or between them.
+    for (let max = 400; max < 440; max++) {
+      const out = cutConnectionAnswer({ texts: ['😀'.repeat(200)], dropped: 0 }, max)!
+      expect(wellFormed(out.texts[0]!)).toBe(true)
+      expect(bytes(out)).toBeLessThanOrEqual(max)
+    }
+  })
+
   it('an answer that fits is returned as it is, structuredContent included', () => {
     const a: ConnectionReadAnswer = { texts: ['one', 'two'], structuredContent: { rows: [1, 2] }, dropped: 1 }
     expect(cutConnectionAnswer(a, MAX_RESULT_BYTES)).toBe(a)

@@ -422,6 +422,11 @@ describe('a routine the agent makes starts on, and only a person turns an off on
     expect(ran.isError, text(ran)).toBeUndefined()
     expect((await slotsOf(id)).map(x => x.state)).toEqual(['claimed'])
   })
+
+  it('routine_run_now on a routine that does not exist is not_found, not "off"', async () => {
+    const r = await call('routine_run_now', { routine_id: 'rt_doesnotexistdoesnotex' }, scope(ALEX))
+    expect([r.isError, data(r).error]).toEqual([true, 'not_found'])
+  })
 })
 
 describe('what a routine run reads (test 7, acceptance 6)', () => {

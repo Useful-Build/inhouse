@@ -177,12 +177,27 @@ describe('the diagram frame', () => {
     }
   })
 
+  it('has a locked policy for once the script has started: no directive names an address, only inline style and data: images are left', () => {
+    const directives = Object.fromEntries(frameModule.LOCKED_POLICY.split(';').map(d => d.trim().split(/\s+/)).map(([name, ...values]) => [name, values.join(' ')]))
+    expect(directives).toEqual({
+      'default-src': "'none'", 'script-src': "'none'", 'style-src': "'unsafe-inline'", 'img-src': 'data:',
+      'font-src': "'none'", 'media-src': "'none'", 'connect-src': "'none'", 'frame-src': "'none'", 'child-src': "'none'", 'worker-src': "'none'",
+      'object-src': "'none'", 'form-action': "'none'", 'base-uri': "'none'",
+    })
+  })
+
   // P6: the wrapper page's policy, its header (public/_headers, pinned in build-support/diagram-frame.test.ts). Firefox
   // reads an inherited `'self'` against the address of the page it came from, so the wrapper is a page at the app's
   // address and its `'self'` is the app's origin in every engine. Nothing else over the locked policy: no address, no
   // navigation of the drawing frame, framed only by the app.
   it("has a wrapper policy that opens only the app's own scripts over the locked one, framed only by the app", () => {
     expect(WRAPPER_POLICY).toBe(`${frameModule.LOCKED_POLICY.replace("script-src 'none'", "script-src 'self'")}; frame-ancestors 'self'`)
+  })
+
+  it("the pages' first policy opens one thing over the locked one: the frame's script, by its exact address", () => {
+    const script = 'https://app.example.test/diagram-frame.js'
+    expect(frameModule.framePolicy(script)).toBe(frameModule.LOCKED_POLICY.replace("script-src 'none'", `script-src ${script}`))
+    expect(frameModule.framePolicy(script)).not.toBe(frameModule.LOCKED_POLICY)
   })
 
   it('sends nothing before the frame is ready, then the request over its port (never its window), and gives back the figure', async () => {

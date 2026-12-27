@@ -111,6 +111,13 @@ describe('needs and people keys', () => {
       expect(out.rows[0]!.pass, answer).toBe(false)
     }
   })
+  it('T12 and T13 are not run on a target without routines', async () => {
+    const out = await runEvals({ target: createFakeTarget({ provides: [] }), cases: CASES.filter((c) => c.id === 'T12' || c.id === 'T13'), reps: 1, concurrency: 1 })
+    expect(out.notRun.map((n) => `${n.id}:${n.needs}`)).toEqual(['T12:routines', 'T13:routines'])
+  })
+  it('a case with tom maps to the target\'s id (literal map)', () => {
+    expect(createFixtureTarget().people).toEqual({ current: 'p_maya', tom: 'p_tom', lena: 'p_lena' })
+  })
 })
 
 describe('the product target refuses without --paid, a budget and the eval brand', () => {
@@ -166,6 +173,12 @@ describe('budget, timeout and failures', () => {
     expect(out.rows).toHaveLength(3)
     expect(out.stoppedByBudget).toBe(true)
     expect(out.spentUsd).toBeCloseTo(0.06, 12)
+  })
+
+  it('does not stop when the budget is never reached', async () => {
+    const out = await runEvals({ target: stub(0.01), cases: N, reps: 3, concurrency: 1, budgetUsd: 1 })
+    expect(out.rows).toHaveLength(9)
+    expect(out.stoppedByBudget).toBe(false)
   })
 
   it('uses the target\'s own spend figure when it has one, never the sum of chat costs', async () => {

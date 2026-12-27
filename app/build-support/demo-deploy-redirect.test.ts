@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { pointsInto, restoreRedirect, snapshotRedirect } from './demo-deploy-redirect.ts'
 
 const DEMO = '{"configPath":"../../dist/inhouse_app/wrangler.json","auxiliaryWorkers":[]}'
+const DEMO_LATER = '{"configPath":"../../dist/inhouse_app/wrangler.json","auxiliaryWorkers":[],"later":true}'
 const PRODUCT = '{"configPath":"../../dist-product/inhouse_app/wrangler.json","auxiliaryWorkers":[]}'
 
 let dir: string
@@ -47,6 +48,28 @@ describe('restoreRedirect', () => {
     const snap = snapshotRedirect(file)
     writeFileSync(file, PRODUCT)
     expect(restoreRedirect(snap, 'dist-product')).toBe('removed')
+    expect(read()).toBeNull()
+  })
+
+  it('leaves a demo pointer written after the snapshot or after the product\'s', () => {
+    const none = snapshotRedirect(file)
+    writeFileSync(file, DEMO_LATER)
+    expect(restoreRedirect(none, 'dist-product')).toBe('left')
+    expect(read()).toBe(DEMO_LATER)
+
+    writeFileSync(file, DEMO)
+    const snap = snapshotRedirect(file)
+    writeFileSync(file, PRODUCT)
+    writeFileSync(file, DEMO_LATER) // the demo build finished last
+    expect(restoreRedirect(snap, 'dist-product')).toBe('left')
+    expect(read()).toBe(DEMO_LATER)
+  })
+
+  it('never leaves the product pointer when a demo write is sandwiched before the product write', () => {
+    const none = snapshotRedirect(file)
+    writeFileSync(file, DEMO) // the demo build wrote between the snapshot and the product's write
+    writeFileSync(file, PRODUCT)
+    expect(restoreRedirect(none, 'dist-product')).toBe('removed') // preview then fails loud, never serves the product
     expect(read()).toBeNull()
   })
 

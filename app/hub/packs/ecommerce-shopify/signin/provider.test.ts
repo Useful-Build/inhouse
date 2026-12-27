@@ -56,7 +56,9 @@ describe('the client credentials grant', () => {
   })
 
   const cases: [string, Response | (() => Response), string][] = [
+    ['400', new Response('{"error":"invalid_client"}', { status: 400 }), 'credentials_rejected'],
     ['401', new Response('', { status: 401 }), 'credentials_rejected'],
+    ['403', new Response('', { status: 403 }), 'credentials_rejected'],
     ['shop_not_permitted', new Response('{"error":"shop_not_permitted"}', { status: 422 }), 'credentials_rejected'],
     ['a redirect', new Response(null, { status: 302, headers: { Location: 'https://elsewhere.example/' } }), 'upstream_unavailable'],
     ['a 5xx', new Response('', { status: 503 }), 'upstream_unavailable'],
@@ -64,6 +66,7 @@ describe('the client credentials grant', () => {
     ['no access_token', json({ scope: 'read_orders', expires_in: 86399 }), 'upstream_unavailable'],
     ['an empty access_token', json({ access_token: '', scope: 'read_orders', expires_in: 86399 }), 'upstream_unavailable'],
     ['expires_in 0', json({ access_token: 'tok', scope: 'read_orders', expires_in: 0 }), 'upstream_unavailable'],
+    ['expires_in negative', json({ access_token: 'tok', scope: 'read_orders', expires_in: -5 }), 'upstream_unavailable'],
     ['expires_in fractional', json({ access_token: 'tok', scope: 'read_orders', expires_in: 1.5 }), 'upstream_unavailable'],
     ['expires_in a string', json({ access_token: 'tok', scope: 'read_orders', expires_in: '86399' }), 'upstream_unavailable'],
     ['a JSON array', json([1]), 'upstream_unavailable'],

@@ -271,4 +271,5 @@ describe('any order of failures, restarts, crashes, edits and runs by hand', () 
       expect(new Set(turns.map(t => t.chatId)).size).toBe(turns.length)
       retries += second.length
     })
+  it('and the orders drawn did make some', () => expect(retries).toBeGreaterThan(0))
 })

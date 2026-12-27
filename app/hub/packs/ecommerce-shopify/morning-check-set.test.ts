@@ -126,6 +126,15 @@ describe('datasets are built at the first request, with the clock then', () => {
 })
 
 describe('the time-shifted fixture', () => {
+  it('keeps its relative ages: 5.3 days for #1001, and the refunds a few hours old', () => {
+    const d = fixtureStore(NOW)
+    const first = d.orders.find(o => o.name === '#1001')!
+    expect(((NOW - Date.parse(first.processedAt)) / DAY).toFixed(1)).toBe('5.3')
+    const refunds = d.orders.flatMap(o => o.refunds.map(r => Date.parse(r.createdAt!)))
+    expect(refunds).toHaveLength(21)
+    expect(refunds.every(t => NOW - t > 0 && NOW - t < DAY)).toBe(true)
+  })
+
   it('finds what was checked by hand: late-orders (#1001), refund-spike (21 refunds) and oversold (P4-0038), nothing else', () => {
     const found = expectedFindings(fixtureStore(NOW), NOW)
     expect(found.map(f => f.key)).toEqual(['late-orders', 'refund-spike', 'oversold'])

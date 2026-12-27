@@ -23,6 +23,24 @@ function rig(running: readonly string[] = []) {
 }
 
 describe('an approvals notice and the loaded threads', () => {
+  it('re-reads only the chats it names', () => {
+    const t = rig()
+    t.notice(['c2', 'c4'])
+    expect(t.stale).toEqual([['c2', 'c4']])
+  })
+
+  it('re-reads every loaded chat when it names none (an older server, a catch-up after a gap)', () => {
+    const t = rig()
+    t.notice()
+    expect(t.stale).toEqual([LOADED])
+  })
+
+  it('re-reads no loaded chat when it names a chat that is not loaded', () => {
+    const t = rig()
+    t.notice(['elsewhere'])
+    expect(t.stale).toEqual([[]])
+  })
+
   it('leaves a named chat whose run is being written until that run ends, and then reads it once', () => {
     const t = rig(['c2'])
     t.notice(['c2', 'c3'])

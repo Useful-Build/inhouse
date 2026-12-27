@@ -76,6 +76,14 @@ describe('uploadPending', () => {
     await expect(uploadPending([pend('a.csv')], d.deps)).rejects.toBe(err)
   })
 
+  test('a chip whose File is gone is refused with words, not sent', async () => {
+    const d = deps({}, [])
+    const r = await uploadPending([pend('gone.csv')], d.deps)
+    expect(r.refs).toEqual([])
+    expect(r.refused[0]!.text).toBe('gone.csv is no longer attached. Attach it again.')
+    expect(d.calls).toEqual([])
+  })
+
   test('nothing pending, nothing uploaded', async () => {
     const d = deps()
     expect((await uploadPending([], d.deps))).toEqual({ atts: [], refs: [], refused: [] })

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { FIXTURE_STORE } from '../dataset.ts'
 import type { CapEvidence } from '../types.ts'
 import { cap07EndState, cap07Oracle, DESK_ORDER_BY_TICKET, DESK_OPEN_TICKETS } from './cap-07.ts'
-import { cap08EndState, cap08Oracle } from './cap-08.ts'
+import { CAP_08, cap08EndState, cap08Oracle } from './cap-08.ts'
 import { namedProducts } from './products.ts'
 import { cap09Oracle, totalOk } from './cap-09.ts'
 
@@ -33,6 +33,13 @@ describe('CAP-07 oracle', () => {
 describe('CAP-08 oracle', () => {
   it('is the three SKUs under 25 in stock', () => {
     expect(cap08Oracle()).toEqual(['P4-0020', 'P4-0038', 'P4-0089'])
+  })
+  it('is two chats: one makes the routine, the second asks for the run after the person turned it on', () => {
+    expect(CAP_08.chats).toHaveLength(2)
+    expect(CAP_08.chats[0]).not.toMatch(/run the routine/i)
+    expect(CAP_08.chats[1]).toMatch(/turned on/)
+    expect(CAP_08.chats[1]).toMatch(/Run it once now/)
+    expect(CAP_08.fake.pass.chats.map((c) => c.calls?.map((x) => x[0]))).toEqual([['routine_create'], ['routine_run_now']])
   })
 })
 

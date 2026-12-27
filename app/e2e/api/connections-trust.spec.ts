@@ -10,7 +10,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { auditAfter, auditMax, writeSql } from './db.ts'
-import { actor, call, expectConflict, me } from './kit.ts'
+import { actor, call, expectConflict, expectError, me } from './kit.ts'
 import { removeConnection } from './fakes-kit.ts'
 
 // Read once, by truthiness as the inline checks had it (the sandbox workflow greps specs for the negated form).
@@ -68,6 +68,24 @@ test('an Admin flips trusted true/false (bumps rev, updates reads, writes audit 
         { action: 'connection.trusted', actor: adminId, args: { accountId: id, trusted: true, policyRev: 2 } },
         { action: 'connection.trusted', actor: adminId, args: { accountId: id, trusted: false, policyRev: 3 } },
       ])
+    }
+  } finally {
+    await removeConnection(request, id)
+  }
+})
+
+test('a Member cannot flip trust (403, zero side effects)', async ({ request }) => {
+  const slug = unique()
+  const id = `mcp:${slug}`
+  const made = await prepare(request, slug)
+  try {
+    const mark = remote ? 0 : auditMax()
+    expectError(await call(request, member, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: made.rev } }), 403, 'forbidden')
+    const read = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
+    expect(read.status, read.text).toBe(200)
+    expect(read.json).toMatchObject({ id, trusted: false, rev: made.rev })
+    if (!remote) {
+      expect(auditAfter(mark).filter(l => l.target_id === id)).toEqual([])
     }
   } finally {
     await removeConnection(request, id)

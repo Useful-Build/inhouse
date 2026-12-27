@@ -224,6 +224,20 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('9')
   }))
 
+  it('a v11 Worker against a runner answering {version: 11, accepted: [11, 10]} admits on 11', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([11, 10])
+    expect(await make(c, state).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('11')
+  }))
+
+  it('a v11 Worker against a [9, 8] runner reports `protocol` and sends no run (v9 is no longer spoken)', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([9, 8])
+    expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
+  }))
+
   // v11: `toolStamp`, the tool lists' stamp. A v10 runner's strict `RunStart` refuses it, so it isn't sent below v11.
   it('an [11, 10] runner gets toolStamp as sent; a [10, 9] runner gets the start without it, and the drop is logged', t(async state => {
     const stamped: RunStart = { ...RS, toolStamp: 'a'.repeat(64) }
@@ -298,6 +312,17 @@ describe('protocol versions (literal wire fixtures)', () => {
   const full: RunStart = { ...RS, brandSkills: skills, agents, subagentModel: 'claude-sonnet-5-6', actions: true }
   const sentBody = (c: FakeContainer) => JSON.parse(String(c.requests.find(r => r.path === '/runs')!.init?.body)) as Record<string, unknown>
 
+  it('a [6, 5] runner gets the helper keys and brand skills as sent', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([6, 5])
+    expect(await make(c, state, [7, 6]).core.admit(full)).toEqual({ accepted: true, gen: 1, protocol: 6 })
+    const sent = sentBody(c)
+    expect(sent.agents).toEqual(agents)
+    expect(sent.subagentModel).toBe('claude-sonnet-5-6')
+    expect(sent.actions).toBe(true)
+    expect(sent.brandSkills).toEqual(skills)
+  }))
+
   // v5: `fileCaps.maxAnswerBytes`. A v4 runner's strict `FileCaps` refuses it, so it isn't sent below v5.
   const withTotal: RunStart = { ...RS, fileCaps: { ...RS.fileCaps, maxAnswerBytes: 200 } }
   it('a [6, 5] runner (v6) still gets fileCaps.maxAnswerBytes as sent', t(async state => {
@@ -305,6 +330,15 @@ describe('protocol versions (literal wire fixtures)', () => {
     c.route = fakeRunner([6, 5])
     const { core, logs } = make(c, state, [7, 6])
     expect(await core.admit(withTotal)).toEqual({ accepted: true, gen: 1, protocol: 6 })
+    expect((sentBody(c).fileCaps as Record<string, unknown>).maxAnswerBytes).toBe(200)
+    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
+  }))
+
+  it('a [7, 6] runner (behind an [8, 7] Worker: v7 is no longer spoken) gets fileCaps.maxAnswerBytes as sent', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([7, 6])
+    const { core, logs } = make(c, state, [8, 7])
+    expect(await core.admit(withTotal)).toEqual({ accepted: true, gen: 1, protocol: 7 })
     expect((sentBody(c).fileCaps as Record<string, unknown>).maxAnswerBytes).toBe(200)
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
   }))
@@ -527,6 +561,18 @@ describe('container start', () => {
     expect(c.requests.filter(r => r.path === '/protocol')).toHaveLength(2)
     expect(m.exits).toEqual([['runner-0', 1, 1]])
   }))
+
+  it('a container that stops before answering /protocol is a placement error', t(async state => {
+    const c = new FakeContainer()
+    c.route = path => {
+      if (path === '/protocol') c.running = false
+      throw new TypeError('connection refused')
+    }
+    const { core } = make(c, state)
+    const r = await core.admit(RS)
+    expect('placementError' in r).toBe(true)
+    expect(c.requests.map(x => x.path)).not.toContain('/runs')
+  }))
 })
 
 describe('boot deadline', () => {
@@ -576,6 +622,16 @@ describe('a slow cold start (failure 8)', () => {
     expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 10 })
     expect(clock).toBeGreaterThanOrEqual(90_000)
     expect(c.starts.length).toBe(1)
+  }))
+
+  it('a deadline that passes on a stopped container says it is not booting', t(async state => {
+    const c = new FakeContainer()
+    c.route = path => {
+      if (path === '/protocol') c.running = false
+      throw new TypeError('connection refused')
+    }
+    const { core } = make(c, state)
+    expect(await core.admit(RS)).toEqual({ placementError: 'the container stopped before it answered /protocol', booting: false })
   }))
 })
 

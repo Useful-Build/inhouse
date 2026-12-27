@@ -418,6 +418,15 @@ describe('a sign-in', () => {
     await press('Continue to Kestrel Desk')
     expect(fake.prepare.mock.calls[1]![0]).toMatchObject({ slug: 'kestreldesk', name: 'Kestrel Desk' })
   })
+  test('a name the hub would refuse is held at the screen: no action is offered until it can be saved', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    await show()
+    await check()
+    await press('Edit name')
+    await fill('connect-name', 'Slack')
+    expect(text()).toContain('Inhouse already uses that name.')
+    expect(button('Continue to Slack')?.disabled).toBe(true)
+  })
   test("Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on", async () => {
     fake.detect.mockResolvedValue(found({ destinations: destinations({ mcp: 'https://mcp.slack.com/mcp' }) }))
     await show()
@@ -1848,6 +1857,13 @@ describe("a catalog row's Connect", () => {
     await press('Try again')
     expect(fake.detect).toHaveBeenLastCalledWith('https://mcp.klaviyo.com/mcp')
     expect(step('signin').getAttribute('data-state')).toBe('now')
+  })
+  test('a Member gets only the line to ask an admin, and nothing is checked', async () => {
+    fake.me = { name: 'Dana', can: { editTechnical: false } }
+    useUi.setState({ connectEntry: 'klaviyo' })
+    await show()
+    expect(text()).toContain('Ask Sam to connect tools.')
+    expect(fake.detect).not.toHaveBeenCalled()
   })
 })
 

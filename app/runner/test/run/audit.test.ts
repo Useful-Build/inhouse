@@ -9,6 +9,8 @@
 // - the root's wall clock steps (NTP, set by hand) and an expired entry is acked, or a fresh one nacked.
 // The helper keys and the title and preview events, also written first:
 // - at an accepted version a helper key is lost on the AuditPost or the audit event, or a title or preview isn't passed on.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RunEvent } from '../../../shared/protocol/index.ts'
 import { ends, openRun, postRun, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
@@ -76,6 +78,23 @@ describe('audit entries', () => {
     expect(events.some((e) => e.type === 'audit')).toBe(false)
     const report = events.find((e) => e.type === 'sdk' && e.message.type === 'audits')
     expect(report?.type === 'sdk' && report.message.replies).toEqual([{ type: 'audit_nack', id: 0, error: 'the Worker did not record the entry' }])
+  })
+
+  it('an entry sent after the run ended gets a nack at once (the session needs no timeout, and ends in time)', async () => {
+    const start = runStart({ prompt: 'audit-after-end' })
+    const events = await postRun(root, start)
+    expect(events.some((e) => e.type === 'audit')).toBe(false)
+    await waitFor(() => root.liveCount() === 0, 'the run to end')
+    const reply = JSON.parse(readFileSync(join(root.users.dirs.get(start.chatId)!, 'audit-reply.json'), 'utf8'))
+    expect(reply).toEqual({ type: 'audit_nack', id: 0, error: 'the run has ended' })
+  })
+
+  it('an entry read after its expiresAt is nacked and never written', async () => {
+    const events = await postRun(root, runStart({ prompt: 'audit-expired' }))
+    expect(events.some((e) => e.type === 'audit')).toBe(false)
+    const report = events.find((e) => e.type === 'sdk' && e.message.type === 'audits')
+    expect(report!.type === 'sdk' && report!.message.replies).toEqual([{ type: 'audit_nack', id: 0, error: 'the entry expired before the root read it' }])
+    expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
   })
 
   it.each([

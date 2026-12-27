@@ -188,6 +188,11 @@ describe('a step of a whole fix on a tool nobody has reviewed', () => {
     for (const value of see) expect(shown.map(r => r.value), value).toContain(value)
   }
 
+  test.each(CASES)('%s %j: closed, every input is in view or counted', async (name, args, see) => {
+    await show(fix([step(1, name, args), step(2, 'close_ticket', { ticket_id: 1 })]))
+    await stepHolds(1, name, args, see)
+  })
+
   fcTest.prop([fc.array(fc.dictionary(key, value, { maxKeys: 7 }), { minLength: 2, maxLength: 3 })], { numRuns: runs('default') })(
     'whatever its steps carry, each closed step shows or counts every value', async calls => {
       await show(fix(calls.map((args, i) => step(i + 1, 'http_request', args))))

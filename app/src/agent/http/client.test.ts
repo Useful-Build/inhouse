@@ -171,6 +171,19 @@ describe('reads', () => {
     return { fetch, started, let: (path: string) => gates.get(path)!.resolve() }
   }
 
+  test('the first reads all start before any answer: one round trip, `me` first', async () => {
+    const first = firstReads().map(k => k.replace('GET ', '').split('?')[0]!)
+    const h = held(reads(), first)
+    const agent = new HttpAgent({ fetch: h.fetch })
+    const done = agent.whenLoaded()
+    await vi.waitFor(() => expect(h.started).toHaveLength(first.length))
+    expect(h.started[0]).toBe('/api/me')
+    expect(agent.read().resources.meta.status).toBe('loading')
+    for (const path of new Set(h.started)) h.let(path)
+    await done
+    expect(unread(agent)).toEqual(['library'])
+  })
+
   test('the app and the chat list show while the slowest list is still on its way', async () => {
     const h = held(reads(), ['/api/notifications'])
     const agent = new HttpAgent({ fetch: h.fetch })
@@ -428,6 +441,12 @@ describe('writes', () => {
       expect(agent.getSnapshot()).toBe(before)
       expect(heard).toEqual([{ type: 'error', code: e.code, text: e.message }])
     })
+
+  test('a 401 on a write puts the client in the signed-out state', async () => {
+    const { agent } = await loaded({ ...reads(), [put('g:theme')]: refusal(401, 'unauthorized') })
+    await errorOf(agent.setSetting('g:theme', 'Light'))
+    expect(agent.read().resources.meta).toMatchObject({ status: 'error', error: 'unauthorized' })
+  })
 
   test('the name is on the member record too: both are read again after it is saved', async () => {
     let people = [member(ME_ID, { role: 'admin', rev: 1 })]

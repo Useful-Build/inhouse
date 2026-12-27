@@ -82,6 +82,10 @@ describe('which tools need attention, and why (failures 1 and 2)', () => {
     expect(rows.find(r => r.key === 'mcp:desk')?.fix).toBe('reconnect')
   })
 
+  test('none when every connected tool reads', () => {
+    expect(toolsNeedingAttention(ctxOf({ connected: ['shopify'], details: { shopify: tool('Shopify') } }), true)).toEqual([])
+  })
+
   test('a paused tool says who paused it and when from its pause line, and falls back when it has none', () => {
     const at: Instant = { iso: '2026-12-14T12:00:00.000Z', ms: Date.parse('2026-12-14T12:00:00.000Z') }
     const paused = ctxOf({

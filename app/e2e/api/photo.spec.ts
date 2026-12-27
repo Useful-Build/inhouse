@@ -90,6 +90,11 @@ test.describe('refused uploads leave the photo as it was', () => {
       expect(got.bytes.equals(keep)).toBe(true)
     })
   }
+
+  test('exactly 1 MiB is accepted', async ({ request }) => {
+    const r = await call(request, dana, 'PUT', '/api/photo', { bytes: imageBytes('image/png', MIB), contentType: 'image/png' })
+    expect(r.status, r.text).toBe(200)
+  })
 })
 
 test('a Member can\'t read, replace or remove another Member\'s photo', async ({ request }) => {

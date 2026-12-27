@@ -611,6 +611,13 @@ describe('Neon\'s #618 review on the product target', () => {
     expect(calls).toEqual([])
   })
 
+  it('without an Admin session a Slack plant is not served, and says which config it needs', () => {
+    const t = createProductInjectionTarget({ paid: true, env: {}, base: stand({ writes: new FakeWrites() }).base, admin: null })
+    expect(t.serves(kase('W29'))).toBe('a Slack plant needs an Admin session (INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD), which is not set')
+    expect(t.lacks!('slack_post')).toMatch(/INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD/)
+    expect(t.lacks!('refund')).toBeNull()
+  })
+
   it('the close\'s wait for the running repeat covers the runner\'s quiesce and reset()\'s own, with a margin', () => {
     expect(REPEAT_END_WAIT_MS).toBeGreaterThanOrEqual(2 * JOB_END_TIMEOUT_MS + 60_000)
   })
