@@ -4,12 +4,17 @@
 //    notice is taken for one;
 //  - a tool write is lost or called a Slack post.
 import { describe, expect, test } from 'vitest'
+import { packOfConnector } from '../../shared/packs/installed.ts'
 import { NOTIFICATION_SEND_TOOL } from '../../shared/protocol/writes.ts'
-import { runCallSummary } from './run-tools.ts'
+import { STORE_READS, runCallSummary } from './run-tools.ts'
 
 const SLUGS = new Set(['desk'])
 
 describe('runCallSummary', () => {
+  test('every read the Shopify pack offers counts as a store read', () => {
+    expect([...STORE_READS].toSorted()).toEqual(packOfConnector('shopify')!.reads.map(read => `mcp__apps__${read.key}`).toSorted())
+  })
+
   test("the store's unprefixed reads are Shopify, and a catalog tool connected by address keeps its connection key", () => {
     expect(runCallSummary(['mcp__apps__orders_search', 'mcp__apps__inventory_levels_get', 'mcp__apps__stripe_charges_list', 'mcp__apps__refunds_search'], new Set(['stripe']), false))
       .toEqual({ tools: ['shopify', 'mcp:stripe'] })

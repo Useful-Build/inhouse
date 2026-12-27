@@ -412,12 +412,14 @@ export interface RunsHealth {
 /**
  * How a model call closed. `cut`: the stream ended early (priced at its admitted worst case). `capCut`: the call
  * was sent with `max_tokens` clamped to the room left under the cap and the model stopped at it, so the cap cut the
- * answer; the turn keeps that for its end's words.
+ * answer; the turn keeps that for its end's words. `clamped`: the call went out with its `max_tokens` clamped to
+ * the room left under the cap, whether or not the model stopped at it; the turn tells the person once.
  */
 export interface ModelCallEnd {
   usage: ModelCallUsage
   cut: boolean
   capCut?: true
+  clamped?: true
   /** The call's checks before it was sent (numbers only), for the turn's timing record. */
   timing?: ModelCallTiming
   /**

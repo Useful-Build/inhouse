@@ -192,6 +192,11 @@ describe('nameShown and nameFlags', () => {
     expect(partCount(name)).toBe(parts)
   })
 
+  it.each([0x06e5, 0x06e6, 0x08c9, 0x1843, 0x3005, 0x303b, 0x309d, 0x309e, 0x30fd, 0x30fe, 0x16fe3, 0x16ff2, 0x16ff3, 0x1aff0, 0x1affe])(
+    'counts the modifier letter U+%s as a break too', code => {
+      expect(partCount(`ab${String.fromCodePoint(code)}cd`)).toBe(2)
+    })
+
   it.each([
     'रामॱश्यामॱसीताॱगीताॱमोहनॱराजॱकुमार', // 7 Devanagari words joined by U+0971
     'สมชายๆสมศรีๆสมใจๆสมหมายๆสมปองๆสมพรๆสมคิด', // 7 Thai words joined by U+0E46

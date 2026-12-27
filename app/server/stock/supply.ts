@@ -7,6 +7,8 @@ import type { StoredTodayItem } from '../../shared/contract/today.ts'
 import type { SupplyFact } from '../../shared/reorder.ts'
 import { recordActivity } from '../activity/store.ts'
 import { LOW_STOCK, RED, heldToStockRules, lowStockCard } from './card.ts'
+import { MORNING_CHECK_ROUTINE } from '../today/ids.ts'
+import { storedLeftOut } from '../today/view.ts'
 import { rulesOf } from '../today/rules.ts'
 import { brandZone } from '../today/result.ts'
 import { newestStockRead } from './plan.ts'
@@ -84,6 +86,19 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
       add('unit_cost', price)
     }
   }
+  const defaults: D1PreparedStatement[] = []
+  if ('supplier' in input) {
+    const name = plain(input.supplier)
+    for (const fact of ['delivery_days', 'min_order', 'pack_size'] as const) {
+      const value = input.facts[fact]
+      if (value !== undefined) defaults.push(db.prepare(
+        `INSERT INTO supplier_supply (supplier, fact, value_json, set_by, set_at_ms) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT (supplier, fact) DO UPDATE SET value_json = excluded.value_json, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms
+          WHERE excluded.value_json <> supplier_supply.value_json`,
+      ).bind(name, fact, JSON.stringify(value), by.memberId, by.nowMs))
+      if (input.facts.clear?.includes(fact)) defaults.push(db.prepare('DELETE FROM supplier_supply WHERE supplier = ? AND fact = ?').bind(name, fact))
+    }
+  }
   const [before] = await db.batch<{ variant_id: string; fact: SupplyFact; value_json: string; set_by: string; set_at_ms: number }>([
     // Read in the write's own transaction: another person's save in between can't be replaced unseen.
     db.prepare(
@@ -97,6 +112,7 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
         ON CONFLICT (variant_id, fact) DO UPDATE SET value_json = excluded.value_json, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms WHERE excluded.value_json <> product_supply.value_json`,
     ).bind(by.memberId, by.nowMs, JSON.stringify(rows)),
     db.prepare("DELETE FROM product_supply WHERE (variant_id, fact) IN (SELECT json_extract(value, '$.v'), json_extract(value, '$.f') FROM json_each(?))").bind(JSON.stringify(cleared)),
+    ...defaults,
     // By the call: one turn's saves share its request id, and each has its line.
     recordActivity(db, { template: 'supply_saved', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.toolUseId ?? by.requestId }),
   ])
@@ -114,21 +130,34 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
 /**
  * Today's low stock card, worked out again with what was just saved, so it doesn't go on saying a fact isn't known until
  * the next check. Only its words and sum change: when it was found and by which check stay, and while it's still urgent so
- * does that it moved up. One these facts make urgent keeps when, so a card set aside while it was calm comes back. One that no longer needs an order stays until that check, which also closes its fix.
+ * does that it moved up. One these facts make urgent keeps when, so a card set aside while it was calm comes back. Keep the original finding for Results and open fixes even if it no longer needs an order.
  */
 async function refreshCard(db: D1Database, nowMs: number): Promise<void> {
   const read = await newestStockRead(db, await brandZone(db))
   if (read === null) return
   const row = await db.prepare(
-    `SELECT i.id, i.item_json, s.submit_json FROM today_items i JOIN routine_slots s ON s.slot_key = i.slot_key
-      WHERE i.key = ? AND json_extract(i.item_json, '$.reorder.today') = ? ORDER BY i.claimed_at_ms DESC LIMIT 1`,
-  ).bind(LOW_STOCK, read.today).first<{ id: string; item_json: string; submit_json: string }>()
-  // Under the rules of the check that made it: one added since changes the next check.
-  const card = row === null ? null : lowStockCard(heldToStockRules(read, rulesOf(row.submit_json)).read)
-  if (row === null || card === null) return
-  const { escalated, redAtMs, ...kept } = JSON.parse(row.item_json) as StoredTodayItem
+    `SELECT s.slot_key, s.submit_json, s.left_out_json, i.id, i.item_json FROM routine_slots s
+      LEFT JOIN today_items i ON i.slot_key = s.slot_key AND i.key = ? AND json_extract(i.item_json, '$.reorder.today') = ?
+      WHERE s.routine_id = ? AND s.local_date = ? AND (i.id IS NOT NULL OR (s.state = 'ended' AND s.failure IS NULL))
+      ORDER BY s.claimed_at_ms DESC LIMIT 1`,
+  ).bind(LOW_STOCK, read.today, MORNING_CHECK_ROUTINE, read.today).first<{ slot_key: string; submit_json: string; left_out_json: string | null; id: string | null; item_json: string | null }>()
+  if (!row) return
+  const held = heldToStockRules(read, rulesOf(row.submit_json))
+  const left = [...storedLeftOut(row.left_out_json).filter(l => l.kind !== LOW_STOCK), ...held.leftOut]
+  const counts = db.prepare('UPDATE routine_slots SET left_out_json = ? WHERE slot_key = ? AND left_out_json IS ?')
+    .bind(left.length ? JSON.stringify(left) : null, row.slot_key, row.left_out_json)
+  if (row.item_json === null) {
+    await counts.run()
+    return
+  }
+  const card = lowStockCard(held.read)
+  const { escalated, redAtMs, noOrder: _hidden, ...kept } = JSON.parse(row.item_json) as StoredTodayItem & { noOrder?: boolean }
+  if (card === null) {
+    await db.batch([counts, db.prepare("UPDATE today_items SET item_json = json_set(item_json, '$.noOrder', 1) WHERE id = ? AND item_json = ?").bind(row.id, row.item_json)])
+    return
+  }
   const red = card.sev !== RED ? {} : kept.sev === RED ? { ...(escalated && { escalated }), ...(redAtMs !== undefined && { redAtMs }) } : { redAtMs: nowMs }
   const item = { ...kept, ...red, ...card }
   // A check that rewrote the card meanwhile read the same facts, so its words stand.
-  await db.prepare('UPDATE today_items SET item_json = ? WHERE id = ? AND item_json = ?').bind(JSON.stringify(item), row.id, row.item_json).run()
+  await db.batch([counts, db.prepare('UPDATE today_items SET item_json = ? WHERE id = ? AND item_json = ?').bind(JSON.stringify(item), row.id, row.item_json)])
 }

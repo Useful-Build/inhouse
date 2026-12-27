@@ -166,6 +166,11 @@ export function auditEntryForPeer<T extends Record<string, unknown>>(entry: T, v
 }
 /** Every request to the runner (except the discovery routes `/protocol` and `/health`) carries this header. */
 export const PROTOCOL_HEADER = 'x-inhouse-protocol'
+/**
+ * On `POST /runs`: the deferred calls of the session whose question was closed unanswered (tool use ids, URI-encoded, comma-separated).
+ * The run's CLI loads the transcript without them, or it would run them again. A header, so a runner that doesn't know it ignores it: no version gate.
+ */
+export const DROP_CALLS_HEADER = 'x-inhouse-drop-calls'
 
 /** `GET /protocol`. */
 export const ProtocolInfo = z.strictObject({

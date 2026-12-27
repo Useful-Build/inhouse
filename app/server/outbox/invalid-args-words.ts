@@ -8,10 +8,18 @@ type ArgsIssue = { code: string; path: readonly PropertyKey[]; message: string; 
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/
 const KIND_WORDS: Readonly<Record<string, string>> = { string: 'text', number: 'a number', int: 'a whole number', boolean: 'yes or no', array: 'a list', object: 'a group of fields' }
 
+/** The fields that hold a record: every name under one is the model's own (the connected-tool call's arguments, a fix step's). */
+export const RECORD_FIELDS: ReadonlySet<string> = new Set(['arguments', 'args'])
+
 /** A field as the agent sent it: `lines[0].quantity`. A name the schema doesn't own (one the model made up) never gets echoed. */
 const fieldOf = (path: readonly PropertyKey[]): string => {
   if (path.length === 0) return 'the whole request'
-  return path.map((k, i) => (typeof k === 'number' ? `[${k}]` : typeof k === 'string' && FIELD_NAME.test(k) ? `${i === 0 ? '' : '.'}${k}` : '.(a field)')).join('')
+  const record = path.findIndex(k => typeof k === 'string' && RECORD_FIELDS.has(k))
+  return path.map((k, i) => {
+    if (typeof k === 'number') return `[${k}]`
+    const own = typeof k === 'string' && FIELD_NAME.test(k) && (record === -1 || i <= record)
+    return own ? `${i === 0 ? '' : '.'}${k}` : '.(a field)'
+  }).join('')
 }
 
 const limitWords = (i: ArgsIssue, field: string): string => {
@@ -29,7 +37,10 @@ const limitWords = (i: ArgsIssue, field: string): string => {
   return num === null ? `${field} is ${big ? 'too large' : 'too small'}` : `${field} must be ${big ? 'at most' : 'at least'} ${num}`
 }
 
-/** A schema's own custom messages that are codes, not words (the connected-tool call's argument rules, the Slack post's). */
+/**
+ * The words for each custom message a schema may send the agent, whether the message is a code or already a sentence.
+ * Any other message reads as plain `isn’t valid`: one built from the input must never be echoed.
+ */
 const CUSTOM_WORDS: Readonly<Record<string, string>> = {
   over_bytes: `is over ${MCP_ARGS_CAPS.bytes / 1024} KB, the most a connected tool call may carry`,
   over_levels: `nests more than ${MCP_ARGS_CAPS.levels} levels deep, the most a connected tool call may carry`,
@@ -46,6 +57,17 @@ const CUSTOM_WORDS: Readonly<Record<string, string>> = {
   joiner_in_name: 'has a field name with a joiner character or an emoji style selector in it; they’re fine in values, never in names',
   too_long: 'is too long for Slack',
   empty: 'has nothing to post once it’s cleaned up',
+  'Each product once': 'isn’t valid: each product once',
+  'The total is too large': 'isn’t valid: the total is too large',
+  'No surrounding space': 'isn’t valid: no surrounding space',
+  'Each tag once': 'isn’t valid: each tag once',
+  'Each order once': 'isn’t valid: each order once',
+  'Each variant once': 'isn’t valid: each variant once',
+  'Each line once': 'isn’t valid: each line once',
+  'Not a currency': 'isn’t valid: not a currency',
+  'Refund at least one line or the shipping': 'isn’t valid: refund at least one line or the shipping',
+  'Nothing to restock': 'isn’t valid: nothing to restock',
+  'Each line says restockAs with a restock, and only then': 'isn’t valid: each line says restockAs with a restock, and only then',
 }
 
 /** One failed field in plain words. Only server-written parts (schema keys, limits, allowed values): never the model's own text. */
@@ -61,7 +83,7 @@ function issueWords(i: ArgsIssue): string {
     }
     case 'invalid_format': return `${field} isn’t in the right format`
     case 'unrecognized_keys': return `${field} has a field this action doesn’t take`
-    case 'custom': return `${field} ${CUSTOM_WORDS[i.message] ?? (/^[A-Z][a-z]+( [A-Za-z0-9,.]+){1,12}$/.test(i.message) ? `isn’t valid: ${i.message[0].toLowerCase()}${i.message.slice(1).replace(/\.$/, '')}` : 'isn’t valid')}`
+    case 'custom': return `${field} ${Object.hasOwn(CUSTOM_WORDS, i.message) ? CUSTOM_WORDS[i.message] : 'isn’t valid'}`
     default: return `${field} isn’t valid`
   }
 }

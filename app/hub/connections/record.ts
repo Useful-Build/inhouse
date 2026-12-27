@@ -42,7 +42,7 @@ import { z } from 'zod'
 import type {
   ConnectionBindingInput, ConnectionDestinations, ConnectionListFreshness, ConnectionState, ConnectionSummary, ConnectionToolMode, ConnectionView,
 } from '../index/contract'
-import { CONNECTION_CAPS } from '../index/contract'
+import { CLIENT_SOURCES, CONNECTION_CAPS } from '../index/contract'
 import type { Envelope } from '../crypto/envelope'
 import { bindingRefusal, hrefOf } from './destinations'
 import { ICON_TYPES } from './icon-fetch'
@@ -214,6 +214,12 @@ export const ConnectionRecordSchema = z.strictObject({
    * stays sealed. It goes when the envelope goes. Absent: no app registered by hand (or one saved before this was kept).
    */
   appClientId: z.string().regex(APP_CLIENT_ID).optional(),
+  /**
+   * Which client the last saved sign-in used, in the clear, so a page tells an app registered by hand from our ID page
+   * without opening the sealed login. A disconnect and new sign-in details drop it. Absent: no saved sign-in since, or one
+   * saved before this was kept.
+   */
+  clientSource: z.enum(CLIENT_SOURCES).optional(),
   /** The tool's own icon, or that none was found (icon.ts). Absent: never tried. */
   icon: IconSchema.optional(),
 })
@@ -465,7 +471,7 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
  */
 export function rebound(r: ConnectionRecord, next: ConnectionBinding): ConnectionRecord {
   if (sameBinding(r.binding, next)) return r
-  const { stepUp: _, stepUpGen: __, appClientId: ___, icon, ...rest } = r
+  const { stepUp: _, stepUpGen: __, appClientId: ___, clientSource: ____, icon, ...rest } = r
   return {
     ...rest,
     // Another address may be another site: its icon is fetched afresh.
@@ -507,7 +513,7 @@ export function withStepUp(r: ConnectionRecord, scopes: readonly string[]): Conn
 
 /** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff. */
 export function withoutCredential(r: ConnectionRecord): ConnectionRecord {
-  const { appClientId: _, ...rest } = r
+  const { appClientId: _, clientSource: __, ...rest } = r
   return { ...rest, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding), lastError: null }
 }
 
@@ -561,6 +567,7 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
     lastReadAtMs: r.lastReadAtMs ?? null,
     signedInAtMs: r.signedInAtMs ?? null,
     clientId: r.client !== null ? (r.appClientId ?? null) : null,
+    clientSource: r.clientSource ?? null,
   }
 }
 

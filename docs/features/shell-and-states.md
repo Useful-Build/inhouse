@@ -11,7 +11,10 @@ Product build: startup and initial loading screen
             the read returns 503 and the load error with Retry replaces the requested page. The screen has no sample
             names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
             the absence of the demo clock). The logo stands in the middle over the status (next entry).
-  Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
+            Across a release, an open tab ignores new fields on account and permission records, skill pages and
+            references, and the export size check. Known permissions must still be booleans.
+  Covered:  src/agent/http/client.test.ts (new fields on account, skill and export answers),
+            e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
             then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
             that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
 
@@ -427,7 +430,7 @@ Sidebar
             `faint`, while dragging; both handles' line is one rule in `src/index.css`), a drag, ArrowLeft and ArrowRight by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel
             width when the window resizes; Home or Enter on the handle, or a drag well past 200px, collapses it to the
             rail as the button does (the choice is kept the same way); the page's column, the room windows center in and
-            the Skyspace cove follow it; the width is kept in this browser and comes back after a collapse and a reload;
+            the Skyspace cove follow it, with both curves inside the main column; the width is kept in this browser and comes back after a collapse and a reload;
             the rail has no handle and the phone drawer keeps its own width; on desktop windows center in the room right
             of the sidebar; Approvals' count adds (Stage 1 M2-H, the product) the action cards that wait on this person
             (an answer or a resolve their card's `can` allows, never an admin's view of a member's card) and their open
@@ -535,9 +538,11 @@ Notifications
               question asked of the admins); turns read and stops waiting once the question is answered anywhere (its
               chat, its card, Approvals), expires or is withdrawn (`server/notices/settle.ts` in the question's own batch)
             - "Approval waiting" (an admins card, to every active admin) and "Approval sent back" (a card back to
-              waiting): turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn,
-              expired). A card withdrawn after it was approved (its connection or rules changed, a pause) sends its
-              own "Approval sent back", which stays unread: the write didn't go out. "A send needs a check" (a late answer that says which part was done rewrites its words to the card's, with no
+              waiting): both say they wait while the card does, so "You're all caught up" never shows over them, and
+              turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn, expired). A list
+              stopped part way whose items moved to a new card settles with that card. "A change needs a check" waits the
+              same way until a person says what happened. A card withdrawn after it was approved (its connection or rules changed, a pause) sends its
+              own "Approval sent back", which stays unread: the write didn't go out. "A change needs a check" (a late answer that says which part was done rewrites its words to the card's, with no
               second notice): once it's
               resolved. Each card change reaches the deliver task
               (`server/do/brand-agent/asks.ts`), which marks them and tells the bells
@@ -554,10 +559,9 @@ Notifications
             one approved on Approvals: the count drops at once), server/questions/questions.test.ts and
             server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and
             src/agent/mock.questions-ceiling.test.ts (the demo)
-  Gaps:     a batch's "Approval sent back" for items moved to a new card (`stopped:` key) isn't marked read when that
-            card is answered; notices that settled before this release stay unread until opened or Mark all as
-            read; a question closed while loading the open list, or an "Approval waiting" written just after the card
-            was answered, doesn't refresh open bells or stays unread (#1948)
+  Gaps:     notices written before this release don't say they wait, and ones that settled before it stay unread until
+            opened or Mark all as read; a question closed while loading the open list, or answered after it closed,
+            doesn't refresh open bells
 
 Crashes and error reports
   Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown

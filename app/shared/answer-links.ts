@@ -13,7 +13,9 @@
 // - every string the parser produced (a text, a code span or block, raw HTML, a title, an alt text, a label, a fence's
 //   language), scanned for a bare address;
 // - a ```mermaid block also as Mermaid draws its labels (`diagramViews`: its entity codes, `#112;` for p, escapes,
-//   directives, tags and marks it draws nothing for, and read through the line breaks it draws), where an address is a
+//   directives, tags and marks it draws nothing for, and read through the line breaks it draws). There two slashes
+//   start a bare address too, and it is also read with a tab inside a word dropped and an ideographic or fullwidth full
+//   stop as a dot, as the URL parser reads them. An address there is a
 //   place over the whole block, and the block is unreadable (fail closed) where Mermaid's order or HTML's parser
 //   decides what it draws: a scheme that shows only through dropped marks or a `<...>` span, a directive on a line of
 //   text, a tag with an attribute or text the sanitizer drops, a `;` in a word on a style line, a `%` d3 drops.
@@ -443,7 +445,7 @@ const LABEL_ENDS_MAX = 8
  */
 function labelEnds(run: string): { ends: number[]; over: boolean } {
   const ends: number[] = []
-  let at = /^https?:[\\/]*/i.exec(run)?.[0].length ?? 0
+  let at = /^(?:https?:)?[\\/]*/i.exec(run)?.[0].length ?? 0
   let host = at
   let alive = true
   let literal = false
@@ -465,6 +467,35 @@ function labelEnds(run: string): { ends: number[]; over: boolean } {
   return { ends, over: false }
 }
 /**
+ * Where a bare address starts in a diagram's text: also at two slashes, unless the scheme before them starts one there.
+ * Only there: a label is drawn as words, with no link of the parser's own to read a `//host` from.
+ */
+const DIAGRAM_START = /https?:|www\.|(?<!\/|https?:)\/\//gi
+/** `DIAGRAM_START` without its place: whether a diagram's text names the web. */
+const DIAGRAM_WEB = /https?:|www\.|\/\//i
+/** The full stops the URL parser takes for a host's dot: the ideographic, the fullwidth and the halfwidth one. */
+const HOST_DOTS = /[\u3002\uFF0E\uFF61]/g
+/** Those dots, and a tab inside a word, which the URL parser drops. */
+const HOST_DOTS_AND_TABS = /(?<=\S)\t+(?=\S)|[\u3002\uFF0E\uFF61]/g
+/**
+ * Whether a source can draw one of those dots: one itself, or a numeric code, reference, marker or escape that spells
+ * it. A diagram that can't is left as it is: ordinary ones sit close to the work budget.
+ */
+const MAY_SPELL_DOT = /[\u3002\uFF0E\uFF61\uFB02]|#[\dxX]|\\[uU]/
+/**
+ * Whether a source can draw a tab inside a word: a tab with no blank or label break beside it, or what spells one. A tab
+ * beside a break is trimmed reading through the break (`throughBreaks`), and the source is asked, not each view, since a
+ * view that drops the `\` of a `\n` would show its tab as inside a word.
+ */
+const MAY_SPELL_TAB = /(?<!\s|<br\s*\/?>|\\n)\t+(?!\s|<br\s*\/?>|\\n)|(?:[#\uFB02\u00B0]|&#[xX]?)0*9(?![0-9a-fA-F])|&Tab;|\\(?:t|x09|u0009|U00000009)/
+/** The views that read apart with `spelt` dropped or written as the URL parser reads it, read beside the views as they are. */
+function urlSpelt(views: readonly string[], spelt: RegExp): string[] {
+  return views.flatMap(view => {
+    const read = view.replace(spelt, mark => (mark.startsWith('\t') ? '' : '.'))
+    return read === view ? [] : [read]
+  })
+}
+/**
  * A diagram's text as Mermaid can draw it (`plain`), each reading also with `DIAGRAM_MARKUP` taken out (`views`): its
  * own entity codes and markers decoded; then character references too (its sanitizer reads a label as HTML); then
  * YAML, JSON and quoted string escapes; then codes, markers and references once more; then directives and tags taken
@@ -472,8 +503,9 @@ function labelEnds(run: string): { ends: number[]; over: boolean } {
  * through line breaks (`throughBreaks`). Mermaid draws a label's words in the figure, not the source, so these are read
  * beside the source itself (FEATURE_MAP.md S-26).
  */
-function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; rows: string[]; commented: boolean; unsure: boolean; extra: number; texts: number; outside: number } {
-  const untagged = (view: string) => view.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
+function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; rows: string[]; commented: boolean; unsure: boolean; extra: number; texts: number; outside: number; spelt: number } {
+  const tagless = (view: string) => view.replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
+  const untagged = (view: string) => tagless(view.replace(DIAGRAM_DIRECTIVE, ''))
   const readings = (source: string) => {
     const coded = source.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText)
     const referenced = coded.replace(LOOSE_REFERENCES, referenceText)
@@ -522,9 +554,10 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     ? []
     : [...new Set([outsideText, outsideText.replace(DIAGRAM_ESCAPE, escapeText), outsideText.replace(NAMED_ESCAPE, decodedEscape)].map(view => view.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)))]
   plain.push(...outside)
-  broken.push(...outside.map(untagged))
+  // A directive's text is what is read here, so it isn't taken out as a directive: a value can run over two rows.
+  broken.push(...outside.map(tagless))
   const hard = unreadable(text, plain)
-  const rows = hard ? [...sources.flatMap(({ coded, referenced, again, extras }) => [coded, referenced, again, ...extras]), ...outside] : []
+  const rows = hard ? sources.flatMap(({ coded, referenced, again, extras }) => [coded, referenced, again, ...extras]) : []
   // A comment line between a label's rows is gone before Mermaid reads the label: the rows around it are read as one too.
   // It is a comment in the source as written only (`#37;#37;` spells none), so it is taken out before anything is decoded.
   const lines = restyled.replace(/\r\n?/g, '\n')
@@ -537,7 +570,26 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
       if (hard) rows.push(without.coded, without.referenced, without.again, ...without.extras)
     }
   }
-  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [...new Set(broken.map(throughBreaks))], rows: [...new Set(rows.map(view => throughBreaks(view.replace(DIAGRAM_DIRECTIVE, ''))))], commented, unsure, extra, texts, outside: outside.length * outsideText.length }
+  const drawnRows = [...rows.map(view => view.replace(DIAGRAM_DIRECTIVE, '')), ...(hard ? outside : [])]
+  const lists = [plain, [...new Set(broken.map(throughBreaks))], [...new Set(drawnRows.map(throughBreaks))]]
+  const tabs = MAY_SPELL_TAB.test(text)
+  const spelling = tabs ? HOST_DOTS_AND_TABS : MAY_SPELL_DOT.test(text) ? HOST_DOTS : null
+  const added = lists.map(list => (spelling === null ? [] : urlSpelt(list, spelling)))
+  const [allPlain, allBroken, allRows] = lists.map((list, i) => [...list, ...added[i]!]) as [string[], string[], string[]]
+  return {
+    plain: allPlain,
+    views: allPlain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]),
+    broken: allBroken,
+    rows: allRows,
+    commented,
+    unsure,
+    extra,
+    texts,
+    outside: outside.length * outsideText.length,
+    // A pass over each view, counted as four of the text (a single character class, far cheaper than a reading), then
+    // each added view built, tested and its scheme read (16 a character, as for a reading above).
+    spelt: (spelling === null ? 0 : 4 * text.length) + 16 * added.flat().reduce((n, view) => n + view.length, 0),
+  }
 }
 /**
  * Inline markup the chat draws nothing for: emphasis and strikethrough marks, an autolink's brackets, and a code span's
@@ -852,13 +904,13 @@ export const IMAGES_MAX = 3
 interface BareSpan { start: number; end: number; jammed?: true }
 
 /** The bare addresses in one view, as spans of the view: linear, with every step charged to the budget. */
-const bareSpans = (view: string, charge: (n: number) => void): BareSpan[] => bareAddresses(view, charge).spans
+const bareSpans = (view: string, charge: (n: number) => void, starts: RegExp = BARE_START): BareSpan[] => bareAddresses(view, charge, starts).spans
 
 /**
  * `bareSpans`, and `endAt`: where the address that starts at `start` would end if its run stopped at `stop` (-1: it
  * names no address that far, or none starts there).
  */
-function bareAddresses(view: string, charge: (n: number) => void): { spans: BareSpan[]; endAt: (start: number, stop: number) => number } {
+function bareAddresses(view: string, charge: (n: number) => void, starts: RegExp = BARE_START): { spans: BareSpan[]; endAt: (start: number, stop: number) => number } {
   const n = view.length
   // Where the run from each position ends (`endsAddress`: remark-gfm links a bare address in a decoded text node that
   // far, a `<` included), and running counts of each bracket and of the letters and digits.
@@ -894,7 +946,7 @@ function bareAddresses(view: string, charge: (n: number) => void): { spans: Bare
     // A scheme with no letter or digit after it, in any script ("https:" in a sentence), names no address.
     return end <= from || alnum[end]! - alnum[from]! === 0 ? -1 : end
   }
-  for (const m of view.matchAll(BARE_START)) {
+  for (const m of view.matchAll(starts)) {
     const s = m.index
     const end = endOf(s, s + m[0].length, stop[s]!)
     if (end < 0) continue
@@ -1093,7 +1145,8 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         // four), 17 test them for the web, 15 read the scheme (5 readings, 3 words), and about 16 are the unreadable tests.
         // Three more find a style line's last `;` (`styleSemicolons`), in a diagram that has the word for one.
         charge((76 + (STYLE_WORD.test(node.value) ? 3 : 0)) * node.value.length)
-        const { plain, views, broken, rows, commented, unsure, extra, texts, outside } = diagramViews(node.value)
+        const { plain, views, broken, rows, commented, unsure, extra, texts, outside, spelt } = diagramViews(node.value)
+        charge(spelt)
         // Frontmatter and directives read as they draw: found (2 a character of the diagram), then built (3), built
         // through breaks (7) and tested and read (6), a character of their own text a reading.
         charge(16 * outside + (FRONTMATTER.test(node.value) || node.value.includes('%%{') ? 2 : 0) * node.value.length)
@@ -1111,8 +1164,8 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         if (commented) charge(((unsure ? 2 : 1) * 28 + 7 * extra + 5 * texts) * node.value.length)
         const forms: AddressForm[] = []
         for (const view of views) {
-          if (!WEB.test(view)) continue
-          for (const l of bareSpans(view, charge)) forms.push(...diagramFormsAt(l, view.slice(l.start, l.end)))
+          if (!DIAGRAM_WEB.test(view)) continue
+          for (const l of bareSpans(view, charge, DIAGRAM_START)) forms.push(...diagramFormsAt(l, view.slice(l.start, l.end)))
         }
         // Read through a break, a run can go on past its label: into the diagram's syntax (`"]-->B`), or across rows of
         // the diagram that aren't one label. One that doesn't parse is read again to where its label can end. The whole
@@ -1121,18 +1174,18 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         // say which. So its spelling goes to the leak check too, as text beside a stand-in address (`UNREAD`): removed
         // when it holds a token, not for being unreadable (a jammed run that parses at no end still is: fail closed).
         for (const view of broken) {
-          if (!WEB.test(view)) continue
-          for (const l of bareSpans(view, charge)) {
+          if (!DIAGRAM_WEB.test(view)) continue
+          for (const l of bareSpans(view, charge, DIAGRAM_START)) {
             const spelling = view.slice(l.start, l.end)
             const jammed = l.jammed === true
             // Joined rows make one run of many lines, so a jammed run is read here address by address, each to the next
             // one's start.
             if (jammed) charge(spelling.length)
-            const pieces = jammed ? spelling.split(/(?=https?:|www\.)/i) : [spelling]
+            const pieces = jammed ? spelling.split(/(?=https?:|www\.|(?<!\/|https?:)\/\/)/i) : [spelling]
             for (const [i, piece] of pieces.entries()) {
               // A token can hold a start itself (`kim@www.shop.test`): a piece is read with the one after it too.
               if (i + 1 < pieces.length) forms.push(...formsFor(piece + pieces[i + 1]!).filter(f => f.url !== null))
-              if (/^(?:https?:|www\.)[^\p{L}\p{N}]*$/iu.test(piece)) continue
+              if (/^(?:https?:|www\.|\/\/)[^\p{L}\p{N}]*$/iu.test(piece)) continue
               const read = formsFor(piece)
               if (read.every(f => f.url !== null)) {
                 forms.push(...read)
@@ -1151,7 +1204,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         // references and CSS escapes decoded, CSS comments out), so the figure can't be read from this source: 8 passes.
         const styled = /classDef|style/i.test(node.value)
         if (styled) charge(8 * node.value.length)
-        if (plain.some(hiddenScheme) || gluedDirective(node.value) || (styled && quietStyleAddresses(node.value) !== node.value.replace(/\r\n?/g, '\n')) || rows.some(row => WEB.test(row) || hiddenScheme(row)) || ([...views, ...broken].some(view => WEB.test(view)) && unreadable(node.value, plain))) {
+        if (plain.some(hiddenScheme) || gluedDirective(node.value) || (styled && quietStyleAddresses(node.value) !== node.value.replace(/\r\n?/g, '\n')) || rows.some(row => DIAGRAM_WEB.test(row) || hiddenScheme(row)) || ([...views, ...broken].some(view => DIAGRAM_WEB.test(view)) && unreadable(node.value, plain))) {
           forms.push({ text: node.value, url: null })
         }
         placeAt(a, b, forms)

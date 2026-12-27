@@ -93,7 +93,7 @@ const inObject = <R>(fn: (sql: SqlStorage) => Promise<R>) =>
   runInDurableObject(env.BRAND_AGENT.getByName(`pool-test-${++objects}`), (_i, s) => fn(s.storage.sql))
 
 /** A 2-runner pool whose Runners answer `admit` through `admit(name)`; every other call is inert. */
-function poolWith(sql: SqlStorage, admit: (name: string) => (start: RunStart, person: string) => Promise<AdmitResult>, clock = { now: T0 }, hooks: PlacementHooks = { retryPlacement: async () => {}, placementExpired: async () => {} }, sched: Scheduler = new FakeScheduler()) {
+function poolWith(sql: SqlStorage, admit: (name: string) => (start: RunStart, person: string, dropCalls?: string[]) => Promise<AdmitResult>, clock = { now: T0 }, hooks: PlacementHooks = { retryPlacement: async () => {}, placementExpired: async () => {} }, sched: Scheduler = new FakeScheduler()) {
   return new RunnerPool({
     sql, scheduler: sched, now: () => clock.now, size: 2, hooks,
     runner: name => ({
@@ -473,6 +473,22 @@ describe('routing', () => {
       })
       expect(await pool.place(rs('t_a'), 1)).toEqual({ admitted: 'runner-0' })
       expect(people).toEqual(['m_test'])
+    })
+  })
+
+  it("the admission carries the closed questions of the turn's chat, and none for a chat with none", async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      sql.exec("INSERT INTO seed_turns (turn_id, state, gen, runner) VALUES ('t_a', 'starting', 1, NULL), ('t_b', 'starting', 1, NULL)")
+      sql.exec(`INSERT INTO chat_state (chat_id, owner_id, last_at_ms, dropped_calls) VALUES ('c_t_a', 'm_test', 0, '["tu_9"]')`)
+      const said: (string[] | undefined)[] = []
+      const pool = poolWith(sql, () => async (_start, _person, dropCalls?: string[]) => {
+        said.push(dropCalls)
+        return { accepted: true, gen: 1, protocol: 2 }
+      })
+      await pool.place(rs('t_a'), 1)
+      await pool.place(rs('t_b'), 1)
+      expect(said).toEqual([['tu_9'], undefined])
     })
   })
 
@@ -1216,6 +1232,33 @@ describe('signals', () => {
       expect(await rig.pool.place(rs('t_b'), 1)).toEqual({ admitted: 'runner-1' })
       expect(rig.pool.health().protocol.ok).toBe(false)
       expect(rig.pool.health().restarts.ok).toBe(true)
+    })
+  })
+
+  it('pool_restarts: exits a completed deploy made are left out; four with no deploy since are red', async () => {
+    await inObject(async sql => {
+      const rig = drainRig(sql)
+      let gen = 1
+      rig.warm = async () => ({ ok: true, gen: ++gen, protocol: 2 })
+      sql.exec("UPDATE pool_runners SET container_gen = 1 WHERE runner = 'runner-0'")
+      // First release: two exits, then warm-up completes it.
+      rig.pool.drain(rig.clock.now)
+      rig.pool.containerExited('runner-0', 1, true)
+      rig.pool.containerExited('runner-0', 2, true)
+      expect(await rig.pool.warmup()).toEqual({ ok: true })
+      // Second release 18 minutes later: two more exits, then warm-up completes it.
+      rig.clock.now = T0 + 18 * 60_000
+      rig.pool.drain(rig.clock.now)
+      rig.pool.containerExited('runner-0', 3, true)
+      rig.pool.containerExited('runner-0', 4, true)
+      expect(await rig.pool.warmup()).toEqual({ ok: true })
+      expect(rig.pool.health().restarts.ok).toBe(true)
+      // Four exits after it: a storm with no deploy in between is red.
+      rig.clock.now = T0 + 20 * 60_000
+      for (const g of [5, 6, 7]) rig.pool.containerExited('runner-0', g, true)
+      expect(rig.pool.health().restarts.ok).toBe(true)
+      rig.pool.containerExited('runner-0', 8, true)
+      expect(rig.pool.health().restarts.ok).toBe(false)
     })
   })
 

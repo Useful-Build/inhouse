@@ -80,15 +80,20 @@ const stores = (deps: ToolDeps) => {
   return { library: libraryStore({ db: deps.db, bucket: deps.bucket }), bucket: deps.bucket }
 }
 
-/** Where a listed file came from, from the asker's side: never a chat's title or a person's name. */
-function origin(row: LibraryRow, scope: ToolScope): { place: 'uploads' | 'chats' | 'routines'; yours: boolean; words: string } {
+/** Where a listed file came from, from the asker's side: never a chat's title; a channel task names its maker. */
+function origin(row: LibraryRow, scope: ToolScope): { place: 'uploads' | 'chats' | 'routines'; yours: boolean; words: string; madeBy: string } {
   if (row.source === 'upload') {
     const yours = row.created_by === scope.memberId && scope.memberId !== SYSTEM_MEMBER_ID
-    return { place: 'uploads', yours, words: yours ? 'uploaded by you' : 'uploaded by the team' }
+    const madeBy = row.person_name ?? 'a former member'
+    return { place: 'uploads', yours, madeBy, words: scope.othersRead === true ? `uploaded by ${madeBy}` : yours ? 'uploaded by you' : 'uploaded by the team' }
   }
-  if (row.owner_id === SYSTEM_MEMBER_ID) return { place: 'routines', yours: false, words: 'made by a routine' }
+  if (row.owner_id === SYSTEM_MEMBER_ID) return { place: 'routines', yours: false, words: 'made by a routine', madeBy: 'a routine' }
   const yours = row.owner_id === scope.memberId
-  return { place: 'chats', yours, words: yours ? 'made by the agent in one of your chats' : "made by the agent in a teammate's chat" }
+  const madeBy = row.person_name ?? 'a former member'
+  return {
+    place: 'chats', yours, madeBy,
+    words: scope.othersRead === true ? `made by the agent in ${madeBy}’s chat` : yours ? 'made by the agent in one of your chats' : "made by the agent in a teammate's chat",
+  }
 }
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -136,7 +141,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const files = rows.map(r => {
         const { type: badge, kind: k } = kindOf(r.content_type)
         const o = origin(r, scope)
-        return { file_id: r.id, name: r.name, type: badge, kind: k, bytes: r.bytes, size: formatSize(r.bytes), at: new Date(r.at_ms).toISOString(), place: o.place, yours: o.yours }
+        return { file_id: r.id, name: r.name, type: badge, kind: k, bytes: r.bytes, size: formatSize(r.bytes), at: new Date(r.at_ms).toISOString(), place: o.place, yours: o.yours, ...(scope.othersRead === true ? { made_by: o.madeBy } : {}) }
       })
       const lines = rows.map((r, i) => `- ${JSON.stringify(r.name)} (file_id: ${r.id}, ${files[i]!.type}, ${files[i]!.size}, ${origin(r, scope).words}, ${day(r.at_ms)})`)
       return answer(

@@ -161,6 +161,9 @@ export type RunBoot = z.infer<typeof RunBoot>
 export const SPARE_WHYS = ['none', 'setup_failed', 'dead', 'off', 'another_launch', 'another_keep', 'not_first_run'] as const
 export type SpareWhy = (typeof SPARE_WHYS)[number]
 
+/** The shape of each name in `launch_differs`, as the runner picks them and the record takes them (a regex source). */
+export const LAUNCH_FIELD_NAME = '[A-Za-z]{1,40}'
+
 /**
  * One run's timing (`SPEED_VERSION`), on its terminal event: numbers and tool_use ids only, never content. `sdk` is the
  * SDK result's own timings. Each tool call: its tool_use id, `at` (ms since `POST /runs`, as the marks) when its call
@@ -192,7 +195,7 @@ export const RunTiming = z.strictObject({
    * The names of the launch fields that differed, sorted, when the chat's process was refused for another launch: its
    * spare's against this run's (with `spare_why: another_launch`) or, with no `spare_why`, its kept process's.
    */
-  launch_differs: z.string().regex(/^[A-Za-z]{1,40}(,[A-Za-z]{1,40}){0,15}$/).optional(),
+  launch_differs: z.string().regex(new RegExp(`^${LAUNCH_FIELD_NAME}(,${LAUNCH_FIELD_NAME}){0,15}$`)).optional(),
   boot: RunBoot.optional(),
   reconnects: z.int().nonnegative().max(16).optional(),
   tools_removed: z.enum(KEPT_FRESH_WHYS).optional(),

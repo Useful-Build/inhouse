@@ -1,7 +1,8 @@
 // The `stock-reads` due task: the units each variant sold and its stock, which the low stock card is worked out from
 // (plan.ts). It starts when a store check is submitted, so it runs beside the check's turn, and stores as it goes:
 //   1. sales: the closed days of D-14..D-1 with no row in this zone, from the earliest of them, oldest order first;
-//   2. levels: the stock of every variant those days sold or an open purchase order waits for, read fresh for each check;
+//   2. levels: the stock of every variant those days sold or an open purchase order waits for, read fresh for each check,
+//      and today noted for each one seen sold out;
 //   3. once a day, the older of those days again, newest first: an order cancelled since its day was stored no longer
 //      counts. At most AGAIN_PAGES pages a run, since the check's own turn reads the same store meanwhile. The rows stay
 //      until new ones replace them, which never happens before every product the new ones name has its stock read.
@@ -41,7 +42,7 @@ const SalesPage = z.object({
 const LevelsPage = z.object({
   currency: z.string(), gone: z.array(z.string()),
   items: z.array(z.object({
-    id: z.string(), sku: z.string().nullable(), product: z.string(), variant: z.string(), tracked: z.boolean(), available: z.number().int(), incoming: z.number().int().nullable(),
+    id: z.string(), sku: z.string().nullable(), product: z.string(), variant: z.string(), tracked: z.boolean(), available: z.number().int(), incoming: z.number().int().nullable(), createdMs: z.number().int(), oversell: z.boolean(),
     vendor: z.string().nullable(), unitCost: z.object({ minor: z.number().int().positive(), currency: z.string() }).nullable(),
   })),
 })
@@ -78,9 +79,9 @@ async function scanAgain(db: D1Database, { tz, today }: StockState): Promise<Sca
 /** Thrown to end a run's reads early; `stopReads` keeps why. */
 class Stop {}
 
-const levelUpsert = `INSERT INTO stock_levels (variant_id, gone, sku, title, tracked, available, incoming, vendor, unit_cost_minor, currency, read_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+const levelUpsert = `INSERT INTO stock_levels (variant_id, gone, sku, title, tracked, available, incoming, vendor, unit_cost_minor, currency, read_at_ms, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT (variant_id) DO UPDATE SET gone = excluded.gone, sku = excluded.sku, title = excluded.title, tracked = excluded.tracked, available = excluded.available,
-    incoming = excluded.incoming, vendor = excluded.vendor, unit_cost_minor = excluded.unit_cost_minor, currency = excluded.currency, read_at_ms = excluded.read_at_ms
+    incoming = excluded.incoming, vendor = excluded.vendor, unit_cost_minor = excluded.unit_cost_minor, currency = excluded.currency, read_at_ms = excluded.read_at_ms, created_ms = excluded.created_ms
   WHERE excluded.read_at_ms >= stock_levels.read_at_ms`
 
 export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'>): Promise<TaskResult> {
@@ -165,14 +166,16 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
       const ids = todo.splice(0, size)
       const over: string[] = []
       const page = await call('stock_levels_page', { ids }, LevelsPage)
-      const rows = page.gone.map(id => db.prepare(levelUpsert).bind(id, 1, null, '', 0, 0, 0, null, null, page.currency, now))
+      const rows = page.gone.map(id => db.prepare(levelUpsert).bind(id, 1, null, '', 0, 0, 0, null, null, page.currency, now, null))
       for (const v of page.items) {
         if (v.incoming === null) {
           over.push(v.id)
           continue
         }
         const title = v.variant === 'Default Title' ? v.product : `${v.product}, ${v.variant}`
-        rows.push(db.prepare(levelUpsert).bind(v.id, 0, v.sku, title, v.tracked ? 1 : 0, v.available, v.incoming, v.vendor, v.unitCost?.minor ?? null, page.currency, now))
+        rows.push(db.prepare(levelUpsert).bind(v.id, 0, v.sku, title, v.tracked ? 1 : 0, v.available, v.incoming, v.vendor, v.unitCost?.minor ?? null, page.currency, now, v.createdMs))
+        // Kept a day at a time, since a later day can't tell. One that sells at zero stock is never kept from selling.
+        if (v.tracked && !v.oversell && v.available <= 0) rows.push(db.prepare("INSERT OR IGNORE INTO stock_out_days (day_key, variant_id, local_date, read_at_ms) VALUES (?1 || ' ' || ?2, ?1, ?2, ?3)").bind(v.id, checkDay(state.tz, now), now))
       }
       if (rows.length > 0) await db.batch(rows)
       if (over.length < ids.length) wide.push(...over)

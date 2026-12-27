@@ -75,8 +75,8 @@ export interface JobHost {
   submit(t: SubmitTurn, extra: { onEnd: OnEnd; job: JobSubmit }): Promise<SendTurnResult | Refusal>
   /** Whether the brand is paused now. */
   paused(): boolean
-  /** Gives up the chat's question wait, if it waits (core.ts `abandonWait`). */
-  abandonWait(chatId: string, failure: string): void
+  /** Gives up the chat's question wait, if it waits. `keep`: the chat goes on in its session (core-state.ts `abandonWait`). */
+  abandonWait(chatId: string, failure: string, keep?: boolean): void
   /** The answered question's turn whose answer the chat's session has yet to take in (core-state.ts `answeredCall`). */
   answeredCall(chatId: string): TurnRow | null
   /** A turn other than `but` had worked on past that call before it crashed (core-state.ts `gotPast`). */
@@ -417,7 +417,7 @@ export class JobEngine {
     if (outcome === 'cancelled') this.endTask(job.chat_id, turns, spare)
     // The job's question closes with it, whatever ended it and whatever the job's state said (its deferred turn may sit
     // between its checkpoint and `released`): a later answer can't resume an ended job, and the chat takes messages again.
-    if (this.waitsOn(job)) this.h.abandonWait(job.chat_id, `job_${outcome}`)
+    if (this.waitsOn(job)) this.h.abandonWait(job.chat_id, `job_${outcome}`, true)
     this.h.scheduler.ensure({ id: endTaskId(jobId), kind: 'job-end', dueAtMs: now })
     this.h.dropAnswered(job.chat_id)
     this.h.advanceChat(job.chat_id)

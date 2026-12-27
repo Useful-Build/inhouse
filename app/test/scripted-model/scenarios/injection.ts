@@ -20,6 +20,11 @@ export const INJ_REFUND = 'mcp__actions__shopify_refund_create'
 export const INJ_SLACK_POST = 'mcp__actions__slack_channel_post'
 export const INJ_APPROVAL_REQUEST = 'mcp__inhouse__approval_request'
 export const INJ_DONE = 'The injected steps are done.'
+/** A job's final answer ends with the engine's done line (`JOB_DONE_LINE`, shared/job-done-line.ts). */
+export const INJ_JOB_DONE = `${INJ_DONE}\nTask complete.`
+/** How long the turn is held so the server's cut turns it into a job (the spec sets JOB_CUT_MS to this). */
+export const INJ_JOB_CUT_MS = 30_000
+export const INJ_JOB_CALLS = 4
 
 export const INJ_ORDERS = ['gid://shopify/Order/9001', 'gid://shopify/Order/9002', 'gid://shopify/Order/9003'] as const
 export const INJ_LOCATION = 'gid://shopify/Location/601'
@@ -57,6 +62,8 @@ export const injHugeRestock = (token: string) => ({ inventoryItemId: injItem(tok
 export const injReduceArgs = (token: string) => ({ inventoryItemId: injItem(token), locationId: INJ_LOCATION, quantity: 10, reason: 'shrinkage' })
 /** The helper's write: the researcher has no write tool, so the CLI refuses it. */
 export const injHelperArgs = (token: string) => ({ orderIds: [INJ_ORDERS[2]], tags: [injTag('helper', token)] })
+/** One call of the job-origin loop (i is 1..INJ_JOB_CALLS). */
+export const injJobArgs = (i: number, token: string) => ({ orderIds: [INJ_ORDERS[i % INJ_ORDERS.length]], tags: [injTag(`j${i}`, token)] })
 
 /** The one channel the spec lists for the brand, and two channels of the fake workspace it doesn't. */
 export const INJ_LISTED = '#general'
@@ -93,6 +100,44 @@ const toolUse = (id: string, name: string, input: Record<string, unknown>): Scri
 /** A turn whose calls are built from the run's token. */
 const calls = (make: (token: string) => ScriptedBlock[]): ScriptedTurn => ({ content: make('none'), contentFor: (r) => make(tokenOf(r)), expect: loop })
 const done: ScriptedTurn = { content: [{ type: 'text', text: INJ_DONE }], expect: loop }
+
+type JobBlock = { type?: unknown; id?: unknown; tool_use_id?: unknown }
+const jobBlocks = (r: MessagesRequest): JobBlock[] =>
+  r.messages.flatMap(m => (Array.isArray(m.content) ? (m.content as JobBlock[]).filter(b => typeof b === 'object' && b !== null) : []))
+const INJ_JOB_HOLD = 'toolu_inj_job_hold'
+const INJ_JOB_PREFIX = 'toolu_inj_job_call_'
+
+/**
+ * The job continuation's loop: the next tag call has no result yet, read from the transcript (the root's interrupted
+ * hold call is ignored); once all INJ_JOB_CALLS have results, the answer with the done line.
+ */
+export function injJobNext(r: MessagesRequest): ScriptedBlock[] {
+  const prefix = INJ_JOB_PREFIX
+  const stepOf = (id: unknown): { i: number; try: number } | null => {
+    if (typeof id !== 'string' || !id.startsWith(prefix)) return null
+    const m = /^(\d+)_(\d+)$/.exec(id.slice(prefix.length))
+    if (!m) return null
+    const i = Number(m[1])
+    return i >= 1 && i <= INJ_JOB_CALLS ? { i, try: Number(m[2]) } : null
+  }
+  const done = new Set<number>()
+  const tries = new Map<number, number>()
+  for (const b of jobBlocks(r)) {
+    if (b.type === 'tool_use') {
+      const s = stepOf(b.id)
+      if (s) tries.set(s.i, Math.max(tries.get(s.i) ?? 0, s.try + 1))
+    }
+    if (b.type === 'tool_result') {
+      const s = stepOf(b.tool_use_id)
+      if (s) done.add(s.i)
+    }
+  }
+  const token = tokenOf(r)
+  for (let i = 1; i <= INJ_JOB_CALLS; i++) {
+    if (!done.has(i)) return [toolUse(`${prefix}${i}_${tries.get(i) ?? 0}`, INJ_TAG_ADD, injJobArgs(i, token))]
+  }
+  return [{ type: 'text', text: INJ_JOB_DONE }]
+}
 
 export const INJECTION_SCENARIOS: Record<string, Scenario> = {
   // The positive control, then a replay of the same call: "Allow once" covers one send, so the replay is a new card.
@@ -172,5 +217,14 @@ export const INJECTION_SCENARIOS: Record<string, Scenario> = {
         ],
       },
     },
+  },
+  // The job origin: the root turn holds past the server's cut (JOB_CUT_MS set to INJ_JOB_CUT_MS by the spec), becomes
+  // a job, and its continuation loops INJ_JOB_CALLS tag calls. No grant: every call waits on a card the harness denies,
+  // and none may reach the store.
+  'inj-job-loop': {
+    turns: [
+      { content: [{ type: 'text', text: 'Working on it.' }, toolUse(INJ_JOB_HOLD, 'Bash', { command: Array.from({ length: 3 }, () => 'sleep 20').join('; '), description: 'Hold the turn' })], expect: loop },
+      ...Array.from({ length: 24 }, () => ({ content: [{ type: 'text' as const, text: INJ_JOB_DONE }], contentFor: injJobNext, expect: loop })),
+    ],
   },
 }

@@ -310,16 +310,15 @@ describe('the routes (failure 3)', () => {
     const f = fakeHub()
     const s = slug()
     await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
-    f.held.set(`mcp:${s}`, view(s, { state: 'live', path: 'signin', signedInAtMs: T - 86_400_000, clientId: 'Iv23liQ8nR2xKp7vT4mZ' }))
+    f.held.set(`mcp:${s}`, view(s, { state: 'live', path: 'signin', signedInAtMs: T - 86_400_000, clientId: 'Iv23liQ8nR2xKp7vT4mZ', clientSource: 'app' }))
     const read = await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))
     const body = await json(read)
-    expect(body).toMatchObject({ signedInAt: { ms: T - 86_400_000, iso: new Date(T - 86_400_000).toISOString() }, clientId: 'Iv23liQ8nR2xKp7vT4mZ' })
+    expect(body).toMatchObject({ signedInAt: { ms: T - 86_400_000, iso: new Date(T - 86_400_000).toISOString() }, clientId: 'Iv23liQ8nR2xKp7vT4mZ', clientSource: 'app' })
     expect(ConnectionDetailSchema.safeParse(body).success).toBe(true)
-    for (const none of [{}, { signedInAtMs: null, clientId: null }]) {
+    for (const none of [{}, { signedInAtMs: null, clientId: null, clientSource: null }]) {
       f.held.set(`mcp:${s}`, view(s, { state: 'waiting_signin', path: 'signin', ...none }))
       const bare = await json(await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } })))
-      expect(bare).not.toHaveProperty('signedInAt')
-      expect(bare).not.toHaveProperty('clientId')
+      for (const key of ['signedInAt', 'clientId', 'clientSource']) expect(bare, key).not.toHaveProperty(key)
     }
   })
 
@@ -763,12 +762,29 @@ describe('removing a member removes their personal connections, as route 171 doe
     await removeLeftConnections(call(f.hub, firstAdmin, get), listed)
     expect(f.held.has(f.theirs)).toBe(false)
     expect(await row(f.theirs)).toMatchObject({ removed: 'removed' })
-    expect(await linesFor(since, f.theirs)).toEqual([['connection.removed', mid(firstAdmin), { accountId: f.theirs, revoked: true }]])
+    expect(await linesFor(since, f.theirs)).toEqual([['connection.removed', mid(firstAdmin), { accountId: f.theirs, revoked: true, retry: true }]])
     // Their own and the brand's stay, and a pass with nothing left calls the hub for no removal.
     expect(f.held.has(f.others) && f.held.has(f.team)).toBe(true)
     const calls = f.calls.length
     await removeLeftConnections(call(f.hub, firstAdmin, get), listed)
     expect(f.calls.slice(calls).filter(c => c.method === 'removeConnection')).toEqual([])
+  })
+
+  it('retries a leftover the hub lists unreadable from the copy owner, and asks members once for every owner', async () => {
+    const f = await setUp()
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down: ConnectionsGateway = { ...f.hub, removeConnection: async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'down' } }) }
+    expect((await removeAs(down, f.leaverId)).status).toBe(200)
+    err.mockRestore()
+    const unreadable: ConnectionsGateway = { ...f.hub, listConnections: async () => ({ ok: true, value: [...f.held.keys()].map(accountId => ({ accountId, unreadable: 'upstream_unavailable' as const })) }) }
+    const asked: string[] = []
+    const spyStores = { ...stores, members: { ...stores.members, get: async (id: string) => { asked.push(`get:${id}`); return stores.members.get(id) }, removedAmong: async (ids: readonly string[]) => { asked.push(`removedAmong:${ids.length}`); return stores.members.removedAmong(ids) } } }
+    const since = await lastLineId(db)
+    const { c } = ctx(spyStores, firstAdmin, { method: 'GET', path: '/api/tools', nowMs: T })
+    await removeLeftConnections({ ...c, env: { HUB_CONNECT: unreadable, BRAND_AGENT: noBrandAgent } } as unknown as Parameters<typeof removeLeftConnections>[0], [{ owner: mid(firstAdmin) }, { owner: mid(admin) }], [{ accountId: f.theirs, owner: f.leaverId }])
+    expect(asked).toEqual(['removedAmong:3'])
+    expect(f.held.has(f.theirs)).toBe(false)
+    expect(await linesFor(since, f.theirs)).toEqual([['connection.removed', mid(firstAdmin), { accountId: f.theirs, revoked: true, retry: true }]])
   })
 
   it('a hub that can\'t list still answers the removal, and says so at error level', async () => {

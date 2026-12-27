@@ -185,7 +185,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const view = todayView({ nowMs, tz, routine, slots })
     const currency = await brandCurrency(db)
     const rows = view.shown === null ? [] : await all<ItemRow>(
-      db, stmt(`SELECT ${ITEM_ROW} FROM today_items WHERE slot_key = ? ORDER BY rowid`, view.shown.slot_key),
+      db, stmt(`SELECT ${ITEM_ROW} FROM today_items WHERE slot_key = ? AND json_extract(item_json, '$.noOrder') IS NOT 1 ORDER BY rowid`, view.shown.slot_key),
     )
     const items = rows.map(r => ({ item: StoredTodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
     const admins = viewerIsAdmin ? null : view.cards.length === 0 ? [] : await askableAdmins(db)

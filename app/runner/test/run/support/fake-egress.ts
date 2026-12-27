@@ -89,7 +89,10 @@ export function fakeEgress(): FakeEgress {
       }
       if (method === 'POST' && path === '/store/load') {
         const { key, delta } = StoreLoad.parse(json)
-        if (delta === undefined) return Response.json({ entries: egress.parts.has(keyOf(key)) ? egress.entries(key) : null })
+        if (delta === undefined) {
+          const ids = [...(egress.parts.get(keyOf(key))?.keys() ?? [])].sort()
+          return Response.json({ entries: egress.parts.has(keyOf(key)) ? egress.entries(key) : null, last: ids.at(-1) ?? null })
+        }
         // The Worker's delta load: the parts after `delta.after`, the last one's id, and a fingerprint of the parts at or
         // before `after` (all of them when it is null): their ids and contents, as the Worker's ids and etags.
         const all = [...(egress.parts.get(keyOf(key)) ?? new Map<string, unknown[]>())].sort(([a], [b]) => (a < b ? -1 : 1))

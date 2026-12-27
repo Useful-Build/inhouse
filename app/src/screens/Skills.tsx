@@ -206,6 +206,9 @@ export function SkillPage() {
   const usedBy = (s.routines ?? []).flatMap(id => data.routines.filter(r => r.id === id && !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))))
   const facts = skillFacts(s)
   const references = s.references ?? []
+  const builtIn = !s.mine
+  // References wait for the instructions: an opened reference never gets pushed down by a placeholder turning into the real text.
+  const settled = s.body !== undefined || failed !== null
   const canChange = !!s.mine && s.canChange === true
   // Who uses a brand skill. Its maker or an admin turns sharing on and off. A team skill is changed only after
   // sharing is off (the agent refuses a team skill), and then only by its maker in their own chat.
@@ -256,6 +259,34 @@ export function SkillPage() {
   const switchIt = () => {
     agent.setToggle(toggle, !on)
     showToast(on ? `${s.n} is off. Your Inhouse agent won't use it.` : `${s.n} is on again`, { icon: on ? 'pause' : 'play_arrow' })
+  }
+  // The instructions: a document in its own card for a brand skill, or the body of a built-in's folded "How it works" section.
+  const instructions = (card: boolean) => {
+    const cardClass = card ? 'rounded-3xl border border-border bg-card px-5 pt-8 pb-9 shadow-card sm:px-10 sm:pt-10 sm:pb-11' : ''
+    if (s.body) {
+      return (
+        <article aria-labelledby="skill-instructions" className={cardClass}>
+          <Markdown text={s.body} look="page" />
+        </article>
+      )
+    }
+    if (s.body === null) {
+      // The engine's own skill: its text isn't ours to print, and we don't write a stand-in for it.
+      const line = <p className="text-base text-muted-foreground">{ENGINE_SKILL_LINE}</p>
+      return card ? <div className="rounded-3xl border border-border bg-card px-5 py-6 shadow-card sm:px-10">{line}</div> : line
+    }
+    if (failed) return <LoadError what="the instructions" error={failed === 'unknown' ? undefined : failed} onRetry={retry} />
+    return (
+      <div role="status" aria-label="Loading the instructions" className={cn('flex min-h-96 flex-col gap-3.5', card && cardClass)}>
+        <Skeleton className="h-6 w-2/5 animate-none rounded-sm bg-fill-hover" />
+        <Skeleton className="h-3.5 w-full animate-none rounded-sm" />
+        <Skeleton className="h-3.5 w-11/12 animate-none rounded-sm" />
+        <Skeleton className="h-3.5 w-4/5 animate-none rounded-sm" />
+        <Skeleton className="mt-4 h-6 w-1/3 animate-none rounded-sm bg-fill-hover" />
+        <Skeleton className="h-3.5 w-full animate-none rounded-sm" />
+        <Skeleton className="h-3.5 w-3/4 animate-none rounded-sm" />
+      </div>
+    )
   }
 
   return (
@@ -327,33 +358,18 @@ export function SkillPage() {
       <div className="@container mt-7">
         {/* On a phone, who uses it comes first: it says whose chats these instructions reach before the long read. */}
         {phone && whoUses && <div className="mb-6">{whoUses}</div>}
-        {/* One layout from the first paint: the label, the instructions' card (a placeholder until they are read) and the side rail are always here, so nothing moves when the instructions arrive. */}
-        <div id="skill-instructions" className="px-1 pb-3 text-base font-medium text-foreground-3">Instructions</div>
+        {/* One layout from the first paint: the instructions' place (a folded card for a built-in, the label and a placeholder card for a brand skill) and the side rail are always here, so nothing moves sideways when the instructions arrive. */}
+        {!builtIn && <div id="skill-instructions" className="px-1 pb-3 text-base font-medium text-foreground-3">Instructions</div>}
         <div className="flex flex-col gap-6 @4xl:flex-row @4xl:items-start">
           <div className="min-w-0 flex-1">
-            {s.body ? (
-              <article aria-labelledby="skill-instructions" className="rounded-3xl border border-border bg-card px-5 pt-8 pb-9 shadow-card sm:px-10 sm:pt-10 sm:pb-11">
-                <Markdown text={s.body} look="page" />
-              </article>
-            ) : s.body === null ? (
-              // The engine's own skill: its text isn't ours to print, and we don't write a stand-in for it.
-              <div className="rounded-3xl border border-border bg-card px-5 py-6 shadow-card sm:px-10">
-                <p className="text-base text-muted-foreground">{ENGINE_SKILL_LINE}</p>
+            {builtIn ? (
+              <div key={s.n} className="rounded-3xl border border-border bg-card shadow-card">
+                <Disclosures label="How it works" items={[{
+                  id: 'instructions', title: 'How it works', titleId: 'skill-instructions', content: () => instructions(false),
+                }]} />
               </div>
-            ) : failed ? (
-              <LoadError what="the instructions" error={failed === 'unknown' ? undefined : failed} onRetry={retry} />
-            ) : (
-              <div role="status" aria-label="Loading the instructions" className="flex min-h-96 flex-col gap-3.5 rounded-3xl border border-border bg-card px-5 pt-8 pb-9 shadow-card sm:px-10 sm:pt-10 sm:pb-11">
-                <Skeleton className="h-6 w-2/5 animate-none rounded-sm bg-fill-hover" />
-                <Skeleton className="h-3.5 w-full animate-none rounded-sm" />
-                <Skeleton className="h-3.5 w-11/12 animate-none rounded-sm" />
-                <Skeleton className="h-3.5 w-4/5 animate-none rounded-sm" />
-                <Skeleton className="mt-4 h-6 w-1/3 animate-none rounded-sm bg-fill-hover" />
-                <Skeleton className="h-3.5 w-full animate-none rounded-sm" />
-                <Skeleton className="h-3.5 w-3/4 animate-none rounded-sm" />
-              </div>
-            )}
-            {references.length > 0 && (
+            ) : instructions(true)}
+            {references.length > 0 && settled && (
               <section aria-labelledby="skill-references" className="mt-8">
                 <h2 id="skill-references" className="px-1 pb-3 text-base font-medium text-foreground-3">References<span className="font-normal">{'\u00a0·\u00a0'}{references.length}</span></h2>
                 <div className="rounded-3xl border border-border bg-card shadow-card">

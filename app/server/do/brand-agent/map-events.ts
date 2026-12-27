@@ -36,6 +36,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** Max UTF-8 bytes kept from a failed tool_result's text in `turn_trace`. */
 export const TOOL_ERROR_MAX_BYTES = 2048
+/** Loose prefix cap before scrubbing a failed result's text: bounds the scrubber's work on a huge error while keeping enough for the 2 KiB kept. */
+export const TOOL_ERROR_SCAN_BYTES = TOOL_ERROR_MAX_BYTES * 8
 
 /**
  * One `tool_result` as the SDK sent it. `cut`: it came in a message over the runner's cap, so only its id and error
@@ -48,7 +50,7 @@ export interface ToolResult {
   cut?: true
 }
 
-/** What a step's `tool_result` says about it: `errorText` only on an error, scrubbed of credentials, then capped to `TOOL_ERROR_MAX_BYTES`. */
+/** What a step's `tool_result` says about it: `errorText` only on an error, loosely capped, scrubbed of credentials, then capped to `TOOL_ERROR_MAX_BYTES`. */
 export interface ToolOutcome {
   outcome: 'ok' | 'error'
   errorText?: string
@@ -73,11 +75,11 @@ const MARKER_PREFIXES = KINDS.flatMap((kind) => {
 })
 
 /**
- * `text` scrubbed (`known`: the Worker's own secret values) and capped to `TOOL_ERROR_MAX_BYTES`, without the start of
- * a marker the cut fell inside.
+ * `text` capped loosely (so a huge error doesn't make the scrubber read all of it), scrubbed (`known`: the Worker's own
+ * secret values), then capped to `TOOL_ERROR_MAX_BYTES`, without the start of a marker the cut fell inside.
  */
 function scrubbedAndCapped(text: string, known: readonly string[]): string {
-  const scrubbed = scrubSecrets(text, known)
+  const scrubbed = scrubSecrets(capUtf8(text, TOOL_ERROR_SCAN_BYTES), known)
   const cut = capUtf8(scrubbed, TOOL_ERROR_MAX_BYTES)
   if (cut.length === scrubbed.length) return cut
   const half = MARKER_PREFIXES.filter((p) => cut.endsWith(p)).sort((a, b) => b.length - a.length)[0]
@@ -138,8 +140,9 @@ function writeState(text: string): { status: string; words: string } | null {
 
 /**
  * The outcome a step's `tool_result` gives it, from the step's recorded tool name. Null when it can't be told: a write
- * tool's cut result (its state was in the part the cap dropped). An error's text is scrubbed (`known`: the Worker's own
- * secret values) before it is capped, so a credential the cap would cut in two never leaves a readable half.
+ * tool's cut result (its state was in the part the cap dropped). An error's text is capped loosely, then scrubbed
+ * (`known`: the Worker's own secret values), then capped to the kept size, so a credential the kept cap would cut in
+ * two never leaves a readable half and a huge error doesn't make the scrubber read all of it.
  */
 export function toolOutcome(result: ToolResult, tool: string | null, known: readonly string[] = []): ToolOutcome | null {
   const isWrite = tool !== null && tool.startsWith(ACTIONS_TOOL_PREFIX)

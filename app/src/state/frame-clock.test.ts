@@ -18,7 +18,41 @@ describe('frameClock', () => {
     c.arrived(100_000, 70_000)
     expect(c.at(75_000)).toBe(105_000)
   })
+  test('a browser clock corrected mid-session moves the gap with it', () => {
+    let mono = 0
+    const c = frameClock(() => mono)
+    // The browser starts 10 s ahead of the server.
+    c.arrived(1_000, 11_000)
+    expect(c.at(11_000)).toBe(1_000)
+    // Two seconds on, the browser's clock is corrected 5 minutes forward.
+    mono += 2_000
+    c.arrived(3_000, 313_000)
+    expect(c.at(313_000)).toBe(3_000)
+    // Another live frame keeps the corrected gap.
+    mono += 1_000
+    c.arrived(4_000, 314_000)
+    expect(c.at(314_000)).toBe(4_000)
+  })
+  test('a browser clock corrected backward mid-session moves the gap with it too', () => {
+    let mono = 0
+    const c = frameClock(() => mono)
+    c.arrived(1_000, 11_000)
+    mono += 5_000
+    c.arrived(6_000, 11_000)
+    expect(c.at(11_000)).toBe(6_000)
+  })
+  test('a replayed frame older than the newest seen moves nothing', () => {
+    const c = frameClock(() => 0)
+    c.arrived(1_000, 5_000)
+    c.arrived(2_000, 6_000)
+    c.arrived(1_500, 99_000)
+    expect(c.at(6_000)).toBe(2_000)
+  })
   test('throws before any frame arrived', () => {
-    expect(() => frameClock().at(1)).toThrow(/no run frame/)
+    const c = frameClock(() => 0)
+    expect(c.known()).toBe(false)
+    expect(() => c.at(1)).toThrow(/no run frame/)
+    c.arrived(1_000, 5_000)
+    expect(c.known()).toBe(true)
   })
 })
