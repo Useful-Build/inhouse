@@ -69,7 +69,7 @@ import {
   startAuthorization, type AuthorizationServerMetadata, type FetchLike, type OAuthClientInformationMixed, type OAuthTokens,
 } from '@modelcontextprotocol/client'
 import { z } from 'zod'
-import type { ConnectionActor, ConnectionDestinations, HubErrorCode, HubResult } from '../index/contract'
+import { CLIENT_SOURCES, type ClientSource, type ConnectionActor, type ConnectionDestinations, type HubErrorCode, type HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { ConnectionActorSchema } from '../index/schemas'
@@ -103,8 +103,7 @@ export const CLIENT_ID_PATH = '/oauth/client.json'
 /** A token this close to its expiry is renewed before it's used. */
 export const RENEW_MARGIN_MS = 60_000
 
-const CLIENT_SOURCE = z.enum(['saved', 'cimd', 'registered', 'app'])
-export type ClientSource = z.infer<typeof CLIENT_SOURCE>
+const CLIENT_SOURCE = z.enum(CLIENT_SOURCES)
 const AUTH_METHOD = z.enum(['client_secret_basic', 'client_secret_post', 'none'])
 type AuthMethod = z.infer<typeof AUTH_METHOD>
 
@@ -861,9 +860,10 @@ async function finishSignIn(host: ReturnHost, item: ConnectionSignInItem, back: 
   // Saved in one synchronous step, only while nothing moved.
   const saved = host.update(r => {
     if (!stillPending(r, item)) return null
-    if (workspace === null) return withCheckedList(signedIn(r, sealedToken, sealedRefresh, host.now()), checked)
+    const next = { ...signedIn(r, sealedToken, sealedRefresh, host.now()), clientSource: client.source }
+    if (workspace === null) return withCheckedList(next, checked)
     // Read again at the save: a pin another sign-in set meanwhile holds this one too.
-    return r.workspace === undefined || r.workspace === workspace ? withCheckedList({ ...signedIn(r, sealedToken, sealedRefresh, host.now()), workspace }, checked) : null
+    return r.workspace === undefined || r.workspace === workspace ? withCheckedList({ ...next, workspace }, checked) : null
   })
   if (!saved) return drop(err('connect_stale'))
   log('signin_grant', { accountId: item.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })

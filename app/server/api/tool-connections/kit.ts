@@ -153,6 +153,7 @@ export function detailOf(v: ConnectionView, text: ConnectionText): ConnectionDet
     ...(v.owner !== null ? { personal: true as const } : {}),
     ...(v.signedInAtMs != null ? { signedInAt: instant(v.signedInAtMs) } : {}),
     ...(v.clientId != null ? { clientId: v.clientId } : {}),
+    ...(v.clientSource != null ? { clientSource: v.clientSource } : {}),
   } satisfies ConnectionDetail)
 }
 
