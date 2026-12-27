@@ -284,11 +284,11 @@ describe('Slack connected on the runtime model', () => {
   it('a refused read names the argument to fix (a channel\'s name for its id, an argument the tool doesn\'t take), never anything else', async () => {
     const { w, slack } = await connect([])
     const readCall = async (args: Record<string, unknown>) => w.deps().object(ID).connectionOp(ID, READ_CALL, { hubName: 'teamslack_slack_read_channel', args })
-    expect(await readCall({ channel_id: 'support' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel_id' } })
-    expect(await readCall({ channel: 'C0TEST0001' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel' } })
-    expect(await readCall({})).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel_id' } })
+    expect(await readCall({ channel_id: 'support' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel_id' }, held: true })
+    expect(await readCall({ channel: 'C0TEST0001' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel' }, held: true })
+    expect(await readCall({})).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel; argument channel_id' }, held: true })
     // A private channel's valid id: nothing in the call to fix, so no argument is named.
-    expect(await readCall({ channel_id: 'C0TEST0006' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel' } })
+    expect(await readCall({ channel_id: 'C0TEST0006' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: teamslack_slack_read_channel' }, held: true })
     expect(reached(slack, 'slack_read_channel')).toEqual([])
     must(await readCall({ channel_id: 'C0TEST0001' }))
     // The whole chain, as the egress asks it: the gateway's rebuild keeps the argument the object named.

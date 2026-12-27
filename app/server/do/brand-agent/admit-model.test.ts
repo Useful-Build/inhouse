@@ -406,6 +406,32 @@ describe('a loose call rides beside its extend (failure 8)', () => {
     expect(c1.v).toMatchObject({ granted: true })
   }))
 
+  it('a call asked while the turn\'s own close is out is decided as it would be after it, the freed hold counted once', () => inAgent(async h => {
+    capMode(h, 0)
+    const t = await liveTurn(h)
+    const c0 = ask(h, t, 'c0', { kind: 'bytes', worst: W(650_000) })
+    await settle()
+    expect(c0.v).toMatchObject({ granted: true, unheld: true })
+    await h.tick(REACH_FRESH_MS + 1)
+    const back = deferred()
+    const close = h.usage.close.bind(h.usage)
+    h.usage.close = async (...a) => { const x = await close(...a); await back.promise; return x }
+    expect(await h.core.releaseModelCall(t, 'c0', { usage: U(0), cut: false })).toEqual({ ok: true })
+    await settle()
+    // The ledger has the hold back at $0.25 while the turn still counts $0.65: the room is $10.00, not $10.40, so a
+    // $2.55 call is over a quarter of it both while the close is out and after it lands.
+    expect(h.usage.holds.get(t)).toBe(250_000)
+    const during = ask(h, t, 'c1', { kind: 'bytes', worst: W(2_550_000) })
+    await settle()
+    expect(during.v).toMatchObject({ count: true })
+    back.resolve()
+    await settle()
+    const after = ask(h, t, 'c2', { kind: 'bytes', worst: W(2_550_000) })
+    await settle()
+    expect(after.v).toMatchObject({ count: true })
+    expect(h.usage.holds.get(t)).toBe(250_000)
+  }))
+
   it('storage down for a ride\'s extend: the call is cut at once, never left to run unheld; the extend is sent again and the close follows it', () => inAgent(async h => {
     capMode(h, 0)
     const t = await liveTurn(h)

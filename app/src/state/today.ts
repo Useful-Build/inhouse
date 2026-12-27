@@ -11,7 +11,7 @@ import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
 import type { Ctx } from './derive'
-import { capStatus, checkOffNow, firstName, hasDraft, listState, readingTools, setupDue, toolState, userName, vendorTools, visibleProblems } from './derive'
+import { capStatus, checkOffNow, firstName, hasDraft, listState, lostTool, readingTools, setupDue, toolState, userName, vendorTools, visibleProblems } from './derive'
 import { dayIndexOf, sampleQuestions, type FindingArea, type SampleSet } from './sample-questions'
 
 /** The morning check's id, in the demo and the product (server/routines: the system routine). */
@@ -175,6 +175,8 @@ export function lastFullCheck(ctx: Ctx): Instant | null {
 export function checkLine(ctx: Ctx, now: number, d: Display): CheckLine | null {
   const status = checkStatus(ctx)
   const routine = morningCheck(ctx)
+  // A store whose login ran out has the banner saying so, with its fix: the line would say it a second time.
+  if (status?.cause === 'notConnected' && lostTool(ctx)?.key === STORE) return null
   if (status) {
     const canRun = routine !== undefined && routine.canManage !== false
     const fix: CheckLine['fix'] = status.cause === 'notConnected' ? { kind: 'tools', label: 'Open Tools' }

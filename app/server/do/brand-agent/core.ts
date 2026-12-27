@@ -550,6 +550,8 @@ export class AgentCore extends AgentCoreIngest {
       `INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, tool_use_id, decision, input_bytes, input_sha256, at_ms)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (turn_id, n) DO NOTHING`,
     ).bind(turnId, n, t.chat_id, t.owner_id, entry.hook, entry.toolName, entry.toolUseId ?? null, entry.decision, input.byteLength, sha, this.d.now()).run()
+    // After the row is in: what the turn's end compares the runner's entries with (core-ingest.ts `logAuditGap`).
+    this.sql.exec("UPDATE turns SET audit_stored_json = json_insert(COALESCE(audit_stored_json, '[]'), '$[#]', json_array(?, ?)) WHERE turn_id = ?", entry.hook, entry.toolUseId ?? null, turnId)
   }
 
   // ---------- P6's deferral seams (P6 asks 4 and 5) ----------

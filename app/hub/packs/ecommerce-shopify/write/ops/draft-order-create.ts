@@ -12,6 +12,9 @@ const DRAFT_GID = /^gid:\/\/shopify\/DraftOrder\/([1-9]\d{0,19})$/
 /** A staff note: up to 500 characters, line breaks allowed, no other control or format character (bidi, zero-width). */
 const NOTE_RE = /^[^\p{Cc}\p{Cf}]*(?:\n[^\p{Cc}\p{Cf}]*)*$/u
 
+/** One short line of plain characters, as Shopify's `#D12` is: the name goes into the stored outcome line. */
+const DRAFT_NAME = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,64}$/u
+
 export const DraftOrderCreateArgsSchema = z.strictObject({
   lines: z.array(z.strictObject({ variantId: z.string().regex(VARIANT_GID), quantity: z.int().min(1).max(100) })).min(1).max(20)
     .refine(ls => new Set(ls.map(l => l.variantId)).size === ls.length, 'Each variant once'),
@@ -52,7 +55,7 @@ export const draftOrderCreate: ShopifyWriteOp<DraftOrderCreateArgs> = {
     let name: string | undefined
     const outcome = rootOutcome(data.draftOrderCreate, 'draftOrder', d => {
       const draft = typeof d === 'object' && d !== null ? (d as { id?: unknown; name?: unknown }) : undefined
-      name = typeof draft?.name === 'string' && draft.name !== '' ? draft.name : undefined
+      name = typeof draft?.name === 'string' && DRAFT_NAME.test(draft.name) ? draft.name : undefined
       return typeof draft?.id === 'string' && DRAFT_GID.test(draft.id) && name !== undefined
     })
     if (outcome === 'done') {

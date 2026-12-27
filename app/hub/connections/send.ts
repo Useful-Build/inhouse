@@ -3,8 +3,8 @@
 // through `sendHop`; none of them is handed the raw upstream. Each hop, in order:
 // 1. a never-sent header (index/schemas.ts) refuses it: nothing is stripped silently;
 // 2. the destination rule (destinations.ts): exactly one of the binding's addresses for the purpose, and a class that
-//    purpose takes; with no binding yet (detect), only a request with no credential, to a URL that passes the static
-//    address check;
+//    purpose takes (a request of class `none` carries no `Authorization`); with no binding yet (detect), only a request
+//    with no credential, to a URL that passes the static address check;
 // 3. the DNS half of the address check, the one await, given the request's signal;
 // 4. the request's abort (its deadline, or the caller's) and the caller's own closed flag, read again after that await;
 // 5. the caller's synchronous last check (call.ts: the record and `beforeCall`), then the send with no await between.
@@ -34,6 +34,8 @@ export type HopResult = { ok: true; response: Response } | { ok: false; refusal:
 /** The static half of a hop (steps 1 and 2): null when it may go on to the address check. */
 export function hopStaticRefusal(hop: Pick<Hop, 'destinations' | 'purpose' | 'cls'>, request: Request): HopRefusal | null {
   if (firstNeverSent(request.headers) !== null) return 'never_sent'
+  // `none` says no credential rides, and it is the one class every purpose takes: an `Authorization` would slip past the rule.
+  if (hop.cls === 'none' && request.headers.has('authorization')) return 'class'
   if (hop.destinations === null) return hop.cls !== 'none' ? 'class' : staticRefusal(request.url)
   return destinationRefusal(hop.destinations, hop.purpose, request.url, hop.cls)
 }

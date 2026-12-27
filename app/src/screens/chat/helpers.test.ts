@@ -89,6 +89,16 @@ describe("a helper row's second line", () => {
     c.arrived(T0 + 40_000, T0 + 70_000)
     expect(helperLine(working('x'), T0 + 70_000, c).secs).toBe('40s')
   })
+  it("a working helper's seconds stay right after the browser clock is corrected", () => {
+    let mono = 0
+    const c = frameClock(() => mono)
+    // Started at T0 on the server, its first frame seen with the browser 30 s ahead.
+    c.arrived(T0, T0 + 30_000)
+    // 7 s later the browser clock is corrected back to the server's, with a live frame.
+    mono += 7_000
+    c.arrived(T0 + 7_000, T0 + 7_000)
+    expect(helperLine(working('x'), T0 + 7_000, c).secs).toBe('7s')
+  })
 })
 
 describe('a reopened turn, from its saved trace', () => {

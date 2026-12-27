@@ -13,6 +13,7 @@
 // once and a raised one clears. Settle books the egress tally only: the runner's `costUsd` is an SDK estimate that
 // counts a resumed session's earlier spend (Agent SDK cost tracking, read 2026-11-20:
 // https://code.claude.com/docs/en/agent-sdk/cost-tracking), so it's stored beside the bill, never added.
+import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { StoreUnavailableError } from '../db/sql.ts'
 import type { ModelMicro, ReserveInput, UsageLedgerPort } from '../do/brand-agent/ports.ts'
 import { TURN_CEILING_MICRO } from '../model/catalog.ts'
@@ -197,9 +198,12 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
         // (3) The job hold and the turn row, only under this batch's stamp.
         q(`UPDATE usage_jobs SET reserved_micro = reserved_micro + ?, stamp = ? WHERE job_id = ?
            AND EXISTS (SELECT 1 FROM usage_months WHERE month = ? AND stamp = ?)`, START_HOLD_MICRO, s, jobId, month, s),
-        q(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms, stamp, job_id)
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM usage_months WHERE month = ? AND stamp = ?)`,
-          turnId, id('run id', t.runId), id('chat id', t.chatId), id('member id', t.memberId), t.model, month, START_HOLD_MICRO, t.nowMs, s, jobId, month, s),
+        q(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms, stamp, job_id, routine_id)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT routine_id FROM routine_slots WHERE chat_id = ?)
+           WHERE EXISTS (SELECT 1 FROM usage_months WHERE month = ? AND stamp = ?)`,
+          turnId, id('run id', t.runId), id('chat id', t.chatId), id('member id', t.memberId), t.model, month, START_HOLD_MICRO, t.nowMs, s, jobId,
+          // The slot owns the chat before its first turn id is known. Resumes share that chat across months.
+          t.memberId === SYSTEM_MEMBER_ID ? t.chatId : null, month, s),
         q('SELECT reserved_micro, job_id FROM usage_turns WHERE turn_id = ?', turnId),
         q('SELECT cap_micro, spent_micro FROM usage_months WHERE month = ?', month),
         q('SELECT budget_micro, spent_micro, state FROM usage_jobs WHERE job_id = ?', jobId),

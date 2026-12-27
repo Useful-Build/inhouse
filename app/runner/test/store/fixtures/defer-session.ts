@@ -2,7 +2,8 @@
 // (src/session/core.ts `streamingPrompt`, `resumePrompt`), the scripted model, and a PreToolUse hook on TOOL that
 // defers it on the first run (DEFER=1) and lets it run on the resume. With MCP_URL, an `inhouse` MCP server over HTTP.
 // Prints one JSON line per hook call and one per result.
-// Env: as eager-session.ts, plus DEFER, TOOL, MCP_URL, and PLAIN ('1': a resume's `""` as the plain string, the control).
+// Env: as eager-session.ts, plus DEFER, TOOL, MCP_URL, PLAIN ('1': a resume's `""` as the plain string, the control) and
+// DROP (a closed question's tool use id, left out of what the CLI loads).
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { createStoreAdapter } from '../../../src/store/adapter.ts'
 import { resumePrompt, streamingPrompt } from '../../../src/session/core.ts'
@@ -11,7 +12,7 @@ import { cliEnv } from '../../run/support/cli-env.ts'
 ;(process.report as typeof process.report & { excludeNetwork: boolean }).excludeNetwork = true
 
 const env = process.env as Record<string, string>
-const adapter = createStoreAdapter({ fetch, proxyUrl: env.STORE_URL! })
+const adapter = createStoreAdapter({ fetch, proxyUrl: env.STORE_URL!, ...(env.DROP ? { dropCalls: [env.DROP] } : {}) })
 const childEnv = cliEnv({ ...HELPER_ENV, MCP_CONNECTION_NONBLOCKING: '0', MCP_CONNECT_TIMEOUT_MS: '15000' })
 const out = (o: unknown) => process.stdout.write(`${JSON.stringify(o)}\n`)
 

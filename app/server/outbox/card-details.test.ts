@@ -12,6 +12,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionCardSchema, ActionItemsPageSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
+import type { ActionCard } from '../../shared/contract/actions.ts'
 import type { CardFactsRequest, CardRefundFacts } from '../../hub/index/contract.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
@@ -21,6 +22,7 @@ import { taintStore } from '../egress/taint.ts'
 import { approvalsWiring, callAction } from '../egress/actions.ts'
 import type { ActionsRouteDeps } from '../egress/actions.ts'
 import { approvalHandlers } from '../mcp/tools/approvals/index.ts'
+import { cardMessage } from '../slack/cards.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { ceiling } from '../permissions/test-support.ts'
 import { timing } from './timing.ts'
@@ -219,6 +221,40 @@ describe('a single card (failures 2, 3, 6)', () => {
     const row = (await latest())!
     expect(row.detail_json).toBeNull()
     expect((await cardOf(row.id)).detail).toBeUndefined()
+  })
+})
+
+describe('a card for several orders', () => {
+  const ids = [ORDER(9001), ORDER(9002)]
+  const readOf = (read: string[]) => clean({ ok: true, value: { orders: read.map(id => ({ ...order(Number(id.slice(id.lastIndexOf('/') + 1)), null), id })), variants: null } }, { orderIds: read, variantIds: [] })
+  const slackSaid = (card: ActionCard) => JSON.stringify(cardMessage({ card, came: null, appOnly: null, who: 'Ada', origin: 'https://inhouse.example.com', chatId: CHAT, answerable: true }).blocks)
+
+  describe.each(['add', 'remove'] as const)('tag %s', verb => {
+    beforeEach(() => ceiling(db, `shopify.order.tag_${verb}`, { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 }))
+    const ask = async (read: string[] | null) => {
+      const w = setup()
+      w.rpc.cardFactsAnswer = read === null ? null : readOf(read)
+      const r = await w.call(`shopify_order_tag_${verb}`, { orderIds: ids, tags: ['vip'] })
+      expect(r.isError, JSON.stringify(r)).toBeUndefined()
+      const row = (await latest())!
+      return { stored: (JSON.parse(row.card_json) as { lines: string[] }).lines, card: await cardOf(row.id) }
+    }
+
+    it.each([['fails', null], ['answers one of the two', [ids[0]!]]])('names every order when the store read %s', async (_, read) => {
+      const { stored, card } = await ask(read)
+      expect(stored).toEqual(['Orders: 9001, 9002'])
+      expect(card.detail).toBeUndefined()
+      expect(card.lines).toEqual(['Orders: 9001, 9002'])
+      expect(slackSaid(card)).toContain('Orders: 9001, 9002')
+    })
+
+    it('names each order once, by its row, when every row is read', async () => {
+      const { card } = await ask(ids)
+      expect(card.detail?.rows.map(r => r.order)).toEqual(['#9001', '#9002'])
+      const said = slackSaid(card)
+      expect(said.match(/9001/g)).toHaveLength(1)
+      expect(said.match(/9002/g)).toHaveLength(1)
+    })
   })
 })
 

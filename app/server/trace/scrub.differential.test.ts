@@ -1,7 +1,8 @@
 // The scrubber never replaces less than it did before it was made idempotent. scrub-baseline.ts is that scrubber, kept
 // unchanged as the oracle: for glued texts (scrub-glued.ts) every character it replaced is replaced here too, and a second
 // scrub changes nothing. The PR run draws from the fixed seeds 1 to 200,000; the deep tier's first share sweeps all of
-// them, then a window of seeds that moves each night.
+// them, then a window of seeds that moves each night. The few ordinary shapes scrub-names.test.ts keeps are left out of
+// the bar on purpose: glued texts don't form them.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, inject, it } from 'vitest'
 import { DEEP_SHARE_ONE, runs } from '../../shared/testing/prop-runs.ts'
@@ -218,6 +219,8 @@ const PINNED: [text: string, known: string[], once: string][] = [
   // A token glued in front of a known value found before decoding; a known value holding `%XX` cut short; one past
   // ASCII, percent-encoded; a JWT start glued to a percent-encoded Authorization header.
   ['Bearer PREFIXhunter2hunter2 %20', ['hunter2hunter2'], '[secret:bearer] %20'],
+  // The same, with the token's line under the name's: only the whole text shows the two lines as one credential.
+  ['Authorization: Bearer\nPREFIXhunter2hunter2 %20', ['hunter2hunter2'], 'Authorization: [secret:bearer] %20'],
   ['said%20K#Ab%41%42%4', ['K#Ab%41%42%43%44'], 'said%20[secret:known]'],
   ['/go?next=said%20K%23abcd%254', ['K#abcd%41xyz12'], '/go?next=said%20[secret:known]'],
   ['x=p%C3%A4ssw%C3%B6rd-secret&y=1', ['pässwörd-secret'], 'x=[secret:known]&y=1'],

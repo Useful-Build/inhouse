@@ -8,6 +8,7 @@ import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { HELPER_TOOLS, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
+import { keepToolIo, toolInputs } from './tool-io.ts'
 import { activeRuns, chatSteps, failedTools, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
@@ -17,7 +18,7 @@ import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
 import { turnCalledWrite } from './invocations.ts'
 import { answerOff } from './called-off.ts'
-import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, STARTING_DEADLINE_MS, TURN_MAX_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
+import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, STARTING_DEADLINE_MS, TURN_MAX_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs, leaveCallOut } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import type { StartWithoutToken } from './run-start.ts'
@@ -94,6 +95,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       this.sql.exec("UPDATE turns SET outcome = 'failed', failure = ? WHERE turn_id = ?", reason, t.turn_id)
     }
     this.storeFinal(t.turn_id, 'ended', { outcome: null, failure: null, why: null }, now)
+    this.logAuditGap(t.turn_id)
     this.timings.drop(t.turn_id)
     this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
     this.d.tokens.prune(now)
@@ -103,6 +105,19 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (t.reserved > 0) this.queueSettle(t.turn_id, false)
     this.sql.exec('UPDATE chat_state SET last_at_ms = MAX(last_at_ms, ?) WHERE chat_id = ?', now, t.chat_id)
     this.advance(t.run_id)
+  }
+
+  /**
+   * Logs the audit entries the runner took (its `audit` events) that no `tool_calls` row was written for: with entries
+   * sent in the background, a root that dies loses its queue. Counts only, from the object's own rows.
+   */
+  private logAuditGap(turnId: string): void {
+    const { taken, missing } = this.sql.exec<{ taken: number; missing: number }>(
+      `SELECT COUNT(*) AS taken, COALESCE(SUM(NOT EXISTS (
+          SELECT 1 FROM turns u, json_each(u.audit_stored_json) s WHERE u.turn_id = e.turn_id
+            AND json_extract(s.value, '$[0]') = json_extract(e.json, '$.hook') AND json_extract(s.value, '$[1]') IS json_extract(e.json, '$.id'))), 0) AS missing
+        FROM turn_trace e WHERE e.turn_id = ? AND json_extract(e.json, '$.audit') IS NOT NULL`, turnId).one()
+    if (missing > 0) console.error({ event: 'audit_records_missing', turnId, taken, missing })
   }
 
   /** N4's recover rule's facts, read now (jobs/rules.ts `recoverable`). */
@@ -193,7 +208,17 @@ export class AgentCoreIngest extends AgentCoreStart {
   }
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     if (end.timing !== undefined) this.timings.call(turnId, end.timing)
-    return this.gate.release(turnId, callId, end)
+    const a = this.gate.release(turnId, callId, end)
+    if ('ok' in a && end.clamped === true) this.capShortNotice(turnId)
+    return a
+  }
+
+  /** Tells a running turn's person once that the cap clamped a step's `max_tokens`, so its answer may be cut short. */
+  private capShortNotice(turnId: string): void {
+    const t = this.turn(turnId)
+    if (t === null || t.fenced !== 0 || t.state !== 'live') return
+    const told = this.sql.exec('SELECT 1 FROM events WHERE turn_id = ? AND json = ? LIMIT 1', turnId, JSON.stringify({ type: 'notice', code: 'cap_short' })).toArray().length > 0
+    if (!told) this.emit(t.run_id, t.turn_id, { type: 'notice', code: 'cap_short' })
   }
 
   // ---------- ingest (4.5, 4.2.6, 4.2.7) ----------
@@ -360,6 +385,8 @@ export class AgentCoreIngest extends AgentCoreStart {
     let parts = t.parts_n
     let steps = t.steps_n
     const at = { iso: new Date(now).toISOString(), ms: now }
+    // Tool content is kept for the exported trace only: with export off, none is.
+    const inputs = this.d.traceSink === undefined ? undefined : toolInputs(ev.message)
     for (const b of blocks) {
       if (b.kind === 'text') {
         this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}), ...(b.toolLinks !== undefined ? { toolLinks: b.toolLinks } : {}) }, model: t.picker_id, at })
@@ -378,6 +405,7 @@ export class AgentCoreIngest extends AgentCoreStart {
           step: label, stepId, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
           ...(b.startsHelper === undefined ? {} : { helperName: b.startsHelper.name, helperWork: b.startsHelper.work }),
         })
+        if (b.toolUseId !== undefined && inputs?.has(b.toolUseId)) keepToolIo(this.sql, t.turn_id, b.toolUseId, 'args', inputs.get(b.toolUseId), this.d.knownSecrets ?? [])
         steps++
       }
     }
@@ -416,6 +444,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       "UPDATE turn_trace SET outcome = ?, error_text = ? WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
       o.outcome, o.errorText ?? null, turnId, result.toolUseId,
     )
+    if (this.d.traceSink !== undefined && o.outcome === 'ok') keepToolIo(this.sql, turnId, result.toolUseId, 'result', result.text, this.d.knownSecrets ?? [])
     if (o.ran === true) {
       this.sql.exec("UPDATE turn_trace SET json = json_set(json, '$.ran', json('true')) WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?", turnId, result.toolUseId)
     }
@@ -446,11 +475,16 @@ export class AgentCoreIngest extends AgentCoreStart {
     }
     // A deferral the chat waits on, unless its resume was already admitted (the parked turn's late `released`).
     const questionId = questionIdOf(t.turn_id)
-    // A job turn whose job has ended never parks the chat: its question went with the job, so it saves `resumable`.
-    const waiting = fresh.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionId)) === null && !this.jobs.endedJob(fresh.job_id)
+    const deferred = fresh.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionId)) === null
+      ? JSON.parse(fresh.deferred_json) as Omit<Waiting, 'questionId' | 'turnId'>
+      : null
+    // A job turn whose job has ended never parks the chat: its question went with the job, so it saves `resumable`, and
+    // the call it ends in is left out of what resumes it.
+    const waiting = deferred !== null && !this.jobs.endedJob(fresh.job_id)
+    if (deferred !== null && !waiting) leaveCallOut(this.sql, t.chat_id, deferred.toolUseId)
     const before = this.chatState(t.chat_id)
     const waitingJson = waiting
-      ? JSON.stringify({ questionId, turnId: t.turn_id, ...(JSON.parse(fresh.deferred_json!) as Omit<Waiting, 'questionId' | 'turnId'>) } satisfies Waiting)
+      ? JSON.stringify({ questionId, turnId: t.turn_id, ...deferred! } satisfies Waiting)
       : null
     // The saved notes too: a session that didn't move holds what it held before, and one that began with this turn, none.
     const notesStamp = moved ? fresh.notes_stamp : from ? before?.notes_stamp ?? null : null

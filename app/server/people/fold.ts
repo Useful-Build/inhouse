@@ -333,10 +333,12 @@ function letterAllowed(c: string, prev: string): boolean {
 
 /**
  * Modifier letters (`\p{Lm}`) of listed scripts that sit between words like a dot or a repeat mark (Devanagari U+0971,
- * Thai U+0E46, Lao U+0EC6, Khmer U+17D7, Javanese U+A9E6, Myanmar U+AA70, Armenian U+0559, Georgian U+10FC). They stay
+ * Thai U+0E46, Lao U+0EC6, Khmer U+17D7, Myanmar U+A9E6 and U+AA70, Armenian U+0559, Georgian U+10FC, Arabic U+06E5,
+ * U+06E6 and U+08C9, Mongolian U+1843, Han's U+3005, U+303B, U+16FE3, U+16FF2 and U+16FF3, the kana repeat marks
+ * U+309D, U+309E, U+30FD and U+30FE, and the Minnan tone letters from U+1AFF0). They stay
  * allowed letters, but each run of them counts as a break, so they can't join words past NAME_SHOWN_WORDS.
  */
-const WORD_JOINING_MODIFIERS = String.raw`\u0559\u0971\u0E46\u0EC6\u10FC\u17D7\uA9E6\uAA70`
+const WORD_JOINING_MODIFIERS = String.raw`\u0559\u06E5\u06E6\u08C9\u0971\u0E46\u0EC6\u10FC\u17D7\u1843\u3005\u303B\u309D\u309E\u30FD\u30FE\uA9E6\uAA70\u{16FE3}\u{16FF2}\u{16FF3}\u{1AFF0}-\u{1AFFE}`
 
 /** A name's parts as typed: split on spaces, hyphens, apostrophes and WORD_JOINING_MODIFIERS (so a letter that folds to nothing still counts). */
 const RAW_PARTS = new RegExp(String.raw`[\s'\u2019\uA78B\uA78C${WORD_JOINING_MODIFIERS}-]+`, 'u')

@@ -13,6 +13,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
+import { LAST_PART_HEADER } from '../../shared/protocol/index.ts'
 import { createRunTokens, hashRunToken, PRESTART_TOKEN_TTL_MS, type RunTokens } from '../do/brand-agent/tokens.ts'
 import { SPARE_LIFE_MS } from '../../shared/protocol/spare.ts'
 import { sessionKey } from '../db/r2-keys.ts'
@@ -139,6 +140,7 @@ describe('a prestart token', () => {
       const load = await ask(d, '/store/load', token, { body: { key: KEY } })
       expect(load.status).toBe(200)
       expect(await load.json()).toEqual({ entries: [{ type: 'user', uuid: 'mine' }] })
+      expect(load.headers.get(LAST_PART_HEADER)).toBe(PART)
       expect((await ask(d, '/store/list-subkeys', token, { body: { key: KEY } })).status).toBe(200)
       // Another session of its chat: refused by the store's own scope. Another chat's can't even be named: the key's chat
       // is always the grant's.

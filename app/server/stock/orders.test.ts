@@ -78,6 +78,14 @@ beforeEach(async () => {
   await save(variant(1), 'delivery_days', 14)
 })
 
+it('orders a stated quantity without recent sales and never counts arrivals from an old level', async () => {
+  const later = NOW + 15 * DAY_MS
+  await quietStock(later)
+  await order(200, later)
+  await db.prepare('UPDATE stock_levels SET available = available + 200, read_at_ms = ?').bind(later + DAY_MS).run()
+  expect(await openOrders(db, TZ, plusDays(TODAY, 16), later)).toMatchObject([{ lines: [{ quantity: 200, cameIn: null }], arrived: false }])
+})
+
 describe('one approval, one order (failure 1)', () => {
   type Step = 'approve' | 'send' | 'make' | 'sweep' | 'deny'
   prop.prop([fc.array(fc.constantFrom<Step>('approve', 'send', 'make', 'sweep', 'deny'), { minLength: 1, maxLength: 10 })], { numRuns: runs('default') })('whatever is answered, sent or tried again makes one order and one file, or none', async steps => {

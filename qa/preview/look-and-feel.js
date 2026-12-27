@@ -1,5 +1,5 @@
 // qa-interval: 1000
-// Preview (demo build, no sign-in): the look-and-feel sweep, every main screen at 1440 and 1100 px.
+// House after each release, or a preview on request: the look-and-feel sweep, every main screen at 1440 and 1100 px.
 // Each screen is a step, so the report has a still of each to judge by eye (clipped labels,
 // misaligned columns, odd spacing, initials where a logo should be); the checks catch what text
 // can show: raw markdown or symbols, a screen that didn't render, content running off the side.

@@ -60,6 +60,8 @@ function stepOf(r: TraceRow): StepFact | null {
     // The call's real length and its audit's wait, from the runner's timing (core-ingest.ts `toolTimes`).
     ...(typeof rec.ms === 'number' ? { ms: rec.ms } : {}),
     ...(typeof rec.audit_ms === 'number' ? { auditMs: rec.audit_ms } : {}),
+    ...(typeof rec.args === 'string' ? { args: rec.args } : {}),
+    ...(typeof rec.result === 'string' ? { result: rec.result } : {}),
     ...(r.outcome === 'ok' || r.outcome === 'error' ? { outcome: r.outcome } : {}),
     ...(r.outcome === 'error' && r.error_text !== null && r.error_text !== '' ? { errorText: r.error_text } : {}),
   }

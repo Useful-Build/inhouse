@@ -5,6 +5,7 @@
 import type { Launch, RunConfig } from '../protocol/local.ts'
 import type { SpareStart } from '../../../shared/protocol/spare.ts'
 import { canonicalJson, type ResumeExpect } from '../../../shared/protocol/index.ts'
+import { LAUNCH_FIELD_NAME } from '../../../shared/protocol/timing.ts'
 import type { KeptLists } from '../server/kept-tools.ts'
 
 /**
@@ -36,8 +37,9 @@ export const KEEP_IDLE_MS = 15 * 60_000
 export const KEEP_MAX_TURNS = 20
 export const KEEP_MAX_AGE_MS = 30 * 60_000
 /**
- * The least of that age a process must have left at a turn's end to be kept, while sessions may be started ahead: with
- * less it ends now, and the Worker's ask right after the answer starts the next one while nobody waits.
+ * With less than this of that age left at a turn's end, while sessions may be started ahead, the kept process is one a
+ * spare may replace: a message already waiting takes it, and otherwise the Worker's ask right after the answer starts
+ * the next one while nobody waits.
  */
 export const KEEP_MIN_LEFT_MS = 5 * 60_000
 
@@ -58,7 +60,7 @@ export function launchKey(config: Launch | SpareStart, protocol: number): string
 
 /** The most names `launchDiff` gives, and the shape of each: what the Worker's timing record takes (`launch_differs`). */
 const LAUNCH_DIFF_MAX = 16
-const LAUNCH_DIFF_NAME = /^[A-Za-z]{1,40}$/
+const LAUNCH_DIFF_NAME = new RegExp(`^${LAUNCH_FIELD_NAME}$`)
 
 /**
  * The names of the launch fields that differ between a spare's or kept process's launch (its `launchKey`) and a run's,
@@ -104,7 +106,8 @@ export type KeptState = {
  * A kept process's state after a clean turn on it (`before`: its state when this turn took it; none for a process spawned
  * for the turn at `spawnedAt`), or null when it is at its turn, age or budget cap: the next start on its launch (the same
  * per-turn ceiling) would only be refused (`old`, `budget`), so it is ended now rather than hold its user while idle.
- * `minLeftMs`: the age it must have left (none said: any).
+ * `minLeftMs`: the age it must have left (none said: any; the root asks with `KEEP_MIN_LEFT_MS` to learn whether a
+ * spare may replace it).
  */
 export function keptAfterTurn(
   before: KeptState | undefined,

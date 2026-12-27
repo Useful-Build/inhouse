@@ -475,7 +475,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           const may: Exists = { sql: `SELECT 1 WHERE ${mayDo('?', entry.memberMay, MARKED_NOW_SQL)}`, params: [asker.memberId, r.accountId] }
           const room = switchCapRoom({ accountId: r.accountId, turnId, nowMs })
           await runBatch(db, [
-            insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: null, onSwitch: true, nowMs, stamp, approverKind: 'person', detail: detail(r.args) }, [
+            insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: null, onSwitch: true, nowMs, stamp, requestId: d.requestId, approverKind: 'person', detail: detail(r.args) }, [
               { sql: GATE_OPEN, params: [] }, may, room, noWaitingDup(ctx, hashes.card, nowMs),
             ]),
             hook(actionLine(
@@ -534,7 +534,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if (await over()) return refusedRequest('turn_over')
         await runBatch(db, [
           use,
-          insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: v.grantId, nowMs, stamp, approverKind: 'person', detail: detail(r.args) }, [unreleasedUse(id, 1), { sql: GATE_OPEN, params: [] }]),
+          insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: v.grantId, nowMs, stamp, requestId: d.requestId, approverKind: 'person', detail: detail(r.args) }, [unreleasedUse(id, 1), { sql: GATE_OPEN, params: [] }]),
           stmt('DELETE FROM permission_uses WHERE id = ? AND NOT EXISTS (SELECT 1 FROM outbox_actions WHERE id = ?)', `${id}#1`, id),
           hook(actionLine(
             { ...at(asker.memberId, nowMs), args: { action: 'action.requested', actionId: id, operation: r.operation, verdict: 'run', origin: ctx.origin, records: r.records, units: r.units, permissionId: v.grantId } },
@@ -582,7 +582,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // Stage 1 M3-B (N22): at most 5 waiting single cards of one operation in a chat, decided in the insert itself.
       const roomForOne = roomForCard(ctx.chatId, [r.operation], nowMs)
       await runBatch(db, [
-        insertAction({ id, state: 'waiting', verdict, guardrail, ctx, via, r, card: card(nudge), grantId: null, nowMs, stamp, approverKind: admins ? 'admins' : 'person', detail: detail(r.args) }, [roomForOne]),
+        insertAction({ id, state: 'waiting', verdict, guardrail, ctx, via, r, card: card(nudge), grantId: null, nowMs, stamp, requestId: d.requestId, approverKind: admins ? 'admins' : 'person', detail: detail(r.args) }, [roomForOne]),
         // Stage 2 S-40 (PR #915 round 2): the mark read by `decideFacts` may be gone by this insert; a member's new card it no
         // longer covers is the admins' before anyone reads it (members-approve.ts `REROUTE_TO_ADMINS_SQL`, read in this batch).
         stmt(

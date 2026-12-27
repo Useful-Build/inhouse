@@ -17,6 +17,8 @@
 //     `failed` (the use released); anything else (a throw, a timeout, `sent: 'unknown'`, an answer that doesn't parse)
 //     is `needs_check`. No retry, ever: an unclear send is never sent again by the system.
 //  6. Its audit line, and a notice to the approver for `needs_check`.
+// Every step after the row is read goes under the request id of the turn that asked (`outbox_actions.request_id`). Media a
+// sent call's answer names is saved to that chat afterwards, in the background (egress/media.ts `saveWriteMedia`).
 // A result that arrives after the timeout may still move the row from `needs_check` to `sent` or `failed`, but only
 // while no person has resolved it.
 // A whole fix's steps (group/) go out under one task, named by its first step: each run sends the one step whose turn it is
@@ -33,6 +35,9 @@ import { isReadNow } from '../do/brand-agent/connections-sync.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { CONNECTED_TOOL_OPERATION, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { makeOrder } from '../stock/orders.ts'
+import { saveWriteMedia, type ToolMedia } from '../egress/media.ts'
+import { ownHosts, recordFetch } from '../egress/webfetch.ts'
+import { fileStore } from '../files-io/store.ts'
 import { toolLinkStore, type ToolLinkStore } from '../egress/tool-links.ts'
 import { safeError } from '../safe-error.ts'
 import { sendBatch } from './batch/send.ts'
@@ -75,6 +80,7 @@ export interface DispatchDeps {
   /** Runs this action's send task again at `atMs` (its hold isn't over yet). */
   again: (atMs: number) => void
   notify: OutboxNotifier
+  /** The send task's own id: the row's `request_id` stands in its place (a row from before that column has none). */
   requestId: string
   /**
    * Whether the row's connected tool is a read now, asked when the hub knows no such change: its level moved after the
@@ -87,6 +93,8 @@ export interface DispatchDeps {
   clock?: () => number
   /** Where a sent call's tool links are recorded (egress/tool-links.ts). Absent: none are. */
   toolLinks?: Pick<ToolLinkStore, 'record'>
+  /** Saves the media a sent call's answer names (egress/media.ts `saveWriteMedia`), in the background: never the send's wait. Absent: none is. */
+  media?: (row: OutboxActionRow, media: ToolMedia) => void
   /** Tests only: the hub call's limit (default `timing().hubTimeoutMs`). */
   timeoutMs?: number
   /**
@@ -207,7 +215,7 @@ async function recordToolLinks(d: Pick<DispatchDeps, 'toolLinks'>, row: Pick<Out
  * Stores one result for the claim's attempt: from `sending`, or (a late result) from an unresolved `needs_check`. A
  * late `needs_check` is stored only when it says which part was done (`sendOne`): what's known replaces what wasn't. Returns whether it applied.
  */
-async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' | 'toolLinks' | 'nowReads'>, row: OutboxActionRow, came: SendOutcome, nowMs: number, late: boolean, items?: (SummaryItem | null)[]): Promise<boolean> {
+async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' | 'toolLinks' | 'nowReads' | 'media'>, row: OutboxActionRow, came: SendOutcome, nowMs: number, late: boolean, items?: (SummaryItem | null)[]): Promise<boolean> {
   if (came.kind === 'not_claimed') return false
   const refusedAsRead = came.kind === 'failed' && came.code === 'unknown_tool' && row.operation === CONNECTED_TOOL_OPERATION && await d.nowReads?.(row) === true
   const outcome: Exclude<SendOutcome, { kind: 'not_claimed' }> = refusedAsRead ? { ...came, nowReads: true } : came
@@ -246,6 +254,8 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' |
   await runBatch(d.db, stmts)
   const after = await first<{ stamp: string | null; rev: number }>(d.db, stmt('SELECT stamp, rev FROM outbox_actions WHERE id = ?', row.id))
   const applied = after?.stamp === stamp
+  // After the row says `sent`: a slow download must not hold the result, or look like a send with no answer.
+  if (applied && outcome.kind === 'sent' && !outcome.toolError && outcome.media !== undefined) d.media?.(row, outcome.media)
   if (applied && outcome.kind === 'needs_check') {
     await notifyAll(d.notify, [{ kind: 'needs_check', to: row.approver, actionId: cardIdOf(row), key: `needs_check:${cardIdOf(row)}:${row.attempt}`, body: row.operation === OWN_OPERATION ? ORDER_NEEDS_CHECK_TEXT : needsCheckText(partialJson(outcome), orderNamesOf(row.kind === 'batch' ? null : storedDetail(row.detail_json))) }])
   }
@@ -254,8 +264,8 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' |
 
 /** One send of one approved action (steps 1 to 6 above), in a span with what came of it. */
 export function sendAction(actionId: string, d: DispatchDeps): Promise<SendResult> {
-  return withSpan('outbox.send', { 'inhouse.action_id': actionId, 'inhouse.request_id': d.requestId }, async span => {
-    const outcome = await sendOne(actionId, d)
+  return withSpan('outbox.send', { 'inhouse.action_id': actionId }, async span => {
+    const outcome = await sendOne(actionId, d, span)
     markSend(span, outcome)
     return outcome
   })
@@ -271,9 +281,12 @@ function markSend(span: Parameters<typeof markOutcome>[0], outcome: SendResult):
   markOutcome(span, toolError ? 'upstream_rejected' : outcome.kind, toolError || outcome.kind === 'failed' || outcome.kind === 'needs_check')
 }
 
-async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
-  const { db, nowMs } = d
+async function sendOne(taskFor: string, deps: DispatchDeps, span: Parameters<typeof markOutcome>[0]): Promise<SendResult> {
+  const { db, nowMs } = deps
   const row = await rowToSend(db, taskFor)
+  // The id of the request that asked, so one id follows a write from its turn to the tool. A row from before the column has none.
+  const d: DispatchDeps = row?.request_id ? { ...deps, requestId: row.request_id } : deps
+  setAttrs(span, { 'inhouse.request_id': d.requestId })
   if (d.gate.paused) {
     // Stage 1 M3-B (N22): a batch already sending stops at once (its pending items move to a new card); nothing else
     // is claimed while paused.
@@ -419,6 +432,18 @@ export const outboxSendWith = (detachAfterMs: number) => async (task: DueTask, c
       return answer
     }, clock: () => Date.now(), notify: outboxNotifier(ctx.env), requestId: `outbox-send-${crypto.randomUUID()}`,
     toolLinks: toolLinkStore(ctx.env.DB, ctx.env.AUDIT_HASH_KEY),
+    media: (row, media) => {
+      const deps = {
+        files: fileStore({ db: ctx.env.DB, bucket: ctx.env.FILES }),
+        fetch: ((input, init) => fetch(input, init)) as typeof fetch,
+        ownHosts: () => ownHosts(ctx.env.INHOUSE_ACCESS),
+        // No container asks here: the egress log names the outbox in the runner's place.
+        record: (r: Parameters<typeof recordFetch>[2]) => recordFetch(ctx.env.DB, { runner: 'outbox', containerGen: 0 }, r, Date.now()),
+        fileMade: (chatId: string, file: Parameters<typeof ctx.agent.fileMade>[1]) => ctx.agent.fileMade(chatId, file),
+      }
+      ctx.waitUntil(saveWriteMedia({ chatId: row.chat_id, turnId: row.turn_id, connection: row.account_id }, media, deps)
+        .catch((err: unknown) => console.error({ event: 'outbox_media_failed', actionId: row.id, error: safeError(err) })))
+    },
     nowReads: row => isReadNow(ctx.env, row, lists => ctx.agent.changed(lists, null)),
     again: atMs => ctx.scheduler.schedule({ id: task.id, kind: SEND_KIND, dueAtMs: atMs }),
     onLate: p => ctx.waitUntil(p),

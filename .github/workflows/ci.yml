@@ -2,10 +2,10 @@
 # merge_group trigger serves main's merge queue (on since decision 0028): each queued group runs the whole suite here.
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Eight e2e jobs, an eighth of the suite each by measured
-# time, and the visual job (the visual-desktop project) beside them, each about 6 minutes. A PR into main runs at most 25
-# jobs at once (changes, proof and timings first, then 8 e2e, visual, 4 unit, the 4 test-build legs, runner, hub,
-# ignore-scripts and inventory-lists, with pr-gates beside them; inventory after the unit shards, ci last), well under
-# GitHub Team's 60 concurrent jobs.
+# time, and the visual job (the visual-desktop project) beside them, each about 6 minutes. A PR into main starts
+# with changes, proof and timings (and pr-gates beside them), then runs every other job at once: the e2e shards, visual,
+# the unit shards, the test-build legs, runner, hub, ignore-scripts and inventory-lists; inventory after the unit shards,
+# ci last. Under 35 at a time, against GitHub Team's 60 concurrent jobs for the whole organisation.
 # Proof reuse (never test the same tree twice): a queue group, a push to fleet/** or a dispatch whose exact tree and base
 # tree already passed the whole suite in a run of this workflow skips the app's jobs, and ci passes naming that run (the
 # proof job below). Every whole-suite pass records its tree for that. A dispatch with full=true always runs everything.
@@ -251,8 +251,8 @@ jobs:
   # inventory compares it with, then looks for a run of this workflow, from this repository's code, that passed the whole
   # suite on the same tree and base tree (app/scripts/ci-proof.mjs says what counts and why). On a hit the app's jobs skip
   # (proven=true) and ci passes naming that run. Only a queue group, a push to fleet/** and a dispatch may skip on one; a
-  # PR run never does (its e2e shard builds the preview), but its whole-suite pass is the usual proof: the queue re-tests
-  # the same tree whenever main hasn't moved since. Any doubt, a lookup error included, is a miss and everything runs.
+  # PR run never does, but its whole-suite pass is the usual proof: the queue re-tests the same tree whenever main hasn't
+  # moved since. Any doubt, a lookup error included, is a miss and everything runs.
   # Always says exactly true or false, and the tree and base the ci job records and inventory-lists compares with. On a
   # miss it also names a PR run that tested exactly the base's tree, if one did (ids_run): inventory-lists can read the
   # base's test ids from it.
@@ -328,9 +328,9 @@ jobs:
             echo "::error::The lookup's proven is '$PROVEN', not true or false."; exit 1
           fi
 
-  # The shards' timings, once per run so every shard plans from the same numbers: the e2e shards' per-test durations
-  # from the newest passed merge-queue run's playwright-shard-* reports (app/scripts/e2e-shards.mjs), and the unit
-  # shards' per-file times from the newest one's unit-metrics-* files (app/scripts/unit-shards.mjs), as two small
+  # The shards' timings, once per run so every shard plans from the same numbers: per-test durations for the e2e shards and
+  # the test-build legs, from the newest passed merge-queue run's Playwright reports (app/scripts/e2e-shards.mjs), and the
+  # unit shards' per-file times from the newest one's unit-metrics-* files (app/scripts/unit-shards.mjs), as two small
   # artifacts. No such run, or an API error: a ::warning:: and a timings file that says so, and those shards split by
   # count (e2e) or by Vitest's hash (unit) instead. It doesn't wait on changes (it reads nothing of this commit's but the
   # scripts), so it costs the shards no time; it runs on drafts too, for the unit shards of the fast set.
@@ -359,7 +359,8 @@ jobs:
       - if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) && steps.source.outputs.run != '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: playwright-shard-*
+          # The e2e shards' reports and the test-build legs'.
+          pattern: playwright-*
           run-id: ${{ steps.source.outputs.run }}
           github-token: ${{ github.token }}
           path: reports
@@ -421,8 +422,8 @@ jobs:
     # ::warning::. E2E_NO_VISUAL leaves the visual-desktop project to the visual job (below). Phone is frozen
     # (docs/decisions/0031-desktop-first-phone-frozen.md): the phone, visual-phone and real-phone projects don't run
     # (PHONE=1 brings them back); the phone-smoke project does. The other work stays where it was: the unit suite has
-    # its own job (unit, below), the product builds and project on 3 (about 25 s), type check, lint, the bundle check
-    # and the preview build on 1 (about 15 s). Both are small beside a shard, so the lists don't weigh them. Each job
+    # its own job (unit, below), the product builds and project on 3 (about 25 s), type check, lint and the bundle check
+    # on 1 (about 15 s). Both are small beside a shard, so the lists don't weigh them. Each job
     # builds the demo once and its shard serves that build.
     strategy:
       fail-fast: false
@@ -457,38 +458,15 @@ jobs:
         run: npm run typecheck
       - if: matrix.shard == 1
         run: npm run lint
-      - run: npm run build
+      # The bundle only: shard 1's `npm run typecheck` checks the types once per run, so Vite skips the build's own
+      # `tsc -b`, which was another 13 to 18 s on every one of the eight shards.
+      - run: npx --no-install vite build
         env:
           # The commit the client reports its errors from: a preview reports its PR head, not the merge commit.
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # The gzip budget on the JS Today's first load needs (production plan P-2). Prints the sizes, fails over BUDGET_KB.
       - if: matrix.shard == 1
         run: node scripts/check-bundle.mjs
-      # The built app, for preview.yml (trusted code on main) to deploy as this PR's Workers Preview. This job
-      # holds no secrets, ever. include-hidden-files: wrangler's redirect file lives under .wrangler/.
-      - if: matrix.shard == 1 && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: app-build
-          path: |
-            app/dist
-            app/.wrangler/deploy/config.json
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-      # Which PR this build is for and the merge commit it was built from, for preview.yml to check and show.
-      - if: matrix.shard == 1 && github.event_name == 'pull_request'
-        env:
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.sha }}
-        run: printf '{"pr":%s,"sha":"%s"}\n' "$PR" "$SHA" > pr-meta.json
-      - if: matrix.shard == 1 && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pr-meta
-          path: app/pr-meta.json
-          if-no-files-found: error
-          retention-days: 7
       # This job's shard. E2E_PREBUILT: the web server serves the build above instead of building again.
       # E2E_ENGINES: the diagram specs also run in Firefox and WebKit (playwright.config.ts diagramEngines, P6), shared
       # across the shards like every other test. INHOUSE_QUARANTINE: a desktop-project failure of a live app/quarantine.json
@@ -577,7 +555,8 @@ jobs:
         run: |
           mkdir -p e2e-artifacts/visual-plan
           npx playwright test --list --project=visual-desktop --reporter=json > e2e-artifacts/visual-plan/listed.json
-      - run: npm run build
+      # The bundle only; e2e shard 1's `npm run typecheck` checks the same commit's types in this run.
+      - run: npx --no-install vite build
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # On a push to fleet/** this step's failure doesn't fail the job: the baseline patch step below decides.
@@ -614,26 +593,23 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  # The unit suite (npm run test:unit) in four shards, one job each: as one job it took 13 to 20 minutes at three Vitest
-  # workers, the longest of most runs. The files of every project are cut in four by measured time (the timings job's
-  # unit numbers; build-support/unit-shard-sequencer.ts, which vitest.config.ts names), every file in exactly one
-  # shard; with no timings, by Vitest's hash of their path. Same image and install as e2e. Every run but a docs-only one, the fast set included.
-  # ci needs all four, so a failing unit test still fails ci. The count is in three places: the matrix, --shard and the
-  # reports the inventory job reads.
+  # The unit suite (npm run test:unit) in eight shards, one job each: as one job it took 13 to 20 minutes at three Vitest
+  # workers, and as four shards about 8, the longest of most runs. The files of every project are cut in eight by measured
+  # time (the timings job's unit numbers; build-support/unit-shard-sequencer.ts, which vitest.config.ts names), every
+  # file in exactly one shard; with no timings, by Vitest's hash of their path. Every run but a docs-only one, the fast
+  # set included.
+  # ci needs all eight, so a failing unit test still fails ci. The count is in three places: the matrix and the reports the
+  # inventory-lists and inventory jobs read (they name each, so a shard that never reported fails them).
   unit:
-    name: unit (${{ matrix.shard }}/4)
+    name: unit (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: [changes, proof, timings]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The same image as e2e (keep the tag and digest in step with it).
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001 --ipc=host
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: app
@@ -641,6 +617,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # On the runner itself, not in e2e's image: no unit test opens a browser, and pulling the image costs each shard
+      # about 26 s. No cache (AGENTS.md §6).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
       - run: npm ci
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -657,7 +638,7 @@ jobs:
           UNIT_METRICS_OUT: unit-metrics-${{ matrix.shard }}.json
           UNIT_TIMINGS: unit-timings/timings.json
           PROP_SEED: ${{ github.event_name == 'merge_group' && env.QUEUE_PROP_SEED || '' }}
-        run: node --version && npm run test:unit -- --shard=${{ matrix.shard }}/4 --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs --reporter=./scripts/unit-metrics-vitest-reporter.mjs
+        run: node --version && npm run test:unit -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs --reporter=./scripts/unit-metrics-vitest-reporter.mjs
       - name: The shard's test inventory
         if: ${{ !cancelled() }}
         run: node scripts/test-inventory.mjs check unit-inventory-${{ matrix.shard }}.json --require node --require server
@@ -691,8 +672,10 @@ jobs:
   # The base, by event (the proof job works it out, so a proof's base is this one): a PR's merge commit's first parent (its target branch as GitHub merged it); a merge-queue group's
   # base_sha (the entry ahead, or main); a push or dispatch, the merge base with main. The base's ids come from the passed
   # merge-queue run that put the base on main, the passed push run of that fleet tip, or a passed PR run that tested exactly
-  # the base's tree (its test-ids artifact, when the run made it itself on its first attempt; app/scripts/inventory-base.mjs says when and why not). Otherwise, and the
-  # log says which path ran and why, the base is listed here with the head's scripts (about 8 more minutes), and with
+  # the base's tree (its test-ids artifact, when the run made it itself on its first attempt; app/scripts/inventory-base.mjs says when and why not).
+  # A queue group behind another takes the unit suite's ids from the unit shards of the run ahead, waiting for them if it
+  # must, and lists the rest here. Otherwise, and the
+  # log says which path ran and why, the base is listed here with the head's scripts (about 14 more minutes), and with
   # the head's install of each package (app, hub, runner) whose lockfile matches, else with its own. Every run but a
   # docs-only one, the fast set included.
   inventory-lists:
@@ -703,28 +686,34 @@ jobs:
       contents: read
       # Finding and downloading the base's test-ids artifact from the run that tested it.
       actions: read
-    # About 2.5 minutes when the base's ids are reused and 11 when they're collected here; 25 leaves room for a slow
-    # runner.
-    timeout-minutes: 25
-    # The same image as e2e (keep the tag and digest in step with it): the Playwright list loads its config there.
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001 --ipc=host
+    # About 2.5 minutes when the base's ids are reused and 16 when they're collected here, after up to 8 of waiting for
+    # the run ahead's; 35 leaves room for a slow runner.
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: app
         shell: bash
     steps:
+      # A checkout can hang, and then only a time limit ends it: this one's, not the job's.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
         with:
           fetch-depth: 0
           persist-credentials: false
+      # On the runner itself, not in e2e's image: listing the Playwright tests loads the config but opens no browser,
+      # and pulling the image costs about 30 s.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
       - run: npm ci
       # The hub and the runner install apart from app/ (their own lockfiles); collecting their tests loads them.
       - run: npm ci
         working-directory: app/hub
       - run: npm ci
         working-directory: app/runner
+      # First, so the time it takes is time the run ahead has to finish its unit shards.
+      - name: The head's test ids (the unit suite's apart)
+        run: node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head" --without-unit
       # The proof job's base (app/scripts/ci-proof.mjs underTest), so a proof's base tree is the one compared here.
       - name: The base
         id: base
@@ -756,6 +745,15 @@ jobs:
           run-id: ${{ steps.reuse.outputs.run }}
           github-token: ${{ github.token }}
           path: inventory-base
+      - name: The base's unit ids, from the unit shards of the queue run ahead
+        if: steps.reuse.outputs.unit_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unit-inventory-*
+          merge-multiple: true
+          run-id: ${{ steps.reuse.outputs.unit_run }}
+          github-token: ${{ github.token }}
+          path: inventory-base/unit
       - name: The base's checkout and install
         if: steps.reuse.outputs.run == ''
         env:
@@ -771,19 +769,22 @@ jobs:
               (cd "$RUNNER_TEMP/base/app/$pkg" && npm ci)
             fi
           done
-      - name: Test ids, the base's and the head's (the unit suite's apart)
+      - name: The base's test ids
         env:
           REUSED_FROM: ${{ steps.reuse.outputs.run }}
+          UNIT_FROM: ${{ steps.reuse.outputs.unit_run }}
         run: |
           set -euo pipefail
-          node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head" --without-unit
           if [[ -n "$REUSED_FROM" ]]; then
             for s in vitest playwright hub runner; do
               [[ -s "$GITHUB_WORKSPACE/inventory-base/head/$s.json" ]] || { echo "::error::Run $REUSED_FROM's test-ids artifact has no head/$s.json"; exit 1; }
             done
-            mkdir -p "$RUNNER_TEMP/ids"
             cp -R "$GITHUB_WORKSPACE/inventory-base/head" "$RUNNER_TEMP/ids/base"
             echo "Base ids: reused from run $REUSED_FROM" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [[ -n "$UNIT_FROM" ]]; then
+            node scripts/test-ids.mjs "$RUNNER_TEMP/base/app" "$RUNNER_TEMP/ids/base" --without-unit
+            node scripts/test-inventory.mjs normalize "$GITHUB_WORKSPACE"/inventory-base/unit/unit-inventory-{1,2,3,4,5,6,7,8}.json --out "$RUNNER_TEMP/ids/base/vitest.json"
+            echo "Base ids: the unit suite's reused from run $UNIT_FROM, the others listed in this run" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             node scripts/test-ids.mjs "$RUNNER_TEMP/base/app" "$RUNNER_TEMP/ids/base"
             echo "Base ids: collected in this run" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -827,8 +828,8 @@ jobs:
           pattern: unit-inventory-*
           merge-multiple: true
           path: ${{ runner.temp }}/unit
-      - name: The head's unit ids, from the four shards' reports
-        run: node scripts/test-inventory.mjs normalize "$RUNNER_TEMP"/unit/unit-inventory-{1,2,3,4}.json --out "$RUNNER_TEMP/ids/head/vitest.json"
+      - name: The head's unit ids, from the eight shards' reports
+        run: node scripts/test-inventory.mjs normalize "$RUNNER_TEMP"/unit/unit-inventory-{1,2,3,4,5,6,7,8}.json --out "$RUNNER_TEMP/ids/head/vitest.json"
       - name: No test removed without a declaration
         run: |
           set -euo pipefail
@@ -969,18 +970,19 @@ jobs:
   # P4 wave 4: the connector hub runs beside it in the same multi-config `wrangler dev` (the product's config first, then
   # wrangler.hub.test.jsonc, one --persist-to; e2e/support/test-build/issuer.ts), answering from the recorded Shopify
   # fixture with its test-only keys. No store credential.
-  # Four legs on separate runners: one test build serves one database, so a leg runs its tests one at a time, and more
-  # legs are the way to go faster (a build takes under 30 s). `api` runs the fresh-install migrations, the two config
-  # refusals, the api project and the release smoke; `real-1` and `real-2` each run half the real-desktop project
-  # (--shard, whole files, so a file's tests keep their order on one database); `contract` runs the contract suite on
-  # the real client. As two legs, real-desktop then the contract suite took 514 s in one job (2026-12-17). Each leg boots
+  # Six legs on separate runners: one test build serves one database, so a leg runs its tests one at a time, and more
+  # legs are the way to go faster (a build takes under 30 s). `api-1` and `api-2` share the api project, `real-1` to
+  # `real-3` the real-desktop project: whole spec files, in the order the whole project runs them, cut by measured time
+  # (e2e-shards.mjs plan --by file, from the timings job; with no timings, Playwright's own --shard, by count). Cut by
+  # count, the two real halves took 475 s and 174 s. `api-1` also runs the fresh-install migrations, the two config
+  # refusals and the release smoke; `contract` runs the contract suite on the real client. Each leg boots
   # its own test build (Worker, hub, D1, Durable Objects, R2, fake upstream log, issuer key) on its own VM, so the legs
   # share no file, port or process. Every Playwright and contract step checks its own inventory (scripts/test-inventory.mjs): a step that
-  # ran none of its tests fails, and the inventories ride in the leg's artifact (inventory/) for a layout diff.
+  # ran none of its tests, or not exactly its leg's list, fails, and the inventories ride in the leg's artifact (inventory/) for a layout diff.
   test-build:
     name: test-build (${{ matrix.leg }})
     # Not on a docs-only run, and not in the fast set (on the ready PR instead).
-    needs: [changes, proof]
+    needs: [changes, proof, timings]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     # The single job took 24-25 min and was cancelled once at 25 (#800). Green legs on 2026-12-05 took 616 to 857 s, but
@@ -990,7 +992,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [api, real-1, real-2, contract]
+        include:
+          - { leg: api-1, project: api, shard: 1, of: 2 }
+          - { leg: api-2, project: api, shard: 2, of: 2 }
+          - { leg: real-1, project: real-desktop, shard: 1, of: 3 }
+          - { leg: real-2, project: real-desktop, shard: 2, of: 3 }
+          - { leg: real-3, project: real-desktop, shard: 3, of: 3 }
+          - { leg: contract }
     # The same image as e2e (keep the tag and digest in step with it).
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
@@ -1009,17 +1017,34 @@ jobs:
       - run: npm ci
         working-directory: app/hub
       - run: npm run build:product-test
-      - run: mkdir -p e2e-artifacts/inventory
+      - run: mkdir -p e2e-artifacts/inventory e2e-artifacts/plan
+      # Relative to the workspace: in a container job, runner.temp names the host's path, not the container's.
+      - if: matrix.project
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-timings
+          path: app/e2e-artifacts/plan
+      - name: This leg's tests
+        id: plan
+        if: matrix.project
+        env:
+          E2E_TEST_BUILD: "1"
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+          OF: ${{ matrix.of }}
+        run: |
+          npx playwright test --list --project="$PROJECT" --reporter=json > e2e-artifacts/plan/listed.json
+          node scripts/e2e-shards.mjs plan --by file --shard "$SHARD" --of "$OF" --timings e2e-artifacts/plan/timings.json --listed e2e-artifacts/plan/listed.json --out e2e-artifacts/plan
       # The migration job, fresh install: every migration in server/migrations/ on an empty local D1.
       - name: Migrations, fresh install
-        if: matrix.leg == 'api'
+        if: matrix.leg == 'api-1'
         run: rm -rf .wrangler/test-build && npm run test-build:migrate
       # The deployable-config check must refuse the test build's config (it sets the test flag and test origins).
       # The script's fixture tests run with test:unit (the unit job). The fast job runs this same step on a draft PR.
       # Its exit codes (AGENTS.md): 0 deployable, 1 refused, 2 usage or a crash. Only 1 counts as refusing here: a crash
       # (2) or any other code fails this step too.
       - name: The config check refuses wrangler.test.jsonc
-        if: ${{ matrix.leg == 'api' && !cancelled() }}
+        if: ${{ matrix.leg == 'api-1' && !cancelled() }}
         run: |
           rc=0
           node scripts/check-product-config.mjs wrangler.test.jsonc || rc=$?
@@ -1032,7 +1057,7 @@ jobs:
       # product config it must be refused on that rule (the template also fails on its empty INHOUSE_ACCESS, which
       # alone would keep exit 1 if the test-issuer rule went).
       - name: The config check refuses wrangler.eval.jsonc
-        if: ${{ matrix.leg == 'api' && !cancelled() }}
+        if: ${{ matrix.leg == 'api-1' && !cancelled() }}
         run: |
           rc=0
           out=$(node scripts/check-product-config.mjs wrangler.eval.jsonc 2>&1) || rc=$?
@@ -1047,32 +1072,32 @@ jobs:
             exit 1
           fi
           echo "check-product-config.mjs refused wrangler.eval.jsonc on the test-issuer rule (exit 1), as it must."
-      # The api project. Its web server migrates and seeds a fresh local D1 first (prepare.mjs).
-      - name: Playwright, api
-        if: ${{ matrix.leg == 'api' && !cancelled() }}
+      # This leg's part of the api project (Playwright `request`) or of real-desktop (a browser). Its web server migrates
+      # and seeds a fresh local D1 first (prepare.mjs).
+      - name: Playwright, ${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.of }}
+        if: ${{ matrix.project && !cancelled() }}
         env:
           E2E_TEST_BUILD: "1"
           VERIFY_DIR: e2e-artifacts/test-build
-        run: npx playwright test --project=api --forbid-only
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}/${{ matrix.of }}
+          LIST: ${{ steps.plan.outputs.list }}
+        run: |
+          if [ -n "$LIST" ]; then
+            npx playwright test --project="$PROJECT" --forbid-only --test-list "$LIST"
+          else
+            npx playwright test --project="$PROJECT" --forbid-only --shard="$SHARD"
+          fi
       # The release smoke on the test build (e2e/smoke/, read only, request only): the same checks a release runs with
-      # Access service-token headers instead of the test issuer. After the api project, which proves the routes it reads.
+      # Access service-token headers instead of the test issuer.
       - name: Playwright, release smoke
-        if: ${{ matrix.leg == 'api' && !cancelled() }}
+        if: ${{ matrix.leg == 'api-1' && !cancelled() }}
         env:
           E2E_TEST_BUILD: "1"
           # Its own folder: Playwright empties its output folder at the start of a run, which would wipe the api
           # failure artifacts before the upload below (its path, app/e2e-artifacts, covers both folders).
           VERIFY_DIR: e2e-artifacts/test-build-smoke
         run: npx playwright test --project=smoke --forbid-only
-      # Half the real project in a browser, on its own fresh D1 (prepare.mjs): no api spec ran before it on this
-      # database. real-1 runs --shard=1/2, real-2 --shard=2/2.
-      - name: Playwright, real-desktop
-        if: ${{ startsWith(matrix.leg, 'real-') && !cancelled() }}
-        env:
-          E2E_TEST_BUILD: "1"
-          VERIFY_DIR: e2e-artifacts/test-build
-          LEG: ${{ matrix.leg }}
-        run: npx playwright test --project=real-desktop --forbid-only --shard="${LEG#real-}/2"
       # The contract suite with the real client's target added (CONTRACT_REAL_ORIGIN), against a fresh test build. Its
       # inventory reporter names the suite, so its ids stay apart from the unit job's run of the same files (mock only).
       - name: Contract suite on the real client
@@ -1089,26 +1114,29 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           LEG: ${{ matrix.leg }}
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+          LIST: ${{ steps.plan.outputs.list }}
         run: |
           set -e
           inv() { node scripts/test-inventory.mjs "$@"; }
-          if [ "$LEG" = api ]; then
-            inv normalize e2e-artifacts/test-build/report.json --out e2e-artifacts/inventory/api.json
-            inv normalize e2e-artifacts/test-build-smoke/report.json --out e2e-artifacts/inventory/smoke.json
-            inv check e2e-artifacts/inventory/api.json --require api
-            inv check e2e-artifacts/inventory/smoke.json --require smoke
-          elif [ "$LEG" = contract ]; then
+          if [ "$LEG" = contract ]; then
             inv check e2e-artifacts/inventory/contract-real.json \
               --require 'contract-real/node|src/agent/contract/agent.contract.test.ts|contract: mock' \
               --require 'contract-real/node|src/agent/contract/agent.contract.test.ts|contract: real' \
               --require 'contract-real/node|src/agent/contract/targets/real/watch.live.test.ts'
-          else
-            # Each half's own ids; the two halves together are the project's (the layout compare in docs/ci.md).
-            inv normalize e2e-artifacts/test-build/report.json --out "e2e-artifacts/inventory/$LEG.json"
-            inv check "e2e-artifacts/inventory/$LEG.json" --require real-desktop
+            exit 0
           fi
-      # One artifact per leg: playwright-test-build-api, -real-1, -real-2 and -contract. targeted.yml's failed_run reads
-      # them.
+          # Each leg's own ids; a project's legs together are the project's (the layout compare in docs/ci.md).
+          inv normalize e2e-artifacts/test-build/report.json --out "e2e-artifacts/inventory/$LEG.json"
+          inv check "e2e-artifacts/inventory/$LEG.json" --require "$PROJECT"
+          # Playwright skips a --test-list line that matches nothing without a word, so the report must hold the list.
+          if [ -n "$LIST" ]; then inv check "e2e-artifacts/inventory/$LEG.json" --collected "e2e-artifacts/plan/inventory-$SHARD.json"; fi
+          if [ "$LEG" = api-1 ]; then
+            inv normalize e2e-artifacts/test-build-smoke/report.json --out e2e-artifacts/inventory/smoke.json
+            inv check e2e-artifacts/inventory/smoke.json --require smoke
+          fi
+      # One artifact per leg: playwright-test-build-<leg>. targeted.yml's failed_run reads them.
       # include-hidden-files: the .last-run.json files for targeted.yml's failed_run, as in e2e's upload.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1227,17 +1255,12 @@ jobs:
   # The fast set's checks (a draft PR): the e2e shards' checks and builds without Playwright, and the test-build job's
   # fresh-install migrations and config check, in the same image. The unit suite is the unit job's, beside this one.
   # Left to the ready PR's run: every Playwright project (the product project and the test build's api, real and smoke
-  # included), the contract suite on the real client and the runner image steps. Its build is the PR's preview build
-  # (preview.yml), as e2e's is on a ready PR. Target: 3 to 5 minutes.
+  # included), the contract suite on the real client and the runner image steps. Target: 3 to 5 minutes.
   fast:
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && github.event_name == 'pull_request' && github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The same image as e2e (keep the tag and digest in step with it).
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001 --ipc=host
     defaults:
       run:
         working-directory: app
@@ -1245,33 +1268,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # On the runner itself, not in e2e's image: nothing here opens a browser, and pulling the image costs about 30 s.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run build
+      # Type check already ran above; build the bundle without `tsc -b` running a second time.
+      - run: npx --no-install vite build
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: node scripts/check-bundle.mjs
-      # The preview build and its meta, exactly as e2e shard 1 uploads them on a PR into main.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: app-build
-          path: |
-            app/dist
-            app/.wrangler/deploy/config.json
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-      - env:
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.sha }}
-        run: printf '{"pr":%s,"sha":"%s"}\n' "$PR" "$SHA" > pr-meta.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pr-meta
-          path: app/pr-meta.json
-          if-no-files-found: error
-          retention-days: 7
       # As e2e shard 3: the product build ships no demo code, and the deployable Worker no test issuer.
       - if: ${{ !cancelled() }}
         run: npm run build:product && npm run build:product-test && npm run build:product-eval && node scripts/check-product-build.mjs

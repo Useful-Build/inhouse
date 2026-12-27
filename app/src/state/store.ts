@@ -1,5 +1,6 @@
 // UI state and the actions screens call. Domain state lives in the agent
 // (the client behind src/agent/index.ts); this store holds navigation, overlays, composer and chat UI.
+import { undoAside } from './today-visit'
 import { create } from 'zustand'
 import { agent, demo as demoControls } from '../agent'
 import type { Attachment, ChatMessage, RunFrame } from '../agent/types'
@@ -682,7 +683,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     setAside: (id, reason) => {
       agent.setAside(id, reason).catch(logFailure('could not set the problem aside'))
       const text = { snoozed: 'Snoozed until tomorrow', dismissed: 'Dismissed for today.', declined: 'Not sent. The draft is out of Approvals.', done: "Done. It won't come back." }[reason]
-      showToast(text, { icon: reason === 'snoozed' ? 'snooze' : 'check_circle', undo: () => { agent.setAside(id, null).catch(logFailure('could not bring the problem back')) } })
+      showToast(text, { icon: reason === 'snoozed' ? 'snooze' : 'check_circle', undo: () => undoAside(id) })
     },
     openSettingsMenu: tab => { get().openSettings(tab); set({ setMenu: true }) },
     // ---------- managing chats ----------

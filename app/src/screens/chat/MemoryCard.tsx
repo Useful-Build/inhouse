@@ -72,6 +72,7 @@ export function MemoryCard({ rule }: { rule: ProposedRule }) {
   const kind = kindOf(rule)
   const look = standing && ruleLook(kind, standing)
   const now = standing?.now
+  const checking = approves && standing === null && !failed
   const decides = standing?.state === 'waiting' && now?.rev === rev
   const newer = standing?.state === 'replaced' && now ? ruleOf(now) : null
   const open = standing === null || standing.state === 'waiting'
@@ -86,7 +87,7 @@ export function MemoryCard({ rule }: { rule: ProposedRule }) {
       <div aria-hidden="true" className="mt-3 h-px bg-divider" />
       <RuleWords rule={rule} />
       {decides && now.note !== undefined && <p className="m-0 mt-2.5 text-approval-meta font-medium text-warning-text" data-rule-note>{now.note}</p>}
-      <p aria-live="polite" className={cn('m-0 text-sm leading-normal text-foreground-3', (look?.line || standing === null) && 'mt-3')} data-rule-line>
+      <p aria-live="polite" className={cn('m-0 text-sm leading-normal text-foreground-3', checking ? 'sr-only' : (look?.line || standing === null) && 'mt-3')} data-rule-line>
         {look ? look.line : failed ? null : 'Checking how this stands.'}
       </p>
       {newer && (
@@ -101,8 +102,8 @@ export function MemoryCard({ rule }: { rule: ProposedRule }) {
           <span className="min-w-0 flex-1">Couldn't check how this stands.</span>
           <Button variant="outline" className="border-border-strong" onClick={() => { setFailed(false); void read() }}>Try again</Button>
         </div>
-      ) : decides && (
-        <CardAnswers card={null} captions={RULE_CAPTIONS[kind]} answers={RULE_ANSWERS} place="card" busy={pressed !== null} kept={false} pressed={pressed}
+      ) : (decides || checking) && (
+        <CardAnswers unread={checking} card={null} captions={RULE_CAPTIONS[kind]} answers={RULE_ANSWERS} place="card" busy={pressed !== null} kept={false} pressed={pressed}
           onPress={a => decide(a.key)} labelOf={a => `${a.label}: ${rule.text}`} />
       )}
     </div>

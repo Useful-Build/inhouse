@@ -306,7 +306,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
     /** The chat's transcript in the store, as the resumed spare's start-up loads it, and the resume run that may take it. */
     function resumed(h: ReturnType<typeof harness>) {
       const { run, launch } = firstRun({ resume: true, expect: EXPECT })
-      h.egress.parts.set(JSON.stringify(['k', run.sessionId, null]), new Map([['p1', [{ type: 'user', uuid: 'u1' }, { type: 'assistant', uuid: 'u2' }]]]))
+      h.egress.parts.set(JSON.stringify(['k', run.sessionId, null]), new Map([['000000000000001-000001', [{ type: 'user', uuid: 'u1' }, { type: 'assistant', uuid: 'u2' }]]]))
       return { run, launch }
     }
 
