@@ -818,8 +818,10 @@ describe('the eval door: Default model, lease, override (failure 10)', () => {
       fc.record({ op: fc.constant('take' as const), who: fc.integer({ min: 0, max: 3 }), dt: fc.integer({ min: 0, max: EVAL_LEASE_TTL_MS * 2 }) }),
       fc.record({ op: fc.constant('release' as const), who: fc.integer({ min: 0, max: 3 }), dt: fc.constant(0) }),
     )
+    // One database for every run: making one applies every migration, which took longer than the check itself.
+    const { db, run } = database()
     await fc.assert(fc.asyncProperty(fc.array(step, { maxLength: 25 }), async steps => {
-      const { db, run } = database()
+      db.exec("DELETE FROM settings WHERE owner = 'test-control' AND key = 'eval:lease'")
       let now = T
       const door = createDoor(run, () => String(now))
       for (const s of steps) {
@@ -982,6 +984,5 @@ describe('the graded run (failure 10)', () => {
     expect(runMjs.indexOf('process.exit(', tryAt), 'no exit skips the finally').toBe(-1)
     expect(runMjs.indexOf('graded ? () => graded.release() : undefined)')).toBeLessThan(tryAt)
     expect(runMjs.lastIndexOf('if (graded) await graded.release()')).toBeGreaterThan(runMjs.indexOf('} finally {', start))
-    expect(runMjs).toContain("the eval brand's Default model (g:mode) stays ${m.graded.label}")
   })
 })

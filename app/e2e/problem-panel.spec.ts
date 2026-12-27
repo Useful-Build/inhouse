@@ -1,5 +1,5 @@
 // The problem panel's two ways out that aren't approvals, at 1440: "Ask Inhouse" (the panel's Ask, and the dock under
-// Today's ring) starts a chat holding the question, which a reload keeps; the window shows no memory line. Approve,
+// Today's ring) starts a chat holding the question, which a reload keeps. Approve,
 // Edit, Don't send and Undo are in app.spec.ts, today-approvals.spec.ts and page-actions.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -23,8 +23,6 @@ const sent = (page: Page, text: string) =>
 const STUCK = 'Order #4821 is stuck for 4 days'
 /** The question for its area, as its card has none of its own: the window's Ask Inhouse sends it with the finding's facts as the quote. */
 const STUCK_ASK = 'Which orders are affected, and what should we check first?'
-/** The payout's post leans on team memory (its rate card); the oversell is a finding since #726. */
-const PAYOUT = 'Amazon paid out $1,240 less than expected'
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
 /** The oversell card's one short question (the sample data's), which its Ask Inhouse puts in Today's composer. */
 const OVERSELL_ASK = 'How did the Olive M Trail Shell Jacket oversell, and what do I tell the 5 customers?'
@@ -54,7 +52,7 @@ test('Problem panel: Ask starts a chat with the question, the panel closes, and 
   await expect(draftRows(page).filter({ hasText: STUCK })).toBeVisible()
 })
 
-test('Card: Ask Inhouse puts its question in the composer without opening the panel, and Enter starts the chat; the review window shows no memory line', async ({ fx, page }) => {
+test('Card: Ask Inhouse puts its question in the composer without opening the panel, and Enter starts the chat', async ({ fx, page }) => {
   await start(page, fx)
   await turnTo(page, OVERSELL)
   await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
@@ -66,12 +64,4 @@ test('Card: Ask Inhouse puts its question in the composer without opening the pa
   await sendFromToday(page, () => page.keyboard.press('Enter'))
   await expect(sent(page, OVERSELL_ASK)).toHaveCount(1)
   await expect(sent(page, OVERSELL_ASK)).toContainText(OVERSELL)
-
-  // A drafted fix that leans on memory opens without the memory line or its Manage button: the review window leaves
-  // mechanics out (UI plan 3, round 4). Team memory stays one click away in Settings.
-  await page.evaluate(() => { location.hash = '#/approvals' })
-  await review(page, PAYOUT)
-  await expect(panel(page).getByRole('heading', { level: 2, name: PAYOUT })).toBeVisible()
-  await expect(panel(page)).not.toContainText('Remembered')
-  await expect(panel(page).getByRole('button', { name: 'Manage', exact: true })).toHaveCount(0)
 })

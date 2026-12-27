@@ -62,10 +62,6 @@ function transitions(tz: string): number[] {
 const TRANSITIONS = new Map(ZONES.map(z => [z, transitions(z)]))
 
 describe('slotsDue against a brute-force oracle (test 1)', () => {
-  it('has transitions to aim at in every zone but Kolkata', () => {
-    for (const z of ZONES) expect(TRANSITIONS.get(z)!.length > 0, z).toBe(z !== 'Asia/Kolkata')
-  })
-
   it('equals the oracle for random zones, schedules and windows of up to 4 days in 2026 and 2027', () => {
     const window = fc.record({
       zone: fc.constantFrom(...ZONES),

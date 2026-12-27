@@ -220,8 +220,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             (every frame: the clock on every frame of the line from its first second and never back, through a
             question's wait and the resumed turn; from the click on an answer to the whole reply, on every frame the
             line or the start of the reply, live or stored, no blank frame allowed), src/screens/chat/live-render-counts.test.ts (count
-            guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows; a whole answer parses none
-            of the 25 finished ones above it, which still follow the website list and their diagrams' numbers),
+            guard: a batch of words redraws neither the thread nor its rows, in a chat of 20 rows; a whole answer parses none
+            of the 5 finished ones above it, which still follow the website list and their diagrams' numbers),
             e2e/chat-writing.spec.ts (the dots' move and seam at each state, the check at the end; the demo's Stop while
             the words come; no focus in the words' code block),
             src/state/live-words.test.ts (any split of the
@@ -1450,7 +1450,7 @@ Chat: answer actions
             a word, a `<br>` or another link touching its closing bracket, since the chat draws it as a link and never
             shows its address; not when its label holds a picture with no words, which the chat reads as an address),
             src/screens/chat/tool-links.render.test.ts (the check, then the chat part while its turn runs and once
-            done: no run the check left out as a tool link's address is ever drawn), server/outbox/tool-links.test.ts (an approved write's links), server/migrations/0917.test.ts,
+            done: no run the check left out as a tool link's address is ever drawn), server/outbox/tool-links.test.ts (an approved write's links),
             server/do/brand-agent/map-events.test.ts (a forged, unchecked or malformed stamp is dropped),
             server/db/tool-connections.test.ts (a removed connection's links go with it),
             src/screens/chat/markdown/tool-link.test.ts (the drawn link, its attributes and host; anything but the
@@ -1881,8 +1881,8 @@ Chat: runs in the background
             property), src/state/unread.test.ts (server times, one write per open, another device's open, a hidden
             tab, two writes on their way, sign out), src/agent/http/chat-client.test.ts (the open time never goes back,
             no write for a chat not saved yet),
-            server/api/chats.test.ts (route 177: own chats only, never back in time, the rev kept), server/migrations/
-            server/migrations/0909.test.ts, e2e/api/matrix.spec.ts (row 177), src/shell/asks-count.test.ts (the tasks that show Needs you)
+            server/api/chats.test.ts (route 177: own chats only, never back in time, the rev kept),
+            e2e/api/matrix.spec.ts (row 177), src/shell/asks-count.test.ts (the tasks that show Needs you)
   Gaps:     a dot from a turn that ended in the demo doesn't survive a reload (the demo keeps no turn's end)
 
 Chat: See all and management

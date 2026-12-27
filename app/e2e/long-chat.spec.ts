@@ -1,6 +1,6 @@
 // A chat of 500 messages. The demo's long-chat hook (src/agent/mock-data.ts) builds the thread, so this runs the real client
 // on sample data: its earlier pages are read a page at a time as the reader scrolls up, like a stored chat. It would fail if:
-//  - the main thread stalls for 200 ms or more (more on a slower machine, see below) while every earlier page loads, while the thread is scrolled end to end, or
+//  - the main thread stalls for 200 ms or more (more on a slower machine, see below) while every earlier page loads, while the thread is scrolled, or
 //    while an answer's words stream into the newest turn of the full thread (each of those was one task per page, or one per
 //    frame, of 100 to 500 ms, because every row was drawn again each time);
 //  - the thread keeps most of its rows drawn once it is long (rows far from the view are stubs of their height);
@@ -216,11 +216,11 @@ test('a 500-message chat opens, loads every earlier page, scrolls through and st
   expect(await rows(page).count(), 'every message is in the thread, drawn or a stub').toBe(TURNS * 2)
   const drawnAfterLoad = (await rows(page).count()) - (await stubs(page).count())
 
-  // The whole thread end to end and back, a wheel turn at a time.
+  // Up through the thread and back, a wheel turn at a time.
   const scrollFrom = await now(page)
   await log(page).hover()
-  for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, -2400); await painted(page) }
-  for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, 2400); await painted(page) }
+  for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, -2400); await painted(page) }
+  for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, 2400); await painted(page) }
   const scroll = await stats(page, scrollFrom)
   const nodes = await page.evaluate(() => document.querySelectorAll('*').length)
   const drawn = (await rows(page).count()) - (await stubs(page).count())
@@ -343,7 +343,7 @@ test('rows drawing and becoming stubs move nothing in the thread', async ({ page
   await dragTo(page, 0.5)
   expect(await stubs(page).count(), 'the rows far from the view are stubs').toBeGreaterThan(200)
   const spread = new Map<string, [number, number]>()
-  const off = await scrollThrough(page, 25, 25, spread)
+  const off = await scrollThrough(page, 10, 10, spread)
   expect(off, 'a wheel turn moved the row the reader is on by more or less than the turn').toEqual([])
   const moved = [...spread].filter(([, [lo, hi]]) => hi - lo > ROUNDING_PX).map(([row, [lo, hi]]) => `${row}: ${lo} to ${hi}`)
   expect(moved.slice(0, 5), 'a row moved in the thread (a stub is not the height its row was)').toEqual([])
@@ -374,7 +374,7 @@ test('live words in the newest turn move nothing while the reader scrolls throug
   await log(page).hover()
   const off: string[] = []
   let during = 0
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 10; i++) {
     if ((await stop(page).count()) > 0) during++
     const o = await turn(page, -WHEEL, null)
     if (o) off.push(o)

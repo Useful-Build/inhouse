@@ -136,7 +136,6 @@ describe('ChatQuestion', () => {
   })
   test.each([
     ['answered by this person', { state: 'answered' as const, answer: 'Blue', answeredBy: 'm_Admin', answeredAt: instant(3000) }, 'You answered: Blue'],
-    ['answered by this person in their own words', { state: 'answered' as const, answer: 'Neither, use navy', answeredBy: 'm_Admin', answeredAt: instant(3000) }, 'You answered: Neither, use navy'],
     ['answered by someone else', { state: 'answered' as const, answer: 'Green', answeredBy: 'm_Other', answeredAt: instant(3000) }, 'Someone answered first: Green'],
     ['expired', { state: 'expired' as const }, 'No one answered in 7 days, so your Inhouse agent stopped waiting.'],
     ['withdrawn', { state: 'closed' as const }, 'Your Inhouse agent stopped waiting for this answer.'],

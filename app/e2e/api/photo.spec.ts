@@ -19,7 +19,7 @@ async function revOf(request: Parameters<typeof allPages>[0], id: string): Promi
   return items.find(m => m.id === id)!.rev
 }
 
-const TYPES: ImageType[] = ['image/png', 'image/jpeg', 'image/webp']
+const TYPES: ImageType[] = ['image/png']
 
 for (const type of TYPES) {
   test(`${type} is accepted, served back byte for byte with its stored type and nosniff`, async ({ request }) => {

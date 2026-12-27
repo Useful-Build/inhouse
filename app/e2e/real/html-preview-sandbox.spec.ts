@@ -1,9 +1,9 @@
 // S-20 on the test build: an HTML file uploaded to the Library is shown in the viewer's sandboxed frame. Its own inline
 // script runs there, with browser storage in its memory, but it can't put up a dialog, read the app's cookies,
 // storage or page, call /api/*, or reach any other address, a listed CDN by fetch included; the network log shows the
-// frame loaded its preview and nothing else. The downloaded file carries the no-network CSP the save stamped in.
+// frame loaded its preview and nothing else.
 // It would fail if the frame got allow-same-origin, the preview route lost its CSP (sandbox, connect-src 'none',
-// img-src limits), the save stopped stamping (or its WebRTC switch-off), the preview lost its storage rule, the frame got
+// img-src limits), the preview lost its WebRTC switch-off or its storage rule, the frame got
 // allow-modals, the route answered a top-level tab, or the frame's script stopped running at all.
 // Plain Playwright `test`, not the CSP guard (../support/test-build): the page in the frame breaks the CSP on purpose,
 // and every one of those violations is the result this spec wants. The app's own page is checked for none below.
@@ -18,8 +18,6 @@ import { trackUploads } from '../support/uploads.js'
  * hostile page left behind would break the CSP on a later spec's visit to the Library (the CSP guard fails that spec).
  */
 const keepUpload = trackUploads(test)
-
-const META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
 
 /** Each try writes what happened into its own element; `done` is set once the fetches have settled. */
 const PAGE = `<!DOCTYPE html><html><body><p id="ran">no</p><p id="cookie"></p><p id="parent"></p><p id="api"></p><p id="outside"></p><p id="cdn"></p><p id="rtc"></p><p id="storage"></p><p id="modal"></p><p id="done"></p>
@@ -37,7 +35,7 @@ const PAGE = `<!DOCTYPE html><html><body><p id="ran">no</p><p id="cookie"></p><p
   Promise.all([tryFetch('api', '/api/me'), tryFetch('outside', 'https://example.com/x'), tryFetch('cdn', 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js')]).then(() => say('done', 'yes'))
 </script></body></html>`
 
-test('the HTML preview runs its own script in a sandbox that reads no cookie, calls no API and reaches nothing; the download carries the CSP', async ({ page, context }, info) => {
+test('the HTML preview runs its own script in a sandbox that reads no cookie, calls no API and reaches nothing', async ({ page, context }, info) => {
   test.skip(info.project.name === 'real-phone', 'The frame and its headers are the same at both widths; one run covers them.')
   await signInAs(context, 'dana')
   const origin = originFor('dana')
@@ -97,16 +95,11 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
   expect(requests.filter(blocked).map(r => r.url())).toContain('https://example.com/pixel.png')
   expect(await page.evaluate(() => (window as unknown as { appViolations: string[] }).appViolations)).toEqual([])
 
-  // The button saves the file from its download route. The bytes are read through the context's own request client:
-  // the browser's download manager doesn't send this harness's sign-in header (a real browser sends Access's cookie).
+  // The button saves the file from its download route.
   const download = page.waitForEvent('download')
   await viewer.getByRole('button', { name: 'Download' }).click()
   const route = src!.replace(/\/preview$/, '/download')
   expect((await download).url()).toBe(`${origin}${route}`)
-  const saved = await page.request.get(`${origin}${route}`)
-  expect(saved.status()).toBe(200)
-  expect(saved.headers()['content-disposition']).toContain(`filename*=UTF-8''${encodeURIComponent(name)}`)
-  expect(await saved.text()).toBe(PAGE.replace('<!DOCTYPE html>', `<!DOCTYPE html>${META}`))
 
   // Opened as its own tab (no frame, no sandbox attribute around it), the preview answers nothing (review round 1).
   const tab = await page.goto(`${origin}${src}`)

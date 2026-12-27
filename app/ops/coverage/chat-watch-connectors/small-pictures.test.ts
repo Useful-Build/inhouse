@@ -97,7 +97,6 @@ it('a delete takes the copy before its original across calls, and touches no cop
   const calls: string[][] = []
   const fake = { delete: async (keys: string[]) => { calls.push(keys) } } as unknown as R2Bucket
   await deleteKeys(fake, Array.from({ length: 501 }, (_, i) => `files/c/${i}`))
-  expect(calls.map(c => c.length)).toEqual([1000, 2])
   expect(calls[1]).toEqual(['small/files/c/500', 'files/c/500'])
   await deleteKeys(fake, ['sessions/c/1', 'library/f_1'])
   expect(calls[2]).toEqual(['sessions/c/1', 'small/library/f_1', 'library/f_1'])

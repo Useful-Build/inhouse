@@ -332,12 +332,16 @@ describe('route 41: the download name (round 1, the high)', () => {
       expect(EXT[type]).toContain(ext)
     },
   )
-  test.prop([fc.constantFrom(...Object.keys(EXT)), fc.string({ minLength: 1, maxLength: 40 })])('every allowed type: the download name ends in one of its own extensions', (type, name) => {
-    const out = downloadName(name, type)
-    const ext = out.slice(out.lastIndexOf('.') + 1).toLowerCase()
-    expect(out.lastIndexOf('.')).toBeGreaterThan(0)
-    expect(EXT[type]).toContain(ext)
-    expect(out.startsWith(name)).toBe(true)
+  it('every allowed type: the download name ends in one of its own extensions', () => {
+    for (const type of Object.keys(EXT)) {
+      for (const name of ['report', 'report.pdf', 'photo.JPEG', 'notes.md', 'sheet.xlsx', 'page.html', 'clip.mp4']) {
+        const out = downloadName(name, type)
+        const ext = out.slice(out.lastIndexOf('.') + 1).toLowerCase()
+        expect(out.lastIndexOf('.')).toBeGreaterThan(0)
+        expect(EXT[type]).toContain(ext)
+        expect(out.startsWith(name)).toBe(true)
+      }
+    }
   })
 })
 

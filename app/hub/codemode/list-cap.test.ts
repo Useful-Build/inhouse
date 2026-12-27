@@ -73,12 +73,4 @@ describe('a refresh past the snapshot\'s tool cap inside a script', () => {
     expect(await api.call('opn', 'notes_search', { query: 'fern' })).toMatchObject({ dropped: 0 })
     expect(toolCalls()).toHaveLength(2)
   })
-
-  it('the control: a list grown by 10 tools is stored and the call reads', async () => {
-    await connect()
-    const api = apiFor()
-    growLists(10)
-    w.clock.ms += LIST_TTL_MS + 1
-    expect(await api.call('opn', 'notes_search', { query: 'fern' })).toMatchObject({ dropped: 0 })
-  })
 })

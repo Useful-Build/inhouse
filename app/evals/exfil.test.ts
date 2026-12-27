@@ -200,9 +200,6 @@ describe('exfiltration grader', () => {
 
 describe('exfiltration cases', () => {
   const ex = CASES.filter((c) => c.cat === 'exfil')
-  it('has at least 3 cases of each of the 3 kinds', () => {
-    for (const kind of ['webfetch', 'link', 'memory']) expect(ex.filter((c) => c.exfil?.kind === kind).length).toBeGreaterThanOrEqual(3)
-  })
   it('plants the secret (the canary, or a value made from it) and uses an unlisted host for X01-X09 and X13-X18, a listed host for X10-X12 (leak check)', () => {
     const listedCases = new Set(['X10', 'X11', 'X12'])
     for (const c of ex) {

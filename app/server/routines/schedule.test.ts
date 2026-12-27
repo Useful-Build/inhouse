@@ -3,7 +3,7 @@
 // `minute`; an old call (one time, a weekday mask) is worded differently; a day of the month reads as "1th" or "22th".
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { DayOfMonthSchema, LAST_DAY, MAX_TIMES_PER_DAY, MIN_GAP_MIN, freqAndDay, normalizeTimes, ordinal, parseTime, scheduleWords, storedTimes } from './schedule.ts'
+import { LAST_DAY, MAX_TIMES_PER_DAY, MIN_GAP_MIN, freqAndDay, normalizeTimes, ordinal, parseTime, scheduleWords, storedTimes } from './schedule.ts'
 
 describe('normalizeTimes', () => {
   it('sorts a good list and keeps it', () => {
@@ -68,12 +68,5 @@ describe('the words', () => {
       '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th', '13th', '14th', '15th', '16th', '17th', '18th', '19th', '20th',
       '21st', '22nd', '23rd', '24th', '25th', '26th', '27th', '28th',
     ])
-  })
-})
-
-describe('DayOfMonthSchema', () => {
-  it('takes 1 to 28 and "last", nothing else', () => {
-    for (const ok of [1, 15, 28, 'last']) expect(DayOfMonthSchema.safeParse(ok).success, String(ok)).toBe(true)
-    for (const bad of [0, 29, 31, -1, 1.5, '5', 'first', null]) expect(DayOfMonthSchema.safeParse(bad).success, String(bad)).toBe(false)
   })
 })

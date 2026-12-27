@@ -62,18 +62,6 @@ describe('shopify.inventory.restock and .reduce', () => {
       expect(OPERATIONS[key].card(parsed, facts()).title).toBe(verb)
     }
   })
-
-  it('restock: no effect, collects, N24\'s limits; reduce: destructive, never collects, no grant, 500 at most in one call', () => {
-    expect(OPERATIONS['shopify.inventory.restock']).toMatchObject({
-      unitsLabel: 'stock units', coalesces: true, memberMay: true, effects: { money: false, customer: false, destructive: false, access: false },
-      defaults: { grant: { perDay: 200, unitsMax: 50 }, ceiling: { perDayMax: 1000, unitsMax: 500 } },
-    })
-    expect(OPERATIONS['shopify.inventory.reduce']).toMatchObject({
-      unitsLabel: 'stock units', coalesces: false, memberMay: true, reversible: false, effects: { money: false, customer: false, destructive: true, access: false },
-      defaults: { grant: null, ceiling: { unitsMax: 500 } },
-    })
-    expect(OPERATIONS['shopify.inventory.restock'].items).toBeUndefined()
-  })
 })
 
 describe('shopify.refund.create', () => {

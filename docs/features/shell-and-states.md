@@ -370,7 +370,7 @@ Navigation: palette and shortcuts
             and tasks open; Escape returns focus; shortcuts skip fields except Cmd+K; the palette
             loads the first time it opens or once the browser is idle (not with Today's first load); Cmd+K before it has
             loaded opens it as soon as its chunk is in
-  Covered:  e2e/navigation.spec.ts, e2e/palette-tabs.spec.ts, src/overlays/palette-view.test.ts,
+  Covered:  e2e/navigation.spec.ts, src/overlays/palette-view.test.ts,
             src/screens/chat/ChatList.paging.test.ts (older tasks, a failed page and its retry),
             src/lib/format.short-ago.test.ts, build-support/entry-graph.test.ts (the palette, cmdk and the base Code
             Block stay out of the entry)

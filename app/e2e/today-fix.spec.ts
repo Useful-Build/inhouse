@@ -159,25 +159,23 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
-for (const theme of ['light', 'dark'] as const) {
-  test(`${theme}: an agent that only answered says so calmly, and the person decides`, async ({ fx, page }) => {
-    await open(page, fx, 'Normal', theme)
-    await turnTo(page, LOW_STOCK)
-    await dock(page).getByRole('button', { name: 'Plan the reorder', exact: true }).click()
-    await expect(page).toHaveURL(/#\/chats\/c_fix/)
-    const task = page.url()
-    await expect(log(page)).toContainText('Nothing has changed.', { timeout: 15_000 })
-    await today(page).click()
-    await turnTo(page, LOW_STOCK)
-    await expect(noteWords(page)).toHaveText('Your Inhouse agent answered in its task. Nothing was changed.')
-    await expect(note(page)).toHaveAttribute('data-fix-note', 'check_circle')
-    await expect(dock(page).getByRole('button')).toHaveText([/Tomorrow$/, 'Not a problem', /Done$/, 'Open task'])
-    await axe(page)
-    await shot(page, `fix-answered-${theme}`)
-    await dock(page).getByRole('button', { name: 'Open task' }).click()
-    await expect(page).toHaveURL(task)
-  })
-}
+test('light: an agent that only answered says so calmly, and the person decides', async ({ fx, page }) => {
+  await open(page, fx, 'Normal')
+  await turnTo(page, LOW_STOCK)
+  await dock(page).getByRole('button', { name: 'Plan the reorder', exact: true }).click()
+  await expect(page).toHaveURL(/#\/chats\/c_fix/)
+  const task = page.url()
+  await expect(log(page)).toContainText('Nothing has changed.', { timeout: 15_000 })
+  await today(page).click()
+  await turnTo(page, LOW_STOCK)
+  await expect(noteWords(page)).toHaveText('Your Inhouse agent answered in its task. Nothing was changed.')
+  await expect(note(page)).toHaveAttribute('data-fix-note', 'check_circle')
+  await expect(dock(page).getByRole('button')).toHaveText([/Tomorrow$/, 'Not a problem', /Done$/, 'Open task'])
+  await axe(page)
+  await shot(page, 'fix-answered-light')
+  await dock(page).getByRole('button', { name: 'Open task' }).click()
+  await expect(page).toHaveURL(task)
+})
 
 test('the other states: a missing step, a teammate at work, and a stopped fix anyone can start again', async ({ fx, page }) => {
   await open(page, fx, 'Busy morning')

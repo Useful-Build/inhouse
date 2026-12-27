@@ -257,7 +257,7 @@ Settings: Team memory
             and has no switch for it (a brand's older choice stays stored and changes nothing); Add in a task opens a new
             task holding "Remember that "
   Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5),
-            e2e/support/memory-scenarios.test.ts, src/screens/settings/memory-waiting.test.ts,
+            src/screens/settings/memory-waiting.test.ts,
             src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
             server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
             server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),
@@ -344,7 +344,7 @@ Settings: Memory
             the product the agent then refuses to save your preferences, and says why); both survive a reload and Reset
             demo clears them; Team memory is not touched; Forget works on a phone
   Covered:  e2e/settings-your-pages.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/ship/memory-skills.spec.ts (S1),
-            e2e/support/memory-scenarios.test.ts, src/agent/http/socket-client.test.ts (Undo after the forget's own live
+            src/agent/http/socket-client.test.ts (Undo after the forget's own live
             notice has read the list again, for a person's line and a team one)
 
 Settings: Inhouse agent

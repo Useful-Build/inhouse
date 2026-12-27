@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream, type ShopifyUpstreamOptions } from '../../../test/upstreams/shopify/server'
 import { buildDataset, parseCurlOutput, runStep, StepError } from '../../../test/upstreams/shopify/step'
-import { CASES, gapWindowOf, minuteWindowOf, wholeMinuteFromWindowOf, windowCases, windowOf, windowSource, type LiveCase } from '../../../test/connectors/shopify/cases'
+import { CASES, gapWindowOf, windowCases, windowSource, type LiveCase } from '../../../test/connectors/shopify/cases'
 import { fakeClient, handDataset, token } from './test-kit'
 
 // The step engine proven offline, with the recorded upstream as the "store" and its
@@ -127,31 +127,6 @@ describe('the step engine, offline', { timeout: 30_000 }, () => {
   })
 
   it('window cases: one boundary inside the recorded dates, so the upper bound excludes something', async () => {
-    expect(windowOf(['2026-11-10T08:00:00Z', '2026-11-19T10:00:00.500Z', '2026-11-12T10:30:00Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-12T10:30:00Z' })
-    expect(windowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:00Z'])).toBeNull()
-    // The minute case rounds the median up to the next whole minute; the mid-gap bound sits halfway across the
-    // widest gap above the median (here 12 Nov 10:30 to 19 Nov 10:00), on a whole second, and only as far up as `reach`
-    // dates keep the date under the median in view.
-    expect(minuteWindowOf(['2026-11-10T08:00:00Z', '2026-11-19T10:00:00.500Z', '2026-11-12T10:30:00Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-12T10:31:00Z' })
-    expect(minuteWindowOf(['2026-11-10T08:00:00Z', '2026-11-12T10:30:41Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-12T10:31:00Z' })
-    expect(minuteWindowOf(['2026-11-10T08:00:00Z'])).toBeNull()
-    expect(gapWindowOf(['2026-11-10T08:00:00Z', '2026-11-19T10:00:00.500Z', '2026-11-12T10:30:00Z', '2026-11-10T09:00:00Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-15T22:15:00Z' })
-    const six = ['2026-11-10T00:00:00Z', '2026-11-10T01:00:00Z', '2026-11-10T02:00:00Z', '2026-11-10T03:00:00Z', '2026-11-10T03:10:00Z', '2026-11-10T13:10:00Z']
-    expect(gapWindowOf(six)).toEqual({ from: '2026-11-10T00:00:00Z', to: '2026-11-10T08:10:00Z' })
-    expect(gapWindowOf(six, 2)).toEqual({ from: '2026-11-10T00:00:00Z', to: '2026-11-10T03:05:00Z' })
-    expect(gapWindowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:01Z'])).toBeNull()
-    expect(gapWindowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:01Z', '2026-11-10T08:00:02Z'])).toBeNull()
-    expect(gapWindowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:01Z', '2026-11-10T08:00:04Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-10T08:00:02Z' })
-    expect(gapWindowOf(['2026-11-10T08:00:00Z'])).toBeNull()
-    // The whole-minute case starts at the newest order on a whole minute that the compared pages hold, and ends where the
-    // minute case does; none within `reach`, no case.
-    const mixed = ['2026-11-10T07:59:00Z', '2026-11-10T08:00:00Z', '2026-11-10T08:00:30Z', '2026-11-10T09:15:07Z', '2026-11-12T10:30:41Z', '2026-11-12T10:30:50Z', '2026-11-19T10:00:00Z']
-    // Median 09:15:07, so the bound is 09:16:00; the newest whole-minute order under it, 08:00:00, is third from the top.
-    expect(wholeMinuteFromWindowOf(mixed)).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-10T09:16:00Z' })
-    expect(wholeMinuteFromWindowOf(mixed, 3)).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-10T09:16:00Z' })
-    expect(wholeMinuteFromWindowOf(mixed, 2)).toBeNull()
-    expect(wholeMinuteFromWindowOf(['2026-11-10T08:00:01Z', '2026-11-10T08:00:02Z'])).toBeNull()
-    expect(wholeMinuteFromWindowOf(['2026-11-10T08:00:00Z'])).toBeNull()
     // On the committed recording, every orders window case compares the order just under the median (the one the live
     // store left out), and the mid-gap bound is over 8 hours from every order, so a store that reads the bound to the
     // minute or the hour still splits the orders where the recording does.

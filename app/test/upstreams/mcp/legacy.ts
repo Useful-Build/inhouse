@@ -157,17 +157,3 @@ export function legacyInitialize(url: string, id: number | string = 1, version: 
     body: JSON.stringify({ jsonrpc: '2.0', id, method: 'initialize', params: { protocolVersion: version, capabilities: {}, clientInfo: { name: 'fixture-legacy-client', version: '1.0.0' } } }),
   })
 }
-
-/** A later 2025-11-25 request on a session. */
-export function legacyRequest(url: string, session: string | null, body: Record<string, unknown>, version: string = LEGACY_VERSION): Request {
-  return new Request(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json, text/event-stream',
-      'MCP-Protocol-Version': version,
-      ...(session !== null ? { 'Mcp-Session-Id': session } : {}),
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', ...body }),
-  })
-}

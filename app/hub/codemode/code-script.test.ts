@@ -49,7 +49,6 @@ describe('codeWorkerCode', () => {
       globalOutbound: null,
       env: {},
     })
-    expect(codeUserModule(code)).toBe(`export default async (shop, tools) => {\n${code}\n}\n`)
   })
 
   it('the wrapper names no server, tool or connection: `tools` answers every name through the one binding', () => {

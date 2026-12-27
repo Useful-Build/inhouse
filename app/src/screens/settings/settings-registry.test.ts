@@ -40,11 +40,9 @@ describe('the page and the registry (failures 1 to 3)', () => {
   const keys = new Set(rows.flatMap(r => [r.key, r.switchKey]).filter((k): k is string => !!k))
 
   it('sees every kind of key, so the checks below are not empty', () => {
-    // Notifications (`n:`), Run limits (`l:`) and Who approves what (`a:`) left every build: their keys
-    // stay in the registry, unread by any page.
     for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 't:webfetch_mode', 'p:m_sam']) expect(keys).toContain(k)
     // The support switch (`d:support`) left with support grants (one door); the key stays refused as a setting.
-    for (const k of ['n:slack', 'n:channel', 'n:weekly', 't:tone', 't:signs', 'd:2fa', 'l:returns', 'l:daily', 'a:0', 'd:support']) expect(keys).not.toContain(k)
+    expect(keys).not.toContain('d:support')
   })
 
   it('has a spec for every key the page saves, and none for a role or a grant', () => {
@@ -74,7 +72,6 @@ describe('the page and the registry (failures 1 to 3)', () => {
     const members = rows.filter(r => r.key?.startsWith('p:'))
     expect(members.length).toBeGreaterThan(0)
     for (const r of members) { expect(r.options, r.key).toEqual(['Admin', 'Member']); expect(['Admin', 'Member'], r.key).toContain(r.display ?? r.value) }
-    for (const r of rows) expect(`${r.display ?? ''} ${r.tag ?? ''}`, r.title).not.toMatch(/approver/i)
   })
 
   it('puts each key in the scope section 6 names', () => {

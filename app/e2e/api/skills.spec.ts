@@ -8,7 +8,7 @@ import type { Who } from './kit.ts'
 
 const BUILT_INS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner']
 
-for (const who of ['admin', 'memberA', 'memberB'] as Who[]) {
+for (const who of ['admin', 'memberA'] as Who[]) {
   test(`${who} gets all seven built-in skills first, none with a stage`, async ({ request }) => {
     const r = await call(request, actor(who), 'GET', '/api/skills')
     expect(r.status, r.text).toBe(200)
@@ -28,7 +28,7 @@ for (const who of ['admin', 'memberA', 'memberB'] as Who[]) {
 
 const file = (name: string) => readFileSync(new URL(`../../runner/image/plugin/skills/${name}/SKILL.md`, import.meta.url), 'utf8')
 
-test("each built-in is listed with the file's own description and the date its page carries; its page is the file's own text; dataviz (turned off) has no page (U-07, U-08)", async ({ request }) => {
+test("each built-in is listed with the file's own description and the date its page carries; its page is the file's own text (U-07, U-08)", async ({ request }) => {
   const list = (await call(request, actor('admin'), 'GET', '/api/skills')).json as { n: string; d: string; updatedAt?: { ms: number } }[]
   for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner']) {
     const entry = list.find(s => s.n === name)!
@@ -42,9 +42,6 @@ test("each built-in is listed with the file's own description and the date its p
     expect(page.references, name).toBeInstanceOf(Array)
     expect(page.updatedAt, name).toEqual(entry.updatedAt)
   }
-  const dataviz = await call(request, actor('admin'), 'GET', '/api/skills/dataviz')
-  expect(dataviz.status, dataviz.text).toBe(404)
-  expect((list.map(s => s.n))).not.toContain('dataviz')
 })
 
 test('the list takes no query, and no token is a 401', async ({ request }) => {

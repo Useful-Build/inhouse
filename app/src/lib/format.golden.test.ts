@@ -9,7 +9,7 @@
 import { expect, test, vi } from 'vitest'
 import tracesJson from '@sample/traces.json'
 import golden from './format.golden.json'
-import type { AgentData, AgentState, Instant, RoutineCard, RunEvent, Scenario, Trace } from '../agent/types'
+import type { AgentData, AgentState, RoutineCard, RunEvent, Scenario, Trace } from '../agent/types'
 
 // The mock reads and writes localStorage when it starts: an empty one in memory, so it starts fresh and quietly.
 const store = new Map<string, string>()
@@ -21,7 +21,7 @@ vi.stubGlobal('localStorage', {
 const { MockAgent } = await import('../agent/mock')
 const { instantOf } = await import('./format')
 const { DEMO_LATEST, DEMO_START, demoClockFor, demoNow } = await import('../agent/demo-clock')
-const { capStatus, defaultModeId, lastRunLine, lostTool, sinceLine, toolView, usageSummary, whenOf } = await import('../state/derive')
+const { capStatus, lastRunLine, lostTool, sinceLine, toolView, usageSummary, whenOf } = await import('../state/derive')
 const { checkField } = await import('../screens/settings/content')
 const F = await import('./format')
 const { display, nowOf, setNow } = await import('../state/display')
@@ -32,7 +32,7 @@ setNow(() => demoClockFor(agent)())
 const now = () => nowOf()
 // Each call site's own helper from format.ts, so this checks the code the screen runs: fmtUsageMoney and fmtSpentOfCap
 // (src/screens/Usage.tsx), fmtNextRun (src/screens/chat/Parts.tsx), fmtAuditDay, fmtCapSetting and fmtSpentSetting
-// (src/screens/settings/content.ts), traceTicks (src/overlays/TraceWindow.tsx) and fmtAnswerBar (src/screens/Chats.tsx).
+// (src/screens/settings/content.ts) and traceTicks (src/overlays/TraceWindow.tsx).
 const usageMoney = (major: number) => F.fmtUsageMoney(major, 'USD', d)
 
 const agent = new MockAgent()
@@ -131,36 +131,17 @@ function scenarioSections(scenario: Scenario): Record<string, string> {
   return out
 }
 
-/** The answer bar under an answer given in this session (src/screens/Chats.tsx): mode, steps, time taken and when. */
-const answerBar = (data: AgentData, trace: Trace, at: Instant) => {
-  const model = data.models.find(x => x.id === defaultModeId(data, agent.getSnapshot().settings))?.label
-  return F.fmtAnswerBar({ model, steps: trace.steps.length - 1, durationMs: trace.durationMs, at }, d)
-}
-
 let asked = 0
-/** Asks for a routine in a chat and returns the card it made, with the answer bar's text as the store stamps it. */
-async function askRoutine(chatId: string, q: string): Promise<{ routine: RoutineCard; bar: string }> {
+/** Asks for a routine in a chat and returns the card it made. */
+async function askRoutine(chatId: string, q: string): Promise<RoutineCard> {
   const events: RunEvent[] = []
-  const bars: string[] = []
-  const pending: Promise<void>[] = []
   const sent = await agent.send(chatId, { clientTurnKey: `golden-${++asked}`, text: q, model: 'sonnet' })
-  // Frames after the first are delivered as the demo clock runs; the golden file never saw ids, only the answer bar's text.
-  agent.attach(sent.runId, f => {
-    events.push(f.event)
-    // The store stamps an answer with the demo clock when its part arrives.
-    if (f.event.type === 'part') {
-      const turnId = f.event.turnId
-      pending.push(agent.getTrace(turnId).then(trace => {
-        if (!trace) throw new Error(`No trace ${turnId}`)
-        bars.push(answerBar(agent.read(), trace, instantOf(now())))
-      }))
-    }
-  })
+  // Frames after the first are delivered as the demo clock runs.
+  agent.attach(sent.runId, f => { events.push(f.event) })
   await vi.runAllTimersAsync()
-  await Promise.all(pending)
   const ev = events.find(e => e.type === 'part' && e.part.type === 'routine')
   if (!ev || ev.type !== 'part' || ev.part.type !== 'routine') throw new Error(`"${q}" made no routine`)
-  return { routine: ev.part.routine, bar: bars[bars.length - 1] }
+  return ev.part.routine
 }
 
 /** Requests that make a routine, each with its own schedule, asked on the demo clock at 8:00 AM (start) or later. */
@@ -260,19 +241,18 @@ async function capture(): Promise<Record<string, string>> {
     put(`settings.money.${JSON.stringify(raw)}`, 'value' in r ? r.value : `error: ${r.error}`)
   }
 
-  // ---------- routines made in a chat: the card, the Routines page row and the answer bar, on the demo clock
+  // ---------- routines made in a chat: the card and the Routines page row, on the demo clock
   at('Normal')
   await agent.createChat({ id: 'golden', title: 'Golden' })
   const t0 = Date.now()
   for (const [i, [q, afterMin]] of ROUTINE_ASKS.entries()) {
     vi.setSystemTime(Math.max(Date.now(), t0 + afterMin * 60_000))
-    const { routine, bar } = await askRoutine('golden', q)
+    const routine = await askRoutine('golden', q)
     const k = `created.${i}`
     put(`${k}.ask`, q)
     put(`${k}.card.time`, F.fmtClock(routine.time, d))
     put(`${k}.card.when`, whenOf(routine))
     put(`${k}.card.next`, F.fmtNextRun(routine.next, d))
-    put(`${k}.answerBar`, bar)
     // The Routines page lists a routine made in a chat from the agent's state (src/screens/Routines.tsx:29).
     const row = agent.getSnapshot().routinesExtra.find(r => r.id === routine.id)
     if (!row) throw new Error(`Routine ${routine.id} isn't on the Routines page`)

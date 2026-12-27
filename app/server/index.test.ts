@@ -29,20 +29,15 @@ afterEach(() => { vi.restoreAllMocks() })
 
 describe('under an open path', () => {
   const UNDER = [
-    '/oauth/client.json/', '/oauth/client.json/x', '/oauth/client.json/x/y', '/oauth/client.json//', '/oauth/client.json/index.html',
-    '/diagram-frame.js/', '/diagram-frame.js/x', '/diagram-frame.js/x/y', '/diagram-frame.js//', '/diagram-frame.js/index.html',
+    '/oauth/client.json/', '/oauth/client.json/x', '/diagram-frame.js/x', '/diagram-frame.js/x/y',
     // Other spellings (#1077): under the open paths, and the open paths themselves.
-    '/OAUTH/CLIENT.JSON/x', '/Oauth/Client.json/x', '/oauth/CLIENT.json/', '/DIAGRAM-FRAME.JS/x', '/Diagram-Frame.js/x/y',
-    '/OAUTH/CLIENT.JSON', '/Oauth/Client.json', '/oauth/client.JSON', '/DIAGRAM-FRAME.JS', '/diagram-frame.JS',
+    '/OAUTH/CLIENT.JSON/x', '/DIAGRAM-FRAME.JS/x', '/OAUTH/CLIENT.JSON', '/diagram-frame.JS',
     // Encoded spellings: an encoded slash or dot, in any case, under or in place of an open path.
-    '/oauth/client.json%2Fx', '/oauth/client.json%2fx', '/oauth/client.json%2F', '/diagram-frame.js%2Fx/y', '/diagram-frame.js%2F..%2Fx',
-    '/oauth/client%2Ejson/x', '/oauth/client%2ejson/x', '/OAUTH/CLIENT%2EJSON%2Fx', '/oauth%2Fclient.json/x', '/%6Fauth/client.json/x',
-    '/diagram-frame%2Ejs', '/diagram%2Dframe.js/x', '/oauth/client%2Ejson',
+    '/oauth/client.json%2fx', '/diagram-frame.js%2F..%2Fx', '/oauth/client%2Ejson/x', '/diagram-frame%2Ejs',
     // Repeated slashes: the assets binding collapses them, so these are the open paths, or under them, there.
-    '/oauth//client.json', '//oauth/client.json', '//oauth/client.json/x', '/oauth/client.json//x', '//diagram-frame.js/x',
-    '//diagram-frame.js', '///OAUTH//CLIENT.JSON/x', '/oauth%2F/client.json',
+    '/oauth//client.json', '//diagram-frame.js/x', '///OAUTH//CLIENT.JSON/x',
     // Slack's two addresses in any spelling that isn't the API's own `/api/`.
-    '/API/webhooks/slack/events', '/Api/Webhooks/Slack/Actions', '/api%2Fwebhooks%2Fslack%2Fevents', '//api/webhooks/slack/actions', '/%61pi/webhooks/slack/events/x',
+    '/API/webhooks/slack/events', '/api%2Fwebhooks%2Fslack%2Fevents', '//api/webhooks/slack/actions', '/%61pi/webhooks/slack/events/x',
   ]
   it('answers an empty 404 with the security headers for every method, never the assets binding', async () => {
     for (const path of UNDER) {

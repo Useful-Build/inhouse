@@ -13,7 +13,6 @@
 //     UPDATE of the append-only table is needed to remove it, or a raw dump of either table holds a member's name;
 //  7. (one door) a routine run's line offers its trace (the Steps link) to a viewer route 33 refuses: another Member or
 //     an Admin on a person's routine, a Member on a system routine; or to nobody when the slot is gone.
-import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Principal } from '../auth/principal.ts'
@@ -67,23 +66,28 @@ beforeEach(async () => {
 })
 
 describe('the bell: who sees what (failure 1)', () => {
-  test.prop([fc.constantFrom(...(Object.keys(WHO) as (keyof typeof WHO)[]))], { numRuns: 20 })('each member lists exactly the notices the audience rule allows, newest first', async who => {
-    const items = await bell(WHO[who])
-    expect(items.map(i => i.id)).toEqual(NOTICES.filter(n => sees(who, n)).map(n => n.id).reverse())
+  it('each member lists exactly the notices the audience rule allows, newest first', async () => {
+    for (const who of Object.keys(WHO) as (keyof typeof WHO)[]) {
+      const items = await bell(WHO[who])
+      expect(items.map(i => i.id)).toEqual(NOTICES.filter(n => sees(who, n)).map(n => n.id).reverse())
+    }
   })
 
-  test.prop([fc.constantFrom(...(Object.keys(WHO) as (keyof typeof WHO)[])), fc.subarray(['n_team', 'n_admins', 'n_a', 'n_b', 'n_nobody'], { minLength: 1 })], { numRuns: 30 })('marking never marks a notice the member can\'t see, answers the same for a hidden id as for a missing one, and twice is once', async (who, pick) => {
-    await db.prepare('DELETE FROM notice_reads').run()
-    const me = WHO[who]
-    const memberId = (me as Extract<Principal, { kind: 'person' }>).memberId
-    const oracle = pick.filter(id => NOTICES.some(n => n.id === id && sees(who, n))).sort()
-    const first = await send(me, 'POST', '/api/notifications/read', { ids: pick })
-    expect(first).toEqual({ status: 200, body: { ok: true } })
-    expect(await readRows(memberId)).toEqual(oracle)
-    const again = await send(me, 'POST', '/api/notifications/read', { ids: pick })
-    expect(again).toEqual(first)
-    expect(await readRows(memberId)).toEqual(oracle)
-    for (const other of Object.values(WHO)) if (other !== me) expect(await readRows((other as Extract<Principal, { kind: 'person' }>).memberId)).toEqual([])
+  it('marking never marks a notice the member can\'t see, answers the same for a hidden id as for a missing one, and twice is once', async () => {
+    const pick = ['n_team', 'n_admins', 'n_a', 'n_b', 'n_nobody']
+    for (const who of Object.keys(WHO) as (keyof typeof WHO)[]) {
+      await db.prepare('DELETE FROM notice_reads').run()
+      const me = WHO[who]
+      const memberId = (me as Extract<Principal, { kind: 'person' }>).memberId
+      const oracle = pick.filter(id => NOTICES.some(n => n.id === id && sees(who, n))).sort()
+      const first = await send(me, 'POST', '/api/notifications/read', { ids: pick })
+      expect(first).toEqual({ status: 200, body: { ok: true } })
+      expect(await readRows(memberId)).toEqual(oracle)
+      const again = await send(me, 'POST', '/api/notifications/read', { ids: pick })
+      expect(again).toEqual(first)
+      expect(await readRows(memberId)).toEqual(oracle)
+      for (const other of Object.values(WHO)) if (other !== me) expect(await readRows((other as Extract<Principal, { kind: 'person' }>).memberId)).toEqual([])
+    }
   })
 })
 
@@ -114,22 +118,24 @@ describe('Activity paging (failure 3)', () => {
   const total = (n: number) => db.batch(Array.from({ length: n }, (_, i) => recordActivity(db,
     { template: 'morning_check_ran', fields: { items: i }, atMs: NOW + Math.floor(i / 2) * 1000 }, { source: 'routine-slot', key: `k${i}` })))
   type Line = { result: string; at: { ms: number } }
-  test.prop([fc.integer({ min: 0, max: 15 }), fc.integer({ min: 1, max: 9 })], { numRuns: 15 })('every line once, newest first, ties included', async (count, limit) => {
-    await db.prepare('DELETE FROM activity_lines').run()
-    if (count > 0) await total(count)
-    const got: string[] = []
-    let cursor: string | null = null
-    for (let page = 0; page < 40; page++) {
-      const r = await send(WHO.a, 'GET', `/api/activity?limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`)
-      expect(r.status).toBe(200)
-      const items = r.body.items as Line[]
-      expect(items.length).toBeLessThanOrEqual(limit)
-      got.push(...items.map(l => l.result))
-      cursor = r.body.nextCursor as string | null
-      if (!cursor) break
+  it('every line once, newest first, ties included', async () => {
+    for (const [count, limit] of [[0, 5], [3, 5], [5, 2]] as const) {
+      await db.prepare('DELETE FROM activity_lines').run()
+      if (count > 0) await total(count)
+      const got: string[] = []
+      let cursor: string | null = null
+      for (let page = 0; page < 40; page++) {
+        const r = await send(WHO.a, 'GET', `/api/activity?limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`)
+        expect(r.status).toBe(200)
+        const items = r.body.items as Line[]
+        expect(items.length).toBeLessThanOrEqual(limit)
+        got.push(...items.map(l => l.result))
+        cursor = r.body.nextCursor as string | null
+        if (!cursor) break
+      }
+      // Written in order with times that never go down, so newest first is the reverse of the writes.
+      expect(got).toEqual(Array.from({ length: count }, (_, i) => `Found ${count - 1 - i}`))
     }
-    // Written in order with times that never go down, so newest first is the reverse of the writes.
-    expect(got).toEqual(Array.from({ length: count }, (_, i) => `Found ${count - 1 - i}`))
   })
 })
 

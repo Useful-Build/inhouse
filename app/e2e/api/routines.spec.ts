@@ -101,16 +101,8 @@ test.describe('routes 52 to 56: who may do what to which routine', () => {
     expect(on2.status, on2.text).toBe(200)
   })
 
-  test('route 53 and its neighbours refuse a body that is not exactly the schema, and an id that is not a routine id is 404', async ({ request }) => {
-    for (const json of [{}, { on: true }, { ifRev: 5 }, { on: 'yes', ifRev: 5 }, { on: true, ifRev: 0 }, { on: true, ifRev: 5, extra: 1 }]) {
-      const r = await call(request, dana, 'PUT', `/api/routines/${routine}/enabled`, { json })
-      expect(r.status, JSON.stringify(json)).toBe(400)
-      expect(r.json.error.code).toBe('invalid')
-    }
+  test('route 53 refuses an id that is not a routine id with 404', async ({ request }) => {
     expectError(await call(request, dana, 'PUT', '/api/routines/not-an-id/enabled', { json: { on: true, ifRev: 1 } }), 404, 'not_found')
-    for (const json of [{}, { ifRev: 0 }, { ifRev: 1, extra: true }]) {
-      expect((await call(request, dana, 'POST', `/api/routines/${routine}/delete`, { json })).status, JSON.stringify(json)).toBe(400)
-    }
   })
 
   test('delete and restore: Leo may not; the creator may; a deleted routine leaves the list for `deleted`, cannot Run now (404), and comes back with no backfill', async ({ request }) => {

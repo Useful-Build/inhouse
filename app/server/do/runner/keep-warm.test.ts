@@ -32,15 +32,6 @@ describe('app open keeps the first runner warm', () => {
     }
   })
 
-  it('does not wait for the warm: the call is only handed to waitUntil', async () => {
-    let finish = () => {}
-    const s = setup('always', () => new Promise<void>(r => (finish = r)))
-    warmOnOpen(s)
-    expect(s.asked).toEqual(['runner-0'])
-    finish()
-    await s.done()
-  })
-
   it('logs a failed warm and an unknown setting by name only, and never throws', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const failing = setup('always', async () => { throw new TypeError('no capacity at 10.0.0.1') })

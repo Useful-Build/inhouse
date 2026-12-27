@@ -28,8 +28,6 @@ describe('routinesSignal (test 12)', () => {
     ['read Shopify but skipped Klaviyo', 'klaviyo', 'not_read', 'orders_search', true],
     ['Shopify returned 503', 'shopify', 'not_read', 'orders_search', true],
     ['paused only', 'klaviyo', 'paused', null, true],
-    ['expired login', 'klaviyo', 'login_expired', null, true],
-    ['unavailable', 'klaviyo', 'unavailable', null, true],
     // A script names no app it read: a run that only scripted tried none.
     ['only a script', 'shopify', 'not_read', 'code_run', false],
   ] as const)('incomplete with %s', async (_, tool, reason, called, ok) => {

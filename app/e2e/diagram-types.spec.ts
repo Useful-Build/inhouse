@@ -304,11 +304,11 @@ test('Diagram cards: a figure is as wide as its natural size but never wider tha
   expect(measured, 'at least one figure had a width to measure').toBeGreaterThan(0)
 
   // A second question in the same chat: its figures are numbered on from the first answer's, not from 1 again.
-  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each diagram type')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me a chart of revenue by channel in Mermaid')
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
-  await expect(cards).toHaveCount(2 * DRAWN_DIAGRAM_TYPES.length, { timeout: 30_000 })
-  for (let i = 0; i < 2 * DRAWN_DIAGRAM_TYPES.length; i++) {
+  await expect(cards).toHaveCount(DRAWN_DIAGRAM_TYPES.length + 2, { timeout: 30_000 })
+  for (let i = 0; i < DRAWN_DIAGRAM_TYPES.length + 2; i++) {
     await expect(cards.nth(i).getByRole('region', { name: /^Diagram \d+$/ })).toHaveAttribute('aria-label', `Diagram ${i + 1}`, { timeout: 30_000 })
   }
 })

@@ -51,13 +51,8 @@ const refusedWith = (r: HubResult<unknown>): string => {
 const lines = (fx: McpFixtures, host = HOSTS.modern) => fx.log.entries.filter(e => e.host === host).map(e => `${e.method} ${e.path} ${e.rpc ?? ''} ${e.credential}`.trim())
 
 describe('the rule (runCheck)', () => {
-  const listed = (n: number): (() => Promise<Listing>) => async () => ({ ok: true, listed: n })
   const refused: () => Promise<Listing> = async () => ({ ok: false, reason: 'credential_rejected' })
   const down: () => Promise<Listing> = async () => ({ ok: false, reason: 'unreachable' })
-
-  it('one list: its count passes, whatever a list with no credential would say', async () => {
-    expect(await runCheck(listed(3))).toEqual({ ok: true, value: { listed: 3 } })
-  })
 
   it('a failed list ends it with that reason; a hub refusal is answered as it is', async () => {
     expect(refusedWith(await runCheck(refused))).toBe('credential_rejected')

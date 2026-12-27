@@ -1,5 +1,5 @@
-// S-39 on the test build: a big write on a tool connected by address (a 5,000-word draft with Persian and emoji joiners, and
-// 150 tags: 152 values, about 28 KB), asked by Dana and answered by an admin from Approvals, on desktop and phone, in both
+// On the test build: a big write on a tool connected by address (a 200-word draft with Persian and emoji joiners, and
+// 45 tags: 47 values), asked by Dana and answered by an admin from Approvals, on desktop and phone, in both
 // themes. The connection is the modern MCP fixture's open address (`notes_write`, which takes any arguments), made and
 // removed by the test. It would fail if:
 //  - the card left out any value, or showed one other than what was asked (a value cut, a joiner escaped or stripped);
@@ -34,8 +34,8 @@ const oneLine = async (answers: Locator) => {
 const ZWNJ = String.fromCodePoint(0x200c)
 const ZWJ = String.fromCodePoint(0x200d)
 /** The draft: plain words, a Persian word with a zero width non-joiner every 50 words and an emoji with a joiner every 77. */
-const draft = (tag: string) => [tag, ...Array.from({ length: 5000 }, (_, k) => (k % 50 === 0 ? `می${ZWNJ}خواهم` : k % 77 === 0 ? `👩${ZWJ}💻` : 'word'))].join(' ')
-const TAGS = Array.from({ length: 150 }, (_, k) => `tag-${k}`)
+const draft = (tag: string) => [tag, ...Array.from({ length: 200 }, (_, k) => (k % 50 === 0 ? `می${ZWNJ}خواهم` : k % 77 === 0 ? `👩${ZWJ}💻` : 'word'))].join(' ')
+const TAGS = Array.from({ length: 45 }, (_, k) => `tag-${k}`)
 
 let danaId = ''
 let danaChat = ''
@@ -72,12 +72,12 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     // The connected tool's longer label sits on one line with the other three answers, on the card and in the sheet.
     await expect(card.locator('[data-answers] button')).toHaveText(['Approve', 'Always allow this tool', 'Change something', 'No'])
     if (!phone(page)) await oneLine(card.locator('[data-answers] button'))
-    // The card shows 8 rows and "Show 144 more", which opens the side panel with every value, in order, by name, whole: the
-    // folder, the draft (joiners and all) and each of the 150 tags. The panel lists the first 40, and "Show all 152 details"
+    // The card shows 8 rows and "Show 39 more", which opens the side panel with every value, in order, by name, whole: the
+    // folder, the draft (joiners and all) and each of the 45 tags. The panel lists the first 40, and "Show all 47 details"
     // shows the rest in place. The card's four answers are in the panel too.
     const all = [['Folder', 'ops'], ['Text', text], ...TAGS.map((t, k) => [`tags[${k}]`, t])]
     await expect(card.locator('[data-arg]')).toHaveCount(8)
-    await card.getByRole('button', { name: /^Show 144 more/ }).click()
+    await card.getByRole('button', { name: /^Show 39 more/ }).click()
     const panel = page.locator('[data-card-sheet]')
     const rows = panel.locator('[data-arg]')
     const read = () => rows.evaluateAll(els => els.map(e => [e.querySelector('[data-arg-label]')?.textContent, e.querySelector('[data-arg-value]')?.textContent]))

@@ -80,7 +80,6 @@ describe("a tool's own answer: its error and its parts", () => {
     ['an embedded resource with bytes only', { type: 'resource', resource: { uri: 'file:///notes/n1.pdf', mimeType: 'application/pdf', blob: 'JVBERi0=' } }, null],
     ['a resource link', { type: 'resource_link', uri: 'https://notes.example/n1', name: 'Fern mug note', description: 'ignored', mimeType: 'text/html' }, 'Link: Fern mug note (https://notes.example/n1)'],
     ['an image', { type: 'image', data: 'AAAA', mimeType: 'image/png' }, null],
-    ['audio', { type: 'audio', data: 'AAAA', mimeType: 'audio/wav' }, null],
   ]
   it.each(PARTS)('%s', async (_name, part, text) => {
     const out = await read(answering({ content: [part] }), `${MODERN}/open/mcp`)

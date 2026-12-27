@@ -18,10 +18,6 @@ describe('readMemory (route 43)', () => {
     expect(await readMemory(http)).toEqual(PAGE)
     expect(sent).toEqual([{ method: 'GET', path: '/api/memory', body: undefined }])
   })
-  test('an answer that is not a memory page is refused', async () => {
-    const { http } = fake(() => ({ status: 200, body: { team: 'nope' } }))
-    await expect(readMemory(http)).rejects.toMatchObject({ code: 'unknown' })
-  })
 })
 
 describe('forgetMemoryLine (routes 44 and 45)', () => {

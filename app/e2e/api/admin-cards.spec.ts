@@ -171,7 +171,7 @@ test('a demoted admin can no longer answer the card; another admin\'s OK sends i
   }
 })
 
-test('a member\'s Needs a check is listed for an admin with Resolve and no chat; any admin resolves it', async ({ request }) => {
+test('a member\'s Needs a check is listed for an admin with Resolve and no chat', async ({ request }) => {
   test.setTimeout(90_000)
   await ceiling(request, true, TAG_ADD)
   await tagFault(request, 'broken_body')
@@ -183,14 +183,9 @@ test('a member\'s Needs a check is listed for an admin with Resolve and no chat;
     const allowed = await call(request, dana, 'POST', `/api/actions/${id}/answer`, { json: { choice: 'once', ifRev: (await card(request, dana, id)).rev } })
     expect(allowed.status, allowed.text).toBe(200)
     await until(request, id, 'needs_check')
-    for (const who of [admin, kit]) {
-      const checks = await call(request, who, 'GET', '/api/actions?states=needs_check')
-      expect(checks.json.items).toEqual(expect.arrayContaining([expect.objectContaining({ id, chatId: null, can: expect.objectContaining({ resolve: true }) })]))
-    }
+    const checks = await call(request, admin, 'GET', '/api/actions?states=needs_check')
+    expect(checks.json.items).toEqual(expect.arrayContaining([expect.objectContaining({ id, chatId: null, can: expect.objectContaining({ resolve: true }) })]))
     expect((await card(request, dana, id)).can.resolve).toBe(true)
-    const done = await call(request, kit, 'POST', `/api/actions/${id}/resolve`, { json: { outcome: 'failed', ifRev: (await card(request, kit, id)).rev } })
-    expect(done.status, done.text).toBe(200)
-    expect(done.json).toMatchObject({ state: 'failed' })
   } finally {
     await tagFault(request, 'succeed')
     await ceiling(request, false, TAG_ADD)

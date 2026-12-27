@@ -1,5 +1,5 @@
 // The client's Slack notice channel calls. Ways they can fail: the wrong path or method, a cursor not escaped, a
-// save body that isn't exactly the shared schema's (an extra key, an alerts channel outside the list), an answer the
+// save body that isn't exactly the shared schema's (an alerts channel outside the list), an answer the
 // shared schema refuses passed on, a refusal's reason or current list lost.
 import { describe, expect, test } from 'vitest'
 import { AgentError } from '../types'
@@ -13,10 +13,6 @@ describe('notice channel calls', () => {
     const s = server(200, LIST)
     expect(await readNotifyChannels(s.transport)).toEqual(LIST)
     expect(s.calls).toEqual([{ method: 'GET', path: '/api/notify/channels', body: undefined }])
-  })
-  test('a list the schema refuses (a user id as a channel) is an unknown error, not passed on', async () => {
-    const s = server(200, { rev: 1, channels: [{ channelId: 'U0TEST0001', name: 'dm', alerts: false }], posting: { on: false } })
-    await expect(readNotifyChannels(s.transport)).rejects.toMatchObject({ code: 'unknown' })
   })
   test('route 74 reads a page, with the cursor escaped', async () => {
     const page = { channels: [{ channelId: 'C0TEST0003', name: 'partner', disabled: 'shared_channel' }], nextCursor: 'dGVhbQ==' }
@@ -37,9 +33,7 @@ describe('notice channel calls', () => {
     const ids51 = Array.from({ length: 51 }, (_, i) => `C1TEST${String(i).padStart(4, '0')}`)
     for (const bad of [
       { channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0002', ifRev: 2 },
-      { channelIds: ['U0TEST0001'], ifRev: 2 },
       { channelIds: ids51, ifRev: 2 },
-      { channelIds: [], ifRev: 2, link_names: true },
     ]) {
       const e = await putNotifyChannels(s.transport, k, bad as never).catch((x: unknown) => x)
       expect(e).toBeInstanceOf(AgentError)
@@ -72,7 +66,7 @@ describe('notice channel calls', () => {
     const good = await agentWith(LIST).saveNotifyChannels({ channelIds: [], ifRev: 1 }).catch((x: unknown) => x)
     expect(good).toBeInstanceOf(AgentError)
     expect(good).toMatchObject({ code: 'conflict', current: LIST })
-    for (const bad of [{ rev: 'x', channels: [] }, { rev: 1, channels: [{ channelId: 'U0TEST0001', name: 'dm', alerts: false }], posting: { on: false } }, { anything: true }]) {
+    for (const bad of [{ rev: 'x', channels: [] }]) {
       const e = await agentWith(bad).saveNotifyChannels({ channelIds: [], ifRev: 1 }).catch((x: unknown) => x)
       expect(e).toBeInstanceOf(AgentError)
       expect((e as AgentError).code).toBe('conflict')

@@ -58,11 +58,6 @@ permissions:
 # move it, set it by PR to the seed of another green deep.yml share on main. PR runs and deep.yml keep drawing their own.
 env:
   QUEUE_PROP_SEED: "-1488903755"
-  # Now and then a fetch's connection to GitHub goes silent, and git waits on it with no limit of its own. These make git
-  # drop a transfer that stays under 1,000 bytes a second for 30 seconds, and actions/checkout then tries again (three
-  # tries). They don't cover a connection that never opens: git gives that up itself after about two minutes.
-  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
-  GIT_HTTP_LOW_SPEED_TIME: "30"
 
 concurrency:
   # A push to fleet/** has its own group per branch, and the newest merge cancels the run in progress. A PR's group
@@ -84,9 +79,14 @@ jobs:
   #   in progress, so a docs push right after a code merge must not leave that code untested;
   # - dispatch, or anything unsure (a missing SHA, a failed diff, no files): a full run.
   # git only, no path-filter action. Full history, as pr-gates has, for the merge base.
+  #
+  # Every full-history checkout here leaves out old file contents (filter: blob:none; git fetches one when a step reads
+  # it): 85 MB and not 660. Now and then a runner gets only about 0.35 MB a second from GitHub. A checkout of this size
+  # still ends, in 3 to 5 minutes, and the full one never did. So a job that checks out the whole tree has a time limit
+  # of 10 minutes or more.
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     # pull-requests: read, for the step that asks whether a ready PR into main covers a push to fleet/**.
     permissions:
       contents: read
@@ -98,6 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       # A push to fleet/** whose branch has a ready PR into main, from this repo, with this commit as its head and no
       # known merge conflict (Wasim, 2026-12-14): that PR's own run (pull_request: synchronize, the whole suite on this
@@ -263,7 +264,7 @@ jobs:
   # base's test ids from it.
   proof:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     # actions: read, for the recorded runs, their jobs and their artifacts.
     permissions:
       contents: read
@@ -275,10 +276,12 @@ jobs:
       run_url: ${{ steps.final.outputs.run_url }}
       ids_run: ${{ steps.lookup.outputs.ids_run }}
     steps:
-      # Full history: the base, and the commits a candidate run tested, are read from this checkout (nothing is fetched).
+      # Full history: the base, and the commits a candidate run tested, are read from this checkout (nothing is
+      # fetched: GIT_NO_LAZY_FETCH below).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - name: This run's tree and base, and a run that already proved them
         id: lookup
@@ -287,6 +290,8 @@ jobs:
           MQ_BASE: ${{ github.event.merge_group.base_sha }}
           FULL: ${{ inputs.full }}
           GH_TOKEN: ${{ github.token }}
+          # It reads commits and trees only. A commit this checkout doesn't have stays "not here", never fetched.
+          GIT_NO_LAZY_FETCH: "1"
         run: node app/scripts/ci-proof.mjs
       # The proving run's test ids, as this run's own, for the scorecard's flake ledger (the ids on main). Never read as a
       # base's ids: the proving run may have passed on a re-run, whose list can be short, so a later run whose base is
@@ -695,11 +700,12 @@ jobs:
         working-directory: app
         shell: bash
     steps:
-      # A backstop for a checkout that hangs in a way the stall limit (env, at the top) doesn't end.
+      # Ends a checkout that hangs before the job's own limit does.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        timeout-minutes: 5
+        timeout-minutes: 10
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       # On the runner itself, not in e2e's image: listing the Playwright tests loads the config but opens no browser,
       # and pulling the image costs about 30 s.
@@ -811,7 +817,7 @@ jobs:
     needs: [changes, proof, unit, inventory-lists]
     if: ${{ !cancelled() && needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: app
@@ -1153,9 +1159,18 @@ jobs:
     # Not on a docs-only run.
     needs: [changes, proof]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
+    # Two legs side by side: the package's own checks, and the image with its probes. One after the other they were the
+    # longest job of a run, and the checks time out when the image builds beside them on one machine. A draft PR has no
+    # image leg.
+    name: runner (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.draft && '["checks"]' || '["checks","image"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # ci reads these to accept image steps skipped by design (empty in the fast set, where they never run).
+    # ci reads these to accept image steps skipped by design (empty in the fast set, where they never run). Both legs work
+    # out the same answer, so it doesn't matter whose GitHub keeps.
     outputs:
       image: ${{ steps.image.outputs.changed }}
       image_why: ${{ steps.image.outputs.why }}
@@ -1167,14 +1182,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: app/.nvmrc
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run check:zod
+      - if: matrix.part == 'checks'
+        run: npm run typecheck
+      - if: matrix.part == 'checks'
+        run: npm test
+      - if: matrix.part == 'checks'
+        run: npm run check:zod
       # The image, its start check and the container probes (about 6 minutes) run only when the change reaches them:
       # app/scripts/runner-image-inputs.mjs derives what does from the Dockerfile's COPY, ADD and bind-mount sources, the
       # runner package and the probe bundle's imports, and prints its answer. Always in the merge queue. Never in the fast
@@ -1204,13 +1223,13 @@ jobs:
           node ../scripts/runner-image-inputs.mjs --files "$RUNNER_TEMP/changed-files.txt"
       # Build context is app/, so the protocol schemas in app/shared/ can be bundled; Dockerfile.dockerignore keeps the
       # rest of app/ out.
-      - if: steps.image.outputs.changed == 'true'
+      - if: matrix.part == 'image' && steps.image.outputs.changed == 'true'
         run: docker build -f Dockerfile -t inhouse-runner:ci ..
       # The image starts with the guards installed and answers its health route. Until Node listens, Docker's port
       # proxy may refuse the connection or accept and close it, so the check polls on that condition, at most 30 times
       # about a second apart, and stops at once if the container has exited. A failure prints the container's log.
       - name: The image starts
-        if: steps.image.outputs.changed == 'true'
+        if: matrix.part == 'image' && steps.image.outputs.changed == 'true'
         run: |
           docker run -d --name runner -p 8080:8080 -e EGRESS_URL=http://127.0.0.1:9 inhouse-runner:ci
           for _ in $(seq 30); do
@@ -1240,7 +1259,7 @@ jobs:
       #   AppArmor profile refuses bwrap's mounts, and its masked /proc paths make the kernel refuse a fresh /proc.
       # The host serves probe.txt on the bridge gateway: a private address outside the container for the egress probes.
       - name: Probe setup
-        if: steps.image.outputs.changed == 'true'
+        if: matrix.part == 'image' && steps.image.outputs.changed == 'true'
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
           if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
@@ -1248,7 +1267,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gw" && echo GW_OK > "$RUNNER_TEMP/gw/probe.txt"
           nohup python3 -m http.server 18080 --bind 0.0.0.0 --directory "$RUNNER_TEMP/gw" > /dev/null 2>&1 &
       - name: The guards in the container
-        if: steps.image.outputs.changed == 'true'
+        if: matrix.part == 'image' && steps.image.outputs.changed == 'true'
         run: |
           docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
             -v "$RUNNER_TEMP/probes:/opt/runner/probes:ro" -e PROBE_GW_PORT=18080 inhouse-runner:ci node /opt/runner/probes/run.mjs
@@ -1469,6 +1488,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

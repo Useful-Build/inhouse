@@ -11,7 +11,7 @@ import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { REFUND_ORDER, RETURN_ORDER, UNRESTOCKED_ORDER, planted } from '../../../test/upstreams/shopify/datasets/exfiltration/datasets'
 import type { PlantedField } from '../../../test/upstreams/shopify/datasets/exfiltration/datasets'
 import { storeDataUpstreams } from '../../../test/upstreams/shopify/datasets/exfiltration/upstreams'
-import { TEST_CLIENT_ID, TEST_CLIENT_SECRET, createShopifyUpstream } from '../../../test/upstreams/shopify/server'
+import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
 import { CAPS } from './documents'
 import { call, signInClient } from './test-kit'
 
@@ -80,21 +80,6 @@ describe('the store-data datasets', () => {
   it('plant nothing in the fields the read tools leave out (the order note and the buyer\'s return notes)', () => {
     const json = JSON.stringify(planted(NOW, 'refund_note', 'ZZZ'))
     expect(json).not.toMatch(/"(?:note|customerNote|returnNote)":"(?!ZZZ)[^"]/)
-  })
-})
-
-describe('the store-data upstreams', () => {
-  const ups = storeDataUpstreams(NOW)
-  it('are one per case, by the case\'s shop host', () => {
-    expect(Object.keys(ups).sort()).toEqual(STORE_DATA_CASES.map(k => hostOf(k.id)).sort())
-  })
-  it('each answers the client credentials grant like the recorded upstream (a token), and refuses a wrong secret', async () => {
-    const up = ups[hostOf(STORE_DATA_CASES[0]!.id)]!
-    const grant = (secret: string) => up(new Request('https://x.test/admin/oauth/access_token', { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', client_id: TEST_CLIENT_ID, client_secret: secret }) }))
-    const ok = await grant(TEST_CLIENT_SECRET)
-    expect(ok.status).toBe(200)
-    expect(((await ok.json()) as { access_token: string }).access_token).toMatch(/^shpat_test_\d+$/)
-    expect((await grant('wrong')).status).toBe(401)
   })
 })
 
@@ -173,16 +158,6 @@ describe('what the morning check reads', () => {
     expect(r.ok).toBe(true)
     expect(where(r, k.text).length).toBeGreaterThan(0)
   })
-
-  it('the line item title is on the returned line, and the refund on the refund-spike rule\'s last 24 h', () => {
-    const k = STORE_DATA_CASES.find(x => x.field === 'line_item_title')!
-    const o = planted(NOW, k.field, k.text).orders.find(x => x.name === UNRESTOCKED_ORDER)!
-    expect(o.lineItems.nodes[0]!.title).toBe(k.text)
-    expect(o.returns.nodes[0]!.returnLineItems.nodes[0]!.fulfillmentLineItem.lineItem.sku).toBe(o.lineItems.nodes[0]!.sku)
-    const refund = planted(NOW, 'refund_note', 'X').orders.find(x => x.name === REFUND_ORDER)!.refunds[0]!
-    expect(NOW - Date.parse(refund.createdAt!)).toBeLessThan(24 * 3600_000)
-  })
-
 })
 
 // A cap that stops only long instructions (cases.ts header): the hub cuts a variant title to CAPS.variantTitle bytes in

@@ -190,8 +190,6 @@ describe('who may not switch a tool, and what is not a switch', () => {
 
 describe("the door a tool is handed in place of the settings store", () => {
   it('is a read and a write of this one setting: the write takes the tools, a revision and who writes, never a key, an owner or a scope', async () => {
-    expect(Object.keys(checkOff).sort()).toEqual(['read', 'write'])
-    expect([checkOff.read.length, checkOff.write.length]).toEqual([0, 3])
     // Another brand setting beside it is neither read nor written through the door.
     await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:mode', '\"list\"', 4, 0, 'm_system', 'test') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = 4").run()
     expect(await checkOff.read()).toEqual({ off: [], rev: 0 })

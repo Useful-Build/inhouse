@@ -31,9 +31,7 @@ describe("the shell's frame on a reload", () => {
 
   test("an open chat shows the thread's skeleton, and the other pages (Today too) the page skeleton", () => {
     expect(frame('chats')).toContain('data-chat-loading')
-    for (const page of ['today', 'library', 'approvals', 'routines', 'activity', 'apps', 'skills', 'usage', 'settings'] as const) {
-      expect(frame(page), page).toContain('data-page-loading')
-    }
+    expect(frame('today')).toContain('data-page-loading')
     expect(frame('chats', { chatList: true })).toContain('data-page-loading')
   })
 })

@@ -140,7 +140,7 @@ export function windowSource(d: { orders: { processedAt: string; refunds: { crea
  * [the earliest date, the median date): one boundary inside the data, so the upper bound excludes something. Null when
  * the dates can't make such a window (fewer than two distinct values).
  */
-export function windowOf(dates: readonly string[]): { from: string; to: string } | null {
+function windowOf(dates: readonly string[]): { from: string; to: string } | null {
   const ms = sortedMs(dates)
   if (ms.length < 2) return null
   return { from: iso(second(ms[0]!)), to: iso(second(ms[Math.floor(ms.length / 2)]!)) }
@@ -171,7 +171,7 @@ const iso = (x: number) => new Date(x).toISOString().replace(/\.\d{3}Z$/, 'Z')
  * [the earliest date, the median rounded up to the next whole minute): the same orders as `windowOf` plus the median,
  * with a bound a whole minute, so a store that reads the bound to the minute reads it exactly.
  */
-export function minuteWindowOf(dates: readonly string[]): { from: string; to: string } | null {
+function minuteWindowOf(dates: readonly string[]): { from: string; to: string } | null {
   const ms = sortedMs(dates)
   if (ms.length < 2) return null
   return { from: iso(second(ms[0]!)), to: iso((Math.floor(ms[Math.floor(ms.length / 2)]! / 60_000) + 1) * 60_000) }
@@ -203,7 +203,7 @@ export function gapWindowOf(dates: readonly string[], reach = ORDER_FIRST * ORDE
  * instant, so the window lists it (as its oldest order) only if a `>=` bound keeps an order at exactly :00. Null when no
  * order among the `reach` newest under the bound sits on a whole minute.
  */
-export function wholeMinuteFromWindowOf(dates: readonly string[], reach = ORDER_FIRST * ORDER_PAGES): { from: string; to: string } | null {
+function wholeMinuteFromWindowOf(dates: readonly string[], reach = ORDER_FIRST * ORDER_PAGES): { from: string; to: string } | null {
   const ms = dates.map(d => Date.parse(d)).filter(Number.isFinite).sort((a, b) => a - b)
   if (ms.length < 2) return null
   const to = (Math.floor(ms[Math.floor(ms.length / 2)]! / 60_000) + 1) * 60_000

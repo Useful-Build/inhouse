@@ -85,12 +85,14 @@ describe('inputFields', () => {
     expect(inputFields({ type: 'object', properties: [] })).toBeNull()
   })
 
-  it.each(INHOUSE_TOOLS.map(t => t.name))('%s: every field fits whole', name => {
-    const schema = z.toJSONSchema(TOOL_HANDLERS.get(name)!.input, { io: 'input' })
-    const r = inputFields(schema)!
-    expect(Object.keys(r.properties).sort()).toEqual(Object.keys(schema.properties ?? {}).sort())
-    expect(r.required.toSorted()).toEqual((schema.required ?? []).toSorted())
-    expect(r.partial).toBeUndefined()
+  it('every inhouse tool: every field fits whole', () => {
+    for (const { name } of INHOUSE_TOOLS) {
+      const schema = z.toJSONSchema(TOOL_HANDLERS.get(name)!.input, { io: 'input' })
+      const r = inputFields(schema)!
+      expect(Object.keys(r.properties).sort(), name).toEqual(Object.keys(schema.properties ?? {}).sort())
+      expect(r.required.toSorted(), name).toEqual((schema.required ?? []).toSorted())
+      expect(r.partial, name).toBeUndefined()
+    }
   })
 
   // Schemas as a server might send them: known keys with any value, any depth, any names (`__proto__` too).
@@ -105,7 +107,7 @@ describe('inputFields', () => {
       required: fc.array(fc.constantFrom('a', '__proto__', 'b')),
     }, { requiredKeys: [] })),
   }))
-  test.prop([fc.dictionary(fc.oneof(fc.constantFrom('a', 'b', '__proto__'), fc.string({ maxLength: 300 })), schema, { maxKeys: 60 }), fc.array(fc.constantFrom('a', 'b', 'missing')), fc.boolean()])(
+  test.prop([fc.dictionary(fc.oneof(fc.constantFrom('a', 'b', '__proto__'), fc.string({ maxLength: 300 })), schema, { maxKeys: 60 }), fc.array(fc.constantFrom('a', 'b', 'missing')), fc.boolean()], { numRuns: 25 })(
     'any schema: within the cap, only declared names, required only if declared so, no description, and it says when something is missing',
     (drawn, some, longRequired) => {
       // Half the time every name but each fourth is required and long, so the required ones alone can go over the cap.

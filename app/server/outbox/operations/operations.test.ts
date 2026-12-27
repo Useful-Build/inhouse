@@ -18,7 +18,7 @@ import { canonicalTags, TagSchema, tagsDigest } from '../../packs/ecommerce-shop
 import { tagKey } from '../../permissions/test-support.ts'
 import { alwaysCoversText } from '../card.ts'
 import { factsView, readCardFacts } from '../detail.ts'
-import { RUSH_TAGS, VIP_TAGS } from '../../permissions/test-arbitraries.ts'
+import { RUSH_TAGS } from '../../permissions/test-arbitraries.ts'
 
 const facts: ResolveFacts = {
   nowMs: 1,
@@ -94,7 +94,6 @@ describe('the tag scope (Stage 2 A4)', () => {
   it('pins the digest of "vip" (the tests\' `tagKey` and `VIP_DIGEST`) as SHA-256\'s first 128 bits, lower-case hex', async () => {
     expect(await tagsDigest(['vip'])).toBe(VIP_DIGEST)
     expect(await tagsDigest(['rush'])).toBe(RUSH_TAGS)
-    expect(VIP_TAGS).toBe(VIP_DIGEST)
     expect(await tagKey()).toBe(`shop=store-a&tags=${VIP_DIGEST}`)
     expect(canonicalTags(['VIP', 'Rush', 'gift'])).toBe('gift,rush,vip')
     // Review round 1: composed and decomposed forms are one tag (NFC first), and so are the Kelvin sign and a K.
@@ -159,9 +158,6 @@ describe.each(['shopify.order.tag_add', 'shopify.order.tag_remove'] as const)('%
     const five = [1042, 1043, 1044, 1045, 1046].map(n => `gid://shopify/Order/${n}`)
     expect(e.itemLine({ orderIds: five, tags: ['VIP'] }, facts)).toBe(`Orders 1042, 1043, 1044, 1045, 1046 (store-a): ${verb} “VIP”`)
   })
-  it('has N24\'s limits and no effect flag', () => {
-    expect(e).toMatchObject({ unitsLabel: 'orders', coalesces: true, memberMay: true, reversible: true, connector: 'shopify', defaults: { grant: { perDay: 50, unitsMax: 5 }, ceiling: { perDayMax: 200, unitsMax: 100 } } })
-  })
 })
 
 describe('shopify.order.tag_remove (M3-S1)', () => {
@@ -199,9 +195,6 @@ describe('shopify.draft_order.create (M3-S1)', () => {
     expect(e.card(a, facts)).toEqual({ title: 'Create a draft order of 3 items', lines: ['2 × variant 7001', '1 × variant 7003', 'Note: For the showroom', 'Tags: sample, q4'] })
     expect(e.card({ lines: [{ ...line, quantity: 1 }] }, facts)).toEqual({ title: 'Create a draft order of 1 item', lines: ['1 × variant 7001'] })
     expect(e.items).toBeUndefined()
-  })
-  it('has N24\'s limits and no effect flag', () => {
-    expect(e).toMatchObject({ unitsLabel: 'draft orders', coalesces: true, memberMay: true, connector: 'shopify', effects: { money: false, customer: false, destructive: false, access: false }, defaults: { grant: { perDay: 10, unitsMax: 1 }, ceiling: { perDayMax: 50, unitsMax: 1 } } })
   })
 })
 

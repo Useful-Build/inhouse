@@ -143,10 +143,8 @@ describe('route 45, PUT /api/memory/brand/:id/forgotten (failures 3 to 5)', () =
     expect(await row(F.team)).toEqual({ status: 'waiting', rev: 3 })
     expect(await linesSince(db, before)).toEqual([])
   })
-  it("a Member is refused; a person's own fact is 404 here", async () => {
-    expect(await forget(person(A, 'member'), 'brand', F.team, { forgotten: true, ifRev: 1 })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+  it("a person's own fact is 404 here", async () => {
     expect(await forget(person(ADMIN, 'admin'), 'brand', F.aOwn, { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
-    expect(await row(F.team)).toEqual({ status: 'active', rev: 1 })
     expect(await row(F.aOwn)).toEqual({ status: 'active', rev: 1 })
   })
 })

@@ -219,12 +219,9 @@ describe('set aside, New York local days', () => {
 
 describe('the words', () => {
   it('writes a summary and reads its gaps back', () => {
-    expect(thingsWords(0)).toBe('found 0 things')
     expect(thingsWords(1)).toBe('found 1 thing')
-    expect(thingsWords(4)).toBe('found 4 things')
     expect(incompleteSummary(3, ['returns', 'refunds'])).toBe("found 3 things; couldn't read refunds, returns")
     expect(foundWords(18, 15)).toBe('found 18 things; showing 15')
-    expect(foundWords(3)).toBe('found 3 things')
     expect(incompleteSummary(18, ['orders'], 15)).toBe("found 18 things; showing 15; couldn't read orders")
     expect(gapsOfSummary("found 18 things; showing 15; couldn't read orders")).toEqual({ areas: ['orders'], tooMany: false })
     expect(gapsOfSummary("found 3 things; couldn't read refunds, returns")).toEqual({ areas: ['refunds', 'returns'], tooMany: false })

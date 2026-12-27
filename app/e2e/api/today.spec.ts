@@ -61,13 +61,6 @@ test.describe('routes 57 and 58 without a run', () => {
     expect(today.json.newAt && typeof today.json.newAt === 'object' && !Array.isArray(today.json.newAt)).toBe(true)
   })
 
-  test('Today build 2: the seeded check is the Store check, daily 07:30 and weekdays also 11:30, 14:00 and 18:00', () => {
-    needsLocalD1()
-    expect(readSql("SELECT name, hour, minute, more_times, more_days_mask, catch_up_within_min, rev FROM routines WHERE id = 'routine-morning-check'")).toEqual([
-      { name: 'Store check', hour: 7, minute: 30, more_times: '11:30,14:00,18:00', more_days_mask: 31, catch_up_within_min: 120, rev: 1 },
-    ])
-  })
-
   test('setting aside: an id that names nothing is 404 for every role that may write; a body that is not exactly { reason, ifRev } is 400; `declined` is not Today\'s', async ({ request }) => {
     for (const who of [dana, leo, admin]) expectError(await call(request, who, 'PUT', `/api/today/${NO_ITEM}/aside`, { json: { reason: 'snoozed', ifRev: 0 } }), 404, 'not_found')
     expectError(await call(request, dana, 'PUT', '/api/today/not-an-id/aside', { json: { reason: 'snoozed', ifRev: 0 } }), 404, 'not_found')

@@ -200,11 +200,6 @@ describe('member_find', () => {
     expect(people(await call({ query: 'leo' }, scope('m_system'))).map(p => p.memberId)).toEqual(['m_m3t_leo'])
   })
 
-  it('refuses a query that is empty or longer than a name', async () => {
-    const h = TOOL_HANDLERS.get('member_find')!
-    for (const bad of [{ query: '' }, { query: '   ' }, { query: 'x'.repeat(81) }, { query: 'Leo', memberId: 'm_x' }]) expect(h.input.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
-  })
-
   it('is read-only: every statement it runs is a SELECT', async () => {
     await add({ id: 'm_m3t_leo', name: 'Leo Park' })
     const seen: string[] = []

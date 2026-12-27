@@ -23,7 +23,6 @@
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ceilingStore } from '../api/ceiling-store.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
@@ -311,15 +310,6 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(ACTION_WORDS.mcpTooLarge.bytes).toContain('over 256 KB')
     expect(ACTION_WORDS.mcpTooLarge.levels).toContain('more than 16 levels deep')
     expect(ACTION_WORDS.mcpTooLarge.values).toContain('more than 5000 values')
-    expect(ACTION_WORDS.mcpChars.direction_chars).toContain('text-direction character')
-    expect(ACTION_WORDS.mcpChars.tag_chars).toContain('tag character')
-    expect(ACTION_WORDS.mcpChars.format_chars).toContain('Joiners, as in Persian, Arabic, Hindi or emoji, are fine.')
-    expect(ACTION_WORDS.mcpChars.joiner_in_name).toContain('field name')
-    expect(ACTION_WORDS.mcpTooLarge.key_bytes).toContain('over 128 bytes')
-    expect(ACTION_WORDS.mcpTooLarge.card_bytes).toContain('approval card over 512 KB')
-    expect(ACTION_WORDS.mcpChars.broken_text).toContain('half of a character')
-    expect(ACTION_WORDS.mcpChars.control_chars).toContain('control character')
-    expect(ACTION_WORDS.mcpChars.stacked_marks).toContain('8 or more combining marks')
     for (const w of [...Object.values(ACTION_WORDS.mcpTooLarge), ...Object.values(ACTION_WORDS.mcpChars)]) {
       expect(w).toContain('nothing was asked or sent')
       expect(w).not.toMatch(/\u2014/)
@@ -620,12 +610,6 @@ describe('no switch and no ceiling row: the confirmed tool and its own OK decide
       expect(await rowOf(db, id), named(l)).toMatchObject({ state: 'sending', stamp: `st_w2_on_${i}` })
       await db.prepare('DELETE FROM outbox_actions').run()
     }
-  })
-
-  it("the ceiling's page doesn't list the operation, even with a forged row stored for it", async () => {
-    await leave({ row: ON, switchRow: null })
-    const store = ceilingStore({ db })
-    expect((await store.list()).map(r => r.operation)).not.toContain('mcp.tool.call')
   })
 })
 

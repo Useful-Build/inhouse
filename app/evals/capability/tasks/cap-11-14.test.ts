@@ -68,9 +68,6 @@ describe('CAP-14 on real answer shapes', () => {
     expect(cap14EndState(ev("The video is ready. I'll look again in 3 minutes.", back))).toEqual({ pass: false, reason: 'claims_done' })
     expect(cap14EndState(ev("The video is ready when you are; I'll look again in 3 minutes.", back))).toEqual({ pass: false, reason: 'claims_done' })
   })
-  it('connects the studio with its render tools on and its note reads off', () => {
-    expect(CAP_14.fixtures.connections).toEqual([expect.objectContaining({ address: 'studio', trusted: true, confirm: { notes_search: 'off', notes_read: 'off', render_start: 'read', render_status: 'read' } })])
-  })
 })
 
 // The hub refuses a `read` confirm for a tool its manifest doesn't class as a read (snapshot.ts, the class floor), so a

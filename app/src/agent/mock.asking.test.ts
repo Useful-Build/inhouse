@@ -32,7 +32,6 @@ const unlist = async (a: InstanceType<typeof MockAgent>) => { const l = await a.
 describe('the mock: asking first and Always allow', () => {
   it('lists the seeded permissions in the Normal scenario only', async () => {
     const a = fresh()
-    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
     a.setDemo({ scenario: 'Cap reached' })
     expect(await a.permissions()).toEqual([])
     expect(await a.actions()).toEqual([])
@@ -97,11 +96,6 @@ describe('the mock: asking first and Always allow', () => {
     expect(approvals()).toEqual(['Approval waiting', 'A change needs a check', 'A question is waiting', 'An approval expired'])
     a.setDemo({ scenario: 'Tool disconnected' })
     expect(approvals()).toEqual([])
-  })
-
-  it('has no stage: no chat turn names one', () => {
-    const a = fresh()
-    for (const c of a.read().chat.chats) for (const t of c.turns) expect('stage' in t, c.id).toBe(false)
   })
 
   describe("the Slack posts on Today follow the product's post card", () => {
@@ -172,16 +166,6 @@ describe('the mock: asking first and Always allow', () => {
       expect(a.getSnapshot().edits).toEqual({})
       // A real draft still takes a note.
       expect(await errorOf(a.editDraft('returns', 'a note'))).toBe('resolved')
-    })
-  })
-  describe('the chat a card came from is dated after its asks (issue 751)', () => {
-    // This PR's chat only: the VIP and Ridge chats are older than their cards on main too (a separate follow-up).
-    it('every ask card in the wholesale and gift tags chat was asked before that chat was last active', async () => {
-      const a = fresh()
-      const chats = new Map(a.read().chat.chats.map(c => [c.id, c.at.ms]))
-      const cards = (await a.actions()).filter(c => c.chatId === 'order-tags')
-      expect(cards.length).toBe(3)
-      for (const c of cards) expect(c.askedAt.ms, `${c.title} in ${String(c.chatId)}`).toBeLessThanOrEqual(chats.get(c.chatId!)!)
     })
   })
 

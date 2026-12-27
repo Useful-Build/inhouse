@@ -1,4 +1,4 @@
-// Acceptance 1 and 2 in a real browser (A5: assigned to W7 PR 2): the chat socket opens under the enforced CSP (`connect-src
+// Acceptance 1 and 2 in a real browser: the chat socket opens under the enforced CSP (`connect-src
 // 'self'`, public/_headers) and carries an answer to the page. The CSP guard in ../support/test-build fails the test on any
 // violation, so a socket the policy blocked can't pass: it would be reported and the answer would never arrive. A turn needs a
 // container, so this runs on the per-PR test deployment (E2E_TEST_BUILD_REMOTE) and skips on the local test build.

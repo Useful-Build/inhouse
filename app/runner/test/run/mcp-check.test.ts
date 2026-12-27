@@ -117,13 +117,4 @@ describe('the tools check, with the real CLI', () => {
     expect(r.appsToolsSent).toBe(appsTools)
     expect(r.terminal).not.toMatchObject({ reason: 'session_crashed' })
   }, 60_000)
-
-  // Why the egress reads the hub's list at connect: the CLI calls a server whose tools/list fails connected, with no
-  // tools, so a check of the servers' status alone lets the turn go on without them. Pinned so a CLI bump that changes
-  // it shows here.
-  it("the CLI's own view: connected, and the turn runs with no apps tools, when only tools/list fails", async () => {
-    const r = await run('list-fails-after-connect')
-    expect(r.modelRequests).toBeGreaterThan(0)
-    expect(r.appsToolsSent).toBe(false)
-  }, 60_000)
 })

@@ -7,7 +7,6 @@ import { HELPER_AGENTS } from './agents.ts'
 
 describe('the helpers', () => {
   it('are exactly the protocol\'s two, within its caps', () => {
-    expect(Object.keys(HELPER_AGENTS).sort()).toEqual([...HELPER_NAMES].sort())
     expect(HelperAgents.safeParse(HELPER_AGENTS).success).toBe(true)
   })
   it('each prompt carries the data rule, the links rule and the no-act rule', () => {

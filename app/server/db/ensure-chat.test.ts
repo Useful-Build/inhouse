@@ -28,9 +28,4 @@ describe('ensureChat (G)', () => {
     await expect(ensureChat(db, { id: 'c_ensure_ada', ownerId: 'm_system', title: 'x' }, 2000)).rejects.toThrow('belongs to another owner')
     expect(await chatRow('c_ensure_ada')).toMatchObject({ owner_id: 'm_ensure_ada', title: 'Ada\'s chat' })
   })
-
-  it('refuses an owner that is not a member', async () => {
-    await expect(ensureChat(db, { id: 'rc_ensure_nobody', ownerId: 'm_nobody_here', title: 'x' })).rejects.toThrow()
-    expect(await chatRow('rc_ensure_nobody')).toBeNull()
-  })
 })

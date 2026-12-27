@@ -1,7 +1,7 @@
 // A plain answer ending live, on the test build: its turn sent no steps while it ran (no tool), so the steps row has none
 // it saw and no stored summary. The row must still show the moment the turn ends ("Worked"), its time filled in once the
-// trace (route 33) arrives, and the answer must not move: whether the turn ended done, or the person stopped it (or it
-// was interrupted) after its words came. The build has no container turns, so the test plays the
+// trace (route 33) arrives, and the answer must not move: whether the turn ended done, or the person stopped it
+// after its words came. The build has no container turns, so the test plays the
 // server's part (route 29 and the socket, as chat-files-reload.spec.ts does), and holds every trace read until it has
 // sampled the frames after the end. The page, the client, the store and the screen are the real ones.
 // It would fail if:
@@ -30,7 +30,7 @@ const TRACE = {
 
 interface Frame { steps: boolean; label: string; offset: number }
 
-for (const outcome of ['done', 'stopped', 'interrupted'] as const) test(`a plain answer shows its steps row the moment its turn ends (${outcome}), and the answer never moves`, async ({ page, context, request }) => {
+for (const outcome of ['done', 'stopped'] as const) test(`a plain answer shows its steps row the moment its turn ends (${outcome}), and the answer never moves`, async ({ page, context, request }) => {
   const chatId = await createChat(request, actor('memberA'), undefined, `Plain answer, ${outcome}`)
   const run = await fakeRun(page, chatId, RUN, TURN)
   // Every trace read held until the test lets it through.

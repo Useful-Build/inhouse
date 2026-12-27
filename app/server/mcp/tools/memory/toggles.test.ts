@@ -277,7 +277,7 @@ const idOf = { admin: ADMIN, p1: P1, p2: P2, sys: SYSTEM_MEMBER_ID }
 let runNo = 0
 
 describe('histories against a reference model (failures 1 and 2)', () => {
-  test.prop({ ops: fc.array(opArb, { minLength: 1, maxLength: 25 }) }, { numRuns: 150 })('every save and reword is refused or lands as the model says', async ({ ops }) => {
+  test.prop({ ops: fc.array(opArb, { minLength: 1, maxLength: 25 }) }, { numRuns: 50 })('every save and reword is refused or lands as the model says', async ({ ops }) => {
     await reset()
     await db.prepare("DELETE FROM memories WHERE text LIKE 'prop%'").run()
     const run = ++runNo

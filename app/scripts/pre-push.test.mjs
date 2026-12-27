@@ -183,6 +183,19 @@ test('added', () => {})
     expect(r.stdout).toBe('')
   })
 
+  test('fails when the base version of a changed test file cannot be read', () => {
+    const root = tempRepo()
+    write(root, 'app/src/example.test.ts', "it('kept', () => {})\nit('removed', () => {})\n")
+    const base = commit(root, 'base')
+    write(root, 'app/src/example.test.ts', "it('kept', () => {})\n")
+    const head = commit(root, 'head')
+    const blob = git(root, 'rev-parse', `${base}:app/src/example.test.ts`)
+    rmSync(path.join(root, '.git/objects', blob.slice(0, 2), blob.slice(2)))
+    const r = removed(root, base, head)
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain(`git show ${base}:app/src/example.test.ts failed`)
+  })
+
   test('passes when each removed title has a line added to app/test-removals.txt in the range', () => {
     const root = tempRepo()
     write(root, 'app/test-removals.txt', '# Declared test removals\n')
@@ -201,6 +214,19 @@ test('added', () => {})
     expect(r.stdout).toContain('no undeclared removals in 1 changed test file(s)')
   })
 
+  test('a test registered by a shared function is declared by its real id, group title included', () => {
+    const root = tempRepo()
+    const file = titles => `const contract = () => { ${titles.map(t => `test('${t}', () => {})`).join('; ')} }\nfor (const n of ['mock', 'http']) describe(\`contract: \${n}\`, contract)\n`
+    write(root, 'app/test-removals.txt', '# Declared test removals\n')
+    write(root, 'app/src/example.test.ts', file(['kept', 'gone', 'also gone']))
+    const base = commit(root, 'base')
+    write(root, 'app/src/example.test.ts', file(['kept']))
+    write(root, 'app/test-removals.txt', '# Declared test removals\nnode|src/example.test.ts|contract: mock > gone -- why\nnode|src/example.test.ts|contract: http > gone -- why\n')
+    const r = removed(root, base, commit(root, 'remove two, declare one'))
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain(`node|src/example.test.ts|also gone -- ${REASON}`)
+    expect(r.stderr).not.toContain('|gone')
+  })
   test('a deleted file uses the project|file line form, and its declaration passes', () => {
     const root = tempRepo()
     write(root, 'app/test-removals.txt', '# Declared test removals\n')

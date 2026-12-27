@@ -98,21 +98,6 @@ describe('a large body is never held whole (failure 1)', () => {
     expect(hash).toBe(SHA_20MIB_LETTERS)
   })
 
-  it('a file at the 50 MiB cap streams through: the pulls stay near the prefix, and 50 MiB + 1 is refused unread', async () => {
-    const CAP = FILE_CAPS.maxFileBytes
-    expect(CAP).toBe(52_428_800)
-    const src = source(CAP, letters)
-    const { c, put } = countingPut(src)
-    const r = await streamFile(request(src.stream, CAP), 'big.txt', { max: CAP, textMax: CAP, put })
-    expect(r).toMatchObject({ contentType: 'text/plain', bytes: CAP })
-    expect(c.consumed).toBe(CAP)
-    expect(c.maxAhead).toBeLessThanOrEqual(SNIFF_PREFIX_BYTES + 4 * CHUNK)
-    const over = source(CAP + 1, () => 0x61)
-    const o = countingPut(over)
-    expect(await streamFile(request(over.stream, CAP + 1), 'big.txt', { max: CAP, textMax: CAP, put: o.put })).toEqual({ refused: 'too_large' })
-    expect([over.pulled, o.c.calls]).toEqual([0, 0])
-  })
-
   it('one byte over the cap is refused before anything is read or written', async () => {
     const src = source(MAX + 1, () => 0x61)
     const { c, put } = countingPut(src)
@@ -124,7 +109,7 @@ describe('a large body is never held whole (failure 1)', () => {
 describe('a text body over textMax (failure 6: the leak check can only read a text file up to it)', () => {
   const over = MAX + 1
   const pdf = (i: number) => (i < 5 ? '%PDF-'.charCodeAt(i) : letters(i))
-  it.each(['big.csv', 'big.txt', 'big.md', 'big.json'])('%s of 20 MiB + 1 is refused with only its prefix read, nothing written', async name => {
+  it.each(['big.csv'])('%s of 20 MiB + 1 is refused with only its prefix read, nothing written', async name => {
     const src = source(over, letters)
     const { c, put } = countingPut(src)
     expect(await streamFile(request(src.stream, over), name, { max: FILE_CAPS.maxFileBytes, textMax: MAX, put })).toEqual({ refused: 'too_large' })

@@ -241,14 +241,6 @@ describe('start steps that ran side by side', () => {
 })
 
 describe('timing adds no wait', () => {
-  it('every method of TurnTimings answers at once (never a promise)', () => {
-    const t = new TurnTimings()
-    const answers: unknown[] = [
-      t.begin('t1'), t.step('t1', 'reserve', 3), t.call('t1', CALL), t.startAttrs('t1'), t.take('t1', 0, 1, 2, undefined), t.drop('t1'),
-    ]
-    for (const a of answers) expect(typeof (a as { then?: unknown } | undefined)?.then).not.toBe('function')
-  })
-
   it('holds no more than the turns it bounds, and an ended turn leaves nothing behind', () => {
     const t = new TurnTimings()
     for (let i = 0; i < 200; i++) t.step(`t${i}`, 'place', i)

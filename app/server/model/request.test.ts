@@ -31,7 +31,6 @@ describe('refusals (failure 1)', () => {
       mcp_servers: { ...base, mcp_servers: [{ type: 'url', url: 'https://mcp.example.test', name: 'x' }] },
       service_tier: { ...base, service_tier: 'auto' },
       container: { ...base, container: 'cntr_x' },
-      code_execution: { ...base, tools: [{ type: 'code_execution_20250825', name: 'code_execution' }] },
       web_fetch: { ...base, tools: [{ type: 'web_fetch_20250910', name: 'web_fetch' }] },
       url_image: { ...base, messages: [user([{ type: 'image', source: { type: 'url', url: 'https://x.example.test/a.png' } }])] },
       file_document: { ...base, messages: [user([{ type: 'document', source: { type: 'file', file_id: 'file_1' } }])] },

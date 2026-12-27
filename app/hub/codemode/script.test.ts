@@ -2,7 +2,7 @@
 // - the hub parses more than MAX_RETURN_BYTES, or trusts a non-string;
 // - an error's text is unbounded or read through a throwing getter.
 import { describe, expect, it } from 'vitest'
-import { BAD_RETURN, errorText, readReturn } from './script'
+import { errorText, readReturn } from './script'
 import { MAX_ERROR_CHARS, MAX_RETURN_BYTES } from './caps'
 
 describe('readReturn', () => {
@@ -21,7 +21,6 @@ describe('readReturn', () => {
     expect(wide.length).toBeLessThan(MAX_RETURN_BYTES)
     expect(readReturn(wide).ok).toBe(false)
     expect(readReturn('9'.repeat(MAX_RETURN_BYTES * 4)).ok).toBe(false)
-    expect(BAD_RETURN).toBe('script must return a small JSON value')
   })
 })
 

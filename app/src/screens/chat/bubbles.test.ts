@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
 import type { MessagePart } from '../../agent/types'
-import { answerText, askedAgain, noteGroups, ownCard, rowNotesOf, turnKey, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
+import { answerText, askedAgain, noteGroups, ownCard, rowNotesOf, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
 import type { TurnStep } from './view'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 
@@ -246,12 +246,5 @@ describe('asking a stopped answer again', () => {
   test('hides its words and note, and keeps the card of a change it already asked for', () => {
     const msgs = [{ id: 'q', role: 'user' as const, text: 'Tag them' }, text(0), ask(1), text(2), { id: 't1.x', role: 'event' as const, text: 'You stopped your Inhouse agent.' }]
     expect(askedAgain(msgs)).toEqual(['q', 't1.0', 't1.2', 't1.x'])
-  })
-})
-
-describe('row keys', () => {
-  test('a turn is keyed by the question before it and its place after it', () => {
-    expect(turnKey('local-k1', 0)).toBe('turn:local-k1:0')
-    expect(turnKey(null, 1)).toBe('turn:top:1')
   })
 })

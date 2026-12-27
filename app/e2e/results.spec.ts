@@ -53,6 +53,7 @@ for (const theme of ['light', 'dark'] as const) {
     await axe(page)
     await fontsReady(page)
     await page.screenshot({ path: test.info().outputPath(`results-october-${theme}.png`) })
+    if (theme === 'dark') return
 
     await sentence(page).getByRole('button', { name: '14 problems' }).click()
     await expect(rows(page)).toHaveCount(14)

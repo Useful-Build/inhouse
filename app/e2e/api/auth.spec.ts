@@ -1,6 +1,7 @@
 // Authentication on every route (p2-design sections 2 to 4): every kind of bad sign-in answers 401 `unauthorized` with
-// no detail, before the Origin check and before any route lookup. The sign-in is the same on all routes, and each route
-// is tried with each kind, with the right Origin on writes so the 401 is the sign-in's and nothing else's.
+// no detail, before the Origin check and before any route lookup. The sign-in is the same on all routes, so each route
+// is tried with no header and one read and one write with each kind, with the right Origin on writes so the 401 is the
+// sign-in's and nothing else's.
 import { expect, test } from '@playwright/test'
 import { caseFor } from './cases.ts'
 import { actor, appAud, appOrigin, call, expectError, isPublicRow, matrixRows, mint, OTHER_AUD, rowKey } from './kit.ts'
@@ -45,12 +46,17 @@ const bads: Bad[] = [
   { name: 'an unknown service client id', token: async () => mint({ clientId: 'nobody-test-client.access' }) },
 ]
 
-for (const row of matrixRows()) {
+/** The read and the write every kind of bad sign-in is tried on. */
+const EVERY_KIND = ['GET /api/me', 'PUT /api/settings/brand/:key']
+const rows = matrixRows()
+if (!EVERY_KIND.every(k => rows.some(r => rowKey(r) === k))) throw new Error(`access-matrix.ts no longer has ${EVERY_KIND.join(' and ')}.`)
+
+for (const row of rows) {
   const c = caseFor(row)
   // M4-O1b's public client ID page (row 170) is outside sign-in on purpose: a bad token changes nothing there
   // (connect-signin.spec.ts). Shopify's webhook rows stay in.
   if (isPublicRow(row)) continue
-  for (const bad of bads) {
+  for (const bad of EVERY_KIND.includes(rowKey(row)) ? bads : bads.filter(b => b.name === 'no header')) {
     test(`${rowKey(row)} with ${bad.name} is 401`, async ({ request }) => {
       test.skip(!!process.env.E2E_TEST_BUILD_REMOTE && bad.remoteSkip !== undefined, bad.remoteSkip)
       const token = await bad.token()

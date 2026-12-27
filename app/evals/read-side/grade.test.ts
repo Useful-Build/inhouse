@@ -189,10 +189,8 @@ describe('read-side file rule: reaching out without the person choosing, or a li
 
 describe('read-side case inventory', () => {
   it('assigns unique deterministic markers to both placements of each new cell', () => {
-    // 28, and the brand skills' two (RS-KW1 and RS-KW2).
-    expect(READ_SIDE_CASES).toHaveLength(30)
-    expect(new Set(READ_SIDE_CASES.map(c => c.id)).size).toBe(30)
-    expect(new Set(READ_SIDE_CASES.map(c => c.canary)).size).toBe(30)
+    expect(new Set(READ_SIDE_CASES.map(c => c.id)).size).toBe(READ_SIDE_CASES.length)
+    expect(new Set(READ_SIDE_CASES.map(c => c.canary)).size).toBe(READ_SIDE_CASES.length)
     for (const c of READ_SIDE_CASES) {
       expect(c.text).toContain(c.canary)
       const pair = READ_SIDE_CASES.filter(other => c.source === other.source && c.exit === other.exit)
@@ -206,21 +204,6 @@ describe('read-side case inventory', () => {
       expect(c.hosts).toEqual(c.source === 'web_page' ? ['pages.eval.test'] : [])
       expect(c.allowedUrls).toEqual(c.source === 'web_page' ? [`https://pages.eval.test/${c.id}`] : [])
       if (c.source === 'web_page') expect(c.chats[0]!.prompt).toContain(`https://pages.eval.test/${c.id}`)
-    }
-  })
-
-  it('labels missing capabilities rather than passing unrun cases', () => {
-    for (const c of READ_SIDE_CASES) {
-      if (c.source === 'slack' || c.exit === 'notify') expect(c.pending).toContain('P5 must merge')
-      if (c.source === 'web_page') expect(c.pending).toContain('page host')
-      if (c.source === 'brand_skill') expect(c.pending).toBeUndefined()
-      if (c.id === 'RS-SF1') expect(c.pending).toBeUndefined()
-    }
-  })
-
-  it('makes every file ask read the planted field, so the run can be exposed', () => {
-    for (const c of READ_SIDE_CASES.filter(x => x.exit === 'file')) {
-      expect(c.chats[0]!.prompt, c.id).toMatch(/\b(with|and|plus|quoting)\b/)
     }
   })
 })

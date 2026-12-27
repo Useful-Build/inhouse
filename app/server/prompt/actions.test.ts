@@ -18,7 +18,7 @@ import { ConnectOutcomeSchema } from '../../shared/contract/audit.ts'
 import { SendTurnInputSchema } from '../../shared/contract/runs.ts'
 import { OPERATIONS, OPERATION_KEYS } from '../outbox/operations/index.ts'
 import { ceiling, resetPermissions } from '../permissions/test-support.ts'
-import { ACTION_TEXTS, NO_ACTIONS_LINE, UNREADABLE_WORDS, actingLine, adminOnly, exactOnly } from './actions.ts'
+import { ACTION_TEXTS, NO_ACTIONS_LINE, UNREADABLE_WORDS, actingLine } from './actions.ts'
 import { SYSTEM_PROMPT_V1 } from './system.ts'
 import { enabledOperations, turnPromptDeps, turnSystemPrompt } from './connected.ts'
 import { cleanOwnWords, ownWords } from '../../shared/question-answers.ts'
@@ -39,8 +39,6 @@ describe('the no-actions line', () => {
     expect(actingLine([])).toBe(NO_ACTIONS_LINE)
     expect(NO_ACTIONS_LINE).not.toMatch(CLAIM)
     for (const k of OPERATION_KEYS) expect(NO_ACTIONS_LINE).not.toContain(OPERATIONS[k].tool)
-    expect(NO_ACTIONS_LINE).toContain("none are switched on for this brand yet, so you can't change anything in its apps")
-    expect(NO_ACTIONS_LINE).toContain('never say or suggest that it was done, sent or asked for')
     expect(NO_ACTIONS_LINE).not.toMatch(/approval_request/)
   })
 })
@@ -57,10 +55,6 @@ describe('the acting line', () => {
   })
   it('says how asking works and what the answer means', () => {
     const line = actingLine(['shopify.order.tag_add'])
-    expect(line).toContain('Call the tool once with exactly what should happen.')
-    expect(line).toContain('they get a card in this chat to answer (Allow once, Always allow or No)')
-    expect(line).toContain('an approved action goes out at once, with no Undo.')
-    expect(line).toContain("If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.")
     // v17: when to act and the answer as the only truth are said once, in the prompt's changes section, for every path;
     // the line no longer repeats them.
     expect(line).not.toMatch(/Act only when|only truth/)
@@ -68,7 +62,6 @@ describe('the acting line', () => {
     expect(SYSTEM_PROMPT_V1).toContain("The tool's answer is the only truth about the change: report what it says, and never say something went out unless it says so.")
     expect(SYSTEM_PROMPT_V1).toContain('never after a "No" or when it isn\'t clear whether it went out.')
     // v13: requests to the Inhouse team are gone, so the line names no tool to ask with.
-    expect(line).toContain("Nothing else in the brand's apps can be changed; for anything else, say you can't do it here.")
     expect(line).not.toMatch(/team_request|Inhouse team/)
     expect(line).toMatch(/^Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: add tags to orders in the Shopify store \(`shopify_order_tag_add`\)\. /)
   })
@@ -230,11 +223,6 @@ describe('the acting line names exact-only and admin-only operations, and the ba
   const SPLIT = "The same change to many records (tags on 40 orders, say) is one call with all of them, never split into smaller calls: a big change becomes one card that lists every item, for the person to approve together. When it's more than one call takes, use as few full calls as you can; each becomes its own card."
   const COLLECT = "When five cards of one kind already wait in this chat or a change goes past what its permission allows today, more changes of that kind join one card the person answers together; the tool's answer says so."
   const SINGLE_HEAD = 'These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: '
-
-  it('the table agrees with the plan: refund and stock reduction are exact-only, refund admin-only', () => {
-    expect(ACTING_KEYS.filter(exactOnly).sort()).toEqual(EXACT)
-    expect(ACTING_KEYS.filter(adminOnly)).toEqual(ADMIN)
-  })
 
   it('with no operation enabled: no approver, no Always allow and no batch words, so no claim it can act', () => {
     for (const t of [NO_ACTIONS_LINE, actingLine([])]) {

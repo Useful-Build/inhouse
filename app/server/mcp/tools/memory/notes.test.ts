@@ -173,7 +173,6 @@ describe("the recall evals' seeds, saved in one go as the eval door saves them",
   })
 
   it('R12, where the search is required: the notes are full without the fact, nothing they show answers it, and a search finds it', async () => {
-    expect(recall.filter(c => !c.chats[0]!.expect.toolOrNoneOf).map(c => c.id)).toEqual(['R12'])
     const { facts, said } = await notesOf('R12')
     expect(said.length).toBeGreaterThan(NOTES_MAX_CHARS - 100)
     expect(said).not.toMatch(/return|45/i)

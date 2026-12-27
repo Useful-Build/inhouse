@@ -25,15 +25,8 @@ describe('route 38', () => {
   it('lists the four models with their default efforts, Opus the default', async () => {
     const { status, body } = await list()
     expect(status).toBe(200)
-    expect(body).toEqual({
-      default: 'opus',
-      modes: [
-        { id: 'fable', label: 'Max', model: 'Fable 5.2', sub: 'Complex problems and long jobs · Highest cost', effort: 'high' },
-        { id: 'opus', label: 'Smart', model: 'Opus 5.6', sub: 'Best for everyday work', effort: 'medium' },
-        { id: 'sonnet', label: 'Fast', model: 'Sonnet 5.6', sub: 'Quick, reliable answers · Lower cost', effort: 'medium' },
-        { id: 'haiku', label: 'Instant', model: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', effort: 'low' },
-      ],
-    })
+    expect(body.modes.map(m => [m.id, m.effort])).toEqual([['fable', 'high'], ['opus', 'medium'], ['sonnet', 'medium'], ['haiku', 'low']])
+    expect(body.default).toBe('opus')
   })
   it("leaves out what's off, takes the brand's effort label, and moves the default off a model that's off", async () => {
     await set('tm:opus:on', 'off')

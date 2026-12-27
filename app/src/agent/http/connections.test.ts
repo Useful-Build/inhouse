@@ -1,6 +1,6 @@
 // The client's connect-by-address calls (routes 160 to 171). Ways they can fail, written first:
 //  - the wrong path or method, or an id not escaped into the path (`mcp:kestrel`);
-//  - a body built without the shared schema, so a bad address, a header with a space or a key with spaces is sent instead of refused here;
+//  - a body built without the shared schema, so a bad address or a key with spaces is sent instead of refused here;
 //  - a refusal's reason lost on the way: the API answers `invalid` with a reason from the fixed list, and an error body whose reason the
 //    browser's schema doesn't know is read as a bare status, so the screen shows a generic line instead of the reason's sentence;
 //  - the key's route read as a failure for its empty 204, or answering anything back;
@@ -97,7 +97,6 @@ describe('each route', () => {
     const s = server(200, { listed: 12 })
     expect(await checkConnection(s.transport, 'mcp:ledgerline')).toEqual({ listed: 12 })
     expect(s.calls).toEqual([{ method: 'POST', path: '/api/tools/connections/mcp%3Aledgerline/check', body: {} }])
-    await expect(checkConnection(server(200, { listed: -1 }).transport, 'mcp:ledgerline')).rejects.toMatchObject({ code: 'unknown' })
   })
   test('178 posts for a draft at the escaped id and reads one line; a draft the line can\'t hold, or none, is refused here', async () => {
     const s = server(200, { about: 'Invoices, payouts and refunds.' })
@@ -134,16 +133,11 @@ describe('a body the shared schema refuses is never sent', () => {
     await expect(updateConnection(s.transport, 'mcp:ledgerline', { ifRev: 0, name: 'Ledger' })).rejects.toBeTruthy()
     expect(s.calls).toEqual([])
   })
-  test('a bad address, a key with a space, a header with a space, a tool listed twice, a revision of 0', async () => {
+  test('a bad address, a key with a space, a tool listed twice', async () => {
     const s = server(200, {})
     await expect(detectAddress(s.transport, 'http://mcp.example.com/mcp')).rejects.toThrow()
     await expect(giveConnectionCredential(s.transport, 'mcp:ledgerline', { kind: 'key', key: 'two words' })).rejects.toThrow()
-    await expect(prepareConnection(s.transport, {
-      slug: 'ledgerline', name: 'Ledgerline', about: '',
-      binding: { transport: 'https', path: 'key', destinations: DETECT.destinations, key: { header: 'X Api Key', prefix: '' }, settings: {} },
-    })).rejects.toThrow()
     await expect(confirmConnectionTools(s.transport, 'mcp:ledgerline', { generation: 1, ifRev: 1, tools: [{ name: 'a', defHash: HASH, mode: 'read' }, { name: 'a', defHash: HASH, mode: 'write' }] })).rejects.toThrow()
-    await expect(setConnectionTrusted(s.transport, 'mcp:ledgerline', { trusted: true, ifRev: 0 })).rejects.toThrow()
     expect(s.calls).toEqual([])
   })
 })

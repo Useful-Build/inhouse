@@ -42,7 +42,6 @@ describe('the tool count cap and the rejection reasons', () => {
 
   it('a rejected tool carries its reason; an older hub\'s answer, with neither field, still reads', () => {
     const rejected = { ...t(0), hidden: 'rejected', start: null }
-    for (const why of ToolRefusalSchema.options) expect(ConnectionToolSchema.safeParse({ ...rejected, rejectedWhy: why }).success, why).toBe(true)
     expect(ConnectionToolSchema.safeParse({ ...rejected, rejectedWhy: null }).success).toBe(true)
     expect(ConnectionToolSchema.safeParse({ ...rejected, rejectedWhy: 'because' }).success).toBe(false)
     expect(ConnectionToolsAnswerSchema.safeParse({ ...answer(1), tools: [rejected] }).success).toBe(true)

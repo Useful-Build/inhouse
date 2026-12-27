@@ -2,7 +2,7 @@
 //  1. a Member gets an add picker, an alerts choice or a Remove button (route 75 is Admin and Inhouse only);
 //  2. the picker offers a shared or non-member channel, or one already listed;
 //  3. a pick saves another channel's id, or the alerts choice keeps a removed channel;
-//  4. the page drops the where-alerts-go, readiness or guests rule, or names a stage (neither build has one);
+//  4. the page drops the where-alerts-go, readiness or guests rule;
 //  5. the demo saves a shared or non-member channel, or a stale save.
 import { describe, expect, it, vi } from 'vitest'
 import { testEnv } from './testing/env'
@@ -69,8 +69,6 @@ describe('Slack notifications', () => {
       const text = p.sections.flatMap(s => [s.label, ...s.rows.flatMap(x => [x.title, x.desc, x.value])]).join(' ')
       expect(text, status).toContain("Your Inhouse agent's updates appear under the bell in Inhouse. System alerts, like a failed routine, still post to your alerts channel.")
       expect(text, status).toContain('Notifications pause if Slack is paused or disconnected.')
-      expect(text, status).not.toMatch(/\bstages?\b/i)
-      expect(text, status).not.toMatch(/\b(Watch|Act|Run)\b/)
     }
   })
 

@@ -8,7 +8,7 @@ import { FIGURES_HOST, FIGURES_NO_REFUNDS_HOST, figuresDataset } from './dataset
 
 export type Upstream = (req: Request) => Promise<Response>
 
-export function figuresUpstreams(clock: () => number = Date.now): Record<string, Upstream> {
+function figuresUpstreams(clock: () => number = Date.now): Record<string, Upstream> {
   const lazy = (recordRefunds: boolean): Upstream => {
     let built: Upstream | undefined
     return req => (built ??= createShopifyUpstream(figuresDataset(clock(), recordRefunds)))(req)

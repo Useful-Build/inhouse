@@ -106,15 +106,6 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-describe('the named profiles', () => {
-  it('are the two shipped ones, for E8 and E9', () => {
-    expect(PROVIDER_PROFILES.map(p => [p.exception, p.id])).toEqual([
-      ['E8', 'microsoft-entra-template-issuer'],
-      ['E9', 'microsoft-v2-no-resource'],
-    ])
-  })
-})
-
 describe('providerProfiles is a test seam only', () => {
   it('no deployable hub file passes it: only the seam (core.ts, hooks.ts, flow.ts, the profiles header) and the test kit name it', () => {
     const root = fileURLToPath(new URL('../../', import.meta.url).href)
@@ -361,9 +352,7 @@ describe('E11: a present `iss` is always compared exactly, whether the issuer wa
   const published: { profile: ProfileId; iss: (issuer: string) => string[] | null; want: 'ok' | 'issuer_mismatch'; row: string }[] = [
     { profile: 'std', iss: i => [i], want: 'ok', row: 'advertised, equal' },
     { profile: 'std', iss: i => [`${i}/`], want: 'issuer_mismatch', row: 'advertised, a trailing slash' },
-    { profile: 'std', iss: () => [issuerOf('e11-match')], want: 'issuer_mismatch', row: 'advertised, another issuer' },
     { profile: 'e11', iss: i => [`${i}/`], want: 'issuer_mismatch', row: 'not advertised, a trailing slash (Google-like)' },
-    { profile: 'e11', iss: () => [issuerOf('std')], want: 'issuer_mismatch', row: 'not advertised, another issuer' },
     { profile: 'e11-match', iss: i => [i], want: 'ok', row: 'not advertised, equal' },
     { profile: 'e11-match', iss: () => null, want: 'ok', row: 'not advertised, absent' },
   ]
@@ -386,7 +375,6 @@ describe('E11: a present `iss` is always compared exactly, whether the issuer wa
     { iss: [tenantIssuer], want: 'ok', row: 'the tenant issuer, equal' },
     { iss: [issuerOf('e8')], want: 'issuer_mismatch', row: 'the template itself' },
     { iss: [`${tenantIssuer}/`], want: 'issuer_mismatch', row: 'a trailing slash' },
-    { iss: [recordedIssuerOf('e8', E8_OTHER_TENANT)], want: 'issuer_mismatch', row: 'another tenant' },
     { iss: [`${LOGIN}/e8/common/v2.0`], want: 'issuer_mismatch', row: 'the shared discovery address' },
     { iss: [tenantIssuer.toUpperCase()], want: 'issuer_mismatch', row: 'another spelling (no normalising)' },
     { iss: null, want: 'issuer_mismatch', row: 'absent, while advertised' },

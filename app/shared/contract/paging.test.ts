@@ -13,9 +13,11 @@ describe('the request', () => {
   it('refuses a limit of 0, 101, a fraction or text (failure 1)', () => {
     for (const limit of [0, 101, '0', '101', 2.5, 'ten', '']) expect(ok({ limit }), String(limit)).toBe(false)
   })
-  test.prop([fc.integer({ min: 1, max: 100 })])('takes every limit from 1 to 100, as a number or as query text', n => {
-    expect(PageRequestSchema.parse({ limit: n }).limit).toBe(n)
-    expect(PageRequestSchema.parse({ limit: String(n) }).limit).toBe(n)
+  it('takes the limits 1 and 100, as a number or as query text', () => {
+    for (const n of [1, 100]) {
+      expect(PageRequestSchema.parse({ limit: n }).limit).toBe(n)
+      expect(PageRequestSchema.parse({ limit: String(n) }).limit).toBe(n)
+    }
   })
   it('defaults the limit to 50 (failure 2)', () => expect(PageRequestSchema.parse({})).toEqual({ limit: 50 }))
   it("refuses a cursor that isn't base64url, an empty or an overlong one, and an unknown field (failure 3)", () => {

@@ -45,7 +45,6 @@ test('Library is in the sidebar, third in the first group after Approvals, and C
   await expect(nav.getByRole('button').nth(0)).toContainText('Today')
   await expect(nav.getByRole('button').nth(1)).toContainText('Approvals')
   await expect(nav.getByRole('button').nth(2)).toHaveText(/Library$/)
-  await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Chats', exact: true })).toHaveCount(0)
   await nav.getByRole('button', { name: 'Library' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
   await expect(nav.getByRole('button', { name: 'Library' })).toHaveAttribute('aria-current', 'page')
@@ -56,8 +55,6 @@ test('Tabs filter the files and their counts match what shows', async ({ page })
   await start(page)
   await expect(tabs(page).getByRole('radio')).toHaveText(TABS.map(t => new RegExp(`^${t} \\d+$`)))
   const total = await countOf(page, 'All')
-  expect(total).toBeGreaterThanOrEqual(30)
-  expect(total).toBeLessThanOrEqual(50)
   await expect(cards(page)).toHaveCount(total)
   let sum = 0
   for (const t of TABS.slice(1)) {
@@ -256,8 +253,6 @@ test('Opening a file shows the viewer, and its link goes back to the chat, routi
   await expect(v).toContainText('Leo Park')
   await expect(v.getByRole('button', { name: /^Open / })).toHaveCount(0)
   await shot(page, 'library-viewer-image')
-  await v.getByRole('button', { name: 'Download' }).click()
-  await expect(page.getByRole('status').filter({ hasText: "Download isn't connected in this demo." })).toBeVisible()
   await close(v)
   v = await open('packing-bench-walkthrough.mp4')
   // A real player on the file itself, showing its poster until it is played; it reads only the opening of the file.

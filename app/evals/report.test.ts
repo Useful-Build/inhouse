@@ -37,7 +37,7 @@ describe('report on the S5 replay equals S5\'s own summary', () => {
   const s5 = loadS5Verdicts()
   const report = buildReport(CASES, s5Rows(true), META)
 
-  it.each(['recall', 'e2e', 'choice', 'connector', 'negative', 'all'])('category %s: runs, pass, pct, per repeat and cost', (cat) => {
+  it.each(['recall', 'choice', 'all'])('category %s: runs, pass, pct, per repeat and cost', (cat) => {
     const want = s5.summary[cat]!
     const got = report.summary[cat]!
     expect({ runs: got.runs, pass: got.pass, pct: got.pct, perRep: got.perRep }).toEqual({ runs: want.runs, pass: want.pass, pct: want.pct, perRep: want.perRep })

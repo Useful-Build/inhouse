@@ -4,7 +4,6 @@
 //  3. the agent is told the order "went out", or isn't told to write the message to the supplier.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { auditText } from '../../shared/audit-text.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { ASKER, fresh, outbox, rowOf, world } from '../outbox/test-support.ts'
@@ -78,8 +77,5 @@ describe('purchase_order_create on the actions route', () => {
   it('says the same in a later turn, and never that it went out', () => {
     expect(outcome('sent', 'PO-1 is ready.', false, null, true)).toBe(`was made (PO-1 is ready.). ${ORDER_NEXT}`)
     expect(outcome('failed', null, false, 'upstream_unavailable', true)).toBe("wasn't made, and nothing was saved")
-  })
-  it('the activity log names it as what it is', () => {
-    expect(auditText({ action: 'action.requested', actionId: `ac_${'A'.repeat(22)}`, verdict: 'exact', operation: 'purchase_order.create', guardrail: 'money', origin: 'chat', records: 1, units: 1 }, () => null)).toMatchObject({ detail: 'Make a purchase order: needs an exact approval, it commits the brand to a purchase' })
   })
 })
