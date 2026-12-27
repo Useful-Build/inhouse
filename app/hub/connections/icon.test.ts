@@ -245,6 +245,14 @@ describe('a refresh', () => {
     expect(await w.core(ID).disconnect(ID)).toMatchObject({ ok: true })
     expect(record(w).icon).toEqual(icon)
   })
+
+  it('the save checks the bytes again: anything its own fetch would refuse is never kept', async () => {
+    const { w } = await world()
+    await w.core(ID).connectionOp(ID, 'iconClaim', {}, firstAdmin.memberId)
+    const bad = await w.core(ID).connectionOp(ID, 'iconSave', { mcp: ENDPOINT, found: btoa('<svg/>') }, firstAdmin.memberId)
+    expect(bad).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    expect(record(w).icon).toBeUndefined()
+  })
 })
 
 describe('an icon the server hands over in its handshake', () => {

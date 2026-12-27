@@ -333,6 +333,13 @@ describe('wireEval', () => {
 })
 
 describe('wireProof', () => {
+  it('refuses before any call when ps can\'t list the processes', async () => {
+    const calls: string[] = []
+    const raw = { current: async () => { calls.push('current'); return { status: 200, bytes: new Uint8Array(), json: {} } }, admin: async () => { calls.push('admin'); return { status: 200, bytes: new Uint8Array(), json: {} } } }
+    await expect(wireProof({ env: { ...env, INHOUSE_EVAL_D1_NAME: 'inhouse-sbx-pr7-db' }, pr: 7, api: (async () => ({ status: 200, json: {}, text: '' })) as never, raw: raw as never, scenarioOf: () => 'x', note: () => {}, run: async () => { calls.push('sql'); return [] }, ps: path.join(tmpdir(), 'no-such-ps') }))
+      .rejects.toThrow(/the process tree could not be listed .*the run stops/)
+    expect(calls).toEqual([])
+  })
   it('reaches the eval-build guard: a PR database whose deployment says evalBrand is refused before any write', async () => {
     const writes: string[] = []
     const raw = { current: async () => ({ status: 200, bytes: new Uint8Array(), json: { evalBrand: true, memberId: 'm_x' } }), admin: async () => ({ status: 200, bytes: new Uint8Array(), json: {} }) }

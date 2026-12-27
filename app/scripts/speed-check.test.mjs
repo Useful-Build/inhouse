@@ -99,6 +99,7 @@ describe('the speed bench judge', () => {
     // A call with no result has no time: read as 0 ms it would be the fastest call of the night.
     ['a tool call with no result', { send: 'tool-warm', first: 1400, timing: record(240, { user: 1, spawn: 2, first_request: 70 }, { reconnects: 0, tools: [{ at: 900, ms: 450 }, { at: 1500, ms: null }] }) }, 'a tool call had no result by the end of the turn'],
     ['a timing record with no runner part', { send: 'warm1', first: 1400, timing: { start_ms: 240 } }, "the turn's timing record has no runner part"],
+    ['a turn that ended with no timing record', { send: 'warm1', first: 1400, timing: {} }, "the turn's timing record has no runner part"],
     ['a timing record whose runner never asked the model', { send: 'warm1', first: 1400, timing: record(240, { user: 1, spawn: 2 }) }, "the turn's timing record has no runner part"],
     ['a turn that failed', { send: 'warm1', first: 1400, timing: kept(), outcome: 'failed' }, 'the turn ended failed'],
     ['a turn that never finished', { send: 'warm1', first: 1400 }, 'the turn never finished'],

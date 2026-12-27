@@ -438,3 +438,13 @@ describe('route 41: a Library delete withdraws an output (P4 W5, line A answer 4
     expect((await get(colleague, id)).status).toBe(200)
   })
 })
+
+describe("route 41: a routine run's output under a Library delete (P4 W5)", () => {
+  it('has no person as its owner (m_system), so everyone gets 404 while it is marked', async () => {
+    const chatId = await newChat('m_system')
+    const id = await savedOutput(chatId, 'outputs/r.csv', 'r,1\n', 'text/csv')
+    expect((await get(personPrincipal(OWNER, 'member'), id)).status).toBe(200)
+    await db.prepare("INSERT INTO library_marks (file_id, source, deleted_at_ms, deleted_by, rev) VALUES (?, 'chat', 10, ?, 2)").bind(id, OWNER).run()
+    for (const p of [personPrincipal(OWNER, 'member'), personPrincipal(OTHER, 'admin')]) expect((await get(p, id)).status).toBe(404)
+  })
+})

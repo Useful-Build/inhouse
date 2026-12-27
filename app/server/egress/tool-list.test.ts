@@ -113,6 +113,7 @@ describe('anything unexpected goes as it came, and says why', () => {
     ['announced twice', 'twice', withText(t => `${t}\n\n${FIRST}`)],
     ['an empty list', 'name', withText(t => t.replace(/(calling them:\n)[\s\S]*?\n\n/, '$1\n\n'))],
     ['no `system`', 'shape', { ...chat[0]!, system: undefined as never }],
+    ['`system` as one text', 'shape', { ...chat[0]!, system: 'You are Inhouse.' as never }],
     ['an answer before the announcement', 'shape', { ...chat[0]!, messages: [chat[0]!.messages[0]!, { role: 'assistant', content: 'Hi.' }, ...chat[0]!.messages] }],
   ])('%s', (_name, why, b) => {
     const r = moveToolList(b)

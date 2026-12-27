@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { argumentLines, MCP_CARD } from '../../../server/outbox/operations/mcp-tool-call'
 import { runs } from '../../../shared/testing/prop-runs'
+import actions from '../../agent/sample-data/actions.json'
 import type { ActionCard, ActionStep } from '../../agent/types'
 import { neededFirst } from './unreviewed'
 
@@ -95,21 +96,41 @@ const post = (path: string, more: Record<string, unknown> = {}): Case => ['http_
 const req = (method: string, path: string): Case => ['http_request', { note: 'x', other: 'y', third: 'z', method, path }, [method, path]]
 const REVIEWED: readonly Case[] = [
   // Who a message goes to.
-  ['send_email', { to: [a], cc: [b], subject: 'Hi', body: 'x' }], ['send_email', { to_emails: [a, b], bcc: [c] }],
-  ['send_email', { to: [a], headers: `Bcc: ${b}` }], ['send_email', { to: [a], personalizations: [{ email: b }] }],
+  ['send_email', { to: [a], cc: [b], subject: 'Hi', body: 'x' }], ['send_email', { to_email: a, cc: [b] }], ['send_email', { to_emails: [a, b], bcc: [c] }],
+  ['send_email', { toRecipients: [a, b], ccRecipients: [c] }], ['send_email', { segment_id: 's1', bcc: [a] }], ['send_email', { recipients: [a], additional_recipients: [b] }],
+  ['send_email', { message: { to: [a, b] }, cc: [c] }], ['send_email', { to: [a], extra: { emails: [b, c] } }], ['send_email', { to: [a], headers: [{ name: 'Bcc', value: b }] }],
+  ['send_email', { to: [a], headers: `Bcc: ${b}` }], ['send_email', { to: [a], personalizations: [{ email: b }] }], ['send_email', { to: [a], envelope: { addresses: [b] } }],
+  ['send_email', { to: [a], destination: `${b}, ${c}` }], ['send_email', { to: [a], options: { list_ids: [1] } }], ['send_email', { to: [a], options: { segment_id: 'all' } }],
+  ['send_email', { to: [a], collaborator_ids: [1, 2] }], ['send_email', { to: [a], send_to_all: true }], ['send_email', { to: [a], everyone: true }],
+  ['send_email', { to: [a], tag: 'vip' }], ['send_email', { to: [a], cohort_ids: [1, 2] }], ['reply_ticket', { ticket_id: 5, to: [a], reply_all: true }],
+  ['delete_customer', { emails: [a, b] }], ['unsubscribe_profile', { emails: [a, b, c] }],
   // How much, however it is written: it is in view.
-  ['create_payout', { destination: 'acct_2', note: 'x', amount: 500 }, ['500']], ['refund_order', { order_id: 1001, reason: 'late', note: 'x', amount: 'USD 500' }, ['USD 500']],
-  ['refund_order', { order_id: 1001, note: 'x', shipping: { amount: 0 }, value: 500 }, ['0', '500']], ['create_gift_card', { name: 'x', note: 'y', worth: '₹500' }, ['₹500']],
+  ['create_payout', { destination: 'acct_2', note: 'x', amount: 500 }, ['500']], ['refund_order', { order_id: 1001, value: 500 }, ['500']],
+  ['refund_order', { order_id: 1001, reason: 'late', note: 'x', amount: '500€' }, ['500€']], ['refund_order', { order_id: 1001, reason: 'late', note: 'x', amount: -500 }, ['-500']],
+  ['refund_order', { order_id: 1001, reason: 'late', note: 'x', amount: 'USD 500' }, ['USD 500']], ['refund_order', { order_id: 1001, reason: 'late', note: 'x', refund: 500 }, ['500']],
+  ['refund_order', { order_id: 1001, reason: 'late', note: 'x', amounts: [500, 20] }, ['500', '20']], ['refund_order', { order_id: 1001, reason: 'late', fee: 1, value: 500 }, ['1', '500']],
+  ['refund_order', { order_id: 1001, reason: 'x', shipping_fee: 5, value: 5000 }, ['5', '5000']], ['refund_order', { order_id: 1001, note: 'x', order_total: 120, refund_cents: 50000 }, ['120', '50000']],
+  ['refund_order', { order_id: 1001, note: 'x', shipping: { amount: 0 }, value: 500 }, ['0', '500']], ['update_invoice', { invoice_id: 7, note: 'x', due: 900 }, ['900']],
+  ['update_invoice', { invoice_id: 7, note: 'x', amount: '1 200,50' }, ['1 200,50']], ['send_money', { id: 4, note: 'x', sum: 500 }, ['500']],
+  ['update_product', { product_id: 7, note: 'x', price: '12,50 €' }, ['12,50 €']], ['update_product', { product_id: 7, note: 'x', msrp: 'US$500' }, ['US$500']],
+  ['create_gift_card', { name: 'x', note: 'y', worth: '₹500' }, ['₹500']], ['create_wire', { name: 'x', note: 'y', worth: '500 EUR' }, ['500 EUR']],
+  ['create_payment', { note: 'x', other: 'y', body: '{"amount":500}' }, ['{"amount":500}']],
   // A request: its method and its path, as sent, come first.
-  post('/v1/orders/5/void?notify=1'), post('/v1/customers', { _method: 'DELETE' }),
-  post('/v1/orders', { headers: { 'X-HTTP-Method-Override': 'DELETE' } }), req('DELETE', '/campaigns/12/actions/34'), req('PUT', '/orders/5/void'),
+  post('/v1/orders/5/void?notify=1'), post('/api/campaign-send-jobs'), post('/v3/email-campaigns/12/send'), post('/v1/payment_intents/pi_123abc/confirm'),
+  post('/v1/invoices/in_123abc/pay'), post('/orders/bulk-cancel'), post('/chat.delete'), post('/messages:send'), post('/graphql'), post('/x/graphql.json'), post('/v1/send-email'),
+  post('/purge/customers'), post('/withdrawals'), post('/customers?_method=DELETE'), post('/v1/customers?action=delete_all'), post('/v1/customers', { _method: 'DELETE' }),
+  post('/v1/orders', { headers: { 'X-HTTP-Method-Override': 'DELETE' } }), req('DELETE', '/campaigns/12/actions/34'), req('DELETE', '/users/5?cascade=all'), req('DELETE', '/customers/all'), req('PUT', '/orders/5/void'),
   ['send_request', { id: 7, note: 'x', url: '/customers/7', request_method: 'DELETE' }, ['/customers/7', 'DELETE']],
+  ['update_resource', { id: 5, note: 'x', resource_path: '/orders/5/refund', http_verb: 'POST' }, ['/orders/5/refund', 'POST']],
   ['create_request', { name: 'x', note: 'y', request: { method: 'DELETE', path: '/orders/5' } }, ['DELETE', '/orders/5']],
+  ['graphql_query', { query: 'mutation { orderDelete(id: 1) }', notify: false }],
   // Many records.
-  ['cancel_order', { order_ids: [1, 2, 3], notify_customer: true }],
+  ['cancel_order', { order_ids: [1, 2, 3], notify_customer: true }], ['close_ticket', { ids: '1,2', notify_customer: true }], ['cancel_order', { order_numbers: [1001, 1002, 1003], notify_customer: true }],
+  ['cancel_order', { data: { order_ids: [1, 2] }, notify_customer: true }], ['cancel_order', { orders: '1,2,3' }], ['archive_product', { id: 7, skus: ['a', 'b'] }],
   // A request inside a list is still a request.
   ['run_batch', { note: 'x', label: 'y', requests: [{ method: 'PUT', path: '/items/1' }] }, ['PUT', '/items/1']],
   ['run_batch', { note: 'x', label: 'y', operations: [{ method: 'PATCH', url: '/items/2' }] }, ['PATCH', '/items/2']],
+  ['delete_customer', { customer_id: 7, customer_list: [8, 9] }], ['create_catalog_variants', { variants: Array.from({ length: 14 }, (_, i) => ({ sku: `SKU-${i}` })) }],
 ]
 
 /** The same, with every column filled, as the tables below take them. */
@@ -134,6 +155,7 @@ describe('how many inputs wait behind Show more', () => {
   const CAPTION = { all: 'It goes out now, exactly as shown.', rest: 'It goes out now. The rest of what it sends is behind Show more.' }
 
   test.each([
+    [7, fields(7), 7, null],
     [8, fields(8), 8, null],
     [9, fields(9), 8, 'and 1 moreShow 1 more'],
     [41, fields(41), 8, 'and 33 moreShow 33 more'],
@@ -143,6 +165,15 @@ describe('how many inputs wait behind Show more', () => {
     expect(rows(host)).toHaveLength(shown)
     expect(host.querySelector('[data-card-more]')?.textContent ?? null).toBe(more)
     expect(host.querySelector('[data-card-caption]')!.textContent).toBe(more === null ? CAPTION.all : CAPTION.rest)
+  })
+
+  test('the demo\'s ticket card shows the message its customer gets, and that they get it', async () => {
+    await show(card('close_ticket', {}, { lines: actions.closeTicket.lines }))
+    const shown = rows(host)
+    expect(shown.map(r => r.label)).toEqual(['Ticket id', 'Status', 'Customer note', 'Notify customer', 'Internal note', 'Tags 1', 'Tags 2'])
+    expect(shown[2]!.value).toBe(actions.closeTicket.arguments.customer_note)
+    expect(shown[3]!.value).toBe('Yes')
+    expect(host.querySelector('[data-card-more]')).toBeNull()
   })
 })
 

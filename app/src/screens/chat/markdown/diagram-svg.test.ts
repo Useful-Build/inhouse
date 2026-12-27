@@ -61,6 +61,11 @@ describe('tidySvg', () => {
     expect(attrs.join(' ')).not.toContain('evil.example')
   })
 
+  it('refuses a figure that needs HTML labels, so the card shows the source', () => {
+    expect(() => tidySvg(svg('<g><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">Refund</div></foreignObject></g>'), 'Diagram 1', ID)).toThrow(/HTML labels/)
+    expect(() => tidySvg(svg('<a href="#x"><foreignObject><span>x</span></foreignObject></a>'), 'Diagram 1', ID)).toThrow(/HTML labels/)
+  })
+
   // S-02b: the card reads why from the error's type, never from its words.
   it.each([
     ['a figure that needs HTML labels', svg('<foreignObject><div>x</div></foreignObject>'), 'html'],
