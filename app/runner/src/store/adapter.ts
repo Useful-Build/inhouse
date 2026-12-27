@@ -108,6 +108,26 @@ const mainState = (entries: SessionStoreEntry[]): MainState => appended(NO_ENTRI
 
 const uuidsOf = (entries: SessionStoreEntry[]) => new Set(entries.map((e) => e.uuid).filter((u): u is string => typeof u === 'string'))
 
+type Row = SessionStoreEntry & { parentUuid?: unknown; message?: { content?: unknown } }
+const blockOf = (row: Row, type: string, field: string, id: string) =>
+  Array.isArray(row.message?.content) && (row.message.content as Record<string, unknown>[]).some((b) => b?.type === type && b[field] === id)
+
+/**
+ * `entries` without the call `toolUseId` and everything written after it on its branch (the CLI's record of the deferral,
+ * which makes a resume run the call again). The store keeps them: only what the CLI resumes from leaves them out. A call
+ * that has a result ran, so nothing is left out.
+ */
+export function withoutCall(entries: SessionStoreEntry[], toolUseId: string): SessionStoreEntry[] {
+  const rows = entries as Row[]
+  if (rows.some((e) => blockOf(e, 'tool_result', 'tool_use_id', toolUseId))) return entries
+  const dead = new Set<unknown>()
+  return rows.filter((e) => {
+    const gone = blockOf(e, 'tool_use', 'id', toolUseId) || dead.has(e.parentUuid)
+    if (gone && typeof e.uuid === 'string') dead.add(e.uuid)
+    return !gone
+  })
+}
+
 /**
  * A key as a load saw it (the delta check): its uuids and state, the id of its last part (null: none), and the
  * fingerprint of its parts up to that one.
@@ -157,6 +177,8 @@ export function createStoreAdapter(deps: {
    * session tells the root (`released.queryRan`).
    */
   onFirstCall?: () => void
+  /** Deferred calls whose question was closed unanswered (`toolUseId`s): the SDK's load of the main transcript leaves them out. */
+  dropCalls?: readonly string[]
   /** The delta check (the start's `storeDelta`): only from a Worker whose store answers `StoreLoad.delta`. Absent: off. */
   delta?: boolean
   /** The session's log (counts and kinds only, never ids or content). */
@@ -338,7 +360,8 @@ export function createStoreAdapter(deps: {
       if (r.last !== undefined && r.fingerprint !== undefined && !bases.has(keyId(key))) {
         bases.set(keyId(key), { uuids: uuidsOf(r.entries ?? []), state: mainState(r.entries ?? []), last: r.last, fingerprint: r.fingerprint, from: 0 })
       }
-      return r.entries
+      if (key.subpath !== undefined || r.entries === null) return r.entries
+      return (deps.dropCalls ?? []).reduce(withoutCall, r.entries)
     },
     async listSubkeys(key) {
       const subkeys = StoreSubkeys.parse(await post('list-subkeys', { key: { projectKey: key.projectKey, sessionId: key.sessionId } })).subkeys

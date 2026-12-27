@@ -40,8 +40,8 @@ export class Runner extends DurableObject<Env> {
     return this.#core
   }
 
-  admit(rs: RunStart, person?: string): Promise<AdmitResult> {
-    return this.#runner.admit(rs, person)
+  admit(rs: RunStart, person?: string, dropCalls?: string[]): Promise<AdmitResult> {
+    return this.#runner.admit(rs, person, dropCalls)
   }
   touch(): Promise<void> {
     return this.#runner.touch()

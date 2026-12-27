@@ -17,7 +17,7 @@ import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
 import { turnCalledWrite } from './invocations.ts'
 import { answerOff } from './called-off.ts'
-import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, STARTING_DEADLINE_MS, TURN_MAX_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
+import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, STARTING_DEADLINE_MS, TURN_MAX_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs, leaveCallOut } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import type { StartWithoutToken } from './run-start.ts'
@@ -94,6 +94,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       this.sql.exec("UPDATE turns SET outcome = 'failed', failure = ? WHERE turn_id = ?", reason, t.turn_id)
     }
     this.storeFinal(t.turn_id, 'ended', { outcome: null, failure: null, why: null }, now)
+    this.logAuditGap(t.turn_id)
     this.timings.drop(t.turn_id)
     this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
     this.d.tokens.prune(now)
@@ -103,6 +104,19 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (t.reserved > 0) this.queueSettle(t.turn_id, false)
     this.sql.exec('UPDATE chat_state SET last_at_ms = MAX(last_at_ms, ?) WHERE chat_id = ?', now, t.chat_id)
     this.advance(t.run_id)
+  }
+
+  /**
+   * Logs the audit entries the runner took (its `audit` events) that no `tool_calls` row was written for: with entries
+   * sent in the background, a root that dies loses its queue. Counts only, from the object's own rows.
+   */
+  private logAuditGap(turnId: string): void {
+    const { taken, missing } = this.sql.exec<{ taken: number; missing: number }>(
+      `SELECT COUNT(*) AS taken, COALESCE(SUM(NOT EXISTS (
+          SELECT 1 FROM turns u, json_each(u.audit_stored_json) s WHERE u.turn_id = e.turn_id
+            AND json_extract(s.value, '$[0]') = json_extract(e.json, '$.hook') AND json_extract(s.value, '$[1]') IS json_extract(e.json, '$.id'))), 0) AS missing
+        FROM turn_trace e WHERE e.turn_id = ? AND json_extract(e.json, '$.audit') IS NOT NULL`, turnId).one()
+    if (missing > 0) console.error({ event: 'audit_records_missing', turnId, taken, missing })
   }
 
   /** N4's recover rule's facts, read now (jobs/rules.ts `recoverable`). */
@@ -446,11 +460,16 @@ export class AgentCoreIngest extends AgentCoreStart {
     }
     // A deferral the chat waits on, unless its resume was already admitted (the parked turn's late `released`).
     const questionId = questionIdOf(t.turn_id)
-    // A job turn whose job has ended never parks the chat: its question went with the job, so it saves `resumable`.
-    const waiting = fresh.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionId)) === null && !this.jobs.endedJob(fresh.job_id)
+    const deferred = fresh.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionId)) === null
+      ? JSON.parse(fresh.deferred_json) as Omit<Waiting, 'questionId' | 'turnId'>
+      : null
+    // A job turn whose job has ended never parks the chat: its question went with the job, so it saves `resumable`, and
+    // the call it ends in is left out of what resumes it.
+    const waiting = deferred !== null && !this.jobs.endedJob(fresh.job_id)
+    if (deferred !== null && !waiting) leaveCallOut(this.sql, t.chat_id, deferred.toolUseId)
     const before = this.chatState(t.chat_id)
     const waitingJson = waiting
-      ? JSON.stringify({ questionId, turnId: t.turn_id, ...(JSON.parse(fresh.deferred_json!) as Omit<Waiting, 'questionId' | 'turnId'>) } satisfies Waiting)
+      ? JSON.stringify({ questionId, turnId: t.turn_id, ...deferred! } satisfies Waiting)
       : null
     // The saved notes too: a session that didn't move holds what it held before, and one that began with this turn, none.
     const notesStamp = moved ? fresh.notes_stamp : from ? before?.notes_stamp ?? null : null
