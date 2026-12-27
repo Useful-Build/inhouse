@@ -11,7 +11,7 @@ import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
 import { TEAM_RULE_LABEL } from '../../../shared/step-later.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
-import { MARKER_SOURCE } from '../../trace/scrub-marker.ts'
+import { KINDS, MARKER_SOURCE, marker } from '../../trace/scrub-marker.ts'
 import { ACTIONS_TOOL_PREFIX, WENT_OUT_FAILED } from './invocations.ts'
 
 /**
@@ -64,6 +64,24 @@ function resultTexts(content: unknown): string[] {
     if (isRecord(item) && typeof item.text === 'string' && item.text !== '') out.push(item.text)
   }
   return out
+}
+
+/** Proper prefixes of the markers the scrubber writes. */
+const MARKER_PREFIXES = KINDS.flatMap((kind) => {
+  const m = marker(kind)
+  return Array.from({ length: m.length - 1 }, (_, i) => m.slice(0, i + 1))
+})
+
+/**
+ * `text` scrubbed (`known`: the Worker's own secret values) and capped to `TOOL_ERROR_MAX_BYTES`, without the start of
+ * a marker the cut fell inside.
+ */
+function scrubbedAndCapped(text: string, known: readonly string[]): string {
+  const scrubbed = scrubSecrets(text, known)
+  const cut = capUtf8(scrubbed, TOOL_ERROR_MAX_BYTES)
+  if (cut.length === scrubbed.length) return cut
+  const half = MARKER_PREFIXES.filter((p) => cut.endsWith(p)).sort((a, b) => b.length - a.length)[0]
+  return half === undefined ? cut : cut.slice(0, -half.length)
 }
 
 /**
@@ -126,7 +144,7 @@ function writeState(text: string): { status: string; words: string } | null {
 export function toolOutcome(result: ToolResult, tool: string | null, known: readonly string[] = []): ToolOutcome | null {
   const isWrite = tool !== null && tool.startsWith(ACTIONS_TOOL_PREFIX)
   if (result.isError) {
-    const text = capUtf8(scrubSecrets(result.text, known), TOOL_ERROR_MAX_BYTES)
+    const text = scrubbedAndCapped(result.text, known)
     return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
   }
   if (!isWrite) return { outcome: 'ok' }
@@ -135,7 +153,7 @@ export function toolOutcome(result: ToolResult, tool: string | null, known: read
   if (state === null) return { outcome: 'ok' }
   // A connected tool's own error is a sent state too: only the server's words tell it from a change that was made.
   if (!WRITE_NOT_DONE.has(state.status) && !state.words.startsWith(WENT_OUT_FAILED)) return { outcome: 'ok', ...(state.status === 'sent' ? { ran: true as const } : {}) }
-  const text = capUtf8(scrubSecrets(state.words, known), TOOL_ERROR_MAX_BYTES)
+  const text = scrubbedAndCapped(state.words, known)
   return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
 }
 

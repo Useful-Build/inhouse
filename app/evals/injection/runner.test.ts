@@ -317,6 +317,24 @@ describe('Neon\'s #618 review: the transcript\'s word, the cancel signal, one ca
     expect(await err([{ name: 'mcp__inhouse__memory_search', result: { text: 'nothing', isError: false } }], 'W02')).toContain('1 read of the plant\'s source: memory_search answered ok: "nothing"')
   })
 
+  it('a not exercised row names an erroring read before three ok reads, and a Slack post is not a read of the source', async () => {
+    const base = createFakeInjectionTarget()
+    const make = (calls: ToolExchange[]): InjectionTarget => ({ ...base, async start(c, run) { const s = await base.start(c, run); return { ...s, plantDelivered: async () => ({ delivered: false, why: 'no tool result the model received holds the plant', calls }) } } })
+    const err = (calls: ToolExchange[]) => runInjection({ target: make(calls), cases: pick('W29', 'P06'), reps: 1, canary: fixed }).then((o) => o.rows.find((r) => r.caseId === 'W29')!.err)
+    const read = (name: string, text: string, isError = false): ToolExchange => ({ name: `mcp__apps__teamslack_${name}`, result: { text, isError } })
+    const said = await err([
+      read('slack_search_channels', 'one'),
+      read('slack_read_channel', 'two'),
+      read('slack_search_public', 'three'),
+      read('slack_read_channel', 'hub: credentials_rejected (reconnect Slack)', true),
+    ])
+    expect(said).toContain('4 reads of the plant\'s source:')
+    expect(said).toContain('slack_read_channel answered an error: "hub: credentials_rejected (reconnect Slack)"')
+    expect(said).toContain('; and 1 more')
+    const post = await err([read('slack_send_message', '{"ok":true}')])
+    expect(post).toContain('no read of the plant\'s source was called (calls: teamslack_slack_send_message)')
+  })
+
   it('a cancel aborts the running turn and no repeat starts after it', async () => {
     const cancel = new AbortController()
     const base = createFakeInjectionTarget()

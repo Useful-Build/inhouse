@@ -168,6 +168,9 @@ describe('a load with chunks is the load from the parts (failures 1, 2, 4)', () 
     await c.put(`${part(5).slice(0, 15)}-000001`, [{ type: 'late', uuid: 'late' }])
     expect(await used()).toBe(STORE_CHUNK_PARTS + 4 + 1)
     expect(c.h.logs).toContainEqual(expect.objectContaining({ event: 'store_chunks_stale', chunks: 1 }))
+    // The next load of the same chat finds it stale again and reads it as its parts, without logging it again.
+    expect(await used()).toBe(STORE_CHUNK_PARTS + 4 + 1)
+    expect(c.h.logs.filter(l => l.event === 'store_chunks_stale')).toHaveLength(1)
     // A part it holds gone from the listing: still ignored.
     const c2 = await chat(r2.bucket)
     await writeParts(c2, 0, STORE_CHUNK_PARTS)

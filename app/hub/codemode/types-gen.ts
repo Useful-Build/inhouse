@@ -70,14 +70,16 @@ const FORBIDDEN_POINTER_SEGMENTS = new Set(['__proto__', 'constructor', 'prototy
 
 // C0/C1 controls (after line breaks/tabs are normalized to spaces), all Unicode Format chars (\p{Cf}: zero-width
 // spaces/joiners, bidi marks/overrides/isolates, soft hyphen, Mongolian vowel separator, BOM, Arabic letter mark,
-// invisible math operators, tag chars U+E0001..U+E007F), plus U+E0000, Hangul fillers, and variation selectors.
+// invisible math operators, tag chars U+E0001..U+E007F), plus U+E0000, Hangul fillers, variation selectors,
+// non-ASCII spaces, braille pattern blank, combining grapheme joiner, and private use characters (\p{Co}).
 const INVISIBLE_OR_CONTROL_CHAR =
-  /[\u0000-\u001F\u007F-\u009F\u115F\u1160\u3164\uFFA0\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\p{Cf}]/gu
+  /[\u0000-\u001F\u007F-\u009F\u00A0\u034F\u115F\u1160\u1680\u2000-\u200A\u202F\u205F\u2800\u3000\u3164\uFFA0\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\p{Cf}\p{Co}]/gu
 
 // Characters to \u-escape inside TS string literals: backticks, DEL/C1 controls, JS line/paragraph separators,
-// Hangul fillers, variation selectors, Unicode tag block, and all \p{Cf} invisible/format/bidi characters.
+// Hangul fillers, variation selectors, Unicode tag block, non-ASCII spaces, braille blank, grapheme joiner, private
+// use, and all \p{Cf} invisible/format/bidi characters.
 const UNSAFE_STRING_LITERAL_CHAR =
-  /[`\u007F-\u009F\u115F\u1160\u3164\uFFA0\u2028\u2029\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\p{Cf}]/gu
+  /[`\u007F-\u009F\u00A0\u034F\u115F\u1160\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u2800\u3000\u3164\uFFA0\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\p{Cf}\p{Co}]/gu
 
 function sliceUtf16Safe(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text

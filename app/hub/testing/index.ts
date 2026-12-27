@@ -75,9 +75,10 @@ let writeStore: { kv: FakeStorage['kv']; store: WriteStore } | null = null
  */
 export function attachFakeStorage(storage: FakeStorage): WriteStore {
   if (writeStore?.kv !== storage.kv) {
-    // M3 run 3: the Slack MCP fake's tokens too, so a Slack read after a restart still takes the token the
-    // connect got (./mcp-store.ts). Bound before the write store, so its `writeStore` is set only once both are bound.
+    // The Slack and notes MCP fakes' tokens too, so a read after a restart still takes the token the connect got
+    // (./mcp-store.ts). Bound before the write store, so its `writeStore` is set only once all are bound.
     bindMcpStore(slackMcp, storage.kv)
+    bindMcpStore(notesMcp, storage.kv)
     // The fixtures' request log too, so its numbers carry on across a restart (./fixture-log-store.ts).
     bindFixtureLogStore(mcpFixtures.log, storage)
     writeStore = { kv: storage.kv, store: bindWriteStore(shopifyWrite, storage) }

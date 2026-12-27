@@ -29,6 +29,6 @@ export const preloadPage = (page: Page): void => {
  * Whether a chunk that failed to load may be only a read-ahead's: some are on their way, and none for the page the
  * person is on (`current`). A stale tab then stays as it is (a pointer resting on a nav item, or focus passing it, mustn't
  * reload a half-filled form away); going to the page loads it again, and that failure reloads. Vite's event doesn't say
- * which import failed, so another chunk failing meanwhile is left to its screen's error boundary, which offers Reload.
+ * which import failed, so a visit checks its own rejection against the event's error (chunk-reload.ts).
  */
 export const onlyReadAhead = (current: Page): boolean => ahead.size > 0 && !ahead.has(current)

@@ -56,7 +56,7 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
 
 ## 2. Cloudflare Access: one sign-in application
 
-One host, one sign-in application (plus the path-specific Bypass apps for Shopify's and Slack's requests), one sign-in (decision [0032](decisions/0032-one-door-two-roles.md)). The brand's
+One host, one sign-in application (plus the path-specific Bypass apps for Shopify's and Slack's requests and the OAuth client file), one sign-in (decision [0032](decisions/0032-one-door-two-roles.md)). The brand's
 people and our own people all sign in there. Ours are ordinary Admins, so their emails are in this application's
 policy and each has an Admin invite. There is no second sign-in application and no second host.
 
@@ -66,6 +66,8 @@ policy and each has an Admin invite. There is no second sign-in application and 
       `/api/webhooks/shopify/*` with a Bypass policy that includes Everyone. Shopify can then reach the Worker's
       HMAC verification without signing in.
       [Cloudflare Access bypass for public endpoints](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/common-policies/#bypass-a-public-endpoint)
+- [ ] **OAuth client file exemption.** The same, for the exact path `/oauth/client.json`, never a wildcard. A tool's
+      sign-in server reads this file to learn who is asking, and it can't sign in to Access.
 - [ ] **Slack exemptions**, only with the app for Inhouse in Slack. The same, one application for each exact path:
       `/api/webhooks/slack/events` and `/api/webhooks/slack/actions`, never a wildcard. The Worker checks Slack's signature
       and the request's age itself. Add them only once a release with Inhouse in Slack is live there, and remove them

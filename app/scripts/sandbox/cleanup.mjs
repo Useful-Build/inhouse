@@ -19,7 +19,7 @@ export const DEPLOY_WORKFLOW = 'sandbox-test-deploy.yml'
 // Every status a run has before it completes (the API's status filter takes one at a time).
 const UNFINISHED = ['queued', 'requested', 'waiting', 'pending', 'in_progress']
 // The deploy workflow's run-name; the number is what its check job accepts as a PR.
-const RUN_TITLE = /^sandbox-test-deploy PR ([1-9][0-9]{0,5})$/
+export const RUN_TITLE = /^sandbox-test-deploy PR ([1-9][0-9]{0,5})$/
 
 const ghHeaders = token => ({ accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) })
 

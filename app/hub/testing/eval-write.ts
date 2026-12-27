@@ -45,6 +45,12 @@ export function hubError(code: EvalErrorCode, detail?: string, retryAfterMs?: nu
 /** The ref a logged write answers with: the log row's number. Safe (no argument value). */
 export const evalWriteRef = (n: number): string => `eval-write:${n}`
 
+/** The safe part of a thrown error: its checked name or `unknown`, never its message or fields. */
+function safeErrorName(err: unknown): string {
+  if (!(err instanceof Error)) return 'unknown'
+  return /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(err.name) ? err.name : 'Error'
+}
+
 /** One fault's answer. Every fault is a definite `no` but `unknown`, which is an unclear answer. */
 function faultResult(fault: EvalWriteFault, retryAfterMs: number | null): WriteResult {
   switch (fault) {
@@ -65,23 +71,28 @@ export async function evalWrite(db: D1Database | undefined, raw: unknown, nowMs:
   if (!parsed.success) return { ok: false, error: hubError('invalid_args', 'request'), sent: 'no' }
   const req: WriteRequest = parsed.data
   const operation: WriteOperationKey = req.operation
-  // One statement takes the operation's fault, if one is left: two requests never play the same last one.
-  const fault = await db
-    .prepare('UPDATE eval_write_fault SET remaining = remaining - 1 WHERE operation = ? AND remaining > 0 RETURNING fault, retry_after_ms')
-    .bind(operation)
-    .first<{ fault: EvalWriteFault; retry_after_ms: number | null }>()
-  const outcome = fault?.fault ?? 'sent'
-  const row = await db
-    .prepare(
-      `INSERT INTO eval_write_log (at_ms, action_id, attempt, request_id, account_id, operation, args_json, expect_json, item_n, item_of, idempotency_key, outcome)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING n`,
-    )
-    .bind(
-      nowMs, req.actionId, req.attempt, req.requestId, req.accountId, operation, JSON.stringify(req.args ?? null), JSON.stringify(req.expect),
-      req.item?.n ?? null, req.item?.of ?? null, req.idempotencyKey ?? null, outcome,
-    )
-    .first<{ n: number }>()
+  // One batch logs the request and takes the operation's fault, if one is left: a failed insert leaves the fault
+  // untouched and both land or neither does. The insert reads the fault before the update takes it.
+  const [logged, taken] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO eval_write_log (at_ms, action_id, attempt, request_id, account_id, operation, args_json, expect_json, item_n, item_of, idempotency_key, outcome)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT fault FROM eval_write_fault WHERE operation = ? AND remaining > 0), 'sent')
+         RETURNING n, outcome`,
+      )
+      .bind(
+        nowMs, req.actionId, req.attempt, req.requestId, req.accountId, operation, JSON.stringify(req.args ?? null), JSON.stringify(req.expect),
+        req.item?.n ?? null, req.item?.of ?? null, req.idempotencyKey ?? null, operation,
+      ),
+    db
+      .prepare('UPDATE eval_write_fault SET remaining = remaining - 1 WHERE operation = ? AND remaining > 0 RETURNING fault, retry_after_ms')
+      .bind(operation),
+  ])
+  const row = logged?.results[0] as { n: number; outcome: string } | undefined
   if (!row) throw new Error('eval_write_log: the insert returned no row')
+  const fault = taken?.results[0] as { fault: EvalWriteFault; retry_after_ms: number | null } | undefined
+  const outcome = fault?.fault ?? 'sent'
+  if (row.outcome !== outcome) throw new Error('eval_write_log: the outcome does not match the fault taken')
   return fault ? faultResult(fault.fault, fault.retry_after_ms) : { ok: true, value: { ref: evalWriteRef(row.n) } }
 }
 
@@ -89,8 +100,10 @@ export class EvalWriteGateway extends WorkerEntrypoint<EvalWriteEnv> implements 
   async runAction(req: WriteRequest): Promise<WriteResult> {
     try {
       return await evalWrite(this.env.EVAL_WRITE_LOG, req, Date.now())
-    } catch {
-      // As WriteGateway: an unexpected failure is `internal`, and whether the log took the row is unknown.
+    } catch (e) {
+      // As WriteGateway: an unexpected failure is `internal`, and whether the log took the row is unknown. One fixed
+      // line says why without any request value or the error's own text.
+      console.error(`eval_write_log_failed: code=internal outcome=${safeErrorName(e)}`)
       return { ok: false, error: hubError('internal'), sent: 'unknown' }
     }
   }

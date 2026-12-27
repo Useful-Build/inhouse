@@ -1,34 +1,10 @@
 // A stored file's bytes over HTTP, whole or one range of them (RFC 9110 §13.1.5 and §14): what a <video> or <audio>
 // needs to show its first frame without the whole file, and to seek. Both file downloads answer through `fileResponse`
 // (routes 41 and 64), so a range means the same on each.
+import { parseRange, type RangeAsk } from '../../shared/byte-range.ts'
 import { FILE_RESPONSE_HEADERS } from '../http.ts'
 
-/** What a `Range` header asks of a file of `size` bytes: all of it, the bytes `start` to `end` (both included), or none it has. */
-export type RangeAsk = { kind: 'whole' } | { kind: 'part'; start: number; end: number } | { kind: 'unsatisfiable' }
-
-/** One `first-last`, `first-` or `-suffix` in bytes. A unit's name is read in any case. */
-const ONE_RANGE = /^bytes=(\d*)-(\d*)$/i
-
-/**
- * Reads a `Range` header against a file of `size` bytes. A header that isn't one byte range (another unit, several
- * ranges, a last byte before the first, not a range at all) is ignored, as the RFC lets a server do: the whole file
- * goes out. A range that starts at or past the end, or asks for the last 0 bytes, can't be met. A last byte past the
- * end is the end.
- */
-export function parseRange(header: string | null, size: number): RangeAsk {
-  if (header === null) return { kind: 'whole' }
-  const m = ONE_RANGE.exec(header.trim())
-  if (!m || (m[1] === '' && m[2] === '')) return { kind: 'whole' }
-  if (m[1] === '') {
-    const suffix = Number(m[2])
-    return suffix === 0 || size === 0 ? { kind: 'unsatisfiable' } : { kind: 'part', start: Math.max(0, size - suffix), end: size - 1 }
-  }
-  const start = Number(m[1])
-  const last = m[2] === '' ? size - 1 : Number(m[2])
-  if (last < start && m[2] !== '') return { kind: 'whole' }
-  if (start >= size) return { kind: 'unsatisfiable' }
-  return { kind: 'part', start, end: Math.min(last, size - 1) }
-}
+export { parseRange, type RangeAsk }
 
 const SHA256 = /^[0-9a-f]{64}$/
 

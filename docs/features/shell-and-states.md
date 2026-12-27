@@ -502,7 +502,7 @@ Trace window
             tool call keeps the runner's measured length on its step (clamped to the trace's length); a tool
             step with `outcome: 'error'` renders as failed in both views (`Failed after ...`, or just `Failed` when the
             step has no measured time, `Problems`/`Errors` count, destructive bar/text); the plain view says only "This
-            step ran into a problem" and Technical shows its capped `errorText`, scrubbed of credentials (a vendor key, a bearer token, the Worker's own secret values) when it is stored and again when it is read, so an older row reads scrubbed too; a write whose own answer is `failed` or
+            step ran into a problem" and Technical shows its capped `errorText`, scrubbed of credentials (a vendor key, a bearer token, the Worker's own secret values) when it is stored and again when it is read, so an older row reads scrubbed too, with any marker a cut would split in half dropped; a write whose own answer is `failed` or
             `needs_check` counts as failed (the server's words are its `errorText`); a call a hook denied counts once
             (its `fail` step); a deferred call's result pairs onto the asking turn's step; a result over the runner's
             cap keeps its error flag; Replay maps `t` to pending, running, or done and updates stats and playhead; an
@@ -598,7 +598,8 @@ Old tab after a deploy
             must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
             (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
             release, then drops the older shape (route 84 did so with a header, now retired)
-  Covered:  e2e/route-chunk-failure.spec.ts (a read-ahead's failure keeps the tab, the visit reloads),
+  Covered:  e2e/route-chunk-failure.spec.ts (a failed read-ahead keeps typed search text, a failed visit reloads
+            even while Settings is still loading in the background),
             src/shell/page-chunks.test.ts (which failures count as only read ahead),
             src/shell/chunk-reload.test.ts (a held file, one reload)
   Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file)

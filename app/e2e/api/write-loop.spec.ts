@@ -11,11 +11,12 @@
 //    batch; no other card;
 //  - approved with `upTo = 200` and the totals the card showed: those 200 items go out, and the rest sit on a new
 //    collecting card.
-// Counted from the outbox's own states, never from the fake store's log: on the sandbox that log lives in one hub
-// isolate's memory and can be lost or read from another. So: single cards + collected items = 500;
-// exactly 49 single cards hold a unit (sent, or a check); a send that fails definitely gives its unit back, so the
-// next call runs in its place: every extra single card is `failed`, and the spec logs why (the audit line's words for its
-// code) so the cause is visible.
+// The fake store's log is the oracle for what went out: the fake write store keeps its log in the test-fakes Durable
+// Object's storage, so an isolate restart no longer loses it. It holds 50 writes after the singles (the card that made
+// the permission and the 49 loop calls) and 200 more after approving 200. The outbox's own states hold the cards: 49
+// single cards in the loop's chat, all sent or needing a check (never a failed one, which would give its unit back and
+// let a later call run in its place), and one batch of 451 items; the rest, 251, wait on a new card. If a single or item
+// fails the spec still logs why (the audit line's words for its code, or the hook's failure codes).
 // The operation is turned on only through the test-fakes hook and off again after, with the permission removed.
 // The loop takes about 25 minutes (500 calls, one at a time through the egress), so it runs ONLY when named, like
 // job-soak.spec.ts: `gh workflow run sandbox-test-deploy ... -f full=true -f only="api/write-loop.spec.ts"`. It reads the workflow's
@@ -26,7 +27,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { WRITE_LOOP_DONE } from '../../test/scripted-model/scenarios/limits.ts'
 import { answerOf, createChat, send, textOf } from './chat-kit.ts'
-import { hook, hubCall, requestAction, setCeiling, removeOwnPermissions } from './fakes-kit.ts'
+import { hook, hubCall, requestAction, setCeiling, removeOwnPermissions, tagWriteCount } from './fakes-kit.ts'
 import { actor, call, me } from './kit.ts'
 
 const SELF = 'api/write-loop.spec.ts'
@@ -156,15 +157,18 @@ test('the agent\'s loop of 500 allowed writes stops at the limit and becomes one
     console.log(`write-loop: ${failed.length} run(s) failed: ${JSON.stringify(failed.map(c => ({ id: c.id, result: c.result })))}; `
       + `the audit's words for their codes: ${JSON.stringify(await failuresSince(request, auditFrom))}`)
   }
-  // Exactly 49 hold a unit (sent, or a check the person resolves); any more are failed, their units given back.
-  expect(singles.filter(c => c.state === 'sent' || c.state === 'needs_check'), JSON.stringify(singles.map(c => c.state))).toHaveLength(49)
-  expect(singles.every(c => final.includes(c.state))).toBe(true)
+  // Exactly 49 single cards, no more: a failed send would give its unit back and a later call would run in its place.
+  expect(singles, JSON.stringify(singles.map(c => c.state))).toHaveLength(49)
+  expect(singles.every(c => c.state === 'sent' || c.state === 'needs_check'), JSON.stringify(singles.map(c => c.state))).toBe(true)
+  // The fake store took the card that made the permission and the 49 loop calls: 50 writes, no more.
+  await expect.poll(() => tagWriteCount(request, LOOP_TAG), { timeout: 120_000, intervals: [1_000], message: 'the fake store holds the 50 writes of the day' }).toBe(50)
+  expect(await tagWriteCount(request, LOOP_TAG)).toBe(50)
 
   // One card, and only one: the calls past the permission's day, collected. With the singles, every call is accounted for.
   const waiting = await waitingIn(request, chatId)
   expect(waiting, JSON.stringify(waiting.map(c => ({ id: c.id, kind: c.kind, batch: c.batch?.itemCount })))).toHaveLength(1)
   const batch = waiting[0]!
-  const collected = 500 - singles.length
+  const collected = 500 - 49
   expect(batch).toMatchObject({ kind: 'exact', state: 'waiting', batch: { itemCount: collected, totals: { records: collected, units: collected, unitsLabel: 'orders' } } })
   expect(cards.filter(c => c.batch !== undefined)).toHaveLength(1)
 
@@ -194,6 +198,9 @@ test('the agent\'s loop of 500 allowed writes stops at the limit and becomes one
   }
   expect(itemFailed, 'every approved item went out').toEqual([])
   expect((await call(request, dana, 'GET', `/api/actions/${batch.id}`)).json).toMatchObject({ state: 'sent', result: 'Sent. 200 of 200 went out' })
+  // The fake store took the 50 writes of the day and the 200 approved: 250 writes, no more.
+  await expect.poll(() => tagWriteCount(request, LOOP_TAG), { timeout: 120_000, intervals: [2_000], message: 'the fake store holds the 50 writes and the 200 approved' }).toBe(250)
+  expect(await tagWriteCount(request, LOOP_TAG)).toBe(250)
   // Nothing more went out: the rest wait, untouched, for their own answer, and a No ends them.
   expect((await itemsOf(request, rest[0]!.id)).every(i => i.state === 'pending')).toBe(true)
   const no = await call(request, dana, 'POST', `/api/actions/${rest[0]!.id}/answer`, {
@@ -201,4 +208,5 @@ test('the agent\'s loop of 500 allowed writes stops at the limit and becomes one
   })
   expect(no.status, no.text).toBe(200)
   expect(no.json.state).toBe('denied')
+  expect(await tagWriteCount(request, LOOP_TAG)).toBe(250)
 })

@@ -223,8 +223,8 @@ jobs:
       E2E_PREBUILT: ${{ needs.check.outputs.kind != 'test-build' && '1' || '' }}
       E2E_PRODUCT: ${{ needs.check.outputs.kind == 'product' && '1' || '' }}
       E2E_TEST_BUILD: ${{ needs.check.outputs.kind == 'test-build' && '1' || '' }}
-      # Phone is frozen (docs/decisions/0031-desktop-first-phone-frozen.md): its projects exist only with PHONE set, and a
-      # targeted run is the on-demand way to run one.
+      # Phone is frozen (docs/decisions/0031-desktop-first-phone-frozen.md): its projects are registered but match no test
+      # unless PHONE=1, and a targeted run is the on-demand way to run one.
       PHONE: '1'
       # As ci.yml's e2e step: the diagram specs' Firefox and WebKit projects exist only with E2E_ENGINES set.
       E2E_ENGINES: '1'
