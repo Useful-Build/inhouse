@@ -153,8 +153,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             the live notes (each note reads its own block, `useLiveBlock`; the thread follows the line's kind and which
             blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. A step, a part or the
             turn's end redraws the thread, but no finished answer's words are parsed again unless its own words, links or
-            diagram numbers change. They're never stored or replayed: a reload, a second tab joining late or an old
-            server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
+            diagram numbers change. They're never stored: a reload or a second tab joining late gets the words not yet
+            stored from the server's memory, with Stop, and they carry on until the turn ends; an old server
+            shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
             (a step says the work and the tool, with the tool's logo: "Reading orders in Shopify" while it runs, "Read
             orders in Shopify" once done. The store's reads take their words from their pack (`step` in `pack.ts`). A
@@ -224,7 +225,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             e2e/real/stream-words.spec.ts (at the swap frame the same first text node, height within 4 px),
             src/agent/mock.live-words.test.ts (the demo's states and words before each part),
             server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
-            to the owner's caught-up `v=2` sockets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
+            to the owner's caught-up `v=2` sockets, and the words a reloaded page gets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
             socket with no SQL or D1 write), server/egress/routes.test.ts (the live lane, 410 with the switch off; the runner touched
             at most once a minute, never awaited), runner/test/run/live.test.ts, pusher.test.ts and session.test.ts
             (frames from the SDK's deltas, the lane's batching and pause, the end before the title),
@@ -241,9 +242,9 @@ Chat: status line while it works (U-01, U-13, U-18)
   Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts; a Worker release, warm containers included:
             the live route answers 410 from the next batch, and the next message's start has no `live`) no live frame
             is sent: no line shows between
-            Send and the server's answer to it, then Getting started until the first step or the answer's stored words; a
-            reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
-            first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's
+            Send and the server's answer to it, then Getting started until the first step or the answer's stored words; a reload or a reopened chat mid-answer shows no live words for the block being written until its stored part
+            only when the server no longer holds it (it restarted or slept, no page was following when the words were
+            made, or the block passed 64,000 characters); words are streamed only for the main agent's
             text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
             not for a scripted refusal
 
@@ -2299,7 +2300,8 @@ Chat: a chat's session starts before its next message
             each chat from a tab (over the server's 30 s, so none is dropped for arriving early). A new chat's session so
             stays for as long as its first message is being written; one left untouched for over 60 s after its last signal is
             gone, and the first question starts fresh unless a later key has asked again. A started chat's page asks on
-            open and on the first key only (its session waits 15 min). A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s for each chat and, per person, 4 in a row and then one per 30 s
+            open and on the first key only (its session waits 15 min). Words typed on Today before the models are read are
+            said as soon as they are (Today opened with words already in it says so too). A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s for each chat and, per person, 4 in a row and then one per 30 s
             (so three tasks opened in a row are each started ahead), only for an id with no chat or the caller's own chat with no
             turn, asks a runner already up to start a spare (the chat's first launch, with a prestart token that only connects
             and lists its tool servers) and, once one started, holds the id for that person for 60 s (another person's first send naming it
