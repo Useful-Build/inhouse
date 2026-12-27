@@ -166,8 +166,8 @@ export function secretQuery(raw: string): boolean {
 const mayShare = (a: DestinationPurpose, b: DestinationPurpose): boolean => (a === 'token' && b === 'revoke') || (a === 'revoke' && b === 'token')
 
 /**
- * A binding prepare may record: every address passes the static check (none names a private address), the `mcp`
- * address names no secret in its query, and each address that receives a credential (`mcp`, `token`, `revoke`) is no
+ * A binding prepare may record: every address passes the static check (none names a private address), the `mcp` and
+ * `metadata` addresses name no secret in their query, and each address that receives a credential (`mcp`, `token`, `revoke`) is no
  * other purpose's (but `mayShare`), so a credential sent to its own purpose can't land on an address the binding also
  * lists for another.
  */
@@ -179,6 +179,7 @@ export function bindingRefusal(d: ConnectionDestinations): { purpose: Destinatio
     }
   }
   if (secretQuery(d.mcp)) return { purpose: 'mcp', refusal: 'secret_query' }
+  for (const url of addressesFor(d, 'metadata')) if (secretQuery(url)) return { purpose: 'metadata', refusal: 'secret_query' }
   for (const purpose of ['mcp', 'token', 'revoke'] as const) {
     for (const url of addressesFor(d, purpose)) {
       const href = hrefOf(url)

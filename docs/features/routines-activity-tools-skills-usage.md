@@ -639,7 +639,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             at the well-known address describes one, whatever the challenge says (none at all included), or, with no
             resource metadata, when the endpoint's origin publishes a login server's RFC 8414 document (then no
             `resource` is sent); a challenge naming another scheme, or a 403, is a key. The resource metadata may name
-            the endpoint or a same-origin path prefix of it. A prepare refused for the brand's cap, a name another tool
+            the endpoint or a same-origin path prefix of it, and its address may carry a non-secret query (such as
+            `?tenant=acme`), which is read and bound; a query naming a secret is `metadata_unreadable`, and an issuer
+            or login server endpoint with a query is refused too. A prepare refused for the brand's cap, a name another tool
             uses, a name Inhouse keeps (its own, or the first word of one of its tools' names,
             such as Orders or Products, for a tool not connected before), a key with no place or a refused address says which, in its own sentence. A name
             may use letters, numbers, spaces and . & ' ( ) + / , : - (40 at most). A tool that was removed can be
@@ -1574,7 +1576,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             `cutBytes` field says how many text bytes were left out, which the egress says as our `cutNote` beside the
             server's content and a write appends after its joined text; the leak check reads the whole kept answer,
             JSON cut short included, and a dense answer is cut to the ids it can read; a tool's call, a read's or a
-            write's, waits up to 60 s, S-23); a
+            write's, waits up to 60 s, S-23; a built connector keeps its own 20 s fetch and 30 s call deadline, not
+            S-23's 60 s); a
             call to an untrusted connection carrying another tool's data is refused in plain words before anything is
             sent ("too long" for arguments the leak check can't read); routes 71 and 72 take a connection's id (pause
             hides its tools; an open connection has nothing to disconnect) A confirmed write tool's call (Stage 1 M4-W2,
@@ -1586,7 +1589,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             `code_run` runs a script over `shop.graphql` and `tools.<server>.<tool>` (Shopify's read tools and trusted
             connections only, the brand's Slack connection among them once trusted; an untrusted one isn't there and
             isn't described), with 200 calls, 32 MiB read, 120 s, 24 KB returned and one call in flight across all of
-            them (S-22, Wasim 2026-12-03; a Shopify THROTTLED answer holds the script's later Shopify calls until the
+            them (S-22, Wasim 2026-12-03; a script that holds all 32 MiB as parsed data may exceed the Dynamic Worker's
+            memory and fails closed with no answer; a cancelled run holds its code id for 125 s, its 120 s deadline plus
+            a 5 s margin; a connection's answer over 50,000 characters is read whole, and the script's answer still
+            reads as framed outside data; a Shopify THROTTLED answer holds the script's later Shopify calls until the
             wait it gave has passed, each refused with "retry after N ms", never past the script's deadline; an HTTP 429
             from Shopify counts the same, with its Retry-After); code mode is listed while Shopify is connected or
             (S-25) while a trusted connection has a read tool, so pausing Shopify no longer stops scripts over trusted
@@ -1627,7 +1633,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             server/egress/mcp-writes.test.ts, hub/connections/write-call.test.ts, e2e/api/connections.spec.ts,
             e2e/api/connections-tools.spec.ts, e2e/api/mcp-reads.spec.ts, e2e/api/code-run.spec.ts,
             hub/codemode/code-run.workers.test.ts, hub/codemode/proposals.workers.test.ts,
-            hub/codemode/{tools-binding,code-script,isolates,script-bytes,proposals,list-cap}.test.ts,
+            hub/codemode/codemode.workers.test.ts (a connection answer over 50,000 characters is read whole and the
+            script's answer is still framed), hub/codemode/{tools-binding,code-script,isolates,script-bytes,proposals,list-cap}.test.ts,
             server/egress/script-proposals.test.ts, server/do/brand-agent/script-runs.test.ts,
             hub/codemode/caps.property.test.ts, hub/connections/read.test.ts, hub/connections/names.property.test.ts,
             hub/registry/connections.test.ts, server/egress/hub-reads.test.ts, server/api/tools.test.ts,

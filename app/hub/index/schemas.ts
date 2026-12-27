@@ -281,8 +281,15 @@ export const HTTPS_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:
  * naming a secret is refused by the address check (destinations.ts `secretQuery`), never stored.
  */
 export const MCP_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/
+/**
+ * A resource-metadata address: an exact https address that may carry a query (RFC 9728 allows one, such as
+ * `?tenant=acme`). No other destination but the MCP endpoint takes a query. A query naming a secret is refused by the
+ * address check (destinations.ts `secretQuery`), never stored.
+ */
+export const METADATA_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/
 const address = z.string().max(2048).regex(HTTPS_ADDRESS)
 const mcpAddress = z.string().max(2048).regex(MCP_ADDRESS)
+const metadataAddress = z.string().max(2048).regex(METADATA_ADDRESS)
 /** Our tool name for a connection's tool: `<slug>_<tool>`, lower case, at most 50. */
 export const HUB_TOOL_NAME = /^[a-z][a-z0-9_]{0,49}$/
 /**
@@ -304,7 +311,7 @@ export const ConnectionPathSchema = z.enum(['none', 'signin', 'key'])
 export const ConnectionEraSchema = z.enum(['modern', 'legacy'])
 export const ConnectionDestinationsSchema = z.strictObject({
   mcp: mcpAddress,
-  metadata: z.array(address).max(4),
+  metadata: z.array(metadataAddress).max(4),
   issuer: address.nullable(),
   authorize: address.nullable(),
   token: address.nullable(),

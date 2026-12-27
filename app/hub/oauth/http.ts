@@ -63,7 +63,7 @@ export const MCP_LIST_MAX_BYTES = 8 * 1024 * 1024
 export const MCP_LIST_MAX_VALUES = 1_000_000
 
 /** Whether a JSON text holds more than `limit` values, given up as soon as it does: a scan that builds nothing. */
-function jsonValuesOver(text: string, limit: number): boolean {
+export function jsonValuesOver(text: string, limit: number): boolean {
   let count = 0
   let i = 0
   const n = text.length
