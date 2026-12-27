@@ -265,6 +265,34 @@ describe('who may connect', () => {
   })
 })
 
+describe('who the card says it is for', () => {
+  const who = () => host.querySelector('[data-connect-who]')?.textContent
+  test('a plain card is for the whole team, whatever the reason line says', async () => {
+    await show({ ...addressCard(), question: 'Acme Ops, set up just for you.' })
+    expect(who()).toBe('Whole team')
+  })
+  test('a settled card no longer says who: the dialog may have changed it', async () => {
+    await show(card({ state: 'answered', answer: 'Connect', answeredBy: 'm_Admin', answeredAt: instant(2000) }))
+    expect(who()).toBeUndefined()
+  })
+  test("a catalog card for the Admin alone says so, and Connect opens the dialog on Just me instead of making the team's connection", async () => {
+    await show(card({ connect: { kind: 'catalog', catalogKey: 'klaviyo', whoUses: 'me' } }))
+    expect(who()).toBe('Only you')
+    expect(host.textContent).not.toContain('Everyone in the brand can use what this sign-in can see.')
+    await press('Connect')
+    expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: '' })
+    expect(readChatConnect()).toEqual({ chatId: CHAT, questionId: Q, slug: '', kind: 'address', address: 'https://mcp.klaviyo.com/mcp', who: 'me', listed: true })
+    expect(fetches()).toBe(0)
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+  })
+  test('an address card for the Admin alone carries the choice to the dialog, still not a tool Inhouse knows', async () => {
+    await show({ ...addressCard(), connect: { kind: 'address', address: 'https://mcp.acmeops.io/mcp', host: 'mcp.acmeops.io', whoUses: 'me' } } as Question)
+    expect(who()).toBe('Only you')
+    await press('Connect')
+    expect(readChatConnect()).toEqual({ chatId: CHAT, questionId: Q, slug: '', kind: 'address', address: 'https://mcp.acmeops.io/mcp', who: 'me' })
+  })
+})
+
 describe('an address card', () => {
   test("names the host, says Inhouse doesn't know it, and shows the agent's reason as its own text", async () => {
     await show(addressCard())

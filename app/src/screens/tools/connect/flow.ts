@@ -104,12 +104,21 @@ const ABOUT = /^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u
 /** Why a name can't be kept as a tool's name, in words, or null: its characters only (a connection's slug never changes after it's made). */
 export const nameTextProblem = (name: string): string | null =>
   CONNECTION_NAME.test(name) ? null : 'Start with a letter or number. Use letters, numbers, spaces and . & \' ( ) + / , : - only, 40 at most.'
-/** Why a name can't be used, in words, or null. The slug comes from it, so it must leave at least a letter and a character. */
-export function nameProblem(name: string): string | null {
+/**
+ * Why a name can't be used, in words, or null. Checked against the slug the connection will really get: the team's comes
+ * from the name's a to z and 0 to 9 alone, a personal one adds random characters, so any name will do (the fixed suffix
+ * here only stands in for them).
+ */
+export function nameProblem(name: string, who: WhoUses): string | null {
   const text = nameTextProblem(name)
   if (text !== null) return text
-  const slug = slugOfName(name)
-  if (!/^[a-z][a-z0-9]{1,23}$/.test(slug)) return 'Use at least 2 letters or numbers, and start with a letter.'
+  const slug = who === 'me' ? personalSlugOf(name, 'aaaa') : slugOfName(name)
+  if (!/^[a-z][a-z0-9]{1,23}$/.test(slug)) {
+    // A letter outside a to z counts for nothing above, so "letters" alone would not say why.
+    return /(?![a-z])\p{L}/iu.test(name)
+      ? 'For the whole team, use at least 2 letters or numbers from A to Z, and start with a letter. Or pick Just me.'
+      : 'Use at least 2 letters or numbers, and start with a letter.'
+  }
   if (RESERVED_SLUGS.includes(slug)) return 'Inhouse already uses that name.'
   return null
 }
@@ -117,7 +126,7 @@ export function nameProblem(name: string): string | null {
 export const aboutProblem = (about: string): string | null => (ABOUT.test(about) ? null : "Use letters, numbers, spaces and . , & ' ( ) : ; ! ? / - only, 160 at most.")
 
 /** Whether the typed name and about line can be saved. */
-export const detailsOk = (name: string, about: string): boolean => nameProblem(name) === null && aboutProblem(about) === null
+export const detailsOk = (name: string, about: string, who: WhoUses): boolean => nameProblem(name, who) === null && aboutProblem(about) === null
 
 /** The host of the page the person signs in at, named before they leave: the authorize address's, else the login server's. */
 export function signInHost(d: Pick<ConnectionDestinations, 'authorize' | 'issuer'>): string | null {

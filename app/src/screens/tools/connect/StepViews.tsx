@@ -149,8 +149,8 @@ export function WhoRow({ value, onChange, children }: { value: WhoUses; onChange
 }
 
 /** The name the tool will have and what it's for, in the rail: Called, with Edit while it can still change. */
-export function NameFact({ name, about, onChange }: { name: string; about: string; onChange?: (name: string, about: string) => void }) {
-  const nameBad = nameProblem(name)
+export function NameFact({ name, about, who, onChange }: { name: string; about: string; who: WhoUses; onChange?: (name: string, about: string) => void }) {
+  const nameBad = nameProblem(name, who)
   const aboutBad = aboutProblem(about)
   // A name or line that can't be saved holds the main button, so its fields are always open then: the reason is never hidden.
   const bad = onChange !== undefined && (nameBad !== null || aboutBad !== null)
@@ -167,7 +167,7 @@ export function NameFact({ name, about, onChange }: { name: string; about: strin
         )}
       </div>
       {open && onChange !== undefined && (
-        <NameFields className="grid gap-3 pt-1 pb-3" name={name} about={about} onChange={(n, a) => { setToggled(true); onChange(n, a) }} />
+        <NameFields className="grid gap-3 pt-1 pb-3" who={who} name={name} about={about} onChange={(n, a) => { setToggled(true); onChange(n, a) }} />
       )}
     </div>
   )
@@ -177,10 +177,10 @@ export function NameFact({ name, about, onChange }: { name: string; about: strin
  * What was found, at the rail's foot: the address (Change while nothing is prepared, and where it moved), the name (Edit
  * while it can change) and what the agent does with the tool.
  */
-export function FoundFacts({ address, moved, busy, onChangeAddress, name, about, onName }: {
+export function FoundFacts({ address, moved, busy, onChangeAddress, name, about, who, onName }: {
   /** Null when the tool's row names it (a catalog tool) or a built connector's own config does. */
   address: string | null; moved: string | null; busy: boolean; onChangeAddress?: () => void
-  name: string; about: string; onName?: (name: string, about: string) => void
+  name: string; about: string; who: WhoUses; onName?: (name: string, about: string) => void
 }) {
   return (
     <Facts>
@@ -194,7 +194,7 @@ export function FoundFacts({ address, moved, busy, onChangeAddress, name, about,
           That address moved to <span className="font-mono text-foreground">{shortAddress(moved)}</span>, so that's the one Inhouse will use.
         </p>
       )}
-      <NameFact name={name} about={about} onChange={onName} />
+      <NameFact name={name} about={about} who={who} onChange={onName} />
       <Fact k="reads" icon="visibility"><span className="font-strong text-foreground">Reads freely</span></Fact>
       <Fact k="asks" icon="front_hand"><span className="font-strong text-foreground">Asks before it changes anything</span></Fact>
     </Facts>

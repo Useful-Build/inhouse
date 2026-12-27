@@ -19,16 +19,23 @@ export const QuestionStateSchema = z.enum(['open', 'answered', 'expired', 'close
 export type QuestionState = z.infer<typeof QuestionStateSchema>
 
 /**
+ * Set only when the proposal is for the Admin alone; absent is the whole team. It is what the card says and the choice the
+ * connect dialog opens on, and grants nothing: the connection's owner is whoever sends the request that makes it.
+ */
+const WHO_USES = z.literal('me').optional()
+
+/**
  * What a `connect_propose` question proposes: a catalog entry by its key (shared/catalog.ts names it, the browser reads
  * the entry), or an address the agent found, with its host as the server parsed it (plain ASCII, an `xn--` label as it
  * is). Nothing is fetched to make one: the browser checks the address only after an Admin's click.
  */
 export const ConnectProposalSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('catalog'), catalogKey: z.string().regex(/^[a-z]{2,24}$/) }).strict(),
+  z.object({ kind: z.literal('catalog'), catalogKey: z.string().regex(/^[a-z]{2,24}$/), whoUses: WHO_USES }).strict(),
   z.object({
     kind: z.literal('address'),
     address: z.string().max(2048).regex(/^https:\/\/[a-z0-9.-]{1,253}(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/),
     host: z.string().regex(/^[a-z0-9.-]{1,253}$/),
+    whoUses: WHO_USES,
   }).strict(),
 ])
 export type ConnectProposal = z.infer<typeof ConnectProposalSchema>

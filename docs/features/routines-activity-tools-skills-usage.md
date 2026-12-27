@@ -1043,7 +1043,8 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             that address
   Selector: the question card `[data-question]` with heading "Connect <name>?" ("Connect the tool at <host>?" for an
             address: never a name made from the host), kicker "Your Inhouse agent proposes", the body
-            `[data-connect=catalog|address]` with the sign-in host `[data-connect-host]` in ASCII, "Reads allowed,
+            `[data-connect=catalog|address]` with the sign-in host `[data-connect-host]` in ASCII, "Who uses it: Whole team" or
+            "Who uses it: Only you" `[data-connect-who]` while the card is open, "Reads allowed,
             changes need approval", "Not a tool Inhouse knows" on an address card, buttons Connect and Not now; once
             connected `[data-connected]` with what the hub applied, read back after the confirm ("Connected. 12 tools, 8
             reads on.", "Connected. 3 tools, each use needs approval." when no tool is read-only, or "Connected. 12
@@ -1060,6 +1061,11 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             for each message they send; otherwise the call answers in plain words why no card was shown (a Member: "Only
             an Admin can connect tools."). Only the Admin's click reaches the tool, from the browser, on the existing
             connect routes (160 to 169, the hub's public-address and no-redirect checks on every discovery fetch). A
+            proposal may say the tool is for the Admin alone (`whoUses: me`, on `connect_propose` when the person asks for
+            just themselves; the whole team otherwise): the card says so in its own words, whatever the reason line says,
+            and Connect (a catalog tool's too) opens the dialog on Just me, with no "Not a tool Inhouse knows" line for a
+            listed one. The field only preselects: the Admin can change it in the dialog, and the connection's owner is
+            whoever sends route 161 (see the personal connection below). A
             catalog card connects in one click: detect's login server and the sign-in page must both be the entry's own
             login host, a connection already under the name at another address is never used, the hub's defaults are
             confirmed (read-only tools always allowed, every other tool needing approval) and the connection starts
@@ -1086,7 +1092,8 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             listed; what the agent is told on Connect; the deferral: Admin only, no job or routine, one card per
             message, nothing fetched), server/mcp/tools/questions/questions.test.ts (the handler reads its card and
             never makes one, its refusals), runner/test/guards/defer.test.ts (the runner defers `connect_propose` as it
-            does `question_ask`), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
+            does `question_ask`), e2e/real/connect-who.spec.ts (a card for the Admin alone ends personal, under a name with no Latin letters, and a
+            plain one ends the team's; the card is served at the browser), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
             connection elsewhere, no second sign-in, review after connect, not live; the session's way back),
             src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Back-from-sign-in bfcache restore, Not now, a Member, the demo, settled
             cards, an address card, the keyboard staying on the card when it settles), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
@@ -1110,7 +1117,8 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             tool, "Only you." with the Library line on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
             (from its row's Connect, or its address pasted) too, under a slug of the name plus four random characters
-            (`notionk3x9`; a name with no Latin letters or starting with a digit gets a leading `x`), never the team's base slug (`personalSlugOf`; stored slugs are not renamed), a retried prepare keeps the same slug until the page starts over or the hub says the slug is taken (then the next try draws a new suffix), and the hub keeps the connecting Admin as the record's
+            (`notionk3x9`; a name with no Latin letters or starting with a digit gets a leading `x`, so Just me takes any name,
+            while Whole team needs 2 letters or numbers from a to z and 0 to 9 and says so), never the team's base slug (`personalSlugOf`; stored slugs are not renamed), a retried prepare keeps the same slug until the page starts over or the hub says the slug is taken (then the next try draws a new suffix), and the hub keeps the connecting Admin as the record's
             `owner` (never in the `mcp:<slug>` id, never changed). The hub checks the acting member against `owner` on
             every list, read, script read, write listing, write, confirm, refresh, status, pause and disconnect (routes
             71 and 72 send the Admin as the acting member); another person (an Admin too) or no one (a system routine)

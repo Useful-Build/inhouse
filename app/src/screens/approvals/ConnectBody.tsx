@@ -6,6 +6,8 @@
 //    agent's turn with the tools.
 //  - An address Inhouse doesn't know goes to the connect dialog, which checks it, signs in and reviews its tools; its
 //    Confirm answers the card.
+//  - A card for the Admin alone ("Only you") goes to that dialog too, opened on "Just me": the one click makes only the
+//    team's connection.
 //  - Only an Admin connects: anyone else sees why, and only Not now. The demo connects from the Tools page only (its
 //    catalog sign-in address is empty, which connectCatalog would read as moved), so its card points there.
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
@@ -52,6 +54,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
 
   const entry = connect.kind === 'catalog' ? catalogEntry(connect.catalogKey) : null
   const name = proposalName(connect)
+  const personal = connect.whoUses === 'me'
   const host = entry !== null ? entryLoginHost(entry) : connect.kind === 'address' ? connect.host : null
   const manage = !!me?.can.editTechnical && demo === null && question.chatId !== null
   const unknownKey = connect.kind === 'catalog' && entry === null
@@ -99,10 +102,14 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
   useEffect(() => { finishReturn() }, [open, manage])
 
   function connectNow(): void {
-    if (connect.kind === 'catalog') { void catalog(true); return }
-    if (question.chatId === null) return
-    // An address Inhouse doesn't know: the connect dialog checks it, signs in and reviews it; its Confirm answers this card.
-    rememberChatConnect({ chatId: question.chatId, questionId: question.id, slug: '', kind: 'address', address: connect.address })
+    if (connect.kind === 'catalog' && !personal) { void catalog(true); return }
+    const address = connect.kind === 'address' ? connect.address : entry?.endpoint
+    if (question.chatId === null || address === undefined) return
+    // The connect dialog checks the address, signs in and reviews it; its Confirm answers this card.
+    rememberChatConnect({
+      chatId: question.chatId, questionId: question.id, slug: '', kind: 'address', address,
+      ...(personal ? { who: 'me' as const } : {}), ...(connect.kind === 'catalog' ? { listed: true as const } : {}),
+    })
     go('connect', { connectKey: '' })
   }
 
@@ -112,8 +119,8 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
   }
 
   const working = phase.at === 'working' || phase.at === 'leaving'
-  // A settled address card (the page connected it and went back to this chat) says what was connected.
-  const settled = !open && phase.at === 'idle' && question.answer === CONNECT && connect.kind === 'address' ? connectedFor(question.id) : null
+  // A settled card the dialog connected (it went back to this chat) says what was connected.
+  const settled = !open && phase.at === 'idle' && question.answer === CONNECT ? connectedFor(question.id) : null
   // Its buttons leave when the card settles or its own connect lands: if the keyboard was on one, it goes to the
   // settled line (or the card's heading, or this card), never the page. Focus moved elsewhere stays there.
   const buttonsShown = open && phase.at !== 'done'
@@ -139,15 +146,18 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
           <span className="font-mono text-foreground-2" data-connect-host>{host}</span>
         </p>
       )}
+      {/* Fixed words from the proposal, so the agent's own line is never the only thing that says who it's for. Gone once
+          settled: the dialog's choice may have changed it, and the tool's page says what it became. */}
+      {open && <p className="m-0 text-muted-foreground">Who uses it: <span className="text-foreground-2" data-connect-who>{personal ? 'Only you' : 'Whole team'}</span></p>}
       <p className="m-0 text-muted-foreground">Reads allowed, changes need approval</p>
       {connect.kind === 'address' && <p className="m-0 font-strong text-warning-text">Not a tool Inhouse knows</p>}
-      {entry?.seesAsOne === true && <p className="m-0 text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}
+      {entry?.seesAsOne === true && !personal && <p className="m-0 text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}
       {open && phase.at !== 'done' && (
         <>
           {!manage && <p className="m-0 text-muted-foreground">{demo !== null ? 'In this demo, connect tools from the Tools page.' : 'Only an Admin can connect tools.'}</p>}
           {unknownKey && <p className="m-0 text-muted-foreground">Inhouse doesn't know this tool any more.</p>}
           <div className="mt-1.5 flex flex-wrap gap-2">
-            {manage && !unknownKey && <Button disabled={busy || working} {...(connect.kind === 'address' ? intent(() => preloadPage('connect')) : undefined)} onClick={connectNow}>{phase.at === 'leaving' ? 'Opening the sign-in' : phase.at === 'working' ? 'Connecting' : CONNECT}</Button>}
+            {manage && !unknownKey && <Button disabled={busy || working} {...(connect.kind === 'address' || personal ? intent(() => preloadPage('connect')) : undefined)} onClick={connectNow}>{phase.at === 'leaving' ? 'Opening the sign-in' : phase.at === 'working' ? 'Connecting' : CONNECT}</Button>}
             <Button variant="soft" disabled={busy || working} onClick={notNow}>{NOT_NOW}</Button>
           </div>
         </>

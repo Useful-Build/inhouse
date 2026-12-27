@@ -1885,6 +1885,24 @@ describe("a chat card's address", () => {
     expect(fake.answerQuestion).not.toHaveBeenCalled()
   })
 
+  test('a card for the Admin alone opens on Just me, and what is prepared is their own connection', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, who: 'me' }))
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    await show()
+    await press('Continue to Kestreldesk')
+    expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ personal: true, slug: expect.stringMatching(/^kestreldesk[a-z0-9]{4}$/) })
+  })
+
+  test('a card for a listed tool shows no "not a tool Inhouse knows" line', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, address: 'https://mcp.klaviyo.com/mcp', who: 'me', listed: true }))
+    fake.detect.mockResolvedValue(found({ destinations: destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' }) }))
+    await show()
+    expect(step('signin').getAttribute('data-state')).toBe('now')
+    expect(page().querySelector('[data-from-chat]')).toBeNull()
+  })
+
   test("back at its slug, it connects with the hub's defaults by itself, answers the card Connect, and goes back to the chat", async () => {
     sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))

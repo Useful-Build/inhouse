@@ -6,7 +6,7 @@ import type { ReactNode, Ref } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '../../../ui'
-import { aboutProblem, detailsOk, nameProblem } from './flow'
+import { aboutProblem, detailsOk, nameProblem, type WhoUses } from './flow'
 
 const SUB = 'mt-1 text-sm text-pretty text-foreground-3'
 const MONO = 'font-mono text-sm text-foreground'
@@ -45,8 +45,8 @@ export function Row({ k, children, joined }: { k: string; children: ReactNode; /
 }
 
 /** The two fields that name the tool and say what it's for, each with the reason it can't be saved. */
-export function NameFields({ name, about, onChange, className }: { name: string; about: string; onChange: (name: string, about: string) => void; className: string }) {
-  const nameBad = nameProblem(name)
+export function NameFields({ name, about, who, onChange, className }: { name: string; about: string; who: WhoUses; onChange: (name: string, about: string) => void; className: string }) {
+  const nameBad = nameProblem(name, who)
   const aboutBad = aboutProblem(about)
   return (
     <div className={className}>
@@ -65,10 +65,10 @@ export function NameFields({ name, about, onChange, className }: { name: string;
 }
 
 /** The name the tool will have (its tools start with it) and what it's for, which the team can change before it's saved. */
-export function Details({ name, about, onChange }: { name: string; about: string; onChange: (name: string, about: string) => void }) {
+export function Details({ name, about, who, onChange }: { name: string; about: string; who: WhoUses; onChange: (name: string, about: string) => void }) {
   // Opens at once when what was filled in can't be saved, and stays open once the person types (fixing it never closes the field mid-typing).
-  const [toggled, setToggled] = useState(() => !detailsOk(name, about))
-  const nameBad = nameProblem(name)
+  const [toggled, setToggled] = useState(() => !detailsOk(name, about, who))
+  const nameBad = nameProblem(name, who)
   const aboutBad = aboutProblem(about)
   // A name or line that can't be saved holds the step's button, so its fields are always open then: the reason is never hidden.
   const bad = nameBad !== null || aboutBad !== null
@@ -84,7 +84,7 @@ export function Details({ name, about, onChange }: { name: string; about: string
         </Row>
       </dl>
       {open && (
-        <NameFields className="grid gap-3.5 border-b border-divider py-3" name={name} about={about} onChange={(n, a) => { setToggled(true); onChange(n, a) }} />
+        <NameFields className="grid gap-3.5 border-b border-divider py-3" who={who} name={name} about={about} onChange={(n, a) => { setToggled(true); onChange(n, a) }} />
       )}
     </>
   )

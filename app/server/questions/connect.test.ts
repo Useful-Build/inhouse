@@ -18,7 +18,8 @@ import { waitingQuestionOf } from './agent.ts'
 import { questionOnDeferred } from './ask.ts'
 import { CATALOG, catalogEntry, listedCatalog } from '../../shared/catalog.ts'
 import type { CatalogEntry } from '../../shared/catalog.ts'
-import { CONNECT_OPTIONS, CONNECT_TOOL, ConnectProposeInputSchema, PROPOSAL_REFUSAL_TEXT, catalogKeyWords, connectedText, proposalOf, proposedAddress } from './connect.ts'
+import { CONNECT_OPTIONS, CONNECT_TOOL, ConnectProposeInputSchema, PROPOSAL_REFUSAL_TEXT, appliedModes, catalogKeyWords, connectedText, proposalOf, proposedAddress } from './connect.ts'
+import { ConnectProposalSchema } from '../../shared/contract/questions.ts'
 import { questionStore } from './store.ts'
 import { toQuestion } from './types.ts'
 
@@ -126,6 +127,25 @@ describe('the proposal (failure 2)', () => {
     expect(connectedText('the tool at mcp.example.com', null)).toContain('If none show, its tools are off until an Admin turns them on')
     // Neither unknown nor all-off ever says reads are on.
     for (const t of [none, connectedText('x', null)]) expect(t).not.toMatch(/^Connected|reads on|read tools? on/)
+  })
+  it('a proposal for the Admin alone says so on every kind of card; the whole team, asked for or left out, stores nothing', () => {
+    const mine = { whoUses: 'me' }
+    for (const input of [{ catalogKey: 'klaviyo' }, { address: 'https://mcp.klaviyo.com/mcp', reason: 'Their docs name it.' }]) {
+      expect(proposalOf(parse({ ...input, whoUses: 'me' }), LISTED), JSON.stringify(input)).toMatchObject({ ok: { proposal: { kind: 'catalog', catalogKey: 'klaviyo', ...mine } } })
+    }
+    expect(proposalOf(parse({ ...ADDR, whoUses: 'me' }), LISTED)).toMatchObject({ ok: { proposal: { kind: 'address', ...mine } } })
+    for (const input of [{ catalogKey: 'klaviyo' }, ADDR]) {
+      for (const who of [{}, { whoUses: 'everyone' }]) {
+        const p = proposalOf(parse({ ...input, ...who }), LISTED)
+        expect('ok' in p && 'whoUses' in p.ok.proposal, JSON.stringify({ ...input, ...who })).toBe(false)
+      }
+    }
+    for (const bad of ['just me', 'team', '', true, null]) expect(ConnectProposeInputSchema.safeParse({ catalogKey: 'klaviyo', whoUses: bad }).success, String(bad)).toBe(false)
+    expect(ConnectProposalSchema.safeParse({ kind: 'catalog', catalogKey: 'klaviyo', whoUses: 'everyone' }).success).toBe(false)
+  })
+  it("a card for the Admin alone never reads the team connection's tools as its own", async () => {
+    const db = { prepare: () => { throw new Error('read the team connection') } } as unknown as D1Database
+    expect(await appliedModes(db, { kind: 'catalog', catalogKey: 'klaviyo', whoUses: 'me' })).toBeNull()
   })
   it('the input is a key alone, or an address with a reason', () => {
     for (const bad of [{}, { catalogKey: 'klaviyo', address: 'https://a.example/' }, { catalogKey: 'klaviyo', reason: 'x' }, { address: 'https://a.example/' }, { address: 'https://a.example/', reason: ' ' }]) {
