@@ -1,6 +1,7 @@
 // A refresh that brings back the data already held keeps those slices, so read() and the snapshot keep their identity
 // (React sees no change); a refresh that changes the data replaces them.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
+import * as format from '../../lib/format'
 import { HttpAgent } from './client'
 import { ME_ID, reads, record, server } from './testing/fake-server'
 
@@ -60,6 +61,15 @@ describe('the Activity split when the brand day or zone moves with the lines unc
     clock.now = MIDNIGHT + MINUTE
     await agent.refresh('activity')
     expect(split()).toEqual({ today: 0, earlier: 1 })
+  })
+  test('repeated read() calls within a minute do no zone work', async () => {
+    const { agent } = await loaded()
+    const data = agent.read()
+    const days = vi.spyOn(format, 'daysBefore')
+    const zones = vi.spyOn(format, 'deviceTimeZone')
+    expect([agent.read(), agent.read(), agent.read()]).toEqual([data, data, data])
+    expect(days.mock.calls.length + zones.mock.calls.length).toBe(0)
+    vi.restoreAllMocks()
   })
   test('a change of the brand zone alone splits again', async () => {
     const { agent, clock, split } = await loaded()

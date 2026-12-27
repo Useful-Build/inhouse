@@ -1,5 +1,4 @@
 // HttpAgent, part 1 of 3: the state it holds, the socket and every read. client.ts is the entry: the class is split in layers, each extending the one before.
-import { daysBefore, deviceTimeZone } from '../../lib/format'
 import { crumb } from '../../breadcrumbs'
 import { AgentError } from '../types'
 import type { AgentData, AgentNotice, LibraryFile, LiveHandlers, LiveRead, Me, MemberRecord, RefreshList, ResourceKey, ResourceStatus, RoutineDef } from '../types'
@@ -27,7 +26,7 @@ import { readTools } from './tools'
 import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, brandDayMemo, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
 import type { ChatPageParts, Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -40,8 +39,6 @@ const HELD_AS: Partial<Record<LiveRead, RefreshList>> = {
   meta: 'meta', personal: 'meta', members: 'members', memory: 'memory', tools: 'tools', routines: 'routines', skills: 'skills', library: 'library',
   problems: 'problems', activity: 'activity', notifications: 'notifications', chat: 'chat', usage: 'usage',
 }
-
-const brandDisplay = (s: Slices) => ({ timeZone: s.state.settings['g:tz'] ?? deviceTimeZone(), locale: 'en-US' })
 
 export class HttpAgentReads extends HttpAgentBase {
   private noticeListeners = new Set<(n: AgentNotice) => void>()
@@ -60,6 +57,7 @@ export class HttpAgentReads extends HttpAgentBase {
   protected k: Contract | null = null
   private dataCache = new WeakMap<Slices, { data: AgentData; split: string }>()
   private lastBuilt: { s: Slices; data: AgentData; split: string } | null = null
+  private readonly brandDay = brandDayMemo()
   private loading: Promise<void> | null = null
   /** Lists a notice named while their first read (or Retry) was out, which may have left before the change: read again once it lands (`commit`). */
   private afterFirst = new Set<RefreshList>()
@@ -162,7 +160,7 @@ export class HttpAgentReads extends HttpAgentBase {
   getSnapshot = () => this.s.state
   read = (): AgentData => {
     // Activity's Today/Earlier split also depends on the brand's zone and its day now, which no slice carries.
-    const zone = brandDisplay(this.s), split = `${zone.timeZone} ${daysBefore(0, this.now(), zone)}`
+    const { split } = this.brandDay(this.s.state.settings['g:tz'], this.now())
     const hit = this.dataCache.get(this.s)
     if (hit?.split === split) return hit.data
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
@@ -192,7 +190,7 @@ export class HttpAgentReads extends HttpAgentBase {
       problems: this.s.problems,
       todaySummary: this.s.todaySummary,
       todayScene: this.s.todayScene, todayCheck: this.s.todayCheck, todayFixes: this.s.todayFixes,
-      activity: splitActivity(this.s.activity, this.now(), brandDisplay(this.s)),
+      activity: splitActivity(this.s.activity, this.now(), this.brandDay(this.s.state.settings['g:tz'], this.now()).zone),
       ...(this.s.usage ? { usage: this.s.usage, usageMonths: this.s.usageMonths } : {}),
       models: this.s.modelList,
       tools: this.s.tools ?? EMPTY_DATA.tools,
