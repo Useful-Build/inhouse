@@ -121,7 +121,7 @@ export const REFUND_LOOKUP_QUERY = `query RefundSuggestion($orderId: ID!, $refun
   }
 }`
 
-const REFUND_CREATE_MUTATION = `mutation RefundCreate($input: RefundInput!, $idempotencyKey: String!) {
+export const REFUND_CREATE_MUTATION = `mutation RefundCreate($input: RefundInput!, $idempotencyKey: String!) {
   refundCreate(input: $input) @idempotent(key: $idempotencyKey) {
     refund {
       id
