@@ -4,7 +4,7 @@
 
 ## Lane
 
-<!-- 1 Low, 2 Normal, 3 High or 4 Wasim's OK, per REVIEW.md on main (the gate check reports 3 and 4). For Lane 4, list each
+<!-- 1 Low, 2 Normal, 3 Sensitive or 4 Wasim's OK, per REVIEW.md on main (the gate check reports 3 and 4). For Lane 4, list each
 item and quote Wasim's yes. For ledger items, name the entry on the tracking issue's Gate ledger.
 For Lanes 2 to 4, name each reviewer's model and effort. -->
 
@@ -20,9 +20,11 @@ pr-gates flags them. Write "None" if there are none. -->
 <!-- For a UI change: before and after, light and dark, at desktop width (1440x900). Phone is frozen (decision 0031).
 Changed visual baselines show in the diff; say why each one moved. Delete this section for a change with no UI. -->
 
-## Verification & live QA
+## Verification
 
-<!-- What automated checks you ran and what they showed. For user-facing or agent-behavior changes, live QA proof from the live-qa skill per VERIFY.md §5: `Live QA: PASS - <what was verified>` plus the reel's local path (verify/<branch>/qa/...). -->
+<!-- What automated checks you ran and what they showed. -->
+
+Check on production: <!-- the exact steps that show this change on house after the release, or "not visible" and why. The release's live QA runs them (VERIFY.md §5). -->
 
 ## Commit trailers
 
