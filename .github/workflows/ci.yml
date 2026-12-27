@@ -80,7 +80,7 @@ jobs:
   # - dispatch, or anything unsure (a missing SHA, a failed diff, no files): a full run.
   # git only, no path-filter action. Full history, as pr-gates has, for the merge base.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     # pull-requests: read, for the step that asks whether a ready PR into main covers a push to fleet/**.
     permissions:
@@ -257,7 +257,7 @@ jobs:
   # miss it also names a PR run that tested exactly the base's tree, if one did (ids_run): inventory-lists can read the
   # base's test ids from it.
   proof:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     # actions: read, for the recorded runs, their jobs and their artifacts.
     permissions:
@@ -336,7 +336,7 @@ jobs:
   # scripts), so it costs the shards no time; it runs on drafts too, for the unit shards of the fast set.
   timings:
     name: timings
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -404,7 +404,7 @@ jobs:
     needs: [changes, proof, timings]
     # Not on a docs-only run, and not in the fast set (a draft PR: the fast job stands in; the ready PR runs e2e).
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     # The image's version must match @playwright/test in app/package.json. Bump the tag and digest together on every
     # `playwright:v…-noble` line in .github/workflows/ (grep for it) and in app/package.json's test:visual:linux scripts.
@@ -557,7 +557,7 @@ jobs:
   visual:
     needs: [changes, proof]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     # The same image as e2e (keep the tag and digest in step with it): the baselines are this image's rendering.
     container:
@@ -620,7 +620,7 @@ jobs:
     name: unit (${{ matrix.shard }}/4)
     needs: [changes, proof, timings]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     # The same image as e2e (keep the tag and digest in step with it).
     container:
@@ -694,7 +694,7 @@ jobs:
   inventory-lists:
     needs: [changes, proof]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       # Finding and downloading the base's test-ids artifact from the run that tested it.
@@ -804,7 +804,7 @@ jobs:
   inventory:
     needs: [changes, proof, unit, inventory-lists]
     if: ${{ !cancelled() && needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     defaults:
       run:
@@ -854,7 +854,7 @@ jobs:
     # Light (about a minute), so it also runs in the fast set: the fast job doesn't cover app/hub. Not on a docs-only run.
     needs: [changes, proof]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -909,7 +909,7 @@ jobs:
   ignore-scripts:
     needs: [changes, proof]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -978,7 +978,7 @@ jobs:
     # Not on a docs-only run, and not in the fast set (on the ready PR instead).
     needs: [changes, proof]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # The single job took 24-25 min and was cancelled once at 25 (#800). Green legs on 2026-12-05 took 616 to 857 s, but
     # failing real legs that day ran 1679 s and 1939 s (28 and 32 min, retries included), so 30 would have cut a failing
     # leg's report short. Kept at 40 until failing legs are faster too (PR-7 round 1).
@@ -1120,7 +1120,7 @@ jobs:
     # Not on a docs-only run.
     needs: [changes, proof]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     # ci reads these to accept image steps skipped by design (empty in the fast set, where they never run).
     outputs:
@@ -1228,7 +1228,7 @@ jobs:
   fast:
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && github.event_name == 'pull_request' && github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     # The same image as e2e (keep the tag and digest in step with it).
     container:
@@ -1298,7 +1298,7 @@ jobs:
     # only screenshots changed, see the job). changes and proof must succeed and say exactly true or false: a docs-only
     # or proven pass rests on their answers alone.
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     # pull-requests: read, for the PR's live draft state (the step below).
     # id-token: write, for the OIDC token a PR run's proof record carries (the record step below); nothing else here
@@ -1446,7 +1446,7 @@ jobs:
 
   pr-gates:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read

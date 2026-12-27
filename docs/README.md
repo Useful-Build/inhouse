@@ -19,6 +19,7 @@ disagrees with it: fix the doc.
 - [data-map.md](data-map.md): every store, what it holds and who can see it.
 - [adopted-libraries.md](adopted-libraries.md): the base libraries we build on, how they're pinned, and their changelogs.
 - [ci.md](ci.md): how CI runs: which job runs what, the sandbox deploy, the test inventory, the deep tier.
+  [ci-runners.md](ci-runners.md): GitHub-hosted vs Blacksmith/Depot runners and how to switch `ci.yml` with `CI_RUNNER`.
 - [runbook.md](runbook.md): the demo Worker. [runbook-backend.md](runbook-backend.md): brand operations (pause,
   key rotation, member removal, restore, teardown, hub release, rollback).
   [runbook-tracing.md](runbook-tracing.md): from a report to a turn's trace, span names, trace retention, a brand's
