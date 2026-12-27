@@ -251,8 +251,8 @@ jobs:
   # inventory compares it with, then looks for a run of this workflow, from this repository's code, that passed the whole
   # suite on the same tree and base tree (app/scripts/ci-proof.mjs says what counts and why). On a hit the app's jobs skip
   # (proven=true) and ci passes naming that run. Only a queue group, a push to fleet/** and a dispatch may skip on one; a
-  # PR run never does (its e2e shard builds the preview), but its whole-suite pass is the usual proof: the queue re-tests
-  # the same tree whenever main hasn't moved since. Any doubt, a lookup error included, is a miss and everything runs.
+  # PR run never does, but its whole-suite pass is the usual proof: the queue re-tests the same tree whenever main hasn't
+  # moved since. Any doubt, a lookup error included, is a miss and everything runs.
   # Always says exactly true or false, and the tree and base the ci job records and inventory-lists compares with. On a
   # miss it also names a PR run that tested exactly the base's tree, if one did (ids_run): inventory-lists can read the
   # base's test ids from it.
@@ -421,8 +421,8 @@ jobs:
     # ::warning::. E2E_NO_VISUAL leaves the visual-desktop project to the visual job (below). Phone is frozen
     # (docs/decisions/0031-desktop-first-phone-frozen.md): the phone, visual-phone and real-phone projects don't run
     # (PHONE=1 brings them back); the phone-smoke project does. The other work stays where it was: the unit suite has
-    # its own job (unit, below), the product builds and project on 3 (about 25 s), type check, lint, the bundle check
-    # and the preview build on 1 (about 15 s). Both are small beside a shard, so the lists don't weigh them. Each job
+    # its own job (unit, below), the product builds and project on 3 (about 25 s), type check, lint and the bundle check
+    # on 1 (about 15 s). Both are small beside a shard, so the lists don't weigh them. Each job
     # builds the demo once and its shard serves that build.
     strategy:
       fail-fast: false
@@ -464,31 +464,6 @@ jobs:
       # The gzip budget on the JS Today's first load needs (production plan P-2). Prints the sizes, fails over BUDGET_KB.
       - if: matrix.shard == 1
         run: node scripts/check-bundle.mjs
-      # The built app, for preview.yml (trusted code on main) to deploy as this PR's Workers Preview. This job
-      # holds no secrets, ever. include-hidden-files: wrangler's redirect file lives under .wrangler/.
-      - if: matrix.shard == 1 && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: app-build
-          path: |
-            app/dist
-            app/.wrangler/deploy/config.json
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-      # Which PR this build is for and the merge commit it was built from, for preview.yml to check and show.
-      - if: matrix.shard == 1 && github.event_name == 'pull_request'
-        env:
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.sha }}
-        run: printf '{"pr":%s,"sha":"%s"}\n' "$PR" "$SHA" > pr-meta.json
-      - if: matrix.shard == 1 && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pr-meta
-          path: app/pr-meta.json
-          if-no-files-found: error
-          retention-days: 7
       # This job's shard. E2E_PREBUILT: the web server serves the build above instead of building again.
       # E2E_ENGINES: the diagram specs also run in Firefox and WebKit (playwright.config.ts diagramEngines, P6), shared
       # across the shards like every other test. INHOUSE_QUARANTINE: a desktop-project failure of a live app/quarantine.json
@@ -1253,8 +1228,7 @@ jobs:
   # The fast set's checks (a draft PR): the e2e shards' checks and builds without Playwright, and the test-build job's
   # fresh-install migrations and config check, in the same image. The unit suite is the unit job's, beside this one.
   # Left to the ready PR's run: every Playwright project (the product project and the test build's api, real and smoke
-  # included), the contract suite on the real client and the runner image steps. Its build is the PR's preview build
-  # (preview.yml), as e2e's is on a ready PR. Target: 3 to 5 minutes.
+  # included), the contract suite on the real client and the runner image steps. Target: 3 to 5 minutes.
   fast:
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && github.event_name == 'pull_request' && github.event.pull_request.draft }}
@@ -1278,26 +1252,6 @@ jobs:
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: node scripts/check-bundle.mjs
-      # The preview build and its meta, exactly as e2e shard 1 uploads them on a PR into main.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: app-build
-          path: |
-            app/dist
-            app/.wrangler/deploy/config.json
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-      - env:
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.sha }}
-        run: printf '{"pr":%s,"sha":"%s"}\n' "$PR" "$SHA" > pr-meta.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pr-meta
-          path: app/pr-meta.json
-          if-no-files-found: error
-          retention-days: 7
       # As e2e shard 3: the product build ships no demo code, and the deployable Worker no test issuer.
       - if: ${{ !cancelled() }}
         run: npm run build:product && npm run build:product-test && npm run build:product-eval && node scripts/check-product-build.mjs
