@@ -135,8 +135,8 @@ test('Select all over more tasks than one delete takes deletes every one, and Un
   await press('Delete')
   await vi.waitFor(() => expect(sent.delete!.flat()).toHaveLength(51))
   expect(Math.max(...sent.delete!.map(ids => ids.length))).toBe(50)
+  await vi.waitFor(() => expect(a.useUi.getState().toasts.at(-1)?.text).toBe('Deleted 51 tasks'))
   const toast = a.useUi.getState().toasts.at(-1)!
-  expect(toast.text).toBe('Deleted 51 tasks')
   await act(async () => { toast.undo!() })
   await vi.waitFor(() => expect(new Set(sent.restore!.flat()).size).toBe(51))
   expect(Object.keys(a.agent.getSnapshot().chatDeleted)).toEqual([])

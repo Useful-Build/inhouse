@@ -656,13 +656,15 @@ Toasts
             to load). Pointer over a toast or focus in the stack pauses every countdown. Each approval goes out at once
             and its toast becomes its sent notice, with no Undo; at most four toasts; a notice never pushes out a toast
             with Undo; F6 reaches the newest, and after a keyboard Undo or Dismiss focus moves to the next toast, then
-            back. A toast takes clicks over a window's scrim. On a phone (frozen) the stack stays centred above the
+            back. A toast for a delete, a pin or a card set aside from its panel shows only once the server has taken the
+            change. A toast takes clicks over a window's scrim. On a phone (frozen) the stack stays centred above the
             composer
   Covered:  e2e/toasts.spec.ts (placement with and without a dock, width, brief and Undo times, hover, F6, the cap),
             e2e/overlays-keyboard.spec.ts
             (F6 and Escape keep the countdown), src/state/store-toasts.test.ts (each tier from what the toast is),
             src/shell/Toasts.test.ts (brief and Undo times; a toast that stays never times out), src/screens/chat/allow-tool.test.ts
-            (the waiting "Keep this page open" toast gives way to the set one, or leaves when the level can't be set)
+            (the waiting "Keep this page open" toast gives way to the set one, or leaves when the level can't be set),
+            src/state/store-refusals.test.ts (no success toast for a refused change)
   Gaps:     the error and stays tiers have no browser spec (no demo path fails on purpose); on a page with no dock a
             stack sits over the bottom-right corner of the page (a long list's last visible rows) for its time
 

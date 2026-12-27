@@ -681,9 +681,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
 
     setAside: (id, reason) => {
-      agent.setAside(id, reason).catch(logFailure('could not set the problem aside'))
       const text = { snoozed: 'Snoozed until tomorrow', dismissed: 'Dismissed for today.', declined: 'Not sent. The draft is out of Approvals.', done: "Done. It won't come back." }[reason]
-      showToast(text, { icon: reason === 'snoozed' ? 'snooze' : 'check_circle', undo: () => undoAside(id) })
+      agent.setAside(id, reason).then(() => showToast(text, { icon: reason === 'snoozed' ? 'snooze' : 'check_circle', undo: () => undoAside(id) }), logFailure('could not set the problem aside'))
     },
     openSettingsMenu: tab => { get().openSettings(tab); set({ setMenu: true }) },
     // ---------- managing chats ----------
@@ -694,8 +693,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       set(s => ({ started: unnamed(s.started, id) })); agent.renameChat(id, t === own ? null : t).catch(logFailure('could not rename the chat'))
     },
     pinChat: (id, pinned) => {
-      agent.pinChat(id, pinned).catch(logFailure('could not pin the chat'))
-      showToast(pinned ? 'Task pinned' : 'Task unpinned', { icon: 'keep' })
+      agent.pinChat(id, pinned).then(() => showToast(pinned ? 'Task pinned' : 'Task unpinned', { icon: 'keep' }), logFailure('could not pin the chat'))
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
     followActiveRuns: readActive,
@@ -717,31 +715,37 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const s = get()
       const data = agent.read()
       const openId = s.page === 'chats' && !s.chatList ? openChatKey(s, data) : null
-      // A second delete while the first toast is still up joins it (same key, replaced in place), so one Undo brings back both.
-      const earlier = lastChatDelete && s.toasts.some(t => t.key === CHAT_DELETE && t.undo === lastChatDelete?.undo) ? lastChatDelete : null
       // Every deleted chat that is answering, open or not, stops, and says so (Undo brings it back with the note).
       // The agent cancels what waits in them and stops what answers; here their runs are forgotten.
       for (const id of ids) { stopLive(id); parkRun(id, true) }
-      for (const some of batches(ids)) agent.deleteChats(some).catch(logFailure('could not delete the chats'))
+      // Each group answers with what the server took: a refused one is back on screen with the agent's own notice.
+      const answers = Promise.all(batches(ids).map(some => agent.deleteChats(some).then(() => some, (e: unknown) => { logFailure('could not delete the chats')(e); return [] })))
       // The open chat was deleted: move to the newest chat left (or a new chat), and remember both for Undo.
-      // A second delete keeps the first `from`, so Undo goes back to the chat the person was really on.
-      let moved = earlier?.moved ?? null
+      let left: { from: string; to: string | null } | null = null
       if (openId && ids.includes(openId)) {
         const next = newestChat(data, s.started, agent.getSnapshot())
         replaceNextEntry = true
         if (next) get().openChat(next.id); else get().newChat()
-        moved = { from: earlier?.moved && earlier.moved.to === openId ? earlier.moved.from : openId, to: next?.id ?? null }
+        left = { from: openId, to: next?.id ?? null }
       }
-      const all = [...(earlier?.ids ?? []), ...ids]
-      const undo = () => {
-        for (const some of batches(all)) agent.restoreChats(some).catch(logFailure('could not restore the chats'))
-        // Undo goes back to the deleted chat only if the person is still where the delete moved them.
-        const u = get()
-        const here = u.page === 'chats' && !u.chatList && (moved?.to === null ? u.fresh : !u.fresh && u.chatId === moved?.to)
-        if (moved && here) get().openChat(moved.from)
-      }
-      lastChatDelete = { ids: all, moved, undo }
-      showToast(`Deleted ${all.length} ${all.length === 1 ? 'task' : 'tasks'}`, { icon: 'delete', undo, key: CHAT_DELETE })
+      void answers.then(taken => {
+        const gone = taken.flat()
+        if (!gone.length) return
+        // A second delete while the first toast is still up joins it (same key, replaced in place), so one Undo brings back both.
+        const earlier = lastChatDelete && get().toasts.some(t => t.key === CHAT_DELETE && t.undo === lastChatDelete?.undo) ? lastChatDelete : null
+        // A second delete keeps the first `from`, so Undo goes back to the chat the person was really on.
+        const moved = !left ? earlier?.moved ?? null : { from: earlier?.moved && earlier.moved.to === left.from ? earlier.moved.from : left.from, to: left.to }
+        const all = [...(earlier?.ids ?? []), ...gone]
+        const undo = () => {
+          for (const some of batches(all)) agent.restoreChats(some).catch(logFailure('could not restore the chats'))
+          // Undo goes back to the deleted chat only if the person is still where the delete moved them.
+          const u = get()
+          const here = u.page === 'chats' && !u.chatList && (moved?.to === null ? u.fresh : !u.fresh && u.chatId === moved?.to)
+          if (moved && here) get().openChat(moved.from)
+        }
+        lastChatDelete = { ids: all, moved, undo }
+        showToast(`Deleted ${all.length} ${all.length === 1 ? 'task' : 'tasks'}`, { icon: 'delete', undo, key: CHAT_DELETE })
+      })
     },
 
     // ---------- conversation ----------
