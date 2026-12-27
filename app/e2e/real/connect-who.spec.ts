@@ -70,9 +70,12 @@ for (const c of [
 
     const signin = page.locator('[data-step="signin"]')
     await expect(signin).toContainText('connects with an API key.')
-    const who = page.getByRole('group', { name: 'Who uses it' })
+    const who = page.getByRole('radiogroup', { name: 'Who uses it' })
     await expect(who.getByRole('radio', { name: c.radio, exact: true })).toBeChecked()
 
+    // The key first, so from here only the name can hold Save.
+    await page.getByLabel('API key', { exact: true }).fill(HELPDESK_KEY)
+    const save = page.getByRole('button', { name: 'Save key and connect', exact: true })
     let name = unique()
     await signin.getByRole('button', { name: 'Edit name' }).click()
     const field = page.getByLabel('Name', { exact: true })
@@ -82,14 +85,14 @@ for (const c of [
       // The same name is refused for the team, with why, and fine again for this Admin alone.
       await who.getByRole('radio', { name: 'Whole team', exact: true }).click()
       await expect(signin).toContainText('For the whole team, use at least 2 letters or numbers from A to Z')
-      await expect(page.getByRole('button', { name: 'Save key and connect' })).toBeDisabled()
+      await expect(save).toBeDisabled()
       await who.getByRole('radio', { name: 'Just me', exact: true }).click()
       await expect(signin).not.toContainText('For the whole team')
+      await expect(save).toBeEnabled()
     } else {
       await field.fill(name)
     }
-    await page.getByLabel('API key', { exact: true }).fill(HELPDESK_KEY)
-    await page.getByRole('button', { name: 'Save key and connect', exact: true }).click()
+    await save.click()
 
     // Connected with the defaults, the card answered and the page back on its task.
     await expect.poll(() => answers).toEqual([{ choice: 'Connect' }])
