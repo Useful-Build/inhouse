@@ -19,6 +19,8 @@
 // - Live frames (chat v2, the speed milestone): a run's words and state as they are made, never stored, sent only to a
 //   v2 socket that follows the run and is caught up with it (its cursor is the run's last seq), after the same authority
 //   check as a stored frame. A stored frame is stamped with the socket's own version (the same frame in v1 and v2).
+//   What isn't in a stored event yet is also held in memory and sent after an attach that catches up, so a page that
+//   reloads mid-answer shows the words being written. A hibernation or a restart loses it; the stored part still comes.
 // - Live notices (`changed`, `run.started`) carry names and ids only, never rows. `run.started` and a person list
 //   (`PERSON_LISTS`) go to the owner's `m:<id>` tag only; every other list name goes to every socket, since the route each
 //   list is read through decides what that person sees. No timer coalesces them (a pending timer would keep the object
@@ -57,6 +59,14 @@ export const LIVE_RECENT_MS = 30_000
 /** `owner_id` is '' for a list every socket hears, the person's id for a person list. */
 export const LIVE_RECENT_TABLE = `CREATE TABLE IF NOT EXISTS live_recent (list TEXT NOT NULL, owner_id TEXT NOT NULL, at_ms INTEGER NOT NULL,
   PRIMARY KEY (list, owner_id))`
+
+/** After a socket that followed a run closes, the runner isn't told to pause for this long: a reload is back within it, and a pause would leave a hole in the block being written. */
+export const LIVE_GONE_GRACE_MS = 10_000
+/** The words held per run at most, in UTF-16 units; a block that passes it is let go. */
+export const LIVE_WORDS_MAX_CHARS = 64 * 1024
+
+/** A run's live words not stored yet: the newest state and each block's text from its first word. */
+interface LiveWords { turnId: string; state: Extract<LiveFrame, { kind: 'state' }> | null; blocks: Map<number, string> }
 
 /** The close codes (4.10; the client's table is `app/src/agent/http/stream/close.ts`). */
 export const CLOSE_REAUTH = 4401
@@ -135,6 +145,9 @@ const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 export class SocketHub implements LiveNotices {
   private readonly d: HubParts
   private readonly burst: number
+  private readonly words = new Map<string, LiveWords>()
+  /** When a socket that followed the run closed, by run. */
+  private readonly gone = new Map<string, number>()
   constructor(parts: HubParts) {
     this.d = parts
     this.burst = parts.burst ?? REPLAY_BURST
@@ -311,6 +324,8 @@ export class SocketHub implements LiveNotices {
     try {
       this.pump(ws, att, runId, run.chat_id)
       this.send(ws, { type: 'attached', runId, lastSeq: run.last_seq, live: run.state === 'live' })
+      const frames = this.held(runId)
+      if (frames.length > 0 && (att.v ?? 1) >= LIVE_FRAMES_VERSION && att.runs[runId] === run.last_seq) this.send(ws, { type: 'live', runId, frames })
     } finally {
       this.write(ws, att)
     }
@@ -330,6 +345,16 @@ export class SocketHub implements LiveNotices {
 
   /** A chat event was stored (core.ts's `emit`, in its synchronous step). Never throws: one bad socket stops nothing. */
   onEvent(e: StoredEvent) {
+    // The same rule as the browser's: any stored event of the turn holds, or comes after, the words so far.
+    const held = this.words.get(e.runId)
+    if (held !== undefined && 'turnId' in e.event && e.event.turnId === held.turnId) {
+      held.state = null
+      held.blocks.clear()
+    }
+    if (e.event.type === 'run.finished') {
+      this.words.delete(e.runId)
+      this.gone.delete(e.runId)
+    }
     for (const ws of this.d.sockets()) {
       try {
         const att = this.read(ws)
@@ -355,11 +380,13 @@ export class SocketHub implements LiveNotices {
 
   /**
    * A run's live frames (none: only the question) to its owner's v2 sockets that follow it and are caught up with it.
-   * True when at least one socket follows the run that way. Never throws: one bad socket stops nothing.
+   * True when at least one socket follows the run that way, or one that did has only just closed. Never throws: one bad
+   * socket stops nothing.
    */
   live(runId: string, ownerId: string, frames: readonly LiveFrame[]): boolean {
     const run = this.runOf(runId)
     if (!run) return false
+    this.hold(runId, frames)
     const text = frames.length === 0 ? null : JSON.stringify({ type: 'live', runId, frames: [...frames] } satisfies SocketServerMsg)
     let followed = false
     for (const ws of this.d.sockets(`m:${ownerId}`)) {
@@ -373,7 +400,43 @@ export class SocketHub implements LiveNotices {
         console.warn({ event: 'socket_live_failed', error: err instanceof Error ? err.name : 'unknown' })
       }
     }
-    return followed
+    return followed || this.d.now() - (this.gone.get(runId) ?? -Infinity) < LIVE_GONE_GRACE_MS
+  }
+
+  /** Adds frames to the run's held words: a block grows only at its end, as in the browser (live-words.ts). */
+  private hold(runId: string, frames: readonly LiveFrame[]) {
+    for (const f of frames) {
+      let t = this.words.get(runId)
+      if (t === undefined || t.turnId !== f.turnId) {
+        t = { turnId: f.turnId, state: null, blocks: new Map() }
+        this.words.set(runId, t)
+      }
+      if (f.kind === 'state') {
+        t.state = f
+        continue
+      }
+      const have = t.blocks.get(f.block) ?? ''
+      // A gap (frames lost on the way, or a block let go) can't be filled: nothing of the block is kept.
+      if (f.offset !== have.length) t.blocks.delete(f.block)
+      else t.blocks.set(f.block, have + f.text)
+      const size = [...t.blocks.values()].reduce((n, b) => n + b.length, 0)
+      if (size > LIVE_WORDS_MAX_CHARS) t.blocks.delete(f.block)
+    }
+  }
+
+  /** The held words as the frames that bring a new page up to date, each block from its start. */
+  private held(runId: string): LiveFrame[] {
+    const t = this.words.get(runId)
+    if (t === undefined) return []
+    const blocks = [...t.blocks].sort(([a], [b]) => a - b).map(([block, text]): LiveFrame => ({ kind: 'text', turnId: t.turnId, block, offset: 0, text }))
+    return t.state === null ? blocks : [t.state, ...blocks]
+  }
+
+  /** A socket closed from the browser's side: the runs it followed may be followed again in a moment (a reload). */
+  closed(ws: HubSocket) {
+    const att = this.read(ws)
+    if (!att || att.closed || (att.v ?? 1) < LIVE_FRAMES_VERSION) return
+    for (const runId of Object.keys(att.runs)) if (this.words.has(runId)) this.gone.set(runId, this.d.now())
   }
 
   // ---------- live notices ----------

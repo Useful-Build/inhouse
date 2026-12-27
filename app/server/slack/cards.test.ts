@@ -286,6 +286,14 @@ describe('a yes (failures 2 and 6)', () => {
     expect(buttons().map(b => b.text.text)).toEqual(['Open in Inhouse'])
   })
 
+  it('the app card for a connected tool’s call done only in part says which part, not only Sent.', async () => {
+    const a = await waits()
+    await db.prepare("UPDATE outbox_actions SET operation = 'mcp.tool.call', scope_json = ?, state = 'sent', approved_by = ?, result_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ tool: 'x_send', defHash: 'a'.repeat(64) }), ASKER, JSON.stringify({ partial: { sent: ['9001'], refused: ['9002'], unclear: [] } }), a.id).run()
+    const [card] = await cardsOf(db, [(await rowOf(db, a.id))!], { memberId: ASKER, role: 'admin' }, Date.now())
+    expect(card!.result).toBe('1 order went out. 1 order didn’t.')
+  })
+
   it('a task put in the trash leaves no button behind, and gets no new card', async () => {
     const a = await waits()
     await db.prepare('UPDATE chats SET deleted_at_ms = 1 WHERE id = ?').bind(CHAT).run()
@@ -299,6 +307,19 @@ describe('a yes (failures 2 and 6)', () => {
     await db.batch([db.prepare('DELETE FROM slack_posts'), db.prepare("UPDATE outbox_actions SET state = 'waiting' WHERE id = ?").bind(a.id)])
     await show(a.id)
     expect(cardsIn()).toHaveLength(1)
+  })
+
+  it('a card whose message time was never saved loses its buttons once it is pressed after its change ended', async () => {
+    const a = await waits()
+    await db.batch([
+      db.prepare('DELETE FROM slack_posts WHERE key = ?').bind(`action:${a.id}`),
+      db.prepare("UPDATE outbox_actions SET state = 'denied', approved_by = ? WHERE id = ?").bind(ASKER, a.id),
+    ])
+    await press(button('No'))
+    expect(buttons()).toHaveLength(3)
+    await show(a.id)
+    expect(buttons()).toEqual([])
+    expect(cardsIn()[0]!.text).toContain('Ada said no. Nothing changed.')
   })
 
   it('one that fails on the way asks for another press', async () => {

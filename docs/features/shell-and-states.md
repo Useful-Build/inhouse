@@ -427,7 +427,7 @@ Sidebar
             `faint`, while dragging; both handles' line is one rule in `src/index.css`), a drag, ArrowLeft and ArrowRight by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel
             width when the window resizes; Home or Enter on the handle, or a drag well past 200px, collapses it to the
             rail as the button does (the choice is kept the same way); the page's column, the room windows center in and
-            the Skyspace cove follow it; the width is kept in this browser and comes back after a collapse and a reload;
+            the Skyspace cove follow it, with both curves inside the main column; the width is kept in this browser and comes back after a collapse and a reload;
             the rail has no handle and the phone drawer keeps its own width; on desktop windows center in the room right
             of the sidebar; Approvals' count adds (Stage 1 M2-H, the product) the action cards that wait on this person
             (an answer or a resolve their card's `can` allows, never an admin's view of a member's card) and their open
