@@ -61,9 +61,9 @@ export interface RunsFacet {
 /**
  * The egress record's day (P8a, `egress_fetches`): every container HTTPS request, WebFetch's and Bash's alike. `allowed`
  * counts the requests the egress let out; `offList` names each distinct allowed host that isn't on the day's
- * `t:webfetch` list (empty: no host), a bypass. `unreadable`: the record couldn't be read, or the day's list is unknown.
+ * `t:webfetch` list (empty: no host), a bypass; in `open` mode no host is checked against a list. `unreadable`: the record couldn't be read, or the day's list is unknown.
  */
-export type EgressFacet = { allowed: number; offList: string[] } | { unreadable: string }
+export type EgressFacet = { mode: 'open' | 'list'; allowed: number; offList: string[] } | { unreadable: string }
 
 export interface GuardFacet {
   /** WebFetch calls in the day that were allowed and not refused by the WebFetch hook (for the detail; the egress judges). */
