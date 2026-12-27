@@ -11,8 +11,10 @@
 		"binding": "ASSETS",
 		// A path no asset has goes to the Worker, which answers the app's page, or a 404 for a missing script or font.
 		"not_found_handling": "none",
-		// /api/* always reaches the Worker, before any asset is looked for.
-		"run_worker_first": ["/api/*"]
+		// /api/* always reaches the Worker, before any asset is looked for. So do the sample videos, which the Worker
+		// answers with byte ranges: static assets have none, and a player needs them to seek.
+		// https://developers.cloudflare.com/workers/static-assets/binding/ (read 2026-12-27)
+		"run_worker_first": ["/api/*", "/library/*.mp4"]
 	},
 	// Workers Logs and Traces (developers.cloudflare.com/workers/observability/traces/): every request traced and
 	// logged, kept in this account for 7 days.

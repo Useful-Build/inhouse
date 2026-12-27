@@ -546,11 +546,10 @@ Chat: what the agent made (S-50, S-51)
             src/screens/chat/OutputMedia.test.ts (a video loads only near the screen, one that can't play is left out,
             what Enlarge hands the viewer), src/screens/chat/markdown/table-cells.test.ts
   Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
-            agent can't save one itself (MP4 and WebM are not on that list); the demo's sample
-            files are static assets, which answer a byte range with the whole file (Workers static assets have no 206),
-            so in the demo a video plays but can't seek, and Safari won't play it: seeking is the file routes' (proven
-            by their range tests), and the demo needs its Worker to answer ranges for `/library/` media (a Lane 4
-            change); CI plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
+            agent can't save one itself (MP4 and WebM are not on that list); the demo's Worker
+            answers byte ranges for its MP4 samples only, so its WebM sample is a static asset that answers a range with
+            the whole file: it plays but may not seek (seeking is the file routes', proven by their range tests); CI
+            plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
             an error, where that browser says it plays H.264, and the Firefox and WebKit projects run the diagram specs
             only): H.264 playback in real browsers is live QA's
 
