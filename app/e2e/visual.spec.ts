@@ -56,6 +56,9 @@ async function growToContent(page: Page) {
   // A chat's cards each read their action or question as the chat opens ("Loading the action."), and a settled one then
   // folds into its turn's steps row: measured before that, the chat kept the loading line's height as empty space.
   await page.waitForFunction(() => !document.querySelector('[role=log] :is([data-action-card="loading"], [data-question="loading"])'))
+  // A tool's page has two placeholder rows until its connection is read, then more rows: measured before that, the shot
+  // was cut off at the bottom.
+  await page.waitForFunction(() => !document.querySelector('[data-conn-loading]'))
   let last = Infinity
   for (let i = 0; i < 4; i++) {
     const extra = await page.evaluate(() => new Promise<number>((resolve, reject) => {
