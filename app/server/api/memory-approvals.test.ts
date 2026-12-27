@@ -115,6 +115,16 @@ describe('a proposal beside the approved words, on both routes', () => {
     for (const k of ['proposed', 'retiring', 'waiting', 'forgotten']) expect(yes.body).not.toHaveProperty(k)
     expect(await team()).toContain('We restock on Mondays')
   })
+  it('only an Admin sees the previous words and who approved the change on the memory page', async () => {
+    await propose('We restock on Mondays')
+    const admin = person(ADMIN, 'admin')
+    expect((await decide(admin, F.team, { approved: true, ifRev: 2, proposal: 'change' })).status).toBe(200)
+    const at = await db.prepare("SELECT at_ms FROM audit_log WHERE target_id = ? AND action = 'memory.approved' ORDER BY id DESC LIMIT 1").bind(F.team).first<number>('at_ms')
+    expect((await send(admin, 'GET', '/api/memory')).body.team).toMatchObject([{ lines: [{
+      text: 'We restock on Mondays', previous: { text: 'We restock on Fridays', approvedBy: 'Cy', at: { ms: at } },
+    }] }])
+    expect(await team()).not.toMatch(/Fridays|previous|approvedBy/)
+  })
   it('a retirement approved takes the fact off the page; a stale decision is a conflict that shows what waits now', async () => {
     await propose(null)
     expect(await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 1, proposal: 'retire' })).toMatchObject({ status: 409, body: { error: { current: { text: 'We restock on Fridays', rev: 2, waiting: true, retiring: true } } } })

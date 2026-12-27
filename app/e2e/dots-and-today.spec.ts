@@ -16,6 +16,17 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 }
 
+test('the skylight curves stay on the page side of the sidebar at narrow desktop widths', async ({ page }) => {
+  await start(page, '#/today')
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await expect(page.locator('.skyspace-cove')).toBeVisible()
+  await atRest(page)
+  const sidebar = (await page.locator('#sidebar').boundingBox())!
+  for (const layer of ['.skyspace-cove', '.skyspace-inner']) {
+    await expect.poll(async () => (await page.locator(layer).boundingBox())!.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width - 1)
+  }
+})
+
 test('All tasks has the plain background; full-shell Skyspace sits behind sidebar and cards on Today, blank New task and active tasks', async ({ page }) => {
   await start(page, '#/chats/all')
   await expect(page.getByRole('heading', { name: 'All tasks' })).toBeVisible()

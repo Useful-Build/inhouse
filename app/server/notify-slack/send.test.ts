@@ -717,7 +717,7 @@ describe('test 11: sendSystemNotice', () => {
     const s = await scene()
     const TITLES: [string, string][] = [
       ['approval_waiting', 'Approval waiting'], ['approval_lapsed', 'Approval sent back'], ['approval_sent', 'Approved action sent'],
-      ['approval_failed', 'An approved change was stopped'], ['needs_check', 'A send needs a check'], ['approval_expired', 'An approval expired'],
+      ['approval_failed', 'An approved change was stopped'], ['needs_check', 'A change needs a check'], ['approval_expired', 'An approval expired'],
       ['restore_reconciled', 'Sends checked after a restore'], ['question_waiting', 'A question is waiting'], ['question_closed', 'A question was closed'],
       ['question_asked', 'A question is waiting'], ['spend_alert', 'Monthly spending reached your alert level'],
     ]

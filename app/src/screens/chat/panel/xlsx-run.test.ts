@@ -16,7 +16,7 @@ interface Part {
   /** The deflate stream written for the entry (default: an empty one for no data, else one of "a"). */
   stream?: Uint8Array
   /** Header fields that differ from the entry's real ones. */
-  central?: { usz?: number; extra?: Uint8Array }
+  central?: { usz?: number; csz?: number; extra?: Uint8Array }
   local?: { usz?: number; csz?: number; extra?: Uint8Array }
   /** Written the way LibreOffice does: flag bit 3, zero sizes in the local header, the sizes in a data descriptor after. */
   descriptor?: boolean
@@ -27,6 +27,21 @@ const text = (t: string) => new TextEncoder().encode(t)
 const EMPTY_STREAM = Uint8Array.from([0x03, 0x00])
 const A_STREAM = Uint8Array.from([0x4b, 0x04, 0x00])
 const ZIP64_EXTRA = Uint8Array.from([1, 0, 16, 0, ...new Array<number>(16).fill(1)])
+
+/** A zip64 extra field with these sizes, omitting the compressed one when it is not passed. */
+function zip64Extra(usz: number, csz?: number): Uint8Array {
+  const bytes = new Uint8Array(4 + (csz === undefined ? 8 : 16))
+  const v = new DataView(bytes.buffer)
+  v.setUint16(0, 1, true)
+  v.setUint16(2, bytes.length - 4, true)
+  v.setUint32(4, usz, true)
+  v.setUint32(8, Math.floor(usz / 2 ** 32), true)
+  if (csz !== undefined) {
+    v.setUint32(12, csz, true)
+    v.setUint32(16, Math.floor(csz / 2 ** 32), true)
+  }
+  return bytes
+}
 
 /** A zip of deflated entries, with the headers each Part asks for. */
 function zipOf(parts: Part[]): Uint8Array<ArrayBuffer> {
@@ -70,7 +85,7 @@ function zipOf(parts: Part[]): Uint8Array<ArrayBuffer> {
     cv.setUint32(0, 0x02014b50, true)
     cv.setUint16(8, flags, true)
     cv.setUint16(10, 8, true)
-    cv.setUint32(20, stream.length, true)
+    cv.setUint32(20, p.central?.csz ?? stream.length, true)
     cv.setUint32(24, p.central?.usz ?? data.length, true)
     cv.setUint16(28, name.length, true)
     cv.setUint16(30, cextra.length, true)
@@ -169,6 +184,30 @@ describe('unzippedBytes', () => {
     expect(unzippedBytes(zipOf([{ local: { extra: stamp } }]))).toBe(4)
   })
 
+  it('counts a zip64 extra field whose sizes match the directory, in either header', () => {
+    const extra = zip64Extra(100, A_STREAM.length)
+    const part = (central?: Uint8Array, local?: Uint8Array) => zipOf([{ data: new Uint8Array(100), central: { extra: central }, local: { extra: local } }])
+    expect(unzippedBytes(part(extra, extra))).toBe(100)
+    expect(unzippedBytes(part(extra, undefined))).toBe(100)
+    expect(unzippedBytes(part(undefined, extra))).toBe(100)
+    // Some writers put only the uncompressed size in the central zip64 field.
+    expect(unzippedBytes(part(zip64Extra(100), undefined))).toBe(100)
+  })
+
+  it('reads zip64 sizes from the extra field when a 32-bit directory size is a sentinel', () => {
+    const extra = zip64Extra(100, A_STREAM.length)
+    const part = (central: Part['central'], local: Part['local']) => zipOf([{ data: new Uint8Array(100), central, local }])
+    expect(unzippedBytes(part({ usz: 0xffffffff, csz: 0xffffffff, extra }, { usz: 0xffffffff, csz: 0xffffffff, extra }))).toBe(100)
+    expect(unzippedBytes(part({ usz: 0xffffffff, extra: zip64Extra(100) }, { usz: 0xffffffff, extra: zip64Extra(100) }))).toBe(100)
+  })
+
+  it('reads a zip64 extra field whose sizes disagree with the directory as too large to count', () => {
+    const changed = zip64Extra(5000, A_STREAM.length)
+    expect(unzippedBytes(zipOf([{ data: new Uint8Array(100), central: { extra: changed } }]))).toBe(Number.POSITIVE_INFINITY)
+    expect(unzippedBytes(zipOf([{ data: new Uint8Array(100), local: { extra: changed } }]))).toBe(Number.POSITIVE_INFINITY)
+    expect(unzippedBytes(zipOf([{ data: new Uint8Array(100), local: { extra: zip64Extra(100, 999) } }]))).toBe(Number.POSITIVE_INFINITY)
+  })
+
   it('reads a deflated entry that claims no bytes but holds a stream as too large to count', () => {
     // Both headers say 0, so they agree, and the parser then grows its buffer until the stream ends.
     const bomb = zipOf([{ data: new Uint8Array(5000), central: { usz: 0 }, local: { usz: 0 } }])
@@ -176,8 +215,29 @@ describe('unzippedBytes', () => {
     expect(unzippedBytes(zipOf([{ data: new Uint8Array(0) }]))).toBe(0)
   })
 
+  it('counts an empty deflated entry written as a final empty stored block as empty', () => {
+    expect(unzippedBytes(zipOf([{ data: new Uint8Array(0), stream: Uint8Array.from([0x01, 0x00, 0x00, 0xff, 0xff]) }]))).toBe(0)
+    expect(unzippedBytes(zipOf([{ data: new Uint8Array(0), stream: Uint8Array.from([0x01, 0x00, 0x01, 0x00, 0xfe, 0xff, 0x41]) }]))).toBe(Number.POSITIVE_INFINITY)
+  })
+
   it('counts an entry written with a data descriptor by its directory sizes', () => {
     expect(unzippedBytes(zipOf([{ descriptor: true, data: new Uint8Array(100) }]))).toBe(100)
+  })
+
+  it('counts a data-descriptor entry whose zip64 extra fields match its directory sizes', () => {
+    const extra = zip64Extra(100, A_STREAM.length)
+    expect(unzippedBytes(zipOf([{ descriptor: true, data: new Uint8Array(100), central: { extra }, local: { extra } }]))).toBe(100)
+    expect(unzippedBytes(zipOf([{ descriptor: true, data: new Uint8Array(100), local: { extra: zip64Extra(0, 0) } }]))).toBe(100)
+  })
+
+  it('lets SheetJS read a real workbook whose entries carry matching zip64 extra fields', () => {
+    const entries = entriesOf(realBook())
+    const extra = (e: typeof entries[number]) => zip64Extra(e.usz, e.stream.length)
+    const zip = zipOf(entries.map(e => ({
+      name: e.name, stream: e.stream, data: new Uint8Array(e.usz), central: { extra: extra(e) }, local: { extra: extra(e) },
+    })))
+    expect(unzippedBytes(zip)).toBe(entries.reduce((a, e) => a + e.usz, 0))
+    expect(read(zip, { type: 'array' }).SheetNames).toEqual(['Data'])
   })
 
   it('finds no zip when a local header is missing or runs past the directory', () => {
@@ -282,6 +342,17 @@ describe('readWorkbookBlob', () => {
     const handed = new Uint8Array(sent!.data)
     expect(read(handed, { type: 'array' }).SheetNames).toEqual(['Data'])
     expect(new DataView(handed.buffer).getUint32(22, true)).toBe(entriesOf(book)[0].usz)
+  })
+
+  it('opens a workbook whose entries carry matching zip64 extra fields instead of calling it too large', async () => {
+    const entries = entriesOf(realBook())
+    const extra = (e: typeof entries[number]) => zip64Extra(e.usz, e.stream.length)
+    const book = zipOf(entries.map(e => ({
+      name: e.name, stream: e.stream, data: new Uint8Array(e.usz), central: { extra: extra(e) }, local: { extra: extra(e) },
+    })))
+    const w = fakeWorker()
+    w.postMessage = () => { w.onmessage?.({ data: { ok: true, sheets: [] } } as unknown as MessageEvent) }
+    await expect(readWorkbookBlob(new Blob([book]), () => w, new AbortController().signal)).resolves.toEqual([])
   })
 
   it('fails to load a file that is not a zip, without starting the reader', async () => {

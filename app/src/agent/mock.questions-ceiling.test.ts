@@ -656,16 +656,16 @@ describe('the bell\'s "A question is waiting" follows what waits (a review of th
     a.subscribe(heard)
     const of = (text: string) => a.listNotifications().find(n => n.text === text)!
     expect(of('Approval waiting')).toMatchObject({ unread: true, waiting: true })
-    expect(of('A send needs a check')).toMatchObject({ unread: true, waiting: true })
+    expect(of('A change needs a check')).toMatchObject({ unread: true, waiting: true })
     const refund = await a.action('ac_demoDanaRefund00000000')
     await a.answerAction(refund.id, refund.rev, 'approve')
     expect(heard).toHaveBeenCalled()
     expect(of('Approval waiting').unread).toBe(false)
     expect(of('Approval waiting').waiting).toBeUndefined()
-    expect(of('A send needs a check')).toMatchObject({ unread: true, waiting: true })
+    expect(of('A change needs a check')).toMatchObject({ unread: true, waiting: true })
     const check = await a.action('ac_demoGiftTagCheck000000')
     await a.resolveAction(check.id, check.rev, 'sent')
-    expect(of('A send needs a check').unread).toBe(false)
+    expect(of('A change needs a check').unread).toBe(false)
   })
 
   it('stays as it was answered after a reload', async () => {

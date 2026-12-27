@@ -1294,6 +1294,30 @@ describe('tokens, count_tokens and the audit row', () => {
   })
 
   // Off, the route closes with model at the terminal event or a fence (the other test above), and the start says nothing.
+  it('a turn that ends with audit entries the runner took and never got stored logs how many; with all stored, nothing', () => inAgent(async h => {
+    const entry = (toolUseId: string) => ({ hook: 'PreToolUse', toolName: 'Bash', toolUseId, decision: 'allow', input: { cut: false, value: {} } }) as const
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const gaps = () => errors.mock.calls.map(c => c[0] as { event?: string }).filter(c => c.event === 'audit_records_missing')
+    try {
+      const run = async (key: string, chat: string, stored: string[]) => {
+        const a = ok(await h.submit(chat, key))
+        await settle()
+        h.push(a.turnId, ev.started(), ...['tu_1', 'tu_2', 'tu_3'].map(id => ({ type: 'audit' as const, entry: entry(id) })))
+        for (const [n, id] of stored.entries()) await h.core.writeToolCall(a.turnId, n, entry(id))
+        h.push(a.turnId, ev.checkpoint(1, 'u1', 0), ev.success(), ev.released({ mainEntries: 1, lastUuid: 'u1', lastUuidIndex: 0 }))
+        await settle()
+        expect(h.turn(a.turnId).state).toBe('ended')
+        return a.turnId
+      }
+      await run('key-gap-none', 'c-gap-none', ['tu_1', 'tu_2', 'tu_3'])
+      expect(gaps()).toEqual([])
+      const lost = await run('key-gap-lost', 'c-gap-lost', ['tu_2'])
+      expect(gaps()).toEqual([{ event: 'audit_records_missing', turnId: lost, taken: 3, missing: 2 }])
+    } finally {
+      errors.mockRestore()
+    }
+  }))
+
   it.runIf(SPEED_SWITCHES.AUDIT_BACKGROUND)('a turn that ended or was fenced still stores its late audit records until released', () => inAgent(async h => {
     const entry = { hook: 'PreToolUse', toolName: 'Bash', toolUseId: 'tu_late', decision: 'allow', input: { cut: false, value: {} } } as const
     const stored = async (turnId: string) => (await env.DB.prepare('SELECT n, tool FROM tool_calls WHERE turn_id = ?').bind(turnId).all()).results

@@ -4,9 +4,9 @@
 //  2. `interrupted` is reported when we never asked for it;
 //  3. a subagent's text becomes part of the answer; a tool call isn't a step; a truncated message is mapped.
 import { ACTION_WORDS } from '../../egress/actions.ts'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { capUtf8 } from '../../../shared/cap-utf8.ts'
-import { TOOL_ERROR_MAX_BYTES, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { TOOL_ERROR_MAX_BYTES, TOOL_ERROR_SCAN_BYTES, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME, GENERIC_LABEL, stepLabel } from '../../../shared/step-label.ts'
@@ -220,6 +220,31 @@ describe('toolOutcome', () => {
     expect(toolOutcome(r('', { cut: true }), W)).toBeNull()
     expect(toolOutcome(r('', { cut: true }), 'Read')).toEqual({ outcome: 'ok' })
   })
+
+  it('scrubs only a bounded prefix of a huge error text and still hides a known secret in it', () => {
+    const KNOWN = 'wrk-secret-value-9f8e7d6c5b'
+    const tail = 'a'.repeat(256 * 1024)
+    const cases = [
+      { label: 'error result', result: r(`x ${KNOWN} ${tail}`, { isError: true }), tool: 'Bash' },
+      { label: 'write state', result: r(JSON.stringify({ message: `x ${KNOWN} ${tail}`, approval_id: 'ac_1', status: 'failed' })), tool: W },
+    ]
+    const original = String.prototype.search
+    let scanned = 0
+    const spy = vi.spyOn(String.prototype, 'search').mockImplementation(function (this: string, searcher: { [Symbol.search](text: string): number }) {
+      scanned = Math.max(scanned, this.length)
+      return original.call(this, searcher)
+    })
+    try {
+      for (const { label, result, tool: name } of cases) {
+        scanned = 0
+        const res = toolOutcome(result, name, [KNOWN])!
+        expect(res.errorText, label).not.toContain(KNOWN)
+        expect(res.errorText, label).toContain(marker('known'))
+        expect(scanned, label).toBeGreaterThan(0)
+        expect(scanned, label).toBeLessThanOrEqual(TOOL_ERROR_SCAN_BYTES)
+      }
+    } finally { spy.mockRestore() }
+  })
 })
 
 describe('mapSdkMessage: the answer check\'s mark (S-26, PR #921 round 1)', () => {
@@ -416,7 +441,7 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     ]
   }
   it('handles 256 KiB adversarial markdown without failing', () => {
-    for (const input of adversarial()) expect(() => helperSummary(input)).not.toThrow()
+    for (const input of adversarial()) expect(helperSummary(input)?.length ?? 0).toBeLessThanOrEqual(HELPER_SUMMARY_MAX_CHARS)
   })
   it.runIf(DEEP)('finishes 256 KiB adversarial markdown under 200 ms', () => {
     for (const input of adversarial()) expect(timed(() => helperSummary(input))).toBeLessThan(200)

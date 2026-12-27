@@ -16,9 +16,9 @@ async function start(page: Page, fx: Fx, hash: string, theme: Theme = 'light') {
   await fx.seed({ theme })
   await page.goto('/?demo' + hash)
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
-  // The instructions are read after the page draws (a placeholder stands in), and their formatted view loads its code
-  // lazily (plain text stands in): each arrival grows the card and moves everything under it in the middle of a test.
-  await expect(page.getByRole('article', { name: 'Instructions' })).toBeVisible()
+  // The instructions are read after the page draws, and their formatted view loads its code lazily: wait for the page
+  // shell's lazy chunks before a test reads or clicks.
+  await expect(page.getByRole('button', { name: 'How it works' })).toBeVisible()
   await routeReady(page)
 }
 const references = (page: Page) => page.getByRole('group', { name: 'References' })
@@ -34,11 +34,20 @@ const expectAllClosed = async (page: Page) => {
 
 test('Reorder check: three references, all closed, none of their text in the page', async ({ fx, page }) => {
   await start(page, fx, '#/skills/reorder-check')
+  // A built-in starts with its instructions folded: no code shows until How it works is opened.
+  const how = page.getByRole('button', { name: 'How it works' })
+  await expect(how).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('article')).toHaveCount(0)
+  expect(await pageText(page)).not.toContain('Ground rules')
+  await how.click()
+  // The instructions are there first, then the references under them.
+  await expect(page.getByRole('article', { name: 'How it works' }).getByRole('heading', { level: 2, name: 'Ground rules' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /^References\s*·\s*3$/ })).toBeVisible()
 })
 
 test('opening one shows its text as headings and leaves the others closed; reload closes it again', async ({ fx, page }) => {
   await start(page, fx, '#/skills/reorder-check')
+  await expect(triggers(page)).toHaveCount(3)
   await triggers(page).nth(1).click()
   await expect(triggers(page).nth(1)).toHaveAttribute('aria-expanded', 'true')
   const open = page.getByRole('region', { name: /Seasonal demand/ })
@@ -69,6 +78,7 @@ test('opening one shows its text as headings and leaves the others closed; reloa
 
 test('the keyboard alone opens, moves between and closes the sections', async ({ fx, page }) => {
   await start(page, fx, '#/skills/reorder-check')
+  await expect(triggers(page)).toHaveCount(3)
   await triggers(page).first().focus()
   await page.keyboard.press('Enter')
   await expect(triggers(page).nth(0)).toHaveAttribute('aria-expanded', 'true')
@@ -96,9 +106,18 @@ test('the keyboard alone opens, moves between and closes the sections', async ({
 
 test('a skill with no reference files has no References section', async ({ fx, page }) => {
   await start(page, fx, '#/skills/morning-check')
-  await expect(page.getByRole('article', { name: 'Instructions' })).toBeVisible()
+  await page.getByRole('button', { name: 'How it works' }).click()
+  await expect(page.getByRole('article', { name: 'How it works' })).toContainText('When to use')
   await expect(page.getByRole('heading', { name: /References/ })).toHaveCount(0)
   await expect(references(page)).toHaveCount(0)
+})
+
+test("a brand skill's instructions stay open, with no How it works fold", async ({ fx, page }) => {
+  await fx.seed({})
+  await page.goto('/?demo#/skills/return-reason-summary')
+  await expect(page.getByRole('heading', { level: 1, name: 'Return reason summary' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'How it works' })).toHaveCount(0)
+  await expect(page.getByRole('article', { name: 'Instructions' })).toContainText('When to use')
 })
 
 for (const theme of ['light', 'dark'] as const) {

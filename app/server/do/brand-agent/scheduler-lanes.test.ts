@@ -249,7 +249,7 @@ describe('a running task that re-arms itself', () => {
         r.clock.now = newer.claimedAtMs
         r.sched.schedule({ id: STOCK_TASK, kind: STOCK_TASK, dueAtMs: r.clock.now, payload: newer })
       }
-      if (name === 'stock_levels_page') return { ok: true, value: { data: { currency: 'USD', gone: [], items: (args.ids as string[]).map(id => ({ id, sku: null, product: 'Cap', variant: 'Large', tracked: true, available: 5, incoming: 0, vendor: null, unitCost: null })) } } }
+      if (name === 'stock_levels_page') return { ok: true, value: { data: { currency: 'USD', gone: [], items: (args.ids as string[]).map(id => ({ id, sku: null, product: 'Cap', variant: 'Large', tracked: true, available: 5, incoming: 0, vendor: null, unitCost: null, createdMs: 0, oversell: false })) } } }
       return { ok: true, value: { data: { days: [{ date: args.from, units: [{ variant: '1', n: 1 }] }], longOrders: [], nextCursor: pages <= 40 ? String(pages) : null } } }
     } }
     await rig({ [STOCK_TASK]: (t, c) => stockReads(t, { nowMs: c.nowMs, env: { ...env, HUB: hub } as never, scheduler: r.sched }) }, async rigged => {
@@ -576,7 +576,7 @@ describe('an approval during a store check', () => {
         // A page answers once everything else the object can do meanwhile is done.
         for (let i = 0; i < 5; i++) await quiet()
         if (name === 'stock_levels_page') {
-          return { ok: true, value: { data: { currency: 'USD', gone: [], items: (args.ids as string[]).map(v => ({ id: v, sku: null, product: 'Cap', variant: 'Large', tracked: true, available: 5, incoming: 0, vendor: null, unitCost: null })) } } }
+          return { ok: true, value: { data: { currency: 'USD', gone: [], items: (args.ids as string[]).map(v => ({ id: v, sku: null, product: 'Cap', variant: 'Large', tracked: true, available: 5, incoming: 0, vendor: null, unitCost: null, createdMs: 0, oversell: false })) } } }
         }
         const n = args.after === undefined ? 0 : Number(args.after)
         return { ok: true, value: { data: { days: [{ date: args.from, units: Array.from({ length: 27 }, (_, i) => ({ variant: String(n * 27 + i + 1), n: 1 })) }], longOrders: [], nextCursor: n < 19 ? String(n + 1) : null } } }

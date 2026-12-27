@@ -37,7 +37,7 @@ const mcpServer = (calls: unknown[]) =>
     return ok({})
   })
 
-async function session(o: { storeUrl: string; modelUrl: string; work: string; prompt: string; resume: boolean; defer: boolean; tool: string; mcpUrl?: string; plain?: boolean }) {
+async function session(o: { storeUrl: string; modelUrl: string; work: string; prompt: string; resume: boolean; defer: boolean; tool: string; mcpUrl?: string; plain?: boolean; drop?: string }) {
   const child = spawn(process.execPath, [bundle()], {
     cwd: o.work,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -45,7 +45,7 @@ async function session(o: { storeUrl: string; modelUrl: string; work: string; pr
       PATH: process.env.PATH!, HOME: o.work, CLAUDE_CONFIG_DIR: temp('defer-cfg-'), ANTHROPIC_BASE_URL: `${o.modelUrl}/model`,
       ANTHROPIC_API_KEY: 'scripted-model-takes-no-key', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
       DISABLE_AUTOUPDATER: '1', STORE_URL: o.storeUrl, PROMPT: o.prompt, SESSION_ID, RESUME: o.resume ? '1' : '0', DEFER: o.defer ? '1' : '0',
-      WORK_DIR: o.work, TOOL: o.tool, ...(o.mcpUrl ? { MCP_URL: o.mcpUrl } : {}), ...(o.plain ? { PLAIN: '1' } : {}),
+      WORK_DIR: o.work, TOOL: o.tool, ...(o.mcpUrl ? { MCP_URL: o.mcpUrl } : {}), ...(o.plain ? { PLAIN: '1' } : {}), ...(o.drop ? { DROP: o.drop } : {}),
     },
   })
   let out = ''
@@ -105,6 +105,39 @@ describe('a deferred call across a container restart (Stage 1, N16), the real CL
       expect(r.model.misses).toEqual([])
     } finally {
       mcp.close()
+    }
+  }, 120_000)
+
+  // The person cancelled instead of answering: they write again in the same chat, more than once. Resumed from the
+  // store as it is, the CLI would run the question again first, and answer twice.
+  it('a new message after a closed question gets one answer and never runs the question again, nor does the one after', async () => {
+    const egress = fakeEgress()
+    const store = await storeServer(egress)
+    const say = (text: string) => ({ content: [{ type: 'text' as const, text }] })
+    const asked: string[] = []
+    const scripted = createScriptedModel({
+      ask: { turns: [{ content: [{ type: 'text', text: 'Before I ask.' }, { type: 'tool_use', id: ASK_ID, name: 'Read', input: { file_path: '/etc/hostname' } }] }, say('two'), say('three')] },
+    })
+    const m = await serve(async (req) => {
+      if (req.method === 'POST') asked.push(await req.clone().text())
+      return scripted.handle(req, 'ask')
+    })
+    const work = temp('defer-work-')
+    try {
+      const base = { storeUrl: store.url, modelUrl: m.url, work, tool: 'Read' }
+      const first = await session({ ...base, prompt: 'ask me', resume: false, defer: true })
+      expect(first.at(-1)).toMatchObject({ deferred: ASK_ID })
+      for (const [prompt, answer] of [['never mind', 'two'], ['and again', 'three']] as const) {
+        const next = await session({ ...base, prompt, resume: true, defer: false, drop: ASK_ID })
+        expect(next).toEqual([{ result: answer, stop: 'end_turn', deferred: null }])
+      }
+      expect(asked).toHaveLength(3)
+      expect(asked.at(-1), 'the conversation is kept').toContain('Before I ask.')
+      expect(asked.at(-1)).not.toContain(ASK_ID)
+      expect(scripted.misses).toEqual([])
+    } finally {
+      store.close()
+      m.close()
     }
   }, 120_000)
 })

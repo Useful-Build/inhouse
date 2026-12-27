@@ -1,7 +1,7 @@
 // The bell follows what waits on the person: a notice for a question or a card turns read the moment it's dealt with
 // anywhere (its chat, Approvals), and the bell's count drops with no reload and without opening the pop-up again. It
 // would fail if a question the agent asks in a chat didn't ring the bell, its notice stayed unread after the answer in the
-// chat, or a card's notice ("A send needs a check", "Approval waiting") stayed unread once the card was settled in its
+// chat, or a card's notice ("A change needs a check", "Approval waiting") stayed unread once the card was settled in its
 // chat or on Approvals. Units: src/agent/mock.chat-question.test.ts and src/agent/mock.questions-ceiling.test.ts (the
 // demo); server/questions/questions.test.ts and server/do/brand-agent/asks.test.ts (the server).
 import type { Page } from '@playwright/test'
@@ -54,7 +54,7 @@ test('a question the agent asks in a chat rings the bell, and answering it in th
 test('a card settled in its chat or on Approvals reads its bell notice at once', async ({ page }) => {
   await start(page, '#/chats/order-tags')
   await bell(page).click()
-  await expect(line(page, 'A send needs a check')).toContainText('Unread')
+  await expect(line(page, 'A change needs a check')).toContainText('Unread')
   await expect(line(page, 'Approval waiting')).toContainText('Unread')
   await page.keyboard.press('Escape')
   await expect(popUp(page)).toHaveCount(0)
@@ -71,7 +71,7 @@ test('a card settled in its chat or on Approvals reads its bell notice at once',
   await expect(bell(page)).toHaveAccessibleName(before - 2 > 0 ? `Notifications, ${before - 2} unread` : 'Notifications')
 
   await bell(page).click()
-  await expect(line(page, 'A send needs a check')).not.toContainText('Unread')
+  await expect(line(page, 'A change needs a check')).not.toContainText('Unread')
   await expect(line(page, 'Approval waiting')).not.toContainText('Unread')
   await page.screenshot({ path: test.info().outputPath('bell-cards-settled-1440.png') })
 })

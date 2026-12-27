@@ -114,6 +114,8 @@ export type SessionRun = {
    * gained a tool. Sent with the run; absent on a run on a process of its own.
    */
   toolLists?: ToolListsNow
+  /** The session's closed questions (`DROP_CALLS_HEADER`): a fresh process's run leaves them out of what it loads. */
+  dropCalls?: string[]
   /** Hears the CLI's tool names a kept process said with its `idle` (none: it said none). */
   onIdleTools?: (tools: CliTools | undefined) => void
   /** Hears the run's first `sdk` event: its CLI is up and has connected its tool servers (a spare's: connected again). */
@@ -333,7 +335,7 @@ export function hostSession(opts: SessionRun & {
         idle = true
         return endRun('idle')
       }
-      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(opts.keep === true ? { keep: true } : {}) })
+      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(opts.keep === true ? { keep: true } : {}), ...(run.dropCalls === undefined ? {} : { dropCalls: run.dropCalls }) })
       if (interruptPending) send({ type: 'interrupt' })
       return
     }

@@ -38,6 +38,14 @@ describe('a SKILL.md as the page shows it', () => {
 })
 
 describe('the built-in list', () => {
+  it('gives each a short example request for its page', () => {
+    for (const s of SKILLS) {
+      expect(s.example, s.n).toBeTypeOf('string')
+      expect(s.example!.trim(), s.n).toBe(s.example)
+      expect(s.example!.length, s.n).toBeGreaterThan(10)
+      expect(s.example!.length, s.n).toBeLessThanOrEqual(80)
+    }
+  })
   it('sends a date for each, the one the page reads again, so a list refresh never looks like a change', () => {
     for (const s of SKILLS) expect(s.updatedAt?.ms, s.n).toBe(ourSkillPage(s.n)!.changedAtMs)
   })

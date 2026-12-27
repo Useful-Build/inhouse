@@ -147,7 +147,7 @@ export function Routines() {
 function SectionHead({ id, title, note }: { id: string; title: string; note: string }) {
   return (
     <div className="flex items-baseline gap-3 px-1 pb-2.5">
-      <h2 id={id} className="m-0 flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">{title}</h2>
+      <h2 id={id} className="m-0 flex-1 text-xs font-semibold text-muted-foreground uppercase">{title}</h2>
       <span className="text-sm text-muted-foreground">{note}</span>
     </div>
   )

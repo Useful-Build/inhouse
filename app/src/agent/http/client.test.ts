@@ -1058,6 +1058,22 @@ describe('a request that never answers', () => {
 })
 
 describe('the schemas chunk', () => {
+  test('an open tab drops fields added to account, skill and export answers while still validating known permissions', async () => {
+    const { ANSWERS } = await import('./schemas')
+    const extra = { later: true }
+    const account = me({ ...extra, can: { ...can(true), ...extra } })
+    expect(MeSchema.safeParse(account).success).toBe(false)
+    expect(ANSWERS.me.parse(account)).toEqual(me())
+    expect(ANSWERS.me.safeParse(me({ can: { ...can(true), invite: 'yes' } })).success).toBe(false)
+    const reference = { path: 'references/forms.md', title: 'Forms', body: '# Forms' }
+    const references = [{ ...reference, ...extra }]
+    const page = { body: null, tools: [], updatedAt: iso(1000) }
+    expect(ANSWERS.skillPage.parse({ ...page, references, ...extra })).toEqual({ ...page, references: [reference] })
+    const skill = { n: 'Forms', d: 'Read forms', icon: 'file', need: 1, by: 'Sam', used: 'Today' }
+    expect(ANSWERS.skill.parse({ ...skill, references })).toEqual({ ...skill, references: [reference] })
+    expect(ANSWERS.dataExportCheck.parse({ stores: 1, items: 2, ...extra })).toEqual({ stores: 1, items: 2 })
+  })
+
   test('a chunk that fails to load: a write rejects with unavailable and one notice, sends nothing, and nothing is left unhandled', async () => {
     const s = server(reads())
     const unhandled: unknown[] = []

@@ -12,6 +12,8 @@ describe('0898_outbox_mark_rev', () => {
     for (const [file, src] of Object.entries(sources)) {
       // A column array spread into an insert (store.ts INSERT_COLUMNS, batch/request.ts BATCH_COLUMNS) names it as a literal.
       expect(src, file).not.toMatch(/['"]mark_rev['"]/)
+      // An update must never move a row's pin: the mark covers a row only at the revision made under.
+      expect(src, file).not.toMatch(/\bSET\b[^;]*\bmark_rev\s*=/)
       for (const m of src.matchAll(/INSERT INTO outbox_actions\s*\(([^)]*)\)/g)) {
         inserts++
         expect(m[1], file).not.toMatch(/\bmark_rev\b/)

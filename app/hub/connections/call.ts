@@ -74,9 +74,9 @@ export type CallOutcome =
   /** `bytes`: answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
   /** `isError`: the tool ran and answered with an error of its own; `result` is that error's text (sdk.ts `McpCallOk`). */
   /** `links`: the answer's tool links (manifests/index.ts `toolLinksOf`), as written; absent when it has none. */
-  /** `media` (a read only): the full files the answer names for the product to save (media.ts `mediaOf`); absent when it names none. */
+  /** `media`: the full files the answer names for the product to save (media.ts `mediaOf`); absent when it names none. */
   | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; era: Era; bytes?: number }
-  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; era: Era; bytes?: number }
+  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; era: Era; bytes?: number }
 
 /**
  * `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). `bytes`
@@ -562,7 +562,7 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())
       const links = toolLinksOf(manifest, out.urls.map(u => u.url))
-      const media = req.kind === 'read' ? mediaOf(manifest, tool.name, out.urls) : null
+      const media = mediaOf(manifest, tool.name, out.urls)
       return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), ...(links.length > 0 ? { links } : {}), ...(media !== null ? { media } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })

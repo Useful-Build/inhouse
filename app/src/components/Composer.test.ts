@@ -223,6 +223,27 @@ describe('the session asked for ahead while a message is written', () => {
     expect(at()).toEqual([0, 35, 70])
   })
 
+  test('a first key on Today before the models are read asks once they arrive, with no further key', async () => {
+    const full = agent.read()
+    // One object each: the screen's reads must not change between renders.
+    const unread = { ...full, models: [] }
+    let models = false
+    const listeners = new Set<() => void>()
+    const subscribe = agent.subscribe.bind(agent)
+    vi.spyOn(agent, 'read').mockImplementation(() => (models ? full : unread))
+    vi.spyOn(agent, 'subscribe').mockImplementation(l => {
+      listeners.add(l)
+      const off = subscribe(l)
+      return () => { listeners.delete(l); off() }
+    })
+    await mount()
+    type(1)
+    expect(at()).toEqual([])
+    models = true
+    await act(async () => { for (const l of [...listeners]) l() })
+    expect(at()).toEqual([1])
+  })
+
   test('a new task asks on open and every 35 s of typing', async () => {
     act(() => useUi.setState({ page: 'chats', fresh: true, chatDraft: '' }))
     await mountChat()

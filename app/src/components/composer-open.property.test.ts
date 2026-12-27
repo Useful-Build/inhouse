@@ -48,6 +48,9 @@ describe('composerOpen', () => {
     ['focus on a button in the open box', { ...idle, wasOpen: true, focused: true }, true],
     ['a menu or dictation in the open box', { ...idle, wasOpen: true, busy: true }, true],
     ['focus leaving the open box with nothing else going on', { ...idle, wasOpen: true }, false],
+    ['focus left the open box with a question typed', { ...idle, wasOpen: true, draft: 'Where is order 4821?' }, true],
+    ['focus left the open box with a card still attached', { ...idle, wasOpen: true, about: true }, true],
+    ['a menu over a blank New Task, focus elsewhere', { ...idle, held: true, busy: true }, true],
   ] as const)('%s', (_, h, open) => {
     expect(composerOpen(h)).toBe(open)
   })

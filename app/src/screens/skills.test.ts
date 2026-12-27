@@ -78,6 +78,7 @@ describe('the sample skills', () => {
     const routineIds = new Set(data.routines.map(r => r.id))
     for (const s of data.skills) {
       expect(s.tools?.length, s.n).toBeGreaterThan(0)
+      expect(s.example?.trim(), s.n).toBeTruthy()
       for (const k of s.tools ?? []) expect(toolKeys.has(k), `${s.n}: ${k}`).toBe(true)
       for (const id of s.routines ?? []) expect(routineIds.has(id), `${s.n}: ${id}`).toBe(true)
       expect(s.updatedAt, s.n).toBeDefined()

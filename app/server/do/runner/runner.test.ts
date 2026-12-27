@@ -21,7 +21,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { RunStart as RunStartSchema, type RunStart } from '../../../shared/protocol/index.ts'
+import { DROP_CALLS_HEADER, RunStart as RunStartSchema, type RunStart } from '../../../shared/protocol/index.ts'
 import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
 import { ADMIT_TIMEOUT_MS, BOOT_TIMEOUT_MS, RunnerCore, reasonOf, sqlRunnerState, type ContainerPort, type EgressProps, type RunnerState } from './runner.ts'
 import { STARTING_DEADLINE_MS } from '../brand-agent/core.ts'
@@ -198,6 +198,15 @@ describe('protocol versions (literal wire fixtures)', () => {
     const post = c.requests.find(r => r.path === '/runs')!
     expect(new Headers(post.init!.headers).get(PERSON_HEADER)).toBe('m_person')
     expect(String(post.init!.body)).not.toContain('m_person')
+  }))
+
+  it("an admission names the session's closed questions in a header, each id encoded; none, no header", t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const { core } = make(c, state, [10, 9])
+    await core.admit(RS, 'm_person', ['toolu_a', 'a,b'])
+    await core.admit({ ...RS, runId: 'turn-2' }, 'm_person')
+    expect(c.requests.filter(r => r.path === '/runs').map(r => new Headers(r.init!.headers).get(DROP_CALLS_HEADER))).toEqual(['toolu_a,a%2Cb', null])
   }))
 
   it('an admission asks why the run started cold in a header, whatever the version', t(async state => {

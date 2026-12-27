@@ -475,3 +475,31 @@ describe("the field names of an error that isn't the API's own are logged, never
     expect(line).toEqual({ ...base, status: 429 })
   })
 })
+
+// `max_tokens` clamped to the room the BrandAgent gives a lone call: the release says it went out clamped once and
+// an as-asked or refused call does not.
+describe('a clamped call to the room left under the cap', () => {
+  const wide = { ...small, max_tokens: 32_000 }
+  const counted = (h: Harness) => { h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : Response.json({ usage: {} })) }
+
+  it('a clamped call that went out tells the gate it was clamped; one sent as asked does not', async () => {
+    for (const [room, clamped] of [[120_000, true], [null, undefined]] as const) {
+      const h = await harness()
+      counted(h)
+      h.rpc.modelRoomAnswer = room
+      expect((await call(h, wide)).status).toBe(200)
+      await settle(h)
+      expect((h.rpc.callsOf('releaseModelCall')[0]!.args[2] as { clamped?: true }).clamped).toBe(clamped)
+    }
+  })
+
+  it('a clamped call the service refused does not tell the gate it was clamped', async () => {
+    const h = await harness()
+    counted(h)
+    h.rpc.modelRoomAnswer = 120_000
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'no' } }, { status: 400 }))
+    expect((await call(h, wide)).status).toBe(400)
+    await settle(h)
+    expect((h.rpc.callsOf('releaseModelCall')[0]!.args[2] as { clamped?: true }).clamped).toBeUndefined()
+  })
+})

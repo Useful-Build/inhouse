@@ -11,6 +11,7 @@ import type { Principal } from '../auth/index.ts'
 import type { HandlerContext } from '../routes.ts'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { HubConnectionSchema } from '../db/tool-connections.ts'
+import type { UnreadableConnection } from '../db/tool-connections.ts'
 import { CONNECT_STATE_TTL_MS, buildToolsData, failureReason, toolsConnectionsOf, toolsHandlers } from './tools.ts'
 import type { AccountSummary, ConnectionView, HubError } from '../../hub/index/contract.ts'
 import type { ConnectorAccountRow, RuntimeConnection, ToolPause, ToolsAuditArgs, ToolsDeps, ToolsGateway } from './tools.ts'
@@ -279,6 +280,8 @@ interface FakeOpts {
   rowWriteFailsOnce?: boolean
   /** What route C's connections sync reads (none by default), its refusal, or what it throws. */
   connections?: RuntimeConnection[] | { code: string } | { throws: Error }
+  /** What the hub listed but couldn't read, beside `connections`. */
+  unreadable?: UnreadableConnection[]
   /** The order route C's reads start and end in. */
   order?: string[]
   /** The newest pause lines by account id (route C's pausedBy/pausedAt). */
@@ -308,7 +311,7 @@ function fake(o: FakeOpts = {}) {
         o.order?.push('sync:start')
         const c = o.connections ?? []
         if ('throws' in c) throw c.throws
-        return Array.isArray(c) ? { ok: true, listed: c } : { ok: false, code: c.code }
+        return Array.isArray(c) ? { ok: true, listed: c, ...(o.unreadable === undefined ? {} : { unreadable: o.unreadable }) } : { ok: false, code: c.code }
       },
     },
     accounts: {
@@ -327,10 +330,11 @@ function fake(o: FakeOpts = {}) {
   return { hubCalls, lines, rowWrites, deps, handlers: toolsHandlers(() => deps) }
 }
 
-const ctx = (principal: Principal, method: string, path: string, params: Record<string, string>, body?: unknown): HandlerContext =>
+const ctx = (principal: Principal, method: string, path: string, params: Record<string, string>, body?: unknown, after?: Promise<unknown>[]): HandlerContext =>
   ({
     request: new Request(`https://x.test${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }),
     principal, params, requestId: 'req-1', nowMs: NOW, access: { requireObject: () => undefined },
+    ctx: { waitUntil: (w: Promise<unknown>) => { after?.push(w) } } as unknown as ExecutionContext,
   }) as unknown as HandlerContext
 
 const errBody = async (res: Response) => ((await res.json()) as { error: { code: string; reason?: string } }).error
@@ -395,6 +399,11 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     expect(odd).toMatchObject({ id: 'mcp:desk', name: 'Desk' })
     expect(odd).not.toHaveProperty('lastError')
   })
+  it('the connections port carries the unreadable entries the hub listed through to route C', async () => {
+    const unreadable = [{ accountId: 'mcp:left', owner: 'm_owner' }]
+    const store = { sync: async () => ({ ok: true as const, listed: [], unreadable }) }
+    expect(await toolsConnectionsOf({}, store as never).sync({ requestId: 'r', now: () => NOW })).toEqual({ ok: true, listed: [], unreadable })
+  })
   it('a hub failure code with no connect reason of its own maps to "other"', () => {
     expect(failureReason('something_new')).toBe('other')
   })
@@ -451,11 +460,28 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     const seen: unknown[] = []
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const h = toolsHandlers(() => ({ ...f.deps, connections: { ...f.deps.connections, removeLeft: async (_c, listed) => { seen.push(listed); throw new Error('hub down') } } }))
-    const r = await h.listTools(ctx(admin, 'GET', '/api/tools', {}))
+    const after: Promise<unknown>[] = []
+    const r = await h.listTools(ctx(admin, 'GET', '/api/tools', {}, undefined, after))
     expect(r.status).toBe(200)
     expect(seen).toEqual([connections])
+    await Promise.all(after)
     expect(err).toHaveBeenCalledWith(expect.objectContaining({ event: 'owned_connections_retry_failed' }))
     err.mockRestore()
+  })
+  it('passes the unreadable entries to the retry and answers without waiting for it', async () => {
+    const connections = [runtime('mcp:minedesk', { owner: 'm_gone' })]
+    const unreadable = [{ accountId: 'mcp:left', owner: 'm_gone' }]
+    const f = fake({ connections, unreadable })
+    let release!: () => void
+    const gate = new Promise<void>(r => { release = r })
+    const seen: unknown[] = []
+    const h = toolsHandlers(() => ({ ...f.deps, connections: { ...f.deps.connections, removeLeft: async (_c, listed, named) => { seen.push([listed, named]); await gate } } }))
+    const after: Promise<unknown>[] = []
+    const r = await h.listTools(ctx(admin, 'GET', '/api/tools', {}, undefined, after))
+    expect(r.status).toBe(200)
+    expect(seen).toEqual([[connections, unreadable]])
+    release()
+    await Promise.all(after)
   })
   it('a personal connection is listed to its owner only, as theirs; another Admin never sees it', async () => {
     const otherAdmin: Principal = { ...admin, memberId: 'm_admin2' }

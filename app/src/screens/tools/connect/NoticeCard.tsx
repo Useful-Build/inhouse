@@ -3,6 +3,7 @@
 // bounded error (`Notice.said`) go only into Copy details.
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { now } from '../../../agent'
 import { display } from '../../../state/display'
 import { fmtTime } from '../../../lib/format'
 import { Button, Icon } from '../../../ui'
@@ -10,7 +11,8 @@ import { detailsText } from './words'
 import type { Notice } from './words'
 
 export function NoticeCard({ notice, host, flush }: { notice: Notice; host: string | null; /** No space above (the top of a pane). */ flush?: boolean }) {
-  const [when] = useState(() => fmtTime(Date.now(), display()))
+  // The app's clock, not the device's: the demo's notice then reads the demo's morning, like every other shown time.
+  const [when] = useState(() => fmtTime(now(), display()))
   const [copied, setCopied] = useState(false)
   const copy = () => {
     // The clipboard can refuse (an insecure page, a denied permission): the line then says so, never claims a copy.

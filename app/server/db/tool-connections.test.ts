@@ -15,7 +15,7 @@ import { SYNC_JOB, type CallerScope, type ConnectionView, type HubResult } from 
 import { backup } from '../../ops/backup/backup.ts'
 import { planExport, runExport } from '../../ops/export/export.ts'
 import { SYSTEM_MEMBER_ID } from './ids.ts'
-import { lastLineId, linesSince, person, reqId } from './test-support.ts'
+import { lastLineId, linesSince, person, reqId, withBarrier } from './test-support.ts'
 import { openStores } from './stores.ts'
 import { recordToolsLeftOut, syncConnections, toolConnectionStore } from './tool-connections.ts'
 import type { HubConnection, ToolConnectionRow } from './tool-connections.ts'
@@ -130,6 +130,20 @@ describe('a known address earns its vendor logo, carried and never stored', () =
     expect(byId.get(`mcp:${b}`)).toMatchObject({ logo: 'klaviyo' })
     expect(byId.get(`mcp:${c}`)).not.toHaveProperty('logo')
     expect(JSON.stringify(r.listed)).not.toContain('mcp.slack.com')
+  })
+
+  it('a hub\'s unreadable entry carries the owner the copy knows (none when the copy does not), so a leftover can be retried', async () => {
+    const [a, b, c] = [slug(), slug(), slug()]
+    await sync({ ok: true, value: [conn(a, { owner: adminId }), conn(b)] })
+    const r = await sync({ ok: true, value: [
+      { accountId: `mcp:${a}`, unreadable: 'upstream_unavailable' },
+      { accountId: `mcp:${b}`, unreadable: 'upstream_unavailable' },
+      { accountId: `mcp:${c}`, unreadable: 'upstream_unavailable' },
+    ] })
+    if (!r.ok) throw new Error(r.code)
+    expect(Object.fromEntries(r.unreadable.map(u => [u.accountId, u.owner]))).toEqual({
+      [`mcp:${a}`]: adminId, [`mcp:${b}`]: null, [`mcp:${c}`]: null,
+    })
   })
 
   it('a destinations field the hub sends in another shape costs the logo only; the connection still lists', async () => {
@@ -678,5 +692,24 @@ describe('the routes\' writes', () => {
       ['connection.removed', `mcp:${b}`, { accountId: `mcp:${b}`, revoked: true }],
     ])
     expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toMatchObject([{ removed: 'removed' }])
+  })
+
+  it('two removals of a connection with no copy row write one tombstone and one line, even when both read no row first', async () => {
+    const a = slug()
+    const id = `mcp:${a}`
+    const since = await lastLineId(db)
+    // Two DBs whose first batch matching `when` waits until both have reached it, then both run.
+    let arrived = 0
+    let open!: () => void
+    const gate = new Promise<void>(r => { open = r })
+    const meet = () => { if (++arrived === 2) open(); return gate }
+    const when = /INSERT INTO audit_log/
+    await Promise.all([
+      toolConnectionStore({ db: withBarrier(db, when, meet) }).removed(id, true, 2, at()),
+      toolConnectionStore({ db: withBarrier(db, when, meet) }).removed(id, true, 2, at()),
+    ])
+    const lines = (await linesSince(db, since)).filter(l => l.target_id === id)
+    expect(lines.map(l => l.action)).toEqual(['connection.removed'])
+    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 2 }])
   })
 })

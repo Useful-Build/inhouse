@@ -52,13 +52,17 @@ export const RootMessage = z.discriminatedUnion('type', [
    * Only the first `run` of a process sets it; a later `run` comes only after `idle`.
    */
   /**
+   * `dropCalls` (`DROP_CALLS_HEADER`): the session's closed questions, left out of the transcript the CLI loads. Read by
+   * a process's first run, which is when it loads the session.
+   */
+  /**
    * `toolLists`: on a kept process's later run (src/server/kept-tools.ts), each tool server's names as the root
    * read them with this run's token, and whether it gained a tool since the CLI was last given its list: the session
    * connects that one again before the message goes in (a list that lost or changed a tool never comes here: the run
    * went fresh). On a spare's first run, when its servers connected under its prestart token: `gained` is any change
    * since then (`spareTurnLists`), each connected again.
    */
-  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional(), keep: z.boolean().optional(), toolLists: ToolListsNow.optional() }),
+  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional(), keep: z.boolean().optional(), toolLists: ToolListsNow.optional(), dropCalls: z.array(z.string().min(1).max(256)).optional() }),
   /**
    * A spare (`SESSION_PRESTART`): the session starts its CLI ahead (the SDK's `startup()`) on this launch and waits for
    * its first `run`, which comes only on the same launch; it sends nothing until then. `keep` is what the first run's

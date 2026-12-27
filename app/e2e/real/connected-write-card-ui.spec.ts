@@ -9,7 +9,7 @@
 //  - (desktop) what reached the tool after the admin's Approve wasn't, byte for byte, what the card showed;
 //  - any state failed axe (WCAG 2.1 A and AA) or scrolled sideways, in light or dark.
 // No ceiling row or switch stands in for the admin's OK (one-door slice 4): the confirmed tool and the card decide.
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { actor, call, me } from '../api/kit.ts'
@@ -24,6 +24,12 @@ const dana = actor('memberA')
 const OPEN = `https://${HOSTS.modern}/open/mcp`
 const phone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 600
 const unique = () => `s39${crypto.randomUUID().replaceAll('-', '').slice(0, 18)}`
+const oneLine = async (answers: Locator) => {
+  await expect.poll(async () => {
+    const tops = await answers.evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)))
+    return { count: tops.length, oneTop: new Set(tops).size === 1 }
+  }).toEqual({ count: 4, oneTop: true })
+}
 
 const ZWNJ = String.fromCodePoint(0x200c)
 const ZWJ = String.fromCodePoint(0x200d)
@@ -48,7 +54,7 @@ test.beforeAll(async ({ request }) => {
 
 test('a big connected write: the admin\'s card shows every value, folds the draft behind Show all, notes the joiners, and sends exactly that', async ({ page, context, request }) => {
   const slug = unique()
-  const id = await connectMcp(request, slug, OPEN, { notes_write: 'write' })
+  const id = await connectMcp(request, slug, OPEN, { notes_write: 'ask' })
   const text = draft(slug)
   const args = { folder: 'ops', text, tags: TAGS }
   try {
@@ -63,9 +69,12 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     const card = page.locator(`[data-action-id="${actionId}"]`)
     await openRequest(page, card)
     await expect(card.getByRole('heading', { name: title })).toBeVisible()
+    // The connected tool's longer label sits on one line with the other three answers, on the card and in the sheet.
+    await expect(card.locator('[data-answers] button')).toHaveText(['Approve', 'Always allow this tool', 'Change something', 'No'])
+    if (!phone(page)) await oneLine(card.locator('[data-answers] button'))
     // The card shows 8 rows and "Show 39 more", which opens the side panel with every value, in order, by name, whole: the
     // folder, the draft (joiners and all) and each of the 45 tags. The panel lists the first 40, and "Show all 47 details"
-    // shows the rest in place. Approve and No are in the panel too.
+    // shows the rest in place. The card's four answers are in the panel too.
     const all = [['Folder', 'ops'], ['Text', text], ...TAGS.map((t, k) => [`tags[${k}]`, t])]
     await expect(card.locator('[data-arg]')).toHaveCount(8)
     await card.getByRole('button', { name: /^Show 39 more/ }).click()
@@ -77,7 +86,8 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     await panel.getByRole('button', { name: `Show all ${all.length} details` }).click()
     await expect(rows).toHaveCount(all.length)
     expect(await read()).toEqual(all)
-    await expect(panel.locator('[data-sheet-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
+    await expect(panel.locator('[data-sheet-actions] button')).toHaveText(['Approve', 'Always allow this tool', 'Change something', 'No'])
+    if (!phone(page)) await oneLine(panel.locator('[data-sheet-actions] button'))
     await expect(card.locator('[data-card-joiners]')).toHaveText('Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.')
     // The draft is folded: clamped on screen, its whole text in the panel, and "Show all" under it.
     const value = panel.locator('[data-arg-value]').nth(1)

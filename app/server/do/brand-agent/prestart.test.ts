@@ -382,6 +382,7 @@ describe("a started chat's session, resumed ahead", () => {
   it.each([
     ["another person's started chat", async (h: Harness) => { await answered(h, 'c-x', OTHER) }],
     ['a deleted one', async (h: Harness) => { await answered(h, 'c-x'); await d1Chat('c-x', MEMBER, 1) }],
+    ['one with a closed question to leave out', async (h: Harness) => { await answered(h, 'c-x'); h.sql.exec(`UPDATE chat_state SET dropped_calls = '["tu_9"]' WHERE chat_id = 'c-x'`) }],
     ['one with a turn in flight', async (h: Harness) => { await answered(h, 'c-x'); ok(await h.submit('c-x', 'key-c-x-2')); await settle() }],
     ['one whose session has no checkpoint', async (h: Harness) => {
       const a = ok(await h.submit('c-x', 'key-c-x-1'))

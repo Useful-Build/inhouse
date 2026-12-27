@@ -130,6 +130,19 @@ describe('visibility (failure 1): what the Library lists, to a member, an admin 
     expect(TOOL_HANDLERS.get('library_get')!.input.safeParse({ file_id: '../files/x' }).success).toBe(false)
     expect(await inputsOf(chat)).toHaveLength(0)
   })
+
+  it('a channel task names who made each listed file', async () => {
+    const channel = { ...scope(MEMBER, 'c_channel'), othersRead: true as const }
+    const r = await call('library_search', { query: 'vis', limit: LIBRARY_SEARCH_MAX }, channel)
+    const files = (r.structuredContent?.files ?? []) as (Found & { made_by?: string })[]
+    expect(files.find(f => f.file_id === seeded.memberUpload)).toMatchObject({ made_by: 'Mia Lund' })
+    expect(files.find(f => f.file_id === seeded.otherUpload)).toMatchObject({ made_by: 'Oli Berg' })
+    expect(files.find(f => f.file_id === seeded.otherOutput)).toMatchObject({ made_by: 'Oli Berg' })
+    const text = r.content[0]!.text
+    expect(text).toContain('uploaded by Mia Lund')
+    expect(text).toContain('uploaded by Oli Berg')
+    expect(text).toContain('made by the agent in Oli Berg’s chat')
+  })
 })
 
 describe('the copy (failure 2)', () => {

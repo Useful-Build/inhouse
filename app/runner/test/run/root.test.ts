@@ -29,7 +29,7 @@ import type { Readable, Writable } from 'node:stream'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
-import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, TOOL_STAMP_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
+import { ACCEPTED_VERSIONS, DROP_CALLS_HEADER, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, TOOL_STAMP_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
 import { SessionMessage } from '../../src/protocol/local.ts'
 import { expectOneEnd, heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
@@ -186,6 +186,15 @@ describe('a session that misbehaves', () => {
     expectOneEnd(events)
     expect(events.find((e) => e.type === 'sdk')).toMatchObject({ message: { marker: 'after-forgery' } })
     expect(events.at(-1)).toMatchObject({ type: 'finished', costUsd: 0 })
+  })
+
+  it("the start's closed questions reach the session with its run; a start with none says nothing", async () => {
+    const said = async (headers: Record<string, string>, n: number) => {
+      const events = await postRun(root, runStart({ prompt: 'drop-calls', runId: `run-drop-${n}`, chatId: `chat-drop-${n}` }), PROTOCOL_VERSION, headers)
+      return events.find((e) => e.type === 'sdk')
+    }
+    expect(await said({ [DROP_CALLS_HEADER]: 'toolu_a,toolu%2Cb' }, 1)).toMatchObject({ message: { dropCalls: ['toolu_a', 'toolu,b'] } })
+    expect(await said({}, 2)).toMatchObject({ message: { dropCalls: null } })
   })
 
   it('a session that touches process.stdin, stdout and stderr (as the SDK does on import) still talks to the root', async () => {

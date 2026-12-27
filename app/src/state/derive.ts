@@ -703,7 +703,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       const name = toolDetail(ctx.data, tool).name
       rows.push({ ...base, ...when(morning.at), icon: 'link_off', text: `Couldn't read ${name}: the login expired`, who: 'Skipped', kind: 'problem', trace: morning.trace,
         iconTone: 'bg-destructive-tint text-destructive', why: `The ${name} login expired ${loginExpiredAt(at, d0)}.`,
-        result: "It tried 3 times, then carried on without it. Customer issues may be missing from today's list. Nothing was changed.",
+        result: `It tried 3 times, then carried on without it. Today's list may be missing updates from ${name}. Nothing was changed.`,
         by: 'Inhouse agent, on schedule.', fix: `Reconnect ${name} in Tools. It reads it again at the next check.` })
     }
     // The morning line's tools are the ones the check read, and what it found is its routine's own last result, never the

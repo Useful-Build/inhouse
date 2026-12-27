@@ -127,13 +127,14 @@ describe('history_read leaves event rows out (review L4)', () => {
 
 describe('derived tables and the rebuild (failure 5)', () => {
   it('names every table the two indexes keep in D1, shadow tables included', async () => {
-    const inDb = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'memories_fts%' OR name LIKE 'chat_messages_fts%') ORDER BY name").all<{ name: string }>()).results.map(r => r.name)
+    const inDb = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'memories_fts%' OR name LIKE 'chat_messages_fts%' OR name LIKE 'questions_fts%') ORDER BY name").all<{ name: string }>()).results.map(r => r.name)
     expect(inDb).toEqual([
       'chat_messages_fts', 'chat_messages_fts_config', 'chat_messages_fts_data', 'chat_messages_fts_docsize', 'chat_messages_fts_idx',
       'memories_fts', 'memories_fts_config', 'memories_fts_data', 'memories_fts_docsize', 'memories_fts_idx',
+      'questions_fts', 'questions_fts_config', 'questions_fts_data', 'questions_fts_docsize', 'questions_fts_idx',
     ])
     expect(DERIVED_SEARCH_TABLES.flatMap(t => [t.name, ...t.shadow]).sort()).toEqual(inDb)
-    expect(DERIVED_SEARCH_TABLES.map(t => [t.name, t.from])).toEqual([['memories_fts', 'memories'], ['chat_messages_fts', 'chat_messages']])
+    expect(DERIVED_SEARCH_TABLES.map(t => [t.name, t.from])).toEqual([['memories_fts', 'memories'], ['chat_messages_fts', 'chat_messages'], ['questions_fts', 'questions']])
   })
   it('brings an emptied index back from its table', async () => {
     await db.batch([

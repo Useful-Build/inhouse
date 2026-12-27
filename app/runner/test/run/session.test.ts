@@ -730,6 +730,20 @@ describe('resume verification (protocol v2 expect)', () => {
     expect(h.events()[1]).toEqual({ type: 'failed', reason: 'session_crashed', message: "the run's tools didn't connect: apps (failed)" })
   })
 
+  it("the run's closed questions are left out of what the SDK loads; the store's checkpoint still counts them", async () => {
+    const loaded: unknown[] = []
+    const q = scriptedQuery(async function* ({ options }) {
+      loaded.push(...(await options.sessionStore!.load(MAIN))!)
+      yield result
+    })
+    const asked = { type: 'assistant', uuid: 'u2', parentUuid: 'u1', message: { content: [{ type: 'tool_use', id: 'toolu_q' }] } }
+    const h = harness(q.query, testQueryGuards, { egress: seeded([three[0], asked]) })
+    h.deliver({ type: 'run', config: resume({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }), dropCalls: ['toolu_q'] })
+    await h.done
+    expect(loaded).toEqual([three[0]])
+    expect(h.events().find((e: { type: string }) => e.type === 'checkpoint')).toMatchObject({ mainEntries: 2, lastUuid: 'u2' })
+  })
+
   it("a subagent-heavy turn's resume passes: subagent transcripts don't count toward mainEntries", async () => {
     const q = resumingQuery()
     const subs = { 'subagents/agent-1': Array.from({ length: 12 }, (_, i) => ({ type: 'user', uuid: `s${i}` })) }

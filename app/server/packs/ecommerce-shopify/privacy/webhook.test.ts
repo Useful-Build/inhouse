@@ -34,8 +34,8 @@ const db = env.DB
 const READ = 'test-only-webhook-read-app-secret'
 const WRITE = 'test-only-webhook-write-app-secret'
 const hookEnv = { DB: db, SHOPIFY_WEBHOOK_SECRETS: JSON.stringify([READ, WRITE]), FILES: env.FILES, AUDIT_HASH_KEY: env.AUDIT_HASH_KEY, BRAND_AGENT: env.BRAND_AGENT, SLACK_SIGNING_SECRET: undefined, HUB_DELIVERY: env.HUB_DELIVERY }
-/** These handlers leave nothing for after the answer. */
-const later = { waitUntil: () => { throw new Error('nothing runs after the answer') } }
+/** A new request's live notice is left for after the answer. */
+const later = { waitUntil: (work: Promise<unknown>) => { void work } }
 const enc = new TextEncoder()
 const EMAIL = 'invented.customer@example.test'
 const PHONE = '+15550100999'
@@ -123,6 +123,14 @@ describe('a signed delivery (failures 2 to 4)', () => {
     expect(await notices()).toEqual([{ id: `privacy-${id}`, audience: 'admins', template, fields_json: '{}', body: null, person_id: null }])
     const stored = JSON.stringify([rows, await lines(), await notices()])
     for (const secret of [EMAIL, PHONE, 'invented-shop']) expect(stored).not.toContain(secret)
+  })
+  it('a new request tells the open tabs the bell changed, once; a repeat tells nobody', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const listsChanged = vi.fn(async () => {})
+    const agent = { getByName: () => ({ listsChanged }) }
+    const webhookId = newWebhookId()
+    for (let i = 0; i < 2; i++) expect((await deliver('shop/redact', { webhookId, env: { ...hookEnv, BRAND_AGENT: agent } })).res?.status).toBe(200)
+    expect(listsChanged.mock.calls).toEqual([[['notifications'], null]])
   })
   it('Shopify\'s retry of the same delivery answers 200 and writes nothing more (failure 3)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})

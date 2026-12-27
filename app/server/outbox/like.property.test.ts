@@ -78,6 +78,10 @@ describe('like requests', () => {
 
   const tag = (order: number, name = 'VIP'): Drawn => ({ op: 'shopify.order.tag_add', args: { orderIds: [`gid://shopify/Order/${order}`], tags: [name] }, account: 'shopify:a', gen: 1, guardrail: null, mine: true, open: true, batch: false, spend: false, money: false, exact: false })
 
+  test('a waiting change without its record stays out of groups', () => {
+    expect(card({ ...tag(1), args: { tags: ['VIP'] } }, 'ac_like0000000000000000a0').like).toBeUndefined()
+  })
+
   test('two orders with one tag are alike, another tag is not', () => {
     expect(card(tag(1), 'ac_like0000000000000000a0').like?.key).toBe(card(tag(2), 'ac_like0000000000000000b0').like?.key)
     expect(card(tag(1), 'ac_like0000000000000000a0').like?.key).not.toBe(card(tag(1, 'Gift'), 'ac_like0000000000000000b0').like?.key)

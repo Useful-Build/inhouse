@@ -21,8 +21,9 @@
 //
 // Part ids and the clock: a part's id is the time, then a counter (`partId`). A container whose clock is behind the last
 // writer's would make ids that sort before the parts already stored (out of order), or equal one (same millisecond and
-// counter: the write overwrites it). So every load that names a key's last part raises a floor, and a new part's time is
-// at least that part's millisecond plus one: a part made after a load sorts after every part that load saw.
+// counter: the write overwrites it). So every load, plain (in `LAST_PART_HEADER`) or delta (in its body), names the key's
+// last part and raises a floor, and a new part's time is at least that part's millisecond plus one: a part made after a
+// load sorts after every part that load saw. A plain load from a Worker without the header raises no floor.
 //
 // A kept process (src/session/keep.ts) runs several turns on one query and one adapter: `beginTurn()` starts the next.
 // A checkpoint checks only its own turn's batches (plus the main key), and its `entries` are that turn's. With the
@@ -37,7 +38,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { SessionKey, SessionStore, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { safeError } from '../safe-error.ts'
-import { StoreDeltaResult, StoreLoadResult, StoreSubkeys, type ResumeExpect, type StoreFingerprint, type StoreKey } from '../../../shared/protocol/index.ts'
+import { LAST_PART_HEADER, StoreDeltaResult, StoreLoadResult, StorePart, StoreSubkeys, type ResumeExpect, type StoreFingerprint, type StoreKey } from '../../../shared/protocol/index.ts'
 
 /** A file's bytes may go as a stream (with its `content-length` set and `duplex: 'half'`), so a big file is never held whole. */
 export type Fetch = (url: string, init: { method: string; headers?: Record<string, string>; body?: string | Uint8Array | ReadableStream<Uint8Array>; duplex?: 'half'; signal?: AbortSignal }) => Promise<Response>
@@ -107,6 +108,26 @@ const mainState = (entries: SessionStoreEntry[]): MainState => appended(NO_ENTRI
 
 const uuidsOf = (entries: SessionStoreEntry[]) => new Set(entries.map((e) => e.uuid).filter((u): u is string => typeof u === 'string'))
 
+type Row = SessionStoreEntry & { parentUuid?: unknown; message?: { content?: unknown } }
+const blockOf = (row: Row, type: string, field: string, id: string) =>
+  Array.isArray(row.message?.content) && (row.message.content as Record<string, unknown>[]).some((b) => b?.type === type && b[field] === id)
+
+/**
+ * `entries` without the call `toolUseId` and everything written after it on its branch (the CLI's record of the deferral,
+ * which makes a resume run the call again). The store keeps them: only what the CLI resumes from leaves them out. A call
+ * that has a result ran, so nothing is left out.
+ */
+export function withoutCall(entries: SessionStoreEntry[], toolUseId: string): SessionStoreEntry[] {
+  const rows = entries as Row[]
+  if (rows.some((e) => blockOf(e, 'tool_result', 'tool_use_id', toolUseId))) return entries
+  const dead = new Set<unknown>()
+  return rows.filter((e) => {
+    const gone = blockOf(e, 'tool_use', 'id', toolUseId) || dead.has(e.parentUuid)
+    if (gone && typeof e.uuid === 'string') dead.add(e.uuid)
+    return !gone
+  })
+}
+
 /**
  * A key as a load saw it (the delta check): its uuids and state, the id of its last part (null: none), and the
  * fingerprint of its parts up to that one.
@@ -156,6 +177,8 @@ export function createStoreAdapter(deps: {
    * session tells the root (`released.queryRan`).
    */
   onFirstCall?: () => void
+  /** Deferred calls whose question was closed unanswered (`toolUseId`s): the SDK's load of the main transcript leaves them out. */
+  dropCalls?: readonly string[]
   /** The delta check (the start's `storeDelta`): only from a Worker whose store answers `StoreLoad.delta`. Absent: off. */
   delta?: boolean
   /** The session's log (counts and kinds only, never ids or content). */
@@ -199,7 +222,7 @@ export function createStoreAdapter(deps: {
     deps.onFirstCall?.()
   }
 
-  const post = async (op: string, body: unknown): Promise<unknown> => {
+  const post = async (op: string, body: unknown): Promise<{ answer: unknown; headers: Headers }> => {
     const kind = op === 'append' || op === 'load' ? op : 'list'
     const sentAt = now()
     let res: Response
@@ -219,19 +242,18 @@ export function createStoreAdapter(deps: {
       throw new PassingStoreError(`store ${op}: the answer was cut short: ${safeError(e)}`)
     })
     deps.onCall?.(kind, res.status, now() - sentAt)
-    return answer
+    return { answer, headers: res.headers }
   }
   /**
    * A load of `key`: the whole transcript (`after` undefined: the plain route; null: a delta load of every part), or the
    * parts after `after` (`last` is then the delta load's). A load of the whole main transcript makes a resume's check.
    */
   const loadKey = async (key: SessionKey, after: string | null | undefined): Promise<{ entries: SessionStoreEntry[] | null; last?: string | null; fingerprint?: StoreFingerprint }> => {
-    const r: { entries: unknown[] | null; last?: string | null; fingerprint?: StoreFingerprint } =
-      after === undefined
-        ? StoreLoadResult.parse(await post('load', { key: wireKey(key) }))
-        : StoreDeltaResult.parse(await post('load', { key: wireKey(key), delta: { after } }))
+    const { answer, headers } = await post('load', after === undefined ? { key: wireKey(key) } : { key: wireKey(key), delta: { after } })
+    const r: { entries: unknown[] | null; last?: string | null; fingerprint?: StoreFingerprint } = (after === undefined ? StoreLoadResult : StoreDeltaResult).parse(answer)
+    const last = after === undefined ? StorePart.nullable().parse(headers.get(LAST_PART_HEADER)) : r.last
     touch()
-    if (typeof r.last === 'string') floorMs = Math.max(floorMs, partMs(r.last) + 1)
+    if (typeof last === 'string') floorMs = Math.max(floorMs, partMs(last) + 1)
     const entries = r.entries as SessionStoreEntry[] | null
     if (key.subpath === undefined && after == null) {
       mainKey ??= key
@@ -337,10 +359,11 @@ export function createStoreAdapter(deps: {
       if (r.last !== undefined && r.fingerprint !== undefined && !bases.has(keyId(key))) {
         bases.set(keyId(key), { uuids: uuidsOf(r.entries ?? []), state: mainState(r.entries ?? []), last: r.last, fingerprint: r.fingerprint, from: 0 })
       }
-      return r.entries
+      if (key.subpath !== undefined || r.entries === null) return r.entries
+      return (deps.dropCalls ?? []).reduce(withoutCall, r.entries)
     },
     async listSubkeys(key) {
-      const subkeys = StoreSubkeys.parse(await post('list-subkeys', { key: { projectKey: key.projectKey, sessionId: key.sessionId } })).subkeys
+      const subkeys = StoreSubkeys.parse((await post('list-subkeys', { key: { projectKey: key.projectKey, sessionId: key.sessionId } })).answer).subkeys
       touch()
       return subkeys
     },

@@ -34,7 +34,11 @@ const ftsJson = async (restoreId: string) => {
   return obj ? FtsRecordSchema.parse(JSON.parse(await obj.text())) : null
 }
 /** The oracle: the source rows whose text holds the word, by a plain LIKE; the index's answer for the same word. */
-const like = async (db: D1Database, from: string, word: string) => (await db.prepare(`SELECT n FROM ${from} WHERE text LIKE ? ORDER BY n`).bind(`%${word}%`).all<{ n: number }>()).results.map(r => r.n)
+const like = async (db: D1Database, from: string, word: string) => {
+  // A question's words are indexed through its view, in two columns.
+  const source = from === 'questions' ? "(SELECT n, asked || ' ' || COALESCE(answered, '') AS text FROM questions_words)" : from
+  return (await db.prepare(`SELECT n FROM ${source} WHERE text LIKE ? ORDER BY n`).bind(`%${word}%`).all<{ n: number }>()).results.map(r => r.n)
+}
 const match = async (db: D1Database, index: string, word: string) => (await db.prepare(`SELECT rowid AS n FROM ${index} WHERE ${index} MATCH ? ORDER BY rowid`).bind(word).all<{ n: number }>()).results.map(r => r.n)
 
 beforeAll(async () => {
@@ -44,6 +48,8 @@ beforeAll(async () => {
   for (let i = 0; i < 25; i++) {
     const text = `note ${MARKERS[i % MARKERS.length]} ${i % 2 === 0 ? MARKERS[(i + 2) % MARKERS.length] : 'plain'}`
     await e.DB.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, author_id, text, at_ms) VALUES (?, 'c_fts', 'r', 't', ?, 'user', ?, ?, ?)").bind(`t_fts.${i}`, i, seeded.members.dana, text, T + i).run()
+    await e.DB.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
+      VALUES (?, 'c_fts', 't', ?, ?, 'owner', ?, '["a","b"]', 'open', ?, ?)`).bind(`q_${String(i).padStart(22, '0')}`, `tu_${i}`, seeded.members.dana, text, T, T + 1).run()
     await e.DB.prepare("INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES (?, 'person', ?, ?, 'active', ?, ?, ?)").bind(`mem_${i}`, seeded.members.dana, text, seeded.members.dana, T, T).run()
   }
   const m = await backup({ db: e.DB, bucket: e.FILES, nowMs: T + 100 })
@@ -117,7 +123,7 @@ describe('a rebuild that fails (failure 5)', () => {
     expect(out).toEqual({ failed: 'StoreUnavailableError:D1' })
     const stored = await ftsJson(r.restoreId)
     expect(stored?.status).toBe('failed')
-    expect(stored?.tables.map(t => [t.name, t.state, t.error])).toEqual([['chat_messages_fts', 'failed', 'StoreUnavailableError:D1'], ['memories_fts', 'failed', 'StoreUnavailableError:D1']])
+    expect(stored?.tables.map(t => [t.name, t.state, t.error])).toEqual([['chat_messages_fts', 'failed', 'StoreUnavailableError:D1'], ['memories_fts', 'failed', 'StoreUnavailableError:D1'], ['questions_fts', 'failed', 'StoreUnavailableError:D1']])
   })
 
   it('fails an index the rebuild left empty: integrity-check against the source catches it, per table', async () => {
@@ -130,7 +136,7 @@ describe('a rebuild that fails (failure 5)', () => {
     expect(out).toMatchObject({ failed: expect.stringMatching(/^memories_fts: /) })
     const stored = await ftsJson(r.restoreId)
     expect(stored?.status).toBe('failed')
-    expect(stored?.tables.map(t => [t.name, t.state])).toEqual([['chat_messages_fts', 'rebuilt'], ['memories_fts', 'failed']])
+    expect(stored?.tables.map(t => [t.name, t.state])).toEqual([['chat_messages_fts', 'rebuilt'], ['memories_fts', 'failed'], ['questions_fts', 'rebuilt']])
     expect(stored?.tables[1].error).toBeTruthy()
     // Put the index back for anything after.
     await e.RESTORE_DB.prepare("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')").run()

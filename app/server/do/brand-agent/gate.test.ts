@@ -1070,6 +1070,24 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(h.events(b.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: b.turnId, outcome: 'done', seq: expect.any(Number), timing: expect.any(Object) })
   }))
 
+  it('a clamped step posts the close-to-cap notice once in the turn, and a step sent as asked posts none', () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    const a = await liveTurn(h)
+    const call = async (id: string, clamped: boolean) => {
+      const c = ask(h, a.turnId, id, 100_000)
+      await settle()
+      expect(c.v).toEqual(GRANTED)
+      expect(await h.core.renewModelCall(a.turnId, id, U(0))).toEqual({ ok: true })
+      expect(await h.core.releaseModelCall(a.turnId, id, { usage: U(30_000), cut: false, ...(clamped ? { clamped: true as const } : {}) })).toEqual({ ok: true })
+    }
+    const notices = () => h.events(a.runId).filter(e => e.type === 'notice')
+    await call('c1', false)
+    expect(notices()).toEqual([])
+    await call('c2', true)
+    await call('c3', true)
+    expect(notices()).toEqual([expect.objectContaining({ type: 'notice', code: 'cap_short' })])
+  }))
+
   it('no room (no clamp) for a call that fits: under the hold without a ledger read, or under the room', () => inAgent(async h => {
     tightCap(h, 9_000_000)
     const t = (await liveTurn(h)).turnId

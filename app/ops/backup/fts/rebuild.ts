@@ -11,7 +11,7 @@
 //     (G1 writes that once; a second writer would race it).
 // A refusal (steps 1 and 2) writes nothing. R's reconcile calls this first and reads fts.json before the outbox resumes.
 // No C1 job drops or recreates a table: a runbook that uses D1's own export or Time Travel instead runs those steps
-// (drop both virtual tables, export, recreate them from 0141 and 0142) and then `rebuildSearchIndexes`.
+// (drop the virtual tables, export, recreate them from 0141, 0142 and 0953) and then `rebuildSearchIndexes`.
 // FTS5 'rebuild', 'integrity-check' (rank 1 for an external content table): https://www.sqlite.org/fts5.html, read
 // 2026-11-22.
 import { restoreKey } from '../../../server/db/r2-keys.ts'
