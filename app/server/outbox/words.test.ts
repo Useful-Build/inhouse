@@ -8,7 +8,7 @@ import { DraftOrderArgsSchema } from '../packs/ecommerce-shopify/operations/shop
 import { OrderTagsArgsSchema } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { RefundArgsSchema } from '../packs/ecommerce-shopify/operations/shopify-refund-create.ts'
 import { ACTION_WORDS } from '../egress/action-words.ts'
-import { fixStepsTool } from '../egress/fix-steps.ts'
+import { fixStepsTool, InputSchema as FixStepsSchema } from '../egress/fix-steps.ts'
 import { failedJson, outcomeOf } from './hub-call.ts'
 import { RECORD_FIELDS } from './invalid-args-words.ts'
 import { FAILED_TEXT, failedForAgent, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
@@ -88,6 +88,48 @@ describe('invalidArgsText never echoes the model\u2019s own words', () => {
     for (const s of schemas) for (const io of ['input', 'output'] as const) walk(z.toJSONSchema(s, { io, unrepresentable: 'any' }), '(root)')
     walk(fixStepsTool().inputSchema, '(root)')
     expect([...found].sort()).toEqual([...RECORD_FIELDS].sort())
+  })
+
+  it('words every sentence a schema can send, read from the schemas themselves', () => {
+    const messages = new Set<string>()
+    // A check or transform that is a function writes its messages inside its body, where they can't be read.
+    const hidden = new Set<string>()
+    const seen = new Set<unknown>()
+    const walk = (node: unknown, from: string) => {
+      if (typeof node !== 'object' || node === null || seen.has(node)) return
+      seen.add(node)
+      const def = (node as { _zod?: { def: Record<string, unknown> } })._zod?.def
+      if (!def) return Object.values(node).forEach(child => walk(child, from))
+      if (def.type === 'transform') hidden.add(from)
+      if (def.check === 'custom') {
+        if (typeof def.error === 'function') messages.add(String(def.error({} as never)))
+        else hidden.add(from)
+      }
+      if (typeof def.getter === 'function') walk(def.getter(), from)
+      Object.values(def).forEach(child => walk(child, from))
+    }
+    for (const [key, o] of Object.entries(OPERATIONS)) { seen.clear(); walk(o.args, key) }
+    for (const [from, schema] of [['purchase order input', PurchaseOrderInputSchema], ['fix steps', FixStepsSchema]] as const) { seen.clear(); walk(schema, from) }
+    const unworded = [...messages].filter(message => !/^[a-z_]+$/.test(message))
+      .filter(message => invalidArgsText([{ code: 'custom', path: ['x'], message }]).includes('(x isn’t valid)'))
+    // The one sentence the agent has only ever read as plain `isn’t valid`.
+    expect(unworded).toEqual(['A location goes with a restock, and only then'])
+    // Their messages are codes, pinned case by case below. A new one here needs its cases too.
+    expect([...hidden].sort()).toEqual(['mcp.tool.call', 'slack.channel.post'])
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['text is too long for Slack', { channel: 'c', text: 'x'.repeat(3001) }],
+    ['text has nothing to post once it’s cleaned up', { channel: 'c', text: ' ' }],
+    ['title has nothing to post once it’s cleaned up', { channel: 'c', text: 'x', title: ' ' }],
+  ])('words a Slack post\u2019s code: %s', (said, args) => {
+    const read = OPERATIONS['slack.channel.post'].args.safeParse(args)
+    expect(invalidArgsText(read.error!.issues)).toContain(`(${said})`)
+  })
+
+  it('words a connected tool call\u2019s code', () => {
+    const read = OPERATIONS['mcp.tool.call'].args.safeParse({ connection: 'mcp:a', tool: 't', arguments: { constructor: 1 } })
+    expect(invalidArgsText(read.error!.issues)).toContain('(arguments uses a field name (__proto__, constructor or prototype) that can’t be passed on safely)')
   })
 
   const line = { lineItemId: 'gid://shopify/LineItem/1', quantity: 1 }
