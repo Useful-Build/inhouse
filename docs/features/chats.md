@@ -1659,7 +1659,7 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             end, as many chats as are kept, forgotten together), src/state/history-ahead.test.ts (the place and the row
             keys go with the kept chats),
             src/ui/agent/follow-end.test.ts (at rest it follows as before; something opened at the very end holds the view
-            however long it takes to load; the pin's peek is passed to Message Scroller;
+            while it grows; the pin's peek is passed to Message Scroller;
             after a wheel the room under the question shrinks by what the answer fills and the end turns following back
             on; a script's move off the pin is told to Message Scroller as the reader's and gives back the room it left;
             at rest at the very end of a pinned answer it goes to following the end; a chat mounting with its answer

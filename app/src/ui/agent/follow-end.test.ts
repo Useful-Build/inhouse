@@ -205,16 +205,16 @@ test('something opened at rest (holdView) holds the view: following stops until 
   expect(following()).toBe(true)
 })
 
-test('something opened at the very end that takes more than a frame to load holds the view too', () => {
+test('something opened at the very end that has not grown by the next frame holds the view too', () => {
   height = 1400
   mount(false)
   toEnd()
   act(() => { holdView(vp, { opening: true }) })
-  // Its steps are still being read: the view is at the very end when the frame is checked.
+  // Its opening animates: the view is still at the very end when the frame is checked.
   flush()
-  expect(following(), 'still at the end, nothing opened yet').toBe(false)
+  expect(following(), 'still at the end, nothing has grown yet').toBe(false)
   grow(300)
-  expect(following(), 'the steps are in').toBe(false)
+  expect(following(), 'it has grown').toBe(false)
   toEnd()
   expect(following(), 'the reader went back to the end').toBe(true)
 })

@@ -5,7 +5,8 @@
  * over" signal; @shadcn/react 0.3.1 has no public call for it.
  *
  * `opening`: the wheel points up. At the very end FollowGate takes any other for one that moved nothing and follows the
- * end again a frame later, and what the reader opened can take longer than that to load: the view then followed it down.
+ * end again a frame later, when what the reader opened may not have grown yet (its opening animates): the view then
+ * followed it down.
  */
 export function holdView(viewport: HTMLElement | null, { opening = false } = {}): void {
   if (!viewport) throw new Error('holdView: the thread has no scroll box to hold.')
