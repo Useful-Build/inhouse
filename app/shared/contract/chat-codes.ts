@@ -16,7 +16,7 @@ export const FAIL = {
 } as const satisfies Record<string, TurnFailure>
 
 export const NOTICE = {
-  mirrorError: 'mirror_error', capReached: 'cap_reached', budgetBusy: 'budget_busy', paused: 'paused', poolBusy: 'pool_busy', sessionDamaged: 'session_damaged',
+  mirrorError: 'mirror_error', capReached: 'cap_reached', capShort: 'cap_short', budgetBusy: 'budget_busy', paused: 'paused', poolBusy: 'pool_busy', sessionDamaged: 'session_damaged',
 } as const satisfies Record<string, Notice>
 
 export const CANCEL = {

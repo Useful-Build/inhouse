@@ -1,4 +1,4 @@
-// The media a connected tool's read names by address. Image and video tools answer with links to the files they made
+// The media a connected tool's answer, a read's or an approved write's, names by address. Image and video tools answer with links to the files they made
 // (presigned storage addresses that stop working within hours), so the answer alone would leave the person with
 // nothing to see. For a reviewed server (its manifest's `mediaHosts` and `mediaFields`), the answer's whole-value
 // addresses (connectors/mcp/result-urls.ts, the ones tool links are read from too) are kept when they sat on a path
@@ -8,11 +8,9 @@
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import type { ResultUrl, UrlKey } from '../connectors/mcp/result-urls'
 import type { ConnectionMedia } from '../registry/registry'
+import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS } from '../index/schemas'
 
-/** The most addresses one answer hands on. A poll repeats every file a run has made so far; the product saves the new ones. The files past it are counted (`cut`), so the agent is told. */
-export const MEDIA_MAX_URLS = 32
-/** The longest address handed on (a presigned one carries a signature and a session token: a few thousand characters). */
-export const MEDIA_MAX_URL_CHARS = 4096
+export { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS }
 
 /**
  * The full files among `urls`, the addresses `tool`'s answer gave: null when the server isn't reviewed for media, the

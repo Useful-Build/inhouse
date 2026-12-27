@@ -156,6 +156,11 @@ describe('the status cards', () => {
     expect(storeDisconnected(ctxOf({ tools: { ...EMPTY.tools, connected: [], details: { shopify: tool('Shopify') } }, routines: [morning()] }))).toBe(false)
   })
 
+  test("a store whose login ran out is said by the banner alone, not by the check's line too", () => {
+    const lost = { ...EMPTY.tools, connected: ['shopify'], details: { shopify: tool('Shopify') }, connection: { shopify: { status: 'disconnected' as const, since: at('2026-11-13T23:02:00.000Z') } } }
+    expect(checkLine(ctxOf({ tools: lost, problems: [status('not_connected', "Shopify isn't connected")] }), NOW, D)).toBeNull()
+  })
+
   test('a check that ran: when, and when the next one runs', () => {
     expect(checkLine(ctxOf(), NOW, D)).toEqual({ amber: false, text: t('Checked 6:00~AM. Next check tomorrow at 6:00~AM.'), fix: null })
     // Never run: no line rather than an invented time.

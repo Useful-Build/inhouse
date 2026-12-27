@@ -29,6 +29,20 @@ const puts = (calls: { method: string; path: string; body?: string }[], id: stri
 const ids = (agent: HttpAgent) => agent.read().problems.map(p => p.id)
 
 describe('reading Today', () => {
+  test('a key a newer server adds to a card or its reorder sum is dropped, wherever the card is listed', () => {
+    const line = {
+      variantId: 'v', sku: null, title: 'Cap', supplier: null, deliveryDays: null, minOrder: null, packSize: null, unitCost: null, sold: 20, available: 4, onWay: 0, daysLeft: 0,
+      runOut: '2026-11-16', orderBy: null, need: null, quantity: null, cost: null, missing: [], overdue: { order: 1, expectedOn: '2026-11-10' },
+    }
+    const reorder = { today: '2026-11-16', readAt: iso(1000), soldDays: 14, coverDays: 30, lines: [line], total: 1 }
+    const newer = { ...card('a'), extra: 1, reorder: { ...reorder, extra: 1, lines: [{ ...line, extra: 1, overdue: { ...line.overdue, extra: 1 } }] } }
+    const read = TodayAnswerReadSchema.parse({ items: [newer], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null, handled: [{ item: newer, aside: rec('done', 1) }], previous: [newer] })
+    for (const p of [read.items[0], read.handled[0]?.item, read.previous[0]]) expect(p).toStrictEqual({ ...card('a'), reorder })
+    // A sum with the days an item could sell arrives under its other name, and the screens read it where they always do.
+    const short = { ...reorder, lines: [{ ...line, days: 4 }] }
+    expect(TodayAnswerReadSchema.parse({ items: [{ ...card('a'), reorderShort: short }], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null }).items).toStrictEqual([{ ...card('a'), reorder: short }])
+  })
+
   test('the cards in the server\'s order; the records of the hidden ones are state.setAside; a snooze that ended is not hidden', async () => {
     const { agent } = await loaded(reads({ today: { items: [card('a'), card('b')], aside: { [ID('gone')]: rec('dismissed', 2), [ID('a')]: rec('snoozed', 1) }, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }))
     expect(ids(agent)).toEqual([ID('a'), ID('b')])

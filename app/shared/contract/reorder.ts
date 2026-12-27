@@ -19,6 +19,8 @@ export const ReorderLineSchema = z.strictObject({
   unitCost: MoneySchema.nullable(),
   /** Units sold in the last `soldDays` closed days, available now, and on their way. */
   sold: z.number().int(),
+  /** The days of those it could sell, when not all: the pace is over these. */
+  days: z.number().int().min(1).optional(),
   available: z.number().int(),
   onWay: z.number().int(),
   daysLeft: z.number().int(),

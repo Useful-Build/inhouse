@@ -64,8 +64,8 @@ export const SLOW_ADMIT_MS = 3_000
 export const SHORTFALL_WAIT_MS = 30_000
 export const SHORTFALL_WINDOW_MS = 15 * 60_000
 /**
- * `pool_restarts`: more than this many counted container exits of one runner in an hour (every exit, except a start that
- * never answered /protocol during a drain: warm-up's retries).
+ * `pool_restarts`: more than this many counted container exits of one runner in an hour (every exit since the newest
+ * completed deploy, except a start that never answered /protocol during a drain: warm-up's retries).
  */
 export const RESTARTS_PER_HOUR = 3
 /** A drain undoes itself after this long. */
@@ -77,7 +77,7 @@ export const POOL_RETRY_TASK = 'pool-retry'
 /** What the pool asks of one Runner object (its RPC methods, index.ts). */
 export interface RunnerRpc {
   /** `person`: whose turn it is (`turns.owner_id`), so the runner shares its waiting places fairly between people. */
-  admit(rs: RunStart, person: string): Promise<AdmitResult>
+  admit(rs: RunStart, person: string, dropCalls?: string[]): Promise<AdmitResult>
   status(turnId: string): Promise<StatusResult>
   interrupt(turnId: string): Promise<void>
   stop(turnId: string): Promise<void>
@@ -152,7 +152,10 @@ export class RunnerPool implements RunnerPoolPort {
       if (this.#pick(new Set()) !== null) this.#retrySoon()
       return { queued: true }
     }
-    const person = this.#d.sql.exec<{ owner_id: string }>('SELECT owner_id FROM turns WHERE turn_id = ?', turnId).one().owner_id
+    const of = this.#d.sql.exec<{ owner_id: string; dropped_calls: string | null }>(
+      'SELECT t.owner_id, c.dropped_calls FROM turns t LEFT JOIN chat_state c ON c.chat_id = t.chat_id WHERE t.turn_id = ?', turnId).one()
+    const person = of.owner_id
+    const dropCalls = of.dropped_calls === null ? undefined : JSON.parse(of.dropped_calls) as string[]
     const tried = new Set<string>()
     // A slow start already took this placement's boot deadline: only a runner that's up now is tried after it, never a
     // second start (two boots would outlast the turn's starting deadline).
@@ -173,7 +176,7 @@ export class RunnerPool implements RunnerPoolPort {
       let a: AdmitResult
       this.#placing.set(turnId, { runner: r.runner, atMs: this.#d.now(), waking: r.state === 'sleeping' || r.state === 'starting' })
       try {
-        a = await this.#d.runner(r.runner).admit(rs, person)
+        a = await this.#d.runner(r.runner).admit(rs, person, dropCalls)
       } catch {
         // The call to the Runner object failed: it may have sent the admission. Never another runner.
         a = { ambiguous: true, gen: -1 }
@@ -559,6 +562,8 @@ export class RunnerPool implements RunnerPoolPort {
     const now = this.#d.now()
     this.#clearDrain()
     this.#d.sql.exec('UPDATE pool_runners SET drain_gen = NULL')
+    // A deploy's own replacements during its drain are not a restart storm: only exits since this warm-up count.
+    if (draining) this.#d.sql.exec(`UPDATE pool_runners SET restarts_json = json_set(restarts_json, '$.exits', json('[]'))`)
     if (this.#queueHead() !== null) this.#d.scheduler.schedule({ id: POOL_RETRY_TASK, kind: POOL_RETRY_TASK, dueAtMs: now })
     this.#advanceLiveRuns(now)
     return { ok: true }

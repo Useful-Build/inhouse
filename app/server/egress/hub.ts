@@ -62,6 +62,7 @@ import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRoute
 import { budgetText, type ReadBudget } from './read-budget.ts'
 import { mayBeTheInputs, outsideFields, refusedParts } from './hub-error-words.ts'
 import type { MediaOutcome, ToolMedia } from './media.ts'
+import { ToolMediaSchema } from '../../shared/protocol/tool-media.ts'
 import { savedWords } from './media-words.ts'
 import type { QuoteKeeper } from './spend-quote.ts'
 import { ToolLinksSchema } from './tool-links.ts'
@@ -333,7 +334,7 @@ const ConnectionAnswerMirror = z.object({
   texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0), isError: z.literal(true).optional(),
   links: ToolLinksSchema.optional(),
   // The full files a reviewed read named, with the hosts its manifest lists (hub registry.ts `ConnectionMedia`).
-  media: z.object({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(4096)).min(1).max(32), cut: z.number().int().min(1).optional() }).optional(),
+  media: ToolMediaSchema.optional(),
 })
 
 /** The hub's word on a tool; missing or unknown is `untrusted` (fail closed, contract.ts `ToolInfo`). */

@@ -19,7 +19,7 @@ Routines: the list (Wave 4)
             for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a team
             routine's row shows the tool logos, count and write label its last finished run's kept steps give
             (`last.tools`, `last.write` from `tool_calls` and its Slack post action, no new storage): "Posts to Slack"
-            for a Slack post, "Makes changes" for another tool write, else "Drafts for your approval" or "Read only",
+            for a Slack post, else "Drafts for your approval", else "Makes changes" for another tool write, else "Read only",
             and no tools or write for a viewer who may not read that run (a private run doesn't say whether it wrote,
             so it shows no write label unless the routine drafts for approval); a
             routine whose maker holds a personal
@@ -57,7 +57,7 @@ Routines: runs that miss their time
             its end is still to run (after 8 days it is, whatever is due);
             Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
             it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
-            `routine_list` tells the agent the same
+            `routine_list` tells the agent the same (in a channel task it also says who made each routine)
   Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
             server/api/routines.test.ts (`notRun`), server/mcp/tools/routines/tools.test.ts (`routine_list`), src/screens/routine-lines.test.ts (the row)
   Gaps:     nothing goes to the Slack alerts channel for these; the demo has no routine that missed its time
@@ -416,7 +416,8 @@ Activity: log
             words); every time sits on one line; the filter and the search apply to both, with an empty line only when
             neither shows a row (and not while the actions are read); no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
-            a Member reads the demo's morning check line in full, as an Admin does, with no steps to open
+            a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
+            The demo logs rule additions and removals. Undo on a dismissal also removes the rule made with it during this visit.
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
@@ -449,7 +450,7 @@ Activity: a line's side sheet
   Selector: dialog named by the line (440px on the right, a bottom sheet on a phone): status ("Needs you" in amber,
             "Needs a look", "Done", "Checked") and "{day}, {time}", the title, one paragraph, one action ("Review the
             draft" or "Undo"), toggle "How your Inhouse agent worked it out", Close
-  Expected: the open row is selected; the paragraph joins why, result and who in plain words, with no timings, costs or
+  Expected: a skipped read names the tool whose updates may be missing. The open row is selected; the paragraph joins why, result and who in plain words, with no timings, costs or
             the word "trace"; Review the draft closes the sheet and opens the review window on that draft, and closing
             that window gives focus back to the row; Undo takes the change back; the steps toggle lists plain step
             sentences (at least one line shows them); Escape or Close gives focus back to the row
@@ -525,6 +526,7 @@ Tools: list and pages
             a Member), e2e/real/tool-page-ui.spec.ts ("the Tools list": an Admin removes a connect left unfinished),
             e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts and
             client.test.ts (route 171, its failures),
+            server/db/connector-accounts.test.ts (route C's pause line reads only the pause lines, off its index),
             src/state/derive.tool-history.test.ts
   Gaps:     a refused sign-in is kept as one reason ("refused the sign-in"), whatever the login server's own reason was
             (the connect dialog still shows the specific one)
@@ -612,7 +614,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             link is told "Ask Sam to connect tools." (the active Admins by first name; "Ask an admin" when none is known) and gets no field. An Admin runs every step (routes 160 to
             171), and an Admin's sign-in comes back to the brand's host. The demo walks the same flow on sample data
             (agent/mock-connections.ts) and stops short of a real sign-in: a catalog tool from its row, or a pasted
-            address, is found as a sign-in with nothing asked of it (no request leaves the app), the found step says
+            address, normally offers sign-in without a request leaving the app. Try the invented addresses
+            `keyhaven.example/mcp` for the key form, `appvale.example/mcp` to register an app,
+            `openmere.example/mcp` to connect without a login and `offline.quillbay.example/mcp` for a refusal.
+            The sign-in step says
             "This is a demo, so Continue skips the sign-in and connects sample data." (`[data-demo-signin]`), Continue
             goes on to the tools without opening any page, the first connect takes the safe defaults as above (three
             sample reads Always allowed, three changes Ask each time; nothing is trusted with other tools' data until
@@ -901,8 +906,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             answers route 165 at the browser in connect-ui.spec.ts (the real round trip is e2e/real/m4-flow.spec.ts for
             the team and e2e/api/connections.spec.ts for an Admin, on the brand's host); the built connector card's
             "How" row still reads as if the connector were yet to be written (its copy is a decision for the team); the
-            page shows no account name ("Signed in as": no route carries it); no demo (D3, M4-U2b adds its behavior):
-            the demo's calls are refused; the trust choice has no real-build spec (the test build reaches no catalog
+            page shows no account name ("Signed in as": no route carries it); the demo answers locally on invented data; the trust choice has no real-build spec (the test build reaches no catalog
             address; the leak guard itself is server/egress's tests)
 
 Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
@@ -1098,7 +1102,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             tool, "Only you." with the Library line on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
             (from its row's Connect, or its address pasted) too, under a slug of the name plus four random characters
-            (`notionk3x9`), never the team's base slug (`personalSlugOf`; stored slugs are not renamed), and the hub keeps the connecting Admin as the record's
+            (`notionk3x9`; a name with no Latin letters or starting with a digit gets a leading `x`), never the team's base slug (`personalSlugOf`; stored slugs are not renamed), a retried prepare keeps the same slug until the page starts over or the hub says the slug is taken (then the next try draws a new suffix), and the hub keeps the connecting Admin as the record's
             `owner` (never in the `mcp:<slug>` id, never changed). The hub checks the acting member against `owner` on
             every list, read, script read, write listing, write, confirm, refresh, status, pause and disconnect (routes
             71 and 72 send the Admin as the acting member); another person (an Admin too) or no one (a system routine)
@@ -1108,7 +1112,12 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             `owner` there. Removing a member (route 6) removes each personal connection they own the same way, as the
             removing Admin (revoked at the vendor where the hub can, a `connection.removed` line each); the hub's list
             says whose each is (one it can't read now goes when the copy names the member its owner), and a failure is
-            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. One left behind is removed on the next load of route C by an Admin, which finds a listed connection whose owner is a removed member (a Member's load, or an owner re-invited since, changes nothing); a retry that fails is logged again. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
+            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. One left behind is
+            removed on the next Admin load of route C, after the answer: it checks every listed owner in one read
+            (including a connection the hub listed but couldn't read now when the copy names the member its owner),
+            and removes any whose owner is removed (a Member's load, or an owner re-invited since, changes nothing);
+            its `connection.removed` line carries `retry: true` and reads as finishing a removed member's connection,
+            and a retry that fails is logged again. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
             and audit lines still name it to Admins (decision 0033). The acting member (`server/routines/acting.ts`) is
             a chat's or job's own active person; a routine run's creator only while the routine is a live team routine,
             the run is on its current rev and its instruction was last written by its creator
@@ -1126,8 +1135,13 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             unfilled row, random partly filled copies), server/migrations/0907.test.ts,
             server/egress/hub.test.ts (the acting member from the grant only),
             server/egress/acting-writes.test.ts, server/outbox/hub-call.test.ts, server/api/tools.test.ts (route C to
-            its owner only), server/db/tool-connections.test.ts (the owner's notice),
-            server/api/tool-connections/registry.test.ts (route 161's flag; a removed member's go), src/screens/tools/connect/who-uses.test.ts,
+            its owner only; the retry runs after the answer with the unreadable entries), server/db/tool-connections.test.ts
+            (the owner's notice; unreadable entries; two removals at once write one line),
+            server/api/tool-connections/registry.test.ts (route 161's flag; a removed member's go; one members read;
+            a leftover the hub lists unreadable), shared/audit-text.test.ts (the retry's words),
+            server/db/connector-accounts.test.ts (the pause line off its index),
+            src/screens/tools/connect/who-uses.test.ts,
+            src/screens/tools/connect/flow.test.ts (personal slugs stay valid for names with no Latin letters or a leading digit),
             src/screens/tools/page/mcp-row.test.ts
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
@@ -1432,7 +1446,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
             ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask Sam to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
-            allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
+            allow (an Admin can edit levels and trust before Check now); Larkdesk is marked "members can
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
             demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline's connect
             failed (the login server refused the sign-in): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
@@ -1446,9 +1460,13 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             The page's own steps work on Larkdesk for an Admin: its Sign-in line says when it signed in (11 days ago)
             and its App row shows a sample Client ID; the pencil saves a new name and what it's for, Check now says
             what changed, Replace app moves it to Sign in again and the sign-in brings it back, and the search filters
-            its Permissions. Once one of these changes Larkdesk the demo keeps its copy (until Reset demo), and from then
-            on its levels and trust save too
-  Covered:  src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
+            its Permissions. The demo keeps edits until Reset demo.
+            In Check failed, Quillbay needs a new login. Its Permissions tab folds 60 reads and 59 changes,
+            including blocked deletes, and lists one rejected tool separately. Sign in again keeps the levels.
+  Covered:  e2e/states.ts (act-tool-quillbay, act-tool-quillbay-permissions and pop-connect-*),
+            src/screens/tools/connect/demo.test.ts (key and open addresses), src/agent/mock.connections.test.ts
+            (the four address outcomes, renewing Quillbay and editing fresh samples),
+            src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
             sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
             tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
@@ -1754,9 +1772,10 @@ Skills: list
             loads it before `skill_save` (Skill Creator says so), for a skill pasted from elsewhere, before sharing and
             when asked if a skill is safe, and never saves a Not safe one; its verdicts on real skills are a model's,
             with no paid eval yet), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
-            shows up with no code change), each with the file's own `description` as its line (the engine's bundled
-            `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the answer's Mermaid block, so
-            it is neither listed nor allowed), then the brand's own from `GET /api/skills` (read again each time the
+            shows up with no code change), each with the file's own `description` as its line and a short example request
+            for its page (`EXAMPLES` in `server/skills/list.ts`; the demo's sample skills each carry one too), while
+            the engine's bundled `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the
+            answer's Mermaid block, so it is neither listed nor allowed; then the brand's own from `GET /api/skills` (read again each time the
             page opens, and after every run) with no Off badge; the PDF skill carries the team's design rules (answer
             first, a type scale, a quiet table and KPI row, one palette for charts; values from data are escaped so they
             can't become links), proposed after a side-by-side eval and awaiting Wasim's verdict
@@ -1772,8 +1791,10 @@ Skills: a skill's page
             the plain slug and a team-made skill with the same name gets "-2"; an unknown slug goes back to Skills once
             the skills have loaded)
   Selector: link "Skills" (back), the h1 with the icon tile (and the demo's Off), Try in a task, the try-it strip
-            (`data-skill-try`), "Instructions" (the skill's body as clean text; a placeholder card of the same place
-            until it is read; a built-in's page always has them), group "References" under it (U-09, a heading
+            (`data-skill-try`) when the skill has an example (every built-in does); on a brand skill "Instructions" (the
+            skill's body as clean text; a placeholder card of the same place until it is read), on a built-in a "How it
+            works" disclosure instead (closed by default, its body built only while open), group "References" under it
+            once the instructions are in or have failed to load (U-09, a heading
             "References · N" and one collapsed section per reference file), complementary "About this skill" ("Who uses
             it" with the sharing switch, Made by, Who can change it, Used; Tools it reads, Used by); a brand skill its
             maker or an admin may change: the sharing switch "Share <name> with the whole team" (`data-sharing-label`
@@ -1792,16 +1813,20 @@ Skills: a skill's page
             server has it and reads its instructions again, so the next Share sends the rev of the version on screen; on
             a phone "Who uses it" sits above the instructions; a private skill's Delete says only its maker's chats stop
             using it; every one of the 12 sample skills has a full body (When to use, Inputs, Steps, Safety, What you
-            get); Try in a task starts a new task holding `Use the "<name>" skill: `; the strip asks its example;
-            turning a skill off shows "Off" and survives a reload; the product reads the instructions from
+            get); Try in a task starts a new task holding `Use the "<name>" skill: `; the strip asks its example, and
+            every built-in's page has one; a built-in leads with its description and example and folds its instructions
+            under "How it works", closed by default on desktop and phone, so no code shows until opened, while a brand
+            skill keeps its instructions open under "Instructions"; references wait until the instructions are read or
+            have failed to load, so a reference opened early is never pushed down; turning a skill off shows "Off" and
+            survives a reload; the product reads the instructions from
             `GET /api/skills/:name` (frontmatter dropped, rendered by the same Streamdown renderer in its page look,
             with larger type; images stay text there); the page shows only the skill's own words and the fixed labels
             (U-08): the line under the title is the file's `description`, the byline says only "Changed on <date>." (who
             made it is the rail's "Made by", said once), and `/api/skills/dataviz` is a 404 (the name stays reserved, so
-            a brand can't make a skill called dataviz); the page is steady from its first paint (U-07): the
-            "Instructions" label, the card (a placeholder of fixed height until the instructions are read, or "Couldn't
-            load the instructions" with Retry when the read fails) and the side rail are there at once, so the rail
-            never moves; route 79 sends each built-in's `updatedAt` (the same date route 84 sends), a list refresh keeps
+            a brand can't make a skill called dataviz); the page is steady from its first paint (U-07): a brand skill's
+            "Instructions" label and card (a placeholder of fixed height until the instructions are read, or "Couldn't
+            load the instructions" with Retry when the read fails), a built-in's "How it works" card, and the side rail
+            are there at once, so the rail never moves; route 79 sends each built-in's `updatedAt` (the same date route 84 sends), a list refresh keeps
             the instructions already read unless the list's content `version` changed (one of ours: 16 hex of a hash of
             exactly what route 84 serves, `{ body, references }`, so a same-day or reference-only edit counts and the
             day-precision date no longer decides), a second ask for a skill while its read is in flight shares it, and
@@ -1851,7 +1876,7 @@ Skills: a skill's page
             private and team, frees its slot at once; skills made before the new caps stay and keep working, and a
             person already over 10 private skills can change what they have but not add
   Covered:  src/agent/sample-words.test.ts, e2e/page-details.spec.ts, e2e/ui-round-3.spec.ts,
-            e2e/api/brand-skills.spec.ts, src/screens/skills.test.ts, src/shell/route-sync.test.ts,
+            e2e/api/brand-skills.spec.ts, src/screens/skills.test.ts, src/screens/skill-page.test.ts, src/shell/route-sync.test.ts,
             src/agent/mock.brand-skills.test.ts, src/agent/http/skills.test.ts, server/brand-skills/store.test.ts,
             e2e/ship/memory-skills.spec.ts (S9, S10), src/screens/skill-sharing.test.ts, e2e/stage2-ui-demo.spec.ts,
             e2e/stage2-ui-demo-phone.spec.ts, e2e/skill-references.spec.ts, e2e/skill-references-phone.spec.ts,
@@ -1874,7 +1899,8 @@ Usage
             without `$NaN`; a finished month that closed with under $0.25 left (new work is refused from there) says
             "Reached your $150 limit", and no finished month says that nothing was paused. In the product a routine's turn (a turn in a chat the Inhouse system owns) counts as a job
             run: Jobs run counts it (one run per chat, so a run that parks on a question and resumes is still one run,
-            while its spend counts every turn), the Job tab lists one row per routine with its spend and runs, the
+            while its spend counts every turn). The Job tab lists one row per routine with its spend and runs in
+            each month it ran, keeping the name after the run details expire. The
             routine's chat counts as a conversation (Conversations = Questions asked + Jobs run when each person's chat
             holds one question), and it is not a question and not a row on the Person tab, so Person and Job together
             add up to the month's spend and Model alone does too; the Model tab puts each model call under the model it
@@ -1883,7 +1909,6 @@ Usage
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
             server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts,
             src/screens/Usage.months.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
-  Gaps:     a past month can show "Other routines" in place of a routine's name: routine slots are deleted after the
-            steps retention period while usage turns are kept, so the name can no longer be found; a run whose first
-            turn is in an earlier month also shows there (follow-up filed); a turn settled before the split was kept shows
+  Gaps:     runs whose slots had already expired before usage stored routine IDs remain under "Other routines";
+            a turn settled before the split was kept shows
             whole under the model it started on

@@ -233,6 +233,23 @@ async function reserve(c: Common, r: Reserve, id: string): Promise<{ fresh: true
 
 type BellNotice = { template: string; body?: string; personId?: string; link: NoticeLinkInput | null }
 
+/**
+ * An approval's notice says something waits for the person only while its card does, read in the notice's own batch: a
+ * card answered just before is never left holding "You're all caught up" back. "Approval waiting" for such a card is
+ * already read; "Approval sent back" is news either way.
+ */
+function waitsOnCard(id: string, target: string, n: BellNotice, atMs: number): Stmt[] {
+  if (n.template !== 'approval_waiting' && n.template !== 'approval_lapsed') return []
+  if (n.link?.kind !== 'approval' || n.link.id === undefined) return []
+  const waiting = "EXISTS (SELECT 1 FROM outbox_actions WHERE id = ? AND state = 'waiting')"
+  return [
+    stmt(`UPDATE notices SET waiting = 1 WHERE id = ? AND ${waiting}`, id, n.link.id),
+    ...(n.template === 'approval_waiting'
+      ? [stmt(`INSERT OR IGNORE INTO notice_reads (member_id, notice_id, at_ms) SELECT ?, id, ? FROM notices WHERE id = ? AND NOT ${waiting}`, target, atMs, id, n.link.id)]
+      : []),
+  ]
+}
+
 async function toBell(c: Common, r: (id: string, target: string) => Reserve, to: string, target: string, n: BellNotice, detail?: Detail): Promise<RecipientOutcome> {
   const fresh = newNoticeId()
   const res = await reserve(c, r(fresh, target), fresh)
@@ -267,6 +284,7 @@ async function toBell(c: Common, r: (id: string, target: string) => Reserve, to:
       link: bellLink(n.link),
       atMs: c.ctx.nowMs,
     }),
+    ...waitsOnCard(id, target, n, c.ctx.nowMs),
     auditLine(c, 'bell', target, 'posted', detail),
   ])
   return { kind: 'bell', to, outcome: 'posted', ...(detail ? { detail } : {}), ...named }

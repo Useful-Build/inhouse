@@ -113,6 +113,17 @@ export function setCardAside(id: string, state: AsideState, opts: { asked?: { ch
   }), () => (state === 'asked' ? agent.setAside(id, 'done', true) : agent.setAside(id, state, false, opts.why)), 'could not set the card aside')
 }
 
+/** Activity and the toast have an id but no list row to keep for Redo. */
+export function undoAside(id: string): void {
+  const saved = useTodayVisit.getState().rules[id]
+  if (saved?.added) void takeRuleBack(saved.id)
+  change(id, s => ({
+    acts: s.acts.filter(x => x !== id),
+    asked: without(s.asked, id),
+    rules: without(s.rules, id),
+  }), () => agent.setAside(id, null), 'could not bring the card back')
+}
+
 /** Brings a handled card back to To do. `onList`: from the list of the day's handled cards, which stays. */
 export function bringCardBack(card: HandledCard, onList: boolean): void {
   const { id } = card.item

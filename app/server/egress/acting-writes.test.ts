@@ -173,6 +173,21 @@ describe('the approval card is the vendor\'s "the person agreed"', () => {
       await carriesIt(made!.approval_id!)
     })
 
+    it("a script's two proposals of one write that differ only in confirm make one card", async () => {
+      const w = setup(ADMIN, on)
+      const toolUseId = fresh('toolu')
+      const admitted: Admitted = { toolUseId, turnId: `t_${toolUseId}`, runId: 'r_t4', chatId: CHAT, ownerId: ADMIN, jobId: null, replay: false }
+      const got = await requestProposals({}, admitted, [
+        { tool: 'notes_notes_write', args: ARGS_ON },
+        { tool: 'notes_notes_write', args: { name: 'Spring' } },
+      ], w.deps as unknown as ScriptRouteDeps)
+      expect(got[0]).toMatchObject({ status: 'waiting' })
+      expect(got[1]).toMatchObject({ status: 'waiting', approval_id: got[0]!.approval_id })
+      expect(got[1]!.message).toMatch(/^Same as proposal 1\./)
+      const rows = await db.prepare("SELECT id FROM outbox_actions WHERE operation = 'mcp.tool.call'").all()
+      expect(rows.results).toHaveLength(1)
+    })
+
     it('a member without "Members can use changes"', async () => {
       const id = idOf(await setup(ASKER, on, ARGS_ON).call())
       expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', approver_kind: 'admins' })

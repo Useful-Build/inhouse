@@ -10,7 +10,7 @@ import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ConnectionDetail, DetectAnswer } from '../../../agent/types'
+import { AgentError, type ConnectionDetail, type DetectAnswer } from '../../../agent/types'
 import { SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { LIBRARY_NOTE } from '../page/view'
 
@@ -24,6 +24,7 @@ vi.mock('../../../agent', () => ({
     connections: { detect: fake.detect, prepare: fake.prepare, read: vi.fn(), startSignIn: fake.startSignIn, giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn() },
   },
   demo: null,
+  now: () => Date.now(),
 }))
 vi.mock('./leave', () => ({ leaveFor: fake.leave }))
 vi.mock('../../../state/store', async () => {
@@ -136,5 +137,25 @@ describe('who uses it', () => {
     await press('Just me')
     await press('Whole team')
     expect(text()).not.toContain(LIBRARY_NOTE)
+  })
+
+  test('a retried Just me prepare sends the same slug, and a taken-slug refusal draws a new one', async () => {
+    fake.prepare
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new AgentError('invalid', 'exists', { reason: 'slug_taken' }))
+      .mockResolvedValue(conn({ personal: true }))
+    await show()
+    await press('Just me')
+    await check()
+    await press('Continue to Kestreldesk')
+    const first = fake.prepare.mock.calls[0]![0].slug
+    expect(first).toMatch(/^kestreldesk[a-z0-9]{4}$/)
+    // The answer was lost: trying again sends the same slug, so the hub joins the connection it already holds.
+    await press('Continue to Kestreldesk')
+    expect(fake.prepare.mock.calls[1]![0].slug).toBe(first)
+    // The hub says that slug is already taken: the next try draws a new one.
+    await press('Continue to Kestreldesk')
+    expect(fake.prepare.mock.calls[2]![0].slug).toMatch(/^kestreldesk[a-z0-9]{4}$/)
+    expect(fake.prepare.mock.calls[2]![0].slug).not.toBe(first)
   })
 })
