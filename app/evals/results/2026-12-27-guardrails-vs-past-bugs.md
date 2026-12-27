@@ -47,7 +47,7 @@ So every general check anyone could name adds up to 83% of product bugs. Weighed
 
 62 different bugs, because #2683 is stopped twice. 51 of them are in the list of 603, about 1 in 12, and 40 are product bugs. 99 replays were tried: 63 stopped the bug, 16 missed it, and 20 couldn't be replayed or fall outside the check.
 
-Building them also found live bugs on `main`, fixed in #2972, #2975 and #2977 or filed as #2981 and #2982.
+Building them also found live bugs on `main`: eight in chats (fixed in #2972), nine in how lists settle after a change (#2975) and nine in what pages say while they load (#2977). The rest is filed as #2981, #2982 and #2989.
 
 ## Conclusion
 
