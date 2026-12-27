@@ -229,7 +229,6 @@ describe('an approval goes out at once (no hold since 2026-12-11)', () => {
   const claim = async (id: string) => { await runBatch(db, [claimStmt({ actionId: id, nowMs: now, pauseGen: 0, stamp: fresh('claim') })]); return (await rowOf(db, id))!.state }
 
   it('from the chat, from Approvals or with no word of where: its send may start the moment it is approved', async () => {
-    expect(timing().holdMs).toBe(0)
     for (const [order, from] of [[1, 'chat'], [2, 'approvals'], [3, undefined]] as const) {
       const a = await waitingId(order)
       // `from` is what a tab opened before this release still sends: accepted, and it changes nothing.

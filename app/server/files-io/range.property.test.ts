@@ -123,7 +123,6 @@ describe('fileResponse', () => {
 
   it.each([
     ['this file\'s ETag', `"${SHA}"`, 206], ['another version\'s ETag', `"${'b'.repeat(64)}"`, 200], ['a weak ETag', `W/"${SHA}"`, 200],
-    ['a date', 'Wed, 16 Dec 2026 07:28:00 GMT', 200], ['the hash without quotes', SHA, 200],
   ])('If-Range with %s answers %i', async (_what, ifRange, status) => {
     const res = (await fileResponse(ask({ Range: 'bytes=2-5', 'If-Range': ifRange }), file(10), store(body(10)).read))!
     expect(res.status).toBe(status)

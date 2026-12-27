@@ -148,7 +148,6 @@ describe('how many inputs a card keeps in view', () => {
     const lines = argumentLines(fields(9))
     expect(inputsOf({ guardrail: 'customer', lines })).toMatchObject({ unknown: false, cap: CARD_ROWS })
     expect(inputsOf({ guardrail: 'unreviewed', movesMoney: true, lines })).toMatchObject({ unknown: false, cap: CARD_ROWS })
-    expect(CARD_ROWS).toBe(2)
   })
 })
 

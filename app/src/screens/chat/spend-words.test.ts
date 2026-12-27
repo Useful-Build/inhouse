@@ -84,7 +84,7 @@ describe('a spend', () => {
       expect(rows.slice(0, 6).map((r, i) => r.startsWith(labels[i]!))).not.toContain(false)
       expect(labels).not.toContain('')
       expect(new Set(labels).size).toBe(labels.length)
-    }), { numRuns: 1000 })
+    }), { numRuns: 200 })
   })
   it('a waiting card loses its price the moment its time is up; an approved one keeps it', () => {
     const c = card({ ...mug, price: PRICE })

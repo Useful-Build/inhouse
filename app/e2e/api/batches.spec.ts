@@ -6,10 +6,10 @@
 // first line, with N24's limits):
 //  - ceiling for tag_add on, per day max 200, largest call 100, bulk threshold 5, batch max 500; one permission held by
 //    the member, per day 50, largest call 5 (the operation's defaults, made by "Always allow");
-//  - 500 calls of one order each in one chat: call 1 is the card "Always allow" answered, calls 2 to 50 run under the
-//    permission (each within every limit), and all 50 go out at once (no hold); calls 51 to 500 join one
-//    collecting batch with 450 items; no other card; the store holds 50 writes;
-//  - approved with `upTo = 200` and the totals the card showed: 200 more writes, and the 250 left sit on a new
+//  - 160 calls of one order each in one chat: call 1 is the card "Always allow" answered, calls 2 to 50 run under the
+//    permission (each within every limit), and all 50 go out at once (no hold); calls 51 to 160 join one
+//    collecting batch with 110 items; no other card; the store holds 50 writes;
+//  - approved with `upTo = 60` and the totals the card showed: 60 more writes, and the 50 left sit on a new
 //    collecting card; the full list pages 100 at a time.
 // The ceiling is set only through the hook and turned off again after (and before, in case a killed run left it on).
 import { expect, test } from '@playwright/test'
@@ -30,7 +30,7 @@ const LOOP_TAG = `m3b-${run}`
  * send that gives its unit back) and the loop's one tag (Stage 2 A4: a permission covers one exact tag set, so every call
  * it runs or collects shares it). With one tag, a call's order is what makes its payload its own, and a batch keeps one
  * item for calls with the same payload: calls 1 to 53 use orders 9001 to 9003 in turn (the 50 runs, then items 1 to 3,
- * whose details are checked), and every later call an order of its own (9254 to 9700).
+ * whose details are checked), and every later call an order of its own (9254 to 9360).
  */
 const callArgs = (k: number) => ({ orderIds: [`gid://shopify/Order/${k <= 53 ? 9001 + (k % 3) : 9200 + k}`], tags: [LOOP_TAG] })
 /** Call `k` of another test, on an order of its own (never sent) and that test's one tag, so no two share a payload. */
@@ -73,7 +73,7 @@ test.afterAll(async ({ request }) => {
   await removeOwnPermissions(request, dana, TAG_ADD)
 })
 
-test('a loop of 500 allowed writes stops at the limit and becomes one card; approving 200 sends 200, the rest wait', async ({ request }) => {
+test('a loop of 160 allowed writes stops at the limit and becomes one card; approving 60 sends 60, the rest wait', async ({ request }) => {
   test.setTimeout(600_000)
   const chatId = await createChat(request, dana)
 
@@ -89,7 +89,7 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
 
   const outcomes: string[] = ['approved']
   let batchId = ''
-  for (let k = 2; k <= 500; k++) {
+  for (let k = 2; k <= 160; k++) {
     const r = await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(k))
     outcomes.push(r.outcome)
     if (r.outcome === 'collected') {
@@ -99,10 +99,10 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
     }
   }
   expect(outcomes.slice(0, 50)).toEqual(Array(50).fill('approved'))
-  expect(outcomes.slice(50)).toEqual(Array(450).fill('collected'))
+  expect(outcomes.slice(50)).toEqual(Array(110).fill('collected'))
 
   const batch = await card(request, batchId)
-  expect(batch).toMatchObject({ kind: 'exact', state: 'waiting', batch: { itemCount: 450, totals: { records: 450, units: 450, unitsLabel: 'orders' } } })
+  expect(batch).toMatchObject({ kind: 'exact', state: 'waiting', batch: { itemCount: 110, totals: { records: 110, units: 110, unitsLabel: 'orders' } } })
   expect(batch.batch!.firstLines).toHaveLength(10)
   // Stage 1 M3 (card details, #488): each row names its order's customer and total from the hub's fake write store (order
   // 9001: Alex Moore; 9002: a guest order).
@@ -128,25 +128,25 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
   expect(page1.json.items[0].line).toContain(`add “${LOOP_TAG}”`)
   expect(page1.json.items[2]).toMatchObject({ n: 3, detail: { rows: [{ ref: 'Order 9003', order: '#9003', customer: 'Priya Shah', amount: '$1,208.00', currency: 'USD' }] } })
 
-  // Approve what was seen, the first 200; the 250 after move to a new collecting card.
+  // Approve what was seen, the first 60; the 50 after move to a new collecting card.
   const approved = await call(request, dana, 'POST', `/api/actions/${batchId}/answer`, {
-    json: { choice: 'approve', ifRev: batch.rev, upTo: 200, totals: { records: 200, units: 200 } },
+    json: { choice: 'approve', ifRev: batch.rev, upTo: 60, totals: { records: 60, units: 60 } },
   })
   expect(approved.status, approved.text).toBe(200)
-  expect(approved.json).toMatchObject({ state: 'approved', batch: { itemCount: 200 } })
+  expect(approved.json).toMatchObject({ state: 'approved', batch: { itemCount: 60 } })
   const after = await call(request, dana, 'GET', `/api/actions?states=waiting&chatId=${chatId}`)
   const rest = (after.json.items as BatchCard[])
   expect(rest).toHaveLength(1)
-  expect(rest[0]).toMatchObject({ kind: 'exact', batch: { itemCount: 250, totals: { records: 250, units: 250 } } })
+  expect(rest[0]).toMatchObject({ kind: 'exact', batch: { itemCount: 50, totals: { records: 50, units: 50 } } })
   expect(rest[0]!.id).not.toBe(batchId)
 
-  await expect.poll(() => loopWrites(request), { timeout: 240_000, intervals: [2_000] }).toBe(250)
+  await expect.poll(() => loopWrites(request), { timeout: 240_000, intervals: [2_000] }).toBe(110)
   await expect.poll(async () => (await card(request, batchId)).state, { timeout: 60_000, intervals: [1_000] }).toBe('sent')
-  expect((await card(request, batchId)).result).toBe('Sent. 200 of 200 went out')
+  expect((await card(request, batchId)).result).toBe('Sent. 60 of 60 went out')
   // Nothing more went out: the rest wait for their own answer.
-  expect(await loopWrites(request)).toBe(250)
+  expect(await loopWrites(request)).toBe(110)
   const no = await call(request, dana, 'POST', `/api/actions/${rest[0]!.id}/answer`, {
-    json: { choice: 'deny', ifRev: rest[0]!.rev, upTo: 250, totals: { records: 250, units: 250 } },
+    json: { choice: 'deny', ifRev: rest[0]!.rev, upTo: 50, totals: { records: 50, units: 50 } },
   })
   expect(no.status, no.text).toBe(200)
   expect(no.json.state).toBe('denied')

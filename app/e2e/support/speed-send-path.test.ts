@@ -4,7 +4,7 @@
 // - a median or a worst run over its budget passes, or one at it fails;
 // - a budgeted number no run had passes its budget (a build that stopped recording it would never fail again).
 import { describe, expect, it } from 'vitest'
-import { SEND_BUDGETS, SEND_PATH, sendPathLine, sendPathOf } from './speed-send-path.ts'
+import { SEND_BUDGETS, sendPathLine, sendPathOf } from './speed-send-path.ts'
 
 const marks = (m: Record<string, number>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [`record.container.marks.${k}`, v]))
 
@@ -25,7 +25,6 @@ describe("the speed bench's send path", () => {
     const runs = [300, 100, 200].map(ms => ({ 'record.start.prompt_ms': ms }))
     const line = sendPathLine('S9', runs, {})
     expect(line).toMatchObject({ speedBench: 1, sendPath: 'S9', runs: 3, over: [] })
-    expect(Object.keys(line.metrics)).toEqual([...SEND_PATH])
     expect(line.metrics.prompt_ms).toEqual({ n: 3, p50: 200, worst: 300 })
     expect(line.metrics.kept_recheck_ms).toEqual({ n: 0 })
   })

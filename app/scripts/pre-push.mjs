@@ -305,9 +305,10 @@ function commitExists(root, sha) {
   return r.status === 0
 }
 
+// Read from the tree, which every checkout has. CI's checkout has no old file contents, so asking for the file itself
+// would download it, and a failed download would read as "no such file" and hide the tests removed from it.
 function fileExistsAt(root, sha, repoPath) {
-  const r = spawnSync('git', ['cat-file', '-e', `${sha}:${repoPath}`], { cwd: root, encoding: 'utf8' })
-  return r.status === 0
+  return git(root, ['ls-tree', '--name-only', sha, '--', repoPath]) !== ''
 }
 
 function vitestEntries(root, sha, testInfo, repoPath) {
@@ -458,7 +459,9 @@ export function changedRemovals({ root, base, head, log = console.error }) {
     if (seen.has(key)) continue
     if ((headCounts.get(key) ?? 0) >= (baseCounts.get(key) ?? 0)) continue
     seen.add(key)
-    if (declarations.some(d => d.matches(t))) continue
+    // Tests a shared function registers (a contract run per target) get their group's title only at run time: the line
+    // names the real id, which ends with the title read here.
+    if (declarations.some(d => d.matches(t) || (d.project === t.project && d.file === t.file && d.text.endsWith(` > ${t.title}`)))) continue
     const fileLine = !headHas(t.project, t.file)
     const line = `${t.project}|${t.file}${fileLine ? '' : `|${t.title}`} -- ${DECLARATION_REASON}`
     removed.push({ key, test: t, line })

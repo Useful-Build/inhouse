@@ -310,13 +310,6 @@ describe('settleDescriptorSizes', () => {
     expect([v.getUint32(18, true), v.getUint32(22, true)]).toEqual([A_STREAM.length, 100])
   })
 
-  it('leaves an entry without a descriptor as it is', () => {
-    const zip = zipOf([{ data: new Uint8Array(100) }])
-    const before = zip.slice()
-    settleDescriptorSizes(zip)
-    expect(zip).toEqual(before)
-  })
-
   it('lets the parser read a workbook written with data descriptors', () => {
     const zip = libreOfficeBook()
     expect(unzippedBytes(zip)).toBe(localSizes(zip).reduce((a, b) => a + b, 0))

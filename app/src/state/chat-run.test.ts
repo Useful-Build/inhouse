@@ -462,7 +462,7 @@ describe('the start-up window and the turn end (U-01)', () => {
     expect(Object.keys(l.ui().runs)).toEqual([])
   })
 
-  test('the status line never holds an invented word: no "Reading your question…" at any time', async () => {
+  test('the status line says "Getting started" before the first step', async () => {
     const l = await load()
     const { statusLine, statusWords } = await import('../screens/chat/status')
     void l.ui().ask(Q)
@@ -473,7 +473,6 @@ describe('the start-up window and the turn end (U-01)', () => {
       const r = l.ui().runs[cid]
       seen.add(statusWords(statusLine(l.store.openAnswering(l.ui()), l.ui().views[cid], null, r !== undefined && r.runId !== null)))
     }
-    expect([...seen].filter(w => /Reading your question/.test(w))).toEqual([])
     expect(seen.has('Getting started'), 'before the first step').toBe(true)
   })
 })

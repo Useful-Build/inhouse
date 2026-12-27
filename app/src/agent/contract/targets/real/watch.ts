@@ -24,7 +24,7 @@ export const WATCH_EXEMPT: Readonly<Record<string, string>> = {
   deleteFiles: "the real client's write is optimistic in its `files` and `gone` slices; the shared cases observe `getSnapshot()` (`state.libraryDeleted`), which the client never fills (the suite's `observe` option could read `listFiles()`)",
   restoreFiles: 'as deleteFiles (its `gone` slice, not `state.libraryDeleted`)',
   runRoutine: "not optimistic by design: `routineRuns` gets the run only from the server's answer, so 'shows at once' can't hold; and on a build without containers the run can't end",
-  deleteRoutine: "the shared 'every editable record carries a rev' case reads a deleted routine back from `read().routines`, which the real client keeps apart (`routinesGone`); the real client's delete is covered by watch.live.test.ts",
+  deleteRoutine: "the shared 'a routine made in a chat carries a rev' case follows a deleted routine in `getSnapshot().routinesExtra`, which the real client never fills (it keeps deleted routines in `routinesGone`); the real client's delete is covered by watch.live.test.ts",
   restoreRoutine: "the shared case deletes `routines[0]` and then restores `routines[0]` again, a routine the mock still lists but the real client has moved to `routinesGone`; the real client's restore is covered by watch.live.test.ts",
 }
 

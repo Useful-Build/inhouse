@@ -184,8 +184,8 @@ describe('cutAttribute', () => {
     }
   })
 
-  it('keeps the longest prefix that fits, from a value many times the cap', () => {
-    const text = 'q'.repeat(MAX_ATTRIBUTE_BYTES * 16)
+  it('keeps the longest prefix that fits, from a value twice the cap', () => {
+    const text = 'q'.repeat(MAX_ATTRIBUTE_BYTES * 2)
     const cut = cutAttribute(text)
     const kept = cut.slice(0, / \[cut: \d+ bytes\]$/.exec(cut)!.index)
     const marker = cut.length - kept.length

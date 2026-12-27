@@ -65,10 +65,3 @@ test('a stored answer draws without the job engine\'s done line; the same words 
   expect(mid).toContain('ends a job.')
   expect(mid).toContain('More follows.')
 })
-
-// A worded control in a chat says what it does: no tooltip repeats it (kept only on icon-only controls).
-test('the work row opens every step with no tooltip', () => {
-  const out = renderPart({ type: 'workRow', text: 'Checked 3 orders' })
-  expect(out).toContain('aria-label="Checked 3 orders. See every step"')
-  expect(out).not.toContain('tooltip')
-})

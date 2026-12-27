@@ -2,7 +2,7 @@
 // inherited object key like `constructor` finds one); the highlighted text differs from the code (copy and find change);
 // a kind isn't read from Shiki's colour; a huge text holds the tab.
 import { fc, test } from '@fast-check/vitest'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { HIGHLIGHT_MAX_CHARS, HIGHLIGHT_MAX_LINE, highlight, tokenKind } from './highlight'
 import { LANGS, langOf } from './highlight-lang'
 
@@ -43,6 +43,17 @@ describe('highlight', () => {
     expect(kinds.get('const')).toBe('keyword')
     expect(lines.flat().find(t => t.text.includes('42'))?.kind).toMatch(/^string/)
     expect(lines.flat().find(t => t.text.includes('sum'))?.kind).toBe('comment')
+  })
+
+  it('colours the whole line on a computer so slow that every look at the clock is a second later', async () => {
+    let now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000))
+    try {
+      const [line] = (await highlight('const total = "42" // sum', 'typescript'))!
+      expect(line.find(t => t.text.includes('sum'))?.kind).toBe('comment')
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('joins neighbouring runs of one kind', async () => {

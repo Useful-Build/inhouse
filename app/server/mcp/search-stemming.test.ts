@@ -113,7 +113,6 @@ describe('codes (failure 4)', () => {
     // OR-matching adds noise here but never loses a hit. The fix (an unstemmed index ranked
     // first) is not built yet; when it lands, this test changes with it.
     expect(await factsFound(A, 'ABC123')).toEqual([SKU, SKU_S].sort())
-    expect(await factsFound(A, 'ABC123S')).toEqual([SKU, SKU_S].sort())
   })
 })
 

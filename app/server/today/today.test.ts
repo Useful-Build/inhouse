@@ -73,7 +73,7 @@ beforeAll(async () => {
   seeded = await db.prepare('SELECT * FROM routines WHERE id = ?').bind(ROUTINE).first<Record<string, unknown>>()
   await db.batch([
     m(MEMBER, 'member'), m(ADMIN, 'admin'),
-    // These cases are written for a day of 06:00, 13:00 and 18:00 runs: the seeded times are the migration test's.
+    // These cases are written for a day of 06:00, 13:00 and 18:00 runs.
     db.prepare("UPDATE routines SET hour = 6, minute = 0, more_times = '13:00,18:00', catch_up_within_min = 240 WHERE id = ?").bind(ROUTINE),
   ])
 })

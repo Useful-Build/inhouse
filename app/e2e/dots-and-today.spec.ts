@@ -31,7 +31,6 @@ test('All tasks has the plain background; full-shell Skyspace sits behind sideba
   await start(page, '#/chats/all')
   await expect(page.getByRole('heading', { name: 'All tasks' })).toBeVisible()
   await expect(page.locator('[data-skyspace]')).toHaveCount(0)
-  await shot(page, 'all-chats-1440')
 
   await page.goto('/?demo#/today')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('things need you today')
@@ -42,7 +41,6 @@ test('All tasks has the plain background; full-shell Skyspace sits behind sideba
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   await expect(page.locator('[data-chat-msg]').first()).toBeVisible()
   await skyspaceBehind(page, 'subtle', ['#sidebar', '[data-chat-msg]', '[data-composer]'])
-  await shot(page, 'chat-1440')
 
   // An empty new chat keeps the full hero Skyspace with centered composer.
   await page.goto('/?demo#/chats/new')
@@ -200,10 +198,9 @@ test('Composer logo row with a longer list: +N and the count match', async ({ pa
 })
 
 test('Pages: every other page has no Skyspace layer, so nothing can sit under a card', async ({ page }) => {
-  for (const [name, hash] of [['library', '#/library'], ['approvals', '#/approvals'], ['routines', '#/routines'], ['activity', '#/activity'], ['tools', '#/tools'], ['skills', '#/skills'], ['usage', '#/usage'], ['settings', '#/settings/you-general']]) {
+  for (const hash of ['#/library', '#/approvals', '#/routines', '#/activity', '#/tools', '#/skills', '#/usage', '#/settings/you-general']) {
     await page.goto('/?demo' + hash)
     await expect(page.locator('main')).toBeVisible()
     await expect(page.locator('[data-skyspace]')).toHaveCount(0)
-    await shot(page, `${name}-1440`)
   }
 })

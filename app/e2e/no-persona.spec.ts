@@ -1,4 +1,4 @@
-// The demo walked end to end: for every Demo switcher scenario, at 1440 (and 390 with PHONE=1), every route renders and
+// The demo walked end to end: for the Demo switcher scenarios in WALKED, at 1440 (and 390 with PHONE=1), every route renders and
 // every overlay opens and closes: bell, account menu, Help (every guide), Needs you panels, Activity (every row and its
 // steps), the chat trace windows, Library viewers and the Delete confirm, the chat hover actions and "More" menu, the
 // composer menus and the Demo switches panel. The words the app may say are build-support/no-persona.test.ts's.
@@ -11,15 +11,16 @@ const SCENARIOS = [
   'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
   'First check due', 'Shopify only', 'Tools unreadable', 'Loading', 'Tool disconnected', 'Cap reached',
 ] as const
+/** The scenarios walked; the others mostly change Today, which the Today specs and visual states open. */
+const WALKED: Scenario[] = ['Normal', 'First day', 'Loading', 'Check failed', "Couldn't load", 'Store disconnected', 'Tools unreadable', 'Tool disconnected', 'Cap reached']
 // The 390 size is the frozen phone check (decision 0031): it runs with PHONE=1.
 const SIZES = [{ name: '1440', width: 1440, height: 900 }, { name: '390', width: 390, height: 844 }].filter(s => phoneOn || s.width >= 600)
 type Scenario = typeof SCENARIOS[number]
-/** Day one, with its checklist shown or hidden: the same data. */
-const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
+const dayOne = (s: Scenario) => s === 'First day'
 /** The agent reads no tool: day one, and tools that are connected but can't be read ("6 need attention"). */
 const noTools = (s: Scenario) => dayOne(s) || s === 'Tools unreadable'
-/** Nothing read yet: day one, a store whose first check hasn't run, and loading (no notifications, files, chats or Activity). */
-const nothingYet = (s: Scenario) => dayOne(s) || s === 'First check due' || s === 'Loading'
+/** Nothing read yet: day one and loading (no notifications, files, chats or Activity). */
+const nothingYet = (s: Scenario) => dayOne(s) || s === 'Loading'
 
 const SETTINGS: [string, string][] = [
   ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Auto-approvals'],
@@ -79,7 +80,7 @@ async function start(page: Page, fx: Fx, size: typeof SIZES[number], scenario: S
 }
 
 for (const size of SIZES) {
-  for (const scenario of SCENARIOS) {
+  for (const scenario of WALKED) {
     const phone = size.width < 600
     const label = `${size.name} · ${scenario}`
 
@@ -97,7 +98,7 @@ for (const size of SIZES) {
       test.setTimeout(240_000)
       await start(page, fx, size, scenario)
       const main = page.getByRole('main')
-      // On day one, before the first check and while loading the agent has no notifications and no Library files yet.
+      // On day one and while loading the agent has no notifications and no Library files yet.
       const noData = nothingYet(scenario)
 
       // Bell.

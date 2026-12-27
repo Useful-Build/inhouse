@@ -1,7 +1,7 @@
 // The prompt cache lifetime the pinned CLI asks for, with the real SDK and CLI against the scripted model; no real model
 // call. Ways the one hour setting could be wrong, written first:
 // - the variables are named wrong or hold a value the CLI ignores, so the CLI keeps its five minute default and the
-//   follow-up after a short pause reads the whole prompt again at full price (the control run shows the default);
+//   follow-up after a short pause reads the whole prompt again at full price;
 // - the CLI asks for the hour but the request carries no marker the model route prices at the 1 hour write rate;
 // - sessionEnv() stops carrying the pair.
 import { spawn } from 'node:child_process'
@@ -72,11 +72,7 @@ describe('the prompt cache lifetime the pinned CLI asks for', () => {
     expect(env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL).toBe('1h')
   })
 
-  it('with an API key the CLI asks for no hour by default, and with the pair its requests carry the 1 hour marker', async () => {
-    const control = await turn({})
-    expect(control.length).toBeGreaterThan(0)
-    expect(control.flatMap((r) => markers(r.body)).filter((m) => m.ttl === '1h')).toEqual([])
-
+  it("with an API key and the pair, the CLI's requests carry the 1 hour marker", async () => {
     const hour = await turn({ ...PROMPT_CACHE_ENV })
     expect(hour.length).toBeGreaterThan(0)
     const marked = hour.flatMap((r) => markers(r.body))

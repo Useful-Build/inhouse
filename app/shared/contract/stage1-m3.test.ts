@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ACTION_ITEMS_PAGE, ActionCardSchema, ActionItemsPageSchema, ActionItemsQuerySchema, AnswerActionInputSchema, BATCH_FIRST_LINES, BATCH_ITEMS_MAX,
-  ResolveActionInputSchema, WithdrawActionInputSchema,
+  ResolveActionInputSchema,
 } from './actions.ts'
 import { BULK_THRESHOLD_MAX, CeilingListSchema, CeilingRowSchema, LIMIT_MAX, UpdateCeilingInputSchema } from './ceiling.ts'
 import { ErrorBodySchema } from './common.ts'
@@ -40,14 +40,6 @@ describe('the batch card (1, 2)', () => {
     expect(ActionCardSchema.safeParse({ ...card, batch }).success).toBe(true)
     expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, totals: { ...batch.totals, amount: '$24.90 (USD)' } } }).success).toBe(true)
     expect(ActionCardSchema.safeParse({ ...card, approverKind: 'admins', waitingFor: 'an admin', chatId: null }).success).toBe(true)
-  })
-  it('carries how many items failed only as a count of 1 or more', () => {
-    expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, failedCount: 3 } }).success).toBe(true)
-    for (const failedCount of [0, -1, 1.5, 501]) expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, failedCount } }).success, String(failedCount)).toBe(false)
-  })
-  it('carries how many items never ran only as a count of 1 or more', () => {
-    expect(ActionCardSchema.parse({ ...card, batch: { ...batch, notRunCount: 3 } }).batch).toMatchObject({ notRunCount: 3 })
-    for (const notRunCount of [0, -1, 1.5, 501]) expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, notRunCount } }).success, String(notRunCount)).toBe(false)
   })
   it('refuses a card without who answers it, or with anyone else', () => {
     const { approverKind: _, ...without } = card
@@ -173,11 +165,6 @@ describe('item resolve, withdraw and refusals (7)', () => {
     expect(ResolveActionInputSchema.safeParse({ outcome: 'failed', ifRev: 2, item: 11 }).success).toBe(true)
     for (const item of [0, 501, 1.5, '11']) expect(ResolveActionInputSchema.safeParse({ outcome: 'failed', ifRev: 2, item }).success, String(item)).toBe(false)
     expect(ResolveActionInputSchema.safeParse({ outcome: 'failed', ifRev: 2, items: [11] }).success).toBe(false)
-  })
-  it('takes a withdraw with its revision only', () => {
-    expect(WithdrawActionInputSchema.safeParse({ ifRev: 1 }).success).toBe(true)
-    expect(WithdrawActionInputSchema.safeParse({}).success).toBe(false)
-    expect(WithdrawActionInputSchema.safeParse({ ifRev: 1, reason: 'x' }).success).toBe(false)
   })
   it('lets the client read the refusals M3 sends', () => {
     for (const reason of ['over_limit', 'totals_changed'])

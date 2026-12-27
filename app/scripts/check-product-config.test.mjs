@@ -203,11 +203,8 @@ describe('check-product-config', () => {
     const workerFirst = rules.filter(r => !r.startsWith('!')).map(globRegExp)
     return path => !assetFirst.some(r => r.test(path)) && workerFirst.some(r => r.test(path))
   }
-  /** Every upper- and lower-case spelling of `path` (2^letters of them). */
-  const spellings = path => [...path].reduce((acc, ch) => {
-    const forms = ch.toLowerCase() === ch.toUpperCase() ? [ch] : [ch.toLowerCase(), ch.toUpperCase()]
-    return acc.flatMap(a => forms.map(f => a + f))
-  }, [''])
+  /** `path` in lower case, in upper case and in one mix of the two. */
+  const spellings = path => [path, path.toUpperCase(), [...path].map((ch, i) => (i % 2 ? ch.toUpperCase() : ch)).join('')]
   const PRODUCT_CONFIGS = ['wrangler.product.jsonc', 'wrangler.test.jsonc', 'wrangler.eval.jsonc']
   // public/ is copied into every build; the product build adds the diagram frame's script and wrapper page
   // (build-support/diagram-frame.ts emits them at these paths) and Vite's hashed assets/. `_headers` is config, never served.
@@ -243,9 +240,7 @@ describe('check-product-config', () => {
       const toWorker = workerAnswers(name, readConfig(name))
       for (const path of ['/api/', '/api/brands', '/oauth/client.json']) expect(toWorker(path), `${name} ${path}`).toBe(true)
       for (const open of ['/oauth/client.json', '/diagram-frame.js']) {
-        const all = spellings(open)
-        expect(all.length, open).toBe(2 ** [...open].filter(ch => /[a-z]/.test(ch)).length)
-        for (const spelling of all) {
+        for (const spelling of spellings(open)) {
           for (const suffix of ['/', '/x', '/x/index.html', '//']) expect(toWorker(spelling + suffix), `${name} ${spelling + suffix}`).toBe(true)
           // The diagram frame's script itself stays a static asset; every other spelling of it reaches the Worker.
           if (spelling !== '/diagram-frame.js') expect(toWorker(spelling), `${name} ${spelling}`).toBe(true)

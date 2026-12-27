@@ -1,4 +1,4 @@
-// 0898_outbox_mark_rev (Stage 2 S-40 hardening, PR #915 GPT H2) on top of every earlier migration: a differential check
+// 0898_outbox_mark_rev on top of every earlier migration: a differential check
 // on a database of its own, migrated through every earlier one, then 0898. Ways it can fail:
 //  1. it does more than add the column, create the insert trigger and pin the stored rows;
 //  2. a stored action changes other than its new column, or a row is lost; a connected tool's row the mark covers today

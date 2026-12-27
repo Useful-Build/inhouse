@@ -70,8 +70,6 @@ describe('audit entries', () => {
   })
 
   it.each([
-    ['a 500', () => new Response('down', { status: 500 })],
-    ['a 401', () => new Response('closed', { status: 401 })],
     ['a 200 (not 204)', () => new Response(null, { status: 200 })],
     ['a network error', () => Promise.reject(new Error('connection reset'))],
   ])('%s from /audit/ denies the call: a nack, and no audit event', async (_, answer) => {

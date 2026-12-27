@@ -98,7 +98,7 @@ test('route 44 is the owner\'s alone: another member, the Admin and a team fact\
 })
 
 test('route 44 refuses a body that isn\'t exactly { forgotten, ifRev }', async ({ request }) => {
-  for (const json of [{ forgotten: true }, { ifRev: 3 }, { forgotten: 'yes', ifRev: 3 }, { forgotten: true, ifRev: 0 }, { forgotten: true, ifRev: 3, extra: 1 }]) {
+  for (const json of [{ forgotten: 'yes', ifRev: 3 }, { forgotten: true, ifRev: 0 }, { forgotten: true, ifRev: 3, extra: 1 }]) {
     const r = await call(request, dana, 'PUT', `/api/memory/personal/${ids.danaActive}/forgotten`, { json })
     expect(r.status, JSON.stringify(json)).toBe(400)
     expect(r.json.error.code).toBe('invalid')

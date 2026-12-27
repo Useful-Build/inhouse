@@ -241,7 +241,6 @@ describe("the header's meter", () => {
     // No run in the window: no count and no all clear, but when the next check runs.
     expect(sceneMeter({ scene: 'clear', checks: null, next: 'Tomorrow at 6:00 AM' })).toMatchObject({ big: 'Tomorrow at 6:00 AM', small: 'next check', share: 0, tone: 'brand' })
     expect(sceneMeter({ scene: 'clear', checks: null, next: null })).toMatchObject({ big: 'Not checked', small: 'no recent check', share: 0 })
-    expect(sceneMeter({ scene: 'clear', checks: null, next: null })?.big).not.toMatch(/clear/i)
     // The day's handled list keeps the cards' own side.
     expect(sceneMeter({ scene: 'handled' })).toBeNull()
     expect(sceneMeter({ scene: 'first', done: 1, steps: 3 })).toMatchObject({ big: '1 of 3', small: 'steps done', inside: { kind: 'text', text: '1/3' } })

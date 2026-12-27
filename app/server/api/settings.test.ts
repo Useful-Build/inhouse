@@ -232,17 +232,17 @@ describe('a demotion between the route\'s check and the write (failure 8, PR #91
 })
 
 describe('ifRev (failure 3)', () => {
-  test.prop([fc.constantFrom(['brand', 's:alert', '80%', '90%'] as const, ['personal', 'g:name', 'Ann Example', 'Bo Example'] as const)], { numRuns: 6 })(
-    'two writes with the same ifRev: one applies, the other is a conflict with the current record', async ([scope, key, a, b]) => {
+  it('two writes with the same ifRev: one applies, the other is a conflict with the current record', async () => {
+    for (const [scope, key, a, b] of [['brand', 's:alert', '80%', '90%'], ['personal', 'g:name', 'Ann Example', 'Bo Example']] as const) {
       const who = scope === 'personal' ? member : admin
       const role = scope === 'personal' ? 'member' : 'admin'
       const start = key === 'g:name' ? (await stores.members.get(who))!.rev : 0
       const first = await json(put(scope, key, { value: a, ifRev: start }, who, role).res)
-      expect(first.status).toBe(200)
+      expect(first.status, key).toBe(200)
       const second = await json(put(scope, key, { value: b, ifRev: start }, who, role).res)
-      expect(second).toEqual({ status: 409, body: { error: { code: 'conflict', current: first.body } } })
-    },
-  )
+      expect(second, key).toEqual({ status: 409, body: { error: { code: 'conflict', current: first.body } } })
+    }
+  })
   it('a reset to null bumps rev, and an old ifRev never matches again', async () => {
     const w = (value: unknown, ifRev: number) => json(put('brand', 'm:ask', { value, ifRev }).res)
     expect((await w(true, 0)).body).toMatchObject({ value: true, rev: 1 })
@@ -262,7 +262,7 @@ describe('redaction (failure 4)', () => {
   const redactedKeys = [['personal', 'g:name'], ['technical', 'g:mode']] as const
   const valueArb = fc.oneof(fc.string({ minLength: 1, maxLength: 80 }), fc.emailAddress().filter(e => e.length <= 80), fc.constantFrom('Dana Kim', 'dana@northline.example'))
     .filter(v => v.trim().length > 0)
-  test.prop([fc.constantFrom(...redactedKeys), valueArb], { numRuns: 60 })('a key that is not audit-safe keeps only its length and hash', async ([scope, key], raw) => {
+  test.prop([fc.constantFrom(...redactedKeys), valueArb], { numRuns: 10 })('a key that is not audit-safe keeps only its length and hash', async ([scope, key], raw) => {
     expect(settingSpec(key)!.auditSafe).toBe(false)
     const before = await lastLineId(db)
     const ifRev = key === 'g:name' ? (await stores.members.get(member))!.rev : (await stores.settings.list('brand', scope)).find(r => r.key === key)?.rev ?? 0

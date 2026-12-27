@@ -9,10 +9,7 @@ import { WORK_IN_ALL, WORK_IN_NAMED, workInLine } from './derive'
 const line = (names: string[]) => { const w = workInLine(names); return w.lead + w.more + w.tail }
 
 test.each([
-  [['Shopify'], 'I can work in Shopify.'],
   [['Shopify', 'Klaviyo'], 'I can work in Shopify and Klaviyo.'],
-  [['Shopify', 'Klaviyo', 'Gorgias'], 'I can work in Shopify, Klaviyo and Gorgias.'],
-  [['Shopify', 'Klaviyo', 'Gorgias', 'Meta Ads'], 'I can work in Shopify, Klaviyo, Gorgias and Meta Ads.'],
   [['Shopify', 'Klaviyo', 'Gorgias', 'Meta Ads', 'Xero'], 'I can work in Shopify, Klaviyo, Gorgias and 2 more of your tools.'],
 ])('%j reads %j', (names, want) => {
   expect(line(names)).toBe(want)

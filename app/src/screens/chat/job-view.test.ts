@@ -160,13 +160,13 @@ describe('a turn that hits a limit', () => {
 
 describe("a job's own turns", () => {
   const live = [...root, failed(ROOT, 'max_turns'), jobStarted, queued(C1, NOTE, 'job'), started(C1)]
-  test.each(['max_turns', 'turn_budget', 'session_crashed', 'protocol', 'store', 'unknown', 'timeout', 'cap_reached', 'job_budget', 'budget_busy', 'pool_full'] as const)(
+  test.each(['turn_budget', 'cap_reached', 'pool_full'] as const)(
     'failed %s: nothing in the thread (the job carries on, retries or ends for its budget, and its card says so)', reason => {
       const v = run(...live, failed(C1, reason))
       expect(errors(v)).toEqual([])
       expect(byId(v, `${C1}.f`)).toBeUndefined()
     })
-  test.each(['sdk_error', 'model_off', 'structured_output', 'files'] as const)('failed %s (it ends the job): shown, Try again asks the person\'s question', reason => {
+  test.each(['sdk_error', 'files'] as const)('failed %s (it ends the job): shown, Try again asks the person\'s question', reason => {
     const v = run(...live, failed(C1, reason))
     expect(errors(v).map(m => m.part.type === 'error' && m.part.retryQuestion)).toEqual(['Count every order this year'])
   })

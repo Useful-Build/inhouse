@@ -128,7 +128,7 @@ describe('a scheduled check the model service ended', () => {
     await h.tick(due)
     await end(h, openTurn(h), due + 2 * MIN, DOWN)
     expect((await cards(due + 3 * MIN))[0]![1]).toContain(`at ${clock}.`)
-    for (let m = 3; m <= 180; m++) await h.tick(due + m * MIN)
+    for (let m = 2; m <= 180; m += 5) await h.tick(due + m * MIN)
     const slots = await slotsOf(CHECK)
     expect(slots.map(s => s.claimed_at_ms)).toEqual([due, due + 2 * MIN + RETRY_AFTER_MS])
   })

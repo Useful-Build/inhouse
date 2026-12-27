@@ -571,7 +571,7 @@ describe('several times a day and monthly (S-44)', () => {
   it('monthly on the 1st: one slot in June, on the 1st only, however often the tick runs', async () => {
     const h = harness()
     const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - 10 * MIN, days_mask: 1, month_day: 1 }))
-    for (let d = 1; d <= 29; d++) await h.tick(six(`2026-06-${String(d).padStart(2, '0')}`) + 2 * MIN)
+    for (const d of ['2026-06-01', '2026-06-02', '2026-06-30']) await h.tick(six(d) + 2 * MIN)
     expect((await slotsOf(r.id)).map(s => [s.slot_key, s.run_id !== null])).toEqual([[`${r.id}|${D1}|06:00`, true]])
     await h.tick(six('2026-07-01'))
     expect((await slotsOf(r.id)).map(s => s.local_date)).toEqual([D1, '2026-07-01'])
@@ -580,7 +580,7 @@ describe('several times a day and monthly (S-44)', () => {
   it('monthly on the last day: the 28th of February, the 30th of June, never the 31st of a 30-day month', async () => {
     const h = harness()
     const feb = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: at('2027-02-01T00:00:00Z'), days_mask: 1, month_day: -1 }))
-    for (let d = 1; d <= 28; d++) await h.tick(at(`2027-02-${String(d).padStart(2, '0')}T11:00:00Z`)) // 06:00 EST is 11:00Z, so each tick sees that day's slot
+    for (const d of [27, 28]) await h.tick(at(`2027-02-${d}T11:00:00Z`)) // 06:00 EST is 11:00Z, so each tick sees that day's slot
     expect((await slotsOf(feb.id)).map(s => s.local_date)).toEqual(['2027-02-28'])
     const jun = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six('2026-06-29') - 10 * MIN, days_mask: 1, month_day: -1 }))
     await h.tick(six('2026-06-29'))

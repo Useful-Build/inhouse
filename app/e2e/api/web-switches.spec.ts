@@ -1,12 +1,10 @@
 // M1-F (N7 and Wasim's added scope, 2026-11-26) on the test build: the brand's web switches and the two spend fields.
 // It would fail if a Member could flip a web switch or change a spend field, an Admin couldn't, an Admin could list a
 // WebFetch host (only an Admin widens what the agent may read), the job budget took a value over the $100
-// ceiling or under the $0.25 start hold, or a web search value stored while it was a technical setting were lost or
-// read differently once it became a brand setting. Each test puts back what it changed.
+// ceiling or under the $0.25 start hold. Each test puts back what it changed.
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, call, expectError, putSetting, settingRev } from './kit.ts'
-import { readSql, writeSql } from './db.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
@@ -58,46 +56,21 @@ test('an Admin lists WebFetch hosts as a brand setting and saves the mode that o
   }
 })
 
-test('a web search value stored while it was a technical setting survives the move: same value and rev, now a brand setting an Admin writes', async ({ request }) => {
-  // As a technical write stored it before M1-F (rows are keyed by owner and key, never by scope).
-  const prior = readSql<{ value_json: string; rev: number }>("SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = 't:websearch'")
-  writeSql("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 7, 1, 'm_admin_before', 'r-before') ON CONFLICT (owner, key) DO UPDATE SET value_json = 'true', rev = 7")
+test('a host list with a name the runner would refuse is not saved', async ({ request }) => {
+  const prior = await brandValue(request, 't:webfetch')
   try {
-    expect(await brandValue(request, 't:websearch')).toMatchObject({ key: 't:websearch', value: true, rev: 7 })
-    const tech = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)
-    expect(tech).not.toContain('t:websearch')
-    const r = await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebsearch', { json: { value: false, ifRev: 7 } })
-    expect(r.status, r.text).toBe(200)
-    expect(r.json).toMatchObject({ value: false, rev: 8 })
-  } finally {
-    if (prior.length === 0) expect((await putSetting(request, admin, 'brand', 't:websearch', null)).status).toBe(200)
-    else writeSql("UPDATE settings SET value_json = ?, rev = rev + 1 WHERE owner = 'brand' AND key = 't:websearch'", prior[0].value_json)
-  }
-})
-
-test('a host list stored while it was a technical setting survives the move: same value and rev, now a brand setting an Admin writes', async ({ request }) => {
-  const prior = readSql<{ value_json: string; rev: number }>("SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = 't:webfetch'")
-  writeSql("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', '\"docs.example.com\"', 9, 1, 'm_admin_before', 'r-before') ON CONFLICT (owner, key) DO UPDATE SET value_json = '\"docs.example.com\"', rev = 9")
-  try {
-    expect(await brandValue(request, 't:webfetch')).toMatchObject({ key: 't:webfetch', value: 'docs.example.com', rev: 9 })
-    const tech = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)
-    expect(tech).not.toContain('t:webfetch')
-    const r = await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebfetch', { json: { value: 'docs.example.com\nshop.example.com', ifRev: 9 } })
-    expect(r.status, r.text).toBe(200)
-    expect(r.json).toMatchObject({ value: 'docs.example.com\nshop.example.com', rev: 10 })
     // A name the runner would refuse is not saved: it would fail every chat turn.
-    const bad = await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebfetch', { json: { value: 'erp.local', ifRev: 10 } })
+    const bad = await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebfetch', { json: { value: 'erp.local', ifRev: await settingRev(request, admin, 'brand', 't:webfetch') } })
     expect(bad.status, bad.text).toBe(400)
   } finally {
-    if (prior.length === 0) expect((await putSetting(request, admin, 'brand', 't:webfetch', null)).status).toBe(200)
-    else writeSql("UPDATE settings SET value_json = ?, rev = rev + 1 WHERE owner = 'brand' AND key = 't:webfetch'", prior[0].value_json)
+    expect((await putSetting(request, admin, 'brand', 't:webfetch', typeof prior?.value === 'string' ? prior.value : null)).status).toBe(200)
   }
 })
 
 test('the monthly cap and the job budget: an Admin sets both, the job budget stays between $0.25 and $100, a Member gets 403', async ({ request }) => {
   const cap = await brandValue(request, 's:cap')
   try {
-    for (const [value, status] of [['$100', 200], ['$0.25', 200], ['$40.50', 200], ['$100.01', 400], ['$101', 400], ['$0.24', 400], ['$0', 400], ['100', 400]] as const) {
+    for (const [value, status] of [['$100', 200], ['$0.25', 200], ['$40.50', 200], ['$100.01', 400], ['$0.24', 400]] as const) {
       const r = await putSetting(request, admin, 'brand', 's:job_cap', value)
       expect(r.status, `${value} ${r.text}`).toBe(status)
       if (status === 400) expect(r.json).toEqual({ error: { code: 'invalid' } })

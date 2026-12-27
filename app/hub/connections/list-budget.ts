@@ -48,7 +48,7 @@ export async function beforeListDeadline<T>(answer: Promise<T>): Promise<T | typ
 }
 
 /** The room, in `serializedCost` units, for the connections listed whole in one answer. */
-export const LIST_ROOM_BYTES = 16 * 1024 * 1024
+const LIST_ROOM_BYTES = 16 * 1024 * 1024
 
 /** A cut tool's schema: an object, its fields not told. */
 const OPEN_SCHEMA = { type: 'object' }

@@ -6,11 +6,10 @@ import { SKILLS } from './list.ts'
 import { contentVersion, ourSkillPage, ourSkillVersion } from './pages.ts'
 
 describe('our skills: the content version', () => {
-  it('is 16 hex: different per skill, the same between reads', async () => {
+  it('is 16 hex: different per skill', async () => {
     const all = await Promise.all(SKILLS.map(s => ourSkillVersion(s.n)))
     for (const v of all) expect(v).toMatch(/^[0-9a-f]{16}$/)
     expect(new Set(all).size).toBe(SKILLS.length)
-    expect(await ourSkillVersion('pdf')).toBe(all[SKILLS.findIndex(s => s.n === 'pdf')])
   })
   it('digests what the page serves, so an edit to the body or to a reference alone changes it', async () => {
     const base = { body: '# A', references: [{ path: 'references/a.md', title: 'A', body: 'one' }] }

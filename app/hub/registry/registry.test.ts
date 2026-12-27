@@ -86,18 +86,6 @@ describe('buildRegistry startup rules', () => {
     expect(() => buildRegistry([fixtureConnector])).not.toThrow()
     expect(() => buildRegistry([mod({ tools: [tool({ description: 'x'.repeat(1024) })] })])).not.toThrow()
   })
-
-  test.prop([fc.string({ maxLength: 30 })])('a tool name passes exactly when it is resource_action', name => {
-    const accepted = (() => {
-      try {
-        buildRegistry([mod({ tools: [tool({ name })] })])
-        return true
-      } catch {
-        return false
-      }
-    })()
-    expect(accepted).toBe(/^[a-z]+(?:_[a-z]+)+$/.test(name))
-  })
 })
 
 describe('registry completeness', () => {

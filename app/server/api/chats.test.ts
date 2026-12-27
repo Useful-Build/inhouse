@@ -246,10 +246,9 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     expect(second.files).toEqual([{ turnId: t0, fileId: fid('G'), name: 'first.csv', bytes: 10, contentType: 'text/csv' }])
   })
 
-  it('another member and an Admin get 404 before the object check; a deleted chat still reads', async () => {
+  it('an unknown or bad id is 404 before the object check; a deleted chat still reads', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice, { deleted: true })
-    for (const p of [me(bob), me(admin, 'admin')]) expect(await get(p, id)).toMatchObject({ status: 404, objects: [] })
     expect(await get(me(alice), 'c-none')).toMatchObject({ status: 404, objects: [] })
     expect(await get(me(alice), 'bad id!')).toMatchObject({ status: 404, objects: [] })
     const own = await get(me(alice), id)

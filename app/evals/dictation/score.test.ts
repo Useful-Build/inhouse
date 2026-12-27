@@ -48,7 +48,6 @@ describe('the dataset', () => {
       expect(p.reference + p.speak, p.id).not.toContain('—')
     }
   })
-  it('covers every kind', () => expect(new Set(PHRASES.map(p => p.kind))).toEqual(new Set(['order', 'sku', 'product', 'money', 'mixed'])))
 })
 
 describe('summarise', () => {

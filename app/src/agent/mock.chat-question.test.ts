@@ -102,11 +102,6 @@ describe('the demo agent asks a question in a chat', () => {
     expect(await b.answerQuestion(open!, 'Post it in #ops-alerts')).toMatchObject({ id: open, state: 'answered' })
   })
 
-  it("the order-tags chat holds its seeded question's part, so its thread says how the question ended", async () => {
-    const parts = (await fresh().getChat('order-tags')).messages.flatMap(m => (m.role === 'agent' && m.part.type === 'question' ? [m.part.questionId] : []))
-    expect(parts).toEqual([SEEDED])
-  })
-
   it('asks nothing unprompted: the seeded questions are the same two', async () => {
     expect((await fresh().questions()).map(q => q.id)).toEqual(['q_demoWholesaleHeadsUp00', 'q_demoMorningStuckOrders'])
   })

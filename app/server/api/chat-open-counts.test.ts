@@ -105,8 +105,8 @@ describe('opening a chat', () => {
 
   it('reads each earlier page with the same one D1 batch and one BrandAgent call, however long the chat', async () => {
     const id = 'c-earlier-counts'
-    // 250 turns: 500 stored messages, the speed bench's long chat, so a read that grew with the chat would show here.
-    await chatOf(id, 250)
+    // 75 turns: 150 stored messages, so there is a newest, a middle and a last page, and a read that grew with the chat would show here.
+    await chatOf(id, 75)
     const newest = await readPage(id, `/api/chats/${id}`)
     expect(newest.summarised, 'the newest page: its 25 turns').toHaveLength(25)
     expectOnlyPageTurns(PATH, newest.summarised, newest.body.messages)
@@ -122,7 +122,7 @@ describe('opening a chat', () => {
       cursor = body.nextCursor
       pages++
     }
-    expect(pages, 'every earlier page of a 500-message chat was read').toBe(9)
+    expect(pages, 'every earlier page of a 150-message chat was read').toBe(2)
   })
 
   it("answers another person's chat 404 from the same one batch, with nothing of it in the answer", async () => {

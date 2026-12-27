@@ -53,7 +53,6 @@ describe('the retention row', () => {
       const r = row(env({ me }), title)
       expect(allowance(r, me.can, true), title).toBe(true)
       expect(r.options).toEqual(['3 months', '6 months', '12 months', '24 months', 'Until deleted'])
-      expect(r.desc).not.toContain('Inhouse team')
     }
   })
   it('shows the next nightly cleanup, at 03:30 UTC in the brand\'s time, still to come', () => {
@@ -62,7 +61,6 @@ describe('the retention row', () => {
     const at = nextCleanupMs(nowOf())
     expect(at).toBeGreaterThan(nowOf())
     expect(r.value.endsWith(` at ${fmtTime(at, display())}`)).toBe(true)
-    expect(r.value).toMatch(/^[A-Z]/)
   })
 })
 

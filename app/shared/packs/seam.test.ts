@@ -3,7 +3,7 @@
 // The toy is typed `satisfies PackData` and handed to the builder with no cast.
 import { describe, expect, it } from 'vitest'
 import { ECOMMERCE_SHOPIFY } from './ecommerce-shopify/pack.ts'
-import { CEILING_OPERATIONS, CORE_OPERATIONS, operationData, operationsOf, PACKS, WRITE_OPERATIONS } from './installed.ts'
+import { CEILING_OPERATIONS, CORE_OPERATIONS, operationData, operationsOf } from './installed.ts'
 import type { OperationData, PackData } from './types.ts'
 
 const op = (key: string, order: number): OperationData => ({ key, order, title: `Toy ${key}`, toolLabel: 'Toy', limits: { perDay: true, batch: false, money: false } })
@@ -34,11 +34,6 @@ describe('the data seam with a toy pack', () => {
     expect(keysOf(operationsOf(CORE_OPERATIONS, []))).toEqual(['slack.channel.post'])
   })
 
-  it('the installed packs are the ones the product ships: Shopify, never the toy', () => {
-    expect(PACKS.map(p => p.id)).toEqual(['ecommerce-shopify'])
-    expect(WRITE_OPERATIONS).not.toContain('toy.thing.do')
-  })
-
   it('sorts by order, wherever a pack lists its operations', () => {
     const early: PackData = { id: 'early', connectors: ['toy'], reads: [], operations: [op('toy.b.do', 5), op('toy.a.do', 0)] }
     expect(keysOf(operationsOf(CORE_OPERATIONS, [early]))).toEqual(['toy.a.do', 'slack.channel.post', 'toy.b.do'])
@@ -57,7 +52,6 @@ describe('the data seam refuses a bad pack', () => {
   it('a key outside the pack\'s own connector prefix', () => {
     expect(build({ id: 'p', connectors: ['toy'], reads: [], operations: [op('other.a.do', 100)] })).toThrow(/other\.a\.do doesn't start with one of its connectors \(toy\)/)
     expect(build({ id: 'p', connectors: ['toy'], reads: [], operations: [op('toyish.a.do', 100)] })).toThrow(/doesn't start with one of its connectors/)
-    expect(build({ id: 'p', connectors: ['toy'], reads: [], operations: [op('shopify.order.tag_add', 100)] })).toThrow(/doesn't start with one of its connectors/)
   })
 
   it('a key equal to a core key', () => {

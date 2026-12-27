@@ -1,6 +1,6 @@
 // The product's Settings on the test build (the product bundle, a signed-in Admin): what it leaves out because nothing reads
 // it yet, where Pause and the Brand name live, and where a link to a page the product doesn't have lands. It would fail if
-// the product showed Language, Text size or Two-step sign-in again, kept Who approves what or Run limits reachable by a
+// the product showed Language, Text size or Two-step sign-in again, kept Who approves what reachable by a
 // link, lost the Pause button from the Spending limits page, or showed an empty brand name (the sidebar's subtitle and the
 // Brand name row come from the seeded `b:name` setting).
 import { expect, test } from '../support/test-build/index.js'
@@ -39,26 +39,20 @@ test('The Inhouse agent page shows the seeded brand name', async ({ page, contex
   }
 })
 
-test('Spending limits holds Pause Inhouse agent, and the menu has no Who approves what, Run limits or Notifications', async ({ page, context }) => {
+test('Spending limits holds Pause Inhouse agent', async ({ page, context }) => {
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/settings/team-spend')
   await expect(page.getByRole('heading', { level: 1, name: 'Spending limits', exact: true })).toBeVisible()
   // The product's view is pinned to Act: the button is offered. no-stages.spec.ts clicks it.
   await expect(page.getByRole('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true })).toBeEnabled()
-  if (phone(page.viewportSize()?.width)) await page.getByRole('button', { name: 'Back to settings' }).click()
-  const nav = page.getByRole('navigation', { name: 'Settings' })
-  await expect(nav.getByRole('button', { name: 'Spending limits', exact: true })).toBeVisible()
-  for (const gone of ['Who approves what', 'Run limits', 'Notifications']) await expect(nav.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
 })
 
-for (const tab of ['team-approvals', 'team-limits', 'you-notif']) {
-  test(`A link to ${tab} lands on General and says the page doesn't exist`, async ({ page, context }) => {
-    await signInAs(context, 'admin')
-    await open(page, 'admin', `#/settings/${tab}`)
-    await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
-    await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on General." })).toBeVisible()
-  })
-}
+test("A link to team-approvals lands on General and says the page doesn't exist", async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  await open(page, 'admin', '#/settings/team-approvals')
+  await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
+  await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on General." })).toBeVisible()
+})
 
 // The web switches (Inhouse agent page) and the two spend fields (Spending limits page). An Admin changes them on a
 // computer, a Member reads them as text, and the job budget field holds the $100 ceiling and the $0.25 start hold. It

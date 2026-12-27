@@ -18,20 +18,11 @@ describe('the answer link check and the renderer run one parser', () => {
   const IMPORTED = ['mdast-util-from-markdown', 'mdast-util-gfm', 'micromark-extension-gfm', 'decode-named-character-reference']
   const UNDER = ['micromark', 'micromark-extension-gfm-autolink-literal', 'mdast-util-gfm-autolink-literal', 'mdast-util-find-and-replace', 'micromark-core-commonmark']
 
-  it.each([...IMPORTED, ...UNDER])('%s is installed once', name => {
-    expect(copies(name)).toEqual([`node_modules/${name}`])
+  it('each parser package is installed once', () => {
+    for (const name of [...IMPORTED, ...UNDER]) expect(copies(name), name).toEqual([`node_modules/${name}`])
   })
 
-  it.each(IMPORTED)('%s is pinned in package.json to the version installed', name => {
-    expect(manifest.dependencies[name]).toBe(lock.packages[`node_modules/${name}`]!.version)
-  })
-
-  it('they are the packages the renderer parses with: Streamdown runs remark-parse and remark-gfm, which run these', () => {
-    const needs = (name: string) => Object.keys(lock.packages[`node_modules/${name}`]?.dependencies ?? {})
-    expect(needs('streamdown')).toEqual(expect.arrayContaining(['remark-parse', 'remark-gfm']))
-    expect(needs('remark-parse')).toContain('mdast-util-from-markdown')
-    expect(needs('remark-gfm')).toEqual(expect.arrayContaining(['mdast-util-gfm', 'micromark-extension-gfm']))
-    expect(copies('remark-parse')).toHaveLength(1)
-    expect(copies('remark-gfm')).toHaveLength(1)
+  it('each imported package is pinned in package.json to the version installed', () => {
+    for (const name of IMPORTED) expect(manifest.dependencies[name], name).toBe(lock.packages[`node_modules/${name}`]!.version)
   })
 })

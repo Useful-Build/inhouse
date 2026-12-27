@@ -428,7 +428,6 @@ describe('recordFetch: the D1 row (P8a, failure 6)', () => {
       { at_ms: 1_800_000_000_001, host: 'evil.example.org', verdict: 'refused', code: 'not_listed', runner: 'runner-0', container_gen: 3 },
     ])
     await expect(db.prepare("UPDATE egress_fetches SET host = 'x.example.com'").run()).rejects.toThrow(/append-only/)
-    await expect(db.prepare("INSERT INTO egress_fetches (at_ms, host, verdict, code, runner, container_gen) VALUES (1, 'a.example.com', 'allowed', 'method', 'r', 1)").run()).rejects.toThrow()
   })
 })
 

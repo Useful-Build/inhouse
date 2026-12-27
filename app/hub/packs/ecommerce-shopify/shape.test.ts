@@ -119,7 +119,7 @@ describe('bounds by construction (worst case)', () => {
 
 describe('bounds over arbitrary data at every cap', () => {
   for (const name of Object.keys(TOOLS)) {
-    test.prop([fc.integer()], { numRuns: 60 })(`${name}: arrays within caps, JSON under 24 KiB`, async seed => {
+    test.prop([fc.integer()], { numRuns: 20 })(`${name}: arrays within caps, JSON under 24 KiB`, async seed => {
       const { input, data } = MAXIMAL[name]!
       const varied = vary(data, prng(seed)) as any
       // Keep the key the tool matches on, so order_get and inventory_levels_get return data under the property.

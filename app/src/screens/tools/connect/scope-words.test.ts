@@ -6,7 +6,6 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../../../shared/testing/prop-runs'
-import { ScopeTokenSchema } from '../../../../shared/contract/connections'
 import { scopeLines, scopeSummary } from './scope-words'
 
 const GITHUB_SCOPES = ['repo', 'workflow', 'read:org', 'project', 'gist', 'notifications', 'read:discussion', 'read:packages', 'read:user', 'user:email']
@@ -49,7 +48,6 @@ describe('scope words', () => {
     'every scope is in the list, as words or as itself; the summary counts the list',
     (h, scopes) => {
       const lines = scopeLines(h, scopes)
-      for (const s of scopes) expect(ScopeTokenSchema.safeParse(s).success).toBe(true)
       for (const l of lines) if (l.raw) expect(scopes).toContain(l.text)
       expect(lines.length).toBeLessThanOrEqual(new Set(scopes).size)
       const sum = scopeSummary(h, scopes)

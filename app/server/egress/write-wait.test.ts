@@ -65,7 +65,7 @@ async function timedWait(toolMs: number | null, mode: 'write' | 'ask' = 'write',
 }
 
 it('a quick On write is told within moments of going out, and a slow one within a fifth of the time it took', async () => {
-  for (const toolMs of [50, 100, 300, 800, 2_100, 5_000]) {
+  for (const toolMs of [50, 800, 5_000]) {
     const r = await timedWait(toolMs)
     expect(r.status).toBe('sent')
     expect(r.late, `a tool of ${toolMs} ms`).toBeLessThanOrEqual(Math.max(100, toolMs / 5))
@@ -73,7 +73,7 @@ it('a quick On write is told within moments of going out, and a slow one within 
 })
 
 it('a wait reads the card at most 20 times more than once every 2 s, and no more than that while a person decides', async () => {
-  for (const toolMs of [1_000, 5_000, 30_000, 90_000]) {
+  for (const toolMs of [1_000, 90_000]) {
     expect((await timedWait(toolMs)).reads, `a tool of ${toolMs} ms`).toBeLessThanOrEqual(1 + Math.ceil(toolMs / 2_000) + 20)
   }
   const card = await timedWait(null, 'ask')

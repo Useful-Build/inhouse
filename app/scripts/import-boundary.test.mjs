@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const oxlint = join(app, 'node_modules', '.bin', 'oxlint')
@@ -102,7 +102,7 @@ const hitsIn = (r, file) => lines(r.out).some(l => l.startsWith(`${file}:`))
 const imp = (spec, name = 'x') => `import { ${name} } from '${spec}'\nexport const v = ${name}\n`
 
 describe('the M7 pack import rule: forbidden', () => {
-  test.each(ROOTS)('a core file in %s importing a file inside a pack is an error', root => {
+  const coreFiles = root => {
     const files = {
       [`${root}/core.ts`]: imp('./packs/p/a.ts'),
       [`${root}/core-noext.ts`]: imp('./packs/p/a'),
@@ -116,34 +116,41 @@ describe('the M7 pack import rule: forbidden', () => {
     }
     // Every root's core may not reach into another root's packs either (the scratch tree is checked as one app/).
     for (const other of PACK_ROOTS) if (other !== root) files[`${root}/cross-${other}.ts`] = imp(`../${other}/packs/p/a.ts`)
-    const r = lint(files, ROOTS)
-    expect(r.status).toBe(1)
-    for (const f of Object.keys(files)) expect(hitsIn(r, f), f).toBe(true)
+    return files
+  }
+  const packFiles = root => ({
+    [`${root}/packs/p/a.ts`]: imp('../installed.ts'),
+    [`${root}/packs/p/sub/b.ts`]: imp('../../installed'),
+    [`${root}/packs/p/sub/deep/c.ts`]: imp('../../../installed.ts'),
+    [`${root}/packs/p/d.ts`]: imp('../operations'),
+    [`${root}/packs/p/sub/e.ts`]: imp('../../writes'),
+    [`${root}/packs/p/f.ts`]: imp('../do-exports.ts'),
+    [`${root}/packs/p/g.ts`]: imp('../../../shared/packs/installed.ts'),
+    [`${root}/packs/p/h.ts`]: imp('../../../hub/packs/writes.ts'),
+    [`${root}/packs/p/i.ts`]: imp('../../../server/packs/stores.ts'),
+    // Any file directly in packs/ is a registry, listed by name or not, in any spelling.
+    [`${root}/packs/p/j.ts`]: imp('../notices.ts'),
+    [`${root}/packs/p/k.ts`]: imp('./../installed.ts'),
+    [`${root}/packs/p/l.ts`]: imp('../installed.js'),
+    [`${root}/packs/p/m.mts`]: imp('../installed.ts'),
+    [`${root}/packs/p/a/b/c/d.ts`]: imp('../../../../installed.ts'),
+    [`${root}/packs/p/a/b/c/e/f/g.ts`]: imp('../../../../../../installed.ts'),
+    [`${root}/packs/p/n.ts`]: imp('../installed.ts?raw'),
+  })
+  let core, pack
+  beforeAll(() => {
+    core = lint(Object.assign({}, ...ROOTS.map(coreFiles)), ROOTS)
+    pack = lint(Object.assign({}, ...PACK_ROOTS.map(packFiles)), ROOTS)
+  })
+
+  test.each(ROOTS)('a core file in %s importing a file inside a pack is an error', root => {
+    expect(core.status).toBe(1)
+    for (const f of Object.keys(coreFiles(root))) expect(hitsIn(core, f), f).toBe(true)
   })
 
   test.each(PACK_ROOTS)('a pack file in %s importing a registry is an error, at every depth', root => {
-    const files = {
-      [`${root}/packs/p/a.ts`]: imp('../installed.ts'),
-      [`${root}/packs/p/sub/b.ts`]: imp('../../installed'),
-      [`${root}/packs/p/sub/deep/c.ts`]: imp('../../../installed.ts'),
-      [`${root}/packs/p/d.ts`]: imp('../operations'),
-      [`${root}/packs/p/sub/e.ts`]: imp('../../writes'),
-      [`${root}/packs/p/f.ts`]: imp('../do-exports.ts'),
-      [`${root}/packs/p/g.ts`]: imp('../../../shared/packs/installed.ts'),
-      [`${root}/packs/p/h.ts`]: imp('../../../hub/packs/writes.ts'),
-      [`${root}/packs/p/i.ts`]: imp('../../../server/packs/stores.ts'),
-      // Any file directly in packs/ is a registry, listed by name or not, in any spelling.
-      [`${root}/packs/p/j.ts`]: imp('../notices.ts'),
-      [`${root}/packs/p/k.ts`]: imp('./../installed.ts'),
-      [`${root}/packs/p/l.ts`]: imp('../installed.js'),
-      [`${root}/packs/p/m.mts`]: imp('../installed.ts'),
-      [`${root}/packs/p/a/b/c/d.ts`]: imp('../../../../installed.ts'),
-      [`${root}/packs/p/a/b/c/e/f/g.ts`]: imp('../../../../../../installed.ts'),
-      [`${root}/packs/p/n.ts`]: imp('../installed.ts?raw'),
-    }
-    const r = lint(files, ROOTS)
-    expect(r.status).toBe(1)
-    for (const f of Object.keys(files)) expect(hitsIn(r, f), f).toBe(true)
+    expect(pack.status).toBe(1)
+    for (const f of Object.keys(packFiles(root))) expect(hitsIn(pack, f), f).toBe(true)
   })
 })
 
@@ -162,25 +169,40 @@ describe('the M7 pack import rule: look-alike folders', () => {
 })
 
 describe('the M7 pack import rule: allowed', () => {
-  test.each(PACK_ROOTS)('in %s: core imports a registry, a registry imports a pack file, a pack imports itself and core', root => {
-    const r = lint({
-      [`${root}/core.ts`]: imp('./packs/installed.ts'),
-      [`${root}/deep/core.ts`]: imp('../packs/installed'),
-      [`${root}/core-types.ts`]: imp('./packs/types.ts'),
-      [`${root}/packs/installed.ts`]: imp('./p/a.ts'),
-      [`${root}/packs/operations.ts`]: imp('./p/operations/a.ts'),
-      [`${root}/packs/writes.ts`]: imp('./p/write/core.ts'),
-      [`${root}/packs/p/a.ts`]: imp('./b.ts'),
-      [`${root}/packs/p/b.ts`]: imp('../../core.ts'),
-      [`${root}/packs/p/sub/c.ts`]: imp('../a.ts'),
-      // A pack folder named like a registry (operations/) is the pack's own: ../ from inside it is not the registry.
-      [`${root}/packs/p/operations/d.ts`]: imp('../a.ts'),
-      [`${root}/packs/p/operations/e.ts`]: imp('./d.ts'),
-      [`${root}/packs/p/routines/f.ts`]: imp('../operations/d.ts'),
-      [`${root}/packs/p/types-user.ts`]: imp('../types.ts'),
-    }, ROOTS)
-    expect(lines(r.out)).toEqual([])
-    expect(r.status).toBe(0)
+  const allowedFiles = root => ({
+    [`${root}/core.ts`]: imp('./packs/installed.ts'),
+    [`${root}/deep/core.ts`]: imp('../packs/installed'),
+    [`${root}/core-types.ts`]: imp('./packs/types.ts'),
+    [`${root}/packs/installed.ts`]: imp('./p/a.ts'),
+    [`${root}/packs/operations.ts`]: imp('./p/operations/a.ts'),
+    [`${root}/packs/writes.ts`]: imp('./p/write/core.ts'),
+    [`${root}/packs/p/a.ts`]: imp('./b.ts'),
+    [`${root}/packs/p/b.ts`]: imp('../../core.ts'),
+    [`${root}/packs/p/sub/c.ts`]: imp('../a.ts'),
+    // A pack folder named like a registry (operations/) is the pack's own: ../ from inside it is not the registry.
+    [`${root}/packs/p/operations/d.ts`]: imp('../a.ts'),
+    [`${root}/packs/p/operations/e.ts`]: imp('./d.ts'),
+    [`${root}/packs/p/routines/f.ts`]: imp('../operations/d.ts'),
+    [`${root}/packs/p/types-user.ts`]: imp('../types.ts'),
+  })
+  const exemptFiles = root => ({
+    [`${root}/core.test.ts`]: imp('./packs/p/a.ts'),
+    [`${root}/core.test.tsx`]: imp('./packs/p/a.ts'),
+    [`${root}/testing/kit.ts`]: imp('../packs/p/a.ts'),
+    [`${root}/deep/testing/kit.ts`]: imp('../../packs/p/a.ts'),
+    [`${root}/packs/p/a.test.ts`]: imp('../installed.ts'),
+    [`${root}/packs/p/testing/kit.ts`]: imp('../../installed.ts'),
+    [`${root}/packs/p/sub/testing/kit.ts`]: imp('../../../installed.ts'),
+  })
+  let allowed, exempt
+  beforeAll(() => {
+    allowed = lint(Object.assign({}, ...PACK_ROOTS.map(allowedFiles)), ROOTS)
+    exempt = lint(Object.assign({}, ...ROOTS.map(exemptFiles)), ROOTS)
+  })
+
+  test.each(PACK_ROOTS)('in %s: core imports a registry, a registry imports a pack file, a pack imports itself and core', () => {
+    expect(lines(allowed.out)).toEqual([])
+    expect(allowed.status).toBe(0)
   })
 
   test('a pack imports its data half, in another root, and the types file', () => {
@@ -194,18 +216,9 @@ describe('the M7 pack import rule: allowed', () => {
     expect(r.status).toBe(0)
   })
 
-  test.each(ROOTS)('in %s: a *.test.ts or testing/ file imports anything', root => {
-    const r = lint({
-      [`${root}/core.test.ts`]: imp('./packs/p/a.ts'),
-      [`${root}/core.test.tsx`]: imp('./packs/p/a.ts'),
-      [`${root}/testing/kit.ts`]: imp('../packs/p/a.ts'),
-      [`${root}/deep/testing/kit.ts`]: imp('../../packs/p/a.ts'),
-      [`${root}/packs/p/a.test.ts`]: imp('../installed.ts'),
-      [`${root}/packs/p/testing/kit.ts`]: imp('../../installed.ts'),
-      [`${root}/packs/p/sub/testing/kit.ts`]: imp('../../../installed.ts'),
-    }, ROOTS)
-    expect(lines(r.out)).toEqual([])
-    expect(r.status).toBe(0)
+  test.each(ROOTS)('in %s: a *.test.ts or testing/ file imports anything', () => {
+    expect(lines(exempt.out)).toEqual([])
+    expect(exempt.status).toBe(0)
   })
 
   test('the egress rules still hold, and the pack rule reaches the egress folder too', () => {

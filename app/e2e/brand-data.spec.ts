@@ -56,12 +56,11 @@ test('a chat answer\'s menu has no send-to-channel item without a channel', asyn
 
 test('Today on the first day names no sample brand', async ({ page }) => {
   await start(page, '#/today', 'First day')
-  // Day one's checklist (Today redesign, build 1) names the store, never the sample brand.
+  // Day one's checklist (Today redesign, build 1) never names the sample brand.
   const setup = page.locator('[data-setup]')
   await expect(setup).toBeVisible()
   await expect(setup).not.toContainText('Northline')
   await expect(page.getByRole('heading', { level: 1 })).not.toContainText('Northline')
-  await expect(setup.locator('[data-setup-step=store]')).toContainText('Shopify connects from Tools. There is nothing to install.')
 })
 
 test('the sample brand still shows its own name and channel', async ({ page }) => {

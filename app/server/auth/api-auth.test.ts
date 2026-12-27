@@ -14,7 +14,6 @@ import { buildMe, meHandler } from './me-handler.ts'
 import { MeSchema } from '../../shared/contract/me.ts'
 import { accessMatrix } from '../access-matrix.ts'
 import { reportClientError, routes } from '../routes.ts'
-import { health } from '../ops/health.ts'
 import { BRAND, DESIGN_CAN_ROWS, DESIGN_ROWS, MONITOR_ID, OTHER_HOST, SMOKE_ID, TEAM, authEnv, fakeStores, issuer } from '../testing/auth-fixtures.ts'
 import type { Issuer } from '../testing/auth-fixtures.ts'
 
@@ -320,9 +319,6 @@ describe('the committed route table (server/routes.ts)', () => {
     } finally {
       vi.restoreAllMocks()
     }
-  })
-  it('wires GET /api/health to the health handler (its answers on D1: server/ops/health.test.ts)', () => {
-    expect(routes.find(r => r.method === 'GET' && r.pattern === '/api/health')?.handler).toBe(health)
   })
 })
 

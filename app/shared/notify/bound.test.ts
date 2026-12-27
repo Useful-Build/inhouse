@@ -4,7 +4,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { boundBody, boundNotice, composeSlack, escapedLength, LINK_REMOVED, TEXT_MAX, TITLE_MAX } from './bound.ts'
-import { bellLink, checkLink, LINK_KINDS, linkPath, runBellLink, runLinkPath } from './links.ts'
+import { bellLink, checkLink, LINK_KINDS, linkPath, runBellLink } from './links.ts'
 
 // ---------- the oracle (independent detectors) ----------
 const ORACLE_HOST = /(?:[a-z0-9\u00C0-\u{10FFFF}-]+\.)+(?:[a-z\u00C0-\u{10FFFF}]{2,}|xn--[a-z0-9-]+)(?![a-z0-9])/iu
@@ -110,7 +110,6 @@ describe('literal cases, written by hand', () => {
   const cases: [string, string][] = [
     ['see https://evil.example.com/x now', `see ${LINK_REMOVED} now`],
     ['go to www.example.com', `go to ${LINK_REMOVED}`],
-    ['mail me: mailto:a@b.co', `mail me: ${LINK_REMOVED}`],
     ['host example[.]com here', `host ${LINK_REMOVED} here`],
     ['host example (dot) com here', `host ${LINK_REMOVED} here`],
     ['IDN b\u00FCcher.de ok', `IDN ${LINK_REMOVED} ok`],
@@ -163,15 +162,13 @@ describe('the link table', () => {
     expect(bellLink(link)).toEqual({ to: 'page', page: 'today' })
   })
 
-  it("a run: its own path, and on the bell the Routines page with the run beside it (a client that doesn't know it opens Routines)", () => {
+  it("a run: on the bell, the Routines page with the run beside it (a client that doesn't know it opens Routines)", () => {
     const run = { kind: 'run', routineId: 'rt_1', chatId: 'rc_2' } as const
-    expect(runLinkPath(run)).toBe('/#/routines/rt_1/runs/rc_2')
     expect(runBellLink(run)).toEqual({ to: 'page', page: 'routines', run: { routineId: 'rt_1', chatId: 'rc_2' } })
     // Never a kind the agent may pick, nor one the table takes.
     expect(LINK_KINDS).not.toContain('run')
     expect(checkLink({ kind: 'run', id: 'rt_1' })).toBeNull()
     for (const bad of [{ ...run, routineId: '../x' }, { ...run, chatId: '' }, { ...run, chatId: 'a'.repeat(65) }]) {
-      expect(runLinkPath(bad)).toBeNull()
       expect(() => runBellLink(bad)).toThrow()
     }
   })

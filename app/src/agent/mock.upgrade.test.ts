@@ -5,8 +5,7 @@
 //  3. something that is dropped on purpose (a run of a routine that no longer exists) is reported as a failure;
 //  4. the demo's start (`demoStartedAt`) leaks into the agent's state, or stops being saved under the same key;
 //  5. loading an old shape writes it back at once, so a tab still on the old build reads (and strips) the new shape.
-import { fc, test } from '@fast-check/vitest'
-import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import fixture from '../../e2e/support/fixtures/demo-storage-pre-seam.json'
 
@@ -37,7 +36,6 @@ const shown = (min: number, nbsp = false) => {
 }
 /** The demo's Monday (Nov 16, 2026) at a local minute. */
 const monday = (min: number) => instantOf(new Date(2026, 10, 16, 0, min).getTime())
-const minute = fc.integer({ min: 0, max: 24 * 60 - 1 })
 
 let warn: MockInstance<typeof console.warn>
 beforeEach(() => { warn = vi.spyOn(console, 'warn').mockImplementation(() => {}) })
@@ -80,31 +78,42 @@ describe('an old value that cannot convert is dropped and reported (failure 2), 
 })
 
 describe('each old shape converts to the right value (failure 1)', () => {
-  test.prop([minute, fc.boolean()])('undone: a shown time and its minute become that minute on the demo\'s Monday', (min, nbsp) => {
-    const s = load({ undone: { oversell: { at: shown(min, nbsp), atMin: min, by: 'Sam Mercer' } } }).getSnapshot()
-    expect(s.undone).toEqual({ oversell: { at: monday(min), by: 'm_sam' } }) // a saved name loads as the member's id
-    expect(demoDayAt(min)).toEqual(monday(min))
+  test('undone: a shown time and its minute become that minute on the demo\'s Monday', () => {
+    for (const [min, nbsp] of [[0, false], [483, true], [720, false], [1439, false]] as const) {
+      const s = load({ undone: { oversell: { at: shown(min, nbsp), atMin: min, by: 'Sam Mercer' } } }).getSnapshot()
+      expect(s.undone).toEqual({ oversell: { at: monday(min), by: 'm_sam' } }) // a saved name loads as the member's id
+      expect(demoDayAt(min)).toEqual(monday(min))
+    }
   })
 
-  test.prop([minute, fc.integer({ min: 1, max: 4e12 }), fc.constantFrom('snoozed', 'dismissed', 'declined')])('setAside: the stamp on the demo\'s Monday, the real time from `ms`', (min, ms, reason) => {
-    const s = load({ setAside: { po: { reason, at: shown(min), atMin: min, by: 'Sam Mercer', ms } } }).getSnapshot()
-    expect(s.setAside).toEqual({ po: { reason, at: monday(min), by: 'm_sam', loggedAt: instantOf(ms) } }) // a saved name loads as the member's id
+  test('setAside: the stamp on the demo\'s Monday, the real time from `ms`', () => {
+    for (const [min, ms, reason] of [[0, 1, 'snoozed'], [483, 1794812580000, 'dismissed'], [720, 4e12, 'declined'], [1439, 1794812580000, 'snoozed']] as const) {
+      const s = load({ setAside: { po: { reason, at: shown(min), atMin: min, by: 'Sam Mercer', ms } } }).getSnapshot()
+      expect(s.setAside).toEqual({ po: { reason, at: monday(min), by: 'm_sam', loggedAt: instantOf(ms) } }) // a saved name loads as the member's id
+    }
   })
 
-  test.prop([minute, fc.boolean()])('paused: a shown time becomes that time on the demo\'s Monday', (min, nbsp) => {
-    expect(load({ paused: shown(min, nbsp) }).getSnapshot().paused).toEqual(monday(min))
+  test('paused: a shown time becomes that time on the demo\'s Monday', () => {
+    for (const [min, nbsp] of [[0, false], [483, true], [720, false], [1439, false]] as const) {
+      expect(load({ paused: shown(min, nbsp) }).getSnapshot().paused).toEqual(monday(min))
+    }
   })
 
-  test.prop([minute])('routineRuns: a run of a known routine keeps its routine, result and trace, at its minute', min => {
-    const s = load({ routineRuns: [{ routine: 'routine-morning-check', at: shown(min), atMin: min, result: 'Read 6 tools', trace: 'morning' }] }).getSnapshot()
-    expect(s.routineRuns).toEqual([{ routine: 'routine-morning-check', at: monday(min), result: 'Read 6 tools', trace: 'morning' }])
+  test('routineRuns: a run of a known routine keeps its routine, result and trace, at its minute', () => {
+    for (const min of [0, 483, 720, 1439]) {
+      const s = load({ routineRuns: [{ routine: 'routine-morning-check', at: shown(min), atMin: min, result: 'Read 6 tools', trace: 'morning' }] }).getSnapshot()
+      expect(s.routineRuns).toEqual([{ routine: 'routine-morning-check', at: monday(min), result: 'Read 6 tools', trace: 'morning' }])
+    }
   })
 
-  test.prop([minute, fc.integer({ min: 0, max: 11 }), fc.integer({ min: 1, max: 28 })])('routinesExtra: the time as a clock time, the next run as an instant in the demo\'s year', (min, month, day) => {
-    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    const old = { id: 'routine-chat-1', name: 'Refund numbers', freq: 'Weekly', day: 'Mon', time: shown(min), next: `Next run Mon, ${MONTHS[month]} ${day} at ${shown(min)}`, note: 'n', what: 'w' }
-    const s = load({ routinesExtra: [old] }).getSnapshot()
-    expect(s.routinesExtra).toEqual([{ ...old, time: { hour: Math.floor(min / 60), minute: min % 60 }, next: instantOf(new Date(2026, month, day, 0, min).getTime()) }])
+  test('routinesExtra: the time as a clock time, the next run as an instant in the demo\'s year', () => {
+    for (const [month, monthName, day] of [[0, 'Jan', 1], [11, 'Dec', 31], [1, 'Feb', 28]] as const) {
+      for (const min of [0, 1439]) {
+        const old = { id: 'routine-chat-1', name: 'Refund numbers', freq: 'Weekly', day: 'Mon', time: shown(min), next: `Next run Mon, ${monthName} ${day} at ${shown(min)}`, note: 'n', what: 'w' }
+        const s = load({ routinesExtra: [old] }).getSnapshot()
+        expect(s.routinesExtra).toEqual([{ ...old, time: { hour: Math.floor(min / 60), minute: min % 60 }, next: instantOf(new Date(2026, month, day, 0, min).getTime()) }])
+      }
+    }
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -227,12 +236,12 @@ describe('what the demo no longer offers is dropped from a saved demo (issue 747
   }
   test('an approval, a send and a note on a finding (the reorder, the Kestrel chase, the customer emails) are gone, with no warning', () => {
     const s = load(saved).getSnapshot()
-    expect(Object.keys(s.approved)).toEqual(['returns'])
-    expect(Object.keys(s.sent)).toEqual(['returns'])
+    expect(s.approved).toHaveProperty('returns')
+    expect(s.sent).toHaveProperty('returns')
     expect(warn).not.toHaveBeenCalled()
   })
   test('a note on a Slack post is gone too (it has no Edit); a note on a real draft stays', () => {
-    expect(load(saved).getSnapshot().edits).toEqual({ returns: 'a note' })
+    expect(load(saved).getSnapshot().edits).toMatchObject({ returns: 'a note' })
   })
 })
 

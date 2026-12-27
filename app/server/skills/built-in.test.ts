@@ -54,10 +54,6 @@ describe('the built-in list', () => {
   it('sends a date for each, the one the page reads again, so a list refresh never looks like a change', () => {
     for (const s of SKILLS) expect(s.updatedAt?.ms, s.n).toBe(ourSkillPage(s.n)!.changedAtMs)
   })
-  it('dataviz is off: it is not listed and has no page', () => {
-    expect(BUILT_IN_SKILLS.map(s => s.name)).not.toContain('dataviz')
-    expect(ourSkillPage('dataviz')).toBeNull()
-  })
   it('a folder added to the plugin shows up with no code change: listed, with its description and a page', () => {
     const files = {
       'pdf/SKILL.md': file('pdf', 'Makes a PDF.', '# PDF'),

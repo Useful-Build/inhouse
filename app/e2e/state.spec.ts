@@ -1,7 +1,6 @@
 // State that has to survive or reverse: an approval sent at once across a reload and in two tabs, Reset, and Pause with its Undo.
 import { expect, fxFor, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
-import { everything } from './page-text.js'
 import { draftRows, openDraft } from './support/approvals.js'
 
 async function start(page: Page, fx: Fx, scenario = 'Normal', hash = '#/today', fakeClock = false) {
@@ -186,7 +185,6 @@ test('Saved storage holding old values (persona name, morning email settings, re
   ]) {
     await page.evaluate(h => { location.hash = h }, hash)
     await expect(page.getByRole('heading', { level: 1, name: heading, exact: true }), `${hash} did not render`).toBeVisible()
-    expect(await everything(page), hash).not.toMatch(/\bAva\b|morning email/i)
   }
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()

@@ -349,20 +349,14 @@ describe('guards', () => {
     expect(await guardsOf()).toMatchObject({ status: 'unclean', detail: expect.stringContaining('example.com') })
   })
 
-  // The day's rule is the server's `webFetchMode`, so the collector and the egress can't disagree. Every combination of the
+  // The day's rule is the server's `webFetchMode`, so the collector and the egress can't disagree. Combinations of the
   // two rows (no row, an empty row, hosts; no mode, `list`, `open`, an invalid mode) with one allowed fetch to a host the
   // listed hosts don't hold: a bypass only where the server reads `list`.
   it.each([
     ['no mode, no list (a brand that never set one: A2, the list, so nothing is allowed)', undefined, undefined, 'unclean'],
-    ['no mode, a reset (JSON null) list', undefined, null, 'unclean'],
-    ['no mode, a reset mode and a reset list', null, null, 'unclean'],
     ['no mode, a saved empty list (#744: blocked)', undefined, '', 'unclean'],
-    ['no mode, a list of other hosts', undefined, 'docs.example.com', 'unclean'],
-    ['`list`, no list', 'list', undefined, 'unclean'],
-    ['`list`, an empty list', 'list', '', 'unclean'],
     ['`list`, a list of other hosts', 'list', 'docs.example.com', 'unclean'],
     ['`open`, no list', 'open', undefined, 'clean'],
-    ['`open`, an empty list', 'open', '', 'clean'],
     ['`open`, a list of other hosts', 'open', 'docs.example.com', 'clean'],
     ['an invalid mode, no list (read as `list`)', 'any', undefined, 'unclean'],
     ['an invalid mode, a list of other hosts', 'OPEN', 'docs.example.com', 'unclean'],

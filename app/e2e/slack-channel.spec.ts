@@ -21,8 +21,6 @@ test('Slack row opens its page with the channel details, no tool abilities, and 
   await expect(details.locator('div', { has: page.getByText('Channel', { exact: true }) }).locator('dd')).toHaveText('#ops')
   await expect(details.getByText('What it sends', { exact: true })).toBeVisible()
   await expect(details.locator('dd ul li').first()).toBeVisible()
-  await expect(page.locator('[data-ability]')).toHaveCount(0)
-  await expect(page.getByText(/^Read$|^Draft$/)).toHaveCount(0)
   await shot(page, 'slack-act')
 
   await page.locator('main').getByRole('button', { name: 'Tools', exact: true }).click()

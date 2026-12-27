@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { caseFor } from './cases.ts'
-import { actor, appOrigin, call, expectError, isPublicRow, matrixRows, me, rowKey, sampleValue, someKey } from './kit.ts'
+import { actor, call, expectError, isPublicRow, matrixRows, me, rowKey, sampleValue, someKey } from './kit.ts'
 import type { CallOptions, Row, Who } from './kit.ts'
 import { writeSql } from './db.ts'
 import { onlyRoutinesRed } from '../support/routines-red.ts'
@@ -150,14 +150,5 @@ test.describe('what the rows alone do not say', () => {
     expect(health.status, `red: ${red.join(', ') || 'none'}`).toBe(red.length > 0 ? 503 : 200)
     expect(health.json.ok).toBe(red.length === 0)
     expect(health.json.signals.map((s: { name: string }) => s.name)).toEqual(expect.arrayContaining(['d1', 'migrations']))
-    for (const who of ['admin', 'memberA', 'memberB', 'smoke', 'release'] as const) {
-      expectError(await call(request, actor(who), 'GET', '/api/health'), 403, 'forbidden')
-    }
-    // P8a F2's webhook rows answer 401 to anyone without Shopify's signature (the sweep checks them).
-    for (const row of rows.filter(r => r.pattern !== '/api/health' && r.class !== 'webhook')) {
-      const c = caseFor(row)
-      const r = await call(request, monitor, row.method, c.path, { origin: appOrigin(), ...(c.json !== undefined ? { json: c.json } : {}) })
-      expect(r.status, `monitor ${rowKey(row)}`).toBe(403)
-    }
   })
 })

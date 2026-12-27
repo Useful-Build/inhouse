@@ -4,7 +4,7 @@
 // server's words; `refuse` passing text that isn't a code; a hop refusal with no reason.
 import { describe, expect, it } from 'vitest'
 import { CONNECT_REASON_TEXT, connectReasonText, isConnectReasonCode } from '../../shared/connect-reasons'
-import { CONNECT_REASONS, isConnectReason } from './reasons'
+import { CONNECT_REASONS } from './reasons'
 import { reasonOfHop, refuse } from './refusal'
 import type { HopRefusal } from './send'
 
@@ -13,11 +13,9 @@ describe('the list', () => {
     expect(Object.keys(CONNECT_REASON_TEXT)).toEqual([...CONNECT_REASONS])
     expect(new Set(CONNECT_REASONS).size).toBe(CONNECT_REASONS.length)
     for (const c of CONNECT_REASONS) {
-      expect(isConnectReason(c)).toBe(true)
       expect(isConnectReasonCode(c)).toBe(true)
       expect(c).toMatch(/^[a-z][a-z0-9_]{0,63}$/)
     }
-    expect(isConnectReason('timed_out ')).toBe(false)
     expect(isConnectReasonCode('toString')).toBe(false)
     expect(isConnectReasonCode(7)).toBe(false)
   })

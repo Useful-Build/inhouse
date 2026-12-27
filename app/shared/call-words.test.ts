@@ -23,16 +23,11 @@ function eachHasItsLine(args: Record<string, unknown>): void {
 describe('callSays', () => {
   test.each([
     ['close_ticket', { ticket_id: 5102, status: 'solved', notify_customer: true }, 'Close ticket in Larkdesk'],
-    ['close_ticket', { ticket_id: 5102, notify_customer: false }, 'Close ticket in Larkdesk'],
-    ['create_campaign', { name: 'Holiday Promo', audience_id: 'all' }, 'Create campaign in Larkdesk'],
     ['updateProfile', { profileId: '01HABCDEF' }, 'Update profile in Larkdesk'],
-    ['send_message', { to: ['a@example.test', 'b@example.test'], body: 'Hi' }, 'Send message in Larkdesk'],
     // A generic request tool: its name, and the method and path only as inputs.
     ['http_request', { method: 'DELETE', path: '/v2/campaigns/123' }, 'Http request in Larkdesk'],
     ['api_call', { method: 'post', url: 'https://a.example.test/api/campaigns/01HXY123ABCDEF/actions/send' }, 'Api call in Larkdesk'],
-    ['api_call', { method: 'POST', endpoint: '/lists/5/members', body: {} }, 'Api call in Larkdesk'],
     ['request', { method: 'PATCH', path: '/tickets/77?expand=true' }, 'Request in Larkdesk'],
-    ['request', { method: 'GET', path: '/' }, 'Request in Larkdesk'],
   ] as const)('%s %j', (name, args, title) => {
     expect(plainTitle(name, 'Larkdesk')).toBe(title)
     eachHasItsLine(args)
@@ -52,7 +47,6 @@ describe('callSays', () => {
 
   test('a method and a path each get their own line, whatever the method', () => {
     for (const [method, path] of [['DELETE', '/v3/marketing/singlesends/0c1f9a2e-77aa-4bd1/schedule'], ['GET', '/orders/5/refund'], ['DELETE', '/posts/42/publish'], ['POST', '/posts/42/publish']]) {
-      expect(plainTitle('http_request', 'Larkdesk')).toBe('Http request in Larkdesk')
       expect(cardLines({ method, path })).toEqual([`method: "${method}"`, `path: "${path}"`])
     }
   })

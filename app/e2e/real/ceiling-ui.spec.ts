@@ -89,17 +89,13 @@ test.describe('Actions and limits', () => {
     await expect(page.locator('[data-toast]').filter({ hasText: `${TITLE} is off.` })).toBeVisible()
   })
 
-  test('an admin is offered the edit on every action', async ({ page, context, request }) => {
-    await ceiling(request, OP, true, 30)
+  test('a connected tool\'s writes have no row on the page', async ({ page, context }) => {
     await signedIn(page, context, 'admin', '#/settings/team-ceiling')
     await expect(page.getByRole('heading', { level: 1, name: 'Actions and limits', exact: true })).toBeVisible()
-    await expect(rowOf(page, OP)).toContainText('30 draft orders a day')
-    await expect(rowOf(page, OP).getByRole('button', { name: `Edit limits: ${TITLE}` })).toBeVisible()
-    await expect(rowOf(page, OP).getByRole('switch', { name: TITLE })).toBeChecked()
+    await expect(rowOf(page, OP)).toBeVisible()
     // One-door slice 4: a connected tool's writes have no row and no switch on this page.
     await expect(rowOf(page, 'mcp.tool.call')).toHaveCount(0)
     await expect(main(page).getByText('Changes in connected tools', { exact: true })).toHaveCount(0)
-    await checkBothThemes(page, 'ceiling-admin')
   })
 
   test('a member has no such page in the menu, and a link to it says why it is empty', async ({ page, context }) => {

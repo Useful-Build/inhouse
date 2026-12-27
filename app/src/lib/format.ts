@@ -160,11 +160,6 @@ export const fmtMarkerTime = (at: At, now: At, d: Display): string => {
 }
 /** The audit log's group in Settings: "Today" for today's changes, else "Earlier". */
 export const fmtAuditDay = (at: At, now: At, d: Display): 'Today' | 'Earlier' => (daysBefore(at, now, d) === 0 ? 'Today' : 'Earlier')
-/** How long ago something was sent: "just now" within the hour, else as `fmtWhen`. */
-export const fmtAgo = (at: At, now: At, d: Display): string => {
-  const ago = msOf(now) - msOf(at)
-  return ago >= -60_000 && ago < 3_600_000 ? 'just now' : fmtWhen(at, now, d)
-}
 /** A short age for the end of a list row: "now" under a minute (or ahead of the clock), "12m" within the hour, "5h" the
  *  same day, "Yesterday", "3d" within six days, else the day ("Nov 2"). */
 export const fmtShortAgo = (at: At, now: At, d: Display): string => {
@@ -296,10 +291,6 @@ export const fmtTraceCost = (t: { cost: Money; steps: readonly { costUpTo?: bool
   const shown = fmtMoney(t.cost, d, { cents: 'always' })
   return t.steps.some(s => s.costUpTo === true) ? `up to ${shown}` : shown
 }
-
-/** The line under an answer: mode, steps, time taken and when it answered, as far as they're known ("Balanced · 6 steps · 11.6s · 8:03 AM"). */
-export const fmtAnswerBar = (a: { model?: string; steps: number; durationMs: number; at?: At }, d: Display): string =>
-  [a.model, `${a.steps} steps`, fmtDuration(a.durationMs, d), a.at === undefined ? undefined : fmtTime(a.at, d)].filter(Boolean).join(' · ')
 
 /** A recording's length: "1:36", "8:14". */
 export const fmtMediaLength = (ms: number, _d: Display): string => {

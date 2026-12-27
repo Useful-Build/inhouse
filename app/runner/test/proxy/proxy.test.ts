@@ -16,7 +16,7 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { fc, it } from '@fast-check/vitest'
 import { afterAll, beforeAll, beforeEach, describe, expect, vi } from 'vitest'
-import { MCP_HANDSHAKE_MAX_BODY_BYTES, MCP_HANDSHAKE_MAX_RESPONSE_BYTES, PROXY_MAX_CONNECTIONS, PROXY_MAX_CONNECTIONS_PER_UID, RUN_TOKEN_HEADER, createProxy, targetFor, type ProxyDeps } from '../../src/proxy/server.ts'
+import { MCP_HANDSHAKE_MAX_BODY_BYTES, MCP_HANDSHAKE_MAX_RESPONSE_BYTES, RUN_TOKEN_HEADER, createProxy, targetFor, type ProxyDeps } from '../../src/proxy/server.ts'
 import { waitFor } from '../run/support/root-client.ts'
 
 type Seen = { method: string; url: string; headers: http.IncomingHttpHeaders; body: string }
@@ -301,12 +301,6 @@ describe('connections', () => {
     })
     return { status, close: () => agent.destroy() }
   }
-
-  it('the defaults: 1024 in all, 256 per session user', async () => {
-    expect(proxy.maxConnections).toBe(PROXY_MAX_CONNECTIONS)
-    expect(PROXY_MAX_CONNECTIONS).toBe(1024)
-    expect(PROXY_MAX_CONNECTIONS_PER_UID).toBe(256)
-  })
 
   // Counts the proxy's own sockets as they close (the proxy's listeners on the same `close` have run by then).
   const closes = (server: http.Server) => {

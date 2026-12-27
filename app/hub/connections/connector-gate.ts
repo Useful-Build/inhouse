@@ -81,7 +81,7 @@ export type EgressRefusal =
 
 const READ_METHODS = ['GET', 'HEAD']
 const WRITE_METHODS = [...READ_METHODS, 'POST', 'PUT', 'PATCH', 'DELETE']
-export const methodAllowed = (mode: ConnectorGrant['mode'], method: string): boolean => (mode === 'read' ? READ_METHODS : WRITE_METHODS).includes(method)
+const methodAllowed = (mode: ConnectorGrant['mode'], method: string): boolean => (mode === 'read' ? READ_METHODS : WRITE_METHODS).includes(method)
 
 /** The connector may always set these two; every other header it sets is one its own entry declares. */
 const CONNECTOR_ALWAYS_OK = ['accept', 'content-type']
@@ -102,7 +102,7 @@ export function declaredHeaderRefused(n: string): string | null {
 }
 
 /** A header the connector may not set: anything but `accept`, `content-type` and what its entry declares; never the key's own. */
-export function connectorHeaderRefused(name: string, c: Pick<BuiltConnector, 'key' | 'headers'>): boolean {
+function connectorHeaderRefused(name: string, c: Pick<BuiltConnector, 'key' | 'headers'>): boolean {
   const n = name.toLowerCase()
   if (n === c.key.header.toLowerCase()) return true
   if (CONNECTOR_ALWAYS_OK.includes(n)) return false

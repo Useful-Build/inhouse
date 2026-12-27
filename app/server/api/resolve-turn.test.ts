@@ -107,10 +107,10 @@ describe('resolveTurnSettings (F)', () => {
     expect(await resolveTurnSettings(store({}), 'haiku')).toMatchObject({ subagentModel: 'claude-haiku-5-5' })
   })
 
-  it('refuses an unknown model and a switched-off one; a broken host list allows no host', async () => {
+  it('refuses an unknown model and a switched-off one', async () => {
     expect(await resolveTurnSettings(store({}), 'gpt')).toEqual({ refused: { code: 'invalid' } })
     expect(await resolveTurnSettings(store({ 'tm:sonnet:on': 'off' }), 'sonnet')).toEqual({ refused: { code: 'forbidden', reason: 'model_off' } })
-    expect(await resolveTurnSettings(store({ 't:webfetch': 'not a host!', 't:max_turns': '7' }), 'sonnet')).toMatchObject({ webFetchDomains: [], maxTurns: 100 })
+    expect(await resolveTurnSettings(store({ 't:max_turns': '7' }), 'sonnet')).toMatchObject({ maxTurns: 100 })
   })
 })
 

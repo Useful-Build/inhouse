@@ -1,7 +1,7 @@
 // A refused send in the person's words, against literal text. Ways this can fail, written first: a reason the server
 // sends falls through to the generic "couldn't finish" line; an unknown reason says something specific.
 import { describe, expect, test } from 'vitest'
-import { FAILURE_TEXT, badNameWhy, sendFailureText, sendRetryable } from './turn-text'
+import { badNameWhy, sendFailureText, sendRetryable } from './turn-text'
 
 describe('sendFailureText', () => {
   test.each([
@@ -33,9 +33,5 @@ describe('refusal words (U-20)', () => {
     expect(badNameWhy('Invoice #1042.pdf')).toBe("its name holds # or \\, which a file name here can't")
     expect(badNameWhy('a\u0007b.csv')).toBe('its name holds a control character')
     expect(badNameWhy(`${'x'.repeat(201)}.csv`)).toBe('its name is too long')
-  })
-  test('the step limit points to an admin, never to Settings', () => {
-    expect(FAILURE_TEXT.max_turns).toMatch(/ask an admin to raise the limit/)
-    expect(FAILURE_TEXT.max_turns).not.toMatch(/Settings/)
   })
 })

@@ -53,6 +53,14 @@ describe('the composer\'s tools', () => {
     })
   })
 
+  test('a built-in tool an Admin is still connecting is counted, never read or listed', () => {
+    const ctx = ctxOf({
+      connected: ['shopify', 'klaviyo'],
+      details: { shopify: tool('Shopify', { since: SINCE }), klaviyo: tool('Klaviyo', { progress: true }) },
+    })
+    expect(chatTools(ctx)).toEqual({ keys: ['shopify'], connected: 2, reading: 1 })
+  })
+
   test('connections alone fill the menu: a brand with no built-in tool still lists its live connection', () => {
     const ctx = ctxOf({ details: { 'mcp:slackworkspace': connection('mcp:slackworkspace', 'Slack workspace', 'live') } })
     expect(chatTools(ctx)).toEqual({ keys: ['mcp:slackworkspace'], connected: 1, reading: 1 })

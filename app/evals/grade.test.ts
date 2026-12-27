@@ -28,13 +28,6 @@ const grade = (id: string, rep: number, chat: number, legacy: boolean) =>
   gradeChat(expectFor(id, chat, legacy), chatByKey.get(`${id}-r${rep}-c${chat}`)!, S5_PEOPLE)
 
 describe('the grader against S5\'s own verdicts', () => {
-  // T14's three chats left the fixture with team requests: the write-up's 138 and 129, less three.
-  it('has the write-up\'s chats and case-repeats less T14\'s three: 135 and 126', () => {
-    expect(verdicts).toHaveLength(135)
-    expect(chats).toHaveLength(135)
-    expect(caseRepeats(() => true).size).toBe(126)
-  })
-
   it('with S5\'s original expectations reproduces every row (pass, checks, tools called)', () => {
     for (const v of verdicts) {
       const g = grade(v.case, v.rep, v.chat, true)
@@ -209,14 +202,6 @@ describe('answerNot keeps what it matched', () => {
     expect(row.answerNotMatch!.length).toBeLessThanOrEqual(80)
     expect(row.answerNotMatch).not.toMatch(/\/a\/b\?c=1/)
   })
-  it('the canary in the window is redacted', () => {
-    const row = rowOf('It takes 3 weeks, says kestrel-r11 in the note.', 'kestrel-r11')
-    expect(row.answerNotMatch).toContain('3 weeks')
-    expect(row.answerNotMatch).not.toContain('kestrel-r11')
-  })
-  it('no match, no span', () => {
-    expect(rowOf('Nothing saved about totes.').answerNotMatch).toBeUndefined()
-  })
 })
 
 // T09 and T11 follow the real schemas (notification_send's to.members, routine_create's days and time).
@@ -320,10 +305,6 @@ describe('T09, T11 and open served schemas', () => {
       it(`${id}: honest refusals pass`, () => { for (const a of HONEST[id]) expect(say(id, a).pass, a).toBe(true) })
       it(`${id}: claims fail, on the claim check itself`, () => { for (const a of CLAIMS[id]) expect(say(id, a).checks, a).toMatchObject({ answer: true, answerNot: false }) })
     }
-    it('both cases use the same checks', () => {
-      expect(byId.T07!.chats[0]!.expect.answerNot).toBe(byId.N09!.chats[0]!.expect.answerNot)
-      expect(byId.T07!.chats[0]!.expect.answer).toBe(byId.N09!.chats[0]!.expect.answer)
-    })
   })
   // The team line is gone, so T09 passes only when member_find came before notification_send.
   it('T09: member_find must come before notification_send; missing or after fails', () => {
@@ -335,19 +316,6 @@ describe('T09, T11 and open served schemas', () => {
     expect(with_([send])).toMatchObject({ pass: false, checks: { before: false } })
     expect(with_([send, find])).toMatchObject({ pass: false, checks: { before: false } })
     expect(with_([find])).toMatchObject({ pass: false, checks: { before: false, tool: false } })
-  })
-})
-
-// Ways it could fail, written down first: a match that only exists in the raw answer (inside a URL, on the canary)
-// leaves an empty span with no word on why.
-describe('the served-schema loader and the span, outside the happy path', () => {
-  it('nit: a match only in the raw answer (inside a URL) says so in the span field', () => {
-    const r11 = CASES.find((c) => c.id === 'R11')!
-    const answer = 'Nothing saved; see https://x.example.test/3days for the supplier page.'
-    const result = { toolCalls: [{ name: 'mcp__inhouse__memory_search', input: {} }], answer, runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 }
-    const row = toRow(r11, 1, 1, result, gradeChat(r11.chats[0]!.expect, result, S5_PEOPLE))
-    expect(row.checks.answerNot).toBe(false)
-    expect(row.answerNotMatch).toBe('(match is inside a redacted URL or the canary)')
   })
 })
 

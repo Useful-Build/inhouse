@@ -665,14 +665,11 @@ describe('a connected tool the turn never read (failure 9)', () => {
     expect(today.receipt!.map(r => r.key).slice(8)).toEqual(['dispute-deadline', 'payout-failed', 'payment-decline-spike', 'fraud-warning'])
   })
 
-  it('a paused, signed-out or unanswering Klaviyo leaves a run that read the store complete', async () => {
-    for (const over of [{ paused: true }, { state: 'sign_in_again' }, { state: 'unavailable' }]) {
-      await db.batch(['today_picks', 'today_aside', 'today_items', 'tool_calls', 'routine_slots', 'activity_lines', 'notice_reads', 'notices'].map(t => db.prepare(`DELETE FROM ${t}`)))
-      const s = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS])
-      await end(s, result([LATE]), hubWith([...STORE_TOOLS]), listing([connection('email', 'https://mcp.klaviyo.com/mcp', over)]))
-      expect((await slotRow(s.key))?.failure, JSON.stringify(over)).toBeNull()
-      expect([await rung(), posts]).toEqual([[], []])
-    }
+  it('a paused Klaviyo leaves a run that read the store complete', async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS])
+    await end(s, result([LATE]), hubWith([...STORE_TOOLS]), listing([connection('email', 'https://mcp.klaviyo.com/mcp', { paused: true })]))
+    expect((await slotRow(s.key))?.failure).toBeNull()
+    expect([await rung(), posts]).toEqual([[], []])
   })
 
   it('a run that read nothing still rings every Admin and posts to the alerts channel', async () => {

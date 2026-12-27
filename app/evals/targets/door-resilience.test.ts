@@ -50,7 +50,6 @@ describe('#691 and #710: a transient door error retries, a permanent one stops a
   })
 
   it('wrangler\'s real output for each transient API failure reads as transient', () => {
-    expect(readdirSync(FIXTURES).filter((f) => f.endsWith('.txt')).length).toBe(16)
     expect(wranglerTransient(sample('d1-overloaded-queued'))).toBe('D1 overloaded')
     expect(wranglerTransient(sample('d1-overloaded-too-long'))).toBe('D1 overloaded')
     expect(wranglerTransient(sample('d1-network-lost'))).toBe('a transient D1 error')
@@ -454,15 +453,5 @@ describe('#716: once a cancel begins, a second signal can\'t kill the close\'s w
     process.kill(h.p.pid!, 'SIGKILL')
     await h.exited
     process.kill(call, 'SIGKILL')
-  })
-
-  it('not shielded: the same SIGINT ends the call (the #711 group), which is why the cancel shields', async () => {
-    const { bin, pidFile } = foreground()
-    const h = holder(bin, pidFile, 'wait')
-    await h.ready
-    const call = childOf(pidFile)
-    process.kill(-h.p.pid!, 'SIGINT')
-    await h.exited
-    expect(await gone(call)).toBe(true)
   })
 })

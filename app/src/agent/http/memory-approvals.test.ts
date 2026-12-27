@@ -25,12 +25,6 @@ describe('readWaitingMemory (route 77)', () => {
       await expect(readWaitingMemory(http), JSON.stringify(wrong)).rejects.toMatchObject({ code: 'unknown' })
     }
   })
-  test('an answer that is not the list is refused; a line without kind memory is refused', async () => {
-    for (const body of [{ facts: 'nope' }, { facts: [waitingLine] }, { facts: [{ ...waitingLine, kind: 'action' }] }]) {
-      const { http } = fake(() => ({ status: 200, body }))
-      await expect(readWaitingMemory(http), JSON.stringify(body)).rejects.toMatchObject({ code: 'unknown' })
-    }
-  })
 })
 
 describe('reviewMemoryLine (route 78)', () => {

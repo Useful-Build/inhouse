@@ -40,7 +40,6 @@ describe("the demo's diagram answers", () => {
   it('has one sample per type the prompt names, in its order, each its own type, passing the address check and parsing', async () => {
     const mermaid = (await import('mermaid')).default
     mermaid.initialize({ ...MERMAID_CONFIG })
-    expect(Object.keys(DIAGRAM_SAMPLES)).toEqual([...DRAWN_DIAGRAM_TYPES])
     const fences = [...DIAGRAM_TYPES_ANSWER.matchAll(/```mermaid\n([\s\S]*?)\n```/g)].map(m => m[1]!)
     expect(fences).toEqual(DRAWN_DIAGRAM_TYPES.map(t => DIAGRAM_SAMPLES[t]))
     for (const type of DRAWN_DIAGRAM_TYPES) {

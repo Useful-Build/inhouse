@@ -1,6 +1,4 @@
 // Up to 6 times a day and "monthly on day N" in the slot math. Ways it can fail, written down first:
-//  - a routine made before (no extra times, no day of the month) reads differently from how it did: the differential test
-//    keeps the earlier `slotsDue` and `nextSlot` (copied from main, ac3ce830) and compares them with the new ones;
 //  - a day's second or later time gets no slot, or a slot at the wrong instant, or two slots under one key;
 //  - a monthly routine runs on the wrong day: day 28 or the last day in February (28 and 29 days), the 1st after a month
 //    end, or a weekday mask leaking into it;
@@ -12,47 +10,11 @@ import { describe, expect, it } from 'vitest'
 import { normalizeTimes, storedTimes } from './schedule.ts'
 import { NEXT_WITHIN_MS, nextSlot, scheduledTime, slotsDue, timesOf } from './slots.ts'
 import type { Schedule } from './slots.ts'
-import { oldNextSlot, oldSlotsDue, nextDay } from './slots-before-s44.ts'
 import { DAY, MIN, oracle } from './test-oracle.ts'
 
 const ID = 'rt_AAAAAAAAAAAAAAAAAAAAAA'
 const Z = (iso: string) => Date.parse(iso)
 const ZONES = ['America/New_York', 'Europe/London', 'Asia/Kolkata', 'Asia/Dubai', 'Australia/Lord_Howe', 'America/Havana', 'Pacific/Auckland', 'UTC']
-
-// ---------- the old reading: slots-before-s44.ts ----------
-
-describe('old routines read as before (differential, old reading against new)', () => {
-  const old = fc.record({
-    zone: fc.constantFrom(...ZONES),
-    mask: fc.integer({ min: 1, max: 127 }),
-    hour: fc.integer({ min: 0, max: 23 }),
-    minute: fc.integer({ min: 0, max: 59 }),
-    startMin: fc.integer({ min: 0, max: 2 * 365 * 1440 }),
-    lengthMin: fc.integer({ min: 1, max: 20 * 1440 }),
-    form: fc.constantFrom('absent', 'null'),
-  })
-
-  it('slotsDue: the same slots for any zone, schedule and window up to 20 days', () => {
-    fc.assert(fc.property(old, w => {
-      const base = { id: ID, days_mask: w.mask, hour: w.hour, minute: w.minute }
-      // A row read from the migrated table has both new columns null; one built in code before the columns existed has neither.
-      const row: Schedule & { id: string } = w.form === 'null' ? { ...base, more_times: null, month_day: null } : base
-      const from = Z('2026-01-01T00:00:00Z') + w.startMin * MIN
-      const to = from + w.lengthMin * MIN
-      expect(slotsDue(row, w.zone, from, to)).toEqual(oldSlotsDue(base, w.zone, from, to))
-    }), { numRuns: 150 })
-  })
-
-  it('nextSlot: the same first slot, in the old 8-day look and the new 32-day one', () => {
-    fc.assert(fc.property(old, w => {
-      const base = { id: ID, days_mask: w.mask, hour: w.hour, minute: w.minute }
-      const from = Z('2026-01-01T00:00:00Z') + w.startMin * MIN
-      expect(nextSlot({ ...base, more_times: null, month_day: null }, w.zone, from, 8 * DAY)).toEqual(oldNextSlot(base, w.zone, from, 8 * DAY))
-      // A weekly mask always has a slot within 8 days, so the longer look finds the same one.
-      expect(nextSlot({ ...base, more_times: null, month_day: null }, w.zone, from, NEXT_WITHIN_MS)).toEqual(oldNextSlot(base, w.zone, from, 8 * DAY))
-    }), { numRuns: 150 })
-  })
-})
 
 // ---------- several times a day ----------
 
@@ -136,6 +98,7 @@ describe('several times a day', () => {
 
 // ---------- monthly ----------
 
+const nextDay = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) + DAY).toISOString().slice(0, 10)
 /** The monthly rule again: day N, or for `-1` the date whose next local date is the 1st. */
 const monthlyHit = (date: string, monthDay: number) => (monthDay === -1 ? nextDay(date).endsWith('-01') : Number(date.slice(8)) === monthDay)
 

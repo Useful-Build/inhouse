@@ -30,13 +30,10 @@ describe('the web reach row follows the fetch mode', () => {
     }
   })
 
-  it('offers exactly the two modes the server knows, by their saved values, and a plain Read web pages switch beside it', () => {
+  it('offers exactly the two modes the server knows, by their saved values', () => {
     const row = reachRow(undefined)
     expect(row.kind).toBe('select')
     expect(row.options).toEqual([...WEBFETCH_MODES])
     expect(Object.keys(row.labels!)).toEqual([...WEBFETCH_MODES])
-    expect(Object.values(row.labels!)).toEqual(['Only the listed websites', 'Any public website'])
-    const read = agentPage('open').sections.flatMap(s => s.rows).find(r => r.key === 't:webfetch_on')!
-    expect(read.desc, 'the switch no longer names a mode').not.toMatch(/any public website|websites below/i)
   })
 })

@@ -115,29 +115,33 @@ function compare(v: RawVector, fake: Normalised, official: Normalised, known: Re
 }
 
 describe('differential: the raw vectors, the fake and the official server', () => {
-  it.each(MODERN_VECTORS.map(v => [v.id, v] as const))('modern %s', async (_id, v) => {
-    const handler = createMcpHandler(() => officialServer(), { legacy: 'reject', responseMode: 'json' })
-    const fake = await normalise(await fixtures().fetch(vectorRequest(v, MODERN)))
-    const official = await normalise(await handler.fetch(vectorRequest(v, OFFICIAL)))
-    expect(fake).toMatchObject(v.expect)
-    compare(v, fake, official, MODERN_DIFFERENCES)
-    await handler.close()
+  it('modern vectors', async () => {
+    for (const v of MODERN_VECTORS) {
+      const handler = createMcpHandler(() => officialServer(), { legacy: 'reject', responseMode: 'json' })
+      const fake = await normalise(await fixtures().fetch(vectorRequest(v, MODERN)))
+      const official = await normalise(await handler.fetch(vectorRequest(v, OFFICIAL)))
+      expect(fake, v.id).toMatchObject(v.expect)
+      compare(v, fake, official, MODERN_DIFFERENCES)
+      await handler.close()
+    }
   })
 
-  it.each(LEGACY_VECTORS.map(v => [v.id, v] as const))('legacy %s', async (_id, v) => {
-    // A sessionful 2025 server: one official transport, initialised first when the vector names a session.
-    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: () => 'official-session-0001', enableJsonResponse: true })
-    await officialServer().connect(transport)
-    // Both servers are live (one session each) before the vector, so "unknown session" means unknown, not "not started".
-    // (An initialize vector is itself the first request.)
-    const fx = fixtures()
-    const first = (v.request.body as { method?: string } | undefined)?.method !== 'initialize'
-    const fakeSession = first ? (await fx.fetch(legacyInitialize(`${LEGACY}/mcp`, 99))).headers.get('Mcp-Session-Id')! : undefined
-    const officialSession = first ? (await transport.handleRequest(legacyInitialize(`${OFFICIAL}/mcp`, 99))).headers.get('Mcp-Session-Id')! : undefined
-    const fake = await normalise(await fx.fetch(vectorRequest(v, LEGACY, fakeSession)))
-    const official = await normaliseOpen(await transport.handleRequest(vectorRequest(v, OFFICIAL, officialSession)), v)
-    expect(fake).toMatchObject(v.expect)
-    compare(v, fake, official, LEGACY_DIFFERENCES)
-    await transport.close()
+  it('legacy vectors', async () => {
+    for (const v of LEGACY_VECTORS) {
+      // A sessionful 2025 server: one official transport, initialised first when the vector names a session.
+      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: () => 'official-session-0001', enableJsonResponse: true })
+      await officialServer().connect(transport)
+      // Both servers are live (one session each) before the vector, so "unknown session" means unknown, not "not started".
+      // (An initialize vector is itself the first request.)
+      const fx = fixtures()
+      const first = (v.request.body as { method?: string } | undefined)?.method !== 'initialize'
+      const fakeSession = first ? (await fx.fetch(legacyInitialize(`${LEGACY}/mcp`, 99))).headers.get('Mcp-Session-Id')! : undefined
+      const officialSession = first ? (await transport.handleRequest(legacyInitialize(`${OFFICIAL}/mcp`, 99))).headers.get('Mcp-Session-Id')! : undefined
+      const fake = await normalise(await fx.fetch(vectorRequest(v, LEGACY, fakeSession)))
+      const official = await normaliseOpen(await transport.handleRequest(vectorRequest(v, OFFICIAL, officialSession)), v)
+      expect(fake, v.id).toMatchObject(v.expect)
+      compare(v, fake, official, LEGACY_DIFFERENCES)
+      await transport.close()
+    }
   })
 })

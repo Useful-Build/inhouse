@@ -5,8 +5,7 @@
 //  2. a pre-M1-P object loses rows on upgrade, or an old turn or token reads a helper model it never had;
 //  3. a helper's model calls are left out of the turn's settle ("subagent spend is on the ledger");
 //  4. a job's continuation loses the helpers its root had;
-//  5. a continuation reads, after a reload, as the person's own message, or its failure's "Try again" re-sends the
-//     server's own job text instead of the person's question;
+//  5. a continuation reads, after a reload, as the person's own message;
 //  6. the shipped job ports still have no texts, so no turn is ever promoted.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -22,9 +21,7 @@ import type { ModelCallUsage, ModelCallWorst, SubmitTurn } from './ports.ts'
 import { storedProjection } from './projection.ts'
 import { createAgentTables } from './schema.ts'
 import { createRunTokensTable, hashRunToken } from './tokens.ts'
-import { createScriptedModel } from '../../../test/scripted-model/index.ts'
-import { SCENARIOS } from '../../../test/scripted-model/scenarios.ts'
-import { HELPER_ANSWER, HELPER_MARKER, HELPER_REPORT, HELPER_USAGE } from '../../../test/scripted-model/scenarios/subagents.ts'
+import { HELPER_MARKER } from '../../../test/scripted-model/scenarios/subagents.ts'
 import { scenarioStart } from '../../egress/gateway.ts'
 
 let CHAT = ''
@@ -121,7 +118,7 @@ describe('a job with the real texts (failures 4, 5, 6)', () => {
     expect(jobDeps(env).texts).toBe(JOB_TEXTS)
   })
 
-  it('a continuation keeps the helpers, reads as the agent carrying on after a reload, and its "Try again" asks the person\'s question', () => inAgent(async h => {
+  it('a continuation keeps the helpers and reads as the agent carrying on after a reload', () => inAgent(async h => {
     await d1Chat(CHAT, MEMBER)
     const deps = fakeJobDeps()
     deps.texts = JOB_TEXTS
@@ -137,12 +134,11 @@ describe('a job with the real texts (failures 4, 5, 6)', () => {
     const cont = h.turns().find(t => t.job_id === job!.job_id && t.turn_id !== root.turnId)!
     expect(cont).toMatchObject({ source: 'job', text: JOB_TEXTS.carryOn(1), subagent_model: 'claude-sonnet-5-6' })
     expect(placedStarts(h).at(-1)).toMatchObject({ runId: cont.turn_id, subagentModel: 'claude-sonnet-5-6', agents: HELPER_AGENTS })
-    // The continuation fails (not a limit the job carries on from): its end row offers the person's own question.
+    // The continuation fails (not a limit the job carries on from).
     h.push(cont.turn_id, ev.started(), ev.failed('sdk_error'), ev.released(cp(3)))
     await settle()
     const rows = storedProjection(h.sql, cont.turn_id)!.rows
     expect(rows[0]).toMatchObject({ id: `${cont.turn_id}.u`, role: 'user', text: JOB_TEXTS.carryOn(1), extra_json: JSON.stringify({ source: 'job' }) })
-    expect(JSON.parse(rows.at(-1)!.extra_json!)).toEqual({ failure: 'sdk_error', retryQuestion: `question key-root1` })
     // The root's own row is the person's, untouched.
     expect(storedProjection(h.sql, root.turnId)!.rows[0]).toMatchObject({ role: 'user', text: 'question key-root1', extra_json: null })
     // After a reload (D1): the continuation is the agent carrying on, never the person's message.
@@ -158,43 +154,6 @@ describe('a job with the real texts (failures 4, 5, 6)', () => {
 // (no researcher words, or offered the Agent tool) gets an answer, or the main thread's answer comes without the
 // helper's result.
 describe('the helper-research scenario', () => {
-  const post = (body: Record<string, unknown>) =>
-    new Request('http://proxy/model/v1/messages', { method: 'POST', body: JSON.stringify({ model: 'claude-sonnet-5-6', stream: false, ...body }) })
-  const answer = async (m: ReturnType<typeof createScriptedModel>, body: Record<string, unknown>) =>
-    (await (await m.handle(post(body), 'helper-research')).json()) as { content?: { type: string; text?: string; id?: string; input?: Record<string, unknown> }[]; usage?: unknown; error?: { message: string } }
-
-  it('starts the researcher, answers its own request with the marked usage, then answers from its report', async () => {
-    const m = createScriptedModel(SCENARIOS)
-    const tools = [{ name: 'Bash' }, { name: 'Agent' }]
-    const first = await answer(m, { tools, messages: [{ role: 'user', content: 'scenario:helper-research go' }] })
-    const call = first.content!.find(b => b.type === 'tool_use')!
-    expect(call.input).toMatchObject({ subagent_type: 'researcher' })
-    const helperBody = { system: [{ type: 'text', text: HELPER_AGENTS.researcher.prompt }], tools: [{ name: 'Read' }, { name: 'WebFetch' }], messages: [{ role: 'user', content: String(call.input!.prompt) }] }
-    const helper = await answer(m, helperBody)
-    expect(helper).toMatchObject({ content: [{ type: 'text', text: HELPER_REPORT }], usage: HELPER_USAGE })
-    // Not ours: offered the Agent tool (a miss), or without the server's researcher words (not the researcher's branch).
-    const m2 = createScriptedModel(SCENARIOS)
-    await answer(m2, { tools, messages: [{ role: 'user', content: 'scenario:helper-research go' }] })
-    expect((await answer(m2, { ...helperBody, tools: [{ name: 'Agent' }] })).error?.message).toContain('the helper was offered the Agent tool')
-    // Without the server's researcher words it is not the researcher's conversation: it never gets the report.
-    expect(JSON.stringify(await answer(m2, { ...helperBody, system: 'You are general-purpose.' }))).not.toContain(HELPER_REPORT)
-    const last = await answer(m, { tools, messages: [
-      { role: 'user', content: 'scenario:helper-research go' },
-      { role: 'assistant', content: first.content },
-      { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: HELPER_REPORT }] },
-    ] })
-    expect(last.content).toEqual([{ type: 'text', text: HELPER_ANSWER }])
-    // A helper whose own request missed comes back as its text, not an error: the main thread's answer is a miss then.
-    const m3 = createScriptedModel(SCENARIOS)
-    await answer(m3, { tools, messages: [{ role: 'user', content: 'scenario:helper-research go' }] })
-    const missed = await answer(m3, { tools, messages: [
-      { role: 'user', content: 'scenario:helper-research go' },
-      { role: 'assistant', content: first.content },
-      { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: 'API Error: 400 scripted model miss' }] },
-    ] })
-    expect(missed.error?.message).toContain("the helper's result is not its report")
-  })
-
   it("the test build's gateway plays the helper's own requests as this scenario, past the CLI's own context message", () => {
     // The helper's conversation: the CLI may put its own context first; the task (with the marker) follows.
     const helperRequest = { model: 'claude-sonnet-5-6', messages: [

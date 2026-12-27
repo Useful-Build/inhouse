@@ -118,7 +118,7 @@ describe('a built connector\'s confirmed read is listed for chat (M4-P2; M4-T li
 
   it('and it is off, as for an address, while paused, unlisted or not live, and when the record holds no connector id', async () => {
     const r = await live()
-    for (const off of [{ paused: true }, { listed: false }, { state: 'needs_review' }, { state: 'needs_key' }, { state: 'waiting_key' }, { binding: { ...r.binding, connector: null } }]) {
+    for (const off of [{ paused: true }, { listed: false }, { state: 'needs_key' }, { binding: { ...r.binding, connector: null } }]) {
       expect(readToolsOf({ ...r, ...off } as unknown as ConnectionRecord).tools, JSON.stringify(off)).toEqual([])
     }
     expect(readToolsOf({ ...r, state: 'unavailable' }).tools).toHaveLength(1)

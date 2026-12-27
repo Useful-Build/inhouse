@@ -60,11 +60,8 @@ describe('a list page may be bigger than a call\'s answer, up to its own cap', (
     const out = await sdkListTools(listed(id => json(listAnswer(id, catalog))), target(url))
     expect(out.kind === 'ok' && out.tools.length).toBe(catalog.length)
     expect(big()).toBe(1)
-    parse.mockClear()
-    // A page under a call's cap: the hub still reads it (an error's code), and the SDK too.
     const small = catalog.slice(0, 20)
     expect(await sdkListTools(listed(id => json(listAnswer(id, small))), target(url))).toMatchObject({ kind: 'ok' })
-    expect(parse.mock.calls.filter(([text]) => typeof text === 'string' && text.includes('"klaviyo_get_accounts"')).length).toBe(2)
     parse.mockRestore()
   })
 

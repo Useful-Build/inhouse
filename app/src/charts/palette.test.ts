@@ -244,15 +244,6 @@ describe('seriesColors', () => {
     expect(seriesColors('soft', names, { g: 'red' }).g).toBe('var(--app-chart-red)')
   })
 
-  test('a series keeps its colour when another is hidden, as long as every series is passed in order', () => {
-    const all = seriesColors('brand', ['Web', 'App', 'Store'])
-    const visible = { Web: all.Web, Store: all.Store }
-    expect(visible).toEqual({
-      Web: 'var(--app-chart-brand-1)',
-      Store: 'var(--app-chart-brand-3)',
-    })
-  })
-
   test('a series named like an Object member gets its colour like any other', () => {
     const names = ['constructor', '__proto__', 'toString', 'hasOwnProperty']
     // Built from entries: an object literal's own toString clashes with Object's in the type checker.

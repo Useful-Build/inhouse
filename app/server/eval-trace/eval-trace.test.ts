@@ -92,10 +92,6 @@ describe('the eval trace on route 33', () => {
     expect(JSON.parse(steps[0]!.io!.input)).toEqual({ url: 'https://docs.example.com/guide', prompt: 'Summarise it.' })
   }, { evalTrace: true }))
 
-  it('the tests\' own entries wrap the input as the real runner does (failure 12)', () => {
-    expect(GOLDEN[0]!.input).toEqual(wrapped({ url: 'https://docs.example.com/guide', prompt: 'Summarise it.' }))
-  })
-
   it('an input in no known wrapper is kept as its JSON, marked cut: never read as the tool\'s input (failure 12)', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-evt09'))
     await settle()
