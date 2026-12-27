@@ -103,18 +103,40 @@ describe('a reviewed read hands its full files on beside the answer', () => {
   })
 })
 
+describe("a reviewed tool's inline pictures ride beside the answer", () => {
+  const inline = { content: [{ type: 'text', text: 'made it' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] }
+
+  it('a read hands them on in their own field, with no address needed; a script\'s read takes none', async () => {
+    await ready('studio', REVIEWED)
+    through = answering(inline)
+    expect(await reads().call('studio_notes_search', { query: 'fern' })).toEqual({ ok: true, value: { texts: ['made it'], dropped: 0, pictures: ['AAAA'] } })
+    const script = await reads().call('studio_notes_search', { query: 'fern' }, { budget: { bytes: 1024 * 1024, ms: 20_000 } })
+    expect(script).toMatchObject({ ok: true, value: { dropped: 1 } })
+    expect(script.ok && 'pictures' in script.value).toBe(false)
+  })
+
+  it('a server with no review keeps none, and counts each as dropped', async () => {
+    await ready('notes', `https://${HOSTS.legacy}/mcp`)
+    through = answering(inline)
+    const r = await reads().call('notes_notes_search', { query: 'fern' })
+    expect(r).toMatchObject({ ok: true, value: { texts: ['made it'], dropped: 1 } })
+    expect(r.ok && 'pictures' in r.value).toBe(false)
+  })
+})
+
 describe('an approved write hands its full files on with its result', () => {
   it('a reviewed tool\'s write result carries the files, in the shape the write gateway takes', async () => {
     await connectTools(w, { slug: 'studio', url: REVIEWED, modes: { notes_write: 'write', notes_search: 'read' } })
     const r = w.raw('mcp:studio') as ConnectionRecord
     const tool = r.tools.find(t => t.name === 'notes_write')!
-    through = answering(both({ concepts: [file(1)] }))
+    const made = both({ concepts: [file(1)] })
+    through = answering({ ...made, content: [...made.content, { type: 'image', data: 'AAAA' }] })
     const res = await w.core('mcp:studio').connectionCall('mcp:studio', {
       kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'make it' },
       expect: { generation: r.generation, defHash: tool.defHash, policyRev: r.policyRev, authority: 'approval' },
     })
     const mapped = writeResultOf('studio_notes_write', res)
-    expect(mapped).toMatchObject({ ok: true, value: { media: { hosts: [BUCKET], urls: [file(1).full_url] } } })
+    expect(mapped).toMatchObject({ ok: true, value: { media: { hosts: [BUCKET], urls: [file(1).full_url] }, pictures: ['AAAA'] } })
     expect(WriteResultSchema.safeParse(mapped).success).toBe(true)
   })
 })

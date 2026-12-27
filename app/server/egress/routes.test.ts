@@ -17,6 +17,7 @@ import { SPEED_SWITCHES, type SpeedSwitch } from '../speed-switches.ts'
 import { handleEgress } from './index.ts'
 import { STORE_LOAD_MAX_BYTES } from './store.ts'
 import { RUN_TOKEN_HEADER } from './http.ts'
+import { LAST_PART_HEADER } from '../../shared/protocol/index.ts'
 import { egressRequest, FakeEgressRpc, GRANT, harness, TOKEN, NO_CAPTURE, until } from './testing/harness.ts'
 
 const bucket = env.FILES
@@ -41,9 +42,13 @@ describe('the store (failures 2, 3)', () => {
       `sessions/${g.chatId}/${g.sessionId}/${project}/m/${part(2)}.json`,
       `sessions/${g.chatId}/${g.sessionId}/${project}/s/agents%2Fa%20b%2F1/${part(1)}.json`,
     ])
-    expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: [{ type: 'user', uuid: 'u1' }, { type: 'assistant', uuid: 'u2' }], last: part(2) })
-    expect(await (await post(h, '/store/load', { key: { ...KEY, subpath: 'agents/a b/1' } })).json()).toEqual({ entries: [{ type: 'sub', uuid: 's1' }], last: part(1) })
-    expect(await (await post(h, '/store/load', { key: { ...KEY, subpath: 'never' } })).json()).toEqual({ entries: null, last: null })
+    const plain = async (key: typeof KEY & { subpath?: string }) => {
+      const res = await post(h, '/store/load', { key })
+      return [await res.json(), res.headers.get(LAST_PART_HEADER)]
+    }
+    expect(await plain(KEY)).toEqual([{ entries: [{ type: 'user', uuid: 'u1' }, { type: 'assistant', uuid: 'u2' }] }, part(2)])
+    expect(await plain({ ...KEY, subpath: 'agents/a b/1' })).toEqual([{ entries: [{ type: 'sub', uuid: 's1' }] }, part(1)])
+    expect(await plain({ ...KEY, subpath: 'never' })).toEqual([{ entries: null }, null])
     expect(await (await post(h, '/store/list-subkeys', { key: KEY })).json()).toEqual({ subkeys: ['agents/a b/1'] })
     // The same part again overwrites (the SDK's retry), never adds a copy.
     await post(h, '/store/append', { key: KEY, entries: [{ type: 'user', uuid: 'u1' }], part: part(1) })

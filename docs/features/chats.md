@@ -494,7 +494,12 @@ Chat: a connected tool's pictures and videos are kept
             Higgsfield); a run restores videos last, so they are what its restore budget leaves out. An approved write (or one
             sent on its switch) whose answer names files on a reviewed path saves them the same way, once the action says
             sent, in the chat that asked and under the turn that asked, though that turn may be over; a deleted chat takes
-            none, and no later read retries them, so a file that fails or is past the 8 is not saved
+            none, and no later read retries them, so a file that fails or is past the 8 is not saved. A picture a reviewed
+            tool's answer carries itself (an MCP `image` part, base64; only a tool `mediaFields` names) is saved the same
+            way from those bytes, with nothing fetched and no host asked: at most 4 an answer, 3 MiB each, a PNG, JPEG,
+            WEBP or GIF by its bytes, named `<tool>-<10 hex of its bytes>.<ext>`; one past those bounds is counted as
+            dropped, and the whole answer is still held to the hub's 4 MiB a call, so larger pictures together refuse
+            the read as before; a script's read and an unreviewed server keep none
   Covered:  server/outbox/tool-links.test.ts (a sent write's media saved, shown and kept out of the row; a deleted
             chat), e2e/ship/media-links.spec.ts (the ship reel: the demo's tool picture and videos, the viewer, the
             check-back and the toasts), server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
@@ -509,8 +514,11 @@ Chat: a connected tool's pictures and videos are kept
             `show_generations`), hub/connectors/mcp/manifests/manifests.test.ts (Higgsfield's hosts, paths and finished
             statuses; no media host is ever a link host), hub/connectors/mcp/result-urls.test.ts and
             hub/connectors/mcp/result-urls.property.test.ts (the one walk over a result's whole-value addresses, each with its last keys
-            and the status of the object holding each key, shared with the tool links)
-  Gaps:     no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
+            and the status of the object holding each key, shared with the tool links); inline pictures:
+            hub/connectors/mcp/sdk.results.test.ts (which parts are kept and counted), hub/connections/read-media.test.ts (reviewed
+            only, reads and writes), server/egress/hub-media.test.ts (saved by its bytes, nothing fetched)
+  Gaps:     no reviewed server has been seen returning an inline picture, so none is proven live; a finished status
+            (`mediaDone`) isn't asked of an inline part; no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
             property tests and by live QA on house; `ads_studio_get_run` is reviewed from the same
             run's shape but was not seen carrying a picture; no reviewed manifest names a write
             tool in `mediaFields` yet, so no live write saves a file until one is reviewed; the agent is not told the saved
@@ -2467,8 +2475,8 @@ Chat: a turn's store check reads only what the turn wrote
             counts the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its
             parts up to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load.
             Either switch off, or a v9 Worker: the full check, one part at a time. The plain load names the key's
-            last part too (an additive field absent from a v9 Worker): with the switches off a slow container clock
-            still writes after every stored part; a v9 Worker names no last part, so no floor
+            last part too (in a response header, so a runner from before it still takes the answer): with the switches
+            off a slow container clock still writes after every stored part; a v9 Worker names no last part, so no floor
   Covered:  server/egress/store-delta.test.ts (the delta load, its paging and order, reading ahead, an empty part, a
             refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the plain
             load's last part, the property

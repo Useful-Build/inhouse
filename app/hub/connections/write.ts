@@ -90,7 +90,7 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   const mark = call.value.isError ? { isError: true as const } : {}
   // The answer's tool links ride beside the result, never in it, so a cut or an empty result keeps them.
   const links = call.value.links !== undefined ? { links: call.value.links } : {}
-  const media = call.value.media !== undefined ? { media: call.value.media } : {}
+  const media = { ...(call.value.media !== undefined ? { media: call.value.media } : {}), ...(call.value.pictures !== undefined ? { pictures: call.value.pictures } : {}) }
   const texts = call.value.result.content.filter(c => c.type === 'text').map(c => c.text)
   // A text part that already is the structuredContent's JSON (the spec's echo for older clients) stands for it, so the
   // cut sees the answer once and a duplicate never takes room under the cap.

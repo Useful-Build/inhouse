@@ -11,6 +11,7 @@
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { LAST_PART_HEADER } from '../../shared/protocol/index.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { sessionKey, sessionPrefix } from '../db/r2-keys.ts'
 import { STORE_CHUNK_MAX_BYTES, STORE_CHUNK_PARTS, STORE_LOAD_MAX_BYTES, STORE_READ_AHEAD, storeRoute } from './store.ts'
@@ -38,7 +39,12 @@ async function chat(r2: R2Bucket = bucket, raw: R2Bucket = bucket, listOnly = fa
   const route = (body: unknown) =>
     storeRoute(new Request('http://egress.internal/store/load', { method: 'POST', body: JSON.stringify(body) }), '/store/load', g, h.deps, async () => g, STORE_READ_AHEAD, job => void jobs.push(job))
   /** A load's answer as text: the plain route, or a delta load after `after`. */
-  const load = async (after?: string | null) => (await route(after === undefined ? { key: KEY } : { key: KEY, delta: { after } })).text()
+  const load = async (after?: string | null) => {
+    const res = await route(after === undefined ? { key: KEY } : { key: KEY, delta: { after } })
+    // A plain load names the last listed part in its header.
+    if (after === undefined) expect(res.headers.get(LAST_PART_HEADER)).toBe((await partsOf()).at(-1)?.key.slice(prefix.length, -'.json'.length) ?? null)
+    return res.text()
+  }
   /** What `later` work the loads left, run now (in the order they were left). */
   const later = async () => {
     const due = jobs.splice(0)
@@ -67,7 +73,7 @@ async function chat(r2: R2Bucket = bucket, raw: R2Bucket = bucket, listOnly = fa
     const ids = ps.map(o => o.key.slice(prefix.length, -'.json'.length))
     const texts = await Promise.all(ps.map(async o => (await raw.get(o.key))!.text()))
     const inner = (from: number) => texts.slice(from).map(t => t.trim().slice(1, -1).trim()).filter(t => t !== '').join(',')
-    if (after === undefined) return ps.length === 0 ? '{"entries":null,"last":null}' : `{"last":${JSON.stringify(ids.at(-1))},"entries":[${inner(0)}]}`
+    if (after === undefined) return ps.length === 0 ? '{"entries":null}' : `{"entries":[${inner(0)}]}`
     const firstNewer = after === null ? ps.length : ids.findIndex(id => id > after) === -1 ? ps.length : ids.findIndex(id => id > after)
     const fingerprint = { count: firstNewer, digest: await sha(ps.slice(0, firstNewer).map((o, i) => `${ids[i]} ${o.etag}\n`).join('')) }
     if (after === null) return ps.length === 0 ? JSON.stringify({ entries: null, last: null, fingerprint }) : `{"last":${JSON.stringify(ids.at(-1))},"fingerprint":${JSON.stringify(fingerprint)},"entries":[${inner(0)}]}`

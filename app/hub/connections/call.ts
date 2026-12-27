@@ -34,7 +34,7 @@ import { destinationRefusal, type CredentialClass, type ResolvePublic } from './
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
 import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, toolLinksOf, withFixed, withWords } from '../connectors/mcp/manifests/index'
-import { mediaOf } from './media'
+import { mediaOf, takesInlinePictures } from './media'
 import { channelInfo } from '../connectors/slack/web'
 import { classedBy, judgedAs } from './defaults'
 import { carriesQuote } from '../../shared/spend.ts'
@@ -75,8 +75,8 @@ export type CallOutcome =
   /** `isError`: the tool ran and answered with an error of its own; `result` is that error's text (sdk.ts `McpCallOk`). */
   /** `links`: the answer's tool links (manifests/index.ts `toolLinksOf`), as written; absent when it has none. */
   /** `media`: the full files the answer names for the product to save (media.ts `mediaOf`); absent when it names none. */
-  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; era: Era; bytes?: number }
-  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; era: Era; bytes?: number }
+  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; pictures?: string[]; era: Era; bytes?: number }
+  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; pictures?: string[]; era: Era; bytes?: number }
 
 /**
  * `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). `bytes`
@@ -544,7 +544,7 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
         const o: McpCallOk | McpFail = await renewingOn401(t => {
           // The run after a renewal sends the token the record holds now.
           if (t !== target) sentMark = markOf(host.read()?.token ?? null)
-          return sdkCallTool(sdk, t, { tool: definition, args, mode: req.kind, session: kept, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
+          return sdkCallTool(sdk, t, { tool: definition, args, mode: req.kind, session: kept, ...(once ? { once } : {}), ...(budget ? { budget } : {}), ...(!budget && takesInlinePictures(manifest, tool.name) ? { pictures: true as const } : {}) })
         })
         if (o.kind === 'ok' && o.session) host.eras.keep(o.session, sentMark, host.now())
         else if (kept) host.eras.forget(kept)
@@ -568,7 +568,7 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
       if (out.kind !== 'ok') return refused('internal', sentNow())
       const links = toolLinksOf(manifest, out.urls.map(u => u.url))
       const media = mediaOf(manifest, tool.name, out.urls)
-      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), ...(links.length > 0 ? { links } : {}), ...(media !== null ? { media } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
+      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), ...(links.length > 0 ? { links } : {}), ...(media !== null ? { media } : {}), ...(out.pictures ? { pictures: out.pictures } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }

@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, LEGACY, MODERN } from '../../testing/fixtures/kit'
+import { INLINE_PICTURE_MAX_BYTES, INLINE_PICTURES_MAX, inlinePictures } from './inline-pictures'
 import { EraCache, sdkCallTool, type SdkDeps } from './sdk'
 import { def, expectSilentConsole, target, WRITE } from '../../testing/fixtures/sdk-kit'
 
@@ -145,5 +146,36 @@ describe("a tool's own answer: its error and its parts", () => {
     const kept = PARTS.filter(p => p[2] !== null)
     expect(out).toMatchObject({ kind: 'ok', dropped: PARTS.length - kept.length, structured: { rows: 1 } })
     expect(out.kind === 'ok' && out.result.content.map(c => c.text)).toEqual(kept.map(p => p[2]))
+  })
+
+  /** Base64 of `n` zero bytes. */
+  const zeros = (n: number) => `${'A'.repeat(Math.floor(n / 3) * 4)}${['', 'AA==', 'AAA='][n % 3]}`
+  const image = (data: unknown, mimeType: string | undefined = 'image/png') => ({ type: 'image', data, ...(mimeType !== undefined ? { mimeType } : {}) })
+  const taking = (d: SdkDeps, url: string) => sdkCallTool(d, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read', pictures: true })
+
+  it.each(ERAS)('%s: a call that takes pictures keeps them beside the answer, read before its parts are flattened, and counts only what it left out', async (_era, url) => {
+    const two = 'd'.repeat(2 * 1024 * 1024)
+    // No `mimeType` and a wrong one: neither is read, the save takes the type from the bytes.
+    const content = [{ type: 'text', text: 'made it' }, image('AAAA', undefined), image('BBBB', 'text/html'), image(two), image('A-_A'), { type: 'audio', data: 'CCCC' }]
+    const out = await taking(answering({ content }), url)
+    expect(out).toMatchObject({ kind: 'ok', dropped: 2, result: { content: [{ type: 'text', text: 'made it' }] } })
+    expect(out.kind === 'ok' && out.pictures).toEqual(['AAAA', 'BBBB', two])
+    // A call that takes none drops and counts them all, and a tool's own error keeps none.
+    for (const none of [await read(answering({ content }), url), await taking(answering({ content, isError: true }), url)]) {
+      expect(none).toMatchObject({ kind: 'ok', dropped: 5 })
+      expect('pictures' in none).toBe(false)
+    }
+  })
+
+  it('at most 4 pictures, each at most 3 MiB decoded and whole base64; the rest are counted as dropped', async () => {
+    expect([INLINE_PICTURES_MAX, INLINE_PICTURE_MAX_BYTES]).toEqual([4, 3 * 1024 * 1024])
+    const largest = zeros(INLINE_PICTURE_MAX_BYTES)
+    expect(inlinePictures({ content: [image(largest), image(zeros(INLINE_PICTURE_MAX_BYTES + 1))] })).toEqual([largest])
+    for (const data of ['', 'AAA', 'AA\nAA', 'AA==AAAA', 'A===', 'data:image/png;base64,AAAA', 7, undefined]) {
+      expect(inlinePictures({ content: [image(data)] }), JSON.stringify(data)).toEqual([])
+    }
+    const five = ['AAAA', 'BBBB', 'CCCC', 'DDDD', 'EEEE']
+    const out = await taking(answering({ content: five.map(d => image(d)) }), `${MODERN}/open/mcp`)
+    expect(out).toMatchObject({ kind: 'ok', dropped: 1, pictures: five.slice(0, 4) })
   })
 })
