@@ -15,9 +15,13 @@ const columnsOf = async (table: string): Promise<string[]> => {
   return results.map(c => c.name)
 }
 
+/** One line for each name found that isn't on a list here, and for each on the list that isn't found: what to do about it. */
+const unlike = (found: string[], listed: string[], toDo: string, whenGone: string): string[] =>
+  [...found.filter(n => !listed.includes(n)).map(n => `${n} ${toDo}`), ...listed.filter(n => !found.includes(n)).map(n => `${n} ${whenGone}`)]
+
 describe('a column that names a person', () => {
   /** How our columns that hold a member's id are called. */
-  const PERSON = /(?:^|_)(?:by|of|owner|member|approver|target|(?:owner|creator|actor|author|subject|target|member|person|user)_id)$/
+  const PERSON = /(?:^|_)(?:by|of|assigned_to|owner|member|approver|target|(?:owner|creator|actor|author|assignee|recipient|subject|target|member|person|user)_id)$/
   /** Columns called so that hold something else, and what. */
   const NOT_A_MEMBER: Record<string, string> = {
     'eval_slack_message.user_id': "one of the eval's invented Slack people",
@@ -29,7 +33,11 @@ describe('a column that names a person', () => {
   it('is one of its table\'s person keys (ops/tables), so a deletion and a person\'s own export find it', async () => {
     const called = (await Promise.all(d1.map(async t => (await columnsOf(t.name)).filter(c => PERSON.test(c)).map(c => `${t.name}.${c}`)))).flat()
     const keys = d1.flatMap(t => t.personKeys.map(k => `${t.name}.${k.split(':')[0]}`))
-    expect(called.filter(c => !keys.includes(c)).sort()).toEqual(Object.keys(NOT_A_MEMBER).sort())
+    expect(unlike(
+      called.filter(c => !keys.includes(c)), Object.keys(NOT_A_MEMBER),
+      "is called like a member's id: add it to its table's personKeys in ops/tables, or say in NOT_A_MEMBER what it holds.",
+      'is gone, or a person key now: take it out of NOT_A_MEMBER.',
+    )).toEqual([])
   })
 
   it('is called like one: a key by another name would hide the next one called so', () => {
@@ -47,6 +55,7 @@ describe("an Admin's export of a row that is somebody else's", () => {
     memories: { scope: 'brand', status: 'active', owner_id: null },
     notify_channels: { removed_at_ms: null },
     questions: { asked_of: 'admins' },
+    tool_connections: { owner: null, owner_known: 1 },
   }
   /** The same for a row with an owner. */
   const OWNED: typeof TAKEN = {
@@ -91,6 +100,34 @@ describe("an Admin's export of a row that is somebody else's", () => {
     expect(problems).toEqual([])
   })
 
+  /** What of such a row goes out, by table, when the table has one column more than anybody has heard of. */
+  const goesOut = async (): Promise<[table: string, columns: string[]][]> =>
+    Promise.all(exported.map(async t => [t, await shown(t, [...await columnsOf(t), 'a_new_column'], TAKEN[t] ?? {})]))
+
+  /** Tables such a row never leaves: their policy asks whose chat, setting or connection it is. */
+  const STAYS_IN = ['chat_files', 'chat_messages', 'chats', 'settings', 'tool_calls', 'tool_connection_tools']
+
+  it('never leaves a table that asks whose it is', async () => {
+    expect(unlike(
+      (await goesOut()).filter(([, columns]) => columns.length === 0).map(([table]) => table), STAYS_IN,
+      'gives no row to check: say in TAKEN how the export takes one, or add it to STAYS_IN when its policy asks whose the row is.',
+      "gives an Admin another person's row: its policy in brand-for-caller.ts must ask whose it is.",
+    )).toEqual([])
+  })
+
+  /** A column that leads to the work a row came from. */
+  const LEADS_TO_WORK = /(?:^|_)(?:chat|run|turn|job|tool_use)_id$/
+  /** Such columns that go out all the same, and why they may. */
+  const ANY_ADMIN_MAY_READ: Record<string, string> = { 'today_picks.run_id': "the morning check's own run" }
+
+  it('goes out without the chat or run it came from', async () => {
+    expect(unlike(
+      (await goesOut()).flatMap(([table, columns]) => columns.filter(c => LEADS_TO_WORK.test(c)).map(c => `${table}.${c}`)), Object.keys(ANY_ADMIN_MAY_READ),
+      "leads to somebody's chat or run and goes out to every Admin: cut it in brand-for-caller.ts.",
+      "doesn't go out any more: take it out of ANY_ADMIN_MAY_READ.",
+    )).toEqual([])
+  })
+
   /**
    * An export that cuts some columns of such a row lets every other through, so one added later goes out unless somebody
    * thinks of it. What goes out, by table. A column of yours that fails here: cut it in brand-for-caller.ts, or add it to
@@ -111,15 +148,16 @@ describe("an Admin's export of a row that is somebody else's", () => {
   }
 
   it('shows a column added later only when somebody chose to', async () => {
-    const out: Record<string, string> = {}
-    for (const table of exported) {
+    const cuts = (await goesOut()).filter(([table, columns]) => {
       const policy = BRAND_FOR_CALLER[table]!
-      if (policy.kind !== 'rows' || policy.project === undefined) continue
-      const through = await shown(table, [...await columnsOf(table), 'a_new_column'], TAKEN[table] ?? {})
-      expect(through, `no row of ${table} goes out: say in TAKEN how the export takes one`).not.toEqual([])
-      // An export that lists what it shows never shows a column it hasn't heard of.
-      if (through.includes('a_new_column')) out[table] = through.filter(c => c !== 'a_new_column').sort().join(' ')
-    }
-    expect(out).toEqual(GOES_OUT)
+      // An export that lists what it shows never shows a column it hasn't heard of, and one that takes a whole row chose to.
+      return policy.kind === 'rows' && policy.project !== undefined && columns.includes('a_new_column')
+    })
+    expect(unlike(
+      cuts.flatMap(([table, columns]) => columns.filter(c => c !== 'a_new_column').map(c => `${table}.${c}`)),
+      Object.entries(GOES_OUT).flatMap(([table, columns]) => columns.split(' ').map(c => `${table}.${c}`)),
+      'goes out to every Admin: cut it in brand-for-caller.ts, or add it to GOES_OUT when each of them already sees it.',
+      "doesn't go out any more: take it out of GOES_OUT.",
+    )).toEqual([])
   })
 })
