@@ -1100,7 +1100,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             tool, "Only you." with the Library line on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
             (from its row's Connect, or its address pasted) too, under a slug of the name plus four random characters
-            (`notionk3x9`), never the team's base slug (`personalSlugOf`; stored slugs are not renamed), and the hub keeps the connecting Admin as the record's
+            (`notionk3x9`; a name with no Latin letters or starting with a digit gets a leading `x`), never the team's base slug (`personalSlugOf`; stored slugs are not renamed), a retried prepare keeps the same slug until the page starts over or the hub says the slug is taken (then the next try draws a new suffix), and the hub keeps the connecting Admin as the record's
             `owner` (never in the `mcp:<slug>` id, never changed). The hub checks the acting member against `owner` on
             every list, read, script read, write listing, write, confirm, refresh, status, pause and disconnect (routes
             71 and 72 send the Admin as the acting member); another person (an Admin too) or no one (a system routine)
@@ -1130,6 +1130,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             server/egress/acting-writes.test.ts, server/outbox/hub-call.test.ts, server/api/tools.test.ts (route C to
             its owner only), server/db/tool-connections.test.ts (the owner's notice),
             server/api/tool-connections/registry.test.ts (route 161's flag; a removed member's go), src/screens/tools/connect/who-uses.test.ts,
+            src/screens/tools/connect/flow.test.ts (personal slugs stay valid for names with no Latin letters or a leading digit),
             src/screens/tools/page/mcp-row.test.ts
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
