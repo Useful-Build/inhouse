@@ -129,12 +129,12 @@ function remainderStmts(p: {
     stmt(
       `INSERT INTO outbox_actions (id, rev, state, verdict, guardrail, origin, via, asked_by, approver, chat_id, run_id, turn_id, tool_use_id, job_id,
          account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json,
-         expires_at_ms, created_at_ms, updated_at_ms, stamp, kind, items_n, coalesce_key)
+         expires_at_ms, created_at_ms, updated_at_ms, stamp, kind, items_n, coalesce_key, request_id)
        SELECT ?, 1, 'waiting', 'exact', o.guardrail, o.origin, o.via, o.asked_by, o.approver, o.chat_id, o.run_id, o.turn_id, NULL, o.job_id,
          o.account_id, o.account_gen, o.operation, o.policy_rev, o.scope_json, o.scope_key, 'null', ?,
          (SELECT SUM(i.records) ${after}), (SELECT SUM(i.units) ${after}), json_set(o.card_json, '$.title', 'Changes in ' || json_extract(o.card_json, '$.label'), '$.lines', json('[]')),
          ?, ?, ?, ?, 'batch', (SELECT MAX(i.n) - ? ${after}),
-         CASE WHEN EXISTS (SELECT 1 FROM outbox_actions k WHERE k.chat_id = o.chat_id AND k.coalesce_key = ?) THEN NULL ELSE ? END
+         CASE WHEN EXISTS (SELECT 1 FROM outbox_actions k WHERE k.chat_id = o.chat_id AND k.coalesce_key = ?) THEN NULL ELSE ? END, o.request_id
        FROM outbox_actions o WHERE o.id = ? AND EXISTS (${p.onlyIf.sql}) AND EXISTS (SELECT 1 ${after})`,
       p.newId, batchPayloadHash(p.newId), p.upTo, p.upTo, p.nowMs + timing().expiresMs, p.nowMs, p.nowMs, p.stamp, p.upTo, p.upTo,
       key, key, p.from.id, ...p.onlyIf.params, p.upTo,

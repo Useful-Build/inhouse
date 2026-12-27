@@ -248,7 +248,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     why: "route 120: an Admin sees every card's facts, a chat's ids only for their own chat's, a change note only on a card they asked for or answer",
     where: everyRow,
     project: (row, c) => (row.asked_by === c.memberId && row.origin !== 'routine' ? row
-      : answerless(without(noteFor(row, c), ['chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id']))),
+      : answerless(without(noteFor(row, c), ['chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id', 'request_id']))),
   },
   // Stage 1 M3-B. Route 125 shows a batch's items (position, line, outcome) to whoever sees its card: an Admin every
   // batch's. An item never carries its chat or call ids out (a collected item's call may be

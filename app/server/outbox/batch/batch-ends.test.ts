@@ -102,6 +102,8 @@ describe('a lapsed grant-backed batch answered in part (failure 2)', () => {
     expect(r).toMatchObject({ action: { state: 'approved', approved_upto: 2 } })
     const rest = (await db.prepare("SELECT * FROM outbox_actions WHERE kind = 'batch' AND id <> ?").bind(b.id).first<OutboxActionRow>())!
     expect(rest).toMatchObject({ state: 'waiting', items_n: 2, guardrail: null })
+    expect(rest.request_id).toBe(lapsed.request_id)
+    expect(rest.request_id).toMatch(/^req_/)
     expect(await linesOf(rest.id, 'action.requested')).toEqual([
       { action: 'action.requested', actionId: rest.id, operation: 'shopify.order.tag_add', verdict: 'exact', origin: 'chat', records: 2, units: 2 },
     ])

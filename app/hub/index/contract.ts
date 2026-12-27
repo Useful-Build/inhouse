@@ -700,10 +700,13 @@ export type SlackPosted = { ts: string; bot: boolean }
  * `THROTTLE_WAIT_MS.default` when it's absent, and clamps any value to `THROTTLE_WAIT_MS.min` to `.max`. A throttle
  * that may have run something is `sent: 'unknown'` like any other unclear answer.
  *
+ * `value.media`: the full files a connected write's answer names, on hosts its reviewed manifest lists (connections/media.ts
+ * `mediaOf`). The product saves them to the chat; they are never stored with the action.
+ *
  * `value.post`: a Slack post's own answer, which message it is and whether Inhouse's bot posted it (only the bot can edit
  * it later) or the brand's Slack connection did.
  */
-export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true; links?: string[]; post?: SlackPosted } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true; links?: string[]; post?: SlackPosted; media?: { hosts: string[]; urls: string[]; cut?: number } } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
 
 /**
  * A connected write's `value.result`: the server's answer (its text parts and `structuredContent`), joined, at most this
