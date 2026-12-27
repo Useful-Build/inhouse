@@ -104,7 +104,9 @@ Settings: Inhouse agent web tools
             was past the parse budget; the runner's hook lets the exact URL through once (a second read gets
             `WEBFETCH_DENY.typedOnce`, which says a failed try spends the link too and tells the agent to ask the person
             to send it again), and the egress claims it from a live turn on that runner before any DNS lookup, so an
-            untyped unlisted name is never resolved; a routine turn reads a stored mode or host list that doesn't parse,
+            untyped unlisted name is never resolved; the claim is refused, and the link kept, while another turn on that
+            runner may still reach the link's host by its own rule from its start (a routine holding a site an Admin has
+            since removed, or one started in open mode), so only a turn the person typed it in spends it; a routine turn reads a stored mode or host list that doesn't parse,
             even beside a valid `open` mode, as no website, never as open (#755, #763), and a chat turn that finds the
             stored list no longer parsing logs `webfetch_list_unparsed` with its size, never a host (#891); a host list
             stored as valid JSON of another type (a boolean, a number, an array) is broken, never missing: no website
