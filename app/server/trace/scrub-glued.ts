@@ -104,3 +104,30 @@ export function gluedCase(rnd: () => number): { text: string; known: string[] } 
   ])
   return { text: wrap(glued), known }
 }
+
+// Hostile units that nest one scrubber pattern inside another's value.
+export const HOSTILE_NESTED_UNITS = [
+  '-----BEGIN PRIVATE KEY-----\npassword: ',
+  '-----BEGIN PRIVATE KEY-----\nComment: -----BEGIN PRIVATE KEY-----\n',
+  '-----BEGIN PRIVATE KEY-----\n-----BEGIN PRIVATE KEY-----\n',
+]
+// Fragments that nest or meet in a hostile input, glued into every ordered pair.
+export const HOSTILE_FRAGMENTS = [
+  '\\',
+  '-----BEGIN PRIVATE KEY-----',
+  '-----BEGIN PRIVATE KEY-----\npassword: ',
+  'password: ',
+  'Authorization: ',
+  'Bearer ',
+  'sk-',
+  'eyJ',
+  'https://u:',
+  '%3D',
+  '"code":"',
+  'a=b&',
+]
+/** `unit` repeated and cut to `size` characters. */
+export const hostileText = (unit: string, size: number): string => unit.repeat(Math.ceil(size / unit.length)).slice(0, size)
+export const FRAGMENT_RUNS: [label: string, make: (size: number) => string][] = HOSTILE_FRAGMENTS.flatMap((a) =>
+  HOSTILE_FRAGMENTS.map((b): [string, (size: number) => string] => [JSON.stringify([a, b]), (size) => hostileText(`${a}${b}`, size)]),
+)

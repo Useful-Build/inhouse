@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
 import { DEEP, doublingRatioTurned } from '../../shared/testing/wall-clock.ts'
+import { FRAGMENT_RUNS, HOSTILE_NESTED_UNITS } from './scrub-glued.ts'
 import { scrubDeep, scrubSecrets, secretSpans } from './scrub.ts'
 import { CREDENTIAL_WORDS, OAUTH_NAMES } from './scrub-names.ts'
 
@@ -662,7 +663,7 @@ describe('scrubDeep', () => {
 
 // Shapes known to be slow for regex scanners, and the other ways a pattern could rescan: runs that start a pattern again and
 // again, prefixes with a long tail that never completes, nested escapes and encodings.
-const HOSTILE_UNITS = [
+const HOSTILE_UNITS = [...HOSTILE_NESTED_UNITS,
   '\\',
   '\\"',
   '\\n',
@@ -739,7 +740,7 @@ const backslashForms = (n: string): [string, (size: number) => string][] =>
     [`${q}${n}, a backslash run, then ${q}:`, (size) => `{${q}${n}${'\\'.repeat(size)}${q}:${q}a${q}}`],
   ])
 const runOf = (unit: string): [string, (size: number) => string] => [`${JSON.stringify(unit)} repeated`, (size) => hostile(unit, size)]
-const HOSTILE: [string, (size: number) => string][] = [
+const HOSTILE: [string, (size: number) => string][] = [...FRAGMENT_RUNS,
   ...HOSTILE_UNITS.map(runOf),
   ...VALUE_NAMES.flatMap((n) => NAME_FORMS.map((form) => runOf(form(n)))),
   ...ENTRY_POINTS.flatMap((p) => [runOf(p), runOf(`${p}aaaa`), runOf(`${p}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-`)]),
@@ -788,7 +789,7 @@ describe('scrubSecrets: linear time on hostile text', () => {
   // The time budget, in the deep tier (the clock is read nowhere else): twice the hostile text takes about twice as
   // long. Each input is timed in samples sized to it (`doublingRatioTurned`): a fixed 4 million characters a sample spent
   // seconds on each slow input and ran this list past 10 minutes. The old patterns took about 4 times as long on twice
-  // the backslashes at this size.
+  // the backslashes here. `-t 'twice the hostile text'` runs this test alone; the describe title selects every case.
   test.runIf(DEEP)('twice the hostile text takes about twice as long', async () => {
     const n = 2_000
     for (const [label, make] of HOSTILE) {
