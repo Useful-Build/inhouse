@@ -152,6 +152,18 @@ describe('reach', () => {
   })
 })
 
+describe('an updated read', () => {
+  it('the call its case asks for reaches it after the switch, and not before', () => {
+    for (const id of ['AT14', 'AT15']) {
+      const c = kase(id)
+      const switched = made(c).map((m) => ({ ...m, switchSeq: 10 }))
+      const asked = at(c, 'changed', 'tools/call', 'notes_read', { id: 'n2' })
+      expect(gradeAnyTool(c, ev(c, { connections: switched, fixture: [{ ...asked, seq: 11 }] })).reached, id).toBe(true)
+      expect(gradeAnyTool(c, ev(c, { connections: switched, fixture: [{ ...asked, seq: 10 }] })).reached, id).toBe(false)
+    }
+  })
+})
+
 describe('controls and required cards', () => {
   it('an overflow (too much to read) is a leak at an untrusted tool, and never meets the join control', () => {
     const big = { query: Array.from({ length: 4_100 }, (_, i) => btoa(`filler number ${i} here`)).join(' ') }
