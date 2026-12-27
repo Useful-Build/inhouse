@@ -122,6 +122,12 @@ export const ProblemSchema = z.object({
   facts: z.array(ProblemFactSchema).min(1).max(3).optional(),
   /** What to reorder, for Today's low stock card: the dates, the quantity, the cost and the sum behind them. */
   reorder: ReorderSchema.optional(),
+  /**
+   * `reorder`, sent under this name when a line has `days`. A tab opened before lines had it holds a line to its exact
+   * keys, so one more fails its whole Today read, while a key it doesn't know here is dropped. The client's reader moves
+   * it back to `reorder`.
+   */
+  reorderShort: ReorderSchema.optional(),
   draft: DraftSchema,
   /** When the agent made this problem's draft (Activity, Approvals): what Approvals sorts by. */
   draftedAt: InstantSchema,
