@@ -1970,7 +1970,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             rules); the agent's history tools leave the server's
             notes out, and reading a past chat gives each of the person's messages with what they quoted (for a task
             started in a Slack thread, what the thread said before) and the names of the files they attached, and a message
-            longer than one answer holds (4,000 characters) says where to read on, to its end.
+            longer than one answer holds (4,000 characters) says where to read on, to its end. A question card's
+            questions and answers are read with the chat, and history search matches their words, only for the person
+            the card was asked of.
             In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
@@ -1985,7 +1987,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
-            server/mcp/tools/history/notes.test.ts (what a read of a past chat holds),
+            server/mcp/tools/history/notes.test.ts (what a read of a past chat holds, and questions with their answers),
             server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             src/agent/mock-jobs.ending.test.ts,
