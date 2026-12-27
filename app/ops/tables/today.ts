@@ -18,6 +18,7 @@ export const todayTables: readonly TableEntry[] = [
   // Migration 0941: what the low stock card is worked out from. Shopify's units and stock are store data; what a person said
   // about buying a variant is the brand's own, kept like its settings.
   { kind: 'd1', name: 'product_supply', retention: 'config', personKeys: ['set_by'], export: true },
+  { kind: 'd1', name: 'supplier_supply', retention: 'config', personKeys: ['set_by'], export: true },
   { kind: 'd1', name: 'stock_sales_days', retention: 'retention_period', personKeys: [], export: true },
   { kind: 'd1', name: 'stock_levels', retention: 'retention_period', personKeys: [], export: true },
   // The days a variant was seen sold out, store data like the rest.
