@@ -1,6 +1,6 @@
 // The CI scorecard's and flake ledger's pure parts, on runs, jobs and logs in GitHub's own shapes.
 import { describe, expect, test } from 'vitest'
-import { areaOf, issueText, jobLogArgs, kindOf, ledgerMarkdown, nextForPr, onMainNow, parseFailures, percentile, replayText, repoPath, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, staleHit, summarizeRun } from './ci-scorecard.mjs'
+import { areaOf, issueText, jobLogArgs, kindOf, ledgerMarkdown, nextForPr, onMainNow, parseFailures, percentile, replayText, repoPath, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, shadowRelevant, staleHit, summarizeRun } from './ci-scorecard.mjs'
 
 const T0 = Date.parse('2026-12-04T10:00:00Z')
 const at = min => new Date(T0 + min * 60_000).toISOString()
@@ -192,13 +192,18 @@ describe('shadow selection misses (CH-42)', () => {
   test('a runner failure outside the image steps, or a desktop failure, is no miss', () => {
     const noImage = { ...all, runner_image: false, cross_engine: false }
     expect(shadowMisses(noImage, [{ name: 'runner', step: 'Run npm test' }, { name: 'e2e (1/4)' }], [fail('desktop', 'e2e/today.spec.ts')]).misses).toEqual([])
-    expect(shadowMisses(noImage, [{ name: 'runner', step: 'Run docker build -f Dockerfile -t inhouse-runner:ci ..' }], []).misses).toHaveLength(1)
+    expect(shadowMisses(noImage, [{ name: 'runner (image)', step: 'Run docker build -f Dockerfile -t inhouse-runner:ci ..' }], []).misses).toHaveLength(1)
   })
 
   test('a unit failure that names no test is unclassified when a unit project was skipped', () => {
     expect(shadowMisses({ ...all, unit_server: false }, [{ name: 'unit' }], [])).toEqual({ misses: [], unclassified: true })
     expect(shadowMisses({ ...all, unit_server: false }, [{ name: 'unit (3/4)' }], []).unclassified).toBe(true)
     expect(shadowMisses(all, [{ name: 'unit' }], []).unclassified).toBe(false)
+  })
+
+  test('only unit, runner and the e2e quarters are read', () => {
+    expect(['unit', 'unit (2/4)', 'runner', 'runner (checks)', 'e2e (3/4)'].every(name => shadowRelevant({ name }))).toBe(true)
+    expect(['hub', 'test-build (api)', 'fast', 'inventory'].some(name => shadowRelevant({ name }))).toBe(false)
   })
 
   test('the markdown counts the runs and lists each miss', () => {

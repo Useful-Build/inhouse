@@ -228,8 +228,10 @@ export function nextForPr(failed, queueRuns, prRuns) {
 const IMAGE_STEP = /^(Run docker build|The image starts|Probe setup|The guards in the container)/
 // The unit suite's one job, or a shard of it (`unit (1/4)`).
 const isUnit = name => /^unit( \(\d\/\d\))?$/.test(name)
+// The runner package's job, or a leg of it (`runner (image)`).
+const isRunner = name => /^runner( \(\w+\))?$/.test(name)
 /** The failed jobs a shadow selection could have skipped part of: unit, runner and the e2e shards. */
-export const shadowRelevant = failedJob => isUnit(failedJob.name) || failedJob.name === 'runner' || /^e2e \(\d\/\d\)$/.test(failedJob.name)
+export const shadowRelevant = failedJob => isUnit(failedJob.name) || isRunner(failedJob.name) || /^e2e \(\d\/\d\)$/.test(failedJob.name)
 
 /**
  * One failed run's misses: each failure (parseFailures' shape) or failed job step in a target the selection would have
@@ -246,7 +248,7 @@ export function shadowMisses(selection, failedJobs, failures) {
     if (/^diagram-(firefox|webkit)$/.test(f.project) && !selection.cross_engine) miss('cross_engine', f.id)
   }
   for (const j of failedJobs) {
-    if (j.name === 'runner' && IMAGE_STEP.test(j.step ?? '') && !selection.runner_image) miss('runner_image', `runner (${j.step})`)
+    if (isRunner(j.name) && IMAGE_STEP.test(j.step ?? '') && !selection.runner_image) miss('runner_image', `runner (${j.step})`)
   }
   const unitFailed = failedJobs.some(j => isUnit(j.name))
   const unitNamed = failures.some(f => f.project === 'node' || f.project === 'server' || /\.test\.[cm]?[jt]sx?$/.test(f.file))
