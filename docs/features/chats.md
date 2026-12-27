@@ -255,7 +255,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
             not for a scripted refusal; after a reload, a message a pause cancelled, or a long job's step a Cancel
             stopped, stands above the answer it waited behind, a message about to be answered stands below a newer one
-            that went before it though the open tab has it above, a question asked by a turn with nothing else to show has no card in the thread, a message stopped just after the turn before it ended is gone with its question, a tab reloaded while a long job waited
+            that went before it though the open tab has it above, a tab reloaded while a long job waited
             on its question says the answer's own failure as if there were no job, and a long job's step
             cut by a message that was taken back says "You stopped your Inhouse agent." though the open tab didn't
             (`KNOWN_FAULTS` in reload.property.test.ts)
@@ -1832,7 +1832,7 @@ Chat: queue and edit
             message the server holds count once: its buttons are off until the server has taken it out of its queue,
             and come back if that fails (nothing is sent then). A message taken out of the queue leaves nothing in the task,
             no question and no "You stopped your Inhouse agent.", live and after a reload; one stopped while it was being
-            answered keeps both. Escape in an edit restores the draft. Asked again after
+            answered, or already in the thread as the next one, keeps both. Escape in an edit restores the draft. Asked again after
             a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and files. Send now ends the
             answer it replaces even before that one started (still getting its runner, or back in the queue after a
             start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step

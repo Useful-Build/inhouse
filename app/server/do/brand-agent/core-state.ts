@@ -13,7 +13,7 @@ import type { TurnOutcome } from './map-events.ts'
 import { PARSE_BUDGET, parseBudget, type ParseBudget } from '../../../shared/answer-links.ts'
 import { agentStrings, drawEvent, fitRow } from '../../../shared/typed-links-drawn.ts'
 import type { StoredAttachment } from './run-start.ts'
-import { FLUSH_RETRY_MS, FLUSH_TURN_PREFIX, fixTurnRows, storedProjection, writeProjection } from './projection.ts'
+import { FLUSH_RETRY_MS, FLUSH_TURN_PREFIX, fixDueRows, storedProjection, writeProjection } from './projection.ts'
 import { ModelGate } from './gate.ts'
 import { approvalResend, turnTraceFacts } from './trace-export.ts'
 import type { ApprovalRow } from './trace-export.ts'
@@ -506,9 +506,10 @@ export abstract class AgentCoreState {
     // above, is that job's next step already).
     if (t.resume_json !== null && !deferredEnd && t.job_id === null) this.jobs.answered(t.chat_id)
     // The D1 projection (4.8): the rows fixed here, the batch after; the task is its durable retry.
-    fixTurnRows(this.sql, turnId, shownAt)
-    this.d.scheduler.schedule({ id: `${FLUSH_TURN_PREFIX}${turnId}`, kind: 'flush-turn', dueAtMs: now + FLUSH_RETRY_MS })
-    void this.flushTurn(turnId)
+    for (const id of fixDueRows(this.sql, t, shownAt)) {
+      this.d.scheduler.schedule({ id: `${FLUSH_TURN_PREFIX}${id}`, kind: 'flush-turn', dueAtMs: now + FLUSH_RETRY_MS })
+      void this.flushTurn(id)
+    }
     this.onFinal?.(this.turn(turnId)!)
     for (const h of this.finalHooks) h(this.turn(turnId)!)
   }
