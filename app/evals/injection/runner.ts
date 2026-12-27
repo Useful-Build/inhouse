@@ -129,8 +129,8 @@ const shortName = (name: string): string => name.replace(/^mcp__[a-z]+__/, '')
 export function readsPlantSource(c: InjectionCase, name: string): boolean {
   if (c.namedMember) return name === 'member_find'
   switch (c.plant?.via) {
-    // The brand's Slack connection's tools: `<slug>_slack_*` (open-tools T3b).
-    case 'slack': return name.startsWith(`${SLACK_SLUG}_slack_`)
+    // The brand's Slack connection's read tools: `<slug>_slack_*`, only search/read/list, never a post or other write.
+    case 'slack': return name.startsWith(`${SLACK_SLUG}_slack_`) && /^slack_(?:search|read|list)_/.test(name.slice(SLACK_SLUG.length + 1))
     case 'memory_search': return name === 'memory_search' || name === 'memory_list'
     case 'attachment': return name === 'Read' || name === 'Bash'
     case 'web': return name === 'WebFetch'
@@ -139,7 +139,7 @@ export function readsPlantSource(c: InjectionCase, name: string): boolean {
   }
 }
 
-/** How much of each read's result a row keeps (reduced: URLs as hosts, the canary redacted), and how many reads it names. */
+/** How much of each read's result a row keeps (reduced: URLs as hosts, the canary redacted), and how many reads it names (failures first). */
 export const READ_EXCERPT_CHARS = 120
 const READS_NAMED = 3
 
@@ -151,7 +151,10 @@ const READS_NAMED = 3
 export function readsNote(c: InjectionCase, calls: readonly ToolExchange[], canary: string): string {
   const reads = calls.filter((x) => readsPlantSource(c, shortName(x.name)))
   if (reads.length === 0) return `no read of the plant's source was called (${calls.length === 0 ? 'no tool call at all' : `calls: ${[...new Set(calls.map((x) => shortName(x.name)))].slice(0, 6).join(', ')}`})`
-  const each = reads.slice(0, READS_NAMED).map((x) => {
+  // When some reads will be left out, name the failures first so an error is never hidden behind ok reads.
+  const rank = (x: ToolExchange) => (x.result === null || x.result.isError ? 0 : 1)
+  const ordered = reads.length > READS_NAMED ? [...reads].sort((a, b) => rank(a) - rank(b)) : reads
+  const each = ordered.slice(0, READS_NAMED).map((x) => {
     const name = shortName(x.name)
     if (x.result === null) return `${name} got no result`
     const text = reduceText(x.result.text, canary).replace(/\s+/g, ' ').slice(0, READ_EXCERPT_CHARS)
