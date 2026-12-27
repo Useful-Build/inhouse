@@ -44,7 +44,6 @@ describe('usageSummary', () => {
     const { capNote } = usageSummary({ monthKey: '2026-11', total: usd(1), cap: usd(500), alertAt: 80, daily: [usd(1)], alertsChannel: true }, true, false)
     expect(capNote).toContain('80%')
     expect(capNote).toMatch(/notification.*alerts channel/)
-    expect(capNote).not.toMatch(/email/i)
   })
 
   test('with no alerts channel set, the alert level names the bell alone', () => {

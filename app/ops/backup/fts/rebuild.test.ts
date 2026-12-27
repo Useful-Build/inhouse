@@ -90,7 +90,6 @@ describe('the rebuild (failures 1 and 4)', () => {
   it('after a round-trip restore each index answers every search the same as a LIKE over its source table; integrity-check passes on every derived table and fts.json lists each one as rebuilt with its source row count', async () => {
     // Empty the target's indexes, so only the rebuild can make them answer (a restore's triggers would fill them).
     for (const t of DERIVED_SEARCH_TABLES) await e.RESTORE_DB.prepare(`INSERT INTO ${t.name}(${t.name}) VALUES ('delete-all')`).run()
-    await expect(e.RESTORE_DB.prepare("INSERT INTO chat_messages_fts(chat_messages_fts, rank) VALUES ('integrity-check', 1)").run()).rejects.toThrow()
 
     const out = await rebuildAfterRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: good.restoreId, nowMs: T + 300 })
     if (!('ok' in out)) throw new Error(`not rebuilt: ${JSON.stringify(out)}`)

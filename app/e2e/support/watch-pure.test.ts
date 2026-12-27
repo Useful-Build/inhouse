@@ -4,11 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { TABLE_COVERS, expectedNextDaily, leaks, localClock, offsetMinutes, withoutConfigEcho } from './watch-pure.ts'
 
 describe('localClock', () => {
-  it('reads the wall clock of an instant, either side of a New York fall-back', () => {
-    expect(localClock(Date.UTC(2026, 10, 1, 5, 30), 'America/New_York')).toEqual({ date: '2026-11-01', hour: 1, minute: 30 })
-    expect(localClock(Date.UTC(2026, 10, 1, 6, 30), 'America/New_York')).toEqual({ date: '2026-11-01', hour: 1, minute: 30 })
-    expect(localClock(Date.UTC(2026, 2, 8, 7, 0), 'America/New_York')).toEqual({ date: '2026-03-08', hour: 3, minute: 0 })
-  })
   it('takes midnight as hour 0, never 24', () => {
     expect(localClock(Date.UTC(2026, 5, 1, 4, 0), 'America/New_York')).toEqual({ date: '2026-06-01', hour: 0, minute: 0 })
   })

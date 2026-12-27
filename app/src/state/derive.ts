@@ -1,7 +1,7 @@
 // Pure selectors: stage + agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
 // what a scenario changes on screen is in the agent's data.
 import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
-import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
+import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff } from '../../shared/contract/settings-table'
@@ -202,44 +202,37 @@ const CHECK_STORE = 'shopify'
  */
 const hasKinds = (vendor: string | undefined): vendor is string => vendor === CHECK_STORE || (CHECK_OFF_TOOLS as readonly string[]).includes(vendor ?? '')
 /**
- * The check's tools, by Tools key: those it read, and those it couldn't because their login or key was lost. Only a tool
- * the check has kinds for counts (`KIND_TOOLS`, the list the server's check goes by): a built-in tool outside it, such as
- * the demo's Amazon, Xero or Meta Ads, is connected for tasks and never read by the check. Built-in
- * tools are the `connected` keys. A tool connected by address is never in `connected`: it is a `details` entry with a
- * connection, and the check reads it when it is the brand's own (not one person's), its vendor is one the check has
- * kinds for, and it has worked. One that isn't answering now, or that is paused with its login intact (the server's
- * check skips a paused connection), is neither read nor lost. A tool in `off` (vendors switched off for the check) is in
- * neither list: what the shown run left out (`shownOff`) for words about that run, the setting as it is now for what the
- * check reads from here on. A vendor counts once, read if any of its connections reads.
- * Pausing a built-in tool later doesn't change what was read.
+ * The tools the check read, by Tools key. Only a tool the check has kinds for counts (`KIND_TOOLS`, the list the
+ * server's check goes by): a built-in tool outside it, such as the demo's Amazon, Xero or Meta Ads, is connected for
+ * tasks and never read by the check. Built-in tools are the `connected` keys. A tool connected by address is never in
+ * `connected`: it is a `details` entry with a connection, and the check reads it when it is the brand's own (not one
+ * person's), its vendor is one the check has kinds for, it has worked and it answers now with its login intact. The
+ * server's check skips a paused connection, so it isn't one either. A tool in `off` (vendors switched off for the check)
+ * is left out: what the shown run left out (`shownOff`) for words about that run, the setting as it is now for what the
+ * check reads from here on. A vendor counts once. Pausing a built-in tool later doesn't change what was read.
  */
-function checkTools(ctx: Ctx, off: readonly string[]): { read: string[]; lost: string[] } {
+function checkTools(ctx: Ctx, off: readonly string[]): string[] {
   const { connected, details } = ctx.data.tools
   const read: { key: string; vendor: string }[] = []
-  const lost: { key: string; vendor: string }[] = []
   for (const key of connected) {
     const vendor = details[key]?.connection?.logo ?? key
-    if (hasKinds(vendor) && !off.includes(vendor)) (toolState(ctx, key) === 'disconnected' ? lost : read).push({ key, vendor })
+    if (hasKinds(vendor) && !off.includes(vendor) && toolState(ctx, key) !== 'disconnected') read.push({ key, vendor })
   }
   for (const [key, d] of Object.entries(details)) {
     const c = d.connection
     if (connected.includes(key) || c === undefined || c.personal === true || !connectionWorked(c.state)) continue
     const vendor = c.logo
     if (!hasKinds(vendor) || vendor === CHECK_STORE || off.includes(vendor)) continue
-    const how = lostOf(c.state)
-    if (how === null) { if (d.paused !== true) read.push({ key, vendor }) }
-    else if (how !== 'down') lost.push({ key, vendor })
+    if (lostOf(c.state) === null && d.paused !== true) read.push({ key, vendor })
   }
-  const once = (list: { key: string; vendor: string }[]) => list.filter((t, i) => list.findIndex(x => x.vendor === t.vendor) === i)
-  const reads = once(read)
-  return { read: reads.map(t => t.key), lost: once(lost).filter(t => !reads.some(r => r.vendor === t.vendor)).map(t => t.key) }
+  return read.filter((t, i) => read.findIndex(x => x.vendor === t.vendor) === i).map(t => t.key)
 }
 /** The tools the shown run was made to leave out, as the run recorded them: the setting may have changed since. */
 const shownOff = (ctx: Ctx): string[] => (ctx.data.todayScene.offTools ?? []).map(t => t.tool)
 /** The tools an Admin has switched off for the check now: what its next run leaves out. */
 export const checkOffNow = (ctx: Ctx): string[] => checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
 /** The tools the check reads, by the setting as it is now (`checkTools`): the routine row's logos. */
-export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx, checkOffNow(ctx)).read
+export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx, checkOffNow(ctx))
 /** One row of the built-in check's "Reads" list. `always`: the store, which the check can't run without. */
 export interface CheckRead { tool: string; name: string; always: boolean; on: boolean }
 /**
@@ -492,16 +485,6 @@ export const isHandled = (ctx: Ctx, p: Problem) => ranByAgent(ctx, p) && !p.part
 /** The problems a person hasn't set aside (snoozed, dismissed or chose not to send): what Today lists and every count uses. */
 export const visibleProblems = (ctx: Ctx): Problem[] => ctx.data.problems.filter(p => !ctx.agent.setAside[p.id])
 
-/**
- * The product's cards that need a look but have nothing to approve (the morning check's items and status
- * cards carry a placeholder draft, server/today/problem.ts). Pinned to the Act view, the product counts them as needing
- * the person, never as approved. The demo's cards all carry a draft at Act, so it has none.
- */
-export function lookIds(ctx: Ctx): string[] {
-  if (!ctx.noStages || flags(ctx).noData) return []
-  return visibleProblems(ctx).filter(p => !ctx.agent.approved[p.id] && !hasDraft(p) && !isHandled(ctx, p)).map(p => p.id)
-}
-
 export function pendingIds(ctx: Ctx): string[] {
   const { S, agent } = ctx
   if (flags(ctx).noData) return []
@@ -513,96 +496,6 @@ export function pendingIds(ctx: Ctx): string[] {
 
 /** What the agent did by itself, without its time: "Paused the variant at {at:time}. Customer emails wait" is "Paused the variant". */
 const doneLine = (done: Prose) => fmtProse({ text: done.text.split('. ')[0].replace(' at {at:time}', ''), times: done.times }, display())
-
-export function handled(ctx: Ctx) {
-  const list = ctx.data.problems.filter(p => ranByAgent(ctx, p))
-  return {
-    count: list.length,
-    // A no-break space after a number keeps "11 units" from splitting across lines.
-    summary: list.map(p => doneLine(p.done!)).join(' · ').replace(/(\d) (?=[a-z])/g, '$1\u00a0'),
-  }
-}
-
-export interface TodayEmptyState {
-  /** Run: show the overnight handled strip only when the agent actually handled at least one job. */
-  showHandledBanner: boolean
-  /** When no cards show: 'clear' when there are zero problems, 'aside' when every problem was set aside, else 'none'. */
-  emptyKind: 'none' | 'clear' | 'aside'
-  asideCount: number
-}
-
-export function todayEmptyState(ctx: Ctx): TodayEmptyState {
-  const shown = visibleProblems(ctx).length
-  const asideCount = ctx.data.problems.length - shown
-  return {
-    showHandledBanner: ctx.S === 2 && handled(ctx).count > 0,
-    emptyKind: shown > 0 ? 'none' : asideCount > 0 ? 'aside' : 'clear',
-    asideCount,
-  }
-}
-
-export interface TodayCopy {
-  greeting: string; headline: string; headSub: string; countLabel: string; sortLabel: string
-}
-
-export function todayCopy(ctx: Ctx): TodayCopy {
-  const { S } = ctx
-  const f = flags(ctx)
-  const n = pendingIds(ctx).length
-  const looks = lookIds(ctx).length
-  const h = handled(ctx).count
-  const shown = visibleProblems(ctx).length
-  const aside = ctx.data.problems.length - shown
-  const approvedN = ctx.data.problems.filter(p => ctx.agent.approved[p.id]).length
-  const total = ctx.data.problems.length
-  const { read, lost } = checkTools(ctx, shownOff(ctx))
-  const missed = lost.map(k => toolDetail(ctx.data, k).name)
-  // With nothing waiting in Act: say what happened to the drafts, so zero problems isn't labelled "all approved".
-  const doneLabel = total === 0 ? '' : aside === 0 ? 'all approved' : approvedN ? `${approvedN} approved, ${aside} set aside` : `${aside} set aside`
-  const runHeadline = h > 0 && n > 0
-    ? `${h} handled today. ${n} need${n === 1 ? 's' : ''} you.`
-    : h > 0
-      ? `${h} handled today. You're all caught up.`
-      : n > 0
-        ? `${n} ${n === 1 ? 'thing needs' : 'things need'} you today.`
-        : "You're all caught up."
-  const runCountLabel = n ? `${n} waiting on you` : total === 0 ? '' : h ? `${h} handled` : aside ? `${aside} set aside` : ''
-  const copy = [
-    {
-      headline: shown ? `${shown} ${shown === 1 ? 'thing needs' : 'things need'} you today.` : "You're all caught up.",
-      headSub: missed.length
-        ? `Your Inhouse agent read ${read.length} of your ${read.length + lost.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
-        : read.length
-          ? `Your Inhouse agent read ${listNames(read.map(k => toolDetail(ctx.data, k).name))}.`
-          // Cards but no connected list (the real client's tools read not landed or failed): nothing it can say for sure.
-          : '',
-      countLabel: shown ? `${shown} to look at` : '', sortLabel: 'Most urgent first',
-    },
-    {
-      headline: n && n === total ? (n === 1 ? '1 thing needs you. A draft is ready.' : `${n} things need you. Drafts are ready.`) : n ? `${n} left to approve today.`
-        : looks ? `${looks} ${looks === 1 ? 'thing needs' : 'things need'} you today.` : total && shown === total ? (total === 1 ? "Approved. You're all caught up." : `All ${total} approved.`) : "You're all caught up.",
-      headSub: 'Nothing goes out until you approve it. Money and customer messages ask you to look first.',
-      countLabel: n ? `${n} drafted and waiting` : looks ? `${looks} to look at` : doneLabel, sortLabel: 'Most urgent first',
-    },
-    {
-      headline: runHeadline,
-      headSub: 'Money and customer messages always wait for a person. Every step is logged and can be undone.',
-      countLabel: runCountLabel, sortLabel: 'Exceptions first',
-    },
-  ][S]
-  let headSub = copy.headSub, headline = copy.headline
-  if (f.paused) headSub = 'Your Inhouse agent is paused, so tasks, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
-  if (f.cap) headSub = 'Tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Drafts already waiting can still be approved.'
-  if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = "Your admins connect each tool. There's nothing to install." }
-  // The demo's Loading scenario is the morning check; in the product only the lists are being read: no claim, and
-  // the line keeps its height.
-  if (f.isLoading) {
-    if (ctx.data.status === 'loading') { headline = 'Your Inhouse agent is checking your tools.'; headSub = 'Your list appears as soon as the check finishes.' }
-    else { headline = '\u00a0'; headSub = '' }
-  }
-  const first = firstName(userName(ctx))
-  return { ...copy, headline, headSub, greeting: f.isFirst ? `Welcome, ${first}.` : `Good ${partOfDay(nowOf(), display())}, ${first}.` }
-}
 
 export type DraftMode = 'watch' | 'waiting' | 'approved' | 'handled'
 
@@ -819,7 +712,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     }
     // The morning line's tools are the ones the check read, and what it found is its routine's own last result, never the
     // cards on Today: another routine found some of them.
-    const { read } = checkTools(ctx, shownOff(ctx))
+    const read = checkTools(ctx, shownOff(ctx))
     const found = ctx.data.routines.find(r => r.id === morning.run?.routineId)?.last?.result
     // With no tool connected yet (day one), the morning check read nothing, so it has no line.
     if (read.length && found !== undefined) {
@@ -969,7 +862,7 @@ export const activeMode = (data: AgentData, saved: Record<string, string>, picke
 
 /** Fills the {read} and {readNames} placeholders in the sample morning-check text. */
 export function fillActivity(ctx: Ctx) {
-  const { read } = checkTools(ctx, shownOff(ctx))
+  const read = checkTools(ctx, shownOff(ctx))
   return (t: string) => t.replace('{read}', String(read.length))
     .replace('{readNames}', listNames(read.map(k => toolDetail(ctx.data, k).name)))
 }

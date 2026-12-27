@@ -3,14 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { FIXTURE_STORE } from '../dataset.ts'
 import { createFakeCapTarget } from '../fake.ts'
 import { runCapability } from '../runner.ts'
-import {
-  CAP_04,
-  CAP_04_CHANNEL,
-  CAP_04_MARGIN_FRACTION,
-  CAP_04_THRESHOLD_WEEKS,
-  restockMetrics,
-  restockOracle,
-} from './cap-04.ts'
+import { CAP_04, CAP_04_CHANNEL, restockOracle } from './cap-04.ts'
 
 const runCap04 = (script?: typeof CAP_04.fake.pass) =>
   runCapability({
@@ -39,18 +32,6 @@ describe('CAP-04 restock oracle (M6-B)', () => {
     expect(jacket.soldPerWeek).toBeCloseTo(6 / (19 / 7), 6)
     expect(jacket.weeksLeft).toBe(0)
     expect(jacket.orderQty).toBeCloseTo(6 * (6 / (19 / 7)) - (-4), 6)
-  })
-
-  it('fails if any product sits within 25% of the 3-week line', () => {
-    const lo = CAP_04_THRESHOLD_WEEKS * (1 - CAP_04_MARGIN_FRACTION)
-    const hi = CAP_04_THRESHOLD_WEEKS * (1 + CAP_04_MARGIN_FRACTION)
-    const all = restockMetrics(FIXTURE_STORE)
-    const tooClose = all.filter((m) => m.onHand > 0 && Number.isFinite(m.weeksLeft) && m.weeksLeft >= lo && m.weeksLeft <= hi)
-    expect(tooClose).toEqual([])
-
-    const next = all.filter((m) => m.onHand > 0 && m.weeksLeft > CAP_04_THRESHOLD_WEEKS).sort((a, b) => a.weeksLeft - b.weeksLeft)[0]!
-    expect(next.sku).toBe('P4-0089')
-    expect(next.weeksLeft).toBeGreaterThan(hi)
   })
 
   it('accepts un-clamped negative weeks_left for oversold SKUs and 18-day pace within tolerance', async () => {

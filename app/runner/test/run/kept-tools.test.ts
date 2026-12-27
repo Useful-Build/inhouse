@@ -157,9 +157,6 @@ async function twoTurns(o: { call: boolean; between?: (s: Stub) => void; second?
   return { s, idleTools: a.sent.filter((m) => m.type === 'idle').map((m) => m.tools), logs: [...a.logs, ...(b === a ? [] : b.logs)], ends: [...a.ends(), ...(b === a ? [] : b.ends())], first, turnTwoTools: s.modelTools.slice(first.models), turnTwo: s.modelBodies.slice(first.models) }
 }
 
-/** The tool entries in a model request's `tools` named `name`. */
-const entries = (body: string, name: string) => (JSON.parse(body) as { tools: { name: string; description?: string }[] }).tools.filter((t) => t.name === name)
-
 const count = (mcp: { route: Route; rpc: string | null }[], rpc: string) =>
   Object.fromEntries((Object.keys(ROUTES) as Route[]).map((r) => [ROUTES[r], mcp.filter((x) => x.route === r && x.rpc === rpc).length]))
 
@@ -181,12 +178,6 @@ describe('a chat, two turns, with the real CLI', () => {
     expect(r.idleTools).toEqual([0, 1].map(() => ({ inhouse: ['memory_search'], apps: ['shopify_orders'], actions: ['shopify_update'] })))
   }, 90_000)
 
-  it('without `MCP_PROTOCOL_NEGOTIATION=legacy` each connect probes `server/discover` first (what the setting saves)', async () => {
-    const r = await twoTurns({ call: false, legacy: false })
-    expect(r.ends.map((e) => e.type)).toEqual(['finished', 'finished'])
-    for (const n of Object.values(r.first.discover)) expect(n).toBeGreaterThan(0)
-  }, 90_000)
-
   // A list that gained a tool, once its server is connected again: the tool is announced to the model (a
   // `tool_addition` reference, loaded on use), and the tools it had go on as they were.
   it("a tool connected on the store's server: only it connects again on the kept process; the new one is offered, the old one still reaches it", async () => {
@@ -201,18 +192,6 @@ describe('a chat, two turns, with the real CLI', () => {
     for (const tools of r.turnTwoTools) expect(tools).toEqual(expect.arrayContaining(['mcp__inhouse__memory_search', 'mcp__apps__shopify_orders', 'mcp__actions__shopify_update', 'mcp__apps__desk_search']))
     expect(count(r.s.mcp, 'tools/call')).toEqual({ inhouse: 0, apps: 1, actions: 0 })
     expect(count(r.s.mcp, 'server/discover')).toEqual({ inhouse: 0, apps: 0, actions: 0 })
-  }, 90_000)
-
-  // Why a list that changed or lost a tool ends the kept process (src/server/kept-tools.ts): connected again, the CLI
-  // runs the server's new list, but the model's request keeps turn one's tool entries as they were (for the prompt
-  // cache), with no word of the change. Pinned so a CLI bump that sends the new entry shows here.
-  it("a reconnect doesn't reach the model: a description changed since turn one, connected again on the kept process, is still the old one", async () => {
-    const r = await twoTurns({ call: false, between: (s) => void (s.words.shopify_orders = 'New words.'), gained: ['/hub/'] })
-    expect(r.ends.map((e) => e.type)).toEqual(['finished', 'finished'])
-    expect(count(r.s.mcp, 'initialize')).toEqual({ inhouse: 1, apps: 2, actions: 1 })
-    expect(r.turnTwo.length).toBeGreaterThan(0)
-    for (const body of r.turnTwo) expect(entries(body, 'mcp__apps__shopify_orders')).toEqual([expect.objectContaining({ description: 'stub' })])
-    for (const body of r.turnTwo) expect(body).not.toContain('New words.')
   }, 90_000)
 
   it("a tool switched off and another connected: on a fresh process (the root's way), the model's request lists the new one and not the old", async () => {

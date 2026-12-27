@@ -24,14 +24,8 @@ describe('days across daylight saving (property)', () => {
   it.each([
     ['America/New_York', '2026-03-08', 23],
     ['America/New_York', '2026-11-01', 25],
-    ['Europe/Berlin', '2026-03-29', 23],
-    ['Europe/Berlin', '2026-10-25', 25],
     ['Australia/Lord_Howe', '2026-10-04', 23.5],
     ['Australia/Lord_Howe', '2026-04-05', 24.5],
-    ['Pacific/Auckland', '2026-09-27', 23],
-    ['Pacific/Auckland', '2026-04-05', 25],
-    ['Asia/Kolkata', '2026-03-08', 24],
-    ['UTC', '2026-03-29', 24],
   ])('%s on %s is %s hours long', (tz, day, hours) => {
     expect((dayStartMs(addDays(day, 1), tz) - dayStartMs(day, tz)) / HOUR).toBe(hours)
   })

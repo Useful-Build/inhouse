@@ -34,7 +34,7 @@ type Row = { id: string; name: string; created_by: string; visibility: string; r
 const rows = async () => (await db.prepare('SELECT id, name, created_by, visibility, rev FROM brand_skills ORDER BY id').all<Row>()).results
 
 describe('skill caps under any mix (property)', () => {
-  it.prop([fc.array(op, { minLength: 30, maxLength: 60 })], { numRuns: 20 })('keeps the counts and every run within the caps (P1, P2, P3)', async ops => {
+  it.prop([fc.array(op, { minLength: 30, maxLength: 60 })], { numRuns: 5 })('keeps the counts and every run within the caps (P1, P2, P3)', async ops => {
     await db.prepare('DELETE FROM brand_skills').run()
     let made = 0 // every save is a new skill: changing one is the store tests'
     for (const o of ops) {

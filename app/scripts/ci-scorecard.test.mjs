@@ -202,7 +202,7 @@ describe('shadow selection misses (CH-42)', () => {
   test('a runner failure outside the image steps, or a desktop failure, is no miss', () => {
     const noImage = { ...all, runner_image: false, cross_engine: false }
     expect(shadowMisses(noImage, [{ name: 'runner', step: 'Run npm test' }, { name: 'e2e (1/4)' }], [fail('desktop', 'e2e/today.spec.ts')]).misses).toEqual([])
-    expect(shadowMisses(noImage, [{ name: 'runner', step: 'Run docker build -f Dockerfile -t inhouse-runner:ci ..' }], []).misses).toHaveLength(1)
+    expect(shadowMisses(noImage, [{ name: 'runner (image)', step: 'Run docker build -f Dockerfile -t inhouse-runner:ci ..' }], []).misses).toHaveLength(1)
   })
 
   test('a unit failure that names no test is unclassified when a unit project was skipped', () => {
@@ -212,7 +212,7 @@ describe('shadow selection misses (CH-42)', () => {
   })
 
   test('only unit, runner and the e2e quarters are read', () => {
-    expect(['unit', 'unit (2/4)', 'runner', 'e2e (3/4)'].every(name => shadowRelevant({ name }))).toBe(true)
+    expect(['unit', 'unit (2/4)', 'runner', 'runner (checks)', 'e2e (3/4)'].every(name => shadowRelevant({ name }))).toBe(true)
     expect(['hub', 'test-build (api)', 'fast', 'inventory'].some(name => shadowRelevant({ name }))).toBe(false)
   })
 

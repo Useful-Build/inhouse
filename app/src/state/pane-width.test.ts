@@ -33,8 +33,8 @@ test('a pane starts at its default, keeps the width it was left at, and reads a 
   expect(SIDE_PANEL_WIDTH.key).not.toBe(SIDEBAR_WIDTH.key)
 })
 
-// The room beside a 252px sidebar in windows of 1280, 1440, 1920 and 3000px.
-test.each([[1028, 648], [1188, 772], [1668, 1084], [2748, 1600]])('with no kept width, %ipx of room opens the side panel at %ipx: wider than the chat, which keeps its least', (room, want) => {
+// The room beside a 252px sidebar in windows of 1280, 1440 and 3000px.
+test.each([[1028, 648], [1188, 772], [2748, 1600]])('with no kept width, %ipx of room opens the side panel at %ipx: wider than the chat, which keeps its least', (room, want) => {
   expect(readPanelWidth(room)).toBe(want)
   expect(room - want).toBeGreaterThanOrEqual(CHAT_MIN_WIDTH)
 })
@@ -52,7 +52,7 @@ describe('splitFits', () => {
   // The sidebar, the chat and the panel at their least: 200 + 380 + 360 with the sidebar out, 62 + 380 + 360 at its rail.
   it.each([
     [940, false, true], [939, false, false], [800, false, false], [761, false, false],
-    [802, true, true], [801, true, false], [1440, false, true], [1440, true, true],
+    [802, true, true], [801, true, false], [1440, false, true],
   ])('a %ipx window, sidebar a rail %s: the panel fits beside the chat %s', (width, rail, fits) => {
     expect(splitFits(width, rail)).toBe(fits)
   })

@@ -1,4 +1,4 @@
-// PR0's proof that the test build serves the product SPA under the enforced CSP (the guard fails the test on any
+// Proof that the test build serves the product SPA under the enforced CSP (the guard fails the test on any
 // violation or a document without the header). Later phases' `real` specs sign in with `signIn`.
 import { appOrigin, expect, test } from '../support/test-build/index.js'
 

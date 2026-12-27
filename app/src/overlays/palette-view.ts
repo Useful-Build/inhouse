@@ -7,7 +7,7 @@ export type PaletteFilter = (typeof FILTERS)[number]
 export const FILTER_LABEL: Record<PaletteFilter, string> = { all: 'All', pages: 'Pages', tasks: 'Tasks', settings: 'Settings', actions: 'Actions' }
 
 /** How many of the newest tasks All shows before the person types. */
-export const RECENT_TASKS = 3
+const RECENT_TASKS = 3
 
 export type PaletteGroup<T> =
   | { kind: 'actions' | 'pages' | 'settings'; heading?: string }

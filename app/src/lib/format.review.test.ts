@@ -15,7 +15,6 @@ await (await import('../agent/testing/warm-engine')).warmMockEngine()
 const { DEMO_START } = await import('../agent/demo-clock')
 const F = await import('./format')
 const { display } = await import('../state/display')
-const { activityRows, draftView, handled } = await import('../state/derive')
 const d = display()
 const STATE_KEY = 'inhouse.demo.v2'
 
@@ -48,26 +47,5 @@ describe('item 7: what the agent did, its note and Activity\'s "by" are sentence
     expect(F.fmtProse({ text: 'Paused at {at:time}. New date: {at:weekday}', times: { at } }, d)).toBe(`Paused at ${F.fmtTime(at, d)}. New date: ${F.fmtWeekday(at, d)}`)
     expect(() => F.fmtProse({ text: 'Paused at {at:time}', times: {} }, d)).toThrow()
     expect(() => F.fmtProse({ text: 'Paused at {at}', times: { at } }, d)).toThrow()
-  })
-
-  // What the screens showed before the split (the sample prose as it was, with the no-break space before AM).
-  // Only the restock is left (the variant pause, the Kestrel chase and the ShipBob ask are acts the product can't take).
-  const BEFORE = {
-    returns: 'Restocked 11 units at 6:10\u00a0AM',
-  }
-  // The demo no longer shows Run, but derive.ts still words what the agent did by itself at S 2.
-  test('the sentences read as they did, in Run', () => {
-    const agent = new MockAgent()
-    agent.setDemo({ scenario: 'Normal' })
-    const data = agent.read()
-    const shown = Object.fromEntries(data.problems.filter(p => p.done).map(p => [p.id, F.fmtProse(p.done!, d)]))
-    expect(shown).toEqual(BEFORE)
-    const ctx = { S: 2 as const, scenario: 'Normal' as const, agent: agent.getSnapshot(), data }
-    // The oversell is a finding (the agent never pauses a variant), so no draft carries a Run note any more.
-    for (const p of data.problems) expect(draftView(ctx, p.id).doneNote, p.id).toBeNull()
-    expect(handled(ctx).summary.replace(/\s/g, ' ')).toContain('Restocked 11 units')
-    const rows = activityRows(ctx)
-    expect(rows.find(r => r.text.replace(/\s/g, ' ') === 'Restocked 11 units')?.t).toBe('6:10\u00a0AM')
-    expect(rows.find(r => r.text.startsWith('Refund of $64.00 on order 4807'))?.by).toBe('Drafted by Inhouse agent, approved by Sam Mercer at 10:12\u00a0AM.')
   })
 })

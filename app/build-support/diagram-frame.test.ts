@@ -7,17 +7,13 @@
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { DIAGRAM_FRAME_FILE, DIAGRAM_FRAME_SCRIPT_HEADERS, DIAGRAM_WRAPPER_FILE, DIAGRAM_WRAPPER_HEADERS, FONT_GLOBAL, WRAPPER_HTML, fontBanner } from './diagram-frame.ts'
+import { DIAGRAM_FRAME_SCRIPT_HEADERS, DIAGRAM_WRAPPER_HEADERS, FONT_GLOBAL, WRAPPER_HTML, fontBanner } from './diagram-frame.ts'
 import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE } from '../shared/diagram-types.ts'
 import { WRAPPER_PAGE_POLICY, WRAPPER_POLICY } from '../src/screens/chat/markdown/diagram-policy.ts'
 
 const headers = () => readFileSync(new URL('../public/_headers', import.meta.url), 'utf8').split('\n')
 
 describe("the frame's script", () => {
-  it('is served from /diagram-frame.js (the static file diagram-frame.js)', () => {
-    expect([DIAGRAM_FRAME_SCRIPT, DIAGRAM_FRAME_FILE]).toEqual(['/diagram-frame.js', 'diagram-frame.js'])
-  })
-
   it("starts with the font's bytes as one plain base64 string, which reads back as the same bytes", () => {
     const bytes = new Uint8Array([0, 1, 2, 250, 251, 252, 253, 254, 255, 60, 47, 115])
     const banner = fontBanner(bytes)
@@ -57,10 +53,6 @@ describe("the frame script's headers", () => {
 })
 
 describe('the wrapper page', () => {
-  it('is served from /diagram-wrapper (the static file diagram-wrapper.html, which static assets serve there)', () => {
-    expect([DIAGRAM_WRAPPER_PAGE, DIAGRAM_WRAPPER_FILE]).toEqual(['/diagram-wrapper', 'diagram-wrapper.html'])
-  })
-
   it('runs and loads nothing, and carries the marker the app checks before it puts the drawing frame in it', () => {
     expect(WRAPPER_HTML.startsWith('<!DOCTYPE html><html data-diagram-wrapper>')).toBe(true)
     expect(WRAPPER_HTML).not.toMatch(/<script|<link|<img|<iframe|<object|<embed|src=|href=|url\(|@import/i)

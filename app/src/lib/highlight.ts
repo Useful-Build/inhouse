@@ -59,7 +59,10 @@ export async function highlight(code: string, lang: Lang): Promise<Token[][] | n
   if (code.length > HIGHLIGHT_MAX_CHARS) return null
   const h = await core()
   if (!h.getLoadedLanguages().includes(lang)) await h.loadLanguage(GRAMMARS[lang]())
-  const { tokens } = h.codeToTokens(code, { lang, theme: 'inhouse', tokenizeMaxLineLength: HIGHLIGHT_MAX_LINE })
+  // No time limit per line: Shiki's 500 ms stops in the middle of a line and paints the rest in the colour it was on, and
+  // the first line of a language also compiles its patterns, which takes a busy computer that long. The line length above
+  // bounds the work.
+  const { tokens } = h.codeToTokens(code, { lang, theme: 'inhouse', tokenizeMaxLineLength: HIGHLIGHT_MAX_LINE, tokenizeTimeLimit: 0 })
   return tokens.map(line => {
     const out: Token[] = []
     for (const t of line) {

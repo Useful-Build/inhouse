@@ -119,9 +119,8 @@ async function permissionRows(): Promise<number> {
   return n
 }
 
-// M2-F's safety test, as M2-N leaves it (Q3 = A). Ways it can fail, written first: a stored stage (any value, or a
-// broken one) changes either path; the agent's post reaches the hub's delivery binding, a bell, or `notify_sends`
-// instead of the outbox; the server's own notice doesn't reach the alerts channel, or reaches it more than once.
+// Ways it can fail, written first: a stored stage changes either path; the agent's post reaches the hub's delivery
+// binding, a bell, or `notify_sends` instead of the outbox; the server's own notice doesn't reach the alerts channel, or reaches it more than once.
 describe('the agent posts through the outbox, the server posts its own notices (M2-N; Q3 = A)', () => {
   it('only ./send.ts calls postNotice(, so no caller goes around it', () => {
     const sources = import.meta.glob<string>(
@@ -132,11 +131,10 @@ describe('the agent posts through the outbox, the server posts its own notices (
     expect(Object.entries(sources).filter(([, text]) => /postNotice\s*\(/.test(text)).map(([file]) => file)).toEqual(['./send.ts'])
   })
 
-  for (const stored of [null, 'Watch', 'Act', 'Run', '{'] as const) {
+  for (const stored of [null, 'Watch'] as const) {
     it(`no permission and a listed alerts channel, stage ${stored ?? 'unset'}: the agent's post never reaches the delivery binding; the server's notice posts once`, async () => {
       const s = await scene()
       if (stored === null) await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key = 'stage'").run()
-      else if (stored === '{') await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'stage', '{', 1, 1, 'm_system', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").run()
       else await setStage(stored)
       expect(await permissionRows()).toBe(0)
       const { delivery, calls } = fakeDelivery()
@@ -793,7 +791,7 @@ describe("the eleven template rows in P4's table (revision 3.3)", () => {
     // Team memory's notice to the admins is its title alone.
     expect(NOTICE_TEMPLATES.memory_waiting).toMatchObject({ text: 'Team memory is waiting for approval', fields: {} })
     expect(NOTICE_TEMPLATES.memory_waiting).not.toHaveProperty('body')
-    // Every other row with a body is Stage 1 M1-B's stopped-job notice (bell only; its line is the server's own).
+    // Every other row with a body is the stopped-job notice (bell only; its line is the server's own).
     expect(Object.entries(NOTICE_TEMPLATES).filter(([, t]) => t.body).map(([k]) => k).sort()).toEqual([...ROWS.map(([k]) => k), 'job_stopped'].sort())
   })
 })

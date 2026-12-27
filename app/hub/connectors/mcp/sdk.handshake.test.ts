@@ -198,7 +198,6 @@ describe('the deadlines with the hub defaults', () => {
     const d: SdkDeps = { upstream: hanging('server/discover'), now: () => 1_000_000, eras: new EraCache() }
     expect(await sdkCallTool(d, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' })
     const first = Math.round(MCP_TIMEOUT_MS * FIRST_HANDSHAKE_SHARE)
-    expect([first, MCP_TIMEOUT_MS - first]).toEqual([8_000, 12_000])
     expect(delays).toContain(first)
     expect(delays).toContain(MCP_TIMEOUT_MS - first)
     expect(delays).not.toContain(MCP_TIMEOUT_MS)

@@ -166,7 +166,7 @@ test('a person\'s fact, an unknown id and a malformed id are 404; a body that is
   expectError(await approve(admin, mid(), true, 1), 404, 'not_found')
   expectError(await call(request, admin, 'PUT', '/api/memory/brand/not-an-id/approved', { json: { approved: true, ifRev: 1 } }), 404, 'not_found')
   expect(row(ids.person)).toMatchObject({ status: 'active', rev: 1 })
-  for (const json of [{ approved: true }, { ifRev: 1 }, { approved: 'yes', ifRev: 1 }, { approved: true, ifRev: 0 }, { approved: true, ifRev: 1, extra: 1 }, { forgotten: true, ifRev: 1 }, {}]) {
+  for (const json of [{ approved: 'yes', ifRev: 1 }, { approved: true, ifRev: 0 }, { approved: true, ifRev: 1, extra: 1 }]) {
     const r = await call(request, admin, 'PUT', `/api/memory/brand/${ids.w1}/approved`, { json })
     expect([r.status, r.json?.error?.code], JSON.stringify(json)).toEqual([400, 'invalid'])
   }

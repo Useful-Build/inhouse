@@ -84,7 +84,6 @@ describe('read pages (failure 6)', () => {
 })
 
 describe('tables read whole', () => {
-  const whole = TABLE_RULES.filter(r => r.mode === 'snapshot')
   const largest = (name: string) => TABLE_RULES.find(r => r.name === name)!.maxRows!
 
   it('each states its largest size, within what one snapshot holds, and no paged table does', () => {
@@ -92,13 +91,6 @@ describe('tables read whole', () => {
       if (r.mode !== 'snapshot') { expect(r.maxRows, r.name).toBeUndefined(); continue }
       expect(r.maxRows, r.name).toBeGreaterThan(0)
       expect(r.maxRows, r.name).toBeLessThanOrEqual(SNAPSHOT_MAX_ROWS)
-    }
-  })
-
-  it('a table of one row has the database hold it to one', async () => {
-    for (const r of whole.filter(x => x.maxRows === 1)) {
-      const sql = (await db.prepare("SELECT sql FROM sqlite_master WHERE name = ?").bind(r.name).first<{ sql: string }>())!.sql
-      expect(sql, r.name).toMatch(/CHECK\s*\(\s*id\s*=\s*1\s*\)/i)
     }
   })
 

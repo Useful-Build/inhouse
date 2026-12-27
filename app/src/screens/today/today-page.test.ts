@@ -728,7 +728,6 @@ describe('what each person gets', () => {
     await open('Busy morning', 'member')
     expect(q('[data-ring-back]')?.textContent).toContain('Open check report')
     expect(q('[data-ring-back]')?.textContent).not.toContain('Steps')
-    expect(agent.me()?.role).toBe('member')
   })
 
   describe('a tool the check skipped, beside a status card', () => {

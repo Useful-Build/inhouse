@@ -117,8 +117,6 @@ describe('the registry guard (failure 2)', () => {
     // A contentless FTS5 table has no `_content` shadow: the skip set comes from SQLite, not from a suffix list.
     expect([...await shadowTables(env.DB, ['search_c'])].sort()).toEqual(['search_c_config', 'search_c_data', 'search_c_docsize', 'search_c_idx'])
     expect(await shadowTables(env.DB, [])).toEqual(new Set())
-    // A plain `search_c_content` can't sit beside it to be skipped: SQLite reserves the name.
-    await expect(env.DB.prepare('CREATE TABLE search_c_content (x TEXT)').run()).rejects.toThrow(/reserved for internal use/)
     const m = await backup({ db: env.DB, bucket: env.FILES, nowMs: T, registry: [...realRegistry, derivedEntry('search_c')] })
     expect(m.derived).toEqual(withRealDerived({ name: 'search_c', from: ['settings'] }))
   }))

@@ -11,7 +11,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs'
-import { composerHeight, composerOpen, FIELD_GROWTH_MAX, flexRoom, OPEN_HEIGHT, REST_HEIGHT, type OpenHolds } from './composer-open'
+import { composerHeight, composerOpen, FIELD_GROWTH_MAX, OPEN_HEIGHT, REST_HEIGHT, type OpenHolds } from './composer-open'
 
 const params = { numRuns: runs('default') }
 const holds = fc.record({
@@ -116,17 +116,4 @@ describe('composerHeight', () => {
         if (rawExtra >= FIELD_GROWTH_MAX) expect(h).toBe(composerHeight(true, above, FIELD_GROWTH_MAX))
       }
     })
-})
-
-describe('flexRoom', () => {
-  test.prop([fc.integer({ min: 1, max: 300 })], params)('the field at rest and the open tools stack both end clear of the model, whatever its width', model => {
-    const { fieldRest, toolsEnd } = flexRoom(model)
-    // The model's left edge: 8px in at rest, 10px open, past Send and Dictate (36px each, 4px apart) and its own width.
-    expect(fieldRest).toBe(8 + 36 + 4 + 36 + 4 + model + 2)
-    expect(toolsEnd).toBe(10 + 36 + 4 + 36 + 4 + model + 4)
-  })
-
-  test('with no model picker, the room ends at Dictate', () => {
-    expect(flexRoom(0)).toEqual({ fieldRest: 86, toolsEnd: 90 })
-  })
 })

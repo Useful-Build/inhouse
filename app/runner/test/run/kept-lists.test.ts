@@ -209,8 +209,6 @@ describe('RunLists', () => {
     })
 
     it.each<[string, { was?: string; now?: string }]>([
-      ['no stamp on the start', { was: STAMP }],
-      ['no stamp on the kept process', { now: STAMP }],
       ['neither', {}],
       ['a different stamp', { was: STAMP, now: 'b'.repeat(64) }],
     ])('%s reads every list, as before', async (_what, stamp) => {

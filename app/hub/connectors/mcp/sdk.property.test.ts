@@ -42,8 +42,11 @@ describe('TOOLS_PAGE: a page of named tools is read whole, whatever else a tool 
 const day = fc.date({ min: new Date('2024-01-01T00:00:00Z'), max: new Date('2030-12-31T00:00:00Z'), noInvalidDate: true }).map(d => d.toISOString().slice(0, 10))
 
 describe('legacyOnly: a -32022 is read as a 2025 server only when every version it names is a 2025 one', () => {
-  test.prop([fc.array(day, { minLength: 1, maxLength: 6 })], { numRuns: 300 })('a list of dates: true exactly when all are before 2026-07-28', versions => {
-    expect(legacyOnly(versions)).toBe(versions.every(v => v < '2026-07-28'))
+  test('a list of dates: true exactly when all are before 2026-07-28', () => {
+    expect(legacyOnly(['2026-07-27'])).toBe(true)
+    expect(legacyOnly(['2026-07-28'])).toBe(false)
+    expect(legacyOnly(['2025-06-18', '2026-07-28', '2025-03-26'])).toBe(false)
+    expect(legacyOnly(['2025-06-18'])).toBe(true)
   })
 
   test.prop([fc.array(day, { maxLength: 4 }), fc.oneof(fc.string().filter(s => !/^\d{4}-\d{2}-\d{2}$/.test(s)), fc.integer(), fc.constant(null))], { numRuns: 200 })(

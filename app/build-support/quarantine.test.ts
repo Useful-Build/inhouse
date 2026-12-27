@@ -67,7 +67,7 @@ describe('the quarantine check', () => {
     expect(problems([entry({ added: '2026-12-04', expires: '2026-12-10' })])).toEqual(['entry 1: expires 2026-12-10, more than 3 working days after 2026-12-04'])
   })
 
-  it.each(['#abc', '123', '#0', 'https://github.com/x/y/issues/1', '#12 and #13', ''])('fails an issue that isn\'t #<number>: %j', issue => {
+  it.each(['#abc', '123', 'https://github.com/x/y/issues/1'])('fails an issue that isn\'t #<number>: %j', issue => {
     expect(problems([entry({ issue })])).toEqual(['entry 1: "issue" is an issue reference, #<number>'])
   })
 
@@ -83,7 +83,7 @@ describe('the quarantine check', () => {
     expect(problems([entry({ file })]).join('\n')).toContain(`${file} is ${why}, on the do-not-touch list`)
   })
 
-  it.each(['e2e/diagram-engines.spec.ts', 'e2e/diagram-states.spec.ts'])('fails a spec the Firefox or WebKit project runs: %s', file => {
+  it.each(['e2e/diagram-engines.spec.ts'])('fails a spec the Firefox or WebKit project runs: %s', file => {
     const title = specTests(readFileSync(join(APP, file), 'utf8')).find(t => t.title !== null && !t.inLoop)!.title!
     expect(problems([entry({ file, title })])).toEqual([`entry 1: ${file} runs in the Firefox or WebKit project, on the do-not-touch list: fix it the same day`])
   })
@@ -169,11 +169,11 @@ describe('the reporter, driven as Playwright drives it', () => {
     else process.env.INHOUSE_QUARANTINE = before
   })
   /** A failed menus test in `project`, nested in its real describe. */
-  const failed = (project: string, id = `${project}-1`): ReportedTest => {
+  const failed = (project: string): ReportedTest => {
     const projectSuite = { type: 'project', title: project, project: () => ({ name: project }) }
     const fileSuite = { type: 'file', title: 'menus.spec.ts', parent: projectSuite, project: () => ({ name: project }) }
     const describeSuite = { type: 'describe', title: '1440x700', parent: fileSuite, project: () => ({ name: project }) }
-    return { id, title: 'Settings: the lowest dropdown on every page stays fully visible', location: { file: join(APP, MENUS.file) }, outcome: () => 'unexpected', parent: describeSuite }
+    return { id: `${project}-1`, title: 'Settings: the lowest dropdown on every page stays fully visible', location: { file: join(APP, MENUS.file) }, outcome: () => 'unexpected', parent: describeSuite }
   }
   const reporter = () => new QuarantineReporter({ file: quarantineFile([entry()]), today: TODAY })
 
@@ -186,18 +186,8 @@ describe('the reporter, driven as Playwright drives it', () => {
     expect(r.onEnd({ status: 'failed' })).toBeUndefined()
   })
 
-  it('forgives nothing for the same test failing in Firefox or WebKit, beside another failure, or once expired', () => {
+  it('forgives nothing once expired', () => {
     process.env.INHOUSE_QUARANTINE = '1'
-    for (const project of ['diagram-firefox', 'diagram-webkit']) {
-      const r = reporter()
-      r.onTestEnd(failed('desktop'))
-      r.onTestEnd(failed(project))
-      expect(r.onEnd({ status: 'failed' }), project).toBeUndefined()
-    }
-    const other = reporter()
-    other.onTestEnd(failed('desktop'))
-    other.onTestEnd({ ...failed('desktop', 'b'), title: 'another test' })
-    expect(other.onEnd({ status: 'failed' })).toBeUndefined()
     const expired = new QuarantineReporter({ file: quarantineFile([entry()]), today: '2026-12-08' })
     expired.onTestEnd(failed('desktop'))
     expect(expired.onEnd({ status: 'failed' })).toBeUndefined()

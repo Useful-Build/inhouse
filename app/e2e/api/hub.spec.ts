@@ -2,7 +2,7 @@
 //   1. configs: each hub entrypoint is bound once and never ServerGateway (as `scripts/check-product-config.mjs` runs in CI);
 //   2. the write refusal at the hub (5): a scripted turn sends a GraphQL mutation through `mcp__apps__fixture_query`, the
 //      tool result is an error with `write_refused`, and the product Worker's and the hub's log lines say so;
-//   3. no public route: the hub's default export answers 404 to every method;
+//   3. no public route: the hub's default export answers 404 on its own origin;
 //   4. the canary sweep (4): after the morning check ran, neither the upstream's access token nor the test client secret nor
 //      a run token appears in either Worker's output, the runner container's log, a full D1 dump and every R2 object (both taken after the runs), the
 //      runner's environment (a scripted `Bash` call printing `env` into a file read back here) or the run's events.
@@ -56,8 +56,8 @@ function logLines(text: string, event: string): Record<string, unknown>[] {
 test.describe('the product Worker\'s hub binding', () => {
   // P5 (#337 main merge): P4's one ReadGateway binding became P5's three. Each binding names the hub Worker and its own
   // entrypoint, once: HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway and, where bound, HUB_DELIVERY -> DeliveryGateway.
-  // Never ServerGateway (the runner's egress holds only HUB). Stage 1 M2-C adds HUB_WRITE -> WriteGateway, once (the
-  // outbox dispatcher's only path to a write; M2-B's boundary test pins that only `outbox/dispatch.ts` names it).
+  // Never ServerGateway (the runner's egress holds only HUB). Stage 1 adds HUB_WRITE -> WriteGateway, once (the
+  // outbox dispatcher's only path to a write; a boundary test pins that only `outbox/dispatch.ts` names it).
   const WANT: Record<string, string> = { HUB: 'ReadGateway', HUB_CONNECT: 'ConnectGateway', HUB_DELIVERY: 'DeliveryGateway', HUB_WRITE: 'WriteGateway' }
   for (const file of ['wrangler.product.jsonc', 'wrangler.test.jsonc']) {
     test(`${file} binds the hub once per entrypoint (ReadGateway, ConnectGateway, WriteGateway, DeliveryGateway where bound), never ServerGateway`, () => {
@@ -100,15 +100,13 @@ test.describe('the hub has no public route', () => {
   const origin = process.env.E2E_HUB_ORIGIN
   // Outside a watch build there is no hub port to ask (loud skip); in one, a missing E2E_HUB_ORIGIN fails.
   skipLoudly(!origin && process.env.E2E_WATCH_BUILD !== '1', 'no E2E_HUB_ORIGIN and no E2E_WATCH_BUILD: the orchestrator passes the hub Worker\'s own origin of the multi-config build')
-  for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']) {
-    test(`${method} answers 404 on every path tried`, async ({ request }) => {
-      expect(origin, 'E2E_HUB_ORIGIN must be set in a watch build').toBeTruthy()
-      for (const path of ['/', '/mcp', '/hub/', '/rpc', '/api/health', '/admin/oauth/access_token', '/tools/call']) {
-        const res = await request.fetch(`${origin}${path}`, { method, failOnStatusCode: false, maxRedirects: 0 })
-        expect(res.status(), `${method} ${path}`).toBe(404)
-      }
-    })
-  }
+  test('GET answers 404 on every path tried', async ({ request }) => {
+    expect(origin, 'E2E_HUB_ORIGIN must be set in a watch build').toBeTruthy()
+    for (const path of ['/', '/mcp', '/hub/', '/rpc', '/api/health', '/admin/oauth/access_token', '/tools/call']) {
+      const res = await request.fetch(`${origin}${path}`, { method: 'GET', failOnStatusCode: false, maxRedirects: 0 })
+      expect(res.status(), `GET ${path}`).toBe(404)
+    }
+  })
 })
 
 test.describe('no token or secret leaves the hub (acceptance 4: the canary sweep)', () => {

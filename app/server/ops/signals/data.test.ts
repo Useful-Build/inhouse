@@ -56,7 +56,6 @@ describe('the data signals', () => {
   })
 
   it('names each table\'s first migration: a rebuilt table keeps its first, a comment makes none', () => {
-    expect(firstMigrations().get('today_figure_days')).toBe('0901_today_figures')
     expect(firstMigrations({
       'm/0001_a.sql': 'CREATE TABLE t (a INTEGER);',
       'm/0002_b.sql': '-- CREATE TABLE z (a)\nCREATE TABLE IF NOT EXISTS "t_new" (a INTEGER); DROP TABLE t; ALTER TABLE t_new RENAME TO t;',

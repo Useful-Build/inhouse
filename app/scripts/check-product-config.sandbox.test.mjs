@@ -42,7 +42,6 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { checkSandboxConfig, EVAL_TEST_HUB_VARS, EVAL_WRITE_LOG_BINDING, parseSandboxMode, readSandboxConfig, stripJsonc } from './check-product-config.mjs'
 

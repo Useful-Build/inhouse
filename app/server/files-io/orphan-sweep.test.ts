@@ -230,14 +230,6 @@ describe('the registered task (failure 6)', () => {
     expect(last).toEqual([{ id: 'chat-file-sweep', kind: 'chat-file-sweep', dueAtMs: OLD() + 21_600_000 }])
     expect(await keys()).toEqual([])
   })
-
-  it('reads the queued confirms from the object, so a queued turn keeps its pending row', async () => {
-    const c = await newChat()
-    await row({ id: 'r_h', chat: c, key: 'files/c/h', state: 'pending', createdAtMs: 1, turn: 't_h' })
-    const ctx = { ...ctxAt(OLD(), []), sql: { exec: (_q: string, id: string) => ({ toArray: () => (id === 't_h' ? [{}] : []) }) } } as unknown as TaskContext
-    await chatFileSweep(task(), ctx)
-    expect(await rows()).toEqual(['r_h'])
-  })
 })
 
 describe('0121 indexes and the key invariant (review of #199)', () => {

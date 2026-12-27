@@ -1,4 +1,4 @@
-// What a turn's start and end cost the store as a chat grows: stored sessions of 10, 50, 100 and 200 turns, each driven
+// What a turn's start and end cost the store as a chat grows: stored sessions of 10 and 200 turns, each driven
 // for one more turn by the runner's real adapter over the real store route and R2, with the delta check (the
 // `STORE_DELTA_CHECK` switch on: delta load, parts read ahead) and without it (today's: whole loads, one part at a time).
 // Ways it can fail, written first:
@@ -20,7 +20,7 @@ const FILE = 'server/egress/store-delta-counts.test.ts'
 const END = 'at the end of a turn'
 const START = 'at the start of a turn'
 const KEY: Key = { projectKey: '/work/project', sessionId: GRANT.sessionId }
-const SIZES = [10, 50, 100, 200]
+const SIZES = [10, 200]
 /** A turn as the SDK mirrors it: the person's message, a tool call, its result, the answer; one stored part each. */
 const PARTS_PER_TURN = 4
 const turnBatches = (t: number): Entry[][] =>

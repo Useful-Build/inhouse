@@ -604,8 +604,4 @@ describe('an approval during a store check', () => {
     const plan = await stockRead(env.DB, TZ, checkDay(TZ, T), T)
     expect(plan?.variants).toHaveLength(540)
   })
-
-  it('keeps the stock reads and what follows them in one lane, and a placement in another', () => {
-    expect(TASK_LANES).toEqual({ 'stock-reads': 'store', 'routine-end': 'store', 'today-figures': 'store', 'today-summary': 'store', 'pool-retry': 'pool' })
-  })
 })

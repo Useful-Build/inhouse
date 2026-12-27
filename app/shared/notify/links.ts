@@ -64,12 +64,6 @@ function checkRun(link: RunLinkInput): RunLinkInput | null {
   return link.kind === 'run' && APP_ID.test(link.routineId) && APP_ID.test(link.chatId) ? link : null
 }
 
-/** The app path for a run (Slack composes `APP_ORIGIN + path`); null for an unusable one. */
-export function runLinkPath(link: RunLinkInput): string | null {
-  const ok = checkRun(link)
-  return ok ? `/#/routines/${ok.routineId}/runs/${ok.chatId}` : null
-}
-
 /** The bell's link for a run: Routines, with the run named. Throws on ids the app never makes (a server bug). */
 export function runBellLink(link: RunLinkInput): BellLink {
   const ok = checkRun(link)

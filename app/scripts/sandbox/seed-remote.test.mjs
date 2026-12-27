@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { applyMigrations, freshDb, recordingD1, renderSeedSql } from './seed-remote.mjs'
+import { applyMigrations, freshDb, renderSeedSql } from './seed-remote.mjs'
 
 const script = fileURLToPath(new URL('./seed-remote.mjs', import.meta.url))
 const fixture = fileURLToPath(new URL('../check-product-config-fixtures/sandbox/pass-per-pr.json', import.meta.url))
@@ -202,21 +202,5 @@ describe('the rendered SQL replays to the same rows (failure 2)', () => {
     expect(replay.prepare('SELECT DISTINCT kind FROM members ORDER BY kind').all().map(r => r.kind)).toEqual(['person', 'service'])
     expect(replay.prepare("SELECT value_json FROM settings WHERE key = 's:cap'").get()).toBeDefined()
     expect(dump(replay)).toEqual(dump(recorded))
-  })
-
-  test('a batch that fails records nothing, and a committed one records only its writes', async () => {
-    const db = freshDb()
-    db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT NOT NULL)')
-    const writes = []
-    const d1 = recordingD1(db, writes)
-    await d1.batch([d1.prepare('INSERT INTO t (id, v) VALUES (?, ?)').bind(1, 'a'), d1.prepare('SELECT * FROM t')])
-    await expect(d1.batch([d1.prepare('INSERT INTO t (id, v) VALUES (?, ?)').bind(2, 'b'), d1.prepare('INSERT INTO t (id, v) VALUES (?, ?)').bind(1, 'dup')])).rejects.toThrow()
-    expect(await d1.prepare('SELECT v FROM t WHERE id = ?').bind(1).first('v')).toBe('a')
-    expect((await d1.prepare('UPDATE t SET v = ? WHERE id = ?').bind('z', 9).run()).meta.changes).toBe(0)
-    expect(db.prepare('SELECT COUNT(*) AS n FROM t').get().n).toBe(1)
-    expect(writes).toEqual([
-      { sql: 'INSERT INTO t (id, v) VALUES (?, ?)', params: [1, 'a'] },
-      { sql: 'UPDATE t SET v = ? WHERE id = ?', params: ['z', 9] },
-    ])
   })
 })

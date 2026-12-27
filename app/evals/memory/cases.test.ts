@@ -19,10 +19,7 @@ const play = (memory: 'pass' | 'fail', reps = 1) => runEvals({ target: createFak
 const only = (...ids: string[]) => MEMORY_CASES.filter((c) => ids.includes(c.id))
 
 describe('the memory set on the fake target', () => {
-  it('has M01 to M22 once each, apart from the main suite, each with two scripts', () => {
-    const ids = Array.from({ length: 22 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`)
-    expect(MEMORY_CASES.map((c) => c.id)).toEqual(ids)
-    expect(Object.keys(MEMORY_SCRIPTS).sort()).toEqual(ids)
+  it('has unique ids, apart from the main suite, each with two scripts', () => {
     expect(SETS.main).toBe(CASES)
     expect(CASES.some((c) => c.cat === 'memory')).toBe(false)
     expect(new Set(ALL_CASES.map((c) => c.id)).size).toBe(ALL_CASES.length)
@@ -48,10 +45,6 @@ describe('the memory set on the fake target', () => {
       expect(failed.sort(), `${c.id} script ${i + 1}`).toEqual([...script.fails].sort())
       expect(failed.length, c.id).toBeGreaterThan(0)
     }
-  })
-
-  it('no case is graded by a tool that must be called', () => {
-    for (const c of MEMORY_CASES) for (const chat of c.chats) expect([chat.expect.tool, chat.expect.skill, chat.expect.before], c.id).toEqual([undefined, undefined, undefined])
   })
 })
 

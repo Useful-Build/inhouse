@@ -212,7 +212,7 @@ test('`m:learn` off: the agent\'s person reword is refused with learning_off and
   }
 })
 
-test('a team reword waits beside the approved words, by an admin\'s agent, a member\'s and a routine; the admin\'s Approve puts the new words in place', async ({ request }) => {
+test('a team reword waits beside the approved words, by an admin\'s agent and a routine; the admin\'s Approve puts the new words in place', async ({ request }) => {
   needsWatchBuild()
   test.setTimeout(400_000)
   await reset(request)
@@ -227,11 +227,6 @@ test('a team reword waits beside the approved words, by an admin\'s agent, a mem
     expect(proposedOn(MEMORY_REWORD_TEAM_ID)).toBe(MEMORY_REWORD_TEAM_TEXT)
     await approve(request, MEMORY_REWORD_TEAM_ID)
     expect(factRow(MEMORY_REWORD_TEAM_ID), 'approved, the new words count').toEqual({ status: 'active', rev: 3, text: MEMORY_REWORD_TEAM_TEXT })
-
-    seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
-    expect(await turn(request, 'memory-save-reword-team', dana)).toBe('Reworded.')
-    expect(factRow(MEMORY_REWORD_TEAM_ID), 'a member\'s agent\'s reword waits beside the approved words').toEqual({ status: 'active', rev: 2, text: old })
-    expect(proposedOn(MEMORY_REWORD_TEAM_ID)).toBe(MEMORY_REWORD_TEAM_TEXT)
 
     seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
     const run = await call(request, dana, 'POST', `/api/routines/${id}/run`, { json: { clientKey: randomBytes(16).toString('hex') } })

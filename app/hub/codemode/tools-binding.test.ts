@@ -24,7 +24,7 @@ import type { ConnectionRecord } from '../connections/record'
 import { ConnWorld } from '../connections/testing/kit'
 import { CODE_BYTES_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { MAX_DESCRIBE_TOOLS, MAX_READ_BYTES } from './caps'
-import { codeDescribe, CONNECTION_ANSWER_SCHEMA, describeTools } from './describe'
+import { codeDescribe, describeTools } from './describe'
 import { connectTools, id, noTools, readyDeps, recordOf, setTrust, shopifyLike } from './testing/kit'
 import { listScriptTools, ownKey, scriptTools, type ScriptToolEntry } from './tools-binding'
 import { codeRun, OUTSIDE_SCRIPT_NOTE } from './route'
@@ -228,7 +228,6 @@ describe('code_describe gives only the tools asked for (N47)', () => {
     expect(d).toContain('Promise<{')
     expect(d).toContain('texts: Array<string>;')
     expect(d).not.toContain('*/ declare')
-    expect(CONNECTION_ANSWER_SCHEMA.required).toEqual(['texts', 'dropped'])
   })
 
   it('over the real list: an untrusted connection\'s tool isn\'t described even when asked by name', async () => {

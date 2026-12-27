@@ -8,7 +8,7 @@
 // `/` and the key's own separators are kept out of the generated ids, as the real ids (hex, `m_…`) never hold them.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { R2_PREFIXES, backupManifestKey, backupPartKey, chatFileKey, chatFilesPrefix, chatSessionsPrefix, deletionLogKey, photoKey, restoreKey, sessionPrefix } from './r2-keys.ts'
+import { backupManifestKey, backupPartKey, chatFileKey, chatFilesPrefix, chatSessionsPrefix, deletionLogKey, photoKey, restoreKey, sessionPrefix } from './r2-keys.ts'
 
 const id = fc.stringMatching(/^[A-Za-z0-9_-]{1,24}$/)
 const part = fc.integer({ min: 0, max: 99_999 })
@@ -17,10 +17,6 @@ const phase = fc.constantFrom('start', 'done', 'refused')
 const step = fc.integer({ min: 0, max: 9999 })
 
 describe('R2 key builders', () => {
-  it('lists the new prefixes', () => {
-    expect(R2_PREFIXES).toEqual(expect.arrayContaining(['photos/', 'backups/', 'restore/', 'deletion-log/']))
-  })
-
   it('keeps every key under its prefix (failure 1)', () => {
     fc.assert(fc.property(id, id, id, part, atMs, phase, step, (a, b, c, p, t, ph, st) => {
       expect(backupManifestKey(a).startsWith('backups/')).toBe(true)

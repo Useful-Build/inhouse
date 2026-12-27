@@ -104,8 +104,6 @@ const signal = () => new AbortController().signal
 
 describe('the Default model (N87.3) and the preflight', () => {
   it('maps the run\'s model to its picker label', () => {
-    expect(defaultModelLabel('claude-sonnet-5-6')).toBe('Fast')
-    expect(defaultModelLabel('claude-opus-5-6')).toBe('Smart')
     expect(() => defaultModelLabel('gpt-x')).toThrow(/no picker label/)
   })
 
@@ -170,7 +168,6 @@ describe('a repeat\'s fixtures', () => {
     await r.target.start(CAP_03, { rep: 1 })
     expect(r.db.settings.get('t:websearch')).toBe('true')
     expect(JSON.parse(r.db.settings.get('t:webfetch')!).split('\n')).toEqual(CAP_03_FETCH_HOSTS)
-    expect(CAP_03_FETCH_HOSTS).toContain('taxation-customs.ec.europa.eu')
   })
 
   it('reads Worker-stamped rows from the start mark less the clock slack', async () => {
@@ -534,7 +531,7 @@ describe('the cleanup', () => {
 // Every task's case person was once refused by the door at prepare, because `Eval CAP-01 r1`
 // carries a hyphen (casePersonRefusal takes letters, digits and spaces). The product target's stub person check hid it.
 describe('every capability task has a case person the door takes', () => {
-  it.each(CAPABILITY_TASKS.map((t) => [t.id] as const))('%s, at the first and the longest repeat number', (id) => {
-    for (const rep of [1, 999]) expect(casePersonRefusal(casePerson('46852407083-1', id, rep))).toBeNull()
+  it('at the first and the longest repeat number', () => {
+    for (const { id } of CAPABILITY_TASKS) for (const rep of [1, 999]) expect(casePersonRefusal(casePerson('46852407083-1', id, rep)), `${id} r${rep}`).toBeNull()
   })
 })

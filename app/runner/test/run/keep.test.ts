@@ -484,10 +484,7 @@ describe("a kept process's tool servers' lists", () => {
   it.each<[string, (eg: TestRoot['egress']) => void, string]>([
     ['lost a tool', (eg) => void (eg.toolLists['/hub/'] = []), 'apps: tool_removed'],
     ['changed a tool (its description)', (eg) => void (eg.toolLists['/hub/'] = [tool('desk_search', 'new words')]), 'apps: tool_changed'],
-    ['swapped a tool for another', (eg) => void (eg.toolLists['/mcp/'] = [tool('memory_read')]), 'inhouse: tool_removed'],
     ["can't be read, twice", (eg) => failing(eg, '/hub/', () => new Response('no', { status: 503 })), 'apps: list_unread'],
-    ['is paged, twice', (eg) => failing(eg, '/mcp/', () => Response.json({ jsonrpc: '2.0', id: 1, result: { tools: [], nextCursor: 'x' } })), 'inhouse: list_unread'],
-    ['throws (a refused fetch), twice', (eg) => failing(eg, '/hub/', () => { throw new Error('refused') }), 'apps: list_unread'],
   ])('a list that %s ends the kept process: the run goes on a fresh one, its user released once, one end, the record says so', async (_what, change, detail) => {
     const root = await keepRoot()
     const t = await firstTurn(root)

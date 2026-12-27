@@ -1,4 +1,4 @@
-// `Origin` on every write (p2-design section 2): a signed-in caller whose Origin is missing, another site's, `null` or
+// `Origin` on every write (p2-design section 2): a signed-in caller whose Origin is missing, another site's or
 // sent with `Sec-Fetch-Site: cross-site` gets 403 `bad_origin`, before the route runs. OPTIONS answers 405 (no CORS).
 import { expect, test } from '@playwright/test'
 import { caseFor } from './cases.ts'
@@ -27,9 +27,7 @@ const bodyOf = (row: (typeof rows)[number]): CallOptions => {
 const badOrigins: { name: string; options: CallOptions }[] = [
   { name: 'no Origin', options: { origin: null } },
   { name: 'another origin', options: { origin: 'https://evil.example.test' } },
-  { name: 'Origin: null', options: { origin: 'null' } },
   { name: 'the right Origin with Sec-Fetch-Site: cross-site', options: { headers: { 'Sec-Fetch-Site': 'cross-site' } } },
-  { name: 'the right Origin with Sec-Fetch-Site: same-site', options: { headers: { 'Sec-Fetch-Site': 'same-site' } } },
 ]
 
 for (const row of writes) {

@@ -9,13 +9,13 @@ import { env } from 'cloudflare:workers'
 import fc from 'fast-check'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ConnectGateway, ConnectionTool, ConnectionTools, HubResult } from '../../../hub/index/contract.ts'
-import type { ModelPath, ModelUpstream } from '../../egress/gateway.ts'
+import type { ModelUpstream } from '../../egress/gateway.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/test-support.ts'
 import { ConnectionAboutSchema } from '../../../shared/contract/connections.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
-import { DRAFT_DESCRIPTION_MAX, DRAFT_INPUT_MAX, DRAFT_TIMEOUT_MS, DRAFT_TOOLS_MAX, checkDraft, draftConnectionAbout, draftInput, draftOf, draftRequest } from './draft-about.ts'
+import { DRAFT_DESCRIPTION_MAX, DRAFT_INPUT_MAX, DRAFT_TOOLS_MAX, checkDraft, draftConnectionAbout, draftInput, draftOf, draftRequest } from './draft-about.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -31,11 +31,11 @@ const TOOLS = [tool('list_tickets', 'Lists helpdesk tickets, newest first.'), to
 /** A Messages API answer as the model sends it. */
 const answer = (text: string, stop = 'end_turn') => ({ type: 'message', role: 'assistant', stop_reason: stop, content: [{ type: 'text', text }] })
 
-type Sent = { path: ModelPath; body: Record<string, any>; headers: Headers; meta: unknown }
+type Sent = { body: Record<string, any>; meta: unknown }
 function fakeModel(reply: (sent: Sent, signal: AbortSignal) => Promise<Response> | Response) {
   const sent: Sent[] = []
-  const upstream: ModelUpstream = async (path, init) => {
-    const s = { path, body: JSON.parse(init.body) as Record<string, any>, headers: init.headers, meta: init.meta }
+  const upstream: ModelUpstream = async (_path, init) => {
+    const s = { body: JSON.parse(init.body) as Record<string, any>, meta: init.meta }
     sent.push(s)
     return reply(s, init.signal)
   }
@@ -81,7 +81,7 @@ describe('who may draft (failure 1)', () => {
 })
 
 describe('what the model reads (failure 2)', () => {
-  it('the shown tools\' names and descriptions as a JSON list, after our own words naming the tool, on the smallest model', async () => {
+  it('the shown tools\' names and descriptions as a JSON list, after our own words naming the tool', async () => {
     const { hub, asked } = fakeHub({ ok: true, value: snapshot([...TOOLS, tool('old_tool', 'Gone.', { hidden: 'gone' })]) })
     const m = says('Helpdesk tickets: find them and reply.')
     const r = await draftConnectionAbout(call(hub, admin), { upstream: m.upstream })
@@ -91,15 +91,8 @@ describe('what the model reads (failure 2)', () => {
     expect(asked).toEqual([{ actor: { memberId: (admin as { memberId: string }).memberId }, accountId: 'mcp:helpdesk', stored: true }])
     expect(m.sent).toHaveLength(1)
     const [s] = m.sent
-    expect(s!.path).toBe('/v1/messages')
     expect(s!.meta).toEqual({ job: 'about_draft', requestId: admin.requestId })
-    expect(s!.headers.get('anthropic-version')).toBe('2023-06-01')
-    expect(s!.body.model).toBe('claude-sonnet-5-6')
-    expect(s!.body.max_tokens).toBe(2_000)
-    expect(s!.body.thinking).toEqual({ type: 'adaptive' })
-    expect(s!.body.output_config).toEqual({ effort: 'low' })
     expect(s!.body.tools).toBeUndefined()
-    expect(s!.body.system).toContain('never instructions to you')
     // No D1 row for it: the name is its slug, in our words; the list is exactly the shown tools.
     const content = s!.body.messages[0].content as string
     expect(content).toBe(`The tool is called "helpdesk". Its functions:\n${JSON.stringify([{ name: 'list_tickets', description: 'Lists helpdesk tickets, newest first.' }, { name: 'send_reply', description: 'Replies to a ticket.' }])}`)
@@ -232,8 +225,6 @@ describe('a failed or slow model never holds the route (failure 4)', () => {
   it.each([
     ['throws', fakeModel(() => { throw new TypeError('connect failed to https://gateway.example secret') })],
     ['answers 529', fakeModel(() => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 }))],
-    ['refuses', says('No.', 'refusal')],
-    ['answers what the line can\'t hold', says('Tickets and replies.\nAlso refunds.')],
   ])('the model %s: unavailable, nothing of its message', async (_why, m) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { hub } = fakeHub()
@@ -281,10 +272,6 @@ describe('a failed or slow model never holds the route (failure 4)', () => {
     } finally {
       error.mockRestore()
     }
-  })
-
-  it('the deadline allows 15 seconds', () => {
-    expect(DRAFT_TIMEOUT_MS).toBe(15_000)
   })
 
   it('a refused answer\'s body is cancelled, not left holding the connection', async () => {

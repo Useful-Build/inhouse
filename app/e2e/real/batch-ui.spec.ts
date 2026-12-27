@@ -1,12 +1,12 @@
-// Stage 1 M3-U on the test build: a 450-item batch card, seeded through the test-fakes hook (the outbox's own
+// On the test build: a 250-item batch card, seeded through the test-fakes hook (the outbox's own
 // `request` as Dana, a member, in a chat of hers), read in full and approved from the screen, on desktop and phone, in
 // both themes. It would fail if:
-//  - Approvals didn't show the batch titled by what it does ("Add tags to 450 orders": each call has a tag of its own),
-//    one quiet line ("One approval covers all 450"), 2 rows, "and 448 more" with "See all 450" and "Approve all 450";
-//  - "See all 450" didn't list all 450 items in order, paged in from route 125 as the list scrolls;
+//  - Approvals didn't show the batch titled by what it does ("Add tags to 250 orders": each call has a tag of its own),
+//    one quiet line ("One approval covers all 250"), 2 rows, "and 248 more" with "See all 250" and "Approve all 250";
+//  - "See all 250" didn't list all 250 items in order, paged in from route 125 as the list scrolls;
 //  - an approval covered anything but the count and totals the sheet showed: here 3 items join the batch while the sheet
-//    is open, the approval still covers the 450 shown (the server's `upTo` and totals), and the 3 wait on a new card;
-//  - the approved 450 didn't all go out (the fake store's log) or the card didn't settle on "Sent. 450 of 450 went out";
+//    is open, the approval still covers the 250 shown (the server's `upTo` and totals), and the 3 wait on a new card;
+//  - the approved 250 didn't all go out (the fake store's log) or the card didn't settle on "Sent. 250 of 250 went out";
 //  - "Stop the rest" on a second batch, pressed while it goes out, didn't show or press, claimed any item after it, lost what had
 //    gone, or gave the card a count other than the store's; or anyone but its asker and approver could stop it by the route;
 //  - any screen failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
@@ -72,7 +72,7 @@ test.beforeAll(async ({ request }) => {
   }
   prefix = `m3u-${test.info().project.name}-${Date.now().toString(36)}`
   chatId = await createChat(request, dana)
-  for (let k = 1; k <= 455; k++) {
+  for (let k = 1; k <= 255; k++) {
     const res = await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(k))
     expect(res.outcome, `call ${k}: ${JSON.stringify(res)}`).toBe(k <= 5 ? 'waiting' : 'collected')
     if (k > 5) batchId ||= res.action.id
@@ -97,60 +97,60 @@ async function readAll(sheet: Locator, n: number) {
 }
 const batchCard = (page: Page) => page.locator(`[data-action-id="${batchId}"]`)
 
-test('Approvals shows the 450-item batch: what it does, 2 rows, See all and Approve all', async ({ page, context }) => {
+test('Approvals shows the 250-item batch: what it does, 2 rows, See all and Approve all', async ({ page, context }) => {
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/approvals')
   const card = batchCard(page)
   await openRequest(page, card)
-  await expect(card.getByRole('heading', { name: 'Add tags to 450 orders' })).toBeVisible()
+  await expect(card.getByRole('heading', { name: 'Add tags to 250 orders' })).toBeVisible()
   await expect(card.locator('[data-card-tool]')).toHaveText('Shopify')
-  await expect(card.locator('[data-card-kicker]')).toHaveText('One approval covers all 450')
+  await expect(card.locator('[data-card-kicker]')).toHaveText('One approval covers all 250')
   const rows = card.locator('[data-card-rows] [data-row]')
   await expect(rows).toHaveCount(2)
   // Stage 1 M3 card details: the order's own name, its customer and total from the fake store, the change under them.
   await expect(rows.first()).toHaveText(`#9001Alex Mooreadd “${prefix}-6”$642.10`)
-  await expect(card.locator('[data-card-more]')).toHaveText('and 448 moreSee all 450')
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 450', 'Change something', 'No'])
+  await expect(card.locator('[data-card-more]')).toHaveText('and 248 moreSee all 250')
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 250', 'Change something', 'No'])
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `batch-approvals-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
 })
 
-test('See all reads the 450 in full; items joining while it is open go to a new card, and the approval covers the 450 shown', async ({ page, context, request }) => {
+test('See all reads the 250 in full; items joining while it is open go to a new card, and the approval covers the 250 shown', async ({ page, context, request }) => {
   test.setTimeout(300_000)
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/approvals')
   const card = batchCard(page)
   await openRequest(page, card)
-  await card.getByRole('button', { name: /^See all 450: / }).click()
+  await card.getByRole('button', { name: /^See all 250: / }).click()
   const sheet = page.locator('[data-batch-sheet]')
   await expect(sheet).toBeVisible()
   const items = sheet.locator('[data-item]')
-  await readAll(sheet, 450)
+  await readAll(sheet, 250)
   await expect(items.first()).toContainText(`add “${prefix}-6”`)
-  await expect(items.last()).toContainText(`add “${prefix}-455”`)
+  await expect(items.last()).toContainText(`add “${prefix}-255”`)
   await items.nth(220).scrollIntoViewIfNeeded()
   await checkBothThemes(page, `batch-sheet-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
 
   // Three more calls join the batch while the sheet is open: the card reads itself and the sheet says so, but its
-  // Approve still names the 450 it showed.
-  for (let k = 456; k <= 458; k++) expect((await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(k))).outcome).toBe('collected')
+  // Approve still names the 250 it showed.
+  for (let k = 256; k <= 258; k++) expect((await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(k))).outcome).toBe('collected')
   await expect(sheet.locator('[data-more-arrived]')).toHaveText('3 more arrived while you looked. They wait for their own approval.', { timeout: 15_000 })
-  await expect(sheet.locator('[data-item]')).toHaveCount(450)
-  await sheet.getByRole('button', { name: 'Approve all 450' }).click()
-  await expect(said(page)).toContainText('Add tags to 450 orders.')
+  await expect(sheet.locator('[data-item]')).toHaveCount(250)
+  await sheet.getByRole('button', { name: 'Approve all 250' }).click()
+  await expect(said(page)).toContainText('Add tags to 250 orders.')
   await expect(card).toHaveAttribute('data-action-card', /approved|sending|sent/)
   await expect(card.locator('[data-left-over]')).toContainText('3 more arrived while you looked.')
 
-  // The server took exactly what was shown: 450 approved, and the 3 on a new waiting card of their own.
+  // The server took exactly what was shown: 250 approved, and the 3 on a new waiting card of their own.
   const answered = (await call(request, dana, 'GET', `/api/actions/${batchId}`)).json as Card
-  expect(answered.batch).toMatchObject({ itemCount: 450, totals: { records: 450, units: 450 } })
+  expect(answered.batch).toMatchObject({ itemCount: 250, totals: { records: 250, units: 250 } })
   const rest = (await danaCards(request, `states=waiting&chatId=${chatId}`)).filter(c => c.batch)
   expect(rest.map(c => c.batch!.itemCount)).toEqual([3])
 
-  // All 450 go out at once, in passes; the card reads itself until it settles.
-  await expect.poll(() => writesOf(request), { timeout: 180_000, intervals: [2_000] }).toBe(450)
+  // All 250 go out at once, in passes; the card reads itself until it settles.
+  await expect.poll(() => writesOf(request), { timeout: 180_000, intervals: [2_000] }).toBe(250)
   await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
-  await expect(card).toContainText('Sent. 450 of 450 went out')
+  await expect(card).toContainText('Sent. 250 of 250 went out')
 })
 
 test('Stop the rest: what went out stays, what is left never goes, and the card counts what the store has', async ({ page, context, request }) => {

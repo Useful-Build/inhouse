@@ -265,7 +265,7 @@ Library: the agent reads a Library file (S-38)
             says it found nothing once that file is deleted from the demo's Library
   Covered:  server/mcp/tools/library/tools.test.ts (visibility per member, admin and routine; refusals; the copy; caps
             and races at both limits; deletes during a paused copy; the leak-check capture and refusal; a search
-            property), server/mcp/tools/library/scenario.test.ts, runner/test/run/session.test.ts (the PostToolUse hook,
+            property), runner/test/run/session.test.ts (the PostToolUse hook,
             the answered path), runner/test/files/files.test.ts (one budget across overlapping bring-ins, property; a
             warm runner's text copy; the asked-once refusal), src/agent/mock-script.library.test.ts (demo),
             server/prompt/system.test.ts, e2e/api/library-tools.spec.ts (sandbox: upload, a turn with no attachment
@@ -309,7 +309,7 @@ Library: the agent deletes Library files, on the person's Delete
             another person's answer, other files, all or none on a changed file, the exact bulk delete with its audit
             and Activity lines, a second run, restore, a paused `library_get` copy, and a property over the answers),
             server/questions/library-delete.test.ts (the card the deferred call makes, who may answer it and with
-            what, the resume, a Stop, an interrupt or a Cancel after Delete, on its own turn or a later one, a Pause, and a Delete chosen after an earlier Stop), server/do/brand-agent/stop-per-task.test.ts (a Stop or a Cancel while the saved Delete is on its way, or on another waiting turn of the task, a Pause, a change two tasks wait on), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
+            what, the resume, a Stop, an interrupt or a Cancel after Delete, on its own turn or a later one, a Pause, and a Delete chosen after an earlier Stop), server/do/brand-agent/stop-per-task.test.ts (a Stop or a Cancel while the saved Delete is on its way, or on another waiting turn of the task, a Pause, a change two tasks wait on), runner/test/guards/defer.test.ts (the call is deferred
             only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card,
             and its folded step naming each file), src/screens/approvals/question-words.test.ts (the outcome's words),
             src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and server/freeze/prompts.test.ts (the tool's

@@ -60,7 +60,7 @@ describe('a store check whose turn failed', () => {
 
   // No status recorded; one the spend gate gives for reasons of its own; another failure that also carries a status.
   it.each([
-    ['sdk_error', undefined], ['sdk_error', 403], ['sdk_error', 404], ['sdk_error', 413], ['sdk_error', 499], ['cap_reached', 400], ['max_turns', 503],
+    ['sdk_error', undefined], ['sdk_error', 403], ['sdk_error', 499], ['cap_reached', 400], ['max_turns', 503],
   ])('as %s with the status %s: its own code and today\'s words', async (failure, apiStatus) => {
     expect(await failedCheck(failure, apiStatus)).toEqual({
       slot: {

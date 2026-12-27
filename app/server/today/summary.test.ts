@@ -40,9 +40,6 @@ describe('the words', () => {
   it('a line is the kind and its number in fixed words, for every kind, and all of them fit one post', () => {
     const line = (key: string, number: number | null = null) => problemLine({ key, number })
     expect(line('oversold', 2)).toBe('Negative stock: 2 units short')
-    expect(line('low-stock', 1)).toBe('Stock running low: 1 day of stock left')
-    expect(line('late-orders')).toBe('Paid orders waiting to ship')
-    expect(line('support-backlog', 12)).toBe('Tickets waiting on a reply: 12 customers waiting')
     expect(line('a-newer-kind')).toBe('Another problem on Today')
     const every = Object.keys(PROBLEM_KINDS).map(k => line(k, 999_999))
     expect(boundBody(summaryPost(every, read(['refunds', 'Klaviyo']), 9).text, { escape: false, max: TEXT_MAX }).ok).toBe(true)

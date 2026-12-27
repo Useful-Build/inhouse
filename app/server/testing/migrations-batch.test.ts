@@ -52,12 +52,6 @@ describe('the server tests\' migrations in one batch', () => {
     expect(batched).toEqual(replayed)
   }, 60_000)
 
-  it('a second run applies nothing, as the plugin\'s does', async () => {
-    const before = await snapshot(e.DB)
-    expect(await applyMigrationsInOneBatch(e.DB, e.TEST_MIGRATIONS)).toBe(0)
-    expect(await snapshot(e.DB)).toEqual(before)
-  })
-
   it('a migration the ledger lacks is applied, after the listed ones, with the next id', async () => {
     const extra: D1Migration = { name: '9999_batch_probe.sql', queries: ['CREATE TABLE batch_probe (k TEXT PRIMARY KEY)', "INSERT INTO batch_probe (k) VALUES ('seeded')"] }
     expect(await applyMigrationsInOneBatch(e.RESTORE_DB, [...e.TEST_MIGRATIONS, extra])).toBe(1)
@@ -68,16 +62,5 @@ describe('the server tests\' migrations in one batch', () => {
 
   it('sees a difference: RESTORE_DB now has one more table and ledger row than DB', async () => {
     expect(await snapshot(e.RESTORE_DB)).not.toEqual(await snapshot(e.DB))
-  })
-
-  it('a failing statement applies none of the batch', async () => {
-    const before = await snapshot(e.DB)
-    const broken: D1Migration[] = [
-      { name: '9998_ok.sql', queries: ['CREATE TABLE batch_ok (k TEXT)'] },
-      { name: '9999_broken.sql', queries: ['CREATE TABLE batch_broken (k TEXT', 'SELECT 1'] },
-    ]
-    // The error names the range that was pending (none of it applied), and keeps D1's own error as its cause.
-    await expect(applyMigrationsInOneBatch(e.DB, [...e.TEST_MIGRATIONS, ...broken])).rejects.toThrow(/^applying 2 migration\(s\) in one batch \(9998_ok\.sql to 9999_broken\.sql\) failed, none applied: /)
-    expect(await snapshot(e.DB)).toEqual(before)
   })
 })

@@ -1,11 +1,10 @@
 // ReadGateway's own write refusal is the barrier that stands between a run (or the server) and an outside write. Way it
 // can fail, written first:
 //  1. a known Slack write (Slack connected by its address, every write confirmed On), called through ReadGateway by a
-//     run or by the server with any arguments, answers anything but a refusal, or reaches the upstream.
+//     run or by the server, answers anything but a refusal, or reaches the upstream.
 // `callReadyTool` is what `ReadGateway.callTool` runs (index.ts); the write list below is a literal copy, never read
 // from the module under test.
-import { fc, test } from '@fast-check/vitest'
-import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope } from './contract'
 import { buildRegistry, callReadyTool, type HubConnector, type ReadyGatewayDeps } from '../registry/registry'
 import { connectors } from '../connectors/index'
@@ -52,16 +51,16 @@ const SLACK_WRITES = [
 ]
 
 describe('ReadGateway refuses known Slack writes', () => {
-  // One world for every run (the default run count): a refused call changes nothing, and each run counts its own requests.
-  let allOn: Promise<SlackWorld> | undefined
-  test.prop([fc.constantFrom(...SLACK_WRITES), fc.boolean(), fc.constantFrom(RUN, SERVER), fc.dictionary(fc.string(), fc.jsonValue())])(
-    'a known Slack write is refused through ReadGateway for a run and for the server, with no upstream request',
-    async (tool, prefixed, scope, args) => {
-      const s = await (allOn ??= slackAllOn())
-      const before = [s.mcp.requests.length, s.web.requests.length]
-      const name = prefixed ? `${SLACK_SLUG}_${tool}` : tool
-      expect(codeOf(await callReadyTool(readyDeps(s), scope, name, args))).toBe('unknown_tool')
-      expect([s.mcp.requests.length, s.web.requests.length]).toEqual(before)
-    },
-  )
+  it('a known Slack write is refused through ReadGateway for a run and for the server, with no upstream request', async () => {
+    const s = await slackAllOn()
+    for (const tool of SLACK_WRITES) {
+      for (const name of [tool, `${SLACK_SLUG}_${tool}`]) {
+        for (const scope of [RUN, SERVER]) {
+          const before = [s.mcp.requests.length, s.web.requests.length]
+          expect(codeOf(await callReadyTool(readyDeps(s), scope, name, {})), `${scope.kind} ${name}`).toBe('unknown_tool')
+          expect([s.mcp.requests.length, s.web.requests.length], `${scope.kind} ${name}`).toEqual(before)
+        }
+      }
+    }
+  })
 })

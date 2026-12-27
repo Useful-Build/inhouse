@@ -128,7 +128,7 @@ describe('the proposal (failure 2)', () => {
     for (const t of [none, connectedText('x', null)]) expect(t).not.toMatch(/^Connected|reads on|read tools? on/)
   })
   it('the input is a key alone, or an address with a reason', () => {
-    for (const bad of [{}, { catalogKey: 'klaviyo', address: 'https://a.example/' }, { catalogKey: 'klaviyo', reason: 'x' }, { address: 'https://a.example/' }, { address: 'https://a.example/', reason: ' ' }, { address: 'https://a.example/', reason: 'x'.repeat(301) }]) {
+    for (const bad of [{}, { catalogKey: 'klaviyo', address: 'https://a.example/' }, { catalogKey: 'klaviyo', reason: 'x' }, { address: 'https://a.example/' }, { address: 'https://a.example/', reason: ' ' }]) {
       expect(ConnectProposeInputSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
     }
   })

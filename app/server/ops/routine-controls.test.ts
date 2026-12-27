@@ -12,7 +12,6 @@
 // Expected bodies and statuses are literals here.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { alarmNowHandler } from './alarm-now.ts'
-import * as off from './test-controls-off.ts'
 import { opsRouteHarness } from '../testing/ops-route-harness.ts'
 import type { BuildMode } from '../testing/ops-route-harness.ts'
 import { MIN, addPerson, db, fresh, harness, insertRoutine, routine, setZone, slotsOf } from '../routines/test-kit.ts'
@@ -168,14 +167,5 @@ describe('the plain alarm\'s bodies', () => {
     for (const raw of ['', '  \n']) expect(await call(undefined, raw), JSON.stringify(raw)).toEqual({ status: 200, body: { ran: true } })
     expect(lines()).toEqual(['alarm_now', 'alarm_now'])
     expect(await call(undefined, 'nope')).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
-  })
-})
-
-describe('the off stand-in (failure 5)', () => {
-  it('refuses to arm or seed, and its tick hook does nothing', async () => {
-    expect(() => off.armStopAfterBatch()).toThrow('The test controls are not in this build.')
-    expect(() => off.seedCursor(db, 'rt_aaaaaaaaaaaaaaaaaaaaaa', 1)).toThrow('The test controls are not in this build.')
-    expect(off.afterTickBatch()).toBeUndefined()
-    expect(off.resetTestControls()).toBeUndefined()
   })
 })

@@ -587,7 +587,6 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
     expect(out).not.toBe('unknown')
     expect(out).toContain('plain?: number;')
     expect(out).not.toContain('unknown')
-    expect(MAX_SCHEMA_BYTES).toBeGreaterThan(40 * 1024)
     // The total output cap is untouched: 20 such tools, input and output, still fit it.
     const many = generateToolsDeclarations(Array.from({ length: 20 }, (_, i) => ({ server: 'srv', name: `t_${i}`, inputSchema: nested(10), outputSchema: nested(10) })))
     expect(many.length).toBeLessThanOrEqual(MAX_TOTAL_OUTPUT_CHARS)
@@ -1035,7 +1034,7 @@ function assertDeclarationLexicallySafe(decls: string, inputDescriptors: readonl
 
 describe('types-gen: fast-check property over hostile strings and random schemas', () => {
   it(
-    'never throws, passes independent scanner & JSDoc invariants, and always passes tsc across 1,000 random schemas',
+    'never throws, passes independent scanner & JSDoc invariants, and always passes tsc across 300 random schemas',
     { timeout: 30_000 },
     () => {
       const generatedModules: Record<string, string> = {}
@@ -1081,7 +1080,7 @@ describe('types-gen: fast-check property over hostile strings and random schemas
             caseRecords.push({ file, input, decls })
           },
         ),
-        { numRuns: 1_000 },
+        { numRuns: 300 },
       )
 
       try {

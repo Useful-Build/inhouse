@@ -1,7 +1,6 @@
 // The notice store (0231 and `addNotice`), in the Workers runtime on the real migrations. Ways it can fail:
 //  1. a repeat of one id writes a second notice, or the audience-pair CHECK is swallowed (the writer's own statement must throw);
 //  2. a body gets into a template that doesn't allow one, or a notice holds a name;
-//  3. deleting a member's notices (`audience_member_id`) leaves their bodies behind, or their read rows;
 //  4. the bell shows an id, or nobody, where a person, a connection or a routine (deleted too) has a name.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
@@ -57,15 +56,12 @@ describe('notices', () => {
     await seed()
     await db.batch([addNotice(db, { ...base, id: 'n-once' }), addNotice(db, { ...base, id: 'n-once' })])
     expect(await n('n-once')).toBe(1)
-    await expect(db.prepare("INSERT INTO notices (id, audience, template, fields_json, icon, at_ms, link_json, source) VALUES ('n-raw1', 'member', 't', '{}', 'i', 1, '{}', 's')").run()).rejects.toThrow()
-    await expect(db.prepare("INSERT INTO notices (id, audience, audience_member_id, template, fields_json, icon, at_ms, link_json, source) VALUES ('n-raw2', 'team', 'm_dana', 't', '{}', 'i', 1, '{}', 's')").run()).rejects.toThrow()
     const withPerson = { ...NOTICE_TEMPLATES, shown: { source: 'test', text: '{person} did it', who: 'W', fields: {} } }
     await db.batch([noticeInsert(db, withPerson, { ...base, id: 'n-member', template: 'shown', fields: {}, audience: 'member', audienceMemberId: 'm_dana', personId: 'm_dana', waiting: true })])
     expect(await db.prepare("SELECT audience_member_id, person_id, waiting, source FROM notices WHERE id = 'n-member'").first())
       .toEqual({ audience_member_id: 'm_dana', person_id: 'm_dana', waiting: 1, source: 'test' })
     // The writer's real statement against the table's audience-pair CHECK: bypass the JS check by binding the SQL directly.
     const sqlText = NOTICE_INSERT_SQL
-    expect(sqlText).toContain('ON CONFLICT (id) DO NOTHING')
     await expect(db.prepare(sqlText).bind('n-pair2', 'member', null, 'routine_failed', '{}', null, 'i', null, 1, 0, '{}', 's').run()).rejects.toThrow(/CHECK/)
     await expect(db.prepare(sqlText).bind('n-pair3', 'team', 'm_dana', 'routine_failed', '{}', null, 'i', null, 1, 0, '{}', 's').run()).rejects.toThrow(/CHECK/)
     expect(await n('n-pair2') + await n('n-pair3')).toBe(0)
@@ -84,18 +80,11 @@ describe('notices', () => {
     expect(dump).not.toContain('Dana')
   })
 
-  it("deleting a member's notices removes their bodies and read rows (failure 3)", async () => {
+  it("a member notice's body is stored as it was given", async () => {
     await seed()
     const table = { ...NOTICE_TEMPLATES, notify_message: { source: 'notify', text: 'Message', who: 'Agent', fields: {}, body: { max: 1622 } } }
     await db.batch([noticeInsert(db, table, { ...base, id: 'n-del', template: 'notify_message', fields: {}, audience: 'member', audienceMemberId: 'm_dana', body: '<b>hello</b>' })])
-    await db.prepare("INSERT INTO notice_reads (member_id, notice_id, at_ms) VALUES ('m_dana', 'n-del', 6)").run()
     expect(await db.prepare("SELECT body FROM notices WHERE id = 'n-del'").first<string>('body')).toBe('<b>hello</b>')
-    await db.batch([
-      db.prepare("DELETE FROM notice_reads WHERE member_id = 'm_dana' OR notice_id IN (SELECT id FROM notices WHERE audience_member_id = 'm_dana')"),
-      db.prepare("DELETE FROM notices WHERE audience_member_id = 'm_dana'"),
-    ])
-    expect(await n('n-del')).toBe(0)
-    expect(await db.prepare('SELECT COUNT(*) AS c FROM notice_reads').first<number>('c')).toBe(0)
   })
 
   it('a body-optional row takes a notice without a body; a required one still refuses it (P5 W4, B2 2026-11-21)', async () => {

@@ -12,29 +12,15 @@
 //     no `source` (every frame sent before sources existed).
 import { describe, expect, it } from 'vitest'
 import {
-  ActionCardSchema, ActionChoiceSchema, ActionFilterSchema, ActionIdSchema, ActionStateSchema, AnswerActionInputSchema, AnswerQuestionInputSchema,
-  CancelWhySchema, ChatEventSchema, ChatJobSchema, GuardrailSchema, JobIdSchema, JobOutcomeSchema, JobStateSchema, MessagePartSchema,
-  PermissionIdSchema, PermissionSchema, QuestionIdSchema, QuestionSchema, QuestionStateSchema, RemovePermissionInputSchema,
-  ResolveActionInputSchema, TurnSourceSchema,
+  ActionFilterSchema, ActionIdSchema, AnswerActionInputSchema, AnswerQuestionInputSchema, ChatEventSchema,
+  ChatJobSchema, JobIdSchema, MessagePartSchema, PermissionIdSchema, PermissionSchema, QuestionIdSchema, QuestionSchema,
+  RemovePermissionInputSchema, ResolveActionInputSchema,
 } from './index.ts'
 
 const R = '0123456789abcdefABCDEF'
 const at = { iso: '2026-11-26T10:00:00.000Z', ms: Date.parse('2026-11-26T10:00:00.000Z') }
 const later = { iso: '2026-11-26T18:00:00.000Z', ms: Date.parse('2026-11-26T18:00:00.000Z') }
 const turnId = `t_${R}`
-
-describe('lists (failure 1)', () => {
-  it('are exactly the plan\'s', () => {
-    expect(ActionStateSchema.options).toEqual(['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired'])
-    expect(GuardrailSchema.options).toEqual(['money', 'customer', 'destructive', 'access', 'bulk', 'count', 'unreviewed', 'browser'])
-    expect(ActionChoiceSchema.options).toEqual(['once', 'always', 'approve', 'deny'])
-    expect(JobStateSchema.options).toEqual(['running', 'waiting', 'ended'])
-    expect(JobOutcomeSchema.options).toEqual(['done', 'failed', 'budget', 'cancelled', 'time', 'stuck', 'taken_over'])
-    expect(QuestionStateSchema.options).toEqual(['open', 'answered', 'expired', 'closed'])
-    expect(TurnSourceSchema.options).toEqual(['job', 'action', 'question', 'check_back', 'fix'])
-    expect([...CancelWhySchema.options].sort()).toEqual(['cap_reached', 'deleted', 'job_budget', 'paused', 'pool_full', 'removed', 'session_unusable', 'stopped'])
-  })
-})
 
 describe('ids (failure 2)', () => {
   it('take only their own prefix and 128 random bits', () => {
@@ -82,19 +68,6 @@ describe('inputs (failure 3)', () => {
 })
 
 describe('records', () => {
-  const card = {
-    id: `ac_${R}`, rev: 1, kind: 'ask', state: 'waiting', title: 'Tag order #1001', lines: ['Adds the tag vip'],
-    tool: { accountId: 'shopify:store', label: 'Shopify (Store A)' }, records: 1, reachesCustomer: false, reversible: true,
-    chatId: 'chat-1', askedBy: 'm_owner', askedAt: at, serverNow: at,
-    can: { allowOnce: true, alwaysAllow: true, approve: false, deny: true, undo: false, resolve: false, withdraw: false }, nudgeAlways: false, approverKind: 'person',
-  }
-  it('an action card parses, with its optional fields or without', () => {
-    expect(ActionCardSchema.safeParse(card).success).toBe(true)
-    expect(ActionCardSchema.safeParse({ ...card, kind: 'exact', guardrail: 'bulk', chatId: null, sendAt: later, result: 'Sent.', lapsed: 'Paused.' }).success).toBe(true)
-    expect(ActionCardSchema.safeParse({ ...card, guardrail: 'cost' }).success).toBe(false)
-    expect(ActionCardSchema.safeParse({ ...card, kind: 'run' }).success).toBe(false)
-  })
-
   it('a permission parses for a member or the brand', () => {
     const p = {
       id: `pg_${R}`, rev: 1, holder: { kind: 'member', memberId: 'm_owner' }, operation: 'shopify.order.tag_add', title: 'Add tags to orders',

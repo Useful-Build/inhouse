@@ -11,8 +11,8 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import {
-  calendarOf, daysBefore, fmtAgo, fmtClock, fmtDay, fmtDayGroup, fmtDayWord, fmtDuration, fmtMoney, fmtNearDay, fmtTime, fmtWeekday, fmtWeekdayAt,
-  fmtWeekdayTime, fmtWhen, instantOf, majorOf, moneyOf, type Display,
+  calendarOf, daysBefore, fmtClock, fmtDay, fmtDayGroup, fmtDayWord, fmtDuration, fmtMoney, fmtNearDay, fmtTime, fmtWeekday, fmtWeekdayAt,
+  fmtWeekdayTime, fmtWhen, instantOf, majorOf, moneyOf, partOfDay, type Display,
 } from './format'
 
 /** Zones with and without daylight saving, either side of UTC, one at a half hour and one at a 45-minute offset. */
@@ -35,7 +35,7 @@ const isoWithOffset = (at: number, off: number) => {
 const FORMATTERS: [string, (at: number | string | { iso: string; ms: number }, now: number, d: Display) => string][] = [
   ['fmtTime', (a, _n, d) => fmtTime(a, d)], ['fmtDay', (a, _n, d) => fmtDay(a, d)], ['fmtWeekday', (a, _n, d) => fmtWeekday(a, d)],
   ['fmtWeekdayAt', (a, _n, d) => fmtWeekdayAt(a, d)], ['fmtWeekdayTime', (a, _n, d) => fmtWeekdayTime(a, d)],
-  ['fmtWhen', fmtWhen], ['fmtNearDay', fmtNearDay], ['fmtDayWord', fmtDayWord], ['fmtDayGroup', fmtDayGroup], ['fmtAgo', fmtAgo],
+  ['fmtWhen', fmtWhen], ['fmtNearDay', fmtNearDay], ['fmtDayWord', fmtDayWord], ['fmtDayGroup', fmtDayGroup],
 ]
 
 describe('instants', () => {
@@ -83,6 +83,14 @@ describe('instants', () => {
     expect(n).toBe(days)
     expect(fmtDayGroup(at, now, d)).toBe(n === 0 ? 'Today' : n === 1 ? 'Yesterday' : n >= 2 && n <= 6 ? 'Last 7 days' : 'Earlier')
     expect(fmtWhen(at, now, d)).toBe(n === 0 ? fmtTime(at, d) : Math.abs(n) <= 6 ? fmtWeekday(at, d) : fmtDay(at, d))
+  })
+
+  test('the greeting changes at 5:00, 12:00 and 17:00, in the display zone', () => {
+    const ny: Display = { timeZone: 'America/New_York', locale: 'en-US' }
+    const at = (hour: number, minute: number) => Date.UTC(2026, 10, 16, hour + 5, minute) // UTC-5 in November
+    for (const [h, m, part] of [[4, 59, 'evening'], [5, 0, 'morning'], [11, 59, 'morning'], [12, 0, 'afternoon'], [16, 59, 'afternoon'], [17, 0, 'evening'], [0, 0, 'evening']] as const) {
+      expect(partOfDay(at(h, m), ny), `${h}:${m}`).toBe(part)
+    }
   })
 
   test.prop([fc.integer({ min: 0, max: 23 }), fc.integer({ min: 0, max: 59 }), display])('a schedule time reads the same in every zone', (hour, minute, d) => {

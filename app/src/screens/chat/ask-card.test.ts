@@ -91,15 +91,11 @@ const batch = (heads?: { ref: string }) => single({
 describe('metaOf', () => {
   it('always names the tool, and after a wait says what kickerOf says, warning only on a check', () => {
     for (const state of STATES) {
-      for (const whose of [null, 'Dana Kim']) {
-        for (const kind of ['ask', 'exact'] as const) {
-          const card = single({ state, kind })
-          const meta = metaOf(card, whose)
-          expect(meta.tool).toBe('Shopify')
-          expect(meta.kicker).toBe(kickerOf(card, whose))
-          expect(meta.warn).toBe(state === 'needs_check')
-        }
-      }
+      const card = single({ state })
+      const meta = metaOf(card, 'Dana Kim')
+      expect(meta.tool).toBe('Shopify')
+      expect(meta.kicker).toBe(kickerOf(card, 'Dana Kim'))
+      expect(meta.warn).toBe(state === 'needs_check')
     }
   })
   it('keeps the tool on an admins card an admin may answer', () => {

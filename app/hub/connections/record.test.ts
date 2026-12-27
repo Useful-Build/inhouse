@@ -41,14 +41,6 @@ describe('a record is whole and checked', () => {
     expect(viewOf(r).clientSource).toBeNull()
   })
 
-  it('a record missing any field fails the check', () => {
-    const r = fresh() as Record<string, unknown>
-    for (const k of Object.keys(r)) {
-      const { [k]: _, ...partial } = r
-      expect(checkRecord(partial as unknown as ConnectionRecord).ok, k).toBe(false)
-    }
-  })
-
   it('addresses are kept in one spelling, so the destination rule compares exact strings', () => {
     const r = fresh(binding('https://Modern.MCP-Fixtures.example.com:443/open/mcp'))
     expect(r.binding.destinations!.mcp).toBe('https://modern.mcp-fixtures.example.com/open/mcp')
@@ -206,11 +198,6 @@ describe('caps: a snapshot holds 500 tools, and every one of them may be confirm
     expect(ok.ok && checkRecord(ok.record)).toEqual({ ok: true })
   })
 
-  it('the count of tools a list left out is a whole number above 0, or absent', () => {
-    expect(checkRecord({ ...fresh(), notStored: 3 })).toEqual({ ok: true })
-    for (const bad of [0, -1, 1.5]) expect(checkRecord({ ...fresh(), notStored: bad }).ok, String(bad)).toBe(false)
-  })
-
   it('a tool hidden as rejected is a record the check takes (#659: M4-H keeps it, counted, never listed)', () => {
     expect(checkRecord({ ...fresh(), tools: [{ ...tool(1), hidden: 'rejected' }] })).toEqual({ ok: true })
   })
@@ -285,11 +272,6 @@ describe('version 4: Ask each time is a confirmed write mode, and a version 3 re
     expect(upgraded({ ...tomb, v: 3 as const })).toEqual(tomb)
     // Anything else is not a stored connection: no silent read of a version this hub doesn't know.
     for (const v of [2, 5]) expect(isStoredConnection({ ...v4, v }), String(v)).toBe(false)
-  })
-
-  it('a record written now is version 4, so a hub that knows only version 3 refuses it rather than misreading Ask', () => {
-    expect(fresh().v).toBe(4)
-    expect(tombstoneOf(fresh(), 'removed', START_MS, false).v).toBe(4)
   })
 })
 

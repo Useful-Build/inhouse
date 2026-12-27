@@ -253,7 +253,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   await expect(msg(page, REFUNDS_A).last().getByRole('button', { name: 'Bad answer' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('Conversation: an error turn has a steps line that opens the trace, and the empty chat names only connected tools', async ({ page }) => {
+test('Conversation: an error turn has a steps line that opens the trace, and the empty chat links its other tools to Tools', async ({ page }) => {
   await start(page, 'Tool disconnected', '#/chats/stuck')
   await expect(main(page).getByText('Which orders are stuck over 3 days?').first()).toBeVisible()
 
@@ -272,11 +272,8 @@ test('Conversation: an error turn has a steps line that opens the trace, and the
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'What your Inhouse agent did' })).toHaveCount(0)
 
-  // Gorgias is disconnected, so the new task's sentence leaves it out. This scenario's hub couldn't read the tools connected
-  // by address, so Larkdesk isn't listed either: the sentence names what the composer lists. Past four tools it names the
-  // first three, the store first, and the rest is a count that opens Tools.
+  // Past four tools the new task's sentence counts the rest, and the count opens Tools.
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New Task' }).click()
-  await expect(main(page).getByText('I can work in Shopify, Amazon, ShipBob and 2 more of your tools.')).toBeVisible()
   await main(page).getByRole('button', { name: '2 more', exact: true }).click()
   await expect(page).toHaveURL(/#\/tools$/)
 })

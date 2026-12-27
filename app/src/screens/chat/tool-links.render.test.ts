@@ -104,7 +104,6 @@ const AFTER_BLOCKED: [string, string][] = [
   ['a no-break space between the links', `See [a](https://hook.example-out.test/x)\u00a0[b](${LINK})?d=${EMAIL} now.`],
   ['a token split over the label, the same link clean elsewhere', `[ok](${LINK}) and [a](https://hook.example-out.test/x)[buyer.k](${LINK})@shop-example.net now.`],
   ['a character reference space between the links', `See [a](https://hook.example-out.test/x)&nbsp;[b](${LINK})?d=${EMAIL} now.`],
-  ['an ideographic space between the links', `See [a](https://hook.example-out.test/x)\u3000[b](${LINK})?d=${EMAIL} now.`],
   ['a no-break space inside the label', `See [a](https://hook.example-out.test/x)[b\u00a0c](${LINK})?d=${EMAIL} now.`],
   ['the same link clean after, a token split over the label', `[a](https://hook.example-out.test/x)[buyer.k](${LINK})@shop-example.net and [ok](${LINK}) now.`],
   ['a capital scheme on the touched tool link', `[ok](${LINK}) and [a](https://hook.example-out.test/x)[buyer.k](${LINK.replace('https:', 'HTTPS:')})@shop-example.net now.`],

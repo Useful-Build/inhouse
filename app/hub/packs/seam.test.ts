@@ -12,7 +12,7 @@ import {
 import { buildRegistry, type ConnectorModule } from '../registry/registry'
 import { PACK_CONNECTORS } from './installed'
 import { SHOPIFY_WRITE_HANDLERS, shopifyWriteSide } from './ecommerce-shopify/write/hooks'
-import { WRITE_HANDLERS, WRITE_SIDES, writeSideFor, writeSideOfAccount } from './writes'
+import { WRITE_HANDLERS, writeSideFor, writeSideOfAccount } from './writes'
 
 type ToyKey = PackWriteKey | 'toy.thing.do'
 const TOY_KEY = 'toy.thing.do' as const
@@ -52,7 +52,6 @@ describe('the write handler table with a toy pack', () => {
 
   it('the toy alone builds', () => {
     expect(Object.keys(writeHandlerTableOf([TOY_KEY], [toyHandlers]))).toEqual([TOY_KEY])
-    expect(Object.keys(writeHandlerTableOf([], []))).toEqual([])
   })
 
   it('refuses a key with no handler, a handler for no key, a mislabelled handler and a key two packs list', () => {
@@ -81,7 +80,6 @@ describe('the write side table with a toy pack', () => {
 
   it('the toy alone builds', () => {
     expect([...writeSideTableOf([TOY_KEY], [toySide]).keys()]).toEqual(['toy'])
-    expect([...writeSideTableOf([], []).keys()]).toEqual([])
   })
 
   it('refuses a key with no side, two sides for a connector and two sides for an account', () => {
@@ -100,7 +98,6 @@ describe('the write side table with a toy pack', () => {
   })
 
   it('the installed registry holds exactly the Shopify side, found by key and by account', () => {
-    expect([...WRITE_SIDES.keys()]).toEqual(['shopify'])
     for (const k of PACK_WRITE_KEYS) expect(writeSideFor(k), k).toBe(shopifyWriteSide)
     expect(writeSideOfAccount(shopifyWriteSide.accountId)).toBe(shopifyWriteSide)
   })

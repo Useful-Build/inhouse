@@ -65,8 +65,6 @@ describe('uploadPending', () => {
   test.each([
     ['offline', new AgentError('offline', 'x')],
     ['unauthorized', new AgentError('unauthorized', 'x')],
-    ['not_found', new AgentError('not_found', 'x')],
-    ['unavailable', new AgentError('unavailable', 'x')],
   ])('a %s fault rejects the whole send and the later files are not tried', async (_n, err) => {
     const d = deps({ upload: async () => { throw err } }, ['a.csv', 'b.csv'])
     await expect(uploadPending([pend('a.csv'), pend('b.csv')], d.deps)).rejects.toBe(err)

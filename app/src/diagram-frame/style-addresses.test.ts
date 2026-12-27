@@ -83,11 +83,6 @@ describe('quietStyleAddresses', () => {
     expect(quietStyleAddresses('flowchart LR\r\nA --> B')).toBe('flowchart LR\nA --> B')
   })
 
-  // Known gap (see the head of the file): the policy and tidySvg still stop the load.
-  it('does not look for a style statement after another statement on one line without a semicolon', () => {
-    expect(quietStyleAddresses('A --> B classDef x filter:url(/x)')).toBe('A --> B classDef x filter:url(/x)')
-  })
-
   // A label before a style statement on the same line is drawn as written, with or without an address after it.
   it('leaves what comes before a style statement on its line as written', () => {
     const label = 'A["Source element (HTML) and url(x)"] --> B'

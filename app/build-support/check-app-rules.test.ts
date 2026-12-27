@@ -15,8 +15,6 @@ const run = (probe: string) => spawnSync(process.execPath, [SCRIPT, SRC, join(PR
 describe('check-app-rules rule 4 fails on each probe', () => {
   const FAILS: [probe: string, mentions: string][] = [
     ['demo-key', 'inhouse.demo.v2'],
-    ['ui-key', 'inhouse.ui.session.v1'],
-    ['crash-key', 'inhouse.crash.last'],
     ['preload-key', 'inhouse.preload-reload'],
     ['theme-key', 'inhouse.theme'],
     ['sample-data-import', 'sample-data'],

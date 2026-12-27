@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
-import { BWRAP, CONVERT_MEMORY_BYTES, CONVERT_SCRATCH_BYTES, PREVIEWS_PER_RUN, PRLIMIT, SOFFICE, UNZIPPED_MAX_BYTES, createPreview, pdfPages, preflight, relationshipsRefusal } from '../../src/files/convert.ts'
+import { CONVERT_MEMORY_BYTES, CONVERT_SCRATCH_BYTES, PREVIEWS_PER_RUN, PRLIMIT, SOFFICE, UNZIPPED_MAX_BYTES, createPreview, pdfPages, preflight, relationshipsRefusal } from '../../src/files/convert.ts'
 import type { ConvertExit } from '../../src/files/convert.ts'
 import { RELS, deck, rels, zip } from './support/zip.ts'
 
@@ -317,7 +317,7 @@ describe('the pre-flight', () => {
     expect(why === null || typeof why === 'string').toBe(true)
   })
 
-  it.prop([fc.nat(), fc.integer({ min: 0, max: 255 })], { numRuns: 300 })('never throws on a deck with one byte changed', async (at, value) => {
+  it.prop([fc.nat(), fc.integer({ min: 0, max: 255 })])('never throws on a deck with one byte changed', async (at, value) => {
     const bytes = new Uint8Array(deck([{ name: 'ppt/embeddings/oleObject1.bin', data: 'x' }]))
     bytes[at % bytes.length] = value
     const why = await check(bytes)
@@ -417,7 +417,6 @@ describe('createPreview', () => {
     expect(args.slice(end + 5, end + 9)).toEqual([PRLIMIT, `--as=${CONVERT_MEMORY_BYTES}`, '--fsize=5000000', '--'])
     expect(args.slice(end + 9, end + 11)).toEqual([SOFFICE, '--headless'])
     expect(args.slice(-3)).toEqual(['--outdir', '/tmp/out', '/in/deck.pptx'])
-    expect(BWRAP).toBe('/usr/bin/bwrap')
     expect(readdirSync(tmp())).toEqual([])
   })
 

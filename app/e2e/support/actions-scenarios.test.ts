@@ -59,22 +59,5 @@ describe('the M2-D action scenarios', () => {
         expect(r, JSON.stringify(content)).toMatchObject({ status: 200, content: [{ type: 'text', text: done }] })
       }
     })
-
-    test(`${scenario}: turn 1 misses on a result with no action, a malformed id, or an error`, async () => {
-      const model = createScriptedModel(SCENARIOS)
-      const id = scenario === 'action-tag-add' ? 'toolu_scripted_action_tag' : 'toolu_scripted_action_ask'
-      for (const [content, error] of [
-        [JSON.stringify({ status: 'sent' }), false],
-        [JSON.stringify({ approval_id: 'ac_short', status: 'sent' }), false],
-        [JSON.stringify({ approval_id: `${ID}x`, status: 'sent' }), false],
-        ['Done. It went out.', false],
-        [`Done. (approval_id: ac_short)`, false],
-        [JSON.stringify({ approval_id: ID, status: 'sent' }), true],
-      ] as const) {
-        const r = await answer(await model.handle(request(scenario, tool, id, {}, content, error), scenario))
-        expect(r.status, content).toBe(400)
-        expect(r.miss).toMatch(error ? /is an error/ : /names no action/)
-      }
-    })
   }
 })

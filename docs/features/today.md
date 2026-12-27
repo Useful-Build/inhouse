@@ -274,7 +274,7 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             run's end and the schedule's next time; null when the check is off; a check that is on with no time in 32
             days fails loud); the header's dots and line and a card's NEW read them.
   Covered:  server/today/checks.test.ts (incl. the dedupe model property), server/today/view.test.ts,
-            server/today/normalise.test.ts, server/routines/slots.more-days.test.ts, server/migrations/0900.test.ts,
+            server/today/normalise.test.ts, server/routines/slots.more-days.test.ts,
             server/routines/store.test.ts, server/routines/tick.test.ts, ops/soak/collect.test.ts, e2e/api/today.spec.ts
 
 Today: the morning summary in Slack (product)
@@ -343,7 +343,7 @@ Today: the store's figures (product, Today build 2 PR 3)
             find still rings). The product's Today shows `summary` as its figures on a quiet day (or a check that didn't
             finish), each beside its question; with none, the sample questions.
   Covered:  server/today/figures-task.test.ts (incl. the figures property across 23- and 25-hour days in JPY, USD and
-            KWD), server/today/today.test.ts, server/today/checks.test.ts, server/migrations/0901.test.ts,
+            KWD), server/today/today.test.ts, server/today/checks.test.ts,
             hub/packs/ecommerce-shopify/figures-store.test.ts, src/agent/http/today.test.ts, e2e/api/today.spec.ts,
             e2e/real/today-figures.spec.ts (the stored summary on the product's Today)
   Gaps:     a refund on an order more than 60 days old isn't visible to this access (Shopify's limit), so refunds can be
@@ -411,7 +411,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
-            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, the days a variant could sell (server/stock/task.test.ts),
+            server/mcp/tools/supply/supply.test.ts, the days a variant could sell (server/stock/task.test.ts),
             server/today/problem.test.ts and src/agent/http/today.test.ts (an open tab's read, a key a newer server adds),
             e2e/ship/worth-it.spec.ts (the reel: S1),
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
@@ -468,7 +468,7 @@ Today: the purchase order (made in Inhouse, sent by a person)
             again; late and part deliveries; orders that overlap and an order
             alone, two properties; every refusal; the file), server/egress/purchase-order.test.ts
             (the tool's listing, the wait and the agent's words), server/mcp/tools/supply/supply.test.ts,
-            server/migrations/0944.test.ts, the write-safety and permission properties (server/outbox, server/permissions),
+            the write-safety and permission properties (server/outbox, server/permissions),
             src/screens/chat/AskCard.order.test.ts, src/screens/chat/markdown/message.test.ts, src/agent/mock.fixes.test.ts
             (the demo's Busy morning: the low stock card's button to the file and the message)
   Gaps:     What came in is
@@ -531,7 +531,7 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             built in `src/agent/mock-scenes.ts`) is its own chunk, loaded after Today's first load, so it costs the
             initial JS nothing; until it lands a scenario of its own reads as still loading
   Covered:  shared/today-cards.test.ts, shared/picks.test.ts, server/today/view.test.ts (the Problem mapping),
-            server/today/today.test.ts (done, the handled list and its traces, the answer's keys), server/migrations/0911.test.ts,
+            server/today/today.test.ts (done, the handled list and its traces, the answer's keys),
             src/agent/http/today.test.ts (the handled list in step), src/state/derive.first-day.test.ts,
             src/agent/mock.routine-runs.test.ts (each scenario's cards and the report they open),
             server/activity/checks.test.ts, e2e/no-persona.spec.ts (every scenario)
@@ -774,7 +774,7 @@ Today: the day's picks (morning check v2)
             stored picks). The question texts are the fixed tables of `shared/picks.ts`, never the model's
   Covered:  shared/day-picks.test.ts (the pick rules, examples and properties), server/today/picks.test.ts (stored
             once per run, overtaken and failed runs store none, served all day, none after the store is gone), server/today/normalise.test.ts
-            (leads), server/today/multi-tool.test.ts (a Slack-only gap keeps the run complete and drops its lead), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
+            (leads), server/today/multi-tool.test.ts (a Slack-only gap keeps the run complete and drops its lead), server/packs/ecommerce-shopify/routines/morning-check.test.ts,
             src/agent/mock-scenes.test.ts (the demo's picks are the builder's)
 
 Today: last week's line on Mondays, and Results
@@ -800,7 +800,7 @@ Today: last week's line on Mondays, and Results
             card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done, and so do the changes a stopped batch moved to a new card, until a person says yes to them there or on a later card. The arrows stop at the first
             check's month and at today; a period with no check says so
   Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
-            server/today/fix-close.test.ts (what counts as a fix), server/migrations/0945.test.ts,
+            server/today/fix-close.test.ts (what counts as a fix),
             src/screens/results/words.property.test.ts (the sentence against its lists, the periods, the demo's sample),
             e2e/results.spec.ts, e2e/api/matrix.spec.ts (route 190), e2e/states.ts `act-results`
   Gaps:     a read approved before 22 December 2026 carries no mark, so it still counts as a change; a fix whose outcome had moved on
@@ -903,7 +903,7 @@ Today: a problem being fixed (product contract)
             hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, after a store change too, and when
             it asks again), hub/outbox-entry/shopify-ops-2.test.ts (no currency read from a paused or disconnected store),
             e2e/real/today-fix.spec.ts (the store takes a permission away: the card names it to a Member and an Admin before a press),
-            server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
+            server/prompt/fix.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179); what the agent does with its instructions: evals/agent-e2e (the paid evals
             E2E-G1 to G7: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
             change asked for, a problem already gone), their grading in evals/agent-e2e/fix-grade.test.ts, and the
@@ -947,7 +947,7 @@ Today: the team's rules for the store check (server)
             `why` is kept with a dismissal only and leaves with its Undo; a card's `leaveOut` is the kind, and the SKUs, a rule from it is about
   Covered:  server/today/rules.test.ts (the real routes, tick, run's end and Today over the test D1, with the property that no
             kind a turn named leaves Today without its line), shared/contract/today-reasons.test.ts (every kind's three reasons,
-            the sentences, the line), server/migrations/0942.test.ts, server/today/normalise.test.ts, the eval case `tools-team-rule`
+            the sentences, the line), server/today/normalise.test.ts, the eval case `tools-team-rule`
             (evals/morning-check)
   Gaps:     the morning summary in Slack doesn't say what a rule left out; words are
             judged by the model, only SKUs by code

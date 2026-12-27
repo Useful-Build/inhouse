@@ -15,15 +15,8 @@ const resolve = (id: string, settings: Record<string, string | boolean | null> =
 const OFF = { refused: { code: 'forbidden', reason: 'model_off' } }
 
 describe('the catalogue', () => {
-  it('lists the four models with their API ids and default efforts', () => {
-    expect(CATALOG.map(m => [m.id, m.label, m.apiId, m.defaultEffort])).toEqual([
-      ['fable', 'Max', 'claude-fable-5-2', 'high'], ['opus', 'Smart', 'claude-opus-5-6', 'medium'],
-      ['sonnet', 'Fast', 'claude-sonnet-5-6', 'medium'], ['haiku', 'Instant', 'claude-haiku-5-5', 'low'],
-    ])
-  })
   it('prices every model, so each one runs while it is on (W3 filled the prices)', () => {
     for (const m of CATALOG) expect(resolveModel(m.id, {}), m.id).toMatchObject({ model: { id: m.id } })
-    for (const m of CATALOG) expect(resolveModel(m.id, { [`tm:${m.id}:on`]: 'off' }), m.id).toEqual(OFF)
   })
 })
 

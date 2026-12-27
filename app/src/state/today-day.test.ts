@@ -25,7 +25,7 @@ import type { Display } from '../lib/format'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff, parseCheckToolSet } from '../../shared/contract/settings-table'
 import { ToolsDataSchema } from '../../shared/contract/tools'
 import type { Ctx } from './derive'
-import { checkOffValue, checkReads, fillActivity, morningReadTools, todayCopy } from './derive'
+import { checkOffValue, checkReads, fillActivity, morningReadTools } from './derive'
 import { setNow } from './display'
 import { ideasInput } from './new-task-ideas'
 import { MORNING_CHECK, storeDisconnected } from './today'
@@ -324,6 +324,9 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     }),
   }))
 
+  /** The tools the shown run read, as Activity's line names them. */
+  const readNames = (ctx: Ctx) => fillActivity(ctx)('{readNames}')
+
   test('a tool connected by address is one the check read, as route C lists it, until it is switched off (failure 8)', () => {
     const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe' }), byAddress('mcp:mail', 'Mail', { logo: 'klaviyo' })])
     // The real shape: never in `connected`, its vendor only in its connection's logo.
@@ -332,32 +335,18 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     expect(morningReadTools(ctx)).toEqual(['shopify', 'mcp:payments', 'mcp:mail'])
     expect(morningReadTools(withOff(ctx, 'stripe'))).toEqual(['shopify', 'mcp:mail'])
     expect(morningReadTools(withOff(ctx, 'stripe\nklaviyo'))).toEqual(['shopify'])
-    expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read Shopify, Payments and Mail.')
-    expect(todayCopy(ranWithout(ctx, 'klaviyo')).headSub).toBe('Your Inhouse agent read Shopify and Payments.')
+    expect(readNames(ctx)).toBe('Shopify, Payments and Mail')
+    expect(readNames(ranWithout(ctx, 'klaviyo'))).toBe('Shopify and Payments')
   })
 
-  test("Today's line about the shown run goes by what that run left out, never by the setting as it is now", () => {
+  test("Activity's line about the shown run goes by what that run left out, never by the setting as it is now", () => {
     const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe' }), byAddress('mcp:mail', 'Mail', { logo: 'klaviyo' })])
     // Left out of the run, switched back on since.
-    expect(todayCopy(ranWithout(ctx, 'stripe')).headSub).toBe('Your Inhouse agent read Shopify and Mail.')
     expect(fillActivity(ranWithout(ctx, 'stripe'))('Read {read} tools: {readNames}')).toBe('Read 2 tools: Shopify and Mail')
     // Read by the run, switched off since.
-    expect(todayCopy(withOff(ctx, 'stripe')).headSub).toBe('Your Inhouse agent read Shopify, Payments and Mail.')
     expect(fillActivity(withOff(ctx, 'stripe'))('Read {read} tools: {readNames}')).toBe('Read 3 tools: Shopify, Payments and Mail')
     // The routine row's logos say what the check reads from now on.
     expect(morningReadTools(ranWithout(ctx, 'stripe'))).toEqual(['shopify', 'mcp:payments', 'mcp:mail'])
-  })
-
-  test('Today never says a switched-off tool needs reconnecting, and leaves it out of "of your N tools" (failure 8)', () => {
-    const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', state: 'sign_in_again' }), byAddress('mcp:mail', 'Mail', { logo: 'klaviyo' })])
-    expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read 2 of your 3 tools. Payments needs reconnecting.')
-    expect(todayCopy(ranWithout(ctx, 'stripe')).headSub).toBe('Your Inhouse agent read Shopify and Mail.')
-    expect(todayCopy(ranWithout(ctx, 'klaviyo')).headSub).toBe('Your Inhouse agent read 1 of your 2 tools. Payments needs reconnecting.')
-    // The same for built-in tools (the demo's shape): one that reads fine and is switched off was never "missed".
-    const demo = reading(ctxOf({ tools: { ...ctxOf().data.tools, connection: lost } }))
-    expect(todayCopy(demo).headSub).toBe('Your Inhouse agent read 3 of your 4 tools. Klaviyo needs reconnecting.')
-    expect(todayCopy(ranWithout(demo, 'stripe')).headSub).toBe('Your Inhouse agent read 2 of your 3 tools. Klaviyo needs reconnecting.')
-    expect(todayCopy(ranWithout(demo, 'klaviyo')).headSub).toBe('Your Inhouse agent read Shopify, Stripe and Gorgias.')
   })
 
   test("a connection the check doesn't read is never listed: a person's own, one with no check kinds, one that never worked; a vendor once (failure 8)", () => {
@@ -368,21 +357,17 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
       byAddress('mcp:ship', 'Warehouse', { logo: 'shipbob', state: 'unavailable' }),
     ])
     expect(morningReadTools(ctx)).toEqual(['shopify', 'mcp:desk'])
-    expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read Shopify and Desk.')
+    expect(readNames(ctx)).toBe('Shopify and Desk')
     // A vendor with a connection that reads is read, whatever its other connection lost.
     const mixed = routeC([byAddress('mcp:old', 'Old Stripe', { logo: 'stripe', state: 'needs_key' }), byAddress('mcp:payments', 'Payments', { logo: 'stripe' })])
     expect(morningReadTools(mixed)).toEqual(['shopify', 'mcp:payments'])
-    expect(todayCopy(mixed).headSub).toBe('Your Inhouse agent read Shopify and Payments.')
   })
 
   test("a paused connection by address is not one the check read: the server's check skips it (failure 8)", () => {
     const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true })])
     expect(ctx.data.tools.details['mcp:payments']).toMatchObject({ paused: true, connection: { state: 'live' } })
     expect(morningReadTools(ctx)).toEqual(['shopify'])
-    expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read Shopify.')
-    // Paused with its login lost too: still one to reconnect. Another connection of the vendor that reads still counts.
-    const lostToo = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true, state: 'sign_in_again' })])
-    expect(todayCopy(lostToo).headSub).toBe('Your Inhouse agent read 1 of your 2 tools. Payments needs reconnecting.')
+    // Another connection of the vendor that reads still counts.
     const second = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true }), byAddress('mcp:pay2', 'Payments EU', { logo: 'stripe' })])
     expect(morningReadTools(second)).toEqual(['shopify', 'mcp:pay2'])
   })

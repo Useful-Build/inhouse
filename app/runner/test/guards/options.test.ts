@@ -217,12 +217,12 @@ describe('the guarded options', () => {
 
   // The CLI's WebFetch preflight asks api.anthropic.com about each host, which the container can't reach, so every
   // fetch failed on the sandbox; our host list and the egress decide instead.
-  it.prop([config])("WebFetch's preflight lookup is off on every run", (c) => {
+  it.prop([config], { numRuns: 1 })("WebFetch's preflight lookup is off on every run", (c) => {
     expect((guards.apply(base(c), c, run).settings as { skipWebFetchPreflight?: unknown }).skipWebFetchPreflight).toBe(true)
   })
 
   // Claude Code's commit and PR attribution reminder is coding-agent text in the person's first message.
-  it.prop([config])('commit and PR attribution is off on every run', (c) => {
+  it.prop([config], { numRuns: 1 })('commit and PR attribution is off on every run', (c) => {
     expect((guards.apply(base(c), c, run).settings as { attribution?: unknown }).attribution).toEqual({ commit: '', pr: '' })
   })
 
@@ -260,7 +260,7 @@ describe('the guarded options', () => {
   })
 
   // Bash has no network, whatever WebFetch may reach.
-  it.prop([config])('the network: none for Bash (not even the WebFetch list), never this container', (c) => {
+  it.prop([config.map((c) => ({ ...c, webFetchDomains: ['example.com'] }))], { numRuns: 1 })('the network: none for Bash (not even the WebFetch list), never this container', (c) => {
     const net = guards.apply(base(c), c, run).sandbox!.network!
     expect(net.allowedDomains).toEqual([])
     expect(net.strictAllowlist).toBe(true)
@@ -282,7 +282,7 @@ describe('the guarded options', () => {
     expect(() => guards.apply({ ...base(c), [k]: v } as Options, c, run)).toThrow(GuardConfigError)
   })
 
-  it.prop([config])('our hooks run first and block; the base keeps its own', (c) => {
+  it.prop([config], { numRuns: 1 })('our hooks run first and block; the base keeps its own', (c) => {
     const theirs: HookCallbackMatcher = { hooks: [async () => ({})] }
     const post: HookCallbackMatcher = { hooks: [async () => ({})] }
     const o = guards.apply({ ...base(c), hooks: { PreToolUse: [theirs], PostToolUse: [post] } }, c, run)

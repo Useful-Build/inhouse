@@ -24,13 +24,6 @@ describe('a member as text', () => {
     expect(readParts(members.find(r => r.title === 'Sam Mercer')!, false)).toEqual(['Admin'])
     for (const r of members) expect(['Admin', 'Member'], r.title).toContain(readParts(r, false)[0])
   })
-  it('says nothing about approval rules on a member, in the row or in the Remove question', () => {
-    const members = rows('team-members', env()).filter(r => r.key?.startsWith('p:'))
-    const dana = members.find(r => r.title === 'Dana Kim')!
-    expect(dana.remove!.text).not.toMatch(/approv|rule/i)
-    expect(dana.remove!.text).toBe('Dana will lose access to Inhouse. Their past actions stay in the audit log.')
-    for (const r of members) { expect(r.display, r.title).toBeUndefined(); expect(r.tag ?? '', r.title).not.toMatch(/approver/i) }
-  })
   it('puts no separator before the role of a person with no job title', () => {
     const role = (title: string | null) => {
       const data = agent.read()

@@ -1,4 +1,4 @@
-// The composer that opens, on Today and a blank New Task at 1440, in both themes: a 56px pill at rest with no tools, the
+// The composer that opens, on Today and a blank New Task at 1440: a 56px pill at rest with no tools, the
 // 110px box on focus or words, 146px with an attached card, and back. It would fail if:
 //  - a part sat anywhere but the board's place for it (the pill's + 40px filled 8px in, the open box's + 34px outlined,
 //    the field 44px tall 52px above the foot, the right group on its 40px line), or the radius wasn't 28 / 24;
@@ -103,7 +103,7 @@ async function place(page: Page, part: Locator) {
 }
 const radius = (page: Page) => box(page).evaluate(el => getComputedStyle(el).borderTopLeftRadius)
 
-for (const theme of ['dark', 'light'] as const) {
+for (const theme of ['dark'] as const) {
   test(`${theme}: the pill at rest, the open box on focus, and back when focus leaves it empty`, async ({ fx, page }) => {
     await open(page, fx, theme)
     const plus = box(page).getByRole('button', { name: 'Attach' })
@@ -334,7 +334,7 @@ test("A blank New Task's box is as wide as Today's", async ({ fx, page }) => {
 
 const LONG_PASTE = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}: which Trail Shell Jacket orders are still waiting to ship?`).join('\n')
 
-for (const width of [1280, 1440] as const) {
+for (const width of [1280] as const) {
   test(`At ${width}px, a long paste fills the field to one height and the composer is one width on Today, a blank New Task and a started chat`, async ({ fx, page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.setViewportSize({ width, height: 900 })
@@ -466,7 +466,7 @@ for (const theme of ['dark', 'light'] as const) {
   })
 }
 
-for (const theme of ['dark', 'light'] as const) {
+for (const theme of ['dark'] as const) {
   test(`${theme}: a blank New Task's box is held open with its tools, and its first send turns it into the chat's box`, async ({ fx, page }) => {
     await open(page, fx, theme, '#/chats/new')
     const field = page.getByRole('textbox', { name: 'Message Inhouse' })

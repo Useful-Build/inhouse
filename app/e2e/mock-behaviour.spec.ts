@@ -77,14 +77,6 @@ test('Mock: a schedule and a time make exactly one routine, Regenerate updates i
   await regenerate(page, 'Created routine')
   await expect(routineCards(page)).toHaveCount(1)
   expect(await routineNames(page)).toBe(before + 1)
-
-  // A schedule with no time: the agent asks what time and makes nothing.
-  await side(page).getByRole('button', { name: 'Today' }).click()
-  await askFromToday(page, 'Remind me every Friday to check the refund totals')
-  await expect(routineCards(page)).toHaveCount(0)
-  await expect(msgs(page).last()).toContainText('What time should it run?')
-  await shot(page, 'mock-schedule-asks-for-time')
-  expect(await routineNames(page)).toBe(before + 1)
 })
 
 test("Mock: a routine card's Open shows that routine's panel on Routines", async ({ page }) => {

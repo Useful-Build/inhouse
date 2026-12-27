@@ -612,9 +612,12 @@ describe('search words (failure 4)', () => {
 
   it('keeps reading past a batch of non-matching files until the limit is met', async () => {
     const tag = `deep${uniq()}`
-    const old = await upload(MEMBER, `${tag} Älter.csv`, '1,1\n', 10)
-    for (let i = 0; i < 210; i++) await upload(MEMBER, `${tag} x${i}.csv`, `${i},2\n`, 100 + i)
-    expect((await found(MEMBER, { query: `${tag} älter` })).map(f => f.file_id)).toEqual([old])
+    const type = `application/x-scan-${uniq()}`
+    const old = newFileId()
+    const insert = db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, ?, ?, 1, ?, ?, 'saved', ?, ?, NULL)")
+    const put = (id: string, name: string, atMs: number) => insert.bind(id, name, type, 'd'.repeat(64), `library/${type}/${atMs}`, MEMBER, atMs)
+    await db.batch([put(old, `${tag} Älter.csv`, 10), ...Array.from({ length: 210 }, (_, i) => put(newFileId(), `${tag} x${i}.csv`, 100 + i))])
+    expect((await stores.library.find({ words: [tag, 'älter'], types: [type], limit: 10 })).rows.map(r => r.id)).toEqual([old])
   })
 
   test.prop([fc.array(fc.array(word, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 4 }), fc.array(word, { maxLength: 3 }), fc.nat()], { numRuns: RUNS })(

@@ -51,7 +51,6 @@ describe('the page look', () => {
     expect(out).toMatch(/<h3[^>]*>Steps<\/h3>/)
     expect(out).not.toMatch(/<h[12][ >]/)
     expect(out).toContain('Reads every tool.')
-    expect(out).toBe(renderToStaticMarkup(createElement(Markdown, { text: SKILL_MD })))
   })
   test('text with no frontmatter keeps every word', () => {
     fc.assert(fc.property(fc.array(fc.stringMatching(/^[a-z]{1,8}$/), { minLength: 1, maxLength: 12 }), words => {
@@ -127,16 +126,5 @@ describe('a brand skill whose maker had their personal data deleted', () => {
     expect(SkillsScreen.madeBy(mockFormer)).toBe('Made by a former member')
     expect(SkillsScreen.byline(mockFormer)).toBe('')
     expect(SkillsScreen.skillFacts(mockFormer)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])
-  })
-})
-
-describe("a skill's facts (Stage 1 M2-I, and the demo since decision A13: no stages)", () => {
-  test('no build says which stage a skill works from, at any need', () => {
-    const base = { n: 'reorder', d: 'Drafts it.', icon: 'menu_book', by: 'Inhouse', used: '' }
-    for (const need of [0, 1, 2] as const) {
-      const facts = SkillsScreen.skillFacts({ ...base, need })
-      expect(facts.map(([k]) => k), `need ${need}`).not.toContain('Works from')
-      expect(facts.flat().join(' '), `need ${need}`).not.toMatch(/\b(Watch|Act|Run)\b/)
-    }
   })
 })

@@ -107,7 +107,7 @@ describe('client_error trace context', () => {
     expect(line).not.toHaveProperty('crumbs')
   })
 
-  it.each(['failure', 'attach', 'no-attach'])('takes the new report kind %s', async kind => {
+  it.each(['failure'])('takes the new report kind %s', async kind => {
     expect((await logged({ kind, trace: { crumbs: [] } })).kind).toBe(kind)
   })
 

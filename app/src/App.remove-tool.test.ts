@@ -23,6 +23,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { useUi } = await import('./state/store')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 const { default: App } = await import('./App')
+// The tool's page is its own chunk: loaded here, so the test waits for the app and never for a slow import.
+await import('./screens/Tools')
 
 const host = document.createElement('div')
 document.body.append(host)

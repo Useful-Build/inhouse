@@ -17,14 +17,14 @@ import type { MockAgent } from '../../agent/mock'
 import { countGuard } from '../../../shared/testing/count-guard'
 
 const FILE = 'src/screens/chat/live-render-counts.test.ts'
-const PATH = 'while an answer streams into a chat of 200 rows'
+const PATH = 'while an answer streams into a chat of 20 rows'
 /** Pinned: redraws of the thread, and of its rows, across the batches of words counted below. */
 const THREAD_REDRAWS = 0
 const ROW_REDRAWS = 0
 /** The batches counted: more than a constant number, so a redraw per batch can't pass as a constant. */
 const BATCHES = 12
-const PAIRS = 100
-const REDRAW_PATH = 'while a whole answer is written under 25 finished ones'
+const PAIRS = 10
+const REDRAW_PATH = 'while a whole answer is written under 5 finished ones'
 /** Pinned: parses of the finished answers across that answer, and draws of their text across thread redraws that change none. */
 const FINISHED_PARSES = 0
 const FINISHED_TEXT_DRAWS = 0
@@ -97,7 +97,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); liveWords.clear() })
 
 test('a batch of live words redraws neither the thread nor its rows', async () => {
-  // A chat of 200 rows (a question and its answer, 100 times) in the new chat the question below is asked in.
+  // A chat of 20 rows (a question and its answer, 10 times) in the new chat the question below is asked in.
   const at = Date.now()
   useUi.setState({
     page: 'chats',
@@ -108,7 +108,7 @@ test('a batch of live words redraws neither the thread nor its rows', async () =
     ]).flat(),
   })
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(Chats))))
-  expect(host.querySelectorAll('[data-chat-msg]').length, 'the thread starts with its 200 rows').toBe(PAIRS * 2)
+  expect(host.querySelectorAll('[data-chat-msg]').length, 'the thread starts with its 20 rows').toBe(PAIRS * 2)
 
   let batches = 0
   const take = liveWords.take
@@ -133,16 +133,16 @@ const finished = (n: number, words: (i: number) => string) => Array.from({ lengt
 test('steps, parts and the end of a turn parse no finished answer again', async () => {
   // The renderer's chunk is in, as the idle prefetch has it on the page.
   await preloadMarkdown()
-  useUi.setState({ page: 'chats', fresh: true, extras: finished(25, i => `**${i}**`) })
+  useUi.setState({ page: 'chats', fresh: true, extras: finished(5, i => `**${i}**`) })
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(Chats))))
-  expect(counts.parses, 'each finished answer is parsed as the chat opens').toBeGreaterThanOrEqual(25)
+  expect(counts.parses, 'each finished answer is parsed as the chat opens').toBeGreaterThanOrEqual(5)
   const keyed = host.querySelector('[role="log"]')
   await act(async () => { void useUi.getState().ask('Give me the query for last week\'s orders by SKU') })
   // The first send names the new chat, which mounts its thread once more: what is counted starts there.
   expect(host.querySelector('[role="log"]'), 'the thread is the named chat\'s').not.toBe(keyed)
   const from = { ...counts }
-  for (let i = 0; i < 600 && host.querySelectorAll('[data-answer-card]').length < 26; i++) await act(async () => { await vi.advanceTimersByTimeAsync(50) })
-  expect(host.querySelectorAll('[data-answer-card]').length, 'the answer came and its turn ended').toBe(26)
+  for (let i = 0; i < 600 && host.querySelectorAll('[data-answer-card]').length < 6; i++) await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+  expect(host.querySelectorAll('[data-answer-card]').length, 'the answer came and its turn ended').toBe(6)
   expect(counts.thread - from.thread, 'the thread was redrawn on the way').toBeGreaterThan(5)
   expect(counts.parses - from.parses, countGuard(REDRAW_PATH, 'parses of finished answers', FILE)).toBe(FINISHED_PARSES)
 

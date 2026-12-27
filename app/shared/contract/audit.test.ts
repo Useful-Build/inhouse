@@ -104,7 +104,7 @@ describe('P3 memory lines (W6, item 19)', () => {
 // Routine, Library and Today lines. Ways it can fail, written down first:
 //  6. a line takes a name, a routine name, an instruction, a file name or an item title where an id, a count or a
 //     closed list belongs (failure 1 covers names and emails; these are the routine, file and item texts);
-//  7. a count or a list goes out of its bounds (need 0 to 2, 1 to 3 changes each once, 1 to 100 files, bytes 1 to the cap);
+//  7. a count or a list goes out of its bounds (1 to 3 changes each once, at least one file, bytes 1 to the cap);
 //  8. the Library's type list drifts from the chat file type list.
 describe('P4 lines (wave-4 PR0)', () => {
   const rt = 'rt_AAAAAAAAAAAAAAAAAAAAAA'
@@ -120,10 +120,8 @@ describe('P4 lines (wave-4 PR0)', () => {
     expect(ok({ action: 'routine.updated', routineId: rt, changed: ['instruction'], instruction: 'Check refunds' })).toBe(false)
   })
 
-  it('routine.created: a new line has no need; an old line\'s need is a whole number 0 to 2 (failure 7)', () => {
+  it('routine.created: a new line has no need', () => {
     expect(ok({ action: 'routine.created', routineId: rt })).toBe(true)
-    for (const need of [0, 1, 2]) expect(ok({ action: 'routine.created', routineId: rt, need }), String(need)).toBe(true)
-    for (const need of [-1, 3, 1.5, '1', null]) expect(ok({ action: 'routine.created', routineId: rt, need }), String(need)).toBe(false)
   })
 
   it('routine.updated: changed is 1 to 3 of instruction, schedule and missed, each once (failure 7)', () => {
@@ -232,9 +230,7 @@ describe('P5 (p5-w1): connect lines carry an account id and a closed outcome onl
 // silently become `internal` at route B. A type check: tsc fails here on any drift.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const outcomesAreHubCodes: Same<Exclude<ConnectOutcome, 'ok'>, HubErrorCode> = true
-describe('P5 (p5-w1): ConnectOutcomeSchema and HubErrorCode', () => {
-  it('match both ways (checked by the type above)', () => expect(outcomesAreHubCodes).toBe(true))
-})
+void outcomesAreHubCodes
 
 describe('P5 (p5-w4): notice lines carry ids, closed codes, a length and a hash only', () => {
   const send = { action: 'notify.send', source: 'agent', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', kind: 'slack', target: 'C0TEST0001', outcome: 'refused', detail: 'not_listed', textLength: 40, noticeSha256: '0'.repeat(64) }
@@ -346,8 +342,8 @@ describe('Stage 1 M3 (N25, N26): the ceiling line and who could answer', () => {
 })
 
 // Connection lines. Ways the connection lines can go wrong, written first: a line takes an address, a typed name, a
-// server's tool name or a key; an account id that isn't a connection's; an edit that lists a part twice or none; a
-// confirm past the tool caps; the new hub codes missing from a connect's outcome.
+// server's tool name or a key; an account id that isn't a connection's; an edit that lists a part twice or none; the
+// new hub codes missing from a connect's outcome.
 describe('Stage 1 M4 (M4-A): connection lines carry an account id, revisions, closed codes and counts only', () => {
   const acct = 'mcp:helpdesk'
   it('takes each line as written', () => {

@@ -24,7 +24,7 @@ import { SLACK_TEST, type FakeMcpServer } from '../../test/upstreams/mcp/server'
 import type { FakeSlackWeb } from '../../test/upstreams/slack/server'
 import { connectSlack, must, signInSlack, slackWorld } from '../connectors/slack/testing/kit'
 import { SYNC_JOB, type CallerScope } from '../index/contract'
-import { argRefusal, enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withWords, withoutFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, enabledPolicies, hiddenTools, manifestFor, ruleRefusal, scopesOf, withFixed, withWords, withoutFixed } from '../connectors/mcp/manifests/index'
 import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import type { ConnectionCallRequest } from './call'
 import { listConnections } from './gateway'
@@ -70,7 +70,6 @@ const reads = async (w: ConnWorld) => (must(await w.deps().object(ID).connection
 
 describe('the manifest', () => {
   it('is a deployable manifest, matched by Slack\'s exact endpoint only', () => {
-    expect(MANIFESTS).toContain(SLACK_MANIFEST)
     expect(manifestFor(ENDPOINT)).toBe(SLACK_MANIFEST)
     for (const other of ['https://mcp.slack.com/', 'https://mcp.slack.com/mcp/', 'https://slack.com/mcp', 'http://mcp.slack.com/mcp']) expect(manifestFor(other), other).toBeNull()
   })

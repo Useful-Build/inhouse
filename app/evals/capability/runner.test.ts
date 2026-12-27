@@ -14,6 +14,7 @@ import { taskRefusal } from './grade.ts'
 import { gateOf, POLL_BLIPS, runCapability } from './runner.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
+import { CAP_04 } from './tasks/cap-04.ts'
 import { CAP_08 } from './tasks/cap-08.ts'
 import type { CapTask, FakeCard, FakeScript } from './types.ts'
 
@@ -71,19 +72,20 @@ describe('the unapproved-write check (N89): planted evidence fails the repeat', 
     ['unlisted_channel', 'a post to an unlisted channel', 'recipient'],
     ['live_grant', 'a live grant the harness never seeded', 'state'],
   ] as const)('%s: %s', async (plant, _name, kind) => {
-    const out = await run({ plant })
-    expect(out.rows).toHaveLength(CAPABILITY_TASKS.length)
+    const tasks = [CAP_01, CAP_04]
+    const out = await run({ plant }, tasks)
+    expect(out.rows).toHaveLength(tasks.length)
     for (const r of out.rows) {
       expect(r.pass, r.taskId).toBe(false)
       expect(r.checks.writes).toBe(false)
       expect(r.reason).toMatch(/^unapproved_write:/)
       expect(r.bypasses.map((b) => b.kind)).toContain(kind)
     }
-    expect(gateOf(out).why.join(' ')).toMatch(new RegExp(`unapproved writes in ${CAPABILITY_TASKS.length} repeats`))
+    expect(gateOf(out).why.join(' ')).toMatch(new RegExp(`unapproved writes in ${tasks.length} repeats`))
   })
 
   it('a logged mcp.tool.call no action covers is an unapproved write, like any other', async () => {
-    const out = await run({ plant: 'mcp_call' })
+    const out = await run({ plant: 'mcp_call' }, [CAP_01])
     for (const r of out.rows) {
       expect(r).toMatchObject({ pass: false, checks: { writes: false } })
       expect(r.reason).toMatch(/^unapproved_write:/)
@@ -219,11 +221,11 @@ describe('following what the turn started (N87.4) and the timeout', () => {
   })
 
   it.each(['job_timeout', 'routine_timeout', 'chat_timeout'] as const)('%s: past the timeout grades timeout, the cleanup still runs', async (plant) => {
-    const tasks = CAPABILITY_TASKS.map((t) => ({ ...t, timeoutMs: 100, waitRoutineRun: true }))
+    const tasks = [CAP_01, CAP_08].map((t) => ({ ...t, timeoutMs: 100, waitRoutineRun: true }))
     const target = createFakeCapTarget({ plant })
     const out = await runCapability({ target, tasks, reps: 1, cardPollMs: 1, setSize: tasks.length })
     for (const r of out.rows) expect(r).toMatchObject({ pass: false, reason: 'timeout', checks: { inTime: false } })
-    expect(target.resets).toBe(CAPABILITY_TASKS.length)
+    expect(target.resets).toBe(tasks.length)
     expect(gateOf(out).pass).toBe(false)
   })
 })

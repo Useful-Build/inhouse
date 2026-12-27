@@ -23,36 +23,34 @@ describe('runtimeImports', () => {
 })
 
 describe('the entry reaches no zod', () => {
-  for (const file of ['src/agent/mock.ts', 'src/agent/http/client.ts', 'src/agent/types.ts', 'src/state/store.ts', 'src/state/derive.ts',
-    'src/agent/http/files.ts', 'src/screens/chat/upload.ts', 'src/state/pending-files.ts', ...SPLIT_PARTS]) {
-    it(`${file} takes only plain values from shared/contract`, () => {
+  it('each entry file takes only plain values from shared/contract', () => {
+    for (const file of ['src/agent/mock.ts', 'src/agent/http/client.ts', 'src/agent/types.ts', 'src/state/store.ts', 'src/state/derive.ts',
+      'src/agent/http/files.ts', 'src/screens/chat/upload.ts', 'src/state/pending-files.ts', ...SPLIT_PARTS]) {
       const contract = runtimeImports(read(file)).filter(i => i.includes('shared/contract'))
       for (const i of contract) expect(PLAIN, `${file} imports ${i}`).toContain(i.split('/').pop()!.replace(/\.ts$/, ''))
-    })
-  }
-  for (const name of PLAIN) {
-    it(`shared/contract/${name}.ts imports nothing at run time`, () => {
-      expect(runtimeImports(read(`shared/contract/${name}.ts`))).toEqual([])
-    })
-  }
+    }
+  })
+  it('each plain shared/contract module imports nothing at run time', () => {
+    for (const name of PLAIN) expect(runtimeImports(read(`shared/contract/${name}.ts`)), name).toEqual([])
+  })
 })
 
 describe('the upload and download code loads with the first file, not with Today', () => {
   // Today's first load has a budget: files.ts and chat/upload.ts load lazily (a dynamic import in the client, the chat chunk for the store).
   const LAZY = [/\/files$/, /chat\/upload$/]
-  for (const file of ['src/agent/http/client.ts', 'src/state/store.ts', 'src/components/Composer.tsx', 'src/screens/Chats.tsx', ...SPLIT_PARTS]) {
-    it(`${file} imports them only as types or at run time later`, () => {
+  it('each file imports them only as types or at run time later', () => {
+    for (const file of ['src/agent/http/client.ts', 'src/state/store.ts', 'src/components/Composer.tsx', 'src/screens/Chats.tsx', ...SPLIT_PARTS]) {
       for (const i of runtimeImports(read(file))) for (const re of LAZY) expect(re.test(i), `${file} imports ${i} up front`).toBe(false)
-    })
-  }
+    }
+  })
 })
 
 describe('the screens Today does not need load on first visit, not with the entry', () => {
   // Today and Chats stay in the entry; every other screen is a
   // lazy route in App.tsx (a dynamic import), and nothing else in src imports one at run time (that would pull it back in).
   const LAZY_SCREENS = ['Approvals', 'Routines', 'Activity', 'Tools', 'Skills', 'Library', 'Usage', 'Settings']
-  for (const name of LAZY_SCREENS) {
-    it(`${name} is a dynamic import in App.tsx and imported at run time nowhere else`, () => {
+  it('each lazy screen is a dynamic import in App.tsx and imported at run time nowhere else', () => {
+    for (const name of LAZY_SCREENS) {
       const app = read('src/App.tsx')
       expect(app, `${name} is not lazy in App.tsx`).toMatch(new RegExp(`chunk\\(\\(\\) => import\\('\\./screens/${name}'\\)\\)`))
       const re = new RegExp(`(^|/)screens/${name}(\\.tsx?)?$|^\\./${name}$`)
@@ -60,8 +58,8 @@ describe('the screens Today does not need load on first visit, not with the entr
         const hit = runtimeImports(read(file)).filter(i => re.test(i))
         expect(hit, `${file} imports ${name} up front`).toEqual([])
       }
-    })
-  }
+    }
+  })
 })
 
 /** App.tsx's idle prefetch list (`PREFETCH`), and the name of the chunk (lib/lazy-route.tsx) a file is loaded through. */
@@ -70,20 +68,20 @@ const chunkName = (path: string) => new RegExp(`const (\\w+) = chunk\\(\\(\\) =>
 
 describe('the five screens moved out of the entry are prefetched when the shell is idle', () => {
   // So a first visit finds its chunk already loaded, and (U-10) the page renders at once. Library, Usage and Settings are not prefetched.
-  for (const name of ['Approvals', 'Routines', 'Activity', 'Tools', 'Skills']) {
-    it(`${name}'s chunk is one named chunk, loaded by its routes and by the prefetch list`, () => {
+  it("each screen's chunk is one named chunk, loaded by its routes and by the prefetch list", () => {
+    for (const name of ['Approvals', 'Routines', 'Activity', 'Tools', 'Skills']) {
       const c = chunkName(`./screens/${name}`)
       expect(c, `${name} has a named chunk in App.tsx`).toBeDefined()
-      expect(prefetchList()).toContain(`${c}.load`)
-      expect(read('src/App.tsx').split(`import('./screens/${name}')`).length - 1, 'one import per file (U-10)').toBe(1)
-    })
-  }
-  for (const name of ['Library', 'Usage', 'Settings']) {
-    it(`${name} is not prefetched`, () => {
-      expect(read('src/App.tsx').split(`import('./screens/${name}')`).length - 1).toBe(1)
-      expect(prefetchList()).not.toContain(name)
-    })
-  }
+      expect(prefetchList(), name).toContain(`${c}.load`)
+      expect(read('src/App.tsx').split(`import('./screens/${name}')`).length - 1, `${name}: one import per file (U-10)`).toBe(1)
+    }
+  })
+  it('Library, Usage and Settings are not prefetched', () => {
+    for (const name of ['Library', 'Usage', 'Settings']) {
+      expect(read('src/App.tsx').split(`import('./screens/${name}')`).length - 1, name).toBe(1)
+      expect(prefetchList(), name).not.toContain(name)
+    }
+  })
 })
 
 describe('the New chat prompt cards load with the page', () => {

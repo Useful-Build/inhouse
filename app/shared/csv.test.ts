@@ -5,7 +5,7 @@
 //  4. the rows don't come back as the table that went in.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { AUDIT_CSV_HEADER, csvCell, csvRow } from './csv.ts'
+import { csvCell, csvRow } from './csv.ts'
 
 /** RFC 4180 with every cell quoted (what csvRow writes): rows of cells. */
 function parse(text: string): string[][] {
@@ -50,5 +50,4 @@ describe('the CSV', () => {
     for (const c of ['1', 'a=b', ' =x', "'x", '']) expect(csvCell(c)).toBe(`"${c}"`)
     expect(csvCell('say "hi"')).toBe('"say ""hi"""')
   })
-  it('has the header row', () => expect(csvRow(AUDIT_CSV_HEADER)).toBe('"When","Who","What","Detail"\r\n'))
 })

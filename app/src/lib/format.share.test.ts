@@ -18,15 +18,6 @@ describe('fmtShare', () => {
   })
 })
 
-// Usage's two tables (phone and desktop) take their share from fmtShare, not their own division (the source, as text: never run).
-const USAGE_SOURCE = Object.values(import.meta.glob<string>('../screens/Usage.tsx', { query: '?raw', import: 'default', eager: true }))[0]!
-describe('the Usage page', () => {
-  it('reads each row\'s share through fmtShare, in both tables', () => {
-    expect(USAGE_SOURCE.split('fmtShare(cost, total)').length - 1).toBe(2)
-    expect(USAGE_SOURCE).not.toMatch(/cost \/ total \* 100/)
-  })
-})
-
 // The cap bar. Round 2 of QA: the card said "Cap reached" ($0.00 of $0.01, the server counts a start hold) while the bar was empty.
 describe('fmtCapFill', () => {
   it('is full when the server says the cap is reached, whatever was spent', () => {
@@ -43,8 +34,5 @@ describe('fmtCapFill', () => {
   it('never prints NaN: no cap is an empty bar', () => {
     expect(fmtCapFill(0, 0, false)).toBe('0%')
     expect(fmtCapFill(5, 0, false)).toBe('0%')
-  })
-  it('the Usage page fills its bar through it', () => {
-    expect(USAGE_SOURCE).toContain('fmtCapFill(total, majorOf(usage.cap), cap)')
   })
 })

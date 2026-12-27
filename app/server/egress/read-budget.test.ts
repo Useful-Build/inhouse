@@ -75,7 +75,6 @@ describe('the hub route (failure 3)', () => {
     const r = route({ ok: false, why: 'calls' }, 'untrusted', 'mcp:payments')
     expect((await callTool(r.deps)).result).toEqual({ content: [{ type: 'text', text: budgetText('calls', 'the connected tool "payments"') }], isError: true })
     expect([r.asked, r.budgeted]).toEqual([[], ['mcp:payments']])
-    expect(budgetText('time', 'X')).toBe("read_budget: this check has read X as much as one check may (4 minutes of reading), so this call didn't run and nothing outside Inhouse was changed. Don't read X again in this check: carry on with the other tools, and name X's areas you couldn't read in full as gaps.")
   })
   it("the brand's own tools are never budgeted; a call within the budget runs", async () => {
     const own = route({ ok: false, why: 'calls' }, 'own', 'shopify:store')

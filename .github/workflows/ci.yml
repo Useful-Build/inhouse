@@ -1159,9 +1159,18 @@ jobs:
     # Not on a docs-only run.
     needs: [changes, proof]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
+    # Two legs side by side: the package's own checks, and the image with its probes. One after the other they were the
+    # longest job of a run, and the checks time out when the image builds beside them on one machine. A draft PR has no
+    # image leg.
+    name: runner (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.draft && '["checks"]' || '["checks","image"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # ci reads these to accept image steps skipped by design (empty in the fast set, where they never run).
+    # ci reads these to accept image steps skipped by design (empty in the fast set, where they never run). Both legs work
+    # out the same answer, so it doesn't matter whose GitHub keeps.
     outputs:
       image: ${{ steps.image.outputs.changed }}
       image_why: ${{ steps.image.outputs.why }}
@@ -1179,9 +1188,12 @@ jobs:
         with:
           node-version-file: app/.nvmrc
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run check:zod
+      - if: matrix.part == 'checks'
+        run: npm run typecheck
+      - if: matrix.part == 'checks'
+        run: npm test
+      - if: matrix.part == 'checks'
+        run: npm run check:zod
       # The image, its start check and the container probes (about 6 minutes) run only when the change reaches them:
       # app/scripts/runner-image-inputs.mjs derives what does from the Dockerfile's COPY, ADD and bind-mount sources, the
       # runner package and the probe bundle's imports, and prints its answer. Always in the merge queue. Never in the fast
@@ -1211,13 +1223,13 @@ jobs:
           node ../scripts/runner-image-inputs.mjs --files "$RUNNER_TEMP/changed-files.txt"
       # Build context is app/, so the protocol schemas in app/shared/ can be bundled; Dockerfile.dockerignore keeps the
       # rest of app/ out.
-      - if: steps.image.outputs.changed == 'true'
+      - if: matrix.part == 'image' && steps.image.outputs.changed == 'true'
         run: docker build -f Dockerfile -t inhouse-runner:ci ..
       # The image starts with the guards installed and answers its health route. Until Node listens, Docker's port
       # proxy may refuse the connection or accept and close it, so the check polls on that condition, at most 30 times
       # about a second apart, and stops at once if the container has exited. A failure prints the container's log.
       - name: The image starts
-        if: steps.image.outputs.changed == 'true'
+        if: matrix.part == 'image' && steps.image.outputs.changed == 'true'
         run: |
           docker run -d --name runner -p 8080:8080 -e EGRESS_URL=http://127.0.0.1:9 inhouse-runner:ci
           for _ in $(seq 30); do
@@ -1247,7 +1259,7 @@ jobs:
       #   AppArmor profile refuses bwrap's mounts, and its masked /proc paths make the kernel refuse a fresh /proc.
       # The host serves probe.txt on the bridge gateway: a private address outside the container for the egress probes.
       - name: Probe setup
-        if: steps.image.outputs.changed == 'true'
+        if: matrix.part == 'image' && steps.image.outputs.changed == 'true'
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
           if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
@@ -1255,7 +1267,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gw" && echo GW_OK > "$RUNNER_TEMP/gw/probe.txt"
           nohup python3 -m http.server 18080 --bind 0.0.0.0 --directory "$RUNNER_TEMP/gw" > /dev/null 2>&1 &
       - name: The guards in the container
-        if: steps.image.outputs.changed == 'true'
+        if: matrix.part == 'image' && steps.image.outputs.changed == 'true'
         run: |
           docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
             -v "$RUNNER_TEMP/probes:/opt/runner/probes:ro" -e PROBE_GW_PORT=18080 inhouse-runner:ci node /opt/runner/probes/run.mjs

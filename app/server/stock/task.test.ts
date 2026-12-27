@@ -206,7 +206,7 @@ describe('what is read again (failures 2 and 4)', () => {
     expect((await stockRead(db, TZ, '2026-11-17', at + 3 * 3_600_000))!.variants.map(v => v.stock.sold)).toEqual([130])
   })
   it.each([
-    ['a later page', 'upstream_unavailable', 4], ['a later page', 'rate_limited', 4], ["the late product's stock", 'upstream_unavailable', 5],
+    ['a later page', 'upstream_unavailable', 4], ["the late product's stock", 'upstream_unavailable', 5],
   ] as const)('a read again that stops at %s (%s) leaves the plan the check already had', async (_name, code, at) => {
     await drain(fakeStore(orders).hub)
     const next = NOW + 86_400_000

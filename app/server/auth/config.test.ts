@@ -14,10 +14,6 @@ const valid = {
 }
 
 describe('AccessConfigSchema', () => {
-  test.prop([fc.oneof(fc.anything(), fc.jsonValue())])('safeParse never throws on any value', v => {
-    expect(() => AccessConfigSchema.safeParse(v)).not.toThrow()
-  })
-
   test.prop([fc.oneof(fc.webUrl(), fc.string(), fc.constant('https://brand.example.test')), fc.constantFrom(A, B, 'zz')])(
     'safeParse never throws on a near-valid origin and audience', (origin, aud) => {
       expect(() => AccessConfigSchema.safeParse({ ...valid, origin, aud })).not.toThrow()

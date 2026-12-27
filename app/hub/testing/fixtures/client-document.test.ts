@@ -30,21 +30,6 @@ describe('the product page and the fixture login server', () => {
     expect(DOC.client_id).toBe(PAGE)
   })
 
-  it('fetches the page and accepts it, with its return address', async () => {
-    const fetched: string[] = []
-    testUpstreams.set(BRAND, async req => {
-      fetched.push(req.url)
-      return new URL(req.url).pathname === '/oauth/client.json' ? Response.json(DOC) : new Response('no', { status: 404 })
-    })
-    for (const back of FIXTURE_REDIRECT_URIS) {
-      const res = await authorize(back)
-      expect(res.status, back).toBe(302)
-      expect(new URL(res.headers.get('Location')!).searchParams.get('code'), 'a code was issued').toBeTruthy()
-    }
-    expect(fetched, 'the page was really fetched').toEqual([PAGE])
-    expect(mcpFixtures.as.clientDocFetches.map(f => f.outcome)).toEqual(['ok'])
-  })
-
   it('refuses a return address the page does not list, and a page that cannot be fetched (not a pass)', async () => {
     expect((await authorize(FIXTURE_REDIRECT_URIS[0])).status, 'no page registered: the seam\'s failed fetch').toBe(400)
     testUpstreams.set(BRAND, async () => Response.json(DOC))

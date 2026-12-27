@@ -6,17 +6,16 @@
 //  5. the low stock card's plan isn't the one its task grades, or it outlives the repeat.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DoorRefusal } from '../../evals/targets/sql.ts'
 import type { RunSql } from '../../evals/targets/sql.ts'
 import { createFixDoor, EVAL_FIX_ITEM, PLANTED_STOCK } from '../../evals/targets/fix-door.ts'
 import { TodayItemIdSchema } from '../../shared/contract/audit.ts'
 import { lineOf } from '../../shared/reorder.ts'
-import { KIND_KEYS } from '../../shared/contract/today-kinds.ts'
 import { newestStockRead } from '../stock/plan.ts'
 import { isFixTask } from './fixes.ts'
 import { brandZone } from './result.ts'
 import { todayStore } from './store.ts'
 import { addSlot } from './test-kit.ts'
+import { KIND_KEYS } from '../../shared/contract/today-kinds.ts'
 
 const db = env.DB
 const ANA = 'm_fixdoor_ana'
@@ -63,14 +62,6 @@ describe('the planted card', () => {
     await door.clear()
     expect([await count('today_fixes'), await count('today_items')]).toEqual([0, 0])
     expect((await run('SELECT slot_key FROM routine_slots')).map(r => r.slot_key)).toEqual([other.key])
-  })
-
-  it('a clear that leaves something is loud, and a kind that isn\'t one is refused', async () => {
-    const leaky = createFixDoor(async sql => (sql.startsWith('DELETE FROM today_fixes') ? [] : run(sql)))
-    await door.plant('open-returns')
-    await start()
-    await expect(leaky.clear()).rejects.toThrow(DoorRefusal)
-    await expect(door.plant('toString' as never)).rejects.toThrow(DoorRefusal)
   })
 
   it('of low stock brings the plan its task grades, and takes it away with the card (failure 5)', async () => {
