@@ -91,7 +91,7 @@ The visual suite compares Linux baselines in light and dark, desktop and phone; 
 
 ## Previews
 
-When `ci` passes on a same-repo PR, `preview.yml` deploys that build as a Cloudflare Workers Preview named
+When `app-build` has built a same-repo PR, `preview.yml` deploys that build as a Cloudflare Workers Preview named
 `pr-<n>` ([0011](decisions/0011-workers-previews-from-trusted-workflow.md)). It runs on `workflow_run`, so its code is
 always `main`'s. The build is treated as untrusted: only plain files under `dist/` pass, and the generated wrangler
 config must match `main`'s field by field before the token is used. One PR comment carries a URL that follows the PR, a
@@ -100,12 +100,11 @@ deployment URL fixed to one commit and the head SHA. Previews are public and sen
 
 ## The ship recording
 
-`ship.yml` is run by hand on a milestone's last PR, while it's still open. It reads the fixed deployment URL from the preview comment, runs the
+`ship.yml` is run by hand on an open PR, only when the owner asks. It reads the fixed deployment URL from the preview comment, runs the
 project's ship specs (`app/e2e/ship/<topic>.spec.ts`) against it with video on and slowed down, on desktop (`ship-phone` is frozen, decision 0031),
 and stitches one `reel.mp4` with a title card per scenario carrying the SHA. The PR's code runs only in the recording
-job, with read access and no secrets. The owner watches the reel as the milestone review; for an all-at-once `fleet/<topic>` PR his yes on its
-content is the merge approval ([0016](decisions/0016-ship-recording-and-exact-sha-approval.md),
-[0028](decisions/0028-merge-lanes-and-merge-queue.md)).
+job, with read access and no secrets. The usual recording is
+the live QA reel from house, after a release ([0041](decisions/0041-build-loop-then-ship-loop.md)).
 
 ## Deploys
 
@@ -130,11 +129,12 @@ flowchart TD
   CI -- fail --> W
   CI -- pass --> PV[Workers Preview and PR comment]
   PV --> RV[Review by lane: REVIEW.md]
-  RV -- findings, at most 3 rounds --> W
+  RV -- findings --> W
   RV -- clean --> L4{Lane 4 item?}
   L4 -- yes --> OK[Wasim's yes: label and approved-head line]
-  L4 -- no --> AM[Auto-merge armed on the exact head]
-  OK --> AM
+  L4 -- no --> PK[A build loop's PR: Wasim's pick]
+  OK --> PK
+  PK --> AM[Auto-merge armed on the exact head]
   AM --> MQ[Merge queue: full ci on main plus the PRs ahead]
   MQ -- fail --> W
   MQ -- pass --> SQ[Squash merge]
@@ -142,7 +142,7 @@ flowchart TD
   DP --> PR[Production and a GitHub release]
 ```
 
-Small changes skip the integration branch and go straight into `main` through the same checks. How the agents work
+Every change goes straight into `main` this way. How the agents work
 inside this flow is in [how-we-build.md](how-we-build.md).
 
 ## Product Worker and connector hub

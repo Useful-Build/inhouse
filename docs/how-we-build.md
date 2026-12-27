@@ -17,7 +17,7 @@ The repo keeps 5 core markdown files in the root so any model or cloud runner lo
 - **[FEATURE_MAP.md](../FEATURE_MAP.md)** lists what each screen does, as a path, selector, expected result, and `Covered:` specs, with a `Gaps` section at the top. An agent changing a screen reads its entry and updates it in the same PR.
 - **The [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317)** lists the themes in order under Now, Next, Later and Done; each theme is its own issue labelled `theme`. When a milestone's build lands, its PR closes the theme's issue, the Roadmap issue gets the tick with links to the tracking issue and the merge PR, and the same PR updates `FEATURE_MAP.md`.
 - **[Issues labelled `backlog`](https://github.com/Useful-Build/inhouse/issues?q=is%3Aissue+is%3Aopen+label%3Abacklog)** are the one list of open fixes, bugs and deferred review findings, each with an `area:` label. A finding of Medium or higher that a PR doesn't fix becomes an issue (what's wrong, where, and where it came from), never only a gitignored note; the PR that fixes it closes it. Keep hosts, account ids, run ids, emails and secrets out of issues: the repo is public.
-- **A milestone** is its issues, a GitHub milestone and one tracking issue that lists the waves and PRs. There are no plan files: Wasim approves the tracking issue and the build starts. Finished and superseded plans live in [docs/history/](history/). [docs/README.md](README.md) indexes the rest.
+- **A milestone** is its issues, a GitHub milestone and one tracking issue that lists the PRs. There are no plan files: Wasim approves the tracking issue and the build starts. Finished and superseded plans live in [docs/history/](history/). [docs/README.md](README.md) indexes the rest.
 
 ## The change loop
 
@@ -28,21 +28,22 @@ The repo keeps 5 core markdown files in the root so any model or cloud runner lo
 3. **CI runs everything.** Type check, lint, unit and property tests, builds, the default Playwright projects, the product project and the test-build specs (the frozen phone projects run only with `PHONE=1`, decision 0031), on every PR into `main`. A PR that
    changes an existing check (a spec, a baseline, a lint rule, a workflow) is flagged, and its description has to say
    why. A check is never loosened to make a change pass.
-4. **Live QA and reviews by lane.** Every user-facing or agent-behavior PR into `main` gets live QA on its preview before merge (a fleet's PR covers the PRs inside it), run with the `live-qa` skill in a fresh context (the sandbox's product flows are proven by CI's Playwright E2E); the proof is `Live QA: PASS - <what>` plus the reel's local path (`VERIFY.md` §5). Reviews scale by lane (`REVIEW.md`, always read from `main`): Low-risk PRs need CI + self-check only; Normal PRs get 1 fresh-context review; High (Lane 3) PRs get 2 from different models, picked by the agent that owns the PR ([0040](decisions/0040-agents-pick-their-models.md)); only Lane 4 items (the referee, the rules, secrets and trust boundaries, money and irreversible steps, the plan) need Wasim's OK ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
+4. **Reviews by lane.** A build loop opens separate PRs into `main`, each reviewed and green, and stops. The owner picks which ones merge ([0041](decisions/0041-build-loop-then-ship-loop.md)). Reviews scale by lane (`REVIEW.md`, always read from `main`): Low-risk PRs need CI + self-check only; Normal PRs get 1 fresh-context review; Sensitive (Lane 3) PRs get 2 from different models; only Lane 4 items (the referee, the rules, secrets and trust boundaries, money and irreversible steps, the plan) need Wasim's OK ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
 5. **Merge and deploy.** When CI and reviews are clean, auto-merge puts the PR in `main`'s merge queue, which tests it on top of `main` and the PRs ahead of it, squash-merges it, and `deploy.yml` ships the demo. Brand releases run from the private ops repo.
+6. **One release, one live QA.** The picked PRs go out in one house release, and the `live-qa` skill checks each of them there in a fresh context (`VERIFY.md` §5). What fails becomes an issue.
 
-## Integration branches and milestone releases
+## Integration branches (until December 2026)
 
-Work lands straight into `main` in small PRs by default ([0028](decisions/0028-merge-lanes-and-merge-queue.md)). Work that must land all at once uses an integration branch, `fleet/<topic>`, cut from `main`
-([0010](decisions/0010-integration-branch-per-project.md)). Feature PRs merge into it with merge commits. Rulesets make
+Every PR now goes straight into `main` ([0041](decisions/0041-build-loop-then-ship-loop.md)). Before that, a batch of work used an integration branch, `fleet/<topic>`, cut from `main`
+([0010](decisions/0010-integration-branch-per-project.md)). Feature PRs merged into it with merge commits. Rulesets made
 it real: no direct pushes, a PR and the required checks, no bypass even for the admin account
 ([0013](decisions/0013-rulesets-as-committed-json.md)).
 
-The final PR from `fleet/<topic>` into `main` goes through the ship gate
+The final PR from `fleet/<topic>` into `main` went through the ship gate
 ([0016](decisions/0016-ship-recording-and-exact-sha-approval.md)):
 
 1. Full CI (through the merge queue), and a final review of the whole branch by lane (`REVIEW.md`).
-2. One live QA for the whole fleet, on the final commit's preview ([0011](decisions/0011-workers-previews-from-trusted-workflow.md)); the PRs into it had none. House QA follows the release (`VERIFY.md` §5).
+2. One live QA for the whole branch, on the final commit's preview, then house QA after the release.
 3. `ship.yml` records the milestone's browser scenarios on desktop (phone is frozen, decision 0031) into one `reel.mp4`, with the SHA on every title card.
 4. The owner watches the reel and approves its content in chat; the approval is recorded as the `wasim-approved`
    label and survives later pushes that touch no Lane 4 item ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
