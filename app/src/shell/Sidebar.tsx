@@ -7,7 +7,7 @@ import { keepForToast } from '../ui/dialogs'
 import { AccountMenu, Notifications, useNotices } from '../overlays/Menus'
 import { useAsksCount, useWaiting, useWaitingChats } from './asks-count'
 import { useUnread } from '../state/unread'
-import { demo } from '../agent'
+import { agent, demo } from '../agent'
 import { dropOtherMembersSnapshot, paintedChats, saveChatSnapshot, SNAPSHOT_MAX } from '../state/chat-snapshot'
 import { ChatRow, ChatRowsLoading } from '../ui/chat'
 import { intent } from '../lib/intent'
@@ -16,7 +16,6 @@ import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { itemOf, mac, SHORTCUTS, SIDEBAR } from './nav'
 import type { NavDef } from './nav'
 import { TAP } from '../ui/fields'
-import { gateOf } from '../screens/list-gate'
 
 // The account row while its menu is open: it holds its hover look (open is hover, never selected).
 const OPEN_ROW = 'data-[state=open]:bg-side-hover data-[state=open]:text-foreground'
@@ -254,7 +253,7 @@ export function Sidebar() {
         {listFailed && (
           <div role="status" className="flex flex-none items-center gap-1 pl-2.5 text-sm text-muted-foreground">
             Couldn't load your tasks.
-            <Button variant="link" size="sm" className="h-8 px-1 text-xs font-medium" onClick={gateOf(ctx.data, 'chat').onRetry}>Retry</Button>
+            <Button variant="link" size="sm" className="h-8 px-1 text-xs font-medium" onClick={() => { agent.retry('chat').catch(() => undefined) }}>Retry</Button>
           </div>
         )}
         {(chats.length > 0 || listLoading) && <>

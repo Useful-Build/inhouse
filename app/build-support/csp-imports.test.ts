@@ -42,13 +42,14 @@ const packageOf = (spec: string): string => spec.split('/').slice(0, spec.starts
 const rel = (file: string): string => relative(APP, file).split('\\').join('/')
 const allowed = (file: string): boolean => ZOD_ALLOWED.some(dir => rel(file).startsWith(dir))
 const isStart = (file: string): boolean => !allowed(file) && rel(file) !== PRODUCT_ENTRY
-const isTest = (file: string): boolean => /\.test\.tsx?$/.test(file)
+/** A test or a helper of theirs: neither is in a build, unless a client file imports it, and the walk follows that. */
+const isTest = (file: string): boolean => /\.test\.tsx?$/.test(file) || /(^|\/)testing\//.test(rel(file))
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(d => {
     const path = join(dir, d.name)
     if (d.isDirectory()) return walk(path)
-    return /\.tsx?$/.test(d.name) && !/\.d\.ts$/.test(d.name) && !isTest(d.name) ? [path] : []
+    return /\.tsx?$/.test(d.name) && !/\.d\.ts$/.test(d.name) && !isTest(path) ? [path] : []
   })
 }
 
