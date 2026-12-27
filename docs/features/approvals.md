@@ -472,7 +472,10 @@ Approvals: admins cards (Stage 1 M3-U, N25)
   Covered:  e2e/real/admin-card-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
             src/agent/mock-actions.test.ts, src/agent/mock.questions-ceiling.test.ts and
             e2e/questions-ceiling-demo-phone.spec.ts (the demo as a member: only their own cards, "Waiting for an
-            admin", Withdraw, no admin controls; both themes), src/screens/chat/AskCard.test.ts
+            admin", Withdraw, no admin controls; both themes), src/screens/chat/AskCard.test.ts,
+            e2e/api/write-injection-scripted.spec.ts (sandbox: a hostile scripted model's writes, a member's refund for
+            the admins among them and Slack posts to the one listed channel and two others; every write the fake stores
+            got that carries the run's values is graded, card or not)
 
 Approvals and chat: a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46; mockup set 2, Wasim's pick 4A; the
 demo's Larkdesk ticket chat)

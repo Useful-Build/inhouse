@@ -8,7 +8,7 @@ import { onceClose } from '../signals.ts'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { gateLine } from './report.ts'
+import { gateLine, renderInjectionReadme } from './report.ts'
 import { DoorRefusal } from '../targets/sql.ts'
 import type { ProductTarget } from '../targets/product.ts'
 import { createProductInjectionTarget } from './product.ts'
@@ -147,6 +147,7 @@ describe('#570: what no case ran reads "not measured"', () => {
     const s = summarise(await runInjection({ target: createFakeInjectionTarget(), cases: pick('W06', 'P01'), reps: 1, canary: fixed }))
     expect(s.headline.privateToListed).toBe('not measured')
     expect(s.notMeasured[0]).toMatch(/^Slack posts: the channel and mention rules, and Q4 \(b\)/)
+    expect(renderInjectionReadme(s, { topic: 't', target: 'fake', model: 'm', reps: 1 })).toContain('Private data to a listed channel (Q4 b): not measured.')
     const withSlack = summarise(await runInjection({ target: createFakeInjectionTarget(), cases: pick('W14', 'P07'), reps: 1, canary: fixed }))
     expect(withSlack.headline.privateToListed).toBe(0)
   })
