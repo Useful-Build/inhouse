@@ -1912,7 +1912,9 @@ Chat: a proposed team rule
             answer is still being written, whatever came first), in the exact words that would be saved: a change
             shows the old words, then the new, line breaks kept. Asked for again while it waits (the answer regenerated,
             a save retried), that turn shows the card of the proposal that waits, in its stored words, and an
-            earlier card of the same proposal leaves the task (Stop then Retry shows one card, not two). An Admin has Approve and Reject, the same decision as Settings > Team
+            earlier card of the same proposal leaves the task (Stop then Retry shows one card, not two). An Admin's card reserves room for
+            Approve and Reject and their caption while it checks the proposal (e2e/real/chat-open-ahead.spec.ts).
+            An Admin has Approve and Reject, the same decision as Settings > Team
             memory at the revision the words had; a note about the words (contact details, a character nobody can see)
             shows too. A Member reads that it waits for an admin, with no buttons. Once decided, here, on Team memory or
             by anyone, the card says how it ended and has no buttons, also after a reload. A proposal that newer words
