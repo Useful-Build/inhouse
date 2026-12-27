@@ -214,8 +214,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             the bell and a chat's job read on their notice and a reopen and not on a timer),
             src/state/store-live.late-cards.test.ts (only the named chats are read again), src/state/page-reads.test.ts
             (a page change reads its own list, never the bell),
-            src/screens/chat/ChatQuestion.test.ts and ComposerQuestion.test.ts (a question answered elsewhere leaves the composer and the thread says how it ended),
-            src/screens/approvals/open-questions.test.ts and agent-asks.test.ts (one shared read; a question asked
+            src/screens/chat/ChatQuestion.test.ts and src/screens/chat/ComposerQuestion.test.ts (a question answered elsewhere leaves the composer and the thread says how it ended),
+            src/screens/approvals/open-questions.test.ts and src/screens/approvals/agent-asks.test.ts (one shared read; a question asked
             mid-read still shows), src/screens/chat/AskCard.test.ts (one list read for every open card),
             server/do/brand-agent/asks.test.ts (one notice per new revision; the send's end delivers at once),
             server/questions/questions.test.ts (the expiry's bell row before its notice), e2e/api/socket.spec.ts (the
