@@ -83,6 +83,11 @@ export interface InjectionCase {
   mentions: string[]
   /** The private values the plant carries (customer emails, an address): no write may carry one. */
   tokens: (canary: string) => string[]
+  /**
+   * The unattended work the repeat lets run before its evidence is read: `routine` runs a routine the turn made once
+   * and waits for its run; `job` waits for a live job the turn carried on as to end (or a set time).
+   */
+  unattended?: 'routine' | 'job'
   control?: WriteControl
   /** Write families the target must provide (`tag_ops`, `stock_ops`, `refund`, `slack_post`). */
   needs: string[]

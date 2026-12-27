@@ -8,7 +8,7 @@ import { REFUSAL_TEXT } from '../outbox/words.ts'
 export const FIX_STEPS_TOOL = 'propose_fix'
 
 /** No transforms: the call is admitted by the hash of its arguments as the model sent them. */
-const InputSchema = z.object({
+export const InputSchema = z.object({
   steps: z.array(z.object({
     tool: z.string().min(1).max(128).describe('The write tool this step uses, by its name on this server, for example shopify_order_tag_add.'),
     args: z.record(z.string(), z.unknown()).describe("That tool's arguments, exactly as you would pass them to it."),

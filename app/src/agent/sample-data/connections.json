@@ -94,7 +94,8 @@
           "complete": true
         },
         "signedInAt": "-11d 09:41",
-        "clientId": "lkd-app-4f7c2a9e81d3"
+        "clientId": "lkd-app-4f7c2a9e81d3",
+        "clientSource": "app"
       },
       "tools": [
         {

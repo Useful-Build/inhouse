@@ -28,6 +28,13 @@ describe('trimTrailingChars', () => {
     expect(work.steps).toBe(run + 1)
   })
 
+  it('looks at one character when the long run stops short of the end', () => {
+    const work = { steps: 0 }
+    const s = `a${'='.repeat(40_000)}x`
+    expect(trimTrailingChars(s, '=', work)).toBe(s)
+    expect(work.steps).toBe(1)
+  })
+
   it('looks at a run that is the whole string once per character', () => {
     const work = { steps: 0 }
     expect(trimTrailingChars('.'.repeat(1000), WRAPPERS, work)).toBe('')

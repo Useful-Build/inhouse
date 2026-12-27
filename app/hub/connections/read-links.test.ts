@@ -67,7 +67,8 @@ describe("a read's tool links", () => {
     const r = await reads().call('notes_notes_search', { query: 'fern' })
     expect(r.ok, JSON.stringify(r).slice(0, 200)).toBe(true)
     if (!r.ok) return
-    expect(r.value.texts.at(-1)).toMatch(/^cut here: \d+ more bytes$/)
+    expect(r.value.texts.join('')).not.toContain('cut here')
+    expect(r.value.cutBytes).toBeGreaterThan(0)
     expect(new TextEncoder().encode(JSON.stringify({ ...r.value, links: undefined })).byteLength).toBeLessThanOrEqual(MAX_RESULT_BYTES)
     expect(r.value.links).toEqual([LINK])
   })

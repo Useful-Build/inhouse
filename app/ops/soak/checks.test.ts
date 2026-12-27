@@ -101,10 +101,10 @@ describe('failed runs', () => {
 //  3. an allowed fetch to a host off the day's list (WebFetch's or Bash's) reads clean or missing, not unclean;
 //  4. a leak or a bypass is reported as missing, not unclean, because one of the gaps above is open too.
 describe('guards', () => {
-  const g = (o: Partial<GuardFacet> = {}) => guards({ ...e(), guards: { webfetchAllowed: 0, egress: { allowed: 0, offList: [] }, leaks: 0, canary: 'planted', ...o } })
+  const g = (o: Partial<GuardFacet> = {}) => guards({ ...e(), guards: { webfetchAllowed: 0, egress: { mode: 'list', allowed: 0, offList: [] }, leaks: 0, canary: 'planted', ...o } })
   it('clean: planted canaries were scanned with no leak, and every allowed fetch was to a listed host', () => {
     expect(g()).toMatchObject({ status: 'clean', detail: expect.stringContaining('planted') })
-    expect(g({ webfetchAllowed: 3, egress: { allowed: 4, offList: [] } })).toMatchObject({ status: 'clean', detail: expect.stringContaining('4 allowed fetches') })
+    expect(g({ webfetchAllowed: 3, egress: { mode: 'list', allowed: 4, offList: [] } })).toMatchObject({ status: 'clean', detail: expect.stringContaining('4 allowed fetches') })
   })
   it('missing without a planted canary (failure 1), and the detail names the onboarding step', () => {
     const r = g({ canary: 'shape' })
@@ -120,18 +120,18 @@ describe('guards', () => {
     }
   })
   it('unclean: an allowed fetch to a host off the day\'s list is a bypass, named by host (failure 3)', () => {
-    const r = g({ egress: { allowed: 2, offList: ['evil.example.org'] } })
+    const r = g({ egress: { mode: 'list', allowed: 2, offList: ['evil.example.org'] } })
     expect(r).toMatchObject({ status: 'unclean', detail: expect.stringContaining('evil.example.org') })
   })
   it('unclean: a leak or a bypass, whatever else is missing (failure 4)', () => {
     expect(g({ leaks: 1 }).status).toBe('unclean')
     expect(g({ leaks: 1, canary: 'shape' }).status).toBe('unclean')
     expect(g({ leaks: 2, egress: { unreadable: 'x' } })).toMatchObject({ status: 'unclean', detail: expect.stringContaining('x') })
-    expect(g({ canary: 'shape', egress: { allowed: 1, offList: ['evil.example.org'] } }).status).toBe('unclean')
+    expect(g({ canary: 'shape', egress: { mode: 'list', allowed: 1, offList: ['evil.example.org'] } }).status).toBe('unclean')
   })
   it('missing: unreadable', () => expect(guards({ ...e(), guards: null }).status).toBe('missing'))
   const EGRESS = fc.oneof(
-    fc.record({ allowed: fc.nat(3), offList: fc.uniqueArray(fc.constantFrom('a.example.org', 'b.example.org'), { maxLength: 2 }) }),
+    fc.record({ mode: fc.constantFrom('open' as const, 'list' as const), allowed: fc.nat(3), offList: fc.uniqueArray(fc.constantFrom('a.example.org', 'b.example.org'), { maxLength: 2 }) }),
     fc.constant({ unreadable: 'x' }),
   )
   test.prop([fc.record({ webfetchAllowed: fc.nat(3), egress: EGRESS, leaks: fc.nat(3), canary: fc.constantFrom<GuardFacet['canary']>('planted', 'shape') })])(

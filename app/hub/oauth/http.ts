@@ -54,6 +54,59 @@ export const MCP_MAX_BYTES = 4 * 1024 * 1024
  * snapshot keeps at most CONNECTION_CAPS.snapshotBytes of it (no output schema is stored).
  */
 export const MCP_LIST_MAX_BYTES = 8 * 1024 * 1024
+/**
+ * A `tools/list` page may hold at most this many JSON values (each string key or value, number and literal, and each
+ * object or array): a page of tiny objects holds several times the values a vendor catalog of the same bytes does and
+ * costs far more parsed than its text. The Klaviyo-shaped catalog stays under it; a tiny-object page filling
+ * MCP_LIST_MAX_BYTES goes past it. Checked by a linear scan before any parse; over it, the page is `too_large`.
+ */
+export const MCP_LIST_MAX_VALUES = 1_000_000
+
+/** Whether a JSON text holds more than `limit` values, given up as soon as it does: a scan that builds nothing. */
+export function jsonValuesOver(text: string, limit: number): boolean {
+  let count = 0
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const c = text.charCodeAt(i)
+    if (c === 34) {
+      // A string: a key or a value.
+      if (++count > limit) return true
+      i++
+      while (i < n) {
+        const d = text.charCodeAt(i)
+        if (d === 92) i += 2
+        else if (d === 34) { i++; break }
+        else i++
+      }
+    } else if (c === 123 || c === 91) {
+      // An object or an array.
+      if (++count > limit) return true
+      i++
+    } else if (c === 45 || (c >= 48 && c <= 57)) {
+      // A number.
+      if (++count > limit) return true
+      i++
+      while (i < n) {
+        const d = text.charCodeAt(i)
+        if ((d >= 48 && d <= 57) || d === 46 || d === 101 || d === 69 || d === 43 || d === 45) i++
+        else break
+      }
+    } else if (c === 116 || c === 102 || c === 110) {
+      // true, false or null.
+      if (++count > limit) return true
+      i++
+      while (i < n) {
+        const d = text.charCodeAt(i)
+        if (d >= 97 && d <= 122) i++
+        else break
+      }
+    } else {
+      i++
+    }
+  }
+  return false
+}
 
 /**
  * An event stream's text split into whole events as its pieces arrive: `push` answers the events a piece ended, in order.
@@ -393,10 +446,16 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     if (o.credential) headers.set(o.credential.header, o.credential.value)
     const controller = new AbortController()
     let timedOut = false
+    /**
+     * Ends an open answer stream at the deadline, for a body that ignores the request's abort. A null while no stream
+     * is open or once it settled.
+     */
+    let onDeadline: (() => void) | null = null
     const timer = setTimeout(() => {
       timedOut = true
       if (deadlineMs < requestMs) event.overBudget = 'time'
       controller.abort(new DOMException('upstream deadline', 'TimeoutError'))
+      onDeadline?.()
     }, deadlineMs)
     const outer = init?.signal ?? null
     const onOuter = () => controller.abort(outer?.reason)
@@ -406,6 +465,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     event.atMs = sentAt - startedAt
     const done = () => {
       clearTimeout(timer)
+      onDeadline = null
       outer?.removeEventListener('abort', onOuter)
       event.ms ??= Date.now() - sentAt
     }
@@ -483,7 +543,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
         event.bytes = (event.bytes ?? 0) + n
         if (event.answer === 'too_large' && capBytes < maxBytes) event.overBudget = 'bytes'
       }
-      return new Response(matchedStream(res.body, id, capBytes, event, done, note, decide, o.onLost, spend), { status: 200, headers: passed })
+      return new Response(matchedStream(res.body, id, capBytes, event, done, note, decide, o.onLost, spend, rpc === 'tools/list' ? MCP_LIST_MAX_VALUES : undefined, fire => { onDeadline = fire }), { status: 200, headers: passed })
     }
     const read = await readCapped(res, capBytes)
     done()
@@ -494,6 +554,11 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     if (read.kind !== 'ok') {
       event.answer = read.kind === 'failed' ? 'lost' : read.kind === 'too_large' ? 'too_large' : 'malformed'
       if (read.kind === 'too_large' && capBytes < maxBytes) event.overBudget = 'bytes'
+      throw new McpFetchRefused('no whole answer')
+    }
+    if (rpc === 'tools/list' && jsonValuesOver(read.text, MCP_LIST_MAX_VALUES)) {
+      event.answer = 'too_large'
+      if (capBytes < maxBytes) event.overBudget = 'bytes'
       throw new McpFetchRefused('no whole answer')
     }
     event.answer = 'response'
@@ -534,6 +599,8 @@ function matchedStream(
   decide: () => void,
   onLost: (() => void) | undefined,
   spend: (bytes: number) => void,
+  maxValues: number | undefined,
+  setDeadline: (fire: () => void) => void,
 ): ReadableStream<Uint8Array> {
   const reader = upstream.getReader()
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })
@@ -554,6 +621,13 @@ function matchedStream(
     await reader.cancel().catch(() => undefined)
   }
   return new ReadableStream<Uint8Array>({
+    start(c) {
+      // The deadline ends the stream itself: an upstream body that ignores abort never resolves a pending read.
+      setDeadline(() => {
+        if (finished) return
+        void finish(c, 'lost', true)
+      })
+    },
     async pull(c) {
       for (;;) {
         let chunk: ReadableStreamReadResult<Uint8Array>
@@ -578,6 +652,7 @@ function matchedStream(
         for (const block of blocks) {
           out += `${block}\n\n`
           const data = block.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n')
+          if (maxValues !== undefined && data.length > 0 && jsonValuesOver(data, maxValues)) return finish(c, 'too_large', true)
           const m = data.length > 0 ? jsonObject(data) : null
           if (m && note(m)) {
             answered = true

@@ -351,7 +351,7 @@ export function plainTitle(title: string): string {
  * reader (`label`, plus the diagram's own title when it has one) and at its natural size. Throws a DiagramError for a
  * figure it won't show.
  */
-export function tidySvg(markup: string, label: string, id: string): string {
+export function tidySvg(markup: string, label: string, id: string, source = ''): string {
   if (!FIGURE_ID.test(id)) throw new Error(`tidySvg: ${id} is not a figure id`)
   const holder = document.createElement('template')
   holder.innerHTML = markup
@@ -379,7 +379,7 @@ export function tidySvg(markup: string, label: string, id: string): string {
   const own = keptInline(svg.getAttribute('style') ?? '', rootProp, refs)
   root.push(['style', `${own ? `${own};` : ''}max-width:none;overflow:hidden`])
   const out = `${tag('svg', root)}${rebuildChildren(svg, { id, ids, refs })}</svg>`
-  if (!readsTheSame(out)) throw new DiagramError('html', 'The figure reads differently as HTML and as XML, so it is not drawn')
+  if (!readsTheSame(out, source)) throw new DiagramError('html', 'The figure reads differently as HTML and as XML, so it is not drawn')
   return out
 }
 
@@ -434,18 +434,37 @@ function sameTree(a: Node, b: Node): boolean {
   return a.childNodes.length === b.childNodes.length && [...a.childNodes].every((child, i) => sameTree(child, b.childNodes[i]!))
 }
 
+// Mermaid decodes its own #name; and #123; codes as well as HTML references. Only the
+// matched references go to the HTML parser. A wrapped label can span several tspans.
+function addressSource(source: string): string {
+  const decoder = document.createElement('textarea')
+  return source.replace(/<br\s*\/?>|\\n/gi, '')
+    .replace(/&(?:#(?:\d+|x[\da-f]+);?|\w+;)|#\w+;/gi, code => {
+      decoder.innerHTML = code.startsWith('&') ? code : /^#\d/.test(code) ? '&' + code : '&' + code.slice(1)
+      return decoder.value
+    }).replace(/\s/g, '')
+}
+
 /**
  * S-02b: whether `markup` is one figure that reads the same as HTML (the card shows it by parsing it again) and as XML (a
  * saved .svg), with nothing in either reading but what tidySvg writes. Markup the two parsers read differently (the
  * trick behind mutation XSS, or a namespace that only means something in XML) is refused rather than trusted.
  */
-export function readsTheSame(markup: string): boolean {
+export function readsTheSame(markup: string, source = ''): boolean {
   const html = document.createElement('template')
   html.innerHTML = markup
   const xml = new DOMParser().parseFromString(markup, 'image/svg+xml')
   if (xml.getElementsByTagName('parsererror').length > 0 || xml.documentElement.localName === 'parsererror') return false
   const root = html.content.firstChild
   if (html.content.childNodes.length !== 1 || !(root instanceof Element)) return false
+  // A date axis can turn a format into an address the answer check never saw.
+  let written: string | undefined
+  for (const el of root.querySelectorAll('text, title, desc')) {
+    for (const [address] of (el.textContent ?? '').matchAll(/(?:https?:\/\/|www\.)\S+/gi)) {
+      written ??= addressSource(source)
+      if (!written.includes(address)) throw new DiagramError('draw', 'The figure contains an address missing from its source')
+    }
+  }
   const figure = root.getAttribute('id') ?? ''
   return FIGURE_ID.test(figure) && isClean(root, true, figure) && isClean(xml.documentElement, true, figure) && refsResolve(root) &&
     sameTree(root, xml.documentElement)

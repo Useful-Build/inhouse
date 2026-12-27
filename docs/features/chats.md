@@ -494,7 +494,12 @@ Chat: a connected tool's pictures and videos are kept
             Higgsfield); a run restores videos last, so they are what its restore budget leaves out. An approved write (or one
             sent on its switch) whose answer names files on a reviewed path saves them the same way, once the action says
             sent, in the chat that asked and under the turn that asked, though that turn may be over; a deleted chat takes
-            none, and no later read retries them, so a file that fails or is past the 8 is not saved
+            none, and no later read retries them, so a file that fails or is past the 8 is not saved. A picture a reviewed
+            tool's answer carries itself (an MCP `image` part, base64; only a tool `mediaFields` names) is saved the same
+            way from those bytes, with nothing fetched and no host asked: at most 4 an answer, 3 MiB each, a PNG, JPEG,
+            WEBP or GIF by its bytes, named `<tool>-<10 hex of its bytes>.<ext>`; one past those bounds is counted as
+            dropped, and the whole answer is still held to the hub's 4 MiB a call, so larger pictures together refuse
+            the read as before; a script's read and an unreviewed server keep none
   Covered:  server/outbox/tool-links.test.ts (a sent write's media saved, shown and kept out of the row; a deleted
             chat), e2e/ship/media-links.spec.ts (the ship reel: the demo's tool picture and videos, the viewer, the
             check-back and the toasts), server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
@@ -509,8 +514,11 @@ Chat: a connected tool's pictures and videos are kept
             `show_generations`), hub/connectors/mcp/manifests/manifests.test.ts (Higgsfield's hosts, paths and finished
             statuses; no media host is ever a link host), hub/connectors/mcp/result-urls.test.ts and
             result-urls.property.test.ts (the one walk over a result's whole-value addresses, each with its last keys
-            and the status of the object holding each key, shared with the tool links)
-  Gaps:     no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
+            and the status of the object holding each key, shared with the tool links); inline pictures:
+            hub/connectors/mcp/sdk.results.test.ts (which parts are kept and counted), read-media.test.ts (reviewed
+            only, reads and writes), server/egress/hub-media.test.ts (saved by its bytes, nothing fetched)
+  Gaps:     no reviewed server has been seen returning an inline picture, so none is proven live; a finished status
+            (`mediaDone`) isn't asked of an inline part; no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
             property tests and by live QA on house; `ads_studio_get_run` is reviewed from the same
             run's shape but was not seen carrying a picture; no reviewed manifest names a write
             tool in `mediaFields` yet, so no live write saves a file until one is reviewed; the agent is not told the saved
@@ -1112,7 +1120,7 @@ Chat: answer actions
             into both builds, with the font as bytes) under a no-network policy, and that script locks the page as it
             starts (a second policy with no script source at all, so its own address can't be asked for again with data
             in the query), so nothing a diagram asks for (an image shape, an image in a label, an address in its style,
-            which the frame also makes inert before Mermaid sees it) leaves the browser, and script in the frame can't
+            which the frame also makes inert across multiline and early-ending directives) leaves the browser, and script in the frame can't
             navigate it anywhere, open a window or navigate the app; its one window message is `ready` from the drawing
             frame's window, carrying a MessagePort, and every draw and answer goes over that port in the protocol's
             exact shapes (a page the frame navigates to can't answer); the frame is ready on that `ready`, never by
@@ -1204,9 +1212,12 @@ Chat: answer actions
             `https:`; each escape read both ways, its backslash dropped and a named one such as `\n` or `\t` decoded
             as YAML and JSON decode it), and as a label that isn't HTML draws it (set as text: a numeric reference typed with no `;` drawn
             as written, its codes and markers read as references the browser decodes, after the escapes too), then
-            directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once), each also with the marks
+            directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once; a directive's own text stays, so a
+            value broken over two rows reads as one), each also with the marks
             a figure draws nothing for taken out: a markdown string's quotes, ticks and emphasis, tag brackets, a style
-            line's last `;`, a quoted string's `\`, a `%` d3's date format drops; and read through the line breaks a
+            line's last `;`, a quoted string's `\`, a `%` d3's date format drops; a bare address in a diagram also starts at two slashes (`//host`), and a view is also
+            read with a tab inside a word dropped and an ideographic, fullwidth or halfwidth full stop as a dot, as the
+            URL parser reads them (`www。host`); and read through the line breaks a
             label draws, `<br/>`, a flowchart's `\n` and a label over two lines, as Mermaid draws them: each row trimmed
             (a space or a tab beside a break is gone), a bare carriage return a break too, comment lines between a
             label's rows taken out, the codes and the references read before the escapes too (a `\` that ends a row, a
@@ -1307,7 +1318,7 @@ Chat: answer actions
             at linear cost, 400 back-to-back links are 400 places, a line past 100 markers isn't parsed, and stacked
             markers at the cap parse inside the bound; #948's follow-ups: a Mermaid label written with Mermaid's entity
             codes or a markdown string removes its whole diagram (fixed cases and a property over generated labels,
-            clean ones kept), and a fenced code block is charged its length and 8 characters a line (600-line and
+            clean ones kept), disguised addresses in labels (`//host`, `www。`, a tab in a host, a directive value over two rows) removing it and the room a dense diagram leaves in the work budget, and a fenced code block is charged its length and 8 characters a line (600-line and
             3,000-line code answers kept, crafted fences still past the budget, every line charged as code inside a
             fenced block at the top of the parser's tree by a property, and code that fills the budget, a fence of blank
             lines too, parsing within 5 times prose as long as its charge); Fable's nine diagram spellings (Mermaid's
@@ -1378,7 +1389,7 @@ Chat: answer actions
             their `_headers` blocks, and no drawing page route), `build-support/figure-class-prefix.test.ts`,
             `src/diagram-frame/style-addresses.test.ts`, `diagram-svg.property.test.ts` (any text is written so XML
             reads it), `diagram-svg.test.ts` (hostile figures, CSS held to the figure, ids and references kept to the
-            figure, the same safe tree as HTML and XML, the narrowed source check, jsdom), `diagram-config.test.ts` (the
+            figure, the same safe tree as HTML and XML, a date axis that invents an address, the narrowed source check, jsdom), `diagram-config.test.ts` (the
             config lock, real Mermaid), `diagram-remount.test.ts` (a finished answer doesn't remount or redraw its
             diagram), e2e/diagram-states.spec.ts (a fence Mermaid can't parse says its syntax has a mistake over its
             source and logs it; Expand by keyboard and both downloads with their file types; a theme change draws the
@@ -1468,9 +1479,9 @@ Chat: answer actions
             says to send less), so its checks remove their addresses; a diagram's labels are read as Mermaid 12.3.0
             decodes them, checked by drawing fixed and generated labels with real Mermaid under jsdom (six layout
             stubs), not in a browser: the reading covers the spellings found so far, so a Mermaid upgrade, or a spelling
-            the generator doesn't make, can draw an address the check didn't read (refusing a figure whose text holds an
-            address its source doesn't spell, in `tidySvg`, is a later package; d3 drawing a token's digits from a
-            task's date through `axisFormat` is one it would catch); the fail-closed rules cost some clean diagrams, by
+            the generator doesn't make, can draw an address the check didn't read. Before display or export, `tidySvg`
+            refuses a figure whose text, title or description holds an HTTP, HTTPS or www. address absent from the
+            source after decoding entities and joining wrapped lines. The fail-closed rules cost some clean diagrams, by
             decision: one that holds an address and also `<<interface>>`, `a <b` or `<span style=...>` is removed, and
             so is any diagram with a directive on a line of text; since #965, a link with no path in a round, curly,
             circle or hexagon node followed by short nodes and a glued edge (`A("https://shop.example.test")`,
@@ -2278,12 +2289,12 @@ Chat: a follow-up reuses the chat's session process
             write list) keeps the kept process without a second read: a tool it lacks is unknown, not removed, and the
             next turn reads the lists again. Every turn, a fresh process's too, sees only the chat's files in `inputs/`
             and `outputs/` (one deleted from the chat, or never saved, is gone, even from a warm container's folder for
-            the chat). At each kept turn's end, what its user left in the shared temp folders goes (a wipe that fails
+            the chat). At the end of each turn whose process is kept, what its user left in the shared temp folders goes (a wipe that fails
             ends the process). One difference from a fresh process: the shell's folder carries
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
             16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process (a waiting one ends at its
-            30 minutes, and one with 5 or less left at an answer's end ends there while sessions may be started ahead, so the
-            next one is up before the next message). Off (the Worker's switch, read on
+            30 minutes; one with 5 or less left at an answer's end still takes a message already waiting, and while sessions
+            may be started ahead the ask after the answer replaces it, so the next one is up before the next message). Off (the Worker's switch, read on
             every start): as before from the chat's next message
   Covered:  runner/test/run/keep.test.ts (take, fresh on a changed setting or ceiling, a requeue, another chat, no token
             between turns, a call or a word while idle, failed and deferred turns, both switches off, the idle limit, the
@@ -2291,13 +2302,13 @@ Chat: a follow-up reuses the chat's session process
             during the audit flush, the cap under parallel chats, a full pool, the audit flush before `released`, a late
             audit answer, the tool lists read per turn, a tool gained, lost or changed, one the CLI holds that the list
             lost, a list unread, paged or refused twice, one failing once read again, a baseline read that throws, a stop
-            during the read, the shared temp wipe per kept turn and one that fails), runner/test/guards/host.test.ts and
+            during the read, the shared temp wipe per kept turn, none for a turn that won't be kept, and one that fails), runner/test/guards/host.test.ts and
             runner/test/guards/users.test.ts (that wipe: shared places only, the live session's own user only),
             runner/test/run/session.test.ts (a fresh process's first turn in a folder an earlier run left), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, a short list read
             once and its missing tools kept, the session's check against it), server/egress/tools-list-counts.test.ts (a short
             write list marked and not kept for the turn), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
             tool gained offered, a changed entry not reaching the model on a reconnect, a fresh process without the tool
-            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old, ended at its age limit and a start in that same tick),
+            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old, ended at its age limit and a start in that same tick, one near its limit taken by the next start or replaced by a spare ask),
             runner/test/session/keep.test.ts (the launch and checkpoint rules, the caps after a turn, properties), runner/test/run/session-kept.test.ts
             (one query, the budget, `maxTurns`, per-turn cost, limits, files (and runner/test/files/sweep.test.ts), tool calls, live words and timing, the tool
             servers' reconnect against the root's lists, what ends it), runner/test/store/kept-turns.test.ts (each checkpoint its own turn's, the
@@ -2345,7 +2356,8 @@ Chat: a chat's session starts before its next message
             each list once and reconnects what differs. A started chat's page says its own id the same way (on open and on the first key), and every
             released answer of a person's own message (with the session kept) asks too: the Worker sends a resumed spare
             (the chat's session and checkpoint) for the caller's own chat with no turn in flight and a checkpoint, and
-            the runner starts it only when it holds no kept process for the chat (`chat_busy` otherwise, the usual case),
+            the runner starts it only when it holds no kept process for the chat, or one with 5 minutes or less of its 30 left
+            at its answer's end, which it ends for it (`chat_busy` otherwise, the usual case),
             so a kept session that reached its turn, age or budget cap doesn't make the next send start fresh. Its
             prestart token also reads that chat's own transcript (load and list, never append: the SDK loads a resumed
             transcript before it starts the CLI). Only the next resume on that very checkpoint takes it; it waits as long
@@ -2372,7 +2384,8 @@ Chat: a chat's session starts before its next message
             on the checkpoint the next start uses; refused for another person's chat, a deleted one, a turn in flight,
             no checkpoint; only a person's own message with the session kept), runner/test/run/spare.test.ts (its start-up
             resumes and stays quiet, the next resume takes it with its tools connected and continues the transcript;
-            another checkpoint never takes it; a chat in use past its process's 30 minutes starts none when a message comes), spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
+            another checkpoint never takes it; a chat in use past its process's 30 minutes starts none when a message comes; a process near that limit takes a
+            waiting message, and an ask replaces it), spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
             CLI's resumed start-up in runner/test/store/spare-startup.test.ts, src/state/prestart.test.ts (a started chat
             says its id)
   Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by

@@ -184,7 +184,7 @@ const FULFILLMENT: Record<string, string[]> = {
   request_declined: ['REQUEST_DECLINED'],
 }
 
-const ORDER_STATUSES = ['open', 'closed', 'cancelled']
+const ORDER_STATUSES = ['open', 'closed', 'cancelled', 'not_closed']
 const lower = (s: string | null | undefined) => (s ?? '').toLowerCase()
 const bareName = (s: string) => lower(s.startsWith('#') ? s.slice(1) : s)
 const words = (s: string) => lower(s).split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 0)
@@ -226,6 +226,7 @@ function orderMatches(o: OrderNode, c: Clause): boolean {
           // Open: neither archived nor cancelled. A recorded order has no closedAt, so it is open.
           if (c.value === 'open') hit = (o.closedAt ?? null) === null && o.cancelledAt === null
           else if (c.value === 'closed') hit = (o.closedAt ?? null) !== null
+          else if (c.value === 'not_closed') hit = (o.closedAt ?? null) === null
           else hit = o.cancelledAt !== null
           break
         case 'id':
