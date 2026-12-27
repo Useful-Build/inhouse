@@ -163,10 +163,12 @@ export type Resumed = { sessionId: string; expect: NonNullable<SpareStart['expec
  * deleted, no turn of it queued, starting or running, and its session resumable from a checkpoint. Null otherwise.
  */
 export function resumedOf(sql: SqlStorage, chatId: string, memberId: string): Resumed | null {
-  const cs = sql.exec<{ owner_id: string; session: string; session_id: string | null; checkpoint_main_entries: number | null; checkpoint_last_uuid: string | null; checkpoint_last_uuid_index: number | null }>(
-    'SELECT owner_id, session, session_id, checkpoint_main_entries, checkpoint_last_uuid, checkpoint_last_uuid_index FROM chat_state WHERE chat_id = ?', chatId).toArray()[0]
+  const cs = sql.exec<{ owner_id: string; session: string; session_id: string | null; checkpoint_main_entries: number | null; checkpoint_last_uuid: string | null; checkpoint_last_uuid_index: number | null; dropped_calls: string | null }>(
+    'SELECT owner_id, session, session_id, checkpoint_main_entries, checkpoint_last_uuid, checkpoint_last_uuid_index, dropped_calls FROM chat_state WHERE chat_id = ?', chatId).toArray()[0]
   if (cs === undefined || cs.owner_id !== memberId || deleted(sql, chatId)) return null
   if (cs.session !== 'resumable' || cs.session_id === null || cs.checkpoint_main_entries === null || cs.checkpoint_main_entries < 1) return null
+  // A spare loads the session at its start-up, before any run says which calls to leave out.
+  if (cs.dropped_calls !== null) return null
   if (sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND state IN ('queued', 'starting', 'live', 'ending') LIMIT 1", chatId).toArray().length > 0) return null
   return { sessionId: cs.session_id, expect: { mainEntries: cs.checkpoint_main_entries, lastUuid: cs.checkpoint_last_uuid, lastUuidIndex: cs.checkpoint_last_uuid_index } }
 }

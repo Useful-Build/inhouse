@@ -130,6 +130,17 @@ export class MockAgentRecords extends MockAgentCore {
   private demoRulesLoad: Promise<MockCheckRules> | null = null
   private demoRules(): Promise<MockCheckRules> {
     return this.demoRulesLoad ??= import('./mock-check-rules').then(m => new m.MockCheckRules({
+      record: added => {
+        const who = this.meName()
+        const { at } = this.stamp()
+        this.ruleActivity = [{
+          at, actorId: ME_ID, who, kind: 'change', by: { text: who, times: {} },
+          text: added ? `${who} added a rule to the store check` : `${who} removed a rule from the store check`,
+          why: added ? `${who} said why a card isn't a problem` : `${who} chose to`,
+          result: added ? 'The next check follows it' : 'The next check no longer follows it',
+        }, ...this.ruleActivity]
+        this.commit({})
+      },
       meId: ME_ID, now: () => this.stamp().at, checked: () => dataFor(this.demo.scenario).routines.some(r => r.id === MORNING_CHECK && r.last !== undefined),
     }))
   }
@@ -260,7 +271,8 @@ export class MockAgentRecords extends MockAgentCore {
     return [...facts].reverse()
   }
   reviewMemory(key: string, rev: number, approved: boolean) {
-    if (!this.me()?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
+    const me = this.me()
+    if (!me?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
     const line = this.server.memoryWaiting.find(l => l.key === key)
     if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for approval.', true)
     const rec = `memory:${key}`
@@ -271,7 +283,8 @@ export class MockAgentRecords extends MockAgentCore {
     const memoryDecided = { ...this.server.memoryDecided, [`${key}@${rev}`]: approved }
     if (line.retiring === true) return this.writeRecs([[rec, line.rev]], approved ? { forgot: { ...this.state.forgot, [key]: true } } : {}, { memoryWaiting, memoryDecided })
     const { proposed, ...rest } = line
-    const memoryApproved = approved ? [...this.server.memoryApproved.filter(l => l.key !== key), { ...rest, text: proposed ?? line.text }] : this.server.memoryApproved
+    const next = proposed === undefined ? rest : { ...rest, text: proposed, previous: { text: line.text, approvedBy: me.name, at: this.stamp().at } }
+    const memoryApproved = approved ? [...this.server.memoryApproved.filter(l => l.key !== key), next] : this.server.memoryApproved
     return this.writeRecs([[rec, line.rev]], {}, { memoryWaiting, memoryApproved, memoryDecided })
   }
   memoryStandingNow(key: string, rev: number): ProposalStanding | undefined {

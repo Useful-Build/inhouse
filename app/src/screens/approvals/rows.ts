@@ -69,7 +69,7 @@ export function rowsOf({ questions, settled, actions, drafts, whose, at, answere
   answered: ReadonlyMap<string, boolean>
   /** The request the person is on. */
   at: string | null
-  /** The cards an answer here was refused for, and their groups: they stay, settled or alone in their group, so each can say why. */
+  /** The cards and questions an answer here was refused for, and their groups: they stay, settled or alone in their group, so each can say why. */
   tried: ReadonlySet<string>
 }): Row[] {
   // What's settled leaves the page, but for the one the person is on, one refused here, and one answered here that came back.
@@ -80,7 +80,7 @@ export function rowsOf({ questions, settled, actions, drafts, whose, at, answere
   const alike = new Map<string, ActionCard[]>()
   for (const a of shown) if (groups(a)) alike.set(a.like.key, [...(alike.get(a.like.key) ?? []), a])
   const grouped = (a: ActionCard) => groups(a) && (alike.get(a.like.key)!.length > 1 || tried.has(a.like.key))
-  const rows: Row[] = questions.filter(q => !settled.has(q.id) || at === q.id).map(q => ({ kind: 'question', id: q.id, section: 'answer', title: q.steps?.[0]?.question ?? q.question, question: q, settled: settled.has(q.id) }))
+  const rows: Row[] = questions.filter(q => !settled.has(q.id) || at === q.id || tried.has(q.id)).map(q => ({ kind: 'question', id: q.id, section: 'answer', title: q.steps?.[0]?.question ?? q.question, question: q, settled: settled.has(q.id) }))
   for (const a of shown) {
     if (!grouped(a)) {
       rows.push({ kind: 'action', id: a.id, section: sectionOf(a, whose(a)), title: cardTitle(a), card: a })

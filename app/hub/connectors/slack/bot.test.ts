@@ -151,6 +151,12 @@ describe('files', () => {
     expect(got.ok && new TextDecoder().decode(got.value.bytes)).toBe('sku,units\nTEE-1,4')
     expect(code(await w.ask('readFile', { fileId, maxBytes: 5 }))).toBe('result_too_large')
   })
+  it('names the files a thread message shared', async () => {
+    const w = world()
+    await w.ask('sendFile', { channelId: 'C0TEST0001', threadTs: '1.000001', name: 'stock.csv', bytes })
+    const r = await w.ask('thread', { channelId: 'C0TEST0001', threadTs: '1.000001', beforeTs: '1764000000.000000' })
+    expect(r.ok && r.value.messages).toContainEqual(expect.objectContaining({ files: ['stock.csv'] }))
+  })
   it('stops at the limit even when Slack understates the size', async () => {
     const upstream = async (req: Request) => (new URL(req.url).host === 'files.slack.com' ? new Response('0123456789')
       : Response.json({ ok: true, file: { name: 'a.txt', size: 1, url_private_download: 'https://files.slack.com/files-pri/F0TEST0001' } }))

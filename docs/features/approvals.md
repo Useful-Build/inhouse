@@ -19,7 +19,8 @@ Approvals: every request in full, two to a row
             answer, a refusal, a new request, a change elsewhere) none takes an answer for half a second, so a double press
             never answers the card that moved under it; it never cuts off someone writing what to change. A card or question
             settled anywhere leaves the page, except the one the person is on (until they go to another), one an answer here
-            was refused for, and one answered here that came back, needs a check or didn't go as approved. "Always allow"
+            was refused for (it says why, also when the person has moved on; a grouped card that isn't there any more keeps its
+            line and leaves the count), and one answered here that came back, needs a check or didn't go as approved. "Always allow"
             also keeps its own notice, and a connect question stays to say what was connected. A live notice adds a new
             request at the end of its section. A failed read says so with Retry, never the empty words. Nothing waiting says
             "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since the page opened
@@ -49,7 +50,8 @@ Approvals: from the keyboard
             from the keyboard it goes on to the next request, after a click it's on none; a card that arrives leaves it
             where it was. Nothing while typing, with a modifier, on a held key, in a dialog or menu, or for an answer the
             card doesn't offer. The card's answers show their keys once one was used. Four answers stay on one line at
-            desktop width, with their keys shown or not; a narrower window may wrap them
+            desktop width, with their keys shown or not, including a connected tool's "Always allow this tool" and in the
+            side sheet; a narrower window may wrap them
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit
@@ -70,11 +72,13 @@ Approvals: a card in its Slack thread (product)
             outbox's own rule for the linked person: a Member on an Admin's card is refused privately. There's no Edit
             and no Always allow in Slack. A second press does nothing more. The same card in the app says beside Change
             something, as a question of the task does, that everyone in the channel can read what comes of it.
+            A connected tool's call done only in part says which part went out and which didn't, in the app too. A card
+            whose message time wasn't saved loses its buttons when someone next presses it.
             An order is named as the store does (#1042), by its id only when its name isn't known.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
             a refund), server/do/brand-agent/asks.test.ts
-  Gaps:     a card whose post Slack took but whose answer was lost, and whose change ended meanwhile, keeps its buttons;
-            nothing can be approved from it.
+  Gaps:     a card whose post Slack took but whose answer was lost, and whose change ended meanwhile, keeps its buttons
+            until someone presses it; nothing can be approved from it.
 
 Approvals: Slack posts follow the post card (demo)
   Path:     Approvals -> the payout or the stuck order -> Approve and post; Settings > Slack notifications; Pause
@@ -194,7 +198,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             all of this on its sample cards on the demo clock (`src/agent/mock-actions.ts`), kept across a reload in
             `inhouse.demo.actions.v1` and cleared by Reset demo; its bell carries the outbox's notices (an Admin's
             "Approval waiting" when removing or moving the "members can approve" mark hands a Member's card to the
-            admins, once; "Approval waiting", "A send needs a check", "An approval expired", and "Approval sent back"
+            admins, once; "Approval waiting", "A change needs a check", "An approval expired", and "Approval sent back"
             after a Pause); a brand override with no Slack has no Slack card or permission
   Covered:  server/outbox/operations/operations.test.ts (the tag scope: one key exactly for one tag set, fixed length;
             what Always allow covers), server/outbox/card-details.test.ts (the card's words and limit),
@@ -352,7 +356,10 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             7366245810432 the server's title carries for the agent; the id stays when the store wasn't read or no longer has
             the order, and when the name is the same number, as in the demo's "order 4512"), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
-            order or a refund (whose note says its amount wasn't checked either); a refund on an order paid by a manual
+            order or a refund (whose note says its amount wasn't checked either); a tag card for several orders names its
+            tags in the title and always names its orders, in a grouped row too: by their detail rows, or by an "Orders: 9001, 9002" line until
+            every one has a row (the store didn't answer, or answered for only some), in Slack too (a one-order card keeps
+            its tag lines); a refund on an order paid by a manual
             method (cash on delivery, a bank transfer, "Mark as paid": Shopify's own mark, not the method's name) says there
             "Shopify only records this refund. Someone has to pay the customer $24.90 by hand.", or for a part "Shopify only
             records $14.90 of this refund. Someone has to pay the customer that part by hand.", also under a closed step of a

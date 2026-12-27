@@ -120,6 +120,12 @@ describe('notices', () => {
     expect(run({ type: 'notice', code: 'cap_reached' }).notice?.text).toBe('Your team has reached its spending limit.')
     expect(run({ type: 'notice', code: 'paused' }).notice?.text).toBe("Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it.")
   })
+  test('a clamped answer says it may be cut short, without waiting or damage', () => {
+    const v = run({ type: 'notice', code: 'cap_short' })
+    expect(v.notice?.text).toBe("You're close to your spending limit, so this answer may be cut short.")
+    expect(v.budgetWait).toBe(false)
+    expect(v.damaged).toBe(false)
+  })
   test('a damaged session stays damaged through the run ending and keeps its notice', () => {
     for (const code of ['session_damaged', 'mirror_error'] as const) {
       const v = run({ type: 'notice', code }, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } })

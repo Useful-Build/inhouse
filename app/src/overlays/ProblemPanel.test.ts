@@ -8,6 +8,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', {
   getItem: (k: string) => store.get(k) ?? null,
@@ -35,6 +36,19 @@ afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); docum
 beforeEach(() => { store.clear(); demo!.reset(); useUi.setState({ editing: null }) })
 
 const button = (name: string) => [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === name) ?? null
+
+test('Not a problem asks why and Back leaves the card open', async () => {
+  const p = agent.read().problems.find(p => p.leaveOut)!
+  await open(p.id)
+  const more = [...document.querySelectorAll('button')].find(b => b.textContent?.startsWith('More'))!
+  await act(async () => { more.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })) })
+  await act(async () => { [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(el => el.textContent?.includes('Not a problem'))!.click() })
+  await act(async () => { await import('../screens/today/NotAProblem') })
+  expect(document.body.textContent).toContain("Why isn't this a problem?")
+  await act(async () => { button('Back to the card')!.click() })
+  expect(useUi.getState().openId).toBe(p.id)
+  expect(agent.getSnapshot().setAside[p.id]).toBeUndefined()
+})
 
 describe('Edit on a draft in the review window', () => {
   test('a Slack post has none, with its Approve still there', async () => {

@@ -15,7 +15,7 @@ import type { OutboxActionRow } from '../outbox/types.ts'
 import { safeError } from '../safe-error.ts'
 import type { WebhookContext } from '../webhooks/serve.ts'
 import { slackBotOf } from './bot.ts'
-import { CHANGE_FIELD, CHANGE_FORM, changeForm, SLACK_CARD_KIND, shownCard, ShownSchema, slackCardTask } from './cards.ts'
+import { CHANGE_FIELD, CHANGE_FORM, changeForm, postKey, SLACK_CARD_KIND, shownCard, ShownSchema, slackCardTask } from './cards.ts'
 import type { Shown } from './cards.ts'
 import { privately, whoIs } from './inbox.ts'
 import type { Spot } from './inbox.ts'
@@ -91,7 +91,8 @@ async function press(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, sto
   if (row.approver_kind === 'admins' ? person.role !== 'admin' : row.approver !== person.memberId) return notTheirs()
   // Read again here: the button is only what was drawn, and this is what must never be answered in Slack.
   if (appOnly !== null) return privately(d, at, words.answerInAppOnlyText(on.origin, thread.chatId))
-  const redraw = () => brandAgent(c.env).poke({ kind: SLACK_CARD_KIND, id: slackCardTask(p.shown.id) })
+  const redraw = () => d.store.rememberPost({ key: postKey(p.shown.id), chatId: thread.chatId, turnId: row.turn_id, ts: p.messageTs }, c.nowMs)
+    .then(() => brandAgent(c.env).poke({ kind: SLACK_CARD_KIND, id: slackCardTask(p.shown.id) }))
   const changed = () => redraw().then(() => privately(d, at, words.changedText()))
   // Answered already, by them or someone else: the card says so once it's drawn again, but not what became of a change they wrote.
   const over = async (r: Pick<OutboxActionRow, 'state' | 'expires_at_ms'> | null): Promise<boolean> => {

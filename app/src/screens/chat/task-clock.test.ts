@@ -7,6 +7,7 @@ import { fc, test as fcTest } from '@fast-check/vitest'
 import { runs } from '../../../shared/testing/prop-runs'
 import type { ChatEvent } from '../../../shared/contract/runs'
 import { elapsedText } from '../../lib/format'
+import { frameClock } from '../../state/frame-clock'
 import { taskAnchorOf, taskStart } from './task-clock'
 import { emptyView, reduce } from './view'
 import type { ChatView } from './view'
@@ -78,6 +79,44 @@ describe('taskStart', () => {
     const c = 'c4'
     taskStart(c, { anchor: T1, at: 1_000 }, 2_000)
     expect(taskStart(c, { anchor: T2, at: 3_000 }, 30_000)).toBe(30_000)
+  })
+
+  test('first seen with its anchor on the frames\' clock: a browser clock ahead of the server shows the task\'s real time', () => {
+    const c = frameClock(() => 0)
+    // The server is at 1_000_000 and the browser is 5 minutes ahead of it.
+    c.arrived(1_000_000, 1_300_000)
+    // The task started 4 s ago on the server: 4 s elapsed, never 5m 4s.
+    expect(taskStart('c9', { anchor: T1, at: 996_000 }, 1_300_000, c)).toBe(1_296_000)
+    // A second later the same start still marks 5 s.
+    expect(taskStart('c9', { anchor: T1, at: 996_000 }, 1_301_000, c)).toBe(1_296_000)
+  })
+
+  test('a reload in the demo counts on the frames\' clock, not the browser\'s day', () => {
+    const c = frameClock(() => 0)
+    const demoNow = Date.UTC(2026, 10, 16, 8, 0, 20)
+    const browserNow = demoNow + 40 * 24 * 3_600_000
+    c.arrived(demoNow, browserNow)
+    expect(taskStart('c10', { anchor: T1, at: demoNow - 5_000 }, browserNow, c)).toBe(browserNow - 5_000)
+  })
+
+  test('a task first seen mid-way before any frame gives the gap waits for one', () => {
+    const c = frameClock(() => 0)
+    expect(taskStart('c11', { anchor: T1, at: 50_000 }, 130_000, c)).toBeNull()
+    c.arrived(100_000, 130_000)
+    expect(taskStart('c11', { anchor: T1, at: 50_000 }, 130_000, c)).toBe(80_000)
+  })
+
+  test('a send started before the gap is known carries on and a corrected browser clock carries its elapsed time on', () => {
+    let mono = 0
+    const c = frameClock(() => mono)
+    // No frame yet: a send starts on the browser's clock, 5 minutes ahead of the server's.
+    expect(taskStart('c12', { anchor: null, at: null }, 1_300_000, c)).toBe(1_300_000)
+    c.arrived(1_001_000, 1_301_000)
+    expect(taskStart('c12', { anchor: T1, at: 1_000_000 }, 1_301_000, c)).toBe(1_300_000)
+    // The browser's clock is corrected back to the server's time while the task runs.
+    mono += 2_000
+    c.arrived(1_003_000, 1_003_000)
+    expect(taskStart('c12', { anchor: T1, at: 1_000_000 }, 1_003_000, c)).toBe(1_000_000)
   })
 
   // Any run of tasks, as the thread renders them: each may begin as a send whose turn isn't known yet, then is known, and

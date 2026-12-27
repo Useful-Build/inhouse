@@ -69,7 +69,7 @@ export async function orderArgs(db: D1Database, raw: Record<string, unknown>, no
   const input = PurchaseOrderInputSchema.safeParse(raw)
   if (!input.success) return { why: invalidArgsText(input.error.issues) ?? 'Those details aren’t valid, so nothing was asked.' }
   const tz = await brandZone(db)
-  const read = await newestStockRead(db, tz)
+  const read = await newestStockRead(db, tz, input.data.lines.map(l => l.variant_id))
   if (read === null) return { why: "Inhouse hasn't read this store's stock in full yet, so nothing was asked. Try again after the next store check." }
   // Days count from the order, not from the stock read, which may be an earlier day's.
   const today = checkDay(tz, nowMs)

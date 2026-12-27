@@ -8,7 +8,8 @@
 //   (`sdkCallTool` with `mode: 'write', session: null`).
 // - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`, or
 //   `"<hubName> answered with an error"` for a tool that ran and said so) and the server's text parts and
-//   `structuredContent`, cut as a read's answer is (128 KB and the leak check's tokens), as outside data.
+//   `structuredContent`, cut as a read's answer is (128 KB and the leak check's tokens), as outside data. The media the
+//   answer names rides beside it, as its links do.
 // - `listWriteToolsMethod` / `writeToolsOp`: reads every confirmed write tool (On or Ask each time) of every live, unpaused connection from
 //   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list, and
 //   keeps every connection together within one answer's room (list-budget.ts: past it, a connection's tools are cut).
@@ -83,17 +84,18 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   const mark = call.value.isError ? { isError: true as const } : {}
   // The answer's tool links ride beside the result, never in it, so a cut or an empty result keeps them.
   const links = call.value.links !== undefined ? { links: call.value.links } : {}
+  const media = call.value.media !== undefined ? { media: call.value.media } : {}
   const texts = call.value.result.content.filter(c => c.type === 'text').map(c => c.text)
   // A text part that already is the structuredContent's JSON (the spec's echo for older clients) stands for it, so the
   // cut sees the answer once and a duplicate never takes room under the cap.
   const structured = call.value.structured
   const echoed = structured !== undefined && texts.includes(JSON.stringify(structured))
   const cut = cutConnectionAnswer({ texts, ...(structured !== undefined && !echoed ? { structuredContent: structured } : {}), dropped: 0 }, WRITE_RESULT_MAX_BYTES)
-  if (cut === null) return { ok: true, value: { ref, ...mark, ...links } }
+  if (cut === null) return { ok: true, value: { ref, ...mark, ...links, ...media } }
   const parts = cut.structuredContent !== undefined ? [...cut.texts, JSON.stringify(cut.structuredContent)] : cut.texts
   const text = parts.join('\n\n')
   // The cut bounds the answer's JSON, and the joined text is no longer than that.
-  return { ok: true, value: { ref, ...(text !== '' ? { result: text } : {}), ...mark, ...links } }
+  return { ok: true, value: { ref, ...(text !== '' ? { result: text } : {}), ...mark, ...links, ...media } }
 }
 
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */

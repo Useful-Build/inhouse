@@ -205,7 +205,7 @@ export const STOCK_LEVELS_PAGE = `query StockLevelsPage($ids: [ID!]!, $levels: I
   shop { name currencyCode }
   nodes(ids: $ids) {
     ... on ProductVariant {
-      id sku title inventoryQuantity
+      id sku title createdAt inventoryQuantity inventoryPolicy
       product { title vendor status }
       inventoryItem {
         tracked unitCost { amount currencyCode }

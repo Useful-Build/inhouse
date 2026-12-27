@@ -283,11 +283,11 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'action.lapsed':
       if (args.reason === 'stopped') return { what: 'stopped the rest of a bulk change', detail: LAPSED.stopped }
       return args.reason === 'expired' ? { what: 'an action expired', detail: LAPSED.expired } : { what: 'an approval lapsed', detail: LAPSED[args.reason] }
-    case 'action.sent': return { what: 'an action went out', detail: '' }
+    case 'action.sent': return { what: 'an action was completed', detail: '' }
     case 'action.failed': return { what: 'an action didn’t go out', detail: failedWhy(args.code) }
     case 'action.needs_check': return { what: 'an action needs a check', detail: NEEDS_CHECK[args.why] }
     case 'action.handed_over': return { what: 'an approval went to the admins', detail: 'The person who asked can no longer approve this tool’s changes' }
-    case 'action.resolved': return { what: args.part ? 'saw that an action was only partly done' : args.outcome === 'sent' ? 'confirmed an action went out' : 'confirmed an action didn’t go out', detail: '' }
+    case 'action.resolved': return { what: args.part ? 'saw that an action was only partly done' : args.outcome === 'sent' ? 'confirmed an action was completed' : 'confirmed an action didn’t go out', detail: '' }
     case 'question.asked': return { what: 'the agent asked a question', detail: QUESTION_ASKED[args.askedOf] }
     case 'question.answered': return { what: 'answered a question', detail: '' }
     case 'question.expired': return { what: 'a question expired', detail: 'No one answered in 7 days' }
@@ -310,7 +310,10 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     }
     case 'connection.tools_updated': return { what: `a connected tool updated ${plural(args.count, 'tool')}`, detail: connectorName(args.accountId) }
     case 'connection.removed':
-      return { what: 'removed a connected tool', detail: args.revoked ? connectorName(args.accountId) : `${connectorName(args.accountId)}: its login wasn’t removed on the tool’s side, so remove the app there too` }
+      return {
+        what: args.retry ? 'finished removing a connected tool left by a removed member' : 'removed a connected tool',
+        detail: args.revoked ? connectorName(args.accountId) : `${connectorName(args.accountId)}: its login wasn’t removed on the tool’s side, so remove the app there too`,
+      }
   }
 }
 

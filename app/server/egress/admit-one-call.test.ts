@@ -14,7 +14,7 @@
 //  9. a turn that started on a former model id is refused, or runs unpriced, on either path.
 import { describe, expect, it } from 'vitest'
 import { handleEgress } from './index.ts'
-import { egressRequest, GRANT, harness, NO_CAPTURE, sseFeed } from './testing/harness.ts'
+import { deferred, egressRequest, GRANT, harness, NO_CAPTURE, sseFeed, until } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
 import type { ModelAdmitAsk, ModelCallEnd } from '../do/brand-agent/ports.ts'
 import { CATALOG } from '../model/catalog.ts'
@@ -186,6 +186,35 @@ describe('when the count runs (failure 2)', () => {
     expect((await call(h)).status).toBe(200)
     expect((h.rpc.callsOf('admitModel')[1]!.args[0] as ModelAdmitAsk).call).toMatchObject({ kind: 'counted', clamp: { rate: 'input', modifiers: { fast: false, geo: null } } })
     expect(JSON.parse(h.upstreamCalls[1]!.body)).toMatchObject({ max_tokens: 20_000 })
+  })
+})
+
+describe('a stream whose cap clamp cut the answer', () => {
+  it('ends only once the gate has its close, so the turn\'s end can\'t land before the cap\'s cut', async () => {
+    const h = await oneCall()
+    const grant = h.rpc.grants.values().next().value!
+    h.rpc.admitModelAnswer = async ask => (ask.call.kind !== 'counted' ? { count: true, grant } : { granted: true, grant, worst: { ...ask.call.worst, maxTokens: 9_000 } })
+    const feed = sseFeed()
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 10 }) : new Response(feed.stream, { headers: { 'content-type': 'text/event-stream' } }))
+    const answered = deferred()
+    const release = h.rpc.releaseModelCall.bind(h.rpc)
+    h.rpc.releaseModelCall = async (...a) => { const r = await release(...a); await answered.promise; return r }
+    const res = await call(h, { ...usual, stream: true })
+    feed.send({ type: 'message_start', message: { usage: { input_tokens: 10, output_tokens: 1 } } })
+    feed.send({ type: 'message_delta', delta: { stop_reason: 'max_tokens', stop_sequence: null }, usage: { output_tokens: 9_000 } })
+    feed.send({ type: 'message_stop' })
+    feed.end()
+    let ended = false
+    const reader = res.body!.getReader()
+    const drained = (async () => { while (!(await reader.read()).done) { /* drain */ } ended = true })()
+    await until(() => h.rpc.callsOf('releaseModelCall').length === 1, 'the release')
+    // Past a macrotask, so an end already on its way to the reader would have got there.
+    await new Promise(r => setTimeout(r, 0))
+    expect(ended).toBe(false)
+    expect(h.rpc.callsOf('releaseModelCall')[0]!.args[2]).toMatchObject({ cut: false, capCut: true })
+    answered.resolve()
+    await drained
+    await Promise.all(h.waits)
   })
 })
 

@@ -20,7 +20,7 @@ import { AFTER_CUT_OFF, CARRY_ON, allEvents, jobsOf, wireJobs, cp, maxTurns } fr
 import type { FakeJobDeps } from '../../../testing/brand-agent/job-kit.ts'
 import { createAgentTables } from '../schema.ts'
 import { JOB_DONE_LINE, MAX_UNFINISHED } from './rules.ts'
-import type { RunEventBody } from '../../../../shared/protocol/index.ts'
+import type { RunEventBody, RunStart } from '../../../../shared/protocol/index.ts'
 import { JOB_STOPPED_BODY, MONTH_CAP_BODY, jobNoticeInput } from './notice.ts'
 import { checkNotice } from '../../../notices/store.ts'
 import { NOTICE_TEMPLATES } from '../../../notices/templates.ts'
@@ -676,9 +676,49 @@ describe('review round 1', () => {
     await settle()
     const q = questionOf(h)
     h.core.cancelJob(jobId, by)
-    expect(h.sql.exec('SELECT session, waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one()).toEqual({ session: 'none', waiting_json: null })
+    expect(h.sql.exec('SELECT session, waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one()).toEqual({ session: 'resumable', waiting_json: null })
     expect(await h.core.resumeDeferred(CHAT, 'allow', q)).toEqual({ refused: { code: 'not_found' } })
     expect(await h.submit(CHAT, 'key-afterq1')).toMatchObject({ position: 'starting' })
+  }))
+
+  it.each([
+    ['Cancel', (h: Harness, jobId: string) => { h.core.cancelJob(jobId, by) }],
+    ['a Pause', async (h: Harness) => {
+      await h.core.pause({ kind: 'person', memberId: 'm_admin' })
+      await h.core.resume({ kind: 'person', memberId: 'm_admin' })
+    }],
+  ])('%s on a waiting job keeps the conversation: the next message resumes the session, and only the question\'s call is left out', (_, end) => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    h.push(liveTurn(h)!.turn_id, ...deferredEnd(5))
+    await settle()
+    await end(h, jobId)
+    await settle()
+    expect(h.sql.exec('SELECT session, checkpoint_main_entries AS m, dropped_calls AS dropped FROM chat_state WHERE chat_id = ?', CHAT).one()).toEqual({ session: 'resumable', m: 5, dropped: '["tu_9"]' })
+    const next = await h.submit(CHAT, 'key-keep0001')
+    if (!('turnId' in next)) throw new Error(`refused ${JSON.stringify(next)}`)
+    await settle()
+    const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart).find(r => r.runId === next.turnId)!
+    expect(start).toMatchObject({ resume: true, expect: cp(5) })
+  }))
+
+  it('a call left out that is run again and given up again still frees the chat, and is listed once', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    h.push(liveTurn(h)!.turn_id, ...deferredEnd(5))
+    await settle()
+    h.core.cancelJob(jobId, by)
+    await settle()
+    const next = await h.submit(CHAT, 'key-again001')
+    if (!('turnId' in next)) throw new Error(`refused ${JSON.stringify(next)}`)
+    await settle()
+    h.push(next.turnId, ...maxTurns(7))
+    await settle()
+    await h.tick(0)
+    // A runner from before this release leaves nothing out, so the same call can be asked a second time.
+    h.push(liveTurn(h)!.turn_id, ...deferredEnd(9))
+    await settle()
+    expect(h.sql.exec('SELECT session FROM chat_state WHERE chat_id = ?', CHAT).one().session).toBe('waiting')
+    h.core.cancelJob(jobsOf(h).find(j => j.job_id !== jobId)!.job_id, by)
+    expect(h.sql.exec('SELECT session, waiting_json, dropped_calls FROM chat_state WHERE chat_id = ?', CHAT).one()).toEqual({ session: 'resumable', waiting_json: null, dropped_calls: '["tu_9"]' })
   }))
 
   it('Cancel on a waiting job lets a message queued behind its question run', () => inAgent(async h => {
@@ -916,6 +956,8 @@ describe('review round 2: a turn ending, a job\'s question', () => {
     h.push(t.turn_id, ev.checkpoint(5, 'u5', 4), ev.released(cp(5)))
     await settle()
     expect(h.sql.exec('SELECT session, waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one()).toEqual({ session: 'resumable', waiting_json: null })
+    // Saved resumable on a session that ends in the question: what resumes it leaves that call out.
+    expect(h.sql.exec('SELECT dropped_calls FROM chat_state WHERE chat_id = ?', CHAT).one().dropped_calls).toBe('["tu_9"]')
     expect(await h.submit(CHAT, 'key-afterc2')).toMatchObject({ runId: expect.any(String) })
   }))
 
