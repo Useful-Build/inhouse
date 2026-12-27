@@ -690,7 +690,9 @@ jobs:
         working-directory: app
         shell: bash
     steps:
+      # A checkout can hang, and then only a time limit ends it: this one's, not the job's.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
         with:
           fetch-depth: 0
           persist-credentials: false
