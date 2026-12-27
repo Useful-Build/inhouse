@@ -207,7 +207,17 @@ export class AgentCoreIngest extends AgentCoreStart {
   }
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     if (end.timing !== undefined) this.timings.call(turnId, end.timing)
-    return this.gate.release(turnId, callId, end)
+    const a = this.gate.release(turnId, callId, end)
+    if ('ok' in a && end.clamped === true) this.capShortNotice(turnId)
+    return a
+  }
+
+  /** Tells a running turn's person once that the cap clamped a step's `max_tokens`, so its answer may be cut short. */
+  private capShortNotice(turnId: string): void {
+    const t = this.turn(turnId)
+    if (t === null || t.fenced !== 0 || t.state !== 'live') return
+    const told = this.sql.exec('SELECT 1 FROM events WHERE turn_id = ? AND json = ? LIMIT 1', turnId, JSON.stringify({ type: 'notice', code: 'cap_short' })).toArray().length > 0
+    if (!told) this.emit(t.run_id, t.turn_id, { type: 'notice', code: 'cap_short' })
   }
 
   // ---------- ingest (4.5, 4.2.6, 4.2.7) ----------

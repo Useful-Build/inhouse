@@ -507,6 +507,8 @@ class CallLease {
       : tally
     // A whole answer the model stopped at a `max_tokens` the cap clamped: the cap cut it (the turn keeps that, S-45).
     const capCut = this.clamped && kind === 'tally' && this.stopReason() === 'max_tokens'
+    // A call that went out clamped may end short because of the cap, whether or not it reached its clamped max_tokens.
+    const clamped = this.clamped && kind !== 'unsent' && kind !== 'refused'
     // The bound held less input than the call read (search results past their allowance, a bound that didn't hold): the
     // price is still from the usage (a cut at the larger of its hold and its tally), so the cap holds; the bound is logged.
     if (this.bound !== undefined && realInput > this.worst.inputTokens) {
@@ -525,7 +527,7 @@ class CallLease {
     }
     const endMs = this.d.now()
     try {
-      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}), timing: this.timing, ...(cutWorst === undefined ? {} : { cutWorst }) })
+      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(clamped ? { clamped: true as const } : {}), ...(capCut ? { capCut: true as const } : {}), timing: this.timing, ...(cutWorst === undefined ? {} : { cutWorst }) })
     } catch (e) {
       // The lease closes it instead (priced by the cut-stream rule).
       this.d.log({ event: 'egress_release_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })

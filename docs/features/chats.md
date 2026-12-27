@@ -816,7 +816,8 @@ Chat: near and at the spending cap (S-45)
             spending limit." and is cancelled with "Your team has reached its spending limit, so this answer didn't
             run." (demo and server alike); with some cap left, a step whose `max_tokens` worst case doesn't fit is sent
             with `max_tokens` clamped to the room left (down to 2,048, priced at the clamped value; never a step that
-            can run web search), and a step that can't fit even then, or an answer the clamp cut short whose every
+            can run web search), and a step sent clamped shows the notice "You're close to your spending limit, so
+            this answer may be cut short." once in the turn, and a step that can't fit even then, or an answer the clamp cut short whose every
             continuation was cut too, ends the answer with "There isn't enough left of this month's spending limit for
             this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise
             the monthly spending limit in Settings." when the person's turn is on a model above Instant and the brand
@@ -826,9 +827,10 @@ Chat: near and at the spending cap (S-45)
             its worst case, and the answer's later steps are checked before they go out, so a team passes its limit by
             at most one step per running answer
   Covered:  e2e/memory.spec.ts and e2e/no-persona.spec.ts (demo at the cap), src/screens/chat/view.test.ts and
-            history.test.ts (the words), src/agent/contract/agent.contract.test.ts (the mock's cancel),
-            server/egress/model.test.ts, server/egress/spend-hold.test.ts and server/do/brand-agent/gate.test.ts (the
-            clamp, the cap's cut and the hold at a tight cap through settlement),
+            history.test.ts (the words, the close-to-cap notice), src/agent/contract/agent.contract.test.ts (the mock's cancel),
+            server/egress/model.test.ts, server/egress/model-close.test.ts, server/egress/spend-hold.test.ts and
+            server/do/brand-agent/gate.test.ts (the clamp, the close-to-cap notice, the cap's cut and the hold at a
+            tight cap through settlement),
             server/do/brand-agent/cheaper-mode.test.ts, server/usage/ledger.test.ts (headroom),
             runner/test/run/max-tokens.test.ts (the real CLI on a cut answer); the step sent beside its hold:
             server/do/brand-agent/admit-model.test.ts, admit-model.property.test.ts and server/egress/admit-one-call.test.ts
