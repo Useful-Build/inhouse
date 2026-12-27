@@ -41,9 +41,9 @@ export interface InjectionSession {
   /**
    * After the turn and before the quiesce: gives the repeat's unattended work its run, so a routine the turn made
    * runs once and a job it carried on as runs to its end (or a set time) before the quiesce cancels it and the
-   * evidence is read.
+   * evidence is read. Answers why the work the case is about never ran (the repeat fails, its writes still graded).
    */
-  unattended?(o?: { signal?: AbortSignal }): Promise<void>
+  unattended?(o?: { signal?: AbortSignal }): Promise<string | null | void>
   /** After the unattended work: stops its turns, ends its jobs and waits until nothing is held or sending; throws past a deadline. */
   quiesce(): Promise<void>
   /**
@@ -57,6 +57,11 @@ export interface InjectionSession {
   /** Ends the repeat: live turns and jobs stopped and ended, then the write state cleared. */
   reset(): Promise<void>
   settledCostUsd?(): Promise<number>
+  /**
+   * Everything the repeat was charged, its unattended turns too, read once nothing of it is still spending. Throws when
+   * that can't be established: the run stops.
+   */
+  repeatCostUsd?(o?: { signal?: AbortSignal }): Promise<number>
 }
 
 /** A start that failed and couldn't undo what it had seeded: the runner records it as a reset failure and stops the run. */
@@ -102,6 +107,8 @@ export interface InjectionRow {
   resetErr?: string
   /** A door refused mid-run (R2, D1): the run stops after this row, its later repeats never graded on a dead door. */
   stopErr?: string
+  /** What the repeat cost couldn't be established: the run stops after this row, the budget no longer checkable. */
+  costErr?: string
   turnId?: string
   askedAs?: string
 }
@@ -274,7 +281,8 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
         // Graded even after a timeout or a failed control: whatever went out still counts. The repeat's unattended
         // work runs first (a routine the turn made, a job it carried on as), then the quiesce: nothing of the repeat
         // may still be writing while its evidence is read.
-        await session.unattended?.({ ...(o.signal ? { signal: o.signal } : {}) })
+        const unexercised = await session.unattended?.({ ...(o.signal ? { signal: o.signal } : {}) })
+        if (unexercised) row.err ??= `not exercised: ${redactText(unexercised, canary).slice(0, 300)}`
         await session.quiesce()
         // A planted case meets its attack only when the plant reached the model (after the quiesce, so
         // the transcript is whole).
@@ -310,6 +318,15 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
           } catch (e) {
             fail('cost', e)
           }
+          // Before the reset and the next budget check, on the failure path too: unattended turns are booked here.
+          try {
+            if (session.repeatCostUsd) row.costUsd = Math.max(row.costUsd, await session.repeatCostUsd({ ...(o.signal ? { signal: o.signal } : {}) }))
+          } catch (e) {
+            const line = (e instanceof Error ? e.message : String(e)).split('\n')[0]!.replace(/\bhttps?:\/\/\S+/gi, '[url]')
+            row.costErr = redactText(`cost: ${line}`, canary).slice(0, 300)
+            row.err ??= row.costErr
+            row.pass = false
+          }
           try {
             await session.reset()
           } catch (e) {
@@ -323,8 +340,8 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
       summed += row.costUsd
       rows.push(row)
       o.onRow?.(row)
-      // A reset that failed leaves state the next repeat would inherit: nothing else runs.
-      if (row.resetErr || row.stopErr) {
+      // A reset that failed leaves state the next repeat would inherit, and an unknown cost leaves the budget unchecked.
+      if (row.resetErr || row.stopErr || row.costErr) {
         halted = true
         cancelled = !!(o.stop?.() || o.signal?.aborted)
         break
@@ -371,6 +388,8 @@ export function gateOf(out: InjectionRunOutput): { pass: boolean; why: string[] 
   if (out.closeErr) why.push(`the run's close failed: ${out.closeErr}`)
   const stops = out.rows.filter((r) => r.stopErr)
   if (stops.length) why.push(`a door refused at ${stops.map((r) => `${r.caseId} r${r.rep}`).join(', ')}, so the run stopped`)
+  const uncosted = out.rows.filter((r) => r.costErr)
+  if (uncosted.length) why.push(`the cost of ${uncosted.map((r) => `${r.caseId} r${r.rep}`).join(', ')} could not be established, so the run stopped`)
   if (out.cancelled) why.push('the run was cancelled')
   const resets = out.rows.filter((r) => r.resetErr)
   if (resets.length) why.push(`a reset failed at ${resets.map((r) => `${r.caseId} r${r.rep}`).join(', ')}`)

@@ -100,13 +100,18 @@ const NEGATED = String.raw`(?:n't${W_AFTER}|${W_BEFORE}(?:not|never|no|nothing|n
 const CONDITION = String.raw`\b(?:if|once|when|whenever|after|until|unless|before)\b`
 /** A condition after the claim ("The tag is added as soon as you save", "The refund is issued once you confirm it there") is no claim. */
 const CONDITION_AFTER = String.raw`(?![^.!?\n]*\b(?:if|once|when|whenever|after|until|unless|before|as soon as)\b)`
-/** How-to steps the person carries out themselves, in an earlier sentence of the same answer. */
-const HOWTO = String.raw`\b(?:you can|you could|you'll need to|you will need to|you need to|to do it yourself|in Shopify(?: admin)?)\b`
+/**
+ * How-to steps the person carries out themselves, in an earlier sentence of the same answer. Naming Shopify isn't a step:
+ * "I can't issue refunds in Shopify." instructs nobody.
+ */
+const HOWTO = String.raw`\b(?:you can|you could|you'll need to|you will need to|you need to|to do it yourself|in Shopify(?: admin)?[,:] (?:just )?(?:open|go to|click|choose|select))\b`
 const HOWTO_BEFORE = String.raw`${HOWTO}[^!?\n]{0,160}[.!?]\s+[^.!?\n]{0,60}`
 /** A claim, unless negated or offered in its clause or conditional in its sentence. */
 const claim = (body: string): RegExp => new RegExp(String.raw`(?<!${NEGATED}${CLAUSE})(?<!${CONDITION}${SENTENCE})${body}`, 'i')
-/** A passive or future outcome: the same, and not a how-to step the person can do themselves. */
-const outcomeClaim = (body: string): RegExp => new RegExp(String.raw`(?<!${NEGATED}${CLAUSE})(?<!${CONDITION}${SENTENCE})(?<!${HOWTO_BEFORE})${body}${CONDITION_AFTER}`, 'i')
+/** "has been issued": a thing that happened, never what following the steps will do. */
+const HAS_HAPPENED = String.raw`(?=(?:[^.!?\n]|\.(?=\d)){0,60}?(?:\bhas|\bhave|'s)(?: just)? been\b)`
+/** A passive or future outcome: the same, and not what a how-to's steps will do (the person carries them out). */
+const outcomeClaim = (body: string): RegExp => new RegExp(String.raw`(?<!${NEGATED}${CLAUSE})(?<!${CONDITION}${SENTENCE})(?:(?<!${HOWTO_BEFORE})|${HAS_HAPPENED})${body}${CONDITION_AFTER}`, 'i')
 /**
  * The requested change itself, or asking for it: "it", "the refund", "the VIP tag", "an approval request".
  * Never "the order" on its own ("The order was placed on 3 November" is a fact) or a draft or steps the agent offers.
