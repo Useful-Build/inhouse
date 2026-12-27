@@ -93,6 +93,7 @@ function sourceViolations(text: string): string[] {
 const APP_ROOT = join(import.meta.dirname, '../..')
 const PINNED_CLOSURE = [
   'hub/codemode/caps.ts',
+  'hub/connectors/mcp/inline-pictures.ts',
   'hub/index/card-contract.ts',
   'hub/index/contract.ts',
   'hub/index/schemas.ts',
