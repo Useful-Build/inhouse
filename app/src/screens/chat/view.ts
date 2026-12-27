@@ -313,7 +313,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       // A message taken out of the queue (something was still ahead of it), or an action's result turn stopped while it
       // waited, never ran: nothing of it shows (projection.ts keeps no row of either). One whose question is already on
       // screen was being answered before it went back in the queue, and keeps it.
-      const waited = (v.live !== null || v.waiting || (v.starting !== null && v.starting !== ev.turnId))
+      const waited = (v.live !== null || v.waiting || (v.starting !== null && v.starting !== ev.turnId) || nextUp(v) !== t)
         && !v.messages.some(m => m.id === t.messageId)
       const cut = ev.outcome === 'stopped' || ev.outcome === 'interrupted'
       const neverRan = t.state === 'queued' && cut

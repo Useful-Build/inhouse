@@ -210,6 +210,37 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     expect(stored.messages.map(m => m.id)).toEqual([`${turn}.0`, `${turn}.u`])
   })
 
+  it('a question asked by a turn with nothing else to show has its card where the turn stands, once, whichever side of a page it is on', async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice)
+    await insertMessages(id, 8)
+    // Turns 1 and 2 only took in an answer: their one row is hidden. Turn 1 asked the next question and saved a file.
+    const [t0, asking, t2, t3] = [tid(id, 0), tid(id, 1), tid(id, 2), tid(id, 3)]
+    const questionId = `q_${'R'.repeat(22)}`
+    await db.batch([
+      ...[asking, t2].map(t => db.prepare('DELETE FROM chat_messages WHERE id = ?').bind(`${t}.0`)),
+      ...[asking, t2].map(t => db.prepare(`UPDATE chat_messages SET extra_json = '{"source":"question"}' WHERE id = ?`).bind(`${t}.u`)),
+      db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms, req_id)
+        VALUES (?, ?, ?, 'tu_r', ?, 'owner', 'Which?', '["Yes","No"]', 'open', 1000, 9000000, 'req')`).bind(questionId, id, asking, alice),
+      db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
+        VALUES (?, ?, 'output', 'outputs/r.csv', 'r.csv', 'text/csv', 10, 'h', ?, 'saved', ?, NULL, 1000)`).bind(`f_${'R'.repeat(22)}`, id, `files/${id}`, asking),
+    ])
+    const card = { id: `${asking}.q`, role: 'agent', part: { type: 'question', questionId }, trace: asking, turnId: asking, runId: RUN, pos: 2, at: instant(10_002) }
+    for (const size of [1, 2, 3, 50]) {
+      const [seen, files]: [{ id: string }[], string[]] = [[], []]
+      let before: number | null = null
+      do {
+        const page: Awaited<ReturnType<Stores['chats']['page']>> = await stores.chats.page(id, alice, before, size)
+        seen.push(...page!.messages)
+        if (page!.messages.some(m => m.id === card.id)) files.push(...page!.files.map(f => f.name))
+        before = page!.next
+      } while (before !== null)
+      expect(seen.map(m => m.id), `pages of ${size}`).toEqual([`${t3}.0`, `${t3}.u`, `${asking}.q`, `${t0}.0`, `${t0}.u`])
+      expect([seen.find(m => m.id === card.id), files]).toEqual([card, ['r.csv']])
+    }
+    expect(await stores.chats.page(id, bob, null, 50)).toBeNull()
+  })
+
   it("each page names the files its turns saved, oldest first: a superseded one stays its turn's, a pending one, an attachment or another chat's never shows", async () => {
     const id = `c-${uniq()}`
     const other = `c-${uniq()}`

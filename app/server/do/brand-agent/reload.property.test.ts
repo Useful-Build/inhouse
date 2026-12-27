@@ -72,29 +72,12 @@ const KNOWN_FAULTS: { sees: string; turns: string; allows: (turnId: string) => P
     says: /the order differs/,
   },
   {
-    // The turn before it has ended and only its runner still holds the place, so the open tab shows the message as starting; the server never claimed it.
-    sees: 'a message stopped right after the turn before it ended leaves the thread, with its question',
-    turns: `source = 'person' AND claimed_at_ms IS NULL AND outcome IN ('stopped', 'interrupted')
-      AND NOT ${answering('(SELECT MAX(seq) FROM events WHERE run_id = turns.run_id AND turn_id = turns.turn_id)')}`,
-    allows: turnId => ({ unsaid: [`${turnId}.u`, `${turnId}.x`] }),
-    script: [SEND, { do: 'wait', ms: 120_000 }, { do: 'wait', ms: 120_000 }, SEND, { do: 'stop', late: false }],
-    says: /a message differs/,
-  },
-  {
     // The job began in an earlier run, so a tab opened since doesn't know the answer's turn is the job's: it says a failure the job carries on from, and has no Try again on the others.
     sees: "in a tab reloaded while a long job waited on its question, the answer's failure shows as if there were no job",
     turns: `source = 'question' AND outcome = 'failed'
       AND run_id <> (SELECT r.run_id FROM turns r WHERE r.job_id = turns.job_id AND r.job_n = 0)`,
     allows: turnId => ({ unsaid: [`${turnId}.f`] }),
     script: [SEND, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'in the turn' }, { do: 'reload' }, { do: 'refuse the next start', why: 'rejected' }, { do: 'answer' }],
-    says: /a message differs/,
-  },
-  {
-    // The page looks for owed cards among the turns it shows a message of (db/chats.ts `page`).
-    sees: "a question asked by a turn with nothing else to show (it took in an answer, or checked back) loses its card",
-    turns: "source IN ('question', 'check_back') AND parts_n = 0",
-    allows: turnId => ({ unsaid: [`${turnId}.q`] }),
-    script: [SEND, { do: 'ask', card: 'after it' }, { do: 'answer' }, { do: 'ask', card: 'after it' }],
     says: /a message differs/,
   },
   {
@@ -220,6 +203,13 @@ const FIXED: Move[][] = [
   [SEND, { do: 'server turn', source: 'fix' }, { do: 'end', how: 'max_turns' }, { do: 'refuse the next start', why: 'files' }, { do: 'ask', card: 'in the turn' }, { do: 'answer' }],
   // A job that ended while it waited on its question went on as running in an open tab.
   [SEND, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'in the turn' }, { do: 'pause' }],
+  // A question asked by a turn with nothing else to show (it took in an answer) lost its card, and so did the files it saved.
+  [SEND, { do: 'ask', card: 'after it' }, { do: 'answer' }, { do: 'ask', card: 'after it' }],
+  [SEND, { do: 'ask', card: 'after it' }, { do: 'answer' }, { do: 'file', deck: false, pages: 4 }, { do: 'ask', card: 'after it' }],
+  // So it did in a long job, for a tab that reloaded while the question was open.
+  [SEND, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'in the turn' }, { do: 'answer' }, { do: 'ask', card: 'after it' }, { do: 'reload' }, { do: 'answer' }],
+  // A message stopped right after the turn before it ended, while that turn's runner still held the place, left the thread.
+  [SEND, { do: 'wait', ms: 120_000 }, { do: 'wait', ms: 120_000 }, SEND, { do: 'stop', late: false }],
 ]
 
 describe('a reload shows the same chat a person watched live', () => {

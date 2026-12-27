@@ -165,6 +165,47 @@ describe('the projection (failure 1)', () => {
       expect(await d1Rows(c)).toEqual([user(t, 0, 'question key-proj40', T0), part(t, 0, 1, 'first', T0 + 2 * SEC)])
     })
   })
+
+  it('a message stopped after the answer before it ended, its runner not gone yet, keeps its rows, under that answer; one waiting behind it leaves none', async () => {
+    const c = await chat()
+    const by = { kind: 'person', memberId: owner } as const
+    await inAgent(async h => {
+      const t = await send(h, c, 'key-proj42'); await settle()
+      h.push(t.turnId, ev.started(), ev.text('first'), ev.checkpoint(2, null, null), ev.success()); await settle()
+      expect(h.turn(t.turnId)).toMatchObject({ state: 'ending', outcome: 'done' })
+      // An open tab shows the first as starting, the second as a chip.
+      const shown = await send(h, c, 'key-proj43')
+      const chip = await send(h, c, 'key-proj44')
+      h.clock.now = T0 + 1 * SEC
+      expect(h.core.stop(chip.turnId, by)).toEqual({ ok: true })
+      expect(h.core.stop(shown.turnId, by)).toEqual({ ok: true }); await settle()
+      // Not stored yet, and the run is still open: a reload now follows it and shows the message from its events.
+      expect(await d1Rows(c)).toEqual([])
+      expect(h.core.chatRuns([c]).map(r => r.runId)).toEqual([t.runId])
+      h.clock.now = T0 + 2 * SEC
+      h.push(t.turnId, ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null })); await settle()
+      expect(await d1Rows(c)).toEqual([
+        user(t, 0, 'question key-proj42', T0), part(t, 0, 1, 'first', T0), user(shown, 2, 'question key-proj43', T0),
+        { id: `${shown.turnId}.x`, run_id: shown.runId, turn_id: shown.turnId, pos: 3, role: 'event', author_id: null, text: '', part_json: null, extra_json: JSON.stringify({ outcome: 'stopped' }), model: null, at_ms: T0 + 1 * SEC },
+      ])
+      expect(h.turns().every(x => x.d1_flushed === 1)).toBe(true)
+      expect(h.core.chatRuns([c])).toEqual([])
+    })
+  })
+
+  it('a message already in the thread keeps its rows when a newer one sent to go now went ahead of it', async () => {
+    const c = await chat()
+    await inAgent(async h => {
+      const t = await send(h, c, 'key-proj45'); await settle()
+      h.push(t.turnId, ev.started(), ev.text('first'), ev.checkpoint(2, null, null), ev.success()); await settle()
+      const shown = await send(h, c, 'key-proj46')
+      const now = id(await h.submit(c, 'key-proj47', { member: owner, priority: 'now' }))
+      expect(h.core.stop(shown.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
+      h.push(t.turnId, ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null })); await settle()
+      answer(h, now.turnId, 'second'); await settle()
+      expect((await d1Rows(c)).map(r => r.id)).toEqual([`${t.turnId}.u`, `${t.turnId}.0`, `${shown.turnId}.u`, `${shown.turnId}.x`, `${now.turnId}.u`, `${now.turnId}.0`])
+    })
+  })
 })
 
 describe('a failed or never-run turn keeps its end (failure 5)', () => {

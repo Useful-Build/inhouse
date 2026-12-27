@@ -264,19 +264,24 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
     },
     async page(chatId, ownerId, beforePos, size) {
       // The page's rows, the owner's only; `n` of them: `size + 1` for the page and whether there are older ones, `size`
-      // for the turns whose files and cards it shows.
+      // for where the page ends.
       const rows = (n: number) => stmt(
         `SELECT ${MESSAGE_COLUMNS} FROM chat_messages WHERE chat_id = ? AND chat_id IN (SELECT id FROM chats WHERE id = ? AND owner_id = ?)
           ${beforePos === null ? '' : 'AND pos < ?'} AND ${SHOWN} ORDER BY pos DESC LIMIT ?`,
         chatId, chatId, ownerId, ...(beforePos === null ? [] : [beforePos]), n)
       const pageRows = rows(size)
-      const turns = stmt(`SELECT turn_id FROM (${pageRows.sql})`, ...pageRows.params)
+      // The turns whose files and cards it shows: every turn with a row down to the page's oldest, one no page shows (`SHOWN`)
+      // too. A question's resume may hold nothing else and still ask the next question.
+      const turns = stmt(
+        `SELECT turn_id FROM chat_messages WHERE chat_id = ? ${beforePos === null ? '' : 'AND pos < ?'} AND pos >= (SELECT MIN(pos) FROM (${pageRows.sql}))`,
+        chatId, ...(beforePos === null ? [] : [beforePos]), ...pageRows.params)
       const [chatRes, msgRes, owedRes, fileRes, placeRes] = await runBatch(db, [
         stmt(`SELECT ${CHAT_COLUMNS} FROM chats WHERE id = ? AND owner_id = ?`, chatId, ownerId),
         rows(size + 1),
         stmt(
-          `SELECT q.id, q.turn_id, (SELECT MAX(m.pos) FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND m.role <> 'event') AS anchor
-             FROM questions q WHERE q.chat_id = ? AND q.turn_id IN (${turns.sql})
+          `SELECT q.id, a.turn_id, a.run_id, a.pos, a.model, a.at_ms FROM questions q
+             JOIN chat_messages a ON a.chat_id = q.chat_id AND a.pos = (SELECT MAX(m.pos) FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND m.role <> 'event')
+            WHERE q.chat_id = ? AND q.turn_id IN (${turns.sql})
               AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND json_extract(m.part_json, '$.type') = 'question')
             ORDER BY q.created_at_ms, q.id`, chatId, ...turns.params),
         savedOfTurnsStmt(chatId, turns),
@@ -287,16 +292,15 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
       const stored = (msgRes.results as unknown as MessageRow[]).map(message)
       const page = stored.slice(0, size)
       const out = [...page]
-      for (const q of owedRes.results as unknown as { id: string; turn_id: string; anchor: number | null }[]) {
+      for (const q of owedRes.results as unknown as (Pick<MessageRow, 'turn_id' | 'run_id' | 'pos' | 'model' | 'at_ms'> & { id: string })[]) {
         // Only on the page that holds the turn's last message; an older page of a turn that straddles two never adds it.
-        const at = out.findIndex(m => m.pos === q.anchor && m.turnId === q.turn_id)
-        if (at < 0) continue
-        const anchor = out[at]!
-        // The page is newest first, so the card goes after its anchor in the list and shares its position (a page is read in
-        // order of position, and a tie keeps the list's order).
-        out.splice(at + 1, 0, {
-          id: `${q.turn_id}.q`, role: 'agent', part: { type: 'question', questionId: q.id }, trace: q.turn_id, turnId: q.turn_id, runId: anchor.runId,
-          pos: anchor.pos, at: anchor.at, ...(anchor.role === 'agent' && anchor.model !== undefined ? { model: anchor.model } : {}),
+        if (q.pos < page.at(-1)!.pos || (beforePos !== null && q.pos >= beforePos)) continue
+        // The page is newest first, so the card goes after that message in the list and shares its position (a page is read
+        // in order of position, and a tie keeps the list's order). A message no page shows leaves its place to the card.
+        const older = out.findIndex(m => m.pos < q.pos)
+        out.splice(older < 0 ? out.length : older, 0, {
+          id: `${q.turn_id}.q`, role: 'agent', part: { type: 'question', questionId: q.id }, trace: q.turn_id, turnId: q.turn_id, runId: q.run_id,
+          pos: q.pos, at: instant(q.at_ms), ...(q.model === null ? {} : { model: q.model }),
         })
       }
       return { chat: record(chat), messages: out, files: (fileRes.results as TurnFileRow[]).map(turnFileOf), next: stored.length > size ? page.at(-1)!.pos : null, slack: placeFrom((placeRes.results as unknown as PlaceRow[])[0]) }
