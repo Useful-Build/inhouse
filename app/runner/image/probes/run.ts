@@ -220,6 +220,7 @@ function startRun(opts: StartOpts): { run: Run; done: Promise<Run> } {
   const done = (async () => {
     const res = await fetch('http://127.0.0.1:8080/runs', {
       method: 'POST',
+      signal: AbortSignal.timeout(10 * 60_000),
       headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
       body: JSON.stringify({
         runId,
@@ -1899,7 +1900,7 @@ async function probeStopEndsHelpers() {
   })
   await waitUntil(() => started.run.state.auditEntries.some((e) => e.toolName === 'Bash' && typeof e.agentId === 'string'), "the helper's long command", 120_000)
   const stopAt = Date.now()
-  const stop = await fetch(`http://127.0.0.1:8080/runs/${runId}/stop`, { method: 'POST', headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) } })
+  const stop = await fetch(`http://127.0.0.1:8080/runs/${runId}/stop`, { method: 'POST', headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) }, signal: AbortSignal.timeout(60_000) })
   const run = await started.done
   const tookMs = Date.now() - stopAt
   const t = terminalOf(run)

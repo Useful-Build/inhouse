@@ -55,7 +55,7 @@ if (spawnSync('ffmpeg', ['-version']).status !== 0) throw new Error('ffmpeg is n
 /** Workers AI over REST: the answer's bytes and type, or a thrown error with the status and Cloudflare's own message. */
 async function call(model: string, input: unknown): Promise<{ type: string; body: Uint8Array }> {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(120_000),
   })
   const body = new Uint8Array(await res.arrayBuffer())
   if (!res.ok) throw new Error(`${model} answered ${res.status}: ${new TextDecoder().decode(body).slice(0, 300)}`)
