@@ -443,8 +443,8 @@ const otherLines = [
   }),
   /** The sync: how many of a connection's tools the server changed the definition of, one line per connection per sync. The actor is `m_system`. */
   line('connection.tools_updated', { accountId: ConnectionIdSchema, count: CONNECTION_TOOLS.min(1) }),
-  /** Route 171: removed, and whether its login was revoked at its source. */
-  line('connection.removed', { accountId: ConnectionIdSchema, revoked: z.boolean() }),
+  /** Route 171: removed, and whether its login was revoked at its source. `retry`: the read of the Tools list finished a removal left behind. */
+  line('connection.removed', { accountId: ConnectionIdSchema, revoked: z.boolean(), retry: z.literal(true).optional() }),
 ] as const
 
 /**

@@ -457,7 +457,9 @@ jobs:
         run: npm run typecheck
       - if: matrix.shard == 1
         run: npm run lint
-      - run: npm run build
+      # The bundle only: shard 1's `npm run typecheck` checks the types once per run, so Vite skips the build's own
+      # `tsc -b`, which was another 13 to 18 s on every one of the eight shards.
+      - run: npx --no-install vite build
         env:
           # The commit the client reports its errors from: a preview reports its PR head, not the merge commit.
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -551,7 +553,8 @@ jobs:
         run: |
           mkdir -p e2e-artifacts/visual-plan
           npx playwright test --list --project=visual-desktop --reporter=json > e2e-artifacts/visual-plan/listed.json
-      - run: npm run build
+      # The bundle only; e2e shard 1's `npm run typecheck` checks the same commit's types in this run.
+      - run: npx --no-install vite build
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # On a push to fleet/** this step's failure doesn't fail the job: the baseline patch step below decides.
@@ -680,10 +683,6 @@ jobs:
     # About 2.5 minutes when the base's ids are reused and 11 when they're collected here; 25 leaves room for a slow
     # runner.
     timeout-minutes: 25
-    # The same image as e2e (keep the tag and digest in step with it): the Playwright list loads its config there.
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001 --ipc=host
     defaults:
       run:
         working-directory: app
@@ -693,6 +692,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # On the runner itself, not in e2e's image: listing the Playwright tests loads the config but opens no browser,
+      # and pulling the image costs about 30 s.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
       - run: npm ci
       # The hub and the runner install apart from app/ (their own lockfiles); collecting their tests loads them.
       - run: npm ci
@@ -1234,10 +1238,6 @@ jobs:
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && github.event_name == 'pull_request' && github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The same image as e2e (keep the tag and digest in step with it).
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001 --ipc=host
     defaults:
       run:
         working-directory: app
@@ -1245,10 +1245,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # On the runner itself, not in e2e's image: nothing here opens a browser, and pulling the image costs about 30 s.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run build
+      # Type check already ran above; build the bundle without `tsc -b` running a second time.
+      - run: npx --no-install vite build
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: node scripts/check-bundle.mjs

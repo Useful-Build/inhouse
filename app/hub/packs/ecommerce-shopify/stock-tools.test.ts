@@ -129,7 +129,7 @@ describe('stock_levels_page', () => {
   })
 
   const node = (n: number, amount = '4.50') => ({
-    id: vid(n), sku: null, title: 'x', inventoryQuantity: 5, product: { title: 'x', vendor: '', status: 'ACTIVE' },
+    id: vid(n), sku: null, title: 'x', createdAt: '2026-01-01T00:00:00Z', inventoryQuantity: 5, inventoryPolicy: 'DENY', product: { title: 'x', vendor: '', status: 'ACTIVE' },
     inventoryItem: { tracked: true, unitCost: { amount, currencyCode: 'USD' }, inventoryLevels: { nodes: [], pageInfo: { hasNextPage: false } } },
   })
   const answer = (ids: number[], nodes: unknown[]) => call('stock_levels_page', { ids: ids.map(vid) }, dataClient({ shop: { name: 'S', currencyCode: 'USD' }, nodes }))

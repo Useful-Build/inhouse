@@ -44,7 +44,7 @@ const rows = async () => (await db.prepare('SELECT variant_id, fact, value_json,
   .map(r => [Number(r.variant_id.split('/').at(-1)), r.fact, JSON.parse(r.value_json) as unknown, r.set_by])
 
 beforeEach(async () => {
-  await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'routine_slots', 'activity_lines', 'check_rules'].map(t => db.prepare(`DELETE FROM ${t}`)))
+  await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'supplier_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'routine_slots', 'activity_lines', 'check_rules'].map(t => db.prepare(`DELETE FROM ${t}`)))
   await db.batch(['m_supply', 'm_other'].map(id => db.prepare("INSERT OR IGNORE INTO members (id, kind, email_norm, name, role, status, created_at_ms) VALUES (?, 'person', ?, 'Sam', 'member', 'active', 1)").bind(id, `${id}@example.com`)))
   await readStock(NOW, [
     { id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 190, incoming: 108, vendor: 'Kestrel Supply', cost: 3850 },
@@ -54,6 +54,24 @@ beforeEach(async () => {
 })
 
 describe('supply_save', () => {
+  it('reads quiet products by SKU or supplier without inventing a pace or adding them to the plan', async () => {
+    await readStock(NOW, [])
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 45 }] })
+    const quiet = { sku: 'RIDGE-30', delivery_days: 45, sold_14_days: 0, pace: null, stock_read_at: new Date(NOW).toISOString() }
+    expect(await call('supply_get', { skus: ['RIDGE-30'] })).toMatchObject({ products: [quiet] })
+    expect(await call('supply_get', { supplier: 'Kestrel Supply' })).toMatchObject({ products: expect.arrayContaining([expect.objectContaining(quiet)]) })
+    expect(await call('supply_get', {})).toMatchObject({ total: 0 })
+  })
+  it('applies supplier terms to later products until overridden or cleared', async () => {
+    await call('supply_save', { whole_supplier: { name: 'Kestrel Supply', delivery_days: 45, min_order: 20, pack_size: 6 } })
+    await readStock(NOW, [{ id: 6, sold: 14, available: 20, vendor: 'kestrel supply' }])
+    const get = () => call('supply_get', { skus: ['SKU-6'] })
+    expect(await get()).toMatchObject({ products: [{ delivery_days: 45, min_order: 20, pack_size: 6, time_to_order: true, saved_by: [{ by: 'm_supply' }] }] })
+    await call('supply_save', { items: [{ sku: 'SKU-6', delivery_days: 5 }] })
+    expect(await get()).toMatchObject({ products: [{ delivery_days: 5, time_to_order: false }] })
+    await call('supply_save', { whole_supplier: { name: 'Kestrel Supply', clear: ['pack_size'] } })
+    expect(await get()).toMatchObject({ products: [{ pack_size: null }] })
+  })
   it('keeps what the person said, once per product and fact, with one Activity line', async () => {
     expect(await call('supply_save', { items: [{ sku: 'ridge-30', delivery_days: 14, min_order: 200, pack_size: 12, unit_cost: { amount: '39.5', currency: 'USD' } }, { variant_id: variant(4), supplier: ' Fieldhouse Goods ' }] })).toMatchObject({ saved: 2 })
     expect(await rows()).toEqual([

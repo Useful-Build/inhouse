@@ -253,6 +253,32 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     expect(notices).not.toHaveBeenCalled()
   }))
 
+  it('a bell says an approval waits only while its card does, a list\'s moved items included', () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const id = await action(h, turnId, chat)
+    const notice = async (key: string, kind: 'approval_waiting' | 'approval_lapsed') =>
+      expect(await sendSystemNotice(env, { key, source: 'approvals', kind, to: { members: [ASKER] }, link: { kind: 'approval', id } }, { nowMs: h.clock.now })).toMatchObject({ ok: true })
+    const rows = async () => (await db.prepare('SELECT s.system_key AS key, n.waiting, EXISTS (SELECT 1 FROM notice_reads r WHERE r.notice_id = n.id) AS read FROM notify_sends s JOIN notices n ON n.id = s.id WHERE n.link_json LIKE ? AND (s.system_key LIKE ? OR s.system_key LIKE ?) ORDER BY s.system_key')
+      .bind('%approvals%', `%${id}%`, 'stopped:ac_old:%').all<{ key: string; waiting: number; read: number }>()).results
+    // The stopped list's items moved to this card, and its notice is keyed to the list they left.
+    await db.prepare(
+      `INSERT INTO outbox_items (item_id, action_id, n, chat_id, args_json, payload_hash, line, records, units, moved_from, created_at_ms, updated_at_ms)
+       VALUES (?, ?, 1, ?, '{}', 'h', 'line', 1, 1, 'ac_old', 0, 0)`,
+    ).bind(fresh('it'), id, chat).run()
+    await notice(`approval-waiting:${id}`, 'approval_waiting')
+    await notice('stopped:ac_old:1', 'approval_lapsed')
+    expect(await rows()).toEqual([{ key: `approval-waiting:${id}`, waiting: 1, read: 0 }, { key: 'stopped:ac_old:1', waiting: 1, read: 0 }])
+    const row = (await rowOf(db, id))!
+    await outbox(db, () => h.clock.now).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'deny', ifRev: row.rev })
+    await asks(h).deliver(id)
+    expect(await rows()).toEqual([{ key: `approval-waiting:${id}`, waiting: 0, read: 1 }, { key: 'stopped:ac_old:1', waiting: 0, read: 1 }])
+    // Written after the answer: nothing waits, so "Approval waiting" arrives read and "sent back" stays news.
+    await db.prepare('DELETE FROM notify_sends WHERE system_key = ?').bind(`approval-waiting:${id}`).run()
+    await notice(`approval-waiting:${id}`, 'approval_waiting')
+    await notice(`lapsed:${id}:9`, 'approval_lapsed')
+    expect((await rows()).filter(r => r.key !== 'stopped:ac_old:1').map(r => [r.waiting, r.read])).toEqual([[0, 1], [0, 0]])
+  }))
+
   it("a card withdrawn after it was approved keeps its own \"Approval sent back\" unread; an earlier one is read", () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const id = await action(h, turnId, chat)

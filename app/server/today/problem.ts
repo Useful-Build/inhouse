@@ -74,7 +74,7 @@ export function toProblem(stored: StoredTodayItem, currency: string, createdAtMs
     doneText: DONE_TEXT,
     trace: item.routineRun,
     found,
-    ...(item.reorder === undefined ? {} : { reorder: item.reorder }),
+    ...(item.reorder === undefined ? {} : item.reorder.lines.some(l => l.days !== undefined) ? { reorderShort: item.reorder } : { reorder: item.reorder }),
     ...(facts === undefined ? {} : { facts }),
     sources: item.sources.map(s => ({ n: s.n, ...source, text: s.text })),
     draft: { title: item.next, lines: [], cta: 'Approve' },

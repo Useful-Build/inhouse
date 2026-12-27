@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useChunk } from '@/lib/lazy-route'
-import { agent } from '../agent'
+import { undoAside } from '../state/today-visit'
 import { stepLater } from './chat/step-data'
 import { traceOf, useTraces } from './chat/traces'
 import { plainSteps, sentence } from './activity/plain-steps'
@@ -121,7 +121,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
   const undo = ({ type, id }: Undo) => {
     onClose()
     if (type === 'handled') undoHandled(id)
-    else void agent.setAside(id, null)
+    else undoAside(id)
   }
   // The sheet and its button go away, so the review window gives focus back to the Activity row that opened the sheet
   // (after openProblem, which remembers what has focus now: this button).

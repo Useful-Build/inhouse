@@ -34,7 +34,7 @@ const ZIP64_FIELD = 0x0001
 interface ZipEntry {
   /** Where its local header starts. */
   local: number
-  /** The sizes in its central directory record. */
+  /** The sizes in its central directory record, from its zip64 extra field when one holds them. */
   compressed: number
   unzipped: number
   /** Written with a data descriptor (flag bit 3): its local header holds no sizes. */
@@ -43,22 +43,36 @@ interface ZipEntry {
   unsafe: boolean
 }
 
-/** Whether a block of extra fields holds a zip64 record, which the parser reads in place of the 32-bit sizes. */
-function hasZip64Field(v: DataView, from: number, length: number): boolean {
-  const stop = from + length
-  for (let at = from; at + 4 <= stop; at += 4 + v.getUint16(at + 2, true)) {
-    if (v.getUint16(at, true) === ZIP64_FIELD) return true
+/**
+ * The sizes a zip64 extra field holds, as the parser reads them: 8 bytes each, the uncompressed size first, the last
+ * zip64 field in the block winning. Null when the block holds no zip64 field; bytes past the block count as zero.
+ */
+function zip64Sizes(v: DataView, from: number, length: number): { usz: number; csz: number } | null {
+  let sizes: { usz: number; csz: number } | null = null
+  for (let at = 0; at + 4 <= length; at += 4 + v.getUint16(from + at + 2, true)) {
+    if (v.getUint16(from + at, true) !== ZIP64_FIELD) continue
+    const word = (offset: number): number => {
+      let n = 0
+      for (let i = 0; i < 4; i++) {
+        const byte = offset + i < length ? v.getUint8(from + offset + i) : 0
+        n = (n | (byte << (8 * i))) >>> 0
+      }
+      return n
+    }
+    sizes = { usz: word(at + 8) * 2 ** 32 + word(at + 4), csz: word(at + 16) * 2 ** 32 + word(at + 12) }
   }
-  return false
+  return sizes
 }
 
 /**
  * A zip's entries as its central directory lists them, each checked against its local header, null when no whole
  * directory (or a local header it points at) is found (not a zip), or 'zip64' when the end record or an entry's offset
- * needs zip64 to read. The parser (SheetJS) sizes each entry's buffer from the local header, so an entry is `unsafe`
- * when that could differ from the directory's size, or the parser could grow its buffer past it: zip64 (a record in either header, or a size that needs one), local sizes that disagree with the
- * directory's (unless the entry has a data descriptor, which `settleDescriptorSizes` answers), or a deflated entry that
- * claims no bytes but holds more than the empty stream (the parser then grows its buffer until the stream ends).
+ * needs zip64 to read. A zip64 extra field's sizes are read as the parser reads them: they must equal the directory's,
+ * or hold them where a 32-bit size is the sentinel. The parser (SheetJS) sizes each entry's buffer from the local
+ * header, so an entry is `unsafe` when that could differ from the directory's size, or the parser could grow its buffer
+ * past it: zip64 sizes that disagree with the directory, local sizes that disagree (unless the entry has a data
+ * descriptor, which `settleDescriptorSizes` answers), or a deflated entry that claims no bytes but holds more than an
+ * empty stream (the parser then grows its buffer until the stream ends).
  */
 function readEntries(bytes: Uint8Array): ZipEntry[] | null | 'zip64' {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -81,8 +95,8 @@ function readEntries(bytes: Uint8Array): ZipEntry[] | null | 'zip64' {
   let at = start
   for (let i = 0; i < count; i++) {
     if (at + ENTRY_BYTES > start + size || v.getUint32(at, true) !== ENTRY) return null
-    const compressed = v.getUint32(at + 20, true)
-    const unzipped = v.getUint32(at + 24, true)
+    const compressedAt = v.getUint32(at + 20, true)
+    const unzippedAt = v.getUint32(at + 24, true)
     const nameLength = v.getUint16(at + 28, true)
     const extraLength = v.getUint16(at + 30, true)
     const next = at + ENTRY_BYTES + nameLength + extraLength + v.getUint16(at + 32, true)
@@ -96,24 +110,43 @@ function readEntries(bytes: Uint8Array): ZipEntry[] | null | 'zip64' {
     if (data > start) return null
     const descriptor = (v.getUint16(local + 6, true) & DESCRIPTOR_FLAG) !== 0
     const deflated = v.getUint16(local + 8, true) === DEFLATED
-    const emptyStream = data + 2 <= start && bytes[data] === 3 && bytes[data + 1] === 0
-    const unsafe =
-      compressed === 0xffffffff || unzipped === 0xffffffff ||
-      hasZip64Field(v, at + ENTRY_BYTES + nameLength, extraLength) ||
-      hasZip64Field(v, localExtra, localExtraLength) ||
-      (!descriptor && (v.getUint32(local + 18, true) !== compressed || v.getUint32(local + 22, true) !== unzipped)) ||
-      (deflated && unzipped === 0 && !emptyStream)
-    entries.push({ local, compressed, unzipped, descriptor, unsafe })
+    const centralZip = zip64Sizes(v, at + ENTRY_BYTES + nameLength, extraLength)
+    // A zip64 value must equal the directory's, unless that field is the sentinel that points at it.
+    const resolved = (field: number, zip: number | undefined): number | null =>
+      field === 0xffffffff ? (zip || null) : (zip && zip !== field ? null : field)
+    const unzipped = resolved(unzippedAt, centralZip?.usz)
+    const compressed = resolved(compressedAt, centralZip?.csz)
+    let unsafe = unzipped === null || compressed === null ||
+      (unzipped !== null && unzipped > 0xffffffff) || (compressed !== null && compressed > 0xffffffff)
+    if (!unsafe) {
+      // The parser reads the local header's sizes, then a zip64 field in the local header, then one in the central
+      // directory, each overriding only when non-zero; a data descriptor's local sizes are written from the directory.
+      let actualUsz = descriptor ? unzipped! : v.getUint32(local + 22, true)
+      let actualCsz = descriptor ? compressed! : v.getUint32(local + 18, true)
+      if (localExtraLength > 0) {
+        const localZip = zip64Sizes(v, localExtra, localExtraLength)
+        if (localZip?.usz) actualUsz = localZip.usz
+        if (localZip?.csz) actualCsz = localZip.csz
+        if (centralZip?.usz) actualUsz = centralZip.usz
+        if (centralZip?.csz) actualCsz = centralZip.csz
+      }
+      if (actualUsz !== unzipped || actualCsz !== compressed) unsafe = true
+    }
+    const emptyStream =
+      (data + 2 <= start && bytes[data] === 3 && bytes[data + 1] === 0) ||
+      (data + 5 <= start && bytes[data] === 1 && bytes[data + 1] === 0 && bytes[data + 2] === 0 && bytes[data + 3] === 0xff && bytes[data + 4] === 0xff)
+    if (!unsafe && deflated && unzipped === 0 && !emptyStream) unsafe = true
+    entries.push({ local, compressed: compressed ?? 0, unzipped: unzipped ?? 0, descriptor, unsafe })
     at = next
   }
   return entries
 }
 
 /**
- * What a zip's entries say they unzip to, added up from its central directory, or null when no whole directory is found
- * (not a zip). A zip the parser could size differently (zip64, local headers that disagree with the directory, a stream
- * longer than the directory says: see `readEntries`), or whose directory needs zip64 to read, counts as too large:
- * Infinity.
+ * What a zip's entries say they unzip to, added up from its central directory (a zip64 size where one holds it), or
+ * null when no whole directory is found (not a zip). A zip the parser could size differently (zip64 sizes that disagree
+ * with the directory, local headers that disagree with it, a stream longer than the directory says: see `readEntries`),
+ * or whose directory needs zip64 to read, counts as too large: Infinity.
  */
 export function unzippedBytes(bytes: Uint8Array): number | null {
   const entries = readEntries(bytes)
@@ -131,14 +164,14 @@ export function unzippedBytes(bytes: Uint8Array): number | null {
  * Writes the directory's sizes into the local header of every entry written with a data descriptor (LibreOffice writes
  * every entry so, with zeros there), in place. The parser sizes its buffer from the local header and, given 0, grows it
  * until the stream ends; given the directory's size, which `unzippedBytes` has already counted, it keeps one buffer of
- * that size. An entry without a descriptor is left alone: `unzippedBytes` has already checked its local sizes.
+ * that size. An entry without a descriptor, or one `unzippedBytes` could not size safely, is left alone.
  */
 export function settleDescriptorSizes(bytes: Uint8Array): void {
   const entries = readEntries(bytes)
   if (entries === null || entries === 'zip64') return
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   for (const e of entries) {
-    if (!e.descriptor) continue
+    if (!e.descriptor || e.unsafe) continue
     v.setUint32(e.local + 18, e.compressed, true)
     v.setUint32(e.local + 22, e.unzipped, true)
   }
