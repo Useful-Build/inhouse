@@ -459,7 +459,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
   Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet)
 
 Chat: a connected tool's pictures and videos are kept
-  Path:     a chat where the agent reads a connected image or video tool's result (Higgsfield, connected by its address:
+  Path:     a chat where the agent reads a connected image or video tool's result, or a person approves a write whose answer
+            names its files (Higgsfield, connected by its address:
             Ads Studio's `ads_studio_run_progress` and `ads_studio_get_run`, and Generate Image and Generate Video's
             `job_status` and `jobs_wait`); the demo shows the outcome with "Make product shots of the
             Trail Shell Jacket" (the invented Brightframe tool's picture and clip, saved under the names the product
@@ -490,8 +491,12 @@ Chat: a connected tool's pictures and videos are kept
             next read tries it after the files not tried yet); a save that finishes after Stop shows nothing and is
             dropped; a failed save never fails the tool's answer, and the agent is told to say so; a file's signed
             address is never a clickable link (a tool's links are only its app's pages, `linkHosts`: higgsfield.ai for
-            Higgsfield); a run restores videos last, so they are what its restore budget leaves out
-  Covered:  e2e/ship/media-links.spec.ts (the ship reel: the demo's tool picture and videos, the viewer, the
+            Higgsfield); a run restores videos last, so they are what its restore budget leaves out. An approved write (or one
+            sent on its switch) whose answer names files on a reviewed path saves them the same way, once the action says
+            sent, in the chat that asked and under the turn that asked, though that turn may be over; a deleted chat takes
+            none, and no later read retries them, so a file that fails or is past the 8 is not saved
+  Covered:  server/outbox/tool-links.test.ts (a sent write's media saved, shown and kept out of the row; a deleted
+            chat), e2e/ship/media-links.spec.ts (the ship reel: the demo's tool picture and videos, the viewer, the
             check-back and the toasts), server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
             repeat poll, two reads at once, 8 a read, one failure among several, bad or stalled files ahead of good
             ones, a host that never answers, a turn that is over), server/egress/hub-media.test.ts (the saved names
@@ -507,7 +512,9 @@ Chat: a connected tool's pictures and videos are kept
             and the status of the object holding each key, shared with the tool links)
   Gaps:     no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
             property tests and by live QA on house; `ads_studio_get_run` is reviewed from the same
-            run's shape but was not seen carrying a picture; a tool that makes media on a write (not a later read) saves nothing; Higgsfield's `show_generations` saves
+            run's shape but was not seen carrying a picture; no reviewed manifest names a write
+            tool in `mediaFields` yet, so no live write saves a file until one is reviewed; the agent is not told the saved
+            names of a write's files; Higgsfield's `show_generations` saves
             nothing (it lists the account's latest generations, a teammate's too on a shared connection), so a result
             the agent only reads there shows no file: it is saved once the agent reads that job with `job_status` or
             `jobs_wait`; a save follows the job the agent reads, not who started it, so on a shared connection a

@@ -161,7 +161,7 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   await runBatch(db, [
     // Step 1 decides for all of them; the rest go in only behind it.
     ...steps.map((s, i) => insertAction({
-      id: ids[i]!, state: 'waiting', verdict: 'exact', guardrail: s.guardrail, ctx, via: 'tool', r: s.r, card: s.card, grantId: null, nowMs, stamp, approverKind,
+      id: ids[i]!, state: 'waiting', verdict: 'exact', guardrail: s.guardrail, ctx, via: 'tool', r: s.r, card: s.card, grantId: null, nowMs, stamp, requestId: d.requestId, approverKind,
       detail: s.detail, step: { groupId, n: i + 1, itemsN: s.items.length },
     }, i === 0 ? conditions : [lead])),
     // Whole or not at all, whatever a statement above did: any other count breaks the row's own NOT NULLs and undoes the batch.

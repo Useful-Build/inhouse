@@ -260,6 +260,7 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     await db.batch([
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('mine'), `ac_mine${tag}`),
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('theirs'), `ac_theirs${tag}`),
+      db.prepare("UPDATE outbox_actions SET request_id = 'req_' || id WHERE id IN (?, ?)").bind(`ac_mine${tag}`, `ac_theirs${tag}`),
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('routine'), `ac_routine${tag}`),
     ])
     // A change an approver asked for: on their own card it is theirs alone; on an admins card, any Admin's to read.
@@ -296,6 +297,7 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     expect(x.rows('today_fixes').find(r => r.id === `fx_theirs${tag}`)).toMatchObject({ kind: 'unpaid-orders', started_by: other })
     expect(x.rows('today_fixes').find(r => r.id === `fx_mine${tag}`)).toMatchObject({ chat_id: mine.chat })
     expect(x.rows('outbox_actions').find(r => r.id === `ac_theirs${tag}`)).toMatchObject({ asked_by: other, operation: 'shopify.order.tag_add' })
+    expect(x.rows('outbox_actions').find(r => r.id === `ac_theirs${tag}`)).not.toHaveProperty('request_id')
     expect(x.rows('outbox_actions').find(r => r.id === `ac_routine${tag}`)).toMatchObject({ asked_by: me, origin: 'routine' })
     expect(x.rows('questions').find(r => r.id === theirQuestion)).toMatchObject({ asked_of: 'admins', question: 'Which one?' })
     expect(x.rows('questions').find(r => r.id === routineQuestion)).toMatchObject({ asked_of: me, asked_as: 'creator' })
@@ -304,7 +306,7 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     expect(x.rows('usage_turns').find(r => r.member_id === me && r.turn_id === mine.turn)).toMatchObject({ run_id: mine.run, chat_id: mine.chat, job_id: mine.job, created_at_ms: BASE, settled_at_ms: BASE, stamp: 'stamp' })
     expect(x.rows('memories').find(r => r.text === `MYFACT${tag}`)).toMatchObject({ source_chat_id: mine.chat })
     expect(x.rows('routines').find(r => r.id === mineRoutine.id)).toMatchObject({ source_chat_id: mine.chat })
-    expect(x.rows('outbox_actions').find(r => r.id === `ac_mine${tag}`)).toMatchObject({ chat_id: mine.chat, run_id: mine.run, turn_id: mine.turn, tool_use_id: mine.tool, job_id: mine.job })
+    expect(x.rows('outbox_actions').find(r => r.id === `ac_mine${tag}`)).toMatchObject({ chat_id: mine.chat, run_id: mine.run, turn_id: mine.turn, tool_use_id: mine.tool, job_id: mine.job, request_id: `req_ac_mine${tag}`  })
     expect(x.rows('questions').find(r => r.id === myQuestion)).toMatchObject({ chat_id: mine.chat, turn_id: mine.turn, tool_use_id: mine.tool })
     expect(JSON.parse(x.rows('audit_log').find(r => r.target_id === `n_mine${tag}`)!.args_json as string)).toEqual({ action: 'notify.send', runId: mine.run })
   })
