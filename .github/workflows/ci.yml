@@ -2,10 +2,10 @@
 # merge_group trigger serves main's merge queue (on since decision 0028): each queued group runs the whole suite here.
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Eight e2e jobs, an eighth of the suite each by measured
-# time, and the visual job (the visual-desktop project) beside them, each about 6 minutes. A PR into main runs at most 29
-# jobs at once (changes, proof and timings first, then 8 e2e, visual, 8 unit, the 4 test-build legs, runner, hub,
-# ignore-scripts and inventory-lists, with pr-gates beside them; inventory after the unit shards, ci last), well under
-# GitHub Team's 60 concurrent jobs.
+# time, and the visual job (the visual-desktop project) beside them, each about 6 minutes. A PR into main starts
+# with changes, proof and timings (and pr-gates beside them), then runs every other job at once: the e2e shards, visual,
+# the unit shards, the test-build legs, runner, hub, ignore-scripts and inventory-lists; inventory after the unit shards,
+# ci last. Under 35 at a time, against GitHub Team's 60 concurrent jobs for the whole organisation.
 # Proof reuse (never test the same tree twice): a queue group, a push to fleet/** or a dispatch whose exact tree and base
 # tree already passed the whole suite in a run of this workflow skips the app's jobs, and ci passes naming that run (the
 # proof job below). Every whole-suite pass records its tree for that. A dispatch with full=true always runs everything.
