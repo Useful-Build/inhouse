@@ -30,7 +30,7 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 const { agent, demo } = await import('../../agent')
 const { scenesReady } = await import('../../agent/mock-data')
 const { useUi } = await import('../../state/store')
-const { useTodayVisit } = await import('../../state/today-visit')
+const { useTodayVisit, undoAside } = await import('../../state/today-visit')
 const { Today } = await import('../Today')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
@@ -138,6 +138,26 @@ describe('Not a problem', () => {
     await press('Save the rule', side)
     return title
   }
+
+  test('the phone menu asks why before dismissal and Undo by id removes only the new rule', async () => {
+    await open('Busy morning')
+    await act(async () => useUi.setState({ phone: true }))
+    const before = await rules()
+    const more = q('article[data-finding] button[aria-label^="More actions"]')!
+    const id = more.closest('article')!.getAttribute('data-finding')!
+    await act(async () => { more.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })) })
+    const dismiss = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(el => el.textContent?.includes('Not a problem'))!
+    await act(async () => { dismiss.click() })
+    expect(document.body.textContent).toContain("Why isn't this a problem?")
+    expect(agent.getSnapshot().setAside[id]).toBeUndefined()
+    await act(async () => { document.querySelector<HTMLElement>('[data-reason]')!.click() })
+    await act(async () => { document.querySelector<HTMLElement>('[data-save-rule]')!.click() })
+    expect(await rules()).toHaveLength(before.length + 1)
+    expect(agent.read().activity.today[0]?.text).toContain('added a rule')
+    await act(async () => { undoAside(id) })
+    expect(await rules()).toEqual(before)
+    expect(agent.read().activity.today[0]?.text).toContain('removed a rule')
+  })
 
   test('a reason offers its rule in plain words, and only Save the rule makes it; Undo takes both back', async () => {
     await open('Busy morning')

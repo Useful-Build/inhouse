@@ -416,7 +416,8 @@ Activity: log
             words); every time sits on one line; the filter and the search apply to both, with an empty line only when
             neither shows a row (and not while the actions are read); no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
-            a Member reads the demo's morning check line in full, as an Admin does, with no steps to open
+            a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
+            The demo logs rule additions and removals. Undo on a dismissal also removes the rule made with it during this visit.
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),

@@ -1,6 +1,6 @@
 // A Today card's why side: "Not a problem" turns the card to ask why, in one tap or a few words, then offers a rule in
 // plain words. Nothing is a rule until its sentence is confirmed. Loaded with the first press, outside Today's first load.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import type { Problem } from '../../../shared/contract/problem'
@@ -10,7 +10,8 @@ import { CHECK_RULES_MAX, JUST_THIS_ONCE, KIND_REASONS, RULE_SKUS_MAX, RULE_WORD
 import { logFailure } from '../../state/store-helpers'
 import { useUi } from '../../state/store'
 import type { SavedRule } from '../../state/today-day'
-import { Button, Icon } from '../../ui'
+import { cardClicks, rulesGone as waitForRules, setCardAside, takeRuleBack, undoAside } from '../../state/today-visit'
+import { Button, Icon, Window } from '../../ui'
 
 /** What the person settled on: `why` when they said, and the rule they saved with it. */
 export interface WhyAnswer { why?: string; rule?: SavedRule }
@@ -19,6 +20,34 @@ export interface WhyAnswer { why?: string; rule?: SavedRule }
 const refusal = (e: unknown): { text: string; full: boolean } =>
   e instanceof AgentError && e.reason === RULES_FULL ? { text: `The check already follows ${CHECK_RULES_MAX} rules, the most it can. Remove one first.`, full: true }
     : { text: "The rule couldn't be saved. Try again.", full: false }
+
+/** Outside the ring the same question opens in a window. A late save belongs only to the still-open question. */
+export function WhyWindow({ id, about, onBack, onDone }: {
+  id: string; about: NonNullable<Problem['leaveOut']>; onBack: () => void; onDone: () => void
+}) {
+  const active = useRef(false)
+  useLayoutEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
+  const answer = (a: WhyAnswer) => {
+    setCardAside(id, 'dismissed', a)
+    onDone()
+    useUi.getState().showToast(a.rule ? 'Rule saved.' : 'Dismissed for today.', { icon: 'check_circle', undo: () => undoAside(id) })
+  }
+  const hold = () => {
+    const clicks = cardClicks(id)
+    return (a: WhyAnswer) => {
+      if (active.current && clicks === cardClicks(id)) answer(a)
+      else if (a.rule?.added) void takeRuleBack(a.rule.id)
+    }
+  }
+  return <Window label="Not a problem" size="md" onClose={onBack}>
+    <div className="flex min-h-0 flex-col gap-3 overflow-auto p-5">
+      <WhySide about={about} open rulesGone={waitForRules} onBack={onBack} onAnswer={answer} holdAnswer={hold} />
+    </div>
+  </Window>
+}
 
 export function WhySide({ about, open, rulesGone, onBack, onAnswer, holdAnswer }: {
   about: NonNullable<Problem['leaveOut']>

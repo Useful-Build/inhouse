@@ -56,6 +56,7 @@ import { useLastWeek } from './today/last-week'
 import { sceneHead } from './today/scene-head'
 
 const LeftOut = lazy(() => import('./today/LeftOut').then(m => ({ default: m.LeftOut })))
+const WhyWindow = lazy(() => import('./today/NotAProblem').then(m => ({ default: m.WhyWindow })))
 const WhySide = lazy(() => import('./today/NotAProblem').then(m => ({ default: m.WhySide })))
 
 export function Today() {
@@ -554,6 +555,8 @@ function CheckProblem({ line }: { line: CheckLine }) {
  */
 function FindingCards({ findings }: { findings: Problem[] }) {
   const { openProblem, ask, setAside } = useUi.getState()
+  const [why, askWhy] = useState<string | null>(null)
+  const back = () => askWhy(null)
   const ids = findings.map(p => p.id)
   return (
     <div className={cn(COLUMN, 'mt-5 flex flex-col gap-4')}>
@@ -563,6 +566,7 @@ function FindingCards({ findings }: { findings: Problem[] }) {
         return (
           // The title is the card's one link: its ::after stretches over the card, and the card's other buttons sit above it.
           <article key={p.id} data-finding={p.id} className="today-card relative flex cursor-pointer flex-col rounded-2xl bg-card shadow-card transition focus-within:shadow-float hover:shadow-float" aria-label={p.title}>
+            {why === p.id && p.leaveOut && <Suspense fallback={null}><WhyWindow id={p.id} about={p.leaveOut} onBack={back} onDone={back} /></Suspense>}
             <div className="flex flex-1 flex-col pt-4 pr-4 pl-5.5">
               <div className="flex min-h-7 items-center gap-2">
                 {urgent && <Badge variant="destructive" size="lg">Urgent</Badge>}
@@ -582,7 +586,7 @@ function FindingCards({ findings }: { findings: Problem[] }) {
                     <MenuItem onSelect={() => setAside(p.id, 'snoozed')}>
                       <Icon name="snooze" size={18} /><span className="flex-1">Snooze until tomorrow</span>
                     </MenuItem>
-                    <MenuItem onSelect={() => setAside(p.id, 'dismissed')}>
+                    <MenuItem onSelect={() => p.leaveOut ? askWhy(p.id) : setAside(p.id, 'dismissed')}>
                       <Icon name="do_not_disturb_on" size={18} /><span className="flex-1">Not a problem</span>
                     </MenuItem>
                   </DropdownMenuContent>
