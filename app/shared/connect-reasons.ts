@@ -44,6 +44,8 @@ export type ConnectReasonCode = keyof typeof CONNECT_REASON_TEXT
 export const REASON_NO_CLIENT = 'no_client' as const satisfies ConnectReasonCode
 /** A sign-in refused because the tool's sign-in details changed: the connect page offers to review the new ones. */
 export const REASON_SIGNIN_CHANGED = 'signin_changed' as const satisfies ConnectReasonCode
+/** The hub refused a new connection's slug because another connection already holds it. */
+export const REASON_SLUG_TAKEN = 'slug_taken' as const satisfies ConnectReasonCode
 
 /** The codes, in the list's order: the error body's `reason` accepts each (shared/contract/common.ts), so a browser reads a refusal's reason. */
 export const CONNECT_REASON_CODES = Object.keys(CONNECT_REASON_TEXT) as [ConnectReasonCode, ...ConnectReasonCode[]]

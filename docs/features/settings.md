@@ -236,7 +236,8 @@ Settings: Team memory
             rule"), by the same rules. A proposed change waits beside the approved words, which count for everyone until an admin
             decides: its row reads "Now: ..."
             with "Change to: ..." under it, or "Retire: ...", and names who proposed it and when. Rejecting one leaves
-            the rule as it was. A decision counts only for what the page showed: if the proposal changed first, the page
+            the rule as it was. After approval, only an Admin sees the previous wording, who approved the change and
+            when, on the rule's row. A decision counts only for what the page showed: if the proposal changed first, the page
             says so and shows it again. A row whose words change while the page is open stays in its place and says
             "Changed since you opened this"; the first press on it decides nothing and says what it is now. An approve
             names the words it approved. A rule's text with a character nobody can see is refused when the agent saves it,

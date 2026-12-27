@@ -1,11 +1,10 @@
 // The demo's tools connected by address: what the Admin's page reads for them (routes 162 and 168) on the
 // invented data in sample-data/connections.json, and the connect flow an Admin walks in the demo (routes 160, 161, 164, 165 and 169).
 // The flow is the product's, with the one step a demo can't make: nothing is asked of the address and no sign-in page opens. Detect
-// finds a sign-in for any address, a catalog tool's own sign-in details when it is one, and GitHub's needs the team's own app (the
+// usually finds a sign-in, a catalog tool's own sign-in details when it is one, and GitHub's needs the team's own app (the
 // first app given is turned away, so the demo shows that state too); the sign-in step is skipped (starting it finishes it), and a
 // key given instead is taken unread; the tools that come back are the sample list (`newConnectionTools`); a first connect takes the safe defaults as the
-// product's hub does. A connection made here shows in the Tools list across a reload, until Reset demo (the host keeps its row and saves every connection made here). The demo shows only what a
-// brand's people see for the sample ones, so the Admin's own step (a sign-in, a key) is still a refusing stub for those.
+// product's hub does. A connection made here shows in the Tools list across a reload, until Reset demo (the host keeps its row and saves every connection made here). Live samples can change levels and trust right away.
 // From the tool's page an Admin can check a tool's list, edit its name and what it's for, and replace its registered app (the demo
 // keeps the app's ID, never a secret, and the login it replaces ends: Sign in again, which the dialog's demo sign-in finishes). A sample
 // connection changed that way is kept as one made here from then on, as Ledgerline is after its sign-in.
@@ -31,6 +30,21 @@ const connections = raw.connections as unknown as Record<string, { detail: RawDe
 const DRAFT_ABOUT: string = raw.draftAbout
 /** The sample tools every connection made in the demo gets. */
 const NEW_TOOLS = raw.newConnectionTools as unknown as (Pick<RawTool, 'name' | 'title' | 'description' | 'inputSchema' | 'defHash' | 'readOnlyHint' | 'class'>)[]
+// Reuse the six record definitions per collection so the sample stays small. One definition is too large to use.
+const quillbay = raw.connections['mcp:quillbay']
+function warehouseTools(): RawTool[] {
+  return quillbay.collections.flatMap((collection, i) => NEW_TOOLS.map((t): RawTool => {
+    const name = `${collection.toLowerCase()}_${t.name}`
+    const defHash = i.toString(16).padStart(2, '0') + t.defHash.slice(2)
+    const rejected = name === quillbay.rejected.name
+    const mode = t.class === 'read' ? 'read' : t.class === 'destructive' ? 'off' : 'ask'
+    return {
+      ...t, name, hubName: `quillbay_${name}`, title: `${collection}: ${t.title}`, defHash, mode,
+      confirmedHash: rejected ? null : defHash, hidden: rejected ? 'rejected' : null,
+      start: rejected ? null : mode, ...(rejected ? { rejectedWhy: quillbay.rejected.reason as RawTool['rejectedWhy'] } : {}),
+    }
+  }))
+}
 const LIST_TTL_MS = 3_600_000
 /** The one address whose sign-in the demo turns away, and the code its return carries (the dialog says why, as for a real one). */
 const REFUSED = raw.refusedSignIn
@@ -71,18 +85,27 @@ const NEEDS_APP = {
 }
 
 /**
- * What detect says of an address in the demo: a sign-in. A catalog tool's own addresses, any other from its origin (nothing is
- * asked of it); GitHub's needs the team's own app.
+ * Invented addresses exercise each step without a network call. Other addresses use the catalog or their origin.
  */
 function detected(url: string): DetectAnswer {
-  if (new URL(url).host === NEEDS_APP_HOST) {
+  const { host, origin } = new URL(url)
+  if (host === 'keyhaven.example' || host === 'openmere.example' || host === 'offline.quillbay.example') {
+    const outcome = host === 'keyhaven.example' ? 'key' : host === 'openmere.example' ? 'open' : 'blocked'
+    return {
+      outcome, reason: outcome === 'blocked' ? 'unreachable' : null, era: null, connector: null,
+      destinations: { mcp: url, issuer: null, authorize: null, token: null, registration: null, revoke: null, metadata: [] },
+    }
+  }
+  if (host === NEEDS_APP_HOST) {
     return { outcome: OUTCOME.signin_needs_app, reason: null, era: 'modern', destinations: { mcp: url, ...NEEDS_APP.signIn }, connector: null, redirectUri: NEEDS_APP.redirectUri, scopes: [...NEEDS_APP.scopes] }
   }
   const entry = catalogEntryFor(url)
-  const { origin } = new URL(url)
   const signIn = entry !== null
     ? { ...entry.signIn, metadata: [] as string[], revoke: null }
     : { issuer: origin, authorize: `${origin}/authorize`, token: `${origin}/token`, registration: null, revoke: null, metadata: [`${origin}/.well-known/oauth-protected-resource`] }
+  if (host === 'appvale.example') {
+    return { outcome: OUTCOME.signin_needs_app, reason: null, era: 'modern', destinations: { mcp: url, ...signIn }, connector: null, redirectUri: NEEDS_APP.redirectUri, scopes: ['records:read'] }
+  }
   return { outcome: 'signin', reason: null, era: 'modern', destinations: { mcp: url, ...signIn }, connector: null }
 }
 
@@ -101,14 +124,8 @@ export class MockConnections {
     const { list, signedInAt, ...rest } = c.detail
     return {
       detail: { ...rest, list: list === null ? null : { fetchedAt: demoAt(list.fetchedAt), ttlMs: list.ttlMs, complete: list.complete }, ...(signedInAt !== undefined ? { signedInAt: demoAt(signedInAt) } : {}) },
-      tools: c.tools,
+      tools: id === quillbay.detail.id ? warehouseTools() : c.tools,
     }
-  }
-  /** A connection the tool's page changes (a check, its words, its app): one made here, or a sample one, kept as made here from now on. */
-  private adopted(id: string): Made {
-    const m = this.made.get(id) ?? this.find(id)
-    this.made.set(id, m)
-    return m
   }
   /** A connection made here, for the steps that change one. A sample one is refused in the demo's way, an unknown one isn't there. */
   private madeFor(id: string): Made {
@@ -123,6 +140,7 @@ export class MockConnections {
    */
   private publish(m: Made): void {
     const { detail } = m
+    this.made.set(detail.id, m)
     const was = this.h.row(detail.id)?.connection
     const logo = detail.destinations === null ? null : knownLogoForEndpoint(detail.destinations.mcp)
     const lastRead = was?.lastRead ?? detail.list?.fetchedAt
@@ -156,10 +174,10 @@ export class MockConnections {
   /** Route 168 for one tool, whole. */
   tool(id: string, name: string): ConnectionTool | null { return this.find(id).tools.find(t => t.name === name) ?? null }
 
-  /** Route 160: no address is asked in the demo; every address has a sign-in. */
+  /** Route 160: the demo answers locally, without contacting the address. */
   detect(url: string): DetectAnswer { return detected(url) }
 
-  /** Route 161: the connection waits for its sign-in. A name already taken (the sample's, or one made here and connected) is refused as the hub does. */
+  /** Route 161: an open connection goes straight to its tools. A name already taken (the sample's, or one made here and connected) is refused as the hub does. */
   prepare(input: PrepareConnectionInput): ConnectionDetail {
     const id = `mcp:${input.slug}`
     const earlier = this.made.get(id)
@@ -167,16 +185,19 @@ export class MockConnections {
     if (earlier !== undefined && earlier.detail.state !== STATE.live) return this.read(id)
     // A sample one's name is taken while it's listed; once removed here, it can be added again.
     if (earlier !== undefined || (Object.hasOwn(connections, id) && this.h.listed(id))) throw new AgentError('invalid', 'That name is taken.')
-    if (input.binding.transport !== 'https' || input.binding.path === 'none') throw new AgentError('unavailable', "Only a tool with a sign-in or a key can be connected in this demo.")
+    if (input.binding.transport !== 'https') throw new AgentError('unavailable', "Only tools connected by address are available in this demo.")
     const { path } = input.binding
+    if (path === 'none' && detected(input.binding.destinations.mcp).outcome !== 'open') {
+      throw new AgentError('unavailable', 'This tool needs a sign-in or a key.')
+    }
     const detail: ConnectionDetail = {
       id, slug: input.slug, name: input.name, about: input.about, generation: 1, rev: 1, transport: 'https', path, connector: null,
       destinations: input.binding.destinations, era: 'modern', settings: input.binding.settings, trusted: false, paused: false, state: path === 'key' ? STATE.waiting_key : STATE.waiting_signin, list: null,
       ...(input.personal === true ? { personal: true as const } : {}),
     }
     const m: Made = { detail, tools: [] }
-    this.made.set(id, m)
-    this.publish(m)
+    if (path === 'none') this.signedIn(m)
+    else this.publish(m)
     return this.read(id)
   }
 
@@ -205,16 +226,14 @@ export class MockConnections {
 
   /**
    * Route 165: the demo skips the sign-in: starting it finishes it, and the tools are read. What comes back is never an address to go to.
-   * The sample's own unfinished connection (Ledgerline) takes the same step and is made here from then on; null for any other sample one,
-   * whose sign-in the demo refuses. The sample's refused address stays waiting for its sign-in, its return refused.
+   * Ledgerline can finish its sign-in and Quillbay can renew one. Other samples have live logins. The sample's refused address stays waiting for its sign-in, its return refused.
    */
   startSignIn(id: string): ConnectionSignInStart | null {
     let m = this.made.get(id)
     if (m === undefined) {
       const sample = Object.hasOwn(connections, id) && this.h.listed(id) ? this.find(id) : null
-      if (sample === null || sample.detail.state !== STATE.waiting_signin) return null
+      if (sample === null || (sample.detail.state !== STATE.waiting_signin && sample.detail.state !== STATE.sign_in_again)) return null
       m = sample
-      this.made.set(id, m)
     }
     if (m.detail.state === STATE.waiting_signin && m.detail.destinations?.mcp === REFUSED.address) {
       rememberReturnRefusal({ slug: m.detail.slug, code: REFUSED.code, reason: null })
@@ -230,7 +249,7 @@ export class MockConnections {
     return { authorizeUrl: '', host: new URL(m.detail.destinations?.mcp ?? 'https://demo.invalid').host, expiresAt: this.h.now() }
   }
 
-  /** Signed in, or a key saved: the sample tools are read, for their review. */
+  /** Open, signed in or a key saved: the sample tools are read, for their review. */
   private signedIn(m: Made): void {
     const at = this.h.now()
     m.tools = NEW_TOOLS.map(t => ({
@@ -246,7 +265,7 @@ export class MockConnections {
 
   /** Route 163: its name and what it's for, at the revision read. */
   update(id: string, input: UpdateConnectionInput): ConnectionDetail {
-    const m = this.adopted(id)
+    const m = this.find(id)
     if (input.ifRev !== m.detail.rev) throw new AgentError('conflict', 'Someone changed this first.')
     m.detail = { ...m.detail, ...(input.name !== undefined ? { name: input.name } : {}), ...(input.about !== undefined ? { about: input.about } : {}) }
     this.publish(m)
@@ -262,7 +281,7 @@ export class MockConnections {
 
   /** Route 167: the demo's server lists the same tools again, so nothing changes but when they were checked. */
   check(id: string): ConnectionCheckResult {
-    const m = this.adopted(id)
+    const m = this.find(id)
     if (m.detail.state !== STATE.live) throw new AgentError('unavailable', "Its tools can't be checked until it's connected.")
     m.detail = { ...m.detail, list: { fetchedAt: this.h.now(), ttlMs: LIST_TTL_MS, complete: true } }
     this.publish(m)
@@ -277,7 +296,7 @@ export class MockConnections {
    */
   giveCredential(id: string, input: ConnectionCredentialInput): void {
     if (input.kind === 'client') {
-      const m = this.adopted(id)
+      const m = this.find(id)
       if (m.detail.path !== 'signin') throw new AgentError('invalid', 'Only a tool with a sign-in has an app.')
       if (m.detail.state === STATE.waiting_signin) this.apps.set(id, (this.apps.get(id) ?? 0) + 1)
       const held = m.detail.state !== STATE.waiting_signin && m.detail.state !== STATE.sign_in_again
@@ -292,9 +311,18 @@ export class MockConnections {
     throw new AgentError('invalid', "That isn't allowed. Check it and try again.")
   }
 
+  private editable(id: string, change: 'trust' | 'levels'): Made {
+    const m = this.find(id)
+    if (change === 'trust' && m.detail.state === STATE.sign_in_again) return m
+    if (m.detail.state !== STATE.live && m.detail.state !== STATE.needs_review) {
+      throw new AgentError('unavailable', "Connecting a tool by address isn't available in this demo.")
+    }
+    return m
+  }
+
   /** Route 164: the trust is the connection's, at the revision read. */
   setTrusted(id: string, input: ConnectionTrustedInput): ConnectionTrustedResult {
-    const m = this.madeFor(id)
+    const m = this.editable(id, 'trust')
     if (input.ifRev !== m.detail.rev) throw new AgentError('conflict', 'Someone changed this first.')
     m.detail = { ...m.detail, rev: m.detail.rev + 1, trusted: input.trusted }
     this.publish(m)
@@ -303,7 +331,7 @@ export class MockConnections {
 
   /** Route 169: each tool at the level sent, or, for `defaults`, at its start; the connection is live once its tools are confirmed. */
   confirmTools(id: string, input: ConfirmToolsInput): ConfirmToolsResult {
-    const m = this.madeFor(id)
+    const m = this.editable(id, 'levels')
     if (input.generation !== m.detail.generation || input.ifRev !== m.detail.rev) throw new AgentError('conflict', 'Someone changed this first.')
     const levels = new Map<string, RawTool['mode']>()
     if ('defaults' in input) { for (const d of input.defaults) { const t = m.tools.find(x => x.name === d.name && x.defHash === d.defHash); if (t?.start != null) levels.set(t.name, t.start) } }

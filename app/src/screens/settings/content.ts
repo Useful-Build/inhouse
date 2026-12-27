@@ -10,7 +10,7 @@ import type { ToastTier } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
 import { plainSpaces } from '../../agent/clock'
-import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtNearDay, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
+import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMarkerTime, fmtMoney, fmtNearDay, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
 import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, DEFAULT_MAX_TURNS, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, WEBFETCH_MODES, webFetchMode } from '../../../shared/contract/settings-table'
@@ -339,7 +339,12 @@ export function settingsPage(tab: string, env: Env): Page {
   const d0 = display()
   const now = nowOf()
   const forgetRows = (lines: MemoryLine[]) =>
-    lines.filter(l => !agent.forgot[l.key]).map(l => R(l.text, memorySource(l, now), 'button', 'Forget', 0, undefined, undefined, () => env.forget(l.key)))
+    lines.filter(l => !agent.forgot[l.key]).map(l => {
+      const previous = env.me?.can.approveMemory && l.scope === 'brand' && l.previous
+      const source = memorySource(l, now)
+      const desc = previous ? `Before: ${previous.text} · Approved by ${previous.approvedBy}, ${fmtMarkerTime(previous.at, now, d0)} · ${source}` : source
+      return R(l.text, desc, 'button', 'Forget', 0, undefined, undefined, () => env.forget(l.key))
+    })
   // A team rule is an Admin's to forget (route 45), as it is to approve; a person's own is always theirs.
   const teamMem = memory.team.map(g => ({ label: g.group, rows: forgetRows(g.lines).map(r => ({ ...r, can: 'approveMemory' as const })) }))
   // What waits for an admin's OK, above the team's rules, for someone who may approve. Nothing waiting: no section.

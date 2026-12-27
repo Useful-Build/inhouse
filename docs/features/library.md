@@ -5,7 +5,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Library: browse and filter
   Path:     Library (`#/library`)
   Selector: tabs, places panel, search, view switch (`radiogroup` "View": Gallery, List)
-  Expected: tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
+  Expected: file types wrap on narrow desktops and All files has no title tooltip. Tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
             show the same files; the view picked is kept across a reload, and a view saved before the gallery
             ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list.
             In the product the files are read when the page opens and again on each change while it shows; with the page

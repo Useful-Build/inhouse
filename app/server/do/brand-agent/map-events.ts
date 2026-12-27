@@ -36,6 +36,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** Max UTF-8 bytes kept from a failed tool_result's text in `turn_trace`. */
 export const TOOL_ERROR_MAX_BYTES = 2048
+/** Loose prefix cap before scrubbing a failed result's text: bounds the scrubber's work on a huge error while keeping enough for the 2 KiB kept. */
+export const TOOL_ERROR_SCAN_BYTES = TOOL_ERROR_MAX_BYTES * 8
 
 /**
  * One `tool_result` as the SDK sent it. `cut`: it came in a message over the runner's cap, so only its id and error
@@ -48,7 +50,7 @@ export interface ToolResult {
   cut?: true
 }
 
-/** What a step's `tool_result` says about it: `errorText` only on an error, scrubbed of credentials, then capped to `TOOL_ERROR_MAX_BYTES`. */
+/** What a step's `tool_result` says about it: `errorText` only on an error, loosely capped, scrubbed of credentials, then capped to `TOOL_ERROR_MAX_BYTES`. */
 export interface ToolOutcome {
   outcome: 'ok' | 'error'
   errorText?: string
@@ -118,15 +120,19 @@ function writeState(text: string): { status: string; words: string } | null {
   return null
 }
 
+/** A failed result's text, bounded before scrubbing and cut to the kept size after. */
+const errorTextOf = (raw: string, known: readonly string[]): string => capUtf8(scrubSecrets(capUtf8(raw, TOOL_ERROR_SCAN_BYTES), known), TOOL_ERROR_MAX_BYTES)
+
 /**
  * The outcome a step's `tool_result` gives it, from the step's recorded tool name. Null when it can't be told: a write
- * tool's cut result (its state was in the part the cap dropped). An error's text is scrubbed (`known`: the Worker's own
- * secret values) before it is capped, so a credential the cap would cut in two never leaves a readable half.
+ * tool's cut result (its state was in the part the cap dropped). An error's text is capped loosely, then scrubbed
+ * (`known`: the Worker's own secret values), then capped to the kept size, so a credential the kept cap would cut in
+ * two never leaves a readable half and a huge error doesn't make the scrubber read all of it.
  */
 export function toolOutcome(result: ToolResult, tool: string | null, known: readonly string[] = []): ToolOutcome | null {
   const isWrite = tool !== null && tool.startsWith(ACTIONS_TOOL_PREFIX)
   if (result.isError) {
-    const text = capUtf8(scrubSecrets(result.text, known), TOOL_ERROR_MAX_BYTES)
+    const text = errorTextOf(result.text, known)
     return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
   }
   if (!isWrite) return { outcome: 'ok' }
@@ -135,7 +141,7 @@ export function toolOutcome(result: ToolResult, tool: string | null, known: read
   if (state === null) return { outcome: 'ok' }
   // A connected tool's own error is a sent state too: only the server's words tell it from a change that was made.
   if (!WRITE_NOT_DONE.has(state.status) && !state.words.startsWith(WENT_OUT_FAILED)) return { outcome: 'ok', ...(state.status === 'sent' ? { ran: true as const } : {}) }
-  const text = capUtf8(scrubSecrets(state.words, known), TOOL_ERROR_MAX_BYTES)
+  const text = errorTextOf(state.words, known)
   return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
 }
 

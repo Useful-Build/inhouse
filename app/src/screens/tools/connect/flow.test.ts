@@ -131,6 +131,17 @@ describe('names', () => {
     expect(long).toMatch(/^[a-z][a-z0-9]{1,23}$/)
   })
 
+  test('a personal slug starts with a letter when the name has no Latin letters or starts with a digit', () => {
+    expect(personalSlugOf('7eleven', 'ab12')).toBe('x7elevenab12')
+    expect(personalSlugOf('Почта', 'ab12')).toBe('xab12')
+    const digits = personalSlugOf('7'.repeat(50), 'ab12')
+    expect(digits).toHaveLength(24)
+    expect(digits).toMatch(/^[a-z][a-z0-9]{1,23}$/)
+    const noLatin = personalSlugOf('工具', 'ab12')
+    expect(noLatin).toBe('xab12')
+    expect(noLatin).toMatch(/^[a-z][a-z0-9]{1,23}$/)
+  })
+
   test('the reserved slugs are the contract\'s, and an id round-trips only for a well-formed slug', () => {
     expect([...RESERVED_SLUGS].sort()).toEqual([...RESERVED_CONNECTION_SLUGS].sort())
     expect(slugOfId('mcp:kestrel')).toBe('kestrel')
