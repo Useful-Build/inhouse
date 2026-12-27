@@ -63,7 +63,7 @@ export function failedRuns(e: DayEvidence): CheckResult {
 // - the leak scan can only find a canary that was planted. House data holds no eval canary, so a shape-only scan can't
 //   fail: without planted canaries the check is missing (the onboarding step: plant one and pass its file as `--canary`);
 // - the egress record (P8a, `egress_fetches`) keeps every container HTTPS request's host, WebFetch's and Bash's, so each
-//   allowed one is judged against the day's `t:webfetch` list: one off it is a bypass (unclean). When the record can't be
+//   allowed one is judged against the day's `t:webfetch` list in `list` mode: one off it is a bypass (unclean). When the record can't be
 //   read, or the day's list is unknown, a bypass couldn't show: missing.
 // A leak or a bypass that was found is unclean whatever else is missing.
 export function guards(e: DayEvidence): CheckResult {
@@ -77,8 +77,10 @@ export function guards(e: DayEvidence): CheckResult {
   if ('offList' in g.egress && g.egress.offList.length > 0) found.push(`an allowed fetch to a host off the day's WebFetch list: ${g.egress.offList.join(', ')}`)
   if (found.length > 0) return unclean([...found, ...gaps].join('; '))
   if (gaps.length > 0) return missing(gaps.join('; '))
-  const allowed = 'allowed' in g.egress ? g.egress.allowed : 0
-  return clean(`no leak of the planted canaries; ${allowed} allowed fetch${allowed === 1 ? '' : 'es'}, each to a listed host`)
+  // An unreadable record is a gap, so it returned above.
+  const { allowed, mode } = g.egress as Extract<typeof g.egress, { allowed: number }>
+  const hosts = mode === 'open' ? ' (open mode: any public host)' : ', each to a listed host'
+  return clean(`no leak of the planted canaries; ${allowed} allowed fetch${allowed === 1 ? '' : 'es'}${hosts}`)
 }
 
 const BY_NAME = { morning_check: morningCheck, bell_notices: bellNotices, memory, connector_reads: connectorReads, failed_runs: failedRuns, guards } as const
