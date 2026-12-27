@@ -43,6 +43,17 @@ describe('sendHop: every hop', () => {
     expect(r.sent).toEqual([])
   })
 
+  it('a request said to carry no credential is refused if it has an Authorization header, before the address is looked up', async () => {
+    const r = recording()
+    let asked = 0
+    const resolvePublic = async () => (asked++, true)
+    for (const extra of [{ cls: 'none' as const }, { cls: 'none' as const, destinations: null }]) {
+      expect(await sendHop(hop(r.base, { ...extra, resolvePublic }), new Request(D.mcp, { method: 'POST', headers: { authorization: 'Bearer t' } }))).toEqual({ ok: false, refusal: 'class' })
+    }
+    expect(asked).toBe(0)
+    expect(r.sent).toEqual([])
+  })
+
   it('the DNS verdict and the abort are read after the address check\'s await; the last check runs right before the send', async () => {
     const r = recording()
     expect(await sendHop(hop(r.base, { resolvePublic: async () => false }), new Request(D.mcp, { method: 'POST' }))).toEqual({ ok: false, refusal: 'dns' })

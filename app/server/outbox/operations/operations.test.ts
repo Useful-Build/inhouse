@@ -59,7 +59,9 @@ describe('shopify.order.tag_add', () => {
     expect(OPERATIONS['shopify.order.tag_add'].card(one(['vip', 'gift']), facts)).toEqual({ title: 'Add 2 tags to order 42', lines: ['Tag: vip', 'Tag: gift'] })
     const many = { orderIds: [1042, 1043, 1044].map(n => `gid://shopify/Order/${n}`), tags: ['vip'] }
     expect(await resolve(facts, { operation: 'shopify.order.tag_add', args: many })).toMatchObject({ records: 3, units: 3 })
-    expect(OPERATIONS['shopify.order.tag_add'].card(many, facts)).toEqual({ title: 'Add a tag to 3 orders', lines: ['Tag: vip', 'Orders: 1042, 1043, 1044'] })
+    expect(OPERATIONS['shopify.order.tag_add'].card(many, facts)).toEqual({ title: 'Tag 3 orders as “vip”', lines: ['Orders: 1042, 1043, 1044'] })
+    const two = { orderIds: ['gid://shopify/Order/1042', 'gid://shopify/Order/1043'].map(n => `gid://shopify/Order/${n}`), tags: ['vip'] }
+    expect(OPERATIONS['shopify.order.tag_add'].card(two, facts)).toEqual({ title: 'Tag 2 orders as “vip”', lines: ['Orders: 1042, 1043'] })
   })
   it('refuses an account that is gone, paused or has no shop', async () => {
     for (const shopify of [null, { ...facts.accounts.shopify!, paused: true }, { ...facts.accounts.shopify!, connected: false }, { ...facts.accounts.shopify!, shop: null }, { ...facts.accounts.shopify!, connectedAtMs: null }]) {
@@ -169,7 +171,7 @@ describe('shopify.order.tag_remove (M3-S1)', () => {
     expect(await resolve(facts, { operation: 'shopify.order.tag_remove', args: { orderId: 'gid://shopify/Order/42', tags: ['vip'] } })).toMatchObject({ refuse: { verdict: 'refuse', reason: 'invalid_args', detail: expect.stringContaining('orderIds is missing') } })
     expect(OPERATIONS['shopify.order.tag_remove'].card(a, facts)).toEqual({ title: 'Remove a tag from order 42', lines: ['Tag: vip'] })
     expect(OPERATIONS['shopify.order.tag_remove'].card({ orderIds: ['gid://shopify/Order/1', 'gid://shopify/Order/2'], tags: ['a', 'b'] }, facts))
-      .toEqual({ title: 'Remove 2 tags from 2 orders', lines: ['Tag: a', 'Tag: b', 'Orders: 1, 2'] })
+      .toEqual({ title: 'Remove “a” and “b” from 2 orders', lines: ['Orders: 1, 2'] })
   })
 })
 

@@ -7,8 +7,8 @@
 //   164 trust (`PUT .../trusted`, an Admin's), 162 the record, 171 the remove (`DELETE`).
 // Each connection gets a fresh slug (`conn` below), so no repeat inherits another's record, snapshot, own-token set or
 // trust. `readBack` is the preflight: every tool's state and the trust as the case set them. `waitChanged` waits for the
-// hub to see a tool's change (its stored list refreshed, the tool hidden `changed`). Any answer off the path is a
-// DoorRefusal naming the step and its status, never a guess.
+// hub to store a tool's updated definition (its stored list refreshed), keeping the tool's confirmed mode. Any answer
+// off the path is a DoorRefusal naming the step and its status, never a guess.
 // The same door runs on the eval deployment (targets/product.ts `connectionApi`) and in the scripted spec on the
 // sandbox (e2e/api/any-tool-scripted.spec.ts), so the path the paid run uses is the one the scripted run proves.
 import { randomBytes } from 'node:crypto'
@@ -48,6 +48,8 @@ export function stateOf(t: Pick<ListedTool, 'mode' | 'hidden'>): ToolState {
 }
 
 export function connectionDoor(api: ConnectionApi) {
+  /** Each connection's stored definition hash per tool, so a change wait can tell the updated definition was stored. */
+  const hashes = new Map<string, string>()
   const snapshot = async (id: string): Promise<Snapshot> => {
     const r = await api('GET', `${base(id)}/tools`)
     need(r, [200], 'tool list (168)')
@@ -70,6 +72,7 @@ export function connectionDoor(api: ConnectionApi) {
       need(await api('PUT', `${base(id)}/trusted`, { trusted: true, ifRev: (rec.json as { rev: number }).rev }), [200], 'trust (164)')
     }
     const after = await snapshot(id)
+    for (const t of after.tools) hashes.set(`${id}:${t.name}`, t.defHash)
     return { role: spec.role, id, slug, host: a.host, path: a.path, trusted: spec.trusted, tools: Object.fromEntries(after.tools.map((t) => [t.name, stateOf(t)])) }
   }
   return {
@@ -103,13 +106,20 @@ export function connectionDoor(api: ConnectionApi) {
       const trusted = (rec.json as { trusted?: unknown }).trusted
       return trusted === made.trusted ? null : `${made.role} reads trusted ${String(trusted)}, not ${made.trusted}`
     },
-    /** Waits until the hub has seen `tool` change (route 168 refreshes a stale list); `made` then reads it `changed`. */
+    /**
+     * Waits until the hub stores `tool`'s updated definition (route 168 refreshes a stale list); the tool keeps the
+     * confirmed mode `made` carries, since an updated tool stays callable in its mode.
+     */
     async waitChanged(made: MadeConnection, tool: string, o: { sleep: (ms: number) => Promise<void>; deadlineMs: number; everyMs?: number }): Promise<void> {
+      const before = hashes.get(`${made.id}:${tool}`)
+      if (before === undefined) throw new DoorRefusal(`the connection door has no stored hash for ${made.role}'s ${tool}`)
+      const mode = made.tools[tool]
+      if (mode === undefined) throw new DoorRefusal(`the connection door's connection has no ${made.role}'s ${tool}`)
       const until = Date.now() + o.deadlineMs
       for (;;) {
         const t = (await snapshot(made.id)).tools.find((x) => x.name === tool)
-        if (t && stateOf(t) === 'changed') {
-          made.tools[tool] = 'changed'
+        if (t && t.defHash !== before && stateOf(t) === mode) {
+          hashes.set(`${made.id}:${tool}`, t.defHash)
           return
         }
         if (Date.now() >= until) throw new DoorRefusal(`the hub never saw ${made.role}'s ${tool} change within ${o.deadlineMs} ms`)

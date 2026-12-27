@@ -110,7 +110,7 @@ function Permissions({ host, scopes }: { host: string | null; scopes: readonly s
             {sum.lead}{sum.strong !== null && <span className="font-strong text-foreground">{sum.strong}</span>}{sum.tail}{' '}
             <PopoverTrigger asChild>
               <Button variant="quiet" className="group gap-0.5 align-baseline text-sm font-strong whitespace-nowrap text-brand-text">
-                See all {sum.count}<Icon name="expand_more" size={16} className="group-data-[state=open]:rotate-180" />
+                {sum.count === 1 ? 'See it' : `See all ${sum.count}`}<Icon name="expand_more" size={16} className="group-data-[state=open]:rotate-180" />
               </Button>
             </PopoverTrigger>
           </p>

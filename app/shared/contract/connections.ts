@@ -8,7 +8,7 @@ import { CONNECTION_NAME } from '../catalog.ts'
 import { CONNECTION_TOOLS_MAX, DETECT_SCOPES_MAX, SCOPE_TOKEN } from './connection-limits.ts'
 import { RowIfRevSchema } from './permissions.ts'
 import type {
-  ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome, ToolClass, ToolStart,
+  ClientSource, ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome, ToolClass, ToolStart,
 } from '../../hub/index/contract.ts'
 
 /** A connection's account id, `mcp:<slug>` (the hub's `CONNECTION_ACCOUNT_ID`): the `:id` of routes 162 to 171. */
@@ -54,6 +54,8 @@ export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 const AddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/)
 /** The MCP endpoint's address: as above, and it may carry a query (a server's own options), part of the exact address. */
 const McpAddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/)
+/** A resource-metadata address: as above, and it may carry a query (RFC 9728 allows one); the hub refuses a secret query. */
+const ResourceMetadataAddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/)
 /** A tool definition's hash: SHA-256, lower-case hex. */
 export const DefHashSchema = z.string().regex(/^[0-9a-f]{64}$/)
 /** The server's own tool name, as the wire carries it. */
@@ -65,7 +67,7 @@ const SettingsSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.st
 /** Every address a connection may reach, by purpose. The screen names them for the person connecting to confirm. */
 export const ConnectionDestinationsSchema = z.object({
   mcp: McpAddressSchema,
-  metadata: z.array(AddressSchema).max(4),
+  metadata: z.array(ResourceMetadataAddressSchema).max(4),
   issuer: AddressSchema.nullable(),
   authorize: AddressSchema.nullable(),
   token: AddressSchema.nullable(),
@@ -126,6 +128,8 @@ export type PrepareConnectionInput = z.infer<typeof PrepareConnectionInputSchema
 
 // ---- Route 162: `GET /api/tools/connections/:id` (the answer of 161 and 163 too) ----
 export const ListFreshnessSchema = z.object({ fetchedAt: InstantSchema, ttlMs: z.number().int().min(0).max(3_600_000), complete: z.boolean() })
+export const ClientSourceSchema = z.enum(['saved', 'cimd', 'registered', 'app'])
+
 /**
  * One connection: the hub's word (state, trust, pause, revisions) beside the D1 copy's name and about line. `rev` is the
  * hub's `policyRev`, the `ifRev` of 163, 164 and 169. No credential, ever.
@@ -153,6 +157,8 @@ export const ConnectionDetailSchema = z.object({
   signedInAt: InstantSchema.optional(),
   /** The hand-registered app's client ID (route 166's `client`), never its secret. Absent: no app registered by hand. */
   clientId: z.string().min(1).max(512).regex(/^[\x21-\x7e]+$/).optional(),
+  /** Which client the last saved sign-in used. Absent: not recorded, or an older hub. */
+  clientSource: ClientSourceSchema.optional(),
 })
 export type ConnectionDetail = z.infer<typeof ConnectionDetailSchema>
 
@@ -286,5 +292,6 @@ const sameLists: [
   Same<z.infer<typeof ConnectionToolHiddenSchema>, ConnectionToolHidden>,
   Same<z.infer<typeof ToolClassSchema>, ToolClass>,
   Same<z.infer<typeof ToolStartSchema>, ToolStart>,
-] = [true, true, true, true, true, true, true, true, true]
+  Same<z.infer<typeof ClientSourceSchema>, ClientSource>,
+] = [true, true, true, true, true, true, true, true, true, true]
 void sameLists

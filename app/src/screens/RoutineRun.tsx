@@ -85,7 +85,7 @@ function RunFile({ file, open, tap, onOpen }: { file: TurnFile; open: boolean; t
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-semibold">{file.name}</span>
-          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes)}</span>
+          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes, undefined, file.parts)}</span>
         </span>
       </div>
       <div className="flex gap-1.5 px-3.5 pt-2.5 pb-3">
@@ -126,7 +126,7 @@ function RunCards({ id, title, note, cards, whose, tap }: { id: string; title: s
   return (
     <section aria-labelledby={id} className="mt-7">
       <div className="flex items-baseline gap-3 px-0.5">
-        <h3 id={id} className="flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">{title}</h3>
+        <h3 id={id} className="flex-1 text-xs font-semibold text-muted-foreground uppercase">{title}</h3>
         <span className="text-sm text-muted-foreground">{note}</span>
       </div>
       <ul className="m-0 mt-3 list-none p-0">
@@ -148,7 +148,7 @@ export function RunFilePreview({ file, onClose }: { file: TurnFile; onClose: () 
       <div className="flex h-14.5 flex-none items-center gap-2 border-b border-divider pr-3 pl-5">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-semibold">{file.name}</span>
-          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes)}</span>
+          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes, undefined, file.parts)}</span>
         </span>
         <Button variant="outline" size="sm" disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }}>Download</Button>
         <IconButton icon="close" label="Close preview" tip={false} onClick={onClose} />
@@ -236,7 +236,7 @@ export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPrev
             {files.length > 0 && (
               <section aria-labelledby="run-files" className="mt-7">
                 <div className="flex items-baseline gap-3 px-0.5">
-                  <h3 id="run-files" className="flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">Saved files</h3>
+                  <h3 id="run-files" className="flex-1 text-xs font-semibold text-muted-foreground uppercase">Saved files</h3>
                   {onPreview && files.some(previewable) && <span className="text-sm text-muted-foreground">Open one to preview it</span>}
                 </div>
                 <ul className="m-0 mt-2.5 grid list-none grid-cols-1 gap-2.5 p-0">

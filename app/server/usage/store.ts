@@ -109,19 +109,13 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
         // A refused reserve leaves an empty month row: only months with a turn or spend are offered.
         stmt(`SELECT month FROM usage_months m WHERE spent_micro > 0 OR EXISTS (SELECT 1 FROM usage_turns t WHERE t.month = m.month)
               ORDER BY month DESC LIMIT 24`),
-        // A routine's turns, one row per routine; its runs are its distinct chats. The routine behind a chat is the slot whose
-        // first turn (`routine_slots.turn_id`, unique-indexed) is one of the month's system turns, so no scan of the slots
-        // table. A chat whose first turn is in another month, or whose slot was deleted after the steps retention period
-        // (the turns outlive the slots), has no slot here: it is grouped under the empty key ("Other routines").
+        // Slots expire before usage does. An older worker can still write unstamped turns during rollout.
         stmt(`SELECT COALESCE(r.id, '') AS key, r.name AS name, SUM(t.settled_micro) AS micro, COUNT(DISTINCT t.chat_id) AS conversations,
               COUNT(DISTINCT t.chat_id) AS questions
               FROM usage_turns t
-              LEFT JOIN (SELECT u.chat_id AS chat_id, MIN(s.routine_id) AS routine_id
-                         FROM usage_turns u JOIN routine_slots s ON s.turn_id = u.turn_id
-                         WHERE u.month = ? AND u.member_id = ? GROUP BY u.chat_id) c ON c.chat_id = t.chat_id
-              LEFT JOIN routines r ON r.id = c.routine_id
+              LEFT JOIN routines r ON r.id = COALESCE(t.routine_id, (SELECT routine_id FROM routine_slots WHERE chat_id = t.chat_id))
               WHERE t.month = ? AND t.final = 1 AND t.member_id = ?
-              GROUP BY COALESCE(r.id, '') ORDER BY micro DESC, key`, month, SYSTEM_MEMBER_ID, month, SYSTEM_MEMBER_ID),
+              GROUP BY COALESCE(r.id, '') ORDER BY micro DESC, key`, month, SYSTEM_MEMBER_ID),
         stmt('SELECT EXISTS (SELECT 1 FROM notify_channels WHERE alerts = 1 AND removed_at_ms IS NULL) AS yes'),
       ])
       const row = r[0].results[0] as { cap_micro: number; spent_micro: number } | undefined

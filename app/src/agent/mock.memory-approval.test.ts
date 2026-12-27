@@ -52,6 +52,8 @@ describe('the mock: team memory approval', () => {
     const before = teamTexts(a)
     expect(before).toEqual(expect.arrayContaining([change.text, retire.text]))
     await a.reviewMemory(change.key, change.rev, true)
+    expect(new MockAgent().read().memory.team.flatMap(g => g.lines).find(l => l.key === change.key)?.previous)
+      .toMatchObject({ text: change.text, approvedBy: a.me()!.name })
     expect(teamTexts(a)).toEqual(before.map(t => (t === change.text ? change.proposed : t)))
     await a.reviewMemory(retire.key, retire.rev, true)
     expect(a.getSnapshot().forgot).toEqual({ [retire.key]: true })

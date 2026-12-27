@@ -135,15 +135,35 @@ describe('every exported store declares how (failure 1)', () => {
   // A connection's copy goes to the caller with its facts and text, never the internal request id.
   it('exports the tools connected by address without the request id', async () => {
     await db.prepare(`INSERT OR REPLACE INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
-      VALUES ('mcp:exportdesk', 'exportdesk', 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 2, 3, ?, 'connection-request-marker', ?, 1)`).bind(BASE, seeded.members.dana).run()
+      VALUES ('mcp:exportdesk', 'exportdesk', 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 2, 3, ?, 'connection-request-marker', ?, 1)`).bind(BASE, seeded.members.admin).run()
     const { rows, text } = await exportFor({ kind: 'person', memberId: seeded.members.admin })
     expect(rows('tool_connections').find(r => r.account_id === 'mcp:exportdesk')).toEqual({
       account_id: 'mcp:exportdesk', slug: 'exportdesk', name: 'Desk', about: 'Tickets', transport: 'https', path: 'key', connector: null, state: 'live',
       trusted: 0, admin_may_sign_in: 1, paused: 0, generation: 2, policy_rev: 3, removed: null, removed_at_ms: null,
     })
     expect(text).not.toContain('request-marker')
-    // The owner is the hub's member id for a personal connection: its row goes out without it in an Admin's export.
+    // The owner is the hub's member id for a personal connection: the row goes out without it.
     expect(rows('tool_connections').find(r => r.account_id === 'mcp:exportdesk')).not.toHaveProperty('owner')
+  })
+
+  it('exports the brand\'s connections and the caller\'s own with their tools, never another person\'s or one of unknown owner', async () => {
+    const me = seeded.members.admin
+    const connection = db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+      VALUES (?, ?, 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 1, 1, ?, 'req', ?, ?)`)
+    const tool = db.prepare("INSERT INTO tool_connection_tools (account_id, name, hub_name, def_hash, mode, generation, synced_at_ms) VALUES (?, ?, ?, ?, 'read', 1, ?)")
+    const add = (slug: string, owner: string | null, known: 0 | 1) => [
+      connection.bind(`mcp:${slug}`, slug, BASE, owner, known),
+      tool.bind(`mcp:${slug}`, `TOOL_${slug}`, `${slug}__tool`, 'a'.repeat(64), BASE),
+    ]
+    await db.batch([...add('teamdesk', null, 1), ...add('mydesk', me, 1), ...add('theirdesk', seeded.members.dana, 1), ...add('unknowndesk', null, 0)])
+
+    const { rows, text, plan } = await exportFor({ kind: 'person', memberId: me })
+    const slugs = ['mydesk', 'teamdesk']
+    const seededHere = ['mydesk', 'teamdesk', 'theirdesk', 'unknowndesk']
+    expect(rows('tool_connections').map(r => String(r.slug)).filter(s => seededHere.includes(s)).sort()).toEqual(slugs)
+    expect(rows('tool_connection_tools').map(r => r.name).sort()).toEqual(slugs.map(s => `TOOL_${s}`))
+    for (const slug of ['theirdesk', 'unknowndesk']) expect(text, slug).not.toContain(slug)
+    for (const store of ['tool_connections', 'tool_connection_tools']) expect(plan.counts[store], store).toBe(rows(store).length)
   })
 
   it('refuses to plan an exported store that has no policy, by name', async () => {
@@ -240,6 +260,7 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     await db.batch([
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('mine'), `ac_mine${tag}`),
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('theirs'), `ac_theirs${tag}`),
+      db.prepare("UPDATE outbox_actions SET request_id = 'req_' || id WHERE id IN (?, ?)").bind(`ac_mine${tag}`, `ac_theirs${tag}`),
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('routine'), `ac_routine${tag}`),
     ])
     // A change an approver asked for: on their own card it is theirs alone; on an admins card, any Admin's to read.
@@ -276,6 +297,7 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     expect(x.rows('today_fixes').find(r => r.id === `fx_theirs${tag}`)).toMatchObject({ kind: 'unpaid-orders', started_by: other })
     expect(x.rows('today_fixes').find(r => r.id === `fx_mine${tag}`)).toMatchObject({ chat_id: mine.chat })
     expect(x.rows('outbox_actions').find(r => r.id === `ac_theirs${tag}`)).toMatchObject({ asked_by: other, operation: 'shopify.order.tag_add' })
+    expect(x.rows('outbox_actions').find(r => r.id === `ac_theirs${tag}`)).not.toHaveProperty('request_id')
     expect(x.rows('outbox_actions').find(r => r.id === `ac_routine${tag}`)).toMatchObject({ asked_by: me, origin: 'routine' })
     expect(x.rows('questions').find(r => r.id === theirQuestion)).toMatchObject({ asked_of: 'admins', question: 'Which one?' })
     expect(x.rows('questions').find(r => r.id === routineQuestion)).toMatchObject({ asked_of: me, asked_as: 'creator' })
@@ -284,7 +306,7 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     expect(x.rows('usage_turns').find(r => r.member_id === me && r.turn_id === mine.turn)).toMatchObject({ run_id: mine.run, chat_id: mine.chat, job_id: mine.job, created_at_ms: BASE, settled_at_ms: BASE, stamp: 'stamp' })
     expect(x.rows('memories').find(r => r.text === `MYFACT${tag}`)).toMatchObject({ source_chat_id: mine.chat })
     expect(x.rows('routines').find(r => r.id === mineRoutine.id)).toMatchObject({ source_chat_id: mine.chat })
-    expect(x.rows('outbox_actions').find(r => r.id === `ac_mine${tag}`)).toMatchObject({ chat_id: mine.chat, run_id: mine.run, turn_id: mine.turn, tool_use_id: mine.tool, job_id: mine.job })
+    expect(x.rows('outbox_actions').find(r => r.id === `ac_mine${tag}`)).toMatchObject({ chat_id: mine.chat, run_id: mine.run, turn_id: mine.turn, tool_use_id: mine.tool, job_id: mine.job, request_id: `req_ac_mine${tag}`  })
     expect(x.rows('questions').find(r => r.id === myQuestion)).toMatchObject({ chat_id: mine.chat, turn_id: mine.turn, tool_use_id: mine.tool })
     expect(JSON.parse(x.rows('audit_log').find(r => r.target_id === `n_mine${tag}`)!.args_json as string)).toEqual({ action: 'notify.send', runId: mine.run })
   })

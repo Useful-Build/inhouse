@@ -4,17 +4,22 @@
 //
 // A task is named by the person's turn it answers (its anchor): the newest turn they wrote at or before the one running.
 // While a send is on its way the anchor isn't known yet (null), and the clock it started carries on once it is. A task
-// first seen with its anchor known (a reload, the chat first opened mid-task) counts from that turn's time; one seen
-// here before (the chat opened again after another) carries its clock on; one that follows another seen here (the next
-// queued message) starts as it is seen. While the chat waits on the person's answer to a
-// question (its turn over), a clock already running carries on, and none starts: a chat opened on a question asked days
-// ago shows no clock.
+// first seen with its anchor known (a reload, the chat first opened mid-task) counts from their message's time on the
+// frames' clock, never from the browser's own clock against the server's, so a browser clock ahead of or behind the
+// server's (the demo's is a different day) shows the same time. One seen here before (the chat opened again after
+// another) carries its clock on; one that follows another seen here (the next queued message) starts as it is seen.
+// While the chat waits on the person's answer to a question (its turn over), a clock already running carries on, and
+// none starts: a chat opened on a question asked days ago shows no clock.
+import type { FrameClock } from '../../state/frame-clock'
 import type { ChatView } from './view'
 
 /** The task's anchor and that turn's time. `keep`: the chat waits on the person, so only a running clock carries on. */
 export interface TaskAnchor { anchor: string | null; at: number | null; keep?: true }
-/** A chat's clock. `ended`: its task stopped (no turn and no card). */
-interface Clock { anchor: string | null; start: number; ended?: true }
+/**
+ * A chat's clock. `start` is on the frames' clock when `onFrames`; else it is on the caller's `now` clock, a task that
+ * started before any frame gave the clocks' gap. `ended`: its task stopped (no turn and no card).
+ */
+interface Clock { anchor: string | null; start: number; onFrames?: true; ended?: true }
 /**
  * Each chat's clock, kept while another chat is open: coming back to a task seen here carries its clock on rather than
  * counting from its message's time (the demo's are hours before this tab's clock). An ended clock is kept so the same
@@ -39,12 +44,27 @@ export function taskAnchorOf(v: ChatView | undefined, asked: string | null): Tas
   return { anchor: current, at: null }
 }
 
-/** When open chat `chatId`'s task started (ms since the epoch), or null with no task (`task` null), which ends its clock. */
-export function taskStart(chatId: string, task: TaskAnchor | null, now = Date.now()): number | null {
+/**
+ * When open chat `chatId`'s task started (ms since the epoch), or null with no task (`task` null), which ends its clock.
+ * `clock`, when given, is the frames' clock: an anchor's `at` is on it, so the start is mapped back onto the caller's
+ * `now` clock. A task first seen with its anchor known before any frame gave that clock's gap waits (null) for one.
+ * Without `clock` the anchor's time is taken on `now`'s own clock.
+ */
+export function taskStart(chatId: string, task: TaskAnchor | null, now = Date.now(), clock?: FrameClock): number | null {
   const had = clocks.get(chatId) ?? null
   const set = (c: Clock | null): void => {
     if (c === null) clocks.delete(chatId)
     else clocks.set(chatId, c)
+  }
+  const framesNow = clock !== undefined && clock.known() ? clock.at(now) : null
+  /** The start in the caller's `now` clock; a local start moves onto the frames' clock once one is known. */
+  const displayOf = (c: Clock): number | null => {
+    if (!c.onFrames) {
+      if (framesNow === null) return c.start
+      set({ ...c, start: framesNow - (now - c.start), onFrames: true })
+      return c.start
+    }
+    return framesNow === null ? null : now - (framesNow - c.start)
   }
   if (task === null) {
     set(had !== null && had.anchor !== null ? { ...had, ended: true } : null)
@@ -54,18 +74,38 @@ export function taskStart(chatId: string, task: TaskAnchor | null, now = Date.no
     if (had.anchor !== task.anchor) set(null)
     else if (task.keep) return null
     else {
-      set({ anchor: had.anchor, start: had.start })
-      return had.start
+      const again: Clock = { anchor: had.anchor, start: had.start, ...(had.onFrames ? { onFrames: true as const } : {}) }
+      set(again)
+      return displayOf(again)
     }
   } else if (had !== null && (had.anchor === null || task.anchor === null || had.anchor === task.anchor)) {
-    if (had.anchor === null && task.anchor !== null) set({ ...had, anchor: task.anchor })
-    return had.start
+    let cur = had
+    if (had.anchor === null && task.anchor !== null) {
+      cur = { ...had, anchor: task.anchor }
+      set(cur)
+    }
+    return displayOf(cur)
   }
   if (task.keep) {
     set(null)
     return null
   }
-  const start = had === null && task.at !== null ? Math.min(task.at, now) : now
-  set({ anchor: task.anchor, start })
-  return start
+  // A task first seen with its anchor known counts from that turn's time, never from later than now; anything else
+  // starts as it is seen.
+  if (clock === undefined) {
+    const start = had === null && task.at !== null ? Math.min(task.at, now) : now
+    set({ anchor: task.anchor, start })
+    return start
+  }
+  if (framesNow === null) {
+    if (had === null && task.at !== null) {
+      set({ anchor: task.anchor, start: task.at, onFrames: true })
+      return null
+    }
+    set({ anchor: task.anchor, start: now })
+    return now
+  }
+  const start = had === null && task.at !== null ? Math.min(task.at, framesNow) : framesNow
+  set({ anchor: task.anchor, start, onFrames: true })
+  return now - (framesNow - start)
 }

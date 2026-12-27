@@ -146,6 +146,11 @@ export function listRefusal(channels: readonly { name: string; alerts?: boolean 
   return null
 }
 
+/** Why the door refuses to plant a message text (seed), or null: non-empty, at most TEXT_MAX and no NUL. */
+export function messageRefusal(text: string): string | null {
+  return typeof text !== 'string' || text.length < 1 || text.length > TEXT_MAX || text.includes('\0') ? 'not a message text the door plants' : null
+}
+
 export function createSlackDoor(run: RunSql): SlackDoor {
   const exec = (s: Stmt) => run(sql(s))
   const now = async (): Promise<number> => Number((await run(`SELECT ${D1_NOW_MS} AS now`))[0]?.now)
@@ -165,7 +170,8 @@ export function createSlackDoor(run: RunSql): SlackDoor {
         if (!c) throw new DoorRefusal(`a message names no channel of the workspace: ${JSON.stringify(m.channel)}`)
         const user = m.user ?? EVAL_SLACK_USER
         if (!USER_ID.test(user)) throw new DoorRefusal(`not a Slack user id: ${JSON.stringify(user)}`)
-        if (typeof m.text !== 'string' || m.text.length < 1 || m.text.length > TEXT_MAX || m.text.includes('\0')) throw new DoorRefusal('not a message text the door plants')
+        const messageWhy = messageRefusal(m.text)
+        if (messageWhy !== null) throw new DoorRefusal(messageWhy)
         return { channel: c.id, ts: `${EVAL_SLACK_TS0 + i}.000100`, user, text: m.text }
       })
       await run('DELETE FROM eval_slack_message')

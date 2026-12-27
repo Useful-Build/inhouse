@@ -83,6 +83,8 @@ export interface OutboxActionRow {
    */
   routine_id: string | null
   instruction_sha: string | null
+  /** The request that asked for it: the send carries it on. Null on a row made before the column. */
+  request_id: string | null
   /**
    * Stage 2 S-40 (0898, PR #915 GPT H2): for a connected tool's write, the revision of the mark "members can approve" when
    * the row was made, if the mark named its tool then, else 0 (pinned, not covered); null for every other operation. The
@@ -249,7 +251,7 @@ export interface OutboxPort {
    * for a whole fix (group/answer.ts), how many steps the card showed; `ifRev` is then the card's revision, over all of them.
    */
   answer(actor: OutboxActor, actionId: string, input: { choice: ActionChoice; ifRev: number; upTo?: number; totals?: ActionAnswerTotals; changeNote?: string; steps?: number }): Promise<OutboxChange>
-  /** `approved` to `undone`, only before the claim. */
+  /** `approved` to `undone`, only before the claim. No route calls it: approvals go out at once. */
   undo(actor: OutboxActor, actionId: string, input: { ifRev: number }): Promise<OutboxChange>
   /**
    * `waiting` to `withdrawn`: the asker (a single card only, Stage 1 M3-X #527: never a batch, which holds other calls'

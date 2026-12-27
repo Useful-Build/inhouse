@@ -22,10 +22,10 @@ export async function listMemory(c: ApiCtx): Promise<Response> {
   if ('error' in query) return query.error
   const p = c.principal
   if (p.kind === 'service') throw new Error(`${p.name} has no memory page`)
-  const { team, personal } = await storesOf(c).memory.page(p.memberId)
+  const { team, personal } = await storesOf(c).memory.page(p.memberId, p.role === 'admin')
   const data: MemoryData = {
-    team: team.length > 0 ? [{ group: TEAM_GROUP, lines: team.map(factLine) }] : [],
-    personal: personal.map(factLine),
+    team: team.length > 0 ? [{ group: TEAM_GROUP, lines: team }] : [],
+    personal,
   }
   return apiJson(data)
 }

@@ -6,8 +6,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, test } from 'vitest'
-import { missingTrailers, parseVitestTitles, testFileInfo } from './pre-push.mjs'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { missingTrailers, parseVitestTitles, runPrePush, testFileInfo } from './pre-push.mjs'
 
 const SCRIPT = fileURLToPath(new URL('./pre-push.mjs', import.meta.url))
 const REASON = '<why it goes, and what covers its behaviour now>'
@@ -274,6 +274,57 @@ test('added', () => {})
     const r = removed(root, base, head)
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('in 0 changed test file(s)')
+  })
+})
+
+describe('the pre-push hook in hook mode', () => {
+  // Runs runPrePush as the git hook does, capturing the hook's own log and error output.
+  function hookPush(root, localRef, localSha, remoteSha = '0'.repeat(40)) {
+    const lines = []
+    const log = vi.spyOn(console, 'log').mockImplementation((...a) => lines.push(a.join(' ')))
+    const error = vi.spyOn(console, 'error').mockImplementation((...a) => lines.push(a.join(' ')))
+    try {
+      const code = runPrePush({ root, stdin: `${localRef} ${localSha} ${localRef} ${remoteSha}\n`, log: (...a) => lines.push(a.join(' ')) })
+      return { code, lines: lines.join('\n') }
+    } finally {
+      log.mockRestore()
+      error.mockRestore()
+    }
+  }
+
+  test('refuses a push that deletes a fleet-only test', () => {
+    const root = tempRepo()
+    write(root, 'app/test-removals.txt', '# Declared test removals\n')
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\n")
+    const main = commit(root, 'base\n\nVerified: test')
+    git(root, 'update-ref', 'refs/remotes/origin/main', main)
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\ntest('fleet only', () => {})\n")
+    const fleet = commit(root, 'a fleet PR adds a test\n\nVerified: test')
+    git(root, 'update-ref', 'refs/remotes/origin/fleet/topic', fleet)
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\n")
+    const head = commit(root, 'a branch PR removes it\n\nVerified: test')
+    git(root, 'checkout', '-q', '-b', 'feature')
+    const r = hookPush(root, 'refs/heads/feature', head)
+    expect(r.code).toBe(1)
+    expect(r.lines).toContain(`node|src/example.test.ts|fleet only -- ${REASON}`)
+  })
+
+  test('a second push that renames a test the branch added is not refused', () => {
+    const root = tempRepo()
+    write(root, 'app/test-removals.txt', '# Declared test removals\n')
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\n")
+    const main = commit(root, 'base\n\nVerified: test')
+    git(root, 'update-ref', 'refs/remotes/origin/main', main)
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\ntest('fleet only', () => {})\n")
+    const fleet = commit(root, 'a fleet PR adds a test\n\nVerified: test')
+    git(root, 'update-ref', 'refs/remotes/origin/fleet/topic', fleet)
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\ntest('fleet only', () => {})\ntest('branch added', () => {})\n")
+    const first = commit(root, 'first push adds a test\n\nVerified: test')
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\ntest('fleet only', () => {})\ntest('branch added, renamed', () => {})\n")
+    const head = commit(root, 'second push renames it\n\nVerified: test')
+    git(root, 'checkout', '-q', '-b', 'feature')
+    const r = hookPush(root, 'refs/heads/feature', head, first)
+    expect(r.code).toBe(0)
   })
 })
 

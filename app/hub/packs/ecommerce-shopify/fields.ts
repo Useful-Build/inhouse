@@ -100,7 +100,7 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
   ],
   StockLevelsPage: [
-    'shop.name', 'shop.currencyCode', 'nodes.id', 'nodes.sku', 'nodes.title', 'nodes.inventoryQuantity',
+    'shop.name', 'shop.currencyCode', 'nodes.id', 'nodes.sku', 'nodes.title', 'nodes.createdAt', 'nodes.inventoryQuantity', 'nodes.inventoryPolicy',
     'nodes.product.title', 'nodes.product.vendor', 'nodes.product.status', 'nodes.inventoryItem.tracked',
     'nodes.inventoryItem.unitCost.amount', 'nodes.inventoryItem.unitCost.currencyCode',
     'nodes.inventoryItem.inventoryLevels.nodes.quantities.name', 'nodes.inventoryItem.inventoryLevels.nodes.quantities.quantity',
@@ -201,6 +201,7 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   stock_sales_page: ['days.date', 'days.units.variant', 'days.units.n', 'longOrders', 'nextCursor'],
   stock_levels_page: [
     'currency', 'items.id', 'items.sku', 'items.product', 'items.variant', 'items.tracked', 'items.available', 'items.incoming',
+    'items.createdMs', 'items.oversell',
     'items.vendor', 'items.unitCost.minor', 'items.unitCost.currency', 'gone',
   ],
   inventory_levels_get: [

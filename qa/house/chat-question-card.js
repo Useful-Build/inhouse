@@ -11,6 +11,7 @@ try {
   const box = pg.getByRole("textbox", { name: "Message Inhouse" });
   const stop = pg.getByRole("button", { name: "Stop" });
   const log = pg.getByRole("log", { name: "Conversation" });
+  const worked = log.locator("[data-steps][data-folded]").getByRole("button", { name: /^Worked\b/ }).last();
   const asking = pg.locator("[data-composer] [data-composer-question]");
   const blue = asking.getByRole("button", { name: /Blue/ });
   const own = pg.getByRole("textbox", { name: "Something else: your own answer" });
@@ -20,7 +21,6 @@ try {
   // A settled question folds into the turn's steps (UI polish). The steps can fold shut again as the turn ends,
   // so open them until they stay open (at most 3 tries), then read how the question ended.
   const openSteps = async (label) => {
-    const worked = log.getByRole("button", { name: /^Worked\b/ }).last();
     const answered = log.getByText(`You answered: ${WORDS}`);
     for (let i = 0; i < 3 && !(await answered.isVisible()); i++) {
       if ((await worked.getAttribute("aria-expanded")) !== "true") await qa.click(worked, "Open the steps");
@@ -65,7 +65,9 @@ try {
 
   await qa.step("Reload keeps the answered question", async () => {
     await pg.reload();
-    await qa.waitFor(log.getByRole("button", { name: /^Worked\b/ }).last(), "The thread after reload", { timeout: 10000 });
+    // The first steps row can be replaced when the stored answer and its folded question arrive.
+    await qa.waitFor(log.locator("[data-answer-card]").last(), "The reply after reload", { timeout: 10000 });
+    await qa.waitFor(worked, "The thread after reload", { timeout: 10000 });
     await openSteps("The answered question after reload");
     await qa.check("The composer doesn't ask it again", async () => !(await asking.count()));
   });

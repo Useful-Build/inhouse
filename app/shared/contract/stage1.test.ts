@@ -15,7 +15,7 @@ import {
   ActionCardSchema, ActionChoiceSchema, ActionFilterSchema, ActionIdSchema, ActionStateSchema, AnswerActionInputSchema, AnswerQuestionInputSchema,
   CancelWhySchema, ChatEventSchema, ChatJobSchema, GuardrailSchema, JobIdSchema, JobOutcomeSchema, JobStateSchema, MessagePartSchema,
   PermissionIdSchema, PermissionSchema, QuestionIdSchema, QuestionSchema, QuestionStateSchema, RemovePermissionInputSchema,
-  ResolveActionInputSchema, TurnSourceSchema, UndoActionInputSchema,
+  ResolveActionInputSchema, TurnSourceSchema,
 } from './index.ts'
 
 const R = '0123456789abcdefABCDEF'
@@ -49,13 +49,12 @@ describe('ids (failure 2)', () => {
 })
 
 describe('inputs (failure 3)', () => {
-  it('answer, undo, resolve and remove take exactly their keys', () => {
+  it('answer, resolve and remove take exactly their keys', () => {
     expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 1 }).success).toBe(true)
     expect(AnswerActionInputSchema.safeParse({ choice: 'allow', ifRev: 1 }).success).toBe(false)
     expect(AnswerActionInputSchema.safeParse({ choice: 'once' }).success).toBe(false)
     // Revs start at 1, so an ifRev of 0 can never match.
     expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 0 }).success).toBe(false)
-    expect(UndoActionInputSchema.safeParse({ ifRev: 0 }).success).toBe(false)
     expect(ResolveActionInputSchema.safeParse({ outcome: 'sent', ifRev: 0 }).success).toBe(false)
     expect(RemovePermissionInputSchema.safeParse({ ifRev: 0 }).success).toBe(false)
     expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 1, grant: true }).success).toBe(false)
@@ -68,8 +67,6 @@ describe('inputs (failure 3)', () => {
     // Where it was answered: the chat or Approvals, nothing else.
     for (const from of ['chat', 'approvals']) expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 1, from }).success).toBe(true)
     for (const from of ['slack', 'Chat', '', null, 1]) expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 1, from }).success, String(from)).toBe(false)
-    expect(UndoActionInputSchema.safeParse({ ifRev: 2 }).success).toBe(true)
-    expect(UndoActionInputSchema.safeParse({}).success).toBe(false)
     expect(ResolveActionInputSchema.safeParse({ outcome: 'sent', ifRev: 3 }).success).toBe(true)
     expect(ResolveActionInputSchema.safeParse({ outcome: 'failed', ifRev: 3 }).success).toBe(true)
     expect(ResolveActionInputSchema.safeParse({ outcome: 'unknown', ifRev: 3 }).success).toBe(false)

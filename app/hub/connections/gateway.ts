@@ -89,12 +89,16 @@ function refusal<T>(scope: unknown, schema: { safeParse(v: unknown): { success: 
 /** A compiled connector's id or account names the slug (the reserved slugs; the schema holds the hub's own names). */
 const reservedByRegistry = (registry: Registry, slug: string) => registry.modules.some(m => m.id === slug || m.accountId === slug || m.accountId.split(':')[0] === slug)
 
+/** A compiled tool's name starts with the slug: a connection's `<slug>_<tool>` could take it, and the lists would drop it. */
+const startsCompiledName = (registry: Registry, slug: string) => [...registry.tools.keys()].some(name => name.startsWith(`${slug}_`))
+
 /** Route 161: the record (a new generation, untrusted, no credential), then the index. */
 export async function prepareConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: PrepareConnectionRequest): Promise<HubResult<ConnectionView>> {
   const r = refusal(scope, PrepareConnectionRequestSchema, req)
   if (!r.ok) return r.error
   const { slug, binding, actor, personal, rebind } = r.req
-  if (reservedByRegistry(deps.registry, slug)) return err('invalid_args', 'slug')
+  // A rebind is a connection that already holds its slug, so it stays repairable.
+  if (reservedByRegistry(deps.registry, slug) || (rebind === undefined && startsCompiledName(deps.registry, slug))) return err('invalid_args', 'slug')
   if (binding.transport === 'connector') {
     // A built connector: only one this deployment carries (its hosts and key place are its own reviewed config, so
     // the request names the id and nothing else), so nothing records a binding the hub can't call or check.
@@ -235,7 +239,25 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
   }
   const unlisted = await settledAnswer(deps.index().indexRemove(accountId, upTo))
   if (!unlisted.ok) return unlisted
+  if (removed.value.generation === 0) {
+    const relisted = await relist(deps, accountId)
+    if (!relisted.ok) return relisted
+  }
   return ok({ revoked: removed.value.revoked, generation: removed.value.generation })
+}
+
+/**
+ * After unlisting a lost object's entry: a prepare that ran since the object answered merged into that entry, so it went
+ * too. The record is read after the unlisting (a prepare that writes later than this read also indexes later, so it adds
+ * its own entry) and put back. No owner check: the Admin removing may not own the newer personal connection.
+ */
+async function relist(deps: ConnectionGatewayDeps, accountId: string): Promise<HubResult<null>> {
+  const now = await settledAnswer(deps.object(accountId).connectionSummary(accountId))
+  if (!now.ok) return now.error.code === 'unknown_tool' ? ok(null) : now
+  const added = await settledAnswer(deps.index().indexAdd({ accountId, slug: accountId.slice('mcp:'.length), generation: now.value.generation }))
+  if (!added.ok) return added
+  if (added.value === 'cap') log('hub_internal', { accountId, code: 'connection_unlisted_at_cap' })
+  return ok(null)
 }
 
 /**

@@ -1,4 +1,4 @@
-// Stage 1 PR 2 in the demo, on a phone (390px): running, finished (2 h 14 min), stopped-at-budget job cards and Cancel,
+// Demo long-job cards on a phone (390px): running, finished (18 min), stopped-at-budget job cards and Cancel,
 // in both themes, checked with axe and for horizontal overflow. Desktop: src/agent/mock-jobs.test.ts and e2e/real/job-card.spec.ts.
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'
@@ -18,7 +18,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/?demo#/chats/seasonal-restock')
     const finished = page.locator('[data-job-status="ended"]')
     await expect(finished.getByRole('heading', { name: 'Long job finished' })).toBeVisible()
-    await expect(finished).toContainText('Ran for 2 h 14 min.')
+    await expect(finished).toContainText('Ran for 18 min.')
     await checked(page, `demo-job-finished-phone-${theme}`)
 
     await page.goto('/?demo#/chats/catalog-audit')

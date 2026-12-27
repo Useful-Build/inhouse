@@ -1,6 +1,8 @@
 // The decided lists, pinned. Ways they could go wrong, written first:
-// - a tool is added to or dropped from the 19 by a code change rather than a decision (AskUserQuestion was taken out of
-//   the decided 20: nothing answers it, and the product asks through question_ask);
+// - a tool is added to or dropped from the list by a code change rather than a decision (AskUserQuestion was taken out
+//   of the decided 20: nothing answers it, and the product asks through question_ask);
+// - a tool that can't work here comes back (the MCP resource tools with no resource server, WaitForMcpServers with
+//   tool search on);
 // - a list holds a duplicate, so the count looks right with one missing;
 // - dataviz (turned off 2026-12-05) or another bundled skill becomes allowed, or one of ours is turned off;
 // - a skill outside ours becomes allowed.
@@ -15,10 +17,11 @@ const DECIDED_19 = [
   'Agent', 'Skill', 'ToolSearch', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TaskStop',
   'ListMcpResourcesTool', 'ReadMcpResourceTool', 'WaitForMcpServers',
 ]
+const CANNOT_WORK_HERE = ['ListMcpResourcesTool', 'ReadMcpResourceTool', 'WaitForMcpServers']
 
 describe('the decided lists', () => {
   it('the built-in tools are exactly the decided 19, without the ask tool nothing answers', () => {
-    expect([...BUILT_IN_TOOLS].sort()).toEqual([...DECIDED_19].sort())
+    expect([...BUILT_IN_TOOLS].sort()).toEqual(DECIDED_19.filter((t) => !CANNOT_WORK_HERE.includes(t)).sort())
   })
 
   it('our skills are one per file type (slides beside pdf, word and spreadsheet) plus the skill creator', () => {

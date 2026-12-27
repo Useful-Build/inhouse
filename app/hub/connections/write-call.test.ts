@@ -207,6 +207,66 @@ describe('mcpWriteVia: what the object\'s answer means', () => {
   })
 })
 
+describe('per-tool pin stamps at the hub core', () => {
+  it('a record stored without stamps lets only an exact pin through, and a change to one tool stamps the rest', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    const unstamped = record()
+    const { sharedRev: _shared, ...withoutShared } = unstamped
+    const tools = withoutShared.tools.map(({ rev: _rev, ...t }) => t)
+    w.store(ID).put('record', { ...withoutShared, tools })
+
+    const now = input()
+    expect(await via({ ...now, expect: { ...now.expect, policyRev: now.expect.policyRev - 1 } })).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
+    expect(await via(now)).toMatchObject({ ok: true })
+    expect(toolCalls(MODERN_OPEN)).toBe(1)
+
+    expect((await confirmModes(w, ID, { notes_search: 'ask' })).ok).toBe(true)
+    const stamped = record()
+    expect(stamped.policyRev).toBe(now.expect.policyRev + 1)
+    expect(stamped.sharedRev).toBe(now.expect.policyRev)
+    expect(stamped.tools.find(t => t.name === 'notes_write')!.rev).toBe(now.expect.policyRev)
+    expect(stamped.tools.find(t => t.name === 'notes_search')!.rev).toBe(stamped.policyRev)
+    expect(await via(input({ expect: now.expect }))).toMatchObject({ ok: true })
+    expect(toolCalls(MODERN_OPEN)).toBe(2)
+    expect(await via(input({ expect: { ...now.expect, policyRev: now.expect.policyRev - 1 } }))).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
+  })
+
+  it('a confirm that changes nothing leaves a held write\'s pin holding, so the write still goes once', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    const held = input()
+    expect((await confirmModes(w, ID, { notes_write: 'write' })).ok).toBe(true)
+    expect(record().policyRev).toBe(held.expect.policyRev + 1)
+    expect(await via(held)).toMatchObject({ ok: true })
+    expect(toolCalls(MODERN_OPEN)).toBe(1)
+  })
+
+  it('a reviewed tool removed by a list refuses its held write while another tool\'s pin still holds', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    expect((await confirmModes(w, ID, { notes_read: 'ask' })).ok).toBe(true)
+    const write = input()
+    const read: McpWriteInput = { ...write, tool: 'notes_read', args: { id: 'n1' }, expect: { ...write.expect, defHash: record().tools.find(t => t.name === 'notes_read')!.defHash } }
+    through = async (req, next) => {
+      const body = req.method === 'POST' ? ((await req.clone().json().catch(() => null)) as { method?: unknown } | null) : null
+      if (body?.method !== 'tools/list') return next(req)
+      const res = await next(req)
+      const page = (await res.json()) as { result?: { tools?: { name: string }[] } }
+      if (!page.result || !Array.isArray(page.result.tools)) return new Response(JSON.stringify(page), { status: res.status, headers: res.headers })
+      const tools = page.result.tools.filter(t => t.name !== 'notes_read')
+      return new Response(JSON.stringify({ ...page, result: { ...page.result, tools } }), { status: res.status, headers: res.headers })
+    }
+    w.clock.ms += LIST_TTL_MS + 1
+    const listed = await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })
+    expect(listed.ok).toBe(true)
+    expect(record().tools.find(t => t.name === 'notes_read')).toMatchObject({ hidden: 'gone' })
+
+    const before = toolCalls(MODERN_OPEN)
+    expect(await via(read)).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
+    expect(toolCalls(MODERN_OPEN)).toBe(before)
+    expect(await via(write)).toMatchObject({ ok: true })
+    expect(toolCalls(MODERN_OPEN)).toBe(before + 1)
+  })
+})
+
 describe('a stale list is listed again first', () => {
   it('past its ttlMs, the write lists, then goes out once on the new list', async () => {
     await prepareAndConfirm(MODERN_OPEN)

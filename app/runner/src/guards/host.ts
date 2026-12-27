@@ -9,7 +9,9 @@
 //   /work/<key>/outputs/   root:<group> 1770   the same
 // Anything root reads or writes inside inputs/ or outputs/ (the session's entries) opens it with O_NOFOLLOW or does it
 // as the session's uid: a session can put a symlink there.
-// Between sessions a folder is parked: root:root 0700, so no session user can reach it, whoever had it before.
+// Between sessions a folder is parked: root:root 0700, so no session user can reach it, whoever had it before. It
+// stays until the disk runs low (`makeRoom`). Then it may go whole: the chat's files come back from storage at its next
+// run, and nothing else in it is promised to last (a chat's next run may be in another container).
 //
 // Each pool user's own folders, outside the work tree (why: src/guards/paths.ts, USERS_ROOT):
 //   /users                 root 0755
@@ -20,8 +22,8 @@
 // They belong to the uid, not the chat: the wipe empties both (as the uid itself), so a uid's next session finds
 // nothing of the last one. What a chat keeps is its session folder, and its transcript in the session store.
 import { spawn } from 'node:child_process'
-import { chmodSync, lchownSync, lstatSync, readdirSync } from 'node:fs'
-import { chmod, chown, lchown, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmodSync, lchownSync, lstatSync, readdirSync, renameSync } from 'node:fs'
+import { chmod, chown, lchown, lstat, mkdir, readdir, readFile, rm, statfs, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BRAND_PLUGIN_NAME, brandSkillNameProblem, renderSkillFile, type BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { INPUTS, OUTPUTS, USERS_ROOT, WORK_ROOT, sessionPaths, userPaths } from './paths.ts'
@@ -43,6 +45,11 @@ export const ROOT_ENTRIES = new Set(['.claude', '.mcp.json'])
 export const GROUP_DIRS = [INPUTS, OUTPUTS]
 /** Writable by any user outside the work tree (checked by the image probe). */
 export const SHARED_WRITABLE = ['/tmp', '/var/tmp', '/dev/shm', '/dev/mqueue', '/run/lock']
+
+/** Under this much free space on the work disk, parked folders go before a start: a tenth of the container's 20 GB. */
+export const WORK_FREE_FLOOR_BYTES = 2 * 1024 ** 3
+/** Marks a folder being deleted. A session key has no `.`, so no session can be given this name meanwhile. */
+const GONE = '.gone-'
 
 /** A process: its four uids, whether its leader is a zombie, and how many threads it still has. */
 export type ProcEntry = { pid: number; uids: number[]; zombie: boolean; threads: number }
@@ -75,9 +82,14 @@ export type HostDeps = {
   runAsUser?: RunAsUser
   /** Runs the wipe's read-only look afterwards, as root. */
   runAsRoot?: RunAsRoot
+  /** Free space on the work disk. */
+  freeBytes?: () => Promise<number>
 }
 
 export class KillError extends Error {}
+export class DiskFullError extends Error {
+  override name = 'DiskFullError'
+}
 
 export function createSessionHost(deps: HostDeps): SessionHost {
   const workRoot = deps.workRoot ?? WORK_ROOT
@@ -95,6 +107,9 @@ export function createSessionHost(deps: HostDeps): SessionHost {
   const rootUid = deps.rootUid ?? 0
   const runAs = deps.runAsUser ?? runAsUser
   const runRoot = deps.runAsRoot ?? runAsRoot
+  const freeBytes = deps.freeBytes ?? (() => statfs(workRoot).then((s) => s.bavail * s.bsize))
+  /** The last `makeRoom`: they run one at a time, so no two delete the same folder. */
+  let madeRoom: Promise<unknown> = Promise.resolve()
   const mustBeRootDir = async (path: string) => {
     const st = await lstat(path)
     if (!st.isDirectory() || st.uid !== rootUid) throw new Error(`${path} must be a directory owned by root`)
@@ -214,6 +229,35 @@ export function createSessionHost(deps: HostDeps): SessionHost {
     await mustBeRootDir(p.workDir)
     await doChown(p.workDir, 0, 0)
     await chmod(p.workDir, 0o700)
+    // When it was parked: `makeRoom` deletes the longest parked first.
+    const at = new Date(now())
+    await utimes(p.workDir, at, at)
+  }
+
+  function makeRoom(busy: (sessionKey: string) => boolean): Promise<number> {
+    const next = madeRoom.then(() => deleteParked(busy))
+    // The caller gets the failure from `next`; the one after it still takes its turn.
+    madeRoom = next.catch(() => {})
+    return next
+  }
+
+  async function deleteParked(busy: (sessionKey: string) => boolean): Promise<number> {
+    if ((await freeBytes()) >= WORK_FREE_FLOOR_BYTES) return 0
+    await mustBeRootDir(workRoot)
+    const names = (await readdir(workRoot)).filter((name) => !busy(name))
+    const parked = await Promise.all(names.map(async (name) => ({ name, at: (await lstat(join(workRoot, name))).mtimeMs })))
+    let removed = 0
+    for (const { name } of parked.sort((a, b) => a.at - b.at)) {
+      // Asked again, with nothing awaited up to the rename: a start may have taken the folder since the listing. Once
+      // renamed, a start of that chat makes a fresh one, never the one being deleted.
+      if (busy(name)) continue
+      const gone = join(workRoot, name.startsWith(GONE) ? name : `${GONE}${name}`)
+      renameSync(join(workRoot, name), gone)
+      await rm(gone, { recursive: true, force: true })
+      removed++
+      if ((await freeBytes()) >= WORK_FREE_FLOOR_BYTES) return removed
+    }
+    throw new DiskFullError(`the work disk is still under ${WORK_FREE_FLOOR_BYTES} bytes free`)
   }
 
   /** Root's `.claude/`: removed if it's anything but what we made, then the stubs (re)made. */
@@ -277,7 +321,7 @@ export function createSessionHost(deps: HostDeps): SessionHost {
     }
   }
 
-  return { killAll, wipeUserFiles, wipeShared, prepareFolder, parkFolder, writeBrandPlugin }
+  return { killAll, wipeUserFiles, wipeShared, prepareFolder, parkFolder, makeRoom, writeBrandPlugin }
 }
 
 function existsOk(e: NodeJS.ErrnoException) {

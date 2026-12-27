@@ -3,8 +3,8 @@
 // inherit it), so the Worker under `wrangler dev` (given only the public JWKS, as a --var) and every spec agree on it.
 // The private key never leaves the test runner. The token itself comes from server/auth/test-issuer-mint.ts, the
 // one minting helper the seed and the unit tests use too, so every test token has the same claims.
-// The `ship` workflow's test-build mode (SHIP=1) starts the test build itself: it makes the key pair and passes the
-// private JWK as a file (TEST_ISSUER_PRIVATE_JWK_FILE) and the app's one origin as BASE_URL. Those win when set, so
+// A test build that playwright.config.ts didn't start (a deployed one) has its own key: whoever runs the specs passes
+// the private JWK as a file (TEST_ISSUER_PRIVATE_JWK_FILE) and the app's one origin as BASE_URL. Those win when set, so
 // `signIn` works there with no key from playwright.config.ts.
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -27,9 +27,9 @@ export const TEST_BUILD_HUB_CONFIG = 'wrangler.hub.test.jsonc'
 export const testBuildPort = () => Number(process.env.E2E_TEST_BUILD_PORT ?? 8787)
 
 const PRIVATE_ENV = 'INHOUSE_TEST_ISSUER_PRIVATE_JWK'
-/** A file holding this run's private JWK (with `kid` and `alg`), made by whoever started the test build (`ship.yml`). */
+/** A file holding this run's private JWK (with `kid` and `alg`), made by whoever deployed the test build. */
 const PRIVATE_FILE_ENV = 'TEST_ISSUER_PRIVATE_JWK_FILE'
-/** The app's origin, when the test build runs somewhere this process didn't configure (`ship.yml`). */
+/** The app's origin, when the run is told where the app is (a deployed test build, or `ship.yml`). */
 const ORIGIN_ENV = 'BASE_URL'
 const JWKS_ENV = 'INHOUSE_TEST_ISSUER_JWKS'
 

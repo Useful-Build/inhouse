@@ -376,9 +376,6 @@ export const AnswerActionInputSchema = z.object({
 }).strict().refine(a => (a.upTo === undefined) === (a.totals === undefined), { message: 'upTo and totals come together', path: ['totals'] })
   .refine(a => a.changeNote === undefined || a.choice === 'deny', { message: 'A change note goes with deny only', path: ['changeNote'] })
 
-/** `undoAction(id, ifRev)`: an approved action, before its claim. */
-export const UndoActionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
-
 /** What a person says about a "Needs a check" action. */
 export const ActionResolutionSchema = z.enum(['sent', 'failed'])
 export type ActionResolution = z.infer<typeof ActionResolutionSchema>

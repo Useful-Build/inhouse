@@ -157,29 +157,42 @@ describe('binding under any sequence (failures 1 and 2)', () => {
 describe('the last Admin (failure 4)', () => {
   type Op = { op: 'demote' | 'promote' | 'remove'; who: number; stale: boolean }
   const opArb = fc.record({ op: fc.constantFrom('demote' as const, 'promote' as const, 'remove' as const), who: fc.integer({ min: 0, max: 2 }), stale: fc.boolean() })
-  test.prop([fc.array(fc.constantFrom('member' as const, 'admin' as const), { minLength: 3, maxLength: 3 }), fc.array(opArb, { minLength: 1, maxLength: 15 }), fc.boolean()], { numRuns: 40 })(
-    'no sequence of role changes and removals (in turn or at once) leaves zero active Admins',
-    async (roles, ops, together) => {
-      await reset(db)
-      const k = uniq()
-      const team = roles.map(r => r)
-      team[0] = 'admin'
-      const ids: string[] = []
-      for (const [i, role] of team.entries()) ids.push(await person(stores, { email: `h${i}-${k}@example.test`, subject: `sh${i}-${k}`, role }))
-      const run = async (o: Op) => {
-        const r = (await row(ids[o.who]))!
-        const ifRev = o.stale ? r.rev - 1 : r.rev
-        if (o.op === 'remove') return stores.members.remove({ id: ids[o.who], ifRev }, at(ids[0]))
-        return stores.members.changeRole({ id: ids[o.who], role: o.op === 'promote' ? 'admin' : 'member', ifRev }, at(ids[0]))
-      }
-      if (together) await Promise.all(ops.map(run))
-      else for (const o of ops) {
-        await run(o)
+  const activeAdminIds = async () => (await db.prepare("SELECT id FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active' ORDER BY id").all<{ id: string }>()).results.map(r => r.id)
+  it('no sequence of role changes and removals (in turn or at once) leaves zero active Admins', async () => {
+    const actedBy = new Set<number>()
+    await fc.assert(fc.asyncProperty(
+      fc.array(fc.constantFrom('member' as const, 'admin' as const), { minLength: 3, maxLength: 3 }),
+      fc.array(opArb, { minLength: 1, maxLength: 15 }),
+      fc.boolean(),
+      async (roles, ops, together) => {
+        await reset(db)
+        const k = uniq()
+        const team = roles.map(r => r)
+        team[0] = 'admin'
+        const ids: string[] = []
+        for (const [i, role] of team.entries()) ids.push(await person(stores, { email: `h${i}-${k}@example.test`, subject: `sh${i}-${k}`, role }))
+        const run = async (o: Op, n: number) => {
+          const admins = await activeAdminIds()
+          expect(admins.length).toBeGreaterThan(0)
+          const caller = admins[n % admins.length]!
+          const r = (await row(ids[o.who]))!
+          const ifRev = o.stale ? r.rev - 1 : r.rev
+          const res = o.op === 'remove'
+            ? await stores.members.remove({ id: ids[o.who], ifRev }, at(caller))
+            : await stores.members.changeRole({ id: ids[o.who], role: o.op === 'promote' ? 'admin' : 'member', ifRev }, at(caller))
+          if ('ok' in res) actedBy.add(ids.indexOf(caller))
+          return res
+        }
+        if (together) await Promise.all(ops.map((o, i) => run(o, i)))
+        else for (const [i, o] of ops.entries()) {
+          await run(o, i)
+          expect(await activeAdmins()).toBeGreaterThanOrEqual(1)
+        }
         expect(await activeAdmins()).toBeGreaterThanOrEqual(1)
-      }
-      expect(await activeAdmins()).toBeGreaterThanOrEqual(1)
-    },
-  )
+      },
+    ), { numRuns: 40 })
+    expect(actedBy.size).toBeGreaterThan(1)
+  })
 
   it('two Admins demoting each other at once leave one', async () => {
     const k = uniq()

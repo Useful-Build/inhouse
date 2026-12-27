@@ -30,7 +30,7 @@ const fake = vi.hoisted(() => ({
 vi.mock('../../agent', () => ({
   agent: {
     actions: fake.actions, questions: fake.questions, answerQuestion: fake.answerQuestion, permissions: fake.permissions, removePermission: fake.removePermission,
-    action: vi.fn(), answerAction: fake.answerAction, undoAction: vi.fn(), resolveAction: vi.fn(), onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
+    action: vi.fn(), answerAction: fake.answerAction, resolveAction: vi.fn(), onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     onChanged: (lists: readonly string[], l: () => void) => { const e = { lists, l }; fake.changed.add(e); return () => { fake.changed.delete(e) } },
     me: () => ({ memberId: 'm_Admin' }),
   },

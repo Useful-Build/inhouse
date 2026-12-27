@@ -10,6 +10,8 @@
 // - the wipe empties those folders as root, by path, rather than as the uid;
 // - a file someone other than a session user owns is handed to the session;
 // - a parked folder stays open to the last session's group;
+// - a low disk deletes the folder of a session that is running or kept, or one a start took mid-way, or deletes more
+//   than it has to, or lets the start go on when it is still low;
 // - the wipe removes another user's files, follows a symlink, or misses the user's files deeper down;
 // - killAll returns while a process of the uid is still alive (zombies aside), or loops forever on one that won't die;
 // - killAll skips its kill(-1) because the first listing looked empty, or calls a zombie leader whose other threads
@@ -38,6 +40,8 @@ import {
   STUB_DIRS,
   STUB_FILES,
   SYSV_BATCH,
+  WORK_FREE_FLOOR_BYTES,
+  DiskFullError,
   createSessionHost,
   emptyOwn,
   parkAllFolders,
@@ -51,7 +55,7 @@ import {
   type RunAsUser,
 } from '../../src/guards/host.ts'
 import { userPaths } from '../../src/guards/paths.ts'
-import type { PoolUser } from '../../src/guards/users.ts'
+import { createSessionPool, type PoolUser } from '../../src/guards/users.ts'
 
 const me = process.getuid!()
 const myGid = process.getgid!()
@@ -263,6 +267,75 @@ describe('session folders', () => {
     mkdirSync(join(dir, 'real'))
     symlinkSync(join(dir, 'real'), root)
     await expect(host().prepareFolder('chat1', user)).rejects.toThrow(/owned by root/)
+  })
+})
+
+describe('a low work disk', () => {
+  /** A host over the temp work root whose disk has room only once `enough` says so; parked times count up. */
+  const lowHost = (enough: () => boolean) => {
+    let clock = 0
+    return createSessionHost({
+      workRoot: root,
+      usersRoot: users,
+      poolUids: new Set([me]),
+      rootUid: me,
+      chown: async () => {},
+      lchown: async () => {},
+      sharedWritable: [],
+      procDir: join(dir, 'proc'),
+      listProcs: async () => [],
+      killAsUser: async () => {},
+      runAsUser: async () => ({ code: 0, stdout: '' }),
+      runAsRoot: async () => ({ code: 0, stdout: '' }),
+      now: () => (clock += 1_000),
+      freeBytes: async () => (enough() ? WORK_FREE_FLOOR_BYTES : WORK_FREE_FLOOR_BYTES - 1),
+    })
+  }
+  const park = async (h: ReturnType<typeof lowHost>, ...keys: string[]) => {
+    for (const key of keys) {
+      const { workDir } = await h.prepareFolder(key, user)
+      writeFileSync(join(workDir, 'outputs', 'report.csv'), 'a,b')
+      await h.parkFolder(key)
+    }
+  }
+
+  it('deletes the idle folders and leaves the one in use', async () => {
+    const h = lowHost(() => readdirSync(root).length === 1)
+    await park(h, 'inuse', 'idle1', 'idle2')
+    await expect(h.makeRoom((key) => key === 'inuse')).resolves.toBe(2)
+    expect(readdirSync(root)).toEqual(['inuse'])
+  })
+
+  it('deletes the longest parked first and stops once there is room', async () => {
+    const h = lowHost(() => readdirSync(root).length === 2)
+    await park(h, 'c', 'a', 'b')
+    await expect(h.makeRoom(() => false)).resolves.toBe(1)
+    expect(readdirSync(root).sort()).toEqual(['a', 'b'])
+  })
+
+  it('leaves a folder that a start takes while others are being deleted', async () => {
+    const busy = new Set<string>()
+    const h = lowHost(() => {
+      if (readdirSync(root).length < 2) busy.add('second')
+      return false
+    })
+    await park(h, 'first', 'second')
+    await expect(h.makeRoom((key) => busy.has(key))).rejects.toThrow(DiskFullError)
+    expect(readdirSync(root)).toEqual(['second'])
+  })
+
+  it("never deletes a running or a kept session's folder, and refuses the start while the disk stays low", async () => {
+    let low = false
+    const h = lowHost(() => !low)
+    const p = createSessionPool([1, 2, 3, 4].map((i) => ({ user: `s0${i}`, uid: 30000 + i, gid: 30000 + i })), h, () => {})
+    await p.allocate('running')
+    const kept = await p.allocate('kept')
+    await p.wipeShared('kept', kept)
+    await p.release('parked', await p.allocate('parked'))
+    low = true
+    await expect(p.allocate('next')).rejects.toThrow(DiskFullError)
+    expect(readdirSync(root).sort()).toEqual(['kept', 'running'])
+    expect(p.state().free).toHaveLength(2)
   })
 })
 

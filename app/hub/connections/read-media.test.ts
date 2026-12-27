@@ -10,6 +10,9 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
 import { objectOps } from './hooks'
 import { connectionReads } from './read'
+import type { ConnectionRecord } from './record'
+import { writeResultOf } from './write'
+import { WriteResultSchema } from '../index/schemas'
 import { MAX_RESULT_BYTES } from '../registry/registry'
 
 import { ConnWorld, answering, connectTools } from './testing/kit'
@@ -20,7 +23,7 @@ const BUCKET = 'media-bucket.storage.example'
 // The fixture's open server, reviewed for media: its one read names full files under `full_url`.
 vi.mock('../connectors/mcp/manifests/index', async importOriginal => {
   const real = await importOriginal<typeof import('../connectors/mcp/manifests/index')>()
-  const manifests = [...real.MANIFESTS, { endpoint: 'https://modern.mcp-fixtures.example.com/open/mcp', settings: {}, tools: {}, mediaHosts: ['media-bucket.storage.example'], mediaFields: { notes_search: ['full_url'] } }]
+  const manifests = [...real.MANIFESTS, { endpoint: 'https://modern.mcp-fixtures.example.com/open/mcp', settings: {}, tools: {}, mediaHosts: ['media-bucket.storage.example'], mediaFields: { notes_search: ['full_url'], notes_write: ['full_url'] } }]
   return { ...real, loadManifests: async () => manifests }
 })
 
@@ -61,7 +64,8 @@ describe('a reviewed read hands its full files on beside the answer', () => {
     const { media, ...read } = r.value
     expect(media).toEqual({ hosts: [BUCKET], urls: [file(1).full_url] })
     expect(read.structuredContent).toBeUndefined()
-    expect(read.texts.at(-1)).toMatch(/^cut here: \d+ more bytes$/)
+    expect(read.cutBytes).toBeGreaterThan(0)
+    expect(read.texts.join('')).not.toContain('cut here')
     expect(read.texts.join('')).not.toContain(file(1).full_url)
     expect(new TextEncoder().encode(JSON.stringify(read)).byteLength).toBeLessThanOrEqual(MAX_RESULT_BYTES)
   })
@@ -96,5 +100,43 @@ describe('a reviewed read hands its full files on beside the answer', () => {
     const r = await reads().call('notes_notes_search', { query: 'fern' })
     expect(r).toMatchObject({ ok: true })
     expect(r.ok && 'media' in r.value).toBe(false)
+  })
+})
+
+describe("a reviewed tool's inline pictures ride beside the answer", () => {
+  const inline = { content: [{ type: 'text', text: 'made it' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] }
+
+  it('a read hands them on in their own field, with no address needed; a script\'s read takes none', async () => {
+    await ready('studio', REVIEWED)
+    through = answering(inline)
+    expect(await reads().call('studio_notes_search', { query: 'fern' })).toEqual({ ok: true, value: { texts: ['made it'], dropped: 0, pictures: ['AAAA'] } })
+    const script = await reads().call('studio_notes_search', { query: 'fern' }, { budget: { bytes: 1024 * 1024, ms: 20_000 } })
+    expect(script).toMatchObject({ ok: true, value: { dropped: 1 } })
+    expect(script.ok && 'pictures' in script.value).toBe(false)
+  })
+
+  it('a server with no review keeps none, and counts each as dropped', async () => {
+    await ready('notes', `https://${HOSTS.legacy}/mcp`)
+    through = answering(inline)
+    const r = await reads().call('notes_notes_search', { query: 'fern' })
+    expect(r).toMatchObject({ ok: true, value: { texts: ['made it'], dropped: 1 } })
+    expect(r.ok && 'pictures' in r.value).toBe(false)
+  })
+})
+
+describe('an approved write hands its full files on with its result', () => {
+  it('a reviewed tool\'s write result carries the files, in the shape the write gateway takes', async () => {
+    await connectTools(w, { slug: 'studio', url: REVIEWED, modes: { notes_write: 'write', notes_search: 'read' } })
+    const r = w.raw('mcp:studio') as ConnectionRecord
+    const tool = r.tools.find(t => t.name === 'notes_write')!
+    const made = both({ concepts: [file(1)] })
+    through = answering({ ...made, content: [...made.content, { type: 'image', data: 'AAAA' }] })
+    const res = await w.core('mcp:studio').connectionCall('mcp:studio', {
+      kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'make it' },
+      expect: { generation: r.generation, defHash: tool.defHash, policyRev: r.policyRev, authority: 'approval' },
+    })
+    const mapped = writeResultOf('studio_notes_write', res)
+    expect(mapped).toMatchObject({ ok: true, value: { media: { hosts: [BUCKET], urls: [file(1).full_url] }, pictures: ['AAAA'] } })
+    expect(WriteResultSchema.safeParse(mapped).success).toBe(true)
   })
 })

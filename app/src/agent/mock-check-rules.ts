@@ -18,7 +18,7 @@ const SAMPLE: readonly CheckRule[] = rulesRaw.rules.map(r => {
 const same = (a: AddCheckRule, b: AddCheckRule) => a.kind === b.kind && a.words === b.words && [...a.skus].sort().join('\n') === [...b.skus].sort().join('\n')
 
 export class MockCheckRules {
-  private readonly host: { meId: string; now: () => Instant; /** The scenario's brand has had a check, so its team can have made rules. */ checked: () => boolean }
+  private readonly host: { meId: string; record: (added: boolean) => void; now: () => Instant; /** The scenario's brand has had a check, so its team can have made rules. */ checked: () => boolean }
   private made: CheckRule[] = []
   private readonly removed = new Set<string>()
   private n = 0
@@ -33,7 +33,12 @@ export class MockCheckRules {
     if (open.length >= CHECK_RULES_MAX) return null
     const made: CheckRule = { ...rule, id: `cr_made${String(++this.n).padStart(18, '0')}`, by: this.host.meId, at: this.host.now() }
     this.made = [made, ...this.made]
+    this.host.record(true)
     return { rule: made, added: true }
   }
-  remove(id: string): void { this.removed.add(id) }
+  remove(id: string): void {
+    if (!this.list().some(r => r.id === id)) return
+    this.removed.add(id)
+    this.host.record(false)
+  }
 }

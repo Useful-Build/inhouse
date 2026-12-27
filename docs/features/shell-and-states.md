@@ -11,7 +11,10 @@ Product build: startup and initial loading screen
             the read returns 503 and the load error with Retry replaces the requested page. The screen has no sample
             names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
             the absence of the demo clock). The logo stands in the middle over the status (next entry).
-  Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
+            Across a release, an open tab ignores new fields on account and permission records, skill pages and
+            references, and the export size check. Known permissions must still be booleans.
+  Covered:  src/agent/http/client.test.ts (new fields on account, skill and export answers),
+            e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
             then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
             that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
 
@@ -214,8 +217,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             the bell and a chat's job read on their notice and a reopen and not on a timer),
             src/state/store-live.late-cards.test.ts (only the named chats are read again), src/state/page-reads.test.ts
             (a page change reads its own list, never the bell),
-            src/screens/chat/ChatQuestion.test.ts and ComposerQuestion.test.ts (a question answered elsewhere leaves the composer and the thread says how it ended),
-            src/screens/approvals/open-questions.test.ts and agent-asks.test.ts (one shared read; a question asked
+            src/screens/chat/ChatQuestion.test.ts and src/screens/chat/ComposerQuestion.test.ts (a question answered elsewhere leaves the composer and the thread says how it ended),
+            src/screens/approvals/open-questions.test.ts and src/screens/approvals/agent-asks.test.ts (one shared read; a question asked
             mid-read still shows), src/screens/chat/AskCard.test.ts (one list read for every open card),
             server/do/brand-agent/asks.test.ts (one notice per new revision; the send's end delivers at once),
             server/questions/questions.test.ts (the expiry's bell row before its notice), e2e/api/socket.spec.ts (the
@@ -429,7 +432,7 @@ Sidebar
             `faint`, while dragging; both handles' line is one rule in `src/index.css`), a drag, ArrowLeft and ArrowRight by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel
             width when the window resizes; Home or Enter on the handle, or a drag well past 200px, collapses it to the
             rail as the button does (the choice is kept the same way); the page's column, the room windows center in and
-            the Skyspace cove follow it; the width is kept in this browser and comes back after a collapse and a reload;
+            the Skyspace cove follow it, with both curves inside the main column; the width is kept in this browser and comes back after a collapse and a reload;
             the rail has no handle and the phone drawer keeps its own width; on desktop windows center in the room right
             of the sidebar; Approvals' count adds (Stage 1 M2-H, the product) the action cards that wait on this person
             (an answer or a resolve their card's `can` allows, never an admin's view of a member's card) and their open
@@ -504,7 +507,7 @@ Trace window
             tool call keeps the runner's measured length on its step (clamped to the trace's length); a tool
             step with `outcome: 'error'` renders as failed in both views (`Failed after ...`, or just `Failed` when the
             step has no measured time, `Problems`/`Errors` count, destructive bar/text); the plain view says only "This
-            step ran into a problem" and Technical shows its capped `errorText`, scrubbed of credentials (a vendor key, a bearer token, the Worker's own secret values) when it is stored and again when it is read, so an older row reads scrubbed too; a write whose own answer is `failed` or
+            step ran into a problem" and Technical shows its capped `errorText`, scrubbed of credentials (a vendor key, a bearer token, the Worker's own secret values) when it is stored and again when it is read, so an older row reads scrubbed too, with any marker a cut would split in half dropped; a write whose own answer is `failed` or
             `needs_check` counts as failed (the server's words are its `errorText`); a call a hook denied counts once
             (its `fail` step); a deferred call's result pairs onto the asking turn's step; a result over the runner's
             cap keeps its error flag; Replay maps `t` to pending, running, or done and updates stats and playhead; an
@@ -537,9 +540,11 @@ Notifications
               question asked of the admins); turns read and stops waiting once the question is answered anywhere (its
               chat, its card, Approvals), expires or is withdrawn (`server/notices/settle.ts` in the question's own batch)
             - "Approval waiting" (an admins card, to every active admin) and "Approval sent back" (a card back to
-              waiting): turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn,
-              expired). A card withdrawn after it was approved (its connection or rules changed, a pause) sends its
-              own "Approval sent back", which stays unread: the write didn't go out. "A send needs a check" (a late answer that says which part was done rewrites its words to the card's, with no
+              waiting): both say they wait while the card does, so "You're all caught up" never shows over them, and
+              turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn, expired). A list
+              stopped part way whose items moved to a new card settles with that card. "A change needs a check" waits the
+              same way until a person says what happened. A card withdrawn after it was approved (its connection or rules changed, a pause) sends its
+              own "Approval sent back", which stays unread: the write didn't go out. "A change needs a check" (a late answer that says which part was done rewrites its words to the card's, with no
               second notice): once it's
               resolved. Each card change reaches the deliver task
               (`server/do/brand-agent/asks.ts`), which marks them and tells the bells
@@ -556,10 +561,9 @@ Notifications
             one approved on Approvals: the count drops at once), server/questions/questions.test.ts and
             server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and
             src/agent/mock.questions-ceiling.test.ts (the demo)
-  Gaps:     a batch's "Approval sent back" for items moved to a new card (`stopped:` key) isn't marked read when that
-            card is answered; notices that settled before this release stay unread until opened or Mark all as
-            read; a question closed while loading the open list, or an "Approval waiting" written just after the card
-            was answered, doesn't refresh open bells or stays unread (#1948)
+  Gaps:     notices written before this release don't say they wait, and ones that settled before it stay unread until
+            opened or Mark all as read; a question closed while loading the open list, or answered after it closed,
+            doesn't refresh open bells
 
 Crashes and error reports
   Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown
@@ -600,7 +604,8 @@ Old tab after a deploy
             must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
             (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
             release, then drops the older shape (route 84 did so with a header, now retired)
-  Covered:  e2e/route-chunk-failure.spec.ts (a read-ahead's failure keeps the tab, the visit reloads),
+  Covered:  e2e/route-chunk-failure.spec.ts (a failed read-ahead keeps typed search text, a failed visit reloads
+            even while Settings is still loading in the background),
             src/shell/page-chunks.test.ts (which failures count as only read ahead),
             src/shell/chunk-reload.test.ts (a held file, one reload)
   Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file)
@@ -742,7 +747,9 @@ PHONE=1
 Visual and a11y
   Path:     every state in `e2e/states.ts`
   Selector: screenshot, axe
-  Expected: visual shots match the Linux baselines in light and dark; axe finds no new WCAG 2.1 A or AA issue
+  Expected: visual shots match the Linux baselines in light and dark; axe finds no new WCAG 2.1 A or AA issue. The page
+            shots let 100 pixels change; the sidebar's Approvals and bell badges, its foot divider and each bell row's
+            mark have their own shots that let none (desktop)
   Covered:  e2e/visual.spec.ts, e2e/a11y.spec.ts
 
 Motion (30 fps)

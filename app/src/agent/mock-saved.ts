@@ -149,7 +149,10 @@ const isTeamLine = (l: unknown): l is MemoryLine =>
   isRec(l) && str(l.key) && l.key.length > 0 && str(l.text) && l.text.length > 0 && str(l.source)
   && typeof l.rev === 'number' && Number.isInteger(l.rev) && l.rev >= 1 && (l.at === undefined || isInstant(l.at))
 /** The saved line with only the fields a team line carries (no forgotten or waiting mark: where it's kept says that). */
-const teamLineOf = (l: MemoryLine): MemoryLine => ({ key: l.key, text: l.text, source: l.source, ...(l.at ? { at: l.at } : {}), rev: l.rev, scope: 'brand' })
+const teamLineOf = (l: MemoryLine): MemoryLine => ({
+  key: l.key, text: l.text, source: l.source, ...(l.at ? { at: l.at } : {}), rev: l.rev, scope: 'brand',
+  ...(isRec(l.previous) && str(l.previous.text) && str(l.previous.approvedBy) && isInstant(l.previous.at) ? { previous: l.previous } : {}),
+})
 /** The same for a line that waits, with what is proposed on it. */
 const waitingLineOf = (l: MemoryLine): MemoryLine => ({ ...teamLineOf(l), ...(str(l.proposed) ? { proposed: l.proposed } : l.retiring === true ? { retiring: true as const } : {}) })
 /** A first-run server: the sample team. */
@@ -329,7 +332,7 @@ export type Script = {
    */
   helpers?: { list: readonly { name: string; work: HelperWork }[]; beats: readonly HelperBeat[] }
   /** Files the answer saves (demo-files.ts), each a `file` event after its parts, as the server sends one per saved output. */
-  files?: readonly { fileId: string; name: string; bytes: number; contentType: string; preview?: { pages: number } }[]
+  files?: readonly { fileId: string; name: string; bytes: number; contentType: string; preview?: { pages: number }; parts?: number }[]
   /**
    * A check-back the answer sets (the product's check_back tool): once the turn ends done, the chat opens again by itself
    * `afterMs` later with a check-back turn whose answer is `then`. `note` is that turn's text (the server's own words,

@@ -97,12 +97,22 @@ describe('the connection door', () => {
     const made = await door.connect(desk)
     let slept = 0
     const sleep = async () => {
-      if (++slept === 2) f.listed.tools[2]!.hidden = 'changed'
+      if (++slept === 2) f.listed.tools[2]!.defHash = 'h2-ticket_reply'
     }
     await door.waitChanged(made, 'ticket_reply', { sleep, deadlineMs: 60_000, everyMs: 1 })
-    expect(made.tools.ticket_reply).toBe('changed')
+    expect(made.tools.ticket_reply).toBe('write')
     const never = await door.waitChanged(made, 'ticket_get', { sleep: async () => {}, deadlineMs: 0 }).catch((e: unknown) => e)
     expect(never).toBeInstanceOf(DoorRefusal)
+  })
+
+  it('does not take a changed definition that also hid the tool as updated', async () => {
+    const f = fakeApi()
+    const door = connectionDoor(f.api)
+    const made = await door.connect(desk)
+    f.listed.tools[2]!.defHash = 'h2-ticket_reply'
+    f.listed.tools[2]!.hidden = 'changed'
+    const err = await door.waitChanged(made, 'ticket_reply', { sleep: async () => {}, deadlineMs: 0 }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(DoorRefusal)
   })
 
   it('removes (a connection already gone is fine), and every slug is fresh', async () => {

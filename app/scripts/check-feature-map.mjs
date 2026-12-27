@@ -1,6 +1,7 @@
 // ci's changes job (every event, the merge queue too): the feature map stays true and findable. The root index links
 // one file per area under docs/features/, and across the index and those files:
-//   1. every path a `Covered:` field names exists (paths are relative to app/, as the specs name them);
+//   1. every path a `Covered:` field names exists (paths are relative to app/, as the specs name them), and it names no
+//      spec or test without its folder;
 //   2. every Playwright spec under app/e2e/ is named by its path somewhere, or listed under the index's
 //      "## Unmapped specs" heading (and a listed spec must exist and be named nowhere else);
 //   3. no brace shorthand in a path (`e2e/api/{a,b}.spec.ts`): a grep for one spec's path must find it;
@@ -15,6 +16,8 @@ import { pathToFileURL } from 'node:url'
 export const MAX_LINE = 1000
 // Longer extensions first and a word end after, so `Today.tsx` is read whole, never as `Today.ts` (nor `a.json` as `a.js`).
 const PATH = /(?<![\w/.-])(?:app\/)?((?:e2e|src|server|shared|hub|runner|ops|evals|build-support|scripts|test|worker)\/[\w./@[\]-]+\.(?:tsx|ts|mts|mjs|jsonc|json|js|md)(?!\w))/g
+// A spec or test file with no folder before it: no existence check would read it, and a grep for its path misses it.
+const BARE_TEST = /(?<![\w/.@[\]-])[\w.@[\]-]+\.(?:test|spec)\.(?:tsx|ts|mts|mjs|js)(?!\w)/g
 const BRACES = /`[^`\s]*\/[^`\s]*\{[^`}]*,[^`}]*\}[^`\s]*`/g
 const UNMAPPED = /^## Unmapped specs\s*$/m
 
@@ -56,6 +59,9 @@ export function checkMap({ files, specs, exists, featureFiles, linked }) {
     for (const field of coveredFields(f.text)) {
       for (const m of field.text.matchAll(PATH)) {
         if (!exists(m[1])) errors.push(`${f.name}:${field.line}: Covered names ${m[1]}, which doesn't exist`)
+      }
+      for (const [name] of field.text.matchAll(BARE_TEST)) {
+        errors.push(`${f.name}:${field.line}: Covered names ${name} without its folder: write its path from app/`)
       }
     }
   }

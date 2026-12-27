@@ -722,7 +722,7 @@ except ImportError as e:
 lib = "/opt/inhouse/lib/chart.umd.min.js"
 print("CHARTJS=%s writable=%s" % (hashlib.sha256(open(lib, "rb").read()).hexdigest(), os.access(lib, os.W_OK) or os.access(os.path.dirname(lib), os.W_OK)))
 `
-const CHARTJS_SHA256 = '87364cc2b2a76a6684929e7d6b80b18a897794db38400caff1fcf1791c6925d2'
+const CHARTJS_SHA256 = 'c17f2ce49fb9c71ef7fb39c03f868804ac5ab34730149976eebe6b7f807bef0c'
 
 async function probeImageTools() {
   const wd = sessionPaths('p-tools').workDir
@@ -1910,10 +1910,26 @@ async function probeStopEndsHelpers() {
   record('helpers-stop.helper-asks-nothing-more', after.length === 0, `helper requests after the stop ${shown(after)}`)
 }
 
-/** An MCP call that takes 150 s comes back inline: not moved to the background, not cut at 60 s or 120 s. */
-async function probeSlowTool() {
+/**
+ * An MCP call that takes 150 s comes back inline: not moved to the background, not cut at 60 s or 120 s.
+ * It starts before the probes that do not inspect the root's live sessions and is awaited where it used to run, so
+ * its 150 s wait overlaps about 80 s of proxy, direct and helper probes instead of adding to the job's wall time.
+ */
+function startSlowTool() {
   const t0 = Date.now()
-  const run = await startRun({ chatId: 'p-slow-tool', script: { steps: [() => ({ tool: `mcp__${INHOUSE_MCP_SERVER}__${SLOW_TOOL}`, input: {} })] } }).done
+  const { done } = startRun({ chatId: 'p-slow-tool', script: { steps: [() => ({ tool: `mcp__${INHOUSE_MCP_SERVER}__${SLOW_TOOL}`, input: {} })] } })
+  // finishSlowTool awaits it much later; without a handler until then, a failed start would stop the whole script.
+  done.catch(() => undefined)
+  return { t0, done }
+}
+
+/** The slow call is waiting at the egress, so the CLI is up and the probes that load the proxy can't slow its start. */
+async function slowToolWaiting() {
+  await waitUntil(() => egress.toolCalls.some((c) => c.name === SLOW_TOOL), 'the slow tool call to reach the egress')
+}
+
+async function finishSlowTool({ t0, done }: ReturnType<typeof startSlowTool>) {
+  const run = await done
   checkRun('slow-tool', run, [])
   const res = result(run, 0)
   record('slow-tool.returns-inline', res !== undefined && !res.isError && res.text.includes(SLOW_TOOL_ANSWER) && Date.now() - t0 >= SLOW_TOOL_MS, `after ${Date.now() - t0} ms: ${shown(res)}`)
@@ -2136,6 +2152,10 @@ await step('deck-preview', probeDeckPreview)
 await step('code-review', probeCodeReview)
 await step('isolation', probeIsolation)
 await step('process-limit', probeProcessLimit)
+// After the isolation and process-limit probes (which expect no other live sessions), and before the proxy,
+// direct and helper probes, which each use their own session and run with the pool's 64 users.
+const slowTool = startSlowTool()
+await step('slow-tool-start', slowToolWaiting)
 await step('proxy-callers', probeProxyCallers)
 await step('direct', probeDirect)
 await step('inhouse-tools', probeInhouseTools)
@@ -2146,7 +2166,7 @@ await step('no-helpers-and-actions', probeNoHelpersAndActions)
 await step('helpers-cap', probeHelperConcurrency)
 await step('helpers-stop', probeStopEndsHelpers)
 await step('helpers-resume', probeHelpersOnResume)
-await step('slow-tool', probeSlowTool)
+await step('slow-tool', () => finishSlowTool(slowTool))
 await step('sysv', probeSysV)
 await step('closed-folder', probeClosedFolder)
 await step('zombie-leader', probeZombieLeader)
