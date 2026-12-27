@@ -721,10 +721,11 @@ describe('live frames (the live lane)', () => {
     await attach(h, paging, a.runId)
     expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'p7', h.turn(a.turnId).runner_last_seq)] })).toEqual({ followed: false })
     expect([lives(theirs), lives(admins), lives(paging)]).toEqual([[], [], []])
-    // Caught up by its re-attach: the next frame reaches it, and still none of the others.
+    // Caught up by its re-attach: the words held so far, then the next frame reaches it, and still none of the others.
     await attach(h, paging, a.runId, 8)
-    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'p7', h.turn(a.turnId).runner_last_seq)] })).toEqual({ followed: true })
-    expect(lives(paging)).toHaveLength(1)
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(2, '!', h.turn(a.turnId).runner_last_seq)] })).toEqual({ followed: true })
+    const frame = (offset: number, t: string) => ({ type: 'live', runId: a.runId, frames: [{ kind: 'text', turnId: a.turnId, block: 0, offset, text: t }] })
+    expect(lives(paging)).toEqual([frame(0, 'p7'), frame(2, '!')])
     expect([lives(theirs), lives(admins)]).toEqual([[], []])
   }, { burst: 4 }))
 
