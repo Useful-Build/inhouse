@@ -58,7 +58,10 @@ export type HubErrorCode =
   | 'not_built'
 
 /** `message` is a fixed text per code plus safe names. Never an upstream body, header, token, secret or argument. */
-export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: number }
+/** Every step a failed lookup may name: `lookup`, then the hub's own words or GraphQL error codes. */
+export const LOOKUP_STEP = /^lookup(?: [A-Za-z_]{1,64}(?:,[A-Za-z_]{1,64}){0,10})?$/
+/** `step`: where the lookup before a write failed, for the hub's log (errors.ts `lookupError`, its only maker). The product doesn't read it. */
+export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: number; step?: string }
 
 export type HubResult<T> = { ok: true; value: T } | { ok: false; error: HubError }
 

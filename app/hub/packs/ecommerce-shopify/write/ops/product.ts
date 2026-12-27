@@ -14,7 +14,7 @@
 // - https://shopify.dev/docs/api/admin-graphql/latest/mutations/productUpdate and .../enums/ProductStatus
 import { z } from 'zod'
 import type { WriteResult } from '../../../../index/contract'
-import { hubError } from '../../../../index/errors'
+import { hubError, lookupError } from '../../../../index/errors'
 import { writeErr } from '../provider'
 import { rootOutcome, type LookupVerdict, type ShopifyWriteKey, type ShopifyWriteOp } from './types'
 
@@ -28,16 +28,17 @@ export const SellingArgsSchema = z.strictObject({ productId: z.string().regex(PR
 export type SellingArgs = z.infer<typeof SellingArgsSchema>
 
 const obj = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null)
-const refuse = (code: 'upstream_rejected' | 'upstream_unavailable', detail: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError(code, detail), sent: 'no' } })
+const refuse = (detail: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } })
+const unread: LookupVerdict<never> = { ok: false, result: { ok: false, error: lookupError('upstream_unavailable'), sent: 'no' } }
 const finish = (outcome: ReturnType<typeof rootOutcome>, ref: string): WriteResult =>
   outcome === 'done' ? { ok: true, value: { ref } } : outcome === 'refused' ? writeErr('upstream_rejected', 'no') : writeErr('upstream_unavailable', 'unknown')
 
 /** The node a lookup asked for with `field` at `from`, or why the write to `to` isn't sent. */
 function startsFrom(node: unknown, id: string, field: 'inventoryPolicy' | 'status', from: string, to: string): LookupVerdict<Record<string, unknown>> {
-  if (node === null) return refuse('upstream_rejected', 'not_found')
+  if (node === null) return refuse('not_found')
   const n = obj(node)
-  if (n?.id !== id || typeof n[field] !== 'string') return refuse('upstream_unavailable', 'lookup')
-  return n[field] === from ? { ok: true, value: n } : refuse('upstream_rejected', n[field] === to ? 'already' : 'changed')
+  if (n?.id !== id || typeof n[field] !== 'string') return unread
+  return n[field] === from ? { ok: true, value: n } : refuse(n[field] === to ? 'already' : 'changed')
 }
 
 export const VARIANT_POLICY_QUERY = `query VariantInventoryPolicy($id: ID!) {
@@ -73,7 +74,7 @@ function overselling<K extends ShopifyWriteKey>(key: K, name: string, from: Poli
         const v = startsFrom(data.productVariant, a.variantId, 'inventoryPolicy', from, to)
         if (!v.ok) return v
         const productId = obj(v.value.product)?.id
-        return typeof productId === 'string' && PRODUCT_GID.test(productId) ? { ok: true, value: { productId } } : refuse('upstream_unavailable', 'lookup')
+        return typeof productId === 'string' && PRODUCT_GID.test(productId) ? { ok: true, value: { productId } } : unread
       },
     },
     document: (a, { looked }) => ({

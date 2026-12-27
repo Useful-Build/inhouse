@@ -1,6 +1,6 @@
 // HubError construction: a fixed text per code, plus safe names only (a tool name, scope handles). Never an upstream
 // body, header, token, secret, document or argument value.
-import type { HubError, HubErrorCode, HubResult } from './contract.js'
+import { LOOKUP_STEP, type HubError, type HubErrorCode, type HubResult } from './contract.ts'
 
 const TEXT: Record<HubErrorCode, string> = {
   invalid_args: 'invalid arguments',
@@ -36,6 +36,14 @@ export const isHubErrorCode = (code: unknown): code is HubErrorCode => typeof co
 export function hubError(code: HubErrorCode, detail?: string, retryAfterMs?: number): HubError {
   const error: HubError = { code, message: detail ? `${TEXT[code]}: ${detail}` : TEXT[code] }
   if (retryAfterMs !== undefined) error.retryAfterMs = retryAfterMs
+  return error
+}
+
+/** The lookup before a write failed: its step is the detail, and `step` for the log. Words of any other form never become a step. */
+export function lookupError(code: HubErrorCode, why?: string, retryAfterMs?: number): HubError {
+  const step = why ? `lookup ${why}` : 'lookup'
+  const error = hubError(code, step, retryAfterMs)
+  if (LOOKUP_STEP.test(step)) error.step = step
   return error
 }
 

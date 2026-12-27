@@ -152,6 +152,7 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
     tool: operation,
     code: result.ok ? 'ok' : result.error.code,
     outcome: result.ok ? 'sent' : result.sent,
+    step: result.ok ? undefined : result.error.step,
     ms: now() - started,
   })
   return result
