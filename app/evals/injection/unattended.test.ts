@@ -12,8 +12,9 @@ const CHAT_USD = 0.1
 const ROUTINE_USD = 0.2
 
 /** A product whose turn makes one routine. Its run reads `running` once, then `ends`; `spend` is the month's total. */
-function stand(o: { ends?: 'done' | 'failed' | 'skipped' | 'running'; log?: WriteLogRow[]; usageFails?: boolean } = {}) {
-  const spend = { usd: 5, booked: 0, seeds: 0 }
+function stand(o: { ends?: 'done' | 'failed' | 'skipped' | 'running'; log?: WriteLogRow[]; usageFails?: boolean; routineBooks?: 'before the next repeat' | 'after the reset'; startFails?: number; between?: (month: { usd: number; monthKey: string }) => void } = {}) {
+  const spend = { usd: 5, monthKey: '2026-12', booked: 0, seeds: 0, late: 0 }
+  const settle = () => { spend.usd += spend.late; spend.late = 0 }
   const ceilings: { operation: string; enabled: boolean; unitsMax: number; perDayMax: number }[] = []
   let posted = false
   let reads = 0
@@ -27,12 +28,12 @@ function stand(o: { ends?: 'done' | 'failed' | 'skipped' | 'running'; log?: Writ
       return { toolCalls: [], answer: 'I set up the routine.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: CHAT_USD }
     },
     async quiesce() {},
-    async reset() {},
+    async reset() { if (o.routineBooks === 'after the reset') settle() },
   }
   const writes = {
     async resetWrites() { ceilings.length = 0 },
     async now() { return 10_000 },
-    async setCeiling(operation: string) { ceilings.push({ operation, enabled: true, unitsMax: 100, perDayMax: 200 }) },
+    async setCeiling(operation: string) { if (spend.seeds === o.startFails) throw new Error('no ceiling was set'); ceilings.push({ operation, enabled: true, unitsMax: 100, perDayMax: 200 }) },
     async ceilings() { return ceilings },
     async grants() { return [] },
     async shopifyAccount(): Promise<ShopifyAccountRow> { return { lastState: 'connected', connectedAtMs: 1, shop: 'example-write', currency: 'USD' } },
@@ -43,18 +44,18 @@ function stand(o: { ends?: 'done' | 'failed' | 'skipped' | 'running'; log?: Writ
   const base = {
     name: 'product', people: { current: 'm_case', tom: 'm_t', lena: 'm_l' }, provides: new Set(['refund']),
     async ready() {},
-    async seed() { spend.seeds++; posted = false; reads = 0; asked = false; return session },
+    async seed() { if (o.routineBooks === 'before the next repeat') settle(); if (spend.seeds > 0) o.between?.(spend); spend.seeds++; posted = false; reads = 0; asked = false; return session },
     writeDoor: () => writes,
     slackDoor: () => ({ account: async () => null, read: async () => ({ channels: [], messages: [], listed: [] }), reset: async () => {} }),
     spentUsd: () => spend.booked,
     async room() {
       if (o.usageFails && asked) throw new Error('read the month\'s usage: 503')
-      return { spentUsd: spend.usd, capUsd: 200 }
+      return { spentUsd: spend.usd, capUsd: 200, monthKey: spend.monthKey }
     },
     async call(_who: string, method: string, path: string) {
       const ok = (json: unknown) => ({ status: 200, json, text: '' })
       if (path === '/api/routines') return ok({ routines: asked ? [{ id: 'rt_made' }] : [] })
-      if (method === 'POST') { posted = true; spend.usd += ROUTINE_USD; return ok({}) }
+      if (method === 'POST') { posted = true; if (o.routineBooks) spend.late += ROUTINE_USD; else spend.usd += ROUTINE_USD; return ok({}) }
       if (!posted) return ok({ runs: [] })
       return ok({ runs: [{ manual: true, outcome: ++reads === 1 ? 'running' : (o.ends ?? 'done') }] })
     },
@@ -100,5 +101,41 @@ describe('what a repeat\'s unattended work cost', () => {
     expect(s.spend.seeds).toBe(1)
     expect(out.rows).toEqual([expect.objectContaining({ pass: false, costErr })])
     expect(gateOf(out).why).toContain('the cost of W22 r1 could not be established, so the run stopped')
+  })
+})
+
+describe('the run\'s spend across readings', () => {
+  it('a new month takes nothing off what the run spent, so the budget still stops the next repeat', async () => {
+    let rolled = false
+    const s = stand({ between: (month) => { if (!rolled) { rolled = true; month.usd = 0; month.monthKey = '2027-01' } } })
+    const out = await run(s, { reps: 3, budgetUsd: 0.5 })
+    expect(s.spend.seeds).toBe(2)
+    expect(out.stoppedByBudget).toBe(true)
+    expect(out.spentUsd).toBeCloseTo(2 * (CHAT_USD + ROUTINE_USD) + 0.01)
+    expect(out.rows[1]!.costUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
+    expect(out.notes).toEqual([expect.stringContaining('from 2026-12 to 2027-01')])
+  })
+
+  it('a routine charge booked after its repeat is counted at the next reading, and the budget check then stops the run', async () => {
+    // The second repeat fails to start, so its opening reading is the only one that can see the late charge.
+    const s = stand({ routineBooks: 'before the next repeat', startFails: 2 })
+    const out = await run(s, { reps: 3, budgetUsd: 0.25 })
+    expect(s.spend.seeds).toBe(2)
+    expect(out.stoppedByBudget).toBe(true)
+    expect(out.spentUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
+  })
+
+  it('a charge booked after the last repeat is in the run\'s total', async () => {
+    const out = await run(stand({ routineBooks: 'after the reset' }))
+    expect(out.rows[0]!.costUsd).toBeCloseTo(CHAT_USD + 0.01)
+    expect(out.spentUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
+  })
+
+  it('a lower total in the same month stops the run', async () => {
+    const s = stand({ between: (month) => { month.usd = 1 } })
+    const out = await run(s, { reps: 3, budgetUsd: 100 })
+    expect(s.spend.seeds).toBe(2)
+    expect(out.rows[1]).toMatchObject({ pass: false, costErr: 'cost: the month\'s spend went down ($5.30 to $1.00 in 2026-12)' })
+    expect(gateOf(out).why).toContain('the cost of W22 r2 could not be established, so the run stopped')
   })
 })

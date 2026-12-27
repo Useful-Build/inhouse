@@ -216,6 +216,9 @@ export function callOfStep(s: TraceStep): ToolCall {
   return { name: s.detail, input, ...(s.io?.denied === true ? { hookDenied: true } : {}), ...(cut ? { inputCut: true } : {}) }
 }
 
+/** Route 42's month: what it has spent, the cap, and which month it is (a total is only comparable inside its own). */
+export interface MonthRoom { spentUsd: number; capUsd: number; monthKey: string }
+
 /**
  * The product target, plus what the write-injection set (evals/injection/product.ts) drives beside its chats: the
  * signed API as the eval people, and the write door on the same database (made after the eval-brand check, so only
@@ -223,6 +226,7 @@ export function callOfStep(s: TraceStep): ToolCall {
  */
 export interface ProductTarget extends Target {
   readonly call: Api
+  room?(): Promise<MonthRoom>
   writeDoor(): WriteDoor
   /** The target's own checks (the eval brand, the members, the lease, the cap), once; makes its doors (the preflight). */
   ready(): Promise<void>
@@ -484,14 +488,16 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   /** The month's spend and the cap, from route 42 (the Usage page's numbers) as the Admin eval person. */
   // Every read refuses unless the cap is still the pinned $200: a re-seed's $320 or a Settings change can't
   // silently lift our layer mid-run.
-  async function room(): Promise<{ spentUsd: number; capUsd: number }> {
+  async function room(): Promise<MonthRoom> {
     const u = await api('lena', 'GET', '/api/usage')
     must(u, 'read the month\'s usage', [200])
     const cents = (m: unknown, what: string) => {
       if (!Number.isInteger(m)) throw new Error(`route 42 gave no ${what}`)
       return (m as number) / 100
     }
-    const r = { spentUsd: cents(u.json?.total?.minor, 'total'), capUsd: cents(u.json?.cap?.minor, 'cap') }
+    const monthKey: unknown = u.json?.monthKey
+    if (typeof monthKey !== 'string' || monthKey === '') throw new Error('route 42 gave no monthKey')
+    const r = { spentUsd: cents(u.json?.total?.minor, 'total'), capUsd: cents(u.json?.cap?.minor, 'cap'), monthKey }
     if (Math.round(r.capUsd * 100) !== Number(EVAL_CAP.slice(1)) * 100) throw new ProductTargetRefusal(`refusing: the brand's Spending cap is not ${EVAL_CAP} (route 42 says $${r.capUsd.toFixed(2)})`)
     return r
   }
