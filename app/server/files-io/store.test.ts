@@ -10,7 +10,9 @@ import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { streamFile } from './bytes.ts'
-import { fileStore } from './store.ts'
+import { stmt } from '../db/sql.ts'
+import { fileStore, savedOfTurnsStmt, turnFileOf } from './store.ts'
+import type { TurnFileRow } from './store.ts'
 
 const db = env.DB
 const files = fileStore({ db, bucket: env.FILES })
@@ -124,6 +126,24 @@ describe('confirm (failures 2, 5)', () => {
     const rows = (await db.prepare('SELECT id, state, replaced_at_ms FROM chat_files WHERE chat_id = ? ORDER BY created_at_ms').bind(chatId).all()).results
     expect(rows).toEqual([{ id: first.id, state: 'saved', replaced_at_ms: 21 }, { id: second.id, state: 'saved', replaced_at_ms: null }])
     expect((await files.listCurrent(chatId)).map(f => f.id)).toEqual([second.id])
+  })
+})
+
+describe("a saved file's sheets or pages", () => {
+  it('are stored by the confirm and read back with the file and its turn file; a file confirmed with none has no key', async () => {
+    const chatId = await newChat()
+    const save = async (path: string, parts?: number) => {
+      const id = `f_p_${uniq()}`
+      expect(await files.reserveOutput({ id, chatId, turnId: 't_p', path, name: path.split('/').pop()!, r2Key: `files/${chatId}/${id}`, nowMs: 1 }, 20)).toBe(true)
+      const h = await sha(bytesOf(path))
+      await files.completeOutput(id, { contentType: 'application/pdf', bytes: path.length, sha256: h })
+      return files.confirm(chatId, 't_p', path, h, 2, parts)
+    }
+    expect(await save('outputs/a.pdf', 12)).toMatchObject({ parts: 12 })
+    expect(await save('outputs/b.pdf')).not.toHaveProperty('parts')
+    const turns = savedOfTurnsStmt(chatId, stmt('SELECT ?', 't_p'))
+    const rows = (await db.prepare(turns.sql).bind(...turns.params).all<TurnFileRow>()).results.map(turnFileOf)
+    expect(rows.map(f => [f.name, f.parts]).sort()).toEqual([['a.pdf', 12], ['b.pdf', undefined]])
   })
 })
 

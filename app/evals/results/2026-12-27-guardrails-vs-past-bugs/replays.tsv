@@ -1,0 +1,100 @@
+check	past bug	result	note
+2921	106	caught	done-before-the-answer
+2921	262	caught	done-before-the-answer
+2921	344	caught	done-before-the-answer
+2921	898	caught	done-before-the-answer
+2921	2683	caught	done-before-the-answer
+2921	828	caught	remote-bind
+2921	2269	caught	fetch-without-end
+2921	2770	caught	fetch-without-end
+2921	2781	caught	fetch-without-end
+2921	2810	caught	fetch-without-end
+2921	886	caught	clock-read-twice
+2921	773	caught	promise-kept-by-module
+2921	2063	caught	blob-picture
+2921	957	caught	proxy-returns-bare-method
+2921	148	caught	run-timer-races-start
+2921	1641	caught	run-timer-races-start
+2921	1654	caught	run-timer-races-start
+2921	1719	caught	run-timer-races-start
+2921	1724	caught	run-timer-races-start
+2921	150	caught	secrets-handed-to-child
+2921	973	caught	exit-code-lost
+2921	1145	caught	commits-cut-at-250
+2972	177	caught	
+2972	1426	caught	
+2972	1411	caught	
+2972	1922	caught	
+2972	2489	caught	
+2972	2497	caught	
+2972	1099	caught	
+2972	1172	caught	
+2972	1478	caught	
+2972	1723	caught	random task 98, and the fixed task with everything in it
+2972	1729	caught	the fixed task only, not the random ones
+2972	944	outside	needs a page
+2972	1604	outside	needs a page
+2972	2109	outside	what the agent is told, not what the chat shows
+2972	2874	not replayed	its fix wasn't on main yet
+2975	2420	caught	3 of 3 runs
+2975	2815	caught	3 of 3 runs
+2975	224	caught	3 of 3 runs
+2975	2322	caught	3 of 3 runs
+2975	299	caught	3 of 3 runs
+2975	1118	caught	3 of 3 runs for each half
+2975	2802	caught in part	first half 3 of 3; second half 0 of 3, and 1 of 6 with stories kept to one chat
+2975	929	caught in part	2 of 3 runs
+2975	267	missed	the client now repairs it by itself
+2975	1437	outside	server code
+2975	1720	outside	not one of the client's nine lists
+2975	228	outside	not one of the client's nine lists
+2975	1588	outside	not one of the client's nine lists
+2975	1787	outside	not one of the client's nine lists
+2975	1595	outside	not one of the client's nine lists
+2975	1725	outside	not one of the client's nine lists
+2975	2866	outside	not one of the client's nine lists
+2975	2849	outside	not one of the client's nine lists
+2975	1392	outside	not one of the client's nine lists
+2977	114	caught	
+2977	123	caught	
+2977	209	caught	
+2977	222	caught	
+2977	1549	caught	
+2977	1852	caught	
+2977	2094	caught	
+2968	1166	caught	
+2968	355	caught	
+2968	2851	caught	
+2968	2881	caught	
+2968	46	caught in part	on Escape; the original was picking an item
+2968	1155	missed	caught only with a state states.ts lacks
+2968	2479	missed	caught only with a state states.ts lacks
+2968	2357	missed	
+2968	2502	missed	
+2968	1002	missed	
+2968	1790	missed	
+2968	2068	missed	
+2968	2333	missed	
+2968	2316	missed	
+2968	2371	missed	
+2968	1592	missed	
+2968	2321	missed	
+2968	944	missed	
+2968	1604	not replayed	product build only
+2968	1917	not replayed	product build only
+2968	2318	not replayed	no state shows it
+2968	2406	not replayed	no state shows it
+2968	2452	not replayed	no state shows it
+2968	1462	not replayed	no state shows it
+2933	1178	caught	
+2933	319	caught	
+2933	941	caught	
+2933	257	caught	
+2926	1344	caught	
+2926	1453	caught	
+2926	2397	caught	
+2917	2683	caught	
+2917	1878	caught	
+2917	1779	caught in part	the raw import, now that our own tooltip exists
+2917	1588	missed	
+2917	1162	missed	

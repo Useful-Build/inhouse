@@ -243,11 +243,21 @@ later deletions don't reach). The switch is a separate, separately approved chan
 ### 2. Snapshot, write and prove (`app/ops/backup/restore.ts`)
 Run the restore against a freshly migrated target database. Pass each Durable Object's recovery time from point-in-time
 recovery. It runs, in order: snapshot the live audit log and the deletion log list to `restore/<restoreId>/snapshot/`;
-check the backup (manifest, format, the same set of applied migrations as the target, every part's rows and sha256);
+check the backup (manifest, format, the same set of applied migrations as the target, the same schema, every part's rows
+and sha256);
 check the target is fresh; write each part; re-read and prove every table against the manifest; write the restore
 record. The migration check compares names, not the order they were applied in: a backup taken before a later
 migration, even an additive one, is refused on a target that has it, and the reason names each migration missing or
 extra on the target. Migrate the target to exactly the backup's migrations.
+
+`schema_mismatch` means the migration names agree and the tables, indexes or triggers don't: the refusal names the objects
+(comments, spacing and creation order don't count). A migration file was edited after the brand applied it, the two
+databases applied them in an order that gives another result, or a database was changed by hand. Compare the named
+objects' `sql` in `sqlite_master` with the live database's, make the fresh target match, and run the restore again. A
+backup without a schema fingerprint skips this check.
+
+A backup without a migration list (`migrations` in its manifest) is refused as `manifest_invalid: migrations`. Use a
+later backup, or take a new one if the live database is readable.
 
 The result is `restored_unreconciled`. That is not done. If the live database can't be read, the snapshot records the
 gap and the audit lines come from the daily copy, so lines after the last copied one are lost.

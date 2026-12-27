@@ -24,7 +24,7 @@ import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { JobEngine } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
 import { answerOff } from './called-off.ts'
-import { ACTIVE, finishedEvent, parkedTurnIdOf, questionIdOf, resumeKeyOf, endPayload, GRACE_MS, FIRST_ROUTES, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
+import { ACTIVE, finishedEvent, parkedTurnIdOf, questionIdOf, resumeKeyOf, endPayload, GRACE_MS, FIRST_ROUTES, turnAttrs, TURN_MAX_MS, leaveCallOut } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Resume, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
@@ -91,9 +91,9 @@ export abstract class AgentCoreState {
       paused: () => this.paused(),
       advanceChat: chatId => { const r = this.liveRun(chatId); if (r !== null) this.advance(r) },
       submit: (t, extra) => this.submitTurn(t, extra),
-      abandonWait: (chatId, failure) => {
+      abandonWait: (chatId, failure, keep) => {
         const cs = this.chatState(chatId)
-        if (cs?.session === 'waiting') this.abandonWait(cs, failure)
+        if (cs?.session === 'waiting') this.abandonWait(cs, failure, keep)
       },
       answeredCall: chatId => this.answeredCall(chatId),
       gotPast: (chatId, but) => this.gotPast(chatId, but),
@@ -720,12 +720,13 @@ export abstract class AgentCoreState {
   }
 
   /**
-   * Gives up a chat's wait: the parked end fired (`fireParked`), the session fresh and the run advanced to a turn the
-   * wait held back, in one synchronous step.
+   * Gives up a chat's wait: the parked end fired (`fireParked`), the session settled and any turn the wait held back
+   * advanced, in one synchronous step. `keep` (its long job ended): the session goes on; else it starts fresh.
    */
-  protected abandonWait(cs: ChatStateRow, failure: string) {
+  protected abandonWait(cs: ChatStateRow, failure: string, keep = false) {
     this.fireParked(cs, failure)
-    this.freshSession(cs.chat_id)
+    if (keep) leaveCallOut(this.sql, cs.chat_id, this.waitingOf(cs)!.toolUseId)
+    else this.freshSession(cs.chat_id)
     const run = this.liveRun(cs.chat_id)
     if (run !== null) this.advance(run)
   }
@@ -793,6 +794,6 @@ export abstract class AgentCoreState {
 
   protected freshSession(chatId: string) {
     this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
-      checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, chatId)
+      checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL, dropped_calls = NULL WHERE chat_id = ?`, chatId)
   }
 }

@@ -39,6 +39,7 @@ import { threadRowKeys } from './chat/row-keys'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
 import { taskAnchorOf, taskStart } from './chat/task-clock'
+import { frames } from '../state/frame-clock'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
@@ -223,7 +224,7 @@ function Thread() {
   // The task's clock (task-clock.ts): from the person's message through every step and card until the chat stops working on
   // it; while a question waits on the person (not answering), only a clock already running carries on.
   const anchor = thinking || cardWait !== null ? taskAnchorOf(view, run?.asked ?? null) : null
-  const clockStart = taskStart(openId ?? '', anchor !== null && !thinking ? { ...anchor, keep: true } : anchor)
+  const clockStart = taskStart(openId ?? '', anchor !== null && !thinking ? { ...anchor, keep: true } : anchor, undefined, frames)
 
   // The turns this view saw running, in this chat: only their text is revealed word by word (what's already there when a chat
   // opens, a reload or a reopened chat is not), and a reveal that began runs on after the run ends. A turn counts only when it
@@ -700,7 +701,7 @@ function Thread() {
                             </div>
                           )}
                           <div className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">
-                            {files.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} tap={phone} open={f.fileId === shownFileId}
+                            {files.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} parts={f.parts} tap={phone} open={f.fileId === shownFileId}
                               deck={{ ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }), live: streaming }}
                               onOpen={!phone && openId !== null && panelKindOf(f) !== null ? () => openSidePanel(openId, f) : undefined} />)}
                           </div>

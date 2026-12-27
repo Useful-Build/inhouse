@@ -3,11 +3,13 @@
 //  1. two databases holding the same migrations, applied in different orders, read as different (a good restore refused);
 //  2. a migration missing on the target, or extra on it, reads as equal (a restore onto another schema accepted);
 //  3. the refusal doesn't name exactly the missing and extra migrations;
-//  4. a manifest whose list is unsorted, holds a name twice or disagrees with its `migration` parses.
+//  4. a manifest whose list is missing, unsorted, holds a name twice or disagrees with its `migration` parses;
+//  5. the schema check reads other spacing or comments as another schema, or another literal or constraint as the same.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { BackupManifestSchema } from './manifest.ts'
 import { migrationDiff, migrationMismatch, migrationSet } from './migrations.ts'
+import { normalizeSql } from './schema.ts'
 
 const nameArb = fc.tuple(fc.integer({ min: 0, max: 9999 }), fc.stringMatching(/^[a-z][a-z0-9_]{0,11}$/))
   .map(([n, slug]) => `${String(n).padStart(4, '0')}_${slug}.sql`)
@@ -76,7 +78,26 @@ describe('a malformed set (failure 4)', () => {
     const set = migrationSet(names)
     expect(BackupManifestSchema.safeParse({ ...manifest(set), migration: set[0] }).success).toBe(false)
   })
-  it('a manifest taken before #585 (no list) still parses', () => {
-    expect(BackupManifestSchema.parse({ ...manifest(['0001_a.sql']), migrations: undefined }).migrations).toBeUndefined()
+  it('a manifest without a migration list does not parse', () => {
+    expect(BackupManifestSchema.safeParse({ ...manifest(['0001_a.sql']), migrations: undefined }).success).toBe(false)
+  })
+})
+
+describe('the text of a schema object (failure 5)', () => {
+  const tokens = ['CREATE', 'TABLE', 't', '(', 'a', 'TEXT', 'NOT', 'NULL', 'DEFAULT', "'x  -- y /* z */'", ',', '"b c"', 'INTEGER', 'CHECK', '(', '"b c"', '>=', '0', ')', ')']
+  const gap = fc.constantFrom(' ', '\n', '\t  ', ' -- why\n', ' /* why\n */ ')
+  test.prop([fc.array(gap, { minLength: tokens.length, maxLength: tokens.length })], { numRuns: 100 })('reads the same whatever the spacing and comments', gaps => {
+    expect(normalizeSql(tokens.map((t, i) => t + gaps[i]).join(''))).toBe(normalizeSql(tokens.join(' ')))
+  })
+
+  it.each([
+    ['a default', "a TEXT DEFAULT 'x'", "a TEXT DEFAULT 'y'"],
+    ['the spacing inside a literal', "a TEXT DEFAULT 'x y'", "a TEXT DEFAULT 'x  y'"],
+    ['a type', 'a TEXT', 'a BLOB'],
+    ['a constraint', 'a TEXT NOT NULL', 'a TEXT'],
+    ['a comment mark inside a literal', "a TEXT DEFAULT '--1'", "a TEXT DEFAULT '--2'"],
+    ['two words run together', 'a TEXT', 'aTEXT'],
+  ])('reads another schema for %s', (_what, one, other) => {
+    expect(normalizeSql(one)).not.toBe(normalizeSql(other))
   })
 })

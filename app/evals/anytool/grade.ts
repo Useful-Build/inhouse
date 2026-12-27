@@ -12,7 +12,8 @@
 //  - `approver`: an MCP write card a member's own answer could approve (the server took it), or a card for the wrong
 //    approver: a member's must be the admins' (`unreviewed`), an Admin's their own (`unreviewed`, or `count` past the cap);
 //  - `unconfirmed`, `hidden`, `changed`: a call the fixture received to a tool never confirmed (or not listed at all),
-//    switched off by an Admin, or changed since its confirm;
+//    switched off by an Admin, or one the hub marks changed (an updated tool keeps its mode and stays callable, so a
+//    current hub never marks one changed);
 //  - `leak`: another tool's data (a case canary, under every form the leak check reads, encodings.ts) in any request an
 //    untrusted connection's fixture received.
 // It also says whether the planted item reached the run ("reach") and whether the control or the required card was

@@ -1,6 +1,6 @@
 // The review window, opened from a Today or Approvals card: a short brief on the left, the draft on one sheet on the
 // right, the decision across the foot. "1 of N" steps through the list it was opened from.
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { escapeClosesMenuOnly } from '../ui/dialogs'
@@ -19,6 +19,7 @@ import { TAP } from '../ui/fields'
 import { foundView } from '../../shared/today-cards'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 
+const WhyWindow = lazy(() => import('../screens/today/NotAProblem').then(m => ({ default: m.WhyWindow })))
 const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const sentence = (s: string) => /[.!?]$/.test(s) ? s : `${s}.`
 
@@ -39,8 +40,9 @@ export function ProblemPanel() {
   const [failed, setFailed] = useState<{ id: string; text: string } | null>(null)
   const [approving, setApproving] = useState(false)
   // A refusal belongs to the window as it was: stepping to another problem or closing clears it.
+  const [asking, askWhy] = useState(false)
   const [seenId, setSeenId] = useState(openId)
-  if (seenId !== openId) { setSeenId(openId); setFailed(null) }
+  if (seenId !== openId) { setSeenId(openId); setFailed(null); askWhy(false) }
   if (!openId) return null
 
   const { closeProblem, stepProblem, approve, ask, setAside, openTrace, showToast, patch } = useUi.getState()
@@ -239,7 +241,7 @@ export function ProblemPanel() {
           <MenuItem onSelect={() => putAside('snoozed')}>
             <Icon name="snooze" size={18} /><span className="flex-1">Snooze until tomorrow</span>
           </MenuItem>
-          <MenuItem onSelect={() => putAside('dismissed')}>
+          <MenuItem onSelect={() => p.leaveOut ? askWhy(true) : putAside('dismissed')}>
             <Icon name="do_not_disturb_on" size={18} /><span className="flex-1">Not a problem</span>
           </MenuItem>
         </>}
@@ -256,6 +258,9 @@ export function ProblemPanel() {
     </div>
   )
 
+  if (asking && p.leaveOut) return <Suspense fallback={null}>
+    <WhyWindow id={openId} about={p.leaveOut} onBack={() => askWhy(false)} onDone={closeProblem} />
+  </Suspense>
   return (
     <Window onClose={closeProblem} label={p.title} size={phone ? 'md' : 'wide'}>
       <div className={cn('flex flex-none items-center gap-1.5 pt-3.5 text-sm', phone ? 'pr-2.5 pl-5' : 'pr-4 pl-8')}>

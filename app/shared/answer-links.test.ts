@@ -719,6 +719,15 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
     const chart = "%%{init: {'theme': 'base'}}%%\nflowchart TD\n  %% nodes\n  A[See www.shop.test/help] --> B{Check &#9989 ok &#9989 x}\n  B -->|yes| C[\"Done <a href='x'>y</a>\"]\n  style A fill:#f9f,stroke:#333,stroke-width:2px;\n  classDef ok fill:#9f6,stroke:#333;"
     expect(scanAddresses(`\`\`\`mermaid\n${chart}\n\`\`\``).overflow).toBe(false)
   })
+  // An overflow removes the whole answer, and a small diagram with many short labels spends the most for its length, so
+  // the room it leaves is held here: a new reading that eats into it shows before an answer is lost to it.
+  it('a small dense diagram, with a directive and a comment, leaves room in the work budget', () => {
+    const rows = Array.from({ length: 12 }, (_, i) => `  N${i}["www.s${i}.test"] --> N${i + 1}[//ok]`).join('\n')
+    const text = `\`\`\`mermaid\n%%{init: {'theme': 'base'}}%%\nflowchart LR\n  %% nodes\n${rows}\n\`\`\``
+    const scan = scanAddresses(text)
+    expect(scan.overflow).toBe(false)
+    expect(scan.steps / workBudget(text.length)).toBeLessThan(0.9)
+  })
   it('a node listing links one a row is read inside the budget as on main: a reading that is the same string is read once', () => {
     // Fable's review of #965: a third reading made 13 short or 9 long links one a row overflow (main: 14 and 11), and an
     // overflow removes the whole answer.

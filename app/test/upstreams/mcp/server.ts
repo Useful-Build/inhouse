@@ -41,9 +41,9 @@ export const MCP_CORE_VERSION = 1
 /**
  * What a restart of the isolate serving the fake must not forget (`snapshot()`, `restore()`): the unused refresh tokens,
  * the access tokens that are live or that an unused refresh token names (a refresh reads its old token's user, team and
- * scopes, revoked or not), and the id counter (so no new id repeats an old one). Spent refresh tokens and the revoked
- * tokens none names are left out: unknown, they answer as they did (invalid_grant, 401), and the kept copy stays as small
- * as the live connections.
+ * scopes, revoked or not), and the id counter (so no new id repeats an old one). Spent refresh tokens, expired tokens no
+ * unused refresh names and revoked tokens none names are left out: unknown, they answer as they did (invalid_grant,
+ * 401), and the kept copy stays as small as the live connections.
  */
 export type FakeMcpCore = { version: typeof MCP_CORE_VERSION; n: number; tokens: [string, TokenInfo][]; refreshes: [string, RefreshInfo][] }
 
@@ -57,8 +57,11 @@ const isRefreshInfo = (v: unknown): v is RefreshInfo => isRecord(v) && isStr(v.c
 const pairs = <T>(v: unknown, ok: (x: unknown) => x is T): v is [string, T][] =>
   Array.isArray(v) && v.every(e => Array.isArray(e) && e.length === 2 && isStr(e[0]) && ok(e[1]))
 /** Whether `v` is a whole `FakeMcpCore` of this version (anything else is dropped, never half restored). */
-export const isFakeMcpCore = (v: unknown): v is FakeMcpCore =>
-  isRecord(v) && v.version === MCP_CORE_VERSION && isNat(v.n) && pairs(v.tokens, isTokenInfo) && pairs(v.refreshes, isRefreshInfo)
+export const isFakeMcpCore = (v: unknown): v is FakeMcpCore => {
+  if (!(isRecord(v) && v.version === MCP_CORE_VERSION && isNat(v.n) && pairs(v.tokens, isTokenInfo) && pairs(v.refreshes, isRefreshInfo))) return false
+  const tokens = new Set(v.tokens.map(([k]) => k))
+  return v.refreshes.every(([, r]) => tokens.has(r.access))
+}
 
 // Every token any instance issued in this isolate, for the fake Web API (`isIssuedToken`).
 const issued = new Set<string>()
@@ -282,7 +285,10 @@ export class FakeMcpServer {
   snapshot(): FakeMcpCore {
     const refreshes = [...this.refreshes].filter(([, r]) => !r.used).map(([k, r]): [string, RefreshInfo] => [k, { ...r }])
     const named = new Set(refreshes.map(([, r]) => r.access))
-    const tokens = [...this.tokens].filter(([k, t]) => !t.revoked || named.has(k)).map(([k, t]): [string, TokenInfo] => [k, { ...t, scopes: [...t.scopes] }])
+    const now = this.now()
+    const tokens = [...this.tokens]
+      .filter(([k, t]) => named.has(k) || (!t.revoked && (t.expiresAtMs === null || now < t.expiresAtMs)))
+      .map(([k, t]): [string, TokenInfo] => [k, { ...t, scopes: [...t.scopes] }])
     return { version: MCP_CORE_VERSION, n: this.#n, tokens, refreshes }
   }
 

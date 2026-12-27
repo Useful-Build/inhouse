@@ -3,7 +3,7 @@
 // account's current generation (defence in depth: the claim checks them too), the call's units within both the grant's
 // and the ceiling's `units_max` (the largest single call), and two daily counts, each the day's unreleased units less
 // the batch items released from them, plus these units: the grant's own within `grant.per_day`, and the
-// brand's for the operation, over every grant's uses (live or since revoked: units that went out stay counted), within
+// brand's for the operation, over every grant's uses (live, revoked or deleted: units that went out stay counted), within
 // `ceiling.per_day_max`. Ten grants on one operation share the ceiling's one daily number. A person's exact approval
 // holds no use (no grant), so it never counts here and is never refused by it. A revoked grant or a disabled operation
 // matches no row, so nothing is inserted. A zero-row insert doesn't fail a D1 batch, so the outbox composes
@@ -45,16 +45,14 @@ const DAY_IN_USE = `(SELECT COALESCE(SUM(u.units), 0) FROM permission_uses u
 
 /**
  * The day's units the brand has in use for an operation (`op`, SQL: `g.operation` in the reservation),
- * the same sum over every grant of that operation (revoked ones too: a use outlives its grant, and revoking can't free
- * the day). Its two `?` are the day.
+ * the same sum over every use of that operation. It reads the use's own `operation` (0958), never its grant: a use
+ * outlives its grant, so neither revoking nor deleting its holder can free the day. Its two `?` are the day.
  */
-const operationDayInUse = (op: string) => `(SELECT COALESCE(SUM(u.units), 0) FROM permission_grants og
-            JOIN permission_uses u ON u.grant_id = og.id
-            WHERE og.operation = ${op} AND u.day = ? AND u.released_at_ms IS NULL)
-       - (SELECT COALESCE(SUM(ir.units), 0) FROM permission_grants og
-            JOIN permission_uses u ON u.grant_id = og.id
+const operationDayInUse = (op: string) => `(SELECT COALESCE(SUM(u.units), 0) FROM permission_uses u
+            WHERE u.operation = ${op} AND u.day = ? AND u.released_at_ms IS NULL)
+       - (SELECT COALESCE(SUM(ir.units), 0) FROM permission_uses u
             JOIN permission_item_releases ir ON ir.action_id = u.action_id AND ir.action_rev = u.action_rev
-            WHERE og.operation = ${op} AND u.day = ? AND u.released_at_ms IS NULL)`
+            WHERE u.operation = ${op} AND u.day = ? AND u.released_at_ms IS NULL)`
 
 /** The brand's units in use for `operation` on `day`, as the reservation counts them (`n`). */
 export const operationDayInUseSql = (operation: string, day: string): Stmt =>
@@ -69,8 +67,8 @@ const isCount = (n: number) => Number.isSafeInteger(n) && n >= 1
 export function reserveUseSql(r: UseReservation): Stmt {
   if (!isCount(r.units)) throw new Error('reserveUseSql: units must be a whole number, at least 1')
   return stmt(
-    `INSERT INTO permission_uses (id, action_id, action_rev, grant_id, day, units, at_ms)
-     SELECT ?, ?, ?, g.id, ?, ?, ?
+    `INSERT INTO permission_uses (id, action_id, action_rev, grant_id, day, units, at_ms, operation)
+     SELECT ?, ?, ?, g.id, ?, ?, ?, g.operation
      FROM permission_grants g
      JOIN permission_ceiling c ON c.operation = g.operation AND c.enabled = 1
      WHERE g.id = ? AND g.revoked_at_ms IS NULL AND g.ceiling_rev = c.lowered_rev AND g.policy_rev = ?

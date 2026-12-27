@@ -43,7 +43,7 @@ import type { WriteGateway, WriteResult } from '../../hub/index/contract.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { openStores } from '../db/stores.ts'
 import { ceiling, leftoverSwitchRow, membersApproveSetting, person } from '../permissions/test-support.ts'
-import { MEMBERS_APPROVE_KEY } from '../permissions/members-approve.ts'
+import { MEMBERS_APPROVE_KEY, markCovers, membersApproveMark, membersApproveSql } from '../permissions/members-approve.ts'
 import type { Proposed } from '../permissions/types.ts'
 import { claimStmt, whyRefused } from './claim.ts'
 import { syncGate } from './gate.ts'
@@ -527,6 +527,20 @@ describe('a removed admin re-invited as a member, and a connected tool\'s batch 
     expect(await stores.members.invite({ name: 'Ada', email: 'ada@example.com', role: 'admin' }, { actorId: ADMIN2, requestId: fresh('inv'), nowMs: T0 + 7 })).toHaveProperty('ok')
     expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'person', approver: ADMIN, rev: 1 })
     expect(await handedOver(id)).toEqual([])
+  })
+
+  it('a mark at revision 0 never covers a row pinned 0, in SQL or in markCovers', async () => {
+    await db.prepare(
+      `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, '"mcp:notes"', 0, 1, 'admin', 'r')
+       ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = 0`,
+    ).bind(MEMBERS_APPROVE_KEY).run()
+    const covered = await db.prepare(
+      `WITH a AS (SELECT 'mcp:notes' AS account_id, 'mcp.tool.call' AS operation, 0 AS mark_rev) SELECT COUNT(*) AS n FROM a WHERE ${membersApproveSql('a')}`,
+    ).first<number>('n')
+    expect(covered).toBe(0)
+    const mark = await membersApproveMark(db)
+    expect(mark).toEqual({ tools: ['mcp:notes'], rev: 0 })
+    expect(markCovers(mark, { account_id: 'mcp:notes', operation: 'mcp.tool.call', mark_rev: 0 })).toBe(false)
   })
 
   it('R17: a member\'s batch for a connected tool is approved only under the covering mark, whatever is left over', async () => {

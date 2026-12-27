@@ -33,9 +33,12 @@ import { PROBE_HEADER } from '../../../shared/files/probe.ts'
 import { MARKUP_MAX_BYTES, MARKUP_TYPES, safeMarkup } from '../../../shared/files/safe-markup.ts'
 import { PPTX_TYPE, PREVIEW_MAX_BYTES, PREVIEW_OF_HEADER, PREVIEW_TYPE } from '../../../shared/files/preview.ts'
 import type { Preview, PreviewResult } from './convert.ts'
+import { countParts } from './parts.ts'
 
 /** The most entries walked under `outputs/` at a run's end; past it the rest aren't looked at (logged). */
 export const OUTPUTS_MAX_WALK = 10_000
+/** The most walks a turn's sweep makes over one folder (something left running could refill it for ever). */
+const SWEEP_MAX_PASSES = 10
 /** `file_refused` events sent per run; past it they're counted, and one `file_refused_more` says how many. */
 export const REFUSALS_MAX = 50
 /** The most names in `files_restored.leftOut` (the schema's cap): past it, the last one says how many more. */
@@ -439,24 +442,35 @@ export function createFiles(deps: {
     }, noFiles))
   }
 
+  /**
+   * Removes every file the chat doesn't hold. A walk cut at its limit is walked again while it still removes something,
+   * so files past the limit go too. Folders stay: a kept process's shell may be in one.
+   */
   async function sweepUnheld(tops: Map<string, Dir>, held: Set<string>, signal: AbortSignal | undefined) {
     let removed = 0
     for (const [top, root] of tops) {
-      const { files, truncated } = await walk(root, OUTPUTS_MAX_WALK, signal)
-      if (truncated) log({ type: 'files_sweep_truncated', limit: OUTPUTS_MAX_WALK })
-      for (const rel of files.filter((r) => !held.has(`${top}/${r}`))) {
-        const { folders, name } = split(rel)
-        let dir: Dir | null = null
-        try {
-          dir = folders.length === 0 ? root : await openBelow(root, folders)
-          await dropStale(dir, name)
-          removed++
-        } catch (e) {
-          // Gone or swapped for a symlink since the walk (a process the last turn left running, say): nothing to remove.
-          if (!(e instanceof NotFollowed) && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
-          log({ type: 'files_sweep_skipped', ...errnoOf(e) })
-        } finally {
-          if (dir !== null && dir !== root) await closeDir(dir)
+      for (let pass = 1; ; pass++) {
+        const { files, truncated } = await walk(root, OUTPUTS_MAX_WALK, signal)
+        const before = removed
+        for (const rel of files.filter((r) => !held.has(`${top}/${r}`))) {
+          const { folders, name } = split(rel)
+          let dir: Dir | null = null
+          try {
+            dir = folders.length === 0 ? root : await openBelow(root, folders)
+            await dropStale(dir, name)
+            removed++
+          } catch (e) {
+            // Gone or swapped for a symlink since the walk (a process the last turn left running, say): nothing to remove.
+            if (!(e instanceof NotFollowed) && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+            log({ type: 'files_sweep_skipped', ...errnoOf(e) })
+          } finally {
+            if (dir !== null && dir !== root) await closeDir(dir)
+          }
+        }
+        if (!truncated) break
+        if (removed === before || pass === SWEEP_MAX_PASSES) {
+          log({ type: 'files_sweep_truncated', limit: OUTPUTS_MAX_WALK })
+          break
         }
       }
     }
@@ -638,6 +652,9 @@ export function createFiles(deps: {
           }
           sha256 = hash.digest('hex')
         }
+        // Counted before the PUT, whose hash check then covers a change to the file since. No count is no line on the card.
+        const counted = await countParts(fh, size, contentType, signal).then((parts) => ({ parts }), (error: unknown) => ({ parts: null, unread: errnoOf(error) }))
+        if (signal?.aborted) throw new Cut() // a stop during the count: nothing is sent
         try {
           const res = await untilAborted(
             deps.fetch(`${base}${url}`, {
@@ -663,6 +680,7 @@ export function createFiles(deps: {
           log({ type: 'file_save_failed', ...errnoOf(e) })
           return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
         }
+        if ('unread' in counted) log({ type: 'file_parts_unread', ...counted.unread })
         count++
         savedBytes += size
         handled.add(path)
@@ -677,7 +695,7 @@ export function createFiles(deps: {
             log({ type: 'file_rename_skipped', ...errnoOf(e) })
           }
         }
-        await emit({ type: 'file_saved', path: storedPath, bytes: size, contentType, sha256 })
+        await emit({ type: 'file_saved', path: storedPath, bytes: size, contentType, sha256, ...(counted.parts === null ? {} : { parts: counted.parts }) })
         if (contentType === PPTX_TYPE && deps.preview) await sendPreview(deps.preview, fh, size, sha256, storedPath, url, emit, signal)
       } finally {
         await fh.close().catch(() => undefined)

@@ -8,9 +8,10 @@ export class FakeFileLedger implements FileLedgerPort {
   /** Keyed `<chatId> <turnId> <path> <sha256>`. */
   pending = new Map<string, ChatFile>()
 
-  async confirm(chatId: string, turnId: string, path: string, sha256: string, nowMs: number): Promise<ChatFile | null> {
+  async confirm(chatId: string, turnId: string, path: string, sha256: string, nowMs: number, parts?: number): Promise<ChatFile | null> {
     this.calls.push({ method: 'confirm', args: [chatId, turnId, path, sha256, nowMs] })
-    return this.pending.get(`${chatId} ${turnId} ${path} ${sha256}`) ?? null
+    const f = this.pending.get(`${chatId} ${turnId} ${path} ${sha256}`)
+    return f ? { ...f, ...(parts === undefined ? {} : { parts }) } : null
   }
   async previewed(chatId: string, turnId: string, path: string, sha256: string, pages: number | null): Promise<ChatFile | null> {
     this.calls.push({ method: 'previewed', args: [chatId, turnId, path, sha256, pages] })

@@ -218,10 +218,10 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (inputRef.current) focusAtEnd(inputRef.current)
   }, [patch])
 
-  // A chat's session starts ahead (state/prestart.ts): said when a chat's page opens and on the first key typed (Today's
-  // starts a chat). A new chat's waits only 60 s, so typing there keeps asking; a started chat's waits 15 minutes.
-  const startsChat = variant === 'today' || chatKey === ''
-  useEffect(() => (variant === 'chat' ? prepareOnOpen(() => useUi.getState().modelSel, chatKey === '' ? null : chatKey) : undefined), [variant, chatKey])
+  // A chat's session starts ahead (state/prestart.ts): said when a chat's page opens (Today's once it holds words) and on
+  // the first key typed. A new chat's waits only 60 s, so typing there keeps asking; a started chat's waits 15 minutes.
+  const startsChat = variant === 'today' || chatKey === '', says = variant === 'chat' || draft !== ''
+  useEffect(() => (says ? prepareOnOpen(() => useUi.getState().modelSel, startsChat ? null : chatKey) : undefined), [says, startsChat, chatKey])
   const setDraft = (v: string) => {
     if (v !== '' && (startsChat || draft === '')) prepareChatAhead(startsChat ? null : chatKey, modelSel)
     patch(variant === 'today' ? { todayDraft: v } : { chatDraft: v })

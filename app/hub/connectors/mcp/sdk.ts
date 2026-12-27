@@ -48,8 +48,8 @@
 //   the hub.
 // No console output, and nothing from an upstream body, header or error message reaches a result.
 //
-// Bounds: each request has `mcpFetch`'s deadline and byte cap (a list's page MCP_LIST_MAX_BYTES, any other answer
-// MCP_MAX_BYTES); a whole list also has a total budget (`LIST_BUDGET`:
+// Bounds: each request has `mcpFetch`'s deadline and byte cap (a list's page MCP_LIST_MAX_BYTES and
+// MCP_LIST_MAX_VALUES JSON values, any other answer MCP_MAX_BYTES); a whole list also has a total budget (`LIST_BUDGET`:
 // every page's bytes and the time since its first request), so 50 pages can't hold 50 times either. Output-schema
 // validation can't run: the Client gets a validator that throws (`refusingValidator`), so the workerd shim's default
 // (`@cfworker/json-schema`) is never used, and the definition we pass carries no `outputSchema` anyway.
@@ -62,6 +62,7 @@ import { declaredIcons, inlineIcon } from './server-icons'
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { McpToolResult } from '../../registry/registry'
+import { inlinePictures } from './inline-pictures'
 import { resultUrls, type ResultUrl } from './result-urls'
 import { AUTH_PROBE_STATUSES, SESSION_GONE_STATUSES, MCP_CALL_TIMEOUT_MS, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
@@ -211,7 +212,7 @@ export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: nu
  * `urls`: the addresses the answer gave as values of their own (result-urls.ts), read before its parts became text;
  * none for an error answer.
  */
-export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; urls: ResultUrl[]; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
+export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; pictures?: string[]; structured?: Record<string, unknown>; isError?: true; urls: ResultUrl[]; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
 
 /** Answer bytes an operation read, every request together (retries included), as our fetch counted them off the wire. */
 export const wireBytes = (record: readonly WireEvent[]): number => record.reduce((n, e) => n + (e.bytes ?? 0), 0)
@@ -599,6 +600,8 @@ export type McpToolCall = {
   mode: 'read' | 'write'
   /** A read that is never sent again, whatever comes back (one `tools/call` POST, as a write). */
   once?: true
+  /** Keep the answer's inline pictures (inline-pictures.ts): a reviewed tool's only. */
+  pictures?: true
   /** A 2025-era session from an earlier read on this endpoint and generation; ignored for a write. */
   session?: LegacySession | null
   /**
@@ -662,12 +665,15 @@ export function lenientResult(raw: unknown): { result: Record<string, unknown>; 
   return { result, dropped: text.dropped }
 }
 
+/** What the raw answer held that the SDK's copy of it doesn't. `pictures` is null when the call keeps none. */
+type Lenient = { dropped: number; urls: ResultUrl[]; pictures: string[] | null }
+
 /**
  * Hands the SDK each answer to this call's latest `tools/call` (by its id, from our fetch's record) as `lenientResult`
  * rebuilt it, and keeps its `dropped` count and its whole-value addresses (read here, while a resource link is still a
  * part of its own); every other message goes on as it came.
  */
-function readLeniently(op: Op, conn: Conn, lenient: { dropped: number; urls: ResultUrl[] }): void {
+function readLeniently(op: Op, conn: Conn, lenient: Lenient): void {
   const inner = conn.transport.onmessage
   conn.transport.onmessage = message => {
     const m = message as { id?: unknown; result?: unknown }
@@ -677,6 +683,7 @@ function readLeniently(op: Op, conn: Conn, lenient: { dropped: number; urls: Res
     if (answer) {
       lenient.dropped = read ? read.dropped : 0
       lenient.urls = read ? resultUrls(m.result) : []
+      if (lenient.pictures) lenient.pictures = read ? inlinePictures(m.result) : []
     }
     inner?.(read ? ({ ...message, result: read.result } as typeof message) : message)
   }
@@ -705,7 +712,7 @@ async function callAttempt(deps: SdkDeps, target: McpTarget, call: McpToolCall, 
   let conn = connection(op, target, reuse)
   let usedSession = reuse
   const definition = { name: call.tool.name, inputSchema: call.tool.inputSchema } as Tool
-  const lenient: { dropped: number; urls: ResultUrl[] } = { dropped: 0, urls: [] }
+  const lenient: Lenient = { dropped: 0, urls: [], pictures: call.pictures ? [] : null }
 
   const open = async (session: LegacySession | null): Promise<McpFail | Era> => {
     const prior: PriorDiscovery | null = session ? { kind: 'legacy' } : deps.eras.get(target.endpoint, target.generation, deps.now())
@@ -779,7 +786,8 @@ async function callAttempt(deps: SdkDeps, target: McpTarget, call: McpToolCall, 
       const sid = conn.transport.sessionId
       const version = conn.client.getNegotiatedProtocolVersion() ?? usedSession?.protocolVersion
       const session = read && era === 'legacy' && sid !== undefined && version !== undefined ? { endpoint: target.endpoint, generation: target.generation, id: sid, protocolVersion: version } : null
-      return { kind: 'ok', result: text.result, dropped: text.dropped + lenient.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), ...(isError ? { isError: true as const } : {}), urls: isError ? [] : lenient.urls, era, session, wire: op.record, bytes: wireBytes(op.record) }
+      const pictures = isError ? [] : (lenient.pictures ?? [])
+      return { kind: 'ok', result: text.result, dropped: text.dropped + lenient.dropped - pictures.length, ...(pictures.length > 0 ? { pictures } : {}), ...(text.structured !== undefined ? { structured: text.structured } : {}), ...(isError ? { isError: true as const } : {}), urls: isError ? [] : lenient.urls, era, session, wire: op.record, bytes: wireBytes(op.record) }
     }
   } finally {
     await conn.client.close()

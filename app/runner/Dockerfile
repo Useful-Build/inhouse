@@ -143,7 +143,7 @@ COPY runner/image/plugin /opt/inhouse/plugin
 # Libraries an HTML file the agent makes may inline (S-09): one chart library, pinned by its hash (image/lib/README.md).
 # The build fails if the file isn't the reviewed one.
 COPY runner/image/lib /opt/inhouse/lib
-RUN echo "87364cc2b2a76a6684929e7d6b80b18a897794db38400caff1fcf1791c6925d2  /opt/inhouse/lib/chart.umd.min.js" | sha256sum -c -
+RUN echo "c17f2ce49fb9c71ef7fb39c03f868804ac5ab34730149976eebe6b7f807bef0c  /opt/inhouse/lib/chart.umd.min.js" | sha256sum -c -
 # The CLI as each session starts it: image/bin/claude sets the session's process limit (RLIMIT_NPROC, prlimit from
 # util-linux), then runs the SDK's own CLI for this platform, linked here as claude-cli (the build fails if it's missing).
 COPY runner/image/bin/claude /opt/inhouse/bin/claude

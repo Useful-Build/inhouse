@@ -5,6 +5,7 @@
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page, Request } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { checkOpeningList } from './support/steps.js'
 
 async function start(page: Page, scenario: string, hash: string) {
   await fxFor(page, undefined).seed({ scenario, demo: { ambient: 'Always' } })
@@ -296,7 +297,7 @@ test('Conversation: the steps line expands and collapses and opens the trace, so
   await steps.click()
   await expect(steps).toHaveAttribute('aria-expanded', 'false')
   await expect(first.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0)
-  await steps.click()
+  await checkOpeningList(steps, 'focus Details')
   // The opening list is clipped, not a scroll box (overflow: clip): nothing can scroll Details up into the clip, where the
   // growing list would pull it out from under a click.
   const list = first.locator('[data-steps] > [data-slot=trace-collapsible-content]')
@@ -325,7 +326,7 @@ test('Conversation: the steps line expands and collapses and opens the trace, so
   await expect(pill).toContainText('2 sources')
   await expect(pill).toHaveAttribute('aria-expanded', 'false')
   await expect(first.locator('[data-sources] li')).toHaveCount(0)
-  await pill.click()
+  await checkOpeningList(pill, 'scroll')
   await expect(pill).toHaveAttribute('aria-expanded', 'true')
   await expect(first.locator('[data-sources] li')).toHaveText([/Orders.*Shopify/s, /Shipments.*ShipBob/s])
   await expect(first.getByRole('button', { name: /^\[?\d+\]?$/ })).toHaveCount(0)

@@ -29,7 +29,7 @@ vi.mock('../../agent', () => ({
   demo: null,
   agent: {
     subscribe: () => () => undefined,
-    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, stopAction: fake.stopAction, questions: async () => { const read = fake.questions; await fake.held; return read }, answerQuestion: fake.answerQuestion, undoAction: vi.fn(), resolveAction: vi.fn(),
+    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, stopAction: fake.stopAction, questions: async () => { const read = fake.questions; await fake.held; return read }, answerQuestion: fake.answerQuestion, resolveAction: vi.fn(),
     onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     me: () => fake.me,
   },
@@ -353,6 +353,26 @@ describe('a request looked away from', () => {
       expect(row(title)!.querySelectorAll('[role=alert]')).toHaveLength(n)
       await settle()
     }
+  })
+
+  test('a question refused after another request was opened stays and says why', async () => {
+    fake.questions = [question('q1')]
+    let refuse!: () => void
+    fake.answerQuestion.mockImplementation(() => new Promise<never>((_, no) => { refuse = () => no(new AgentError('conflict', 'x', { current: question('q1', { state: 'expired' }) })) }))
+    await start(refund(1))
+    await click(option('Yes'))
+    await click(row('Refund'))
+    await act(async () => { refuse() }); await flush(); await settle()
+    expect(row('Question q1')?.textContent).toContain('so your Inhouse agent stopped waiting.')
+  })
+
+  test('a card of a group that is no longer there keeps its line and leaves the count', async () => {
+    await start(tag(1), tag(2), tag(3))
+    fake.answerAction.mockImplementationOnce(async () => { throw new AgentError('not_found', 'x') })
+    expect(waiting()).toBe('3')
+    await click(answer('approve'))
+    expect(host.querySelectorAll('[data-like-card] [role=alert]')).toHaveLength(1)
+    expect(waiting()).toBe('0')
   })
 
   test('a connect card stays connected, and leaves the count', async () => {

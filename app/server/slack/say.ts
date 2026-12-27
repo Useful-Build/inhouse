@@ -12,15 +12,15 @@ export const POST_AGAIN_MS = POST_MS + 30_000
 export interface SayDeps { store: SlackStore; bot: SlackBot; now: () => number }
 type Where = Pick<SlackThread, 'chatId' | 'channelId' | 'threadTs'>
 
-/** `send` gives Slack's id of what it sent. */
-export async function once(d: SayDeps, p: { key: string; chatId: string; turnId: string | null }, send: () => Promise<string>): Promise<void> {
+/** `send` gives Slack's id of what it sent. `found` looks in the thread for one a lost answer already sent. */
+export async function once(d: SayDeps, p: { key: string; chatId: string; turnId: string | null }, send: () => Promise<string>, found?: () => Promise<string | null>): Promise<void> {
   const at = d.now()
   const took = await d.store.takePost(p, at)
   if (took === 'said') return
   if (took === 'busy') throw new TryAgain('busy')
   let ts: string
   try {
-    ts = await send()
+    ts = (await found?.()) ?? await send()
   } catch (err) {
     await d.store.dropPost(p.key, at)
     throw err

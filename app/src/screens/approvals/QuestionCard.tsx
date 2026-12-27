@@ -28,7 +28,7 @@ const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
 
 /** `onSettled` hears that it needs no answer any more, however that came. `settled`: the page heard that before this card did (it was opened later). `quiet`: the page says what was answered itself (Approvals), so no toast. `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
-export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, settled = false, held = false, quiet = false }: { question: Question; onSettled?: () => void; settled?: boolean; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean; quiet?: boolean }) {
+export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRefused, settled = false, held = false, quiet = false }: { question: Question; onSettled?: () => void; onRefused?: () => void; settled?: boolean; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean; quiet?: boolean }) {
   const [q, setQ] = useState(question)
   // Answered by this person already (a card read again after a reload): it says what they chose. Not a connect card: its
   // own Connect is told by the connected line ConnectBody draws only right after the answer, so a reloaded one says who chose.
@@ -97,6 +97,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, sett
       onAnswered?.(next)
       if (!quiet) showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check' })
     }, (e: unknown) => {
+      onRefused?.()
       // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.
       if (e instanceof AgentError && e.code === 'conflict') void readAsks()
       if (e instanceof AgentError && e.code === 'conflict' && e.current) setQ(e.current as unknown as Question)

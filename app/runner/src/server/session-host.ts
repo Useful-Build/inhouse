@@ -21,7 +21,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { constants } from 'node:os'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type ResumeExpect, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, savedForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type ResumeExpect, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent, type ToolListsNow, type CliTools } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -114,6 +114,8 @@ export type SessionRun = {
    * gained a tool. Sent with the run; absent on a run on a process of its own.
    */
   toolLists?: ToolListsNow
+  /** The session's closed questions (`DROP_CALLS_HEADER`): a fresh process's run leaves them out of what it loads. */
+  dropCalls?: string[]
   /** Hears the CLI's tool names a kept process said with its `idle` (none: it said none). */
   onIdleTools?: (tools: CliTools | undefined) => void
   /** Hears the run's first `sdk` event: its CLI is up and has connected its tool servers (a spare's: connected again). */
@@ -333,7 +335,7 @@ export function hostSession(opts: SessionRun & {
         idle = true
         return endRun('idle')
       }
-      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(opts.keep === true ? { keep: true } : {}) })
+      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(opts.keep === true ? { keep: true } : {}), ...(run.dropCalls === undefined ? {} : { dropCalls: run.dropCalls }) })
       if (interruptPending) send({ type: 'interrupt' })
       return
     }
@@ -380,6 +382,7 @@ export function hostSession(opts: SessionRun & {
     // A Worker below an event's version doesn't know it (its strict schema would refuse the stream): never sent.
     if (event.type === 'file_preview' && run.protocol < PREVIEWS_VERSION) return
     if (event.type === 'title' && run.protocol < TITLES_VERSION) return
+    if (event.type === 'file_saved') event = savedForPeer(event, run.protocol)
     storeResult(event)
     if (event.type === 'sdk') {
       if (!sawSdk) {

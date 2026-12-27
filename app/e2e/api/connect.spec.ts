@@ -203,8 +203,8 @@ const STATUS_KEYS = ['accountId', 'state', 'kid', 'expiresAt', 'scopes', 'lastEr
 const SUMMARY_KEYS = ['accountId', 'connector', 'configured', 'status']
 /** `ConnectionView` (`owner`: T4's personal connection, a member id or null), and the `ConnectionDestinations` and `ConnectionListFreshness` it carries. */
 const VIEW_KEYS = ['accountId', 'slug', 'generation', 'policyRev', 'transport', 'path', 'connector', 'destinations', 'era', 'settings', 'trusted', 'paused', 'state', 'list', 'owner']
-/** The view's keys the hub sends only when it has something to say: its last failure, the scopes a sign-in must ask, its last read, when it signed in, and the registered app's Client ID (never its secret). */
-const OPTIONAL_VIEW_KEYS = ['lastError', 'stepUp', 'lastReadAtMs', 'signedInAtMs', 'clientId']
+/** The view's keys the hub sends only when it has something to say: its last failure, the scopes a sign-in must ask, its last read, when it signed in, the registered app's Client ID (never its secret), and which kind of client the sign-in used. */
+const OPTIONAL_VIEW_KEYS = ['lastError', 'stepUp', 'lastReadAtMs', 'signedInAtMs', 'clientId', 'clientSource']
 /** Optional keys on a `ConnectionSummary` row beyond `ConnectionView` + `tools`. */
 const OPTIONAL_SUMMARY_KEYS = ['icon', 'iconDue']
 const DESTINATION_KEYS = ['mcp', 'metadata', 'issuer', 'authorize', 'token', 'registration', 'revoke']
@@ -236,12 +236,13 @@ const viewKeys = (o: unknown, extra: readonly string[] = [], extraOptional: read
 /** A `ConnectionView` with exactly its keys (its optional ones only as the contract shapes them), its destinations and list freshness included. */
 const strictView = (v: unknown): boolean => {
   if (!viewKeys(v)) return false
-  const view = v as { destinations: unknown; list: unknown; lastError?: unknown; stepUp?: unknown; lastReadAtMs?: unknown; signedInAtMs?: unknown; clientId?: unknown }
+  const view = v as { destinations: unknown; list: unknown; lastError?: unknown; stepUp?: unknown; lastReadAtMs?: unknown; signedInAtMs?: unknown; clientId?: unknown; clientSource?: unknown }
   return nullOr(view.destinations, DESTINATION_KEYS) && nullOr(view.list, LIST_KEYS) && (view.lastError === undefined || nullOr(view.lastError, ['code', 'atMs']))
     && (view.stepUp === undefined || (Array.isArray(view.stepUp) && view.stepUp.every(s => typeof s === 'string')))
     && (view.lastReadAtMs === undefined || view.lastReadAtMs === null || typeof view.lastReadAtMs === 'number')
     && (view.signedInAtMs === undefined || view.signedInAtMs === null || typeof view.signedInAtMs === 'number')
     && (view.clientId === undefined || view.clientId === null || typeof view.clientId === 'string')
+    && (view.clientSource === undefined || view.clientSource === null || ['saved', 'cimd', 'registered', 'app'].includes(view.clientSource as string))
 }
 
 /** One row of a list answer: an account summary, a connection's summary or an unreadable one, or a write tool. */

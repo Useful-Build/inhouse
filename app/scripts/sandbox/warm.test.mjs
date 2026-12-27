@@ -63,7 +63,7 @@ describe('warm.mjs', () => {
   })
 
   test('the later phases fail as before: a refused drain state, a warm-up other than 503, runs that never settle, a refused undrain', async () => {
-    await expect(warm(world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [{ status: 500, body: '{"error":{"code":"unknown"}}' }] }))).rejects.toThrow('the drain state was refused: 500 {"error":{"code":"unknown"}}')
+    await expect(warm(world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [{ status: 500, body: '{"error":{"code":"unavailable"}}' }] }))).rejects.toThrow('the drain state was refused: 500 {"error":{"code":"unavailable"}}')
     await expect(warm(world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE], 'POST /api/ops/warmup': [{ status: 500, body: '{"error":{"code":"unknown"}}' }] }))).rejects.toThrow('the warm-up answered 500 {"error":{"code":"unknown"}}')
     await expect(warm(world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [BUSY] }))).rejects.toThrow(/runs still in flight 120 s after the drain/)
     await expect(warm(world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE], 'POST /api/ops/warmup': [{ status: 503, body: '' }] }))).rejects.toThrow(/no warm-up 200 within 540 s/)
@@ -81,6 +81,14 @@ describe('warm.mjs', () => {
     const down = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE], 'POST /api/ops/warmup': [EDGE] })
     await expect(warm(down)).rejects.toThrow(/no warm-up 200 within 540 s \(the last: 500 .*500 Internal Server Error/)
     expect(down.elapsed()).toBeLessThanOrEqual(LIMITS.warmMs)
+  })
+
+  test('a 503 naming the runner\'s failure reason is printed and asked again', async () => {
+    const body = '{"error":{"code":"unavailable","reason":"runner_start"}}'
+    const w = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE], 'POST /api/ops/warmup': [{ status: 503, body }, OK] })
+    await warm(w)
+    expect(w.seen.filter(k => k === 'POST /api/ops/warmup')).toHaveLength(2)
+    expect(w.lines).toContain(`POST /api/ops/warmup: 503 ${body} (0 ms)`)
   })
 
   // The edge answers an HTML 500 for about 40 s after a deploy while two Worker versions roll out, on any call.
@@ -102,14 +110,44 @@ describe('warm.mjs', () => {
     })
 
     test('a JSON 500 stays fatal at once in each of them', async () => {
-      const settle = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [json500, IDLE] })
-      await expect(warm(settle)).rejects.toThrow('the drain state was refused: 500 {"error":{"code":"unknown"}}')
+      const other = { status: 500, body: '{"error":{"code":"unavailable"}}' }
+      const settle = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [other, IDLE] })
+      await expect(warm(settle)).rejects.toThrow('the drain state was refused: 500 {"error":{"code":"unavailable"}}')
       expect(settle.seen.filter(k => k === 'GET /api/ops/drain')).toHaveLength(1)
-      const undrainGet = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, json500], 'POST /api/ops/warmup': [OK] })
-      await expect(warm(undrainGet)).rejects.toThrow('the drain state was refused: 500 {"error":{"code":"unknown"}}')
-      const del = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, DRAINING], 'POST /api/ops/warmup': [OK], 'DELETE /api/ops/drain': [json500, OK] })
-      await expect(warm(del)).rejects.toThrow('the undrain was refused: 500 {"error":{"code":"unknown"}}')
+      const undrainGet = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, other], 'POST /api/ops/warmup': [OK] })
+      await expect(warm(undrainGet)).rejects.toThrow('the drain state was refused: 500 {"error":{"code":"unavailable"}}')
+      expect(undrainGet.seen.filter(k => k === 'GET /api/ops/drain')).toHaveLength(2)
+      const del = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, DRAINING], 'POST /api/ops/warmup': [OK], 'DELETE /api/ops/drain': [other, OK] })
+      await expect(warm(del)).rejects.toThrow('the undrain was refused: 500 {"error":{"code":"unavailable"}}')
       expect(del.seen.filter(k => k === 'DELETE /api/ops/drain')).toHaveLength(1)
+    })
+
+    test('the rollout\'s 500 unknown is asked again in each of them, within the same deadline', async () => {
+      const settle = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [json500, IDLE], 'POST /api/ops/warmup': [OK] })
+      expect(Object.keys(await warm(settle))).toEqual(['first drain', 'settle', 'warm-up', 'undrain'])
+      expect(settle.seen.filter(k => k === 'GET /api/ops/drain')).toHaveLength(3)
+      const undrainGet = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, json500, IDLE], 'POST /api/ops/warmup': [OK] })
+      await warm(undrainGet)
+      expect(undrainGet.seen.filter(k => k === 'GET /api/ops/drain')).toHaveLength(3)
+      const del = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, DRAINING], 'POST /api/ops/warmup': [OK], 'DELETE /api/ops/drain': [json500, OK] })
+      await warm(del)
+      expect(del.seen.filter(k => k === 'DELETE /api/ops/drain')).toHaveLength(2)
+      const down = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [json500] })
+      await expect(warm(down)).rejects.toThrow(/the drain state: the rollout 500 unknown until the phase's deadline \(the last: 500 \{"error":\{"code":"unknown"\}\}\)/)
+      expect(down.elapsed()).toBeLessThanOrEqual(LIMITS.settleMs)
+    })
+
+    test('no answer is asked again in each of them, and fails at the deadline with its last error', async () => {
+      const settle = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [new Error('fetch failed'), IDLE], 'POST /api/ops/warmup': [OK] })
+      await warm(settle)
+      expect(settle.seen.filter(k => k === 'GET /api/ops/drain')).toHaveLength(3)
+      expect(settle.lines).toContain('GET /api/ops/drain: no answer (fetch failed) (0 ms)')
+      const del = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, DRAINING], 'POST /api/ops/warmup': [OK], 'DELETE /api/ops/drain': [new Error('fetch failed'), OK] })
+      await warm(del)
+      expect(del.seen.filter(k => k === 'DELETE /api/ops/drain')).toHaveLength(2)
+      const down = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [new Error('fetch failed')] })
+      await expect(warm(down)).rejects.toThrow(/the drain state: no answer until the phase's deadline \(the last: no answer \(fetch failed\)\)/)
+      expect(down.elapsed()).toBeLessThanOrEqual(LIMITS.settleMs)
     })
 
     test('edge pages until a phase\'s deadline fail with the last answer, never later', async () => {

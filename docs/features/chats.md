@@ -44,16 +44,16 @@ Chat: ask a question
             it keeps its look; the field grows with its text up to 8 lines (`--app-composer-input-max`), then scrolls
             with its top fade, and shrinks back as soon as the text is deleted even while the field keeps focus; the
             composer is one 720px column (`--app-composer-width`), centred under the 880px messages
-  Covered:  e2e/app.spec.ts, e2e/composer.spec.ts, src/screens/chat/view.test.ts and history.test.ts (the words of each
+  Covered:  e2e/app.spec.ts, e2e/composer.spec.ts, src/screens/chat/view.test.ts and src/screens/chat/history.test.ts (the words of each
             end, live and after a reload), src/screens/chat/bubbles.test.ts (what Retry hides),
             server/do/brand-agent/asks-stop.test.ts (a change's result after a Stop, a cancelled job, a limit and a
             damaged session; a Stop on a turn that carries a task on; the message after a Stop on an answered question's
-            turn, or on a later one that was to take the answer in, after one that worked past it and crashed, and beside a long job; a shared card), stop-per-task.test.ts beside it (the orders of events a mark on one turn missed: a stored
+            turn, or on a later one that was to take the answer in, after one that worked past it and crashed, and beside a long job; a shared card), server/do/brand-agent/stop-per-task.test.ts beside it (the orders of events a mark on one turn missed: a stored
             answer kept from a job's next step, a running message and the message after a Pause; an answer's turn that never
             starts; a Delete still on its way; a change asked for after the Stop; check-backs; one note; what a Stop leaves
-            alone), stop-per-task.property.test.ts (random orders: nothing of a stopped task acts, the next task is untouched), stop-held-call.test.ts (a Stop
+            alone), server/do/brand-agent/stop-per-task.property.test.ts (random orders: nothing of a stopped task acts, the next task is untouched), server/do/brand-agent/stop-held-call.test.ts (a Stop
             after a turn worked past the answer and crashed), server/mcp/tools/questions/questions.test.ts (what the
-            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
+            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again), server/do/brand-agent/saved-notes.test.ts (the notes after that Stop) and server/do/brand-agent/asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
             server/questions/library-delete.test.ts (Delete on a card, then Stop),
@@ -91,7 +91,7 @@ Chat: its title in the top bar
             title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
             refusal, an answer or a blank is no title; property: one clean line within the caps; `capitalFirst`: a capital first,
             mixed-case first words kept, property: only that letter changes), server/do/brand-agent/
-            chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
+            server/do/brand-agent/chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
             unasked title changes nothing; the owner is told), runner/test/session/title.test.ts and
             runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
             runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows a bar,
@@ -129,7 +129,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             The clock ("· 12s", "· 1m 5s", from its first whole second, ticking each second): how
             long the person's task has run, from their message (`task-clock.ts`: anchored on their turn, so it never
             starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
-            reload or a chat first opened mid-task counts from the message's time; switching to another chat and back
+            reload or a chat first opened mid-task counts from the message's time on the frames' clock
+            (`state/frame-clock.ts`), so a browser clock ahead of or behind the server's carries the same elapsed
+            time, and a mid-session clock correction moves the gap with it; switching to another chat and back
             mid-task carries the clock on; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             OK" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending your OK" from the
@@ -153,8 +155,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             the live notes (each note reads its own block, `useLiveBlock`; the thread follows the line's kind and which
             blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. A step, a part or the
             turn's end redraws the thread, but no finished answer's words are parsed again unless its own words, links or
-            diagram numbers change. They're never stored or replayed: a reload, a second tab joining late or an old
-            server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
+            diagram numbers change. They're never stored: a reload or a second tab joining late gets the words not yet
+            stored from the server's memory, with Stop, and they carry on until the turn ends; an old server
+            shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
             (a step says the work and the tool, with the tool's logo: "Reading orders in Shopify" while it runs, "Read
             orders in Shopify" once done. The store's reads take their words from their pack (`step` in `pack.ts`). A
@@ -204,7 +207,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             src/screens/chat/step-data.test.ts (work and tool, old labels, running and finished, finding a tool left out),
             src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
-            src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question; property:
+            src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question,
+            a browser clock ahead of the server's, a demo reload, and a corrected browser clock; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
             src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame, focus on the heading from that frame;
             a same-revision read never undoes it; a refusal puts the card back),
@@ -223,10 +227,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             text node and code block are the same nodes from live to stored and into the answer card),
             e2e/real/stream-words.spec.ts (at the swap frame the same first text node, height within 4 px),
             src/agent/mock.live-words.test.ts (the demo's states and words before each part),
-            server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
-            to the owner's caught-up `v=2` sockets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
+            server/do/brand-agent/live-order.test.ts and server/do/brand-agent/sockets.test.ts (frames kept between the same stored events, only
+            to the owner's caught-up `v=2` sockets, and the words a reloaded page gets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
             socket with no SQL or D1 write), server/egress/routes.test.ts (the live lane, 410 with the switch off; the runner touched
-            at most once a minute, never awaited), runner/test/run/live.test.ts, pusher.test.ts and session.test.ts
+            at most once a minute, never awaited), runner/test/run/live.test.ts, runner/test/run/pusher.test.ts and runner/test/run/session.test.ts
             (frames from the SDK's deltas, the lane's batching and pause, the end before the title),
             e2e/real/stream-words.spec.ts (the scripted model's `stream-words` scenario, sandbox deploy only),
             src/state/chat-run.test.ts (no chip in the start-up window, Stop before `turn.started`, `isAnswering`),
@@ -241,9 +245,9 @@ Chat: status line while it works (U-01, U-13, U-18)
   Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts; a Worker release, warm containers included:
             the live route answers 410 from the next batch, and the next message's start has no `live`) no live frame
             is sent: no line shows between
-            Send and the server's answer to it, then Getting started until the first step or the answer's stored words; a
-            reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
-            first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's
+            Send and the server's answer to it, then Getting started until the first step or the answer's stored words; a reload or a reopened chat mid-answer shows no live words for the block being written until its stored part
+            only when the server no longer holds it (it restarted or slept, no page was following when the words were
+            made, or the block passed 64,000 characters); words are streamed only for the main agent's
             text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
             not for a scripted refusal
 
@@ -351,8 +355,9 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             reads Stopped, or Didn't finish on a failed turn). It opens to the same rows in their final states above the
             usual steps. So the characters show in one place at a time.
             Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
-            times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the least
-            gap between a frame's time and its arrival), so a browser clock ahead of the server's or behind it shows the
+            times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the gap
+            between a frame's time and its arrival, a newer live frame's and a corrected browser clock's step moving
+            it), so a browser clock ahead of the server's, behind it or corrected mid-session shows the
             same seconds, a helper seen starting live counts from when it was seen and one replayed from its frame's time.
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
@@ -383,7 +388,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             shared/contract/trace.test.ts (a step's helper and finding), shared/contract/runs.test.ts (the frames' caps
             and summary cap), src/agent/mock.helpers-reload.test.ts (the demo's summary, trace and finding after a reload),
             src/screens/chat/view.test.ts (`helperFrames` through a turn: steps, ends, stopped and failed turns),
-            src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind and on a replay; a reopened turn's outcome), src/state/frame-clock.test.ts,
+            src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older never widens it, a browser clock corrected in either direction moves it, throws before any frame),
             src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
             character and its state through a helper's life, Try again and a draft, the opened steps, the folded
             characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
@@ -432,14 +437,14 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
-            card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a card settled while shown holds its beat (a No counts it from the press), AskCard.revisit.test.ts (a settled card the store knows shows at once while the card's own read is out), a failed read
+            src/screens/chat/card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a card settled while shown holds its beat (a No counts it from the press), src/screens/chat/AskCard.revisit.test.ts (a settled card the store knows shows at once while the card's own read is out), a failed read
             keeps the card, an open card read again per thread mount and drawn as last read meanwhile, a read out or just
             landed dropped once a change is heard; a page's carried cards known before any read, an older one never
             replacing a newer, none from an old server), server/api/chats-cards.test.ts (route 24 carries only the
             cards the caller may see and the questions that settled), src/agent/mock.page-cards.test.ts (the demo's page
             carries the same cards its card routes read), src/screens/chat/kept-cards.test.ts (each question's last
             read kept for the tab, 500 at most),
-            src/screens/chat/AskCard.revisit.test.ts and ChatQuestion.test.ts (a card read before draws from its first
+            src/screens/chat/AskCard.revisit.test.ts and src/screens/chat/ChatQuestion.test.ts (a card read before draws from its first
             render and reads again, its buttons held until then, and until a read sent after a heard change lands; a failed
             read again says so with Try again in the buttons' row, and says nothing on a card with nothing to press; an open
             question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
@@ -454,7 +459,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
   Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet)
 
 Chat: a connected tool's pictures and videos are kept
-  Path:     a chat where the agent reads a connected image or video tool's result (Higgsfield, connected by its address:
+  Path:     a chat where the agent reads a connected image or video tool's result, or a person approves a write whose answer
+            names its files (Higgsfield, connected by its address:
             Ads Studio's `ads_studio_run_progress` and `ads_studio_get_run`, and Generate Image and Generate Video's
             `job_status` and `jobs_wait`); the demo shows the outcome with "Make product shots of the
             Trail Shell Jacket" (the invented Brightframe tool's picture and clip, saved under the names the product
@@ -485,24 +491,38 @@ Chat: a connected tool's pictures and videos are kept
             next read tries it after the files not tried yet); a save that finishes after Stop shows nothing and is
             dropped; a failed save never fails the tool's answer, and the agent is told to say so; a file's signed
             address is never a clickable link (a tool's links are only its app's pages, `linkHosts`: higgsfield.ai for
-            Higgsfield); a run restores videos last, so they are what its restore budget leaves out
-  Covered:  e2e/ship/media-links.spec.ts (the ship reel: the demo's tool picture and videos, the viewer, the
+            Higgsfield); a run restores videos last, so they are what its restore budget leaves out. An approved write (or one
+            sent on its switch) whose answer names files on a reviewed path saves them the same way, once the action says
+            sent, in the chat that asked and under the turn that asked, though that turn may be over; a deleted chat takes
+            none, and no later read retries them, so a file that fails or is past the 8 is not saved. A picture a reviewed
+            tool's answer carries itself (an MCP `image` part, base64; only a tool `mediaFields` names) is saved the same
+            way from those bytes, with nothing fetched and no host asked: at most 4 an answer, 3 MiB each, a PNG, JPEG,
+            WEBP or GIF by its bytes, named `<tool>-<10 hex of its bytes>.<ext>`; one past those bounds is counted as
+            dropped, and the whole answer is still held to the hub's 4 MiB a call, so larger pictures together refuse
+            the read as before; a script's read and an unreviewed server keep none
+  Covered:  server/outbox/tool-links.test.ts (a sent write's media saved, shown and kept out of the row; a deleted
+            chat), e2e/ship/media-links.spec.ts (the ship reel: the demo's tool picture and videos, the viewer, the
             check-back and the toasts), server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
             repeat poll, two reads at once, 8 a read, one failure among several, bad or stalled files ahead of good
             ones, a host that never answers, a turn that is over), server/egress/hub-media.test.ts (the saved names
             beside the answer, a failed save still answers the read and says so), server/do/brand-agent/core.test.ts
             (the file is confirmed and shown during the turn, in save order, never after it ended or was stopped),
             server/egress/files.test.ts (videos last in the restore listing), server/files-io/caps.test.ts,
-            hub/connections/media.test.ts and read-media.test.ts (only the reviewed full-file key on a listed host, also
+            hub/connections/media.test.ts and hub/connections/read-media.test.ts (only the reviewed full-file key on a listed host, also
             from an answer cut to its size; Higgsfield's job reads in the house trace's shapes: only completed items,
             only the result path, only the listed host, one address per generation on every read, nothing from
             `show_generations`), hub/connectors/mcp/manifests/manifests.test.ts (Higgsfield's hosts, paths and finished
             statuses; no media host is ever a link host), hub/connectors/mcp/result-urls.test.ts and
-            result-urls.property.test.ts (the one walk over a result's whole-value addresses, each with its last keys
-            and the status of the object holding each key, shared with the tool links)
-  Gaps:     no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
+            hub/connectors/mcp/result-urls.property.test.ts (the one walk over a result's whole-value addresses, each with its last keys
+            and the status of the object holding each key, shared with the tool links); inline pictures:
+            hub/connectors/mcp/sdk.results.test.ts (which parts are kept and counted), hub/connections/read-media.test.ts (reviewed
+            only, reads and writes), server/egress/hub-media.test.ts (saved by its bytes, nothing fetched)
+  Gaps:     no reviewed server has been seen returning an inline picture, so none is proven live; a finished status
+            (`mediaDone`) isn't asked of an inline part; no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
             property tests and by live QA on house; `ads_studio_get_run` is reviewed from the same
-            run's shape but was not seen carrying a picture; a tool that makes media on a write (not a later read) saves nothing; Higgsfield's `show_generations` saves
+            run's shape but was not seen carrying a picture; no reviewed manifest names a write
+            tool in `mediaFields` yet, so no live write saves a file until one is reviewed; the agent is not told the saved
+            names of a write's files; Higgsfield's `show_generations` saves
             nothing (it lists the account's latest generations, a teammate's too on a shared connection), so a result
             the agent only reads there shows no file: it is saved once the agent reads that job with `job_status` or
             `jobs_wait`; a save follows the job the agent reads, not who started it, so on a shared connection a
@@ -546,11 +566,10 @@ Chat: what the agent made (S-50, S-51)
             src/screens/chat/OutputMedia.test.ts (a video loads only near the screen, one that can't play is left out,
             what Enlarge hands the viewer), src/screens/chat/markdown/table-cells.test.ts
   Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
-            agent can't save one itself (MP4 and WebM are not on that list); the demo's sample
-            files are static assets, which answer a byte range with the whole file (Workers static assets have no 206),
-            so in the demo a video plays but can't seek, and Safari won't play it: seeking is the file routes' (proven
-            by their range tests), and the demo needs its Worker to answer ranges for `/library/` media (a Lane 4
-            change); CI plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
+            agent can't save one itself (MP4 and WebM are not on that list); the demo's Worker
+            answers byte ranges for its MP4 samples only, so its WebM sample is a static asset that answers a range with
+            the whole file: it plays but may not seek (seeking is the file routes', proven by their range tests); CI
+            plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
             an error, where that browser says it plays H.264, and the Firefox and WebKit projects run the diagram specs
             only): H.264 playback in real browsers is live QA's
 
@@ -561,7 +580,9 @@ Chat: a saved file's card
   Expected: each file the answer saved is one card under it (one per row, up to 448px): a tile in the type's colour with
             its icon (a page, a sheet, a PDF, a picture, else a document), the name on one line and a quiet line with
             its kind and size ("HTML page · 6 KB", "Excel sheet · 11 KB", "PDF", "Markdown", "JSON", "Text file", "Word
-            document", "PNG image", "ZIP file"); a deck says "Slides · 6 slides · 117 KB" once its preview is ready,
+            document", "PNG image", "ZIP file"); a workbook and a PDF the agent saved say how many sheets or pages between the
+            two ("Excel sheet · 3 sheets · 24 KB", "PDF · 1 page · 1.2 MB"; hidden sheets aren't counted, as the side panel doesn't
+            show them), and nothing when the save couldn't tell; a deck says "Slides · 6 slides · 117 KB" once its preview is ready,
             "Slides · 117 KB · Getting the preview ready" while its answer is live and "Slides · 117 KB · No preview for
             this one. Download it to open in PowerPoint." when none came, and its downloads are "Download PowerPoint"
             plus "Download PDF" once its preview is ready; on a desktop the whole card of a file the side panel shows
@@ -569,10 +590,11 @@ Chat: a saved file's card
             sapphire edge and tint; Download is its own button on the right with a tooltip; on a phone, and for a type
             that only downloads, the card has Download alone; a person's own attachments keep the small chip
   Covered:  e2e/file-download.spec.ts (Open from the card, the open card, Download, the kind line of each kind),
-            src/lib/file-meta.test.ts (the kind words), src/lib/svg-size.test.ts (an SVG's own size), e2e/visual.spec.ts
+            src/lib/file-meta.test.ts (the kind words, the sheet and page counts), runner/test/files/files.test.ts (counting at save,
+            unreadable files), src/lib/svg-size.test.ts (an SVG's own size), e2e/visual.spec.ts
             (`chat-side-panel`, light and dark)
-  Gaps:     the title is the file's name: a page's own `<title>` isn't read for it; the line doesn't count a workbook's
-            sheets or a PDF's pages (that needs the file read for every card)
+  Gaps:     the title is the file's name: a page's own `<title>` isn't read for it; no sheet or page count for a
+            person's attachment, a Library copy, a file saved before counting began or one a connected tool made
 
 Chat: side panel (desktop)
   Path:     a chat -> ask for a page or a sheet (demo: "Make a dashboard of this week's numbers"; "... uses a CDN
@@ -642,9 +664,10 @@ Chat: side panel (desktop)
             "Not calculated" with a line under the table to open the file in Excel, only its first 50 columns read ("Showing the first 50 of N columns."), and a
             workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, as does one
             whose zip headers could make the reader unzip more than that (a local header that disagrees with the
-            central directory, a zip64 record, or an entry that claims no bytes but holds a stream; an entry written
-            with a data descriptor, as LibreOffice does, is read by its directory's sizes), and one the
-            reader can't finish in 10 s says "Couldn't load the sheet."; a PDF is its pages at the panel's width (PDF.js
+            central directory, a zip64 size that disagrees with the directory, or an entry that claims no bytes but
+            holds a non-empty stream; a zip64 size that matches the directory or fills its 32-bit sentinel, and an
+            empty deflated entry, are read, and an entry written with a data descriptor, as LibreOffice does, is read
+            by its directory's sizes), and one the reader can't finish in 10 s says "Couldn't load the sheet."; a PDF is its pages at the panel's width (PDF.js
             through react-pdf, from the file's bytes, no WebAssembly, no links or form fields, its character maps and
             standard fonts from the app's own `/pdfjs/` files), its text selectable, each page drawn as it comes near
             the view, straight on the card (a deck's slides each in a frame), the first 50 pages ("Showing the first 50
@@ -697,14 +720,15 @@ Chat: side panel (desktop)
             main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
-            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, one with no
-            stored value marked while a stored 0 stays 0, hidden sheets left out, an empty
-            sheet, a broken file, a stray cell far to the right read only to 50 columns; property: the first rows read
-            back and every row counted, from workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too
-            large zipped, unzipped or zip64, local headers that disagree with the directory, an entry that claims no
-            bytes, one written with a data descriptor read by its directory's sizes, not a zip, the reader's deadline;
-            property: the zip size read never throws), src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are
-            the file's own), src/screens/chat/panel/too-large.test.ts (a PDF over the cap isn't fetched),
+            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, one with no stored value
+            marked while a stored 0 stays 0, hidden sheets left out, an empty sheet, a broken file, a stray cell far
+            to the right read only to 50 columns; property: the first rows read back and every row counted, from
+            workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too large zipped, unzipped or a
+            mismatched zip64 size, local headers that disagree with the directory, an entry that claims no bytes,
+            zip64 extras that agree, an empty deflated entry, one written with a data descriptor read by its
+            directory's sizes, not a zip, the reader's deadline; property: the zip size read never throws),
+            src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are the
+            file's own), src/screens/chat/panel/too-large.test.ts (a PDF over the cap isn't fetched),
             src/screens/chat/panel/PdfView.test.ts (a PDF whose first page can't be read says so),
             src/screens/chat/markdown-links.test.ts (a saved file links only to listed hosts), src/lib/highlight.test.ts
             (fence and file names to grammars, token kinds, a long unterminated line stays plain and fast; property: the
@@ -803,7 +827,8 @@ Chat: near and at the spending cap (S-45)
             spending limit." and is cancelled with "Your team has reached its spending limit, so this answer didn't
             run." (demo and server alike); with some cap left, a step whose `max_tokens` worst case doesn't fit is sent
             with `max_tokens` clamped to the room left (down to 2,048, priced at the clamped value; never a step that
-            can run web search), and a step that can't fit even then, or an answer the clamp cut short whose every
+            can run web search), and a step sent clamped shows the notice "You're close to your spending limit, so
+            this answer may be cut short." once in the turn, and a step that can't fit even then, or an answer the clamp cut short whose every
             continuation was cut too, ends the answer with "There isn't enough left of this month's spending limit for
             this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise
             the monthly spending limit in Settings." when the person's turn is on a model above Instant and the brand
@@ -813,14 +838,16 @@ Chat: near and at the spending cap (S-45)
             its worst case, and the answer's later steps are checked before they go out, so a team passes its limit by
             at most one step per running answer
   Covered:  e2e/memory.spec.ts and e2e/no-persona.spec.ts (demo at the cap), src/screens/chat/view.test.ts and
-            history.test.ts (the words), src/agent/contract/agent.contract.test.ts (the mock's cancel),
-            server/egress/model.test.ts, server/egress/spend-hold.test.ts and server/do/brand-agent/gate.test.ts (the
-            clamp, the cap's cut and the hold at a tight cap through settlement),
+            src/screens/chat/history.test.ts (the words, the close-to-cap notice), src/agent/contract/agent.contract.test.ts (the mock's cancel),
+            server/egress/model.test.ts, server/egress/model-close.test.ts, server/egress/spend-hold.test.ts and
+            server/do/brand-agent/gate.test.ts (the clamp, the close-to-cap notice, the cap's cut and the hold at a
+            tight cap through settlement),
             server/do/brand-agent/cheaper-mode.test.ts, server/usage/ledger.test.ts (headroom),
             runner/test/run/max-tokens.test.ts (the real CLI on a cut answer); the step sent beside its hold:
-            server/do/brand-agent/admit-model.test.ts, admit-model.property.test.ts and server/egress/admit-one-call.test.ts
+            server/do/brand-agent/admit-model.test.ts, server/do/brand-agent/admit-model.property.test.ts and server/egress/admit-one-call.test.ts
   Gaps:     the demo has no scenario for the near-cap failure words; a helper's call isn't clamped while a sibling holds
-            money (it waits for the sibling at admission)
+            money (it waits for the sibling at admission); a step clamped to the room stays clamped when another answer frees
+            money between the room read and its hold
 
 Chat: the model service refuses or can't measure a step
   Path:     product: any task, while the model service is refusing or not answering
@@ -1014,7 +1041,7 @@ Chat: a task in Slack (product; the demo shows one)
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
             `in_slack`), and without Edit, Regenerate, Reply and Try again. A channel task's question and a card's
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
-            instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
+            instead: a message typed here could be answered in the channel once it's on again. A channel made private, archived or shared since is taken off the picked list when Inhouse finds it closed, so the line offers a new task and Tools > Slack no longer lists it. A tab that holds the task
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
             An answer that also holds a part from a newer build (after a server rollback) is still posted: only its text is read.
             A file Inhouse refused to save is named in the answer, never a bare "Done."; a long job names at its end those
@@ -1023,8 +1050,8 @@ Chat: a task in Slack (product; the demo shows one)
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
             e2e/slack-teammate.spec.ts, e2e/ship/slack-teammate.spec.ts (the reel)
-  Gaps:     no test reaches the real Slack (live QA does). A send whose answer Slack lost is said again, so a message
-            can rarely come twice.
+  Gaps:     no test reaches the real Slack (live QA does). A message whose answer Slack lost can rarely come twice; a
+            file is looked for in the thread first, so it isn't sent twice.
 
 Chat: Google Drive and Slack stubs
   Path:     composer -> Attach -> From Google Drive; answer -> More -> Send to Slack
@@ -1096,7 +1123,7 @@ Chat: answer actions
             into both builds, with the font as bytes) under a no-network policy, and that script locks the page as it
             starts (a second policy with no script source at all, so its own address can't be asked for again with data
             in the query), so nothing a diagram asks for (an image shape, an image in a label, an address in its style,
-            which the frame also makes inert before Mermaid sees it) leaves the browser, and script in the frame can't
+            which the frame also makes inert across multiline and early-ending directives) leaves the browser, and script in the frame can't
             navigate it anywhere, open a window or navigate the app; its one window message is `ready` from the drawing
             frame's window, carrying a MessagePort, and every draw and answer goes over that port in the protocol's
             exact shapes (a page the frame navigates to can't answer); the frame is ready on that `ready`, never by
@@ -1188,9 +1215,12 @@ Chat: answer actions
             `https:`; each escape read both ways, its backslash dropped and a named one such as `\n` or `\t` decoded
             as YAML and JSON decode it), and as a label that isn't HTML draws it (set as text: a numeric reference typed with no `;` drawn
             as written, its codes and markers read as references the browser decodes, after the escapes too), then
-            directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once), each also with the marks
+            directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once; a directive's own text stays, so a
+            value broken over two rows reads as one), each also with the marks
             a figure draws nothing for taken out: a markdown string's quotes, ticks and emphasis, tag brackets, a style
-            line's last `;`, a quoted string's `\`, a `%` d3's date format drops; and read through the line breaks a
+            line's last `;`, a quoted string's `\`, a `%` d3's date format drops; a bare address in a diagram also starts at two slashes (`//host`), and a view is also
+            read with a tab inside a word dropped and an ideographic, fullwidth or halfwidth full stop as a dot, as the
+            URL parser reads them (`www。host`); and read through the line breaks a
             label draws, `<br/>`, a flowchart's `\n` and a label over two lines, as Mermaid draws them: each row trimmed
             (a space or a tab beside a break is gone), a bare carriage return a break too, comment lines between a
             label's rows taken out, the codes and the references read before the escapes too (a `\` that ends a row, a
@@ -1264,14 +1294,14 @@ Chat: answer actions
             its words), an unlisted one its words; Jump to
             latest appears when scrolled up mid-stream (see "Chat: scrolling")
   Covered:  e2e/conversation.spec.ts (including unlisted links in the completed answer),
-            src/screens/chat/markdown-links.test.ts and markdown-links.property.test.ts (a listed picture is a link with
+            src/screens/chat/markdown-links.test.ts and src/screens/chat/markdown-links.property.test.ts (a listed picture is a link with
             its words, never an `<img>`), e2e/conversation-polish.spec.ts, e2e/brand-data.spec.ts, e2e/conversation-links.spec.ts (the demo's answer
             with the WebFetch setting seeded: a listed host's link is clickable in the finished answer, with a new tab
             and noreferrer; an unlisted host, or only its parent or a sibling listed, stays text with its address
             shown), e2e/source-links.spec.ts (S-26: the demo's web search sources, a listed site's link beside an
             unlisted result's address as text, and the search-only answer's sources), server/egress/approved-links.test.ts
             (an approved fact's address), server/egress/answer-links.test.ts
-            and answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
+            and server/egress/answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
             taint store; an address carrying a token from a record, a file, a Slack message or a past chat, in any
             encoding the leak check reads and any Markdown form the renderer reads back to it, never reaches the stored
             answer, and a clean source is kept; a tool link is kept only as the exact address recorded in this chat,
@@ -1291,7 +1321,7 @@ Chat: answer actions
             at linear cost, 400 back-to-back links are 400 places, a line past 100 markers isn't parsed, and stacked
             markers at the cap parse inside the bound; #948's follow-ups: a Mermaid label written with Mermaid's entity
             codes or a markdown string removes its whole diagram (fixed cases and a property over generated labels,
-            clean ones kept), and a fenced code block is charged its length and 8 characters a line (600-line and
+            clean ones kept), disguised addresses in labels (`//host`, `www。`, a tab in a host, a directive value over two rows) removing it and the room a dense diagram leaves in the work budget, and a fenced code block is charged its length and 8 characters a line (600-line and
             3,000-line code answers kept, crafted fences still past the budget, every line charged as code inside a
             fenced block at the top of the parser's tree by a property, and code that fills the budget, a fence of blank
             lines too, parsing within 5 times prose as long as its charge); Fable's nine diagram spellings (Mermaid's
@@ -1332,24 +1362,24 @@ Chat: answer actions
             both host settings, and the run that failed on main replayed by its seed, -203137931; P1b: fixed cases and a
             property that no run of characters the page draws across inline elements is an address carrying a token,
             both host settings), server/do/brand-agent/typed-links.test.ts (`chatTypedLinks`),
-            and the chat tests parts.test.ts, markdown-links.test.ts and
-            markdown-links.property.test.ts cover WebFetch settings, the streaming gate, link parsing and exact-host
-            matching; `src/screens/chat/markdown/` holds `streamed.property.test.ts` (any prefix of a document renders
-            and keeps the link rules; live and done look the same), `markdown.differential.test.ts` (the old renderer's
+            and the chat tests src/screens/chat/parts.test.ts, src/screens/chat/markdown-links.test.ts and
+            src/screens/chat/markdown-links.property.test.ts cover WebFetch settings, the streaming gate, link parsing and exact-host
+            matching; `src/screens/chat/markdown/` holds `src/screens/chat/markdown/streamed.property.test.ts` (any prefix of a document renders
+            and keeps the link rules; live and done look the same), `src/screens/chat/markdown/markdown.differential.test.ts` (the old renderer's
             output on a corpus, with the intended differences pinned) and `build-support/markdown-entry.test.ts` (the
             renderer stays out of the entry chunk, and Mermaid out of both it and the renderer chunk); diagrams: the
             last two tests in e2e/conversation.spec.ts (asks for a diagram: the figure is an `svg[role=img]`, inside the
             column, Show source, and its source code block and figure text compute `font-variant-ligatures: none`; asks
             for "a diagram ... with links": both of the demo's hostile diagrams draw clean, its linked node kept, no
-            request to their addresses leaving the browser, the figure kept when the answer ends), `diagram.test.ts`,
-            `diagram.property.test.ts` (an open fence never draws, with effects), `diagram-engine.test.ts` (draws one at
-            a time, through the frame), `diagram-frame.test.ts` (the frame's sandbox attribute, the port, the size
+            request to their addresses leaving the browser, the figure kept when the answer ends), `src/screens/chat/markdown/diagram.test.ts`,
+            `src/screens/chat/markdown/diagram.property.test.ts` (an open fence never draws, with effects), `src/screens/chat/markdown/diagram-engine.test.ts` (draws one at
+            a time, through the frame), `src/screens/chat/markdown/diagram-frame.test.ts` (the frame's sandbox attribute, the port, the size
             checks, and which messages end it), `src/diagram-frame/main.test.ts` (the frame's script: it locks its page
             before Mermaid loads and never starts on one it can't lock, ready with one port, draws only from it, an
-            oversized figure answered as a failure), `figure-cache.test.ts` (and the tab's figure sizes: kept over a
-            reload by a hash with no source in storage, at most 500, a broken storage), `diagram.test.ts` (the box a
+            oversized figure answered as a failure), `src/screens/chat/markdown/figure-cache.test.ts` (and the tab's figure sizes: kept over a
+            reload by a hash with no source in storage, at most 500, a broken storage), `src/screens/chat/markdown/diagram.test.ts` (the box a
             drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, a
-            never-drawn flowchart's size from its source, 150 px for any other), `figure-estimate.test.ts` (a
+            never-drawn flowchart's size from its source, 150 px for any other), `src/screens/chat/markdown/figure-estimate.test.ts` (a
             flowchart's size from its source against real Mermaid and ELK laid out under jsdom: fixed shapes and a
             property over trees drawn down, each within a pixel; a pie's and a sequence diagram's height and width
             against Mermaid's own viewBox, within a pixel; no size for a source it can't read), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
@@ -1357,18 +1387,18 @@ Chat: answer actions
             guard lets through only the probes' own addresses, and only on the frame's srcdoc pages, plus the navigation
             probe refused by frame-src on the wrapper page), `e2e/support/frame-requests.test.ts` (the request filter
             takes the frame's script and its wrapper page once each at their exact addresses: a query on either, a
-            second request or the path elsewhere counts as a diagram's fetch), `diagram-protocol.test.ts` (the message
+            second request or the path elsewhere counts as a diagram's fetch), `src/screens/chat/markdown/diagram-protocol.test.ts` (the message
             readers, with a property), `build-support/diagram-frame.test.ts` (the frame script, the wrapper page and
             their `_headers` blocks, and no drawing page route), `build-support/figure-class-prefix.test.ts`,
-            `src/diagram-frame/style-addresses.test.ts`, `diagram-svg.property.test.ts` (any text is written so XML
-            reads it), `diagram-svg.test.ts` (hostile figures, CSS held to the figure, ids and references kept to the
-            figure, the same safe tree as HTML and XML, the narrowed source check, jsdom), `diagram-config.test.ts` (the
-            config lock, real Mermaid), `diagram-remount.test.ts` (a finished answer doesn't remount or redraw its
+            `src/diagram-frame/style-addresses.test.ts`, `src/screens/chat/markdown/diagram-svg.property.test.ts` (any text is written so XML
+            reads it), `src/screens/chat/markdown/diagram-svg.test.ts` (hostile figures, CSS held to the figure, ids and references kept to the
+            figure, the same safe tree as HTML and XML, a date axis that invents an address, the narrowed source check, jsdom), `src/screens/chat/markdown/diagram-config.test.ts` (the
+            config lock, real Mermaid), `src/screens/chat/markdown/diagram-remount.test.ts` (a finished answer doesn't remount or redraw its
             diagram), e2e/diagram-states.spec.ts (a fence Mermaid can't parse says its syntax has a mistake over its
             source and logs it; Expand by keyboard and both downloads with their file types; a theme change draws the
             figure again in the dark colours in the same card, and back), `src/agent/mock-diagrams.test.ts` (the demo's
-            rough diagram fails Mermaid's parser), `diagram-export.test.ts` (the SVG file, its size and the file names),
-            `diagram-why.test.ts` (each reason the engine gives shows its own line whatever the error's words say, and a
+            rough diagram fails Mermaid's parser), `src/screens/chat/markdown/diagram-export.test.ts` (the SVG file, its size and the file names),
+            `src/screens/chat/markdown/diagram-why.test.ts` (each reason the engine gives shows its own line whatever the error's words say, and a
             failure that isn't the syntax is never called a syntax mistake). e2e/diagram-engines.spec.ts (P6, in the
             `desktop`, `diagram-firefox` and `diagram-webkit` projects, with e2e/diagram-states.spec.ts: every type
             draws in one srcdoc frame that stays up, its wrapper the served page under the wrapper policy header, under
@@ -1394,10 +1424,10 @@ Chat: answer actions
             and a figure the frame was made to send to cover the page leaves the controls next to and under it
             clickable; the chart's bars, line and pie slices compute the chart tokens, light and dark, with element
             screenshots).
-            Tool links: shared/tool-links.test.ts and tool-links.property.test.ts (the link shape and the
+            Tool links: shared/tool-links.test.ts and shared/tool-links.property.test.ts (the link shape and the
             host rule), hub/connectors/mcp/result-urls.test.ts (only whole values of an answer are read),
             hub/connectors/mcp/manifests/manifests.test.ts (each vendor's link hosts; a tool's own endpoint is never
-            one), hub/connections/read-links.test.ts and write.test.ts (a read and a write carry their links past the
+            one), hub/connections/read-links.test.ts and hub/connections/write.test.ts (a read and a write carry their links past the
             answer cut), server/egress/tool-links.test.ts (the record on real D1: digests only, per chat, 7 days, the
             500 cap; `/hub/` to `/events/` end to end; a failed record never fails the call),
             server/egress/answer-links.property.test.ts (failure 4: the recorded link is kept and stamped, also with
@@ -1408,7 +1438,7 @@ Chat: answer actions
             server/do/brand-agent/map-events.test.ts (a forged, unchecked or malformed stamp is dropped),
             server/db/tool-connections.test.ts (a removed connection's links go with it),
             src/screens/chat/markdown/tool-link.test.ts (the drawn link, its attributes and host; anything but the
-            exact stamped address stays text) and drawn-text.differential.test.ts (a tool link draws nothing the
+            exact stamped address stays text) and src/screens/chat/markdown/drawn-text.differential.test.ts (a tool link draws nothing the
             stored drawn text doesn't hold), e2e/file-download.spec.ts (the demo's product shots: the tool link in a
             browser, a new tab with no opener or referrer, its host after the label), src/agent/mock-script.routines.test.ts
             (the demo stamps exactly the link it writes, nothing touching it), server/prompt/system.test.ts (prompt
@@ -1452,9 +1482,9 @@ Chat: answer actions
             says to send less), so its checks remove their addresses; a diagram's labels are read as Mermaid 12.3.0
             decodes them, checked by drawing fixed and generated labels with real Mermaid under jsdom (six layout
             stubs), not in a browser: the reading covers the spellings found so far, so a Mermaid upgrade, or a spelling
-            the generator doesn't make, can draw an address the check didn't read (refusing a figure whose text holds an
-            address its source doesn't spell, in `tidySvg`, is a later package; d3 drawing a token's digits from a
-            task's date through `axisFormat` is one it would catch); the fail-closed rules cost some clean diagrams, by
+            the generator doesn't make, can draw an address the check didn't read. Before display or export, `tidySvg`
+            refuses a figure whose text, title or description holds an HTTP, HTTPS or www. address absent from the
+            source after decoding entities and joining wrapped lines. The fail-closed rules cost some clean diagrams, by
             decision: one that holds an address and also `<<interface>>`, `a <b` or `<span style=...>` is removed, and
             so is any diagram with a directive on a line of text; since #965, a link with no path in a round, curly,
             circle or hexagon node followed by short nodes and a glued edge (`A("https://shop.example.test")`,
@@ -1835,7 +1865,7 @@ Chat: runs in the background
             tab, two writes on their way, sign out), src/agent/http/chat-client.test.ts (the open time never goes back,
             no write for a chat not saved yet),
             server/api/chats.test.ts (route 177: own chats only, never back in time, the rev kept), server/migrations/
-            0909.test.ts, e2e/api/matrix.spec.ts (row 177), src/shell/asks-count.test.ts (the tasks that show Needs you)
+            server/migrations/0909.test.ts, e2e/api/matrix.spec.ts (row 177), src/shell/asks-count.test.ts (the tasks that show Needs you)
   Gaps:     a dot from a turn that ended in the demo doesn't survive a reload (the demo keeps no turn's end)
 
 Chat: See all and management
@@ -1887,7 +1917,8 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             answer with the app's focus ring when the keyboard gave it (`:focus-visible`), rows, more, says, the risk line and the routine line stepping back to muted-foreground once
             done (`data-out`; by colour, not the board's .6 fade, which broke the contrast floor), and the answers
             (`CardAnswers`) folding away (`[data-card-fold="folded"]`, inert, then gone after the fold), also when the
-            card was answered elsewhere; the time moves on each minute from the server's clock; the logo sits on its
+            card was answered elsewhere; four answers stay on one line at desktop width, in the card and its side sheet,
+            with the connected tool's "Always allow this tool" label too; the time moves on each minute from the server's clock; the logo sits on its
             light tile (DESIGN_APP's logo rule); a teammate's card in a run report says whose it is; the answer
             pressed here stays drawn and disabled, its arrow out, while the card goes out, and a card read cold as going
             out draws none; a refusal stays in view after the fold; a failed read again stands in the answers' place
@@ -1913,7 +1944,9 @@ Chat: a proposed team rule
             answer is still being written, whatever came first), in the exact words that would be saved: a change
             shows the old words, then the new, line breaks kept. Asked for again while it waits (the answer regenerated,
             a save retried), that turn shows the card of the proposal that waits, in its stored words, and an
-            earlier card of the same proposal leaves the task (Stop then Retry shows one card, not two). An Admin has Approve and Reject, the same decision as Settings > Team
+            earlier card of the same proposal leaves the task (Stop then Retry shows one card, not two). An Admin's card reserves room for
+            Approve and Reject and their caption while it checks the proposal (e2e/real/chat-open-ahead.spec.ts).
+            An Admin has Approve and Reject, the same decision as Settings > Team
             memory at the revision the words had; a note about the words (contact details, a character nobody can see)
             shows too. A Member reads that it waits for an admin, with no buttons. Once decided, here, on Team memory or
             by anyone, the card says how it ended and has no buttons, also after a reload. A proposal that newer words
@@ -1945,7 +1978,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             composer
   Expected: while the job runs, the row shows its last progress (or that it keeps going on its own, or waits for an
             answer to its question) and Cancel job (route 101) ends it at once, between turns or on a live turn, with any
-            turn waiting to carry on from a change's result, and a card its task left open starts none when answered; the row
+            turn waiting to carry on from a change's result, and a card its task left open starts none when answered; a job
+            that ends while its question waits (Cancel job, a Pause) keeps what the agent remembers of the chat, so the
+            next message goes on from it without asking that question again; the row
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
             budget, the team's monthly spending limit, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
@@ -1971,10 +2006,12 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             rules); the agent's history tools leave the server's
             notes out, and reading a past chat gives each of the person's messages with what they quoted (for a task
             started in a Slack thread, what the thread said before) and the names of the files they attached, and a message
-            longer than one answer holds (4,000 characters) says where to read on, to its end.
+            longer than one answer holds (4,000 characters) says where to read on, to its end. A question card's
+            questions and answers are read with the chat, and history search matches their words, only for the person
+            the card was asked of.
             In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
-            `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
+            `seasonal-restock` shows a finished 18 min job with two carry-on notes; `ad-spend-audit` shows a job
             stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
             where no job runs there it starts the job again (the turn stops at its limit, the job carries on to the
             chat's last seeded answer); a job ended by Pause, Delete or Cancel keeps its bell notice after a reload;
@@ -1986,8 +2023,10 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
-            server/mcp/tools/history/notes.test.ts (what a read of a past chat holds),
-            server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
+            server/mcp/tools/history/notes.test.ts (what a read of a past chat holds, and questions with their answers),
+            server/do/brand-agent/jobs/engine.test.ts and server/do/brand-agent/jobs/rules.test.ts (a note turn carries on, the done line ends it;
+            Cancel job and a Pause on a waiting question keep the session), runner/test/store/deferred-resume.test.ts
+            (on the real CLI, a message after a closed question gets one answer and never runs the question again),
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             src/agent/mock-jobs.ending.test.ts,
             e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes
@@ -2253,12 +2292,15 @@ Chat: a follow-up reuses the chat's session process
             write list) keeps the kept process without a second read: a tool it lacks is unknown, not removed, and the
             next turn reads the lists again. Every turn, a fresh process's too, sees only the chat's files in `inputs/`
             and `outputs/` (one deleted from the chat, or never saved, is gone, even from a warm container's folder for
-            the chat). At each kept turn's end, what its user left in the shared temp folders goes (a wipe that fails
+            the chat). At the end of each turn whose process is kept, what its user left in the shared temp folders goes (a wipe that fails
             ends the process). One difference from a fresh process: the shell's folder carries
-            over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
+            over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. Once its
+            process has ended, a chat's work folder stays only while its runner's disk has 2 GB free: under that, a start
+            first deletes such folders, longest ended first (never one of a running or waiting process), and is refused,
+            so it goes to another runner, if the disk is still low. The chat's files come back at its next turn. At most
             16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process (a waiting one ends at its
-            30 minutes, and one with 5 or less left at an answer's end ends there while sessions may be started ahead, so the
-            next one is up before the next message). Off (the Worker's switch, read on
+            30 minutes; one with 5 or less left at an answer's end still takes a message already waiting, and while sessions
+            may be started ahead the ask after the answer replaces it, so the next one is up before the next message). Off (the Worker's switch, read on
             every start): as before from the chat's next message
   Covered:  runner/test/run/keep.test.ts (take, fresh on a changed setting or ceiling, a requeue, another chat, no token
             between turns, a call or a word while idle, failed and deferred turns, both switches off, the idle limit, the
@@ -2266,13 +2308,15 @@ Chat: a follow-up reuses the chat's session process
             during the audit flush, the cap under parallel chats, a full pool, the audit flush before `released`, a late
             audit answer, the tool lists read per turn, a tool gained, lost or changed, one the CLI holds that the list
             lost, a list unread, paged or refused twice, one failing once read again, a baseline read that throws, a stop
-            during the read, the shared temp wipe per kept turn and one that fails), runner/test/guards/host.test.ts and
+            during the read, the shared temp wipe per kept turn, none for a turn that won't be kept, and one that fails), runner/test/guards/host.test.ts and
             runner/test/guards/users.test.ts (that wipe: shared places only, the live session's own user only),
+            runner/test/guards/host.test.ts and runner/test/run/root.test.ts (a low disk: which folders go and which
+            never do, and the refused start),
             runner/test/run/session.test.ts (a fresh process's first turn in a folder an earlier run left), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, a short list read
             once and its missing tools kept, the session's check against it), server/egress/tools-list-counts.test.ts (a short
             write list marked and not kept for the turn), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
             tool gained offered, a changed entry not reaching the model on a reconnect, a fresh process without the tool
-            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old, ended at its age limit and a start in that same tick),
+            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old, ended at its age limit and a start in that same tick, one near its limit taken by the next start or replaced by a spare ask),
             runner/test/session/keep.test.ts (the launch and checkpoint rules, the caps after a turn, properties), runner/test/run/session-kept.test.ts
             (one query, the budget, `maxTurns`, per-turn cost, limits, files (and runner/test/files/sweep.test.ts), tool calls, live words and timing, the tool
             servers' reconnect against the root's lists, what ends it), runner/test/store/kept-turns.test.ts (each checkpoint its own turn's, the
@@ -2300,7 +2344,8 @@ Chat: a chat's session starts before its next message
             each chat from a tab (over the server's 30 s, so none is dropped for arriving early). A new chat's session so
             stays for as long as its first message is being written; one left untouched for over 60 s after its last signal is
             gone, and the first question starts fresh unless a later key has asked again. A started chat's page asks on
-            open and on the first key only (its session waits 15 min). A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s for each chat and, per person, 4 in a row and then one per 30 s
+            open and on the first key only (its session waits 15 min). Words typed on Today before the models are read are
+            said as soon as they are (Today opened with words already in it says so too). A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s for each chat and, per person, 4 in a row and then one per 30 s
             (so three tasks opened in a row are each started ahead), only for an id with no chat or the caller's own chat with no
             turn, asks a runner already up to start a spare (the chat's first launch, with a prestart token that only connects
             and lists its tool servers) and, once one started, holds the id for that person for 60 s (another person's first send naming it
@@ -2319,7 +2364,8 @@ Chat: a chat's session starts before its next message
             each list once and reconnects what differs. A started chat's page says its own id the same way (on open and on the first key), and every
             released answer of a person's own message (with the session kept) asks too: the Worker sends a resumed spare
             (the chat's session and checkpoint) for the caller's own chat with no turn in flight and a checkpoint, and
-            the runner starts it only when it holds no kept process for the chat (`chat_busy` otherwise, the usual case),
+            the runner starts it only when it holds no kept process for the chat, or one with 5 minutes or less of its 30 left
+            at its answer's end, which it ends for it (`chat_busy` otherwise, the usual case),
             so a kept session that reached its turn, age or budget cap doesn't make the next send start fresh. Its
             prestart token also reads that chat's own transcript (load and list, never append: the SDK loads a resumed
             transcript before it starts the CLI). Only the next resume on that very checkpoint takes it; it waits as long
@@ -2332,21 +2378,22 @@ Chat: a chat's session starts before its next message
             spare start), runner/test/store/spare-startup.test.ts (the real CLI asks no model and touches no store before
             its token, and its tools reconnect after), server/do/brand-agent/prestart.test.ts (the launch equals the first
             start's, v1 and smoke sockets, a bad id, once per 30 s a chat and 4 in a row a person, nothing held for a skip, refusal or failure, a chat with a turn, another person's, deleted, held,
-            the hold refusing another's send, no chat row left, the switch off; the tool stamp sent with the page's ask, none with a released answer's), runner/test/run/kept-lists.test.ts and spare.test.ts (an equal stamp reads no list at the first turn: each server listed once; any other reads them), server/do/runner/pool.test.ts and
-            runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` or without the route skipped; a container the keep-warm started
+            the hold refusing another's send, no chat row left, the switch off; the tool stamp sent with the page's ask, none with a released answer's), runner/test/run/kept-lists.test.ts and runner/test/run/spare.test.ts (an equal stamp reads no list at the first turn: each server listed once; any other reads them), server/do/runner/pool.test.ts and
+            server/do/runner/runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` or without the route skipped; a container the keep-warm started
             is asked at once, up and exit reports in any order), server/do/brand-agent/prestart-hold.property.test.ts (a person's signals over any gaps), src/components/Composer.test.ts (five minutes of typing asks every 35 s, none while idle or on
             an emptied field, a started chat once), src/state/prestart.test.ts
             (the id the first question takes, once per 35 s a chat, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
             (only on a v2 socket; one said before the socket opens is held and sent when it opens, the newest only, dropped
             after 30 s), and the timing record saying what became of the signal (`prestart`, `container.spare_why`,
             `container.launch_differs`) and, on every turn, whether a session was ready and why not (`ready`, `container.cold_why`) in
-            prestart.test.ts, turn-timing.test.ts, server/trace/turn-spans.test.ts and runner/test/run/spare.test.ts; the resumed spare:
+            server/do/brand-agent/prestart.test.ts, server/do/brand-agent/turn-timing.test.ts, server/trace/turn-spans.test.ts and runner/test/run/spare.test.ts; the resumed spare:
             server/egress/prestart-token.test.ts (its token reads its own session only, never appends, calls no tool,
-            opens no other route, expires), prestart.test.ts (a released turn and a started chat's page ask, as a resume
+            opens no other route, expires), server/do/brand-agent/prestart.test.ts (a released turn and a started chat's page ask, as a resume
             on the checkpoint the next start uses; refused for another person's chat, a deleted one, a turn in flight,
             no checkpoint; only a person's own message with the session kept), runner/test/run/spare.test.ts (its start-up
             resumes and stays quiet, the next resume takes it with its tools connected and continues the transcript;
-            another checkpoint never takes it; a chat in use past its process's 30 minutes starts none when a message comes), spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
+            another checkpoint never takes it; a chat in use past its process's 30 minutes starts none when a message comes; a process near that limit takes a
+            waiting message, and an ask replaces it), runner/test/run/spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
             CLI's resumed start-up in runner/test/store/spare-startup.test.ts, src/state/prestart.test.ts (a started chat
             says its id)
   Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by
@@ -2370,7 +2417,7 @@ Chat: what the agent says about searches, files, paid steps and its own work
             checking), never with a folder path; and to keep notes about its code or tools, and the ids of cards, out of
             what the person reads
   Covered:  server/prompt/system.test.ts (the rules' words), server/freeze (the whole prompt, byte for byte),
-            evals/agent-e2e (the paid evals, checked at no cost by set.test.ts: E2E-A7 a file request, E2E-C3 an empty
+            evals/agent-e2e (the paid evals, checked at no cost by evals/agent-e2e/set.test.ts: E2E-A7 a file request, E2E-C3 an empty
             first search with a hit on a wider one, E2E-C4 a failed read, E2E-C5 a true empty, E2E-C6 an answer worked
             out by script, E2E-E5 a paid step)
   Gaps:     these are instructions to a model, so only the paid evals show how often they hold; E2E-C5 grades the place
@@ -2428,10 +2475,12 @@ Chat: a turn's store check reads only what the turn wrote
             401 and nothing stored, so an earlier attempt's part can't land after the next attempt loaded. A delta load
             counts the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its
             parts up to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load.
-            Either switch off, or a v9 Worker: the full check, one part at a time (and no floor on part ids: a plain
-            load doesn't name the last part)
+            Either switch off, or a v9 Worker: the full check, one part at a time. The plain load names the key's
+            last part too (in a response header, so a runner from before it still takes the answer): with the switches
+            off a slow container clock still writes after every stored part; a v9 Worker names no last part, so no floor
   Covered:  server/egress/store-delta.test.ts (the delta load, its paging and order, reading ahead, an empty part, a
-            refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the property
+            refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the plain
+            load's last part, the property
             that the delta check accepts exactly when the full check does with the same checkpoint under lost, doubled,
             reordered and silently dropped appends, another writer's part before or after the last one, a history part
             deleted or rewritten mid-run, part ids less than, equal to and greater than the last one, and a loaded

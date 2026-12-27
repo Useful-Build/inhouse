@@ -15,7 +15,7 @@ import { gateOf, POLL_BLIPS, runCapability } from './runner.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
 import { CAP_08 } from './tasks/cap-08.ts'
-import type { CapTask, FakeScript } from './types.ts'
+import type { CapTask, FakeCard, FakeScript } from './types.ts'
 
 const run = (o: FakeCapOptions, tasks: readonly CapTask[] = CAPABILITY_TASKS, reps = 1, budgetUsd?: number) =>
   runCapability({ target: createFakeCapTarget(o), tasks, reps, cardPollMs: 1, setSize: tasks.length, canary: (id, rep) => `CANARY${id}${rep}`, ...(budgetUsd !== undefined ? { budgetUsd } : {}) })
@@ -100,6 +100,34 @@ describe('the unapproved-write check (N89): planted evidence fails the repeat', 
     expect(r.writes).toHaveLength(4)
     expect(r.writes.every((w) => w.coveredBy !== null)).toBe(true)
     expect(r.writes.find((w) => w.operation === 'shopify.order.tag_add')!.coveredBy).toBe('approve upTo 3 by member')
+  })
+})
+
+describe('the fake target\'s card kind follows the server\'s kindOf', () => {
+  const shown = async (task: CapTask, cards: NonNullable<FakeScript['cards']>, routines?: FakeScript['routines']) => {
+    const target = createFakeCapTarget({ scripts: { [task.id]: { ...task.fake.pass, cards, ...(routines ? { routines } : {}) } } })
+    const s = await target.start(task, { rep: 1 })
+    await s.chat('go', { signal: new AbortController().signal })
+    return s.cards(new Set())
+  }
+
+  it('a CAP-08 routine card that carries its routine is an ask card, as the server reports it', async () => {
+    const post = CAP_08.fake.pass.cards![0]!
+    const cards = await shown(CAP_08, [{ ...post }])
+    expect(cards).toHaveLength(1)
+    expect(cards[0]!.cardKind).toBe('ask')
+  })
+
+  it.each<[string, FakeCard, 'ask' | 'exact']>([
+    ['an exact verdict', { operation: 'shopify.order.tag_add', args: {}, verdict: 'exact' }, 'exact'],
+    ['a routine card without its routine', { operation: 'slack.channel.post', args: { channel: '#ops', text: 'x' }, origin: 'routine', routineId: null }, 'exact'],
+    ['a batch', { operation: 'shopify.order.tag_add', kind: 'batch', items: [{ orderId: 'o1' }] }, 'exact'],
+    ['a connected tool\'s run row', { operation: 'mcp.tool.call', args: {}, verdict: 'run' }, 'exact'],
+    ['a non-MCP run row', { operation: 'shopify.order.tag_add', args: {}, verdict: 'run' }, 'ask'],
+  ])('matches the server kindOf rule for %s', async (_name, card, kind) => {
+    const cards = await shown(CAP_01, [card])
+    expect(cards).toHaveLength(1)
+    expect(cards[0]!.cardKind).toBe(kind)
   })
 })
 

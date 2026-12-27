@@ -18,7 +18,7 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
-import { answerAction, getAction, listActions, resolveAction, undoAction } from '../api/actions.ts'
+import { answerAction, getAction, listActions, resolveAction } from '../api/actions.ts'
 import { openStores } from '../db/stores.ts'
 import { resumeFacts } from '../do/brand-agent/asks.ts'
 import { ACTION_WORDS, wordsFor } from '../egress/actions.ts'
@@ -759,11 +759,21 @@ describe('the routes (120 to 124)', () => {
     const stale = await answerAction(withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${a.id}/answer`, params: { id: a.id }, body: { choice: 'once', ifRev: 1 }, nowMs: now }).c))
     expect(stale.status).toBe(409)
     expect(await stale.json()).toMatchObject({ error: { code: 'conflict', current: { id: a.id, state: 'approved' } } })
-    // Route 123 stays one release for tabs opened before approvals stopped holding: before the claim it still takes back.
-    const undone = await undoAction(withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${a.id}/undo`, params: { id: a.id }, body: { ifRev: 2 }, nowMs: now }).c))
-    expect(await undone.json()).toMatchObject({ state: 'undone' })
-    const resolve = await resolveAction(withEnv(handlerCtx(stores, personPrincipal(ADMIN, 'admin'), { method: 'POST', path: `/api/actions/${a.id}/resolve`, params: { id: a.id }, body: { outcome: 'sent', ifRev: 3 }, nowMs: now }).c))
+    const resolve = await resolveAction(withEnv(handlerCtx(stores, personPrincipal(ADMIN, 'admin'), { method: 'POST', path: `/api/actions/${a.id}/resolve`, params: { id: a.id }, body: { outcome: 'sent', ifRev: 2 }, nowMs: now }).c))
     expect(resolve.status).toBe(409)
+  })
+
+  it('a card stored as undone still reads on its routes, and takes no answer', async () => {
+    const a = await waitingId()
+    // Rows that Undo wrote are still in brands' databases; nothing writes one through a route now.
+    await db.prepare("UPDATE outbox_actions SET state = 'undone', rev = 3, final_at_ms = ? WHERE id = ?").bind(now, a.id).run()
+    const as = (path: string, extra: object = {}) => withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { path, params: { id: a.id }, nowMs: now, ...extra }).c)
+    const one = await getAction(as(`/api/actions/${a.id}`))
+    expect(await one.json()).toMatchObject({ id: a.id, state: 'undone', can: { undo: false, allowOnce: false, deny: false } })
+    const list = await listActions(as('/api/actions?states=undone'))
+    expect(await list.json()).toMatchObject({ items: [{ id: a.id, state: 'undone' }] })
+    const late = await answerAction(as(`/api/actions/${a.id}/answer`, { method: 'POST', body: { choice: 'once', ifRev: 3 } }))
+    expect(late.status).toBe(409)
   })
 
   it("the answer's `from` is accepted and changes nothing (tabs from before); a word the route doesn't know is refused", async () => {

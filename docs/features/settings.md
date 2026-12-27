@@ -104,7 +104,9 @@ Settings: Inhouse agent web tools
             was past the parse budget; the runner's hook lets the exact URL through once (a second read gets
             `WEBFETCH_DENY.typedOnce`, which says a failed try spends the link too and tells the agent to ask the person
             to send it again), and the egress claims it from a live turn on that runner before any DNS lookup, so an
-            untyped unlisted name is never resolved; a routine turn reads a stored mode or host list that doesn't parse,
+            untyped unlisted name is never resolved; the claim is refused, and the link kept, while another turn on that
+            runner may still reach the link's host by its own rule from its start (a routine holding a site an Admin has
+            since removed, or one started in open mode), so only a turn the person typed it in spends it; a routine turn reads a stored mode or host list that doesn't parse,
             even beside a valid `open` mode, as no website, never as open (#755, #763), and a chat turn that finds the
             stored list no longer parsing logs `webfetch_list_unparsed` with its size, never a host (#891); a host list
             stored as valid JSON of another type (a boolean, a number, an array) is broken, never missing: no website
@@ -178,7 +180,8 @@ Settings: Slack notifications
   Expected: an Admin adds a public channel the connected Slack account is in, removes one (asks first) and picks one
             alerts channel; shared and non-member channels aren't offered; a Member reads the list and the rules only;
             while Slack isn't connected or is paused the picker says so with Try again; a stale save shows the latest
-            list. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
+            list; a picked channel Slack no longer shows as public and unshared is taken off the list when Inhouse
+            next finds it closed. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
             follows the same rule as any Slack post: it goes through the outbox as `slack.channel.post`, waits for its
             person's OK as a card unless a live grant covers that channel (then it posts at once), and goes to
             the run person's bell (the chat's owner; for a team routine, its creator only; the Admins for a system
@@ -236,7 +239,8 @@ Settings: Team memory
             rule"), by the same rules. A proposed change waits beside the approved words, which count for everyone until an admin
             decides: its row reads "Now: ..."
             with "Change to: ..." under it, or "Retire: ...", and names who proposed it and when. Rejecting one leaves
-            the rule as it was. A decision counts only for what the page showed: if the proposal changed first, the page
+            the rule as it was. After approval, only an Admin sees the previous wording, who approved the change and
+            when, on the rule's row. A decision counts only for what the page showed: if the proposal changed first, the page
             says so and shows it again. A row whose words change while the page is open stays in its place and says
             "Changed since you opened this"; the first press on it decides nothing and says what it is now. An approve
             names the words it approved. A rule's text with a character nobody can see is refused when the agent saves it,
@@ -305,7 +309,8 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
             ("Saved changes to {title}."), a stale save says someone changed it first and shows the latest. Who approves
             an action is a fact the server fixes, never a control: an action that moves money, reaches a customer or
             can't be undone says why it always asks; the daily line counts every auto-approval's runs together in the
-            brand's day (Stage 2 A5-L2; `server/permissions/limits.property.test.ts` B1 to B5). Editing has no build
+            brand's day (Stage 2 A5-L2; `server/permissions/limits.property.test.ts` B1 to B5), runs under an
+            auto-approval since removed or whose holder was deleted that day included. Editing has no build
             switch (one-door E1 removed it). A Member has no menu entry, the server refuses them the read (403), and a
             link to it says "Only admins can view and change action limits. Ask an admin."; every change writes one
             `ceiling.changed` audit line with the old and new values; lowering any value raises `lowered_rev`, so the
@@ -325,6 +330,7 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
             src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (the demo's seven
             rows, editable, no connected-tool row; both themes), e2e/visual.spec.ts (act-settings-ceiling),
             server/api/ceiling.test.ts, server/ceiling-boundary.test.ts, server/outbox/demo-parity.test.ts,
+            ops/delete/person.test.ts (a deleted person's runs still count to the brand's day),
             src/screens/settings/ceiling-words.test.ts, server/egress/mcp-writes.test.ts (failure 5: no switch and no
             ceiling row; a forged row never stands in for an OK)
   Gaps:     every browser and API spec but the demo's runs on the test build; no desktop demo spec drives the editor
@@ -401,7 +407,8 @@ Settings: Data and privacy
             registry store and whether the caller gets all, part or none of it, a line per row or file, an end line with
             counts) with a toast that it can take a few minutes, and the audit log gets one "downloaded all brand data"
             line with counts only; the export holds the brand's shared data and the caller's own, never another person's
-            personal memories, personal settings, photo or chats, and members as the Members page shows them (no sign-in
+            personal memories, personal settings, photo, chats or personal connections (nor their tools' names; a
+            connection whose owner the product's copy hasn't recorded yet is left out too), and members as the Members page shows them (no sign-in
             subject, no service row); the export's chats and requester ids are the caller's own
             (ops/export/brand-for-caller.ts); the export includes shared connector status and listed Slack channels
             without attribution and excludes credentials, delivery history and the internal log of what each cleanup

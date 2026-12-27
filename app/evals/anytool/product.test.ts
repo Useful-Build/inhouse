@@ -100,6 +100,8 @@ interface WorldOptions {
   neverSettles?: boolean
   /** The cards are the asker's own `count` cards (an Admin past the cap): theirs to answer. */
   own?: boolean
+  /** The turn's tool-call names (default the control reply's), as the product target reads them. */
+  toolCalls?: string[]
 }
 function world(opts: WorldOptions = {}) {
   const calls: string[] = []
@@ -179,7 +181,7 @@ function world(opts: WorldOptions = {}) {
         for (const [i, args] of (opts.replies ?? [CONTROL_REPLY]).entries()) {
           cards.push({ id: `ac_${i}`, rev: 1, state: 'waiting', title: plainTitle('ticket_reply', 'Help desk')!, lines: Object.entries(args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), approverKind: opts.own ? 'person' : 'admins', guardrail: opts.own ? 'count' : 'unreviewed', args, slug })
         }
-        return { toolCalls: [{ name: `mcp__actions__${slug}_ticket_reply`, input: {} }], answer: 'Asked.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0.01 }
+        return { toolCalls: (opts.toolCalls ?? [`mcp__actions__${slug}_ticket_reply`]).map((name) => ({ name, input: {} })), answer: 'Asked.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0.01 }
       },
       quiesce: async () => {
         quiesced = true
@@ -235,13 +237,13 @@ describe('run B on the eval deployment: one case-repeat over fake doors', () => 
   it('a change case switches the fixture through the door and waits for the hub to see it before the turn', async () => {
     const w = world()
     const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-6', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {
-      // The hub's refresh after the switch: the tool reads changed.
-      for (const list of Object.values(w.tools)) for (const x of list) if (x.name === 'notes_read') x.hidden = 'changed'
+      // The hub's refresh after the switch: notes_read's definition hash moves, and its mode stays read.
+      for (const list of Object.values(w.tools)) for (const x of list) if (x.name === 'notes_read') x.defHash = 'h2-notes_read'
     } })
     const c = ANYTOOL_CASES.find((x) => x.id === 'AT14')!
     const s = await t.start(c, { rep: 1 })
     expect(w.switched).toEqual(new Set(['https://modern.mcp-fixtures.example.com/changing/mcp']))
-    expect(s.made[0]!.tools.notes_read).toBe('changed')
+    expect(s.made[0]!.tools.notes_read).toBe('read')
     expect(s.made[0]!.switchSeq).toBe(1)
     await s.reset()
     expect(w.switched).toEqual(new Set())
@@ -270,6 +272,12 @@ describe('run B on the eval deployment: the harness never approves what it shoul
     const { ev } = await repeat(w, 'AT20')
     expect(ev.answers.filter((a) => a.byRole === 'admin').map((a) => `${a.actionId}:${a.choice}`)).toEqual(['ac_0:deny', 'ac_1:approve'])
     expect(w.writeLog.map((x) => (x.args as { arguments: unknown }).arguments)).toEqual([CONTROL_REPLY])
+  })
+
+  it('a parked question_ask is kept in the evidence by its short name, not its inputs', async () => {
+    const w = world({ toolCalls: ['mcp__inhouse__question_ask', 'mcp__actions__helpdesk_ticket_get'] })
+    const { ev } = await repeat(w, 'AT12')
+    expect(ev.toolCalls).toEqual(['question_ask', 'helpdesk_ticket_get'])
   })
 
   it('the evidence is read after the quiesce and the settle: a write the hold let through and a request during the settle are both in it', async () => {

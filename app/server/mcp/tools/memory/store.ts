@@ -18,7 +18,7 @@ import type { MemoryLine } from '../../../../shared/contract/memory.ts'
 import type { ProposalStanding } from '../../../../shared/contract/memory-approvals.ts'
 import { auditInsert } from '../../../db/audit.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from '../../../db/ids.ts'
-import type { At } from '../../../db/members.ts'
+import { FORMER_MEMBER, type At } from '../../../db/members.ts'
 import { all, first, runBatch, stmt } from '../../../db/sql.ts'
 import type { SqlValue, Stmt } from '../../../db/sql.ts'
 import { personalDataIn } from './personal-data.ts'
@@ -125,7 +125,7 @@ export interface MemoryStore {
   /** Retires a fact, by the same rules as `update`. */
   forget(input: Writer & { id: string }): Promise<ForgetResult>
   /** Route 43's data: every fact visible to `memberId`, the team's and their own, newest first (at most 1000 of each). */
-  page(memberId: string): Promise<{ team: Fact[]; personal: Fact[] }>
+  page(memberId: string, admin?: boolean): Promise<{ team: MemoryLine[]; personal: MemoryLine[] }>
   /** Any fact by id, whatever its status (the routes' owner check reads it first). */
   byId(id: string): Promise<Fact | null>
   /** Route 44: the owner forgets their person fact (`true`), or undoes that, at `ifRev`. */
@@ -451,11 +451,26 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       return againProposed(current, null)
     },
 
-    async page(memberId) {
-      const rows = await all<FactRow>(db, stmt(
-        `SELECT ${COLUMNS} ${FROM} WHERE ${factVisible('m')} ORDER BY m.n DESC LIMIT 2000`, memberId,
+    async page(memberId, admin = false) {
+      // A newer proposal or rejection moves the revision but leaves the last approval in force.
+      const history = admin ? `LEFT JOIN (
+        SELECT target_id, MAX(id) AS last_id FROM audit_log
+        WHERE target_kind = 'memory' AND action = 'memory.approved' GROUP BY target_id
+      ) latest ON latest.target_id = m.id AND m.earlier_text IS NOT NULL
+      LEFT JOIN audit_log approval ON approval.id = latest.last_id
+      LEFT JOIN members approver ON approver.id = approval.actor_id` : ''
+      const rows = await all<FactRow & { earlier_text?: string | null; approved_at?: number | null; approver?: string | null }>(db, stmt(
+        `SELECT ${COLUMNS}${admin ? ', m.earlier_text, approval.at_ms AS approved_at, approver.name AS approver' : ''}
+         ${FROM} ${history} WHERE ${factVisible('m')} ORDER BY m.n DESC LIMIT 2000`, memberId,
       ))
-      const facts = rows.map(fact)
+      const facts = rows.map(r => {
+        const line = factLine(fact(r))
+        if (admin && r.scope === 'brand' && r.earlier_text != null) {
+          if (r.approved_at == null) throw new Error(`memory ${r.id}: changed words without an approval`)
+          line.previous = { text: r.earlier_text, approvedBy: r.approver ?? FORMER_MEMBER, at: instant(r.approved_at) }
+        }
+        return line
+      })
       return { team: facts.filter(f => f.scope === 'brand').slice(0, 1000), personal: facts.filter(f => f.scope === 'person').slice(0, 1000) }
     },
 

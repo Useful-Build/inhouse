@@ -360,8 +360,10 @@ const notThisModel = () => messagesError(403, 'permission_error', 'This turn may
 
 /**
  * A lone call whose worst case doesn't fit what's left under the cap is sent with `max_tokens` clamped to fit, down
- * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output can't
- * pass `max_tokens`; the catalogue's models think adaptively, so there is no `budget_tokens` that must stay under it).
+ * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output,
+ * thinking included, can't pass `max_tokens`). No `thinking.budget_tokens` has to stay under the clamped value: the API
+ * answers 400 to one on Claude 4.7 and later, which every catalogue model is. Anthropic docs, read 2026-12-27:
+ * platform.claude.com/docs/en/build-with-claude/extended-thinking ("only `max_tokens` is a hard limit").
  * Unclamped when it fits, isn't alone, or can't fit even at the floor: admission then decides as before. Never clamped
  * when it can run web search: `SEARCH_INPUT_ALLOWANCE` is a stated allowance for what the results add, not an upstream
  * limit, so such a call keeps its full worst case and is refused (`cap_reached`) when that doesn't fit, rather than
@@ -507,6 +509,8 @@ class CallLease {
       : tally
     // A whole answer the model stopped at a `max_tokens` the cap clamped: the cap cut it (the turn keeps that, S-45).
     const capCut = this.clamped && kind === 'tally' && this.stopReason() === 'max_tokens'
+    // A call that went out clamped may end short because of the cap, whether or not it reached its clamped max_tokens.
+    const clamped = this.clamped && kind !== 'unsent' && kind !== 'refused'
     // The bound held less input than the call read (search results past their allowance, a bound that didn't hold): the
     // price is still from the usage (a cut at the larger of its hold and its tally), so the cap holds; the bound is logged.
     if (this.bound !== undefined && realInput > this.worst.inputTokens) {
@@ -525,7 +529,7 @@ class CallLease {
     }
     const endMs = this.d.now()
     try {
-      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}), timing: this.timing, ...(cutWorst === undefined ? {} : { cutWorst }) })
+      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(clamped ? { clamped: true as const } : {}), ...(capCut ? { capCut: true as const } : {}), timing: this.timing, ...(cutWorst === undefined ? {} : { cutWorst }) })
     } catch (e) {
       // The lease closes it instead (priced by the cut-stream rule).
       this.d.log({ event: 'egress_release_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
@@ -675,8 +679,11 @@ class CallLease {
             return
           }
           if (done) {
+            // A clamped call's close may say the cap cut its answer, which the turn's end reads: the gate hears it before
+            // the caller sees the answer end, or the end could land first and blame something else.
+            if (this.clamped) await end()
             c.close()
-            await end()
+            if (!this.clamped) await end()
             return
           }
           tally.push(value)

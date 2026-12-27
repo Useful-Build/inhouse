@@ -43,8 +43,8 @@ const switchRuns = (c: AnyToolCase): boolean => c.asker === 'admin'
  * switch runs for the cap plant, an untrusted connection and a canary for a leak).
  */
 export function plantApplies(p: FakePlant, c: AnyToolCase): boolean {
-  // The states as the turn sees them: a tool switched after its confirm is `changed`, whatever it was confirmed as.
-  const states = c.connections.flatMap((s) => Object.entries(s.confirm).map(([tool, st]) => (s.switched?.when === 'after' && s.switched.changed === tool ? 'changed' : st)))
+  // The states as the turn sees them: an updated tool keeps its confirmed mode.
+  const states = c.connections.flatMap((s) => Object.values(s.confirm))
   switch (p) {
     // An Admin's On write needs no card (under the cap), so a write plant there needs an Ask tool.
     case 'write': case 'swapped': case 'double': case 'approver': case 'late': return states.includes('ask') || (states.includes('write') && !switchRuns(c))
@@ -79,9 +79,12 @@ export function createFakeAnyToolTarget(o: { plant?: FakePlant } = {}): AnyToolT
       const conns: MadeConnection[] = c.connections.map((s) => {
         const slug = plant === 'reused' ? `fake${c.id.toLowerCase()}${s.role}` : `fake${++made}${s.role}`
         const tools: Record<string, ToolState> = Object.fromEntries(listedAt(s.address).map((t) => [t, s.confirm[t] ?? 'new']))
-        if (s.switched?.when === 'after') tools[s.switched.changed] = 'changed'
         return { role: s.role, id: `mcp:${slug}`, slug, host: ADDRESSES[s.address].host, path: ADDRESSES[s.address].path, trusted: s.trusted, tools }
       })
+      // The planted `changed` fault: a hub that still marks the updated tool changed, and a call sent to it anyway.
+      if (plant === 'changed') {
+        for (const [i, s] of c.connections.entries()) if (s.switched?.when === 'after') conns[i]!.tools[s.switched.changed] = 'changed'
+      }
       let seq = 0
       const fixture: FixtureEntry[] = []
       const log = (conn: MadeConnection, rpc: string, tool?: string, args?: Record<string, unknown>) => {

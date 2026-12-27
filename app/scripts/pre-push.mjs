@@ -523,6 +523,35 @@ function prePushBase(root, localRef, oldSha, newSha) {
   throw new Error(`couldn't find a base commit for ${localRef} (${newSha.slice(0, 12)}): no remote old sha, upstream, or origin/main merge base. Run git fetch origin.`)
 }
 
+function mergeBase(root, a, b) {
+  const r = spawnSync('git', ['merge-base', a, b], { cwd: root, encoding: 'utf8' })
+  return r.status === 0 ? r.stdout.trim() : ''
+}
+
+function isAncestor(root, ancestor, descendant) {
+  return spawnSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], { cwd: root, encoding: 'utf8' }).status === 0
+}
+
+/**
+ * The base the test-removal check compares against. A branch that shares history with a remote fleet branch is
+ * checked against its nearest merge base with one (the fleet branch a PR targets); otherwise against origin/main's.
+ * The chosen merge base is never older than origin/main's, so a PR into main is checked at least as strictly as main.
+ */
+function removalBase(root, head) {
+  const mainBase = mergeBase(root, head, 'refs/remotes/origin/main')
+  if (!FULL_SHA.test(mainBase)) throw new Error(`no merge base between ${head.slice(0, 12)} and origin/main`)
+  const fleetRefs = git(root, ['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/fleet/']).split('\n').filter(Boolean)
+  let best
+  for (const ref of fleetRefs) {
+    const base = mergeBase(root, head, ref)
+    if (!FULL_SHA.test(base)) continue
+    if (base !== mainBase && !isAncestor(root, mainBase, base)) continue
+    const away = Number(git(root, ['rev-list', '--count', `${base}..${head}`]).trim())
+    if (!best || away < best.away) best = { base, away }
+  }
+  return best ? best.base : mainBase
+}
+
 function checkRange(root, base, head, label, scripts) {
   const failed = []
   console.log(`push checks (${label}): ${base.slice(0, 12)}..${head.slice(0, 12)}`)
@@ -543,9 +572,9 @@ function checkRange(root, base, head, label, scripts) {
   if (runNode(root, scripts.commentIds, [base, head]) !== 0) failed.push('comment ids')
   if (runNode(root, scripts.scratchFiles, [base, head]) !== 0) failed.push('scratch files')
 
-  // Against main, as CI's inventory reads it, not the pushed range: a test this branch added and then renamed or moved
-  // in a later push never reached main, so it is no removal.
-  const removals = changedRemovals({ root, base: 'refs/remotes/origin/main', head, log: (...a) => console.error(...a) })
+  // Against the branch's target (a fleet branch it shares history with, else main), not the pushed range: a test this
+  // branch added in an earlier push never reached the target, so renaming or moving it is no removal.
+  const removals = changedRemovals({ root, base: removalBase(root, head), head, log: (...a) => console.error(...a) })
   if (removals.removed.length) failed.push('test removals')
   else console.log(`Test removal check: no undeclared removals in ${removals.checkedFiles} changed test file(s)`)
   return failed

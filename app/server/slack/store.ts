@@ -79,6 +79,10 @@ export function slackStore({ db }: { db: D1Database }) {
       return saved!.meta.changes === 1 ? { ok: await setup() } : { conflict: await setup() }
     },
 
+    async dropChannel(channelId: string): Promise<void> {
+      await runBatch(db, [stmt('DELETE FROM slack_channels WHERE channel_id = ?', channelId)])
+    },
+
     async linkOf(memberId: string): Promise<{ name: string; atMs: number } | null> {
       return first(db, stmt('SELECT name, linked_at_ms AS atMs FROM slack_links WHERE member_id = ?', memberId))
     },
@@ -227,6 +231,14 @@ export function slackStore({ db }: { db: D1Database }) {
     },
     async posted(key: string, ts: string): Promise<void> {
       await runBatch(db, [stmt('UPDATE slack_posts SET ts = ? WHERE key = ?', ts, key)])
+    },
+    /** Remembers a post's message time from a later event that carries it (a press), when the send's own answer was lost. */
+    async rememberPost(p: { key: string; chatId: string; turnId: string | null; ts: string }, nowMs: number): Promise<void> {
+      await runBatch(db, [stmt(
+        `INSERT INTO slack_posts (key, chat_id, turn_id, ts, taken_at_ms) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (key) DO UPDATE SET ts = excluded.ts WHERE slack_posts.ts IS NULL`,
+        p.key, p.chatId, p.turnId, p.ts, nowMs,
+      )])
     },
     /** Which turn a message is about, once that's known. */
     async postIsFor(key: string, turnId: string): Promise<void> {

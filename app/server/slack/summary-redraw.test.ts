@@ -47,7 +47,7 @@ let w: ReturnType<typeof slackWorld>
 let date: string
 let zone: ReturnType<typeof intlZone>
 let slot: Awaited<ReturnType<typeof addSlot>>
-/** Noon of the brand's today, so no case here crosses midnight by itself. */
+/** Noon of the brand's tomorrow: no case crosses midnight by itself, and no time here is past on the real clock, so the object's own alarm never draws beside the test. */
 let noon: number
 let clock: number
 let errors: ReturnType<typeof vi.spyOn>
@@ -61,7 +61,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
   await person(db, ADA, 'member')
   zone = intlZone(await brandZone(db))
-  date = zone(Date.now()).date
+  date = nextDate(zone(Date.now()).date)
   noon = clock = instantOf(zone, date, '12:00')
   vi.spyOn(Date, 'now').mockImplementation(() => clock)
   await stores.slack.save({ on: ON, channels: [{ id: CH, name: 'ops-alerts' }], ifRev: 0 }, at())

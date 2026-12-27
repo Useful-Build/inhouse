@@ -131,6 +131,17 @@ describe('deck previews on the wire (v8)', () => {
   })
 })
 
+describe("a saved file's parts on the wire (v12)", () => {
+  it.each([
+    [12, 3],
+    [11, undefined],
+  ])('a run started at v%i: the root passes on file_saved with parts %s', async (version, parts) => {
+    const events = await postRun(root, runStart({ prompt: 'parts', runId: `t_parts-v${version}`, chatId: `chat-parts-v${version}` }), version)
+    expect(events.flatMap((e) => (e.type === 'file_saved' ? [e.parts] : []))).toEqual([parts])
+    expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
+  })
+})
+
 describe("a new chat's title on the wire (v9)", () => {
   it.each([11, 10])('a run started at v%i: the root passes on 1 title event', async (version) => {
     const events = await postRun(root, runStart({ prompt: 'title', runId: `t_title-v${version}`, chatId: `chat-title-v${version}` }), version)

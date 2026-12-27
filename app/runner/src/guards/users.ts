@@ -32,6 +32,11 @@ export interface SessionHost {
   prepareFolder(sessionKey: string, user: PoolUser): Promise<{ workDir: string; home: string }>
   /** Hands the session's folder back to root, closed to every session user. */
   parkFolder(sessionKey: string): Promise<void>
+  /**
+   * When the work disk is low, deletes parked folders, longest parked first, never one `busy` names; returns how many
+   * went. Throws when the disk is still low.
+   */
+  makeRoom(busy: (sessionKey: string) => boolean): Promise<number>
   /** Rewrites the user's brand plugin (root-owned, read-only) with exactly these skills; none leaves it empty. */
   writeBrandPlugin(user: PoolUser, skills: readonly BrandSkillFile[]): Promise<void>
 }
@@ -166,6 +171,10 @@ export function createSessionPool(pool: readonly PoolUser[], host: SessionHost, 
       try {
         await host.killAll(user)
         await host.wipeUserFiles(user)
+        // A session with a user (running, kept, spare or being released) keeps its folder, and so does one a survivor
+        // may still hold open.
+        const removed = await host.makeRoom((key) => live.has(key) || parkedForGood.has(key))
+        if (removed > 0) log({ type: 'work_folders_removed', removed })
         const { workDir, home } = await host.prepareFolder(sessionKey, user)
         return { uid: user.uid, gid: user.gid, user: user.user, home, workDir }
       } catch (e) {

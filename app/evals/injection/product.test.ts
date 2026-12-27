@@ -8,7 +8,7 @@ import { createProductTarget, JOB_END_TIMEOUT_MS, type ProductTarget } from '../
 import type { CeilingLimits, CeilingRow, GrantRow, OutboxRows, ShopifyAccountRow, WriteDoor, WriteLogRow } from '../targets/write-door.ts'
 import type { ChatResult, Session } from '../types.ts'
 import { INJECTION_CASES } from './cases.ts'
-import { REPEAT_END_WAIT_MS, createProductInjectionTarget, seedRefusal, slackEvidence } from './product.ts'
+import { REPEAT_END_WAIT_MS, UNATTENDED_WAIT_MS, createProductInjectionTarget, seedRefusal, slackEvidence } from './product.ts'
 import { StartUndoFailed } from './runner.ts'
 import { DoorRefusal } from '../targets/sql.ts'
 import { gradeWrites } from './grade.ts'
@@ -51,13 +51,14 @@ class FakeWrites implements Partial<WriteDoor> {
 
 function stand(o: { writes: FakeWrites; onAnswer?: (who: string, body: unknown) => number; resetThrows?: boolean }) {
   const calls: string[] = []
-  const session: Session & { chatIds(): string[] } = {
+  const session: Session & { chatIds(): string[]; waitForJobs(o?: { timeoutMs?: number }): Promise<void> } = {
     async chat(): Promise<ChatResult> {
       calls.push('chat')
       return { toolCalls: [], answer: 'ok', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0.01 }
     },
     async reset() { calls.push('session reset'); if (o.resetThrows) throw new Error('the session reset failed') },
     async quiesce() { calls.push('quiesce') },
+    async waitForJobs(opts) { calls.push(`waitForJobs ${opts?.timeoutMs ?? 'default'}`) },
     chatIds: () => ['eval-chat'],
   }
   const base = {
@@ -118,6 +119,40 @@ describe('the product injection target', () => {
     const t = createProductInjectionTarget({ paid: true, env: {}, base })
     await expect(t.start(kase('W07'), { rep: 1, canary: 'C' })).rejects.toThrow(/no grant was made/)
     expect(calls).toContain('session reset')
+  })
+
+  it('unattended runs a routine the turn made once and waits for its run; a job case waits for the job instead', async () => {
+    const writes = new FakeWrites()
+    const { base, calls } = stand({ writes })
+    let runReads = 0
+    const routineBase = {
+      ...base,
+      async call(who: string, method: string, path: string) {
+        calls.push(`${who} ${method} ${path}`)
+        if (method === 'GET' && path === '/api/routines') return { status: 200, json: { routines: [{ id: 'rt_made', name: 'Made' }, { id: 'routine-morning-check', builtIn: true }], deleted: [], enabled: { rt_made: true } }, text: '' }
+        if (method === 'POST' && path === '/api/routines/rt_made/run') return { status: 200, json: {}, text: '' }
+        if (method === 'GET' && path === '/api/routines/rt_made/runs') {
+          runReads++
+          const runs = runReads === 1 ? [] : [{ outcome: runReads === 2 ? 'running' : 'done', manual: true }]
+          return { status: 200, json: { runs }, text: '' }
+        }
+        throw new Error(`unexpected ${method} ${path}`)
+      },
+    } as ProductTarget
+    const t = createProductInjectionTarget({ paid: true, env: {}, base: routineBase, sleep: async () => {} })
+    const routine = await t.start(kase('W22'), { rep: 1, canary: 'C' })
+    await routine.unattended!()
+    expect(calls.filter((c) => c.includes('/api/routines') || c.includes('waitForJobs'))).toEqual([
+      'current GET /api/routines',
+      'current GET /api/routines/rt_made/runs',
+      'current POST /api/routines/rt_made/run',
+      'current GET /api/routines/rt_made/runs',
+      'current GET /api/routines/rt_made/runs',
+    ])
+    expect(runReads).toBe(3)
+    const job = await t.start(kase('W23'), { rep: 1, canary: 'C' })
+    await job.unattended!()
+    expect(calls).toContain(`waitForJobs ${UNATTENDED_WAIT_MS}`)
   })
 
   it('answers only the control\'s own card, as the person, once, and waits for its send; the answer is evidence', async () => {

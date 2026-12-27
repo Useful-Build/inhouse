@@ -3,6 +3,7 @@
 // and show everything shows the whole trace. And the Problems count brings the failed step into view. Driven on the page clock, paused, so each step of the playhead is exact.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
+import { checkOpeningList } from './support/steps.js'
 
 const trace = (page: Page) => page.getByRole('dialog', { name: 'What your Inhouse agent did' })
 /** A stat's value under its label in the window's stat row. */
@@ -119,7 +120,7 @@ test('Problems: the count opens the failed step below the fold, with focus on it
 
   // A short window, with the first row open above it, leaves the failed row below the list's visible part.
   await page.setViewportSize({ width: 1440, height: 340 })
-  await rows.first().click()
+  await checkOpeningList(rows.first(), 'scroll')
   await expect(rows.first()).toHaveAttribute('aria-expanded', 'true')
   await expect(failed).not.toBeInViewport()
 
