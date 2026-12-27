@@ -123,7 +123,8 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
         const body = w.body(s.n)
         const id = w.makes ? (last = String(body.id)) : about(s.record, w.only)
         if (s.do === 'elsewhere') server.elsewhere(w, id, body)
-        else {
+        // Nothing on screen takes a press before the app knows who is signed in.
+        else if (agent.read().resources.meta.status === 'ready') {
           server.log.push(`this tab: "${w.words(body)}" of ${server.name(id)}`)
           writing++
           const over = () => { writing-- }
