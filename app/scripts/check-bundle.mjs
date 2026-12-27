@@ -2,8 +2,8 @@
 // Reads the built index.html, takes its module script and modulepreload links, follows each chunk's static imports
 // (dynamic `import()` calls are the lazy routes and don't count), and gzips what the browser needs before Today shows.
 // Fails when the total is over BUDGET_KB, in KiB gzipped. Why it stands where it does (each raise replaces this line):
-// 358.1: room for the big cleanup fleet while it builds (its first Today fix measured 356.2 KB in CI); the fleet's last
-// change sets this to what CI measures then, plus 1 KB.
+// 358.1: the big cleanup's first part measured 357.3 KB in CI, 1.2 KB over the 356.1 KB it started from; this leaves it
+// under 1 KB of room.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
