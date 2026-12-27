@@ -675,8 +675,11 @@ class CallLease {
             return
           }
           if (done) {
+            // A clamped call's close may say the cap cut its answer, which the turn's end reads: the gate hears it before
+            // the caller sees the answer end, or the end could land first and blame something else.
+            if (this.clamped) await end()
             c.close()
-            await end()
+            if (!this.clamped) await end()
             return
           }
           tally.push(value)
