@@ -311,7 +311,7 @@ Library: the agent deletes Library files, on the person's Delete
             what, the resume, a Stop, an interrupt or a Cancel after Delete, on its own turn or a later one, a Pause, and a Delete chosen after an earlier Stop), server/do/brand-agent/stop-per-task.test.ts (a Stop or a Cancel while the saved Delete is on its way, or on another waiting turn of the task, a Pause, a change two tasks wait on), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
             only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card,
             and its folded step naming each file), src/screens/approvals/question-words.test.ts (the outcome's words),
-            src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and prompts.test.ts (the tool's
+            src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and server/freeze/prompts.test.ts (the tool's
             words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, the folded step, unanswered, the
             keyboard staying in the task after a keyboard answer),
             e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
@@ -382,7 +382,7 @@ Chat: the agent's question and the routine it made (product build)
             src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry; a
             card answered part way asks the question it was on after a reload, answers that don't fit are let go; a double click;
             a file attached), src/screens/chat/ComposerQuestion.drafts.test.ts (own words sent while another task opens),
-            src/state/session-product.test.ts and session.property.test.ts (the answers so far survive a reload and
+            src/state/session-product.test.ts and src/state/session.property.test.ts (the answers so far survive a reload and
             another tab's save, hold no agent words, and go when another member signs in),
             e2e/question-composer.spec.ts (the demo at 1440 and 1100 px with axe: own words, a digit, Skip then
             Approvals), shared/question-answers.test.ts (own words' cleaning, property),
