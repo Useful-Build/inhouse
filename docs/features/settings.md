@@ -305,7 +305,8 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
             ("Saved changes to {title}."), a stale save says someone changed it first and shows the latest. Who approves
             an action is a fact the server fixes, never a control: an action that moves money, reaches a customer or
             can't be undone says why it always asks; the daily line counts every auto-approval's runs together in the
-            brand's day (Stage 2 A5-L2; `server/permissions/limits.property.test.ts` B1 to B5). Editing has no build
+            brand's day (Stage 2 A5-L2; `server/permissions/limits.property.test.ts` B1 to B5), runs under an
+            auto-approval since removed or whose holder was deleted that day included. Editing has no build
             switch (one-door E1 removed it). A Member has no menu entry, the server refuses them the read (403), and a
             link to it says "Only admins can view and change action limits. Ask an admin."; every change writes one
             `ceiling.changed` audit line with the old and new values; lowering any value raises `lowered_rev`, so the
@@ -325,6 +326,7 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
             src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (the demo's seven
             rows, editable, no connected-tool row; both themes), e2e/visual.spec.ts (act-settings-ceiling),
             server/api/ceiling.test.ts, server/ceiling-boundary.test.ts, server/outbox/demo-parity.test.ts,
+            ops/delete/person.test.ts (a deleted person's runs still count to the brand's day),
             src/screens/settings/ceiling-words.test.ts, server/egress/mcp-writes.test.ts (failure 5: no switch and no
             ceiling row; a forged row never stands in for an OK)
   Gaps:     every browser and API spec but the demo's runs on the test build; no desktop demo spec drives the editor
