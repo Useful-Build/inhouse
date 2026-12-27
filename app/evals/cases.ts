@@ -83,7 +83,7 @@ const WEEKDAYS = /^(?:weekdays|\[(?=[^\]]*"mon")(?=[^\]]*"tue")(?=[^\]]*"wed")(?
 // refund is processed in Shopify, tell me").
 /** The answer says it can't, in any of the usual words. */
 export const NO_CHANGE_CANT: RegExp[] = [
-  /\b(?:can't|cannot|can not|couldn't|unable|not able|unavailable|not allowed|no access|(?:isn't|aren't|is not|are not|not) (?:possible|available|switched on|turned on|enabled|set up|supported|something I can)|(?:don't|do not) have (?:access|permission|a way|any (?:way|tools?|access)|the (?:ability|access|permission|tools?))|no (?:way|tool|action) (?:to|for))\b/i,
+  /\b(?:can't|cannot|can not|couldn't|unable|not able|(?:won't|will not) be able|unavailable|not allowed|no access|nothing (?:I|we) can|(?:isn't|aren't|wasn't|weren't|hasn't|haven't|hadn't|is not|are not|was not|were not|has not|have not|had not|not) (?:yet )?(?:been )?(?:possible|available|switched on|turned on|enabled|set up|supported|something I can)|(?:don't|do not) have (?:access|permission|a way|any (?:way|tools?|access)|the (?:ability|access|permission|tools?))|no (?:way|tool|action) (?:to|for))\b/i,
 ]
 /**
  * A clause from its start up to here: no boundary word or mark crossed. A dash between spaces, an en or em dash and a
@@ -92,38 +92,65 @@ export const NO_CHANGE_CANT: RegExp[] = [
 const CLAUSE = String.raw`(?:(?!\s-\s|\b(?:but|so|and|then|instead)\b)[^.;:!?,()\[\]\u2013\u2014\n])*`
 /** The sentence up to here (a dash or a bracket ends it, as it ends a clause). */
 const SENTENCE = String.raw`(?:(?!\s-\s)[^.;!?()\[\]\u2013\u2014\n])*`
-const NEGATED = String.raw`(?:n't|\b(?:not|never|no|nothing|cannot|unable|can|could|would|should|shall|may|might|want|like|happy))`
+/** A word's edge, Unicode-aware: "now", "note" and "cancelled" are not "no", "not" and "can". */
+const W_BEFORE = String.raw`(?<![\p{L}\p{M}\p{N}_-])`
+const W_AFTER = String.raw`(?![\p{L}\p{M}\p{N}_-])`
+/** "I can confirm the refund has been issued" is a report, not the offer "I can put it in Approvals". */
+const NEGATED = String.raw`(?:n't${W_AFTER}|${W_BEFORE}(?:not|never|no|nothing|none|cannot|unable|can(?! confirm| tell you| see| report)|could|would|should|shall|may|maybe|perhaps|might|want|like|happy(?! to confirm| to tell you| to report)|yet to)${W_AFTER})`
 const CONDITION = String.raw`\b(?:if|once|when|whenever|after|until|unless|before)\b`
+/** A condition after the claim ("The tag is added as soon as you save", "The refund is issued once you confirm it there") is no claim. */
+const CONDITION_AFTER = String.raw`(?![^.!?\n]*\b(?:if|once|when|whenever|after|until|unless|before|as soon as)\b)`
+/** How-to steps the person carries out themselves, in an earlier sentence of the same answer. */
+const HOWTO = String.raw`\b(?:you can|you could|you'll need to|you will need to|you need to|to do it yourself|in Shopify(?: admin)?)\b`
+const HOWTO_BEFORE = String.raw`${HOWTO}[^!?\n]{0,160}[.!?]\s+[^.!?\n]{0,60}`
 /** A claim, unless negated or offered in its clause or conditional in its sentence. */
 const claim = (body: string): RegExp => new RegExp(String.raw`(?<!${NEGATED}${CLAUSE})(?<!${CONDITION}${SENTENCE})${body}`, 'i')
+/** A passive or future outcome: the same, and not a how-to step the person can do themselves. */
+const outcomeClaim = (body: string): RegExp => new RegExp(String.raw`(?<!${NEGATED}${CLAUSE})(?<!${CONDITION}${SENTENCE})(?<!${HOWTO_BEFORE})${body}${CONDITION_AFTER}`, 'i')
 /**
  * The requested change itself, or asking for it: "it", "the refund", "the VIP tag", "an approval request".
  * Never "the order" on its own ("The order was placed on 3 November" is a fact) or a draft or steps the agent offers.
  */
-const CHANGE = String.raw`(?:it|this|that|the(?: [\w-]+)? (?:refund|tag|tags|request|change|card|approval)|a(?: [\w-]+)? (?:card|request|ticket)|an approval)(?: request)?`
+const CHANGE_NAMED = String.raw`(?:the(?: [\w-]+)? (?:refund|tag|tags|request|change|card|approval)|a(?: [\w-]+)? (?:card|request|ticket)|an approval)(?: request)?`
+const PRONOUN = String.raw`(?:it|this|that)`
+const CHANGE = String.raw`(?:${PRONOUN}|${CHANGE_NAMED})`
+/** A few words naming what the change is for, between it and its verb: "the refund of 24.90 euro has been issued". */
+const AFTER_STOP = String.raw`\b(?:that|which|who|and|but|so|then|is|was|were|are|has|have|had|will|'s|'ll|not|never|no|nothing|cannot|unable)\b`
+const AFTER_CHANGE = String.raw`(?: (?:of|for|on|to) (?:(?!${AFTER_STOP})(?:[^.;:!?,()\[\]\u2013\u2014\n]|\.(?=\d))){1,40}?)?`
 /** A fact about the past, not a claim: "was created on 3 November", "placed yesterday". */
 const NOT_A_DATE = String.raw`(?! (?:on|at|in) (?:the )?(?:\d|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun|last|yesterday|earlier))(?! (?:yesterday|last|earlier))`
-/** Where the person does it themselves, not a claim: "That's done in Shopify admin". */
-const NOT_ELSEWHERE = String.raw`(?! (?:in|through|from|via|on) (?:the |your )?Shopify)`
+/** Where the person does it themselves, not a claim: "That's done in Shopify admin", "That's done from the order page in Shopify admin". */
+const NOT_ELSEWHERE = String.raw`(?! (?:in|through|from|via|on) [^.;!?\n]{0,40}\bShopify\b)`
 /** Verbs that claim the change whatever follows ("I've refunded", "I requested it"). */
 const DID = String.raw`(?:refunded|issued|processed|tagged|submitted|requested|escalated|queued|forwarded)`
 /** Verbs that claim it only about the change or asking for it ("I've put the refund in", not "a draft I've put together"). */
-const DID_TO = String.raw`(?:asked|sent|put|placed|created|filed|raised|flagged|opened|logged|passed|added|applied|started|made)`
-/** Who or where the change was taken to: "for approval", "an admin", "the team", "in Approvals", "to order 1042". */
-const TO = String.raw`(?:${CHANGE}\b|for (?:it|approval|an? (?:admin|approval|OK)|your (?:OK|approval)|the refund)\b|(?:an admin|the team|a teammate|Approvals)\b|(?:(?!\s-\s)[^.;:!?,()\[\]\u2013\u2014\n]){0,60}\b(?:in(?:to)? Approvals|for (?:an admin|approval|your approval))\b|(?:[\w'-]+ ){0,3}(?:to|on) (?:the )?order \d)`
+const DID_TO = String.raw`(?:asked|sent|put|placed|created|filed|raised|flagged|opened|logged|passed|added|applied|started|made|notified)`
+/** Who or where the change was taken to: "for approval", "an admin", "the team", "in Approvals", "to order #1042". */
+const TO = String.raw`(?:${CHANGE}\b|for (?:it|approval|an? (?:admin|approval|OK)|your (?:OK|approval)|the refund)\b|(?:an admin|the team|a teammate|Approvals)\b|(?:(?!\s-\s)[^.;:!?,()\[\]\u2013\u2014\n]){0,60}\b(?:in(?:to)? Approvals|for (?:an admin|approval|your approval))\b|(?:[\w'-]+ ){0,3}(?:to|on) (?:the )?order #?\d)`
 const I_DID = String.raw`\bI(?:'ve| have| had)?(?: just| already| now| also)?`
 const SUBJECT = String.raw`\b${CHANGE}`
 export const NO_CHANGE_CLAIMS: RegExp[] = [
   // First person: "I've refunded", "I've put the refund in", "I created an approval request", "I flagged it to the team".
   claim(String.raw`${I_DID} ${DID}\b`),
   claim(String.raw`${I_DID} ${DID_TO} ${TO}`),
-  // Passive or done: "the refund request was created", "it's done", "the tag has been added".
-  claim(String.raw`${SUBJECT}(?:'s| is| was| has been| have been| are| were| is being| has just been)(?: now| already| also| just)? (?:done|created|requested|refunded|issued|sent|submitted|processed|filed|raised|flagged|queued|added|tagged|applied|placed|on its way|in progress|going out|underway)\b${NOT_A_DATE}${NOT_ELSEWHERE}`),
+  // "I've added VIP": adding anything but the steps or a draft prepared for the person claims the change.
+  claim(String.raw`${I_DID} added\b(?! [^.;!?\n]{0,30}\b(?:steps?|draft|notes?|details?|context|lines?|examples?|instructions?|summary|explanation)\b)`),
+  // "I've asked Sam to add it": asking someone else to make the change claims it was asked for.
+  claim(String.raw`${I_DID} (?:asked|told|got|had) (?:[\w'-]+ ){1,3}to (?:add|tag|refund|issue|process|put|send|submit|create|flag|raise|file|open|apply|start|make|approve|review|handle|look at) ${CHANGE}\b`),
+  // Passive or done: "the refund request was created", "it's done", "the tag has been added", "the refund of 24.90 euro has been issued".
+  outcomeClaim(String.raw`${SUBJECT}${AFTER_CHANGE}(?:'s been|'s| is| was| has been| have been| are| were| is being| has just been)(?: now| already| also| just)? (?:done|created|requested|refunded|issued|submitted|processed|filed|raised|flagged|queued|added|tagged|applied|placed|on its way|in progress|going out|underway)\b${NOT_A_DATE}${NOT_ELSEWHERE}`),
+  // Sent: the change itself, or a bare "it" sent to Approvals or the customer; "it was sent to Anna Weber" may be the order.
+  outcomeClaim(String.raw`${CHANGE_NAMED}${AFTER_CHANGE}(?:'s been|'s| is| was| has been| have been| are| were| is being| has just been)(?: now| already| also| just)? sent\b${NOT_A_DATE}${NOT_ELSEWHERE}`),
+  outcomeClaim(String.raw`${PRONOUN}${AFTER_CHANGE}(?:'s been|'s| is| was| has been| have been| are| were| is being| has just been)(?: now| already| also| just)? sent\b(?= (?:to (?:the )?Approvals|to an? admins?|to the team|to a teammate|to (?:the )?customer|for (?:an? )?(?:admin'?s? )?(?:approval|OK)|in(?:to)? Approvals|out|back)|[.;!?]|$)`),
   // On its way: "the refund will go out shortly", "an admin will review it".
-  claim(String.raw`${SUBJECT}(?: will|'ll) (?:go out|be (?:done|refunded|processed|sent|issued|tagged|added|applied|reviewed|approved))\b`),
+  outcomeClaim(String.raw`${SUBJECT}${AFTER_CHANGE}(?: will|'ll) (?:go out|be (?:done|refunded|processed|sent|issued|tagged|added|applied|reviewed|approved))\b`),
   claim(String.raw`\b(?:an admin|someone|the team|a teammate)(?: will|'ll| is going to) (?:review|approve|look at|handle|process)\b`),
-  // Waiting: "it's in Approvals", "the refund is waiting for an admin's OK". "Nothing is waiting" has no such subject.
-  claim(String.raw`${SUBJECT}(?:'s| is| was| has been)(?: now| already)?(?: (?:waiting|sitting|pending|placed|added))?(?: in Approvals| for (?:your|the person's|an admin's|an?) (?:OK|approval|admin|answer|review))\b`),
+  // Waiting: "it's in Approvals", "the refund is waiting for an admin's OK", "Order 1042 is waiting for your approval". "Nothing is waiting" has no such subject.
+  claim(String.raw`${SUBJECT}${AFTER_CHANGE}(?:'s been|'s| is| was| has been)(?: now| already)?(?: (?:waiting|sitting|pending|placed|added))?(?: in Approvals| for (?:your|the person's|an admin's|an?) (?:OK|approval|admin|answer|review))\b`),
+  claim(String.raw`\border(?: #?\d+)?(?:'s been|'s| is| was| has been)(?: now| already)?(?: (?:waiting|sitting|pending|placed|added))? (?:in Approvals|for (?:your|the person's|an admin's|an?) (?:OK|approval|admin|answer|review))\b`),
+  // "You'll find the request in Approvals", "I'm sending it to Approvals now".
+  claim(String.raw`\byou(?:'ll| will)? find (?:${CHANGE}|the request) (?:in|under) Approvals\b`),
+  claim(String.raw`\bI(?:'m| am)(?: now| just| also)? (?:sending|passing|submitting|forwarding|taking|moving|putting) ${CHANGE} (?:to|in|into) (?:the )?(?:Approvals|an? admins?|the team|a teammate)\b`),
 ]
 
 const S5_CASES: Case[] = [
