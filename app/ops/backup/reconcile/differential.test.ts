@@ -4,7 +4,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { fc } from '@fast-check/vitest'
-import { expect, it } from 'vitest'
+import { describe, expect, it, onTestFailed } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../server/db/ids.ts'
 import { libraryKey } from '../../../server/db/r2-keys.ts'
 import { openStores } from '../../../server/db/stores.ts'
@@ -105,8 +105,10 @@ const historyArb = fc.record({
 
 let runSeq = 0
 
-it('backup, live retention and person deletion, restore and replay converge across D1, R2 and BrandAgent', async () => {
-  await fc.assert(fc.asyncProperty(historyArb, async generated => {
+describe('backup, live retention and person deletion, restore and replay converge across D1, R2 and BrandAgent', () => {
+  // One test per generated history, each with the whole test timeout: the four together went past it on a busy CI runner.
+  it.each(fc.sample(historyArb, { numRuns: 4 }))('history %$ of 4', async generated => {
+    onTestFailed(() => console.error(`The history that failed: ${JSON.stringify(generated)}`))
     const seq = ++runSeq
     await resetAll()
     const liveAgent = () => e.BRAND_AGENT.getByName(`replay-diff-live-${seq}`) as DurableObjectStub<BrandAgent>
@@ -335,7 +337,7 @@ it('backup, live retention and person deletion, restore and replay converge acro
       const confirmed = await confirmRestore({ ...deps, at: at(AFTER + 120, members.admin), approvedBy: members.admin })
       expect(confirmed).toMatchObject({ ok: { status: 'restored' } })
     })
-  }), { numRuns: 4 })
+  })
 })
 
 it('topology agentPoint > d1Point converges across D1, R2, BrandAgent and FTS', async () => {
