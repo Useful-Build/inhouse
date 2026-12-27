@@ -22,7 +22,7 @@ Today: the page frame and header (Today and New Task redesign)
             next when the server sends neither; every "Last full check" on Today is `check.lastAt` too, not the
             time the figures were read, which a check that then fails also writes; with no `lastAt` it's that time,
             except beside a status card, where no time is named), or the amber line with its fix for a status card or a store that isn't
-            connected; a partial read keeps the line with the areas it missed ("The 6:00 AM check couldn't read
+            connected (no line when the store's login ran out: the banner above says it, with Reconnect); a partial read keeps the line with the areas it missed ("The 6:00 AM check couldn't read
             everything: refunds, returns."); and the Approvals chip ("{n} waiting for you · Open Approvals", hidden at 0,
             counting what the sidebar badge counts). A tool the check couldn't read at all (`skippedTools`) has its own
             row under the header, in the warning tint: for an admin "Klaviyo needs reconnecting, so email checks were
@@ -460,7 +460,7 @@ Today: the purchase order (made in Inhouse, sent by a person)
             server/migrations/0944.test.ts, the write-safety and permission properties (server/outbox, server/permissions),
             src/screens/chat/AskCard.order.test.ts, src/screens/chat/markdown/message.test.ts, src/agent/mock.fixes.test.ts
             (the demo's Busy morning: the low stock card's button to the file and the message)
-  Gaps:     the audit log's line for a made order says "an action went out", as for every action. What came in is
+  Gaps:     What came in is
             worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
             last tenth of an order the count closed, landing after its day, can count as a small new order's. So can stock
             that lands on the order's own day, after that day's stock read. Two orders for one
