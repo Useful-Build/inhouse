@@ -45,14 +45,16 @@ async function prepare(request: APIRequestContext): Promise<{ id: string; name: 
   return { id: `mcp:${slug}`, name }
 }
 
-/** Route C's real answer with the connection live, and paused or not, set at the browser. */
-async function asRead(page: Page, id: string, o: { paused?: boolean } = {}) {
+/** Route C's real answer with these connections live, and `paused` (one of them) paused, set at the browser. */
+async function asRead(page: Page, ids: string[], paused?: string) {
   await page.route('**/api/tools', async route => {
     if (route.request().method() !== 'GET') { await route.fallback(); return }
     const answer = await route.fetch()
     const body = await answer.json() as { details: Record<string, { paused?: boolean; connection?: Record<string, unknown> }> }
-    const d = body.details[id]!
-    body.details[id] = { ...d, paused: o.paused === true, connection: { ...d.connection, state: 'live' } }
+    for (const id of ids) {
+      const d = body.details[id]!
+      body.details[id] = { ...d, paused: id === paused, connection: { ...d.connection, state: 'live' } }
+    }
     await route.fulfill({ response: answer, json: body })
   })
 }
@@ -61,7 +63,7 @@ const chip = (page: Page) => page.locator('[data-composer]').getByRole('button',
 
 test('a live connection is in the menu with its initials and no image; switched off, the send names it and no built-in tool', async ({ page, context, request }) => {
   const { id, name } = await prepare(request)
-  await asRead(page, id)
+  await asRead(page, [id])
   const chatId = await createChat(request, actor('memberA'), undefined, 'Composer tools')
   const sent: unknown[] = []
   await page.route(`**/api/chats/${chatId}/turns`, route => {
@@ -90,20 +92,22 @@ test('a live connection is in the menu with its initials and no image; switched 
 
 test('on Today too; a paused connection is not listed', async ({ page, context, request }) => {
   const { id, name } = await prepare(request)
-  await asRead(page, id)
+  // A second connection stays live: with no tool to read, the composer has no tools stack to open.
+  const other = await prepare(request)
+  await asRead(page, [id, other.id])
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/today')
-  // Today's composer shows its tools stack once it opens (the field has focus); the built-in tools keep it there.
+  // Today's composer shows its tools stack once it opens (the field has focus).
   await page.locator('[data-composer]').getByRole('textbox').focus()
   await chip(page).click()
   await expect(page.getByRole('menuitemcheckbox', { name })).toBeChecked()
   await page.keyboard.press('Escape')
 
   await page.unrouteAll({ behavior: 'ignoreErrors' })
-  await asRead(page, id, { paused: true })
+  await asRead(page, [id, other.id], id)
   await page.reload()
   await page.locator('[data-composer]').getByRole('textbox').focus()
   await chip(page).click()
-  await expect(page.getByRole('menuitem', { name: /Manage tools/ })).toBeVisible()
+  await expect(page.getByRole('menuitemcheckbox', { name: other.name })).toBeChecked()
   await expect(page.getByRole('menuitemcheckbox', { name })).toHaveCount(0)
 })

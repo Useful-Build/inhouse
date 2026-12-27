@@ -226,12 +226,12 @@ describe('check-weakening patterns in added lines, in any file', () => {
     expect(laneOf([file('app/src/a.ts', { patch: hunk([], [line]) })])).toBe('Lane 1/2')
   })
   test('a call split over added lines is read whole', () => {
-    expect(laneOf([file('app/e2e/a.spec.ts', { patch: hunk([], ['  test.skip(', '    !process.env.E2E_TEST_BUILD_REMOTE,', "    'needs the deployed build',", '  )']) })])).toBe('Lane 3')
+    expect(laneOf([file('app/e2e/a.spec.ts', { patch: hunk([], ['  test.skip(', '    !process.env.E2E_TEST_BUILD_REMOTE,', "    'needs the deployed build',", '  )']) })])).toBe('Lane 1/2')
     expect(reasons([file('app/e2e/a.spec.ts', { patch: hunk([], ['  test.skip(', "    'a title',", '    async () => {})']) })])).toEqual(['check-weakening: adds a skipped test or suite (.skip) (line 11)'])
   })
   test('a call split over an added line and context lines is read whole', () => {
     const patch = "@@ -1,3 +1,3 @@\n-  test.skip(cond,\n+  test.skip(!cond,\n     'reason',\n   )"
-    expect(laneOf([file('app/e2e/a.spec.ts', { patch })])).toBe('Lane 3')
+    expect(laneOf([file('app/e2e/a.spec.ts', { patch })])).toBe('Lane 1/2')
   })
   test('a call that still does not close in the hunk is flagged', () => {
     expect(reasons([file('app/e2e/a.spec.ts', { patch: hunk([], ['  test.skip(', '    !cond,']) })])).toEqual(["check-weakening: adds a .skip( call (kept: its arguments don't close where the diff shows them, so it can't be read as conditional) (line 11)"])
@@ -273,7 +273,7 @@ describe('loosened numeric settings, in check files only', () => {
     ['// timeout: 5', '// timeout: 50'], ['const ok = a === 5', 'const ok = a === 9'],
   ]
   test.each(fine)('%s -> %s is not flagged', (before, after) => {
-    expect(laneOf([file(spec, { patch: hunk([before], [after]) })])).toBe('Lane 3')
+    expect(laneOf([file(spec, { patch: hunk([before], [after]) })])).toBe('Lane 1/2')
   })
   test('an assignment counts only with a number', () => {
     expect(reasons([file(spec, { patch: hunk([], ['  const RETRIES = 3']) })])).toEqual([])
@@ -291,7 +291,7 @@ describe('loosened numeric settings, in check files only', () => {
       '  await expect(page).toHaveScreenshot({ maxDiffPixels: 50 })', '  maxDiffPixelRatio: 0.01,', '  threshold: 0.3,', '  fc.assert(p, { numRuns: 40 })',
       '  fc.assert(p, { numRuns: runs })', "it('x', { retry: 3 }, fn)",
     ]) {
-      expect(laneOf([added(spec, [line])]), line).toBe('Lane 3')
+      expect(laneOf([added(spec, [line])]), line).toBe('Lane 1/2')
     }
   })
   test('in a newly added test, added lines never count', () => {
@@ -323,7 +323,7 @@ describe('loosened numeric settings, in check files only', () => {
       '    const retry = toolOf(await ask(convo))', 'let timeout = setTimeout(fn)', '  retry: noop,', '  retry: RETRIES,', "  { retry: 'unavailable' }",
       '  { op: fc.constant(1), retry: fc.boolean() }', "  await expect(page).toHaveScreenshot('x.png', { timeout: 9000 })", '  fc.assert(p, { numRuns: 500 })',
     ]) {
-      expect(laneOf([file(spec, { patch: hunk([], [line]) })]), line).toBe('Lane 3')
+      expect(laneOf([file(spec, { patch: hunk([], [line]) })]), line).toBe('Lane 1/2')
     }
   })
   const KEPT = ' (kept: the hunk also removes a test, so this one may be that test rewritten)'
@@ -401,7 +401,7 @@ describe('loosened numeric settings, in check files only', () => {
   })
   test('a new test beside a removed line that has no declaration is not flagged', () => {
     const lines = ["-  await page.goto('/')", "+  await page.goto('/home')", ' })', "+test('new', async () => {", '+  test.setTimeout(180_000)', '+  fc.assert(p, { numRuns: 30 })', '+})']
-    expect(laneOf([file(spec, { patch: diff(lines) })])).toBe('Lane 3')
+    expect(laneOf([file(spec, { patch: diff(lines) })])).toBe('Lane 1/2')
   })
   test('property: a loosening line is Lane 4 in an existing test and not in a new one', () => {
     const line = fc.constantFrom(
@@ -419,8 +419,8 @@ describe('loosened numeric settings, in check files only', () => {
       const block = [`${pad}${o}`, ...body.map(b => (b ? `${pad}  ${b}` : '')), `${pad}  ${l}`, `${pad}})`]
       const asNew = [' const first = 1', ...block.map(b => `+${b}`)]
       const inExisting = [` ${block[0]}`, ...block.slice(1, -1).map(b => `+${b}`), ` ${block.at(-1)}`]
-      expect(laneOf([file(spec, { patch: diff(asNew) })])).toBe('Lane 3')
-      expect(laneOf([added(spec, block)])).toBe('Lane 3')
+      expect(laneOf([file(spec, { patch: diff(asNew) })])).toBe('Lane 1/2')
+      expect(laneOf([added(spec, block)])).toBe('Lane 1/2')
       expect(laneOf([file(spec, { patch: diff(inExisting) })])).toBe('Lane 4')
     }))
   })
@@ -437,9 +437,9 @@ describe('loosened numeric settings, in check files only', () => {
   })
   test('a key added to an existing call that doesn\'t loosen is fine', () => {
     const modified = (before, after) => laneOf([file(spec, { patch: hunk([before], [after]) })])
-    expect(modified('  fc.assert(fc.property(arb, check))', '  fc.assert(fc.property(arb, check), { numRuns: 500 })')).toBe('Lane 3')
-    expect(modified("  test.describe.configure({ mode: 'serial' })", "  test.describe.configure({ mode: 'serial', retries: 0 })")).toBe('Lane 3')
-    expect(modified("  await expect(page).toHaveScreenshot('x.png')", "  await expect(page).toHaveScreenshot('x.png', { timeout: 9000 })")).toBe('Lane 3')
+    expect(modified('  fc.assert(fc.property(arb, check))', '  fc.assert(fc.property(arb, check), { numRuns: 500 })')).toBe('Lane 1/2')
+    expect(modified("  test.describe.configure({ mode: 'serial' })", "  test.describe.configure({ mode: 'serial', retries: 0 })")).toBe('Lane 1/2')
+    expect(modified("  await expect(page).toHaveScreenshot('x.png')", "  await expect(page).toHaveScreenshot('x.png', { timeout: 9000 })")).toBe('Lane 1/2')
   })
   test('product code never counts (E)', () => {
     for (const [before, after] of [['const MAX_INFRA_RETRIES = 2', 'const MAX_INFRA_RETRIES = 3'], ['busy_timeout: 5000', 'busy_timeout: 30000'], [null, 'maxDiffPixels: 9']]) {
@@ -455,7 +455,7 @@ describe('loosened numeric settings, in check files only', () => {
   })
   test('a removed and an added setting in different hunks are not paired', () => {
     const patch = '@@ -1,2 +1,1 @@\n a\n-timeout: 5000\n@@ -50,1 +49,2 @@\n b\n+timeout: 9000'
-    expect(laneOf([file(spec, { patch })])).toBe('Lane 3')
+    expect(laneOf([file(spec, { patch })])).toBe('Lane 1/2')
   })
   test('two settings with the same key pair in order', () => {
     expect(reasons([file(spec, { patch: hunk(['timeout: 10', 'timeout: 50'], ['timeout: 20', 'timeout: 50']) })])).toEqual(['check-weakening: timeout raised from 10 to 20 (line 11)'])
@@ -489,7 +489,7 @@ describe('net loss of tests', () => {
   test('tests moved between files net out', () => {
     expect(laneOf([t('app/src/a.test.ts', ["test('a', fn)", "describe('s', fn)"], []), t('app/src/b.test.ts', [], ["test('a', fn)", "test.describe('s', fn)"])])).toBe('Lane 1/2')
   })
-  test('a test rewritten in place is not a loss', () => expect(laneOf([t('app/e2e/a.spec.ts', ["test('a', async ({ page }) => {"], ["test('a, renamed', async ({ page }) => {"])])).toBe('Lane 3'))
+  test('a test rewritten in place is not a loss', () => expect(laneOf([t('app/e2e/a.spec.ts', ["test('a', async ({ page }) => {"], ["test('a, renamed', async ({ page }) => {"])])).toBe('Lane 1/2'))
   test('property, table and conditional declarations count too', () => {
     const lost = ["test.prop([arb], { numRuns: 200 })('holds', x => {", "it.each(rows)('adds %i', row => {", "describe.skipIf(win)('suite', () => {", "it.prop([doc])('holds', d => {", "fcTest.prop([doc])('holds', d => {"]
     expect(reasons([t('app/src/a.test.ts', lost, ["it('one', fn)"])])).toEqual(['check-weakening: net loss of tests (5 test, it or describe declarations removed, 1 added)'])
@@ -561,14 +561,18 @@ describe('package.json: a change to a dependency block is Lane 4', () => {
 describe('Lane 3 paths', () => {
   const lane3 = [
     'app/server/egress/x.ts', 'app/server/permissions/x.ts', 'app/server/outbox/x.ts', 'app/server/usage/x.ts',
-    'app/server/notify-slack/x.ts', 'app/server/do/brand-agent/x.ts', 'app/hub/outbox-entry/x.ts',
-    'app/hub/connectors/shopify/write/core.ts', 'app/server/prompt/x.md', 'app/e2e/a.spec.ts', 'app/e2e/support/fx.ts',
-    'app/src/a.property.test.ts', 'app/hub/x.property.test.ts', 'app/server/y.property.test.ts', 'app/ops/tables/x.ts',
-    'app/ops/soak/x.ts', 'app/ops/coverage/x.test.ts',
+    'app/server/routes.ts', 'app/server/access-matrix.ts', 'app/hub/outbox-entry/x.ts',
+    'app/hub/connectors/shopify/write/core.ts', 'app/hub/packs/p/write/core.ts', 'app/hub/packs/writes.ts',
+    'app/server/notify-slack/x.ts', 'app/server/do/brand-agent/gate.ts', 'app/server/do/brand-agent/admit-model.ts',
+    'app/server/do/brand-agent/tokens.ts', 'app/server/do/brand-agent/authority.ts', 'app/server/do/brand-agent/write-tools.ts',
+    'app/server/do/brand-agent/schema.ts', 'app/server/packs/p/privacy/hmac.ts',
   ]
   test.each(lane3)('modified %s is Lane 3', path => expect(laneOf([file(path)])).toBe('Lane 3'))
   test.each(lane3)('added %s is Lane 3', path => expect(laneOf([added(path, ['export const x = 1'])])).toBe('Lane 3'))
-  const notLane3 = ['app/server/egressx/a.ts', 'app/server/do/brand-agentx/a.ts', 'app/hub/connectors/shopify/read/a.ts', 'app/e2ex/a.ts', 'app/src/a.property.test.tsx', 'app/opsx/a.ts']
+  const notLane3 = ['app/server/do/brand-agent/x.ts', 'app/server/do/brand-agent/gate.test.ts', 'app/server/prompt/x.md', 'app/e2e/a.spec.ts',
+    'app/e2e/support/fx.ts', 'app/src/a.property.test.ts', 'app/hub/x.property.test.ts', 'app/server/y.property.test.ts', 'app/ops/tables/x.ts',
+    'app/ops/soak/x.ts', 'app/ops/coverage/x.test.ts',
+    'app/server/egressx/a.ts', 'app/server/do/brand-agentx/a.ts', 'app/hub/connectors/shopify/read/a.ts', 'app/e2ex/a.ts', 'app/src/a.property.test.tsx', 'app/opsx/a.ts']
   test.each(notLane3)('%s is not Lane 3', path => expect(laneOf([file(path)])).toBe('Lane 1/2'))
   test('check-weakening in a Lane 3 file is still Lane 4', () => {
     expect(laneOf([file('app/e2e/a.spec.ts', { patch: hunk([], ["test.skip('x')"]) })])).toBe('Lane 4')
@@ -694,12 +698,13 @@ describe('M7 pack folders keep their review lane (N81)', () => {
     expect(ledgerOf([added('app/shared/packs/p/pack.ts', ['x'])])).toEqual([{ path: 'app/shared/packs/p/pack.ts', reason: 'new write op' }])
     expect(ledgerOf([file('app/shared/packs/installed.ts')])).toEqual([{ path: 'app/shared/packs/installed.ts', reason: 'write op change' }])
   })
-  test('the hub registries (files directly in hub/packs/) are Lane 3', () => {
-    for (const path of ['app/hub/packs/installed.ts', 'app/hub/packs/writes.ts', 'app/hub/packs/do-exports.ts']) expect(laneOf([file(path)]), path).toBe('Lane 3')
+  test('of the hub registries (files directly in hub/packs/) only the write map is Lane 3', () => {
+    for (const path of ['app/hub/packs/installed.ts', 'app/hub/packs/do-exports.ts']) expect(laneOf([file(path)]), path).toBe('Lane 1/2')
+    expect(laneOf([file('app/hub/packs/writes.ts')])).toBe('Lane 3')
   })
-  test('the server registries and pack folders are Lane 3, with no ledger for non-write files', () => {
+  test('the server registries and pack folders are Lane 3 only where they hold a write operation or a privacy webhook', () => {
     for (const path of ['app/server/packs/webhooks.ts', 'app/server/packs/p/routines/a.ts', 'app/server/packs/p/privacy/a.ts']) {
-      expect(laneOf([file(path)]), path).toBe('Lane 3')
+      expect(laneOf([file(path)]), path).toBe(path.includes('/privacy/') ? 'Lane 3' : 'Lane 1/2')
       expect(ledgerOf([file(path)]), path).toEqual([])
     }
     expect(ledgerOf([file('app/server/packs/p/operations/x.ts')])).toEqual([{ path: 'app/server/packs/p/operations/x.ts', reason: 'write op change' }])
@@ -1067,13 +1072,13 @@ describe('Gate check lines', () => {
 
 describe('the report', () => {
   test('names the lane, every item and the approval state, with no em dash', () => {
-    const r = classify({ files: [file('.github/workflows/ci.yml'), added('app/server/migrations/0750_x.sql', ['CREATE TABLE x (id TEXT);']), file('app/e2e/a.spec.ts')] })
+    const r = classify({ files: [file('.github/workflows/ci.yml'), added('app/server/migrations/0750_x.sql', ['CREATE TABLE x (id TEXT);']), file('app/server/outbox/a.ts')] })
     const text = report(r, { pr: '12', head: 'abcdef0123456789' })
     expect(text).toContain('## gate: Lane 4, fail')
     expect(text).toContain('PR #12 at `abcdef012345`')
     expect(text).toContain('- `.github/workflows/ci.yml`: the referee: CI workflows and repo settings')
     expect(text).toContain('- `app/server/migrations/0750_x.sql`: new migration')
-    expect(text).toContain('- `app/e2e/a.spec.ts`')
+    expect(text).toContain('- `app/server/outbox/a.ts`')
     expect(text).toContain('### Approval (the wasim-approved label plus a `wasim-approved: <sha>` line)\n- missing')
     expect(report(r, { approvedSha: 'abcdef0123456789' })).toContain('- approved head: `abcdef012345`')
     expect(text).not.toContain('—')
@@ -1136,7 +1141,7 @@ describe('properties', () => {
     const cond = fc.oneof(ident, ident.map(s => `!${s}`), fc.tuple(ident, ident).map(([a, b]) => `${a}(${b}) && !${b}.x`), ident.filter(s => s.toUpperCase() !== 'CI').map(s => `process.env.${s.toUpperCase()}`))
     const reason = fc.stringMatching(/^[a-z ]{0,20}$/).map(s => `'${s}'`)
     fc.assert(fc.property(fc.constantFrom('test.skip', 'test.fixme', 'it.skipIf', 'test.describe.skip'), cond, fc.array(fc.oneof(reason, ident), { maxLength: 1 }), (call, c, rs) => {
-      expect(laneOf([file('app/e2e/a.spec.ts', { patch: hunk([], [`  ${call}(${[c, ...rs].join(', ')})`]) })])).toBe('Lane 3')
+      expect(laneOf([file('app/e2e/a.spec.ts', { patch: hunk([], [`  ${call}(${[c, ...rs].join(', ')})`]) })])).toBe('Lane 1/2')
     }))
   })
   test('any file under a Lane 4 folder is Lane 4, in any status', () => {

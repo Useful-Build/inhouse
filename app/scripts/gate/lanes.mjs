@@ -2,7 +2,7 @@
 // through the GitHub API and hands it here; .github/workflows/gate.yml runs run.mjs from main, never from the PR.
 //
 // The lanes: 1 Low and 2 Normal can't be told apart by path, so they are reported together as "Lane 1/2". Lane 3
-// (High) is a path list: two AI reviewers, no human. Lane 4 needs Wasim's OK: the referee (CI, test, lint and type
+// (Sensitive) is a path list: two AI reviewers, no human. Lane 4 needs Wasim's OK: the referee (CI, test, lint and type
 // configs, existing check scripts, any check-weakening pattern), the rules (AGENTS.md, REVIEW.md, VERIFY.md,
 // docs/decisions), secrets and trust boundaries, dependencies, and irreversible jobs. Ledger items (new migrations, route
 // changes, egress hosts, write ops) pass on two reviewer "Gate check: on ledger" lines, or become Lane 4 on a
@@ -71,20 +71,20 @@ const LANE4_PATHS = [
   [/(?:^|\/)package-lock\.json$/, 'dependency change'],
 ]
 
-/** Lane 3 by path (any status). Check-weakening in these files is still Lane 4. */
+/**
+ * Lane 3 by path (any status): code that can send, spend, leak, change store data or change the database. A ledger item
+ * elsewhere is Lane 3 too. Check-weakening in these files is still Lane 4.
+ */
 const LANE3_PATHS = [
-  /^app\/server\/(?:egress|permissions|outbox|usage|notify-slack|prompt|migrations)\//,
-  /^app\/server\/do\/brand-agent\//,
+  /^app\/server\/(?:egress|permissions|outbox|usage|notify-slack|migrations)\//,
+  // The agent core's own guards: model spend, run tokens, removed members, which writes exist, and its tables.
+  /^app\/server\/do\/brand-agent\/(?:gate|admit-model|tokens|authority|write-tools|schema)\.ts$/,
+  // A pack's vendor privacy webhooks (their signature check is the only sign-in) and its data deletion.
+  /^app\/server\/packs\/[^/]+\/privacy\//,
   /^app\/server\/(?:routes|access-matrix)\.ts$/,
   /^app\/hub\/outbox-entry\//,
   /^app\/hub\/connectors\/[^/]+\/write\//,
-  // Packs and their registries. The three pack roots, a pack's hub write folder, and the hub's registry files.
-  /^app\/(?:server|shared)\/packs\//,
-  /^app\/hub\/packs\/[^/]+\/write\//,
-  /^app\/hub\/packs\/[^/]+$/,
-  /^app\/e2e\//,
-  /^app\/ops\//,
-  /\.property\.test\.ts$/,
+  /^app\/hub\/packs\/(?:[^/]+\/write\/|writes\.ts$)/,
 ]
 
 const MIGRATIONS = /^app\/server\/migrations\//
