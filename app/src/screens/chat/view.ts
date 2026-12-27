@@ -193,6 +193,12 @@ const over = (v: ChatView, ev: Extract<ChatEvent, { type: 'turn.finished' | 'tur
 })
 
 const RANK = { now: 0, next: 1, later: 2 } as const
+/** Whether a turn the server wrote waits ahead of this one. They go in as `next` with no chip, so one sent before it, or any when it goes `later`. */
+function serverAhead(v: ChatView, turnId: string, priority: QueuedTurn['priority']): boolean {
+  const order = Object.keys(v.turns)
+  return priority !== 'now' && Object.values(v.turns).some(s => s.state === 'queued' && s.source !== undefined && s.turnId !== turnId
+    && (priority === 'later' || order.indexOf(s.turnId) < order.indexOf(turnId)))
+}
 /**
  * With nothing live and nothing starting, the person's turn the server starts next (core.ts `advance`: priority, then
  * arrival) is `starting`: no chip, and its question shows in the thread at once. Not while a held end waits
@@ -205,10 +211,7 @@ function nextStarting(v: ChatView): ChatView {
   const head = v.queued.reduce((a, b) => (RANK[b.priority] < RANK[a.priority] ? b : a))
   const t = v.turns[head.turnId]
   if (!t) return v
-  // The server's own turns go in as `next` and have no chip: a message after one, or sent `later`, still waits behind it.
-  const order = Object.keys(v.turns)
-  const behind = (s: TurnInfo) => s.state === 'queued' && s.source !== undefined && (head.priority === 'later' || order.indexOf(s.turnId) < order.indexOf(head.turnId))
-  if (head.priority !== 'now' && Object.values(v.turns).some(behind)) return v
+  if (serverAhead(v, head.turnId, head.priority)) return v
   return { ...v, starting: head.turnId, messages: withAsked(v.messages, t) }
 }
 
@@ -248,9 +251,9 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const next = { ...v, turns: { ...v.turns, [ev.turnId]: info } }
       // Only the person's own messages wait as queued chips: a server-written turn is never shown as something they sent.
       if (source !== undefined) {
-        // A fix the person just pressed for opens its task: its line shows at once, and it is starting until the runner takes it.
+        // A fix the person just pressed for opens its task: its line shows at once, unless another of the server's turns waits ahead, and it is starting until the runner takes it.
         // So is their answer's turn, which goes before any message, even when the turn that asked is still ending.
-        const starts = source === 'question' || (source === 'fix' && v.live === null && v.starting === null && v.pendingEnd === null)
+        const starts = source === 'question' || (source === 'fix' && v.live === null && v.starting === null && v.pendingEnd === null && !serverAhead(next, ev.turnId, 'next'))
         return starts ? { ...next, waiting: false, starting: ev.turnId, messages: withAsked(v.messages, info) } : next
       }
       return nextStarting({ ...next, queued: [...v.queued, { ...info, priority: ev.priority }] })

@@ -183,6 +183,8 @@ beforeAll(() => world(env.DB))
 const FIXED: Move[][] = [
   // A message behind one of the server's own turns stood in the thread before its turn came, above that turn's answer.
   [SEND, { do: 'server turn', source: 'check_back' }, SEND],
+  // So did a fix from Today, behind a long job's step that waited for money.
+  [SEND, { do: 'refuse the next start', why: 'budget_busy' }, { do: 'end', how: 'max_turns' }, { do: 'server turn', source: 'fix' }],
   // A stopped answer's end line, held while the answer could still become a job, came under the next turn's failure.
   [SEND, { do: 'server turn', source: 'fix' }, { do: 'refuse the next start', why: 'model_off' }, { do: 'interrupt' }],
   // A job that ended while it waited on its question went on as running in an open tab.
@@ -191,7 +193,9 @@ const FIXED: Move[][] = [
 
 describe('a reload shows the same chat a person watched live', () => {
   it('over random tasks, for a tab that watched, one that reloaded in the middle and one opened after the end', () =>
-    fc.assert(fc.asyncProperty(scriptArb, async moves => { await check(moves) }), { numRuns: runs('default'), examples: FIXED.map(moves => [moves]) }))
+    fc.assert(fc.asyncProperty(scriptArb, async moves => { await check(moves) }), { numRuns: runs('default'), examples: FIXED.map(moves => [moves]) }),
+  // A test's usual 25 s holds for the usual 100 tasks; a deeper run gets as much more as it has tasks.
+  runs('default') * 250)
 
   it('in a task with every kind of event and part, so a new kind waits for someone to say what a reload does with it', async () => {
     const made = await check(EVERYTHING)
