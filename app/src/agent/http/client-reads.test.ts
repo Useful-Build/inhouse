@@ -43,9 +43,9 @@ describe('the Activity split when the brand day or zone moves with the lines unc
   const MINUTE = 60_000
   const at = { iso: new Date(MIDNIGHT - 20 * MINUTE).toISOString(), ms: MIDNIGHT - 20 * MINUTE }
   const line = { at, kind: 'read', text: 'Read the orders', who: 'Your Inhouse agent', why: 'Its time came', result: 'It finished', by: { text: 'Your Inhouse agent', times: {} } }
-  async function loaded() {
-    const clock = { now: MIDNIGHT - 10 * MINUTE, zone: 'America/New_York', rev: 1 }
-    const s = server({ ...reads({ activity: [line] }), 'GET /api/settings/brand': () => ({ body: { items: [record('g:tz', clock.zone, clock.rev)] } }) })
+  async function loaded({ zone = 'America/New_York', activity = [line] } = {}) {
+    const clock = { now: MIDNIGHT - 10 * MINUTE, zone, rev: 1 }
+    const s = server({ ...reads({ activity }), 'GET /api/settings/brand': () => ({ body: { items: [record('g:tz', clock.zone, clock.rev)] } }) })
     const agent = new HttpAgent({ fetch: s.fetch, now: () => clock.now })
     await agent.whenLoaded()
     const split = () => ({ today: agent.read().activity.today.length, earlier: agent.read().activity.earlier.length })
@@ -69,6 +69,18 @@ describe('the Activity split when the brand day or zone moves with the lines unc
     const zones = vi.spyOn(format, 'deviceTimeZone')
     expect([agent.read(), agent.read(), agent.read()]).toEqual([data, data, data])
     expect(days.mock.calls.length + zones.mock.calls.length).toBe(0)
+    vi.restoreAllMocks()
+  })
+  // A newer server can save a zone an older browser lacks, and read() is the whole app's root read.
+  test('a stored zone this browser refuses does not stop read() with no activity', async () => {
+    const { split } = await loaded({ zone: 'Mars/Olympus', activity: [] })
+    expect(split()).toEqual({ today: 0, earlier: 0 })
+  })
+  test('a stored zone this browser refuses splits the lines by the device zone', async () => {
+    vi.spyOn(format, 'deviceTimeZone').mockReturnValue('America/New_York')
+    const { clock, split } = await loaded({ zone: 'Mars/Olympus' })
+    clock.now = MIDNIGHT + 10 * MINUTE
+    expect(split()).toEqual({ today: 0, earlier: 1 })
     vi.restoreAllMocks()
   })
   test('a change of the brand zone alone splits again', async () => {
