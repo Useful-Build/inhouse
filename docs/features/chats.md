@@ -1944,7 +1944,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             composer
   Expected: while the job runs, the row shows its last progress (or that it keeps going on its own, or waits for an
             answer to its question) and Cancel job (route 101) ends it at once, between turns or on a live turn, with any
-            turn waiting to carry on from a change's result, and a card its task left open starts none when answered; the row
+            turn waiting to carry on from a change's result, and a card its task left open starts none when answered; a job
+            that ends while its question waits (Cancel job, a Pause) keeps what the agent remembers of the chat, so the
+            next message goes on from it without asking that question again; the row
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
             budget, the team's monthly spending limit, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
@@ -1986,7 +1988,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
             server/mcp/tools/history/notes.test.ts (what a read of a past chat holds),
-            server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
+            server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it;
+            Cancel job and a Pause on a waiting question keep the session), runner/test/store/deferred-resume.test.ts
+            (on the real CLI, a message after a closed question gets one answer and never runs the question again),
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             src/agent/mock-jobs.ending.test.ts,
             e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes

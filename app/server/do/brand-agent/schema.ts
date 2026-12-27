@@ -78,6 +78,9 @@
 // - `chat_state.tool_list_session`: the session that started with `TOOL_LIST_CACHE` on, whose model calls carry the list
 //   of connected tools in `system` for its whole life (egress/tool-list.ts). The id, not a flag: a Worker without this
 //   column (a rollback) that starts the chat's next session leaves the old id here, which then matches no session.
+// - `chat_state.dropped_calls`: the JSON list of the session's deferred calls whose question was closed unanswered
+//   (a long job that ended: Cancel job, a Pause). The store still ends in them, so every later run of the session is told to leave them
+//   out of what its CLI loads (`DROP_CALLS_HEADER`): resumed from them, it would run the call again. NULL: none.
 // - `turns.ledger_reach_micro`: what the turn could hold in all as of the ledger's last word on its room (that room plus
 //   the turn's hold then: the reserve's answer, or a `headroom` read), and `ledger_reach_at_ms` when; the gate's quarter
 //   rule reads it instead of a read of its own while it's fresh (gate.ts). NULL: not known (a turn stored before it), so
@@ -204,6 +207,9 @@ export function createAgentTables(sql: SqlStorage): void {
   }
   if (!sql.exec("SELECT name FROM pragma_table_info('chat_state')").toArray().some(r => r.name === 'tool_list_session')) {
     sql.exec('ALTER TABLE chat_state ADD COLUMN tool_list_session TEXT')
+  }
+  if (!sql.exec("SELECT name FROM pragma_table_info('chat_state')").toArray().some(r => r.name === 'dropped_calls')) {
+    sql.exec('ALTER TABLE chat_state ADD COLUMN dropped_calls TEXT')
   }
   // Whether a Stop holds for an answered call. An older answer takes it from its chat's turns as they are, so a Stop from
   // before the column holds on.

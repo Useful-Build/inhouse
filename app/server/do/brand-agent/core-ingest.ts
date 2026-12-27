@@ -17,7 +17,7 @@ import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
 import { turnCalledWrite } from './invocations.ts'
 import { answerOff } from './called-off.ts'
-import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, STARTING_DEADLINE_MS, TURN_MAX_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
+import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, STARTING_DEADLINE_MS, TURN_MAX_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs, leaveCallOut } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import type { StartWithoutToken } from './run-start.ts'
@@ -446,11 +446,16 @@ export class AgentCoreIngest extends AgentCoreStart {
     }
     // A deferral the chat waits on, unless its resume was already admitted (the parked turn's late `released`).
     const questionId = questionIdOf(t.turn_id)
-    // A job turn whose job has ended never parks the chat: its question went with the job, so it saves `resumable`.
-    const waiting = fresh.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionId)) === null && !this.jobs.endedJob(fresh.job_id)
+    const deferred = fresh.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionId)) === null
+      ? JSON.parse(fresh.deferred_json) as Omit<Waiting, 'questionId' | 'turnId'>
+      : null
+    // A job turn whose job has ended never parks the chat: its question went with the job, so it saves `resumable`, and
+    // the call it ends in is left out of what resumes it.
+    const waiting = deferred !== null && !this.jobs.endedJob(fresh.job_id)
+    if (deferred !== null && !waiting) leaveCallOut(this.sql, t.chat_id, deferred.toolUseId)
     const before = this.chatState(t.chat_id)
     const waitingJson = waiting
-      ? JSON.stringify({ questionId, turnId: t.turn_id, ...(JSON.parse(fresh.deferred_json!) as Omit<Waiting, 'questionId' | 'turnId'>) } satisfies Waiting)
+      ? JSON.stringify({ questionId, turnId: t.turn_id, ...deferred! } satisfies Waiting)
       : null
     // The saved notes too: a session that didn't move holds what it held before, and one that began with this turn, none.
     const notesStamp = moved ? fresh.notes_stamp : from ? before?.notes_stamp ?? null : null
