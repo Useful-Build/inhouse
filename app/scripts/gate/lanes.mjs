@@ -61,6 +61,7 @@ const LANE4_PATHS = [
   // The same hub trust folders keep their lane once they move under a pack.
   [/^app\/hub\/packs\/[^/]+\/(?:signin|scope|testing)\//, 'trust boundary: the hub'],
   [/^app\/runner\/src\/(?:guards|proxy)\//, 'trust boundary: the runner'],
+  [/^app\/shared\/protocol\/webfetch-hosts\.ts$/, 'trust boundary: runner WebFetch host deny list'],
   [/^app\/shared\/security-headers\.ts$/, 'trust boundary: security headers'],
   [/^app\/public\/_headers$/, 'trust boundary: security headers'],
   [/^app\/vite\.config\.ts$/, 'trust boundary: the build seams'],

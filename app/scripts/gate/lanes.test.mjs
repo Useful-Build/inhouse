@@ -37,6 +37,7 @@ describe('Lane 4 paths', () => {
     ['app/hub/testing/a.ts', 'the hub'],
     ['app/runner/src/guards/a.ts', 'the runner'],
     ['app/runner/src/proxy/a.ts', 'the runner'],
+    ['app/shared/protocol/webfetch-hosts.ts', 'WebFetch host deny list'],
     ['app/shared/security-headers.ts', 'security headers'],
     ['app/public/_headers', 'security headers'],
     ['app/vite.config.ts', 'build seams'],
@@ -80,7 +81,7 @@ describe('Lane 4 paths', () => {
     'app/hub/scopes/a.ts', 'app/runner/src/guardsx/a.ts', 'app/runner/guards/a.ts', 'docs/decisions.md',
     'docs/decisions-old/a.md', 'app/AGENTS.md', 'agents.md', 'docs/REVIEW.md', 'app/wrangler.json', 'app/wrangler/x.jsonc',
     'app/sub/wrangler.jsonc', 'app/worker.ts', 'app/workers/a.ts', 'app/vite.config.tsx', 'app/src/vite.config.ts',
-    'app/shared/security-headers.test-data.json', 'app/public/_headersx', 'app/src/playwright.config.ts',
+    'app/shared/security-headers.test-data.json', 'app/shared/protocol/webfetch-hosts.test.ts', 'app/public/_headersx', 'app/src/playwright.config.ts',
     'app/scriptsx/a.mjs', 'scripts/a.mjs', 'app/.gitattributes', '.gitattributes.md', 'docs/.gitattributes', 'app/src/package-lock.json.md', 'app/e2e/quarantine.json', 'app/quarantine.json.md',
   ]
   test.each(nearMisses)('%s is not Lane 4', path => {
