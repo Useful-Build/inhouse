@@ -106,7 +106,7 @@ const SOURCE = 'https://trailgear.example.test/bottles/insulated-750'
 
 /** The answer pushed as the runner pushes it, through the route, over `store`; the text the BrandAgent ingested. */
 async function stored(store: TaintStore, text: string): Promise<string> {
-  const h = await harness({ answerUrlLeaks: url => store.checkUrl(url) })
+  const h = await harness({ answerUrlLeaks: (url, written) => store.checkUrl(url, written) })
   h.rpc.ingestAnswer = { ackSeq: 1, stop: false }
   const ev = { runId: GRANT.turnId, seq: 1, type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [{ type: 'text', text }] } } } as RunEvent
   const res = await handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events: [ev] } }), h.deps, NO_CAPTURE)

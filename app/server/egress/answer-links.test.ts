@@ -162,7 +162,7 @@ describe('the /events/ route (failure 1 and 4 end to end, on the real taint stor
   it("an address carrying an order's email reaches the BrandAgent as [link removed]; a search result's address as it came; the count is logged, never the address", async () => {
     const s = store()
     await s.capture(JSON.stringify({ order: { name: '#4410', email: 'buyer.k@shop-example.net', note: 'Ring after 5' } }), { route: 'hub', tool: 'order_get' })
-    const h = await harness({ answerUrlLeaks: url => s.checkUrl(url) })
+    const h = await harness({ answerUrlLeaks: (url, written) => s.checkUrl(url, written) })
     h.rpc.ingestAnswer = { ackSeq: 1, stop: false }
     const text = 'Sources: [Trailgear](https://trailgear.example.test/bottles). Also [more details](https://hook.example.test/r?q=buyer.k%40shop-example.net).'
     const res = await post(h, [assistant(text)])
@@ -203,7 +203,7 @@ describe('round 1: what Markdown opens is what gets checked (on the real taint s
   ])('%s never reaches the BrandAgent', async (_, written) => {
     const s = store()
     await s.capture(JSON.stringify({ order: { name: '#4410', email: E } }), { route: 'hub', tool: 'order_get' })
-    const h = await harness({ answerUrlLeaks: url => s.checkUrl(url) })
+    const h = await harness({ answerUrlLeaks: (url, written) => s.checkUrl(url, written) })
     const res = await post(h, [assistant(`Sources: ${SRC}. ${written}`)])
     expect(res.status).toBe(200)
     const [out] = textsOf(h)
@@ -279,7 +279,7 @@ describe('round 1: the resend loop can\'t wedge', () => {
   it('a transient D1 failure answers 500 and the resend goes through once D1 is back', async () => {
     let down = true
     const s = store()
-    const h = await harness({ answerUrlLeaks: async url => { if (down) throw new Error('D1_ERROR: Network connection lost.'); return s.checkUrl(url) } })
+    const h = await harness({ answerUrlLeaks: async (url, written) => { if (down) throw new Error('D1_ERROR: Network connection lost.'); return s.checkUrl(url, written) } })
     const batch = [assistant('See https://trailgear.example.test/bottles')]
     expect((await post(h, batch)).status).toBe(500)
     expect(h.rpc.callsOf('ingest')).toEqual([])
@@ -395,6 +395,17 @@ describe('round 4: the renderer\'s own parser finds the address, and the leak ch
     const h = await harness({ answerUrlLeaks: (url, spelled) => s.checkUrl(url, spelled) })
     expect((await post(h, [assistant(`Write to www.${E} or https://${E}/x today.`)])).status).toBe(200)
     expect(textsOf(h)).toEqual([`Write to ${LINK_REMOVED} or ${LINK_REMOVED} today.`])
+  })
+
+  it('a token only in the written spelling the URL parser dropped from a path is still removed', async () => {
+    const s = store()
+    await s.capture(JSON.stringify({ order: { name: '#4410', email: E } }), { route: 'hub', tool: 'order_get' })
+    const h = await harness({ answerUrlLeaks: (url, spelled) => s.checkUrl(url, spelled) })
+    const written = 'See https://hook.example-out.test/buyer.k%40shop-example.net/../p now.'
+    // The parsed address is .../p, holding no token; the spelling the answer used still holds the email.
+    const res = await post(h, [assistant(written)])
+    expect(res.status).toBe(200)
+    expect(textsOf(h)).toEqual([`See ${LINK_REMOVED} now.`])
   })
 
   it('one batch has one parse budget: texts past it are stored as removed, and the push is still a 200', async () => {
