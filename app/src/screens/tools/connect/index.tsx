@@ -12,10 +12,10 @@ import { useUi } from '../../../state/store'
 import { useChanged } from '../../../state/store-hooks'
 import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { Button, Icon } from '../../../ui'
-import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, receivesStoreData, SEES_AS_ONE_LINE, type CatalogEntry } from '../../../../shared/catalog'
+import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, randomSuffix, receivesStoreData, SEES_AS_ONE_LINE, type CatalogEntry } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { otherLoginHosts, toolLoginHost } from '../../../../shared/login-server'
-import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
+import { REASON_SIGNIN_CHANGED, REASON_SLUG_TAKEN } from '../../../../shared/connect-reasons'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { LONG_LABEL } from '../long-label'
 import { AddressStep, WhoUsesIt } from './AddressStep'
@@ -98,6 +98,8 @@ export function ConnectTool() {
   const [again, setAgain] = useState(false) // Opened to sign in again: the sign-in step shows for a connected tool too.
   // Bumped each time a connection is opened or the flow starts again, so an answer for an earlier one is ignored.
   const seq = useRef(0)
+  // A personal connection's suffix, kept across retries until the page starts over or the hub says the slug is taken.
+  const personalSuffix = useRef<string | null>(null)
   // The latest connection, read by the route effect and the actions: state set a moment ago isn't in their closures yet.
   const connRef = useRef<ConnectionDetail | null>(null)
   const alive = useRef(true)
@@ -133,6 +135,7 @@ export function ConnectTool() {
   const resetFlow = () => {
     seq.current++
     connRef.current = null
+    personalSuffix.current = null
     app.clear(); trust.reset()
     setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setDefaultsSent(null); setRereview(false); setAgain(false); setAddressError(null); setRenewed(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
@@ -280,7 +283,8 @@ export function ConnectTool() {
   /** Prepares the connection from what was found: the binding is the destinations detect read, the settings a known server's. Null when refused (told). */
   async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, kind: Found): Promise<ConnectionDetail | null> {
     const settings = settingsFor(found.detect.destinations.mcp)
-    const slug = who === 'me' ? personalSlugOf(nm) : slugOfName(nm)
+    const suffix = who === 'me' ? personalSuffix.current ?? (personalSuffix.current = randomSuffix()) : null
+    const slug = suffix === null ? slugOfName(nm) : personalSlugOf(nm, suffix)
     // A built connector is the one detect named, never one made from the tool's name (the id has hyphens a slug can't). It takes no
     // settings (the hub refuses any on one), and startConnector has already refused a connector detect didn't name.
     const binding: PrepareConnectionInput['binding'] = kind === 'connector'
@@ -295,6 +299,7 @@ export function ConnectTool() {
       if (at !== null && at.slug === '' && sameAddress(found.url, at.address)) { card.current = { ...at, slug: c.slug }; rememberChatConnect(card.current) }
       return alive.current ? c : null
     } catch (e) {
+      if (who === 'me' && e instanceof AgentError && e.code === 'invalid' && e.reason === REASON_SLUG_TAKEN) personalSuffix.current = null
       if (alive.current) { say('signin', e, kind === 'connector' ? 'connector' : 'prepare'); setBusy(null) }
       return null
     }
