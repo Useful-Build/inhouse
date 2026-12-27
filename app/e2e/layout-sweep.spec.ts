@@ -4,6 +4,7 @@
 // are in support/layout-rules.ts; a state added to states.ts is held to them from that day.
 import { expect, test } from './csp.js'
 import { openState, pointerAway, STATES } from './states.js'
+import { mockClient } from './support/clients/mock.js'
 import { layoutFaults, layoutStill, POPUPS, recordMoves } from './support/layout-rules.js'
 import type { Fault } from './support/layout-rules.js'
 
@@ -55,8 +56,9 @@ for (const s of STATES) {
       await page.setViewportSize(size)
       await pointerAway(page)
       await layoutStill(page)
-      // A select closes its list when the window changes size: open the state again at this one.
+      // A select closes its list when the window changes size: start the state over at this one.
       if (await popups.count() < opened) {
+        await mockClient(page).reset()
         await openState(page, s, 'light')
         await layoutStill(page)
       }
