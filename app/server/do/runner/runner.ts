@@ -72,7 +72,9 @@ export interface RunnerState {
   setGen(gen: number): void
   /** The version negotiated with generation `gen`: a number, `null` for no shared version, `undefined` when not asked yet. */
   protocol(gen: number): number | null | undefined
-  setProtocol(gen: number, version: number | null | undefined): void
+  /** The newest version of the Worker that stored `protocol(gen)`; `undefined` when a Worker from before this was kept stored it. */
+  protocolMax(gen: number): number | undefined
+  setProtocol(gen: number, version: number | null | undefined, workerMax?: number): void
   exitReported(): number
   setExitReported(gen: number): void
 }
@@ -183,6 +185,7 @@ export function reasonOf(r: unknown): string {
 export class RunnerCore<B> {
   readonly #d: RunnerDeps<B>
   readonly #accepted: readonly number[]
+  readonly #newest: number
   readonly #timeout: (ms: number) => AbortSignal
   readonly #wait: (ms: number) => Promise<void>
   readonly #now: () => number
@@ -196,6 +199,7 @@ export class RunnerCore<B> {
   constructor(deps: RunnerDeps<B>) {
     this.#d = deps
     this.#accepted = deps.accepted ?? ACCEPTED_VERSIONS
+    this.#newest = Math.max(...this.#accepted)
     this.#timeout = deps.timeout ?? (ms => AbortSignal.timeout(ms))
     this.#wait = deps.wait ?? (ms => scheduler.wait(ms))
     this.#now = deps.now ?? Date.now
@@ -337,7 +341,7 @@ export class RunnerCore<B> {
     }
     if (res.status === 426) {
       await res.body?.cancel()
-      this.#d.state.setProtocol(gen, null)
+      this.#d.state.setProtocol(gen, null, this.#newest)
       return { protocol: 'none', gen }
     }
     let body: unknown = null
@@ -491,12 +495,15 @@ export class RunnerCore<B> {
   }
 
   /**
-   * The version negotiated with generation `gen`, as this Worker can use it. One it doesn't speak was kept by a newer
-   * Worker, since rolled back: as good as never asked, so the container is asked again (it may accept an older one too).
+   * The version negotiated with generation `gen`, or `undefined` when this Worker must ask. Below this Worker's newest,
+   * an answer counts only if a Worker with the same newest version asked: a deploy leaves an active object on the old code
+   * for up to 5 minutes, so the old code can start a container on the new image and keep the old version for it.
+   * https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/ (read 2026-12-27)
    */
   #known(gen: number): number | null | undefined {
     const version = this.#d.state.protocol(gen)
-    return typeof version === 'number' && !this.#accepted.includes(version) ? undefined : version
+    if (version === undefined || version === this.#newest) return version
+    return this.#d.state.protocolMax(gen) === this.#newest && (version === null || this.#accepted.includes(version)) ? version : undefined
   }
 
   #port() {
@@ -585,7 +592,7 @@ export class RunnerCore<B> {
           const info = ProtocolInfo.parse(await res.json())
           const version = negotiateVersion(info, this.#accepted)
           this.#peerAccepted = info.accepted
-          this.#d.state.setProtocol(gen, version)
+          this.#d.state.setProtocol(gen, version, this.#newest)
           if (version === null) this.#log({ event: 'protocol_mismatch', gen })
           return version
         }
@@ -645,11 +652,18 @@ export function sqlRunnerState(sql: SqlStorage): RunnerState {
     gen: () => get('gen') ?? 0,
     setGen: gen => set('gen', gen),
     protocol: gen => get(`protocol:${gen}`),
-    setProtocol: (gen, version) => {
+    protocolMax: gen => get(`protocol_max:${gen}`) ?? undefined,
+    setProtocol: (gen, version, workerMax) => {
       // Only the current generation's answer is kept.
-      sql.exec("DELETE FROM runner_state WHERE key LIKE 'protocol:%' AND key != ?", `protocol:${gen}`)
-      if (version === undefined) del(`protocol:${gen}`)
-      else set(`protocol:${gen}`, version)
+      sql.exec("DELETE FROM runner_state WHERE (key LIKE 'protocol:%' OR key LIKE 'protocol_max:%') AND key NOT IN (?, ?)", `protocol:${gen}`, `protocol_max:${gen}`)
+      if (version === undefined) {
+        del(`protocol:${gen}`)
+        del(`protocol_max:${gen}`)
+      } else {
+        set(`protocol:${gen}`, version)
+        if (workerMax === undefined) del(`protocol_max:${gen}`)
+        else set(`protocol_max:${gen}`, workerMax)
+      }
     },
     exitReported: () => get('exit_reported') ?? 0,
     setExitReported: gen => set('exit_reported', gen),

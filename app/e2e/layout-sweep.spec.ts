@@ -14,8 +14,6 @@ const MOVES = 0.05
 // Pages that move more than that today, and the most each may: another jump on one of them goes over it. Take a state off
 // when its jump is fixed; the sweep can't ask for that, since which answer lands first decides how far a page moves.
 const MOVES_TODAY: { states: string[]; upTo: number; why: string }[] = [
-  { states: ['act-activity'], upTo: 0.42, why: "the agent's actions land after the lines and push them 270px down" },
-  { states: ['act-channel-slack', 'act-slack-link', 'pop-slack-channels'], upTo: 0.11, why: 'the top of the page lands after what is under it and pushes it 355px down' },
   { states: ['act-quiet-day', 'act-quiet-day-off', 'act-today-paused', 'act-today-checking'], upTo: 0.08, why: 'the notice over the page (a tool is disconnected) lands after Today and pushes it down' },
   { states: ['act-today-handled'], upTo: 0.2, why: 'the same notice, with a longer page under it' },
   { states: ['act-chat-charts'], upTo: 0.13, why: 'the chat follows the answer it asked for up the page' },
@@ -26,8 +24,6 @@ const MOVES_TODAY: { states: string[]; upTo: number; why: string }[] = [
 // the message.
 const KNOWN: { states: string[]; at: string[]; rule: Fault['rule']; element: string; px: number; why: string }[] = [
   { states: ['act-today-ask'], at: ['1100x700', '1280x800'], rule: 'reach', element: 'today-tab-todo', px: 5, why: 'on a short window the lift for the open composer takes the top 5px off the switch' },
-  { states: ['act-approvals'], at: ['1100x700'], rule: 'shortened', element: 'data-kicker-word', px: 48, why: "two cards side by side leave a card's kicker too little room, and the card says it nowhere else" },
-  { states: ['act-approvals'], at: ['1100x700'], rule: 'stranded', element: 'data-card-answer', px: 40, why: 'two cards side by side are too narrow for three or four answers on one line' },
 ]
 const unknown = [...MOVES_TODAY, ...KNOWN].flatMap(k => k.states).filter(name => !STATES.some(s => s.name === name))
 if (unknown.length) throw new Error(`MOVES_TODAY or KNOWN names states that states.ts doesn't have: ${unknown.join(', ')}`)

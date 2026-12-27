@@ -680,6 +680,42 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   },
 
+  /** Writes a 3-sheet workbook (openpyxl) and a 2-page PDF (reportlab) into outputs/, as the real agent does. */
+  'write-counted-files': {
+    turns: [
+      {
+        content: [
+          { type: 'text', text: 'Building the workbook and PDF.' },
+          {
+            type: 'tool_use',
+            id: 'toolu_scripted_counted',
+            name: 'Bash',
+            input: {
+              command: [
+                'python3 -c \'',
+                'import openpyxl; from reportlab.pdfgen import canvas; ',
+                'wb = openpyxl.Workbook(); wb.active.title = "Summary"; wb.active.append(["Metric", "Value"]); wb.active.append(["Orders", 12]); ',
+                'wb.create_sheet("Daily").append(["Day", "Orders"]); ',
+                'wb.create_sheet("By product").append(["SKU", "Units"]); ',
+                'wb.save("outputs/quarterly-numbers.xlsx"); ',
+                'c = canvas.Canvas("outputs/quarterly-summary.pdf"); ',
+                'c.drawString(72, 720, "Page 1: Quarterly summary"); c.showPage(); ',
+                'c.drawString(72, 720, "Page 2: Regional breakdown"); c.showPage(); c.save()',
+                '\'',
+              ].join(''),
+              description: 'Write a three-sheet workbook and a two-page PDF',
+            },
+          },
+        ],
+        expect: mainLoop('Bash'),
+      },
+      {
+        content: [{ type: 'text', text: 'Saved outputs/quarterly-numbers.xlsx and outputs/quarterly-summary.pdf.' }],
+        expect: both(mainLoop('Bash'), resultOf('toolu_scripted_counted')),
+      },
+    ],
+  },
+
   /** 25 CSVs and a GIF in outputs/ in one answer (past the old 20-file cap), then an answer. */
   'write-many-outputs': {
     turns: [

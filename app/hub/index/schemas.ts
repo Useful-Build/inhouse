@@ -7,7 +7,7 @@ import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
-import { CARD_FACTS_CAPS, CLIENT_SOURCES, CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
+import { CARD_FACTS_CAPS, CLIENT_SOURCES, CONNECTION_CAPS, LOOKUP_STEP, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
 
 const id = z.string().min(1).max(200)
 /** A caller's request id, as `CallerScope.requestId` takes it: carried on into a connection's own call, for its span. */
@@ -68,6 +68,7 @@ export const HubErrorSchema = z.strictObject({
   code: HubErrorCodeSchema,
   message: z.string(),
   retryAfterMs: z.number().optional(),
+  step: z.string().regex(LOOKUP_STEP).optional(),
 })
 
 export const hubResultSchema = <T extends z.ZodType>(value: T) =>

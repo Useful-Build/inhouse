@@ -440,6 +440,18 @@ describe('Shopify write GraphQL errors and a rejected token', () => {
     expect(r).toMatchObject({ ok: false, error: { code }, sent })
   })
 
+  it('a failed lookup logs its step, never the store\'s words; a failed write logs none', async () => {
+    const refused = [{ message: `Access denied in ${SHOPIFY_WRITE_SHOP}`, path: ['order', 'x'], extensions: { code: 'ACCESS_DENIED' } }]
+    const w = gqlWorld({ errors: refused, data: { order: { id: 'gid://shopify/Order/9001' } } })
+    await runWriteAction(w.deps, baseShopifyReq({ operation: 'shopify.order.hold', args: { orderId: 'gid://shopify/Order/9001', reason: 'oversold' } }))
+    await runWriteAction(w.deps, baseShopifyReq())
+    const [hold, tag] = logs.map(l => JSON.parse(l) as Record<string, unknown>).filter(l => l.event === 'hub_call')
+    expect(hold).toMatchObject({ tool: 'shopify.order.hold', code: 'upstream_unavailable', outcome: 'no', step: 'lookup ACCESS_DENIED' })
+    expect(tag).toMatchObject({ tool: 'shopify.order.tag_add', code: 'upstream_unavailable', outcome: 'unknown' })
+    expect(tag).not.toHaveProperty('step')
+    expect(logs.join()).not.toContain(SHOPIFY_WRITE_SHOP)
+  })
+
   it('a 401 on the write deletes the stored write token (sent: no, no retry) and the next write grants a new one', async () => {
     let rejectNext = false
     let graphqlCalls = 0
