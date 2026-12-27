@@ -232,6 +232,7 @@ describe('the guarded options', () => {
       `Edit(/${p.workDir}/.claude)`,
       `Edit(/${p.workDir}/.claude/**)`,
       `Edit(/${p.workDir}/.mcp.json)`,
+      `Edit(/${p.workDir}/.mcp.json/**)`,
       `Edit(/${own.home})`,
       `Edit(/${own.home}/**)`,
       'Edit(//opt/**)',

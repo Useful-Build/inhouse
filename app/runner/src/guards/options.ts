@@ -180,6 +180,8 @@ export function guardedOptions(
         `Edit(${abs(cwd)}/.claude)`,
         `Edit(${abs(cwd)}/.claude/**)`,
         `Edit(${abs(cwd)}/.mcp.json)`,
+        // A path under the file's name too, or the session folder's Edit allow takes it.
+        `Edit(${abs(cwd)}/.mcp.json/**)`,
         `Edit(${abs(home)})`,
         `Edit(${abs(home)}/**)`,
         'Edit(//opt/**)',

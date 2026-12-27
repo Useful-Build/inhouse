@@ -92,6 +92,9 @@ describe('the outputs hook', () => {
     // A name that is only an id prefix, or not one, keeps what it has.
     expect(reason(outputsDecision(write(`${R1}/inputs/f_c6Wga7M5jjbmvDWLZwxbmA-`, R1), R1, RULES))).toContain(`${R1}/outputs/f_c6Wga7M5jjbmvDWLZwxbmA-`)
     expect(reason(outputsDecision(write(`${R1}/inputs/f_short-notes.md`, R1), R1, RULES))).toContain(`${R1}/outputs/f_short-notes.md`)
+    for (const name of ['f_c6Wga7M5jjbmvDWLZwxbmA-.', 'f_c6Wga7M5jjbmvDWLZwxbmA-..', 'f_c6Wga7M5jjbmvDWLZwxbmA-../notes.md']) {
+      expect(reason(outputsDecision(write(`${R1}/inputs/${name}`, R1), R1, RULES))).toContain(`to ${R1}/outputs/${name} instead`)
+    }
   })
 
   it('a write to the outputs/ or inputs/ folder itself is refused with a plain message, never outputs/outputs (failure 7)', () => {
