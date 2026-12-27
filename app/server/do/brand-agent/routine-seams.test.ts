@@ -133,7 +133,8 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
       }
       h.push(a.turnId, ev.checkpoint(2), ev.success(), released())
       await settle()
-      return (seen.get(a.turnId)?.[0]?.payload as { failedReads?: number }).failedReads ?? 0
+      const payload = seen.get(a.turnId)?.[0]?.payload as { failedReads?: number } | undefined
+      return payload?.failedReads ?? 0
     }
     expect(await failedReads('k-s-kept', { failed: ['desk_search'] }, { worked: ['orders_search'] })).toBe(1)
     expect(await failedReads('k-s-again', { failed: ['desk_search'] }, { worked: ['desk_search'] })).toBe(0)

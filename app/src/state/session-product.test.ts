@@ -455,7 +455,7 @@ describe('a question the agent does not have yet', () => {
     openChat(page)
     await failedAsk(page, 'Which orders are stuck?')
     page.leave()
-    const stored = () => (saved()?.queued as Record<string, { text: string }[]>)[CHAT]?.map(q => q.text) ?? []
+    const stored = () => (saved()?.queued as Record<string, { text: string }[]> | undefined)?.[CHAT]?.map(q => q.text) ?? []
     void other.ui().ask('Any refunds today?')
     save()
     expect(stored()).toEqual(['Any refunds today?', 'Which orders are stuck?'])

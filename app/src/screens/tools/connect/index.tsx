@@ -208,12 +208,16 @@ export function ConnectTool() {
     } finally { if (alive.current && mine === seq.current) setBusy(b => (b === 'load' ? null : b)) }
   }
 
+  const onRouteConnect = useEffectEvent((slug: string) => {
+    // Back at the bare page: start again whatever was in flight (a connection still being read must not fill it in when it answers).
+    if (slug === '') { resetFlow(); return }
+    if (connRef.current?.id === idOfSlug(slug)) return
+    void load(slug)
+  })
+
   useEffect(() => {
     if (!manage) return
-    // Back at the bare page: start again whatever was in flight (a connection still being read must not fill it in when it answers).
-    if (connectKey === '') { resetFlow(); return }
-    if (connRef.current?.id === idOfSlug(connectKey)) return
-    void load(connectKey)
+    onRouteConnect(connectKey)
   }, [connectKey, manage])
 
   async function check(raw: string = address): Promise<void> {

@@ -34,8 +34,8 @@ function word(token: string): { core: string; trail: string } | null {
 
 /** Whether `token` could carry on a number said in words (also its hyphenated forms: "twenty-one", "nineteen-ninety", "four-teen"). */
 const continuesNumber = (token: string): boolean => {
-  const [head, ...rest] = token.toLowerCase().replace(/[.,;:!?)]+$/, '').split('-')
-  return NUMBERISH.test(head!) || (rest.length > 0 && head! in DIGITS)
+  const [head = '', ...rest] = token.toLowerCase().replace(/[.,;:!?)]+$/, '').split('-')
+  return NUMBERISH.test(head) || (rest.length > 0 && head in DIGITS)
 }
 
 /** Words after which hyphenated digit groups are one id. Not "sku" (hyphenated by design) and not a bare "number" (phone numbers). */

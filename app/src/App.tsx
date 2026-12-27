@@ -368,6 +368,7 @@ function useHashRoute() {
       else useUi.getState().newChat()
     }
   }, [chatUnknown, appKey, setTab, fallbackChat, readTick])
+  const defaultChat = defaultChatId(data)
   useEffect(() => {
     if (hashBar.pending()) return
     // An unknown tool or settings tab (a stale or typed link) is replaced in place, so it adds no history entry.
@@ -395,8 +396,8 @@ function useHashRoute() {
     }
     if (chatUnknown) return // replaced above
     // The hash follows the app unless someone else just set one (see shell/route-sync.ts).
-    hashSync.sync({ page, appKey, connectKey, skillKey, setTab, chatKey, menu, phone, chatIsNew, defaultChat: defaultChatId(data) })
-  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
+    hashSync.sync({ page, appKey, connectKey, skillKey, setTab, chatKey, menu, phone, chatIsNew, defaultChat })
+  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick, defaultChat])
 }
 
 /**

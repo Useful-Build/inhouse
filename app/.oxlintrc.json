@@ -3,16 +3,62 @@
   "plugins": [
     "react",
     "typescript",
-    "oxc"
+    "oxc",
+    "jsx-a11y"
   ],
+  "categories": {
+    "correctness": "error"
+  },
   "rules": {
     "react/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error",
+    "react/purity": "error",
     "react/only-export-components": [
       "warn",
       {
         "allowConstantExport": true
       }
     ],
+    "eslint/no-unsafe-optional-chaining": "error",
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "typescript/no-confusing-non-null-assertion": "error",
+    "jsx-a11y/aria-role": "error",
+    "jsx-a11y/role-has-required-aria-props": "error",
+    "jsx-a11y/role-supports-aria-props": "error",
+    "jsx-a11y/aria-props": "error",
+    "jsx-a11y/aria-proptypes": "error",
+    "jsx-a11y/aria-unsupported-elements": "error",
+    "jsx-a11y/alt-text": "error",
+    "jsx-a11y/anchor-has-content": "error",
+    "jsx-a11y/heading-has-content": "error",
+    "jsx-a11y/html-has-lang": "error",
+    "jsx-a11y/iframe-has-title": "error",
+    "jsx-a11y/no-aria-hidden-on-focusable": "error",
+    "jsx-a11y/tabindex-no-positive": "error",
+    "jsx-a11y/scope": "error",
+    "eslint/no-unused-vars": "off",
+    "eslint/no-misleading-character-class": "off",
+    "eslint/no-control-regex": "off",
+    "eslint/no-empty-pattern": "off",
+    "eslint/require-yield": "off",
+    "eslint/no-unused-expressions": "off",
+    "eslint/no-useless-escape": "off",
+    "react/no-children-prop": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/immutability": "off",
+    "react/globals": "off",
+    "react/preserve-manual-memoization": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/no-static-element-interactions": "off",
+    "jsx-a11y/no-noninteractive-element-interactions": "off",
+    "jsx-a11y/no-noninteractive-tabindex": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/interactive-supports-focus": "off",
+    "jsx-a11y/label-has-associated-control": "off",
+    "jsx-a11y/control-has-associated-label": "off",
+    "jsx-a11y/media-has-caption": "off",
+    "jsx-a11y/no-redundant-roles": "off",
     "max-lines": [
       "error",
       {
@@ -299,6 +345,95 @@
     },
     {
       "files": [
+        "src/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/packs/*/**",
+                  "**/packs/*",
+                  "!**/packs/*.ts",
+                  "!**/packs/installed",
+                  "!**/packs/operations",
+                  "!**/packs/routines",
+                  "!**/packs/webhooks",
+                  "!**/packs/stores",
+                  "!**/packs/signals",
+                  "!**/packs/writes",
+                  "!**/packs/do-exports",
+                  "!**/packs/types"
+                ],
+                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. A new registry file needs a line in this list."
+              },
+              {
+                "group": [
+                  "@/components/ui/tooltip",
+                  "**/components/ui/tooltip",
+                  "**/components/ui/tooltip.tsx"
+                ],
+                "importNames": [
+                  "Tooltip",
+                  "TooltipContent",
+                  "TooltipTrigger"
+                ],
+                "message": "Import tooltips from src/ui/tooltip so keyboard-only focus-visible and press-slop rules apply everywhere."
+              },
+              {
+                "group": [
+                  "@/components/ui/sheet",
+                  "**/components/ui/sheet",
+                  "**/components/ui/sheet.tsx"
+                ],
+                "importNames": [
+                  "Sheet",
+                  "SheetContent",
+                  "SheetTitle"
+                ],
+                "message": "Import sheets from src/ui/sheet so sheet and scrim z-index layers follow the token scale."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/ui/**",
+        "src/components/ui/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/packs/*/**",
+                  "**/packs/*",
+                  "!**/packs/*.ts",
+                  "!**/packs/installed",
+                  "!**/packs/operations",
+                  "!**/packs/routines",
+                  "!**/packs/webhooks",
+                  "!**/packs/stores",
+                  "!**/packs/signals",
+                  "!**/packs/writes",
+                  "!**/packs/do-exports",
+                  "!**/packs/types"
+                ],
+                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. A new registry file needs a line in this list."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "**/*.test.*",
         "**/testing/**"
       ],
@@ -426,6 +561,22 @@
       ],
       "rules": {
         "max-lines": "off"
+      }
+    },
+    {
+      "files": [
+        "scripts/check-hub-build-fixtures/**"
+      ],
+      "rules": {
+        "eslint/no-constant-condition": "off"
+      }
+    },
+    {
+      "files": [
+        "hub/codemode/api.test.ts"
+      ],
+      "rules": {
+        "eslint/no-sparse-arrays": "off"
       }
     }
   ]

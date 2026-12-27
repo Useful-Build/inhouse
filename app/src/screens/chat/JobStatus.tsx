@@ -84,7 +84,7 @@ export function JobStatus({ chatId, view }: { chatId: string | null; view: ChatV
     if (act === 'wait') return
     focusWish.current = null
     if (act === 'focus') heading.current?.focus()
-  }, [chatId, shown?.kind, shown?.jobId])
+  }, [chatId, shown])
 
   let said = ''
   let body: ReactNode = null
