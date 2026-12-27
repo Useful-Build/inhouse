@@ -11,6 +11,7 @@ import { useId, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { shareText } from './block-model'
 import { arcPath, generator } from './geometry'
+import { moveFocus, Said } from './keys'
 import type { ChartModel, ChartSeries } from './model'
 import { sliceDelay, useEnterProgress } from './motion'
 import { ChartTooltip, Swatch, type Tip } from './tooltip'
@@ -21,15 +22,18 @@ const CORNER = 4
 /** The donut's hole, as a share of its radius. */
 const HOLE = 0.64
 
-function Slice({ datum, index, r, focused, still, label, onShow, onHide }: {
+function Slice({ datum, index, r, focused, stop, still, label, onShow, onHide, onFocus }: {
   datum: PieArcDatum<ChartSeries>
   index: number
   r: number
   focused: boolean
+  /** The one slice Tab reaches; the arrow keys reach the rest. */
+  stop: boolean
   still: boolean
   label: string
   onShow: () => void
   onHide: () => void
+  onFocus: () => void
 }) {
   const [progress, done] = useEnterProgress(sliceDelay(index), still)
   const { startAngle, endAngle } = datum
@@ -41,14 +45,14 @@ function Slice({ datum, index, r, focused, still, label, onShow, onHide }: {
       <m.path
         d={d}
         fill={datum.data.color}
-        tabIndex={0}
+        tabIndex={stop ? 0 : -1}
         role="img"
         aria-label={label}
         className="outline-none focus-visible:stroke-foreground"
         strokeWidth={2}
         onPointerEnter={onShow}
         onPointerLeave={onHide}
-        onFocus={onShow}
+        onFocus={onFocus}
         onBlur={onHide}
         data-chart-slice={datum.data.name}
       />
@@ -67,6 +71,10 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
 }) {
   const tipId = useId()
   const [active, setActive] = useState<string | null>(null)
+  const [visited, setVisited] = useState<string | null>(null)
+  const [said, setSaid] = useState('')
+  // A visited slice turned off in the list hands its Tab stop to the first one showing.
+  const stop = shown.some(s => s.name === visited) ? visited : shown[0]?.name
   // The shown slices added up; null when one has no value, since the whole (and each share of it) is then unknown.
   const total = shown.reduce<number | null>((t, s) => (t === null || s.values[0] === null ? null : t + s.values[0]), 0)
   const noValues = shown.every(s => s.values[0] === null)
@@ -88,7 +96,7 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
 
   return (
     <div className="flex h-full items-center gap-6">
-      <svg width={size} height={size} className="block shrink-0 overflow-visible" role="group" aria-label={`Pie chart of ${model.x.values[0]}, ${noValues ? 'no data' : `total ${totalText}`}`} aria-describedby={tip ? tipId : undefined}>
+      <svg width={size} height={size} className="block shrink-0 overflow-visible" role="group" aria-label={`Pie chart of ${model.x.values[0]}, ${noValues ? 'no data' : `total ${totalText}`}`} aria-describedby={tip ? tipId : undefined} onKeyDown={e => setSaid(moveFocus(e) ?? said)} onBlur={() => setSaid('')}>
         <g transform={`translate(${c},${c})`}>
           {arcs.map((a, i) => (
             <Slice
@@ -97,10 +105,12 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
               index={i}
               r={r}
               focused={active === a.data.name}
+              stop={stop === a.data.name}
               still={still}
               label={[`${a.data.name}: ${valueText(a.data)}`, share(a.data)].filter(t => t !== null).join(', ')}
               onShow={() => setActive(a.data.name)}
               onHide={() => setActive(n => (n === a.data.name ? null : n))}
+              onFocus={() => { setActive(a.data.name); setVisited(a.data.name) }}
             />
           ))}
           <text y={-2} textAnchor="middle" className="fill-foreground text-xl font-semibold tabular-nums" data-chart-total>{totalText}</text>
@@ -130,6 +140,7 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
         })}
       </ul>
       <ChartTooltip tip={tip} width={width} id={tipId} />
+      <Said text={said} />
     </div>
   )
 }

@@ -12,6 +12,9 @@ export interface Tip {
   rows: TipRow[]
 }
 
+/** A tooltip in one sentence, for the live region: its x, then each row's name and value. */
+export const tipWords = (tip: Tip): string => `${tip.title}: ${tip.rows.map(r => `${r.name} ${r.value}`).join(', ')}`
+
 export function Swatch({ color, line, off = false }: { color: string; line?: boolean; off?: boolean }) {
   return (
     <span

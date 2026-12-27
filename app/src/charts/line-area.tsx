@@ -10,10 +10,11 @@ import * as m from 'motion/react-m'
 import { type PointerEvent, useId, useMemo, useState } from 'react'
 import { PlotSvg, ValueGrid, XLabels } from './axes'
 import { allIntegers, type Bands, bandsOf, extentOf, type Frame, frameOf, leftFor, listOf, MAX_DIRECT_LABELS, PAD, segmentIntersectsRect } from './geometry'
+import { keyedIndex, Said } from './keys'
 import type { ChartModel, ChartSeries } from './model'
 import { ENTER, SNAP, useEntered } from './motion'
 import { valueAxis } from './ticks'
-import { ChartTooltip } from './tooltip'
+import { ChartTooltip, tipWords } from './tooltip'
 import { CHAR_W, fit, xWords } from './x'
 
 const LABEL_GAP = 14
@@ -94,6 +95,7 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
   const entered = useEntered()
   const enter = !still && !entered
   const [active, setActive] = useState<number | null>(null)
+  const [said, setSaid] = useState('')
   const words = useMemo(() => xWords(model), [model])
   const n = model.x.values.length
   const isArea = model.type === 'area'
@@ -137,12 +139,13 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
     const px = e.clientX - e.currentTarget.getBoundingClientRect().left
     setActive(leastIndex(xs, v => Math.abs(v - px)) ?? null)
   }
-  const tip = active === null ? null : {
-    x: frame.left + xs[active],
+  const tipAt = (i: number) => ({
+    x: frame.left + xs[i],
     y: PAD.top,
-    title: words.title[active],
-    rows: shown.map(s => ({ name: s.name, color: s.color, line: !isArea, value: s.values[active] === null ? 'No data' : model.format(s.values[active]!) })),
-  }
+    title: words.title[i],
+    rows: shown.map(s => ({ name: s.name, color: s.color, line: !isArea, value: s.values[i] === null ? 'No data' : model.format(s.values[i]!) })),
+  })
+  const tip = active === null ? null : tipAt(active)
 
   return (
     <>
@@ -152,7 +155,14 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
         tipId={tipId}
         tipShown={tip !== null}
         onFocus={() => setActive(n - 1)}
-        onBlur={() => setActive(null)}
+        onBlur={() => { setActive(null); setSaid('') }}
+        onKeyDown={e => {
+          // With no point showing (the pointer left the plot), the keys start from the last, where focus starts.
+          const to = keyedIndex(e, active ?? n - 1, n)
+          if (to === null) return
+          setActive(to)
+          setSaid(tipWords(tipAt(to)))
+        }}
         onPointerLeave={() => setActive(null)}
       >
         <ValueGrid frame={frame} scale={y} ticks={axis.ticks} format={model.format} along="y" />
@@ -201,6 +211,7 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
         <rect width={frame.innerW} height={frame.innerH} className="fill-transparent" onPointerMove={move} data-chart-hit />
       </PlotSvg>
       <ChartTooltip tip={tip} width={width} id={tipId} />
+      <Said text={said} />
     </>
   )
 }
