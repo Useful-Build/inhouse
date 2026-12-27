@@ -6,7 +6,7 @@ Reusable flows for the global `live-qa` skill (`~/.agents/skills/live-qa`), one 
 - The PR sandbox has no live-qa: Aside can't sign in there and there's no live model. CI's Playwright E2E proves those product flows on seeded data.
 - `qa/house/` runs on house after each house release: what needs a real model, real vendors or real store data.
 
-live-qa needs Aside on Wasim's Mac. These never run on fleet or cloud runners (`needs-local`).
+live-qa needs Aside on Wasim's Mac. These never run on cloud runners (`needs-local`).
 
 ## Run them
 
