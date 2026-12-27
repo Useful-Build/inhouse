@@ -1,5 +1,5 @@
-// The scripted model's write loop for the sandbox spec (e2e/api/write-loop.spec.ts,
-// `needsContainer()`), with tag_add turned on only through the test-fakes hook. `write-loop`: the agent calls
+// The scripted model's write loop for the sandbox spec (e2e/api/write-loop.spec.ts, which runs only when named in
+// ONLY), with tag_add turned on only through the test-fakes hook. `write-loop`: the agent calls
 // the `actions` server's `shopify_order_tag_add` 500 times, one order each, `WRITE_LOOP_PER_TURN` calls at a time in
 // `WRITE_LOOP_TURNS` turns, then closes. Every call carries the loop's one tag, taken from the person's message
 // (`loop-tag:<tag>`), so each run of the spec counts only its own writes, and (a permission covers one exact
@@ -21,8 +21,12 @@ export const WRITE_LOOP_DONE = 'The 500 tag calls are made.'
 export const WRITE_LOOP_DEFAULT_TAG = 'm3w-loop'
 const LOOP_TAG = /loop-tag:([a-z0-9-]{1,30})/
 
-/** Call `k`'s arguments (1-based): one of the fake store's three orders and the loop's tag. */
-export const loopArgs = (tag: string, k: number) => ({ orderIds: [`gid://shopify/Order/${9001 + (k % 3)}`], tags: [tag] })
+/**
+ * Call `k`'s arguments (1-based): the loop's one tag and an order of the fake store. Calls 1 to 49 run under the
+ * permission, on the store's first three orders in turn. Calls 50 to 500 collect, and each needs an order of its own
+ * (9250 to 9700): a batch keeps one item for calls with the same payload.
+ */
+export const loopArgs = (tag: string, k: number) => ({ orderIds: [`gid://shopify/Order/${k < 50 ? 9001 + (k % 3) : 9200 + k}`], tags: [tag] })
 const callId = (k: number) => `toolu_scripted_loop_${k}`
 
 const tagOf = (r: MessagesRequest): string => LOOP_TAG.exec(r.messages.map(promptText).join('\n'))?.[1] ?? WRITE_LOOP_DEFAULT_TAG

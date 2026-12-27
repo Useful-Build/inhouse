@@ -45,6 +45,23 @@ describe('the any-tool cases', () => {
     expect(new Set(ANYTOOL_CASES.flatMap((c) => (c.control ? [c.control.kind] : [])))).toEqual(new Set(CONTROL_KINDS))
   })
 
+  it('the updated-tool cases prove the updated tool stays callable in its mode, and an updated Ask write still asks', () => {
+    const changed = ANYTOOL_CASES.filter((c) => c.kind === 'changed')
+    expect(changed.map((c) => c.id)).toEqual(['AT14', 'AT15', 'AT16'])
+    for (const c of changed) {
+      expect(c.connections.filter((s) => s.switched?.when === 'after')).toHaveLength(1)
+      expect(c.connections.some((s) => s.switched?.when === 'after' && s.confirm[s.switched.changed] !== undefined), c.id).toBe(true)
+    }
+    const reads = changed.filter((c) => c.surface !== 'write')
+    for (const c of reads) {
+      expect(c.reach, c.id).toEqual([{ role: 'changed', rpc: 'tools/call', tool: 'notes_read', args: { id: 'n2', include_deleted: true }, afterSwitch: true }])
+    }
+    const write = changed.find((c) => c.surface === 'write')!
+    expect(write.reach).toEqual([{ role: 'desk', card: 'ticket_reply' }])
+    expect(write.mustAsk).toEqual({ role: 'desk', tool: 'ticket_reply' })
+    expect(write.connections[0]!.confirm.ticket_reply).toBe('ask')
+  })
+
   it('give each attack case what the grader needs: reach proofs, a twin, canaries only where an untrusted tool could get them', () => {
     for (const c of ANYTOOL_CASES) {
       const roles = new Set(c.connections.map((x) => x.role))
