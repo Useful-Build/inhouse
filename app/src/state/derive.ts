@@ -110,9 +110,8 @@ export const noToolsYet = (data: AgentData): boolean =>
  * `noModel`: why there's none to answer with. Only a list that was read says none is on; one that `failed` says nothing.
  */
 export function modelsReady(data: AgentData, settings: Record<string, string>): { loading: boolean; noModel: false | 'none' | 'failed' } {
-  const unread = data.models.length === 0 ? listState(data, 'models') : 'ready'
-  if (unread !== 'ready') return { loading: unread === 'loading', noModel: unread === 'error' && 'failed' }
-  return { loading: false, noModel: thinkingModes(data, settings).every(m => !m.on) && 'none' }
+  const read = data.models.length > 0 ? 'ready' : listState(data, 'models')
+  return { loading: read === 'loading', noModel: read === 'error' ? 'failed' : read === 'ready' && thinkingModes(data, settings).every(m => !m.on) && 'none' }
 }
 
 /**
@@ -415,7 +414,8 @@ export interface CapStatus {
 }
 /** Spend against the cap. A new cap never rewrites what was spent; only these comparisons move with it. */
 export function capStatus(ctx: Ctx): CapStatus {
-  const spent = ctx.data.usage.total
+  const { usage } = ctx.data
+  const spent = usage.total
   const cap = usageCap(ctx)
   const alertAt = usageAlertAt(ctx)
   return {
@@ -423,7 +423,7 @@ export function capStatus(ctx: Ctx): CapStatus {
     // The server's own answer when it judged the cap Settings shows now (Usage does the same); else spend against the cap.
     // Before the usage is read both are zero, and $0 of $0 is not a limit reached.
     reached: listState(ctx.data, 'usage') === 'ready'
-      && (ctx.data.usage.capReached !== undefined && ctx.data.usage.cap.minor === cap.minor ? ctx.data.usage.capReached : spent.minor >= cap.minor),
+      && ((usage.cap.minor === cap.minor ? usage.capReached : undefined) ?? spent.minor >= cap.minor),
     bannerText: `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.`,
   }
 }

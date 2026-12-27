@@ -129,8 +129,8 @@ export function Sidebar() {
   // only the quiet rows show: a saved list or a started chat may be another member's until then (state/store-session.ts).
   // The chats started in this browser wait for the list too: mixed in early, they showed other titles and moved as the
   // server's rows sorted in around them. The demo keeps no snapshot: its list is local.
-  const listLoading = ctx.data.resources.chat.status === 'loading' || ctx.data.resources.meta.status === 'loading'
-  const listFailed = ctx.data.resources.chat.status === 'error'
+  const list = ctx.data.resources.chat.status
+  const listLoading = list === 'loading' || ctx.data.resources.meta.status === 'loading'
   // The Pinned group arrives with the list: while it loads, its height is held with quiet rows for the last count read
   // here (the same label and row heights), so Recent tasks doesn't move when the pins land.
   const member = ctx.data.resources.meta.status === 'ready' && ctx.data.meta.currentUser.id
@@ -143,7 +143,7 @@ export function Sidebar() {
   // Only a list that was read counts: one that failed (offline) shows no pins, and saving that would drop the next hold.
   const [who, pinCount] = (localStorage.getItem('inhouse.ui.pins') ?? '|0').split('|')
   const heldPins = listLoading && saved.length === 0 && (!member || member === who) ? +pinCount : 0
-  const listRead = ctx.data.resources.chat.status === 'ready'
+  const listRead = list === 'ready'
   useLayoutEffect(() => { if (listRead && member) localStorage.setItem('inhouse.ui.pins', `${member}|${pinned.length}`) }, [member, pinned.length, listRead])
   // What the next load paints: the list as read and shown, only the chats the server lists (not one started here and not
   // yet created), by the member it was read for.
@@ -243,17 +243,17 @@ export function Sidebar() {
         )}
         {/* No tasks yet (day one, or every one deleted): no heading over an empty list. A list that couldn't be read is not
             one, so it says so. */}
-        {(chats.length > 0 || listLoading || listFailed) && (
+        {(chats.length > 0 || list !== 'ready' || listLoading) && (
           <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
             <span className="mono-label">Recent tasks</span>
           </div>
         )}
         {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
         <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
-        {listFailed && (
-          <div role="status" className="flex flex-none items-center gap-1 pl-2.5 text-sm text-muted-foreground">
+        {list === 'error' && (
+          <div role="status" className="flex flex-none items-center pl-2.5 text-sm text-muted-foreground">
             Couldn't load your tasks.
-            <Button variant="link" size="sm" className="h-8 px-1 text-xs font-medium" onClick={() => { agent.retry('chat').catch(() => undefined) }}>Retry</Button>
+            <Button variant="link" size="sm" onClick={() => { agent.retry('chat').catch(() => undefined) }}>Retry</Button>
           </div>
         )}
         {(chats.length > 0 || listLoading) && <>
