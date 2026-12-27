@@ -296,6 +296,34 @@ describe('key rotation and teardown walk the index', () => {
   })
 })
 
+describe('prepare and the compiled tools\' names', () => {
+  it('a slug that starts a compiled tool\'s name is refused; one that only begins like it is taken', async () => {
+    const w = world()
+    expect(await prep(w, 'orders')).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: slug' } })
+    expect(await prep(w, 'ordersdesk')).toMatchObject({ ok: true })
+  })
+})
+
+describe('remove of a lost object', () => {
+  it('a prepare that lands between the object\'s answer and the unlisting stays listed, whoever removes', async () => {
+    const w = world()
+    await prep(w)
+    w.stores.delete(ID)
+    w.evict(ID)
+    let landed = false
+    w.around = async (_a, method, call) => {
+      if (method === 'indexRemove' && !landed) {
+        landed = true
+        expect(await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding(), personal: true })).toMatchObject({ ok: true })
+      }
+      return call()
+    }
+    expect(await G.removeConnection(w.deps(), server, { actor: admin, accountId: ID })).toEqual({ ok: true, value: { revoked: true, generation: 0 } })
+    expect(landed).toBe(true)
+    expect(await w.core(INDEX_OBJECT).indexList()).toMatchObject({ ok: true, value: [{ accountId: ID, generation: 1 }] })
+  })
+})
+
 describe('round 1 fixes', () => {
   const ENV = (kid = 'k1') => ({ kid, iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' })
 

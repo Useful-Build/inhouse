@@ -123,6 +123,15 @@ describe('only confirmed, unhidden read tools of a live, unpaused connection are
     expect(count(url, 'tools/call')).toBe(1)
   })
 
+  it('reports a called name only when the connection\'s record holds it', async () => {
+    await prepare('notes', `${MODERN}/open/mcp`)
+    await confirm('notes', { notes_search: 'read' })
+    const held: string[] = []
+    const calls = connectionReads(w.deps(), undefined, undefined, undefined, undefined, n => held.push(n))
+    for (const name of ['notes_made_up', 'other_notes_search', 'notes_notes_search']) await calls.call(name, { query: 'fern' })
+    expect(held).toEqual(['notes_notes_search'])
+  })
+
   it("a read's mcp.call span carries the run's request id through the connection's object", async () => {
     await prepare('notes', `${MODERN}/open/mcp`)
     await confirm('notes', { notes_search: 'read' })

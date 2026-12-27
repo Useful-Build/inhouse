@@ -629,7 +629,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
             host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
-            exact address, and one whose parameter names a key, a token, a secret or a password is refused,
+            exact address, and one whose parameter names a key, a token, a secret or a password (or is exactly `auth`,
+            `sig`, `signature`, `pwd`, `pass` or `jwt`) is refused,
             `address_secret_query`, with advice to add the key in the next step), asks it with no login and says in one
             line what is asked ("Asking <host> what it needs. No login is sent."). An address whose first answer is a
             307 or 308 to another address on the same origin is asked there instead, once (never a known server's), and
@@ -639,7 +640,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             resource metadata, when the endpoint's origin publishes a login server's RFC 8414 document (then no
             `resource` is sent); a challenge naming another scheme, or a 403, is a key. The resource metadata may name
             the endpoint or a same-origin path prefix of it. A prepare refused for the brand's cap, a name another tool
-            uses, a name Inhouse keeps, a key with no place or a refused address says which, in its own sentence. A name
+            uses, a name Inhouse keeps (its own, or the first word of one of its tools' names,
+            such as Orders or Products, for a tool not connected before), a key with no place or a refused address says which, in its own sentence. A name
             may use letters, numbers, spaces and . & ' ( ) + / , : - (40 at most). A tool that was removed can be
             connected again under the same name: it starts at a new generation, so nothing approved before the remove
             applies. Every refusal is one sentence of ours from the fixed list (`app/shared/connect-reasons.ts`) with
