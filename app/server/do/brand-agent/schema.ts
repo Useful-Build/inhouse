@@ -81,6 +81,8 @@
 // - `chat_state.dropped_calls`: the JSON list of the session's deferred calls whose question was closed unanswered
 //   (a long job that ended: Cancel job, a Pause). The store still ends in them, so every later run of the session is told to leave them
 //   out of what its CLI loads (`DROP_CALLS_HEADER`): resumed from them, it would run the call again. NULL: none.
+// - `turns.audit_stored_json`: the `[hook, tool use id]` of each audit entry whose `tool_calls` row was written, so the
+//   turn's end can say how many the runner took and never stored without reading D1. NULL: none.
 // - `turns.ledger_reach_micro`: what the turn could hold in all as of the ledger's last word on its room (that room plus
 //   the turn's hold then: the reserve's answer, or a `headroom` read), and `ledger_reach_at_ms` when; the gate's quarter
 //   rule reads it instead of a read of its own while it's fresh (gate.ts). NULL: not known (a turn stored before it), so
@@ -211,6 +213,7 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!sql.exec("SELECT name FROM pragma_table_info('chat_state')").toArray().some(r => r.name === 'dropped_calls')) {
     sql.exec('ALTER TABLE chat_state ADD COLUMN dropped_calls TEXT')
   }
+  if (!have.has('audit_stored_json')) sql.exec('ALTER TABLE turns ADD COLUMN audit_stored_json TEXT')
   // Whether a Stop holds for an answered call. An older answer takes it from its chat's turns as they are, so a Stop from
   // before the column holds on.
   if (!have.has('stopped_past')) {

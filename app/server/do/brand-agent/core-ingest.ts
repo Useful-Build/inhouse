@@ -94,6 +94,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       this.sql.exec("UPDATE turns SET outcome = 'failed', failure = ? WHERE turn_id = ?", reason, t.turn_id)
     }
     this.storeFinal(t.turn_id, 'ended', { outcome: null, failure: null, why: null }, now)
+    this.logAuditGap(t.turn_id)
     this.timings.drop(t.turn_id)
     this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
     this.d.tokens.prune(now)
@@ -103,6 +104,19 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (t.reserved > 0) this.queueSettle(t.turn_id, false)
     this.sql.exec('UPDATE chat_state SET last_at_ms = MAX(last_at_ms, ?) WHERE chat_id = ?', now, t.chat_id)
     this.advance(t.run_id)
+  }
+
+  /**
+   * Logs the audit entries the runner took (its `audit` events) that no `tool_calls` row was written for: with entries
+   * sent in the background, a root that dies loses its queue. Counts only, from the object's own rows.
+   */
+  private logAuditGap(turnId: string): void {
+    const { taken, missing } = this.sql.exec<{ taken: number; missing: number }>(
+      `SELECT COUNT(*) AS taken, COALESCE(SUM(NOT EXISTS (
+          SELECT 1 FROM turns u, json_each(u.audit_stored_json) s WHERE u.turn_id = e.turn_id
+            AND json_extract(s.value, '$[0]') = json_extract(e.json, '$.hook') AND json_extract(s.value, '$[1]') IS json_extract(e.json, '$.id'))), 0) AS missing
+        FROM turn_trace e WHERE e.turn_id = ? AND json_extract(e.json, '$.audit') IS NOT NULL`, turnId).one()
+    if (missing > 0) console.error({ event: 'audit_records_missing', turnId, taken, missing })
   }
 
   /** N4's recover rule's facts, read now (jobs/rules.ts `recoverable`). */
