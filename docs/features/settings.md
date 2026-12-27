@@ -178,7 +178,8 @@ Settings: Slack notifications
   Expected: an Admin adds a public channel the connected Slack account is in, removes one (asks first) and picks one
             alerts channel; shared and non-member channels aren't offered; a Member reads the list and the rules only;
             while Slack isn't connected or is paused the picker says so with Try again; a stale save shows the latest
-            list. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
+            list; a picked channel Slack no longer shows as public and unshared is taken off the list when Inhouse
+            next finds it closed. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
             follows the same rule as any Slack post: it goes through the outbox as `slack.channel.post`, waits for its
             person's OK as a card unless a live grant covers that channel (then it posts at once), and goes to
             the run person's bell (the chat's owner; for a team routine, its creator only; the Admins for a system
