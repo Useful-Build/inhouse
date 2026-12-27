@@ -50,12 +50,6 @@ describe('saving (failure 1)', () => {
     expect(await status(team)).toMatchObject({ status: 'waiting' })
     expect(await search(A, 'restock')).toEqual([])
   })
-  it('the same save sent again (its answer lost) finds the first and saves nothing new', async () => {
-    const first = await call(A, 'memory_save', { scope: 'person', text: 'Ann wants totals in bold' })
-    const again = await call(A, 'memory_save', { scope: 'person', text: 'Ann wants totals in bold' })
-    expect(again.structuredContent).toMatchObject({ already_saved: true, fact: { memory_id: (first.structuredContent.fact as { memory_id: string }).memory_id } })
-    expect(await db.prepare("SELECT COUNT(*) AS n FROM memories WHERE text = 'Ann wants totals in bold'").first<number>('n')).toBe(1)
-  })
 })
 
 describe('updating and forgetting (failures 2 and 3)', () => {

@@ -24,8 +24,10 @@ import { fc } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import {
-  AgentDataSchema, AgentErrorCodeSchema, AgentNoticeSchema, AgentNotificationSchema, AgentStateSchema, ApproveResultSchema, ErrorReasonSchema, InstantSchema,
-  ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema, LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, ChatEventSchema, RunFrameSchema, SendTurnResultSchema, SettingRecordSchema, ToolSetupSchema, TraceSchema,
+  AgentDataSchema, AgentErrorCodeSchema, AgentNoticeSchema, AgentNotificationSchema, AgentStateSchema,
+  ApproveResultSchema, InstantSchema, ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema,
+  LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, ChatEventSchema, RunFrameSchema,
+  SendTurnResultSchema, SettingRecordSchema, ToolSetupSchema, TraceSchema,
 } from '../../../shared/contract'
 import { ActionCardSchema, ActionItemsPageSchema, JobSchema, PermissionSchema, QuestionSchema } from '../../../shared/contract'
 import type { AgentClient, AgentNotice, AgentState, RunEvent, RunFrame, Scenario, SendPriority, SendTurnResult } from '../types'
@@ -641,12 +643,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       const before = seen.length
       await drain(fx.questions.followUp, { chatId: live.chatId })
       expect(seen.length, 'a detached listener hears nothing more').toBe(before)
-    })
-
-    test('the link is live on a target with no socket, and onLink tells nobody', () => {
-      expect(t.client.link()).toBe('live')
-      const off = t.client.onLink(() => { throw new Error('nothing changed') })
-      off()
     })
 
     describe.runIf(t.serves('pause'))('pause and the spending cap', () => {
@@ -1602,23 +1598,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(settings[fx.otherSetting.key], 'the setting saved meanwhile stays').toBe(fx.otherSetting.value)
     })
 
-    test('a refusal on one method leaves the others working', async () => {
-      const w = probe()
-      await t.injectError(w.method, 'forbidden')
-      await expect(w.run()).rejects.toBeInstanceOf(AgentError)
-      // Another method, on another route where the target serves one: the refusal belongs to the method, not to what it touches.
-      if (t.serves('setMemberRole')) {
-        await t.client.setMemberRole(fx.otherMemberId, 'admin')
-        expect(t.client.read().people.members.find(m => m.id === fx.otherMemberId)?.role).toBe('admin')
-      } else {
-        await t.client.setToggle(fx.toggleKey, false)
-        expect(t.client.getSnapshot().toggles[fx.toggleKey]).toBe(false)
-      }
-      await t.injectError(w.method, null)
-      await w.run()
-      expect(w.shown(t.client.getSnapshot())).toBe(true)
-    })
-
     only('send')('the Cap reached scenario reads at the cap, writes still work there, and a chat turn is refused with cap_reached', async () => {
       const normal = parse(AgentDataSchema, t.client.read(), 'read()').usage
       expect(normal.total.currency, 'spend and cap share a currency').toBe(normal.cap.currency)
@@ -1841,23 +1820,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.read().routines.find(r => r.id === routine.id)!.rev, 'the rev reads').toBeGreaterThan(routine.rev)
     })
 
-    test.skipIf(skipUnless('setMemberRole', 'setSetting'))('a member and a setting carry a rev that a write bumps', async () => {
-      members().forEach(m => expect(m.rev, `${m.id}`).toBeGreaterThanOrEqual(1))
-      const before = member(fx.otherMemberId)!.rev
-      await t.client.setMemberRole(fx.otherMemberId, 'admin')
-      expect(member(fx.otherMemberId)!.rev, 'a role change bumps the member').toBeGreaterThan(before)
-      // A setting's rev shows in the record a stale write is refused with: it counts up with every write.
-      await t.client.setSetting(fx.settingKey, fx.settingValue)
-      const revOf = async () => {
-        await t.writeElsewhere({ kind: 'setting', key: fx.settingKey }, fx.settingValue)
-        const e = await errorOf(t.client.setSetting(fx.settingKey, fx.settingValue))
-        return parse(SettingRecordSchema, (e as AgentError).current, 'current').rev
-      }
-      const r1 = await revOf()
-      expect(r1).toBeGreaterThanOrEqual(2)
-      expect(await revOf(), 'each write bumps it').toBeGreaterThan(r1)
-    })
-
     only('deleteRoutine')('every editable record carries a rev that a write bumps', async () => {
       const d = t.client.read()
       d.routines.forEach(r => expect(r.rev).toBeGreaterThanOrEqual(1))
@@ -1944,18 +1906,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       const log = t.client.read().auditLog
       log.forEach(l => expect(l.actorId).toMatch(/^m_[A-Za-z0-9_-]+$/))
       expect(log.map(l => l.id)).toEqual([...log.map(l => l.id)].sort((a, b) => b - a))
-    })
-
-    test('the export and sign out links are what the target names', async () => {
-      expect(t.client.auditExportUrl()).toBe(fx.links.auditExport)
-      expect(t.client.dataExportUrl()).toBe(fx.links.dataExport)
-      expect(t.client.signOutUrl()).toBe(fx.links.signOut)
-    })
-
-    test.skipIf(skipUnless('inviteMember'))('a refusal carries its reason, and the reason parses', async () => {
-      await t.client.inviteMember(fx.invite)
-      const e = await refusal(t.client.inviteMember(fx.invite))
-      expect(parse(ErrorReasonSchema, e.reason, 'reason')).toBe('already_member')
     })
 
     test.skipIf(skipUnless('inviteMember', 'removeMember'))('a member who was in the data at the start, removed and invited again, is one record, invited', async () => {

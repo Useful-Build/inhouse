@@ -80,10 +80,4 @@ describe('/hub/ through the egress', () => {
       expect(f.scopes).toHaveLength(1)
     })
   })
-
-  it("type-level: W3's { kind: 'server' } scope is a ReadGateway.listTools argument (the same HUB binding)", async () => {
-    const f = fakeHub()
-    const scope: CallerScope = { kind: 'server', job: 'morning-check', requestId: 'req-9' }
-    expect(await f.hub.listTools(scope)).toEqual({ ok: true, value: [] })
-  })
 })

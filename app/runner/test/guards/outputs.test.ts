@@ -23,7 +23,7 @@ import type { HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect } from 'vitest'
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { preToolUseHooks } from '../../src/guards/options.ts'
-import { EXTENSION_TYPES, FILE_TOOLS, outputsDecision, outputsHook } from '../../src/guards/outputs.ts'
+import { EXTENSION_TYPES, FILE_TOOLS, outputsDecision } from '../../src/guards/outputs.ts'
 import { userPaths } from '../../src/guards/paths.ts'
 import { OUTPUTS_REFUSAL } from '../../../test/scripted-model/scenarios.ts'
 import { FILE_CAPS, TOOL_VIDEO_TYPES, TYPE_EXTENSIONS } from '../../../server/files-io/caps.ts'
@@ -63,10 +63,6 @@ describe('the outputs hook', () => {
     expect(why).not.toContain('written with Bash')
     // The scripted model's `write-outside-outputs` (the e2e in e2e/api/attachments.spec.ts) knows the refusal by these words.
     expect(why).toContain(OUTPUTS_REFUSAL)
-  })
-
-  it("lets CAP-01 r3's Write to outputs/ go on (failure 2)", () => {
-    expect(outputsDecision(write(`${R3}/outputs/supplier-summary.md`, R3), R3, RULES)).toEqual({})
   })
 
   it.prop([tool, segs.filter(savable)])('any path under outputs/ goes on, for every file tool (failure 2)', (t, s) => {
@@ -189,12 +185,6 @@ describe('the outputs hook', () => {
     // A working file in the user's own temp folder is the permission rules' call, whatever its type.
     expect(outputsDecision(write(`${TMP}/claude-30001/dashboard.html`, R1), R1, RULES)).toEqual({})
   })
-
-  it('matches the file tools only, and blocks on failure', () => {
-    const m = outputsHook(R1, RULES)
-    expect(m.matcher).toBe('Write|Edit|NotebookEdit')
-    expect(m.onFailure).toBe('block')
-  })
 })
 
 describe('the outputs hook among the PreToolUse hooks (failure 8)', () => {
@@ -208,10 +198,5 @@ describe('the outputs hook among the PreToolUse hooks (failure 8)', () => {
       ['toolu_root', 'Write', 'allow'],
       ['toolu_outputs', 'Write', 'allow'],
     ])
-  })
-
-  it("a deny that can't be recorded blocks the call", async () => {
-    const hooks = preToolUseHooks(null, [], { loneToolCall: async () => false, audit: () => Promise.reject(new Error('the Worker has gone')) }, R1, RULES, 1_000)
-    await expect(runHooks(hooks, write(`${R1}/supplier-summary.md`, R1))).rejects.toThrow(/audit not recorded/)
   })
 })

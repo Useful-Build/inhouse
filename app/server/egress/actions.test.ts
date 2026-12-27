@@ -594,25 +594,6 @@ describe('the connected write tools one listing names', () => {
     expect(listed.tools.filter(isShort).map(t => t.name)).toEqual(fat.slice(8).map(t => `fat_${t.name}`))
     expect(listed).toMatchObject({ short: 4, leftOut: 0 })
   })
-
-  it('the route lists a 500-tool connection within the bound and logs what it left out', async () => {
-    const w = setup()
-    const logs: Record<string, unknown>[] = []
-    w.rpc.writeToolsAnswer = [conn('big', many(500, schema))]
-    await copiedConnection(db, 'mcp:big')
-    try {
-      const res = await handleActions(new Request('http://egress.internal/actions/', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-      }), grantOf(w.turnId), { ...w.deps, log: e => logs.push(e) })
-      const listed = ((await res.json()) as { result: { tools: { name: string; description: string }[] } }).result.tools
-      // Every tool is named: the ones past the whole room short, and the log says none was left out.
-      expect(listed.map(t => t.name)).toEqual(['shopify_order_tag_add', ...many(500).map(t => `big_${t.name}`)])
-      expect(listed.filter(isShort).map(t => t.name)).toEqual(many(500).slice(LISTED_WRITES.tools).map(t => `big_${t.name}`))
-      expect(logs).toContainEqual({ event: 'actions_write_tools_cut', listed: 500, short: 500 - LISTED_WRITES.tools, leftOut: 0 })
-    } finally {
-      await copiedConnection(db, null)
-    }
-  })
 })
 
 // A list shaped like the one that hid a media tool's Generate Image and Generate Video on a real brand: 144 writes

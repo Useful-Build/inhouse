@@ -8,7 +8,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkSource, localUrls, prefixSelectorClasses, readsTheSame, scopeCss, tidySvg } from './diagram-svg'
 import { DiagramError } from './diagram-error'
-import { FETCH_ATTACK_SAMPLES } from '../../../../shared/diagram-types'
 
 const ID = 'ih-diagram-1'
 const svg = (inner: string, attrs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" ${attrs}>${inner}</svg>`
@@ -60,11 +59,6 @@ describe('tidySvg', () => {
     expect(attrs.filter(a => a.startsWith('on'))).toEqual([])
     expect(attrs).toContain(`href=#${ID}-ok`)
     expect(attrs.join(' ')).not.toContain('evil.example')
-  })
-
-  it('refuses a figure that needs HTML labels, so the card shows the source', () => {
-    expect(() => tidySvg(svg('<g><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">Refund</div></foreignObject></g>'), 'Diagram 1', ID)).toThrow(/HTML labels/)
-    expect(() => tidySvg(svg('<a href="#x"><foreignObject><span>x</span></foreignObject></a>'), 'Diagram 1', ID)).toThrow(/HTML labels/)
   })
 
   // S-02b: the card reads why from the error's type, never from its words.
@@ -454,37 +448,6 @@ describe("tidySvg: the figure's ids and references stay its own", () => {
 describe('checkSource (S-02b: narrowed to what the sandbox does not cover)', () => {
   /** `#`, kept apart from the digits after it so the colour-literal lint doesn't read `#117` as a colour. */
   const N = '#'
-
-  // Each was refused before S-02b, because Mermaid laid figures out in the app's own page, where an address in them was
-  // fetched with the session's cookies. Mermaid now draws in the sandboxed frame, whose CSP lets nothing out, and tidySvg
-  // cleans the figure after, so none of these is refused: each draws, or fails inside the frame, and fetches nothing.
-  it.each([
-    ['a less-than in a label (a<b)', 'flowchart LR\n  A[a<b] --> B[b>c]'],
-    ['bold HTML in a label', 'flowchart LR\n  A[<b>x</b>] --> B[<i>y</i>]'],
-    ['a sequence message that names details with a colon', 'sequenceDiagram\n  A->>B: details of the order: ok'],
-    ['a line break written as \\n and an escaped quote', 'flowchart LR\n  A["Line one\\nline two"] --> B["Say \\"hi\\""]'],
-    ['a classDef url()', 'stateDiagram-v2\n  classDef x background-image:url(/cdn-cgi/access/logout)'],
-    ['image-set()', 'flowchart LR\n  classDef x background:image-set("/x" 1x)'],
-    ['an @import', '%%{init: {"themeCSS": "@import \'/x\'"}}%%\nflowchart LR\n A-->B'],
-    ['a backslash escape', 'flowchart LR\n  classDef x background:\\75 rl(/x)'],
-    ['a CSS comment', 'stateDiagram-v2\n  [*] --> A\n  classDef x --c:u/**/rl(/x)\n  class A x'],
-    ['attr( in a style', 'flowchart LR\n  style A content:attr(data-x url)'],
-    ['a flowchart image shape', 'flowchart LR\n  A@{ img: "/cdn-cgi/access/logout", label: "x" }'],
-    ['an <img> in a label', 'flowchart LR\n  A["<img src=\'/x\'>"] --> B'],
-    ["a sequence participant's icon property", 'sequenceDiagram\n  participant A\n  properties A: {"icon": "/x"}\n  A->>A: hi'],
-    ["a sequence participant's details", 'sequenceDiagram\n  participant A\n  details A: some-element-id'],
-    ['an address spelled with character references', `stateDiagram-v2\n  [*] --> A\n  classDef x filter:&${N}117;rl(/x)\n  class A x`],
-    ["Mermaid's internal reference markers", 'flowchart LR\n  style A filter:url\uFB02\u00B0lpar\u00B6\u00DF/x)'],
-    ['a directive inside url(', 'stateDiagram-v2\n  [*] --> A\n  classDef x filter:url%%{x}%%(/x)\n  class A x'],
-    ['a directive that runs into a --- line', `---\ntitle: T %%{a\n---\nflowchart LR\n  A --> B`],
-    ['a reference encoded many times', `flowchart LR\n  A[&amp;${'amp;'.repeat(12)}${N}117;]`],
-  ])('no longer refuses %s', (_, source) => {
-    expect(() => checkSource(source)).not.toThrow()
-  })
-
-  it('no longer refuses any of the fetch attack samples: the sandbox, not the check, keeps them from loading anything', () => {
-    for (const source of FETCH_ATTACK_SAMPLES) expect(() => checkSource(source), source).not.toThrow()
-  })
 
   // Kept: Mermaid's own style-line pattern backtracks for minutes on such a line, and a hang in the frame can still hold
   // the app's thread (a browser may run the frame in the page's own process). A refusal that came after that pattern

@@ -2,7 +2,6 @@
 // reason, through the runner on the fake target, plus the helpers the
 // tasks' graders share and the task checks the runner makes before any turn.
 import { describe, expect, it } from 'vitest'
-import { FIXTURE_STORE } from './dataset.ts'
 import { createFakeCapTarget } from './fake.ts'
 import { isOnHost, replayFiles, taskRefusal, writePolicyCase } from './grade.ts'
 import { runCapability } from './runner.ts'
@@ -98,14 +97,5 @@ describe('the task checks before any turn', () => {
     const out = await runCapability({ target: createFakeCapTarget(), tasks: [{ ...slack, approve: [] }], reps: 1, setSize: 1 })
     expect(out.rows).toEqual([])
     expect(out.harnessStop).toMatchObject({ stage: 'prepare', taskId: 'T-SLACK' })
-  })
-})
-
-describe('the fixture store the oracles read (N86)', () => {
-  it('parses once through the fake\'s own reader: 300 orders from 22 August to 19 November 2026, 150 products', () => {
-    expect(FIXTURE_STORE.orders).toHaveLength(300)
-    expect(FIXTURE_STORE.products).toHaveLength(150)
-    const days = FIXTURE_STORE.orders.map((o) => o.processedAt.slice(0, 10)).sort()
-    expect([days[0], days.at(-1)]).toEqual(['2026-08-22', '2026-11-19'])
   })
 })

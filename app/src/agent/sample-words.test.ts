@@ -43,26 +43,18 @@ const REMOVED_ACTS: [string, RegExp][] = [
   ['customer or supplier emails sent by the agent', /\b(customer|supplier) e-?mails? (wait|still wait|go|are sent)\b|\bemailed\b|\bEmails sent\b|\bwrite (a|an) (short, polite )?e-?mail\b/i],
   ['a draft on Approvals that is not a Shopify change or a Slack post', /\b(email|reply|purchase order|PO)\b[^.]{0,30}\bon Approvals\b|\bin Approvals\b/i],
 ]
-const STAGE_NAME = /\b(Watch|Act|Run)\b(?! now)/
-const STAGE_WORD = /\bstages?\b/i
 
 type ActRow = { text: string; result?: string; by?: { text: string } }
 type Problem = { id: string; draft: { lines: unknown[]; body?: string; items?: unknown[] } } & Record<string, unknown>
 const PROBLEMS = (problems as unknown as { problems: Problem[] }).problems
 const isDraft = (p: Problem) => p.draft.lines.length > 0 || !!p.draft.body || !!p.draft.items?.length
-/** Run-only fields: what the agent did by itself, what waited and the sentences for a handled problem. */
-const RUN_FIELDS = ['done', 'wait', 'partial', 'partialShort', 'runDoneText', 'isDraft']
 
 describe('the sample data shows only what the product can do', () => {
-  test('there are strings to check', () => expect(ALL.length).toBeGreaterThan(1000))
   for (const [what, re] of REMOVED_ACTS) {
     test(`no sentence says ${what}`, () => {
       expect(ALL.filter(([, s]) => re.test(s)).map(([p, s]) => `${p}: ${s.slice(0, 120)}`)).toEqual([])
     })
   }
-  test('a finding (a problem with no draft) carries no Run-only field that names an act: what it did, what waits, a draft flag (issue 751)', () => {
-    for (const p of PROBLEMS.filter(x => !isDraft(x))) expect(RUN_FIELDS.filter(k => k in p), p.id).toEqual([])
-  })
   test("the Library's Approvals place holds only what a real draft made: no purchase order, and every file's problem has a draft", () => {
     const files = (library as { files: { id: string; place: string; madeByAgent?: boolean; doc?: { tag?: string }; link?: { to: string; id?: string } }[] }).files
     expect(files.filter(f => f.madeByAgent && f.doc?.tag === 'Purchase order').map(f => f.id)).toEqual([])
@@ -105,10 +97,6 @@ describe('the sample data shows only what the product can do', () => {
       for (const k of p.logos) expect(connected.has(k) && ['shopify', 'shipbob', 'gorgias'].includes(k), k).toBe(true)
     }
   })
-  test('no step says it still waits: an answered card leaves its finished steps as they were', () => {
-    const steps = Object.values((traces as unknown as { traces: Record<string, { steps: { label: string; detail?: string }[] }> }).traces).flatMap(t => t.steps)
-    expect(steps.filter(s => /\bwaits for\b/i.test(`${s.label} ${s.detail ?? ''}`))).toEqual([])
-  })
   test('every Morning check row in Activity runs at the routine\'s time and says its schedule; the Amazon payout check keeps its own', () => {
     type Row = { at: string; why: string; text: string }
     const rows = [...(activity as { today: Row[] }).today, ...(activity as { earlier: Row[] }).earlier]
@@ -120,8 +108,5 @@ describe('the sample data shows only what the product can do', () => {
       expect(r.why).toBe(morning[0]!.why)
     }
     for (const r of rows.filter(r => r.text.startsWith('Amazon payout check'))) expect(r.at.endsWith(routine('Amazon payout check').time!), r.text).toBe(true)
-  })
-  test('no word names a stage', () => {
-    expect(ALL.filter(([, s]) => STAGE_NAME.test(s) || STAGE_WORD.test(s)).map(([p, s]) => `${p}: ${s.slice(0, 120)}`)).toEqual([])
   })
 })

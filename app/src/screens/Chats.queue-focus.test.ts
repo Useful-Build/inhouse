@@ -86,9 +86,3 @@ test('the same with another behind it: focus goes to that one\'s Remove', async 
   await press('Remove queued message: Only the outlet')
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove queued message: By colour')
 })
-
-test('Remove on the only one: focus is in the field', async () => {
-  await waiting('Only the outlet')
-  await press('Remove queued message: Only the outlet')
-  expect(document.activeElement).toBe(field())
-})

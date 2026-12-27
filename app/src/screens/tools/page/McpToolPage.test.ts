@@ -477,11 +477,6 @@ describe('an Admin and the connect dialog', () => {
     expect(fake.disconnectTool).toHaveBeenCalledTimes(1)
     expect(fake.toast).not.toHaveBeenCalled()
   })
-  test('a tool that needs nothing says nothing: connected, no notice', async () => {
-    await show({ state: 'live' })
-    expect(noticeBox()).toBeNull()
-    expect(host.querySelector('[data-tool-setup]')).toBeNull()
-  })
 })
 
 describe('switching to another tool (review round 1)', () => {
@@ -695,16 +690,5 @@ describe('trust with other tools\' data (route 164)', () => {
   test('a tool not connected yet has no row', async () => {
     await show({ state: 'waiting_signin' })
     expect(box()).toBeNull()
-  })
-})
-
-describe('its mark', () => {
-  test('a known vendor address shows its logo, an unknown one the initials', async () => {
-    await show({ state: 'live', path: 'none', logo: 'slack' }, { name: 'Slack workspace' })
-    expect(host.querySelector('img')?.getAttribute('src')).toBe('/logos/slack.svg')
-    expect(text()).not.toContain('SW')
-    await show({ state: 'live', path: 'none' }, { name: 'Larkdesk' })
-    expect(host.querySelector('img')).toBeNull()
-    expect(text()).toContain('LA')
   })
 })

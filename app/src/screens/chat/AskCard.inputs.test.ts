@@ -9,7 +9,6 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { argumentLines, MCP_CARD } from '../../../server/outbox/operations/mcp-tool-call'
 import { runs } from '../../../shared/testing/prop-runs'
-import actions from '../../agent/sample-data/actions.json'
 import type { ActionCard, ActionStep } from '../../agent/types'
 import { neededFirst } from './unreviewed'
 
@@ -166,15 +165,6 @@ describe('how many inputs wait behind Show more', () => {
     expect(host.querySelector('[data-card-more]')?.textContent ?? null).toBe(more)
     expect(host.querySelector('[data-card-caption]')!.textContent).toBe(more === null ? CAPTION.all : CAPTION.rest)
   })
-
-  test('the demo\'s ticket card shows the message its customer gets, and that they get it', async () => {
-    await show(card('close_ticket', {}, { lines: actions.closeTicket.lines }))
-    const shown = rows(host)
-    expect(shown.map(r => r.label)).toEqual(['Ticket id', 'Status', 'Customer note', 'Notify customer', 'Internal note', 'Tags 1', 'Tags 2'])
-    expect(shown[2]!.value).toBe(actions.closeTicket.arguments.customer_note)
-    expect(shown[3]!.value).toBe('Yes')
-    expect(host.querySelector('[data-card-more]')).toBeNull()
-  })
 })
 
 describe('a long list in a call', () => {
@@ -218,11 +208,6 @@ describe('a step of a whole fix on a tool nobody has reviewed', () => {
     shownAreTheCalls(shown, args)
     for (const value of see) expect(shown.map(r => r.value), value).toContain(value)
   }
-
-  test.each(CASES)('%s %j: closed, every input is in view or counted', async (name, args, see) => {
-    await show(fix([step(1, name, args), step(2, 'close_ticket', { ticket_id: 1 })]))
-    await stepHolds(1, name, args, see)
-  })
 
   fcTest.prop([fc.array(fc.dictionary(key, value, { maxKeys: 7 }), { minLength: 2, maxLength: 3 })], { numRuns: runs('default') })(
     'whatever its steps carry, each closed step shows or counts every value', async calls => {

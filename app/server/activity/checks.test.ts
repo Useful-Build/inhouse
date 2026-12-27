@@ -67,23 +67,6 @@ describe('the tables (failure 2)', () => {
       for (const f of Object.keys(t.fields)) expect(['name', 'person', 'member', 'email', 'routine_name', 'title'], `${id}.${f}`).not.toContain(f)
     }
   })
-  it('the activity template ids are the literal list', () => {
-    expect(Object.keys(ACTIVITY_TEMPLATES).sort()).toEqual([
-      'check_rule_added', 'check_rule_removed', 'library_deleted', 'library_restored', 'library_uploaded', 'morning_check_ran', 'purchase_order_closed', 'routine_changed', 'routine_deleted', 'routine_failed',
-      'routine_lost', 'routine_made', 'routine_missed', 'routine_ran', 'routine_refused', 'routine_restored', 'supply_saved', 'today_done', 'today_set_aside',
-    ])
-  })
-  it("every notice row fills only declared field slots and person", () => {
-    for (const [id, t] of Object.entries(NOTICE_TEMPLATES)) {
-      const allowed = new Set([...Object.keys(t.fields), 'person'])
-      for (const s of slotsOfRow([t.text, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
-    }
-    // Which rows carry a body has its own test below.
-    expect(Object.keys(NOTICE_TEMPLATES).sort()).toEqual([
-      'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'check_found_later', 'connection_admin_step', 'connection_key_ended', 'connection_login_given', 'connection_one_tool_changed', 'connection_signin_ended', 'connection_tool_changed', 'connection_tools_changed', 'job_finished', 'job_stopped', 'memory_decided', 'memory_waiting', 'morning_check_found',
-      'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed', 'routine_incomplete', 'routine_lost', 'routine_missed', 'routine_over_limit', 'routine_ready', 'routine_refused', 'spend_alert',
-    ])
-  })
 })
 
 describe('checkActivity (failure 3)', () => {

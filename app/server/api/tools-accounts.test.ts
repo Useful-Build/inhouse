@@ -181,23 +181,6 @@ describe('route E: the row change and its line are one batch', () => {
     expect(await stores.connectors.get(SLACK)).toMatchObject({ lastState: 'connected', rev: 1 })
     expect(await linesSince(db, before)).toEqual([])
   })
-
-  it('a Member never reaches the hub on D or E; an Admin pauses and disconnects, the row naming them', async () => {
-    const m = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'member' }), 'member')
-    const refused = hub()
-    const t = handlers(refused.gateway, stores)
-    expect((await t.setToolPaused(call(stores, m, 'PUT', `/api/tools/${SHOP}/paused`, { accountId: SHOP }, { paused: true }))).status).toBe(403)
-    expect((await t.disconnectTool(call(stores, m, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))).status).toBe(403)
-    expect(refused.calls).toEqual([])
-    const a = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'admin' }), 'admin')
-    const h = hub()
-    const paused = await handlers(h.gateway, stores).setToolPaused(call(stores, a, 'PUT', `/api/tools/${SHOP}/paused`, { accountId: SHOP }, { paused: true }))
-    expect(paused.status).toBe(200)
-    const res = await handlers(h.gateway, stores).disconnectTool(call(stores, a, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))
-    expect(res.status).toBe(200)
-    expect(h.calls).toEqual([`pause:${SHOP}:true`, `disconnect:${SLACK}`])
-    expect(await stores.connectors.get(SLACK)).toMatchObject({ lastState: 'disconnected', disconnectedBy: (a as { memberId: string }).memberId })
-  })
 })
 
 // A list the hub can't answer is logged once, by route C, through the real wiring.

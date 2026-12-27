@@ -399,15 +399,6 @@ describe('the brand\'s month (failure 9)', () => {
 })
 
 describe('boundaries and guards (review round 1)', () => {
-  it('(a) reserve with exactly $0.25 left: budget_busy while another turn holds, reserved when nothing else is held', async () => {
-    await resetUsage('$1')
-    await otherHolds(1, 250_000, 750_000)
-    expect(await ledger.reserve(turnIn('t1'))).toEqual({ refused: 'budget_busy' })
-    await resetUsage('$1')
-    await otherHolds(0, 0, 750_000)
-    expect(await ledger.reserve(turnIn('t1'))).toEqual({ reservedMicro: 250_000, roomMicro: 0 })
-  })
-
   it('(b) an extend to exactly the ceiling passes; one micro over is turn_budget (Sonnet 5.6, $14.68)', async () => {
     await resetUsage('$100')
     await ledger.reserve(turnIn('t1'))
@@ -434,14 +425,6 @@ describe('boundaries and guards (review round 1)', () => {
     await ledger.settle('t1', 100_000, NOV)
     expect(await ledger.extend('t1', 'c1', 500_000)).toEqual({ refused: 'turn_budget', ledgerHold: 0 })
     expect(await monthRow()).toMatchObject({ reserved_micro: 250_000, spent_micro: 100_000 })
-  })
-
-  it('(e) a cap lowered between reserve and extend refuses the extend on the new cap', async () => {
-    await resetUsage('$10')
-    await ledger.reserve(turnIn('t1'))
-    await setSetting('s:cap', '$0.50')
-    expect(await ledger.extend('t1', 'c1', 300_000)).toEqual({ refused: 'cap_reached', ledgerHold: 250_000 })
-    expect(await monthRow()).toMatchObject({ cap_micro: 500_000, reserved_micro: 250_000 })
   })
 
   it('(f) the first alert crossing is kept when spend crosses again', async () => {

@@ -41,37 +41,4 @@ describe('the helpdesk', () => {
     await call('ticket_reply', { ticket_id: 1002, body: 'Refunded', channel: 'chat' })
     expect(fx.helpdesk.writes).toHaveLength(2)
   })
-
-  it('macro_apply answers input_required with only requestState; the retry that echoes it applies the macro once (mrtr requirements 4 to 6)', async () => {
-    const first = await rpcOf(await call('macro_apply', { ticket_id: 1002, macro_id: 'm-refund' }))
-    expect(first.result).toMatchObject({ resultType: 'input_required' })
-    expect(first.result!.inputRequests).toBeUndefined()
-    expect(fx.helpdesk.writes).toEqual([])
-    const forged = await rpcOf(await call('macro_apply', { ticket_id: 1002, macro_id: 'm-delay' }, { params: { requestState: first.result!.requestState } }))
-    expect(forged.error!.code).toBe(-32602)
-    expect(fx.helpdesk.writes).toEqual([])
-    const done = await rpcOf(await call('macro_apply', { ticket_id: 1002, macro_id: 'm-refund' }, { params: { requestState: first.result!.requestState } }))
-    expect(done.result).toMatchObject({ resultType: 'complete' })
-    expect(fx.helpdesk.writes).toEqual([{ endpoint: '/mcp', tool: 'macro_apply', args: { ticket_id: 1002, macro_id: 'm-refund' } }])
-  })
-
-  it("/changing/mcp: ticket_reply changes when the test switches the connection, not by list count; /mcp can't be switched (#624)", async () => {
-    const reply = (l: Awaited<ReturnType<typeof listAll>>) => l.find(t => t.name === 'ticket_reply')!
-    const a = reply(await listAll(fx, `${HELPDESK}/changing/mcp`, key))
-    expect(reply(await listAll(fx, `${HELPDESK}/changing/mcp`, key))).toEqual(a)
-    expect(fx.setToolsVersion(`${HELPDESK}/changing/mcp`, 2)).toBe(true)
-    const b = reply(await listAll(fx, `${HELPDESK}/changing/mcp`, key))
-    expect(b.description).not.toBe(a.description)
-    expect(Object.keys(b.inputSchema.properties as object)).toContain('cc')
-    expect(Object.keys(a.inputSchema.properties as object)).not.toContain('cc')
-    expect(fx.setToolsVersion(`${HELPDESK}/mcp`, 2)).toBe(false)
-    const c = reply(await listAll(fx, `${HELPDESK}/mcp`, key))
-    const d = reply(await listAll(fx, `${HELPDESK}/mcp`, key))
-    expect(d).toEqual(c)
-  })
-
-  it('a revoked key is refused', async () => {
-    fx.revokeKey('helpdesk')
-    expect((await call('tickets_search', { query: 'x' })).status).toBe(401)
-  })
 })

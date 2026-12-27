@@ -24,7 +24,7 @@ import { TOOL as CEILING_TOOL } from './api/ceiling-store.ts'
 import { HUB_ERROR_CODES } from './egress/hub.ts'
 import { ACCOUNT_IDS } from './outbox/facts.ts'
 import { OPERATION_KEYS, OPERATIONS, ceilingEntry } from './outbox/operations/index.ts'
-import type { AccountConnector, Effects, OperationConnector } from './outbox/operations/types.ts'
+import type { AccountConnector, Effects } from './outbox/operations/types.ts'
 import { EFFECT_GUARDRAILS } from './permissions/decide.ts'
 
 // ---- each set's members, once; the mapped types make the compiler check them against the set ----
@@ -42,7 +42,6 @@ const OPERATION_SET: { [K in WriteOperationKey]: true } = {
   'shopify.order.hold': true, 'shopify.order.release_hold': true, 'purchase_order.create': true,
 }
 const EFFECT_FLAGS: { [K in keyof Effects]: true } = { money: true, customer: true, destructive: true, access: true, unreviewed: true }
-const CONNECTORS: { [K in OperationConnector]: true } = { shopify: true, slack: true, mcp: true, inhouse: true }
 const ACCOUNT_CONNECTORS: { [K in AccountConnector]: true } = { shopify: true, slack: true }
 
 const members = (set: Record<string, true>) => Object.keys(set).sort()
@@ -131,8 +130,5 @@ describe('Connectors (failure 5)', () => {
     }
     expect(auditText({ action: 'tools.pause', accountId: 'mcp:teamslack', paused: true }, () => null).detail).toBe('Connected tool teamslack')
     expect(auditText({ action: 'tools.pause', accountId: 'mcp:helpdesk', paused: true }, () => null).detail).toBe('Connected tool helpdesk')
-  })
-  it("every operation writes to a connector of the set", () => {
-    for (const k of OPERATION_KEYS) expect(Object.hasOwn(CONNECTORS, OPERATIONS[k].connector), k).toBe(true)
   })
 })

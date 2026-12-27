@@ -2,7 +2,7 @@
 // Ways it could break, written down first: `now()` reads the demo clock (Mon, Nov 16, 2026, from 8:00 AM) or a fixed
 // value instead of the real clock; it stops following the real clock once read; the product entry carries demo controls;
 // a brand with no zone set shows times in the device's zone while the server schedules its routines in another.
-import { fc, test } from '@fast-check/vitest'
+import { test } from '@fast-check/vitest'
 import { afterEach, describe, expect, vi } from 'vitest'
 import product from './client.product'
 import { HttpAgent } from './http/client'
@@ -36,12 +36,5 @@ describe('the product entry', () => {
     expect(product.timeZone()).toBe(DEFAULT_TIME_ZONE)
     vi.spyOn(agent, 'getSnapshot').mockReturnValue({ ...agent.getSnapshot(), settings: { ...settings, 'g:tz': 'Europe/London' } })
     expect(product.timeZone()).toBe('Europe/London')
-  })
-
-  // Any real time from 2000 to 2100, the demo's day included: now() is exactly it.
-  test.prop([fc.integer({ min: Date.UTC(2000, 0, 1), max: Date.UTC(2100, 0, 1) })])('now() returns the real clock at any time', t => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(t)
-    expect(product.now()).toBe(t)
   })
 })

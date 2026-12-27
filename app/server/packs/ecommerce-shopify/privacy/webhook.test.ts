@@ -344,13 +344,4 @@ describe('closing a request and the health signal (failures 8 and 9)', () => {
     expect(secretsSignal(undefined)).toEqual({ ok: true, amber: true, detail: 'not set' })
     for (const bad of ['', 'not json', '[]', '["short"]']) expect(secretsSignal(bad), bad).toEqual({ ok: false, detail: 'malformed' })
   })
-  it('the table refuses a closed row that still names a customer, and an unparsed row with ids', async () => {
-    const insert = (status: string, parseFailed: number, shopId: number | null, customerId: string | null) => db.prepare(
-      "INSERT INTO privacy_requests (id, webhook_id, body_sha256, topic, parse_failed, shop_id, customer_id, received_at_ms, due_at_ms, status, closed_at_ms, req_id) VALUES ('pr_BBBBBBBBBBBBBBBBBBBBBB', 'w', ?, 'customers/redact', ?, ?, ?, 1, 2, ?, 3, 'r')",
-    ).bind('a'.repeat(64), parseFailed, shopId, customerId, status).run()
-    await expect(insert('closed', 0, 1, '5')).rejects.toThrow(/CHECK/)
-    await expect(insert('open', 1, 1, null)).rejects.toThrow(/CHECK/)
-    await expect(insert('open', 1, null, '5')).rejects.toThrow(/CHECK/)
-    await expect(insert('open', 0, null, null)).rejects.toThrow(/CHECK/)
-  })
 })

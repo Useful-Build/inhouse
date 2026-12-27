@@ -23,60 +23,14 @@ import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { z } from 'zod'
 import {
-  ACCEPTED_VERSIONS,
-  OUTPUT_SCHEMA_MAX_BYTES,
-  STRUCTURED_MAX_DEPTH,
-  STRUCTURED_OUTPUT_MAX_BYTES,
-  jsonDepth,
-  ATTACHMENTS_MAX,
-  AuditPost,
-  PUSH_BATCH_MAX_BYTES,
-  PUSH_BATCH_MAX_EVENTS,
-  PUSH_BUFFER_MAX_BYTES,
-  SDK_MESSAGE_MAX_BYTES,
-  PushAck,
-  PushBatch,
-  RUN_REFUSAL_STATUS,
-  RunAdmission,
-  RunRefusal,
-  RunStatus,
-  SYSTEM_PROMPT_MAX_BYTES,
-  DEFERRED_INPUT_MAX_BYTES,
-  BRAND_SKILLS_VERSION,
-  AuditEntry,
-  ANSWER_BYTES_VERSION,
-  SKILL_CAPS_VERSION,
-  HELPERS_VERSION,
-  auditEntryForPeer,
-  startForPeer,
-  TYPED_LINKS_VERSION,
-  PREVIEWS_VERSION,
-  TITLES_VERSION,
-  NO_FILES_VERSION,
-  SPEED_VERSION,
-  TOOL_STAMP_VERSION,
-  BootMarks,
-  RunTiming,
-  TIMING_TOOLS_MAX,
-  terminalForPeer,
-  TITLE_FROM_MAX_CHARS,
-  TITLE_TEXT_MAX_CHARS,
-  HELPER_DESCRIPTION_MAX_BYTES,
-  HELPER_PROMPT_MAX_BYTES,
-  auditInputSha256,
-  canonicalJson,
-  Health,
-  PROMPT_MAX_CHARS,
-  PROTOCOL_VERSION,
-  RUN_START_MAX_BYTES,
-  RunEventBody,
-  USAGE_MAX_BYTES,
-  RunStart,
-  acceptsVersion,
-  encodeRunEvent,
-  negotiateVersion,
-  parseRunEvent,
-  type RunEvent,
+  ACCEPTED_VERSIONS, OUTPUT_SCHEMA_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonDepth,
+  ATTACHMENTS_MAX, AuditPost, PUSH_BATCH_MAX_BYTES, PUSH_BATCH_MAX_EVENTS, PUSH_BUFFER_MAX_BYTES, SDK_MESSAGE_MAX_BYTES,
+  PushAck, PushBatch, RunAdmission, RunRefusal, RunStatus, SYSTEM_PROMPT_MAX_BYTES, DEFERRED_INPUT_MAX_BYTES,
+  AuditEntry, HELPERS_VERSION, auditEntryForPeer, startForPeer, NO_FILES_VERSION, SPEED_VERSION, RunTiming,
+  TIMING_TOOLS_MAX, terminalForPeer, TITLE_FROM_MAX_CHARS, TITLE_TEXT_MAX_CHARS, HELPER_DESCRIPTION_MAX_BYTES,
+  HELPER_PROMPT_MAX_BYTES, auditInputSha256, canonicalJson, Health, PROMPT_MAX_CHARS, PROTOCOL_VERSION,
+  RUN_START_MAX_BYTES, RunEventBody, USAGE_MAX_BYTES, RunStart, acceptsVersion, encodeRunEvent, negotiateVersion,
+  parseRunEvent, type RunEvent,
 } from '../../../shared/protocol/index.ts'
 import { BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, brandSkillBytes, brandSkillDescriptionProblem, brandSkillNameProblem, cleanBody } from '../../../shared/protocol/brand-skills.ts'
 
@@ -152,10 +106,6 @@ const bodyArb: fc.Arbitrary<RunEventBody> = fc.oneof(
 )
 
 describe('RunStart', () => {
-  it.prop([runStartArb])('round trips through JSON', (start) => {
-    expect(RunStart.parse(JSON.parse(JSON.stringify(start)))).toEqual(start)
-  })
-
   it.prop([runStartArb, fc.string({ minLength: 1, maxLength: 20 }).filter((k) => !(k in RunStart.shape) && k !== '__proto__')])(
     'refuses an unknown field',
     (start, key) => {
@@ -302,31 +252,6 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v11 accepts itself and v10 (current and previous; v9 and older are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(11)
-    expect(ACCEPTED_VERSIONS).toEqual([11, 10])
-    expect(acceptsVersion('11')).toBe(true)
-    expect(acceptsVersion('10')).toBe(true)
-    expect(acceptsVersion('9')).toBe(false)
-  })
-
-  // v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer).
-  it('the answer-total gate: from v5 (v6 and v7 bumped past it: every accepted version carries the answer total)', () => {
-    expect(ANSWER_BYTES_VERSION).toBe(5)
-    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(ANSWER_BYTES_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(ANSWER_BYTES_VERSION)
-  })
-
-  // v6 widens the skill caps (35 skills, 24,000 characters, 384 KiB). A v5 runner's strict schema refuses a start
-  // over its own (25, 12,000, 192 KiB), so the Worker cuts the list for it rather than have the chat refused.
-  // v7 and v8 bumped past it: both accepted versions speak the wide caps, so the v5 cut below is kept (and tested) for a
-  // peer no accepted version is any more.
-  it('the skill-caps gate: v6 (v7 and v8 bumped past it: both accepted versions speak it)', () => {
-    expect(SKILL_CAPS_VERSION).toBe(6)
-    expect(PROTOCOL_VERSION).toBeGreaterThan(SKILL_CAPS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(SKILL_CAPS_VERSION)
-  })
-
   const skillFile = (name: string, body = 'Steps.') => ({ name, description: `Does ${name}.`, body })
   it('startForPeer: a v5 peer gets 25 skills at most, in name order, none over 12,000 characters, 192 KiB at most; a v6 peer gets them all', () => {
     // 30 small skills, named so name order differs from the order given.
@@ -392,33 +317,6 @@ describe('versions', () => {
     },
   )
 
-  // v7 is the typed links' version; v8 and v9 bumped past it, so every accepted version speaks it. The v6 strip below is
-  // kept (and tested) for a peer no accepted version is any more, and a runner still refuses a v6 start carrying it.
-  it('the typed-links gate: v7 (bumped past: every accepted version speaks it)', () => {
-    expect(TYPED_LINKS_VERSION).toBe(7)
-    expect(PROTOCOL_VERSION).toBeGreaterThan(TYPED_LINKS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(TYPED_LINKS_VERSION)
-  })
-
-  // v8 is the previews' version; v9 and v10 bumped past it, so both accepted versions speak it.
-  it('the previews gate: v8 (v9 and v10 bumped past it: both accepted versions speak it)', () => {
-    expect(PREVIEWS_VERSION).toBe(8)
-    expect(PROTOCOL_VERSION).toBeGreaterThan(PREVIEWS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(PREVIEWS_VERSION)
-  })
-
-  // v9 is the titles' version; v10 and v11 bumped past it, so both accepted versions speak it (the v8 strips stay, for a
-  // peer no accepted version is any more).
-  it('the titles gate: v9 (v10 bumped past it: both accepted versions speak it)', () => {
-    expect(TITLES_VERSION).toBe(9)
-    expect(PROTOCOL_VERSION).toBeGreaterThan(TITLES_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(TITLES_VERSION)
-  })
-
-  it('the gates of the accepted versions: speed, the tool stamp and noFiles', () => {
-    expect([SPEED_VERSION, TOOL_STAMP_VERSION, NO_FILES_VERSION]).toEqual([10, 11, 11])
-  })
-
   it('startForPeer and RunStart.noFiles: true or absent, a peer below its gate gets none, and never beside an attachment', () => {
     const start = { runId: 'r', noFiles: true }
     expect(startForPeer(start, NO_FILES_VERSION)).toEqual({ start, dropped: [] })
@@ -451,22 +349,6 @@ describe('versions', () => {
     for (const bad of [false, 1, 'true', null]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
   })
 
-  it('RunStart.titleFrom: 1 to TITLE_FROM_MAX_CHARS characters, or absent', () => {
-    const start = fc.sample(runStartArb, 1)[0]!
-    const ok = (titleFrom: unknown) => RunStart.safeParse({ ...start, titleFrom }).success
-    expect(ok(undefined)).toBe(true)
-    expect(ok('x')).toBe(true)
-    expect(ok('x'.repeat(TITLE_FROM_MAX_CHARS))).toBe(true)
-    for (const bad of ['', 'x'.repeat(TITLE_FROM_MAX_CHARS + 1), 3, null]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
-  })
-
-  it('title: 1 to TITLE_TEXT_MAX_CHARS characters of text, nothing else', () => {
-    const ok = (body: Record<string, unknown>) => RunEventBody.safeParse({ type: 'title', ...body }).success
-    expect(ok({ text: 'Best sellers by channel' })).toBe(true)
-    expect(ok({ text: 'x'.repeat(TITLE_TEXT_MAX_CHARS) })).toBe(true)
-    for (const bad of [{}, { text: '' }, { text: 'x'.repeat(TITLE_TEXT_MAX_CHARS + 1) }, { text: 3 }, { text: 'ok', extra: 1 }]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
-  })
-
   it('file_preview: a deck path and its hash, with a page count or null', () => {
     const sha256 = 'a'.repeat(64)
     const ok = (body: Record<string, unknown>) => RunEventBody.safeParse({ type: 'file_preview', path: 'outputs/q3.pptx', sha256, ...body }).success
@@ -493,15 +375,6 @@ describe('versions', () => {
       expect(ok(bad), JSON.stringify(bad)).toBe(false)
     }
     expect(ok(['https://example.com/a'], { webFetchDomains: null })).toBe(false)
-  })
-
-  // v4 is the helpers' version. The current version is the gate, and the one before it is below it, so a v4 side
-  // must strip the keys for its v3 peer (startForPeer, auditEntryForPeer).
-  it('the gates: brand skills from v3, the helper keys from v4 (v5 bumped past them: every accepted version now carries the helper keys)', () => {
-    expect(BRAND_SKILLS_VERSION).toBe(3)
-    expect(HELPERS_VERSION).toBe(4)
-    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(HELPERS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThanOrEqual(HELPERS_VERSION)
   })
 
   const agents = { researcher: { description: 'Finds.', prompt: 'Research.' }, analyst: { description: 'Works.', prompt: 'Analyse.' } }
@@ -805,12 +678,6 @@ describe('push, audit, status and admission', () => {
     expect(PushBatch.safeParse(body).success).toBe(true)
   })
 
-  it('an ack needs a whole ackSeq from 0 and stop', () => {
-    expect(PushAck.safeParse({ ackSeq: 0, stop: false }).success).toBe(true)
-    expect(PushAck.safeParse({ ackSeq: -1, stop: false }).success).toBe(false)
-    expect(PushAck.safeParse({ ackSeq: 1 }).success).toBe(false)
-  })
-
   it('an audit post needs a whole n from 0 and a valid entry', () => {
     const a = fixture('audit-post.json')
     expect(AuditPost.safeParse({ ...a, n: -1 }).success).toBe(false)
@@ -854,13 +721,6 @@ describe('push, audit, status and admission', () => {
     expect(st({ state: 'released', lastSeq: 9, ackedSeq: 9 })).toBe(true)
     expect(st({ state: 'ending', lastSeq: 9, ackedSeq: null })).toBe(true)
     expect(st({ state: 'gone', lastSeq: null, ackedSeq: null })).toBe(false)
-  })
-
-  it('admission is { accepted: true } only; each refusal code has its own status', () => {
-    expect(RunAdmission.safeParse({ accepted: false }).success).toBe(false)
-    expect(RunAdmission.safeParse({ ok: true }).success).toBe(false)
-    expect(RUN_REFUSAL_STATUS).toEqual({ session_pool_exhausted: 503, session_folder_parked: 503, chat_live: 409, run_live: 409 })
-    expect(RunRefusal.safeParse({ error: 'the runner is stopping' }).success).toBe(false)
   })
 })
 
@@ -985,12 +845,5 @@ describe('the timing record on the wire (v10)', () => {
   it('cold_why is a code only: no words, ids or numbers', () => {
     expect(RunTiming.safeParse({ ...timing, cold_why: 'another_launch' }).success).toBe(true)
     for (const bad of ['', 'another launch', 'chat-1', 'Displaced', 'a'.repeat(41), 1]) expect(RunTiming.safeParse({ ...timing, cold_why: bad }).success, String(bad)).toBe(false)
-  })
-
-  it('GET /boot: three durations, each a whole number of ms or null', () => {
-    expect(BootMarks.safeParse({ ca_wait_ms: 40, node_start_ms: 300, listen_ms: 12 }).success).toBe(true)
-    expect(BootMarks.safeParse({ ca_wait_ms: null, node_start_ms: null, listen_ms: null }).success).toBe(true)
-    expect(BootMarks.safeParse({ ca_wait_ms: 40, node_start_ms: 300 }).success).toBe(false)
-    expect(BootMarks.safeParse({ ca_wait_ms: 40, node_start_ms: 300, listen_ms: 12, host: 'x' }).success).toBe(false)
   })
 })

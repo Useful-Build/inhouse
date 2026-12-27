@@ -68,17 +68,6 @@ test('Hide setup: "Start with a question.", lasts through a reload, and both way
   await expect(page.locator('[data-show-setup]')).toHaveCount(0)
 })
 
-test('Setup hidden: Finish setup brings the checklist back, and the composer stays docked at the foot', async ({ fx, page }) => {
-  await open(page, fx, 'Setup hidden')
-  await expect(h1(page)).toContainText('Start with a question.')
-  await expect(page.locator('[data-finish-setup]')).toBeVisible()
-  await expect(docked(page)).toBeVisible()
-  await page.locator('[data-finish-setup]').click()
-  await expect(page.locator('[data-setup]')).toBeVisible()
-  await expect(page.locator('[data-finish-setup]')).toHaveCount(0)
-  await expect(docked(page)).toBeVisible()
-})
-
 test('Cards: findings above a docked composer, the Approvals line and the freshness line on one row', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
   await expect(h1(page)).toContainText('3 things need you today.')

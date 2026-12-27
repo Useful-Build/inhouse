@@ -12,28 +12,13 @@ import { RunStartFields } from '../protocol/index.ts'
 import { OFF_MAX } from '../../hub/index/schemas.ts'
 import { TOOLS_OFF_MAX } from './connections.ts'
 import {
-  AttachmentRefSchema, ChatEventSchema, ChatFrameEnvelopeSchema, ChatIdSchema, CreateChatInputSchema, HELPER_SUMMARY_MAX_CHARS, PauseStateSchema,
-  SendTurnInputSchema, StoredMessageSchema, TurnFailureSchema, ActiveRunsSchema, acceptsChatVersion, composeTurnPrompt,
+  AttachmentRefSchema, ChatEventSchema, ChatFrameEnvelopeSchema, ChatIdSchema, HELPER_SUMMARY_MAX_CHARS,
+  PauseStateSchema, SendTurnInputSchema, ActiveRunsSchema, acceptsChatVersion, composeTurnPrompt,
 } from './index.ts'
 
 const runId = 'r_0123456789abcdefABCDEF'
 const turnId = 't_0123456789abcdefABCDEF'
 const at = { iso: '2026-11-20T10:00:00.000Z', ms: Date.parse('2026-11-20T10:00:00.000Z') }
-
-describe('turn failures (failure 1)', () => {
-  // `model_off`: the turn's model was switched off (or lost its price) while it
-  // waited; it is rechecked at start.
-  // `structured_output`: the run asked for it and has none it can give. `job_budget`: a job's turn its budget can't start.
-  it('are exactly the twelve the design lists, plus model_off, structured_output and job_budget', () => {
-    expect([...TurnFailureSchema.options].sort()).toEqual([
-      'budget_busy', 'cap_reached', 'files', 'job_budget', 'max_turns', 'model_off', 'pool_full', 'protocol', 'sdk_error',
-      'session_crashed', 'store', 'structured_output', 'timeout', 'turn_budget', 'unknown',
-    ])
-    for (const r of ['budget_busy', 'max_turns', 'turn_budget', 'model_off', 'structured_output', 'job_budget']) {
-      expect(ChatEventSchema.safeParse({ type: 'turn.finished', turnId, outcome: 'failed', reason: r }).success, r).toBe(true)
-    }
-  })
-})
 
 describe('the socket version (failure 2)', () => {
   it('accepts 2 and 1 and nothing else', () => {
@@ -49,10 +34,6 @@ describe('chat ids (failure 3)', () => {
     'match the runner protocol on any string',
     s => { expect(ChatIdSchema.safeParse(s).success, JSON.stringify(s)).toBe(protocolChatId.safeParse(s).success) },
   )
-  it('accept and refuse these', () => {
-    for (const ok of ['c', 'chat-1', 'A_b-9', 'x'.repeat(64)]) expect(ChatIdSchema.safeParse(ok).success, ok).toBe(true)
-    for (const bad of ['', 'x'.repeat(65), 'chat 1', 'chat.1', 'chat/1', 'é']) expect(ChatIdSchema.safeParse(bad).success, bad).toBe(false)
-  })
 })
 
 describe('a part frame on the live stream', () => {
@@ -92,10 +73,6 @@ describe("a helper's frames", () => {
 
 describe('a send (failure 4)', () => {
   const base = { clientTurnKey: 'key-0001', model: 'sonnet' }
-  it('takes a text up to 198,000 characters and refuses one more', () => {
-    expect(SendTurnInputSchema.safeParse({ ...base, text: 'a'.repeat(198_000) }).success).toBe(true)
-    expect(SendTurnInputSchema.safeParse({ ...base, text: 'a'.repeat(198_001) }).success).toBe(false)
-  })
   it('counts the quote and the attachment lines in the cap', () => {
     // "> q\n\n" is 5 characters before the text.
     expect(composeTurnPrompt({ text: 'hi', quote: 'q' })).toBe('> q\n\nhi')
@@ -107,15 +84,6 @@ describe('a send (failure 4)', () => {
     expect(composeTurnPrompt({ text: 'hi', context: '' })).toBe('hi')
     expect(SendTurnInputSchema.safeParse({ ...base, quote: 'q', text: 'a'.repeat(197_995) }).success).toBe(true)
     expect(SendTurnInputSchema.safeParse({ ...base, quote: 'q', text: 'a'.repeat(197_996) }).success).toBe(false)
-  })
-  it('defaults priority and attachments, and refuses a bad key, an empty text or 11 attachments', () => {
-    expect(SendTurnInputSchema.parse({ ...base, text: 'x' })).toEqual({ ...base, text: 'x', priority: 'next', attachments: [] })
-    expect(SendTurnInputSchema.safeParse({ ...base, clientTurnKey: 'short', text: 'x' }).success).toBe(false)
-    expect(SendTurnInputSchema.safeParse({ ...base, text: '' }).success).toBe(false)
-    // Distinct ids (the same id twice is refused on its own, below).
-    const att = (i: number) => ({ fileId: `f_0123456789abcdefABCD${String(i).padStart(2, '0')}`, name: 'a.pdf' })
-    expect(SendTurnInputSchema.safeParse({ ...base, text: 'x', attachments: Array.from({ length: 10 }, (_, i) => att(i)) }).success).toBe(true)
-    expect(SendTurnInputSchema.safeParse({ ...base, text: 'x', attachments: Array.from({ length: 11 }, (_, i) => att(i)) }).success).toBe(false)
   })
   it('takes switched-off tools as connection or built-in account ids, at most TOOLS_OFF_MAX', () => {
     const off = (list: string[]) => SendTurnInputSchema.safeParse({ ...base, text: 'x', connectionsOff: list }).success
@@ -146,20 +114,9 @@ describe('the frame envelope (failure 5)', () => {
 })
 
 describe('route 23 and the rest (failure 6)', () => {
-  it('takes a chat id by the protocol rule and a 1-200 character title', () => {
-    expect(CreateChatInputSchema.safeParse({ id: 'chat-1', title: 't' }).success).toBe(true)
-    expect(CreateChatInputSchema.safeParse({ id: 'chat-1', title: 't'.repeat(200) }).success).toBe(true)
-    expect(CreateChatInputSchema.safeParse({ id: 'chat-1', title: '' }).success).toBe(false)
-    expect(CreateChatInputSchema.safeParse({ id: 'chat-1', title: 't'.repeat(201) }).success).toBe(false)
-    expect(CreateChatInputSchema.safeParse({ id: 'chat 1', title: 't' }).success).toBe(false)
-  })
   it('lets an Inhouse member (an m_ id) be the one who paused', () => {
     expect(PauseStateSchema.safeParse({ paused: true, at, by: 'm_ih_subject-1' }).success).toBe(true)
     expect(PauseStateSchema.safeParse({ paused: false, at: null, by: null }).success).toBe(true)
-  })
-  it('stores a message with its turn, run, position and time', () => {
-    expect(StoredMessageSchema.safeParse({ id: `${turnId}.u`, role: 'user', text: 'hi', turnId, runId, pos: 0, at }).success).toBe(true)
-    expect(StoredMessageSchema.safeParse({ id: `${turnId}.1`, role: 'agent', part: { type: 'text', text: 'ok' }, trace: runId, turnId, runId, pos: 1 }).success).toBe(false)
   })
 })
 

@@ -11,17 +11,9 @@ vi.stubGlobal('localStorage', {
 })
 const { MockAgent } = await import('./mock')
 await (await import('./testing/warm-engine')).warmMockEngine()
-const { DEMO_DICTATION } = await import('./demo-dictation')
 const clip = (s: number) => new Blob([encodeWav(new Float32Array(Math.round(s * DICTATION_SAMPLE_RATE)))])
 
 describe('MockAgent.dictate', () => {
-  it('answers the sample sentence for a good clip', async () => {
-    vi.useFakeTimers()
-    const p = new MockAgent().dictate(clip(1))
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(await p).toBe(DEMO_DICTATION)
-    vi.useRealTimers()
-  })
   it('refuses a too-short tap, a clip over a minute and bytes that are not the WAV format, with the product\'s reasons', async () => {
     const reason = async (b: Blob) => { try { await new MockAgent().dictate(b) } catch (e) { return e instanceof AgentError ? e.reason : 'other' } return 'resolved' }
     expect(await reason(clip(0.1))).toBe('empty')

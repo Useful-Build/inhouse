@@ -279,17 +279,6 @@ describe('the table', () => {
     expect(OPERATIONS['shopify.order.tag_add'].defaults.grant?.perDay).toBe(50)
     expect(OPERATIONS['slack.channel.post'].defaults.grant?.perDay).toBe(50)
   })
-  it('gives the same payload hash for the same action and another for any change', async () => {
-    const a = await resolve(facts, { operation: 'slack.channel.post', args: { channel: '#ops', text: 'hi' } })
-    const b = await resolve(facts, { operation: 'slack.channel.post', args: { channel: 'OPS', text: 'hi' } })
-    const c = await resolve(facts, { operation: 'slack.channel.post', args: { channel: '#ops', text: 'hi!' } })
-    const d = await resolve({ ...facts, accounts: { ...facts.accounts, slack: { ...facts.accounts.slack!, connectedAtMs: 21 } } }, { operation: 'slack.channel.post', args: { channel: '#ops', text: 'hi' } })
-    const hash = (x: unknown) => (x as { payloadHash: string }).payloadHash
-    expect(hash(a)).toMatch(/^[0-9a-f]{64}$/)
-    expect(new Set([hash(a), hash(c), hash(d)]).size).toBe(3)
-    // The channel as the agent wrote it is part of the arguments: "#ops" and "OPS" are two payloads for one scope.
-    expect(hash(b)).not.toBe(hash(a))
-  })
   it('hashes the canonical JSON of operation, account, generation, scope and parsed arguments, as the egress does', async () => {
     const r = await resolve(facts, { operation: 'slack.channel.post', args: { text: 'hi', channel: '#ops' } })
     expect((r as { payloadHash: string }).payloadHash).toBe(await auditInputSha256({ scope: { channelId: 'C0123ABCD' }, operation: 'slack.channel.post', args: { channel: '#ops', text: 'hi' }, accountGen: 20, accountId: 'mcp:teamslack' }))

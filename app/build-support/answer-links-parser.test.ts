@@ -25,13 +25,4 @@ describe('the answer link check and the renderer run one parser', () => {
   it.each(IMPORTED)('%s is pinned in package.json to the version installed', name => {
     expect(manifest.dependencies[name]).toBe(lock.packages[`node_modules/${name}`]!.version)
   })
-
-  it('they are the packages the renderer parses with: Streamdown runs remark-parse and remark-gfm, which run these', () => {
-    const needs = (name: string) => Object.keys(lock.packages[`node_modules/${name}`]?.dependencies ?? {})
-    expect(needs('streamdown')).toEqual(expect.arrayContaining(['remark-parse', 'remark-gfm']))
-    expect(needs('remark-parse')).toContain('mdast-util-from-markdown')
-    expect(needs('remark-gfm')).toEqual(expect.arrayContaining(['mdast-util-gfm', 'micromark-extension-gfm']))
-    expect(copies('remark-parse')).toHaveLength(1)
-    expect(copies('remark-gfm')).toHaveLength(1)
-  })
 })

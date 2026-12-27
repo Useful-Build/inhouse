@@ -22,9 +22,7 @@ import type { ModelCallUsage, ModelCallWorst, SubmitTurn } from './ports.ts'
 import { storedProjection } from './projection.ts'
 import { createAgentTables } from './schema.ts'
 import { createRunTokensTable, hashRunToken } from './tokens.ts'
-import { createScriptedModel } from '../../../test/scripted-model/index.ts'
-import { SCENARIOS } from '../../../test/scripted-model/scenarios.ts'
-import { HELPER_ANSWER, HELPER_MARKER, HELPER_REPORT, HELPER_USAGE } from '../../../test/scripted-model/scenarios/subagents.ts'
+import { HELPER_MARKER } from '../../../test/scripted-model/scenarios/subagents.ts'
 import { scenarioStart } from '../../egress/gateway.ts'
 
 let CHAT = ''
@@ -158,43 +156,6 @@ describe('a job with the real texts (failures 4, 5, 6)', () => {
 // (no researcher words, or offered the Agent tool) gets an answer, or the main thread's answer comes without the
 // helper's result.
 describe('the helper-research scenario', () => {
-  const post = (body: Record<string, unknown>) =>
-    new Request('http://proxy/model/v1/messages', { method: 'POST', body: JSON.stringify({ model: 'claude-sonnet-5-6', stream: false, ...body }) })
-  const answer = async (m: ReturnType<typeof createScriptedModel>, body: Record<string, unknown>) =>
-    (await (await m.handle(post(body), 'helper-research')).json()) as { content?: { type: string; text?: string; id?: string; input?: Record<string, unknown> }[]; usage?: unknown; error?: { message: string } }
-
-  it('starts the researcher, answers its own request with the marked usage, then answers from its report', async () => {
-    const m = createScriptedModel(SCENARIOS)
-    const tools = [{ name: 'Bash' }, { name: 'Agent' }]
-    const first = await answer(m, { tools, messages: [{ role: 'user', content: 'scenario:helper-research go' }] })
-    const call = first.content!.find(b => b.type === 'tool_use')!
-    expect(call.input).toMatchObject({ subagent_type: 'researcher' })
-    const helperBody = { system: [{ type: 'text', text: HELPER_AGENTS.researcher.prompt }], tools: [{ name: 'Read' }, { name: 'WebFetch' }], messages: [{ role: 'user', content: String(call.input!.prompt) }] }
-    const helper = await answer(m, helperBody)
-    expect(helper).toMatchObject({ content: [{ type: 'text', text: HELPER_REPORT }], usage: HELPER_USAGE })
-    // Not ours: offered the Agent tool (a miss), or without the server's researcher words (not the researcher's branch).
-    const m2 = createScriptedModel(SCENARIOS)
-    await answer(m2, { tools, messages: [{ role: 'user', content: 'scenario:helper-research go' }] })
-    expect((await answer(m2, { ...helperBody, tools: [{ name: 'Agent' }] })).error?.message).toContain('the helper was offered the Agent tool')
-    // Without the server's researcher words it is not the researcher's conversation: it never gets the report.
-    expect(JSON.stringify(await answer(m2, { ...helperBody, system: 'You are general-purpose.' }))).not.toContain(HELPER_REPORT)
-    const last = await answer(m, { tools, messages: [
-      { role: 'user', content: 'scenario:helper-research go' },
-      { role: 'assistant', content: first.content },
-      { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: HELPER_REPORT }] },
-    ] })
-    expect(last.content).toEqual([{ type: 'text', text: HELPER_ANSWER }])
-    // A helper whose own request missed comes back as its text, not an error: the main thread's answer is a miss then.
-    const m3 = createScriptedModel(SCENARIOS)
-    await answer(m3, { tools, messages: [{ role: 'user', content: 'scenario:helper-research go' }] })
-    const missed = await answer(m3, { tools, messages: [
-      { role: 'user', content: 'scenario:helper-research go' },
-      { role: 'assistant', content: first.content },
-      { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: 'API Error: 400 scripted model miss' }] },
-    ] })
-    expect(missed.error?.message).toContain("the helper's result is not its report")
-  })
-
   it("the test build's gateway plays the helper's own requests as this scenario, past the CLI's own context message", () => {
     // The helper's conversation: the CLI may put its own context first; the task (with the marker) follows.
     const helperRequest = { model: 'claude-sonnet-5-6', messages: [

@@ -160,11 +160,6 @@ describe("a new chat's page asks for its session ahead", () => {
     expect(await d1Row('c-unused')).toBeNull()
   }))
 
-  it("a runner not up, or a container not running, starts nothing: the pool's answer is only logged", () => inAgent(async h => {
-    h.pool.prestartAnswer = { skipped: 'not_running' }
-    expect(await prepare(h, 'c-cold')).toBe('not_running')
-  }))
-
   it.each<[string, Harness['pool']['prestartAnswer'], string]>([
     ['skipped', { skipped: 'no_route' }, 'no_route'],
     ['refused', { refused: 'full' }, 'full'],

@@ -6,17 +6,6 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it, vi } from 'vitest'
 import type { BrandAgent } from './index.ts'
 
-describe('the gate through the class (PR 2b)', () => {
-  it('a turn the object does not run: admit answers busy (503 for that call); renew and release answer gone', async () => {
-    const agent = env.BRAND_AGENT.getByName(`gate-rpc-${Math.random()}`)
-    const worst = { model: 'claude-sonnet-5-6', inputTokens: 10, maxTokens: 10, modifiers: {}, micro: 1 }
-    const usage = { inputTokens: 1, outputTokens: 1, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro: 1 }
-    expect(await agent.admitModelCall('t_AAAAAAAAAAAAAAAAAAAAAA', 'call-1', worst)).toEqual({ busy: true })
-    expect(await agent.renewModelCall('t_AAAAAAAAAAAAAAAAAAAAAA', 'call-1', usage)).toEqual({ gone: true })
-    expect(await agent.releaseModelCall('t_AAAAAAAAAAAAAAAAAAAAAA', 'call-1', { usage, cut: false })).toEqual({ gone: true })
-  })
-})
-
 describe('a socket error', () => {
   it('logs exactly one socket_error line under the upgrade\'s request id: the safe name, never the message', async () => {
     const agent = env.BRAND_AGENT.getByName(`socket-error-${Math.random()}`)

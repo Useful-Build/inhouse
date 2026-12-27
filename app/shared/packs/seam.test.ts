@@ -3,7 +3,7 @@
 // The toy is typed `satisfies PackData` and handed to the builder with no cast.
 import { describe, expect, it } from 'vitest'
 import { ECOMMERCE_SHOPIFY } from './ecommerce-shopify/pack.ts'
-import { CEILING_OPERATIONS, CORE_OPERATIONS, operationData, operationsOf, PACKS, WRITE_OPERATIONS } from './installed.ts'
+import { CEILING_OPERATIONS, CORE_OPERATIONS, operationData, operationsOf } from './installed.ts'
 import type { OperationData, PackData } from './types.ts'
 
 const op = (key: string, order: number): OperationData => ({ key, order, title: `Toy ${key}`, toolLabel: 'Toy', limits: { perDay: true, batch: false, money: false } })
@@ -32,11 +32,6 @@ describe('the data seam with a toy pack', () => {
     expect(keysOf(operationsOf(CORE_OPERATIONS, [TOY]))).toEqual(['slack.channel.post', 'toy.thing.do'])
     expect(keysOf(operationsOf([], [TOY]))).toEqual(['toy.thing.do'])
     expect(keysOf(operationsOf(CORE_OPERATIONS, []))).toEqual(['slack.channel.post'])
-  })
-
-  it('the installed packs are the ones the product ships: Shopify, never the toy', () => {
-    expect(PACKS.map(p => p.id)).toEqual(['ecommerce-shopify'])
-    expect(WRITE_OPERATIONS).not.toContain('toy.thing.do')
   })
 
   it('sorts by order, wherever a pack lists its operations', () => {

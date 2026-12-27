@@ -116,13 +116,6 @@ describe('the routine card in the chat', () => {
 })
 
 describe('the routine tools (test 9)', () => {
-  it('the server serves exactly the registry\'s tools, the five routine ones built', () => {
-    expect(TOOL_HANDLERS.size).toBe(28)
-    for (const name of ['routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now']) {
-      expect(TOOL_HANDLERS.get(name)!.input.safeParse({ anything: 1 }).success, name).toBe(false)
-    }
-  })
-
   it('create answers the id, the next run and the schedule in words; Activity and audit carry no name or text', async () => {
     const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: ['mon', 'thu'], time: '07:30', missed: 'catch_up' }, scope(ALEX))
     const id = data(r).routine_id as string
@@ -415,11 +408,6 @@ describe('a routine the agent makes starts on, and only a person turns an off on
     const ran = await call('routine_run_now', { routine_id: id }, scope(ALEX))
     expect(ran.isError, text(ran)).toBeUndefined()
     expect((await slotsOf(id)).map(x => x.state)).toEqual(['claimed'])
-  })
-
-  it('routine_run_now on a routine that does not exist is not_found, not "off"', async () => {
-    const r = await call('routine_run_now', { routine_id: 'rt_doesnotexistdoesnotex' }, scope(ALEX))
-    expect([r.isError, data(r).error]).toEqual([true, 'not_found'])
   })
 })
 

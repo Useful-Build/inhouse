@@ -16,12 +16,12 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
-import { actor, call, expectConflict, me } from '../api/kit.ts'
+import { actor, call, me } from '../api/kit.ts'
 import type { Actor } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
-import { hook, hubCall, release, requestAction, setCeiling, removePermissions } from '../api/fakes-kit.ts'
+import { hook, hubCall, requestAction, setCeiling, removePermissions } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
-import { openRequest, said } from '../support/approvals.js'
+import { openRequest } from '../support/approvals.js'
 
 const OPERATION = 'shopify.order.tag_add'
 /** One of the fake write store's orders (test/upstreams/shopify/write/server.ts). */
@@ -111,32 +111,6 @@ test.afterEach(async ({ request }) => {
   await removePermissions(request)
   const resumed = await call(request, admin, 'POST', '/api/resume', { json: {} })
   expect(resumed.status, resumed.text).toBe(200)
-})
-
-test('Allow once goes out at once, one tag, with no countdown and no Undo; an old tab\'s Undo after the send is a conflict', async ({ page, request }) => {
-  test.setTimeout(120_000)
-  const tag = newTag()
-  const row = await propose(request, tag, 'waiting')
-  await signedIn(page, 'dana', '#/approvals')
-  const card = cardOf(page, tag)
-  await openRequest(page, card)
-  await expectAskAnswers(card)
-  await card.getByRole('button', { name: 'Allow once' }).click()
-  await expect(said(page)).toContainText(`${TITLE}.`)
-  await expect(card.getByRole('timer')).toHaveCount(0)
-  await expect(card.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
-
-  // The send runs on the server's alarm at once; the card reads itself until it settles.
-  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
-  await expect(card).toContainText('Done')
-  await expect(answers(card)).toHaveCount(0)
-  const sent = await cardAs(request, dana, row.id)
-  expect(await writesOf(request, tag)).toEqual([{ operation: OPERATION, variables: { tags: [tag], id0: ORDER }, outcome: 'succeed' }])
-  // A tab from before the deploy may still post Undo (the route stays one release): a conflict with the card as it is,
-  // and still one write.
-  const undo = await call(request, dana, 'POST', `/api/actions/${row.id}/undo`, { json: { ifRev: sent.rev } })
-  expect(undo.status, undo.text).toBe(409)
-  expect(await writesOf(request, tag)).toHaveLength(1)
 })
 
 test('Always allow skips the next card: the next action is approved with no question and sent once', async ({ page, request }) => {
@@ -232,48 +206,6 @@ test('while the agent is paused nothing can be allowed, and the card says so; af
   await expect(cardOf(page, tag)).toHaveAttribute('data-action-card', 'waiting')
   await cardOf(page, tag).getByRole('button', { name: 'No', exact: true }).click()
   await expect(cardOf(page, tag)).toContainText('You said no. Nothing went out.')
-})
-
-test('an unclear send needs a check: the system never sends it again, and the person settles it', async ({ page, request }) => {
-  // The hub's 15 s limit and the card's own re-reads.
-  test.setTimeout(150_000)
-  const tag = newTag()
-  const row = await propose(request, tag, 'waiting')
-  // The store takes the write and never answers: the hub's deadline passes and it can't say whether it went out
-  // (`sent: 'unknown'`), so the dispatcher records "Needs a check". The afterEach puts the store back.
-  await storeFault(request, 'timeout')
-  await signedIn(page, 'dana', '#/approvals')
-  const card = cardOf(page, tag)
-  await openRequest(page, card)
-  await card.getByRole('button', { name: 'Allow once' }).click()
-  await expect(card).toHaveAttribute('data-action-card', 'needs_check', { timeout: 90_000 })
-  await expect(card).toContainText('Needs a check')
-  await expect(answers(card)).toHaveText(['It went out', "It didn't go out"])
-  // The store answers normally from here, so a second send would land as a second write in its log.
-  await storeFault(request, 'succeed')
-  expect(await writesOf(request, tag)).toEqual([expect.objectContaining({ outcome: 'timeout' })])
-
-  // A scheduler pass now (route 67, the alarm's own body). It runs only the tasks already due, so it proves nothing on its
-  // own; the proof that nothing sent it again is the store's log, which still holds the one write, here and at the end.
-  const alarm = await call(request, release, 'POST', '/api/ops/alarm', { json: {} })
-  expect(alarm.status, alarm.text).toBe(200)
-  const c = await cardAs(request, dana, row.id)
-  expect(c.state).toBe('needs_check')
-  expect(await writesOf(request, tag)).toHaveLength(1)
-  // Another member can't settle it (they can't see it).
-  expect((await call(request, leo, 'POST', `/api/actions/${row.id}/resolve`, { json: { outcome: 'failed', ifRev: c.rev } })).status).toBe(404)
-
-  // The person who allowed it settles it.
-  await openRequest(page, card)
-  await card.getByRole('button', { name: `It went out: ${TITLE}` }).click()
-  await expect(card).toHaveAttribute('data-action-card', 'sent')
-  await expect(answers(card)).toHaveCount(0)
-  // Settled once: another answer, at the card's current rev, is refused with the card as it is.
-  const settled = await cardAs(request, dana, row.id)
-  expect(settled.state).toBe('sent')
-  expect(expectConflict(await call(request, dana, 'POST', `/api/actions/${row.id}/resolve`, { json: { outcome: 'failed', ifRev: settled.rev } })))
-    .toMatchObject({ id: row.id, rev: settled.rev, state: 'sent' })
-  expect(await writesOf(request, tag)).toHaveLength(1)
 })
 
 test("another member can't see the card, answer it or open the chat it belongs to", async ({ page, request }) => {

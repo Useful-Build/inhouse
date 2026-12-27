@@ -10,7 +10,7 @@
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { ActivityLine, AgentData, Instant, StageIndex, ToolDetail } from '../agent/types'
-import { PRODUCT_STAGE, STAGE_TAGS, activityRows, lookIds, stageLocked, todayCopy, toolAccess, toolView } from './derive'
+import { STAGE_TAGS, activityRows, lookIds, stageLocked, todayCopy, toolAccess, toolView } from './derive'
 import { cardProblem } from '../../server/today/problem'
 import type { Ctx } from './derive'
 import { setNow } from './display'
@@ -32,9 +32,6 @@ describe('stageLocked', () => {
   })
   test('the demo locks exactly what its stage does not reach', () => {
     for (const S of STAGES) for (const need of [0, 1, 2]) expect(stageLocked({ S }, need), `S=${S} need=${need}`).toBe(S < need)
-  })
-  test('the product is pinned to the Act view', () => {
-    expect(PRODUCT_STAGE).toBe('Act')
   })
 })
 

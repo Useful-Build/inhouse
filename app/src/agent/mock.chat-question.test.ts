@@ -80,12 +80,6 @@ describe('the demo agent asks a question in a chat', () => {
     expect((await a.questions()).find(q => q.id === id)?.state).toBe('open')
   })
 
-  it('asks again for each ask, with its own id', async () => {
-    const a = fresh()
-    await asked(a)
-    expect(new Set(await asked(a)).size).toBe(2)
-  })
-
   it('a reload keeps the questions asked in chats: an answered one reads by its id with the answer, an open one still waits, a new ask takes a new id', async () => {
     const a = fresh()
     const [answered] = await asked(a)
@@ -100,11 +94,6 @@ describe('the demo agent asks a question in a chat', () => {
     const again = (await asked(b)).at(-1)
     expect([answered, open]).not.toContain(again)
     expect(await b.answerQuestion(open!, 'Post it in #ops-alerts')).toMatchObject({ id: open, state: 'answered' })
-  })
-
-  it("the order-tags chat holds its seeded question's part, so its thread says how the question ended", async () => {
-    const parts = (await fresh().getChat('order-tags')).messages.flatMap(m => (m.role === 'agent' && m.part.type === 'question' ? [m.part.questionId] : []))
-    expect(parts).toEqual([SEEDED])
   })
 
   it('asks nothing unprompted: the seeded questions are the same two', async () => {

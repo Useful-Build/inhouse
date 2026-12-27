@@ -18,8 +18,9 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  GROUP_TITLE, LEVELS, SHOWN, bulkChanges, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf, matching, matchesSearch, modeFor, permissionGroups, savedToast, searchScope,
-  searchWords, shownRows, offersReview, turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels, withPicks,
+  GROUP_TITLE, SHOWN, bulkChanges, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf,
+  matching, matchesSearch, modeFor, permissionGroups, savedToast, searchScope, searchWords, shownRows, offersReview,
+  turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels, withPicks,
 } from './levels'
 import type { Level, PermRow, Picks } from './levels'
 
@@ -34,10 +35,6 @@ const CLASS = fc.constantFrom<ConnectionTool['class']>('read', 'write', 'send', 
 const MODE = fc.constantFrom<ConnectionTool['mode']>('new', 'read', 'write', 'ask', 'off')
 
 describe('the three levels and the hub\'s modes', () => {
-  test('there are exactly three levels, named as the reference names them; only Needs approval has a line under it', () => {
-    expect(LEVELS.map(l => l.label)).toEqual(['Always allow', 'Needs approval', 'Blocked'])
-    expect(LEVELS.map(l => l.hint)).toEqual([null, 'Your Inhouse agent asks before each use', null])
-  })
   test.prop([CLASS, LEVEL])('a level set on any tool reads back as that level', (cls, level) => {
     expect(levelOf(modeFor({ class: cls }, level))).toBe(level)
   })

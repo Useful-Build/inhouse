@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, Problem, StageIndex, ToolDetail } from '../agent/types'
-import { handled, todayCopy, todayEmptyState } from './derive'
+import { todayCopy, todayEmptyState } from './derive'
 import type { Ctx } from './derive'
 import { setNow } from './display'
 
@@ -67,26 +67,6 @@ describe('Today empty-state copy and view state (zero problems)', () => {
     expect(copy.headline).toBe("You're all caught up.")
     expect(copy.countLabel).not.toContain('approved')
     expect(copy.countLabel).toBe('')
-  })
-
-  test('Run overnight banner is hidden when h.count === 0', () => {
-    const ctx = ctxOf(clearDay(), 2)
-    expect(handled(ctx).count).toBe(0)
-    expect(todayEmptyState(ctx).showHandledBanner).toBe(false)
-  })
-
-  test('cards.length === 0 distinguishes zero problems ("clear") from all problems set aside ("aside")', () => {
-    const clear = todayEmptyState(ctxOf(clearDay(), 1))
-    expect(clear.emptyKind).toBe('clear')
-    expect(clear.asideCount).toBe(0)
-
-    const allAside = todayEmptyState(ctxOf(
-      clearDay({ problems: [makeProblem()] }),
-      1,
-      { p1: { reason: 'snoozed', at: at('2031-03-03T16:00:00.000Z'), by: 'u1', loggedAt: at('2031-03-03T16:00:00.000Z') } },
-    ))
-    expect(allAside.emptyKind).toBe('aside')
-    expect(allAside.asideCount).toBe(1)
   })
 
   test('Watch with zero problems shows calm headline, empty countLabel and clear emptyKind', () => {

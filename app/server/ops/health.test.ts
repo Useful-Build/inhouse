@@ -63,13 +63,6 @@ describe('the health route', () => {
     })
   })
 
-  it('lists the three pool signals (p3-design 7), green on an idle pool (failure 6)', async () => {
-    expect(signals.map(s => s.name).filter(n => n.startsWith('pool_'))).toEqual(['pool_protocol', 'pool_restarts', 'pool_shortfall'])
-    const out = await call(health)
-    expect(out.body.signals.filter(s => s.name.startsWith('pool_'))).toEqual([
-      { name: 'pool_protocol', ok: true }, { name: 'pool_restarts', ok: true }, { name: 'pool_shortfall', ok: true },
-    ])
-  })
   it('fails the version signal without the binding, except in the test build (failure 5)', async () => {
     const bare = { ...c, env: {} as HandlerEnv }
     // Not the test build (this test's own compile: __INHOUSE_TEST_BUILD__ is false), with or without the runtime switch.

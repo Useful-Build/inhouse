@@ -68,21 +68,11 @@ describe('quietStyleAddresses', () => {
     expect(loads(quietStyleAddresses(`stateDiagram-v2\n${line}`).split('\n')[1]!.slice(line.indexOf(';')))).toBe(false)
   })
 
-  // Known gap (see the head of the file): the policy and tidySvg still stop the load.
-  it('does not join a statement across a directive that runs across lines', () => {
-    expect(quietStyleAddresses('class%%{a\n}%%Def x filter:url(/x)')).toBe('class%%{a\n}%%Def x filter:url(/x)')
-  })
-
   it('finds a style statement after a bare carriage return, and keeps the line breaks it had', () => {
     const out = quietStyleAddresses('stateDiagram-v2\r[*] --> A\rclassDef x filter:url(/x)')
     expect(out.split('\n').every(l => !loads(l))).toBe(true)
     expect(out).toContain('[*] --> A')
     expect(quietStyleAddresses('flowchart LR\r\nA --> B')).toBe('flowchart LR\nA --> B')
-  })
-
-  // Known gap (see the head of the file): the policy and tidySvg still stop the load.
-  it('does not look for a style statement after another statement on one line without a semicolon', () => {
-    expect(quietStyleAddresses('A --> B classDef x filter:url(/x)')).toBe('A --> B classDef x filter:url(/x)')
   })
 
   // A label before a style statement on the same line is drawn as written, with or without an address after it.

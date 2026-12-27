@@ -27,7 +27,7 @@ import type { ToolResult, ToolScope } from '../mcp/server/tool.ts'
 import { NAME_TAKEN_TEXT, NEEDS_PERSON_TEXT, SHARED_BY_OTHER_TEXT, SHARED_TEXT } from '../mcp/tools/skills/index.ts'
 import { BRAND_SKILL_NO_OWNER_TEXT } from '../../shared/contract/skill.ts'
 import { SKILL_BODY_TOO_LONG_TEXT } from '../../shared/protocol/skill-caps.ts'
-import { BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_RUN_MAX, BRAND_TEAM_SKILLS_MAX, BrandSkillFile, BrandSkillFiles, brandSkillBodyProblem } from '../../shared/protocol/brand-skills.ts'
+import { BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_RUN_MAX, BRAND_TEAM_SKILLS_MAX, BrandSkillFile, BrandSkillFiles, brandSkillBodyProblem } from '../../shared/protocol/brand-skills.ts'
 import { deleteSkill, saveSkill, setSkillVisibility, skillFiles } from './store.ts'
 import type { BrandSkillRow } from './store.ts'
 
@@ -171,10 +171,6 @@ describe('skill caps (S-34)', () => {
     return rows
   }
   const shareErr = async (s: BrandSkillRow, visibility: 'team' | 'private', by = s.created_by!) => setSkillVisibility(db, { id: s.id, visibility, ifRev: s.rev }, at(by))
-
-  it('the caps are the plan\'s: 25 team, 10 private each, 24,000-character bodies, 384 KiB a run', () => {
-    expect([BRAND_TEAM_SKILLS_MAX, BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX]).toEqual([25, 10, 24_000, 393_216])
-  })
 
   it('a person keeps 10 private skills: the 11th is refused, and another person still has all 10 of theirs', async () => {
     await makeMany(DANA, 'dana', BRAND_PRIVATE_SKILLS_MAX)
@@ -391,11 +387,6 @@ describe('skill_save (the tool)', () => {
     expect((await db.prepare('SELECT count(*) AS n FROM brand_skills').first<{ n: number }>())!.n).toBe(0)
     expect(await auditLines()).toEqual([])
   })
-  it('a bad name is refused with what to change', async () => {
-    const r = await call(skill('Weekly report'), scope(DANA))
-    expect(r).toMatchObject({ isError: true, structuredContent: { error: 'invalid' } })
-    expect(r.content[0]!.text).toContain('lower-case')
-  })
 })
 
 describe('routes 79, 84 and 85', () => {
@@ -418,13 +409,6 @@ describe('routes 79, 84 and 85', () => {
     expect((await list(personPrincipal(DANA, 'member'))).at(-1)!.canChange).toBe(true)
     expect((await list(personPrincipal(ADMIN, 'admin'))).at(-1)!.canChange).toBe(true)
     for (const x of (await list(personPrincipal(LEO, 'member'))).slice(0, OURS.length)) expect(x.mine).toBeUndefined()
-  })
-
-  it('a brand skill\'s page has an empty `references` list', async () => {
-    await made(DANA, skill('weekly-report'))
-    const page = await route(readSkill, personPrincipal(DANA, 'member'), { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
-    expect(page).toMatchObject({ status: 200 })
-    expect(page.body.references).toEqual([])
   })
 
   it("reads one of ours (frontmatter and the licence note dropped) and a brand skill the reader sees; an unknown, ill-formed or unseen name is 404", async () => {

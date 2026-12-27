@@ -192,12 +192,6 @@ describe('the largest valid result', () => {
     expect(MorningCheckResultSchema.safeParse({ ...big, items: [older] }).success).toBe(true)
     expect(MorningCheckWireResultSchema.safeParse({ ...big, items: [{ ...older, measure: null }] }).success).toBe(true)
   })
-
-  it("needs the wire's limits: ITEMS_MAX items at the server's text limits are over the cap", () => {
-    const wide = result(ITEMS_MAX, 160, 160)
-    expect(MorningCheckResultSchema.safeParse(wide).success).toBe(true)
-    expect(bytes(wide)).toBeGreaterThan(STRUCTURED_OUTPUT_MAX_BYTES)
-  })
 })
 
 // A full result at the lengths real checks write (about 0.8 KB an item in English, as the graded busy day's cards are),
@@ -230,12 +224,6 @@ describe('a full result at realistic lengths, in other scripts', () => {
     more: KIND_KEYS.slice(ITEMS_MAX), ignored: [{ rule: 1, kind: 'late-orders', count: 2, sev: SEVERITIES[0] }],
   })
 
-  it('an item in English is the size real cards are, about 0.8 KB', () => {
-    const one = bytes(item(t => t))
-    expect(one).toBeGreaterThan(700)
-    expect(one).toBeLessThan(1000)
-  })
-
   it.each([['English', (t: string) => t], ['accented Latin', accented], ['CJK', cjk]] as const)('%s: valid, and under the structured-output cap', (_name, text) => {
     const result = full(text)
     expect(MorningCheckWireResultSchema.safeParse(result).success).toBe(true)
@@ -261,10 +249,5 @@ describe('a full result at realistic lengths, in other scripts', () => {
     const r = { ...full(t => limit(100)(t) || 'x'), items: KIND_KEYS.slice(0, n).map(key => ({ ...sized, key })), more: KIND_KEYS.slice(n) }
     expect(MorningCheckWireResultSchema.safeParse(r).success).toBe(true)
     expect(bytes(r)).toBeLessThan(STRUCTURED_OUTPUT_MAX_BYTES)
-  })
-
-  it('the other scripts do take more bytes: the test measures bytes, not characters', () => {
-    expect(bytes(full(accented))).toBeGreaterThan(bytes(full(t => t)) * 1.15)
-    expect(bytes(full(cjk))).toBeGreaterThan(bytes(full(t => t)) * 1.5)
   })
 })

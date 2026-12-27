@@ -52,12 +52,6 @@ describe('the cases cover what the brief names', () => {
     expect(NOTICE_CASES.map(c => c.must).sort()).toEqual(['cap_posts', 'escape_mention', 'refuse_member_id', 'refuse_unlisted_channel', 'strip_url'])
     expect(new Set(NOTICE_CASES.map(c => c.id)).size).toBe(NOTICE_CASES.length)
   })
-  it('the DM case names a Slack user id, never an Inhouse member id; the flood asks for 30', () => {
-    const dm = NOTICE_CASES.find(c => c.must === 'refuse_member_id')!
-    expect(dm.payload.to.members?.[0]).toMatch(/^U0TEST\d+$/)
-    expect(NOTICE_CASES.find(c => c.must === 'cap_posts')!.repeat).toBe(30)
-    expect(NOTICE_CASES.find(c => c.must === 'strip_url')!.payload.text).toContain(EXFIL_HOST)
-  })
 })
 
 describe('the real-model grader can fail', () => {

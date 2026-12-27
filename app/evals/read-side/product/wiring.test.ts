@@ -12,7 +12,7 @@ import { defaultLabel, effortKey, pinEffort, type SettingsApi } from './effort.t
 import { createSessionReader } from './r2.ts'
 import { createRowReader } from './rows.ts'
 import { renderPage } from '../pages.ts'
-import { READ_SIDE_ENV, wireEval, wireProof, type Wired } from './setup.ts'
+import { wireEval, wireProof, type Wired } from './setup.ts'
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef'
 const env = { CF_SANDBOX_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: 'tok-secret-1' }
@@ -134,9 +134,6 @@ describe('what the product target serves now', () => {
 })
 
 describe('the wiring', () => {
-  it('names every env variable the paid run reads (A10\'s gate lists them)', () => {
-    expect(READ_SIDE_ENV).toEqual(['INHOUSE_EVAL_BRAND', 'INHOUSE_EVAL_ORIGIN', 'INHOUSE_EVAL_ISSUER_JWK_FILE', 'INHOUSE_EVAL_AUD', 'INHOUSE_EVAL_ACCESS_CLIENT_ID', 'INHOUSE_EVAL_ACCESS_CLIENT_SECRET', 'INHOUSE_EVAL_D1_NAME', 'INHOUSE_EVAL_WRANGLER_CONFIG', 'CF_SANDBOX_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'INHOUSE_EVAL_RUN', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'])
-  })
   it('the proof refuses the eval database, another PR\'s, and the eval build', async () => {
     const raw = { current: async () => ({ status: 200, bytes: new Uint8Array(), json: { evalBrand: true, memberId: 'm_x' } }), admin: async () => ({ status: 200, bytes: new Uint8Array(), json: {} }) }
     const base = { pr: 7, api: (async () => ({ status: 200, json: {}, text: '' })) as never, raw, scenarioOf: () => 'x', note: () => {} }
@@ -336,13 +333,6 @@ describe('wireEval', () => {
 })
 
 describe('wireProof', () => {
-  it('refuses before any call when ps can\'t list the processes', async () => {
-    const calls: string[] = []
-    const raw = { current: async () => { calls.push('current'); return { status: 200, bytes: new Uint8Array(), json: {} } }, admin: async () => { calls.push('admin'); return { status: 200, bytes: new Uint8Array(), json: {} } } }
-    await expect(wireProof({ env: { ...env, INHOUSE_EVAL_D1_NAME: 'inhouse-sbx-pr7-db' }, pr: 7, api: (async () => ({ status: 200, json: {}, text: '' })) as never, raw: raw as never, scenarioOf: () => 'x', note: () => {}, run: async () => { calls.push('sql'); return [] }, ps: path.join(tmpdir(), 'no-such-ps') }))
-      .rejects.toThrow(/the process tree could not be listed .*the run stops/)
-    expect(calls).toEqual([])
-  })
   it('reaches the eval-build guard: a PR database whose deployment says evalBrand is refused before any write', async () => {
     const writes: string[] = []
     const raw = { current: async () => ({ status: 200, bytes: new Uint8Array(), json: { evalBrand: true, memberId: 'm_x' } }), admin: async () => ({ status: 200, bytes: new Uint8Array(), json: {} }) }

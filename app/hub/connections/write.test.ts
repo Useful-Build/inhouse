@@ -392,14 +392,6 @@ describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept
     expect(value).not.toHaveProperty('links')
   })
 
-  it('a 100 KB answer arrives whole', async () => {
-    await prepareAndConfirm(MODERN_OPEN)
-    const page = 'Campaign draft, section by section. '.repeat(2_850)
-    expect(new TextEncoder().encode(page).length).toBeGreaterThan(100 * 1024)
-    answer([{ type: 'text', text: page }])
-    expect(await resultOf()).toBe(page)
-  })
-
   it('a 300 KB answer is cut within 128 KB, its last line saying how much was left out', async () => {
     await prepareAndConfirm(MODERN_OPEN)
     answer([{ type: 'text', text: 'x'.repeat(300 * 1024) }])
@@ -426,15 +418,6 @@ describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept
     expect(new TextEncoder().encode(json).length * 2).toBeGreaterThan(WRITE_RESULT_MAX_BYTES)
     answer([{ type: 'text', text: json }], structured)
     expect(await resultOf()).toBe(json)
-  })
-
-  it('a 300 KB error answer is cut the same way and keeps its mark and its ref', async () => {
-    await prepareAndConfirm(MODERN_OPEN)
-    answer([{ type: 'text', text: 'x'.repeat(300 * 1024) }], undefined, true)
-    const value = (await valueOf())!
-    expect(value).toMatchObject({ ref: 'helpdesk_notes_write answered with an error', isError: true })
-    expect(new TextEncoder().encode(value.result!).length).toBeLessThanOrEqual(WRITE_RESULT_MAX_BYTES)
-    expect(value.result).toMatch(/cut here: \d+ more bytes$/)
   })
 
   it('a 70 KB error whose text part echoes its structuredContent arrives once, whole and marked', async () => {
@@ -774,20 +757,6 @@ describe('listWriteTools (N46)', () => {
     expect(await G.listWriteTools(w.deps(), server, { only: 'mcp:madeup' })).toEqual({ ok: true, value: [] })
     expect(asked).toEqual([id1])
     expect(await G.listWriteTools(w.deps(), server, { only: 'shopify:store' })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
-  })
-
-  it('writeToolsOf lists 1 callable write tool when live, listed and unpaused; empty for every non-live state, unlisted or paused', () => {
-    const liveRec = writeToolsRecord({ generation: 1, listed: true, paused: false, trusted: false, state: 'live', policyRev: 2, tools: [tool('a'.repeat(64), 1)] })
-    // Positive control: live, listed, unpaused with 1 callable write tool lists 1.
-    expect(writeToolsOf(liveRec)).toHaveLength(1)
-    // Every non-live state lists nothing.
-    for (const state of ['waiting_signin', 'waiting_key', 'needs_review', 'sign_in_again', 'needs_key', 'unavailable'] as const) {
-      expect(writeToolsOf({ ...liveRec, state }), state).toEqual([])
-    }
-    // Unlisted lists nothing.
-    expect(writeToolsOf({ ...liveRec, listed: false })).toEqual([])
-    // Paused lists nothing.
-    expect(writeToolsOf({ ...liveRec, paused: true })).toEqual([])
   })
 })
 

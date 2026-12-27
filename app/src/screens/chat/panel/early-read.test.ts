@@ -142,14 +142,4 @@ describe('startPanel and panelDownload', () => {
     await vi.advanceTimersByTimeAsync(1)
     await seen
   })
-
-  it("a press's read that never answers and is never taken is dropped at the deadline: the next view reads afresh", async () => {
-    const { startPanel, panelDownload } = await load()
-    vi.useFakeTimers()
-    fake.downloadFile.mockImplementationOnce(() => new Promise(() => {}))
-    startPanel(file())
-    await vi.advanceTimersByTimeAsync(PANEL_READ_DEADLINE_MS)
-    expect(await (await panelDownload('f_1')).blob.text()).toBe('read 1')
-    expect(fake.downloadFile).toHaveBeenCalledTimes(2)
-  })
 })

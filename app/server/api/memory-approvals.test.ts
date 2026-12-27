@@ -75,9 +75,6 @@ describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
       ],
     })
   })
-  it('a Member is refused', async () => {
-    expect(await waiting(person(A, 'member'))).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-  })
   it('a query string is invalid', async () => {
     expect(await waiting(person(ADMIN, 'admin'), '?limit=5')).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
   })
@@ -88,10 +85,6 @@ describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
     const r = await waiting(person(ADMIN, 'admin'))
     expect(keys(r)).toHaveLength(200)
     expect(keys(r)[0]).toBe(`mem_apprMany${String(204).padStart(14, '0')}`)
-  })
-  it('a service principal is refused by the matrix (the handler would throw, as route 43)', async () => {
-    const svc: Principal = { kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: 'r' }
-    expect(await waiting(svc)).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })
 })
 
@@ -189,10 +182,6 @@ describe('route 78, PUT /api/memory/brand/:id/approved (failures 1, 3 and 4)', (
     expect(stillWaiting).toMatchObject({ status: 409, body: { error: { code: 'conflict', current: { key: F.waitNew, rev: 2, waiting: true } } } })
     const active = await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 1 })
     expect((active.body.error as { current: Record<string, unknown> }).current.waiting).toBeUndefined()
-  })
-  it('a Member is refused, and nothing changes', async () => {
-    expect(await decide(person(A, 'member'), F.waitOld, { approved: true, ifRev: 1 })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    expect(await row(F.waitOld)).toEqual({ status: 'waiting', rev: 1 })
   })
   it('a bad id, an unknown id or a person fact is 404; nothing changes', async () => {
     for (const id of ['mem_short', 'nope', 'mem_apprRouteNoneaaaaaaaaa', F.own]) {

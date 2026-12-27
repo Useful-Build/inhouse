@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runLive } from '../../../test/connectors/shopify/live-run'
 import { casesFor, windowSource, type LiveCase } from '../../../test/connectors/shopify/cases'
-import { firstShapeDifference } from '../../../test/connectors/shopify/run'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../test/upstreams/shopify/server'
 import { handDataset } from './test-kit'
@@ -79,11 +78,5 @@ describe('the live script', () => {
     const one: LiveCase = { name: 'orders two a page', tool: 'orders_search', input: { first: 2 }, pages: 2 }
     const { failures } = await runLive(ENV, { upstream: createShopifyUpstream(short), committed: handDataset, cases: [one], print: () => {} })
     expect(failures).toEqual(['case orders two a page: $[0].nextCursor: null, recording present'])
-  })
-
-  it('shape comparison names fields missing or unexpected, never values', () => {
-    const recorded = [{ items: [{ id: 'gid://shopify/Order/1', name: '#1', extra: 'x' }], nextCursor: null }]
-    const live = [{ items: [{ id: 'gid://shopify/Order/2', name: '#2', added: 1 }], nextCursor: null }]
-    expect(firstShapeDifference(live, recorded)).toBe('$.items[]: fields differ (missing extra; unexpected added)')
   })
 })

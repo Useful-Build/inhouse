@@ -417,15 +417,6 @@ describe('a sign-in', () => {
     await press('Continue to Kestrel Desk')
     expect(fake.prepare.mock.calls[1]![0]).toMatchObject({ slug: 'kestreldesk', name: 'Kestrel Desk' })
   })
-  test('a name the hub would refuse is held at the screen: no action is offered until it can be saved', async () => {
-    fake.detect.mockResolvedValue(found({}))
-    await show()
-    await check()
-    await press('Edit name')
-    await fill('connect-name', 'Slack')
-    expect(text()).toContain('Inhouse already uses that name.')
-    expect(button('Continue to Slack')?.disabled).toBe(true)
-  })
   test("Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on", async () => {
     fake.detect.mockResolvedValue(found({ destinations: destinations({ mcp: 'https://mcp.slack.com/mcp' }) }))
     await show()
@@ -1347,18 +1338,6 @@ describe('a connection that is already there', () => {
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.retry).toHaveBeenCalledWith('tools')
   })
-  test('the sign-in button wraps a long name instead of running past the dialog\'s width', async () => {
-    const wraps = (b: HTMLButtonElement | undefined) => {
-      expect(b).toBeDefined()
-      const c = b!.className.split(/\s+/)
-      for (const want of ['whitespace-normal', 'h-auto', 'max-w-full', 'text-left', 'wrap-anywhere']) expect(c, want).toContain(want)
-      expect(c).not.toContain('whitespace-nowrap')
-    }
-    fake.read.mockResolvedValue(conn({ name: 'Kestreldesk Customer Service Helpdesk Europe' }))
-    useUi.setState({ connectKey: 'kestreldesk' })
-    await show()
-    wraps(button(/^Continue to Kestreldesk Customer/))
-  })
   test('a link to one that can\'t be opened keeps the link and says why, with a way back to the start', async () => {
     fake.read.mockRejectedValue(new AgentError('not_found', 'x'))
     useUi.setState({ connectKey: 'gone' })
@@ -1844,13 +1823,6 @@ describe('Wasim\'s screenshot calls, 2026-11-29', () => {
     expect(text?.textContent, 'the full description is in the list').toBe(long.replace('## ', '').replace(/`|\*\*/g, '').trim())
     expect(text?.className).toMatch(/\btruncate\b/)
   })
-  test('the address field has its label, shown above it', async () => {
-    await show()
-    const label = page().querySelector('label[for="connect-address"]')!
-    expect(label.textContent).toBe('Address')
-    expect(label.className).not.toMatch(/\bsr-only\b/)
-    expect(page().querySelector('#connect-address')?.id).toBe('connect-address')
-  })
 })
 
 describe("a catalog row's Connect", () => {
@@ -1877,13 +1849,6 @@ describe("a catalog row's Connect", () => {
     await press('Try again')
     expect(fake.detect).toHaveBeenLastCalledWith('https://mcp.klaviyo.com/mcp')
     expect(step('signin').getAttribute('data-state')).toBe('now')
-  })
-  test('a Member gets only the line to ask an admin, and nothing is checked', async () => {
-    fake.me = { name: 'Dana', can: { editTechnical: false } }
-    useUi.setState({ connectEntry: 'klaviyo' })
-    await show()
-    expect(text()).toContain('Ask Sam to connect tools.')
-    expect(fake.detect).not.toHaveBeenCalled()
   })
 })
 

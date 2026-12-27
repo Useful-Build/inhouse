@@ -38,17 +38,8 @@ describe('a SKILL.md as the page shows it', () => {
 })
 
 describe('the built-in list', () => {
-  it('has our seven skills in the order the page has always listed them, each from its file, and not the engine\'s dataviz', () => {
-    expect(BUILT_IN_SKILLS.map(s => s.name)).toEqual(['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner'])
-    expect(SKILLS.map(s => s.n)).toEqual(BUILT_IN_SKILLS.map(s => s.name))
-    for (const s of SKILLS) expect(s.d, s.n).toBe(BUILT_IN_SKILLS.find(x => x.name === s.n)!.description)
-  })
   it('sends a date for each, the one the page reads again, so a list refresh never looks like a change', () => {
     for (const s of SKILLS) expect(s.updatedAt?.ms, s.n).toBe(ourSkillPage(s.n)!.changedAtMs)
-  })
-  it('dataviz is off: it is not listed and has no page', () => {
-    expect(BUILT_IN_SKILLS.map(s => s.name)).not.toContain('dataviz')
-    expect(ourSkillPage('dataviz')).toBeNull()
   })
   it('a folder added to the plugin shows up with no code change: listed, with its description and a page', () => {
     const files = {

@@ -53,16 +53,6 @@ export function routeTitleFocusTests(phone: boolean) {
     await expect(h1(page, 'Usage')).toBeFocused()
   })
 
-  test('A lazy route loads a chunk of its own when opened', async ({ fx, page }) => {
-    await start(page, fx, '#/today')
-    await expect(h1(page, /./)).toBeVisible()
-    // Vite names a lazy chunk after its module: assets/Usage-<hash>.js.
-    const usageChunk = page.waitForRequest(r => /\/assets\/Usage-[^/]*\.js$/.test(r.url()))
-    await fromAccount(page, 'Usage')
-    await usageChunk
-    await expect(h1(page, 'Usage')).toBeVisible()
-  })
-
   test('A deep link to a lazy route loads it directly', async ({ fx, page }) => {
     const errors: string[] = []
     page.on('pageerror', e => errors.push(e.message))

@@ -188,13 +188,6 @@ describe('waiting: the only read of waiting facts (failure 6)', () => {
     expect((await store.waiting(200)).every(f => f.scope === 'brand' && f.status === 'waiting')).toBe(true)
     expect((await store.waiting(200)).map(f => f.id)).not.toContain(personWaiting)
   })
-  it('stops at the limit with more waiting than that', async () => {
-    for (let i = 0; i < 205; i++) await seed('brand', 'waiting', `Waiting ${i}`)
-    const list = await store.waiting(200)
-    expect(list).toHaveLength(200)
-    expect(list[0].text).toBe('Waiting 204')
-    expect(list[199].text).toBe('Waiting 5')
-  })
   it('the limit is held to 1 to 200 in the store: never unbounded (SQLite LIMIT -1), zero or past 200; a non-number throws', async () => {
     for (let i = 0; i < 205; i++) await seed('brand', 'waiting', `Waiting ${i}`)
     for (const [n, want] of [[201, 200], [1e12, 200], [Number.MAX_SAFE_INTEGER, 200], [200, 200], [57.9, 57], [1, 1], [0.5, 1], [0, 1], [-1, 1], [-5, 1]] as const) {

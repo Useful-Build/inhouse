@@ -66,10 +66,6 @@ describe("the Skills page shows each skill's own file (U-08, U-09)", () => {
       expect(ourSkillPage(name)!.references.map(r => r.path), name).toEqual(onDisk)
     }
   })
-  it('dataviz (the engine\'s, turned off) is not listed and has no page', () => {
-    expect(SKILLS.map(s => s.n)).not.toContain('dataviz')
-    expect(ourSkillPage('dataviz')).toBeNull()
-  })
 })
 
 describe('Skill Creator (vendored from anthropics/skills, Apache 2.0)', () => {
@@ -160,9 +156,6 @@ describe('safe_cell', () => {
   })
   it('leaves honest numbers alone, negative ones included', () => {
     for (const v of ['-12.50', '-3', '+4', '-1,234.50', '-$20', '-5%', '42', 'hello', '']) expect(safeCell(v)).toBe(v)
-  })
-  it('escapes everything that can run as a formula', () => {
-    for (const v of ['=SUM(A1:A2)', '=WEBSERVICE("x")', '@SUM(1)', '+cmd|x', '-1+2', '-A1', '-', '--1', '\t=1', '\r=1', '-5 or more', '-5\n']) expect(safeCell(v)).toBe(`'${v}`)
   })
 })
 

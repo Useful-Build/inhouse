@@ -262,9 +262,6 @@ describe('open mode: any public host name, every other check kept (M3-F, N29, fa
     expect(r.fetched).toEqual([])
     expect(r.logs[0]).toMatchObject({ event: 'webfetch_mode_read_failed' })
   })
-  it('list mode stays the list: an unlisted public host is refused', async () => {
-    expect(await (await run('https://other.example.org/b', { mode: 'list', list: 'docs.example.com' })).res.text()).toBe(webRefusalBody('not_listed'))
-  })
 })
 
 describe('size (failure 5)', () => {

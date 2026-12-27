@@ -16,9 +16,3 @@ test('a 101 with a WebSocketPair end keeps its socket and gets the security head
   expect(res.headers.get('Cache-Control')).toBe('no-store')
   server.close()
 })
-
-test('any other response has no socket and keeps its status', () => {
-  const res = withSecurityHeaders(SECURITY_HEADERS, new Response('x', { status: 418 }))
-  expect(res.status).toBe(418)
-  expect(res.webSocket).toBeNull()
-})

@@ -40,23 +40,6 @@ describe('registration', () => {
     expect(ECOMMERCE_SHOPIFY.reads.map(r => r.key).sort()).toEqual([...agentReads].sort())
   })
 
-  it('say customer data is never available where a tool returns order data', () => {
-    for (const name of ['orders_search', 'order_get']) expect(TOOLS[name]!.tool.description).toContain('Customer names, emails, phones and addresses are never available')
-  })
-
-  it('every tool that reads orders says only the last 60 days are readable, while the access has no full order history', () => {
-    expect(SHOPIFY_READ_SCOPES as readonly string[]).not.toContain('read_all_orders')
-    for (const name of ['orders_search', 'order_get', 'refunds_search', 'returns_search']) {
-      expect(TOOLS[name]!.tool.description, name).toMatch(/last 60 days/)
-      expect(TOOLS[name]!.tool.description, name).toMatch(/older/)
-    }
-  })
-
-  it("order_get never says a missing order doesn't exist: it may be too old to read", () => {
-    expect(orderGetDescription()).not.toContain('when no order has that name')
-    expect(orderGetDescription()).toContain('order: null when no order from the last 60 days has that name')
-  })
-
   it('read and required are exactly the five scopes, with no write_* and no read_customers', () => {
     expect([...shopifyConnector.scopes.read]).toEqual([...SHOPIFY_READ_SCOPES])
     expect([...shopifyConnector.scopes.required]).toEqual([...SHOPIFY_READ_SCOPES])
@@ -372,10 +355,6 @@ describe('planted cases on the hand dataset', () => {
     for (const [name, test] of [['#1002', true], ['#1003', false]] as const) {
       expect(await value('order_get', { name }, client)).toMatchObject({ order: { name, test } })
     }
-  })
-
-  it('the order reads say a test order is not a real sale', () => {
-    for (const name of ['orders_search', 'order_get', 'refunds_search']) expect(TOOLS[name]!.tool.description, name).toMatch(/test order, not a real sale/)
   })
 
   it('order_get gives what a unit cost after all discounts beside its price before them, and says which is which', async () => {

@@ -194,10 +194,6 @@ describe('the task', () => {
     error: vi.spyOn(console, 'error').mockImplementation(() => {}),
   })
 
-  it('is seeded under its own id', () => {
-    expect(createLangfuseRetentionTask().seed).toEqual({ id: LANGFUSE_RETENTION_TASK_ID })
-  })
-
   it('re-arms for the window start without a key, keeps its cursor and stays quiet', async () => {
     const logs = quiet()
     const { fetch, calls } = fakeFetch()

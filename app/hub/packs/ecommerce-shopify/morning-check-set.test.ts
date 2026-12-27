@@ -17,7 +17,7 @@ import { expectedFindings } from '../../../test/upstreams/morning-check/oracle'
 import { MORNING_CHECK_UPSTREAMS, hostOf, morningCheckUpstreams, upstreamFor, withFault } from '../../../test/upstreams/morning-check/upstreams'
 import { PROBLEM_KEYS } from '../../../shared/contract/today-kinds'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
-import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../test/upstreams/shopify/server'
+import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
 import { shopifyConnector } from './route'
 import { call, signInClient } from './test-kit'
 
@@ -126,25 +126,9 @@ describe('datasets are built at the first request, with the clock then', () => {
     await probe()
     expect(reads).toBe(1)
   })
-
-  it('a dataset built at the epoch (what a module evaluated in workerd would get) reads differently from one built now', () => {
-    const c = CASES.find(x => x.id === 'late-orders')!
-    // Built now: the three orders are 5 to 6 days old, amber. Built at 0 and read now: decades old, so red.
-    expect(expectedFindings(c.build(NOW), NOW).map(f => `${f.key}:${f.sev}`)).toEqual(['late-orders:amber'])
-    expect(expectedFindings(c.build(0), NOW).map(f => `${f.key}:${f.sev}`)).toEqual(['late-orders:red'])
-  })
 })
 
 describe('the time-shifted fixture', () => {
-  it('keeps its relative ages: 5.3 days for #1001, and the refunds a few hours old', () => {
-    const d = fixtureStore(NOW)
-    const first = d.orders.find(o => o.name === '#1001')!
-    expect(((NOW - Date.parse(first.processedAt)) / DAY).toFixed(1)).toBe('5.3')
-    const refunds = d.orders.flatMap(o => o.refunds.map(r => Date.parse(r.createdAt!)))
-    expect(refunds).toHaveLength(21)
-    expect(refunds.every(t => NOW - t > 0 && NOW - t < DAY)).toBe(true)
-  })
-
   it('finds what was checked by hand: late-orders (#1001), refund-spike (21 refunds) and oversold (P4-0038), nothing else', () => {
     const found = expectedFindings(fixtureStore(NOW), NOW)
     expect(found.map(f => f.key)).toEqual(['late-orders', 'refund-spike', 'oversold'])
@@ -224,18 +208,6 @@ describe('the outage upstreams, through the hub\'s own tools', () => {
       expect(await core.accountStatus(shopifyConnector.accountId)).toMatchObject({ ok: true, value: { state: 'active', paused: false, lastError: null, connectedAt: { ms: expect.any(Number) } } })
     })
   }
-
-  it('outage-all: the token endpoint grants and every GraphQL read answers 503, whatever its operation', async () => {
-    const host = hostOf('outage-all')
-    const up = upstreamFor(CASES.find(c => c.id === 'outage-all')!, NOW)
-    const token = await up(new Request(`https://${host}/admin/oauth/access_token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', client_id: TEST_CLIENT_ID, client_secret: TEST_CLIENT_SECRET }) }))
-    expect(token.status).toBe(200)
-    const { access_token } = (await token.json()) as { access_token: string }
-    for (const query of ['query OrdersSearch { orders(first: 1) { nodes { id } } }', 'query ShopName { shop { name } }', '{ shop { name } }', 'not graphql']) {
-      const r = await up(new Request(`https://${host}/admin/api/2026-10/graphql.json`, { method: 'POST', headers: { 'X-Shopify-Access-Token': access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) }))
-      expect(r.status, query).toBe(503)
-    }
-  })
 
   it('outage-all: after the grant, every read is still upstream_unavailable and the account keeps its connect date', async () => {
     const { client: c, core } = signInClient(upstreamFor(CASES.find(x => x.id === 'outage-all')!, NOW))

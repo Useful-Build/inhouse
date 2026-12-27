@@ -33,17 +33,6 @@ const titles = (tab: string, e: Env) => rows(tab, e).map(r => r.title)
 const noTools = { connected: [], channels: [] }
 
 describe('rows only the demo shows (failure 1)', () => {
-  const cases: [string, string[]][] = [
-    ['you-general', ['Language', 'Text size']],
-  ]
-  for (const [tab, hidden] of cases) {
-    it(`${tab}: the product leaves out ${hidden.join(', ')}; the demo keeps them`, () => {
-      for (const t of hidden) {
-        expect(titles(tab, env(true)), `product ${t}`).not.toContain(t)
-        expect(titles(tab, env(false)), `demo ${t}`).toContain(t)
-      }
-    })
-  }
   it('the product keeps the rest of each page; no build has the Notifications page or its chat-app switch', () => {
     expect(titles('you-general', env(true))).toEqual(expect.arrayContaining(['Photo', 'Name', 'Email', 'Role', 'Theme', 'Time zone']))
     expect(titles('team-data', env(true))).toEqual(expect.arrayContaining(['Team sign-in', 'Export workspace data']))
@@ -63,28 +52,9 @@ describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
     }
     expect(ids).toEqual(expect.arrayContaining(['you-general', 'you-memory', 'you-permissions', 'team-agent', 'team-modes', 'team-memory', 'team-spend', 'team-members', 'team-data', 'team-audit']))
   })
-  // The product has no stages. Its Env is the Act view it is pinned to (store.ts `useCtx`). The audit log is
-  // history: a line written before the retirement keeps its words, so it isn't read here.
-  it('no Settings page, title or section names a stage, in the product or the demo', () => {
-    const slack = { connected: ['slack'], channels: [] }
-    for (const product of [true, false]) for (const sec of menuFor(slack)) {
-      expect(sec.label, sec.id).not.toMatch(/\bstages?\b/i)
-      for (const { id, label } of sec.pages.filter(p => p.id !== 'team-audit')) {
-        const page = settingsPage(id, env(product))
-        const text = [label, page.title, ...page.sections.flatMap(x => [x.label, x.empty ?? '', ...x.rows.flatMap(r => [r.title, r.desc, r.value, ...(r.options ?? [])])])].join(' | ')
-        expect(text, id).not.toMatch(/\bstages?\b/i)
-        expect(text, id).not.toMatch(/\b(Watch|Act|Run)\b/)
-        expect(page.sections.flatMap(x => x.rows).filter(r => r.need > 1).map(r => r.title), id).toEqual([])
-      }
-    }
-  })
   it("the account menu's Team settings opens a page each build has (no Stage and plan)", () => {
     expect(TEAM_SETTINGS_TAB).toBe('team-agent')
     expect(settingsTabs).toContain(TEAM_SETTINGS_TAB)
-  })
-  it('Always allowed is in both builds (Stage 1 M2-H; the demo since its sample permissions)', () => {
-    expect(ids).toContain('you-permissions')
-    expect(settingsTabs).toContain('you-permissions')
   })
   it('the section that holds the Spending cap is called Spending, in both builds', () => {
     const limits = menuFor(noTools).find(s => s.id === 'limits')!
@@ -115,18 +85,6 @@ describe('Pause Inhouse agent (failure 4)', () => {
     expect(pause.value).toBe('Pause Inhouse agent')
     const paused = rows('team-spend', env(true, { agent: { ...agent.getSnapshot(), paused: { iso: '2026-11-16T12:00:00.000Z', ms: Date.parse('2026-11-16T12:00:00Z') } } })).find(r => r.title === 'Pause Inhouse agent')!
     expect(paused.value).toBe('Resume Inhouse agent')
-  })
-})
-
-describe('a page no build has (failure 6)', () => {
-  it('a gone page renders the default page, in the product and the demo; the ceiling page in both', () => {
-    for (const product of [true, false]) {
-      for (const id of ['team-approvals', 'team-limits', 'you-notif', 'team-plan']) {
-        expect(settingsPage(id, env(product)).title, id).toBe(settingsPage('you-general', env(product)).title)
-      }
-    }
-    expect(settingsPage('team-ceiling', env(true)).title).toBe('Actions and limits')
-    expect(settingsPage('team-ceiling', env(false)).title).toBe('Actions and limits')
   })
 })
 

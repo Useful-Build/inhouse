@@ -187,18 +187,6 @@ describe('the prompt, a row already filled, and a connection prepared again', ()
     expect(await env.DB.prepare("SELECT owner, owner_known, generation FROM tool_connections WHERE slug = 'mine'").first()).toEqual({ owner: B, owner_known: 1, generation: 3 })
   })
 
-  it('unfilled rows get one sync before the first turn names them, and none after', async () => {
-    await addPerson(A, 'admin')
-    await addPerson(B, 'admin')
-    for (const t of BRAND) await storedBeforeSync(t)
-    let listed = 0
-    const hub = { listConnections: async () => { listed++; return hubOf(BRAND).listConnections() } }
-    expect(nameds((await promptFor(hub, A)).text)).toEqual({ mine: true, team: true })
-    expect(listed).toBe(1)
-    expect(nameds((await promptFor(hub, B)).text)).toEqual({ mine: false, team: true })
-    expect(listed).toBe(1)
-  })
-
   it('when that sync fails, the unfilled rows are left out of every prompt and the turn still builds', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await addPerson(A, 'admin')

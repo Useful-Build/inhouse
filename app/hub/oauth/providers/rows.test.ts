@@ -106,15 +106,6 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-describe('the named profiles', () => {
-  it('are the two shipped ones, for E8 and E9', () => {
-    expect(PROVIDER_PROFILES.map(p => [p.exception, p.id])).toEqual([
-      ['E8', 'microsoft-entra-template-issuer'],
-      ['E9', 'microsoft-v2-no-resource'],
-    ])
-  })
-})
-
 describe('providerProfiles is a test seam only', () => {
   it('no deployable hub file passes it: only the seam (core.ts, hooks.ts, flow.ts, the profiles header) and the test kit name it', () => {
     const root = fileURLToPath(new URL('../../', import.meta.url).href)

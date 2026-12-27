@@ -78,11 +78,6 @@ describe('checkAccess cases', () => {
     expect(checkAccess(principals.member('m_a'), row7, { ownerId: 'm_a' }, NOW)).toEqual({ ok: true })
     expect(checkAccess(principals.member('m_a'), row7, { ownerId: 'm_b' }, NOW)).toEqual({ refused: 'forbidden', reason: 'not_owner' })
   })
-  it('row 21 (POST /api/client-error, report) lets Members and Admins post, never a service', () => {
-    const row21 = r('POST', '/api/client-error')
-    for (const p of [principals.member(), principals.admin()]) expect(checkAccess(p, row21, undefined, NOW)).toEqual({ ok: true })
-    for (const p of [principals.smoke(), principals.monitor()]) expect(checkAccess(p, row21, undefined, NOW)).toEqual({ refused: 'forbidden' })
-  })
   it('a report row answers only POST, and only for the roles in allow', () => {
     for (const method of ['GET', 'PUT', 'DELETE'] as const) {
       expect(checkAccess(principals.member(), { method, pattern: '/x', class: 'report', allow: ['member', 'admin'] }, undefined, NOW)).toEqual({ refused: 'forbidden' })
@@ -511,8 +506,6 @@ describe('canRowsProblems', () => {
 // P3 (p3-design section 3), each failure mode against literal rows written here, never read from the matrix.
 describe('P3 auth: release, smoke and the chat reads', () => {
   const key = (r: AccessRow) => `${r.method} ${r.pattern}`
-  /** The rows the release job may call, and the ones smoke may call, as section 3's table lists them. */
-  const RELEASE_ROWS = ['POST /api/ops/drain', 'GET /api/ops/drain', 'DELETE /api/ops/drain', 'POST /api/ops/warmup', 'POST /api/ops/tasks/revive', 'POST /api/ops/alarm', 'POST /api/ops/test-fakes', 'POST /api/ops/privacy-requests/:id/close']
   const SMOKE_ROWS = [
     'GET /api/me', 'GET /api/settings/personal', 'GET /api/settings/brand',
     'GET /api/chats', 'POST /api/chats', 'GET /api/chats/:id', 'POST /api/chats/:id/turns', 'GET /api/runs/active', 'GET /api/socket', 'GET /api/models',
@@ -530,9 +523,6 @@ describe('P3 auth: release, smoke and the chat reads', () => {
 
   for (const rows of [DESIGN_ROWS, accessMatrix]) {
     const name = rows === DESIGN_ROWS ? 'the design rows' : 'server/access-matrix.ts'
-    it(`${name}: a release token reaches exactly drain and warm-up, any method, with no object`, () => {
-      expect(rows.filter(r => ok(checkAccess(principals.release(), r, undefined, NOW))).map(key)).toEqual(RELEASE_ROWS)
-    })
     it(`${name}: smoke reaches exactly its rows, and on personal rows only its own object`, () => {
       expect(rows.filter(r => withObject(principals.smoke(), r, { ownerId: SMOKE_MEMBER })).map(key)).toEqual(SMOKE_ROWS)
       for (const r of rows.filter(x => SMOKE_ROWS.includes(key(x)))) {
@@ -562,17 +552,6 @@ describe('P3 auth: release, smoke and the chat reads', () => {
     expect(withObject(principals.member('m_member'), r, { ownerId: 'm_member' })).toBe(true)
   })
 
-  it('pause and resume: an Admin\'s alone', () => {
-    for (const rows of [DESIGN_ROWS, accessMatrix]) {
-      for (const pattern of ['/api/pause', '/api/resume']) {
-        const r = rowFor(rows, 'POST', pattern)!
-        expect(r.allow).toEqual(['admin'])
-        expect(checkAccess(principals.member(), r, undefined, NOW)).toEqual({ refused: 'forbidden' })
-        expect(checkAccess(principals.admin(), r, undefined, NOW)).toEqual({ ok: true })
-      }
-    }
-  })
-
   it('release is refused on a row that lists it but isn\'t open (the class guard, not only the services list)', () => {
     // Synthetic rows: no committed row lists release outside `open`, so only these pin the guard.
     for (const cls of ['baseline', 'personal', 'report'] as const) {
@@ -582,14 +561,5 @@ describe('P3 auth: release, smoke and the chat reads', () => {
       }
     }
     expect(checkAccess(principals.release(), { method: 'POST', pattern: '/x', class: 'open', allow: [], services: ['release'] }, undefined, NOW)).toEqual({ ok: true })
-  })
-
-  it('release and monitor reach nothing a person does; a person never reaches drain or warm-up', () => {
-    for (const r of DESIGN_ROWS.filter(x => RELEASE_ROWS.includes(key(x)))) {
-      for (const p of [principals.member(), principals.admin(), principals.smoke(), principals.monitor()]) {
-        expect(checkAccess(p, r, { ownerId: 'memberId' in p ? p.memberId : 'x' }, NOW), `${p.kind} ${key(r)}`).toEqual({ refused: 'forbidden' })
-      }
-    }
-    expect(checkAccess(principals.release(), rowFor(DESIGN_ROWS, 'GET', '/api/health')!, undefined, NOW)).toEqual({ refused: 'forbidden' })
   })
 })

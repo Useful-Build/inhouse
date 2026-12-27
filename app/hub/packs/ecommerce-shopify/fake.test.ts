@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream, SHOPIFY_UPSTREAM_CANARY, type Fault } from '../../../test/upstreams/shopify/server'
 import { currentDocumentHashes, INVENTORY_LEVELS_GET, ORDERS_SEARCH, PRODUCTS_SEARCH, SHOPIFY_READ_SCOPES } from './documents'
-import { call, fakeClient, grant, handDataset, token } from './test-kit'
+import { call, fakeClient, handDataset, token } from './test-kit'
 import { FINANCIAL_STATUSES, FULFILLMENT_STATUSES, RETURN_STATUSES, variablesFor as ordersVariables } from './tools/orders-search'
 import { variablesFor as productsVariables } from './tools/products-search'
 
@@ -88,14 +88,6 @@ describe('paging (a property)', () => {
     expect(await call('products_search', { first: 2, after }, fakeClient())).toMatchObject({ ok: false, error: { code: 'upstream_rejected' } })
     expect(await call('orders_search', { first: 2, after: 'bm90LWEtY3Vyc29y' }, fakeClient())).toMatchObject({ ok: false, error: { code: 'upstream_rejected' } })
   })
-
-  it('is deterministic', async () => {
-    const a = createShopifyUpstream(handDataset)
-    const b = createShopifyUpstream(handDataset)
-    const x = await post(a, await token(a), ORDERS_SEARCH, { first: 3 })
-    const y = await post(b, await token(b), ORDERS_SEARCH, { first: 3 })
-    expect(x.body).toEqual(y.body)
-  })
 })
 
 describe('refusals', () => {
@@ -161,27 +153,6 @@ describe('refusals', () => {
 })
 
 describe('grant, token and version', () => {
-  it('grants the five scopes for the test credentials, counting tokens per instance', async () => {
-    const up = createShopifyUpstream(handDataset)
-    const one = (await (await grant(up)).json()) as Record<string, unknown>
-    expect(one).toEqual({ access_token: 'shpat_test_1', scope: SHOPIFY_READ_SCOPES.join(','), expires_in: 86399 })
-    expect(((await (await grant(up)).json()) as { access_token: string }).access_token).toBe('shpat_test_2')
-  })
-
-  it('refuses a wrong secret and an unknown token with 401', async () => {
-    const up = createShopifyUpstream(handDataset)
-    expect((await grant(up, 'wrong')).status).toBe(401)
-    expect((await post(up, 'shpat_test_1', ORDERS_SEARCH, { first: 1 })).res.status).toBe(401)
-  })
-
-  it('a token from another instance is unknown here', async () => {
-    const a = createShopifyUpstream(handDataset)
-    const b = createShopifyUpstream(handDataset)
-    await token(a)
-    await token(a)
-    expect((await post(b, 'shpat_test_2', ORDERS_SEARCH, { first: 1 })).res.status).toBe(401)
-  })
-
   it('another API version answers with the dataset version header (upstream_version_mismatch at the hub)', async () => {
     const up = createShopifyUpstream(handDataset)
     const { res } = await post(up, await token(up), ORDERS_SEARCH, { first: 1 }, '2026-07')

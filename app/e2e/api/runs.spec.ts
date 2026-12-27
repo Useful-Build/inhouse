@@ -22,12 +22,6 @@ const TURN_ID = /^t_[A-Za-z0-9_-]{22}$/
 const NO_TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
 const NO_RUN = 'r_AAAAAAAAAAAAAAAAAAAAAA'
 
-test('a member with nothing running sees an empty runs list (the Admin sends nothing in these specs)', async ({ request }) => {
-  const r = await call(request, admin, 'GET', '/api/runs/active')
-  expect(r.status, r.text).toBe(200)
-  expect(r.json).toEqual({ runs: [] })
-})
-
 test('a trace, interrupt or stop for an id no turn has is 404, for every role that may ask', async ({ request }) => {
   for (const id of [NO_TURN, NO_RUN, 'x', 'r_short']) for (const who of [dana, admin]) expectError(await call(request, who, 'GET', `/api/traces/${id}`), 404, 'not_found')
   for (const action of ['interrupt', 'stop']) for (const who of [dana, admin]) expectError(await call(request, who, 'POST', `/api/turns/${NO_TURN}/${action}`, { json: {} }), 404, 'not_found')

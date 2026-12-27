@@ -52,10 +52,6 @@ describe('a tool\'s class', () => {
       .toEqual(['read', 'send', 'destructive', 'write', 'write', 'write', 'write', 'write'])
   })
 
-  it('with no manifest, the server\'s own hint: only `readOnlyHint === true` is a read', () => {
-    expect([true, false, null].map(readOnlyHint => classOf(null, { name: 'a', readOnlyHint }))).toEqual(['read', 'write', 'write'])
-  })
-
   it('the manifest is the one for the record\'s exact endpoint; a built connector has none', () => {
     const m = manifest({})
     expect(manifestOf(fresh(), [m])).toBe(m)

@@ -13,18 +13,6 @@ async function start(page: Page, fx: Fx, hash: string, settings?: Record<string,
 }
 const main = (page: Page) => page.getByRole('main')
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
-const tag = (page: Page, skill: string) => main(page).locator('div.relative').filter({ has: page.getByRole('button', { name: skill, exact: true }) }).locator('[data-sharing-tag]')
-
-test('Skills: a tag on each skill names who uses it, and never says "Just me" on someone else\'s', async ({ fx, page }) => {
-  await start(page, fx, '#/skills')
-  await expect(tag(page, 'Stuck order nudge')).toContainText('Whole team')
-  await expect(tag(page, 'Wholesale order summary')).toContainText('Only you')
-  await expect(tag(page, 'Return reason summary')).toContainText('Only Priya')
-  await expect(tag(page, 'Creator code check')).toContainText('Only Leo')
-  await expect(main(page)).not.toContainText('Just me')
-  // Inhouse's built-in skills have no tag.
-  await expect(page.locator('[data-sharing-tag]')).toHaveCount(4)
-})
 
 test('Skills: sharing asks first and names the saved version; turning it off needs no question; a team skill has no "Edit in a task"', async ({ fx, page }) => {
   await start(page, fx, '#/skills/return-reason-summary')

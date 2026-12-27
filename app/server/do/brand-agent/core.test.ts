@@ -1337,13 +1337,6 @@ describe('tokens, count_tokens and the audit row', () => {
     expect('storeDelta' in start).toBe(SPEED_SWITCHES.STORE_DELTA_CHECK)
   }))
 
-  it('count_tokens counts on the turn row, 50 at most', () => inAgent(async h => {
-    const a = ok(await h.submit('c1', 'key-cnt01'))
-    const answers = Array.from({ length: 51 }, () => h.core.noteCountTokens(a.turnId))
-    expect(answers.filter(Boolean)).toHaveLength(50)
-    expect(answers[50]).toBe(false)
-  }))
-
   it('writeToolCall writes the redacted row once', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-aud01'))
     const entry = { hook: 'PreToolUse', toolName: 'WebFetch', toolUseId: 'tu_1', decision: 'allow', input: { url: 'https://example.test/' } }

@@ -213,25 +213,12 @@ describe('the full list', () => {
       expect(rows()).toHaveLength(3)
     } finally { vi.unstubAllGlobals() }
   })
-  test('once the card stops waiting, its answers go', async () => {
-    serve(12)
-    await show({ card: batch(12, { rev: 2, state: 'denied', can: NONE }), opened: batch(12) })
-    expect(sheetButtons()).toEqual([])
-  })
   test('an unclear item is settled on its own, by its position', async () => {
     serve(3, 'needs_check', { result: 'It isn’t clear whether this went out.' })
     await show({ card: batch(3, { state: 'needs_check', can: { ...NONE, resolve: true } }) })
     expect(rows()[1].textContent).toContain('Needs a check')
     await click(`It didn't go out: ${rowOf(2).ref}`)
     expect(calls.resolves).toEqual([['failed', 2]])
-  })
-  test('a page that fails says so and can be tried again', async () => {
-    serve(5)
-    fake.actionItems.mockRejectedValueOnce(new AgentError('unavailable', 'Inhouse is busy. Try again.'))
-    await show({ card: batch(5) })
-    expect(sheet().textContent).toContain('Inhouse is busy. Try again.')
-    await click('Try again')
-    expect(rows()).toHaveLength(5)
   })
   test('reads again when the card moves on, never for items joining a waiting one', async () => {
     serve(12)

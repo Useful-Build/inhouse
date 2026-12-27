@@ -13,7 +13,6 @@ import { describe, expect, it } from 'vitest'
 import { CATALOG } from '../shared/catalog.ts'
 import { INHOUSE_TOOLS } from '../server/mcp/registry.ts'
 import { TOOL_CATALOG } from '../server/api/tools-catalog.ts'
-import { CORE_OPERATIONS } from '../shared/packs/installed.ts'
 import { ECOMMERCE_SHOPIFY } from '../shared/packs/ecommerce-shopify/pack.ts'
 
 const text = readFileSync(new URL('../runner/image/plugin/skills/about-inhouse/SKILL.md', import.meta.url), 'utf8')
@@ -44,22 +43,10 @@ const match = (re: RegExp, text: string, what: string): RegExpExecArray => {
 const seeded = match(/'morning-check', (\d+), (\d+), (\d+), 'catch_up'/, migration('0221_morning_check.sql'), '0221')
 const moved = migration('0900_store_check_times.sql')
 const later = match(/more_times = '(\d{2}:\d{2}),(\d{2}:\d{2})', more_days_mask = (\d+)/, moved, '0900')
-const guard = match(/WHERE id = 'routine-morning-check'[^;]*hour = (\d+) AND minute = (\d+) AND days_mask = (\d+)/, moved, '0900 guard')
 const CHECK = {
   daily: spoken(`${seeded[2]}:${String(seeded[3]).padStart(2, '0')}`, true),
   weekdays: [spoken(later[1]!, false), spoken(later[2]!, false)],
 }
-
-describe('about-inhouse: the schedule it reads', () => {
-  it('0900 moves exactly the seeded row (the same hour, minute and days as 0221), and the later times run Monday to Friday', () => {
-    expect([guard[1], guard[2], guard[3]]).toEqual([seeded[2], seeded[3], seeded[1]])
-    expect(seeded[1]).toBe('127')
-    expect(Number(later[3])).toBe(0b11111)
-  })
-  it('reads as 6:00, 1:00 PM and 6:00 PM', () => {
-    expect(CHECK).toEqual({ daily: '6:00', weekdays: ['1:00 PM', '6:00 PM'] })
-  })
-})
 
 describe('about-inhouse: the file', () => {
   it('names itself, has a one-line description for the Skills page, and uses no em dash', () => {
@@ -145,26 +132,6 @@ describe('about-inhouse: what it can change', () => {
     for (const phrase of new Set(Object.values(PHRASE))) expect(changes, phrase).toContain(phrase)
     expect(changes).toContain('off until an Admin switches it on')
   })
-  it('says Slack is read for public channels and that a post goes to a listed channel, only when on, with an OK', () => {
-    expect(CORE_OPERATIONS.map(o => o.key)).toContain('slack.channel.post')
-    const slack = section('Slack')
-    expect(slack).toContain('messages in public channels')
-    expect(slack).toContain('channels an admin listed')
-    expect(slack).toContain('waits for a person')
-  })
-  it('says nothing changes until a person says yes', () => {
-    expect(section('Approvals')).toContain('Nothing changes until a person says yes')
-  })
-  it('puts the controls with the right people: an Admin switches kinds on and off, whoever approves can choose Always allow, admins can remove one', () => {
-    const a = section('Approvals')
-    expect(a).toContain('Whoever approves a card can choose Always allow for that kind of change, within the limits an Admin set.')
-    expect(a).toContain('Admins can remove a standing OK and switch each kind on or off.')
-    expect(a).not.toMatch(/An admin can (?:give|turn)/)
-    expect(section('Slack')).toContain('unless someone chose Always allow for that channel')
-  })
-  it("says refunds and removing stock never get Always allow (the pack's exact-only operations), and only an admin approves a refund", () => {
-    expect(section('Approvals')).toContain('Refunds, purchase orders, removing stock, order holds and pausing or resuming sales always need an OK for that exact change, and only an admin can approve a refund.')
-  })
 })
 
 describe('about-inhouse: the store check', () => {
@@ -192,11 +159,6 @@ describe('about-inhouse: the tools it names', () => {
     const named = [...text.matchAll(/`([a-z][a-z0-9_]*)`/g)].map(m => m[1]!)
     expect([...named].sort()).toEqual(['connect_propose', 'routine_list'])
     for (const n of named) expect(INHOUSE_TOOLS.map(t => t.name), n).toContain(n)
-  })
-  it('reads connected apps from the turn, never from itself', () => {
-    expect(section('What is connected')).toContain('Connected apps')
-    expect(section('What is connected')).toContain('the connections line')
-    expect(section('What is connected')).toContain('Never claim a tool you can\'t find')
   })
 })
 

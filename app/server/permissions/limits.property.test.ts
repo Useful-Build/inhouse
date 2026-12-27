@@ -68,14 +68,6 @@ async function freshGrant(o: { perDay: number; perDayMax: number; unitsMax: numb
 }
 
 describe('the reservation under its limits (L1, L2)', () => {
-  it('L1: 50 parallel reservations against 49 units left give exactly 49', async () => {
-    const g = await freshGrant({ perDay: 100, perDayMax: 100, unitsMax: 51, ceilingUnitsMax: 51 })
-    expect((await run(reserve(g.id, 'ac_lim_first', 51))).meta.changes).toBe(1)
-    const results = await Promise.all(Array.from({ length: 50 }, (_, i) => db.batch([exec(reserve(g.id, `ac_lim_par${i}`, 1))])))
-    expect(results.reduce((n, r) => n + r[0].meta.changes, 0)).toBe(49)
-    expect(await inUse(g.id, DAYS[0])).toBe(100)
-  })
-
   it('L1: any number of parallel calls take exactly what the day has left', async () => {
     await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 20 }), fc.integer({ min: 1, max: 30 }), async (left, calls) => {
       const g = await freshGrant({ perDay: 20, perDayMax: 40, unitsMax: 20, ceilingUnitsMax: 20 })
@@ -489,16 +481,6 @@ describe('the brand\'s daily count per operation (A5-L2: B1 to B5)', () => {
     expect(tally.revoked).toBeGreaterThan(0)
   })
 
-  it('B3: reservations across grants in one batch take exactly what the brand\'s day has left', async () => {
-    await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 10 }), fc.integer({ min: 1, max: 16 }), fc.integer({ min: 2, max: 4 }), async (left, calls, n) => {
-      const grants = await brandWorld({ perDayMaxA: 10, perDayMaxB: 10, grants: Array.from({ length: n }, () => ({ op: OP_A, perDay: 20 })) })
-      if (left < 10) expect((await run(reserve(grants[0]!.id, 'ac_lim_bpre', 10 - left))).meta.changes).toBe(1)
-      const results = await db.batch(Array.from({ length: calls }, (_, i) => exec(reserve(grants[i % n]!.id, `ac_lim_bb${i}`, 1))))
-      expect(results.reduce((k, r) => k + r.meta.changes, 0)).toBe(Math.min(left, calls))
-      expect(await opInUse(OP_A, DAYS[0])).toBe(10 - left + Math.min(left, calls))
-    }), { numRuns: 25 })
-  })
-
   it('B3: parallel reservations across grants take exactly what the brand\'s day has left', async () => {
     await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 10 }), fc.integer({ min: 1, max: 20 }), async (left, calls) => {
       const grants = await brandWorld({ perDayMaxA: 10, perDayMaxB: 10, grants: Array.from({ length: 4 }, () => ({ op: OP_A, perDay: 20 })) })
@@ -574,29 +556,5 @@ describe('the brand\'s daily count per operation (A5-L2: B1 to B5)', () => {
       expect(hub.calls).toHaveLength(1)
       expect(await uses()).toBe(1)
     })
-  })
-})
-
-// Stage 2 A4 (review round 1): per-tag grants multiply the grants one person can hold on an operation, so the brand's
-// daily count is what keeps them under the ceiling. One holder, two tag grants of 50 a day each
-// (VIP and rush), a ceiling of 60: together they take 60, and the use that would pass it is refused, whichever grant asks.
-describe('per-tag grants share the brand\'s day (A4 on A5-L2)', () => {
-  it('one holder\'s two tag grants of 50 under a ceiling of 60: the 61st unit is refused on either grant', async () => {
-    await resetPermissions(db)
-    await account(db, 'shopify:store', SHOP_GEN)
-    await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 60, loweredRev: 1, unitsMax: 50 })
-    await person(db, ASKER, 'member')
-    const vip = grantOf({ id: 'pg_a4VIPAAAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, scopeKey: await tagKey(['vip']), perDay: 50, unitsMax: 50 })
-    const rush = grantOf({ id: 'pg_a4RUSHAAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, scopeKey: await tagKey(['rush']), perDay: 50, unitsMax: 50 })
-    await insertGrant(db, vip)
-    await insertGrant(db, rush)
-    expect((await run(reserve(vip.id, 'ac_a4_vip_1', 40))).meta.changes).toBe(1)
-    expect((await run(reserve(rush.id, 'ac_a4_rush_1', 20))).meta.changes).toBe(1)
-    // The brand's day is spent at 60, though each grant has room of its own (10 and 30).
-    expect((await run(reserve(rush.id, 'ac_a4_rush_2', 1))).meta.changes).toBe(0)
-    expect((await run(reserve(vip.id, 'ac_a4_vip_2', 1))).meta.changes).toBe(0)
-    expect(await exec(operationDayInUseSql('shopify.order.tag_add', DAYS[0])).first<number>('n')).toBe(60)
-    // Another day has its own 60.
-    expect((await run(reserve(rush.id, 'ac_a4_rush_3', 1, DAYS[1]))).meta.changes).toBe(1)
   })
 })

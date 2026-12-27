@@ -28,27 +28,6 @@ const TIDE = 'mcp:tidewell'
 const HIGGS = 'mcp:higgsfield'
 const sample = connectionsRaw.connections as unknown as Record<string, { detail: { state: string; path: string; trusted: boolean }; tools: { hidden: string | null; mode: string }[] }>
 
-describe('a tool the sample holds keeps its setup', () => {
-  it('confirming its tools and trusting it reject with an unavailable AgentError, no notice is sent, and it stays as it was', async () => {
-    const a = new MockAgent()
-    const sent: unknown[] = []
-    a.onNotice(n => sent.push(n))
-    const before = await a.connections.tools(LARK)
-    const calls: [string, () => Promise<unknown>][] = [
-      ['confirmTools', () => a.connections.confirmTools(LARK, { generation: 1, ifRev: 4, tools: [{ name: 'search_tickets', defHash: before.tools[0]!.defHash, mode: 'off' }] })],
-      ['setTrusted', () => a.connections.setTrusted(LARK, { trusted: true, ifRev: 4 })],
-    ]
-    for (const [name, call] of calls) {
-      const e = await call().then(() => null, (x: unknown) => x)
-      expect(e, name).toBeInstanceOf(AgentError)
-      expect((e as InstanceType<typeof AgentError>).code, name).toBe('unavailable')
-      expect((e as Error).message, name).toBe("Connecting a tool by address isn't available in this demo.")
-    }
-    expect(sent).toEqual([])
-    expect(await a.connections.tools(LARK)).toEqual(before)
-  })
-})
-
 /** What the connect dialog sends for an address, as the screen sends it. */
 const prepareInput = (a: InstanceType<typeof MockAgent>, url: string, slug: string, name: string) =>
   a.connections.detect(url).then(d => ({ slug, name, about: '', binding: { transport: 'https' as const, path: 'signin' as const, destinations: d.destinations, settings: {} } }))

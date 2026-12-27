@@ -683,10 +683,6 @@ describe('spending (route 42)', () => {
 describe('uploadFile (route 39) on the chat client', () => {
   const FILE = 'f_SERVERSERVERSERVERSERV'
   const kept = { fileId: FILE, kind: 'input', path: `inputs/${FILE}-a.csv`, name: 'a.csv', bytes: 4, contentType: 'text/csv', atMs: 5 }
-  test('it is a real-client capability', async () => {
-    const { agent } = await loaded(reads())
-    expect(agent.uploadsFiles()).toBe(true)
-  })
 
   test('it waits for the chat\'s own save, and the turn after it names the id the server gave', async () => {
     let release!: () => void

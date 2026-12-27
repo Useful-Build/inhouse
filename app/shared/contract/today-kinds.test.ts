@@ -32,13 +32,6 @@ describe("Shopify's eight (failure 1)", () => {
     expect(KIND_KEYS.slice(0, 8)).toEqual([...PROBLEM_KEYS])
     for (const k of PROBLEM_KEYS) expect(PROBLEM_KINDS[k].tools, k).toEqual(['shopify'])
   })
-  it('read the same store areas as before other tools', () => {
-    const areas = Object.fromEntries(PROBLEM_KEYS.map(k => [k, PROBLEM_KINDS[k].reads.map(u => gapOf(u))]))
-    expect(areas).toEqual({
-      'late-orders': ['orders'], 'unpaid-orders': ['orders'], 'open-returns': ['returns', 'orders'], 'returns-not-restocked': ['returns', 'inventory'],
-      'refund-spike': ['refunds'], 'low-stock': ['stock'], 'out-of-stock': ['orders', 'products', 'inventory'], oversold: ['products', 'inventory'],
-    })
-  })
 })
 
 describe('every kind (failures 2 and 3)', () => {

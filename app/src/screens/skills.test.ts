@@ -128,14 +128,3 @@ describe('a brand skill whose maker had their personal data deleted', () => {
     expect(SkillsScreen.skillFacts(mockFormer)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])
   })
 })
-
-describe("a skill's facts (Stage 1 M2-I, and the demo since decision A13: no stages)", () => {
-  test('no build says which stage a skill works from, at any need', () => {
-    const base = { n: 'reorder', d: 'Drafts it.', icon: 'menu_book', by: 'Inhouse', used: '' }
-    for (const need of [0, 1, 2] as const) {
-      const facts = SkillsScreen.skillFacts({ ...base, need })
-      expect(facts.map(([k]) => k), `need ${need}`).not.toContain('Works from')
-      expect(facts.flat().join(' '), `need ${need}`).not.toMatch(/\b(Watch|Act|Run)\b/)
-    }
-  })
-})

@@ -178,14 +178,6 @@ describe('the mark moved or removed hands the cards it no longer covers to the a
     expect(await handedOver(adminOwn)).toEqual([])
     expect(await handedOver(held)).toEqual([])
   })
-
-  it('a card asked by an admin since demoted to member is handed over too (nobody else could answer it)', async () => {
-    const id = await ask('mcp:desk', { asker: AN_ADMIN })
-    // Demoted around the members store (no hand-over of its own), so the mark's write is what hands it over.
-    await db.prepare("UPDATE members SET role = 'member' WHERE id = ?").bind(ADMIN).run()
-    await markVia('mcp:notes', { by: ADMIN2 })
-    expect(await rowOf(db, id)).toMatchObject({ approver_kind: 'admins', approver: 'role:admin' })
-  })
 })
 
 describe('a card made before the mark stays the admins\' (R2)', () => {

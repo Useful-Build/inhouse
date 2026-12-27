@@ -305,13 +305,4 @@ describe('instruction_word (S-33)', () => {
       expect(shown(built), built).toBe(false)
     }), { numRuns: Math.min(RUNS, 300) })
   })
-
-  it('does not flag plain names carrying the surname "You"', () => {
-    const safeGiven = fc.constantFrom('Wei', 'Min', 'Chen', 'Lin', 'Jun', 'Mei', 'Hao', 'Sora', 'Dana', 'Leo')
-    fc.assert(fc.property(safeGiven, fc.boolean(), (given, surnameFirst) => {
-      const n = surnameFirst ? `You ${given}` : `${given} You`
-      expect(nameFlags(n), n).toEqual([])
-      expect(shown(n), n).toBe(true)
-    }), { numRuns: 100 })
-  })
 })

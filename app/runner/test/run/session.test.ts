@@ -1575,13 +1575,6 @@ describe('imports', () => {
   // Static imports, re-exports and dynamic import(), in either quote style.
   const fromTest = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"`])[^'"`]*\/test\//
 
-  it('the import check catches every form', () => {
-    for (const line of [`import x from '../test/a'`, `import x from "../test/a"`, `export { x } from "../../test/a"`, `await import('../test/a')`, `await import("../test/a")`, `import "../test/side-effect"`]) {
-      expect(line).toMatch(fromTest)
-    }
-    expect(`import x from '../src/a'`).not.toMatch(fromTest)
-  })
-
   it('nothing in src/ imports from test/', () => {
     for (const f of files(src)) expect(readFileSync(f, 'utf8'), f).not.toMatch(fromTest)
   })

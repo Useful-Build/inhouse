@@ -680,22 +680,3 @@ describe('the routes\' writes', () => {
     expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toMatchObject([{ removed: 'removed' }])
   })
 })
-
-// The Admin's hand-off is gone: nothing rings the admins' bell for a connection that waits for a credential.
-describe('no connection notices', () => {
-  const mark = async () => (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
-
-  it('routes 161 and 163 write no notice, whatever the connection waits for; the old hand-off column is written 0', async () => {
-    const since = await mark()
-    const ids: string[] = []
-    for (const state of ['waiting_signin', 'waiting_key'] as const) {
-      const a = slug()
-      ids.push(`mcp:${a}`)
-      const path = state === 'waiting_key' ? 'key' : 'signin'
-      await store.prepared(view(a, { state, path }), { name: 'Desk', about: '' }, at())
-      await store.changed(view(a, { policyRev: 2, state, path, settings: { region: 'eu' } }), {}, ['settings'], at())
-    }
-    expect((await db.prepare('SELECT count(*) AS n FROM notices WHERE rowid > ?').bind(since).first<{ n: number }>())!.n).toBe(0)
-    expect((await rowsOf(ids)).map(r => r.admin_may_sign_in)).toEqual([0, 0])
-  })
-})

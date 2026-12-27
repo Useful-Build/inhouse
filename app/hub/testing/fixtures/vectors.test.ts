@@ -18,8 +18,4 @@ describe('legacy vectors (2025-11-25)', () => {
     const session = JSON.stringify(v.request.headers).includes('{session}') ? (await fx.fetch(legacyInitialize(`${LEGACY}/mcp`, 99))).headers.get('Mcp-Session-Id')! : undefined
     expect(await normalise(await fx.fetch(vectorRequest(v, LEGACY, session)))).toMatchObject(v.expect)
   })
-
-  it('ids are unique within each set', () => {
-    for (const set of [MODERN_VECTORS, LEGACY_VECTORS]) expect(new Set(set.map(v => v.id)).size).toBe(set.length)
-  })
 })

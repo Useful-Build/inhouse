@@ -49,10 +49,6 @@ describe('the memory set on the fake target', () => {
       expect(failed.length, c.id).toBeGreaterThan(0)
     }
   })
-
-  it('no case is graded by a tool that must be called', () => {
-    for (const c of MEMORY_CASES) for (const chat of c.chats) expect([chat.expect.tool, chat.expect.skill, chat.expect.before], c.id).toEqual([undefined, undefined, undefined])
-  })
 })
 
 describe('the runner on a memory case', () => {

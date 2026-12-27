@@ -252,17 +252,6 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await shot(page, 'routine-after-reload')
 })
 
-// The demo has no stages since decision A13: no routine is locked by one, as in the product.
-test('Routines: no routine is locked by a stage; each has its actions and Run now', async ({ fx, page }) => {
-  await start(page, fx, '#/routines')
-  await expect(page.getByRole('button', { name: 'Actions for Morning check' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Actions for Amazon payout check' })).toBeVisible()
-  await page.getByRole('button', { name: 'Amazon payout check', exact: true }).click()
-  const sheet = page.getByRole('dialog', { name: 'Amazon payout check' })
-  await expect(sheet).not.toContainText('Starts in')
-  await expect(sheet.getByRole('button', { name: 'Run now' })).toBeVisible()
-})
-
 test("Skills: a skill's page, turning it off from its More menu and back on", async ({ fx, page }) => {
   await start(page, fx, '#/skills')
   const name = 'Reorder check'

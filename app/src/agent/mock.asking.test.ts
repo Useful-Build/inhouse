@@ -99,11 +99,6 @@ describe('the mock: asking first and Always allow', () => {
     expect(approvals()).toEqual([])
   })
 
-  it('has no stage: no chat turn names one', () => {
-    const a = fresh()
-    for (const c of a.read().chat.chats) for (const t of c.turns) expect('stage' in t, c.id).toBe(false)
-  })
-
   describe("the Slack posts on Today follow the product's post card", () => {
     it('are not offered once #ops-alerts is unlisted: findings with no draft, and approving one is refused with the server\'s words; listed again, they are posts again', async () => {
       const a = fresh()
@@ -172,16 +167,6 @@ describe('the mock: asking first and Always allow', () => {
       expect(a.getSnapshot().edits).toEqual({})
       // A real draft still takes a note.
       expect(await errorOf(a.editDraft('returns', 'a note'))).toBe('resolved')
-    })
-  })
-  describe('the chat a card came from is dated after its asks (issue 751)', () => {
-    // This PR's chat only: the VIP and Ridge chats are older than their cards on main too (a separate follow-up).
-    it('every ask card in the wholesale and gift tags chat was asked before that chat was last active', async () => {
-      const a = fresh()
-      const chats = new Map(a.read().chat.chats.map(c => [c.id, c.at.ms]))
-      const cards = (await a.actions()).filter(c => c.chatId === 'order-tags')
-      expect(cards.length).toBe(3)
-      for (const c of cards) expect(c.askedAt.ms, `${c.title} in ${String(c.chatId)}`).toBeLessThanOrEqual(chats.get(c.chatId!)!)
     })
   })
 

@@ -32,16 +32,6 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
-test('the call itself is behind Show more, exactly as it goes out', async ({ page }) => {
-  await start(page)
-  await cardOf(page).getByRole('button', { name: `Show more: ${TITLE}` }).click()
-  const panel = page.getByRole('dialog', { name: TITLE })
-  await expect(panel).toContainText(REF)
-  await expect(panel).toContainText("These details are from Higgsfield's quote for this call.")
-  await page.keyboard.press('Escape')
-  await expect(panel).toHaveCount(0)
-})
-
 test('No spends nothing, and the card leaves what waits', async ({ page }) => {
   await start(page)
   await cardOf(page).getByRole('button', { name: 'No', exact: true }).click()

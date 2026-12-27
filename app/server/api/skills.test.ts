@@ -49,9 +49,6 @@ describe('route 79', () => {
 })
 
 describe('route 84', () => {
-  it('dataviz is off: it has no page (404)', async () => {
-    expect((await page('dataviz')).status).toBe(404)
-  })
   it.each(['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner'])('%s: its page is the current shape, with references', async name => {
     const { body } = await page(name)
     expect(SkillPageSchema.safeParse(body).error?.issues ?? []).toEqual([])

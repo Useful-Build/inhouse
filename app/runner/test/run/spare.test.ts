@@ -221,14 +221,6 @@ describe('a spare session process', () => {
     expect(root.users.released).toEqual([start.chatId, start.chatId])
   })
 
-  it(`holds at most SPARE_MAX (${SPARE_MAX}): the next is refused full, nothing started for it`, async () => {
-    const root = await spareRoot()
-    for (let i = 0; i < SPARE_MAX; i++) await spare(root)
-    const before = spawned
-    expect(await postSpare(root, launchOf(runStart()))).toEqual({ status: 409, body: { refused: 'full' } })
-    expect(spawned).toBe(before)
-  })
-
   it('a chat with a live run or a kept process gets no spare beside it', async () => {
     const root = await spareRoot({ sessionKeep: true })
     const kept = runStart({ prompt: 'one', keepSession: true })

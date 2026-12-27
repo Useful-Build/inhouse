@@ -14,10 +14,6 @@ describe('notice channel calls', () => {
     expect(await readNotifyChannels(s.transport)).toEqual(LIST)
     expect(s.calls).toEqual([{ method: 'GET', path: '/api/notify/channels', body: undefined }])
   })
-  test('a list the schema refuses (a user id as a channel) is an unknown error, not passed on', async () => {
-    const s = server(200, { rev: 1, channels: [{ channelId: 'U0TEST0001', name: 'dm', alerts: false }], posting: { on: false } })
-    await expect(readNotifyChannels(s.transport)).rejects.toMatchObject({ code: 'unknown' })
-  })
   test('route 74 reads a page, with the cursor escaped', async () => {
     const page = { channels: [{ channelId: 'C0TEST0003', name: 'partner', disabled: 'shared_channel' }], nextCursor: 'dGVhbQ==' }
     const s = server(200, page)

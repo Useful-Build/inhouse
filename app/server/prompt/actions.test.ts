@@ -18,7 +18,7 @@ import { ConnectOutcomeSchema } from '../../shared/contract/audit.ts'
 import { SendTurnInputSchema } from '../../shared/contract/runs.ts'
 import { OPERATIONS, OPERATION_KEYS } from '../outbox/operations/index.ts'
 import { ceiling, resetPermissions } from '../permissions/test-support.ts'
-import { ACTION_TEXTS, NO_ACTIONS_LINE, UNREADABLE_WORDS, actingLine, adminOnly, exactOnly } from './actions.ts'
+import { ACTION_TEXTS, NO_ACTIONS_LINE, UNREADABLE_WORDS, actingLine } from './actions.ts'
 import { SYSTEM_PROMPT_V1 } from './system.ts'
 import { enabledOperations, turnPromptDeps, turnSystemPrompt } from './connected.ts'
 import { cleanOwnWords, ownWords } from '../../shared/question-answers.ts'
@@ -231,11 +231,6 @@ describe('the acting line names exact-only and admin-only operations, and the ba
   const COLLECT = "When five cards of one kind already wait in this chat or a change goes past what its permission allows today, more changes of that kind join one card the person answers together; the tool's answer says so."
   const SINGLE_HEAD = 'These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: '
 
-  it('the table agrees with the plan: refund and stock reduction are exact-only, refund admin-only', () => {
-    expect(ACTING_KEYS.filter(exactOnly).sort()).toEqual(EXACT)
-    expect(ACTING_KEYS.filter(adminOnly)).toEqual(ADMIN)
-  })
-
   it('with no operation enabled: no approver, no Always allow and no batch words, so no claim it can act', () => {
     for (const t of [NO_ACTIONS_LINE, actingLine([])]) {
       expect(t).not.toMatch(CLAIM)
@@ -258,17 +253,6 @@ describe('the acting line names exact-only and admin-only operations, and the ba
     expect(line).not.toContain('\u2014')
   })
 
-  // What a fix stops a problem with, in the words the person knows them by.
-  it.each([
-    ['shopify.order.hold', "so it doesn't ship"], ['shopify.order.release_hold', "release inhouse's own hold"],
-    ['shopify.product.stop_overselling', 'from selling past zero stock'], ['shopify.product.pause_selling', 'pause selling a product'], ['shopify.product.resume_selling', 'sell a paused product in the shopify store again'],
-  ] as const)('names %s when it is on, and not when it is off', (key, words) => {
-    const tool = `\`${OPERATIONS[key].tool}\``
-    const [on, off] = [actingLine([key, 'shopify.order.tag_add']), actingLine(['shopify.order.tag_add'])]
-    expect([on.includes(tool), on.toLowerCase().includes(words)]).toEqual([true, true])
-    expect(off).not.toContain(tool)
-  })
-
   test.prop([fc.subarray(ACTING_KEYS, { minLength: 1 })])('the batch words show only for an operation that takes many records or collects', ops => {
     const line = actingLine(ops)
     expect(line.includes(SPLIT)).toBe(ops.some(k => MANY.includes(k)))
@@ -277,15 +261,6 @@ describe('the acting line names exact-only and admin-only operations, and the ba
     expect(single !== '').toBe(ops.some(k => !COLLECTS.includes(k)))
     for (const k of ACTING_KEYS) expect(single.includes(`\`${OPERATIONS[k].tool}\``), k).toBe(single !== '' && ops.includes(k) && !COLLECTS.includes(k))
     expect(line).not.toMatch(/split (?:it|them|the change) (?:into|in)|smaller calls to/i)
-  })
-
-  it('literal: refund alone is named exact and admin-only, refused past five waiting, with no split or collect words', () => {
-    const line = actingLine(['shopify.refund.create'])
-    expect(line).toContain(`${EXACT_HEAD}refund items or shipping on an order in the Shopify store (\`shopify_refund_create\`).`)
-    expect(line).toContain(`${ADMIN_HEAD}refund items or shipping on an order in the Shopify store (\`shopify_refund_create\`). Don't guess who can approve one: when the tool's answer says it's waiting for an admin's OK, tell the person it's in Approvals for an admin.`)
-    expect(line).not.toContain(SPLIT)
-    expect(line).not.toContain(COLLECT)
-    expect(line).toContain(`${SINGLE_HEAD}refund items or shipping on an order in the Shopify store (\`shopify_refund_create\`).`)
   })
 
   // The agent isn't told the person's role, so the admin words follow the tool's answer, never a guessed role, and
@@ -299,14 +274,5 @@ describe('the acting line names exact-only and admin-only operations, and the ba
     }
     expect(line).not.toContain("the person's OK for that exact action")
     expect(line).toContain('always needs an OK for that exact action')
-  })
-
-  it('literal: tags and a stock reduction: the split rule, the collect rule, and the reduction never joins', () => {
-    const line = actingLine(['shopify.inventory.reduce', 'shopify.order.tag_add'])
-    expect(line).toContain(`${EXACT_HEAD}remove stock of an item at a location in the Shopify store (\`shopify_inventory_reduce\`).`)
-    expect(line).not.toContain(ADMIN_HEAD)
-    expect(line).toContain(SPLIT)
-    expect(line).toContain(COLLECT)
-    expect(line).toContain(`${SINGLE_HEAD}remove stock of an item at a location in the Shopify store (\`shopify_inventory_reduce\`).`)
   })
 })

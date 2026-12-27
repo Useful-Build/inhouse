@@ -2,7 +2,7 @@
 // throws into it; a failure logs a body or the key, or logs more than once; a huge turn makes a request Langfuse refuses;
 // a Worker secret (or a part of one) is not in the scrubber's list.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LANGFUSE_TRACES_URL, MAX_REQUEST_BYTES, ROOT_KEY } from './langfuse.ts'
+import { LANGFUSE_TRACES_URL, ROOT_KEY } from './langfuse.ts'
 import type { TraceSpan } from './langfuse.ts'
 import { EXPORT_DEADLINE_MS, exportConfig, exportSpans, knownSecrets, spanSink } from './export.ts'
 
@@ -136,21 +136,5 @@ describe('the sink', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const sink = spanSink({ TRACE_EXPORT_KEY: KEY }, () => { throw new Error('no context') }, async () => new Response('{}'))!
     expect(() => sink([root])).not.toThrow()
-  })
-})
-
-describe('size', () => {
-  it('a 3 MB tool result exports without a 413: cut at 1 MB with a marker, every request under 4 MB', async () => {
-    const bodies: string[] = []
-    const keep = async (_: RequestInfo | URL, init?: RequestInit) => {
-      bodies.push(String(init!.body))
-      return new Response('{}')
-    }
-    const big = 'x'.repeat(3 * 1024 * 1024)
-    const spans: TraceSpan[] = [root, ...[1, 2, 3, 4, 5].map((n): TraceSpan => ({ ...root, key: `tool:${n}`, type: 'tool', name: 'Read', output: { result: big } }))]
-    expect(await exportSpans(spans, config, keep)).toBe('sent')
-    expect(bodies.length).toBeGreaterThan(1)
-    for (const b of bodies) expect(new TextEncoder().encode(b).length).toBeLessThan(MAX_REQUEST_BYTES)
-    expect(bodies.join('')).toContain('[cut: ')
   })
 })

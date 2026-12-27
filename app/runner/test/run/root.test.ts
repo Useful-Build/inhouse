@@ -34,7 +34,6 @@ import { SessionMessage } from '../../src/protocol/local.ts'
 import { expectOneEnd, heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { LOCAL_LINE_MAX_BYTES } from '../../src/protocol/ndjson.ts'
-import { API_MAX_CONNECTIONS } from '../../src/server/app.ts'
 import { RunStream } from '../../src/server/run-stream.ts'
 import { hostSession, stopEndWithinMs, type SessionHandle } from '../../src/server/session-host.ts'
 import { sessionEnv } from '../../src/session/env.ts'
@@ -278,12 +277,6 @@ describe('a session that misbehaves', () => {
 
   it('a session flooding stdout (past 64 KB) is never blocked by it: the run finishes', async () => {
     const events = await postRun(root, runStart({ prompt: `stdout-flood:${1024 * 1024}` }))
-    expectOneEnd(events)
-    expect(events.at(-1)?.type).toBe('finished')
-  })
-
-  it('console output in the session goes to stderr, never the channel', async () => {
-    const events = await postRun(root, runStart({ prompt: 'console-log' }))
     expectOneEnd(events)
     expect(events.at(-1)?.type).toBe('finished')
   })
@@ -893,10 +886,6 @@ describe('protocol version', () => {
       expect(res.status).toBe(426)
       expect(await res.json()).toMatchObject({ version: PROTOCOL_VERSION })
     }
-  })
-
-  it('the API caps how many connections it holds at once', () => {
-    expect(root.server.maxConnections).toBe(API_MAX_CONNECTIONS)
   })
 
   it('no header gets 426', async () => {

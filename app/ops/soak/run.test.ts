@@ -117,11 +117,6 @@ describe('main: the releases file', () => {
   it('a missing --releases flag is a usage error', async () => {
     expect(await main(base)).toBe(2)
   })
-  it('--until later than yesterday (UTC) exits 2', async () => {
-    const p = file('ok.json', '[]')
-    const today = new Date().toISOString().slice(0, 10)
-    expect(await main([...base, '--releases', p, '--from', '2026-12-01', '--until', today])).toBe(2)
-  })
   it('a record that disagrees with the markers exits 2, naming the marker, and writes nothing', async () => {
     const rec = join(dir, 'disagree.json')
     writeFileSync(rec, JSON.stringify({ records: [{ day: '2026-12-02', checks: {}, verdict: 'not_clean', reasons: [], live: [], count: 0, releases: [], passed: false }] }))

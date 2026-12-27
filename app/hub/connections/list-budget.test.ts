@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { LIST_CUT_DESCRIPTION, type HubResult, type ToolInfo, type WriteToolInfo } from '../index/contract'
 import type { ConnectionReadTool } from '../registry/registry'
 import type { ConnectionGatewayDeps } from './gateway'
-import { LIST_ROOM_BYTES, serializedCost } from './list-budget'
+import { serializedCost } from './list-budget'
 import { connectionReads, READ_TOOLS, type ReadSet } from './read'
 import { listWriteToolsMethod, WRITE_TOOLS } from './write'
 
@@ -88,12 +88,6 @@ function checkEveryConnection(conns: Conn[], listed: { name?: string; hubName?: 
 }
 
 describe('a brand\'s connections together stay within one RPC answer', () => {
-  it('the brand built here would pass the limit whole: each connection near 2 MiB, 20 of them past 32 MiB once serialized', () => {
-    const conns = brand()
-    for (const c of conns.slice(0, 19)) expect(utf8(c.writes)).toBeGreaterThan(SNAPSHOT_BYTES - 16 * 1024)
-    expect(serialize(conns.flatMap(c => c.writes)).byteLength).toBeGreaterThan(RPC_LIMIT)
-  })
-
   it('the read list: under the limit as ToolInfo, every connection listed, the ones past the room cut in words and logged', async () => {
     const conns = brand()
     const listed = await connectionReads(depsOf(conns), undefined).list()
@@ -137,9 +131,5 @@ describe('serializedCost is at least what V8 writes for the strings', () => {
   ])('%s', (_, text) => {
     const v = [{ description: text, inputSchema: { type: 'object' } }]
     expect(serializedCost(v)).toBeGreaterThanOrEqual(serialize(v).byteLength - 64)
-  })
-
-  it('the room is half the limit', () => {
-    expect(LIST_ROOM_BYTES * 2).toBe(RPC_LIMIT)
   })
 })

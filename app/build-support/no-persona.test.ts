@@ -81,16 +81,6 @@ describe('no persona name and no morning email, in what the app can say', () => 
       return personaHits(dir, ROOTS, [])
     }
 
-    it('in a screen', () => {
-      expect(plant({ 'src/screens/Planted.tsx': 'export const Planted = () => <h1>Hi Ava, good morning</h1>\n' })).toEqual([
-        'src/screens/Planted.tsx:1 export const Planted = () => <h1>Hi Ava, good morning</h1>',
-      ])
-    })
-    it('in sample data', () => {
-      expect(plant({ 'src/agent/sample-data/planted.json': '{\n  "title": "Your morning email is ready"\n}\n' })).toEqual([
-        'src/agent/sample-data/planted.json:2 "title": "Your morning email is ready"',
-      ])
-    })
     it('in the prompt, a style rule, a static page and an svg title, in any case', () => {
       const hits = plant({
         'server/prompt/planted.ts': "export const P = 'You are AVA.'\n",

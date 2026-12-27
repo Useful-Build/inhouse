@@ -88,15 +88,6 @@ describe('the scan sees all of app/ (failure 6)', () => {
     expect(Object.keys(migrations).length).toBeGreaterThan(10)
   })
 
-  it('resolves an import from any folder to the file it names', () => {
-    expect(resolve('server/api/ceiling-store.ts', '../permissions/ceiling.ts')).toBe(WRITER)
-    expect(resolve('server/permissions/x.ts', './ceiling')).toBe(WRITER)
-    expect(resolve('ops/backup/x.ts', '../../server/permissions/ceiling.ts')).toBe(WRITER)
-    expect(resolve('hub/connectors/x/y.ts', '../../../server/permissions/ceiling')).toBe(WRITER)
-    expect(resolve('worker/index.ts', '../server/permissions/ceiling')).toBe(WRITER)
-    expect(resolve('ops/x.ts', 'zod')).toBeNull()
-  })
-
   it("finds a planted import of the writer or the tests' helper from ops, hub, evals, src, worker and test", () => {
     const planted: Record<string, string> = {
       'ops/planted/x.ts': "import { setCeilingStmt } from '../../server/permissions/ceiling.ts'\n",

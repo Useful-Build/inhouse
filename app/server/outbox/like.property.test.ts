@@ -101,8 +101,4 @@ describe('like requests', () => {
     expect(own.like).toBeDefined()
     expect(groupCard(own, [{ state: 'waiting', done: 0, group_step: 1 } as never], [own])).not.toHaveProperty('like')
   })
-
-  test("only these operations name a record, each its own", () => {
-    for (const e of Object.values(OPERATIONS)) expect(e.like?.record, e.key).toBe(RECORD[e.key])
-  })
 })

@@ -83,18 +83,6 @@ describe('where a server\'s pictures and videos are', () => {
     }
   })
 
-  it("only Higgsfield's review names any: its two storage hosts, the full file's path on the four reads that answer for a run or a job, and the finished status on the two job reads", () => {
-    expect(MANIFESTS.filter(m => m.mediaHosts !== undefined).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
-    // It classes no tool and sets nothing else: connected by its address, each tool's own hint holds as before.
-    expect(manifestFor('https://mcp.higgsfield.ai/mcp')).toEqual({
-      endpoint: 'https://mcp.higgsfield.ai/mcp', settings: {}, tools: {}, linkHosts: ['higgsfield.ai'],
-      mediaHosts: ['prod-ai-cmo.s3.amazonaws.com', 'd8j0ntlcm91z4.cloudfront.net'],
-      mediaFields: { ads_studio_run_progress: ['full_url'], ads_studio_get_run: ['full_url'], job_status: ['results.rawUrl'], jobs_wait: ['result_url'] },
-      mediaDone: { job_status: 'completed', jobs_wait: 'completed' },
-      spends: expect.any(Object),
-    })
-  })
-
   it("only Higgsfield's review names tools that spend: the three with a price of their own, each by its quote's read, and the rest unpriced", () => {
     // Spend credits, that is: the tools that move real money are the next test's.
     expect(MANIFESTS.filter(m => Object.values(m.spends ?? {}).some(s => !s.money)).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])

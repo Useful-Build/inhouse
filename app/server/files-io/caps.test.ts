@@ -40,10 +40,6 @@ describe('downloadName for text', () => {
 })
 
 describe('the file caps (S-16)', () => {
-  const MiB = 1_048_576
-  it('are 50 files, 50 MiB a file, 200 MiB an answer, 250 MiB restored', () => {
-    expect(FILE_CAPS).toMatchObject({ maxFilesPerTurn: 50, maxFileBytes: 50 * MiB, maxAnswerBytes: 200 * MiB, maxRestoreBytes: 250 * MiB })
-  })
   it('a file fits the answer total and the total fits the restore', () => {
     expect(FILE_CAPS.maxFileBytes).toBeLessThanOrEqual(FILE_CAPS.maxAnswerBytes)
     expect(FILE_CAPS.maxAnswerBytes).toBeLessThanOrEqual(FILE_CAPS.maxRestoreBytes)

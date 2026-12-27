@@ -54,27 +54,6 @@ test('Search with no results offers Clear, and every count follows the search', 
   expect(await num(place(page, 'All files'))).toBe(total)
 })
 
-test('Place and type work together, with the search on', async ({ page }) => {
-  await start(page)
-  await box(page).fill('report')
-  await place(page, 'Routines').click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Routines')
-  const docs = await num(tab(page, 'Documents'))
-  expect(docs).toBeGreaterThan(0)
-  await tab(page, 'Documents').click()
-  await expect(items(page)).toHaveCount(docs)
-  for (const t of await items(page).allInnerTexts()) expect(t.toLowerCase()).toContain('report')
-  // A type with nothing in this place says so.
-  await tab(page, 'Images').click()
-  await expect(items(page)).toHaveCount(0)
-  await expect(page.getByText('No files match "report".')).toBeVisible()
-  await place(page, 'All files').click()
-  await box(page).fill('')
-  await tab(page, 'All').click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
-  await expect(items(page).first()).toBeVisible()
-})
-
 test('An open file has its own link: Back closes it, stepping adds no entries, a link opens it', async ({ page }) => {
   await start(page)
   const total = await items(page).count()

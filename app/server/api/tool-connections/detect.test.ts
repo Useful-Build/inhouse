@@ -7,7 +7,6 @@
 //  4. a refusal with a listed reason read as success, or a success read as a refusal;
 //  5. a malformed hub answer passes through unchecked.
 import { describe, expect, it } from 'vitest'
-import { fc, test } from '@fast-check/vitest'
 import type { CallerScope, ConnectionActor, DetectResult, HubError, HubResult } from '../../../hub/index/contract.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons.ts'
@@ -182,21 +181,6 @@ describe('every refusal reaches the API as one listed reason (failures 3 and 4)'
       expect(JSON.stringify(body), code).not.toContain('SECRET_TEXT')
     }
   })
-
-  test.prop([fc.string({ maxLength: 60 }), fc.constantFrom<HubError['code']>('connect_refused', 'invalid_args', 'internal', 'not_built', 'upstream_rejected', 'credentials_rejected')], { numRuns: 200 })(
-    'whatever the hub\'s message says, the body holds a code and at most a listed reason',
-    async (text, code) => {
-      const message = `${text}SECRET_TEXT`
-      for (const r of [
-        await detectConnection(call(fakeHub({ detect: refused(message, code) }).hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp' } })),
-        await checkConnection(call(fakeHub({ check: refused(message, code) }).hub, firstAdmin, { params: { id: ID } })),
-      ]) {
-        const body = await json(r)
-        expect(JSON.stringify(body)).not.toContain('SECRET_TEXT')
-        if (body.error.reason !== undefined) expect([...REASONS, 'not_built']).toContain(body.error.reason)
-      }
-    },
-  )
 
   it('reasonOf reads only the text after the first ": ", and only a listed code', () => {
     expect(reasonOf({ code: 'connect_refused', message: 'connect refused by the provider: firewall_page' })).toBe('firewall_page')

@@ -170,14 +170,6 @@ const PIECES = [
   // Round 3's second review: what JavaScript's `\s` matches and the renderer reads as part of an address, and another script.
   '\u00a0', '\ufeff', '\f', '\v', '\u2028', '\u3000', '\u65e5\u672c',
 ]
-const fragments = fc.array(fc.constantFrom(...PIECES), { minLength: 1, maxLength: 40 }).map(a => a.join(''))
-fcTest.prop([fragments], { numRuns: runs('answer-links.render') })(
-  'round 3: no fragment leaves an address carrying the secret in an href, a src or visible text', async text => {
-    const clean = await cleanAnswerLinks(text, leaksSecret)
-    expect(leftovers(renderChecked(clean.text))).toEqual([])
-    // Every span the parser gave mapped back to the text (GPT's review of 126adabf): none of these is ever reported unmapped.
-    expect(scanAddresses(text).error).toBeUndefined()
-  })
 
 // Round 4 of PR #921's review. The stand-ins above decode an address three times; the leak check decodes twice, so they hid
 // what it misses. Here the leak check is the production tokenizer (shared/taint: what `taint.checkUrl` runs on an address

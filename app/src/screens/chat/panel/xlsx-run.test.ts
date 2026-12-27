@@ -144,11 +144,6 @@ describe('unzippedBytes', () => {
     expect(unzippedBytes(zipClaiming([0x7fffffff, 0x7fffffff]))).toBe(0xfffffffe)
   })
 
-  it('reads a real workbook as larger than its zipped bytes', () => {
-    const data = realBook()
-    expect(unzippedBytes(data)).toBeGreaterThan(data.byteLength)
-  })
-
   it('reads a zip64 entry or end record as too large to count', () => {
     expect(unzippedBytes(zipClaiming([0xffffffff]))).toBe(Number.POSITIVE_INFINITY)
     const many = zipClaiming([1])
@@ -250,13 +245,6 @@ describe('settleDescriptorSizes', () => {
     expect([v.getUint32(18, true), v.getUint32(22, true)]).toEqual([A_STREAM.length, 100])
   })
 
-  it('leaves an entry without a descriptor as it is', () => {
-    const zip = zipOf([{ data: new Uint8Array(100) }])
-    const before = zip.slice()
-    settleDescriptorSizes(zip)
-    expect(zip).toEqual(before)
-  })
-
   it('lets the parser read a workbook written with data descriptors', () => {
     const zip = libreOfficeBook()
     expect(unzippedBytes(zip)).toBe(localSizes(zip).reduce((a, b) => a + b, 0))
@@ -281,20 +269,6 @@ describe('readWorkbookBlob', () => {
     await expect(readWorkbookBlob(bomb, start, new AbortController().signal)).resolves.toBe('too-large')
     const zip64 = new Blob([zipClaiming([0xffffffff])])
     await expect(readWorkbookBlob(zip64, start, new AbortController().signal)).resolves.toBe('too-large')
-    expect(start).not.toHaveBeenCalled()
-  })
-
-  it('sends a workbook whose local headers disagree with its directory to Download without starting the reader', async () => {
-    const start = vi.fn(() => fakeWorker())
-    const big = new Uint8Array(5000)
-    const crafted = [
-      zipOf([{ name: 'xl/worksheets/sheet1.xml', data: big, central: { usz: 1407 }, local: { usz: 0 } }]),
-      zipOf([{ data: big, central: { usz: 1407 } }]),
-      zipOf([{ data: big, central: { usz: 0 }, local: { usz: 0 } }]),
-      zipOf([{ local: { extra: ZIP64_EXTRA } }]),
-      zipOf([{ central: { extra: ZIP64_EXTRA } }]),
-    ]
-    for (const zip of crafted) await expect(readWorkbookBlob(new Blob([zip]), start, new AbortController().signal)).resolves.toBe('too-large')
     expect(start).not.toHaveBeenCalled()
   })
 

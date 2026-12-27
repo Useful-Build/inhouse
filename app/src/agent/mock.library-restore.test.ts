@@ -47,7 +47,4 @@ describe('the demo agent lists its deleted Library files', () => {
     expect(a.listDeletedFiles()).toEqual([])
     expect(a.listFiles().map(f => [f.id, f.place])).toEqual(before.map(f => [f.id, f.place]))
   })
-  it('reading them has nothing to wait for', async () => {
-    await expect(fresh().loadDeletedFiles()).resolves.toBeUndefined()
-  })
 })

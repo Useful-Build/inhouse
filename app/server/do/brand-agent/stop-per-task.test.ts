@@ -347,18 +347,6 @@ describe('Delete, then Stop while the saved answer is on its way (failure 3)', (
       expect(await isLive(what.file)).toBe(!again)
     }
   }))
-
-  it('Delete chosen after the Stop, however slow to arrive, goes ahead', () => inAgent(async h => {
-    const { turnId } = await liveTurn(h)
-    const what = await aDelete()
-    await asks(h, turnId, what, 2, false)
-    expect(h.core.interrupt(turnId, by)).toEqual({ ok: true })
-    h.push(turnId, ev.success(), ev.released(cp(2)))
-    await settle()
-    h.clock.now += SEC
-    expect(await rerun(h, await answered(h, turnId, what), what)).toMatchObject({ answer: 'Delete' })
-    expect(await isLive(what.file)).toBe(false)
-  }))
 })
 
 describe('the stopped turn itself (failure 5)', () => {

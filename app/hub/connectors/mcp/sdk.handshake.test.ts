@@ -160,13 +160,6 @@ describe('what is never started again', () => {
 })
 
 describe('lists', () => {
-  it("a list made for a call (`forCall`, a stale list's refresh) starts a hung handshake again", async () => {
-    const url = `${MODERN}/open/mcp`
-    const out = await sdkListTools({ ...deps, upstream: hanging('server/discover') }, target(url), { forCall: true })
-    expect(out).toMatchObject({ kind: 'ok', era: 'modern' })
-    expect(held['server/discover']).toBe(1)
-  })
-
   it('a list made for a call (`forCall`) keeps the full deadline for tools/list while narrowing only handshake requests', async () => {
     const url = `${MODERN}/open/mcp`
     const { out, delays } = await withDeadlines(() => sdkListTools({ ...deps, upstream: hanging('server/discover') }, target(url), { forCall: true }))

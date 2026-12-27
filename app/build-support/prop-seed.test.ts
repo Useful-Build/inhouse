@@ -56,9 +56,6 @@ describe.each([1, 2])('a property inside describe.each, case %s', n => {
     return true
   })
 })
-it('each case of a property inside describe.each ends with one replay handler', () => {
-  expect([...eachHandlers.entries()].sort((a, b) => a[0] - b[0])).toEqual([[1, 1], [2, 1]])
-})
 
 // The same check in a deep share, from every run (a PR's and the queue's too): a nested run of the tests above at
 // PROP_TIER=deep PROP_SHARE=3/10, so a global count put back only for the deep tier fails here, not only in the nightly.

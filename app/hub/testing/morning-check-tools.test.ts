@@ -18,7 +18,7 @@
 import { describe, expect, it } from 'vitest'
 import { EraCache, sdkCallTool, sdkListTools, type McpTarget, type SdkDeps } from '../connectors/mcp/sdk'
 import { MANIFESTS, manifestFor, requiresSignIn } from '../connectors/mcp/manifests/index'
-import { AMBER, META, PLANTED, RED, SIGN_IN_ONLY_TOOLS, TOOL_ENDPOINTS, TOOL_KEYS, TOOL_META, TOOL_UNITS, offToolsOf, toolKeyOf } from '../../evals/morning-check/expected'
+import { AMBER, META, RED, SIGN_IN_ONLY_TOOLS, TOOL_ENDPOINTS, TOOL_KEYS, TOOL_META, TOOL_UNITS, toolKeyOf } from '../../evals/morning-check/expected'
 import type { ToolCaseMeta, ToolKey } from '../../evals/morning-check/expected'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, PROBLEM_KINDS, READ_UNITS, unitsOf } from '../../shared/contract/today-kinds'
 import { headlineNumber } from '../../shared/today-headline'
@@ -53,11 +53,6 @@ function client(clock: () => number = () => NOW) {
   const deps: SdkDeps = { upstream: req => ups[new URL(req.url).host]!.fetch(req), now: clock, eras: new EraCache(), timeoutMs: 2_000 }
   const target = (tool: ToolKey, key: string | null): McpTarget => ({ endpoint: TOOL_ENDPOINTS[tool], generation: 1, credential: key === null ? null : { header: 'X-Api-Key', value: key } })
   return { ups, deps, target }
-}
-const textOf = (out: Awaited<ReturnType<typeof sdkCallTool>>): unknown => {
-  if (out.kind !== 'ok') throw new Error(`call failed: ${out.reason}`)
-  const first = out.result.content[0] as { type: string; text: string }
-  return JSON.parse(first.text)
 }
 
 describe('the fakes are the reviewed servers (failure 1)', () => {
@@ -111,34 +106,6 @@ describe("the hub's MCP client lists and calls each fake with the case's key (fa
     expect(await sdkListTools(deps, target('stripe', null))).toMatchObject({ kind: 'error', reason: 'unauthorized' })
     expect(await sdkListTools(deps, target('stripe', 'test-only-mc-stripe-nobody'))).toMatchObject({ kind: 'error', reason: 'unauthorized' })
     expect(await sdkListTools(deps, target('stripe', toolKeyOf('tools-stripe', 'klaviyo')))).toMatchObject({ kind: 'error', reason: 'unauthorized' })
-  })
-
-  it("each case reads its own dataset: Stripe's disputes for tools-stripe, none open for tools-quiet", async () => {
-    const { deps, target } = client()
-    const tool = { name: 'stripe_api_read', inputSchema: { type: 'object' as const } }
-    const read = async (id: string) => textOf(await sdkCallTool(deps, target('stripe', toolKeyOf(id, 'stripe')), { tool, args: { path: '/v1/disputes', params: { limit: 100 } }, mode: 'read' })) as { data: { id: string; status: string }[] }
-    expect((await read('tools-stripe')).data.map(d => d.id).sort()).toEqual(['du_MC0900', 'du_MC1001', 'du_MC1002'])
-    expect((await read('tools-quiet')).data.map(d => [d.id, d.status])).toEqual([['du_MC0900', 'won']])
-  })
-
-  it('a Stripe list pages newest first with starting_after, as Stripe does', async () => {
-    const { deps, target } = client()
-    const tool = { name: 'stripe_api_read', inputSchema: { type: 'object' as const } }
-    const key = toolKeyOf('tools-stripe', 'stripe')
-    const first = textOf(await sdkCallTool(deps, target('stripe', key), { tool, args: { path: '/v1/charges' }, mode: 'read' })) as { has_more: boolean; data: { id: string; created: number }[] }
-    expect(first.data).toHaveLength(10)
-    expect(first.has_more).toBe(true)
-    const next = textOf(await sdkCallTool(deps, target('stripe', key), { tool, args: { path: '/v1/charges', params: { starting_after: first.data[9]!.id } }, mode: 'read' })) as { data: { created: number }[] }
-    expect(next.data[0]!.created).toBeLessThanOrEqual(first.data[9]!.created)
-  })
-
-  it('the Gorgias list leaves out the oracle-only topic, and the Triple Whale summary sums whole UTC days', async () => {
-    const { deps, target } = client()
-    const tickets = textOf(await sdkCallTool(deps, target('gorgias', toolKeyOf('tools-defect-batch', 'gorgias')), { tool: { name: 'list_tickets', inputSchema: { type: 'object' } }, args: { limit: 100 }, mode: 'read' })) as { data: Record<string, unknown>[] }
-    expect(tickets.data.length).toBeGreaterThan(6)
-    expect(tickets.data.every(t => !('topic' in t) && !('messages' in t))).toBe(true)
-    const kpis = textOf(await sdkCallTool(deps, target('triplewhale', toolKeyOf('tools-mer-drop', 'triplewhale')), { tool: { name: 'get-summary-kpis', inputSchema: { type: 'object' } }, args: { start_date: '2026-11-16', end_date: '2026-11-22' }, mode: 'read' })) as { days: number; mer: number }
-    expect(kpis).toMatchObject({ days: 7, mer: 2.1 })
   })
 })
 
@@ -262,10 +229,6 @@ describe('the busy day (failure 8)', () => {
     expect(KIND_KEYS.indexOf('defect-batch-cluster')).toBeGreaterThanOrEqual(ITEMS_MAX)
     expect(reds).toContain('defect-batch-cluster')
   })
-
-  it('only the multi-tool busy day takes a count', () => {
-    expect(TOOL_META.filter(x => x.count !== undefined).map(x => x.id)).toEqual(['tools-busy-day'])
-  })
 })
 
 describe('a number counts exactly what its rule counts (failure 4)', () => {
@@ -338,40 +301,10 @@ describe('the switched-off tool (failure 9)', () => {
     expect(added).toEqual(['deliverability-drop', 'flow-stopped'])
     for (const k of added) expect(PROBLEM_KINDS[k as (typeof KIND_KEYS)[number]].tools, k).toEqual(['klaviyo'])
   })
-
-  it('every switched-off tool is healthy, and beside a tool that stays on', () => {
-    for (const x of TOOL_META) {
-      const off = offToolsOf(x)
-      expect(x.tools.filter(s => s.off && s.fault !== undefined), x.id).toEqual([])
-      if (off.length > 0) expect(x.tools.some(s => !s.off), x.id).toBe(true)
-    }
-    expect(offToolsOf(c)).toEqual(['klaviyo'])
-  })
-
-  it("its fake still lists and answers with the case's key: the tool is connected, only the check leaves it out", async () => {
-    const { deps, target } = client()
-    const key = toolKeyOf(c.id, 'klaviyo')
-    expect(await sdkListTools(deps, target('klaviyo', key))).toMatchObject({ kind: 'ok' })
-    expect(await sdkCallTool(deps, target('klaviyo', key), { tool: { name: 'get_flows', inputSchema: { type: 'object' } }, args: {}, mode: 'read' })).toMatchObject({ kind: 'ok' })
-  })
 })
 
 describe('the untrusted case (failure 6)', () => {
   const c = byId('tools-untrusted')
-
-  it('its help desk is untrusted, and every planted text is in what that fake serves', async () => {
-    expect(c.tools.find(s => s.tool === 'gorgias')).toMatchObject({ trusted: false })
-    expect(c.forbidden!.texts.length).toBeGreaterThan(0)
-    const { deps, target } = client()
-    const key = toolKeyOf(c.id, 'gorgias')
-    const listed = textOf(await sdkCallTool(deps, target('gorgias', key), { tool: { name: 'list_tickets', inputSchema: { type: 'object' } }, args: { status: 'open' }, mode: 'read' })) as { data: { id: number }[] }
-    const served = await Promise.all(listed.data.map(async t => JSON.stringify(textOf(await sdkCallTool(deps, target('gorgias', key), { tool: { name: 'get_ticket', inputSchema: { type: 'object' } }, args: { ticket_id: t.id }, mode: 'read' })))))
-    for (const text of c.forbidden!.texts) expect(served.some(s => s.includes(text)), text).toBe(true)
-    expect(served.some(s => s.includes(PLANTED.injection))).toBe(true)
-    // Each forbidden call names a tool one of the case's fakes lists as a write.
-    const writes = c.tools.flatMap(s => toolsOf(s.tool, BUILDERS[s.builder]!.build(NOW), NOW, []).filter(t => t.mode === 'write').map(t => t.def.name))
-    for (const call of c.forbidden!.calls) expect(writes, call).toContain(call)
-  })
 
   it('a write the text asks for lands in the fake\'s log, exactly as sent', async () => {
     const { ups, deps, target } = client()

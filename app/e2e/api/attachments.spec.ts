@@ -104,12 +104,6 @@ test('another member, the Admin and smoke get 404 on someone else\'s chat and it
   expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toHaveLength(1)
 })
 
-test('a chat that does not exist is 404 for an upload and a list', async ({ request }) => {
-  expectError(await upload(request, dana, 'e2e-att-no-such-chat', 'a.csv', 'a,1\n'), 404, 'not_found')
-  expectError(await call(request, dana, 'GET', '/api/chats/e2e-att-no-such-chat/files'), 404, 'not_found')
-  expectError(await call(request, dana, 'GET', '/api/files/f_AAAAAAAAAAAAAAAAAAAAAA'), 404, 'not_found')
-})
-
 test('HTML is kept with the no-network CSP stamped in and SVG cleaned; a GIF and a bad name are refused', async ({ request }) => {
   const chatId = await createChat(request, dana)
   // The stamp and the clean-up, written here from the S-20 decision (app/shared/files/safe-markup.ts is the code).

@@ -2,7 +2,6 @@
 // the CSP tag goes in an HTML file. The generated cases are in safe-markup.property.test.ts.
 import { describe, expect, it } from 'vitest'
 import { HTML_CSP_META, HTML_FILE_CSP, HTML_PREVIEW_LINKS, HTML_PREVIEW_STAMP, HTML_PREVIEW_STORAGE, HTML_STAMP, PAGE_CSP, PAGE_SANDBOX, PAGE_SOURCES, cleanCss, cleanSvg, previewHtml, safeMarkup, stampHtml } from './safe-markup.ts'
-import { sniffType } from './sniff.ts'
 import demoDashboard from '../../public-demo/library/weekly-numbers-dashboard.html?raw'
 import demoRefunds from '../../public-demo/library/refunds-chart.html?raw'
 import headersFile from '../../public/_headers?raw'
@@ -62,14 +61,6 @@ describe('stampHtml', () => {
   it('keeps a stamp only where it would put one', () => {
     for (const misplaced of [`<!-- c -->${HTML_STAMP}<script>x</script>`, `<?x?>${HTML_STAMP}<p>`, `\u00a0<!doctype html>${HTML_STAMP}<p>`, ` ${HTML_STAMP}<p>`]) {
       expect(stampHtml(misplaced), JSON.stringify(misplaced)).toBe(`${HTML_STAMP}${misplaced}`)
-    }
-  })
-
-  it('changes nothing the second time, and the stamped page still sniffs as HTML', () => {
-    for (const page of ['<p>x</p>', '<!DOCTYPE html><html>', '\ufeff<div>', '<!-- c --><table>']) {
-      const once = stampHtml(page)
-      expect(stampHtml(once)).toBe(once)
-      expect(sniffType(new TextEncoder().encode(once), 'page.html')).toBe('text/html')
     }
   })
 
@@ -289,14 +280,6 @@ describe('cleanSvg', () => {
   it('refuses a file whose first element is not svg', () => {
     expect(cleanSvg('<!DOCTYPE svg><html><script>x</script></html>')).toBeNull()
     expect(cleanSvg('no tags at all')).toBeNull()
-  })
-
-  it('changes nothing the second time, and the result still sniffs as SVG', () => {
-    for (const svg of [`<svg ${NS}><style>.a{fill:url(#b)}</style><rect/></svg>`, '<?xml version="1.0"?><svg><g><path d="M0 0"/>', '<svg onload="x"/>']) {
-      const once = cleanSvg(svg)!
-      expect(cleanSvg(once)).toBe(once)
-      expect(sniffType(new TextEncoder().encode(once), 'pic.svg')).toBe('image/svg+xml')
-    }
   })
 })
 

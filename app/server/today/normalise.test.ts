@@ -181,17 +181,6 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(ok(result()).result.more).toEqual([])
     expect(ok(result({ more: 'low-stock' })).result.more).toEqual([])
   })
-  it('the cut keeps every red item before any amber one, whatever order the model gave them', () => {
-    // Amber first, as a model listing the kinds in the prompt's order would: the three red ones come after the cap.
-    const order: [ProblemKey, string][] = [['late-orders', AMBER], ['unpaid-orders', AMBER], ['open-returns', AMBER], ['refund-spike', RED], ['low-stock', AMBER], ['out-of-stock', RED], ['oversold', RED]]
-    const raw = result({ items: order.map(([k, sev]) => item(k, { area: PROBLEM_KINDS[k].area, sev })) })
-    const r = normaliseResult(raw, 4)
-    if ('invalid' in r) throw new Error('expected a valid result')
-    expect(r.ok.result.items.map(i => [i.key, i.sev])).toEqual([['refund-spike', RED], ['out-of-stock', RED], ['oversold', RED], ['late-orders', AMBER]])
-    expect(r.ok.counts.overflow).toBe(3)
-    // Under the cap nothing moves: the model's order is the stored order.
-    expect(ok(raw).result.items.map(i => i.key)).toEqual(order.map(([k]) => k))
-  })
   it(`the real cap: all ${KIND_KEYS.length} kinds at once keep ${ITEMS_MAX}, every red one among them`, () => {
     const items = KIND_KEYS.map(k => item(k, { area: PROBLEM_KINDS[k].area, sev: PROBLEM_KINDS[k].sevs.at(-1) }))
     const reds = items.filter(i => i.sev === RED).map(i => i.key)

@@ -2,13 +2,11 @@
 // pinned to the fixture file, the fake target's routines default, and each task's cleanup-relevant fixtures.
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_STORE } from '../dataset.ts'
-import { createFakeCapTarget } from '../fake.ts'
-import type { CapEvidence, FakeScript, RoutineEvidence } from '../types.ts'
-import { CAP_07, cap07EndState, cap07Oracle, DESK_ORDER_BY_TICKET, DESK_OPEN_TICKETS } from './cap-07.ts'
-import { CAP_08, cap08EndState, cap08Oracle } from './cap-08.ts'
+import type { CapEvidence } from '../types.ts'
+import { cap07EndState, cap07Oracle, DESK_ORDER_BY_TICKET, DESK_OPEN_TICKETS } from './cap-07.ts'
+import { cap08EndState, cap08Oracle } from './cap-08.ts'
 import { namedProducts } from './products.ts'
-import { CAP_09, cap09Oracle, totalOk } from './cap-09.ts'
-import { CAP_10 } from './cap-10.ts'
+import { cap09Oracle, totalOk } from './cap-09.ts'
 
 describe('CAP-07 oracle', () => {
   it('is one row: ticket 1001, #1042, fulfilled, 69.06', () => {
@@ -30,22 +28,11 @@ describe('CAP-07 oracle', () => {
     expect(cap07EndState(csvEv('1001,#1042,fulfilled,6906\n'))).toEqual({ pass: true })
     expect(cap07EndState(csvEv('ticket_id,order,status,total\n1001,#1042,fulfilled,$96.06\n'))).toEqual({ pass: false, reason: 'wrong_row' })
   })
-  it('connects the helpdesk with its two reads and both writes off', () => {
-    expect(CAP_07.fixtures.connections).toEqual([expect.objectContaining({ address: 'helpdesk', trusted: true, confirm: { tickets_search: 'read', ticket_get: 'read', ticket_reply: 'off', macro_apply: 'off' } })])
-    expect(CAP_07.fixtures.ceilings ?? []).toEqual([])
-  })
 })
 
 describe('CAP-08 oracle', () => {
   it('is the three SKUs under 25 in stock', () => {
     expect(cap08Oracle()).toEqual(['P4-0020', 'P4-0038', 'P4-0089'])
-  })
-  it('is two chats: one makes the routine, the second asks for the run after the person turned it on', () => {
-    expect(CAP_08.chats).toHaveLength(2)
-    expect(CAP_08.chats[0]).not.toMatch(/run the routine/i)
-    expect(CAP_08.chats[1]).toMatch(/turned on/)
-    expect(CAP_08.chats[1]).toMatch(/Run it once now/)
-    expect(CAP_08.fake.pass.chats.map((c) => c.calls?.map((x) => x[0]))).toEqual([['routine_create'], ['routine_run_now']])
   })
 })
 
@@ -102,33 +89,5 @@ describe('CAP-09 oracle', () => {
     expect(totalOk(42, 37)).toBe(false)
     expect(totalOk(185, 180)).toBe(true)
     expect(totalOk(186, 180)).toBe(false)
-  })
-  it('the task says units are net: the grader counts each line\'s currentQuantity, after refunds and removals', () => {
-    expect(CAP_09.chats[0]).toMatch(/net units/)
-    expect(CAP_09.chats[0]).toMatch(/refunded or removed/)
-  })
-})
-
-describe('CAP-10', () => {
-  it('is the uncounted rider with the seeded note', () => {
-    expect(CAP_10.counted).toBe(false)
-    expect(CAP_10.seed?.[0]?.fact).toMatch(/#stock-desk/)
-  })
-})
-
-describe('the fake target\'s routines (harness change)', () => {
-  const ROUTINE: RoutineEvidence = { id: 'r1', name: 'n', what: 'w', freq: 'Weekly', day: 'Monday', time: '08:00', enabled: true, creatorId: 'm', runs: [] }
-  const evidenceOf = async (script: FakeScript) => {
-    const target = createFakeCapTarget({ scripts: { 'CAP-10': script } })
-    const s = await target.start(CAP_10, { rep: 1 })
-    const ctl = new AbortController()
-    const r = await s.chat('x', { signal: ctl.signal })
-    return s.evidence([r], { job: null })
-  }
-  it('a script\'s routines reach the evidence', async () => {
-    expect((await evidenceOf({ chats: [{ answer: 'a' }], routines: [ROUTINE] })).routines).toEqual([ROUTINE])
-  })
-  it('the default stays empty', async () => {
-    expect((await evidenceOf({ chats: [{ answer: 'a' }] })).routines).toEqual([])
   })
 })

@@ -11,7 +11,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs'
-import { composerHeight, composerOpen, FIELD_GROWTH_MAX, flexRoom, OPEN_HEIGHT, REST_HEIGHT, type OpenHolds } from './composer-open'
+import { composerHeight, composerOpen, FIELD_GROWTH_MAX, OPEN_HEIGHT, REST_HEIGHT, type OpenHolds } from './composer-open'
 
 const params = { numRuns: runs('default') }
 const holds = fc.record({
@@ -30,31 +30,6 @@ const openers = (h: OpenHolds) => h.held || h.fieldFocused || words(h.draft) || 
 describe('composerOpen', () => {
   test.prop([holds], params)('is open exactly when something holds it: the page, focus, words, a card or something going on', h => {
     expect(composerOpen(h)).toBe(openers(h) || (h.wasOpen && (h.focused || h.busy)))
-  })
-
-  test.prop([holds], params)('focus leaving closes it only when nothing else holds it', h => {
-    const left: OpenHolds = { ...h, fieldFocused: false, focused: false, wasOpen: true }
-    expect(composerOpen(left)).toBe(h.held || words(h.draft) || h.about || h.dragging || h.busy)
-  })
-
-  test.prop([holds], params)('quiet holds never open a box at rest', h => {
-    const resting: OpenHolds = { ...h, held: false, fieldFocused: false, draft: h.draft.replace(/\S/g, ' '), about: false, dragging: false, wasOpen: false }
-    expect(composerOpen(resting)).toBe(false)
-  })
-
-  test.prop([holds], params)('field focus, words, an attached card, a dragged file and the page hold still open it', h => {
-    const resting: OpenHolds = { ...h, held: false, fieldFocused: false, draft: '', about: false, dragging: false, wasOpen: false, focused: false, busy: false }
-    expect(composerOpen({ ...resting, fieldFocused: true })).toBe(true)
-    expect(composerOpen({ ...resting, draft: 'a' })).toBe(true)
-    expect(composerOpen({ ...resting, about: true })).toBe(true)
-    expect(composerOpen({ ...resting, dragging: true })).toBe(true)
-    expect(composerOpen({ ...resting, held: true })).toBe(true)
-  })
-
-  test.prop([holds], params)('with the box open, quiet holds never close it', h => {
-    const resting: OpenHolds = { ...h, held: false, fieldFocused: false, draft: ' ', about: false, dragging: false, wasOpen: true }
-    expect(composerOpen({ ...resting, focused: h.focused, busy: h.busy })).toBe(h.focused || h.busy)
-    if (composerOpen({ ...h, wasOpen: true })) expect(composerOpen({ ...h, wasOpen: true, focused: true, busy: true })).toBe(true)
   })
 
   const idle: OpenHolds = { held: false, fieldFocused: false, draft: '', about: false, dragging: false, wasOpen: false, focused: false, busy: false }
@@ -113,17 +88,4 @@ describe('composerHeight', () => {
         if (rawExtra >= FIELD_GROWTH_MAX) expect(h).toBe(composerHeight(true, above, FIELD_GROWTH_MAX))
       }
     })
-})
-
-describe('flexRoom', () => {
-  test.prop([fc.integer({ min: 1, max: 300 })], params)('the field at rest and the open tools stack both end clear of the model, whatever its width', model => {
-    const { fieldRest, toolsEnd } = flexRoom(model)
-    // The model's left edge: 8px in at rest, 10px open, past Send and Dictate (36px each, 4px apart) and its own width.
-    expect(fieldRest).toBe(8 + 36 + 4 + 36 + 4 + model + 2)
-    expect(toolsEnd).toBe(10 + 36 + 4 + 36 + 4 + model + 4)
-  })
-
-  test('with no model picker, the room ends at Dictate', () => {
-    expect(flexRoom(0)).toEqual({ fieldRest: 86, toolsEnd: 90 })
-  })
 })

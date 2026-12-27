@@ -23,7 +23,6 @@ import type { HubResult, PostNoticeRequest } from '../../hub/index/contract.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { notifyDeps } from '../mcp/tools/notifications/deps.ts'
 import { NotificationSendInput, notificationSend } from '../mcp/tools/notifications/send.ts'
-import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import { renderNotice } from '../notices/render.ts'
 import { noticeReader } from '../notices/read.ts'
 import type { NoticeRow } from '../notices/read.ts'
@@ -774,26 +773,5 @@ describe('test 11: sendSystemNotice', () => {
     // The agent's post is untouched by the system's 50: it's still proposed through the outbox.
     const a = await notifyAgent(ctxOf(fakeLeg().leg, s.nowMs), scopeOf(s), msg())
     expect(a.recipients[0]!.outcome).toBe('asked')
-  })
-})
-
-describe("the eleven template rows in P4's table (revision 3.3)", () => {
-  it('match a hand-copied list: template, title, maximum', () => {
-    const ROWS: [string, string, number][] = [
-      ['notify_message', 'Message from your Inhouse agent', 3122], ['notify_report', 'Report from your Inhouse agent', 3122],
-      ['notify_chat_message', 'Message from your Inhouse agent', 3122], ['notify_chat_report', 'Report from your Inhouse agent', 3122],
-      ['notify_routine_message', 'Message from your Inhouse agent', 3122], ['notify_routine_report', 'Report from your Inhouse agent', 3122],
-      ['approval_waiting', 'Approval waiting', 300], ['approval_lapsed', 'Approval sent back', 300], ['approval_sent', 'Approved action sent', 300],
-      ['approval_failed', 'An approved change was stopped', 300], ['needs_check', 'A send needs a check', 300], ['approval_expired', 'An approval expired', 300],
-      ['restore_reconciled', 'Sends checked after a restore', 300], ['question_waiting', 'A question is waiting', 300], ['question_closed', 'A question was closed', 300],
-      ['memory_decided', 'An admin decided on your team memory', 2400],
-      ['spend_alert', 'Monthly spending reached your alert level', 300],
-    ]
-    for (const [template, title, max] of ROWS) expect([NOTICE_TEMPLATES[template]?.text, NOTICE_TEMPLATES[template]?.body?.max], template).toEqual([title, max])
-    // Team memory's notice to the admins is its title alone.
-    expect(NOTICE_TEMPLATES.memory_waiting).toMatchObject({ text: 'Team memory is waiting for approval', fields: {} })
-    expect(NOTICE_TEMPLATES.memory_waiting).not.toHaveProperty('body')
-    // Every other row with a body is Stage 1 M1-B's stopped-job notice (bell only; its line is the server's own).
-    expect(Object.entries(NOTICE_TEMPLATES).filter(([, t]) => t.body).map(([k]) => k).sort()).toEqual([...ROWS.map(([k]) => k), 'job_stopped'].sort())
   })
 })

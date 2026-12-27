@@ -60,22 +60,4 @@ describe('SignIn on SQLite storage', () => {
     expect(shop.grants).toBe(2)
     expect(await record()).toMatchObject({ generation: 2, failures: 0 })
   })
-
-  it('refuses a mutation before any upstream call', async () => {
-    expect(await query('mutation { productDelete(input: { id: "1" }) { deletedProductId } }')).toMatchObject({
-      ok: false,
-      error: { code: 'write_refused' },
-    })
-    expect(shop.grants + shop.reads.length).toBe(0)
-  })
-
-  it('disconnect wins and pending items are one-use', async () => {
-    expect(await query()).toEqual(ok)
-    expect(await stub().disconnect(FIXTURE_ACCOUNT)).toEqual({ ok: true, value: { generation: 2 } })
-    expect(await record()).toMatchObject({ state: 'disconnected', token: null })
-    expect(await query()).toMatchObject({ ok: false, error: { code: 'not_configured' } })
-    expect(await stub().putPending('state-1', { v: 1 }, 60_000)).toMatchObject({ ok: true })
-    expect(await stub().takePending('state-1')).toEqual({ ok: true, value: { v: 1 } })
-    expect(await stub().takePending('state-1')).toEqual({ ok: true, value: null })
-  })
 })

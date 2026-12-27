@@ -219,15 +219,6 @@ describe('chart tokens in index.css', () => {
 })
 
 describe('seriesColors', () => {
-  test('assigns palette slots in order', () => {
-    expect(seriesColors('brand', ['Web', 'App', 'Store'])).toEqual({
-      Web: 'var(--app-chart-brand-1)',
-      App: 'var(--app-chart-brand-2)',
-      Store: 'var(--app-chart-brand-3)',
-    })
-    expect(seriesColors('warm', ['Only'])).toEqual({ Only: 'var(--app-chart-warm-1)' })
-  })
-
   test('an override named colour wins over the slot, at any position', () => {
     expect(seriesColors('brand', ['Web', 'App'], { Web: 'teal', App: 'coral' })).toEqual({
       Web: 'var(--app-chart-teal)',
@@ -242,15 +233,6 @@ describe('seriesColors', () => {
     expect(colors.g).toBe('var(--app-chart-grey)')
     // An override still applies past the end.
     expect(seriesColors('soft', names, { g: 'red' }).g).toBe('var(--app-chart-red)')
-  })
-
-  test('a series keeps its colour when another is hidden, as long as every series is passed in order', () => {
-    const all = seriesColors('brand', ['Web', 'App', 'Store'])
-    const visible = { Web: all.Web, Store: all.Store }
-    expect(visible).toEqual({
-      Web: 'var(--app-chart-brand-1)',
-      Store: 'var(--app-chart-brand-3)',
-    })
   })
 
   test('a series named like an Object member gets its colour like any other', () => {

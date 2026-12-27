@@ -127,31 +127,6 @@ describe('pause hooks (P6 ask 3, failure 2)', () => {
     expect(h.core.pauseState().paused).toBe(true)
     expect(await h.submit('c-anchor', 'key-anch01')).toEqual({ refused: { code: 'forbidden', reason: 'paused' } })
   }))
-
-  it('TaskContext.paused reads the stored flag at each access', () => {
-    const seen: boolean[] = []
-    return inAgent(async h => {
-      h.sched.schedule({ id: 'probe', kind: 'probe', dueAtMs: h.clock.now })
-      await h.tick(SEC)
-      await h.core.pause(ADMIN)
-      h.sched.schedule({ id: 'probe', kind: 'probe', dueAtMs: h.clock.now })
-      await h.tick(SEC)
-      expect(seen).toEqual([false, true, true, false])
-    }, {
-      handlers: {
-        probe: async (_t, ctx) => {
-          seen.push(ctx.paused)
-          if (ctx.paused) {
-            // Read again after a change in the same task: never a value captured when the context was built.
-            seen.push(ctx.paused)
-            await (ctx.agent as unknown as Harness['core']).resume(ADMIN)
-            seen.push(ctx.paused)
-          }
-          return { done: true }
-        },
-      },
-    })
-  })
 })
 
 describe('onDeferred through deferred-hook:<questionId> (P6 ask 4, failure 3)', () => {

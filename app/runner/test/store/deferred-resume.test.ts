@@ -93,13 +93,6 @@ describe('a deferred call across a container restart (Stage 1, N16), the real CL
     expect(r.model.misses).toEqual([])
   }, 120_000)
 
-  it('the control: a plain "" resume runs the call, then adds an empty turn of its own (a second model call and result)', async () => {
-    const r = await deferThenResume({ tool: 'Read', id: READ_ID, input: { file_path: '/etc/hostname' }, plain: true })
-    expect(r.second.filter((l) => 'hook' in l)).toEqual([{ hook: READ_ID, defer: false }])
-    expect(r.second.filter((l) => 'result' in l).length).toBeGreaterThan(1)
-    expect(r.model.misses.length).toBeGreaterThan(0)
-  }, 120_000)
-
   it("an MCP call run again carries the CLI's _meta tool use id", async () => {
     const calls: unknown[] = []
     const mcp = await mcpServer(calls)

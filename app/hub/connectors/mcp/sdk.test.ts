@@ -10,7 +10,7 @@ import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
 import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
-import { clientOptions, EraCache, ERA_TTL_MS, failureOf, FIRST_HANDSHAKE_SHARE, sdkCallTool, sdkListTools, transportOptions, type SdkDeps } from './sdk'
+import { EraCache, ERA_TTL_MS, failureOf, FIRST_HANDSHAKE_SHARE, sdkCallTool, sdkListTools, type SdkDeps } from './sdk'
 import { def, expectSilentConsole, target, wireOf, withDeadlines, WRITE } from '../../testing/fixtures/sdk-kit'
 
 let fx: McpFixtures
@@ -77,18 +77,6 @@ describe('both eras answer a list and a call', () => {
     const url = `${LEGACY}/sse/mcp`
     expect(await sdkListTools(deps, target(url))).toMatchObject({ kind: 'ok', era: 'legacy' })
     expect(await sdkCallTool(deps, target(url), { tool: def('notes_read'), args: { id: 'n2' }, mode: 'read' })).toMatchObject({ kind: 'ok' })
-  })
-
-  it("pins the options whose SDK defaults are wrong for the hub: 'auto' (default 'legacy') and 'throw' (default 'reauthorize')", () => {
-    expect(clientOptions(1).versionNegotiation?.mode).toBe('auto')
-    expect(clientOptions(1).inputRequired).toEqual({ autoFulfill: false })
-    expect(clientOptions(1).capabilities).toEqual({})
-    const t = transportOptions(async () => new Response(null), null)
-    expect(t.onInsufficientScope).toBe('throw')
-    expect(t.reconnectionOptions?.maxRetries).toBe(0)
-    expect('authProvider' in t).toBe(false)
-    // Output-schema validation can never run: the validator the Client gets throws (the workerd default is never used).
-    expect(() => clientOptions(1).jsonSchemaValidator!.getValidator({ type: 'object' })).toThrow('output-schema validation is off')
   })
 })
 

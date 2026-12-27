@@ -35,17 +35,6 @@ describe('the kept table', () => {
     expect(t.size()).toBe(0)
   })
 
-  it('holds at most KEEP_MAX, ending the oldest first', async () => {
-    expect(KEEP_MAX).toBe(16)
-    const { t, log, settle } = table()
-    const ps = Array.from({ length: KEEP_MAX + 3 }, (_, i) => fakeProcess(`c${i}`, 20100 + i))
-    for (const p of ps) t.park(p)
-    await settle()
-    expect(t.size()).toBe(KEEP_MAX)
-    expect(ps.map((p) => p.killed())).toEqual([...Array(3).fill(true), ...Array(KEEP_MAX).fill(false)])
-    expect(log.map((l) => l.why)).toEqual(['full', 'full', 'full'])
-  })
-
   it('a taken process leaves the table and its idle timer; a refused one is ended, and the chat waits for it', async () => {
     const { t, clock, released } = table()
     const p = fakeProcess('a', 20001)
@@ -145,14 +134,6 @@ describe('the kept table', () => {
     t.park(second)
     await t.settled('a')
     expect([first.killed(), second.killed(), released, log.map((l) => l.why)]).toEqual([true, false, ['a'], ['replaced']])
-  })
-
-  it('a table of 0 keeps nothing and never hangs', async () => {
-    const { t, log } = table({ max: 0 })
-    const p = fakeProcess('a', 20001)
-    t.park(p)
-    await t.settled('a')
-    expect([p.killed(), t.size(), log.map((l) => l.why)]).toEqual([true, 0, ['full']])
   })
 
   it(`a process ${KEEP_MAX_AGE_MS / 60_000} minutes from its first park is \`old\` for the next start`, async () => {

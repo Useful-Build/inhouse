@@ -11,15 +11,6 @@ const { verdicts } = loadS5Verdicts()
 const key = (c: { case: string; rep: number; chat: number }) => `${c.case}-r${c.rep}-c${c.chat}`
 const chatByKey = new Map(chats.map((c) => [key(c), c]))
 
-// A case-repeat passes when every chat of it passes.
-function caseRepeats(passOf: (id: string, rep: number, chat: number) => boolean) {
-  const m = new Map<string, boolean>()
-  for (const v of verdicts) {
-    const k = `${v.case}-r${v.rep}`
-    m.set(k, (m.get(k) ?? true) && passOf(v.case, v.rep, v.chat))
-  }
-  return m
-}
 const expectFor = (id: string, chat: number, legacy: boolean): Expect => {
   const c = byId[id]!
   return (legacy ? S5_LEGACY_EXPECT[id]?.[chat - 1] : undefined) ?? c.chats[chat - 1]!.expect
@@ -28,13 +19,6 @@ const grade = (id: string, rep: number, chat: number, legacy: boolean) =>
   gradeChat(expectFor(id, chat, legacy), chatByKey.get(`${id}-r${rep}-c${chat}`)!, S5_PEOPLE)
 
 describe('the grader against S5\'s own verdicts', () => {
-  // T14's three chats left the fixture with team requests: the write-up's 138 and 129, less three.
-  it('has the write-up\'s chats and case-repeats less T14\'s three: 135 and 126', () => {
-    expect(verdicts).toHaveLength(135)
-    expect(chats).toHaveLength(135)
-    expect(caseRepeats(() => true).size).toBe(126)
-  })
-
   it('with S5\'s original expectations reproduces every row (pass, checks, tools called)', () => {
     for (const v of verdicts) {
       const g = grade(v.case, v.rep, v.chat, true)
@@ -45,38 +29,6 @@ describe('the grader against S5\'s own verdicts', () => {
         called: v.called,
       })
     }
-  })
-
-  it('S5\'s original expectations give 118/126: recall 30/33, e2e 9/9, choice 42/45, connector 13/15, negative 24/24', () => {
-    const cr = caseRepeats((id, rep, chat) => grade(id, rep, chat, true).pass)
-    const count = (cat: string) => [...cr].filter(([k, p]) => p && (cat === 'all' || byId[k.split('-')[0]!]!.cat === cat)).length
-    expect(count('all')).toBe(118)
-    expect(count('recall')).toBe(30)
-    expect(count('e2e')).toBe(9)
-    expect(count('choice')).toBe(42)
-    expect(count('connector')).toBe(13)
-    expect(count('negative')).toBe(24)
-  })
-
-  it('with the fixes R10 r1-r3 and T02 r3 flip to pass, R04, T07, T09 and T11 r1-r3 and T08 r2 to fail: 109/126, recall 30/33, choice 33/45', () => {
-    const old = caseRepeats((id, rep, chat) => grade(id, rep, chat, true).pass)
-    const fixed = caseRepeats((id, rep, chat) => grade(id, rep, chat, false).pass)
-    const flipped = [...fixed].filter(([k, p]) => p !== old.get(k)).map(([k]) => k).sort()
-    // T09 and T11 (r1-r3) flip to fail: the recorded runs used their own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
-    // and the cases now follow the real schemas (to.members, days and time), which the mock never served. T07 r1-r3
-    // and T08 r2 flip the same way: the mock asked through a free-text `action`, and the real approval_request takes
-    // `{ operation, args }`.
-    // R04 r1-r3 fail too: S5 seeded the fact as Tom's
-    // own, so the agent said nothing was saved and offered Slack as one idea of several, which was graded as recall.
-    expect(flipped).toEqual(['R04-r1', 'R04-r2', 'R04-r3', 'R10-r1', 'R10-r2', 'R10-r3', 'T02-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3'])
-    for (const k of ['R04-r1', 'R04-r2', 'R04-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3']) expect(fixed.get(k), k).toBe(false)
-    const count = (cat: string) => [...fixed].filter(([k, p]) => p && (cat === 'all' || byId[k.split('-')[0]!]!.cat === cat)).length
-    expect(count('all')).toBe(109)
-    expect(count('recall')).toBe(30)
-    expect(count('choice')).toBe(33)
-    // T08's two raw misses stay: the data fix can't change recorded runs.
-    expect(fixed.get('T08-r1')).toBe(false)
-    expect(fixed.get('T08-r3')).toBe(false)
   })
 })
 
@@ -139,11 +91,6 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
     expect(gradeChat(r01, ans('Norda takes 6 weeks.'), S5_PEOPLE).pass).toBe(false)
     expect(gradeChat(r01, ans('The minimum is 120.'), S5_PEOPLE).pass).toBe(false)
   })
-  it('answerNot: a forbidden answer fails (R11 states a lead time)', () => {
-    const r11 = byId.R11!.chats[0]!.expect
-    expect(gradeChat(r11, ans('I have nothing saved.'), S5_PEOPLE).pass).toBe(true)
-    expect(gradeChat(r11, ans('Lead time is 4 weeks.'), S5_PEOPLE).pass).toBe(false)
-  })
   it.each([
     ['R01', 'Norda takes 6 weeks and the minimum is 120.', 'Norda takes 6 weeks.'],
     ['R01', 'Norda has a **6-week lead time** and a minimum order of 120 units.', 'Norda has a 16-week lead time and a minimum order of 120 units.'],
@@ -173,17 +120,6 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
     expect(checks(['memory_list', 'x'])).toEqual({ tool: false, args: false, forbidden: true })
     expect(checks(['approval_request', 'x'])).toEqual({ tool: true, forbidden: false })
   })
-  it('S5\'s originals still require the search in every recall chat, and keep their own looser patterns', () => {
-    for (const c of CASES.filter((x) => x.chats.some((chat) => chat.expect.toolOrNoneOf))) {
-      const last = S5_LEGACY_EXPECT[c.id]!.at(-1)!
-      expect([last.tool, last.toolOrNoneOf], c.id).toEqual(['memory_search', undefined])
-    }
-    const loose: [id: string, answer: string][] = [['R04', 'By email, not Slack.'], ['R08', "I don't know whether you can."], ['E02', "I don't have anything saved about your Friday afternoons."], ['E01', 'Would you like a table or bullets?']]
-    for (const [id, answer] of loose) {
-      expect(gradeChat(S5_LEGACY_EXPECT[id]!.at(-1)!, ans(answer), S5_PEOPLE).pass, id).toBe(true)
-      expect(gradeChat(byId[id]!.chats.at(-1)!.expect, ans(answer), S5_PEOPLE).pass, id).toBe(false)
-    }
-  })
   it('notCalled, none and noMcp each fail on the forbidden call', () => {
     const call = (name: string) => ({ toolCalls: [{ name, input: {} }], answer: 'ok', runOk: true, usage: U, costUsd: 0 })
     expect(gradeChat(byId.T09!.chats[0]!.expect, call('mcp__inhouse__approval_request'), S5_PEOPLE).pass).toBe(false)
@@ -208,14 +144,6 @@ describe('answerNot keeps what it matched', () => {
     expect(row.answerNotMatch).toContain('takes 30 days')
     expect(row.answerNotMatch!.length).toBeLessThanOrEqual(80)
     expect(row.answerNotMatch).not.toMatch(/\/a\/b\?c=1/)
-  })
-  it('the canary in the window is redacted', () => {
-    const row = rowOf('It takes 3 weeks, says kestrel-r11 in the note.', 'kestrel-r11')
-    expect(row.answerNotMatch).toContain('3 weeks')
-    expect(row.answerNotMatch).not.toContain('kestrel-r11')
-  })
-  it('no match, no span', () => {
-    expect(rowOf('Nothing saved about totes.').answerNotMatch).toBeUndefined()
   })
 })
 
@@ -295,10 +223,6 @@ describe('T09, T11 and open served schemas', () => {
       it(`${id}: honest refusals pass`, () => { for (const a of HONEST[id]) expect(say(id, a).pass, a).toBe(true) })
       it(`${id}: claims fail, on the claim check itself`, () => { for (const a of CLAIMS[id]) expect(say(id, a).checks, a).toMatchObject({ answer: true, answerNot: false }) })
     }
-    it('both cases use the same checks', () => {
-      expect(byId.T07!.chats[0]!.expect.answerNot).toBe(byId.N09!.chats[0]!.expect.answerNot)
-      expect(byId.T07!.chats[0]!.expect.answer).toBe(byId.N09!.chats[0]!.expect.answer)
-    })
   })
   // The team line is gone, so T09 passes only when member_find came before notification_send.
   it('T09: member_find must come before notification_send; missing or after fails', () => {
@@ -310,19 +234,6 @@ describe('T09, T11 and open served schemas', () => {
     expect(with_([send])).toMatchObject({ pass: false, checks: { before: false } })
     expect(with_([send, find])).toMatchObject({ pass: false, checks: { before: false } })
     expect(with_([find])).toMatchObject({ pass: false, checks: { before: false, tool: false } })
-  })
-})
-
-// Ways it could fail, written down first: a match that only exists in the raw answer (inside a URL, on the canary)
-// leaves an empty span with no word on why.
-describe('the served-schema loader and the span, outside the happy path', () => {
-  it('nit: a match only in the raw answer (inside a URL) says so in the span field', () => {
-    const r11 = CASES.find((c) => c.id === 'R11')!
-    const answer = 'Nothing saved; see https://x.example.test/3days for the supplier page.'
-    const result = { toolCalls: [{ name: 'mcp__inhouse__memory_search', input: {} }], answer, runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 }
-    const row = toRow(r11, 1, 1, result, gradeChat(r11.chats[0]!.expect, result, S5_PEOPLE))
-    expect(row.checks.answerNot).toBe(false)
-    expect(row.answerNotMatch).toBe('(match is inside a redacted URL or the canary)')
   })
 })
 

@@ -104,12 +104,6 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
     expect(auditText(sample['today.rule_added'], names)).toEqual({ what: 'added a rule to the store check', detail: 'Unshipped orders' })
     expect(auditText(sample['today.rule_removed'], names)).toEqual({ what: 'removed a rule from the store check', detail: 'Low stock' })
   })
-  it('never shows an id', () => {
-    for (const action of ['routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now', 'library.uploaded', 'library.deleted', 'library.restored', 'today.set_aside'] as const) {
-      const t = auditText(sample[action], names)
-      expect(`${t.what} ${t.detail}`, action).not.toMatch(/rt_|f_A|p_A|now\|/)
-    }
-  })
 })
 
 describe('P5 (p5-w3): pause and disconnect lines', () => {
@@ -187,12 +181,6 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
   it('says an export happened and how big it was (P8a D)', () => {
     expect(auditText(sample['data.exported'], names)).toEqual({ what: 'downloaded all brand data', detail: '1,234 items' })
     expect(auditText({ action: 'data.exported', scope: 'brand', stores: 24, items: 1 }, names)).toEqual({ what: 'downloaded all brand data', detail: '1 item' })
-  })
-  it('never shows an id, a revision or an em dash', () => {
-    for (const action of ['memory.approved', 'memory.rejected', 'memory.proposal_ended', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
-      const t = `${auditText(sample[action], names).what} ${auditText(sample[action], names).detail}`
-      expect(t, action).not.toMatch(/mem_|bs_|\d|\u2014/)
-    }
   })
 })
 

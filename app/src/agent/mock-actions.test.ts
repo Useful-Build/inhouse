@@ -491,11 +491,6 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     expect(byTitle(a, SENT).detail).toBeUndefined()
   })
 
-  test('the card that went out yesterday names the permission it ran under', () => {
-    const { a } = world()
-    expect(byTitle(a, SENT)).toMatchObject({ state: 'sent', result: SENT_TEXT, permissionId: 'pg_demoAddStock0000000000', can: { undo: false } })
-  })
-
   test("Needs a check: the server's words, then It went out or It didn't go out, at the rev it was read at", () => {
     const { a } = world()
     const card = byTitle(a, GIFT)

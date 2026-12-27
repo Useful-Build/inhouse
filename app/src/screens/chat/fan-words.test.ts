@@ -3,7 +3,6 @@
 //  - the hint keeps saying a card is in the composer after the composer is cleared, or after the person clears it and
 //    types their own words;
 //  - a held-back fan's reason gives way to a card's hint.
-import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { HINT, filledAfter, hintOf, setCount } from './fan-words'
 
@@ -14,11 +13,6 @@ describe("Shuffle's counter", () => {
   it('is not there with one set (no Shuffle) or none', () => {
     expect(setCount(0, 1)).toBeNull()
     expect(setCount(5, 0)).toBeNull()
-  })
-  prop.prop([fc.nat(10_000), fc.integer({ min: 2, max: 40 })])('always names a set that exists', (deal, sets) => {
-    const [at, of] = setCount(deal, sets)!.split(' of ').map(Number)
-    expect(of).toBe(sets)
-    expect(at! >= 1 && at! <= sets).toBe(true)
   })
 })
 

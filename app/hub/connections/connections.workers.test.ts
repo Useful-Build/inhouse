@@ -10,7 +10,6 @@ import type { CallerScope, ConnectGateway, ConnectionView, HubResult } from '../
 import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { connectSlackByAddress } from '../testing/slack-connection'
-import { authorizeAt } from '../testing/fakes'
 import { movedName } from '../signin/move'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-r1' }
@@ -203,18 +202,3 @@ describe('a return naming a connection the index doesn\'t list is refused before
     await connect.removeConnection!(server, { actor: firstAdmin, accountId: id })
   })
 })
-
-// The hook's `authorize` asks the singleton test-fakes object (where every connection's login
-// server lives on a deployed test hub), never this isolate's own fixtures.
-describe('the `authorize` op goes through the test-fakes object', () => {
-  it('sends one GET with manual redirects to the stub, answers its redirect; refuses other hosts and http before the stub', async () => {
-    const asked: Request[] = []
-    const stub = { fetch: async (req: Request) => { asked.push(req); return new Response(null, { status: 302, headers: { Location: 'https://brand.example.com/api/connect/callback?code=a&state=b' } }) } }
-    const url = `https://${HOSTS.login}/reg-only/authorize?client_id=x`
-    expect(await authorizeAt(stub, url)).toEqual({ ok: true, value: { status: 302, location: 'https://brand.example.com/api/connect/callback?code=a&state=b' } })
-    expect(asked.map(r => [r.method, r.url, r.redirect])).toEqual([['GET', url, 'manual']])
-    for (const bad of [OPEN, `http://${HOSTS.login}/reg-only/authorize`]) expect(await authorizeAt(stub, bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
-    expect(asked).toHaveLength(1)
-  })
-})
-

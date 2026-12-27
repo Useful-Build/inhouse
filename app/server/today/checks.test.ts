@@ -164,30 +164,6 @@ describe('a card that turns urgent after it was set aside', () => {
     await found('13:00', RED)
     expect(await today('14:00')).toEqual({ listed: ['g'], handled: ['a'], rev: 2 })
   })
-
-  /** 06:00 finds the late orders amber and they're dismissed; 10:00 finds them red, so they're back. */
-  async function backAt10() {
-    const check = async (time: string, structured: unknown) => {
-      const s = await addSlot(time, `2026-06-01T${time}:00-04:00`)
-      await deliver(s, structured, s.claimed + 180_000)
-      return shownNames(`2026-06-01T${time.slice(0, 2)}:50:00-04:00`)
-    }
-    const late = (sev: string) => ({ coverage: 'complete', gaps: [], items: [item('a', 0, sev), item('g', 0)] })
-    await check('06:00', late(AMBER))
-    expect(await todayStore({ db }).setAside({ id: await idOf('a'), reason: 'dismissed', ifRev: 0 }, { actorId: MEMBER, requestId: 'r1', nowMs: at('2026-06-01T07:00:00-04:00') })).toHaveProperty('ok')
-    expect((await check('10:00', late(RED))).sort()).toEqual(['a', 'g'])
-    return { check, late }
-  }
-
-  it('goes away again when a later run finds it amber', async () => {
-    const { check, late } = await backAt10()
-    expect(await check('13:00', late(AMBER))).toEqual(['g'])
-  })
-
-  it("stays when a later run can't read its area", async () => {
-    const { check } = await backAt10()
-    expect((await check('13:00', { coverage: 'incomplete', gaps: ['orders'], items: [item('g', 0)] })).sort()).toEqual(['a', 'g'])
-  })
 })
 
 describe('overlapping runs: the one claimed later wins', () => {

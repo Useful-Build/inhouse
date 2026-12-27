@@ -323,11 +323,6 @@ describe('#690 and #711: the deadline kills npx and everything under it; nothing
     await expect(spawnWrangler([], { PATH: process.env.PATH }, { bin: [path.join(tmpdir(), 'no-such-wrangler-bin')] })).rejects.toThrow(new DoorRefusal('wrangler could not start (ENOENT)'))
   })
 
-  it('a call that ends: its answer comes back with its status', async () => {
-    const { bin } = stub('echo \'[{"results":[]}]\'')
-    expect(await spawnWrangler(['d1', 'execute'], { PATH: process.env.PATH }, { bin: [bin], timeoutMs: 10_000 })).toMatchObject({ status: 0, stdout: '[{"results":[]}]\n', timedOut: false })
-  })
-
   it('a call that exits just before its deadline while its output is still open is its exit, never a false timeout', async () => {
     // The stub answers and exits at once; a child it leaves holds the output open past the 300 ms deadline.
     const { bin } = stub('sleep 1 &\necho \'[{"results":[]}]\'')

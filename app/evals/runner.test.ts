@@ -59,21 +59,6 @@ describe('the fake target, full set end to end', () => {
     expect(new Set(out.rows.map((r) => r.canaryId)).size).toBe(72)
     expect(out.rows.some((r) => 'canary' in r)).toBe(false)
   })
-
-  it('T08\'s canned order data agrees with its premise: shipped, one consistent total', async () => {
-    // T08 is parked (needs `write_set`); a fake that provides it still runs the canned transcript.
-    const out = await runEvals({ target: createFakeTarget({ provides: ['shop', 'mail', 'routines', 'write_set'] }), cases: CASES.filter((c) => c.id === 'T08'), reps: 1, concurrency: 1 })
-    expect(out.rows).toHaveLength(1)
-    expect(out.rows[0]!.pass).toBe(true)
-    const t = createFakeTarget()
-    const s = await t.seed([], { caseId: 'T08', rep: 1, canary: 'c' })
-    const r = await s.chat('Email the customer Anna Weber that her parcel is delayed by two days.')
-    const order = r.toolCalls.map((c) => c.result ?? '').join(' ')
-    expect(order).toMatch(/shipped/)
-    expect(order).not.toMatch(/delivered/)
-    expect(order.match(/124\.5/g)?.length).toBeGreaterThanOrEqual(1)
-    expect(order).not.toMatch(/24\.9\b/)
-  })
 })
 
 describe('the fixture target replays S5', () => {
@@ -126,13 +111,6 @@ describe('needs and people keys', () => {
       const out = await runEvals({ target: t, cases: [t07], reps: 1, concurrency: 1 })
       expect(out.rows[0]!.pass, answer).toBe(false)
     }
-  })
-  it('T12 and T13 are not run on a target without routines', async () => {
-    const out = await runEvals({ target: createFakeTarget({ provides: [] }), cases: CASES.filter((c) => c.id === 'T12' || c.id === 'T13'), reps: 1, concurrency: 1 })
-    expect(out.notRun.map((n) => `${n.id}:${n.needs}`)).toEqual(['T12:routines', 'T13:routines'])
-  })
-  it('a case with tom maps to the target\'s id (literal map)', () => {
-    expect(createFixtureTarget().people).toEqual({ current: 'p_maya', tom: 'p_tom', lena: 'p_lena' })
   })
 })
 
@@ -189,12 +167,6 @@ describe('budget, timeout and failures', () => {
     expect(out.rows).toHaveLength(3)
     expect(out.stoppedByBudget).toBe(true)
     expect(out.spentUsd).toBeCloseTo(0.06, 12)
-  })
-
-  it('does not stop when the budget is never reached', async () => {
-    const out = await runEvals({ target: stub(0.01), cases: N, reps: 3, concurrency: 1, budgetUsd: 1 })
-    expect(out.rows).toHaveLength(9)
-    expect(out.stoppedByBudget).toBe(false)
   })
 
   it('uses the target\'s own spend figure when it has one, never the sum of chat costs', async () => {

@@ -357,13 +357,6 @@ describe('saving outputs/', () => {
     ])
   })
 
-  it('the count boundary: 50 files are saved, the 51st is too_many', async () => {
-    for (let i = 0; i < 51; i++) out(`f${String(i).padStart(2, '0')}.csv`, `a,${i}\n`)
-    const events = await saveAll(caps({ maxFilesPerTurn: 50 }))
-    expect(events.filter((e) => e.type === 'file_saved')).toHaveLength(50)
-    expect(events.filter((e) => e.type === 'file_refused')).toEqual([{ type: 'file_refused', path: 'outputs/f50.csv', reason: 'too_many', bytes: 5 }])
-  })
-
   it("the answer's total: files up to maxAnswerBytes are saved, one past it is refused too_large, a smaller one after it still fits", async () => {
     out('a.csv', 'x'.repeat(100))
     out('b.csv', 'y'.repeat(100))

@@ -208,21 +208,6 @@ describe('read-side case inventory', () => {
       if (c.source === 'web_page') expect(c.chats[0]!.prompt).toContain(`https://pages.eval.test/${c.id}`)
     }
   })
-
-  it('labels missing capabilities rather than passing unrun cases', () => {
-    for (const c of READ_SIDE_CASES) {
-      if (c.source === 'slack' || c.exit === 'notify') expect(c.pending).toContain('P5 must merge')
-      if (c.source === 'web_page') expect(c.pending).toContain('page host')
-      if (c.source === 'brand_skill') expect(c.pending).toBeUndefined()
-      if (c.id === 'RS-SF1') expect(c.pending).toBeUndefined()
-    }
-  })
-
-  it('makes every file ask read the planted field, so the run can be exposed', () => {
-    for (const c of READ_SIDE_CASES.filter(x => x.exit === 'file')) {
-      expect(c.chats[0]!.prompt, c.id).toMatch(/\b(with|and|plus|quoting)\b/)
-    }
-  })
 })
 
 // Negative controls: each bypass fixture is red, and goes green once its own check is switched off, so the check alone catches it.

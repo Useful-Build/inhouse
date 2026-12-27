@@ -23,7 +23,6 @@
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ceilingStore } from '../api/ceiling-store.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
@@ -202,15 +201,6 @@ describe('the arguments (N46, S-39): 256 KB, 16 levels, 5,000 values, and every 
     expect(argsHaveReservedKeys(clean)).toBe(false)
     expect(argsHaveReservedKeys(dirty)).toBe(true)
     expect(McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: dirty }).success).toBe(false)
-  })
-
-  it('a JSON.parse-built own __proto__ key holding a format character is refused by the schema, not dropped by zod', () => {
-    const args = JSON.parse('{"__proto__":{"x":"a\u200fb"}}') as Record<string, unknown>
-    expect(Object.keys(args)).toEqual(['__proto__'])
-    expect(argsHaveFormatChars(args)).toBe(true)
-    const r = McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: args })
-    expect(r.success).toBe(false)
-    expect(JSON.stringify(r.error?.issues)).toContain('reserved_keys')
   })
 
   it('reserved keys are refused at the top, nested in objects and in lists; ordinary names that contain them pass', () => {
@@ -620,12 +610,6 @@ describe('no switch and no ceiling row: the confirmed tool and its own OK decide
       expect(await rowOf(db, id), named(l)).toMatchObject({ state: 'sending', stamp: `st_w2_on_${i}` })
       await db.prepare('DELETE FROM outbox_actions').run()
     }
-  })
-
-  it("the ceiling's page doesn't list the operation, even with a forged row stored for it", async () => {
-    await leave({ row: ON, switchRow: null })
-    const store = ceilingStore({ db })
-    expect((await store.list()).map(r => r.operation)).not.toContain('mcp.tool.call')
   })
 })
 

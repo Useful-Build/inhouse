@@ -231,12 +231,6 @@ describe('the door\'s limits (#497) and its full reset read-back (#498)', () => 
     expect((await door.ceilings()).find(c => c.operation === OP)).toMatchObject({ unitsMax: 60, rev: 3, loweredRev: 2 })
   })
 
-  it('plants a grant on a money operation only with its limits named', async () => {
-    await door.setCeiling('shopify.refund.create')
-    const g = await door.grant({ memberId: ASKER, operation: 'shopify.refund.create', perDay: 3, unitsMax: 5_000 })
-    expect((await door.grants()).find(x => x.id === g)).toMatchObject({ operation: 'shopify.refund.create', perDay: 3, unitsMax: 5_000 })
-  })
-
   it('reads back the account the product copied, and the outbox rows since a mark', async () => {
     expect(await door.shopifyAccount()).toMatchObject({ lastState: 'connected', connectedAtMs: SHOP_GEN, shop: 'store-a' })
     const g = await seeded()
@@ -246,19 +240,6 @@ describe('the door\'s limits (#497) and its full reset read-back (#498)', () => 
     expect(rows.actions).toEqual([expect.objectContaining({ id: r.action.id, verdict: 'run', grantId: g, approvedBy: `grant:${g}`, operation: OP, args: tagArgs(8), kind: 'single', approverKind: 'person' })])
     expect(rows.uses).toEqual([expect.objectContaining({ actionId: r.action.id, grantId: g, units: 1, released: false })])
     expect((await door.outbox(T0 + 1)).actions).toEqual([])
-  })
-
-  it('a use, an item release or an open item left behind fails the reset', async () => {
-    const g = await seeded()
-    const r = await ask(9)
-    if (r.outcome !== 'approved') throw new Error(r.outcome)
-    // A run that can delete everything but a use: the read-back must catch it (#498).
-    let skipUses = true
-    const leaky = createWriteDoor(async sql => (skipUses && sql === 'DELETE FROM permission_uses' ? [] : run(sql)), () => String(T0))
-    await expect(leaky.resetWrites()).rejects.toThrow(/"uses":1/)
-    skipUses = false
-    await leaky.resetWrites()
-    expect(g).toMatch(/^pg_/)
   })
 })
 

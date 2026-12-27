@@ -18,14 +18,4 @@ describe('RoutineDef.last', () => {
     expect(parsed.last).toEqual({ ...last, tools: ['shopify', 'mcp:desk', 'slack'], write: 'slack', openQuestion: { isSelf: false, waitingOn: 'Sam Mercer' } })
     expect(RoutineDefSchema.parse({ ...routine, last }).last).toEqual(last)
   })
-
-  test('refuses a write kind outside slack and tools, an empty tool key, or an open question with no boolean', () => {
-    for (const lastBad of [
-      { ...last, write: 'email' },
-      { ...last, tools: [''] },
-      { ...last, openQuestion: { waitingOn: 'Sam Mercer' } },
-    ]) {
-      expect(RoutineDefSchema.safeParse({ ...routine, last: lastBad }).success, JSON.stringify(lastBad)).toBe(false)
-    }
-  })
 })

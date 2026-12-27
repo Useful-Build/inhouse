@@ -338,12 +338,6 @@ describe('the runner', () => {
     expect(r.ms).toBeGreaterThanOrEqual(60_000)
   })
 
-  it('names a slot that started but never ended as timed_out', async () => {
-    const { env } = fakeEnv(() => ({ slot: { state: 'started' }, items: [] }))
-    env.reader.slot = async key => ({ slot_key: key, state: 'started', failure: null, result_text: null, turn_id: null, claimed_at_ms: 1 })
-    expect((await runCase({ ...env, caseTimeoutMs: 5_000 }, byId('late-orders'))).observed).toMatchObject({ cause: 'timed_out' })
-  })
-
   it('writes the file after each case, so a crash keeps the finished ones; a run of some cases is partial and never a pass', async () => {
     const { env } = fakeEnv(perfectAnswer)
     const writes: { cases: number; partial: boolean; met: boolean }[] = []

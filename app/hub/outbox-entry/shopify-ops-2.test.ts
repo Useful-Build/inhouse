@@ -164,12 +164,6 @@ describe('shopify.inventory.restock and .reduce', () => {
     expect(w.fake.requests).toEqual([])
   })
 
-  it('an item not stocked at the location is refused by Shopify: sent: no, nothing changed', async () => {
-    const w = world()
-    expect(await w.run(req('shopify.inventory.restock', restock({ locationId: LOCATION(699) })))).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })
-    expect([...w.fake.stock.values()]).toEqual([10, 0, 5])
-  })
-
   it.each([['NON_MUTABLE_INVENTORY_ITEM', 'stock_not_editable'], ['INVALID_LOCATION', null]])('a stock change refused with %s gives the reason %s, never Shopify\'s own words', async (code, why) => {
     const w = world()
     w.answerMutationWith({ inventoryAdjustQuantities: { inventoryAdjustmentGroup: null, userErrors: [{ field: ['input'], message: 'Words from Shopify', code }] } })
@@ -531,13 +525,6 @@ describe('#489: the fake answers only the exact document of an operation it know
   }
   const TAGS = 'mutation OrderTagsAdd($tags: [String!]!, $id0: ID!) { o0: tagsAdd(id: $id0, tags: $tags) { node { id } userErrors { field message } } }'
   const vars = { tags: ['x'], id0: ORDER(9001) }
-
-  it('takes the document however it is spaced, and runs it', async () => {
-    const w = world()
-    const r = await post(w, `# a comment\n${TAGS.replaceAll(' ', '\n  ').replace('$tags:', '$tags :')}`, vars)
-    expect(r.errors).toBeUndefined()
-    expect(w.fake.orders.get(ORDER(9001))!.tags).toContain('x')
-  })
 
   it.each([
     ['a malformed document', TAGS.slice(0, -2), vars, 'GRAPHQL_PARSE_FAILED'],

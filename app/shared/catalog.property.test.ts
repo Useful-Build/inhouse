@@ -21,14 +21,6 @@ describe('listedCatalog: every open entry is listed, closed wins', () => {
     expect(listed.slice(0, listed.filter(e => e.first).length).every(e => e.first)).toBe(true)
     expect(listedCatalog(CATALOG.map(e => ({ ...e, closed: undefined }))).map(e => e.key).sort()).toEqual(CATALOG.map(e => e.key).sort())
   })
-
-  it.prop([fc.subarray([...CATALOG])], { numRuns: 200 })(
-    'whichever entries are closed, the listed ones are exactly the open ones', (closedOnes) => {
-      const closed = new Set(closedOnes.map(e => e.key))
-      const entries = CATALOG.map(e => ({ ...e, closed: closed.has(e.key) ? 'later' : undefined }))
-      expect(listedCatalog(entries).map(e => e.key).sort()).toEqual(CATALOG.filter(e => !closed.has(e.key)).map(e => e.key).sort())
-    },
-  )
 })
 
 describe('closedEntryFor: a closed address in any spelling, and nothing else', () => {

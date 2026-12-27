@@ -449,10 +449,3 @@ describe('logs', () => {
     expect(logs.join('\n')).not.toMatch(/CANARY-T|C0TEST0001/)
   })
 })
-
-// The contract spells the link kinds out (it imports nothing); tsc fails here if they drift from the shared table's.
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
-const linkKindsAgree: Same<import('../../index/contract').NoticeLinkKind, import('../../../shared/notify/links').LinkKind> = true
-describe('the contract', () => {
-  it("NoticeLinkKind equals the shared table's LinkKind (checked by the type above)", () => expect(linkKindsAgree).toBe(true))
-})

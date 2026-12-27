@@ -579,17 +579,6 @@ describe('the model and the counts (failure 7)', () => {
 })
 
 describe('the test build hook', () => {
-  it('the scripted model answers a scenario named in the first user message, and has no count', async () => {
-    const { scenarioOf, scriptedUpstream } = await import('./gateway.ts')
-    expect(scenarioOf({ model: 'm', messages: [{ role: 'user', content: 'please scenario:write-output now' }] })).toBe('write-output')
-    expect(scenarioOf({ model: 'm', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })).toBe('hello')
-    const up = scriptedUpstream()
-    const body = JSON.stringify({ model: 'claude-sonnet-5-6', max_tokens: 10, tools: [{ name: 'Bash' }], messages: [{ role: 'user', content: 'hi' }] })
-    const res = await up('/v1/messages', { body, headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_1' } })
-    expect(((await res.json()) as { content: unknown }).content).toEqual([{ type: 'text', text: 'Hello from the scripted model.' }])
-    expect((await up('/v1/messages/count_tokens', { body, headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_1' } })).status).toBe(400)
-  })
-
   // Q2 on a sandbox deploy: a resumed session's resend (`scenario:hello`) played the first prompt's `ask` at turn 2 and
   // missed. Ways it could fail: the first marker wins over the newest; the turn counts from the session's start, not the
   // new prompt; a tool result (no marker) drops the loop back to the default scenario.
@@ -623,25 +612,7 @@ describe('the test build hook', () => {
 // prompt; an empty route text matches everything; the system routine's own turn stays on the default.
 describe('the scripted model\'s routes for turns with no marker', () => {
   const user = (text: string) => ({ role: 'user' as const, content: [{ type: 'text', text }] })
-  const KEY = 'ROUTE-KEY-TEXT'
-  const routes = [{ contains: KEY, scenario: 'routed' }]
 
-  it('plays the routed scenario for a turn that contains the route\'s text, from the start', async () => {
-    const { scenarioStart } = await import('./gateway.ts')
-    expect(scenarioStart({ model: 'm', messages: [user(`before ${KEY} after`)] }, routes)).toEqual({ scenario: 'routed', from: 0 })
-  })
-  it('lets a marker win, in the same message and in a newer one', async () => {
-    const { scenarioStart } = await import('./gateway.ts')
-    expect(scenarioStart({ model: 'm', messages: [user(`${KEY} scenario:hello`)] }, routes)).toEqual({ scenario: 'hello', from: 0 })
-    expect(scenarioStart({ model: 'm', messages: [user(KEY), { role: 'assistant', content: 'ok' }, user('scenario:write-output')] }, routes)).toEqual({ scenario: 'write-output', from: 2 })
-  })
-  it('does not match a turn without the text, nor a tool result that quotes it, nor an empty route', async () => {
-    const { scenarioStart } = await import('./gateway.ts')
-    expect(scenarioStart({ model: 'm', messages: [user('something else')] }, routes).scenario).toBe('hello')
-    const quoting = { role: 'user' as const, content: [{ type: 'tool_result', tool_use_id: 't', content: KEY }] }
-    expect(scenarioStart({ model: 'm', messages: [quoting] }, routes).scenario).toBe('hello')
-    expect(scenarioStart({ model: 'm', messages: [user('anything')] }, [{ contains: '', scenario: 'everything' }]).scenario).toBe('hello')
-  })
   it('routes the morning check\'s own prompt to morning-check, and a team routine\'s turn to the default, even one that quotes the instruction of another', async () => {
     const { scenarioStart } = await import('./gateway.ts')
     const { routinePrompt } = await import('../routines/prompts.ts')

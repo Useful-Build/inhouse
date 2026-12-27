@@ -116,39 +116,6 @@ describe('only storeFinal writes a final state (L10)', () => {
 })
 
 describe('more final paths go through storeFinal once (L10)', () => {
-  const watch = (h: { core: { onFinal?: (t: TurnRow) => void } }) => {
-    const seen: string[] = []
-    h.core.onFinal = t => { seen.push(`${t.state} ${t.outcome ?? '-'} ${t.failure ?? t.cancel_why ?? '-'}`) }
-    return seen
-  }
-  it('budget_busy failure', () => inAgent(async h => {
-    const seen = watch(h)
-    h.usage.reserveAnswer = { refused: 'budget_busy' }
-    await h.submit('c1', 'key-l10b1'); await settle()
-    for (let i = 0; i < 9; i++) await h.tick(15 * 1000)
-    expect(seen).toEqual(['ended failed budget_busy'])
-  }))
-  it('files, protocol (rejected) and pool_full placement answers', () => inAgent(async h => {
-    const seen = watch(h)
-    h.pool.placeAnswer = { refused: 'files' }
-    await h.submit('c1', 'key-l10f1'); await settle()
-    h.pool.placeAnswer = { refused: 'rejected', status: 413 }
-    await h.submit('c2', 'key-l10p1'); await settle()
-    h.pool.placeAnswer = { refused: 'pool_full' }
-    await h.submit('c3', 'key-l10q1'); await settle()
-    expect(seen).toEqual(['ended failed files', 'ended failed protocol', 'cancelled - pool_full'])
-  }))
-  it('the timeout fence, and a release with no terminal event', () => inAgent(async h => {
-    const seen = watch(h)
-    const a = await h.submit('c1', 'key-l10t1'); await settle()
-    const id = (a as { turnId: string }).turnId
-    h.push(id, ev.started())
-    for (let i = 0; i < 13; i++) { await h.tick(MIN); h.push(id, ev.heartbeat()) }
-    h.push(id, ev.released(null, false))
-    const b = await h.submit('c2', 'key-l10r1'); await settle()
-    h.push((b as { turnId: string }).turnId, ev.started(), ev.released(null, false))
-    expect(seen).toEqual(['ended failed timeout', 'ended failed protocol'])
-  }))
   it('L9: the engine refuses an attachment named twice (callers that skip the schema)', () => inAgent(async h => {
     const att = { fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'a.pdf' }
     // The input exists, so only the duplicate can refuse it.

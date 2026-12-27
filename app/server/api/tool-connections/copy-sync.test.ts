@@ -226,20 +226,6 @@ describe('route 169: a confirmed tool is in the prompt at once (failure 1)', () 
     expect((await confirm(f, idA, 1, WRITE_ON)).status).toBe(200)
     expect(await db.prepare('SELECT * FROM tool_connections WHERE account_id = ?').bind(idB).first()).toEqual(bBefore)
   })
-
-  it('the confirm\'s copy asks the hub for the confirmed connection alone, so no other connection\'s object is read', async () => {
-    const f = fakeHub()
-    const [a, b] = [slug(), slug()]
-    const idA = await seed(f, a)
-    f.held.set(`mcp:${b}`, { view: viewOf(b), tools: toolsOf(b) })
-    f.listAsked.length = 0
-    expect((await confirm(f, idA, 1, WRITE_ON)).status).toBe(200)
-    expect(f.listAsked).toEqual([{ only: idA }])
-    expect(await toolRows(idA)).toEqual([
-      { name: 'notes_read', mode: 'read', hidden: null, generation: 1 },
-      { name: 'notes_write', mode: 'write', hidden: null, generation: 1 },
-    ])
-  })
 })
 
 describe('route 164: trust is in the prompt at once (failure 2)', () => {

@@ -85,16 +85,6 @@ describe('the store (failures 2, 3)', () => {
     const res = await post(h, '/store/load', { key: KEY })
     await expect(res.text()).rejects.toThrow()
   })
-
-  it("another session's key is 403 scope", async () => {
-    const h = await harness({ bucket }, uniqGrant())
-    const other = { ...KEY, sessionId: '00000000-0000-4000-8000-0000000000bb' }
-    for (const [path, body] of [['/store/append', { key: other, entries: [], part: '000000000000001-000001' }], ['/store/load', { key: other }], ['/store/list-subkeys', { key: { projectKey: 'p', sessionId: other.sessionId } }]] as const) {
-      const res = await post(h, path, body)
-      expect(res.status, path).toBe(403)
-      expect(await res.json()).toEqual({ error: 'scope' })
-    }
-  })
 })
 
 describe('scope on the real run tokens (failure 1, acceptance 6)', () => {

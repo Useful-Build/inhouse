@@ -15,7 +15,7 @@ import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/test-support.ts'
 import { ConnectionAboutSchema } from '../../../shared/contract/connections.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
-import { DRAFT_DESCRIPTION_MAX, DRAFT_INPUT_MAX, DRAFT_TIMEOUT_MS, DRAFT_TOOLS_MAX, checkDraft, draftConnectionAbout, draftInput, draftOf, draftRequest } from './draft-about.ts'
+import { DRAFT_DESCRIPTION_MAX, DRAFT_INPUT_MAX, DRAFT_TOOLS_MAX, checkDraft, draftConnectionAbout, draftInput, draftOf, draftRequest } from './draft-about.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -281,10 +281,6 @@ describe('a failed or slow model never holds the route (failure 4)', () => {
     } finally {
       error.mockRestore()
     }
-  })
-
-  it('the deadline allows 15 seconds', () => {
-    expect(DRAFT_TIMEOUT_MS).toBe(15_000)
   })
 
   it('a refused answer\'s body is cancelled, not left holding the connection', async () => {

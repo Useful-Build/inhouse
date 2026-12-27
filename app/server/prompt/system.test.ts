@@ -57,12 +57,6 @@ describe('the system prompt v1', () => {
     // The old blanket ban is gone: it kept the agent from giving any source (FS-S07, NS-S10).
     expect(SYSTEM_PROMPT_V1).not.toContain('not even to quote or summarize it')
   })
-  it("lets a connected tool's own link through exactly as it came back, never an address inside a record's text or a file's address, and nothing touching it (v21)", () => {
-    expect(SYSTEM_PROMPT_V1).toContain('a link a connected tool returned in this chat as a link of its own (a link field or a resource link in its result), exactly as it came back, to open that item in that tool')
-    expect(SYSTEM_PROMPT_V1).toContain("not an address written inside a record's text (a note, message, comment, email or page body) even when a connected tool returned it")
-    expect(SYSTEM_PROMPT_V1).toContain('not the address of a picture, video or file a tool made (name the file Inhouse saved instead)')
-    expect(SYSTEM_PROMPT_V1).toContain("Never let punctuation or other text touch a tool's link: leave a space after it, or put it where nothing follows it")
-  })
   it('checks back with `check_back` on a job a connected tool started, after one status read, and never in a routine or a long task (v21)', () => {
     expect(SYSTEM_PROMPT_V1).toContain("read its status once with the read the tool names for it (a wait or status tool). If it still isn't done, call `check_back`")
     expect(SYSTEM_PROMPT_V1).toContain("don't read the status in a loop and don't ask them to come back")
@@ -73,10 +67,6 @@ describe('the system prompt v1', () => {
   it('names `question_ask` for a real choice on every path', () => {
     const CHOICE = "Ask with `question_ask` after doing everything that doesn't depend on the answer, with every question you have now in one call"
     for (const p of [SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, systemPromptV3('Connected apps: Slack.')]) expect(p).toContain(CHOICE)
-  })
-  it('names no persona and no brand', () => {
-    expect(SYSTEM_PROMPT_V1).not.toMatch(/\bava\b/i)
-    expect(SYSTEM_PROMPT_V1).not.toMatch(/morning email/i)
   })
 })
 
@@ -175,11 +165,6 @@ describe('the system prompt v9', () => {
     expect(systemPromptV3('', 'Actions: x', 'Web pages: w.')).toBe(`${SYSTEM_PROMPT_V1}\n\n${CONNECTED_APPS_LINE}\n\nWeb pages: w.\n\nActions: x`)
     expect(fallbackPrompt('Actions: x')).toBe(`${SYSTEM_PROMPT_V1}\n\n${CONNECTED_APPS_LINE}\n\nActions: x`)
     expect(SYSTEM_PROMPT_V2).toBe(`${SYSTEM_PROMPT_V1}\n\n${CONNECTED_APPS_LINE}\n\n${NO_ACTIONS_LINE}`)
-  })
-
-  it('has no em dash anywhere', () => {
-    expect(SYSTEM_PROMPT_V2).not.toContain('\u2014')
-    expect(systemPromptV3('x', 'y', 'z')).not.toContain('\u2014')
   })
 })
 

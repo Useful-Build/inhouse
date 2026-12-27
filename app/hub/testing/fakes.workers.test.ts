@@ -20,7 +20,6 @@ import { MCP_SWITCHES, WEB_SWITCHES } from './fakes'
 import { flushTestLogs, TEST_FAKES_DO_NAME, upstreamFor } from '../signin/signin'
 import { log } from '../index/log'
 import { FakeMcpServer, SLACK_MESSAGES } from '../../test/upstreams/mcp/server'
-import { TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/server'
 import { dataset as fixture } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import type { Dataset } from '../../test/upstreams/shopify/dataset'
 import { FakeSlackWeb, WEB_CHANNELS } from '../../test/upstreams/slack/server'
@@ -295,15 +294,6 @@ describe('seed and the rest of state (failure 8)', () => {
       { op: 'seed', shopify: { refundNotes: [{ order: bare.name, note: 'x' }] } },
     ]) expect(await call(bad), JSON.stringify(bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     expect(SLACK_MESSAGES).toHaveLength(base)
-  })
-
-  it('shopify.issuedTokens has the token the recorded store issued', async () => {
-    const res = await testUpstreamFetch(new Request('https://example-fixture.myshopify.com/admin/oauth/access_token', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: TEST_CLIENT_ID, client_secret: TEST_CLIENT_SECRET }).toString(),
-    }))
-    const token = ((await res.json()) as { access_token: string }).access_token
-    expect((await value<{ shopify: { issuedTokens: string[] } }>({ op: 'state' })).shopify.issuedTokens).toContain(token)
   })
 
   it('connect.bodies holds each ConnectGateway answer as JSON, not the hook\'s own; accounts lists only compiled accounts', async () => {

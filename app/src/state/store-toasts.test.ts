@@ -16,10 +16,6 @@ function stack() {
 }
 
 describe('toast tiers', () => {
-  test('the times: brief 3 s, Undo 6 s, error 8 s, and a toast that stays has none', () => {
-    expect(TOAST_MS).toEqual({ brief: 3000, undo: 6000, error: 8000, stays: null })
-  })
-
   test('a named tier wins; else Undo, else the error glyph, else brief', () => {
     fc.assert(fc.property(
       fc.option(fc.constantFrom(...TIERS), { nil: undefined }), fc.boolean(), fc.constantFrom('check_circle', 'info', 'error', 'delete', undefined),

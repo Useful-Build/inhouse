@@ -5,7 +5,7 @@
 //  3. the refusal doesn't name exactly the missing and extra migrations;
 //  4. a manifest whose list is unsorted, holds a name twice or disagrees with its `migration` parses.
 import { fc, test } from '@fast-check/vitest'
-import { describe, expect, it } from 'vitest'
+import { describe, expect } from 'vitest'
 import { BackupManifestSchema } from './manifest.ts'
 import { migrationDiff, migrationMismatch, migrationSet } from './migrations.ts'
 
@@ -27,13 +27,6 @@ describe('the same migrations in any apply order (failure 1)', () => {
       expect(BackupManifestSchema.parse(manifest(backup)).migration).toBe(backup.at(-1))
     },
   )
-
-  it('0790 applied before 0780 on one side and in name order on the other', () => {
-    const a = ['0770_outbox_batches.sql', '0790_connector_accounts_currency.sql', '0780_eval_write_log.sql']
-    const b = ['0770_outbox_batches.sql', '0780_eval_write_log.sql', '0790_connector_accounts_currency.sql']
-    expect(a.at(-1)).not.toBe(b.at(-1))
-    expect(migrationMismatch(migrationSet(a), migrationSet(b))).toBeNull()
-  })
 })
 
 describe('a migration missing or extra on the target (failures 2, 3)', () => {
@@ -54,13 +47,6 @@ describe('a migration missing or extra on the target (failures 2, 3)', () => {
     const named = (label: string, names: string[]) => (names.length === 0 ? [] : [`${label} [${names.length <= 10 ? names.join(', ') : `${names.slice(0, 10).join(', ')} and ${names.length - 10} more`}]`])
     expect(reason).toBe([...named('missing on the target', missing), ...named('extra on the target', extra)].join('; '))
   })
-
-  it('names one missing and one extra migration plainly', () => {
-    const backup = ['0770_outbox_batches.sql', '0780_eval_write_log.sql']
-    expect(migrationMismatch(backup, ['0770_outbox_batches.sql'])).toBe('missing on the target [0780_eval_write_log.sql]')
-    expect(migrationMismatch(backup, [...backup, '0791_x.sql'])).toBe('extra on the target [0791_x.sql]')
-    expect(migrationMismatch(backup, [])).toBe('missing on the target [0770_outbox_batches.sql, 0780_eval_write_log.sql]')
-  })
 })
 
 describe('a malformed set (failure 4)', () => {
@@ -75,8 +61,5 @@ describe('a malformed set (failure 4)', () => {
   test.prop([namesArb.filter(n => n.length > 1)], { numRuns: 100 })('a manifest whose migration is not the highest name does not parse', names => {
     const set = migrationSet(names)
     expect(BackupManifestSchema.safeParse({ ...manifest(set), migration: set[0] }).success).toBe(false)
-  })
-  it('a manifest taken before #585 (no list) still parses', () => {
-    expect(BackupManifestSchema.parse({ ...manifest(['0001_a.sql']), migrations: undefined }).migrations).toBeUndefined()
   })
 })

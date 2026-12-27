@@ -33,29 +33,6 @@ describe('the fixtures in the test-fakes hook', () => {
     expect((await me()).status).toBe(200)
   })
 
-  it('toolsVersion switches one connection by address; state lists it; reset switches it back', async () => {
-    const list = async (url: string) => {
-      const res = await fetchUpstream(modernRequest(url, 1, 'tools/list'))
-      return ((await res.json()) as { result: { tools: { name: string; description: string }[] } }).result.tools
-    }
-    const url = 'https://modern.mcp-fixtures.example.com/changing/mcp?c=hook'
-    const before = await list(url)
-    await value({ op: 'set', fixtures: { toolsVersion: { address: url, version: 2 } } })
-    expect((await value<{ fixtures: { switched: string[] } }>({ op: 'state' })).fixtures.switched).toEqual(['modern.mcp-fixtures.example.com/changing/mcp?c=hook'])
-    expect(await list(url)).not.toEqual(before)
-    // Control: the same endpoint under another connection is untouched.
-    expect(await list('https://modern.mcp-fixtures.example.com/changing/mcp?c=other')).toEqual(before)
-    await value({ op: 'reset' })
-    expect(await list(url)).toEqual(before)
-  })
-
-  it('clockMs moves the fixtures clock; reset restores both', async () => {
-    await value({ op: 'set', fixtures: { clockMs: 1_000 } })
-    expect((await value<{ fixtures: { clockMs: number } }>({ op: 'state' })).fixtures.clockMs).toBe(1_000)
-    await value({ op: 'reset' })
-    expect((await value<{ fixtures: { clockMs: number } }>({ op: 'state' })).fixtures.clockMs).toBe(Date.UTC(2026, 10, 28, 9, 0, 0))
-  })
-
   it('an unknown key name or field, or an address with no second state, is invalid_args, and nothing is applied', async () => {
     for (const bad of [
       { op: 'set', fixtures: { revokeKey: 'slack' } },

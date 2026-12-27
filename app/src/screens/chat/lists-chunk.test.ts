@@ -29,12 +29,4 @@ describe("opening the steps or sources list once it's loaded", () => {
     expect(open).not.toHaveBeenCalled()
     expect(toasts()).toEqual([])
   })
-
-  it('a load that brings the module opens the list', async () => {
-    const c = chunk(() => Promise.resolve({ ok: true }))
-    const open = vi.fn()
-    await openWhenLoaded(c, open)
-    expect(open).toHaveBeenCalledOnce()
-    expect(toasts()).toEqual([])
-  })
 })

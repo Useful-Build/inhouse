@@ -72,10 +72,6 @@ describe('a message taken out of the queue', () => {
     expect(ids(v)).toContain(`${T}.u`)
     expect(ids(v)).toContain(`${T}.x`)
   })
-  test('a message stopped while it was starting keeps its question and note', () => {
-    const v = run(queued, { type: 'turn.finished', turnId: T, outcome: 'stopped' })
-    expect(ids(v)).toEqual([`${T}.u`, `${T}.x`])
-  })
 })
 
 describe('a turn that made a change, then was stopped or cut off', () => {

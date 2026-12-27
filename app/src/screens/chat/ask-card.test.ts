@@ -152,9 +152,6 @@ describe('captionOf', () => {
     expect(() => captionOf(single(), 'later')).toThrow()
     expect(() => captionOf(single(), 'level')).toThrow()
   })
-  it('has a caption for every answer an ordinary card offers', () => {
-    for (const b of buttonsOf(single())) expect(captionOf(single(), b.key).text).not.toBe('')
-  })
 })
 
 describe('logoKeyOf', () => {

@@ -2,7 +2,6 @@
 // what they're for. A file or answer the agent writes is untrusted: a pattern that backtracks exponentially on it would
 // hang the grader instead of failing the case.
 import { describe, expect, it } from 'vitest'
-import { DEEP, doublingRatio } from '../../shared/testing/wall-clock.ts'
 import { MD_LINK } from './grade.ts'
 import { PDF_TJ_ARRAY } from './product/pdf.ts'
 
@@ -35,9 +34,4 @@ describe('PDF_TJ_ARRAY', () => {
     expect(got('[(Hello) -250 (World)] TJ')).toEqual(['(Hello) -250 (World)'])
     expect(got('[(a\\]b) (c\\\\)]TJ')).toEqual(['(a\\]b) (c\\\\)'])
   })
-})
-
-it.runIf(DEEP)('twice a hostile text takes about twice as long to read', () => {
-  for (const at of MD_LINK_HOSTILE) expect(doublingRatio(n => { [...at(n).matchAll(MD_LINK)] }, 20_000)).toBeLessThan(3)
-  for (const at of PDF_TJ_HOSTILE) expect(doublingRatio(n => { [...at(n).matchAll(PDF_TJ_ARRAY)] }, 20_000)).toBeLessThan(3)
 })

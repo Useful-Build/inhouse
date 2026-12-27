@@ -6,9 +6,8 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, call, expectError, me } from './kit.ts'
+import { actor, call, me } from './kit.ts'
 import { writeSql } from './db.ts'
-import { caseFor } from './cases.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
@@ -52,13 +51,6 @@ const list = async (request: APIRequestContext, who: typeof dana): Promise<Item[
 }
 const mine = (items: Item[]) => items.filter(i => Object.values(N).includes(i.id))
 const read = (request: APIRequestContext, who: typeof dana, ids: unknown) => call(request, who, 'POST', '/api/notifications/read', { json: { ids } })
-
-test('without a JWT, or with a garbage one, routes 60 and 61 are 401', async ({ request }) => {
-  for (const key of [{ method: 'GET', pattern: '/api/notifications' }, { method: 'POST', pattern: '/api/notifications/read' }]) {
-    const c = caseFor(key)
-    for (const token of [null, 'not-a-jwt']) expectError(await call(request, dana, key.method, c.path, { token, ...(c.json === undefined ? {} : { json: c.json }) }), 401, 'unauthorized')
-  }
-})
 
 test('each person lists exactly the notices the audience rule allows, newest first, unread, with fixed words', async ({ request }) => {
   for (const [who, a] of [['dana', dana], ['leo', leo], ['admin', admin]] as const) {

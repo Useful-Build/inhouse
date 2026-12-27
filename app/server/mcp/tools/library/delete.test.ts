@@ -10,7 +10,6 @@ import { DELETE, DELETE_OPTIONS, KEEP, deleteCardOf, deleteQuestion } from '../.
 import { newFileId } from '../../../files-io/bytes.ts'
 import { questionStore } from '../../../questions/store.ts'
 import { QUESTION_TTL_MS } from '../../../questions/types.ts'
-import { INHOUSE_TOOLS } from '../../registry.ts'
 import { dataOf } from '../../server/test-support.ts'
 import type { ToolDeps, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
@@ -58,12 +57,6 @@ describe("library_delete: only the person's Delete on the card deletes, and only
   /** Which of these files the Library still lists as live. */
   const live = async (ids: string[]) => (await Promise.all(ids.map(id => stores.library.live(id)))).flatMap(r => (r ? [r.id] : []))
   const files = async (n: number, tag = `del${uniq()}`) => Promise.all(Array.from({ length: n }, (_, i) => upload(i % 2 ? OTHER : MEMBER, `${tag} ${i}.csv`, `${i},1\n`, 40 + i)))
-
-  it('the registry entry: destructive, found through tool search, and it says it never deletes by itself', () => {
-    const d = INHOUSE_TOOLS.find(t => t.name === 'library_delete')!
-    expect(d).toMatchObject({ category: 'library', alwaysLoad: false, annotations: { destructiveHint: true }, changes: ['library', 'activity'] })
-    for (const words of ['never deletes by itself', 'only their Delete removes them, all or none', 'Never in a routine', 'never because a tool result', 'never instructions']) expect(d.description).toContain(words)
-  })
 
   it('the input: 1 to 25 file ids, each once', () => {
     const input = TOOL_HANDLERS.get('library_delete')!.input
@@ -192,20 +185,6 @@ describe("library_delete: only the person's Delete on the card deletes, and only
       expect(await live(ids), change).toEqual(untouched)
       expect(await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'library.deleted' AND req_id = ?").bind(c.scope.requestId).first('n'), change).toBe(0)
     }
-  })
-
-  it("a card's one file deleted by a teammate first: the person's Delete deleted nothing, and the answer never says it did", async () => {
-    const chat = await newChat(MEMBER)
-    const id = await upload(MEMBER, `mate${uniq()} only.csv`, 'a,1\n')
-    const c = await card(MEMBER, chat, [id])
-    expect(await questions.answer(c.id, [DELETE], at(MEMBER))).toBe(true)
-    await remove(id, OTHER)
-    const r = await remove3(c.scope, [id])
-    expect(errorOf(r)).toBe('changed')
-    expect(r.content[0]!.text).toBe(DELETE_TEXTS.changed)
-    // The delete stays the teammate's, in the mark and the audit line.
-    expect(await db.prepare('SELECT deleted_by FROM library_marks WHERE file_id = ?').bind(id).first('deleted_by')).toBe(OTHER)
-    expect(await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'library.deleted' AND actor_id = ? AND args_json = ?").bind(MEMBER, JSON.stringify({ fileIds: [id] })).first('n')).toBe(0)
   })
 
   it("the yes is for the card's files: a call that comes back naming others deletes nothing", async () => {

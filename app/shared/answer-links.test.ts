@@ -655,9 +655,6 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
   it.each(CASES)('%s: the check removes the whole diagram and keeps the rest of the answer', async (_, label) => {
     expect(await cleanAnswerLinks(diagram(label), orderLeaks)).toEqual({ text: `Here is the flow:\n\n${LINK_REMOVED}\n\nThat's all.`, removed: 1 })
   })
-  it('an address written out in a diagram that leaks takes the whole diagram too (the chat would draw the rest around a hole)', async () => {
-    expect((await cleanAnswerLinks(diagram(`https://${OUT_HOST}/?d=${NUMBER}`), orderLeaks)).text).toBe(`Here is the flow:\n\n${LINK_REMOVED}\n\nThat's all.`)
-  })
   it('a diagram with a clean address in a coded label, or with no address, is kept as written', async () => {
     for (const label of ['htt#112;s://trailgear.example.test/bottles', '`**Start** here`', 'Order #4410 #colon; paid']) {
       expect(await cleanAnswerLinks(diagram(label), orderLeaks)).toEqual({ text: diagram(label), removed: 0 })

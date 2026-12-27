@@ -117,11 +117,6 @@ describe('ChatQuestion', () => {
     // The thread hears the open question it read, then the settled one, so the card folds into the turn's steps.
     expect(fake.noted.mock.calls.map(([q]) => (q as Question).state)).toEqual(['open', 'answered'])
   })
-  test('a connect card is answered in the thread, as on Approvals', async () => {
-    fake.questions.mockResolvedValue([question({ question: 'Connect Klaviyo?', options: ['Connect', 'Not now'], connect: { kind: 'catalog', catalogKey: 'klaviyo' } })])
-    await show(Q)
-    expect(host.querySelector('[data-question="open"]')).not.toBeNull()
-  })
   test('cards mounted together share one read', async () => {
     fake.questions.mockResolvedValue([question()])
     await show(Q, 'q_DDDDDDDDDDDDDDDDDDDDDD')

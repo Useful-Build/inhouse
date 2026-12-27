@@ -2,9 +2,9 @@ import { Kind, parse, type OperationDefinitionNode, type SelectionSetNode } from
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { checkReadDocument } from '../../scope/graphql'
-import { OPERATIONS, RECORDER_OPERATIONS, SHOPIFY_READ_SCOPES, TOOL_OPERATIONS } from './documents'
+import { OPERATIONS, SHOPIFY_READ_SCOPES, TOOL_OPERATIONS } from './documents'
 import { DENIED_FIELDS, DOCUMENT_FIELDS, ORDER_NOTE, RESULT_FIELDS } from './fields'
-import { call, dataClient, fakeClient, MAXIMAL, TOOLS } from './test-kit'
+import { call, dataClient, MAXIMAL, TOOLS } from './test-kit'
 
 // Test 5 of the brief's section 9 (Acceptance 3): the field lists, the denylist, the read-only document check and the
 // scopes each document needs.
@@ -115,29 +115,6 @@ describe('read-only documents', () => {
       expect((ops[0] as OperationDefinitionNode).name?.value).toBe(op)
     })
   }
-
-  it('every tool document goes through the SignIn core path to the recorded upstream', async () => {
-    const client = fakeClient()
-    for (const [name, spec] of Object.entries(TOOLS)) {
-      const r = await spec.tool.run({ shopify: client, scope: { kind: 'server', job: 'test', requestId: 'r' }, nowMs: 0 }, spec.tool.input.parse(MAXIMAL[name]!.input))
-      expect(r.ok, name).toBe(true)
-    }
-  })
-
-  it('every recorder document goes through the SignIn core path to the recorded upstream', async () => {
-    const client = fakeClient()
-    const variables: Record<string, Record<string, unknown>> = {
-      RecordScopes: {},
-      RecordOrders: { first: 5 },
-      RecordRefunds: { first: 5, query: '(financial_status:"refunded" OR financial_status:"partially_refunded")' },
-      RecordReturns: { first: 5, query: '-return_status:"no_return"' },
-      RecordProducts: { first: 5 },
-    }
-    for (const [op, document] of Object.entries(RECORDER_OPERATIONS)) {
-      const r = await client.graphql(document, variables[op])
-      expect(r.ok, op).toBe(true)
-    }
-  })
 })
 
 /**

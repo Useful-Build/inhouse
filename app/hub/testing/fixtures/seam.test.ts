@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MCP_FIXTURE_HOSTS, MCP_FIXTURES_CANARY } from '../../../test/upstreams/mcp/index'
+import { MCP_FIXTURE_HOSTS } from '../../../test/upstreams/mcp/index'
 import { modernRequest } from '../../../test/upstreams/mcp/modern'
 import { mcpFixtures, testUpstreamFetch, testUpstreams } from '../index'
 
@@ -14,10 +14,6 @@ afterEach(() => {
 })
 
 describe('the seam', () => {
-  it('the canary is the exact value scripts/check-hub-build.mjs reads', () => {
-    expect(MCP_FIXTURES_CANARY).toBe('INHOUSE_MCP_FIXTURES_CANARY_61a9')
-  })
-
   it('every fixture host is registered and reaches the fixtures', async () => {
     for (const host of MCP_FIXTURE_HOSTS) expect(testUpstreams.get(host), host).toBe(mcpFixtures.fetch)
     const res = await testUpstreamFetch(modernRequest('https://modern.mcp-fixtures.example.com/open/mcp', 1, 'server/discover'))

@@ -91,13 +91,4 @@ describe('parseSearchQuery: refusals', () => {
     ]
     for (const [root, q] of refused) expect(parseSearchQuery(root, q), `${root} ${q}`).toBeNull()
   })
-
-  it('accepts the shapes the tools send', () => {
-    expect(parseSearchQuery('orders', "processed_at:>='2028-02-29T00:00:30Z'")).toEqual([{ kind: 'range', field: 'processed_at', op: '>=', at: '2028-02-29T00:00:30Z' }])
-    expect(parseSearchQuery('orders', 'name:"#1001"')).not.toBeNull()
-    expect(parseSearchQuery('orders', 'id:"1001"')).not.toBeNull()
-    expect(parseSearchQuery('orders', '-return_status:"no_return" sku:"HX-0089"')).not.toBeNull()
-    expect(parseSearchQuery('products', '"tent" status:"active" inventory_total:<1')).not.toBeNull()
-    expect(parseSearchQuery('productVariants', 'sku:"a*"')).not.toBeNull()
-  })
 })

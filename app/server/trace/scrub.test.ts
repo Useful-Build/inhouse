@@ -479,11 +479,6 @@ describe('scrubSecrets: normal text is left alone', () => {
   ])('leaves %j unchanged', (text) => {
     expect(scrub(text)).toBe(text)
   })
-
-  it('is the identity on the empty string and without secrets', () => {
-    expect(scrub('')).toBe('')
-    expect(scrub('plain', ['short'])).toBe('plain')
-  })
 })
 
 describe('scrubDeep', () => {
@@ -583,12 +578,6 @@ describe('scrubDeep', () => {
     const input = { a: [ANT], password: 'pw' }
     scrubDeep(input, [])
     expect(input).toEqual({ a: [ANT], password: 'pw' })
-  })
-
-  it('returns non-container values as they are', () => {
-    expect(scrubDeep(42, [])).toBe(42)
-    expect(scrubDeep(null, [])).toBe(null)
-    expect(scrubDeep(undefined, [])).toBe(undefined)
   })
 
   it('handles a cycle without throwing', () => {

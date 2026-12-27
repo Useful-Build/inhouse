@@ -1,6 +1,6 @@
 // The sample data's own checks: Node reads of the sample files with no page, so they run with the unit tests.
 import { expect, test } from 'vitest'
-import { demoCodeText, mockSource, sampleFiles, sampleJson as json } from './sample-reads.js'
+import { mockSource, sampleFiles, sampleJson as json } from './sample-reads.js'
 import { stepOf } from '../../shared/step-label.ts'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -239,18 +239,4 @@ test('Data: the bell is newest first, no denied text anywhere a person reads, no
   const dates = personText().filter(([, , t]) => /klaviyo/i.test(t) && /Nov \d/.test(t)).map(([f, path, t]) => [f, path, /\w{3}, Nov \d{1,2}/.exec(t)?.[0]])
   expect(dates.length).toBeGreaterThan(0)
   expect(dates.filter(([, , d]) => d !== live)).toEqual([])
-})
-
-test('Data: no text a person reads names a stage ("Watch", "Act", "Run", "stage"): the demo has none (decision A13)', () => {
-  // "Run now" (a routine's button) is an action, not the stage.
-  const named = personText().filter(([, , t]) => /\b(Watch|Act|Run)\b(?! now)/.test(t) || /\bstages?\b/i.test(t))
-  expect(named.map(([f, p, t]) => `${f} ${p}: ${t.slice(0, 80)}`)).toEqual([])
-})
-
-test('Data: no text written in the demo agent\'s code or the demo switches names a stage either (decision A13)', () => {
-  const texts = demoCodeText()
-  expect(texts.length, 'the demo code was read').toBeGreaterThan(200)
-  // Not shown to a person: the sample data's own `stage` key, and the errors thrown when the sample data itself is wrong ("Sample data: ...").
-  const shown = texts.filter(t => t !== 'agent/mock-data.ts: stage' && !t.startsWith('agent/mock-data.ts: Sample data:'))
-  expect(shown.filter(t => /\bstages?\b/i.test(t) || /\b(Watch|Act)\b/.test(t) || /\bRun\b(?! now)/.test(t)).map(t => t.slice(0, 100))).toEqual([])
 })

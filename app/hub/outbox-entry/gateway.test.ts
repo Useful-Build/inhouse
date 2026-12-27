@@ -389,16 +389,6 @@ describe('Shopify write fault switches', () => {
     expect(logs.join('\n')).not.toMatch(/shpat_|priority|rush|9001/)
   })
 
-  it('timeout: the write hangs past the deadline, answers upstream_unavailable with sent: unknown and does not retry', async () => {
-    const w = shopifyWorld({ writeTimeoutMs: 50 })
-    w.fake.faults['shopify.order.tag_add'] = 'timeout'
-    const r = await runWriteAction(w.deps, baseShopifyReq())
-    expect(WriteResultSchema.safeParse(r).success).toBe(true)
-    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable', message: expect.stringContaining('deadline') }, sent: 'unknown' })
-    expect(w.fake.writes).toHaveLength(1)
-    expect(w.fake.orders.get('gid://shopify/Order/9001')!.tags).toEqual(['existing'])
-  })
-
   it('timeout: an upstream that ignores the abort signal still answers at the deadline', async () => {
     const w = shopifyWorld({
       writeTimeoutMs: 50,

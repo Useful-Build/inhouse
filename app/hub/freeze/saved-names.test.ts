@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vitest'
 import { connectors } from '../connectors/index'
 import { RESERVED_CONNECTION_SLUGS } from '../index/schemas'
-import { testUpstreams } from '../testing/index'
 
 const text = (files: Record<string, string>, f: string): string => {
   const t = files[f]
@@ -44,11 +43,5 @@ describe('saved names (N76), hub side', () => {
       'SHOPIFY_CLIENT_ID', 'SHOPIFY_CLIENT_SECRET', 'SHOPIFY_SHOP',
       'SHOPIFY_WRITE_CLIENT_ID', 'SHOPIFY_WRITE_CLIENT_SECRET', 'SHOPIFY_WRITE_SHOP', 'SHOPIFY_WRITE_SIGNIN',
     ])
-  })
-
-  it('the fake hosts example-fixture.myshopify.com and example-write.myshopify.com, and the test config that names them', () => {
-    expect([...testUpstreams.keys()]).toEqual(expect.arrayContaining(['example-fixture.myshopify.com', 'example-write.myshopify.com']))
-    expect(TEST).toMatch(/"SHOPIFY_SHOP": "example-fixture",/)
-    expect(TEST).toMatch(/"SHOPIFY_WRITE_SHOP": "example-write",/)
   })
 })

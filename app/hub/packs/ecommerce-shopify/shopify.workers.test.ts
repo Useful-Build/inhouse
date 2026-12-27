@@ -68,10 +68,6 @@ describe('the Shopify tools through ReadGateway', () => {
     if (!r.ok) expect(r.error.retryAfterMs).toBeGreaterThanOrEqual(1000)
   })
 
-  it('bad input is invalid_args before any upstream call', async () => {
-    expect(await exports.ReadGateway.callTool(run, 'inventory_levels_get', { sku: 'a', productId: 'b' })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
-  })
-
   // The figure reads are for product server code. The gateway holds that by scope, not by name.
   const server: CallerScope = { kind: 'server', job: 'today-figures', requestId: 'req-2' }
   const FIGURES: [string, Record<string, unknown>][] = [

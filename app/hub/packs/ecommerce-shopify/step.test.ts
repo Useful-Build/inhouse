@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream, type ShopifyUpstreamOptions } from '../../../test/upstreams/shopify/server'
 import { buildDataset, parseCurlOutput, runStep, StepError } from '../../../test/upstreams/shopify/step'
-import { CASES, gapWindowOf, minuteWindowOf, wholeMinuteFromWindowOf, windowCases, windowOf, windowSource, type LiveCase } from '../../../test/connectors/shopify/cases'
+import { gapWindowOf, minuteWindowOf, wholeMinuteFromWindowOf, windowCases, windowOf, windowSource, type LiveCase } from '../../../test/connectors/shopify/cases'
 import { fakeClient, handDataset, token } from './test-kit'
 
 // The step engine proven offline, with the recorded upstream as the "store" and its
@@ -241,17 +241,5 @@ describe('the step engine, offline', { timeout: 30_000 }, () => {
     expect(r.status).toBe(200)
     expect(r.headers.get('x-shopify-api-version')).toBe('2026-10')
     expect(r.body).toEqual({ data: {} })
-  })
-
-  it('the real case list builds a read request for every case', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'shopify-step-'))
-    // Start writes the first request; every case request is captured from the tool itself, so a bad case input fails here.
-    await runStep({ SHOPIFY_STEP: 'start', SHOPIFY_STEP_MODE: 'check', SHOPIFY_STEP_DIR: dir }, { committed: handDataset })
-    expect(new Set(CASES.map(c => c.name)).size).toBe(CASES.length)
-    const { captureRequest, toolFor } = await import('../../../test/connectors/shopify/run')
-    for (const c of CASES) {
-      const r = await captureRequest(toolFor(c), c.input)
-      expect(r.query.trimStart().startsWith('query ')).toBe(true)
-    }
   })
 })

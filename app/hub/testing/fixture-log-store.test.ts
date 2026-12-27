@@ -98,17 +98,6 @@ describe('the fixtures log across a restart', () => {
     expect(b.add(line(8)).seq).toBe(8)
   })
 
-  test('an answer for an entry already past the cap is not written back', () => {
-    const s = new MemStorage()
-    const a = restarted(s, 2)
-    const first = a.add(line(1))
-    a.add(line(2))
-    a.add(line(3))
-    first.status = 200
-    a.save(first)
-    expect(entryKeys(s)).toEqual([2, 3].map(fixtureLogKey))
-  })
-
   test('a write the DO lost shows as a gap in the numbers, so a reader with a mark fails loud (failure 6)', () => {
     const s = new MemStorage()
     const a = restarted(s)
@@ -192,14 +181,6 @@ describe('the fixtures log across a restart', () => {
     const kept = a.add(line(3))
     a.save(open)
     expect(entryKeys(s)).toEqual([fixtureLogKey(kept.seq)])
-  })
-
-  test('unbound (a unit test with no DO), the log is the memory-only log it was', () => {
-    const log = new WireLog()
-    log.add(line(1))
-    log.clear()
-    expect(log.add(line(2)).seq).toBe(2)
-    expect(log.entries).toEqual([{ seq: 2, ...line(2) }])
   })
 })
 

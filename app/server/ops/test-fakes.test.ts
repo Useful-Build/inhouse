@@ -18,7 +18,6 @@ import { env as baseEnv } from 'cloudflare:workers'
 import { describe, expect, it, vi } from 'vitest'
 import { compiledIn, testFakesHandler } from './fakes-hook.ts'
 import { installLogCapture, runTestFakes, TEST_FAKES_CANARY, type TestFakesEnv } from './test-fakes.ts'
-import { runTestFakes as offRun, TEST_FAKES_CANARY as OFF_CANARY } from './test-fakes-off.ts'
 import { opsRouteHarness } from '../testing/ops-route-harness.ts'
 import type { BuildMode } from '../testing/ops-route-harness.ts'
 import { NO_APPS_LINE } from '../prompt/connected.ts'
@@ -376,13 +375,6 @@ describe('items (Stage 1 M3-W)', () => {
       { n: 2, state: 'sent', errorCode: null, attempt: 0, throttles: 0 },
     ] } })
     expect((await runTestFakes({ op: 'items', actionId: 'not-an-id' }, envWith({}))).status).toBe(400)
-  })
-})
-
-describe('the off stand-in (failure 8)', () => {
-  it('throws without running an op, and carries no canary', () => {
-    expect(() => offRun({ op: 'state' }, envWith({}))).toThrow('The test-fakes hook is not in this build.')
-    expect(OFF_CANARY).toBe('')
   })
 })
 

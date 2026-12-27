@@ -100,17 +100,6 @@ describe('the live notice after a write', () => {
 })
 
 describe('the lists each route names', () => {
-  // A write another open page shows must name that page's list, or the page keeps the old rows until a reload.
-  test.each([
-    ['PUT', '/api/settings/personal/:key', ['personal']],
-    ['PUT', '/api/settings/brand/:key', ['meta', 'usage']],
-    ['PUT', '/api/notify/channels', ['channels', 'permissions']],
-    ['POST', '/api/permissions/:id/remove', ['permissions']],
-    ['PUT', '/api/ceiling/:operation', ['permissions']],
-    ['GET', '/api/connect/callback', ['tools']],
-  ] as const)('%s %s', (method, pattern, lists) => {
-    expect(routes.find(r => r.method === method && r.pattern === pattern)?.changes).toEqual(lists)
-  })
   test("only the sign-in's return is a read that names lists", () => {
     expect(routes.filter(r => r.method === 'GET' && r.changes !== undefined).map(r => r.pattern)).toEqual(['/api/connect/callback'])
   })

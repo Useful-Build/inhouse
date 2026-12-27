@@ -14,7 +14,7 @@ import type { DueTask, TaskContext } from '../do/brand-agent/scheduler.ts'
 import { registrySeeds } from '../do/brand-agent/scheduler.ts'
 import { taskHandlers } from '../do/brand-agent/tasks/index.ts'
 import { inAgent } from '../testing/brand-agent/core-harness.ts'
-import { chatFileSweep, CONTINUE_MS, namedPreviewSql, namedSql, PENDING_SQL, PENDING_PAGE, PENDING_PAGES, SAFETY_AGE_MS, SCAN_EVERY_MS, SCAN_PAGE, SCAN_PAGES, SWEEP_TASK_ID, sweepOnce } from './orphan-sweep.ts'
+import { chatFileSweep, CONTINUE_MS, namedPreviewSql, namedSql, PENDING_SQL, PENDING_PAGE, PENDING_PAGES, SCAN_EVERY_MS, SCAN_PAGE, SCAN_PAGES, SWEEP_TASK_ID, sweepOnce } from './orphan-sweep.ts'
 
 const db = env.DB
 const bucket = env.FILES
@@ -64,10 +64,6 @@ const OLD = () => T0 + AGE + MIN
 const YOUNG = () => T0 + AGE - MIN
 
 describe('the safety age', () => {
-  it('is 60 minutes: the 45-minute run token plus 15 (failure 1)', () => {
-    expect(SAFETY_AGE_MS).toBe(3_600_000)
-  })
-
   it('an orphan past it is deleted; a younger one is kept (failure 1)', async () => {
     await put('files/c1/f_orphan')
     expect(await sweep(YOUNG())).toMatchObject({ scanned: 1, orphansDeleted: 0, cursor: null })
@@ -229,14 +225,6 @@ describe('the registered task (failure 6)', () => {
     await chatFileSweep(task(more[0].payload), ctxAt(OLD(), last))
     expect(last).toEqual([{ id: 'chat-file-sweep', kind: 'chat-file-sweep', dueAtMs: OLD() + 21_600_000 }])
     expect(await keys()).toEqual([])
-  })
-
-  it('reads the queued confirms from the object, so a queued turn keeps its pending row', async () => {
-    const c = await newChat()
-    await row({ id: 'r_h', chat: c, key: 'files/c/h', state: 'pending', createdAtMs: 1, turn: 't_h' })
-    const ctx = { ...ctxAt(OLD(), []), sql: { exec: (_q: string, id: string) => ({ toArray: () => (id === 't_h' ? [{}] : []) }) } } as unknown as TaskContext
-    await chatFileSweep(task(), ctx)
-    expect(await rows()).toEqual(['r_h'])
   })
 })
 

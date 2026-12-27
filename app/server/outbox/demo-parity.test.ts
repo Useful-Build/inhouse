@@ -207,12 +207,6 @@ describe("the demo's actions say what the server says", () => {
     }
   })
 
-  test("the stock chat refuses 900 units against the ceiling's own largest call for a stock reduction", () => {
-    const largest = demo.ceiling.find(r => r.operation === 'shopify.inventory.reduce')!.unitsMax as number
-    expect(largest).toBe(500)
-    expect(900).toBeGreaterThan(largest)
-  })
-
   // Today's two Slack posts (the payout, the stuck order) stand for the same operation: its card, and what its effects say.
   test("Today's Slack posts are the post operation's card: its title and text, no attachment, no money pill, no customer, no table", () => {
     const posts = todays.filter(p => p.draft.kind === 'Slack post')

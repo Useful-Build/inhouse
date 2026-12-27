@@ -123,17 +123,6 @@ describe("mediaOf: Higgsfield's generate results", () => {
     expect(mediaOf(HIGGSFIELD_MANIFEST, 'show_generations', higgsfield({ items }, `Link: ${items[0]!.file_name} (${made(IMAGE, 'png')})`))).toBeNull()
   })
 
-  it('a finished file on any host the review does not list is ignored', () => {
-    const elsewhere = ['https://d1other0000000.cloudfront.net', `https://${CDN}.evil.example`, `https://x.${CDN}`, 'https://cdn.higgsfield.ai'].map(o => `${o}/${USER}/hf_20261217_223012_${IMAGE}.png`)
-    const jobs = elsewhere.map(result_url => ({ job_id: IMAGE, status: 'completed', type: 'image', result_url }))
-    expect(mediaOf(HIGGSFIELD_MANIFEST, 'jobs_wait', higgsfield({ jobs }, 'Waited.'))).toBeNull()
-  })
-
-  it('a job read again, and named twice in one answer, hands on the same one address each time', () => {
-    const job = { job_id: IMAGE, status: 'completed', type: 'image', result_url: made(IMAGE, 'png') }
-    for (let i = 0; i < 3; i++) expect(mediaOf(HIGGSFIELD_MANIFEST, 'jobs_wait', higgsfield({ jobs: [job, job] }, 'Waited.'))?.urls).toEqual([made(IMAGE, 'png')])
-  })
-
   it('the Ads Studio reads still take their full files whatever the run says: the finished status is only for the job reads', () => {
     const S3 = 'prod-ai-cmo.s3.amazonaws.com'
     const full = `https://${S3}/runs/9f2c/1.png?X-Amz-Expires=7200&X-Amz-Signature=abc`

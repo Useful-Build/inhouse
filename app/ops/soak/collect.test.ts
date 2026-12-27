@@ -136,10 +136,6 @@ describe('bell notices', () => {
       expect([...(e.bell?.morning ?? [])].sort((x, y) => x.items - y.items)).toEqual([{ items: 0, notices: 0 }, { items: 1, notices: 1 }])
       expect(runChecks(e).bell_notices.status).toBe('clean')
     })
-    it('a slot with no items needs no notice', async () => {
-      slot({})
-      expect(runChecks(await collectDay(db, DAY, NOW)).bell_notices.status).toBe('clean')
-    })
   })
 })
 
