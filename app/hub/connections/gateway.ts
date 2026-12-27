@@ -89,12 +89,16 @@ function refusal<T>(scope: unknown, schema: { safeParse(v: unknown): { success: 
 /** A compiled connector's id or account names the slug (the reserved slugs; the schema holds the hub's own names). */
 const reservedByRegistry = (registry: Registry, slug: string) => registry.modules.some(m => m.id === slug || m.accountId === slug || m.accountId.split(':')[0] === slug)
 
+/** A compiled tool's name starts with the slug: a connection's `<slug>_<tool>` could take it, and the lists would drop it. */
+const startsCompiledName = (registry: Registry, slug: string) => [...registry.tools.keys()].some(name => name.startsWith(`${slug}_`))
+
 /** Route 161: the record (a new generation, untrusted, no credential), then the index. */
 export async function prepareConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: PrepareConnectionRequest): Promise<HubResult<ConnectionView>> {
   const r = refusal(scope, PrepareConnectionRequestSchema, req)
   if (!r.ok) return r.error
   const { slug, binding, actor, personal, rebind } = r.req
-  if (reservedByRegistry(deps.registry, slug)) return err('invalid_args', 'slug')
+  // A rebind is a connection that already holds its slug, so it stays repairable.
+  if (reservedByRegistry(deps.registry, slug) || (rebind === undefined && startsCompiledName(deps.registry, slug))) return err('invalid_args', 'slug')
   if (binding.transport === 'connector') {
     // A built connector: only one this deployment carries (its hosts and key place are its own reviewed config, so
     // the request names the id and nothing else), so nothing records a binding the hub can't call or check.

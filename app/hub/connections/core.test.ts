@@ -296,6 +296,14 @@ describe('key rotation and teardown walk the index', () => {
   })
 })
 
+describe('prepare and the compiled tools\' names', () => {
+  it('a slug that starts a compiled tool\'s name is refused; one that only begins like it is taken', async () => {
+    const w = world()
+    expect(await prep(w, 'orders')).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: slug' } })
+    expect(await prep(w, 'ordersdesk')).toMatchObject({ ok: true })
+  })
+})
+
 describe('remove of a lost object', () => {
   it('a prepare that lands between the object\'s answer and the unlisting stays listed, whoever removes', async () => {
     const w = world()

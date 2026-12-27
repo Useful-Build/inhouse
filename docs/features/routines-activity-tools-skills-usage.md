@@ -639,7 +639,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             resource metadata, when the endpoint's origin publishes a login server's RFC 8414 document (then no
             `resource` is sent); a challenge naming another scheme, or a 403, is a key. The resource metadata may name
             the endpoint or a same-origin path prefix of it. A prepare refused for the brand's cap, a name another tool
-            uses, a name Inhouse keeps, a key with no place or a refused address says which, in its own sentence. A name
+            uses, a name Inhouse keeps (its own, or the first word of one of its tools' names,
+            such as Orders or Products, for a tool not connected before), a key with no place or a refused address says which, in its own sentence. A name
             may use letters, numbers, spaces and . & ' ( ) + / , : - (40 at most). A tool that was removed can be
             connected again under the same name: it starts at a new generation, so nothing approved before the remove
             applies. Every refusal is one sentence of ours from the fixed list (`app/shared/connect-reasons.ts`) with

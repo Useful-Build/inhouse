@@ -140,7 +140,7 @@ describe('route 163 for a built connector', () => {
 
 describe('prepare for a built connector', () => {
   const prep = (w: ConnWorld, over: Partial<G.ConnectionGatewayDeps>, binding: unknown = { transport: 'connector', connector: CONNECTOR.id, settings: {} }) =>
-    G.prepareConnection({ ...w.deps(), ...over }, server, { actor: firstAdmin, slug: 'orders', binding } as never)
+    G.prepareConnection({ ...w.deps(), ...over }, server, { actor: firstAdmin, slug: 'wholesale', binding } as never)
   const carried = { find: (id: string) => (id === CONNECTOR.id ? CONNECTOR : null), forHost: (host: string) => (CONNECTOR.hosts.includes(host) ? CONNECTOR : null) }
 
   it('records a connector this deployment carries (a key path, no addresses), and nothing for one it does not or for settings', async () => {
@@ -151,7 +151,7 @@ describe('prepare for a built connector', () => {
     expect([...w.stores.keys()].filter(k => w.raw(k) !== undefined && (w.raw(k) as { kind?: string }).kind === 'mcp_runtime')).toEqual([])
     // The control: the carried one is recorded.
     const done = await prep(w, { connectors: carried })
-    expect(done).toMatchObject({ ok: true, value: { accountId: ID, generation: 1, transport: 'connector', path: 'key', connector: CONNECTOR.id, destinations: null, state: 'waiting_key' } })
-    expect(w.raw(ID)).toMatchObject({ binding: { transport: 'connector', connector: CONNECTOR.id, key: null, destinations: null } })
+    expect(done).toMatchObject({ ok: true, value: { accountId: 'mcp:wholesale', generation: 1, transport: 'connector', path: 'key', connector: CONNECTOR.id, destinations: null, state: 'waiting_key' } })
+    expect(w.raw('mcp:wholesale')).toMatchObject({ binding: { transport: 'connector', connector: CONNECTOR.id, key: null, destinations: null } })
   })
 })

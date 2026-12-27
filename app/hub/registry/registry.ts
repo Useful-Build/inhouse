@@ -245,8 +245,11 @@ export type ReadyGatewayDeps = GatewayDeps & {
   off?: ReadonlySet<string>
 }
 
-/** The tool name a log line may carry: a registered name, else a fixed `unknown` (never caller text). */
-export const toolNameForLog = (registry: Registry, name: string): string => (registry.tools.has(name) ? name : 'unknown')
+/**
+ * The tool name a log line may carry: a registered name, or one a connection's own record held (`heldByConnection`),
+ * else a fixed `unknown` (never caller text).
+ */
+export const toolNameForLog = (registry: Registry, name: string, heldByConnection = false): string => (heldByConnection || registry.tools.has(name) ? name : 'unknown')
 
 /**
  * Whether `scope` may see and call the tool. A server-audience tool is for product server code only: a `run` scope, and
