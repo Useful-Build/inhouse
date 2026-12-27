@@ -515,7 +515,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
       {rowsShown && noModel && (
         <InputGroupAddon align="block-start" className={NOTE_BAR} {...ADDON}>
           <Icon name="info" size={15} />
-          <b className="min-w-0 flex-1 font-semibold text-foreground">{`${whyNoModel}.${noModel === 'none' ? ' An Admin turns one on in Settings.' : ''}`}</b>{noModel === 'failed' && <Button variant="ghost" size="sm" onClick={() => { agent.retry('models').catch(() => undefined) }} className={cn('-my-1.5 flex-none', phone && TAP)}>Retry</Button>}
+          <b className="min-w-0 flex-1 font-semibold text-foreground">{noModel === 'none' ? `${whyNoModel}. An Admin turns one on in Settings.` : `${whyNoModel}.`}</b>{noModel === 'failed' && <Button variant="ghost" size="sm" onClick={() => { agent.retry('models').catch(() => {}) }} className={cn('-my-1.5 flex-none', phone && TAP)}>Retry</Button>}
         </InputGroupAddon>
       )}
       {rowsShown && variant === 'chat' && replyTo && (

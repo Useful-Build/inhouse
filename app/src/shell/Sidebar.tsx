@@ -243,7 +243,7 @@ export function Sidebar() {
         )}
         {/* No tasks yet (day one, or every one deleted): no heading over an empty list. A list that couldn't be read is not
             one, so it says so. */}
-        {(chats.length > 0 || list !== 'ready' || listLoading) && (
+        {(chats.length > 0 || list === 'error' || listLoading) && (
           <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
             <span className="mono-label">Recent tasks</span>
           </div>
@@ -251,9 +251,9 @@ export function Sidebar() {
         {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
         <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
         {list === 'error' && (
-          <div role="status" className="flex flex-none items-center pl-2.5 text-sm text-muted-foreground">
+          <div role="status" className="flex items-center pl-2.5 text-sm text-muted-foreground">
             Couldn't load your tasks.
-            <Button variant="link" size="sm" onClick={() => { agent.retry('chat').catch(() => undefined) }}>Retry</Button>
+            <Button variant="link" size="sm" onClick={() => { agent.retry('chat').catch(() => {}) }}>Retry</Button>
           </div>
         )}
         {(chats.length > 0 || listLoading) && <>
