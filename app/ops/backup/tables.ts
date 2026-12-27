@@ -122,6 +122,7 @@ export const TABLE_RULES: readonly TableRule[] = [
   // 0941: a row per fact of each variant, a row per day, and a row per variant the check read. A big catalogue passes
   // 10,000, and an upsert moves the only time columns, so the two by variant are read by key.
   { name: 'product_supply', orderBy: ['variant_id', 'fact'], mode: 'paged', createdColumn: null, after: ['members'] },
+  { name: 'supplier_supply', orderBy: ['supplier', 'fact'], mode: 'paged', createdColumn: null, after: ['members'] },
   { name: 'stock_sales_days', orderBy: ['local_date'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
   { name: 'stock_levels', orderBy: ['variant_id'], mode: 'paged', createdColumn: null },
   { name: 'stock_out_days', orderBy: ['day_key'], mode: 'paged', createdColumn: 'read_at_ms' },

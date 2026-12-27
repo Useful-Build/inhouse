@@ -381,7 +381,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             count isn't on it. A team rule for low stock takes out the products whose SKU it names, one by one: the rest make
             the card, with its lead, sum and colour worked out without them, and Today says how many each rule left out (urgent
             when one of them was late). With every product left out there is no card, and low stock isn't clear.
-            Each fact is kept once (`product_supply`): a person's word beats Shopify's vendor and unit cost, and a vendor
+            Whole-supplier saves also keep delivery days, minimum order and pack size in `supplier_supply` for later
+            products. Each product's own saved terms take precedence. In `product_supply`, a person's word beats Shopify's vendor and unit cost, and a vendor
             that is the shop's own name is no supplier. A fact nobody gave is never filled in: the card names it ("Delivery
             days: Not known"), shows nothing that depends on it, its note asks for it and its button adds it. Without
             delivery days the line is 7 days of stock or less.
@@ -390,7 +391,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             connected any more loses its stored sales and stock, never what a person said.
             `supply_get` gives any chat or routine the same plan, what's due first, up to 100 products an answer and the rest
             page by page (`skip`); the card's button has the agent read every page before it asks or orders. Asked for SKUs
-            of one supplier, it tells one that sold but isn't known to come from them apart from one with no sales. Sales and stock always come from one
+            of one supplier, it distinguishes a different supplier from an unknown SKU. A SKU or supplier lookup
+            includes known products without sales in 14 days, with the time of the last stock read and no pace or suggested
+            quantity. A stated quantity can still be ordered. The low stock card uses recent sellers only. Its sales and stock come from one
             read: until a check has both, it answers from the read before, as of that day. A read of an earlier day says how many
             days old it is and that later sales and deliveries aren't in it, and one more than 3 days old makes no purchase order
             until a store check reads the stock again. `supply_save` keeps what a
@@ -399,7 +402,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             two products share, and a routine. When a save replaces values saved before, its answer lists them (the product,
             the old value, who set it and when; 200 products at most, those with their own terms first, then a count), and
             `supply_get` says who set each saved fact and when. A save is one Activity line under the person's name, needs no approval, and
-            works today's card out again. The demo's Busy morning shows the card with every fact
+            updates the rule counts and works today's card out again. If no order is due, the card leaves Today and
+            the original finding stays in the history. The demo's Busy morning shows the card with every fact
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
             changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
@@ -407,7 +411,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, the days a variant could sell (task.test.ts), e2e/ship/worth-it.spec.ts (the reel: S1),
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
-  Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A card that needs no order after a save stays until the next check. A person's saved price in
+  Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A person's saved price in
             another currency stays if the shop changes currency. The daily read again covers about 30 pages of 40 orders a check, so
             a store with more keeps cancellations in its older days, and it runs beside the check's own reads. A store that keeps its products at 11 to 40 locations has the stock
             of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. A day no check read, one from before these records began
@@ -1012,12 +1016,13 @@ Today: Not a problem, and the check's rules
             The window lists every open rule with who made it, when, and what it left out at the last check. Remove strikes it out and says which
             check stops using it; Undo puts it back. Members and Admins alike
             The demo: Normal's check left out 2 late orders by one of its three rules; its rules are in memory, and Reset demo
-            brings the first three back
+            brings the first three back. Activity shows each rule added or removed.
+            The phone's More menu and the problem panel ask the same question. Undo from Activity or the toast
+            also removes a rule made with that dismissal during this visit.
   Covered:  e2e/today-ring.spec.ts (the flow, and the line to the window with axe and screenshots in light and dark),
-            src/screens/today/today-page.test.ts, src/overlays/check-rules.test.ts, src/agent/http/today.test.ts; the server
+            src/screens/today/today-page.test.ts, src/overlays/ProblemPanel.test.ts, src/overlays/check-rules.test.ts, src/agent/http/today.test.ts; the server
             side is "Today: the team's rules for the store check (server)"
-  Gaps:     the phone (frozen) and the problem panel dismiss with no question; Undo from Activity, and any Undo after a reload,
-            leave the rule; the demo writes no Activity line for a rule
+  Gaps:     after a reload Undo brings back the card but leaves the rule
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)

@@ -130,6 +130,17 @@ export class MockAgentRecords extends MockAgentCore {
   private demoRulesLoad: Promise<MockCheckRules> | null = null
   private demoRules(): Promise<MockCheckRules> {
     return this.demoRulesLoad ??= import('./mock-check-rules').then(m => new m.MockCheckRules({
+      record: added => {
+        const who = this.meName()
+        const { at } = this.stamp()
+        this.ruleActivity = [{
+          at, actorId: ME_ID, who, kind: 'change', by: { text: who, times: {} },
+          text: added ? `${who} added a rule to the store check` : `${who} removed a rule from the store check`,
+          why: added ? `${who} said why a card isn't a problem` : `${who} chose to`,
+          result: added ? 'The next check follows it' : 'The next check no longer follows it',
+        }, ...this.ruleActivity]
+        this.commit({})
+      },
       meId: ME_ID, now: () => this.stamp().at, checked: () => dataFor(this.demo.scenario).routines.some(r => r.id === MORNING_CHECK && r.last !== undefined),
     }))
   }

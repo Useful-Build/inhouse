@@ -196,6 +196,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   today_summaries: { kind: 'whole', why: 'route 57: brand data' },
   today_picks: { kind: 'whole', why: 'route 57\'s picks: brand data' },
   product_supply: { kind: 'whole', why: 'supply_get: brand data' },
+  supplier_supply: { kind: 'whole', why: 'supply_get: brand data' },
   stock_sales_days: { kind: 'whole', why: 'supply_get: brand data' },
   stock_levels: { kind: 'whole', why: 'supply_get: brand data' },
   stock_out_days: { kind: 'whole', why: 'supply_get: brand data' },

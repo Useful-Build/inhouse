@@ -107,14 +107,18 @@ function teamRuleOf(v: StockedVariant, rules: readonly PinnedRule[]): string | u
 }
 
 function rowOf(today: string, v: StockedVariant, rules: readonly PinnedRule[]) {
-  const { line, due } = lineOf(today, v)
   const { supplier, deliveryDays, minOrder, packSize, unitCost } = v.supply
   const teamRule = teamRuleOf(v, rules)
   const known = { supplier, delivery_days: deliveryDays, min_order: minOrder, pack_size: packSize, unit_cost: unitCost && amountOf(unitCost) } satisfies Record<SupplyFact, unknown>
-  return {
-    variant_id: v.variantId, sku: v.sku, title: v.title, ...known, missing: line.missing,
+  const facts = {
+    variant_id: v.variantId, sku: v.sku, title: v.title, ...known, missing: SUPPLY_FACTS.filter(f => known[f] === null),
     from_shopify: SUPPLY_FACTS.filter(f => known[f] !== null && v.saved[f] === undefined), saved_by: savedBy(v.saved), sold_14_days: v.stock.sold, ...(v.stock.days === undefined ? {} : { days_on_sale: v.stock.days }),
     ...(teamRule === undefined ? {} : { team_rule: teamRule }),
+  }
+  if (v.stock.sold === 0) return { ...facts, pace: null, stock_read_at: at(v.readAtMs), stock_tracked: v.tracked }
+  const { line, due } = lineOf(today, v)
+  return {
+    ...facts,
     // A product whose stock Shopify doesn't count has none to run out, so there is no plan for it.
     ...(v.tracked ? {
       available: v.stock.available, on_its_way: line.onWay, days_left: line.daysLeft, runs_out: line.runOut,
@@ -135,11 +139,14 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     }),
     async call(a, scope, deps) {
       const tz = await brandZone(deps.db)
-      const [read, rules] = await Promise.all([newestStockRead(deps.db, tz), openRules(deps.db)])
+      const [read, rules] = await Promise.all([newestStockRead(deps.db, tz, a.skus || a.supplier ? 'all' : undefined), openRules(deps.db)])
       if (read === null) return refusal('not_read', NOT_READ_TEXT)
       const same = (x: string | null, y: string) => x !== null && x.trim().toLowerCase() === y.toLowerCase()
       const found = read.variants.filter(v => (a.skus === undefined || a.skus.some(s => same(v.sku, s))) && (a.supplier === undefined || same(v.supply.supplier, a.supplier)))
-        .map(v => ({ v, ...lineOf(read.today, v) })).sort((x, y) => Number(y.v.tracked) - Number(x.v.tracked) || Number(y.due) - Number(x.due) || orderFirst(x.line, y.line))
+        .map(v => ({ v, plan: v.stock.sold === 0 ? null : lineOf(read.today, v) }))
+        .sort((x, y) => x.plan === null || y.plan === null
+          ? Number(x.plan === null) - Number(y.plan === null) || x.v.variantId.localeCompare(y.v.variantId)
+          : Number(y.v.tracked) - Number(x.v.tracked) || Number(y.plan.due) - Number(x.plan.due) || orderFirst(x.plan.line, y.plan.line))
       const from = a.skip ?? 0
       const products = found.slice(from, from + (a.limit ?? (a.skus === undefined ? 50 : GET_MAX))).map(({ v }) => rowOf(read.today, v, rules))
       const next = from + products.length
@@ -150,11 +157,12 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       // The newest read may be days old: the store check was off, paused or refused since.
       const age = Math.max(0, daysBetween(read.today, checkDay(tz, scope.nowMs)))
       const text = (age === 0 ? '' : `This stock is ${age} ${age === 1 ? 'day' : 'days'} old: what sold or came in since isn't in it, and every date counts from ${read.today}. Say so when you give the plan. `)
-        + `${products.length} of ${found.length} products that sold in the last 14 days, what's due first, as of ${read.today}. The dates, quantities and costs are worked out${age === 0 ? ': use them as they are' : ' from that day'}. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
+        + `${products.length} of ${found.length} products, what's due first, as of ${read.today}. The dates, quantities and costs are worked out${age === 0 ? ': use them as they are' : ' from that day'}. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
+        + (products.some(p => p.sold_14_days === 0) ? ' Products with no sales in 14 days have no pace or suggested quantity. Their last stock read may be older.' : '')
         + (products.some(p => 'pace_may_be_low' in p) ? " A product with pace_may_be_low went a day or more without a sale, as when it's sold out or not on sale yet, so it may sell faster than the plan says: tell the person, and agree with them how many before you order it." : '')
         + (more ? ` There are ${found.length - next} more: read on with \`skip\` ${next}.` : '')
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
-        + (notFromSupplier.length === 0 ? '' : ` These SKUs sold in that time but aren't known to come from ${a.supplier}: ${[...new Set(notFromSupplier.map(v => v.sku))].join(', ')}. \`not_from_supplier\` has the supplier of each, null when it isn't known.`)
+        + (notFromSupplier.length === 0 ? '' : ` These SKUs aren't known to come from ${a.supplier}: ${[...new Set(notFromSupplier.map(v => v.sku))].join(', ')}. \`not_from_supplier\` has the supplier of each, null when it isn't known.`)
         + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in can\'t be counted, since it overlaps another order of the product, was made on a later day than its stock was read or has no newer read: the person says when it came in, and you close it.' : '')
       const orders = read.orders.map(o => ({
         order: orderName(o.number), supplier: o.supplier, expected_on: o.expectedOn, lines: o.lines.map(l => ({ variant_id: l.variantId, quantity: l.quantity, ...(l.cameIn === null ? {} : { came_in: l.cameIn }) })),
@@ -175,7 +183,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       else { const { name, ...given } = a.whole_supplier; input = { supplier: name, facts: given } }
       const o = await saveSupply(deps.db, input, scope)
       if ('why' in o) return refusal('invalid', `Nothing was saved. ${o.why}`)
-      const text = `Saved for ${o.saved} ${o.saved === 1 ? 'product' : 'products'}. The reorder plan uses it now: read it with supply_get.`
+      const text = `Saved for ${o.saved} ${o.saved === 1 ? 'product' : 'products'}. Read the facts with supply_get by SKU or supplier. Only products with sales in the last 14 days have a reorder plan.`
       const total = o.replaced.length
       if (total === 0) return answer(text, { saved: o.saved })
       const replaced = replacedOf(o.replaced)

@@ -91,6 +91,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   today_summaries: { action: 'keep', why: 'store figures as Today shows them: sums and counts, no person data' },
   // 0941: suppliers, delivery times and costs are the brand's facts; who said each one is a pseudonymous id.
   product_supply: { action: 'keep', why: 'the brand\'s own facts about buying its products: set_by is pseudonymous', kept: ['set_by'] },
+  supplier_supply: { action: 'keep', why: 'the brand\'s own facts about buying its products: set_by is pseudonymous', kept: ['set_by'] },
   stock_sales_days: { action: 'keep', why: 'units ordered by variant and day: no person data' },
   stock_levels: { action: 'keep', why: 'stock by variant: no person data' },
   stock_out_days: { action: 'keep', why: 'the days a variant was sold out: no person data' },
