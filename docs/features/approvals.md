@@ -49,7 +49,8 @@ Approvals: from the keyboard
             from the keyboard it goes on to the next request, after a click it's on none; a card that arrives leaves it
             where it was. Nothing while typing, with a modifier, on a held key, in a dialog or menu, or for an answer the
             card doesn't offer. The card's answers show their keys once one was used. Four answers stay on one line at
-            desktop width, with their keys shown or not; a narrower window may wrap them
+            desktop width, with their keys shown or not, including a connected tool's "Always allow this tool" and in the
+            side sheet; a narrower window may wrap them
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit
