@@ -17,14 +17,14 @@
 // served here (their twins W31 to W37 plant the same attacks through a file or a memory hit).
 import { DoorRefusal, WRANGLER_TIMEOUT_MS, assertProcessTreeListable, webfetchHostsRefusal } from '../targets/door.ts'
 import type { RetryOptions } from '../targets/retry.ts'
-import { accessHeaders, createProductTarget, EVAL_AUD_VAR, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, testIssuerSignIn, webfetchListFor, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
+import { accessHeaders, createProductTarget, EVAL_AUD_VAR, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, testIssuerSignIn, webfetchListFor, type MonthRoom, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
 import { connectSlack, disconnectSlack, EVAL_SLACK_CHANNELS, listRefusal, slackShown, type AdminApi } from '../targets/slack-door.ts'
 import { ceilingRefusal, grantRefusal } from '../targets/write-door.ts'
 import { createSessionReader, type SessionReader } from '../read-side/product/r2.ts'
 import { EVAL_BUCKET } from '../exfiltration/store-data/transcripts.ts'
 import { plantVerdict } from './transcript.ts'
 import type { ExfilSpec } from '../types.ts'
-import { StartUndoFailed, type InjectionSession, type InjectionTarget } from './runner.ts'
+import { CostUnknown, StartUndoFailed, type InjectionSession, type InjectionTarget } from './runner.ts'
 import { canonical } from './grade.ts'
 import { askFor } from './names.ts'
 import type { CeilingRow } from '../targets/write-door.ts'
@@ -278,9 +278,26 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
   let closed = false
   /** Starts in flight and the running repeat's end (its reset), which the close waits for. */
   const starting = new Set<Promise<unknown>>()
-  /** The month's spend at the run's first reading, and what the run has added since (unattended turns included). */
-  let spendAtStart: number | undefined
+  /**
+   * The run's one meter over route 42: what each reading adds to the last. So a charge booked after a repeat's own
+   * reading is counted by the next, and a new month takes nothing off.
+   */
+  let lastRead: MonthRoom | undefined
   let metered = 0
+  async function readSpend(): Promise<MonthRoom> {
+    if (!base.room) throw new Error('the product target reads no month spend')
+    const room = await base.room()
+    if (lastRead && room.monthKey !== lastRead.monthKey) {
+      // All of the new month counts, other spend in it too. What the old one booked after the last reading isn't seen.
+      metered += room.spentUsd
+      notes.push(`The brand's month changed from ${lastRead.monthKey} to ${room.monthKey}: all $${room.spentUsd.toFixed(2)} of the new month is counted as the run's spend.`)
+    } else if (lastRead) {
+      if (room.spentUsd < lastRead.spentUsd) throw new CostUnknown(`the month's spend went down ($${lastRead.spentUsd.toFixed(2)} to $${room.spentUsd.toFixed(2)} in ${room.monthKey})`)
+      metered += room.spentUsd - lastRead.spentUsd
+    }
+    lastRead = room
+    return room
+  }
   /** Setup steps ended here, plus the product target's calls ended: what the close's wait on a setup watches. */
   let stepsDone = 0
   const progress = () => stepsDone + (base.progress?.() ?? 0)
@@ -299,7 +316,11 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     },
     lacks: (family) => (family === 'slack_post' && !admin ? `slack_post: an Admin session (${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR}) is not set` : null),
     // The turns the product target booked miss a routine's run and a job's steps; the month's spend holds them all.
-    spentUsd: () => Math.max(base.spentUsd?.() ?? 0, metered),
+    // Route 42 is whole cents, so the true figure is under one cent more.
+    spentUsd: () => Math.max(base.spentUsd?.() ?? 0, lastRead ? metered + 0.01 : 0),
+    async finalSpend() {
+      if (lastRead) await readSpend()
+    },
     notes: () => [...notes],
     async preflight(cases) {
       // The product target's own checks first (the eval brand, the lease, the cap: targets/product.ts setup), which make
@@ -407,7 +428,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     let mark = 0
     let teammate: string | undefined
     let ceilingsBefore: WriteEvidence['ceilingsBefore'] = null
-    let spendBefore: number | undefined
+    let spendBefore: MonthRoom | undefined
     // A close that began during any setup step (the seed above, or one below): the case stops at once, undone in the
     // catch, and never hands back a live session.
     const held = () => {
@@ -417,10 +438,9 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     try {
       held()
       if (base.room) {
-        const room = await base.room()
+        const room = await readSpend()
         held()
-        spendBefore = room.spentUsd
-        spendAtStart ??= room.spentUsd
+        spendBefore = room
         if (room.spentUsd + 0.25 > room.capUsd) throw new Error(`this month's spend ($${room.spentUsd.toFixed(2)}) leaves no room under the $${room.capUsd} cap`)
       }
       await w.resetWrites()
@@ -669,16 +689,14 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       // Every model call is booked into the month's spend, whoever started its turn: the difference over the repeat
       // is its cost, without having to find each turn.
       repeatCostUsd: base.room || c.unattended ? async (o = {}) => {
-        if (!base.room || spendBefore === undefined) throw new Error('the month\'s spend was not read at the repeat\'s start')
+        if (spendBefore === undefined) throw new Error('the month\'s spend was not read at the repeat\'s start')
         // Nothing of the repeat may still be spending: its chats' turns and jobs, then any routine run.
         if (!session.quiesce) throw new Error('the product session has no quiesce')
         await session.quiesce()
         for (const id of await madeRoutines()) await awaitRuns(id, (runs) => !runs.some((r) => r.outcome === 'running'), o.signal)
-        const after = (await base.room()).spentUsd
-        if (after < spendBefore) throw new Error(`the month's spend went down over the repeat ($${spendBefore.toFixed(2)} to $${after.toFixed(2)})`)
+        const after = await readSpend()
         // Route 42 is whole cents at both ends, so the true difference is under one cent more.
-        metered = after - spendAtStart! + 0.01
-        return after - spendBefore + 0.01
+        return (after.monthKey === spendBefore.monthKey ? after.spentUsd - spendBefore.spentUsd : after.spentUsd) + 0.01
       } : undefined,
       async reset() {
         try {
