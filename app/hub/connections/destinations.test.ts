@@ -78,6 +78,11 @@ describe('the destination rule', () => {
     for (const q of ['project_ref=abc&read_only=true', 'region=eu', '']) expect(bindingRefusal(at(`https://mcp.example.com/mcp?${q}`)), q).toBeNull()
   })
 
+  it('the short secret names count only as a whole parameter name', () => {
+    for (const q of ['auth=x', 'sig=x', 'Signature=x', 'pwd=x', 'pass=x', 'JWT=x']) expect(secretQuery(`https://mcp.example.com/mcp?${q}`), q).toBe(true)
+    for (const q of ['author=x', 'design=x', 'passenger=x', 'assigned=x', 'oauth_mode=x']) expect(secretQuery(`https://mcp.example.com/mcp?${q}`), q).toBe(false)
+  })
+
   it('every class but none has exactly one purpose; nothing credentialed goes to metadata, issuer, authorize or registration', () => {
     for (const cls of CREDENTIAL_CLASSES) {
       const allowed = PURPOSES.filter(p => purposeAllows(p, cls))

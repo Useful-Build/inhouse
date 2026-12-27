@@ -135,8 +135,11 @@ export function resourceCovers(resource: string, endpoint: string): boolean {
   return slash(e.pathname).startsWith(slash(r.pathname))
 }
 
-/** A query parameter name that reads as a secret: a key, a token, a secret or a password never rides in an address. */
-const SECRET_PARAM = /key|token|secret|passw/i
+/**
+ * A query parameter name that reads as a secret: a key, a token, a secret or a password never rides in an address.
+ * The short names count only whole, so `author` and `design` pass.
+ */
+const SECRET_PARAM = /key|token|secret|passw|^(?:auth|sig|signature|pwd|pass|jwt)$/i
 
 /**
  * Whether an address's query names a secret (`?api_key=`, `?accessToken=`): such an address would put a credential in
