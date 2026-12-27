@@ -84,7 +84,7 @@ import { createToolsDoor } from './tools-door.ts'
 import { runMode } from './args.ts'
 import { createMorningDoor } from './door.ts'
 import { clearOnSignals, ensureDefaultModel, gradedRun, remoteEnv, remoteHttp } from './remote.ts'
-import { createDoor, DoorRefusal, wranglerRunner } from '../targets/door.ts'
+import { assertProcessTreeListable, createDoor, DoorRefusal, wranglerRunner } from '../targets/door.ts'
 import { accessHeaders, EVAL_AUD_VAR, EVAL_ISSUER_JWK_FILE, testIssuerSignIn } from '../targets/product.ts'
 import { SEED_PEOPLE } from '../../server/seed/brand.ts'
 
@@ -210,6 +210,8 @@ let graded = null
 const tools = m.mode === 'remote' && a.set !== 'store' ? createToolsDoor(callAs(SEED_PEOPLE.admin, new URL(m.baseUrl).origin, a.aud)) : null
 if (m.mode === 'remote') {
   try {
+    // A wrangler call's deadline kills its whole process tree, which needs `ps`: refuse before any call or write.
+    assertProcessTreeListable()
     const run = wranglerRunner({ database: m.database, config: m.wranglerConfig, env: process.env, rule: 'morning-check' })
     door = createMorningDoor(run)
     if (m.graded) {
