@@ -149,7 +149,7 @@ export interface Stores extends AuthStores {
   /** A person's "Always allow" permissions (routes 110 and 111). */
   permissions: PermissionStore
 
-  /** The outbox's cards and a person's answers, Undo and resolve (routes 120 to 124). */
+  /** The outbox's cards and a person's answers and resolve (routes 120 to 124). */
   outbox: OutboxApiStore
   /** Questions the agent asked (routes 140 and 141). */
   questions: QuestionStore

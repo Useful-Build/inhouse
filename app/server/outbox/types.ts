@@ -249,7 +249,7 @@ export interface OutboxPort {
    * for a whole fix (group/answer.ts), how many steps the card showed; `ifRev` is then the card's revision, over all of them.
    */
   answer(actor: OutboxActor, actionId: string, input: { choice: ActionChoice; ifRev: number; upTo?: number; totals?: ActionAnswerTotals; changeNote?: string; steps?: number }): Promise<OutboxChange>
-  /** `approved` to `undone`, only before the claim. */
+  /** `approved` to `undone`, only before the claim. No route calls it: approvals go out at once. */
   undo(actor: OutboxActor, actionId: string, input: { ifRev: number }): Promise<OutboxChange>
   /**
    * `waiting` to `withdrawn`: the asker (a single card only, Stage 1 M3-X #527: never a batch, which holds other calls'
