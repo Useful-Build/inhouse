@@ -86,9 +86,10 @@ export function bindWriteStore(fake: FakeShopifyWriteUpstream, storage: FakeStor
   const kept = new Map<WriteLogName, { arr: unknown[]; n: number }>(
     WRITE_LOG_NAMES.map(n => [n, { arr: restored ? fake[n] : [], n: restored ? fake[n].length : 0 }]),
   )
+  let issued = fake.issuedTokens.length
   const save = () => {
     const gone: string[] = []
-    const puts: [string, unknown][] = [[WRITE_STORE_CORE_KEY, fake.snapshot()]]
+    const puts: [string, unknown][] = []
     for (const name of WRITE_LOG_NAMES) {
       const arr: unknown[] = fake[name]
       let k = kept.get(name)!
@@ -99,9 +100,22 @@ export function bindWriteStore(fake: FakeShopifyWriteUpstream, storage: FakeStor
       for (let i = k.n; i < arr.length; i++) puts.push([logKey(name, i), arr[i]])
       kept.set(name, { arr, n: arr.length })
     }
+    const coreEntry: [string, unknown] = [WRITE_STORE_CORE_KEY, fake.snapshot()]
+    const tokenIssued = fake.issuedTokens.length > issued
+    issued = fake.issuedTokens.length
     // Deletes first, then puts (a key a reset cleared and a later entry wrote again ends written): the KV applies
     // unawaited writes in the order they're made.
     writes.del(gone)
+    if (tokenIssued) {
+      // An issued token the hub saved must survive a crash before its next write: only this core put is confirmed.
+      // Every other write stays unconfirmed, so a card-facts read or the write loop never waits on durability.
+      void storage.put(Object.fromEntries([coreEntry])).catch(e => {
+        console.error(`fake write store: the confirmed core put failed (${e instanceof Error ? e.name : 'error'})`)
+        latch('a confirmed put', e)
+      })
+    } else {
+      puts.unshift(coreEntry)
+    }
     writes.put(puts)
   }
   fake.onChange = save

@@ -170,19 +170,30 @@ describe('the fake write store across a restart (#619)', () => {
   test('every write is unconfirmed and async, never a sync KV write: a fake\'s answer never waits on durability', async () => {
     const st = new MemStorage()
     const calls: string[] = []
+    const confirmed: Record<string, unknown>[] = []
     const spy: FakeStorage = {
       kv: { get: k => st.kv.get(k), list: o => st.kv.list(o), put: () => calls.push('sync put'), delete: () => (calls.push('sync delete'), true) },
-      put: (entries, o) => (calls.push(`put ${o?.allowUnconfirmed}`), st.put(entries)),
-      delete: (keys, o) => (calls.push(`delete ${o?.allowUnconfirmed}`), st.delete(keys)),
+      put: (entries, o) => {
+        calls.push(o?.allowUnconfirmed ? 'put true' : 'put confirmed')
+        if (!o?.allowUnconfirmed) confirmed.push(entries)
+        return st.put(entries, o)
+      },
+      delete: (keys, o) => (calls.push(o?.allowUnconfirmed ? 'delete true' : 'delete confirmed'), st.delete(keys, o)),
     }
     const fake = new FakeShopifyWriteUpstream()
     const store = bindWriteStore(fake, spy)
     const token = ((await (await fake.fetch(tokenRequest())).json()) as { access_token: string }).access_token
+    // The issued token is the one confirmed write, and only the core goes in it.
+    expect(confirmed).toHaveLength(1)
+    expect(Object.keys(confirmed[0]!)).toEqual([WRITE_STORE_CORE_KEY])
+    calls.length = 0
     await fake.fetch(tagAdd(token, 'x'))
+    await fake.fetch(gqlRequest(token, 'shopify.card.orders', { ids: ['gid://shopify/Order/9001'] }))
     fake.reset()
     store.save()
     expect(calls.length).toBeGreaterThan(0)
     expect(new Set(calls)).toEqual(new Set(['put true', 'delete true']))
+    expect(confirmed).toHaveLength(1)
   })
 
   test('a rejected write is latched and the fake answers its next request with a 500 naming it', async () => {
