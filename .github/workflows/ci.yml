@@ -563,7 +563,7 @@ jobs:
         continue-on-error: ${{ github.event_name == 'push' }}
         env:
           E2E_PREBUILT: "1"
-          E2E_WORKERS: "3"
+          E2E_WORKERS: "2"
           VERIFY_DIR: e2e-artifacts/visual
         run: npx playwright test --forbid-only --fully-parallel --project=visual-desktop
       # The report holds exactly the listed tests, and some (a run that never started has no report and fails here).
