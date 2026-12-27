@@ -175,7 +175,7 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
         const title = v.variant === 'Default Title' ? v.product : `${v.product}, ${v.variant}`
         rows.push(db.prepare(levelUpsert).bind(v.id, 0, v.sku, title, v.tracked ? 1 : 0, v.available, v.incoming, v.vendor, v.unitCost?.minor ?? null, page.currency, now, v.createdMs))
         // Kept a day at a time, since a later day can't tell. One that sells at zero stock is never kept from selling.
-        if (v.tracked && !v.oversell && v.available <= 0) rows.push(db.prepare('INSERT OR IGNORE INTO stock_out_days (variant_id, local_date) VALUES (?, ?)').bind(v.id, checkDay(state.tz, now)))
+        if (v.tracked && !v.oversell && v.available <= 0) rows.push(db.prepare("INSERT OR IGNORE INTO stock_out_days (day_key, variant_id, local_date, read_at_ms) VALUES (?1 || ' ' || ?2, ?1, ?2, ?3)").bind(v.id, checkDay(state.tz, now), now))
       }
       if (rows.length > 0) await db.batch(rows)
       if (over.length < ids.length) wide.push(...over)

@@ -81,6 +81,7 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   // 0941: a day of units ages from its read, a variant's stock from its newest one (a variant that stopped selling isn't read again).
   stock_sales_days: { kind: 'd1', ageColumn: 'read_at_ms', idColumn: 'local_date' },
   stock_levels: { kind: 'd1', ageColumn: 'read_at_ms', idColumn: 'variant_id' },
+  stock_out_days: { kind: 'd1', ageColumn: 'read_at_ms', idColumn: 'day_key' },
   // 0912: a run's picks age from when the run's end stored them.
   today_picks: { kind: 'd1', ageColumn: 'created_at_ms', idColumn: 'slot_key' },
   // P4 W4 (the steps group). `activity_no_update` forbids UPDATE only, so DELETE works.
@@ -156,6 +157,7 @@ export const retentionGroups: Readonly<Record<string, PeriodName>> = {
   today_picks: 'steps',
   stock_sales_days: 'steps',
   stock_levels: 'steps',
+  stock_out_days: 'steps',
   notify_sends: 'steps',
   activity_lines: 'steps',
   notices: 'steps',
