@@ -22,6 +22,12 @@ const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
 const RUN = 'r_AAAAAAAAAAAAAAAAAAAAAA'
 const WORDS = 'words that only this test put in the chat'
 
+// Count reads due to opening the chat alone. An approvals notice on the shared server can mark even a
+// prefetched page stale (store-live.ts lateCards), so opening it rightly refreshes the words behind the scenes.
+test.beforeEach(async ({ page }) => {
+  await page.routeWebSocket(/\/api\/socket/, () => {})
+})
+
 /** A chat of dana's, and the page the test answers for it: the chat as the server has it, with one message of ours (and an answer, when given). */
 async function chatWithWords(request: Parameters<typeof createChat>[0], words = WORDS, answer?: string): Promise<{ id: string; title: string; words: string; page: unknown }> {
   const title = `Read ahead ${Date.now().toString(36)}`
@@ -104,10 +110,6 @@ test('loading a chat\'s address (a reload, a link) reads the chat while the chat
   await signInAs(context, 'dana')
   const served = await answerOnce(page, chat.id, chat.page)
   const list = await holdRoute(page, url => url.pathname === '/api/chats')
-  // The live socket goes to the test, which sends nothing: a notice that the brand's approvals changed (work an earlier
-  // spec left running on the shared server) rightly reads every open thread again behind what shows (store-live.ts
-  // `lateCards`), and that read isn't the open's. This test counts the open's reads only.
-  await page.routeWebSocket(/\/api\/socket/, () => {})
   try {
     await open(page, 'dana', `#/chats/${chat.id}`)
     await expect(page.locator('[data-chat-msg]').filter({ hasText: WORDS })).toBeVisible()
