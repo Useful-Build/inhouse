@@ -108,8 +108,8 @@ const mainState = (entries: SessionStoreEntry[]): MainState => appended(NO_ENTRI
 const uuidsOf = (entries: SessionStoreEntry[]) => new Set(entries.map((e) => e.uuid).filter((u): u is string => typeof u === 'string'))
 
 type Row = SessionStoreEntry & { parentUuid?: unknown; message?: { content?: unknown } }
-const blockOf = (e: Row, type: string, field: string, id: string) =>
-  Array.isArray(e.message?.content) && (e.message.content as Record<string, unknown>[]).some((b) => b?.type === type && b[field] === id)
+const blockOf = (row: Row, type: string, field: string, id: string) =>
+  Array.isArray(row.message?.content) && (row.message.content as Record<string, unknown>[]).some((b) => b?.type === type && b[field] === id)
 
 /**
  * `entries` without the call `toolUseId` and everything written after it on its branch (the CLI's record of the deferral,
