@@ -23,6 +23,7 @@ import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
 import { batchMovedText, batchTitle, failedText, DAY_PASSED, LAPSE_TEXT, REST_STOPPED_TEXT, needsCheckText, NO_NAMES, NOW_READS_TEXT, nowReads, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import type { OrderNames } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { readByOthers } from '../slack/shared.ts'
 import { fixChatsOf } from '../today/fixes.ts'
@@ -106,11 +107,11 @@ export const wentUnasked = (row: Pick<OutboxActionRow, 'verdict' | 'state' | 'ap
  * A connected tool's sent call as a person reads it, by the connection's name. Its stored ref is the hub's own name for the
  * tool ("notion_notion_fetch ran"), kept for the agent and the audit, so it's never shown.
  */
-const toolSentText = (row: OutboxActionRow, label: string): string =>
-  toolErrorOf(row) ? `It didn't work. ${label} answered with an error.` : SENT_TEXT
+const toolSentText = (row: OutboxActionRow, label: string, names: OrderNames = NO_NAMES): string =>
+  toolErrorOf(row) ? `It didn't work. ${label} answered with an error.` : partDoneText(row.state, row.result_json, names) ?? SENT_TEXT
 
 function resultText(row: OutboxActionRow, detail: ActionDetail | null, label: string): string | undefined {
-  if (row.state === 'sent' && row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch') return toolSentText(row, label)
+  if (row.state === 'sent' && row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch') return toolSentText(row, label, orderNamesOf(detail))
   if (row.operation === OWN_OPERATION) {
     if (row.state === 'sent') return (JSON.parse(row.result_json ?? '{}') as { ref?: string }).ref ?? ORDER_MADE_TEXT
     return row.state === 'failed' ? (row.error_code === DAY_PASSED ? ORDER_DAY_PASSED_TEXT : ORDER_FAILED_TEXT) : row.state === 'needs_check' ? ORDER_NEEDS_CHECK_TEXT : undefined
@@ -137,7 +138,7 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
   const { name } = toolOfScope(row.scope_json)
   if (typeof name !== 'string') return null
   const plain = plainToolCall(name, { slug: row.account_id.replace(/^mcp:/, ''), label })
-  return row.state === 'sent' ? { ...plain, result: toolSentText(row, label) } : plain
+  return row.state === 'sent' ? { ...plain, result: toolSentText(row, label, orderNamesOf(storedDetail(row.detail_json))) } : plain
 }
 
 /** Who may stop what's left of a batch going out: the person who asked, and the person who approved it (batch/stop-rest.ts says the same in its update). */

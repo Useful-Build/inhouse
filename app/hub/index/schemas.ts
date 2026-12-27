@@ -194,8 +194,15 @@ export const WriteRequestSchema = z.strictObject({
 
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
+/** The most addresses one answer hands on. A poll repeats every file a run has made so far; the product saves the new ones. The files past it are counted (`cut`), so the agent is told. */
+export const MEDIA_MAX_URLS = 32
+/** The longest address handed on (a presigned one carries a signature and a session token: a few thousand characters). */
+export const MEDIA_MAX_URL_CHARS = 4096
+/** The media beside an answer, as each hop checks it (the object's answer to the gateway, a write's result). */
+export const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS), cut: z.int().min(1).optional() })
+
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), post: z.strictObject({ ts: z.string().max(40), bot: z.boolean() }).optional() }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), post: z.strictObject({ ts: z.string().max(40), bot: z.boolean() }).optional(), media: MediaSchema.optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])

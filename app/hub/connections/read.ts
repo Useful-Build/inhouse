@@ -32,7 +32,7 @@
 import { z } from 'zod'
 import type { HubErrorCode, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
-import { CONNECTION_SLUG, HUB_TOOL_NAME, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
+import { CONNECTION_SLUG, HUB_TOOL_NAME, MediaSchema, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { log } from '../index/log'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
@@ -42,7 +42,6 @@ import type { ObjectOpContext } from './hooks'
 import { callable, callFresh, refreshIfStale, shouldRefreshForRead } from './snapshot'
 import { shownNow } from './defaults'
 import { cutConnectionAnswer } from '../registry/cut'
-import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS } from './media'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS, writeToolsOf } from './write'
@@ -213,7 +212,6 @@ const ReadSetSchema = z.strictObject({
   trusted: z.boolean(),
   tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
 })
-const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS), cut: z.int().min(1).optional() })
 const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), bytes: z.int().min(0).optional(), cutBytes: z.int().min(1).optional() })
 const ReadBytesSchema = z.int().min(0)
 const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone', 'write_now']).nullable()

@@ -138,7 +138,7 @@ describe('a prestart token', () => {
       const token = await tokens.mintPrestart({ chatId: chat, memberId: 'm_alice', sessionId: SESSION }, NOW, true)
       const load = await ask(d, '/store/load', token, { body: { key: KEY } })
       expect(load.status).toBe(200)
-      expect(await load.json()).toEqual({ entries: [{ type: 'user', uuid: 'mine' }] })
+      expect(await load.json()).toEqual({ entries: [{ type: 'user', uuid: 'mine' }], last: PART })
       expect((await ask(d, '/store/list-subkeys', token, { body: { key: KEY } })).status).toBe(200)
       // Another session of its chat: refused by the store's own scope. Another chat's can't even be named: the key's chat
       // is always the grant's.
@@ -146,7 +146,7 @@ describe('a prestart token', () => {
       // An append is refused before its body is read, and the transcript is as it was.
       const append = await ask(d, '/store/append', token, { body: { key: KEY, entries: [{ type: 'user', uuid: 'written' }], part: '000000000000002-000001' } })
       expect(append.status).toBe(403)
-      expect(await (await ask(d, '/store/load', token, { body: { key: KEY } })).json()).toEqual({ entries: [{ type: 'user', uuid: 'mine' }] })
+      expect(await (await ask(d, '/store/load', token, { body: { key: KEY } })).json()).toEqual({ entries: [{ type: 'user', uuid: 'mine' }], last: PART })
       expect(logs.filter(l => l.event === 'egress_refused' && l.why === 'list_only').map(l => l.route)).toEqual(['store'])
       // Its grant is its own person, chat and session, list-only.
       expect(tokens.check(await hashRunToken(token), 'store', NOW)).toMatchObject({ chatId: chat, memberId: 'm_alice', sessionId: SESSION, listOnly: true })

@@ -97,6 +97,28 @@ describe('the demo walks the connect flow to Connected', () => {
     live('mcp:kestreldesk')
   })
 
+  test('an open address connects with safe defaults without asking for a login', async () => {
+    await show()
+    await fill('connect-address', 'https://openmere.example/mcp')
+    await press('Check the address')
+    const done = await connected()
+    expect(done.querySelector('[data-row="read"]')?.textContent).toContain('3 tools readAllowed')
+    expect(agent.read().tools.details['mcp:openmere']?.connection).toMatchObject({ state: 'live', path: 'none' })
+    nothingLeft()
+  })
+
+  test('an address that needs a key opens the key form directly', async () => {
+    await show()
+    await fill('connect-address', 'https://keyhaven.example/mcp')
+    await press('Check the address')
+    await shown('#connect-key')
+    await fill('connect-key', 'demo-only')
+    await press('Save key and connect')
+    await connected()
+    expect(agent.read().tools.details['mcp:keyhaven']?.connection).toMatchObject({ state: 'live', path: 'key' })
+    nothingLeft()
+  })
+
   test('a catalog tool made to receive store data: Connected offers trust ticked, still untrusted until Done, which trusts it', async () => {
     useUi.setState({ connectKey: '', connectEntry: 'mailchimp' })
     await show()

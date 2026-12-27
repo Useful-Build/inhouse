@@ -11,6 +11,8 @@ export const MemoryLineSchema = z.object({
   text: z.string(),
   source: z.string(),
   at: InstantSchema.optional(),
+  /** Only on an Admin's team page, one step back from the approved words. */
+  previous: z.object({ text: z.string(), approvedBy: z.string(), at: InstantSchema }).optional(),
   used: z.string().optional(),
   lastUsed: InstantSchema.optional(),
   /** Revision of this line (forgetting it bumps it): a write sends it back as `ifRev`. */

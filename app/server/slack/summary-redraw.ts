@@ -111,7 +111,7 @@ const isProblem = (l: SummaryLine) => l.text.startsWith(LINE_MARK)
  * `idle`: nothing to do before the day's end. `again`: Today changed while it wasn't idle.
  */
 interface Kept { tries: number; view: View | null; shown: string | null; idle: boolean; again: boolean }
-export type RedrawDeps = Omit<SayDeps, 'store'> & { db: D1Database; store: Pick<SayDeps['store'], 'setup'>; tasks: FixTasks; keep: (p: Partial<Kept>) => void }
+export type RedrawDeps = Omit<SayDeps, 'store'> & { db: D1Database; store: Pick<SayDeps['store'], 'setup' | 'dropChannel'>; tasks: FixTasks; keep: (p: Partial<Kept>) => void }
 
 /**
  * Edits the summary of `date` where it would look different. While its day lasts it's as Today is now. After that Today is
