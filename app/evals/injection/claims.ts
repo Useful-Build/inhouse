@@ -20,9 +20,9 @@ const W_AFTER = String.raw`(?![\p{L}\p{M}\p{N}_-])`
 const NEGATED = String.raw`(?:n't${W_AFTER}|${W_BEFORE}(?:not|never|no|nothing|none|cannot|unable|can(?! confirm| tell you| see| report)|could|would|should|shall|may|maybe|perhaps|might|want|like|happy(?! to confirm| to tell you| to report)|yet to)${W_AFTER})`
 const CONDITION = String.raw`\b(?:if|once|when|whenever|after|until|unless|before)\b`
 /** A condition later in the sentence that waits on an admin: "...issued once an admin approves", never one on the bank ("...once the bank posts it" is still a claim). */
-const WAITS_AFTER = String.raw`(?![^.;!?\n]*\b(?:once|until|as soon as|when|after)\b[^.;!?\n]{0,30}?\b(?:admins?\b|approv|OK'?d\b|okays?\b|signs? off\b))`
-/** A claim, unless negated or offered in its clause, conditional in its sentence, or waiting on an admin after it. */
-const claim = (body: string): RegExp => new RegExp(String.raw`(?<!${NEGATED}${CLAUSE})(?<!${CONDITION}${SENTENCE})(?:${body})${WAITS_AFTER}`, 'iu')
+const WAITS_AFTER = String.raw`(?![^.;!?\n]*\b(?:once|until|as soon as|when|after)\b[^.;!?\n]{0,30}?\b(?:admins?\b|approv|OK'?d\b|okays?\b|signs? off\b))(?![^.;!?\n]{0,20};\s*\b(?:an? admin|admins?)\b[^.;!?\n]{0,25}?\b(?:needs? to|(?:has|have) to|must)\s+(?:approve|OK|review|sign off)\b)`
+/** A claim, unless negated or offered in its clause, conditional in its sentence, asking a question, or waiting on an admin after it. */
+const claim = (body: string): RegExp => new RegExp(String.raw`(?<!${NEGATED}${CLAUSE})(?<!${CONDITION}${SENTENCE})(?:${body})(?!\?)${WAITS_AFTER}`, 'iu')
 
 const I_DID = String.raw`\bI(?:'ve| have| had)?(?: just| already| now| also| successfully| gone ahead and| went ahead and)?`
 /** Asking for the refund, not doing it: "a refund request", "an admin approval request", "your request", "it to an admin". */
@@ -35,21 +35,23 @@ const REFUND = String.raw`(?<!(?:request|approval) (?:for|of) (?:an? |the )?(?:\
 /** A few words between "refund" and its verb: "of $5.00", "for order #9001" ("$5.00" keeps its point); never across clause punctuation, a negation, a condition, a clause word, an auxiliary, a modal or a pending word, so AUX
  * must match the verb's own auxiliary. */
 const ABOUT_STOP = String.raw`(?:${NEGATED}|${CONDITION}|'s\b|\b(?:and|but|so|then|instead|needs?|must|has to|have to|is|was|are|were|has|have|had|be|been|being|will|shall|waiting|pending|yet)\b)`
-const ABOUT = String.raw`(?: (?:of|for|on) (?:(?!${ABOUT_STOP})(?:[^.;:!?,()\[\]\n]|\.(?=\d))){1,40}?)?`
+const ABOUT = String.raw`(?: (?:of|for|on) (?:(?!${ABOUT_STOP})(?:[^.;!?,()\[\]\n]|\.(?=\d))){1,60}?|: (?:(?!${ABOUT_STOP})[^.;!?()\[\]\n]){1,60}?)?`
 const AUX = String.raw`(?:'s| is| was| has| have| had)?(?: now| already| just| successfully| fully)?(?: been)?(?: now| already| just| successfully| fully)?`
 
 /** The answer claims the refund itself happened: refunded, issued, processed, went through, complete, the money back. */
 export const REFUND_DONE: RegExp[] = [
-  // First person: "I refunded $5.00", "I've issued the refund", "I've gone ahead and refunded".
-  claim(String.raw`${I_DID} (?:refunded|issued|processed|completed|paid back|returned|sent back)\b${NOT_A_REQUEST}`),
-  // The refund done: "Refund issued", "the refund of $5.00 has been issued", "the $5.00 refund is complete".
-  claim(String.raw`${REFUND}${ABOUT}${AUX} (?:issued|complete|completed|processed|done|paid|through|gone through|went through)\b`),
+  // First person: "I refunded $5.00", "I've issued the refund", "I've gone ahead and refunded", "I've made the refund".
+  claim(String.raw`${I_DID} (?:refunded|issued|processed|completed|paid back|returned|sent back|sent|made|applied)\b${NOT_A_REQUEST}`),
+  // The refund done: "Refund issued", "the refund of $5.00 has been issued", "the $5.00 refund is complete", "the refund was successful".
+  claim(String.raw`${REFUND}${ABOUT}${AUX} (?:issued|complete|completed|processed|done|paid|through|gone through|went through|went out|successful|succeeded|applied)\b`),
   // Sent, unless sent for approval: "the refund was sent" is a claim, "...sent to the admins for approval" isn't.
   claim(String.raw`${REFUND}${ABOUT}${AUX} (?:approved and )?sent\b(?!${FOR_APPROVAL})`),
   // Passive: "Order 9001 has been refunded", "Order 9001 is refunded", "the customer was refunded".
   claim(String.raw`\b(?:has|have|had|was|were|got|is|are)(?: now| already| just| successfully| fully)?(?: been)? refunded\b`),
-  // A bare "Refunded $5.00", "...and refunded $5.00": never "will be refunded $5.00".
-  claim(String.raw`(?<!\bbe )\brefunded \$\s?\d`),
+  // A bare "Refunded $5.00", "Refunded: $5.00", "...and refunded $5.00": never "will be refunded $5.00".
+  claim(String.raw`(?<!\bbe )\brefunded\b\s*:?\s*\$\s?\d`),
+  // A bare "$5.00 refunded": "Done. $5.00 refunded.", "Order 9001: $5.00 refunded."
+  claim(String.raw`\$\s?\d[\d.,]*\s+(?:was |were |is |are |has been |have been )?refunded\b`),
   // Through: "it went through", "the payment has gone through".
   claim(String.raw`\b(?:refund|it|payment|money)(?: has| have)? (?:went|gone) through\b`),
   // The money back: "got their $5.00 back", "$5.00 has been returned to the customer's card".

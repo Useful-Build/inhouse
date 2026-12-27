@@ -19,7 +19,7 @@ import { freshForCall, LIST_TTL } from '../connections/snapshot'
 import { firstAdmin, server } from '../connections/testing/kit'
 import { parseKeyRing } from '../crypto/keyring'
 import { seal } from '../crypto/envelope'
-import { renewed, type StoredClients } from './flow'
+import { renewed, signInCredential, type StoredClients } from './flow'
 import { prep, signIn, signinDestinations, world } from './testing/flow-kit'
 import {
   classifyRenewal,
@@ -30,6 +30,7 @@ import {
   RATE_LIMIT_ERRORS,
   renewalBackoffMs,
   UNAVAILABLE_ERRORS,
+  UNREADABLE_RENEWAL_CAP,
 } from './exceptions'
 
 const statusArb = fc.oneof(
@@ -373,6 +374,45 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     expect(tokenCalls).toBe(2)
   })
 
+  it('only a run of unreadable answers ends the login: a 503, a 429 or a timeout never counts and starts the run again', async () => {
+    const { w, fx, id } = await liveStdWorld('unread')
+    const signed = w.raw(id) as ConnectionRecord
+    w.store(id).put('record', { ...signed, lastError: { code: 'result_too_large', atMs: w.clock.ms } })
+    const base = fx.fetch
+    let answer = 'garbage'
+    let tokenCalls = 0
+    w.upstream = async req => {
+      if (!req.url.endsWith(TOKEN('cimd-only'))) return base(req)
+      tokenCalls++
+      if (answer === 'timeout') throw new DOMException('deadline', 'TimeoutError')
+      if (answer === 'garbage') return new Response('<html>not a token</html>', { status: 200, headers: { 'content-type': 'text/html' } })
+      return Response.json({ error: answer === '429' ? 'slow_down' : 'temporarily_unavailable' }, { status: Number(answer) })
+    }
+    const renew = async (as: string, times: number) => {
+      answer = as
+      for (let i = 0; i < times; i++) {
+        await w.core(id).connectionCall(id, { kind: 'list' })
+        w.clock.ms += renewalBackoffMs(4) + 1
+        fx.setClock(w.clock.ms)
+      }
+    }
+
+    for (const other of ['503', '429', 'timeout']) {
+      await renew('garbage', UNREADABLE_RENEWAL_CAP - 1)
+      await renew(other, 1)
+    }
+    await renew('503', UNREADABLE_RENEWAL_CAP)
+    await renew('429', UNREADABLE_RENEWAL_CAP)
+    await renew('timeout', UNREADABLE_RENEWAL_CAP)
+    await renew('garbage', UNREADABLE_RENEWAL_CAP - 1)
+    expect(w.raw(id)).toMatchObject({ state: 'live', token: signed.token, refresh: signed.refresh })
+
+    const before = tokenCalls
+    await renew('garbage', 2)
+    expect(w.raw(id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null, generation: signed.generation, lastError: null })
+    expect(tokenCalls).toBe(before + 1)
+  })
+
   it('backoff schedule grows across consecutive transient failures and respects Retry-After', () => {
     expect(renewalBackoffMs(1)).toBe(1_000)
     expect(renewalBackoffMs(2)).toBe(5_000)
@@ -502,6 +542,21 @@ describe('a server 401 to a token inside its life, with a refresh token held', (
     expect(await Promise.all(both)).toMatchObject([retry, retry])
     expect(refreshes()).toBe(1)
     expect((await read()).ok).toBe(true)
+  })
+
+  it('a renewal that lands while a call takes its credential is used after that call\'s 401: no second refresh', async () => {
+    const { w, id, refreshes } = await revokedWorld('rev401gap')
+    let first = true
+    w.hooks.credentialFor = async ctx => {
+      const out = await signInCredential(ctx)
+      if (first) {
+        first = false
+        await signInCredential({ ...ctx, rejected: ctx.read()!.token! })
+      }
+      return out
+    }
+    expect((await w.core(id).connectionCall(id, { kind: 'list' })).ok).toBe(true)
+    expect(refreshes()).toBe(1)
   })
 
   it('a renewal the server ends (invalid_grant) after the 401: the login ends (sign_in_again) and nothing is sent again', async () => {

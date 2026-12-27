@@ -1095,7 +1095,7 @@ Chat: answer actions
             into both builds, with the font as bytes) under a no-network policy, and that script locks the page as it
             starts (a second policy with no script source at all, so its own address can't be asked for again with data
             in the query), so nothing a diagram asks for (an image shape, an image in a label, an address in its style,
-            which the frame also makes inert before Mermaid sees it) leaves the browser, and script in the frame can't
+            which the frame also makes inert across multiline and early-ending directives) leaves the browser, and script in the frame can't
             navigate it anywhere, open a window or navigate the app; its one window message is `ready` from the drawing
             frame's window, carrying a MessagePort, and every draw and answer goes over that port in the protocol's
             exact shapes (a page the frame navigates to can't answer); the frame is ready on that `ready`, never by
@@ -1187,9 +1187,12 @@ Chat: answer actions
             `https:`; each escape read both ways, its backslash dropped and a named one such as `\n` or `\t` decoded
             as YAML and JSON decode it), and as a label that isn't HTML draws it (set as text: a numeric reference typed with no `;` drawn
             as written, its codes and markers read as references the browser decodes, after the escapes too), then
-            directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once), each also with the marks
+            directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once; a directive's own text stays, so a
+            value broken over two rows reads as one), each also with the marks
             a figure draws nothing for taken out: a markdown string's quotes, ticks and emphasis, tag brackets, a style
-            line's last `;`, a quoted string's `\`, a `%` d3's date format drops; and read through the line breaks a
+            line's last `;`, a quoted string's `\`, a `%` d3's date format drops; a bare address in a diagram also starts at two slashes (`//host`), and a view is also
+            read with a tab inside a word dropped and an ideographic, fullwidth or halfwidth full stop as a dot, as the
+            URL parser reads them (`www。host`); and read through the line breaks a
             label draws, `<br/>`, a flowchart's `\n` and a label over two lines, as Mermaid draws them: each row trimmed
             (a space or a tab beside a break is gone), a bare carriage return a break too, comment lines between a
             label's rows taken out, the codes and the references read before the escapes too (a `\` that ends a row, a
@@ -1290,7 +1293,7 @@ Chat: answer actions
             at linear cost, 400 back-to-back links are 400 places, a line past 100 markers isn't parsed, and stacked
             markers at the cap parse inside the bound; #948's follow-ups: a Mermaid label written with Mermaid's entity
             codes or a markdown string removes its whole diagram (fixed cases and a property over generated labels,
-            clean ones kept), and a fenced code block is charged its length and 8 characters a line (600-line and
+            clean ones kept), disguised addresses in labels (`//host`, `www。`, a tab in a host, a directive value over two rows) removing it and the room a dense diagram leaves in the work budget, and a fenced code block is charged its length and 8 characters a line (600-line and
             3,000-line code answers kept, crafted fences still past the budget, every line charged as code inside a
             fenced block at the top of the parser's tree by a property, and code that fills the budget, a fence of blank
             lines too, parsing within 5 times prose as long as its charge); Fable's nine diagram spellings (Mermaid's
@@ -1361,7 +1364,7 @@ Chat: answer actions
             their `_headers` blocks, and no drawing page route), `build-support/figure-class-prefix.test.ts`,
             `src/diagram-frame/style-addresses.test.ts`, `diagram-svg.property.test.ts` (any text is written so XML
             reads it), `diagram-svg.test.ts` (hostile figures, CSS held to the figure, ids and references kept to the
-            figure, the same safe tree as HTML and XML, the narrowed source check, jsdom), `diagram-config.test.ts` (the
+            figure, the same safe tree as HTML and XML, a date axis that invents an address, the narrowed source check, jsdom), `diagram-config.test.ts` (the
             config lock, real Mermaid), `diagram-remount.test.ts` (a finished answer doesn't remount or redraw its
             diagram), e2e/diagram-states.spec.ts (a fence Mermaid can't parse says its syntax has a mistake over its
             source and logs it; Expand by keyboard and both downloads with their file types; a theme change draws the
@@ -1451,9 +1454,9 @@ Chat: answer actions
             says to send less), so its checks remove their addresses; a diagram's labels are read as Mermaid 12.3.0
             decodes them, checked by drawing fixed and generated labels with real Mermaid under jsdom (six layout
             stubs), not in a browser: the reading covers the spellings found so far, so a Mermaid upgrade, or a spelling
-            the generator doesn't make, can draw an address the check didn't read (refusing a figure whose text holds an
-            address its source doesn't spell, in `tidySvg`, is a later package; d3 drawing a token's digits from a
-            task's date through `axisFormat` is one it would catch); the fail-closed rules cost some clean diagrams, by
+            the generator doesn't make, can draw an address the check didn't read. Before display or export, `tidySvg`
+            refuses a figure whose text, title or description holds an HTTP, HTTPS or www. address absent from the
+            source after decoding entities and joining wrapped lines. The fail-closed rules cost some clean diagrams, by
             decision: one that holds an address and also `<<interface>>`, `a <b` or `<span style=...>` is removed, and
             so is any diagram with a directive on a line of text; since #965, a link with no path in a round, curly,
             circle or hexagon node followed by short nodes and a glued edge (`A("https://shop.example.test")`,
