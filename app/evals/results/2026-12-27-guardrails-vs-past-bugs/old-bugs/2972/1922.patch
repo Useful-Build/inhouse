@@ -1,0 +1,12 @@
+diff --git a/app/server/do/brand-agent/core-ingest.ts b/app/server/do/brand-agent/core-ingest.ts
+index f7243ed7d..7089cf601 100644
+--- a/app/server/do/brand-agent/core-ingest.ts
++++ b/app/server/do/brand-agent/core-ingest.ts
+@@ -403,7 +403,6 @@ export class AgentCoreIngest extends AgentCoreStart {
+         // The helper's name and kind are kept with its step, so a reopened task draws its helper rows (runs-read.ts).
+         this.trace(t.turn_id, now, {
+           step: label, stepId, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
+-          ...(b.startsHelper === undefined ? {} : { helperName: b.startsHelper.name, helperWork: b.startsHelper.work }),
+         })
+         if (b.toolUseId !== undefined && inputs?.has(b.toolUseId)) keepToolIo(this.sql, t.turn_id, b.toolUseId, 'args', inputs.get(b.toolUseId), this.d.knownSecrets ?? [])
+         steps++

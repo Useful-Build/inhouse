@@ -1,0 +1,17 @@
+diff --git a/app/src/agent/http/client.ts b/app/src/agent/http/client.ts
+index a315bbe21..45deb4aa9 100644
+--- a/app/src/agent/http/client.ts
++++ b/app/src/agent/http/client.ts
+@@ -112,10 +112,10 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
+   }
+ 
+   /** Chats as the server last confirmed them, once no other write to one is on its way (that one's change is on screen). */
+-  private settleChats = (s: Slices, kept: readonly ChatSummary[]): Slices => ({ ...s, chats: kept.filter(c => this.writesTo(c.id) < 2).reduce(replaceChat, s.chats).sort(byRecent) })
++  private settleChats = (s: Slices, kept: readonly ChatSummary[]): Slices => ({ ...s, chats: kept.reduce(replaceChat, s.chats).sort(byRecent) })
+   /** The same after a refusal. One the server never confirmed goes: its start failed. */
+   private unsettleChats = (s: Slices, ids: readonly string[]): Slices => {
+-    const back = ids.filter(id => this.writesTo(id) < 2)
++    const back = [...ids]
+     const kept = back.flatMap(id => (this.confirmed.get(`chat:${id}`) as ChatSummary | undefined) ?? [])
+     return this.settleChats({ ...s, chats: s.chats.filter(c => !back.includes(c.id)) }, kept)
+   }

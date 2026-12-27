@@ -1,0 +1,13 @@
+diff --git a/app/src/components/Composer.tsx b/app/src/components/Composer.tsx
+index 34317cbda..40e42ccc7 100644
+--- a/app/src/components/Composer.tsx
++++ b/app/src/components/Composer.tsx
+@@ -242,7 +242,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
+   // A model the person picked that an Admin has since switched off stays in the list, greyed, until they pick another.
+   const offPick = everyMode.find(m => !m.on && m.id === modelSel)
+   const listed = offPick ? [offPick, ...modes] : modes
+-  const sel = activeMode(data, ctx.agent.settings, modelSel)?.id ?? ''
++  const sel = activeMode(data, ctx.agent.settings, modelSel)!.id
+   const modelLabel = modes.find(m => m.id === sel)?.label ?? ''
+   const wasOpen = useRef(false)
+   const open = fx !== undefined && composerOpen({ held: fx.open === true, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pop !== null || closingPop || dictation.phase !== 'idle' })

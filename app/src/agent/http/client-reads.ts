@@ -27,7 +27,7 @@ import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
 import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, brandDayMemo, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase, byRecent, confirmChat } from './client-shared'
-import type { ChatPageParts, Slices, HttpAgentOptions, Loaded } from './client-shared'
+import type { ChatPageParts, Slices, HttpAgentOptions, Loaded, SettingsRead } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
 /**
@@ -263,7 +263,7 @@ export class HttpAgentReads extends HttpAgentBase {
     try {
       const read = await this.readMeta()
       // The resources this client has nothing for yet are ready and empty, as `meta` is.
-      this.patch({ ...this.withSettings(read), res: { ...this.s.res, ...NOTHING_TO_READ, meta: { status: 'ready' } } })
+      this.patch({ ...this.takeSettings(read), res: { ...this.s.res, ...NOTHING_TO_READ, meta: { status: 'ready' } } })
       if (this.liveOn) this.socket.keep(true)
       // A first load (or a reload) reads every list: it counts as caught up, so the focus a new page gets reads nothing more.
       this.caughtUpAt = this.now()
@@ -279,7 +279,7 @@ export class HttpAgentReads extends HttpAgentBase {
    * Route 2 and the settings of every scope this person can read. A setting with a write still on its way keeps what is
    * on screen (its own answer settles it), so a read that crossed it never shows the old value for a moment.
    */
-  private async readMeta(): Promise<{ settings: Record<string, string>; toggles: Record<string, boolean>; revs: Record<string, number> }> {
+  private async readMeta(): Promise<SettingsRead> {
     const scopes = ['personal', 'brand', 'technical']
     const [meRead, listsRead] = await Promise.allSettled([
       this.http.call({ method: 'GET', path: '/api/me', schema: 'me' }),
@@ -290,9 +290,8 @@ export class HttpAgentReads extends HttpAgentBase {
     this.takeMe(meRead.value)
     if (listsRead.status === 'rejected') throw listsRead.reason
     const lists = listsRead.value
-    const settings: Record<string, string> = {}
-    const toggles: Record<string, boolean> = {}
-    const revs: Record<string, number> = {}
+    const read: SettingsRead = { settings: {}, toggles: {}, revs: {}, said: new Map() }
+    const { settings, toggles, revs, said } = read
     const held = this.s.state
     for (const { items } of lists) for (const r of items) {
       if (this.depthOf(`setting:${r.key}`) > 0) {
@@ -302,14 +301,15 @@ export class HttpAgentReads extends HttpAgentBase {
         continue
       }
       revs[r.key] = r.rev
-      this.confirmed.set(`setting:${r.key}`, r.value)
+      said.set(`setting:${r.key}`, r.value)
       if (typeof r.value === 'string') settings[r.key] = r.value
       else if (typeof r.value === 'boolean') toggles[r.key] = r.value
     }
-    return { settings, toggles, revs }
+    return read
   }
-  /** A settings read as the state holds it. A routine's switch (`r:<id>`) comes from route 52, not the settings, and stays as it is now. */
-  private withSettings({ settings, toggles, revs }: Awaited<ReturnType<HttpAgentReads['readMeta']>>): Pick<Slices, 'revs' | 'state'> {
+  /** Takes a settings read: what to show, and what a refused change goes back to. A routine's switch (`r:<id>`) comes from route 52, not the settings, and stays as it is now. */
+  private takeSettings({ settings, toggles, revs, said }: SettingsRead): Pick<Slices, 'revs' | 'state'> {
+    said.forEach((value, key) => this.confirmed.set(key, value))
     const routines = Object.entries(this.s.state.toggles).filter(([key]) => key.startsWith('r:'))
     return { revs, state: { ...this.s.state, settings, toggles: { ...toggles, ...Object.fromEntries(routines) } } }
   }
@@ -317,7 +317,7 @@ export class HttpAgentReads extends HttpAgentBase {
   private async refreshMeta() {
     try {
       const read = await this.fresh('meta', () => this.readMeta())
-      if (read !== null) this.patch(this.withSettings(read))
+      if (read !== null) this.patch(this.takeSettings(read))
     } catch (e) { this.afterRefreshFailed(e, 'the settings') }
     await this.loadPause()
   }
@@ -442,7 +442,7 @@ export class HttpAgentReads extends HttpAgentBase {
     try {
       const memory = await this.fresh('memory', () => readMemory(this.http))
       if (memory === null) return
-      const forgot = stillForgotten(this.s.state.forgot, memory)
+      const forgot = stillForgotten(this.s.state.forgot, memory, key => this.depthOf(`memory:${key}`) > 0)
       this.patch({ memory, state: forgot === this.s.state.forgot ? this.s.state : { ...this.s.state, forgot }, res: { ...this.s.res, memory: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the memory')

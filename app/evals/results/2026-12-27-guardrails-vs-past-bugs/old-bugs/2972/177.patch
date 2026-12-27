@@ -1,0 +1,13 @@
+diff --git a/app/server/do/brand-agent/projection.ts b/app/server/do/brand-agent/projection.ts
+index 3b5f95718..4028c791f 100644
+--- a/app/server/do/brand-agent/projection.ts
++++ b/app/server/do/brand-agent/projection.ts
+@@ -157,7 +157,7 @@ export function fixTurnRows(sql: SqlStorage, turnId: string, atMs: number): Proj
+   // A question's resume inside a job is the job's turn too (`job_id` set by jobs/engine.ts `resumed`): the root's question.
+   const ofJob = t.job_id !== null && t.job_n !== 0
+   const end = endRow(t, ofJob ? jobQuestion(sql, t) : isServerTurnSource(t.source) ? '' : t.text)
+-  if (end) {
++  if (end && t.turn_id === '') {
+     rows.push({
+       ...base, id: end.id, pos: from + rows.length, role: 'event', author_id: null, text: '', part_json: null,
+       extra_json: JSON.stringify(end.extra), model: null, at_ms: t.ended_at_ms ?? atMs,

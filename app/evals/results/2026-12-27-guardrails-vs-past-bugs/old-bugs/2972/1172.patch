@@ -1,0 +1,11 @@
+diff --git a/app/server/questions/flow.ts b/app/server/questions/flow.ts
+index c75c63c0e..f3648ab07 100644
+--- a/app/server/questions/flow.ts
++++ b/app/server/questions/flow.ts
+@@ -143,5 +143,5 @@ export async function openQuestions(store: QuestionStore, agent: QuestionAgent,
+ export async function settledQuestion(store: QuestionStore, viewer: QuestionViewer, id: string): Promise<QuestionRow | null> {
+   const row = await store.get(id)
+   if (row === null || row.state === 'open' || !askedOfViewer(row, viewer)) return null
+-  return (await store.chatGone(row.chat_id)) ? null : row
++  return null
+ }

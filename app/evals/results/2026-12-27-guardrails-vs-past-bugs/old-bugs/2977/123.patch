@@ -1,0 +1,13 @@
+diff --git a/app/src/shell/start-screen.ts b/app/src/shell/start-screen.ts
+index 68f14e380..86ef5ffed 100644
+--- a/app/src/shell/start-screen.ts
++++ b/app/src/shell/start-screen.ts
+@@ -13,7 +13,7 @@ export function startScreen(data: Pick<AgentData, 'resources'>): StartScreen {
+   if (r.status === 'loading') return 'not-connected'
+   if (notOnTeam(data)) return 'not-on-team'
+   if (r.error === 'unauthorized') return 'signed-out'
+-  return 'load-error'
++  return 'not-connected'
+ }
+ 
+ // ---------- the "was signed in" hint ----------

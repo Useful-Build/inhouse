@@ -1,0 +1,13 @@
+diff --git a/app/src/agent/http/client-reads.ts b/app/src/agent/http/client-reads.ts
+index 93cc7d9ff..1297a995a 100644
+--- a/app/src/agent/http/client-reads.ts
++++ b/app/src/agent/http/client-reads.ts
+@@ -660,7 +660,7 @@ export class HttpAgentReads extends HttpAgentBase {
+     if (!load) return Promise.resolve()
+     const running = this.retrying.get(resource)
+     if (running) return running
+-    if (!held) this.setStatus(resource, { status: 'loading' })
++    this.setStatus(resource, { status: 'loading' })
+     const p = load().then(() => undefined).finally(() => { this.retrying.delete(resource) })
+     this.retrying.set(resource, p)
+     return p

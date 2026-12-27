@@ -1,0 +1,24 @@
+--- a/app/src/agent/http/client-reads.ts
++++ b/app/src/agent/http/client-reads.ts
+@@ -478,8 +478,9 @@
+     }
+   }
+   /** Chats as the server sent them, merged into what is held (`mergeChatPage`). One with a write on its way stays as shown: the write's own answer settles it. */
++  protected readonly onceFailed = new Set<string>()
+   protected mergeChats(items: ChatSummary[], o: ChatPageParts = {}): ChatSummary[] {
+-    const busy = this.s.chats.filter(c => this.writesTo(c.id) > 0)
++    const busy = this.s.chats.filter(c => this.writesTo(c.id) > 0 && !this.onceFailed.has(c.id))
+     return [...mergeChatPage(this.s.chats, this.confirmed, items, o).filter(c => !busy.some(b => b.id === c.id)), ...busy].sort(byRecent)
+   }
+ 
+--- a/app/src/agent/http/client.ts
++++ b/app/src/agent/http/client.ts
+@@ -61,7 +61,7 @@
+       send: () => saveChat(this.http, k, body.data).catch(async (e: unknown) => { if (this.confirmed.has(`chat:${temp.id}`) || await this.savedByTurn.get(temp.id)) return null; throw e }),
+       done: (s, c) => (c === null ? s : this.settleChats(s, [confirmChat(this.confirmed, c)])),
+       // Its row goes even while a rename waits behind it: left in, it would read as a chat the server has.
+-      undo: s => (known ? s : { ...s, chats: s.chats.filter(c => c.id !== temp.id) }),
++      undo: s => { this.onceFailed.add(temp.id); return known ? s : { ...s, chats: s.chats.filter(c => c.id !== temp.id) } },
+     })
+     const mine = { title: temp.title, save: this.lanes.get(`chat:${temp.id}`) }
+     this.saving.set(temp.id, mine)

@@ -1,0 +1,13 @@
+diff --git a/app/src/agent/http/client-writes.ts b/app/src/agent/http/client-writes.ts
+index 7caaa6729..c7bf186f7 100644
+--- a/app/src/agent/http/client-writes.ts
++++ b/app/src/agent/http/client-writes.ts
+@@ -56,7 +56,7 @@ export class HttpAgentWrites extends HttpAgentReads {
+       const n = (this.depth.get(field) ?? 1) - 1
+       if (n > 0) this.depth.set(field, n); else this.depth.delete(field)
+     }
+-    const others = () => field !== undefined && (this.depth.get(field) ?? 0) > 1
++    const others = () => false
+     const guarded = HttpAgent.guardedList(lane) ?? HttpAgent.guardedList(field)
+     const w = guarded ? this.listWrites[guarded] : null
+     let finished = () => {}

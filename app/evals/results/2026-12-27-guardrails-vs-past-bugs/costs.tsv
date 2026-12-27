@@ -1,0 +1,19 @@
+what	when	values	unit	from
+npm run lint	before: 0a14e3334	2.1 1.9 1.7 1.8 1.7 1.9	s	an M4 laptop with 10 cores and a load of about 12, in turn with the next line
+npm run lint	after: 70e35d9ea	7.5 6.6 6.5 5.9 6.5 6.7	s	the same
+oxlint alone	before: 0a14e3334	1.0 0.7 0.6	s	the same laptop
+oxlint alone	after: 70e35d9ea	6.3 6.2 6.5	s	the same laptop
+known traps alone	after: 70e35d9ea	1.2 1.2 1.4	s	the same laptop
+App.sweep.missing.test.ts	after	222.9 140.1	s	CI runs 52141085108 and 52144189919
+App.sweep.test.ts	after	70.8 67.0	s	the same two runs
+layout-sweep.spec.ts, its 96 tests added up	after	160.8 151.0	s	the same two runs
+reload.property.test.ts	after	7.7 6.7	s	the same two runs
+answers-in-any-order.property.test.ts	after	4.8 4.2	s	the same two runs
+new-columns.test.ts	after	0.2	s	the second run
+infra-parity.test.mjs	after	0.1 0.1	s	the same two runs
+strict-answers.test.ts	after	0.0 0.0	s	the same two runs
+check-known-traps.test.mjs	after	0.1 0.1	s	the same two runs
+a queue run, start to end	before #2968 and #2977, the long ones, went in	682 1135 729 1208 728 704 1223 543 822 746	s	every full green one from 13:31 to 16:32 UTC on 2026-12-27 (the night's took 1004 to 1291): 52116049367 52116498919 52117411561 52117959230 52117961872 52118250780 52130398998 52133472151 52133474042 52138166653
+a queue run, start to end	once #2968, #2977, #2975, #2921 and #2972 were in	724 579 522 560 599 789	s	every full green one until #3010: 52141085108 52142633906 52143122795 52144187327 52144189919 52148770429
+Today's first load, gzip	before: b90b2d4dd	357.5	KB	CI run 52130398998, scripts/check-bundle.mjs
+Today's first load, gzip	after: 0c1d4dfdf	357.9	KB	CI run 52144189919, scripts/check-bundle.mjs (limit 358.1)

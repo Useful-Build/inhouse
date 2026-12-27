@@ -1,0 +1,13 @@
+diff --git a/app/src/screens/library/GalleryCard.tsx b/app/src/screens/library/GalleryCard.tsx
+index c9da470be..c0b935055 100644
+--- a/app/src/screens/library/GalleryCard.tsx
++++ b/app/src/screens/library/GalleryCard.tsx
+@@ -6,7 +6,7 @@ import { lazy, Suspense, useRef, useState } from 'react'
+ import type { ReactNode, RefObject } from 'react'
+ import type { LibraryFile } from '../../agent'
+ import { agent } from '../../agent'
+-import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
++import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+ import { cn } from '@/lib/utils'
+ import { useNear } from '@/lib/use-near'
+ import { pictureOf } from '@/lib/file-meta'

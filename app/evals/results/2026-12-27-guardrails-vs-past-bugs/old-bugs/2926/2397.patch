@@ -1,0 +1,13 @@
+diff --git a/app/ops/export/brand-for-caller.ts b/app/ops/export/brand-for-caller.ts
+index bcea36ba3..02ea5f953 100644
+--- a/app/ops/export/brand-for-caller.ts
++++ b/app/ops/export/brand-for-caller.ts
+@@ -167,7 +167,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
+     why: "route 86: brand data; a run's chat, run and turn ids, summary, report, end, duration and quiet mark only for whoever route 33 lets read it",
+     where: everyRow,
+     project: (row, c) => (mayReadRun(row.creator_id, c) ? row
+-      : without(row, ['chat_id', 'run_id', 'turn_id', 'summary_text', 'report_text', 'ended_at_ms', 'duration_ms', 'quiet'])),
++      : without(row, ['chat_id', 'run_id', 'turn_id', 'summary_text', 'report_text', 'quiet'])),
+   },
+   library_uploads: { kind: 'whole', why: 'route 62: brand data' },
+   library_marks: { kind: 'whole', why: 'route 62: brand data' },

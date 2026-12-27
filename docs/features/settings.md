@@ -26,8 +26,10 @@ Settings: dropdowns and fields
   Path:     Settings -> any page
   Selector: dropdown, text field, search
   Expected: a dropdown opens a real list, works by keyboard, Escape cancels; a pick survives a reload and Reset demo
-            clears it; text fields save and show in the account menu
-  Covered:  e2e/sample-data.spec.ts, e2e/menus.spec.ts
+            clears it; text fields save and show in the account menu; a change the server refuses goes back to the value
+            the server has
+  Covered:  e2e/sample-data.spec.ts, e2e/menus.spec.ts,
+            src/agent/http/answers-in-any-order.property.test.ts (a refused change, whatever was read meanwhile)
 
 Settings: Inhouse agent web tools
   Path:     Settings -> Inhouse agent
@@ -345,7 +347,8 @@ Settings: Memory
             demo clears them; Team memory is not touched; Forget works on a phone
   Covered:  e2e/settings-your-pages.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/ship/memory-skills.spec.ts (S1),
             src/agent/http/socket-client.test.ts (Undo after the forget's own live
-            notice has read the list again, for a person's line and a team one)
+            notice has read the list again, for a person's line and a team one),
+            src/agent/http/answers-in-any-order.property.test.ts (a forgotten line stays away while its forget is saved)
 
 Settings: Inhouse agent
   Path:     Settings -> Inhouse agent

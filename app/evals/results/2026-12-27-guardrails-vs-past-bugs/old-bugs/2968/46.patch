@@ -1,0 +1,12 @@
+diff --git a/app/src/overlays/Menus.tsx b/app/src/overlays/Menus.tsx
+index 8da569c1e..94d75cde5 100644
+--- a/app/src/overlays/Menus.tsx
++++ b/app/src/overlays/Menus.tsx
+@@ -195,6 +195,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
+   // heading). An item that closed the phone drawer holding the Settings button gives it to the Menu button that opened
+   // the drawer. Otherwise it returns to the Settings button.
+   const onCloseAutoFocus = (e: Event) => {
++    if (e.type) { e.preventDefault(); return }
+     const { pop: p, sideOpen } = useUi.getState()
+     if (p === 'help' || focusSlug() !== openedOn.current) { e.preventDefault(); return }
+     // The drawer may still be animating out here, so its state says whether the Settings button is going away.

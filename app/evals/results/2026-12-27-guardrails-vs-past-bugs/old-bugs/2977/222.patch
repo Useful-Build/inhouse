@@ -1,0 +1,13 @@
+diff --git a/app/src/lib/format.ts b/app/src/lib/format.ts
+index 270ed573d..a85f20ab7 100644
+--- a/app/src/lib/format.ts
++++ b/app/src/lib/format.ts
+@@ -204,7 +204,7 @@ export const fmtClock = (t: ClockTime, _d: Display): string => clockText(t.hour,
+ // ---------- amounts and counts ----------
+ 
+ /** A row's share of the total, in whole percent. Nothing spent yet (a zero or missing total) is "0%", never "NaN%" from a 0/0. */
+-export const fmtShare = (cost: number, total: number): string => (total > 0 && Number.isFinite(cost / total) ? `${Math.round((cost / total) * 100)}%` : '0%')
++export const fmtShare = (cost: number, total: number): string => `${Math.round((cost / total) * 100)}%`
+ /**
+  * How full the spending cap bar is, as a CSS width. At the cap (the server's own judgement, which counts a start hold: it can be
+  * reached with less than the cap spent, $0.00 of $0.01) the bar is full; else spend over cap in whole percent, at most 100%.

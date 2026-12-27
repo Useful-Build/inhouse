@@ -1,0 +1,85 @@
+put back	list	stories	first seed	played	failed	failed as merged	of those, pass now	says most often
+nothing	chats	the test's own	100000	10000	0	1	1	
+nothing	library	the test's own	100000	10000	0	0	0	
+nothing	members	the test's own	100000	10000	0	0	0	
+nothing	memory	the test's own	100000	10000	0	0	0	
+nothing	notifications	the test's own	100000	10000	0	1	1	
+nothing	routines	the test's own	100000	10000	0	0	0	
+nothing	settings	the test's own	100000	10000	0	0	0	
+nothing	skills	the test's own	100000	10000	0	0	0	
+nothing	tools	the test's own	100000	10000	0	0	0	
+nothing	chats	the test's own	5000000	30000	0	not run		
+nothing	library	the test's own	5000000	30000	0	not run		
+nothing	members	the test's own	5000000	30000	0	not run		
+nothing	memory	the test's own	5000000	30000	0	not run		
+nothing	notifications	the test's own	5000000	30000	0	not run		
+nothing	routines	the test's own	5000000	30000	0	not run		
+nothing	settings	the test's own	5000000	30000	0	not run		
+nothing	skills	the test's own	5000000	30000	0	not run		
+nothing	tools	the test's own	5000000	30000	0	not run		
+nothing	chats	the test's own	9001000	30000	0	2	2	At the end the tab doesn't show what the server has.
+nothing	chats	the test's own	9002000	30000	0	1	1	A read put chat 4 back to "Question 8" while this tab's change is on its way.
+nothing	chats	the test's own	9003000	30000	0	2	2	At the end the tab doesn't show what the server has.
+nothing	chats	the test's own	9004000	30000	0	1	1	A read put chat 4 back to "Question 8" while this tab's change is on its way.
+nothing	chats	harsh	7100000	1000	0	3	3	
+nothing	library	harsh	7100000	1000	0	0	0	
+nothing	members	harsh	7100000	1000	0	0	0	
+nothing	memory	harsh	7100000	1000	0	9	9	
+nothing	notifications	harsh	7100000	1000	0	28	28	
+nothing	routines	harsh	7100000	1000	0	0	0	
+nothing	settings	harsh	7100000	1000	0	4	4	
+nothing	skills	harsh	7100000	1000	0	0	0	
+nothing	tools	harsh	7100000	1000	0	0	0	
+nothing	chats	harsh	7200000	10000	0	not run		
+nothing	library	harsh	7200000	10000	0	not run		
+nothing	members	harsh	7200000	10000	0	not run		
+nothing	memory	harsh	7200000	10000	1	not run		line 1 went back from revision 11 to 9 (listed).
+nothing	notifications	harsh	7200000	10000	0	not run		
+nothing	routines	harsh	7200000	10000	1	not run		At the end the tab doesn't show what the server has.
+nothing	settings	harsh	7200000	10000	0	not run		
+nothing	skills	harsh	7200000	10000	0	not run		
+nothing	tools	harsh	7200000	10000	0	not run		
+224	chats	the test's own	700000	1000	504	504	0	chat 4 shows twice.
+299	library	the test's own	700000	1000	843	843	0	At the end the tab doesn't show what the server has.
+299	notifications	the test's own	700000	1000	429	429	0	At the end the tab doesn't show what the server has.
+929	skills	the test's own	700000	1000	6	6	0	skill 1 went back from revision 3 to 2 (private).
+929	skills	the test's own	800000	20000	73	73	0	skill 1 went back from revision 3 to 2 (private).
+1118-a	settings	the test's own	700000	1000	638	638	0	At the end the tab doesn't show what the server has.
+1118-b	chats	the test's own	700000	1000	27	27	0	At the end the tab doesn't show what the server has.
+1118-b	library	the test's own	700000	1000	39	39	0	At the end the tab doesn't show what the server has.
+1118-b	members	the test's own	700000	1000	14	14	0	At the end the tab doesn't show what the server has.
+1118-b	memory	the test's own	700000	1000	25	25	0	At the end the tab doesn't show what the server has.
+1118-b	notifications	the test's own	700000	1000	9	9	0	At the end the tab doesn't show what the server has.
+1118-b	routines	the test's own	700000	1000	31	31	0	At the end the tab doesn't show what the server has.
+1118-b	settings	the test's own	700000	1000	28	28	0	At the end the tab doesn't show what the server has.
+1118-b	skills	the test's own	700000	1000	18	18	0	At the end the tab doesn't show what the server has.
+1118-b	tools	the test's own	700000	1000	11	11	0	At the end the tab doesn't show what the server has.
+2322	tools	the test's own	700000	1000	613	613	0	The list was on screen and went to loading.
+2420	library	the test's own	700000	1000	211	211	0	file 2 shows twice.
+2802-a	chats	the test's own	700000	1000	33	33	0	At the end the tab doesn't show what the server has.
+2802-b	chats	the test's own	700000	1000	1	1	0	chat 4 went back from revision 2 to 1 ("Question 6").
+2802-b	chats	the test's own	800000	20000	18	18	0	At the end the tab doesn't show what the server has.
+2815	chats	the test's own	700000	1000	108	108	0	At the end the tab doesn't show what the server has.
+a-read-a-save-crossed-is-used	memory	the test's own	700000	1000	16	16	0	line 2 went back from revision 3 to 1 (listed).
+a-read-a-save-crossed-is-used	notifications	the test's own	700000	1000	171	153	0	A read put notice 2 back to unread while this tab's change is on its way.
+a-read-a-save-crossed-is-used	routines	the test's own	700000	1000	232	232	0	routine 2 went back from revision 2 to 1 (listed, off).
+a-read-a-save-crossed-is-used	settings	the test's own	700000	1000	237	237	0	setting 4 went back from revision 2 to 1 (Northwind).
+a-read-a-save-crossed-is-used	tools	the test's own	700000	1000	430	415	0	A read put tool 1 back to read while this tab's change is on its way.
+answers-ignore-a-later-change-to-the-same-field	members	the test's own	700000	1000	8	7	0	A read put member 2 back to member, removed while this tab's change is on its way.
+answers-ignore-a-later-change-to-the-same-field	routines	the test's own	700000	1000	120	87	0	A read put routine 3 back to listed, on while this tab's change is on its way.
+chat-read-ignores-changes-on-their-way	chats	the test's own	700000	1000	320	302	0	A read put chat 1 back to "Stock" while this tab's change is on its way.
+chat-read-ignores-changes-once-a-start-failed	chats	the test's own	700000	3000	2	1	0	A read put chat 4 back to "Question 8" while this tab's change is on its way.
+late-answer-overwrites-queued-chat-change	chats	the test's own	700000	1000	86	80	0	A read put chat 2 back to "Orders", pinned while this tab's change is on its way.
+member-read-ignores-changes-on-their-way	members	the test's own	700000	1000	444	397	0	A read put member 2 back to member, removed while this tab's change is on its way.
+reads-do-not-wait-and-memory-marks-dropped	memory	the test's own	700000	1000	228	209	0	A read put line 1 back to listed while this tab's change is on its way.
+reads-do-not-wait-and-memory-marks-dropped	notifications	the test's own	700000	1000	163	118	0	A read put notice 2 back to unread while this tab's change is on its way.
+reads-do-not-wait-and-memory-marks-dropped	tools	the test's own	700000	1000	525	497	0	A read put tool 1 back to read while this tab's change is on its way.
+reads-do-not-wait-and-settings-ignore-changes	memory	the test's own	700000	1000	17	17	0	line 1 went back from revision 3 to 1 (listed).
+reads-do-not-wait-and-settings-ignore-changes	notifications	the test's own	700000	1000	163	118	0	A read put notice 2 back to unread while this tab's change is on its way.
+reads-do-not-wait-and-settings-ignore-changes	settings	the test's own	700000	1000	602	590	0	A read put setting 2 back to false while this tab's change is on its way.
+reads-do-not-wait-and-settings-ignore-changes	tools	the test's own	700000	1000	525	497	0	A read put tool 1 back to read while this tab's change is on its way.
+reads-do-not-wait-for-saves	memory	the test's own	700000	1000	17	17	0	line 1 went back from revision 3 to 1 (listed).
+reads-do-not-wait-for-saves	notifications	the test's own	700000	1000	163	118	0	A read put notice 2 back to unread while this tab's change is on its way.
+reads-do-not-wait-for-saves	tools	the test's own	700000	1000	525	497	0	A read put tool 1 back to read while this tab's change is on its way.
+refusal-undoes-queued-chat-change	chats	the test's own	700000	1000	91	85	0	A read put chat 2 back to "Orders", pinned while this tab's change is on its way.
+routine-read-ignores-changes-on-their-way	routines	the test's own	700000	1000	443	406	0	A read put routine 1 back to listed, on while this tab's change is on its way.

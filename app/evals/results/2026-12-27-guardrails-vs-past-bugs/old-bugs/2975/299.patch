@@ -1,0 +1,15 @@
+diff --git a/app/src/agent/http/client-reads.ts b/app/src/agent/http/client-reads.ts
+index 93cc7d9ff..61ee32c4a 100644
+--- a/app/src/agent/http/client-reads.ts
++++ b/app/src/agent/http/client-reads.ts
+@@ -36,8 +36,8 @@ import { HttpAgentBase as HttpAgent } from './client-shared'
+  * person's own settings come with `meta`'s read.
+  */
+ const HELD_AS: Partial<Record<LiveRead, RefreshList>> = {
+-  meta: 'meta', personal: 'meta', members: 'members', memory: 'memory', tools: 'tools', routines: 'routines', skills: 'skills', library: 'library',
+-  problems: 'problems', activity: 'activity', notifications: 'notifications', chat: 'chat', usage: 'usage',
++  meta: 'meta', personal: 'meta', members: 'members', memory: 'memory', tools: 'tools', routines: 'routines', skills: 'skills',
++  chat: 'chat', usage: 'usage',
+ }
+ 
+ export class HttpAgentReads extends HttpAgentBase {

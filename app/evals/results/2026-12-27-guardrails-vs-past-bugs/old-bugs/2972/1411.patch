@@ -1,0 +1,13 @@
+diff --git a/app/server/do/brand-agent/core-state.ts b/app/server/do/brand-agent/core-state.ts
+index 566eb7db4..6819a42db 100644
+--- a/app/server/do/brand-agent/core-state.ts
++++ b/app/server/do/brand-agent/core-state.ts
+@@ -244,7 +244,7 @@ export abstract class AgentCoreState {
+     const part: MessagePart = { type: 'question', questionId }
+     if (t !== null && !had && !this.addPart(turnId, part)) {
+       const now = this.d.now()
+-      this.emit(t.run_id, null, { type: 'part', turnId, messageId: `${turnId}.q`, part, model: t.picker_id, at: { iso: new Date(now).toISOString(), ms: now } })
++      void now
+     }
+     this.chatEvent(chatId, { type: 'question.updated', questionId, state: 'open' })
+     this.changed(['approvals', 'notifications'], null, chatId)

@@ -1,0 +1,13 @@
+diff --git a/app/src/agent/http/client.ts b/app/src/agent/http/client.ts
+index a315bbe21..8f70b8a5b 100644
+--- a/app/src/agent/http/client.ts
++++ b/app/src/agent/http/client.ts
+@@ -92,7 +92,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
+     const chat = chatOf(a)
+     const dropped = held && !holds() && chat.rev <= ((this.confirmed.get(`chat:${id}`) as ChatSummary | undefined)?.rev ?? 0)
+     const unsure = !dropped && !this.s.chats.some(c => c.id === id && !c.deleted) && this.listWrites.chat.landed !== landed
+-    if (!dropped) this.patch({ chats: this.mergeChats([chat]) })
++    this.patch({ chats: this.mergeChats([chat]) })
+     if (unsure) void this.refreshList('chat', true)
+     return a
+   }

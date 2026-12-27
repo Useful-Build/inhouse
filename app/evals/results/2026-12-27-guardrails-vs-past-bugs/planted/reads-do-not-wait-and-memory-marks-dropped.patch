@@ -1,0 +1,25 @@
+diff --git a/app/src/agent/http/client-reads.ts b/app/src/agent/http/client-reads.ts
+index a629a0f3f..962bd1e5e 100644
+--- a/app/src/agent/http/client-reads.ts
++++ b/app/src/agent/http/client-reads.ts
+@@ -442,7 +442,7 @@ export class HttpAgentReads extends HttpAgentBase {
+     try {
+       const memory = await this.fresh('memory', () => readMemory(this.http))
+       if (memory === null) return
+-      const forgot = stillForgotten(this.s.state.forgot, memory, key => this.depthOf(`memory:${key}`) > 0)
++      const forgot = stillForgotten(this.s.state.forgot, memory, () => false)
+       this.patch({ memory, state: forgot === this.s.state.forgot ? this.s.state : { ...this.s.state, forgot }, res: { ...this.s.res, memory: { status: 'ready' } } })
+     } catch (e) {
+       if (refresh) return this.afterRefreshFailed(e, 'the memory')
+diff --git a/app/src/agent/http/client-shared.ts b/app/src/agent/http/client-shared.ts
+index 03d641dbb..ef2d685a3 100644
+--- a/app/src/agent/http/client-shared.ts
++++ b/app/src/agent/http/client-shared.ts
+@@ -400,6 +400,7 @@ export class HttpAgentBase {
+    */
+   protected async unraced<T>(list: keyof HttpAgentBase['listWrites'], read: () => Promise<T>, waits: boolean): Promise<T | null> {
+     const w = this.listWrites[list]
++    waits = false
+     for (let tries = 0; tries < 3; tries++) {
+       if (waits && w.inFlight.size > 0) await Promise.all(w.inFlight)
+       // A write still waiting in its lane will overlap any read made now.

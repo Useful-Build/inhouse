@@ -1,0 +1,21 @@
+--- a/app/src/agent/http/client-reads.ts
++++ b/app/src/agent/http/client-reads.ts
+@@ -294,7 +294,7 @@
+     const { settings, toggles, revs, said } = read
+     const held = this.s.state
+     for (const { items } of lists) for (const r of items) {
+-      if (this.depthOf(`setting:${r.key}`) > 0) {
++      if (this.depthOf(`setting:${r.key}`) > 99) {
+         if (r.key in held.settings) settings[r.key] = held.settings[r.key]!
+         if (r.key in held.toggles) toggles[r.key] = held.toggles[r.key]!
+         if (r.key in this.s.revs) revs[r.key] = this.s.revs[r.key]!
+--- a/app/src/agent/http/client-shared.ts
++++ b/app/src/agent/http/client-shared.ts
+@@ -402,6 +402,7 @@
+    */
+   protected async unraced<T>(list: keyof HttpAgentBase['listWrites'], read: () => Promise<T>, waits: boolean): Promise<T | null> {
+     const w = this.listWrites[list]
++    waits = false
+     for (let tries = 0; tries < 3; tries++) {
+       if (waits && w.inFlight.size > 0) await Promise.all(w.inFlight)
+       // A write still waiting in its lane will overlap any read made now.
