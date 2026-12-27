@@ -9,7 +9,7 @@ Approvals: every request in full, two to a row
             the one the person is on `[data-at]`; the line `[data-said]`; `[data-approvals-empty]`
   Expected: the page holds only what waits (Activity opens from the account menu; see
             routines-activity-tools-skills-usage.md). Every request is drawn in full with its answers, the same card its task
-            shows, so each takes one press and nothing is opened first. From a 1024 px window two cards share a row, the same
+            shows, so each takes one press and nothing is opened first. From a 1280 px window two cards share a row, the same
             width and height, in a column of at most 1200 px; below that, one. The title stays put and the cards scroll.
             Sections in that order, each only when it holds something. One at a time holds what must be answered alone
             (shared/alone.ts), what needs a check and the demo's Slack posts: each has its own answers and is never in a group;

@@ -64,6 +64,9 @@ export function Activity() {
   // Today's drafts are lines here too, so a page without them says so.
   const drafts = gateOf(ctx.data, 'problems')
   // "Nothing here" only when neither the lines nor the actions show anything, and not while the actions are read.
+  // The actions sit among the lines by time, mostly above them: the days wait for both, so no line is drawn and then pushed down.
+  const reading = actions.rows === null
+  const gate = gateOf(ctx.data, 'activity')
   const empty = filter === 'all' ? 'Nothing yet. Lines show here once your Inhouse agent starts working.' : 'Nothing has been changed yet.'
 
   return (
@@ -74,14 +77,14 @@ export function Activity() {
         <Select label="Filter activity" value={SHOW[filter]} options={SHOWS.map(k => SHOW[k])} onChange={v => { patch({ actFilter: SHOWS.find(k => SHOW[k] === v)! }); setOpen(null) }} minWidth={140} />
         <Button variant="outline" onClick={() => useUi.getState().go('results')}>Results</Button>
       </div>
-      <ListGate {...gateOf(ctx.data, 'activity')} what="Activity">
-        {days.length === 0 && actions.rows !== null && (needle
+      <ListGate {...gate} state={gate.state === 'ready' && reading ? 'loading' : gate.state} what="Activity">
+        {days.length === 0 && (needle
           ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}".</EmptyState>
           : <EmptyState className="mt-6">{empty}</EmptyState>)}
       </ListGate>
       {drafts.state === 'error' && <LoadError what="today's drafts" error={drafts.error} onRetry={drafts.onRetry} />}
       {actions.around}
-      {days.map(day => (
+      {!reading && days.map(day => (
         <section key={day.label} aria-label={day.label}>
           <SectionHeader title={day.label} className="mt-6 mb-2.5" />
           {/* The All chats card: a 2px gap, so two hovered rows next to each other stay two rows. */}

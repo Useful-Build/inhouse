@@ -414,7 +414,8 @@ Activity: log
   Expected: one timeline: the day's lines and the agent's actions under one day heading each, newest first, the days
             newest first; rows look like All tasks' rows (the same icon on every row, no per-kind colours or status
             words); every time sits on one line; the filter and the search apply to both, with an empty line only when
-            neither shows a row (and not while the actions are read); no Needs you tab (Approvals holds what waits on
+            neither shows a row; no day shows until the actions are read (the list's loading rows stand there), so no
+            line is drawn and then pushed down; no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
             The demo logs rule additions and removals. Undo on a dismissal also removes the rule made with it during this visit.
@@ -1751,7 +1752,8 @@ Tools: Slack (Inhouse in Slack, and your own link to it)
             another Admin's shows the latest and says so, a refused channel says why by name. Not set up: our team sets it
             up, with no switch. On while Slack refuses the app or can't be reached: a row says so with Try again, and only
             the switch works. A change in another tab or by another Admin shows by itself. "Notices from your agent" keeps
-            the connection's channel, what it sends and the way to its own page. The demo does it all on invented channels:
+            the connection's channel, what it sends and the way to its own page. "How it works" and those notices show
+            once the settings above them have been read or failed, so nothing is pushed down. The demo does it all on invented channels:
             it starts on with #ops picked and the person linked, and linking finishes on the page; a scenario with no Slack
             reads "Not set up"; it starts again with a reload
   Covered:  e2e/slack-teammate.spec.ts, e2e/slack-channel.spec.ts, e2e/tools-list.spec.ts, e2e/visual.spec.ts and
