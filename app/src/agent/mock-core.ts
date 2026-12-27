@@ -358,8 +358,9 @@ export class MockAgentCore {
         meId: ME_ID, session: SESSION, now, actions: () => this.demoActions(),
         makeTask: (id, title) => {
           this.created.add(id)
-          this.createdInfo.set(id, { title, at: now() })
-          this.fixTasks = [{ id, title, at: now(), openedAt: now(), turns: [] }, ...this.fixTasks]
+          const at = now()
+          this.createdInfo.set(id, { title, at })
+          this.fixTasks = [{ id, title, at, openedAt: at, turns: [] }, ...this.fixTasks]
         },
         turn: (chatId, source, text, script, model) => engine.serverTurn(chatId, text, source, { wrote: { source, script } }, model),
         running: chatId => [...this.mockRuns.values()].some(r => r.live && r.chatId === chatId),

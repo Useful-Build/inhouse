@@ -257,8 +257,11 @@ export function SkillPage() {
     </RailCard>
   )
   const switchIt = () => {
-    agent.setToggle(toggle, !on)
-    showToast(on ? `${s.n} is off. Your Inhouse agent won't use it.` : `${s.n} is on again`, { icon: on ? 'pause' : 'play_arrow' })
+    // The toast once the switch is saved; a refusal has the agent's own notice instead.
+    agent.setToggle(toggle, !on).then(
+      () => showToast(on ? `${s.n} is off. Your Inhouse agent won't use it.` : `${s.n} is on again`, { icon: on ? 'pause' : 'play_arrow' }),
+      (e: unknown) => console.warn('Inhouse: the change was not saved.', e),
+    )
   }
   // The instructions: a document in its own card for a brand skill, or the body of a built-in's folded "How it works" section.
   const instructions = (card: boolean) => {
