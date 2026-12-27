@@ -24,9 +24,9 @@ import { ScriptApi } from './api'
 import { createCodeMode, type CodeModeDeps } from './run'
 import { codeModeConnector, codeRun } from './route'
 import { scriptTools } from './tools-binding'
-import { CODE_CLOSED_MESSAGE } from './api'
+import { CODE_CALLS_MESSAGE, CODE_CLOSED_MESSAGE } from './api'
 import { BAD_RETURN } from './script'
-import { MAX_RETURN_BYTES, RUN_CAP, RUN_CAP_MESSAGE } from './caps'
+import { MAX_CALLS, MAX_RETURN_BYTES, RUN_CAP, RUN_CAP_MESSAGE } from './caps'
 import { ASKED_AT, MAX_ANSWER_BYTES, MEASURE_CASES } from '../packs/ecommerce-shopify/measure/scripts'
 import { expectedAnswers } from '../packs/ecommerce-shopify/measure/oracle'
 import { movedName } from '../signin/move'
@@ -197,6 +197,12 @@ describe('A.7.5 read-only and level 1 at runtime', () => {
     })
   }
 
+  it('a toJSON callback is never called back from the hub', async () => {
+    const doc = 'query Q($q: String) { orders(first: 1, query: $q) { nodes { id } } }'
+    const r = await script(`try { await shop.graphql(${JSON.stringify(doc)}, { q: { toJSON() { globalThis.called = true; return 'sku:"a"' } } }) } catch {} return globalThis.called === true`)
+    expect(r.result).toBe(false)
+  })
+
   it('field not allowed through a variable', async () => {
     const doc = 'query Q($q: String) { orders(first: 1, query: $q) { nodes { id } } }'
     const r = await script(catching(`shop.graphql(${JSON.stringify(doc)}, { q: 'email:a*' })`))
@@ -206,6 +212,19 @@ describe('A.7.5 read-only and level 1 at runtime', () => {
 })
 
 describe('A.7.6 caps', () => {
+  it(`call ${MAX_CALLS + 1} throws; the upstream sees ${MAX_CALLS}`, async () => {
+    const r = await script(`for (let i = 0; i < ${MAX_CALLS}; i++) await shop.graphql(${PRODUCTS_PAGE}, { first: 1 })\n${catching(`shop.graphql(${PRODUCTS_PAGE}, { first: 1 })`)}`)
+    expect(r.result).toContain(CODE_CALLS_MESSAGE)
+    expect(seen.graphql).toBe(MAX_CALLS)
+  }, 60_000)
+
+  it('Promise.all over 10 calls: the upstream never sees two in flight', async () => {
+    const r = await script(`const all = await Promise.all(Array.from({ length: 10 }, () => shop.graphql(${JSON.stringify(RECORD_PRODUCTS)}, { first: 1 }))); return all.length`)
+    expect(r.result).toBe(10)
+    expect(seen.graphql).toBe(10)
+    expect(seen.maxInFlight).toBe(1)
+  })
+
   // Local workerd doesn't enforce `limits.cpuMs` on a Dynamic Worker, and
   // an infinite loop blocks the thread the hub and the runner share, so no timer (the deadline, vitest's) can fire.
   // The loop itself is checked in a live check on the deployed hub. Here: the limits the hub asks for, and a
@@ -240,6 +259,12 @@ describe('A.7.6 caps', () => {
     }
   })
 
+  it('a return over MAX_RETURN_BYTES and non-JSON returns are refused', async () => {
+    expect((await script(`return 'x'.repeat(${MAX_RETURN_BYTES + 1000})`)).error).toBe(`Error: ${BAD_RETURN}`)
+    expect((await script('return 10n')).error).toMatch(/BigInt/)
+    expect((await script('const a = {}; a.a = a; return a')).error).toMatch(/circular|cyclic/i)
+  })
+
   it(`the ${RUN_CAP + 1}st script of a run is rate_limited and loads nothing`, async () => {
     const requested: string[] = []
     const ctx = await ctxFor({ onCodeRequested: id => requested.push(id) })
@@ -256,7 +281,10 @@ describe('A.7.6 caps', () => {
 describe('A.7.7 the hub trusts nothing the sandbox returns', () => {
   const breakouts: [string, string][] = [
     ['closing the arrow, module code returns more than MAX_RETURN_BYTES', `return 1\n}\nJSON.stringify = () => 'x'.repeat(${MAX_RETURN_BYTES + 1024})\nconst _rest = () => {`],
+    ['JSON.stringify patched to an object', `JSON.stringify = () => ({ not: 'a string' }); return 1`],
+    ['JSON.stringify patched to a function', `JSON.stringify = () => () => 1; return 1`],
     ['JSON.stringify patched to a stub', `const { RpcTarget } = await import('cloudflare:workers'); JSON.stringify = () => new RpcTarget(); return 1`],
+    ['JSON.stringify patched to a number', `JSON.stringify = () => 42; return 1`],
   ]
   for (const [label, code] of breakouts) {
     it(label, async () => {
@@ -288,6 +316,30 @@ describe('A.7.8 late calls', () => {
     const second = await script(code)
     expect(second.result).toMatch(KEPT_REFUSAL)
     expect(seen.graphql).toBe(0)
+  })
+})
+
+describe('A.7.9 keyed by hash', () => {
+  // The loader's cache isn't guaranteed (docs: api-reference), so this asserts what the hub controls: the id it passes,
+  // not how often the callback runs.
+  it('the same code passes the same id each time and answers right both times; another code is another id', async () => {
+    const ids: string[] = []
+    const loader: WorkerLoader = {
+      get: (id, cb) => {
+        ids.push(id ?? '')
+        return LOADER.get(id, cb)
+      },
+      load: () => {
+        throw new Error('code mode never calls load()')
+      },
+    }
+    expect((await script('return "same"', { loader })).result).toBe('same')
+    expect((await script('return "same"', { loader })).result).toBe('same')
+    expect((await script('return "samf"', { loader })).result).toBe('samf')
+    expect(ids).toHaveLength(3)
+    expect(ids[0]).toMatch(/^cr1-[0-9a-f]{64}$/)
+    expect(ids[1]).toBe(ids[0])
+    expect(ids[2]).not.toBe(ids[0])
   })
 })
 

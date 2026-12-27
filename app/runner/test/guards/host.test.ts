@@ -33,8 +33,22 @@ import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
 import {
-  KillError, SHARED_WRITABLE, STUB_DIRS, STUB_FILES, SYSV_BATCH, createSessionHost, emptyOwn, parkAllFolders,
-  parseStatus, runAsRoot, runAsUser, wipeOwned, wipeSysV, type ProcEntry, type RunAsUser,
+  KillError,
+  SHARED_WRITABLE,
+  STUB_DIRS,
+  STUB_FILES,
+  SYSV_BATCH,
+  createSessionHost,
+  emptyOwn,
+  parkAllFolders,
+  parseStatus,
+  runAsRoot,
+  runAsUser,
+  wipeOwned,
+  wipeSysV,
+  type ProcEntry,
+  type RunAsRoot,
+  type RunAsUser,
 } from '../../src/guards/host.ts'
 import { userPaths } from '../../src/guards/paths.ts'
 import type { PoolUser } from '../../src/guards/users.ts'
@@ -380,6 +394,11 @@ describe('the wipe', () => {
     const blind: RunAsUser = async () => ({ code: 1, stdout: '' })
     await expect(emptyOwn(own, self, blind, runAsRoot)).rejects.toThrow(/own folder still holds .*theirs/)
     expect(existsSync(join(own, 'theirs', 'f'))).toBe(true)
+  })
+
+  it('throws when something of the uid is still there after the delete', async () => {
+    const stuck: RunAsRoot = async () => ({ code: 0, stdout: '/tmp/stuck\n' })
+    await expect(wipeOwned('/tmp', self, quiet, stuck)).rejects.toThrow(/stuck/)
   })
 
   it("finds a leftover the uid itself can't reach: the look afterwards is root's (real find), and it removes nothing", async () => {

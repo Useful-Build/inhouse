@@ -203,6 +203,15 @@ describe('the arguments (N46, S-39): 256 KB, 16 levels, 5,000 values, and every 
     expect(McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: dirty }).success).toBe(false)
   })
 
+  it('a JSON.parse-built own __proto__ key holding a format character is refused by the schema, not dropped by zod', () => {
+    const args = JSON.parse('{"__proto__":{"x":"a\u200fb"}}') as Record<string, unknown>
+    expect(Object.keys(args)).toEqual(['__proto__'])
+    expect(argsHaveFormatChars(args)).toBe(true)
+    const r = McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: args })
+    expect(r.success).toBe(false)
+    expect(JSON.stringify(r.error?.issues)).toContain('reserved_keys')
+  })
+
   it('reserved keys are refused at the top, nested in objects and in lists; ordinary names that contain them pass', () => {
     const bad = [
       '{"__proto__":1}', '{"constructor":"x"}', '{"prototype":null}',

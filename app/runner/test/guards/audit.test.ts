@@ -74,6 +74,10 @@ describe('who made the call, and the hash of what it asked (N14)', () => {
 })
 
 describe('recordToolCall', () => {
+  it('resolves once the audit resolved', async () => {
+    await expect(recordToolCall(acks, entry)).resolves.toBeUndefined()
+  })
+
   it.prop([fc.anything()])('throws on any rejection, whatever it carries', async (why) => {
     await expect(recordToolCall({ loneToolCall: async () => false, audit: () => Promise.reject(why) }, entry)).rejects.toThrow(AuditRefusedError)
   })

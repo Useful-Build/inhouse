@@ -98,6 +98,11 @@ describe('what the plan refuses (failures 4 and 5)', () => {
     await expect(planRetention(deps({ registry: [...p2AndP8, fixture], rules: { derived_fixture: { kind: 'derived' } } }), { periods: { derived_fixture: 30 } })).rejects.toThrow(/derived_fixture isn't derived/)
   })
 
+  it('plans the egress record at its fixed 30 days (P8a)', async () => {
+    const plan = await planRetention(deps({ registry: [...p2AndP8, entry('egress_fetches')] }), { periods: periodsFor([entry('egress_fetches')]) })
+    expect(plan.cutoffs.map(c => [c.store, c.cutoffMs])).toEqual([['egress_fetches', BASE - 30 * 86_400_000]])
+  })
+
   it('plans the plain D1 stores (Activity, Today) on their own', async () => {
     const stores = ['activity_lines', 'today_items', 'today_aside']
     const plan = await planRetention(deps({ registry: [...p2AndP8, ...stores.map(entry)] }), { periods: periodsFor(stores.map(entry)) })

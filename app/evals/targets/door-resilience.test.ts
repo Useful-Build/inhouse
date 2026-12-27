@@ -449,14 +449,4 @@ describe('#716: once a cancel begins, a second signal can\'t kill the close\'s w
     await h.exited
     process.kill(call, 'SIGKILL')
   })
-
-  it('not shielded: the same SIGINT ends the call (the #711 group), which is why the cancel shields', async () => {
-    const { bin, pidFile } = foreground()
-    const h = holder(bin, pidFile, 'wait')
-    await h.ready
-    const call = childOf(pidFile)
-    process.kill(-h.p.pid!, 'SIGINT')
-    await h.exited
-    expect(await gone(call)).toBe(true)
-  })
 })

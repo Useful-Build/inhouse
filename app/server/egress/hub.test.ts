@@ -319,6 +319,26 @@ describe('the HTTP edges (failure 5)', () => {
   })
 })
 
+describe('no _meta, read-only hint (failure 3)', () => {
+  const toolInfo = fc.record({
+    name: fc.string({ minLength: 1, maxLength: 40 }),
+    connector: fc.string({ maxLength: 20 }),
+    description: fc.string({ maxLength: 80 }),
+    inputSchema: fc.dictionary(fc.string({ maxLength: 10 }), fc.jsonValue({ maxDepth: 2 })),
+  })
+  it.prop([fc.array(toolInfo, { maxLength: 12 })])('every listed tool is read only and has no _meta', async tools => {
+    const f = fake()
+    f.list = async () => ({ ok: true, value: tools })
+    const r = (await call(f, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).body as { result: { tools: Record<string, unknown>[] } }
+    expect(r.result.tools).toHaveLength(tools.length)
+    for (const t of r.result.tools) {
+      expect(Object.keys(t).sort()).toEqual(['annotations', 'description', 'inputSchema', 'name'])
+      expect(t.annotations).toEqual({ readOnlyHint: true })
+      expect(JSON.stringify(t.annotations)).not.toContain('_meta')
+    }
+  })
+})
+
 describe('the scope the hub sees (failure 4)', () => {
   const id = fc.stringMatching(/^[a-z0-9_-]{1,30}$/)
   it.prop([id, id, id, fc.constantFrom('tools/list', 'tools/call')])('exactly the grant run and member, whatever the body says', async (runId, memberId, other, method) => {
@@ -758,6 +778,15 @@ describe('the turn cache', () => {
     expect(c.connectSize).toBe(1)
     // Apart from the turn's other values: connect reads never push those out.
     expect(c.size).toBe(0)
+  })
+
+  it('connects whose tools/list never comes leave no more than the bound in the isolate', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f } = cached(clock)
+    // The cap as written in hub.ts: a whole tool list each, so it stays small.
+    expect(CONNECT_READS_KEEP_MAX).toBe(64)
+    for (let i = 0; i < 84; i++) expect((await call(f, INIT, undefined, { ...GRANT, turnId: `t_left${i}` })).status).toBe(200)
+    expect(f.deps.turnCache!.connectSize).toBe(64)
   })
 
   it('the real route\'s deps share one cache in the isolate while HUB_TURN_CACHE is on, and have none while it is off', () => {

@@ -1,4 +1,4 @@
-// S-39 on the test build: a big write on a tool connected by address (a 200-word draft with Persian and emoji joiners, and
+// On the test build: a big write on a tool connected by address (a 200-word draft with Persian and emoji joiners, and
 // 45 tags: 47 values), asked by Dana and answered by an admin from Approvals, on desktop and phone, in both
 // themes. The connection is the modern MCP fixture's open address (`notes_write`, which takes any arguments), made and
 // removed by the test. It would fail if:

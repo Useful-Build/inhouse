@@ -19,6 +19,16 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
   })
   afterAll(() => vi.restoreAllMocks())
 
+  it('a Slack post goes out through the hub\'s own check of its arguments (the listed channel by its id)', async () => {
+    const out = await runSequence([
+      { k: 'request', who: 0, origin: 'chat', op: 'slack', mode: 'tool', replay: 'none' },
+      { k: 'answer', i: 0, by: 'own', choice: 'once', stale: false, twice: false },
+      { k: 'tick', ms: 11_000, alarm: { crash: null, flipAt: 0, latePermit: false, binding: 'ok' } },
+    ], { ceiling: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(1)
+  })
+
   it("M2-N: a notice to the alerts channel goes out once under the brand's grant; without the mark it waits for its card", async () => {
     const granted = await runSequence([
       { k: 'alerts', marked: true, by: 2 },
@@ -262,6 +272,18 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect(out.itemEffects).toBe(batch?.approved_upto)
     const remainder = await db.prepare("SELECT items_n, state FROM outbox_actions WHERE kind = 'batch' AND state = 'waiting'").first<{ items_n: number }>()
     expect(remainder?.items_n).toBe(1)
+  })
+
+  it('N32: a grant-backed batch revoked during its hold sends nothing', async () => {
+    const out = await runSequence([
+      ...allow(0, 'shop'),
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      askFor(0, 'shop', 'few'),
+      { k: 'revoke', i: 0, by: 'holder' },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.itemEffects).toBe(0)
   })
 
   it('N32: an exact batch paused between items 10 and 11: items 1 to 10 are called once, the other two move to a new card for a new OK', async () => {

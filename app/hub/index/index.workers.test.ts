@@ -9,14 +9,16 @@ import { FIXTURE_ACCOUNT } from '../registry/testing/fixture-connector'
 
 // The hub has no HTTP surface: the default export answers 404 for every method and path.
 describe('the default export', () => {
-  const requests = [['GET', '/'], ['POST', '/mcp'], ['OPTIONS', `/${crypto.randomUUID()}`]] as const
-  for (const [method, path] of requests) {
-    it(`${method} ${path} is 404`, async () => {
-      const res = await exports.default.fetch(new Request(`https://hub.example${path}`, { method }))
-      expect(res.status).toBe(404)
-      expect(res.headers.get('Cache-Control')).toBe('no-store')
-      expect(await res.json()).toEqual({ error: 'not_found' })
-    })
+  const paths = ['/', '/mcp', `/${crypto.randomUUID()}`]
+  for (const method of ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']) {
+    for (const path of paths) {
+      it(`${method} ${path} is 404`, async () => {
+        const res = await exports.default.fetch(new Request(`https://hub.example${path}`, { method }))
+        expect(res.status).toBe(404)
+        expect(res.headers.get('Cache-Control')).toBe('no-store')
+        expect(await res.json()).toEqual({ error: 'not_found' })
+      })
+    }
   }
 })
 
@@ -96,6 +98,19 @@ describe('ReadGateway: the test shop override (test build)', () => {
     // The override's object keeps its own token: a second call grants nothing new.
     expect(await exports.ReadGateway.callTool(run, 'fixture_read', {}, { testShopHost: OTHER })).toMatchObject({ ok: true })
     expect(other.grants).toBe(1)
+  })
+
+  it('an unregistered or malformed host is invalid_args, and no upstream is reached', async () => {
+    for (const options of [{ testShopHost: 'example-mc-not-registered.myshopify.com' }, { testShopHost: 'evil.example' }, { testShopHost: OTHER, shop: 'x' }, 'x']) {
+      expect(await exports.ReadGateway.callTool(run, 'fixture_read', {}, options as never), JSON.stringify(options)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    }
+    expect(shop.grants + shop.reads.length + other.grants + other.reads.length).toBe(0)
+  })
+
+  it('empty options read SHOPIFY_SHOP', async () => {
+    expect(await exports.ReadGateway.callTool(run, 'fixture_read', {}, {})).toMatchObject({ ok: true })
+    expect(shop.grants).toBe(1)
+    expect(other.grants).toBe(0)
   })
 })
 

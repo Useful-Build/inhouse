@@ -1,4 +1,4 @@
-// Stage 1 M3-U on the test build: a 250-item batch card, seeded through the test-fakes hook (the outbox's own
+// On the test build: a 250-item batch card, seeded through the test-fakes hook (the outbox's own
 // `request` as Dana, a member, in a chat of hers), read in full and approved from the screen, on desktop and phone, in
 // both themes. It would fail if:
 //  - Approvals didn't show the batch titled by what it does ("Add tags to 250 orders": each call has a tag of its own),

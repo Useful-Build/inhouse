@@ -3,14 +3,16 @@
 //  1. a `release` token reaches a route other than drain and warm-up, or a write without the brand `Origin`;
 //  2. `release`, or anyone, signs in on a host that isn't the app's;
 //  3. `smoke` writes or reads a chat that isn't its own;
-//  4. on a personal chat read, a handler that skips `requireObject` answers 2xx (must be 500), or one that passes
-//     another owner answers 2xx (403);
+//  4. on a personal chat read, another member's chat answers anything but 404 when the handler prefilters by owner, or
+//     a handler that skips `requireObject` answers 2xx (must be 500), or one that passes another owner answers 2xx (403);
 // Expected rows and statuses are literals here, never read from the matrix.
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { api } from '../api.ts'
 import type { ApiParts } from '../api.ts'
 import type { Handler, Route } from '../routes.ts'
+import { routes } from '../routes.ts'
+import { accessMatrix } from '../access-matrix.ts'
 import { apiError, apiJson } from '../http.ts'
 import { authenticate, checkAccess, checkOrigin } from './index.ts'
 import { mintPerson, mintService } from './test-issuer-mint.ts'
@@ -23,7 +25,7 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} }
 const ok: Handler = async () => apiJson({ ok: true })
 
 /** Who owns which chat in these tests (the handler's "store"). */
-const CHAT_OWNER: Record<string, string> = { c_smoke: SMOKE_MEMBER }
+const CHAT_OWNER: Record<string, string> = { c_member: 'm_member', c_admin: 'm_admin', c_smoke: SMOKE_MEMBER }
 
 /** A handler written the way p3-design section 3 asks: prefilter by owner (404), then `requireObject` with the owner found. */
 const prefiltered: Handler = async ({ params, principal, access }) => {
@@ -89,24 +91,61 @@ describe('the release token (failures 1 and 2)', () => {
     }
     vi.restoreAllMocks()
   })
+
+  it('is refused on a host that isn\'t the app\'s (401) before any route', async () => {
+    quiet()
+    const { call } = setup()
+    const res = await call(OTHER_HOST, '/api/ops/drain', { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': await service(RELEASE_ID), Origin: OTHER_HOST } })
+    expect(res.status).toBe(401)
+    vi.restoreAllMocks()
+  })
 })
 
 describe('smoke on its own chat (failure 3)', () => {
-  it('reads its own chat; it never renames, deletes or pauses', async () => {
+  it('reads and sends into its own chat; another member\'s chat is 404; it never renames, deletes or pauses', async () => {
     quiet()
-    const { call } = setup({ handlers: { 'GET /api/chats/:id': prefiltered } })
+    const { call } = setup({ handlers: { 'GET /api/chats/:id': prefiltered, 'POST /api/chats/:id/turns': prefiltered } })
     const h = { 'Cf-Access-Jwt-Assertion': await service(SMOKE_ID), Origin: BRAND.origin }
     expect((await call(BRAND.origin, '/api/chats/c_smoke', { headers: h })).status).toBe(200)
+    expect((await call(BRAND.origin, '/api/chats/c_smoke/turns', { method: 'POST', headers: h })).status).toBe(200)
+    expect((await call(BRAND.origin, '/api/chats/c_member', { headers: h })).status).toBe(404)
+    expect((await call(BRAND.origin, '/api/chats/c_member/turns', { method: 'POST', headers: h })).status).toBe(404)
     for (const [method, path] of [['PUT', '/api/chats/c_smoke/title'], ['POST', '/api/chats/delete'], ['POST', '/api/pause'], ['POST', '/api/turns/t_1/stop'], ['GET', '/api/traces/c_smoke']]) {
       expect((await call(BRAND.origin, path, { method, headers: h })).status, `${method} ${path}`).toBe(403)
     }
     vi.restoreAllMocks()
   })
+
+  it('a turns handler that passes another owner to requireObject answers 403, never 2xx', async () => {
+    quiet()
+    const aimed: Handler = async ({ access }) => {
+      access.requireObject({ ownerId: 'm_member' })
+      return apiJson({ ok: true })
+    }
+    const { call } = setup({ handlers: { 'POST /api/chats/:id/turns': aimed } })
+    const res = await call(BRAND.origin, '/api/chats/c_member/turns', { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': await service(SMOKE_ID), Origin: BRAND.origin } })
+    expect(res.status).toBe(403)
+    expect(await bodyOf(res)).toEqual({ error: { code: 'forbidden', reason: 'not_owner' } })
+    vi.restoreAllMocks()
+  })
 })
 
 describe('the personal chat reads (failure 4)', () => {
-  it('a handler that skips requireObject answers 500, and one that names another owner 403, on a personal chat read', async () => {
+  it('another member\'s chat is 404 for a Member and an Admin alike; their own is 200', async () => {
     quiet()
+    const { call } = setup({ handlers: { 'GET /api/chats/:id': prefiltered } })
+    const member = { 'Cf-Access-Jwt-Assertion': await person('member') }
+    const admin = { 'Cf-Access-Jwt-Assertion': await person('admin') }
+    expect((await call(BRAND.origin, '/api/chats/c_member', { headers: member })).status).toBe(200)
+    expect((await call(BRAND.origin, '/api/chats/c_admin', { headers: member })).status).toBe(404)
+    expect((await call(BRAND.origin, '/api/chats/c_member', { headers: admin })).status).toBe(404)
+    expect((await call(BRAND.origin, '/api/chats/c_admin', { headers: admin })).status).toBe(200)
+    vi.restoreAllMocks()
+  })
+
+  it('a handler that skips requireObject answers 500, and one that names another owner 403, on every personal chat read', async () => {
+    quiet()
+    const ownerRows = ['/api/chats', '/api/chats/:id', '/api/runs/active', '/api/traces/:id', '/api/socket', '/api/chats/:id/files']
     const skipped: Handler = async () => apiJson({ leaked: true })
     const other: Handler = async ({ access }) => {
       access.requireObject({ ownerId: 'm_admin' })
@@ -114,10 +153,20 @@ describe('the personal chat reads (failure 4)', () => {
     }
     const member = { 'Cf-Access-Jwt-Assertion': await person('member') }
     for (const [handler, status] of [[skipped, 500], [other, 403]] as const) {
-      const { call } = setup({ handlers: { 'GET /api/chats/:id': handler } })
-      expect((await call(BRAND.origin, '/api/chats/c_admin', { headers: member })).status).toBe(status)
+      const { call } = setup({ handlers: Object.fromEntries(ownerRows.map(p => [`GET ${p}`, handler])) })
+      for (const p of ownerRows) expect((await call(BRAND.origin, p.replace(/:[A-Za-z]+/g, 'c_admin'), { headers: member })).status, p).toBe(status)
     }
     vi.restoreAllMocks()
   })
 
+})
+
+describe('the built chat reads on another host (failure 2)', () => {
+  it('routes 22 and 24, as routed, answer 401 to an Admin\'s valid token on a host that isn\'t the app\'s', async () => {
+    quiet()
+    const { call } = setup({ table: routes, rows: accessMatrix })
+    const h = { 'Cf-Access-Jwt-Assertion': await person('admin') }
+    for (const path of ['/api/chats', '/api/chats/c_member']) expect((await call(OTHER_HOST, path, { headers: h })).status, path).toBe(401)
+    vi.restoreAllMocks()
+  })
 })

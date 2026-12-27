@@ -512,7 +512,7 @@ describe('Stage 1 M3-B: a call that joins a batch (N22)', () => {
 })
 
 describe('an admins card (Stage 1 M3-X, N25)', () => {
-  it('a member\'s call only an admin may approve waits for "an admin"', async () => {
+  it('a member\'s call only an admin may approve waits for "an admin", and an admin\'s Undo says so', async () => {
     const table = OPERATIONS as unknown as Record<string, OperationEntry>
     const real = table['shopify.order.tag_add']!
     table['shopify.order.tag_add'] = { ...real, memberMay: false, coalesces: false, effects: { ...real.effects, customer: true } } as OperationEntry
@@ -521,6 +521,7 @@ describe('an admins card (Stage 1 M3-X, N25)', () => {
       const r = await call(setup())
       expect(text(r)).toBe(`Waiting for an admin's OK. It's in Approvals. (approval_id: ${idOf(r)})`)
       expect(await rowOf(db, idOf(r))).toMatchObject({ approver_kind: 'admins', state: 'waiting' })
+      expect(ACTION_WORDS.undone('an admin')).toBe('An admin undid it before it went out.')
     } finally {
       table['shopify.order.tag_add'] = real
     }
@@ -592,6 +593,25 @@ describe('the connected write tools one listing names', () => {
     expect(whole([one]).map(t => t.name)).toEqual([...fat.slice(0, 8).map(t => `fat_${t.name}`), 'fat_zz_small'])
     expect(listed.tools.filter(isShort).map(t => t.name)).toEqual(fat.slice(8).map(t => `fat_${t.name}`))
     expect(listed).toMatchObject({ short: 4, leftOut: 0 })
+  })
+
+  it('the route lists a 500-tool connection within the bound and logs what it left out', async () => {
+    const w = setup()
+    const logs: Record<string, unknown>[] = []
+    w.rpc.writeToolsAnswer = [conn('big', many(500, schema))]
+    await copiedConnection(db, 'mcp:big')
+    try {
+      const res = await handleActions(new Request('http://egress.internal/actions/', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      }), grantOf(w.turnId), { ...w.deps, log: e => logs.push(e) })
+      const listed = ((await res.json()) as { result: { tools: { name: string; description: string }[] } }).result.tools
+      // Every tool is named: the ones past the whole room short, and the log says none was left out.
+      expect(listed.map(t => t.name)).toEqual(['shopify_order_tag_add', ...many(500).map(t => `big_${t.name}`)])
+      expect(listed.filter(isShort).map(t => t.name)).toEqual(many(500).slice(LISTED_WRITES.tools).map(t => `big_${t.name}`))
+      expect(logs).toContainEqual({ event: 'actions_write_tools_cut', listed: 500, short: 500 - LISTED_WRITES.tools, leftOut: 0 })
+    } finally {
+      await copiedConnection(db, null)
+    }
   })
 })
 

@@ -573,6 +573,14 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     expect(noted).toEqual([`askNoted ${all[0]!.id}`, `actionChanged ${all[0]!.id}`, `askNoted ${all[1]!.id}`, `actionChanged ${all[1]!.id}`])
     expect(logged).toContainEqual({ event: 'script_proposals', turnId: s.turnId, proposals: 2, asked: 2 })
   })
+
+  it('more than 500 records in all: none goes in', async () => {
+    const big = (k: number) => ({ tool: 'shopify_order_tag_add', args: { orderIds: Array.from({ length: 100 }, (_, n) => order(k * 100 + n)), tags: ['vip'] } })
+    const s = setup([{ data: 1, proposals: [0, 1, 2, 3, 4, 5].map(big) }])
+    const out = await s.run()
+    expect(out.proposals!.proposals.every(p => p.status === 'refused' && p.message === SCRIPT_WORDS.tooManyRecords)).toBe(true)
+    expect(await rows()).toEqual([])
+  })
 })
 
 describe('a script\'s failed reads', () => {

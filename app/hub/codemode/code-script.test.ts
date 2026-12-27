@@ -16,6 +16,11 @@ describe('codeScriptId', () => {
   test.prop([fc.string({ unit: 'binary' })])('is the SHA-256 of `code_run`, the version and the code; stable', async code => {
     expect(await codeScriptId(code)).toBe(reference(code))
   })
+
+  test.prop([fc.string(), fc.nat(), fc.string({ minLength: 1, maxLength: 1 })])('codes one character apart get two ids', async (code, at, ch) => {
+    const i = Math.min(at, code.length)
+    expect(await codeScriptId(code.slice(0, i) + ch + code.slice(i))).not.toBe(await codeScriptId(code))
+  })
 })
 
 /** CODE_WRAPPER's text and runtime per version (as script.test.ts PINNED). Add a line when you bump it. */

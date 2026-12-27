@@ -141,6 +141,16 @@ describe('check-product-config', () => {
     ])
   })
 
+  test('refuses a config that also holds global_fetch_private_origin, naming the strict fetch rule only', () => {
+    const config = JSON.parse(stripJsonc(readFileSync(`${fixtures}pass.jsonc`, 'utf8')))
+    config.compatibility_flags = ['global_fetch_strictly_public', 'global_fetch_private_origin']
+    const file = join(mkdtempSync(join(tmpdir(), 'product-config-')), 'private-origin.json')
+    writeFileSync(file, JSON.stringify(config))
+    const r = run(file)
+    expect(r.status).toBe(1)
+    expect(r.stderr.split('\n').filter(l => l.startsWith('  - '))).toEqual([`  - ${RULE_TEXT['fetch-not-strict']}: WebFetch's fetch to a host in the Worker's own zone would otherwise skip that zone's Workers and security settings`])
+  })
+
   test('refuses global_fetch_private_origin in a config with no main, naming both rules', () => {
     const config = JSON.parse(stripJsonc(readFileSync(`${fixtures}pass.jsonc`, 'utf8')))
     delete config.main

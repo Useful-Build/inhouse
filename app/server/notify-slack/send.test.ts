@@ -118,9 +118,8 @@ async function permissionRows(): Promise<number> {
   return n
 }
 
-// M2-F's safety test, as M2-N leaves it (Q3 = A). Ways it can fail, written first: a stored stage changes either path; the
-// agent's post reaches the hub's delivery binding, a bell, or `notify_sends`
-// instead of the outbox; the server's own notice doesn't reach the alerts channel, or reaches it more than once.
+// Ways it can fail, written first: a stored stage changes either path; the agent's post reaches the hub's delivery
+// binding, a bell, or `notify_sends` instead of the outbox; the server's own notice doesn't reach the alerts channel, or reaches it more than once.
 describe('the agent posts through the outbox, the server posts its own notices (M2-N; Q3 = A)', () => {
   it('only ./send.ts calls postNotice(, so no caller goes around it', () => {
     const sources = import.meta.glob<string>(

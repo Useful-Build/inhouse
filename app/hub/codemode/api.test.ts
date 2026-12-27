@@ -296,6 +296,10 @@ describe('failedReads: which reads failed and which worked, by name', () => {
   })
   const ask = (a: ScriptApi, q: string, vars?: Record<string, unknown>) => a.graphql(q, vars).catch(() => {})
 
+  it('a script that reads nothing says nothing', () => {
+    expect(api(noTools).reads).toBeNull()
+  })
+
   it('names each tool under how its last read went, a caught failure included', async () => {
     const a = api(answers(bad('upstream_unavailable'), good, bad('upstream_unavailable'), good))
     await run(a, 'search'); await run(a, 'search')

@@ -68,6 +68,9 @@ describe('a backup that is wrong (failures 1, 3)', () => {
     const r = await expectRefused(await copyBackup({ manifest: () => null }), /^manifest_missing/)
     expect(r).toMatchObject({ backup: { takenAtMs: null, migration: null }, d1: { restorePointMs: null, tables: [] }, watermarkMs: null })
   })
+  it('refuses an id that is no backup at all', async () => {
+    await expectRefused('nothing-here', /^manifest_missing/)
+  })
   it('refuses a manifest that does not parse', async () => {
     await expectRefused(await copyBackup({ manifest: () => '{"format":1,' }), /^manifest_invalid/)
     await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: 'none' }) }), /^manifest_invalid/)
@@ -85,6 +88,12 @@ describe('a backup that is wrong (failures 1, 3)', () => {
   it('refuses a backup with a migration the target lacks, naming it (#585)', async () => {
     const migrations = [...good.migrations!, '9998_not_on_target.sql']
     await expectRefused(await copyBackup({ manifest: m => ({ ...m, migration: '9998_not_on_target.sql', migrations }) }), /^migration_mismatch: missing on the target \[9998_not_on_target\.sql\]$/)
+  })
+  it('refuses a backup that lacks a migration the target has, naming it, even one older than its highest (#585)', async () => {
+    const dropped = good.migrations![good.migrations!.length - 2]
+    const migrations = good.migrations!.filter(n => n !== dropped)
+    const r = await expectRefused(await copyBackup({ manifest: m => ({ ...m, migrations }) }), /^migration_mismatch/)
+    expect(r.reason).toBe(`migration_mismatch: extra on the target [${dropped}]`)
   })
   it('refuses a backup missing one migration and holding another, naming both (#585)', async () => {
     const dropped = good.migrations![0]
@@ -116,6 +125,10 @@ describe('a backup that is wrong (failures 1, 3)', () => {
       await e.RESTORE_DB.batch(rows.map(r => e.RESTORE_DB.prepare(`INSERT INTO d1_migrations (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map(c => r[c]))))
     }
     expect((await e.RESTORE_DB.prepare('SELECT * FROM d1_migrations ORDER BY id').all()).results).toEqual(rows)
+  })
+  it('refuses a manifest whose migration list is out of order or disagrees with its migration (#585)', async () => {
+    await expectRefused(await copyBackup({ manifest: m => ({ ...m, migrations: [...m.migrations!].reverse() }) }), /^manifest_invalid/)
+    await expectRefused(await copyBackup({ manifest: m => ({ ...m, migration: m.migrations![0] }) }), /^manifest_invalid/)
   })
   it('checks a manifest taken before #585 (no list) the old way: the target\'s last applied row by id', async () => {
     const last = await e.RESTORE_DB.prepare('SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1').first<string>('name')
@@ -175,6 +188,27 @@ describe('a backup that is wrong (failures 1, 3)', () => {
       },
     })
     await expectRefused(id, new RegExp(`^part_sha256: ${where.table}/${String(where.part).padStart(5, '0')}$`))
+  })
+})
+
+describe('a target that is not freshly migrated (failures 2, 3)', () => {
+  it('refuses a target with a row the backup lacks', async () => {
+    await e.RESTORE_DB.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'stray', 'null', 1, 0, 'm_system', 'r')").run()
+    const stray = await dumpCanonical(e.RESTORE_DB)
+    const record = await restore({ bucket: e.FILES, target: e.RESTORE_DB, live: e.DB, backupId: good.backupId, at })
+    expect(record).toMatchObject({ status: 'refused', reason: 'target_not_empty: settings' })
+    expect(await dumpCanonical(e.RESTORE_DB)).toEqual(stray)
+    await e.RESTORE_DB.prepare("DELETE FROM settings WHERE key = 'stray'").run()
+    expect(await dumpCanonical(e.RESTORE_DB)).toEqual(targetAsMigrated)
+  })
+  it('refuses a target whose seeded row differs from the backup', async () => {
+    await e.RESTORE_DB.prepare("UPDATE members SET name = 'Changed' WHERE id = 'm_smoke'").run()
+    const changed = await dumpCanonical(e.RESTORE_DB)
+    const record = await restore({ bucket: e.FILES, target: e.RESTORE_DB, live: e.DB, backupId: good.backupId, at })
+    expect(record).toMatchObject({ status: 'refused', reason: 'seeded_row_differs: members' })
+    expect(await dumpCanonical(e.RESTORE_DB)).toEqual(changed)
+    await e.RESTORE_DB.prepare("UPDATE members SET name = 'Smoke check' WHERE id = 'm_smoke'").run()
+    expect(await dumpCanonical(e.RESTORE_DB)).toEqual(targetAsMigrated)
   })
 })
 

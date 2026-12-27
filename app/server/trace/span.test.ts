@@ -1,6 +1,6 @@
 import { tracing } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { markError, markOutcome, installTracing, withSpan } from './span.ts'
+import { markError, markOutcome, setAttrs, installTracing, withSpan } from './span.ts'
 
 /** A span that records what was set on it, handed to `withSpan` through the runtime's own `enterSpan` seam. */
 function fakeSpan() {
@@ -106,6 +106,12 @@ describe('setAttrs and markError', () => {
     markOutcome(bad.span, 'needs_check', true)
     expect(bad.attrs).toEqual({ 'inhouse.outcome': 'needs_check' })
     expect(bad.statuses).toEqual([{ code: 'error', message: 'needs_check' }])
+  })
+
+  it('setAttrs skips undefined values', () => {
+    const f = fakeSpan()
+    setAttrs(f.span, { a: 'x', b: undefined, c: 3 })
+    expect(f.attrs).toEqual({ a: 'x', c: 3 })
   })
 
   it('markError names a thrown non-Error `unknown`', () => {

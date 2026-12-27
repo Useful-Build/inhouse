@@ -238,6 +238,14 @@ describe('an approval goes out at once (no hold since 2026-12-11)', () => {
     }
   })
 
+  it('its card offers no Undo, to the approver or anyone else', async () => {
+    const a = await waitingId(1)
+    const r = await outbox(db, clock).answer(ASKER_ACTOR, a.id, { choice: 'once', ifRev: 1 })
+    if (!('action' in r)) throw new Error('expected the approval to win')
+    expect(r.action.state).toBe('approved')
+    expect(cardOf(r.action, ASKER_ACTOR, now).can.undo).toBe(false)
+  })
+
   it("a batch's approval goes out at once too", async () => {
     await grant({ perDay: 1 })
     await ask(1)

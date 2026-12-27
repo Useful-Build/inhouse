@@ -470,6 +470,15 @@ describe('redirect (failure 2)', () => {
       else await s.clean()
     })
 
+  it('a loop ends at the hop limit', async () => {
+    const s = await setup()
+    const loop = net({ [`https://${HOST}/a.png`]: redirect(`https://${HOST}/a.png`) })
+    expect(await save(s, loop.f, [at('a.png')])).toMatchObject({ saved: [], failed: 1, retry: 0 })
+    expect(loop.asked).toHaveLength(MEDIA_MAX_REDIRECTS + 1)
+    await s.clean()
+    expect(s.logs.find(l => l.event === 'egress_media_refused')).toEqual({ event: 'egress_media_refused', why: 'redirect' })
+  })
+
   it('a hop to the same name is checked again: one that now resolves to a private address is refused', async () => {
     const s = await setup()
     const dns: Record<string, string> = {}

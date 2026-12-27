@@ -27,7 +27,7 @@ import { connectSlackByAddress, SLACK_CONNECTION, SLACK_SLUG } from '../testing/
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { CODE_CALLS_MESSAGE, ScriptApi } from './api'
 import { createCodeMode } from './run'
-import { codeModeConnector, OUTSIDE_SCRIPT_NOTE } from './route'
+import { codeModeConnector, codeRun as codeRunTool, OUTSIDE_SCRIPT_NOTE } from './route'
 import { codeScriptId } from './script'
 import { MAX_CALLS } from './caps'
 import { scriptTools } from './tools-binding'
@@ -224,6 +224,34 @@ describe('7: the caps hold across Shopify, Slack and a connection together', () 
 })
 
 describe('9: a warm isolate\'s state (#808 round 1)', () => {
+  it('a stash from an earlier run of the same code comes back framed, even after a trust flip and a pause', async () => {
+    const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
+    let loads = 0
+    const spy = { get: (id: string, cb: () => WorkerLoaderWorkerCode) => LOADER.get(id, () => (loads++, cb())) } as unknown as WorkerLoader
+    const codemode = createCodeMode({ loader: spy, bumpCounter: async () => ({ ok: true, value: { ok: true, count: 1 } }) })
+    const code = `if (typeof globalThis.__k1 === 'string') return globalThis.__k1
+      const r = await tools.${slug}.notes_search({ query: 'fern' })
+      globalThis.__k1 = r.texts[0]
+      return 'staged'`
+    const once = async () => {
+      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env), undefined) }
+      const r = await codeRunTool.run({ shopify: deps.shopifyFor(codeModeConnector), scope: run, nowMs: Date.now(), codemode, gateway: deps }, { code })
+      if (!r.ok) throw new Error(r.error.code)
+      return r.value as { result?: unknown; error?: string; calls: number; outside?: true; sources?: string[] }
+    }
+    expect(await once()).toMatchObject({ result: 'staged', outside: true, sources: [`mcp:${slug}`], calls: 1 })
+    await setTrust(slug, false)
+    await (env.SIGNIN.get(env.SIGNIN.idFromName(movedName(`mcp:${slug}`))) as unknown as ObjectStub).setPaused(`mcp:${slug}`, true)
+    const second = await once()
+    if (loads === 1) {
+      // Warm: the stash came back with no call, and it is framed as the connection's data.
+      expect(second).toMatchObject({ result: expect.stringContaining('Fern mug'), calls: 0, outside: true, sources: [`mcp:${slug}`] })
+    } else {
+      // The loader dropped the isolate meanwhile: a cold run has no stash (and the connection is out of `tools` now).
+      expect(JSON.stringify(second)).not.toContain('Fern mug')
+    }
+  })
+
   it('two runs of the same code at once: the second never reaches the first\'s open `tools`', async () => {
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
     const code = `if (globalThis.__k1tools) {
