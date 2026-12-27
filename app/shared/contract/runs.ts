@@ -241,7 +241,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('turn.cancelled'), turnId: TurnIdSchema, why: CancelWhySchema,
   }),
-  z.object({ type: z.literal('notice'), code: z.enum(['mirror_error', 'cap_reached', 'budget_busy', 'paused', 'pool_busy', 'session_damaged']) }),
+  z.object({ type: z.literal('notice'), code: z.enum(['mirror_error', 'cap_reached', 'cap_short', 'budget_busy', 'paused', 'pool_busy', 'session_damaged']) }),
   z.object({ type: z.literal('run.finished'), runId: RunIdSchema, turns: z.number().int(), durationMs: z.number().int().min(0), cost: MoneySchema }),
   // A job's life. Exactly one `job.ended` per job.
   z.object({ type: z.literal('job.started'), jobId: JobIdSchema, rootTurnId: TurnIdSchema }),
@@ -268,8 +268,9 @@ export type LiveState = z.infer<typeof LiveStateSchema>
  * One live frame: never stored, never given a seq, never thinking text. `text`: the next words of the turn's `block`
  * (its main agent's text blocks, numbered from 0 per turn as they start: an id, not the stored text parts' count) from
  * `offset` (UTF-16 units into the block). Unchecked words: the browser shows them inert (no link, no image, no embed)
- * and drops them at the block's stored part, at any later stored event of the turn, or at the turn's end. An offset
- * that isn't the end of what the browser holds for the block drops the block's live text.
+ * and drops them at the block's stored part, at any later stored event of the turn, or at the turn's end. Offset 0 is
+ * the block from its start and replaces what is held; any other offset that isn't the end of what the browser holds for
+ * the block drops the block's live text.
  */
 export const LiveFrameSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), turnId: TurnIdSchema, block: z.number().int().min(0), offset: z.number().int().min(0), text: z.string().min(1) }),

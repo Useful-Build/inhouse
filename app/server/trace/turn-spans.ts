@@ -1,6 +1,6 @@
 // One turn as Langfuse spans, from what the BrandAgent keeps of it (do/brand-agent/trace-export.ts reads the facts):
 // the turn root (`agent`: the person's message in, the final answer out, the outcome and the ledger's amounts), a `tool`
-// span per tool call with its outcome, error text and real length, nested under the subagent call that made it, an `approval` span
+// span per tool call with its arguments, result or error text, outcome and real length, nested under the subagent call that made it, an `approval` span
 // per write that waited for a person, and an `event` per hook that deferred a call to a person. Model calls are not
 // here: the egress sends each one as a generation at its close (generation.ts), into the same trace.
 //
@@ -20,6 +20,9 @@ export interface StepFact {
   parentToolUseId?: string
   outcome?: 'ok' | 'error'
   errorText?: string
+  /** The call's input as JSON text, and its result's text when it succeeded: scrubbed and capped (tool-io.ts). */
+  args?: string
+  result?: string
   /** The call's real length, from its tool_use to its result in the SDK's stream (the runner's timing, v10 on). */
   ms?: number
   /** How long the call's audit entries waited for the runner's root. */
@@ -165,7 +168,8 @@ function toolSpan(turnId: string, key: string, parentKey: string | undefined, st
       'inhouse.turn_id': turnId, 'inhouse.tool_use_id': step.toolUseId, 'inhouse.step': step.label, 'inhouse.outcome': outcome,
       'inhouse.t.ms': step.ms, 'inhouse.t.audit_ms': step.auditMs,
     }),
-    ...(step.errorText !== undefined && outcome === 'error' ? { output: { error: step.errorText } } : {}),
+    ...(step.args === undefined ? {} : { input: step.args }),
+    ...(step.errorText !== undefined && outcome === 'error' ? { output: { error: step.errorText } } : step.result === undefined ? {} : { output: step.result }),
     ...who,
   }
 }

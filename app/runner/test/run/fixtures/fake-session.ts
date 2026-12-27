@@ -445,6 +445,11 @@ channel.onMessage((line) => {
       void channel.writeRaw(line)
       break
     }
+    case 'drop-calls':
+      event({ type: 'sdk', message: { type: 'drop-calls', dropCalls: raw.dropCalls ?? null }, truncated: false })
+      finished()
+      end()
+      break
     case 'len':
       event({ type: 'sdk', message: { type: 'len', length: raw.config.prompt.length }, truncated: false })
       finished()

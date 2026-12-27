@@ -25,8 +25,8 @@ type How = 'approve' | 'deny' | 'change'
 export function LikeGroup({ cards, hints, onOpenChat, onUpdate, onAnswered }: {
   cards: readonly ActionCard[]; hints: boolean; onOpenChat: (chatId: string) => void
   onUpdate: (card: ActionCard) => void
-  /** The cards the answer reached, the ones it was refused for, and the ones left out of it. */
-  onAnswered: (r: { done: ActionCard[]; refused: string[]; left: string[] }) => void
+  /** The cards the answer reached, the ones it was refused for (`gone`: of those, the ones no longer there), and the ones left out of it. */
+  onAnswered: (r: { done: ActionCard[]; refused: string[]; gone: string[]; left: string[] }) => void
 }) {
   const titleId = useId()
   const [out, setOut] = useState<ReadonlySet<string>>(new Set())
@@ -55,7 +55,8 @@ export function LikeGroup({ cards, hints, onOpenChat, onUpdate, onAnswered }: {
       const refused = results.flatMap(r => (r.refused ? [{ id: r.id, ...r.refused }] : []))
       const done = results.flatMap(r => (r.card ? [r.card] : []))
       setNotes(Object.fromEntries(refused.map(r => [r.id, r.text])))
-      setGone(g => new Set([...g, ...refused.filter(r => r.gone).map(r => r.id)]))
+      const lost = refused.filter(r => r.gone).map(r => r.id)
+      setGone(g => new Set([...g, ...lost]))
       for (const r of refused) {
         if (r.current) onUpdate(r.current)
         else if (!r.gone) agent.action(r.id).then(onUpdate, (e: unknown) => console.warn('Inhouse: could not read the action again.', e))
@@ -63,7 +64,7 @@ export function LikeGroup({ cards, hints, onOpenChat, onUpdate, onAnswered }: {
       if (refused.length === 0) setChange({ open: false, text: '' })
       void readAsks()
       const left = done.length > 0 ? cards.filter(c => live(c) && out.has(c.id)).map(c => c.id) : []
-      onAnswered({ done, refused: refused.map(r => r.id), left })
+      onAnswered({ done, refused: refused.map(r => r.id), gone: lost, left })
     }).finally(() => { pressing.current = false; setBusy(null) })
   }
 

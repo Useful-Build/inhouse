@@ -22,13 +22,15 @@ export type McpToolResult = { content: { type: 'text'; text: string }[] }
 export type ConnectionReadTool = { name: string; accountId: string; trusted: boolean; description: string; inputSchema: Record<string, unknown> }
 
 /**
- * A connection's read answer: the text parts, `structuredContent` as JSON, and how many other parts were dropped. The
- * egress frames it as outside data (server/egress/hub.ts); nothing here is shaped for the model. `isError`: the tool
- * ran and answered with an error of its own, and `texts` is that error's text (outside data like any answer).
+ * A connection's read answer: the text parts, `structuredContent` as JSON, and how many other parts were dropped. When
+ * the hub cut the answer to fit, `cutBytes` is the UTF-8 bytes of text left out and no line is put in `texts`: the
+ * egress says how much was left out in our own words (server/egress/hub.ts). The egress frames it as outside data
+ * (server/egress/hub.ts); nothing here is shaped for the model. `isError`: the tool ran and answered with an error of
+ * its own, and `texts` is that error's text (outside data like any answer).
  * `links`: the answer's tool links (shared/protocol/tool-links.ts), each a whole value the server sent, on a host its
  * reviewed manifest names; the product may show one as a link when the assistant writes it exactly.
  */
-export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; links?: string[]; bytes?: number; media?: ConnectionMedia }
+export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; links?: string[]; bytes?: number; media?: ConnectionMedia; cutBytes?: number }
 
 /**
  * The pictures and videos a read named by address (connections/media.ts): the full files' addresses, on the hosts the
@@ -245,8 +247,11 @@ export type ReadyGatewayDeps = GatewayDeps & {
   off?: ReadonlySet<string>
 }
 
-/** The tool name a log line may carry: a registered name, else a fixed `unknown` (never caller text). */
-export const toolNameForLog = (registry: Registry, name: string): string => (registry.tools.has(name) ? name : 'unknown')
+/**
+ * The tool name a log line may carry: a registered name, or one a connection's own record held (`heldByConnection`),
+ * else a fixed `unknown` (never caller text).
+ */
+export const toolNameForLog = (registry: Registry, name: string, heldByConnection = false): string => (heldByConnection || registry.tools.has(name) ? name : 'unknown')
 
 /**
  * Whether `scope` may see and call the tool. A server-audience tool is for product server code only: a `run` scope, and

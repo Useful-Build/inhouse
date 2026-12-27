@@ -98,6 +98,17 @@ describe('the card (failure 1)', () => {
     expect(said).not.toContain('Order 9001:')
   })
 
+  it('names a card with no order line by the store names alone, never the internal ids', async () => {
+    const a = await waits()
+    const card = { ...JSON.parse(a.card_json) as object, title: 'Tag 2 orders as “vip”', lines: [] }
+    await db.prepare('UPDATE outbox_actions SET card_json = ?, detail_json = ? WHERE id = ?').bind(JSON.stringify(card), JSON.stringify({ rows: [{ ref: 'Order 9001', order: '#1042' }, { ref: 'Order 9002', order: '#1043' }] }), a.id).run()
+    await show(a.id)
+    const said = JSON.stringify(cardsIn()[0]!.blocks)
+    expect(said).toContain('#1042\\n#1043')
+    expect(said).not.toContain('9001')
+    expect(said).not.toContain('9002')
+  })
+
   it('names the orders of a list and of a fix’s steps too, each by its own row', async () => {
     const card = (await cardsOf(db, [await waits()], { memberId: ASKER, role: 'admin' }, Date.now()))[0]!
     const said = (o: Partial<typeof card>) => JSON.stringify(cardMessage({ card: { ...card, ...o }, came: null, appOnly: null, who: 'Ada', origin: 'https://inhouse.example.com', chatId: CHAT, answerable: true }).blocks)
@@ -286,6 +297,14 @@ describe('a yes (failures 2 and 6)', () => {
     expect(buttons().map(b => b.text.text)).toEqual(['Open in Inhouse'])
   })
 
+  it('the app card for a connected tool’s call done only in part says which part, not only Sent.', async () => {
+    const a = await waits()
+    await db.prepare("UPDATE outbox_actions SET operation = 'mcp.tool.call', scope_json = ?, state = 'sent', approved_by = ?, result_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ tool: 'x_send', defHash: 'a'.repeat(64) }), ASKER, JSON.stringify({ partial: { sent: ['9001'], refused: ['9002'], unclear: [] } }), a.id).run()
+    const [card] = await cardsOf(db, [(await rowOf(db, a.id))!], { memberId: ASKER, role: 'admin' }, Date.now())
+    expect(card!.result).toBe('1 order went out. 1 order didn’t.')
+  })
+
   it('a task put in the trash leaves no button behind, and gets no new card', async () => {
     const a = await waits()
     await db.prepare('UPDATE chats SET deleted_at_ms = 1 WHERE id = ?').bind(CHAT).run()
@@ -299,6 +318,19 @@ describe('a yes (failures 2 and 6)', () => {
     await db.batch([db.prepare('DELETE FROM slack_posts'), db.prepare("UPDATE outbox_actions SET state = 'waiting' WHERE id = ?").bind(a.id)])
     await show(a.id)
     expect(cardsIn()).toHaveLength(1)
+  })
+
+  it('a card whose message time was never saved loses its buttons once it is pressed after its change ended', async () => {
+    const a = await waits()
+    await db.batch([
+      db.prepare('DELETE FROM slack_posts WHERE key = ?').bind(`action:${a.id}`),
+      db.prepare("UPDATE outbox_actions SET state = 'denied', approved_by = ? WHERE id = ?").bind(ASKER, a.id),
+    ])
+    await press(button('No'))
+    expect(buttons()).toHaveLength(3)
+    await show(a.id)
+    expect(buttons()).toEqual([])
+    expect(cardsIn()[0]!.text).toContain('Ada said no. Nothing changed.')
   })
 
   it('one that fails on the way asks for another press', async () => {

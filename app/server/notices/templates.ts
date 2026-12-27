@@ -74,7 +74,7 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // The rest of a bulk change was stopped (outbox/batch/stop-rest.ts, its one sender): the body counts what went out. Not a kind
   // of its own: a server rolled back to before it can't show a bell that holds one.
   approval_failed: { source: 'approvals', text: 'An approved change was stopped', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
-  needs_check: { source: 'approvals', text: 'A send needs a check', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
+  needs_check: { source: 'approvals', text: 'A change needs a check', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   approval_expired: { source: 'approvals', text: 'An approval expired', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   restore_reconciled: { source: 'approvals', text: 'Sends checked after a restore', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   // Team facts waiting for an admin (mcp/tools/memory/notices.ts): one a day to the admins, and the decision to who proposed it.

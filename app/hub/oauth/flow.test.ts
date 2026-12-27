@@ -20,7 +20,7 @@ import type { CallerScope } from '../index/contract'
 import { parseKeyRing } from '../crypto/keyring'
 import { open, seal } from '../crypto/envelope'
 import { CLIENT_DOC_URL } from '../testing/fixtures/kit'
-import { listConnectionTools, prepareConnection } from '../connections/gateway'
+import { listConnections, listConnectionTools, prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import { rebound, type ConnectionRecord } from '../connections/record'
 import { admin, ConnWorld, firstAdmin, RETURN, server } from '../connections/testing/kit'
@@ -158,6 +158,19 @@ describe('where the client comes from, in order (N40)', () => {
     const cb = await authorize(fx, s.authorizeUrl)
     expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
     expect(fx.as.tokenRequests.at(-1)).toMatchObject({ authMethod: 'client_secret_basic', outcome: 'ok' })
+  })
+
+  it('the list view carries the source the saved sign-in used; a disconnect drops it', async () => {
+    const { w, fx } = world()
+    const page = await prep(w, 'srcpage', signinDestinations('cimd-only', { registration: null }))
+    const app = await prep(w, 'srcapp', signinDestinations('reg-refused'))
+    await storeApp(w, app)
+    const listed = async (appSource: string | null) => expect(await listConnections(w.deps(), server)).toMatchObject({ ok: true, value: expect.arrayContaining([expect.objectContaining({ accountId: page, clientSource: 'cimd' }), expect.objectContaining({ accountId: app, clientSource: appSource })]) })
+    await signIn(w, fx, page)
+    await signIn(w, fx, app)
+    await listed('app')
+    await w.core(app).disconnect(app)
+    await listed(null)
   })
 
   it('no source at all is `no_client`, and nothing is written', async () => {

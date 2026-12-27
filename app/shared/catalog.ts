@@ -249,8 +249,11 @@ const SUFFIX_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 export function randomSuffix(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(4)), b => SUFFIX_CHARS[b % SUFFIX_CHARS.length]).join('')
 }
-/** A personal connection's slug: the name's own letters (20 at most) and a random suffix, so it never takes the team's base slug or another person's. 24 at most. */
-export const personalSlugOf = (name: string, suffix: string = randomSuffix()): string => slugOfName(name).slice(0, 20) + suffix
+/** A personal connection's slug: the name's own letters (20 at most) and a random suffix, so it never takes the team's base slug or another person's. A name with no Latin letters or one starting with a digit gets a leading `x` to stay a valid slug. 24 at most. */
+export const personalSlugOf = (name: string, suffix: string = randomSuffix()): string => {
+  const base = slugOfName(name).slice(0, 20)
+  return (/^[a-z]/.test(base) ? base : `x${base}`.slice(0, 20)) + suffix
+}
 
 /** The entries a brand is offered: every entry that isn't closed to Inhouse, the first entries before the rest. */
 export function listedCatalog(entries: readonly CatalogEntry[] = CATALOG): CatalogEntry[] {

@@ -316,8 +316,8 @@ export async function storeRoute(
       new Response(entriesStream(d, plan(parts, start, parts.length, from), head, ahead, ended), { headers: { 'content-type': 'application/json' } })
     const delta = body.data.delta
     if (delta === undefined) {
-      if (parts.length === 0) return jsonAnswer({ entries: null })
-      return stream(0, '{"entries":[')
+      if (parts.length === 0) return jsonAnswer({ entries: null, last: null })
+      return stream(0, `{"last":${JSON.stringify(parts.at(-1)!.id)},"entries":[`)
     }
     const after = delta.after
     const firstNewer = after === null ? -1 : parts.findIndex(p => p.id > after)

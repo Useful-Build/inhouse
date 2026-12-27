@@ -379,6 +379,8 @@ describe('sending (failure 3)', () => {
     expect(old).toMatchObject({ result: 'Sent. 2 of 5 went out; the other 3 moved to a new card for a new OK', batch: { itemCount: 2, totals: { records: 2, units: 2 } } })
     const rest = await db.prepare("SELECT * FROM outbox_actions WHERE kind = 'batch' AND id <> ?").bind(b.id).first<OutboxActionRow>()
     expect(rest).toMatchObject({ state: 'waiting', items_n: 3, lapsed_reason: 'over_ceiling', coalesce_key: null })
+    expect(rest!.request_id).toMatch(/^req_/)
+    expect(rest!.request_id).toBe((await rowOf(db, b.id))!.request_id)
     expect((await itemsOf(db, rest!.id)).map(i => [i.n, i.moved_from])).toEqual([[1, b.id], [2, b.id], [3, b.id]])
     expect(r.notices).toEqual([expect.objectContaining({ kind: 'approval_lapsed', actionId: rest!.id, body: expect.stringMatching(/^2 of 5 went out before this stopped\. The other 3 need a new OK/) })])
   })

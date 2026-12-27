@@ -355,6 +355,26 @@ describe('a request looked away from', () => {
     }
   })
 
+  test('a question refused after another request was opened stays and says why', async () => {
+    fake.questions = [question('q1')]
+    let refuse!: () => void
+    fake.answerQuestion.mockImplementation(() => new Promise<never>((_, no) => { refuse = () => no(new AgentError('conflict', 'x', { current: question('q1', { state: 'expired' }) })) }))
+    await start(refund(1))
+    await click(option('Yes'))
+    await click(row('Refund'))
+    await act(async () => { refuse() }); await flush(); await settle()
+    expect(row('Question q1')?.textContent).toContain('so your Inhouse agent stopped waiting.')
+  })
+
+  test('a card of a group that is no longer there keeps its line and leaves the count', async () => {
+    await start(tag(1), tag(2), tag(3))
+    fake.answerAction.mockImplementationOnce(async () => { throw new AgentError('not_found', 'x') })
+    expect(waiting()).toBe('3')
+    await click(answer('approve'))
+    expect(host.querySelectorAll('[data-like-card] [role=alert]')).toHaveLength(1)
+    expect(waiting()).toBe('0')
+  })
+
   test('a connect card stays connected, and leaves the count', async () => {
     const connect = { kind: 'catalog', catalogKey: 'klaviyo', name: 'Klaviyo', reason: 'For the emails' }
     fake.questions = [question('q1', { connect, options: ['Connect', 'Not now'] }), question('q2')]

@@ -8,12 +8,14 @@
 // Once Shopify's signature holds, nothing is dropped: a delivery whose Content-Type, topic header, webhook id or payload
 // isn't what the route expects is recorded unparsed (no ids) rather than refused, so Shopify doesn't retry it into
 // oblivion and the team still sees it. Then one D1 batch (the record, its audit line and the admins' bell notice) and
-// 200. A repeat (the same webhook id, the same signed body, or the same open request from the other app) answers 200
-// and writes nothing.
+// 200, and the admins' open tabs are told the bell changed. A repeat (the same webhook id, the same signed body, or the
+// same open request from the other app) answers 200, writes nothing and tells nobody.
 import { z } from 'zod'
 import { readCapped } from '../../../db/handler-kit.ts'
 import { StoreUnavailableError } from '../../../db/sql.ts'
+import { brandAgent } from '../../../do/brand-agent/client.ts'
 import { apiError, apiJson } from '../../../http.ts'
+import { safeError } from '../../../safe-error.ts'
 import type { WebhookHandler } from '../../../webhooks/serve.ts'
 import { verifyShopifyHmac } from './hmac.ts'
 import { parsePayload } from './payload.ts'
@@ -56,7 +58,7 @@ function readPayload(topic: PrivacyTopic, request: Request, body: Uint8Array): {
 }
 
 export function privacyWebhook(topic: PrivacyTopic): WebhookHandler {
-  return async ({ request, env, requestId, nowMs }) => {
+  return async ({ request, env, ctx, requestId, nowMs }) => {
     const refuse = (reason: string, res: Response) => {
       console.warn({ event: 'privacy_webhook_refused', requestId, topic, reason })
       return res
@@ -83,6 +85,13 @@ export function privacyWebhook(topic: PrivacyTopic): WebhookHandler {
       // Ids only: our request id and the topic, never the customer's.
       // A repeat names no request id: the derived one names no row, and the matched row isn't read back.
       console.warn(created ? { event: 'privacy_request_received', requestId, topic, privacyRequestId: id } : { event: 'privacy_request_repeat', requestId, topic })
+      // The admins' bell notice went in with a new row: their open tabs read the bell now. After the answer, and a
+      // failed send never turns a recorded request into a failure (the tab catches up on focus).
+      if (created) {
+        ctx.waitUntil(brandAgent(env).listsChanged(['notifications'], null).catch((err: unknown) => {
+          console.error({ event: 'live_notice_failed', requestId, topic, error: safeError(err) })
+        }))
+      }
     } catch (err) {
       if (err instanceof StoreUnavailableError) {
         console.error({ event: 'store_unavailable', requestId, error: err.name })

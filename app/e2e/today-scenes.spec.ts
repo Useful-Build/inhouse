@@ -211,6 +211,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(card).toContainText('CHECKS PAUSED')
     await expect(card.getByRole('heading', { level: 2 })).toHaveText("I can't read your store until Shopify is back")
     await expect(card.locator('[data-stop-row=Paused]')).toContainText('8 morning checks')
+    await expect(card).toContainText('The Shopify login expired.')
     await expect(card.getByRole('button', { name: 'Reconnect Shopify' })).toBeVisible()
     // ShipBob and Gorgias still read and have questions, so what still works lists beside the card.
     await expect(card.locator('[data-stop-row="Still working"]')).toContainText('Amazon, ShipBob, Xero and 5 more')

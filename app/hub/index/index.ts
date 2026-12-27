@@ -112,6 +112,8 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
     const started = Date.now()
     const parsedScope = CallerScopeSchema.safeParse(scope)
     const parsedName = ToolNameSchema.safeParse(name)
+    // Only the called name counts: a script's own reads report theirs here too.
+    let held = false
     const result = await guarded(this.env, async () => {
       if (!parsedScope.success) return err('invalid_args', 'scope')
       if (!parsedName.success) return err('invalid_args', 'name')
@@ -125,13 +127,13 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // Also the tools connected by address (connections/read.ts), each run inside its own object.
       // As the run's acting member (a script's reads and proposals too): someone else's personal connection is not there.
       const off = offOf(parsedScope.data)
-      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), parsedScope.data.actingMemberId, off, parsedScope.data.requestId), off }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
+      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), parsedScope.data.actingMemberId, off, parsedScope.data.requestId, undefined, n => { held ||= n === parsedName.data }), off }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
     }, scope)
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
     const registry = await loadRegistry(this.env).catch(() => null)
     log('hub_call', {
       ...(parsedScope.success ? scopeFields(parsedScope.data) : {}),
-      tool: registry && parsedName.success ? toolNameForLog(registry, parsedName.data) : 'unknown',
+      tool: registry && parsedName.success ? toolNameForLog(registry, parsedName.data, held) : 'unknown',
       code: result.ok ? 'ok' : result.error.code,
       ms: Date.now() - started,
     })

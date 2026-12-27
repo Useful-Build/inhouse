@@ -15,7 +15,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ActionCard } from '../../agent/types'
-import { CHECK_EACH, answerable, buttonsOf } from './ask-card'
+import { ALWAYS_ALLOW_TOOL, CHECK_EACH, answerable, buttonsOf } from './ask-card'
 import type { Answer } from './ask-card'
 import { CardAnswers } from './CardAnswers'
 import type { CardAnswersProps } from './CardAnswers'
@@ -126,6 +126,25 @@ describe('what can be pressed', () => {
 })
 
 describe('answers that change, and the one going out', () => {
+  test('four answers take the tighter type and padding, including the connected tool label, and three keep the usual look', () => {
+    const fourCard = card({ kind: 'exact', can: { ...NONE, approve: true, deny: true }, levelTool: { name: 'close_ticket', defHash: 'h' } })
+    show(fourCard)
+    const four = [...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')]
+    expect(four.map(b => b.textContent)).toEqual(['Approve', ALWAYS_ALLOW_TOOL, 'Change something', 'No'])
+    for (const b of four) expect(b.className).toContain('text-sm')
+    expect(four[0]!.className).toContain('px-2')
+    expect(four[1]!.className).toContain('px-1')
+    show(fourCard, { place: 'sheet' })
+    for (const b of host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')) expect(b.className).toContain('text-sm')
+    show(card({ kind: 'exact', can: { ...NONE, approve: true, deny: true } }))
+    const three = [...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')]
+    expect(three.map(b => b.textContent)).toEqual(['Approve', 'Change something', 'No'])
+    for (const b of three) {
+      expect(b.className).toContain('text-base')
+      expect(b.className).not.toContain('text-sm')
+    }
+  })
+
   test('a hovered answer a read took away leaves the caption on the new answers, never blank', () => {
     show(card({ alwaysCovers: COVERS }))
     hover('Always allow')

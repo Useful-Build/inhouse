@@ -2,7 +2,7 @@
 // written first:
 //  - the connect flow in the demo asks the address, opens a sign-in page, or keeps its connection past Reset demo, or the new tool never
 //    reaches the Tools list (or a Member takes part in it); or the live sample tool (Larkdesk) takes part in it and moves on;
-//  - the Admin's own step starts a sign-in on a live tool, or sends or keeps a key, or moves the live sample connection on: it must refuse, and leave it as it was;
+//  - the Admin's own step starts a sign-in on a live tool, or sends or keeps a key, or changes permissions while a login has expired: it must refuse, and leave it as it was;
 //  - the list's summary (tools.json) and the page's read (connections.json) say different states, paths or changed counts, so the row and
 //    the page disagree;
 //  - a Member reads a connection (its tools, as route 168, they read), or a scenario that has no tools connected (the first day, the morning check still reading, the hub
@@ -22,6 +22,7 @@ const { MockAgent } = await import('./mock')
 await (await import('./testing/warm-engine')).warmMockEngine()
 const { AgentError } = await import('./types')
 
+const QUILL = 'mcp:quillbay'
 const LARK = 'mcp:larkdesk'
 const LEDGER = 'mcp:ledgerline'
 const TIDE = 'mcp:tidewell'
@@ -31,12 +32,14 @@ const sample = connectionsRaw.connections as unknown as Record<string, { detail:
 describe('a tool the sample holds keeps its setup', () => {
   it('confirming its tools and trusting it reject with an unavailable AgentError, no notice is sent, and it stays as it was', async () => {
     const a = new MockAgent()
+    a.setDemo({ scenario: 'Check failed' })
     const sent: unknown[] = []
     a.onNotice(n => sent.push(n))
-    const before = await a.connections.tools(LARK)
+    const before = await a.connections.tools(QUILL)
+    const unfinished = await a.connections.read(LEDGER)
     const calls: [string, () => Promise<unknown>][] = [
-      ['confirmTools', () => a.connections.confirmTools(LARK, { generation: 1, ifRev: 4, tools: [{ name: 'search_tickets', defHash: before.tools[0]!.defHash, mode: 'off' }] })],
-      ['setTrusted', () => a.connections.setTrusted(LARK, { trusted: true, ifRev: 4 })],
+      ['confirmTools', () => a.connections.confirmTools(QUILL, { generation: before.generation, ifRev: before.rev, tools: [{ name: before.tools[0]!.name, defHash: before.tools[0]!.defHash, mode: 'off' }] })],
+      ['setTrusted', () => a.connections.setTrusted(LEDGER, { trusted: true, ifRev: unfinished.rev })],
     ]
     for (const [name, call] of calls) {
       const e = await call().then(() => null, (x: unknown) => x)
@@ -45,7 +48,8 @@ describe('a tool the sample holds keeps its setup', () => {
       expect((e as Error).message, name).toBe("Connecting a tool by address isn't available in this demo.")
     }
     expect(sent).toEqual([])
-    expect(await a.connections.tools(LARK)).toEqual(before)
+    expect(await a.connections.tools(QUILL)).toEqual(before)
+    expect(await a.connections.read(LEDGER)).toEqual(unfinished)
   })
 })
 
@@ -54,6 +58,51 @@ const prepareInput = (a: InstanceType<typeof MockAgent>, url: string, slug: stri
   a.connections.detect(url).then(d => ({ slug, name, about: '', binding: { transport: 'https' as const, path: 'signin' as const, destinations: d.destinations, settings: {} } }))
 
 describe('the connect flow in the demo', () => {
+  it('a fresh live sample accepts level and trust edits without a check, rejects stale edits and resets', async () => {
+    const a = new MockAgent()
+    const before = await a.connections.tools(LARK)
+    const tool = before.tools[0]!
+    const { rev } = await a.connections.confirmTools(LARK, { generation: before.generation, ifRev: before.rev, tools: [{ name: tool.name, defHash: tool.defHash, mode: 'off' }] })
+    expect((await a.connections.tool(LARK, tool.name))?.mode).toBe('off')
+    await expect(a.connections.setTrusted(LARK, { trusted: true, ifRev: before.rev })).rejects.toMatchObject({ code: 'conflict' })
+    await a.connections.setTrusted(LARK, { trusted: true, ifRev: rev })
+    expect(a.read().tools.details[LARK]?.connection?.trusted).toBe(true)
+    a.reset()
+    expect(await a.connections.tools(LARK)).toEqual(before)
+    await a.connections.setTrusted(LARK, { trusted: true, ifRev: before.rev })
+    expect((await a.connections.read(LARK)).trusted).toBe(true)
+  })
+
+  it('Quillbay needs a new login and keeps all 120 tools and their levels when it signs in again', async () => {
+    const a = new MockAgent()
+    a.setDemo({ scenario: 'Check failed' })
+    expect(a.read().tools.details[QUILL]?.connection).toMatchObject({ state: 'sign_in_again', path: 'signin', trusted: false })
+    expect((await a.connections.read(QUILL)).state).toBe('sign_in_again')
+    const { tools } = await a.connections.tools(QUILL)
+    expect(tools).toHaveLength(120)
+    expect(new Set(tools.map(t => t.name)).size).toBe(120)
+    expect(new Set(tools.map(t => t.class))).toEqual(new Set(['read', 'write', 'destructive']))
+    expect(tools.filter(t => t.hidden === 'rejected')).toHaveLength(1)
+    const expired = await a.connections.read(QUILL)
+    await a.connections.setTrusted(QUILL, { trusted: true, ifRev: expired.rev })
+    expect(await a.connections.read(QUILL)).toMatchObject({ trusted: true, state: 'sign_in_again' })
+    await a.connections.startSignIn(QUILL)
+    expect(a.read().tools.details[QUILL]?.connection?.state).toBe('live')
+    expect((await a.connections.tools(QUILL)).tools).toEqual(tools)
+  })
+
+  it('an address can ask for a key, need no login or refuse the check', async () => {
+    const a = new MockAgent()
+    expect(await a.connections.detect('https://appvale.example/mcp')).toMatchObject({ outcome: 'signin_needs_app', scopes: ['records:read'] })
+    expect(await a.connections.detect('https://keyhaven.example/mcp')).toMatchObject({ outcome: 'key', destinations: { authorize: null } })
+    expect(await a.connections.detect('https://offline.quillbay.example/mcp')).toMatchObject({ outcome: 'blocked', reason: 'unreachable' })
+    const open = await prepareInput(a, 'https://openmere.example/mcp', 'openbay', 'Openbay')
+    expect(await a.connections.detect(open.binding.destinations.mcp)).toMatchObject({ outcome: 'open', destinations: { issuer: null } })
+    const c = await a.connections.prepare({ ...open, binding: { ...open.binding, path: 'none' } })
+    expect(c).toMatchObject({ path: 'none', state: 'needs_review' })
+    expect((await a.connections.tools(c.id)).tools).toHaveLength(6)
+  })
+
   it('an address is found as a sign-in, a catalog tool by its own sign-in details, and nothing leaves the app', async () => {
     const asked = vi.fn(() => Promise.reject(new Error('the demo made a request')))
     vi.stubGlobal('fetch', asked)
@@ -523,7 +572,7 @@ describe('a tool set to run without asking in the demo, as route 169', () => {
   it('a tool that became a read withdraws its waiting cards, with why, for either view; one that still changes things keeps them', async () => {
     const a = new MockAgent()
     a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
-    // The page's check makes the sample connection one the demo can change.
+    // A level change after a check must still withdraw waiting cards.
     await a.connections.check(LARK)
     const cards = async () => (await a.actions()).filter(c => c.tool.accountId === LARK)
     const set = async (mode: 'read' | 'write') => {

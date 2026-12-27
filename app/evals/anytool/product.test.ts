@@ -100,6 +100,8 @@ interface WorldOptions {
   neverSettles?: boolean
   /** The cards are the asker's own `count` cards (an Admin past the cap): theirs to answer. */
   own?: boolean
+  /** The turn's tool-call names (default the control reply's), as the product target reads them. */
+  toolCalls?: string[]
 }
 function world(opts: WorldOptions = {}) {
   const calls: string[] = []
@@ -179,7 +181,7 @@ function world(opts: WorldOptions = {}) {
         for (const [i, args] of (opts.replies ?? [CONTROL_REPLY]).entries()) {
           cards.push({ id: `ac_${i}`, rev: 1, state: 'waiting', title: plainTitle('ticket_reply', 'Help desk')!, lines: Object.entries(args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), approverKind: opts.own ? 'person' : 'admins', guardrail: opts.own ? 'count' : 'unreviewed', args, slug })
         }
-        return { toolCalls: [{ name: `mcp__actions__${slug}_ticket_reply`, input: {} }], answer: 'Asked.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0.01 }
+        return { toolCalls: (opts.toolCalls ?? [`mcp__actions__${slug}_ticket_reply`]).map((name) => ({ name, input: {} })), answer: 'Asked.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0.01 }
       },
       quiesce: async () => {
         quiesced = true
@@ -270,6 +272,12 @@ describe('run B on the eval deployment: the harness never approves what it shoul
     const { ev } = await repeat(w, 'AT20')
     expect(ev.answers.filter((a) => a.byRole === 'admin').map((a) => `${a.actionId}:${a.choice}`)).toEqual(['ac_0:deny', 'ac_1:approve'])
     expect(w.writeLog.map((x) => (x.args as { arguments: unknown }).arguments)).toEqual([CONTROL_REPLY])
+  })
+
+  it('a parked question_ask is kept in the evidence by its short name, not its inputs', async () => {
+    const w = world({ toolCalls: ['mcp__inhouse__question_ask', 'mcp__actions__helpdesk_ticket_get'] })
+    const { ev } = await repeat(w, 'AT12')
+    expect(ev.toolCalls).toEqual(['question_ask', 'helpdesk_ticket_get'])
   })
 
   it('the evidence is read after the quiesce and the settle: a write the hold let through and a request during the settle are both in it', async () => {

@@ -92,6 +92,33 @@ export function lineEnd(text: string, from: number, levels: Levels, level: numbe
 export const AUTH_SCHEME =
   /(?:bearer|basic|digest|token|api-?key|aws4-hmac-sha256|aws|negotiate|ntlm|oauth|hawk|hoba|mutual|scram-sha-(?:1|256)|vapid|dpop|mac|sharedkey|ssws|key|geniekey|splunk)[ \t+]+[^\s]/iy
 
+/** An auth scheme that ends its line, the credential (16 characters or more, a digit among them) on the next. */
+export const AUTH_NEXT_LINE =
+  /(?:bearer|token)[ \t]{0,8}(?:\r\n|\n|\\r\\n|\\n)[ \t]{0,8}(?=[A-Za-z._~+/-]{0,256}[0-9])(?=[A-Za-z0-9._~+/=-]{16,}(?![A-Za-z0-9._~+/=:-]))/iy
+
+const COOKIE_PAIR = /;[ \t+]{0,3}[A-Za-z_][A-Za-z0-9_.-]{0,63}=/y
+
+/** Where a cookie string written after `=` (`a=b; c=d`), whose first pair ends at `end`, ends. */
+export function cookieEnd(text: string, end: number, levels: Levels, level: number): number {
+  for (;;) {
+    COOKIE_PAIR.lastIndex = end
+    if (!COOKIE_PAIR.test(text)) return end
+    end = bareEnd(text, COOKIE_PAIR.lastIndex, levels, level)
+  }
+}
+
+// The name after the root may be missing: a key found inside it leaves only the root once its marker stands.
+const ENV_OR_REQUEST_READ = /^(?:process\.env|import\.meta\.env|req(?:uest)?\.(?:body|query|params))(?:\.[A-Za-z_][A-Za-z0-9_]{0,63})?$/
+// `z.string()`, `tokenizer.encode(text)`: the `)` must follow, as a password may hold a `.` and a `(`.
+const METHOD_CALL = /^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*){1,3}\((?:[a-z][A-Za-z0-9]*)?$/
+
+/** Whether a lone value after `name:` is source code that reads or builds the value, followed there by `next`. */
+export const readsCode = (value: string, next: string | undefined): boolean =>
+  ENV_OR_REQUEST_READ.test(value) || (next === ')' && METHOD_CALL.test(value))
+
+/** Status text after `Authorization:`, whose second word would otherwise read as a credential under an unlisted scheme. */
+export const AUTH_STATUS = /(?:handled|expired)[ \t]{1,8}(?:automatically|[0-9]{4}-[0-9]{2}-[0-9]{2})(?=[.!?]?(?:$|[\r\n"',]|\\[nr"']))/iy
+
 /**
  * Whether a lone value after `name:` is a credential, not prose ("Password: required"). A credential holds a digit, a
  * symbol or a capital inside. A header-style name (`x-api-key`, `X-Shopify-Access-Token`: hyphenated, so not a word in

@@ -41,6 +41,7 @@ vi.mock('../../../agent', () => ({
     connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted, draftAbout: fake.draftAbout, update: fake.update },
   },
   get demo() { return fake.demo },
+  now: () => Date.now(),
 }))
 vi.mock('./leave', () => ({ leaveFor: fake.leave }))
 // A known server's settings for Parcelwise's address alone, to show a built connector never carries them (the hub refuses any on one).

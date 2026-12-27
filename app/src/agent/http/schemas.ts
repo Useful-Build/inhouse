@@ -17,7 +17,7 @@ import { pageOf } from '../../../shared/contract/paging'
 import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from '../../../shared/contract/settings'
 import { ResultsAnswerSchema } from '../../../shared/contract/results'
 import { UsageDataSchema } from '../../../shared/contract/usage'
-import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
+import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema, SkillReferenceSchema } from '../../../shared/contract/skill'
 import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
 import { RoutineDefSchema, RoutineRunSchema } from '../../../shared/contract/routine'
 import { ROUTINE_RUNS_MAX } from '../../../shared/contract/keys'
@@ -132,9 +132,15 @@ const [storedUser, storedAgent, storedEvent] = StoredMessageSchema.options
 const messagesRead = z.array(z.discriminatedUnion('role', [storedUser, storedAgent.extend({ part: z.union([MessagePartSchema, UnknownPartRead]) }), storedEvent]))
 const RoutineRunChatReadSchema = z.object({ ...RoutineRunChatSchema.shape, messages: messagesRead })
 
+// As on Today, a tab across a release can ignore new record fields. Only known permissions reach the UI.
+const MeRead = z.object({ ...MeSchema.shape, can: z.object(MeSchema.shape.can.shape) })
+const ReferencesRead = z.array(z.object(SkillReferenceSchema.shape))
+const SkillRead = SkillDefSchema.extend({ references: ReferencesRead.optional() })
+const SkillPageRead = z.object({ ...SkillPageSchema.shape, references: ReferencesRead.default([]) })
+
 /** What each route answers with. */
 export const ANSWERS = {
-  me: MeSchema, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
+  me: MeRead, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
   audit: AuditPageSchema, photo: PhotoResultSchema, usage: UsageDataSchema, results: ResultsAnswerSchema,
   // Routes 43 to 45.
   memory: MemoryDataSchema, memoryLine: MemoryLineSchema,
@@ -165,9 +171,9 @@ export const ANSWERS = {
   // Inhouse in Slack, routes 182 to 187.
   slackTeammate: SlackTeammateSchema, slackChannels: TeammateChannelChoicesSchema, slackLinkStart: SlackLinkStartSchema,
   // The skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
-  skills: z.array(SkillDefSchema), skillPage: SkillPageSchema, skill: SkillDefSchema,
+  skills: z.array(SkillRead), skillPage: SkillPageRead, skill: SkillRead,
   // Export everything's check (route 96).
-  dataExportCheck: DataExportCheckSchema,
+  dataExportCheck: z.object(DataExportCheckSchema.shape),
   // The actions (routes 120 to 124), the permissions (110 and 111) and the questions (140 and 141).
   actions: ActionsListSchema, actionCard: ActionCardSchema, permissions: PermissionsListSchema, permission: PermissionSchema, questions: QuestionsListSchema, question: QuestionSchema,
   // A batch's full list (route 125).

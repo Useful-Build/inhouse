@@ -6,7 +6,7 @@ import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
-import { CARD_FACTS_CAPS, CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
+import { CARD_FACTS_CAPS, CLIENT_SOURCES, CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
 
 const id = z.string().min(1).max(200)
 /** A caller's request id, as `CallerScope.requestId` takes it: carried on into a connection's own call, for its span. */
@@ -194,8 +194,15 @@ export const WriteRequestSchema = z.strictObject({
 
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
+/** The most addresses one answer hands on. A poll repeats every file a run has made so far; the product saves the new ones. The files past it are counted (`cut`), so the agent is told. */
+export const MEDIA_MAX_URLS = 32
+/** The longest address handed on (a presigned one carries a signature and a session token: a few thousand characters). */
+export const MEDIA_MAX_URL_CHARS = 4096
+/** The media beside an answer, as each hop checks it (the object's answer to the gateway, a write's result). */
+export const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS), cut: z.int().min(1).optional() })
+
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), post: z.strictObject({ ts: z.string().max(40), bot: z.boolean() }).optional() }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), post: z.strictObject({ ts: z.string().max(40), bot: z.boolean() }).optional(), media: MediaSchema.optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])
@@ -281,8 +288,15 @@ export const HTTPS_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:
  * naming a secret is refused by the address check (destinations.ts `secretQuery`), never stored.
  */
 export const MCP_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/
+/**
+ * A resource-metadata address: an exact https address that may carry a query (RFC 9728 allows one, such as
+ * `?tenant=acme`). No other destination but the MCP endpoint takes a query. A query naming a secret is refused by the
+ * address check (destinations.ts `secretQuery`), never stored.
+ */
+export const METADATA_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/
 const address = z.string().max(2048).regex(HTTPS_ADDRESS)
 const mcpAddress = z.string().max(2048).regex(MCP_ADDRESS)
+const metadataAddress = z.string().max(2048).regex(METADATA_ADDRESS)
 /** Our tool name for a connection's tool: `<slug>_<tool>`, lower case, at most 50. */
 export const HUB_TOOL_NAME = /^[a-z][a-z0-9_]{0,49}$/
 /**
@@ -304,7 +318,7 @@ export const ConnectionPathSchema = z.enum(['none', 'signin', 'key'])
 export const ConnectionEraSchema = z.enum(['modern', 'legacy'])
 export const ConnectionDestinationsSchema = z.strictObject({
   mcp: mcpAddress,
-  metadata: z.array(address).max(4),
+  metadata: z.array(metadataAddress).max(4),
   issuer: address.nullable(),
   authorize: address.nullable(),
   token: address.nullable(),
@@ -411,6 +425,7 @@ export const ConnectionViewSchema = z.strictObject({
   lastReadAtMs: z.int().nonnegative().nullable().optional(),
   signedInAtMs: z.int().nonnegative().nullable().optional(),
   clientId: z.string().min(1).max(512).regex(/^[\x21-\x7e]+$/).nullable().optional(),
+  clientSource: z.enum(CLIENT_SOURCES).nullable().optional(),
 })
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])

@@ -53,6 +53,7 @@ export type VariantNode = {
   /** Optional with the item and location ids, the policy and a level's location id: the live recording predates them (server.ts fills them). */
   inventoryQuantity?: number
   inventoryPolicy?: string
+  createdAt?: string
   inventoryItem: { id?: string; tracked: boolean; unitCost?: { amount: string; currencyCode: string } | null; inventoryLevels: { nodes: LevelNode[] } }
 }
 export type ProductNode = {
@@ -180,13 +181,14 @@ const product = obj({
       price: str,
       inventoryQuantity: int,
       inventoryPolicy: str,
+      createdAt: instant,
       inventoryItem: obj({
         id: gid,
         tracked: bool,
         unitCost: nullable(obj({ amount: str, currencyCode: str })),
         inventoryLevels: nodes(obj({ location: obj({ id: gid, name: str }, ['id']), quantities: list(obj({ name: str, quantity: int })) })),
       }, ['id', 'unitCost']),
-    }, ['inventoryQuantity', 'inventoryPolicy']),
+    }, ['inventoryQuantity', 'inventoryPolicy', 'createdAt']),
   ),
 }, ['vendor'])
 const hashes: Check = (v, p) => {

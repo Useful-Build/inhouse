@@ -17,7 +17,7 @@ import { objectOps, type ConnectionHooks } from './hooks'
 import { checkRecord, isWriteMode, withCredential, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { binding, ConnWorld, deferred, firstAdmin, run, server } from './testing/kit'
 import { LIST_DEADLINE_MS } from './list-budget'
-import { writeResultOf, writeTool, writeToolsOf } from './write'
+import { WRITE_CUT_NOTE, writeResultOf, writeTool, writeToolsOf } from './write'
 
 // The node project ships the deployable manifests (none); these tests also see the fixtures', as the workers project does,
 // so `/lossy-known/mcp` is a server a manifest knows and `/lossy/mcp` one it doesn't.
@@ -405,7 +405,11 @@ describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept
     answer([{ type: 'text', text: 'x'.repeat(300 * 1024) }])
     const result = (await resultOf())!
     expect(new TextEncoder().encode(result).length).toBeLessThanOrEqual(WRITE_RESULT_MAX_BYTES)
-    expect(result).toMatch(/cut here: \d+ more bytes$/)
+    expect(result).not.toContain('cut here')
+    const match = /\n\nInhouse cut this answer because it was too long: (\d+) more bytes were left out\.$/.exec(result)
+    expect(match).not.toBeNull()
+    expect(Number(match![1])).toBeGreaterThan(0)
+    expect(result.endsWith(`\n\n${WRITE_CUT_NOTE(Number(match![1]))}`)).toBe(true)
   })
 
   it('structuredContent is kept: alone, beside other text, and once when a text part already is that JSON', async () => {
@@ -434,7 +438,10 @@ describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept
     const value = (await valueOf())!
     expect(value).toMatchObject({ ref: 'helpdesk_notes_write answered with an error', isError: true })
     expect(new TextEncoder().encode(value.result!).length).toBeLessThanOrEqual(WRITE_RESULT_MAX_BYTES)
-    expect(value.result).toMatch(/cut here: \d+ more bytes$/)
+    expect(value.result).not.toContain('cut here')
+    const match = /\n\nInhouse cut this answer because it was too long: (\d+) more bytes were left out\.$/.exec(value.result!)
+    expect(match).not.toBeNull()
+    expect(value.result!.endsWith(`\n\n${WRITE_CUT_NOTE(Number(match![1]))}`)).toBe(true)
   })
 
   it('a 70 KB error whose text part echoes its structuredContent arrives once, whole and marked', async () => {

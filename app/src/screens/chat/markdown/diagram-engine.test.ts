@@ -13,7 +13,7 @@ vi.mock('./diagram-frame', () => ({ drawInFrame: frame.draw }))
 vi.mock('mermaid', () => { throw new Error('the app never loads Mermaid itself (S-02b)') })
 vi.mock('../../../ui', () => ({ IconButton: () => null }))
 vi.mock('../copy', () => ({ copyText: () => undefined }))
-vi.mock('./diagram-svg', async orig => ({ ...(await orig<typeof import('./diagram-svg')>()), tidySvg: (svg: string, label: string) => `${label}|${svg}` }))
+vi.mock('./diagram-svg', async orig => ({ ...(await orig<typeof import('./diagram-svg')>()), tidySvg: vi.fn((svg: string, label: string) => `${label}|${svg}`) }))
 
 const theme: DiagramTheme = { dark: false, fontFamily: 'Geist', themeVariables: { primaryColor: 'fill-value' } }
 
@@ -28,6 +28,7 @@ describe('the diagram engine', () => {
     expect(frame.draw).not.toHaveBeenCalled()
     frame.draw.mockResolvedValue('<svg/>')
     await expect(drawDiagram('flowchart LR\n  A[a<b] --> B', 'ih-diagram-x', 'Diagram 1', theme, 'chat-1')).resolves.toBe('Diagram 1|<svg/>')
+    expect((await import('./diagram-svg')).tidySvg).toHaveBeenCalledWith('<svg/>', 'Diagram 1', 'ih-diagram-x', 'flowchart LR\n  A[a<b] --> B')
     expect(frame.draw).toHaveBeenCalledWith('ih-diagram-x', 'flowchart LR\n  A[a<b] --> B', theme, 'chat-1')
   })
 

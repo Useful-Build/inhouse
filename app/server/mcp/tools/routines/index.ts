@@ -241,6 +241,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         schedule: words(r),
         enabled: r.enabled === 1,
         next: nextIso(r, tz, scope.nowMs),
+        ...(scope.othersRead === true ? { made_by: r.origin === 'system' ? 'Inhouse' : r.creator_name ?? 'a former member' } : {}),
         // A newer run that never finished comes before the last one that did: otherwise the routine reads as fine.
         last: notRun !== null ? { at: new Date(notRun.atMs).toISOString(), result: notRun.result } : r.last_state === null ? null : {
           at: r.last_ended_at_ms === null ? null : new Date(r.last_ended_at_ms).toISOString(),
@@ -254,7 +255,8 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const next_cursor = rows.length > PAGE && last ? encodeCursor(`${last.created_at_ms}:${last.id}`) : null
       if (items.length === 0) return answer('No routines are set up.', { routines: [], next_cursor })
       const leavesOut = (i: (typeof items)[number]) => i.tools_off !== undefined && i.tools_off.length > 0 ? `; leaves out ${toolNames(i.tools_off)}` : ''
-      const text = items.map(i => `- ${i.name}: ${i.schedule}${i.enabled ? '' : ' (off)'}${leavesOut(i)}${i.last ? `; last: ${i.last.result}` : ''} (routine_id: ${i.routine_id})`).join('\n')
+      const madeBy = (i: (typeof items)[number]) => i.made_by === undefined ? '' : `; made by ${i.made_by}`
+      const text = items.map(i => `- ${i.name}: ${i.schedule}${i.enabled ? '' : ' (off)'}${leavesOut(i)}${madeBy(i)}${i.last ? `; last: ${i.last.result}` : ''} (routine_id: ${i.routine_id})`).join('\n')
       return answer(`${items.length} ${items.length === 1 ? 'routine' : 'routines'}:\n${text}`, { routines: items, next_cursor })
     },
   }),

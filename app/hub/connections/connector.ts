@@ -33,8 +33,8 @@ import type { McpToolResult } from '../registry/registry'
 import type { Upstream } from '../oauth/http'
 import type { ResolvePublic } from './destinations'
 import {
-  BuiltConnectorSchema, CONNECTOR_LIMITS, CONNECTOR_WORKER_LIMITS, RESPONSE_HEADERS, connectorWorkerCode, connectorWorkerId, containsKey, keyForms,
-  readConnectorReturn, readToolList, requestPlan, toolResultOf, validKey,
+  BuiltConnectorSchema, CONNECTOR_LIMITS, CONNECTOR_WORKER_LIMITS, RESPONSE_HEADERS, connectorWorkerCode, connectorWorkerId, containsKey, containsKeyIn, keyForms,
+  readConnectorReturn, readToolList, requestPlan, returnWithinLimit, toolResultOf, validKey,
   type BuiltConnector, type ConnectorGrant, type ConnectorTool, type EgressRefusal, type KeyForm, type OutboundAnswer,
 } from './connector-gate'
 
@@ -329,9 +329,12 @@ export async function connectorCall(host: ConnectorHost, req: ConnectorRequest):
   // What the hub passes on is the canonical JSON of what came back (no `\uXXXX` escape survives), checked for the key
   // in every form, with the raw text too. The connector never holds the key; if it shows up anyway, nothing is used.
   const canonical = JSON.stringify(read.value)
+  // Re-stringifying a lone surrogate escapes it (`\ud800`, 6 bytes for a 3-byte replacement), so the canonical JSON can
+  // grow past the cap readConnectorReturn checked.
+  if (!returnWithinLimit(canonical)) return fail('upstream_unavailable', 'bad_return', egress)
   if (validKey(host.key)) {
     const forms = keyForms(host.key, host.connector.key.prefix)
-    if (containsKey(read.text, forms) || containsKey(canonical, forms)) return fail('internal', 'key_in_return', egress)
+    if (containsKeyIn([read.text, canonical], forms)) return fail('internal', 'key_in_return', egress)
   }
   if (req.kind === 'list') {
     const tools = readToolList(read.value)

@@ -5,7 +5,6 @@ import { scrubDeep, scrubSecrets, secretSpans } from './scrub.ts'
 import { CREDENTIAL_WORDS, OAUTH_NAMES } from './scrub-names.ts'
 
 const scrub = (text: string, known: readonly string[] = []): string => scrubSecrets(text, known)
-
 // Vendor-shaped values are joined at run time so the repo's own secret scanning doesn't take a fake key for a real one.
 const k = (...parts: string[]): string => parts.join('')
 const GHP = k('gh', 'p_abcdefghijklmnopqrstuvwxyz0123456789')
@@ -427,7 +426,7 @@ const CREDENTIAL_EXAMPLES: Record<string, string> = {
   token: 'auth_token', secret: 'webhook_secret', password: 'db_password', passwd: 'passwd', passphrase: 'key_passphrase',
   credential: 'gcp_credential', credentials: 'credentials', apikey: 'x-api-key', privatekey: 'private_key', secretkey: 'secret_key',
   secretaccesskey: 'aws_secret_access_key', signingkey: 'signing_key', encryptionkey: 'encryption_key', masterkey: 'master_key',
-  sessionkey: 'session_key', sessionid: 'JSESSIONID', sessid: 'PHPSESSID',
+  sessionkey: 'session_key', sessionid: 'JSESSIONID', sessid: 'PHPSESSID', accesskey: 'access_key', accountkey: 'account_key',
 }
 const OAUTH_EXAMPLES = ['access_token', 'refresh_token', 'id_token', 'client_secret', 'code_verifier']
 
@@ -731,6 +730,7 @@ const ENTRY_POINTS = [
   'sk-', 'sk-proj-', 'sk-ant-', 'pk-lf-', 'ghp_', 'github_pat_', 'xoxb-', 'xapp-', 'shpat_', 'AKIA', 'AIza', 'sk_live_', 'whsec_',
   'ya29.', '1//0', '1\\/\\/0', 'GOCSPX-', 'eyJ', 'eyJa.eyJa.', '-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----', 'https://a:',
   'postgres://u:p', 'Bearer ', 'Basic ', 'Digest a="', '-u ', '-u a:', '--user=', '%3D', '%25', '[secret:', '[secret:oauth]',
+  'auth=', 'tokens: ', 'pwd=/', 'jwt=eyJ', 'sig=', 'STRIPE_KEY=', '--password ', '--token a1 ', 'mysql ', 'mysql -a b ', 'cookie=a=b; c=', 'Authorization: Bearer\n', 'SG.', 'EAA', 'glpat-', 'npm_', 'pk_', 'AC', 'https://aaaaaaaaaaaaaaaaaaaaaaa1',
 ]
 // A backslash run beside each JSON key form, in each quoting: a key pattern tried at every backslash rescans the run.
 const backslashForms = (n: string): [string, (size: number) => string][] =>

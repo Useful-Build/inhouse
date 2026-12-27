@@ -126,7 +126,7 @@ function RunCards({ id, title, note, cards, whose, tap }: { id: string; title: s
   return (
     <section aria-labelledby={id} className="mt-7">
       <div className="flex items-baseline gap-3 px-0.5">
-        <h3 id={id} className="flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">{title}</h3>
+        <h3 id={id} className="flex-1 text-xs font-semibold text-muted-foreground uppercase">{title}</h3>
         <span className="text-sm text-muted-foreground">{note}</span>
       </div>
       <ul className="m-0 mt-3 list-none p-0">
@@ -236,7 +236,7 @@ export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPrev
             {files.length > 0 && (
               <section aria-labelledby="run-files" className="mt-7">
                 <div className="flex items-baseline gap-3 px-0.5">
-                  <h3 id="run-files" className="flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">Saved files</h3>
+                  <h3 id="run-files" className="flex-1 text-xs font-semibold text-muted-foreground uppercase">Saved files</h3>
                   {onPreview && files.some(previewable) && <span className="text-sm text-muted-foreground">Open one to preview it</span>}
                 </div>
                 <ul className="m-0 mt-2.5 grid list-none grid-cols-1 gap-2.5 p-0">

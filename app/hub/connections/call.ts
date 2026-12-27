@@ -74,9 +74,9 @@ export type CallOutcome =
   /** `bytes`: answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
   /** `isError`: the tool ran and answered with an error of its own; `result` is that error's text (sdk.ts `McpCallOk`). */
   /** `links`: the answer's tool links (manifests/index.ts `toolLinksOf`), as written; absent when it has none. */
-  /** `media` (a read only): the full files the answer names for the product to save (media.ts `mediaOf`); absent when it names none. */
+  /** `media`: the full files the answer names for the product to save (media.ts `mediaOf`); absent when it names none. */
   | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; era: Era; bytes?: number }
-  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; era: Era; bytes?: number }
+  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; era: Era; bytes?: number }
 
 /**
  * `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). `bytes`
@@ -325,16 +325,17 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
   })
   let credential: McpCredential | null = null
   let cls: CredentialClass = 'none'
-  /** The sign-in's token envelope the credential was opened from (a renewal may have just replaced r0's). */
+  /** The sign-in's token envelope the credential came from (a renewal may have just replaced r0's, or the record's since). */
   let used: Envelope | null = null
   if (r0.binding.path !== 'none') {
     const c = await credentialNow()
-    used = host.read()?.token ?? null
     const moved = recheck()
     if (moved) return refused(moved)
     if (!c.ok) return { ok: false, error: c.error, sent: 'no' }
     credential = c.value.credential
     cls = c.value.cls
+    // A sign-in always names the envelope it used; a hook that opened none leaves what the record holds.
+    used = c.value.token ?? host.read()?.token ?? null
   }
   // A known server's `plain_tools` setting (settings.ts) rides on every request to `mcp`, credentialed or not, so
   // the check's request with no credential and this call ask the same URL. The rule stays exact: the one address
@@ -353,6 +354,8 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
   // with a 401 would read as a rejected sign-in.
   if (manifest?.era === 'legacy') host.eras.set(endpoint, r0.generation, { kind: 'legacy' }, host.now() + ERA_TTL_MS)
   const base = await host.upstream()
+  // Each MCP request is rechecked at its own hop too (`guarded` below). Keep this one: Slack's channel lookup below goes
+  // to `base` directly, so nothing else holds it to a change that landed during the await above.
   const movedAfterUpstream = recheck()
   if (movedAfterUpstream) return refused(movedAfterUpstream)
 
@@ -400,6 +403,8 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
     const hop = await sendHop({
       destinations,
       purpose: 'mcp',
+      // The start check above judged this class for the call's endpoint; the hop judges it again for the address the SDK
+      // actually asks, so a credential never rides on an assumption made before the request was built.
       cls,
       resolvePublic,
       base,
@@ -469,7 +474,7 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
       refusedAgain()
       return refusedBefore === 0 ? { ...out, reason: 'unavailable' } : out
     }
-    const resent = host.read()?.token ?? null
+    const resent = c.value.token ?? null
     // Only a token that really was renewed: one a key rotation re-sealed meanwhile is the refused token again, and its
     // refresh token was never tried.
     const renewed = c.value.credential.value !== credential?.value
@@ -562,7 +567,7 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())
       const links = toolLinksOf(manifest, out.urls.map(u => u.url))
-      const media = req.kind === 'read' ? mediaOf(manifest, tool.name, out.urls) : null
+      const media = mediaOf(manifest, tool.name, out.urls)
       return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), ...(links.length > 0 ? { links } : {}), ...(media !== null ? { media } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })

@@ -52,8 +52,8 @@ it('restores the seeded brand plus generated rows exactly, and the target works 
 
   const sql: string[] = []
   const manifest = await backup({ db: recordingDb(e.DB, sql), bucket: e.FILES, nowMs: T + 1, registry })
-  // P3 W6's own search indexes sit beside the fixture; every canonical table is backed up (P3 and P4's empty here).
-  expect(manifest.derived.map(d => d.name)).toEqual(['chat_messages_fts', 'memories_fts', 'search_rt'])
+  // The product's own search indexes sit beside the fixture; every canonical table is backed up (P3 and P4's empty here).
+  expect(manifest.derived.map(d => d.name)).toEqual(['chat_messages_fts', 'memories_fts', 'questions_fts', 'search_rt'])
   expect(manifest.derived.find(d => d.name === 'search_rt')).toEqual({ name: 'search_rt', from: ['settings'] })
   expect(manifest.tables.map(t => t.name).sort()).toEqual(realRegistry.filter(r => r.kind === 'd1' && !r.derived).map(r => r.name).sort())
   expect((await listBackups(e.FILES)).map(b => b.backupId)).toEqual([manifest.backupId])
