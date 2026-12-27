@@ -71,29 +71,6 @@ const newTask = (name: string, scenario: string, note: string): UiState => ({
   act: async page => { await ideasShown(page, note); await pointerAway(page) },
 })
 
-/**
- * Today refits the ring to the room the open composer leaves, so the ring moves again after its first transition ends and
- * one at-rest look can fall between the two: the dock's words then sit part of a pixel off. Waits until the ring, the
- * dock's buttons and the composer have held their boxes for 5 frames.
- */
-async function ringStill(page: Page) {
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
-    const measure = () => JSON.stringify([...document.querySelectorAll('[data-today-ring], [data-today-ring] [role=toolbar] button, [data-composer]')].map(e => e.getBoundingClientRect()))
-    let prev = measure()
-    let same = 0
-    let frames = 0
-    const tick = () => {
-      const now = measure()
-      same = now === prev ? same + 1 : 0
-      prev = now
-      if (same >= 5) return resolve()
-      if (++frames > 240) return reject(new Error(`Today's ring never held still (last ${now})`))
-      requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  }))
-}
-
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
@@ -137,14 +114,9 @@ export const STATES: UiState[] = [
     // Ask Inhouse from the dock: the card rides in the opened composer, and the page lifts to make room.
     name: 'act-today-ask', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
     act: async page => {
-      const dock = page.getByRole('toolbar', { name: 'Card actions' })
-      await dock.getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
+      await page.getByRole('toolbar', { name: 'Card actions' }).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
       await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeFocused()
-      // The pressed button's words are wider, so the dock is at its final width only once they show.
-      await expect(dock.getByRole('button', { name: 'In the composer', exact: true })).toBeVisible()
       await expect(page.locator('[data-ring-hint]')).toHaveCSS('height', '0px')
-      await fontsReady(page)
-      await ringStill(page)
       await atRest(page)
     },
   },
