@@ -138,7 +138,8 @@ export const STATES: UiState[] = [
   page_('act-approvals', 'Normal', '#/approvals', 'One at a time', true),
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
-  page_('act-library', 'Normal', '#/library', 'All files', true),
+  // Ready with the last file: the files load after the rest of the page.
+  page_('act-library', 'Normal', '#/library', 'shopify-orders-export-oct.csv', true),
   // The Library with nothing in it yet, and while it loads.
   page_('act-library-first-day', 'First day', '#/library', 'No files yet', true),
   page_('act-library-loading', 'Loading', '#/library', 'All files', true),
