@@ -357,8 +357,9 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             the order, and when the name is the same number, as in the demo's "order 4512"), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
             order or a refund (whose note says its amount wasn't checked either); a tag card for several orders names its
-            tags in the title and leaves its orders to their detail rows, with no line of internal ids (a one-order card
-            keeps its tag lines); a refund on an order paid by a manual
+            tags in the title and always names its orders: by their detail rows, or by an "Orders: 9001, 9002" line until
+            every one has a row (the store didn't answer, or answered for only some), in Slack too (a one-order card keeps
+            its tag lines); a refund on an order paid by a manual
             method (cash on delivery, a bank transfer, "Mark as paid": Shopify's own mark, not the method's name) says there
             "Shopify only records this refund. Someone has to pay the customer $24.90 by hand.", or for a part "Shopify only
             records $14.90 of this refund. Someone has to pay the customer that part by hand.", also under a closed step of a
