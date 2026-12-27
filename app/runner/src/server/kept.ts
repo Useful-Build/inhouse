@@ -5,7 +5,8 @@
 // already: it spoke, was killed or exited), when its place is needed (below), when the session pool needs its user, when
 // it says anything or exits, and on the runner's stop. Ending kills its process group, waits for the exit, then releases
 // its user (the folder is parked and wiped as after any run), whatever the reason: the chat's next start then runs fresh
-// from the store.
+// from the store. One left with less than `KEEP_MIN_LEFT_MS` of its age at a turn's end is `replaceable`: the next
+// message still takes it, and a spare asked for its chat ends it and takes its place.
 //
 // The same table holds spares (the `SESSION_PRESTART` switch): a new chat's process started ahead of its first message,
 // its CLI up and no turn run yet. A spare is in no run either, but a call does not end it: its CLI's tool servers connect
@@ -50,6 +51,8 @@ export type KeptProcess = {
   user: SessionUser
   handle: SessionHandle
   state: KeptState
+  /** So near its age at its turn's end that a spare asked for its chat ends it. */
+  replaceable?: boolean
 }
 
 /**
@@ -61,7 +64,7 @@ export type KeptProcess = {
 export type SparePrestart = { token: string; actions: boolean; store: boolean; lists: Promise<KeptLists>; stamp?: string }
 
 /** A spare process: `runId` is its own id (`s_...`) in the logs until a run takes it. */
-export type SpareProcess = Omit<KeptProcess, 'state'> & { spare: SpareState; prestart?: SparePrestart }
+export type SpareProcess = Omit<KeptProcess, 'state' | 'replaceable'> & { spare: SpareState; prestart?: SparePrestart }
 
 export type KeptTable = {
   /** Keeps a process that just went idle; in a full table a waiting one is ended first (the rule above). */
@@ -71,7 +74,8 @@ export type KeptTable = {
   /**
    * Makes room for a spare of this person's for this chat, ending the waiting processes whose places it needs, and
    * answers null; or why there is none. Asked before one is set up, so a process that goes is gone before the new one
-   * starts (`pending`: whose spares are being set up elsewhere, counted as if here), and again by `addSpare`.
+   * starts (`pending`: whose spares are being set up elsewhere, counted as if here), and again by `addSpare`. The chat's
+   * own `replaceable` kept process is ended for it, unless a start is taking it: the new one waits for `settled`.
    */
   roomForSpare(chatId: string, person: Person, pending?: readonly Person[]): null | 'chat_busy' | 'full'
   /**
@@ -160,10 +164,10 @@ export function createKeptTable(deps: {
   /**
    * The chat whose process gives its place, among those `may` allows: the rule in this file's header. `asking`: whose
    * the place is, then whose spares are being set up, each counted as a place held (empty: the place is nobody's, as for
-   * memory). `without`: a chat already chosen to go, counted as gone. Undefined when none may go.
+   * memory). `without`: chats already chosen to go, counted as gone. Undefined when none may go.
    */
-  const giving = (asking: readonly Person[], may: (e: Entry) => boolean, without?: string): string | undefined => {
-    const here = [...table.values()].filter((e) => e.chatId !== without)
+  const giving = (asking: readonly Person[], may: (e: Entry) => boolean, ...without: (string | undefined)[]): string | undefined => {
+    const here = [...table.values()].filter((e) => !without.includes(e.chatId))
     const holds = new Map<Person, number>()
     for (const p of [...asking, ...here.map((e) => e.person)]) holds.set(p, (holds.get(p) ?? 0) + 1)
     const rank = (e: Entry) => holds.get(e.person)! + (asking.length > 0 && e.person === asking[0] ? 0.5 : 0)
@@ -240,7 +244,9 @@ export function createKeptTable(deps: {
     return 'full' as const
   }
   const roomForSpare = (chatId: string, person: Person, pending: readonly Person[] = []): null | 'chat_busy' | 'full' => {
-    if (table.has(chatId) || ending.has(chatId)) return 'chat_busy'
+    const here = table.get(chatId)
+    const old = here?.kind === 'kept' && here.replaceable === true && deps.chatBusy?.(chatId) !== true ? chatId : undefined
+    if ((here !== undefined && old === undefined) || ending.has(chatId)) return 'chat_busy'
     if (memoryShort() > 0) return full('memory')
     const asking = [person, ...pending]
     // Everyone's spares, those being set up too.
@@ -249,15 +255,17 @@ export function createKeptTable(deps: {
     // Both places are found before either process ends: a refusal costs nobody theirs.
     let spare: string | undefined
     if (ownFull || held.length >= SPARE_MAX) {
-      spare = giving(asking, (e) => e.kind === 'spare' && waiting(e) && (!ownFull || e.person === person))
+      spare = giving(asking, (e) => e.kind === 'spare' && waiting(e) && (!ownFull || e.person === person), old)
       if (spare === undefined) return full(ownFull ? 'person' : 'spares')
     }
-    if (table.size - (spare === undefined ? 0 : 1) + pending.length >= max) {
-      const gives = giving(asking, waiting, spare)
+    const going = [old, spare].filter((c) => c !== undefined).length
+    if (table.size - going + pending.length >= max) {
+      const gives = giving(asking, waiting, old, spare)
       if (gives === undefined) return full('places')
       void drop(gives, 'displaced')
     }
     if (spare !== undefined) void drop(spare, 'displaced')
+    if (old !== undefined) void drop(old, 'replaced')
     return null
   }
 
@@ -277,7 +285,8 @@ export function createKeptTable(deps: {
         if (gives === undefined) break
         void drop(gives, 'full')
       }
-      // At its age no start may take it, and while it is here the chat gets no session ahead (`chat_busy`).
+      // At its age no start may take it, and while it is here the chat gets no session ahead (`chat_busy`) unless it is
+      // `replaceable`.
       const ageLeft = k.state.bornAt + KEEP_MAX_AGE_MS - deps.timers.now()
       const timer = deps.timers.setTimeout(() => void drop(k.chatId, ageLeft < idleMs ? 'old' : 'idle'), Math.min(ageLeft, idleMs))
       table.set(k.chatId, { kind: 'kept', ...k, timer })

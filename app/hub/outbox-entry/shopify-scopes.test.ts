@@ -197,6 +197,20 @@ describe('the permissions the store gave, for its account row', () => {
   })
 })
 
+describe('a currency read that gives up', () => {
+  it('is remembered when the tokens it failed on were its own new grants', async () => {
+    const w = world(SHOPIFY_WRITE_SCOPES)
+    // Every granted token is past its expiry at once, so the read grants, looks again, grants and gives up.
+    const put = w.store.put.bind(w.store)
+    w.store.put = (key: string, value: unknown) => put(key, key === 'write_record' ? { ...(value as WriteTokenRecord), expiresAtMs: 0 } : value)
+    expect(await w.core.currency()).toBeNull()
+    const asked = w.fake.requests.length
+    expect(asked).toBe(2)
+    expect(await w.core.currency()).toBeNull()
+    expect(w.fake.requests).toHaveLength(asked)
+  })
+})
+
 describe('the server reads the missing permission from the hub\'s answer', () => {
   it('names it from a real refusal', async () => {
     const w = world(['write_orders', 'write_draft_orders'])
