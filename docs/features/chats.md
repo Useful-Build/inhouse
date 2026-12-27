@@ -1016,7 +1016,7 @@ Chat: a task in Slack (product; the demo shows one)
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
             `in_slack`), and without Edit, Regenerate, Reply and Try again. A channel task's question and a card's
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
-            instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
+            instead: a message typed here could be answered in the channel once it's on again. A channel made private, archived or shared since is taken off the picked list when Inhouse finds it closed, so the line offers a new task and Tools > Slack no longer lists it. A tab that holds the task
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
             An answer that also holds a part from a newer build (after a server rollback) is still posted: only its text is read.
             A file Inhouse refused to save is named in the answer, never a bare "Done."; a long job names at its end those
@@ -1025,8 +1025,8 @@ Chat: a task in Slack (product; the demo shows one)
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
             e2e/slack-teammate.spec.ts, e2e/ship/slack-teammate.spec.ts (the reel)
-  Gaps:     no test reaches the real Slack (live QA does). A send whose answer Slack lost is said again, so a message
-            can rarely come twice.
+  Gaps:     no test reaches the real Slack (live QA does). A message whose answer Slack lost can rarely come twice; a
+            file is looked for in the thread first, so it isn't sent twice.
 
 Chat: Google Drive and Slack stubs
   Path:     composer -> Attach -> From Google Drive; answer -> More -> Send to Slack

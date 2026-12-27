@@ -247,7 +247,8 @@ Library: the agent reads a Library file (S-38)
             never a chat's attachment, a pending or superseded output or a deleted file; a member, an admin and a
             routine run see the same files), by words in the name (any case and script, folded the way the Library page
             folds it: "übersicht" finds "Übersicht.csv") and by type, newest first, at most 25, with ids, names, types,
-            sizes and dates and no contents, chat title or person name; `library_get` copies one into the run's chat as
+            sizes and dates and no contents, chat title or person name in a private task (a channel task names who uploaded
+            or made each); `library_get` copies one into the run's chat as
             an attachment (`inputs/<id>-<name>`, route 39's size, type and name rules; one row and one path however many
             gets of the same file, at once or later; refused as `chat_full` once the chat holds 100 attachments or its
             files with this one pass what a run can bring in, reserved before any byte is written; a file deleted,
