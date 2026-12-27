@@ -2,9 +2,12 @@
 // a product decision, not a code change: test/guards/lists.test.ts pins each list.
 
 /**
- * The 19 built-in tools the agent keeps. Everything else the engine offers is off. `AskUserQuestion` left the decided
+ * The 16 built-in tools the agent keeps. Everything else the engine offers is off. `AskUserQuestion` left the decided
  * 20 (2026-12-03): the product asks through `question_ask`, and the pinned CLI (SDK 0.3.354)
  * never registers it here anyway (no `canUseTool` host: the container probe's `init.tools` lacks it, P0 S2 saw the same).
+ * Three more can't work here. ListMcpResourcesTool and ReadMcpResourceTool come only with a server that offers MCP
+ * resources, and none of ours does. WaitForMcpServers comes only with tool search off, and it is on here (ToolSearch
+ * itself does the waiting).
  */
 export const BUILT_IN_TOOLS = [
   // Files and search
@@ -27,10 +30,6 @@ export const BUILT_IN_TOOLS = [
   'TaskList',
   'TaskUpdate',
   'TaskStop',
-  // Our tools over MCP
-  'ListMcpResourcesTool',
-  'ReadMcpResourceTool',
-  'WaitForMcpServers',
 ] as const
 
 /** Our own MCP server; its tools are `mcp__inhouse__*`. The agent's other one is the hub's `apps` (src/session/mcp-servers.ts). */
