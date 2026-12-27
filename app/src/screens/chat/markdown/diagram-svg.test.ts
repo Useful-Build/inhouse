@@ -21,6 +21,13 @@ const all = (root: Element) => [root, ...root.querySelectorAll('*')]
 const attrValues = (root: Element) => all(root).flatMap(el => [...el.attributes].map(a => `${a.name}=${a.value}`))
 
 describe('tidySvg', () => {
+  it('refuses an address made from a date axis, including one split across spans', () => {
+    const source = 'gantt\n  axisFormat https://%Y.test\n  Task :a, 2026-01-01, 3d'
+    for (const address of ['https://2026.test', 'www.2026.test', 'http://2026.test', 'https://<tspan>2026</tspan>.test']) {
+      expect(() => tidySvg(svg('<text>' + address + '</text>'), 'Diagram 1', ID, source)).toThrow(/address missing/)
+    }
+  })
+
   it('unwraps a link: the linked node stays drawn, the link goes', () => {
     const out = tidy('<g class="nodes"><a href="https://evil.example/" xlink:href="https://evil.example/"><g class="node" id="n1"><rect width="10" height="10"/><text>Refund</text></g></a></g>')
     expect(all(out).some(el => el.localName === 'a')).toBe(false)
