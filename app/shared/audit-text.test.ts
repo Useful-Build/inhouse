@@ -104,6 +104,12 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
     expect(auditText(sample['today.rule_added'], names)).toEqual({ what: 'added a rule to the store check', detail: 'Unshipped orders' })
     expect(auditText(sample['today.rule_removed'], names)).toEqual({ what: 'removed a rule from the store check', detail: 'Low stock' })
   })
+  it('never shows an id', () => {
+    for (const action of ['routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now', 'library.uploaded', 'library.deleted', 'library.restored', 'today.set_aside'] as const) {
+      const t = auditText(sample[action], names)
+      expect(`${t.what} ${t.detail}`, action).not.toMatch(/rt_|f_A|p_A|now\|/)
+    }
+  })
 })
 
 describe('P5 (p5-w3): pause and disconnect lines', () => {
@@ -263,6 +269,10 @@ describe('Stage 1 M4 (M4-A): connection lines', () => {
     expect(auditText({ action: 'connection.removed', accountId: 'mcp:helpdesk', revoked: true, retry: true }, names)).toEqual({
       what: 'finished removing a connected tool left by a removed member', detail: 'Connected tool helpdesk',
     })
+    for (const action of ['connection.prepared', 'connection.changed', 'connection.trusted', 'connection.credential', 'connection.tools_confirmed', 'connection.tool_changed', 'connection.tools_updated', 'connection.removed'] as const) {
+      const t = auditText(sample[action], names)
+      expect(`${t.what} ${t.detail}`, action).not.toMatch(/[0-9a-f]{16}|mcp:|—/)
+    }
   })
   it("say a refresh's several tool changes as one tool's change says each: held tools are offered, never added", () => {
     const of = (...changes: (readonly ['new' | 'updated' | 'changed' | 'gone' | 'rejected', string])[]) =>

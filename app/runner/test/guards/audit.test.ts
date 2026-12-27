@@ -83,7 +83,9 @@ describe('recordToolCall', () => {
   })
 
   it("throws on R1's refusals and on an audit that throws synchronously", async () => {
-    await expect(recordToolCall({ loneToolCall: async () => false, audit: () => Promise.reject(new Error('audit refused: the Worker has gone')) }, entry)).rejects.toThrow('the Worker has gone')
+    for (const why of ['the Worker has gone', 'the run has ended', 'no answer from the root in time', 'the channel to the root closed']) {
+      await expect(recordToolCall({ loneToolCall: async () => false, audit: () => Promise.reject(new Error(`audit refused: ${why}`)) }, entry)).rejects.toThrow(why)
+    }
     await expect(recordToolCall({ loneToolCall: async () => false, audit: () => { throw new Error('sync') } }, entry)).rejects.toThrow(AuditRefusedError)
   })
 

@@ -1,5 +1,6 @@
 // Data and access (P8a D) on the test build: the retention row's settings and Export everything (route 95).
-// - Retention: everyone reads `d:chats` and `d:steps` (route 11); an Admin writes them (route 12).
+// - Retention: everyone reads `d:chats` and `d:steps` (route 11); an Admin writes them (route 12). A Member is refused
+//   `forbidden`, and the refusal writes no line.
 // - Export everything: one NDJSON download naming every store in the registry and including the exportable P2 to P6a stores. Admins get
 //   it; Members and service tokens never. Its
 //   audit line holds counts, never a store's rows.
@@ -25,6 +26,9 @@ test('retention: everyone reads the periods; an Admin changes them, a Member can
     expect(r.status, r.text).toBe(200)
   }
   const mark = auditMax()
+  expectError(await putSetting(request, dana, 'technical', 'd:steps', '24 months'), 403, 'forbidden')
+  expect(auditAfter(mark), 'a refused write writes nothing').toEqual([])
+
   const adminId = (await me(request, admin)).memberId
   const saved = await putSetting(request, admin, 'technical', 'd:steps', '24 months')
   expect(saved.status, saved.text).toBe(200)
@@ -88,4 +92,5 @@ test('Export everything\'s check (route 96): its size for an Admin, nothing writ
   expect(size.stores).toBeGreaterThanOrEqual(P2_TO_P6A.length)
   expect(size.items).toBeGreaterThan(0)
   expect(auditAfter(mark)).toEqual([])
+  expectError(await call(request, dana, 'GET', '/api/data-access/export/check'), 403, 'forbidden')
 })

@@ -1057,7 +1057,7 @@ describe('types-gen: fast-check property over hostile strings and random schemas
             caseRecords.push({ file, input, decls })
           },
         ),
-        { numRuns: 300, seed: 1 },
+        { numRuns: 300 },
       )
 
       try {

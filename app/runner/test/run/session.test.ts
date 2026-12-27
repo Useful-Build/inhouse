@@ -1458,6 +1458,15 @@ describe('sessionEnv', () => {
     expect(env.MCP_PROTOCOL_NEGOTIATION).toBe('legacy')
     expect(env.MCP_DISCOVERY_CACHE).toBe('0')
     expect(env.MPLCONFIGDIR).toBe(`${env.TMPDIR}/matplotlib`)
+    // Literal values (the env-vars page, read 2026-11-26): one layer of helpers, four at once, no built-in agents, no
+    // forks, nothing in the background, MCP calls up to 180 s.
+    expect(env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH).toBe('1')
+    expect(env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS).toBe('4')
+    expect(env.CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS).toBe('1')
+    expect(env.CLAUDE_CODE_FORK_SUBAGENT).toBe('0')
+    expect(env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).toBe('1')
+    expect(env.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS).toBe('0')
+    expect(env.MCP_TOOL_TIMEOUT).toBe('180000')
   })
 })
 
@@ -1465,6 +1474,7 @@ describe('the production wiring', () => {
   // The real guards are wired: the session's guards are production ones, and the root refuses to start on a host whose
   // /etc/passwd lacks the image's session user pool (any test host).
   it('wires the real guards, and the root refuses a host without the session user pool', () => {
+    expect(productionQueryGuards().kind).toBe('production')
     expect(() => productionSessionUsers()).toThrow(/pool user s00 is missing/)
   })
 

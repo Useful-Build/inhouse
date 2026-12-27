@@ -831,8 +831,8 @@ Chat: near and at the spending cap (S-45)
             server/egress/model.test.ts, server/egress/model-close.test.ts, server/egress/spend-hold.test.ts and
             server/do/brand-agent/gate.test.ts (the clamp, the close-to-cap notice, the cap's cut and the hold at a
             tight cap through settlement),
-            server/do/brand-agent/cheaper-mode.test.ts, server/usage/ledger.test.ts (headroom);
-            the step sent beside its hold:
+            server/do/brand-agent/cheaper-mode.test.ts, server/usage/ledger.test.ts (headroom),
+            runner/test/run/max-tokens.test.ts (the real CLI on a cut answer); the step sent beside its hold:
             server/do/brand-agent/admit-model.test.ts, admit-model.property.test.ts and server/egress/admit-one-call.test.ts
   Gaps:     the demo has no scenario for the near-cap failure words; a helper's call isn't clamped while a sibling holds
             money (it waits for the sibling at admission); a step clamped to the room stays clamped when another answer frees

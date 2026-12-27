@@ -397,7 +397,8 @@ test('Conversation: a mermaid fence is drawn as a diagram, with its source one c
   // SVG labels set each word in its own <tspan>, with no spaces between them in the text: compare the words.
   await expect.poll(() => figure.evaluate(svg => [...svg.querySelectorAll('text')].map(t => t.textContent).join(' ').replace(/\s+/g, ''))).toContain('Customerasksforarefund')
   await expect(log(page).getByRole('region', { name: 'Diagram 1', exact: true })).toHaveAttribute('tabindex', '0')
-  // It is not shown as a code block.
+  // No link, image or embedded page can come from a diagram, and it is not shown as a code block.
+  await expect(diagram.locator('a, image, foreignObject, script')).toHaveCount(0)
   await expect(log(page).locator('[data-md-code]')).toHaveCount(0)
   // The diagram stays inside the answer column.
   const box = await diagram.evaluate(el => ({ right: el.getBoundingClientRect().right, col: el.closest('[role="log"]')!.getBoundingClientRect().right }))

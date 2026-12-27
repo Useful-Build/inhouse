@@ -72,6 +72,13 @@ describe('the floor at the confirm', () => {
     expect(confirmAs(viaConnector, 'more', 'read').ok).toBe(true)
     expect(confirmAs(await later(addressRecord(), false), 'more', 'read')).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
   })
+
+  it('an address\'s tool is held to its class too: one hinted as a write is never confirmed read, one hinted read is', async () => {
+    const r = await stored(addressRecord(), [tool('w', false), tool('r', true)], false)
+    expect(confirmAs(r, 'w', 'read')).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    expect(confirmAs(r, 'w', 'write').ok).toBe(true)
+    expect(confirmAs(r, 'r', 'read').ok).toBe(true)
+  })
 })
 
 describe('the floor at the call', () => {

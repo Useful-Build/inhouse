@@ -49,7 +49,9 @@ describe('manifestFor', () => {
 describe('loadManifests', () => {
   it('a deployable build knows only the reviewed servers: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
     // This project compiles `__INHOUSE_HUB_TEST__` false, as the deployable hub does.
-    for (const m of await loadManifests()) expect(m.endpoint).not.toContain(FIXTURE_DOMAIN)
+    expect(await loadManifests()).toEqual([...MANIFESTS])
+    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp', ...CATALOG.map(e => e.endpoint)])
+    for (const m of MANIFESTS) expect(m.endpoint).not.toContain(FIXTURE_DOMAIN)
   })
 })
 
@@ -81,9 +83,19 @@ describe('where a server\'s pictures and videos are', () => {
     }
   })
 
+  it("only Higgsfield's review names any: its two storage hosts, the full file's path on the four reads that answer for a run or a job, and the finished status on the two job reads", () => {
+    expect(MANIFESTS.filter(m => m.mediaHosts !== undefined).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
+    // It classes no tool and sets nothing else: connected by its address, each tool's own hint holds as before.
+    expect(manifestFor('https://mcp.higgsfield.ai/mcp')).toEqual({
+      endpoint: 'https://mcp.higgsfield.ai/mcp', settings: {}, tools: {}, linkHosts: ['higgsfield.ai'],
+      mediaHosts: ['prod-ai-cmo.s3.amazonaws.com', 'd8j0ntlcm91z4.cloudfront.net'],
+      mediaFields: { ads_studio_run_progress: ['full_url'], ads_studio_get_run: ['full_url'], job_status: ['results.rawUrl'], jobs_wait: ['result_url'] },
+      mediaDone: { job_status: 'completed', jobs_wait: 'completed' },
+      spends: expect.any(Object),
+    })
+  })
+
   it("only Higgsfield's review names tools that spend: the three with a price of their own, each by its quote's read, and the rest unpriced", () => {
-    // The reads that price or follow a job never ask.
-    for (const name of ['estimate_image_cost', 'job_status', 'jobs_wait', 'constructor']) expect(spendOf(manifestFor('https://mcp.higgsfield.ai/mcp'), name), name).toBeNull()
     // Spend credits, that is: the tools that move real money are the next test's.
     expect(MANIFESTS.filter(m => Object.values(m.spends ?? {}).some(s => !s.money)).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
     const { generate_image, generate_video, generate_audio, ...others } = manifestFor('https://mcp.higgsfield.ai/mcp')!.spends!
@@ -94,6 +106,8 @@ describe('where a server\'s pictures and videos are', () => {
     expect(Object.keys(rest)).toEqual(expect.arrayContaining(['generate_image_batch', 'upscale_video', 'gpu_rent', 'apps_invoke',
       'generate_3d', 'scene_builder_3d_generate_angles', 'scene_builder_3d_generate_video', 'marketing_studio_v2_create', 'create_voice_from_confirmed_audio']))
     for (const [name, s] of Object.entries(rest)) expect(s, name).toEqual({ makes: 'other' })
+    // The reads that price or follow a job never ask.
+    for (const name of ['estimate_image_cost', 'job_status', 'jobs_wait', 'constructor']) expect(spendOf(manifestFor('https://mcp.higgsfield.ai/mcp'), name), name).toBeNull()
   })
 
   it('the tools that move real money are these, and every tool named to spend is one its review classed, never as a read', () => {
@@ -160,6 +174,8 @@ describe('the catalog\'s manifests', () => {
   })
 
   it('a manifest pins a resource only for a reviewed server that needs it pinned (Slack\'s); a covering one needs none (Airtable\'s)', () => {
+    const named = MANIFESTS.filter(m => m.resource !== undefined).map(m => [m.endpoint, m.resource])
+    expect(named).toEqual([['https://mcp.slack.com/mcp', 'https://mcp.slack.com'], ['https://mcp.triplewhale.com/v1/mcp', 'https://mcp.triplewhale.com/sse']])
     // Triple Whale's metadata names its older SSE address, which doesn't cover this endpoint: only the pin lets it in.
     expect(resourceCovers('https://mcp.triplewhale.com/sse', 'https://mcp.triplewhale.com/v1/mcp')).toBe(false)
   })

@@ -3,7 +3,7 @@
 // a kind isn't read from Shiki's colour; a huge text holds the tab.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it, vi } from 'vitest'
-import { HIGHLIGHT_MAX_CHARS, highlight, tokenKind } from './highlight'
+import { HIGHLIGHT_MAX_CHARS, HIGHLIGHT_MAX_LINE, highlight, tokenKind } from './highlight'
 import { LANGS, langOf } from './highlight-lang'
 
 describe('langOf', () => {
@@ -71,6 +71,8 @@ describe('highlight', () => {
     expect(lines[1]).toEqual([{ text: long, kind: null }])
     expect(lines[0].find(t => t.text.trim() === 'const')?.kind).toBe('keyword')
     expect(lines[2].find(t => t.text.trim() === 'const')?.kind).toBe('keyword')
+    expect(HIGHLIGHT_MAX_LINE).toBeLessThanOrEqual(2000)
+    expect(HIGHLIGHT_MAX_CHARS).toBeLessThanOrEqual(50_000)
   })
 
   it('leaves a text over the limit alone', async () => {

@@ -425,6 +425,7 @@ describe('the card the API returns', () => {
         ],
       },
     })
+    for (const k of ['alwaysCovers', 'levelTool', 'guardrail', 'batch', 'result']) expect(view).not.toHaveProperty(k)
     expect(view!.lines).toEqual(view!.steps!.items.map(s => `${s.n}. ${s.summary}`))
   })
 

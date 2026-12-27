@@ -644,6 +644,8 @@ describe('P1a: our own hosts and repeated redirects', () => {
     const one = { teamDomain: 'https://team.cloudflareaccess.com', origin: 'https://app.brand.example:8443', aud: 'a'.repeat(64), serviceTokens: {} }
     expect(ownHosts(JSON.stringify(one))).toEqual(['app.brand.example', 'team.cloudflareaccess.com'])
     expect(() => ownHosts('')).toThrow()
+    const { origin: _o, aud: _a, ...rest } = one
+    expect(() => ownHosts(JSON.stringify({ ...rest, apps: [{ name: 'brand', origin: one.origin, aud: one.aud }] }))).toThrow()
   })
 
   it('refuses a redirect back to a URL the chain already sent, a fragment aside', async () => {

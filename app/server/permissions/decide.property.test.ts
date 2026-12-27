@@ -323,6 +323,7 @@ describe('decideCore', () => {
       const want = effect ?? (c !== null && r.records > c!.bulkThreshold ? 'bulk' : 'access')
       expect(v).toEqual({ verdict: 'exact', guardrail: want, approver: 'admins' })
     } else if (v.verdict === 'exact') expect(v.approver).toBe('asker')
+    expect(v).not.toEqual({ verdict: 'refuse', reason: 'needs_admin' })
     if (adminOnly) {
       // No origin, grant or nudge count changes it: the same card from a routine, with no grants, with many Allow once.
       for (const origin of ['chat', 'job', 'routine'] as const) expect(decideCore(f, { ...ctx, origin }, r)).toEqual(v)

@@ -103,6 +103,9 @@ describe('the rules (failures 1 to 4)', () => {
     expect(wrong).toEqual([])
     const unexplained = tables.filter(e => { const r = deletionRules[e.name]; return r.action === 'keep' && r.why.length === 0 }).map(e => e.name)
     expect(unexplained, 'a keep rule states its reason').toEqual([])
+    // `account` now allows keep (the bill keeps its pseudonymous ids), so the member row's own rule is pinned here.
+    expect(deletionRules.members.action).toBe('pseudonymise')
+    for (const e of tables.filter(t => t.retention === 'audit')) expect(deletionRules[e.name].action, e.name).toBe('keep')
   })
 
   it('gives a derived rule to exactly the derived indexes', () => {

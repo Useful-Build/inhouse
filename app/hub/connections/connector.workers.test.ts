@@ -453,7 +453,9 @@ describe('the capability', () => {
   })
 
   it('a key that is empty or holds a control character is never used', async () => {
-    expect(await connectorCall(host('return 1', { key: 'bad\nkey' }), readOf())).toMatchObject({ ok: false, error: { code: 'needs_key', message: 'the connection needs a new key: bad_key' }, sent: 'no' })
+    for (const key of ['', 'bad\nkey', 'has space']) {
+      expect(await connectorCall(host('return 1', { key }), readOf())).toMatchObject({ ok: false, error: { code: 'needs_key', message: 'the connection needs a new key: bad_key' }, sent: 'no' })
+    }
     expect(api.requests).toEqual([])
   })
 

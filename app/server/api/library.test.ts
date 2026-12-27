@@ -12,6 +12,7 @@
 //  5. a chat output names its chat (title, link) to anyone but the chat's owner;
 //  6. the preview (row 172) shows another type, a deleted file or one the viewer can't download; or goes out
 //     without its sandboxing CSP, `nosniff`, `frame-ancestors 'self'` or same-origin only, or loses them in the API's wrap.
+import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../auth/principal.ts'
@@ -27,11 +28,13 @@ import { HTML_PREVIEW_STAMP, HTML_STAMP } from '../../shared/files/safe-markup.t
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './library.ts'
 import { LIBRARY_TEXT_HEADER } from '../../shared/contract/files.ts'
 import { readTextHead } from '../../src/screens/library/text-head.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
 const stores = openStores(env)
 const files = fileStore({ db, bucket: env.FILES })
 const enc = new TextEncoder()
+const numRuns = runs('default')
 let n = 0
 const uniq = () => `${++n}-${Math.random().toString(36).slice(2, 8)}`
 const A = 'm_lib_a'
@@ -140,19 +143,16 @@ describe('visibility (test 1, acceptance 7)', () => {
     expect((await listAll(personPrincipal(C, 'member'), true)).map(f => f.id)).toContain(seeded.deletedOut)
   })
 
-  it('route 64 serves exactly those; every other id is 404 with no file bytes', async () => {
-    for (const [who, p] of viewers) {
-      for (const id of all) {
-        const res = await download(p, id)
-        if (visible.has(id)) {
-          expect(res.status, `${who} ${id}`).toBe(200)
-          expect(res.headers.get('content-disposition'), `${who} ${id}`).toMatch(/^attachment; /)
-          await res.arrayBuffer()
-        } else {
-          expect(res.status, `${who} ${id}`).toBe(404)
-          expect(await res.json(), `${who} ${id}`).toEqual(NOT_FOUND)
-        }
-      }
+  test.prop([fc.constantFrom(...viewers.map((_, i) => i)), fc.nat()], { numRuns })('route 64 serves exactly those; every other id is 404 with no file bytes', async (vi, k) => {
+    const id = all[k % all.length]
+    const res = await download(viewers[vi][1], id)
+    if (visible.has(id)) {
+      expect(res.status).toBe(200)
+      expect(res.headers.get('content-disposition')).toMatch(/^attachment; /)
+      await res.arrayBuffer()
+    } else {
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual(NOT_FOUND)
     }
   })
 

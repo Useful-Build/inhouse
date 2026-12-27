@@ -3,6 +3,7 @@
 //  2. the test build honours a host its seam doesn't register (a real store's host must never be reached);
 //  3. a refused or malformed override quietly falls back to SHOPIFY_SHOP (it must be an error, never `shop: null`);
 //  4. the handle is cut wrong (the hub builds `https://<handle>.myshopify.com`).
+import { fc } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { decideTestShop } from './test-shop'
 
@@ -19,7 +20,9 @@ describe('decideTestShop', () => {
   })
 
   it('the deployable hub refuses any override, even a host the seam would register (failure 1, 3)', () => {
-    expect(decideTestShop({ testShopHost: HOST }, false, () => true)).toEqual(refused)
+    fc.assert(fc.property(fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,20}$/), handle => {
+      expect(decideTestShop({ testShopHost: `${handle}.myshopify.com` }, false, () => true)).toEqual(refused)
+    }))
   })
 
   it('the test build refuses a host its seam doesn\'t register (failure 2, 3)', () => {

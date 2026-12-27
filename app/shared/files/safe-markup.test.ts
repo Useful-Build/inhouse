@@ -86,6 +86,10 @@ describe('stampHtml', () => {
       expect(Object.getOwnPropertyDescriptor(win, k)).toMatchObject({ value: undefined, writable: false, configurable: false })
       expect(() => Object.defineProperty(win, k, { value: 1 })).toThrow(TypeError)
     }
+    // The policy lets that inline script run, and keeps every frame, worker and object source closed.
+    expect(HTML_FILE_CSP).toContain("script-src 'unsafe-inline'")
+    expect(HTML_FILE_CSP).toMatch(/^default-src 'none';/)
+    expect(HTML_FILE_CSP).not.toMatch(/frame-src|child-src|worker-src|object-src/)
   })
 
   it('names no outside source and allows no fetch, form post or base address', () => {
@@ -143,6 +147,7 @@ describe('the preview (previewHtml, PAGE_CSP, PAGE_SANDBOX)', () => {
   })
 
   it('runs in a sandbox that never shares the app\'s origin or takes its tab', () => {
+    expect(PAGE_SANDBOX).toBe('allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads')
     // No dialogs either: a page can't put up a prompt that looks like the app's.
     expect(PAGE_SANDBOX).not.toMatch(/allow-same-origin|allow-top-navigation|allow-modals/)
   })

@@ -99,6 +99,7 @@ describe('container teardown with a fake Cloudflare API', () => {
   it('only lists in a dry run and requires approval before any calls for a deletion', async () => {
     const { run, calls } = scenario()
     await expect(run({ approvedBy: undefined })).rejects.toThrow('written Admin approval')
+    await expect(run({ brand: 'house' })).rejects.toThrow('approval for house')
     await expect(run({ expectIds: undefined })).rejects.toThrow('--expect-ids')
     await expect(run({ apply: false, expectAccountName: undefined })).rejects.toThrow('--expect-account-name')
     expect(calls).toEqual([])

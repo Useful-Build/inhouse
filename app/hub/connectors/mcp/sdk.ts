@@ -223,7 +223,7 @@ export const refusingValidator: jsonSchemaValidator = {
   },
 }
 
-/** The Client's options (exported so a test pins each one). */
+/** The Client's options. */
 function clientOptions(timeoutMs: number): ClientOptions {
   return {
     capabilities: {},
@@ -233,7 +233,7 @@ function clientOptions(timeoutMs: number): ClientOptions {
   }
 }
 
-/** The transport's options (exported so a test pins each one). No `authProvider`, ever. */
+/** The transport's options. No `authProvider`, ever. */
 function transportOptions(fetch: McpFetch, session: LegacySession | null): StreamableHTTPClientTransportOptions {
   return {
     fetch,
