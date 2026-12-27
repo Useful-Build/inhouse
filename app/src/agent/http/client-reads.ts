@@ -160,25 +160,25 @@ export class HttpAgentReads extends HttpAgentBase {
   getSnapshot = () => this.s.state
   read = (): AgentData => {
     // Activity's Today/Earlier split also depends on the brand's zone and its day now, which no slice carries.
-    const { split } = this.brandDay(this.s.state.settings['g:tz'], this.now())
+    const now = this.now()
+    const { split } = this.brandDay(this.s.state.settings['g:tz'], now)
     const hit = this.dataCache.get(this.s)
     if (hit?.split === split) return hit.data
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
     const same = last && last.split === split && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'routinesGone', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
-    const data = same ? last.data : this.build()
+    const data = same ? last.data : this.build(now)
     this.dataCache.set(this.s, { data, split })
     this.lastBuilt = { s: this.s, data, split }
     return data
   }
-  private build(): AgentData {
+  private build(now: number): AgentData {
     const { me, members } = this.s
-    const meta = this.s.res.meta
     const person = me ? { id: me.memberId, name: me.name, initials: initialsOf(me.name), email: me.email ?? '', title: members.find(m => m.id === me.memberId)?.title ?? '', role: ROLE_LABEL[me.role] } : EMPTY_DATA.meta.currentUser
     return {
       ...EMPTY_DATA,
-      status: meta.status === 'ready' ? 'ready' : 'loading',
+      status: this.s.res.meta.status === 'ready' ? 'ready' : 'loading',
       // The brand's name is its `b:name` setting (an Admin edits it on the Inhouse agent page); unset reads as empty.
       meta: { ...EMPTY_DATA.meta, brand: { ...EMPTY_DATA.meta.brand, name: this.s.state.settings['b:name'] ?? '', staff: members.filter(m => m.status === 'active').length }, currentUser: person },
       people: { ...EMPTY_DATA.people, members },
@@ -190,7 +190,7 @@ export class HttpAgentReads extends HttpAgentBase {
       problems: this.s.problems,
       todaySummary: this.s.todaySummary,
       todayScene: this.s.todayScene, todayCheck: this.s.todayCheck, todayFixes: this.s.todayFixes,
-      activity: splitActivity(this.s.activity, this.now(), this.brandDay(this.s.state.settings['g:tz'], this.now()).zone),
+      activity: splitActivity(this.s.activity, now, this.brandDay(this.s.state.settings['g:tz'], now).zone),
       ...(this.s.usage ? { usage: this.s.usage, usageMonths: this.s.usageMonths } : {}),
       models: this.s.modelList,
       tools: this.s.tools ?? EMPTY_DATA.tools,
