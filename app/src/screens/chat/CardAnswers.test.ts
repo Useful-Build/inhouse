@@ -132,8 +132,8 @@ describe('answers that change, and the one going out', () => {
     const four = [...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')]
     expect(four.map(b => b.textContent)).toEqual(['Approve', ALWAYS_ALLOW_TOOL, 'Change something', 'No'])
     for (const b of four) expect(b.className).toContain('text-sm')
-    expect(four[0]!.className).toContain('px-2.5')
-    expect(four[1]!.className).toContain('px-1.5')
+    expect(four[0]!.className).toContain('px-2')
+    expect(four[1]!.className).toContain('px-1')
     show(fourCard, { place: 'sheet' })
     for (const b of host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')) expect(b.className).toContain('text-sm')
     show(card({ kind: 'exact', can: { ...NONE, approve: true, deny: true } }))

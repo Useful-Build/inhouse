@@ -93,7 +93,7 @@ export function CardAnswers({ card, captions, hides, hints = false, answers, pla
               data-pressed={((going || busy) && a.key === pressed) || undefined}
               className={cn('relative isolate inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-base font-medium whitespace-nowrap text-foreground-2',
                 a.primary && 'bg-primary px-4 font-semibold text-primary-foreground shadow-answer',
-                tight && 'gap-1 px-1.5 text-sm', tight && a.primary && 'px-2.5', tap)}
+                tight && 'gap-1 px-1 text-sm', tight && a.primary && 'px-2', tap)}
               {...pressStart?.(a.key)}
               onPointerEnter={() => enter(a.key)} onPointerLeave={away}
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}
