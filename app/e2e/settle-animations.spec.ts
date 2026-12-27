@@ -42,6 +42,12 @@ const cancelWhenAwaited = (page: Page, replace = false) =>
     })
   }, replace)
 
+test('waits for a finite animation to end', async ({ page }) => {
+  await start(page, 'a', 'a', 400)
+  await settleAnimations(page)
+  expect(await state(page, 'a')).toBe('finished')
+})
+
 test('a cancelled animation is not an error: it looks again and ends', async ({ page }) => {
   await start(page, 'long', 'a', 60_000)
   await cancelWhenAwaited(page)
@@ -55,4 +61,49 @@ test('after a cancel it waits for the animation that replaced it', async ({ page
   await settleAnimations(page)
   expect(await state(page, 'old')).toBe('idle')
   expect(await state(page, 'next')).toBe('finished')
+})
+
+test('endless and scroll-driven animations are skipped', async ({ page }) => {
+  await start(page, 'pulse', 'a', Infinity)
+  await page.evaluate(() => {
+    const scroller = document.createElement('div')
+    scroller.style.cssText = 'overflow:auto;height:20px'
+    scroller.innerHTML = '<div style="height:200px"></div>'
+    document.body.append(scroller)
+    ;(window as unknown as { anims: Anims }).anims.scroll = document.getElementById('child')!.animate({ opacity: [0, 1] }, { timeline: new ScrollTimeline({ source: scroller }) })
+  })
+  await settleAnimations(page)
+  expect(await state(page, 'pulse')).toBe('running')
+  expect(await state(page, 'scroll')).toBe('running')
+})
+
+test('a paused animation is skipped: it is not running, so the wait does not hang on it', async ({ page }) => {
+  await start(page, 'held', 'a', 60_000)
+  await page.evaluate(() => (window as unknown as { anims: Anims }).anims.held.pause())
+  await settleAnimations(page)
+  expect(await state(page, 'held')).toBe('paused')
+  // And the wait still covers a running one next to it.
+  await start(page, 'moving', 'child', 400)
+  await settleAnimations(page)
+  expect(await state(page, 'moving')).toBe('finished')
+  expect(await state(page, 'held')).toBe('paused')
+})
+
+test('an error other than a cancel is thrown, not swallowed', async ({ page }) => {
+  await start(page, 'a', 'a', 60_000)
+  await page.evaluate(() => Object.defineProperty(Animation.prototype, 'finished', { get: () => Promise.reject(new TypeError('boom')) }))
+  await expect(settleAnimations(page)).rejects.toThrow('boom')
+})
+
+test('a locator keeps to its element: its descendants only with subtree, never the rest of the page', async ({ page }) => {
+  await start(page, 'other', 'a', 60_000)
+  await start(page, 'inner', 'child', 60_000)
+  // Nothing runs on #parent itself, so there's nothing to wait for (a wait on #child would never end).
+  await settleAnimations(page.locator('#parent'))
+  expect(await state(page, 'inner')).toBe('running')
+  // With its subtree it waits for #child (cancelled as it's awaited), and still not for #a.
+  await cancelWhenAwaited(page)
+  await settleAnimations(page.locator('#parent'), { subtree: true })
+  expect(await state(page, 'inner')).toBe('idle')
+  expect(await state(page, 'other')).toBe('running')
 })

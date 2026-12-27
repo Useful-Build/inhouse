@@ -60,7 +60,7 @@ on:
         type: boolean
         default: false
       only:
-        description: 'Narrow the set to these spec files, space-separated, e.g. "api/runs.spec.ts real/stream-words.spec.ts".'
+        description: 'Narrow the set to these spec files, space-separated, e.g. "api/runs.spec.ts real/socket-csp.spec.ts".'
         type: string
         default: ''
 
@@ -129,7 +129,7 @@ jobs:
           [ "$SPECS" = true ] || { echo "::error::only needs specs=true"; exit 1; }
           [ "${#items[@]}" -le 30 ] || { echo "::error::only takes at most 30 spec files"; exit 1; }
           for f in "${items[@]}"; do
-            [[ "$f" =~ ^(api|real)/[a-z0-9][a-z0-9-]{0,80}\.spec\.ts$ ]] || { echo "::error::only: '$f' is not a spec file like api/runs.spec.ts or real/stream-words.spec.ts"; exit 1; }
+            [[ "$f" =~ ^(api|real)/[a-z0-9][a-z0-9-]{0,80}\.spec\.ts$ ]] || { echo "::error::only: '$f' is not a spec file like api/runs.spec.ts or real/socket-csp.spec.ts"; exit 1; }
           done
           echo "only=${items[*]}" >> "$GITHUB_OUTPUT"
 
