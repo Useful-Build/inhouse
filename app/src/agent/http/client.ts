@@ -60,7 +60,8 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       // listed the chat since: only this save's answer was lost.
       send: () => saveChat(this.http, k, body.data).catch(async (e: unknown) => { if (this.confirmed.has(`chat:${temp.id}`) || await this.savedByTurn.get(temp.id)) return null; throw e }),
       done: (s, c) => (c === null ? s : this.settleChats(s, [confirmChat(this.confirmed, c)])),
-      undo: s => (known ? s : this.unsettleChats(s, [temp.id])),
+      // Its row goes even while a rename waits behind it: left in, it would read as a chat the server has.
+      undo: s => (known ? s : { ...s, chats: s.chats.filter(c => c.id !== temp.id) }),
     })
     const mine = { title: temp.title, save: this.lanes.get(`chat:${temp.id}`) }
     this.saving.set(temp.id, mine)

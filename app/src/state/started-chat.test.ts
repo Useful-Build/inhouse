@@ -8,7 +8,9 @@
 //  5. a reload before the server answered the create loses the chat, or the question asked in it;
 //  6. a create that failed is never sent again: every Try again asks in a chat the server doesn't have;
 //  7. deleted in another tab, it stays in the lists of the tab that started it until a reload;
-//  8. a create that failed twice takes the chat off the list: the second try's own row passed for the server's.
+//  8. a create that failed twice takes the chat off the list: the second try's own row passed for the server's;
+//  9. the same after one refused create, when a rename waits behind it and is refused too: the row kept for the rename
+//     passed for the server's.
 // The ship spec S5 is the end-to-end proof of the same thing.
 // Each step waits for the store to reach the state it checks, never for a count of timer turns: the send loads the chat
 // code and the client's schemas on first use, and those imports take as long as the machine makes them.
@@ -73,6 +75,8 @@ function backend(o: { refuseTurns?: boolean; holdFirstCreate?: boolean; failFirs
       return c ? answer({ chat: chatRow(c.id, { title: c.title }), messages: [], files: [], nextCursor: null, runs: [] }) : missing()
     }
     if (o.refuseTurns && /^POST \/api\/chats\/[^/]+\/turns$/.test(at)) return new Response(JSON.stringify({ error: { code: 'unavailable', message: 'The agent is paused.' } }), { status: 503 })
+    const renamed = /^PUT \/api\/chats\/([^/]+)\/title$/.exec(at)
+    if (renamed && !chats.has(renamed[1]!)) return missing()
     const file = /^POST \/api\/chats\/([^/]+)\/attachments$/.exec(at)
     if (file) {
       if (!chats.has(file[1]!)) return missing()
@@ -349,6 +353,37 @@ test('the create failed twice: the chat stays listed and saved, and a third try 
   expect(page.ui().started[0]).not.toHaveProperty('made')
   await tryAgain()
   expect([...be.chats.keys()]).toEqual([id])
+  expect(page.listed().map(c => c.id)).toEqual([id])
+})
+
+test('the create is refused while a rename waits behind it, and the rename is refused too: the chat stays listed and saved', async () => {
+  const be = backend({ failFirstCreate: true, refuseTurns: true })
+  const gate = () => { let open = () => {}; const opened = new Promise<void>(resolve => { open = resolve }); return { open, opened } }
+  const create = gate()
+  const rename = gate()
+  const page = await load({ ...be, fetch: async (input, init) => {
+    const at = `${init?.method ?? 'GET'} ${new URL(String(input), 'http://x.test').pathname}`
+    if (at === 'POST /api/chats') await create.opened
+    if (at.startsWith('PUT /api/chats/')) await rename.opened
+    return be.fetch(input, init)
+  } })
+  const renaming = vi.spyOn(page.agent, 'renameChat')
+  const ended = (call: { mock: { results: { value: unknown }[] } }) => Promise.resolve(call.mock.results.at(-1)!.value).catch(() => undefined)
+  page.ui().go('today')
+  const asked = page.ui().ask(Q)
+  await vi.waitFor(() => expect(page.agent.allChatIds()).toEqual([page.ui().chatId]))
+  const id = page.ui().chatId as string
+  page.ui().renameChat(id, 'Weekly numbers')
+  create.open()
+  await ended(vi.mocked(page.agent.createChat))
+  // Any other answer that lands while the rename is on its way.
+  await page.agent.listChats({ limit: 50 })
+  rename.open()
+  await ended(renaming)
+  await asked
+  expect(be.chats.size, 'the server has no chat').toBe(0)
+  expect(page.ui().started).toMatchObject([{ id }])
+  expect(page.ui().started[0]).not.toHaveProperty('made')
   expect(page.listed().map(c => c.id)).toEqual([id])
 })
 
