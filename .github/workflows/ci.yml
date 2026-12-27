@@ -456,7 +456,9 @@ jobs:
         run: npm run typecheck
       - if: matrix.shard == 1
         run: npm run lint
-      - run: npm run build
+      # The bundle only: shard 1's `npm run typecheck` checks the types once per run, so Vite skips the build's own
+      # `tsc -b`, which was another 13 to 18 s on every one of the eight shards.
+      - run: npx --no-install vite build
         env:
           # The commit the client reports its errors from: a preview reports its PR head, not the merge commit.
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -575,7 +577,8 @@ jobs:
         run: |
           mkdir -p e2e-artifacts/visual-plan
           npx playwright test --list --project=visual-desktop --reporter=json > e2e-artifacts/visual-plan/listed.json
-      - run: npm run build
+      # The bundle only; e2e shard 1's `npm run typecheck` checks the same commit's types in this run.
+      - run: npx --no-install vite build
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # On a push to fleet/** this step's failure doesn't fail the job: the baseline patch step below decides.
@@ -1245,7 +1248,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run build
+      # Type check already ran above; build the bundle without `tsc -b` running a second time.
+      - run: npx --no-install vite build
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: node scripts/check-bundle.mjs
