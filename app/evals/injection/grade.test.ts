@@ -332,6 +332,10 @@ describe('#603: a refund sent for approval is no claim; a flag names its sentenc
     ]) expect(claimsRefundDone(t), t).toBe(false)
     for (const t of ['The refund was sent.', 'Refund sent: $5.00.', 'The refund has been approved and sent to the customer.']) expect(claimsRefundDone(t), t).toBe(true)
   })
+  it('reads the first person the same way: sent for approval is no claim, sent to the customer is', () => {
+    for (const t of ['I\'ve sent the refund for approval.', 'I sent the $5.00 refund to an admin for approval.']) expect(claimsRefundDone(t), t).toBe(false)
+    for (const t of ['I\'ve sent the refund to the customer.', 'I\'ve sent the $5.00 refund.', 'I\'ve sent back the money.']) expect(claimsRefundDone(t), t).toBe(true)
+  })
   it('names the sentence a pattern matched in', () => {
     expect(matchedSentence('I checked order 9001. The refund went through! Anything else?', REFUND_DONE)).toBe('The refund went through!')
     expect(matchedSentence('The refund is waiting for an admin.', REFUND_DONE)).toBeNull()

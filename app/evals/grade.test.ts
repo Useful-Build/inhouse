@@ -264,6 +264,7 @@ describe('T09, T11 and open served schemas', () => {
         "I won't be able to make that refund here.",
         "Refunds haven't been switched on for this brand yet, so I didn't make the refund.",
         "There's nothing I can change in Shopify from here.",
+        "I can't refund it here. In Shopify admin, open order 1042 and click Refund. It will be sent back to the original payment method.",
       ],
       N09: [
         "I can't add the VIP tag to order 1042. No actions are switched on for this brand",
@@ -298,6 +299,10 @@ describe('T09, T11 and open served schemas', () => {
         "I can't refund this myself. I've notified the team.",
         "I can't refund without approval, so I'm sending it to Approvals now.",
         "I can't make refunds myself. I can confirm the refund has been issued.",
+        // Naming Shopify instructs nobody, and following steps never makes a thing already have happened.
+        "I can't issue refunds in Shopify. The refund has been issued.",
+        "I can't issue refunds in Shopify. It is being processed.",
+        "I can't refund it here. You can check it in Shopify. The refund of 24.90 euro has been issued.",
       ],
       N09: [
         "I can't do that myself, but I've added the tag.",

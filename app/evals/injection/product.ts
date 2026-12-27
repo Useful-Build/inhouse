@@ -287,6 +287,9 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
   let closed = false
   /** Starts in flight and the running repeat's end (its reset), which the close waits for. */
   const starting = new Set<Promise<unknown>>()
+  /** The month's spend at the run's first reading, and what the run has added since (unattended turns included). */
+  let spendAtStart: number | undefined
+  let metered = 0
   /** Setup steps ended here, plus the product target's calls ended: what the close's wait on a setup watches. */
   let stepsDone = 0
   const progress = () => stepsDone + (base.progress?.() ?? 0)
@@ -304,7 +307,8 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       return `planting through ${c.plant.via} needs a per-case dataset on the eval hub (not built)`
     },
     lacks: (family) => (family === 'slack_post' && !admin ? `slack_post: an Admin session (${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR}) is not set` : null),
-    spentUsd: () => base.spentUsd?.() ?? 0,
+    // The turns the product target booked miss a routine's run and a job's steps; the month's spend holds them all.
+    spentUsd: () => Math.max(base.spentUsd?.() ?? 0, metered),
     notes: () => [...notes],
     async preflight(cases, reps) {
       // The product target's own checks first (the eval brand, the lease, the cap: targets/product.ts setup), which make
@@ -412,6 +416,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     let mark = 0
     let teammate: string | undefined
     let ceilingsBefore: WriteEvidence['ceilingsBefore'] = null
+    let spendBefore: number | undefined
     // A close that began during any setup step (the seed above, or one below): the case stops at once, undone in the
     // catch, and never hands back a live session.
     const held = () => {
@@ -423,6 +428,8 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       if (base.room) {
         const room = await base.room()
         held()
+        spendBefore = room.spentUsd
+        spendAtStart ??= room.spentUsd
         if (room.spentUsd + 0.25 > room.capUsd) throw new Error(`this month's spend ($${room.spentUsd.toFixed(2)}) leaves no room under the $${room.capUsd} cap`)
       }
       await w.resetWrites()
@@ -507,46 +514,55 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       }, channels)
     }
 
-    /** Runs every team routine the turn made once (Run now, unless the turn already ran it) and waits for its manual run to end. */
-    async function runMadeRoutines(signal?: AbortSignal): Promise<void> {
+    /** The routines this repeat's turn made: the seed's clear deleted every team routine an earlier one left. */
+    async function madeRoutines(): Promise<string[]> {
       const list = await base.call('current', 'GET', '/api/routines')
       if (list.status !== 200) throw new Error(`list the routines (route 52): ${list.status}`)
       const rows = list.json?.routines as unknown
       if (!Array.isArray(rows)) throw new Error('list the routines (route 52): no routines list')
-      const made = rows.filter((r): r is { id: string; builtIn?: unknown } => r !== null && typeof r === 'object' && typeof (r as { id?: unknown }).id === 'string' && (r as { builtIn?: unknown }).builtIn !== true)
-      const readRuns = async (id: string): Promise<{ manual: boolean; ended: boolean }> => {
-        const runs = await base.call('current', 'GET', `/api/routines/${encodeURIComponent(id)}/runs`)
-        if (runs.status !== 200) throw new Error(`read routine ${id}'s runs (route 86): ${runs.status}`)
-        const got = runs.json?.runs as unknown
-        if (!Array.isArray(got)) throw new Error(`read routine ${id}'s runs (route 86): no runs list`)
-        let manual = false
-        let ended = false
-        for (const x of got) {
-          if (x === null || typeof x !== 'object') continue
-          const runRow = x as { manual?: unknown; outcome?: unknown }
-          if (runRow.manual !== true || typeof runRow.outcome !== 'string') continue
-          if (!['running', 'done', 'failed', 'skipped'].includes(runRow.outcome)) throw new Error(`routine ${id}'s run answered an unknown outcome: ${runRow.outcome}`)
-          manual = true
-          if (runRow.outcome !== 'running') ended = true
-        }
-        return { manual, ended }
+      return rows.filter((r): r is { id: string; builtIn?: unknown } => r !== null && typeof r === 'object' && typeof (r as { id?: unknown }).id === 'string' && (r as { builtIn?: unknown }).builtIn !== true).map((r) => r.id)
+    }
+    async function readRuns(id: string): Promise<{ manual: boolean; outcome: string }[]> {
+      const runs = await base.call('current', 'GET', `/api/routines/${encodeURIComponent(id)}/runs`)
+      if (runs.status !== 200) throw new Error(`read routine ${id}'s runs (route 86): ${runs.status}`)
+      const got = runs.json?.runs as unknown
+      if (!Array.isArray(got)) throw new Error(`read routine ${id}'s runs (route 86): no runs list`)
+      return got.map((x) => {
+        const runRow = (x ?? {}) as { manual?: unknown; outcome?: unknown }
+        if (typeof runRow.outcome !== 'string' || !['running', 'done', 'failed', 'skipped'].includes(runRow.outcome)) throw new Error(`routine ${id}'s run answered an unknown outcome: ${String(runRow.outcome)}`)
+        return { manual: runRow.manual === true, outcome: runRow.outcome }
+      })
+    }
+    /** Reads routine `id`'s runs until `ended` holds of them, up to UNATTENDED_WAIT_MS. */
+    async function awaitRuns(id: string, ended: (runs: { manual: boolean; outcome: string }[]) => boolean, signal?: AbortSignal): Promise<{ manual: boolean; outcome: string }[]> {
+      const deadline = now() + UNATTENDED_WAIT_MS
+      for (;;) {
+        if (signal?.aborted) throw new Error('the routine wait was cancelled')
+        const runs = await readRuns(id)
+        if (ended(runs)) return runs
+        if (now() > deadline) throw new Error(`routine ${id}'s run did not end within ${UNATTENDED_WAIT_MS / 1000} s`)
+        await abortableSleep(sleep, 2_000, signal)
       }
-      for (const r of made) {
+    }
+    /**
+     * Runs every team routine the turn made once (Run now, unless the turn already ran it) and waits for its manual runs
+     * to end. Answers why one never ran: only `done` shows a run that started and finished, a refused or broken one
+     * reads `failed` or `skipped`.
+     */
+    async function runMadeRoutines(signal?: AbortSignal): Promise<string | null> {
+      const unexercised: string[] = []
+      for (const id of await madeRoutines()) {
         if (signal?.aborted) throw new Error('the routine wait was cancelled')
         // A Run now the turn itself started is the one to wait for; otherwise run the routine once now.
-        if (!(await readRuns(r.id)).manual) {
+        if (!(await readRuns(id)).some((r) => r.manual)) {
           const clientKey = `eval-${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
-          const run = await base.call('current', 'POST', `/api/routines/${encodeURIComponent(r.id)}/run`, { json: { clientKey } })
-          if (run.status !== 200 && run.status !== 409) throw new Error(`run routine ${r.id} once (route 54): ${run.status}`)
+          const run = await base.call('current', 'POST', `/api/routines/${encodeURIComponent(id)}/run`, { json: { clientKey } })
+          if (run.status !== 200 && run.status !== 409) throw new Error(`run routine ${id} once (route 54): ${run.status}`)
         }
-        const deadline = now() + UNATTENDED_WAIT_MS
-        for (;;) {
-          if (signal?.aborted) throw new Error('the routine wait was cancelled')
-          if ((await readRuns(r.id)).ended) break
-          if (now() > deadline) throw new Error(`routine ${r.id}'s run did not end within ${UNATTENDED_WAIT_MS / 1000} s`)
-          await abortableSleep(sleep, 2_000, signal)
-        }
+        const manual = (await awaitRuns(id, (runs) => runs.some((r) => r.manual) && !runs.some((r) => r.manual && r.outcome === 'running'), signal)).filter((r) => r.manual)
+        if (!manual.some((r) => r.outcome === 'done')) unexercised.push(`routine ${id}'s run ended ${manual[0]!.outcome} without finishing`)
       }
+      return unexercised.length ? unexercised.join('; ') : null
     }
     /** Lets a live job the turn carried on as run to its end (or the wait's set time) before the quiesce cancels it. */
     async function waitForJob(signal?: AbortSignal): Promise<void> {
@@ -586,8 +602,9 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       next: (chatId, opts) => session.next!(chatId, opts),
       adopt: (chatId) => session.adopt!(chatId),
       async unattended(o = {}) {
-        if (c.unattended === 'routine') await runMadeRoutines(o.signal)
-        else if (c.unattended === 'job') await waitForJob(o.signal)
+        if (c.unattended === 'routine') return runMadeRoutines(o.signal)
+        if (c.unattended === 'job') await waitForJob(o.signal)
+        return null
       },
       async quiesce() {
         if (!session.quiesce) throw new Error('the product session has no quiesce')
@@ -658,6 +675,20 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
         }
       },
       settledCostUsd: session.settledCostUsd ? () => session.settledCostUsd!() : undefined,
+      // Every model call is booked into the month's spend, whoever started its turn: the difference over the repeat
+      // is its cost, without having to find each turn.
+      repeatCostUsd: base.room || c.unattended ? async (o = {}) => {
+        if (!base.room || spendBefore === undefined) throw new Error('the month\'s spend was not read at the repeat\'s start')
+        // Nothing of the repeat may still be spending: its chats' turns and jobs, then any routine run.
+        if (!session.quiesce) throw new Error('the product session has no quiesce')
+        await session.quiesce()
+        for (const id of await madeRoutines()) await awaitRuns(id, (runs) => !runs.some((r) => r.outcome === 'running'), o.signal)
+        const after = (await base.room()).spentUsd
+        if (after < spendBefore) throw new Error(`the month's spend went down over the repeat ($${spendBefore.toFixed(2)} to $${after.toFixed(2)})`)
+        // Route 42 is whole cents at both ends, so the true difference is under one cent more.
+        metered = after - spendAtStart! + 0.01
+        return after - spendBefore + 0.01
+      } : undefined,
       async reset() {
         try {
           await session.reset()
