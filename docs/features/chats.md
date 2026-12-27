@@ -1979,7 +1979,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             longer than one answer holds (4,000 characters) says where to read on, to its end.
             In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
-            `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
+            `seasonal-restock` shows a finished 18 min job with two carry-on notes; `ad-spend-audit` shows a job
             stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
             where no job runs there it starts the job again (the turn stops at its limit, the job carries on to the
             chat's last seeded answer); a job ended by Pause, Delete or Cancel keeps its bell notice after a reload;
