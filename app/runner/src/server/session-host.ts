@@ -22,6 +22,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { constants } from 'node:os'
 import type { Duplex, Readable } from 'node:stream'
 import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, savedForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type ResumeExpect, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
+import { COUNTED_TYPES } from '../files/parts.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent, type ToolListsNow, type CliTools } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -382,7 +383,12 @@ export function hostSession(opts: SessionRun & {
     // A Worker below an event's version doesn't know it (its strict schema would refuse the stream): never sent.
     if (event.type === 'file_preview' && run.protocol < PREVIEWS_VERSION) return
     if (event.type === 'title' && run.protocol < TITLES_VERSION) return
-    if (event.type === 'file_saved') event = savedForPeer(event, run.protocol)
+    if (event.type === 'file_saved') {
+      const counted = event.parts !== undefined
+      event = savedForPeer(event, run.protocol)
+      // The session's own log never leaves the container, so the root says why a card will show no count.
+      if (event.parts === undefined && COUNTED_TYPES.includes(event.contentType)) log({ type: 'file_uncounted', runId, protocol: run.protocol, why: counted ? 'protocol' : 'unread' })
+    }
     storeResult(event)
     if (event.type === 'sdk') {
       if (!sawSdk) {

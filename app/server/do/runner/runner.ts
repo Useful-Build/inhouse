@@ -72,7 +72,7 @@ export interface RunnerState {
   setGen(gen: number): void
   /** The version negotiated with generation `gen`: a number, `null` for no shared version, `undefined` when not asked yet. */
   protocol(gen: number): number | null | undefined
-  /** The Worker's highest accepted version when `protocol(gen)` was stored, or `undefined` when not recorded. */
+  /** The newest version of the Worker that stored `protocol(gen)`; `undefined` when a Worker from before this was kept stored it. */
   protocolMax(gen: number): number | undefined
   setProtocol(gen: number, version: number | null | undefined, workerMax?: number): void
   exitReported(): number
@@ -185,6 +185,7 @@ export function reasonOf(r: unknown): string {
 export class RunnerCore<B> {
   readonly #d: RunnerDeps<B>
   readonly #accepted: readonly number[]
+  readonly #newest: number
   readonly #timeout: (ms: number) => AbortSignal
   readonly #wait: (ms: number) => Promise<void>
   readonly #now: () => number
@@ -198,6 +199,7 @@ export class RunnerCore<B> {
   constructor(deps: RunnerDeps<B>) {
     this.#d = deps
     this.#accepted = deps.accepted ?? ACCEPTED_VERSIONS
+    this.#newest = Math.max(...this.#accepted)
     this.#timeout = deps.timeout ?? (ms => AbortSignal.timeout(ms))
     this.#wait = deps.wait ?? (ms => scheduler.wait(ms))
     this.#now = deps.now ?? Date.now
@@ -339,7 +341,7 @@ export class RunnerCore<B> {
     }
     if (res.status === 426) {
       await res.body?.cancel()
-      this.#d.state.setProtocol(gen, null, this.#accepted[0])
+      this.#d.state.setProtocol(gen, null, this.#newest)
       return { protocol: 'none', gen }
     }
     let body: unknown = null
@@ -493,19 +495,15 @@ export class RunnerCore<B> {
   }
 
   /**
-   * The version negotiated with generation `gen`, as this Worker can use it. One it doesn't speak was kept by a newer
-   * Worker, since rolled back; one below this Worker's newest version (or `null`) that was stored by an older Worker may
-   * have been capped by that older Worker while the container speaks newer: both read as never asked, so the container is
-   * asked once again.
+   * The version negotiated with generation `gen`, or `undefined` when this Worker must ask. Below this Worker's newest,
+   * an answer counts only if a Worker with the same newest version asked: a deploy leaves an active object on the old code
+   * for up to 5 minutes, so the old code can start a container on the new image and keep the old version for it.
+   * https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/ (read 2026-12-27)
    */
   #known(gen: number): number | null | undefined {
     const version = this.#d.state.protocol(gen)
-    if (version === undefined) return undefined
-    const top = this.#accepted[0]
-    if (version === null) return top !== undefined && (this.#d.state.protocolMax(gen) ?? 0) < top ? undefined : null
-    if (!this.#accepted.includes(version)) return undefined
-    if (top !== undefined && version < top && (this.#d.state.protocolMax(gen) ?? 0) < top) return undefined
-    return version
+    if (version === undefined || version === this.#newest) return version
+    return this.#d.state.protocolMax(gen) === this.#newest && (version === null || this.#accepted.includes(version)) ? version : undefined
   }
 
   #port() {
@@ -594,7 +592,7 @@ export class RunnerCore<B> {
           const info = ProtocolInfo.parse(await res.json())
           const version = negotiateVersion(info, this.#accepted)
           this.#peerAccepted = info.accepted
-          this.#d.state.setProtocol(gen, version, this.#accepted[0])
+          this.#d.state.setProtocol(gen, version, this.#newest)
           if (version === null) this.#log({ event: 'protocol_mismatch', gen })
           return version
         }

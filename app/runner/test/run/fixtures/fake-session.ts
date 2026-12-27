@@ -67,6 +67,7 @@
 //                      `tool-replies.json` in its cwd before it ends);
 //                      `crash`: then exits with code 3, no terminal event
 //   parts              sends a `file_saved` event with `parts`, then finished
+//   parts-unread       the same without `parts`
 //   late-title         sends one `Bash` audit entry and awaits its answer, then finished, then a `title` event
 //                      (`Best sellers by channel`), as a streaming run's title comes after its end
 // Every stop message it gets is written to `stop-message.json` in its cwd, as sent.
@@ -507,8 +508,9 @@ channel.onMessage((line) => {
       end()
       break
     case 'parts':
-      // A saved file with its sheet count: the root passes `parts` on from v12 only.
-      event({ type: 'file_saved', path: 'outputs/book.xlsx', bytes: 1, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', sha256: '0'.repeat(64), parts: 3 })
+    case 'parts-unread':
+      // A saved file with its sheet count (none when it couldn't be read): the root passes `parts` on from v12 only.
+      event({ type: 'file_saved', path: 'outputs/book.xlsx', bytes: 1, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', sha256: '0'.repeat(64), ...(mode === 'parts' ? { parts: 3 } : {}) })
       finished()
       end()
       break

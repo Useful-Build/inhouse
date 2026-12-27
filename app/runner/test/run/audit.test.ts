@@ -131,10 +131,14 @@ describe('deck previews on the wire (v8)', () => {
 
 describe("a saved file's parts on the wire (v12)", () => {
   it.each([
-    [12, 3],
-    [11, undefined],
-  ])('a run started at v%i: the root passes on file_saved with parts %s', async (version, parts) => {
-    const events = await postRun(root, runStart({ prompt: 'parts', runId: `t_parts-v${version}`, chatId: `chat-parts-v${version}` }), version)
+    ['parts', 12, 3, []],
+    ['parts', 11, undefined, ['protocol']],
+    ['parts-unread', 12, undefined, ['unread']],
+  ])('%s, a run started at v%i: the root passes on file_saved with parts %s, and logs why there is none: %j', async (prompt, version, parts, whys) => {
+    const runId = `t_${prompt}-v${version}`
+    const events = await postRun(root, runStart({ prompt, runId, chatId: `chat-${prompt}-v${version}` }), version)
+    // The whole line: no file name in it.
+    expect(root.logs.filter((l) => l.type === 'file_uncounted' && l.runId === runId)).toEqual(whys.map((why) => ({ type: 'file_uncounted', runId, protocol: version, why })))
     expect(events.flatMap((e) => (e.type === 'file_saved' ? [e.parts] : []))).toEqual([parts])
     expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
   })

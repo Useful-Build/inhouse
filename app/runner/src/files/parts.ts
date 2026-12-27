@@ -7,6 +7,8 @@ import { FILE_PARTS_MAX } from '../../../shared/protocol/index.ts'
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const PDF_TYPE = 'application/pdf'
+/** The types `countParts` counts. */
+export const COUNTED_TYPES: readonly string[] = [XLSX_TYPE, PDF_TYPE]
 const MiB = 1024 * 1024
 /** The most bytes read, reads made, bytes inflated and time spent on one file. */
 const READ_MAX = 8 * MiB
@@ -71,7 +73,7 @@ type Source = ReturnType<typeof source>
 
 /** The saved file's sheets or pages; null for a type that has neither. Throws when the file can't be read for it. */
 export async function countParts(fh: FileHandle, size: number, contentType: string, signal?: AbortSignal): Promise<number | null> {
-  if (contentType !== XLSX_TYPE && contentType !== PDF_TYPE) return null
+  if (!COUNTED_TYPES.includes(contentType)) return null
   const src = source(fh, size, signal)
   const n = contentType === XLSX_TYPE ? await sheets(src) : await pages(src)
   return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= FILE_PARTS_MAX ? n : unread()

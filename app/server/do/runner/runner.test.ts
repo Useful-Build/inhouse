@@ -326,6 +326,21 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(c.requests.map(r => r.path)).toEqual(['/runs'])
   }))
 
+  it('a container on the new image that the old code started after the deploy moves up to v12 once the object runs the new code', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([12, 11, 10])
+    // An active object keeps the old code for up to 5 minutes after a deploy: its start on the new image is kept as v11,
+    // with no word of which Worker asked (that code kept none).
+    expect(await make(c, state, [11, 10]).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    state.setProtocol(1, 11)
+    c.requests.length = 0
+    const next = make(c, state, [12, 11, 10])
+    expect(await next.core.admit({ ...RS, runId: 't_turnBBBBBBBBBBBBBBBBBBBB' })).toEqual({ accepted: true, gen: 1, protocol: 12 })
+    expect(c.starts).toHaveLength(1)
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol', '/runs'])
+    expect(headerOf(c.requests[1]!.init)).toBe('12')
+  }))
+
   it('a Worker upgraded against an older container asks /protocol once on the upgrade, then keeps the lower version across restarts', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([11, 10])
