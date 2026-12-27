@@ -1,6 +1,7 @@
 // The restore's refusals and its snapshot step, before any write. Ways it can fail, written down first:
 //  1. a backup that's missing, incomplete, corrupted (any single byte of any part), counted wrong, of another format
-//     or migration level, or with other columns, is written into the target anyway, or only partly;
+//     or migration level, or with other columns, or onto another schema, is written into the target anyway, or only
+//     partly (and a target that differs from the source only in how its schema was written is refused);
 //  2. a target that isn't freshly migrated (an extra row, a seeded row that differs) is written over;
 //  3. a refusal leaves no record, or a record that doesn't say `refused` and why;
 //  4. a readable live database whose snapshot fails still lets the restore write; a target write comes first.
@@ -105,16 +106,13 @@ describe('a backup that is wrong (failures 1, 3)', () => {
     const all = good.migrations!
     const named = all.length <= 10 ? all.join(', ') : `${all.slice(0, 10).join(', ')} and ${all.length - 10} more`
     const id = await copyBackup()
-    const legacyId = await copyBackup({ manifest: m => { const { migrations: _, ...rest } = m; return rest } })
     const rows = (await e.RESTORE_DB.prepare('SELECT * FROM d1_migrations ORDER BY id').all<Record<string, unknown>>()).results
     expect(rows.map(r => r.name)).toHaveLength(all.length)
     try {
       await e.RESTORE_DB.prepare('DELETE FROM d1_migrations').run()
       expect((await expectRefused(id, /^migration_mismatch/)).reason).toBe(`migration_mismatch: missing on the target [${named}]`)
-      expect((await expectRefused(legacyId, /^migration_mismatch/)).reason).toBe(`migration_mismatch: backup ${good.migration}, target none`)
       await e.RESTORE_DB.prepare('ALTER TABLE d1_migrations RENAME TO d1_migrations_aside').run()
       expect((await expectRefused(id, /^migration_mismatch/)).reason).toBe(`migration_mismatch: missing on the target [${named}]`)
-      expect((await expectRefused(legacyId, /^migration_mismatch/)).reason).toBe(`migration_mismatch: backup ${good.migration}, target none`)
     } finally {
       // Put the target's table and rows back as they were, for the cases after this one.
       if (await e.RESTORE_DB.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations_aside'").first() !== null) {
@@ -130,13 +128,8 @@ describe('a backup that is wrong (failures 1, 3)', () => {
     await expectRefused(await copyBackup({ manifest: m => ({ ...m, migrations: [...m.migrations!].reverse() }) }), /^manifest_invalid/)
     await expectRefused(await copyBackup({ manifest: m => ({ ...m, migration: m.migrations![0] }) }), /^manifest_invalid/)
   })
-  it('checks a manifest taken before #585 (no list) the old way: the target\'s last applied row by id', async () => {
-    const last = await e.RESTORE_DB.prepare('SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1').first<string>('name')
-    const legacy = (m: BackupManifest, migration: string) => { const { migrations: _, ...rest } = m; return { ...rest, migration } }
-    const r = await expectRefused(await copyBackup({ manifest: m => legacy(m, '0004_audit_log.sql') }), /^migration_mismatch/)
-    expect(r.reason).toBe(`migration_mismatch: backup 0004_audit_log.sql, target ${last}`)
-    // The migration check passes when the last rows agree: the next check refuses instead.
-    await expectRefused(await copyBackup({ manifest: m => ({ ...legacy(m, last!), tables: m.tables.map(t => (t.name === 'settings' ? { ...t, columns: [...t.columns, 'extra'] } : t)) }) }), /^columns_mismatch: settings/)
+  it('refuses a manifest without a migration list, even when its last migration is the target\'s', async () => {
+    await expectRefused(await copyBackup({ manifest: m => { const { migrations: _, ...rest } = m; return rest } }), /^manifest_invalid: migrations$/)
   })
   it('refuses other columns', async () => {
     await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: m.tables.map(t => (t.name === 'settings' ? { ...t, columns: [...t.columns, 'extra'] } : t)) }) }), /^columns_mismatch: settings/)
@@ -188,6 +181,76 @@ describe('a backup that is wrong (failures 1, 3)', () => {
       },
     })
     await expectRefused(id, new RegExp(`^part_sha256: ${where.table}/${String(where.part).padStart(5, '0')}$`))
+  })
+})
+
+describe('a target whose schema is not the backup\'s (failures 1, 3)', () => {
+  interface Made { type: string; name: string; tbl_name: string; sql: string }
+  /** The triggers and explicit indexes, the objects a test can drop and make again. */
+  const extras = async () => (await e.RESTORE_DB.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE type IN ('trigger', 'index') AND sql IS NOT NULL ORDER BY type, name").all<Made>()).results
+  const drop = (o: Made) => e.RESTORE_DB.prepare(`DROP ${o.type.toUpperCase()} ${o.name}`).run()
+  const make = (sql: string) => e.RESTORE_DB.prepare(sql).run()
+  /** A manifest the check after the schema's refuses: its refusal shows the schema passed, with no write. */
+  const otherColumns = () => copyBackup({ manifest: m => ({ ...m, tables: m.tables.map(t => (t.name === 'settings' ? { ...t, columns: [...t.columns, 'extra'] } : t)) }) })
+
+  it('records each object of the source, and none of D1\'s, SQLite\'s or a search index\'s shadow tables', () => {
+    const names = good.schema!.map(o => `${o.type} ${o.name}`)
+    expect(names).toContain('table audit_log')
+    expect(names).toContain('trigger audit_log_no_delete')
+    const virtual = good.derived.map(d => d.name)
+    expect(virtual.length).toBeGreaterThan(0)
+    for (const v of virtual) expect(names).toContain(`table ${v}`)
+    expect(good.schema!.filter(o => /^(d1_migrations|sqlite_|_cf_)/.test(o.name) || (o.type === 'table' && virtual.some(v => o.name.startsWith(`${v}_`))))).toEqual([])
+  })
+
+  it('refuses a target with its triggers and indexes dropped, naming them', async () => {
+    const all = await extras()
+    expect(all.map(o => o.name)).toContain('audit_log_no_delete')
+    for (const o of all) await drop(o)
+    try {
+      const r = await expectRefused(good.backupId, /^schema_mismatch: missing on the target \[index /)
+      expect(r.reason).toContain(`and ${all.length - 10} more]`)
+    } finally {
+      for (const o of all) await make(o.sql)
+    }
+  })
+
+  it('takes a target whose triggers and indexes were made in another order, spaced and commented otherwise', async () => {
+    const all = await extras()
+    for (const o of all) await drop(o)
+    for (const o of [...all].reverse()) await make(o.sql.replace(/^(CREATE(?: UNIQUE)? (?:INDEX|TRIGGER)) /, '$1\n\t/* edited */   ').replaceAll('(', ' ( '))
+    try {
+      expect((await extras()).map(o => o.sql)).not.toEqual(all.map(o => o.sql))
+      await expectRefused(await otherColumns(), /^columns_mismatch: settings/)
+    } finally {
+      for (const o of all) await drop(o)
+      for (const o of all) await make(o.sql)
+    }
+  })
+
+  test.prop([fc.nat(), fc.boolean()], { numRuns: 20 })('refuses one dropped or altered trigger or index, naming it', async (pick, alter) => {
+    const all = await extras()
+    const o = all[pick % all.length]
+    const column = await e.RESTORE_DB.prepare('SELECT name FROM pragma_table_info(?) LIMIT 1').bind(o.tbl_name).first<string>('name')
+    await drop(o)
+    if (alter) await make(o.type === 'index' ? `CREATE INDEX ${o.name} ON ${o.tbl_name} (${column}) WHERE 0` : `CREATE TRIGGER ${o.name} BEFORE DELETE ON ${o.tbl_name} BEGIN SELECT 1; END`)
+    try {
+      const r = await expectRefused(good.backupId, /^schema_mismatch/)
+      expect(r.reason).toBe(`schema_mismatch: ${alter ? 'different' : 'missing'} on the target [${o.type} ${o.name}]`)
+    } finally {
+      if (alter) await drop(o)
+      await make(o.sql)
+    }
+  })
+
+  it('checks a backup without a fingerprint by its migrations and columns only', async () => {
+    const [o] = await extras()
+    await drop(o)
+    try {
+      await expectRefused(await copyBackup({ manifest: m => { const { schema: _, ...rest } = m; return { ...rest, tables: rest.tables.map(t => (t.name === 'settings' ? { ...t, columns: [...t.columns, 'extra'] } : t)) } } }), /^columns_mismatch: settings/)
+    } finally {
+      await make(o.sql)
+    }
   })
 })
 
