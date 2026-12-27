@@ -159,6 +159,17 @@ describe('a question the agent asked and its answer are part of the past chat', 
     expect((await found(ME, 'seventeen'))[0]!.snippet).toBe('Question card: "How many crates?" The person answered: "**Seventeen**"')
   })
 
+  it('search shows two of a card\'s matching questions and counts the rest', async () => {
+    const steps = ['Which awning?', 'Which awning rail?', 'Which awning cloth?', 'Which awning crank?']
+    await ask(5, `${QUESTIONS}_t0`, steps[0]!, 'Teal', {
+      steps: JSON.stringify(steps.map(question => ({ question, options: ['Teal', 'Rust'] }))),
+      answers: JSON.stringify(['Teal', 'Rust', 'Teal', 'Rust']),
+    })
+    const [hit] = await found(ME, 'awning')
+    await db.prepare("DELETE FROM questions WHERE tool_use_id = 'tu_5'").run()
+    expect(hit!.snippet).toBe('Question card: "Which **awning**?" The person answered: "Teal"; "Which **awning** rail?" The person answered: "Rust"; and 2 more')
+  })
+
   it('a card that matches does not take the only place from a message', async () => {
     const hits = await historyStore({ db }).search(ME, 'boxes', { afterMs: null, beforeMs: null, limit: 1 })
     expect(hits.map(h => h.messageId)).toEqual([`${QUESTIONS}.0`])

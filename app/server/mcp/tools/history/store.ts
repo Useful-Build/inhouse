@@ -99,7 +99,7 @@ function clipped(marked: string): string {
   return JSON.stringify(`${from > 0 ? '…' : ''}${cut.replaceAll(OPEN, '**').replaceAll(CLOSE, '**')}${from + 160 < chars.length ? '…' : ''}`)
 }
 
-/** The questions of a card that matched, each beside its own answer. */
+/** The first two questions of a card that matched, each beside its own answer, and how many more did. */
 function cardSnippet(card: CardWords, asked: string, answered: string | null): string {
   const questions = partsOf(asked, stepsOf(card).map(s => s.question))
   const given = answersOf(card)
@@ -109,7 +109,9 @@ function cardSnippet(card: CardWords, asked: string, answered: string | null): s
     if (!q.includes(OPEN) && !a?.includes(OPEN)) return []
     return [`${clipped(q)} ${a === undefined ? 'Never answered.' : `The person answered: ${clipped(a)}`}`]
   })
-  return `Question card: ${pairs.join('; ')}`
+  // A loose query matches most of a card: the rest is read with the chat.
+  const more = pairs.length > 2 ? `; and ${pairs.length - 2} more` : ''
+  return `Question card: ${pairs.slice(0, 2).join('; ')}${more}`
 }
 
 /**
