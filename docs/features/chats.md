@@ -2259,8 +2259,8 @@ Chat: a follow-up reuses the chat's session process
             ends the process). One difference from a fresh process: the shell's folder carries
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
             16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process (a waiting one ends at its
-            30 minutes, and one with 5 or less left at an answer's end ends there while sessions may be started ahead, so the
-            next one is up before the next message). Off (the Worker's switch, read on
+            30 minutes; one with 5 or less left at an answer's end still takes a message already waiting, and while sessions
+            may be started ahead the ask after the answer replaces it, so the next one is up before the next message). Off (the Worker's switch, read on
             every start): as before from the chat's next message
   Covered:  runner/test/run/keep.test.ts (take, fresh on a changed setting or ceiling, a requeue, another chat, no token
             between turns, a call or a word while idle, failed and deferred turns, both switches off, the idle limit, the
@@ -2274,7 +2274,7 @@ Chat: a follow-up reuses the chat's session process
             once and its missing tools kept, the session's check against it), server/egress/tools-list-counts.test.ts (a short
             write list marked and not kept for the turn), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
             tool gained offered, a changed entry not reaching the model on a reconnect, a fresh process without the tool
-            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old, ended at its age limit and a start in that same tick),
+            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old, ended at its age limit and a start in that same tick, one near its limit taken by the next start or replaced by a spare ask),
             runner/test/session/keep.test.ts (the launch and checkpoint rules, the caps after a turn, properties), runner/test/run/session-kept.test.ts
             (one query, the budget, `maxTurns`, per-turn cost, limits, files (and runner/test/files/sweep.test.ts), tool calls, live words and timing, the tool
             servers' reconnect against the root's lists, what ends it), runner/test/store/kept-turns.test.ts (each checkpoint its own turn's, the
@@ -2321,7 +2321,8 @@ Chat: a chat's session starts before its next message
             each list once and reconnects what differs. A started chat's page says its own id the same way (on open and on the first key), and every
             released answer of a person's own message (with the session kept) asks too: the Worker sends a resumed spare
             (the chat's session and checkpoint) for the caller's own chat with no turn in flight and a checkpoint, and
-            the runner starts it only when it holds no kept process for the chat (`chat_busy` otherwise, the usual case),
+            the runner starts it only when it holds no kept process for the chat, or one with 5 minutes or less of its 30 left
+            at its answer's end, which it ends for it (`chat_busy` otherwise, the usual case),
             so a kept session that reached its turn, age or budget cap doesn't make the next send start fresh. Its
             prestart token also reads that chat's own transcript (load and list, never append: the SDK loads a resumed
             transcript before it starts the CLI). Only the next resume on that very checkpoint takes it; it waits as long
@@ -2348,7 +2349,8 @@ Chat: a chat's session starts before its next message
             on the checkpoint the next start uses; refused for another person's chat, a deleted one, a turn in flight,
             no checkpoint; only a person's own message with the session kept), runner/test/run/spare.test.ts (its start-up
             resumes and stays quiet, the next resume takes it with its tools connected and continues the transcript;
-            another checkpoint never takes it; a chat in use past its process's 30 minutes starts none when a message comes), spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
+            another checkpoint never takes it; a chat in use past its process's 30 minutes starts none when a message comes; a process near that limit takes a
+            waiting message, and an ask replaces it), spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
             CLI's resumed start-up in runner/test/store/spare-startup.test.ts, src/state/prestart.test.ts (a started chat
             says its id)
   Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by

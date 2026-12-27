@@ -166,7 +166,9 @@ export class ShopifyWriteCore {
     config: ShopifyConfig,
     upstream: Upstream,
     need: readonly ShopifyWriteScope[],
-  ): Promise<{ ok: true; token: string; envelope: Envelope; scopes: string[] } | { ok: false; code: HubErrorCode; detail?: string }> {
+  ): Promise<{ ok: true; token: string; envelope: Envelope; scopes: string[] } | { ok: false; code: HubErrorCode; detail?: string; saved?: number }> {
+    // `#tokensSaved` as this call's own grant left it: a failure after it is this call's, not another caller's new token.
+    let saved: number | undefined
     for (let attempt = 0; attempt < 2; attempt++) {
       const r = this.#read()
       // The second look follows a new grant: nothing more to ask Shopify for, so what it gave is what there is.
@@ -178,11 +180,12 @@ export class ShopifyWriteCore {
         }
       }
       const g = await this.#grant(ring, config, upstream)
-      if (!g.ok) return g
+      if (!g.ok) return { ...g, saved }
+      saved = this.#tokensSaved
       const granted = this.#read()
       if (need.length > 0 && granted !== undefined && !need.some(s => granted.scopes.includes(s))) return { ok: false, code: 'scope_mismatch', detail: `missing ${need[0]}` }
     }
-    return { ok: false, code: 'upstream_unavailable' }
+    return { ok: false, code: 'upstream_unavailable', saved }
   }
 
   /**
@@ -295,7 +298,10 @@ export class ShopifyWriteCore {
       if (!ring.ok) return unread()
       const upstream = await this.#d.upstream()
       const acquired = await this.#acquire(ring.ring, config, upstream, [])
-      if (!acquired.ok) return unread()
+      if (!acquired.ok) {
+        saved = acquired.saved ?? saved
+        return unread()
+      }
       saved = this.#tokensSaved
       const answer = await postMutation(upstream, config, acquired.token, { query: SHOP_CURRENCY_QUERY, variables: {} }, this.#d.writeTimeoutMs)
       if (!answer.ok) {

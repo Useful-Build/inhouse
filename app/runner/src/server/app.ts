@@ -371,7 +371,10 @@ export function createRoot(deps: RootDeps): Root {
     try {
       await admit(live, config, runToken, res)
     } catch (e) {
-      // A throw outside admit's own handling: the run never reached its lifecycle, so it is listed no more (the server answers 500).
+      // A throw outside admit's own handling: the run never reached its lifecycle, so it is listed no more (the server
+      // answers 500). A process it had taken is its alone: ended and released first, so the chat frees only after.
+      const taken = live.taken
+      if (taken !== null) await abandon(live).then(() => release(live, taken.user))
       unlist(live)
       throw e
     } finally {
@@ -400,7 +403,7 @@ export function createRoot(deps: RootDeps): Root {
     }
     // The chat's kept process or spare, when it can serve this start; one that can't is ended (and its user released) first.
     const keepNow = deps.sessionKeep === true && keepable(config)
-    live.taken = notes.take(kept, live, config, live.protocol, keepNow, { kept: deps.sessionKeep === true, spare: deps.sessionPrestart === true })
+    notes.take(kept, live, config, live.protocol, keepNow, { kept: deps.sessionKeep === true, spare: deps.sessionPrestart === true })
     try {
       await kept.settled(config.chatId)
       user = live.taken?.user ?? (await allocate(config.chatId))
@@ -648,16 +651,17 @@ export function createRoot(deps: RootDeps): Root {
   }
 
   /** What a clean turn's process would be kept with; null when it can't be kept (stopping, no checkpoint, its cap). */
-  function keptState(live: LiveRun, config: RunConfig, handle: SessionHandle, spawnedAt: number, lists: KeptLists) {
+  function keptState(live: LiveRun, config: RunConfig, handle: SessionHandle, spawnedAt: number, lists: KeptLists, minLeftMs?: number) {
     if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return null
-    return keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now(), lists, minLeftMs: deps.sessionPrestart === true ? KEEP_MIN_LEFT_MS : 0 })
+    return keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now(), lists, minLeftMs })
   }
 
   /** Keeps the run's idle process for the chat's next start; false when it can't be kept any more. */
   function park(live: LiveRun, config: RunConfig, user: SessionUser, handle: SessionHandle, spawnedAt: number, lists: KeptLists): boolean {
     const state = keptState(live, config, handle, spawnedAt, lists)
     if (state === null) return false
-    kept.park({ chatId: config.chatId, person: chats.get(config.chatId), runId: live.runId, user, handle, state })
+    const replaceable = deps.sessionPrestart === true && keptState(live, config, handle, spawnedAt, lists, KEEP_MIN_LEFT_MS) === null
+    kept.park({ chatId: config.chatId, person: chats.get(config.chatId), runId: live.runId, user, handle, state, replaceable })
     // The process is the kept table's now: nothing of this run reaches it any more.
     live.handle = null
     return true

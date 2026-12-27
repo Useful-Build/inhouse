@@ -154,7 +154,7 @@ The Worker asks for it on each run (`COLD_WHY_HEADER`); a run whose Worker didn'
 The top-level `prestart` (only with `SESSION_PRESTART` on) says what became of the chat's last signal since its last turn
 (for up to 15 minutes) at the Worker: `none` (no signal reached it), `in_flight` (its checks hadn't finished), or the outcome
 (`started`, `rate_limited`, `refused`, `busy`, `model_off`, `unbuildable`, `no_runner`, `not_running`, `protocol`,
-`no_route`, `full`, `chat_busy`, `stopping`, `failed`, `off`). On the container side, `container.spare_why` is why a first
+`no_route`, `full`, `chat_busy`, `stopping`, `failed`). On the container side, `container.spare_why` is why a first
 run took no spare (`none`: none was there, `setup_failed`, `dead`, `off`, `another_launch`, `another_keep`,
 `not_first_run`) and `container.launch_differs` names the start fields that differed on `another_launch` (field names
 of letters only, the first 16 sorted; `unknown` when none is left; the runner also logs `spare_launch_differs` with the

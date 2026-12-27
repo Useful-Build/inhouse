@@ -1,6 +1,6 @@
 // `POST /spares` (the `SESSION_PRESTART` switch, `SPEED_VERSION` only): the Worker asks for a chat's session process ahead
 // of its next message: a new chat's, or a started chat's resumed from its checkpoint (`expect`), which a chat whose kept
-// process is still here never gets (`chat_busy`). The root answers at once, then sets the spare up in the background: a session user of its
+// process is still here gets only when that one is `replaceable` (src/server/kept.ts; otherwise `chat_busy`). The root answers at once, then sets the spare up in the background: a session user of its
 // own (the pool is asked once, and never ends a waiting process for it), the brand's skills, the process, and on its `ready`
 // the launch instead of a run (src/server/session-host.ts `spare`). The Worker's prestart token (`PRESTART_TOKEN_HEADER`,
 // absent from an older Worker) goes with the spare into the table, so its CLI's tool servers connect at start-up under
@@ -75,6 +75,8 @@ export function createSpares(deps: {
   /** Sets the spare up; true once it is in the kept table. */
   async function setUp(id: string, launch: SpareStart, person: Person, protocol: number, token: string | null, stamp: string | null): Promise<boolean> {
     const { chatId } = launch
+    // A kept process this spare replaces holds the chat's session user: gone and released before it is asked for.
+    await deps.kept.settled(chatId)
     let user: SessionUser
     try {
       user = await deps.users.allocate(chatId)
