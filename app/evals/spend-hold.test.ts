@@ -17,12 +17,12 @@ describe('the S-45 spend-hold measurement', () => {
   })
 
   it('raw cost and the minimum reservable balance are apart, the balance rounded up to the $0.05 extend unit', () => {
-    // [raw, balance, raw at the floor, balance clamped]
+    // [raw, balance, raw at the 8,192-token floor, balance clamped]
     const pick = (r: Row) => [r.call, r.minBalance, r.callAtFloor, r.minBalanceWithClamp]
-    expect(pick(at('Max', 20_000))).toEqual([1.48, 1.5, 0.28, 0.3])
-    expect(pick(at('Smart', 20_000))).toEqual([0.74, 0.75, 0.14, 0.25])
-    expect(pick(at('Fast', 20_000))).toEqual([0.37, 0.4, 0.07, 0.25])
-    expect(pick(at('Max', 200_000))).toEqual([3.28, 3.3, 2.08, 2.1])
+    expect(pick(at('Max', 20_000))).toEqual([1.48, 1.5, 0.53, 0.55])
+    expect(pick(at('Smart', 20_000))).toEqual([0.74, 0.75, 0.26, 0.3])
+    expect(pick(at('Fast', 20_000))).toEqual([0.37, 0.4, 0.13, 0.25])
+    expect(pick(at('Max', 200_000))).toEqual([3.28, 3.3, 2.33, 2.35])
     // Web search is never clamped: its balance is the full worst case's (one search held at 25,000 tokens and its fee).
     expect(at('Fast', 20_000).minBalanceWithSearch).toBe(0.45)
   })

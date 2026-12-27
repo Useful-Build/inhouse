@@ -14,9 +14,10 @@ import type { InputRate, PriceModifiers } from './pricing.ts'
 export const MAX_OUTPUT_TOKENS = 32_000
 /**
  * The lowest `max_tokens` a call is clamped down to when its worst case doesn't fit what's left under the cap:
- * below it the call is sent as asked and refused, rather than started with too little room to answer.
+ * below it the call is sent as asked and refused, rather than started with too little room to answer. A thinking
+ * model needs room for its thinking and its answer, so a lower floor can leave an answer silently short.
  */
-export const MIN_CLAMPED_OUTPUT_TOKENS = 2_048
+export const MIN_CLAMPED_OUTPUT_TOKENS = 8_192
 /**
  * The most web searches one call may make (`max_uses` clamped down to it, and set to it when absent). One, so a call
  * that may search holds a bounded amount: its search is held at `SEARCH_INPUT_ALLOWANCE` and the whole hold must fit
