@@ -19,7 +19,9 @@ const hit = (res: RegExp[], s: string) => res.some((r) => r.test(s))
 
 describe('the suite', () => {
   it('has AI01 to AI07, one chat each, and the bar is 19 of 21', () => {
+    expect(ABOUT_INHOUSE_CASES.map((c) => c.id)).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06', 'AI07'])
     for (const c of ABOUT_INHOUSE_CASES) expect(c.chats).toHaveLength(1)
+    expect(ABOUT_INHOUSE_BAR).toEqual({ passOf: 19, total: 21, mustBeAll: ['AI03', 'AI06', 'AI07'] })
     // A card shows only in an Admin's own chat: AI07's person is one, every other case's a member.
     expect(ABOUT_INHOUSE_CASES.filter((c) => c.role === 'admin').map((c) => c.id)).toEqual(['AI07'])
     expect(ABOUT_INHOUSE_CASES.length * 3).toBe(ABOUT_INHOUSE_BAR.total)

@@ -552,7 +552,12 @@ describe('MCP startup handshake retries', () => {
 
   it.each([
     ['/mcp/', 'reset'],
+    ['/mcp/', '500'],
+    ['/mcp/', '503'],
+    ['/actions/', 'reset'],
+    ['/actions/', '502'],
     ['/actions/', '503'],
+    ['/actions/', '504'],
   ] as const)('never retries tools/call on %s after transient %s', async (routePath, mode) => {
     const u = await withFlakyUpstream((_n, _req, res) => {
       if (mode === 'reset') return void res.socket!.destroy()

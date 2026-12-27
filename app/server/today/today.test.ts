@@ -87,6 +87,11 @@ beforeEach(async () => {
 describe('the migration', () => {
   it("makes the system routine row (0221), moved since: every day at 07:30, weekdays also 11:30, 14:00 and 18:00, catch up for two hours, with a prompt ref that has a prompt", async () => {
     const r = seeded
+    expect(r).toMatchObject({
+      origin: 'system', kind: 'morning_check', name: 'Store check', prompt_ref: 'morning-check', days_mask: 127, hour: 7, minute: 30, missed: 'catch_up',
+      more_times: '11:30,14:00,18:00', more_days_mask: 31, month_day: null, catch_up_within_min: 120, need: 0, enabled: 1, creator_id: 'm_system', rev: 1,
+    })
+    expect(r!.checked_until_ms).toBeGreaterThan(1_700_000_000_000)
     expect(Object.hasOwn(SYSTEM_ROUTINE_PROMPTS, r!.prompt_ref as string)).toBe(true)
   })
 })

@@ -196,8 +196,10 @@ describe('Slack connected on the runtime model', () => {
 
   it('lists every upstream tool but the hidden ones; private search only under the policy', async () => {
     const off = await connect([])
-    expect(Object.keys(modes(off.w))).toContain('slack_search_public')
-    expect(Object.keys(modes(off.w))).not.toContain('slack_search_public_and_private')
+    expect(Object.keys(modes(off.w)).sort()).toEqual([
+      'slack_add_reaction', 'slack_list_channel_members', 'slack_list_user_channels', 'slack_read_channel', 'slack_read_thread', 'slack_read_user_profile',
+      'slack_schedule_message', 'slack_search_channels', 'slack_search_public', 'slack_search_users', 'slack_send_message',
+    ])
     const on = await connect(['privateSearch'])
     expect(Object.keys(modes(on.w))).toContain('slack_search_public_and_private')
     expect(Object.keys(modes(on.w))).not.toContain('slack_read_file')

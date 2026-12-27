@@ -12,7 +12,7 @@
 //     the error reasons the client reads.
 import { describe, expect, it } from 'vitest'
 import {
-  ActionCardSchema, ActionItemsPageSchema, ActionItemsQuerySchema, AnswerActionInputSchema,
+  ACTION_ITEMS_PAGE, ActionCardSchema, ActionItemsPageSchema, ActionItemsQuerySchema, AnswerActionInputSchema, BATCH_FIRST_LINES, BATCH_ITEMS_MAX,
   ResolveActionInputSchema,
 } from './actions.ts'
 import { BULK_THRESHOLD_MAX, CeilingListSchema, CeilingRowSchema, LIMIT_MAX, UpdateCeilingInputSchema } from './ceiling.ts'
@@ -51,11 +51,22 @@ describe('the batch card (1, 2)', () => {
       expect(ActionCardSchema.safeParse({ ...card, approverKind }).success, approverKind).toBe(false)
   })
   it('holds at most 500 items and the first 10 lines', () => {
+    expect(BATCH_ITEMS_MAX).toBe(500)
+    expect(BATCH_FIRST_LINES).toBe(10)
+    expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, itemCount: 500 } }).success).toBe(true)
+    expect(ActionCardSchema.safeParse({ ...card, batch: { itemCount: 0, firstLines: [], firstRows: [], heads: HEADS, totals: { records: 0, units: 0, unitsLabel: 'orders' } } }).success).toBe(true)
+    for (const itemCount of [-1, 501, 1.5]) expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, itemCount } }).success, String(itemCount)).toBe(false)
+    expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, firstLines: [...batch.firstLines, 'one more'] } }).success).toBe(false)
+    // The same first items as rows, at most 10, each with its record and change; and the rows' heads.
+    expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, firstRows: [...batch.firstRows, { ref: '#1', change: 'add VIP' }] } }).success).toBe(false)
     expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, firstRows: [{ ref: '#1' }] } }).success).toBe(false)
+    expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, firstRows: [{ ref: 'Item 1', change: 'Location 6', amount: '+20' }] } }).success).toBe(true)
     // A list has no heads; a table's heads name all three columns.
     const { heads: _h, ...headless } = batch
     expect(ActionCardSchema.safeParse({ ...card, batch: headless }).success).toBe(true)
     expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, heads: { ref: 'Item', change: 'Where' } } }).success).toBe(false)
+    expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, totals: { records: 450, units: -1, unitsLabel: 'orders' } } }).success).toBe(false)
+    expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, totals: { records: 450, units: 450 } } }).success).toBe(false)
   })
 })
 
@@ -69,6 +80,9 @@ describe('the answer (3)', () => {
     const ok = (v: unknown) => AnswerActionInputSchema.safeParse(v).success
     expect(ok({ choice: 'approve', ifRev: 1, upTo: 120 })).toBe(false)
     expect(ok({ choice: 'approve', ifRev: 1, totals: { records: 120, units: 120 } })).toBe(false)
+    for (const upTo of [0, 501, 2.5, '120']) expect(ok({ choice: 'approve', ifRev: 1, upTo, totals: { records: 1, units: 1 } }), String(upTo)).toBe(false)
+    expect(ok({ choice: 'approve', ifRev: 1, upTo: 2, totals: { records: 2, units: 2, amount: 5 } })).toBe(false)
+    expect(ok({ choice: 'approve', ifRev: 1, upTo: 2, totals: { records: 2 } })).toBe(false)
     expect(ok({ choice: 'approve', ifRev: 1, upTo: 2, totals: { records: 2, units: 2 }, items: [1, 2] })).toBe(false)
   })
 })
@@ -76,7 +90,13 @@ describe('the answer (3)', () => {
 describe('the items page (4)', () => {
   const item = { n: 11, line: 'Order 1011 (store-a): add VIP', row: { ref: '#1011', change: 'add VIP' }, state: 'pending' }
   it('pages 100 items at a time after a position', () => {
+    expect(ACTION_ITEMS_PAGE).toBe(100)
+    expect(ActionItemsPageSchema.safeParse({ items: Array.from({ length: 100 }, (_, i) => ({ ...item, n: i + 1 })), next: 100 }).success).toBe(true)
     expect(ActionItemsPageSchema.safeParse({ items: [{ ...item, state: 'sent', result: 'Sent. #1011: VIP' }] }).success).toBe(true)
+    expect(ActionItemsPageSchema.safeParse({ items: Array.from({ length: 101 }, (_, i) => ({ ...item, n: i + 1 })) }).success).toBe(false)
+    for (const state of ['waiting', 'approved', 'moved']) expect(ActionItemsPageSchema.safeParse({ items: [{ ...item, state }] }).success, state).toBe(false)
+    expect(ActionItemsPageSchema.safeParse({ items: [{ ...item, n: 0 }] }).success).toBe(false)
+    expect(ActionItemsPageSchema.safeParse({ items: [], next: 0 }).success).toBe(false)
     // Every item carries its row.
     const { row: _r, ...rowless } = item
     expect(ActionItemsPageSchema.safeParse({ items: [rowless] }).success).toBe(false)
@@ -120,6 +140,9 @@ describe('the ceiling (6)', () => {
     expect(CeilingRowSchema.safeParse(refund).success).toBe(true)
     expect(CeilingRowSchema.safeParse({ ...refund, measure: { kind: 'money', currency: null } }).success).toBe(true)
     for (const currency of ['usd', 'US', '$']) expect(CeilingRowSchema.safeParse({ ...refund, measure: { kind: 'money', currency } }).success, currency).toBe(false)
+    expect(CeilingRowSchema.safeParse({ ...refund, measure: { kind: 'money', label: 'dollars' } }).success).toBe(false)
+    expect(CeilingRowSchema.safeParse({ ...refund, applies: undefined }).success).toBe(false)
+    expect(CeilingListSchema.safeParse({ items: [row] }).success).toBe(false)
   })
   it('takes a change inside the bounds 0760 checks, with the revision it read', () => {
     const ok = (v: unknown) => UpdateCeilingInputSchema.safeParse(v).success
@@ -140,6 +163,7 @@ describe('item resolve, withdraw and refusals (7)', () => {
   it('resolves a batch item by its position, or a single action without one', () => {
     expect(ResolveActionInputSchema.safeParse({ outcome: 'sent', ifRev: 2 }).success).toBe(true)
     expect(ResolveActionInputSchema.safeParse({ outcome: 'failed', ifRev: 2, item: 11 }).success).toBe(true)
+    for (const item of [0, 501, 1.5, '11']) expect(ResolveActionInputSchema.safeParse({ outcome: 'failed', ifRev: 2, item }).success, String(item)).toBe(false)
     expect(ResolveActionInputSchema.safeParse({ outcome: 'failed', ifRev: 2, items: [11] }).success).toBe(false)
   })
   it('lets the client read the refusals M3 sends', () => {

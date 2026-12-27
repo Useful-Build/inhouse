@@ -212,12 +212,13 @@ describe('runSession', () => {
   // The `actions` server is there only when the run config's `actions` is true; absent or false, the
   // session has the two servers it has today.
   it.each([
+    [undefined, false],
     [false, false],
     [true, true],
   ])('the actions server (proxy /actions/) with actions %s: present %s', async (actions, present) => {
     const q = fakeQuery([assistant, result])
     const h = harness(q.query, testQueryGuards, { env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' } })
-    h.deliver({ type: 'run', config: config({ actions }) })
+    h.deliver({ type: 'run', config: config(actions === undefined ? {} : { actions }) })
     await h.done
     const servers = q.calls[0]!.options.mcpServers as Record<string, unknown>
     expect(Object.keys(servers).sort()).toEqual(present ? ['actions', 'apps', 'inhouse'] : ['apps', 'inhouse'])

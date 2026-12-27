@@ -220,12 +220,19 @@ describe('shopify.inventory.restock and .reduce', () => {
     const w = world()
     for (const [key, args] of [
       ['shopify.inventory.restock', restock({ quantity: 0 })],
+      ['shopify.inventory.restock', restock({ quantity: -3 })],
+      ['shopify.inventory.restock', restock({ quantity: 2.5 })],
       ['shopify.inventory.restock', restock({ quantity: 1_000_001 })],
       ['shopify.inventory.restock', restock({ reason: 'damaged' })],
       ['shopify.inventory.restock', restock({ reason: 'movement_created' })],
+      ['shopify.inventory.restock', restock({ reason: undefined })],
       ['shopify.inventory.restock', restock({ inventoryItemId: 'gid://shopify/ProductVariant/8001' })],
       ['shopify.inventory.restock', restock({ locationId: '601' })],
+      ['shopify.inventory.restock', restock({ changeFromQuantity: 10 })],
+      ['shopify.inventory.restock', restock({ delta: 20 })],
       ['shopify.inventory.reduce', reduce({ reason: 'restock' })],
+      ['shopify.inventory.reduce', reduce({ reason: undefined })],
+      ['shopify.inventory.reduce', reduce({ quantity: -3 })],
     ] as const) {
       expect(await w.run(req(key, args)), JSON.stringify(args)).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
     }
@@ -456,6 +463,7 @@ describe('shopify.refund.create', () => {
       refund({ amount: { minor: 0, currency: 'USD' } }),
       refund({ amount: { minor: 24.9, currency: 'USD' } }),
       refund({ amount: { minor: 2490 } }),
+      refund({ amount: 2490 }),
       refund({ lines: [] }),
       refund({ lines: [], shippingMinor: 0 }),
       refund({ lines: [], shippingMinor: 500, restock: true, amount: { minor: 500, currency: 'USD' } }),
@@ -463,6 +471,10 @@ describe('shopify.refund.create', () => {
       refund({ lines: [{ lineItemId: LINE(90011), quantity: 0 }] }),
       refund({ lines: [{ lineItemId: 'gid://shopify/Order/90011', quantity: 1 }] }),
       refund({ shippingMinor: -1 }),
+      refund({ restock: 'yes' }),
+      refund({ notifyCustomer: undefined }),
+      refund({ transactions: [] }),
+      refund({ note: 'promised' }),
       refund({ orderId: 'gid://shopify/Order/0' }),
     ]) {
       expect(await w.run(req('shopify.refund.create', args)), JSON.stringify(args)).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })

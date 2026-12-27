@@ -74,6 +74,7 @@ describe('the rules (failures 1 to 4)', () => {
   it('registers a personal connection\'s owner as a person key that a deletion keeps, and runs the questions part for the admin answers', () => {
     expect(entry('tool_connections').personKeys).toEqual(['owner'])
     expect(keptOf(deletionRules.tool_connections)).toEqual(['owner'])
+    expect(deletionRules.questions).toEqual(expect.objectContaining({ action: 'custom', deletes: ['asked_of'], kept: ['answered_by'] }))
   })
 
   it('deletes memories by their owner and keeps their other person columns', () => {

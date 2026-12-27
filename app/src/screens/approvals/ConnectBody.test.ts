@@ -257,7 +257,10 @@ describe('who may connect', () => {
     expect(host.textContent).toContain('An Admin chose Connect.')
   })
   test('settled cards offer nothing', async () => {
-    await show(card({ state: 'expired' }))
+    await show(card({ state: 'answered', answer: 'Connect', answeredBy: 'm_Other', answeredAt: instant(2000) }))
+    expect(buttons()).toEqual([])
+    expect(host.textContent).toContain('An Admin chose Connect.')
+    await act(async () => root.render(createElement(QuestionCard, { key: 'x', question: card({ state: 'expired' }) })))
     expect(buttons()).toEqual([])
   })
 })

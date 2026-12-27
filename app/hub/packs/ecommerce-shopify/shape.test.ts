@@ -166,9 +166,13 @@ describe('money', () => {
   )
 
   it.each([
+    ['0.0', 'JPY', 0],
+    ['1500.0', 'JPY', 1500],
     ['1500.00', 'JPY', 1500],
     ['-3.000', 'JPY', -3],
+    ['11.5', 'USD', 1150],
     ['11.50', 'USD', 1150],
+    ['11.500', 'USD', 1150],
     ['0.100', 'KWD', 100],
   ])('accepts Shopify\'s %s %s as %d minor', (amount, currency, minor) => {
     expect(money(amount, currency)).toEqual({ minor, currency })
@@ -184,9 +188,14 @@ describe('money', () => {
   it.each([
     ['1.234', 'USD'],
     ['1.5', 'JPY'],
+    ['1500.01', 'JPY'],
+    ['11.501', 'USD'],
     ['abc', 'USD'],
     ['1e5', 'USD'],
+    ['', 'USD'],
     ['1.00', 'usd'],
+    ['90071992547409.92', 'USD'],
+    [' 1.00', 'USD'],
   ])('refuses %s %s', (amount, currency) => {
     expect(() => money(amount, currency)).toThrow(MapError)
   })

@@ -89,6 +89,9 @@ test('delete and restore take 1 to 50 of the caller\'s own chats, all or nothing
   expect(ids(await list(request, dana))).toContain(a)
   expect(ids(await list(request, dana))).not.toContain(b)
   expectError(await call(request, leo, 'POST', '/api/chats/restore', { json: { ids: [b] } }), 404, 'not_found')
+  // The size rule: 0 and 51 ids are 400.
+  expectError(await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: [] } }), 400, 'invalid')
+  expectError(await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: Array.from({ length: 51 }, newChatId) } }), 400, 'invalid')
   expect(ids(await list(request, leo))).toContain(foreign)
 })
 

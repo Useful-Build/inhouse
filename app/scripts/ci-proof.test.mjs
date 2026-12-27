@@ -289,6 +289,9 @@ describe("idsRun: only a passed PR run that tested exactly the base's tree lends
   })
   test('a run that passed on a re-run, or without exactly one list, is refused', async () => {
     await refused("it's on attempt 2", { run_attempt: 2 })
+    const list = { name: 'test-ids', expired: false }
+    await refused('no unexpired test-ids', {}, { ids: { 7: [{ ...list, expired: true }] } })
+    await refused('2 unexpired test-ids', {}, { ids: { 7: [list, list] } })
   })
   test("a list the run didn't make itself is refused: a proven run carries the list of its proof, which may have been re-run", async () => {
     const proven = fleetJobs().map(j => (j.name === 'inventory' ? { ...j, conclusion: 'skipped' } : j))

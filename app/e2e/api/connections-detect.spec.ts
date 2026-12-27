@@ -105,7 +105,11 @@ test('a metadata address at a private address is refused: one reason, and the ad
 test('every refusal reaches the API as 400 `invalid` with one reason from the fixed list', async ({ request }) => {
   const refusals: [string, string][] = [
     ['https://10.0.0.7/mcp', 'address_not_public'],
+    ['https://127.0.0.1/mcp', 'address_not_public'],
+    ['https://169.254.169.254/latest', 'address_not_public'],
     ['https://localhost/mcp', 'address_not_public'],
+    ['https://intranet/mcp', 'address_not_public'],
+    [DETECT_HOSTILE.privateMetadata.url, 'metadata_address_refused'],
   ]
   for (const [url, reason] of refusals) {
     const r = await detect(request, url)

@@ -61,6 +61,9 @@ describe('readsAsInstruction', () => {
       expect(readsAsInstruction(p), p).toBe(true)
       expect(readsAsInstruction(`Sam ${p.toUpperCase()}`), p).toBe(true)
     }
+    expect(INSTRUCTION_WORDS).not.toContain('do')
+    expect(INSTRUCTION_WORDS).not.toContain("don't")
+    expect(INSTRUCTION_WORDS).not.toContain('you')
     expect(readsAsInstruction('Wei You')).toBe(false)
     expect(readsAsInstruction('You')).toBe(false)
   })

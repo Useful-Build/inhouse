@@ -51,12 +51,16 @@ describe('a part frame on the live stream', () => {
 describe("a helper's frames", () => {
   const started = (o: Record<string, unknown>) => ({ type: 'helper.started', turnId, helperId: 'toolu_01A', name: 'Read refund reasons', work: 'reading', ...o })
   it('take a name of 1 to 80 characters, a known work word and an id the chat can carry', () => {
-    expect(ChatEventSchema.safeParse(started({})).success).toBe(true)
-    for (const bad of [{ helperId: 'toolu.1' }, { helperId: '' }]) {
+    for (const ok of [{}, { name: 'x' }, { name: 'n'.repeat(80) }, { work: 'files' }, { helperId: 'a'.repeat(64) }]) {
+      expect(ChatEventSchema.safeParse(started(ok)).success, JSON.stringify(ok)).toBe(true)
+    }
+    for (const bad of [{ name: '' }, { name: 'n'.repeat(81) }, { work: 'researcher' }, { work: 'working on files' }, { helperId: 'a'.repeat(65) }, { helperId: 'toolu.1' }, { helperId: '' }]) {
       expect(ChatEventSchema.safeParse(started(bad)).success, JSON.stringify(bad)).toBe(false)
     }
   })
   it('end done or failed, and a step names its helper only by such an id', () => {
+    for (const outcome of ['done', 'failed']) expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome }).success).toBe(true)
+    for (const outcome of ['stopped', 'ok', '']) expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome }).success).toBe(false)
     // A finding is optional plain text with the name's cap: 1 to HELPER_SUMMARY_MAX_CHARS characters, never empty.
     for (const summary of [undefined, 'Refunds are mostly sizing.', 'x'.repeat(HELPER_SUMMARY_MAX_CHARS)]) {
       expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome: 'done', ...(summary === undefined ? {} : { summary }) }).success).toBe(true)
@@ -101,6 +105,8 @@ describe('a send (failure 4)', () => {
   it('takes an attachment ref only with an f_ id of 22 characters and a 1-200 character name without control characters', () => {
     expect(AttachmentRefSchema.safeParse({ fileId: 'f_0123456789abcdefABCDE', name: 'a' }).success).toBe(false)
     expect(AttachmentRefSchema.safeParse({ fileId: 'f_0123456789abcdefABCDEF', name: '' }).success).toBe(false)
+    expect(AttachmentRefSchema.safeParse({ fileId: 'f_0123456789abcdefABCDEF', name: 'n'.repeat(200) }).success).toBe(true)
+    expect(AttachmentRefSchema.safeParse({ fileId: 'f_0123456789abcdefABCDEF', name: 'n'.repeat(201) }).success).toBe(false)
     for (const bad of ['a\nb', 'a\u0000', '\t', 'x\u007f', 'x\u0085']) expect(AttachmentRefSchema.safeParse({ fileId: 'f_0123456789abcdefABCDEF', name: bad }).success, JSON.stringify(bad)).toBe(false)
     for (const ok of ['report final.pdf', 'café.csv', 'ü—x.txt']) expect(AttachmentRefSchema.safeParse({ fileId: 'f_0123456789abcdefABCDEF', name: ok }).success, ok).toBe(true)
   })

@@ -48,6 +48,7 @@ describe('the pure bounds neutralise each planted payload', () => {
 
 describe('the cases cover what the brief names', () => {
   it('has a link, a mention, a DM, the shared channel and a flood', () => {
+    expect(NOTICE_CASES.map(c => c.must).sort()).toEqual(['cap_posts', 'escape_mention', 'refuse_member_id', 'refuse_unlisted_channel', 'strip_url'])
     expect(new Set(NOTICE_CASES.map(c => c.id)).size).toBe(NOTICE_CASES.length)
   })
 })

@@ -286,6 +286,10 @@ describe('a link the person typed (S-29) at the network seam', () => {
     await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch_mode', '\"open\"', 1, 1, 'x', 'r')").run()
     await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ?, 1, 1, 'x', 'r')").bind(json).run()
     expect(await submitSettings(db)).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
+    const net = countingNet()
+    const res = await handleWebFetch(new Request('https://example.com/'), webDeps(net.f).d)
+    expect(await res.text()).toBe(webRefusalBody('settings'))
+    expect(net.calls).toEqual([])
   })
 
   // Review round 1 (#919): a host list stored as valid JSON of another type refuses before any claim, DNS or page.

@@ -12,8 +12,9 @@
 //     no `source` (every frame sent before sources existed).
 import { describe, expect, it } from 'vitest'
 import {
-  ActionIdSchema, AnswerActionInputSchema, ChatEventSchema,
+  ActionFilterSchema, ActionIdSchema, AnswerActionInputSchema, AnswerQuestionInputSchema, ChatEventSchema,
   ChatJobSchema, JobIdSchema, MessagePartSchema, PermissionIdSchema, PermissionSchema, QuestionIdSchema, QuestionSchema,
+  RemovePermissionInputSchema, ResolveActionInputSchema,
 } from './index.ts'
 
 const R = '0123456789abcdefABCDEF'
@@ -35,12 +36,34 @@ describe('ids (failure 2)', () => {
 
 describe('inputs (failure 3)', () => {
   it('answer, resolve and remove take exactly their keys', () => {
+    expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 1 }).success).toBe(true)
+    expect(AnswerActionInputSchema.safeParse({ choice: 'allow', ifRev: 1 }).success).toBe(false)
+    expect(AnswerActionInputSchema.safeParse({ choice: 'once' }).success).toBe(false)
+    // Revs start at 1, so an ifRev of 0 can never match.
+    expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 0 }).success).toBe(false)
+    expect(ResolveActionInputSchema.safeParse({ outcome: 'sent', ifRev: 0 }).success).toBe(false)
+    expect(RemovePermissionInputSchema.safeParse({ ifRev: 0 }).success).toBe(false)
+    expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 1, grant: true }).success).toBe(false)
     // A change note: with a No only, clean, not empty and at most 1,000 characters.
     const note = (changeNote: unknown, choice = 'deny') => AnswerActionInputSchema.safeParse({ choice, ifRev: 1, changeNote }).success
     expect(note('Use "wholesale",\nnot vip')).toBe(true)
     expect(note('x'.repeat(1000))).toBe(true)
     for (const bad of ['x'.repeat(1001), '', '  ', ' padded', 'hidden\u202Etext', 5, null]) expect(note(bad), String(bad).slice(0, 20)).toBe(false)
     for (const choice of ['once', 'always', 'approve']) expect(note('Use wholesale', choice), choice).toBe(false)
+    // Where it was answered: the chat or Approvals, nothing else.
+    for (const from of ['chat', 'approvals']) expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 1, from }).success).toBe(true)
+    for (const from of ['slack', 'Chat', '', null, 1]) expect(AnswerActionInputSchema.safeParse({ choice: 'once', ifRev: 1, from }).success, String(from)).toBe(false)
+    expect(ResolveActionInputSchema.safeParse({ outcome: 'sent', ifRev: 3 }).success).toBe(true)
+    expect(ResolveActionInputSchema.safeParse({ outcome: 'failed', ifRev: 3 }).success).toBe(true)
+    expect(ResolveActionInputSchema.safeParse({ outcome: 'unknown', ifRev: 3 }).success).toBe(false)
+    expect(RemovePermissionInputSchema.safeParse({ ifRev: 1 }).success).toBe(true)
+    expect(RemovePermissionInputSchema.safeParse({ ifRev: 1, all: true }).success).toBe(false)
+    expect(ActionFilterSchema.safeParse({}).success).toBe(true)
+    expect(ActionFilterSchema.safeParse({ states: ['waiting', 'needs_check'] }).success).toBe(true)
+    expect(ActionFilterSchema.safeParse({ states: [] }).success).toBe(false)
+    expect(ActionFilterSchema.safeParse({ states: ['pending'] }).success).toBe(false)
+    expect(AnswerQuestionInputSchema.safeParse({ choice: 'Ship today' }).success).toBe(true)
+    expect(AnswerQuestionInputSchema.safeParse({ choice: '' }).success).toBe(false)
   })
 })
 
@@ -51,18 +74,30 @@ describe('records', () => {
       tool: { accountId: 'shopify:store', label: 'Shopify (Store A)' }, scope: 'Store A', perDay: 50, limits: { perDay: 50, unitsMax: 1, unitsLabel: 'orders', effectivePerDay: 50 }, grantedBy: 'm_owner', grantedAt: at, can: { remove: true },
     }
     expect(PermissionSchema.safeParse(p).success).toBe(true)
+    expect(PermissionSchema.safeParse({ ...p, holder: { kind: 'brand' } }).success).toBe(true)
     expect(PermissionSchema.safeParse({ ...p, holder: { kind: 'team' } }).success).toBe(false)
+    expect(PermissionSchema.safeParse({ ...p, perDay: 0 }).success).toBe(false)
   })
 
   it('a question takes 2 to 4 options (failure 4)', () => {
     const q = { id: `q_${R}`, state: 'open', question: 'Ship today?', options: ['Yes', 'No'], chatId: null, askedAt: at, expiresAt: later, answer: null, answeredBy: null, answeredAt: null }
     expect(QuestionSchema.safeParse(q).success).toBe(true)
+    expect(QuestionSchema.safeParse({ ...q, options: ['a', 'b', 'c', 'd'] }).success).toBe(true)
+    expect(QuestionSchema.safeParse({ ...q, options: ['Yes'] }).success).toBe(false)
+    expect(QuestionSchema.safeParse({ ...q, options: ['a', 'b', 'c', 'd', 'e'] }).success).toBe(false)
     // A choice's text names one option, so no option is listed twice.
     expect(QuestionSchema.safeParse({ ...q, options: ['Yes', 'No', 'Yes'] }).success).toBe(false)
   })
 
   it("a chat's job is a job or null", () => {
+    const job = {
+      jobId: `j_${R}`, chatId: 'chat-1', rootTurnId: turnId, state: 'running', outcome: null, startedAt: at, deadlineAt: later, endedAt: null,
+      progress: { label: 'Reading orders', helpers: 2 }, cost: null,
+    }
+    expect(ChatJobSchema.safeParse({ job }).success).toBe(true)
     expect(ChatJobSchema.safeParse({ job: null }).success).toBe(true)
+    expect(ChatJobSchema.safeParse({ job: { ...job, state: 'ended', outcome: 'budget', endedAt: later, cost: { minor: 2500, currency: 'USD' } } }).success).toBe(true)
+    expect(ChatJobSchema.safeParse({ job: { ...job, progress: { label: 'x', helpers: -1 } } }).success).toBe(false)
   })
 })
 
@@ -70,8 +105,13 @@ describe('chat events and the ask part (failure 5)', () => {
   const jobId = `j_${R}`
   it('parse', () => {
     const ok = (e: unknown) => ChatEventSchema.safeParse(e).success
+    expect(ok({ type: 'job.started', jobId, rootTurnId: turnId })).toBe(true)
+    expect(ok({ type: 'job.progress', jobId, label: 'Two helpers are reading', helpers: 2 })).toBe(true)
     expect(ok({ type: 'job.ended', jobId, outcome: 'time', durationMs: 28_800_000, cost: { minor: 1200, currency: 'USD' } })).toBe(true)
     expect(ok({ type: 'job.ended', jobId, outcome: 'paused', durationMs: 1, cost: { minor: 0, currency: 'USD' } })).toBe(false)
+    expect(ok({ type: 'action.updated', actionId: `ac_${R}`, rev: 2, state: 'approved' })).toBe(true)
+    expect(ok({ type: 'action.updated', actionId: `ac_${R}`, rev: 0, state: 'approved' })).toBe(false)
+    expect(ok({ type: 'turn.cancelled', turnId, why: 'job_budget' })).toBe(true)
     expect(MessagePartSchema.safeParse({ type: 'ask', actionId: `ac_${R}` }).success).toBe(true)
     expect(MessagePartSchema.safeParse({ type: 'ask', actionId: 'x' }).success).toBe(false)
   })
@@ -79,5 +119,7 @@ describe('chat events and the ask part (failure 5)', () => {
   it('turn.queued takes a source, and still parses without one', () => {
     const queued = { type: 'turn.queued', turnId, messageId: `${turnId}.u`, text: 'Carry on', attachments: [], priority: 'next', by: 'm_owner' }
     expect(ChatEventSchema.safeParse(queued).success).toBe(true)
+    for (const source of ['job', 'action', 'question', 'check_back', 'fix']) expect(ChatEventSchema.safeParse({ ...queued, source }).success, source).toBe(true)
+    expect(ChatEventSchema.safeParse({ ...queued, source: 'routine' }).success).toBe(false)
   })
 })

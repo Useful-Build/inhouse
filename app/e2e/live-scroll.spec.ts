@@ -85,7 +85,12 @@ for (const [name, viewport] of ([['desktop', { width: 1440, height: 900 }], ['ph
     // The answer ran on below the view: following would have kept it at the end.
     const end = frames.at(-1)!
     expect(end.below, 'the answer runs on below the view').toBeGreaterThan(100)
+
+    // One tap takes the reader to the end.
     await expect(jump(page)).toBeVisible()
+    await jump(page).click()
+    await expect.poll(() => log(page).evaluate(el => { const v = el.closest('[data-slot=message-scroller-viewport]')!; return v.scrollHeight - v.scrollTop - v.clientHeight })).toBeLessThanOrEqual(1)
+    await expect(jump(page)).toHaveCount(0)
   })
 }
 

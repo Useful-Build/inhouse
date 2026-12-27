@@ -125,7 +125,10 @@ describe('P4 lines (wave-4 PR0)', () => {
   })
 
   it('routine.updated: changed is 1 to 3 of instruction, schedule and missed, each once (failure 7)', () => {
-    for (const changed of [[], ['name'], ['schedule', 'schedule'], 'schedule']) {
+    for (const changed of [['instruction'], ['schedule', 'missed'], ['missed', 'instruction', 'schedule']]) {
+      expect(ok({ action: 'routine.updated', routineId: rt, changed }), changed.join()).toBe(true)
+    }
+    for (const changed of [[], ['name'], ['schedule', 'schedule'], ['instruction', 'schedule', 'missed', 'instruction'], 'schedule']) {
       expect(ok({ action: 'routine.updated', routineId: rt, changed }), String(changed)).toBe(false)
     }
   })
@@ -164,8 +167,12 @@ describe('P4 lines (wave-4 PR0)', () => {
   })
 
   it('library.deleted and library.restored: 1 to 100 file ids (failure 7)', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `f_${String(i).padStart(22, 'A')}`)
     for (const action of ['library.deleted', 'library.restored']) {
+      expect(ok({ action, fileIds: ids(1) }), action).toBe(true)
+      expect(ok({ action, fileIds: ids(100) }), action).toBe(true)
       expect(ok({ action, fileIds: [] }), action).toBe(false)
+      expect(ok({ action, fileIds: ids(101) }), action).toBe(false)
       expect(ok({ action, fileIds: ['Q3 invoices.pdf'] }), action).toBe(false)
       expect(ok({ action, fileIds: f }), action).toBe(false)
     }
@@ -234,6 +241,7 @@ describe('P5 (p5-w4): notice lines carry ids, closed codes, a length and a hash 
   })
   it('takes the M2-F details (channel_to_bell, slack_off) and still the stage-era ones on old lines', () => {
     for (const detail of ['channel_to_bell', 'slack_off', 'to_bell', 'below_act']) expect(ok({ ...send, detail }), detail).toBe(true)
+    expect(ok({ ...send, detail: 'at_watch' })).toBe(false)
   })
   it("takes 'unlisted' as a target, never the agent's channel name", () => {
     expect(ok({ ...send, target: 'unlisted' })).toBe(true)
@@ -317,6 +325,9 @@ describe('Stage 1 M3 (N25, N26): the ceiling line and who could answer', () => {
     expect(ok(line({}))).toBe(true)
     expect(ok(line({ old: { ...values, enabled: false } }))).toBe(true)
     expect(ok(line({ operation: 'shopify.order.cancel' }))).toBe(false)
+    expect(ok(line({ new: { ...values, bulkThreshold: 6 } }))).toBe(false)
+    expect(ok(line({ new: { ...values, batchMax: 501 } }))).toBe(false)
+    expect(ok(line({ new: { ...values, unitsMax: 0 } }))).toBe(false)
     expect(ok(line({ new: { ...values, note: 'why' } }))).toBe(false)
     expect(ok(line({ actorName: 'Dana' }))).toBe(false)
     expect(ok(line({ old: undefined }))).toBe(false)
@@ -353,8 +364,10 @@ describe('Stage 1 M4 (M4-A): connection lines carry an account id, revisions, cl
     expect(ok({ action: 'connection.credential', accountId: acct, kind: 'key', outcome: 'ok', key: 'sk_live_abc' })).toBe(false)
     expect(ok({ action: 'connection.tool_changed', accountId: acct, tool: 'Search Tickets', defHash: 'f'.repeat(64), change: 'new' })).toBe(false)
     expect(ok({ action: 'connection.tool_changed', accountId: acct, tool: 'helpdesk_search', defHash: 'F'.repeat(64), change: 'new' })).toBe(false)
+    expect(ok({ action: 'connection.tools_confirmed', accountId: acct, generation: 1, policyRev: 1, read: CONNECTION_TOOLS_MAX + 1, write: 0, off: 0 })).toBe(false)
     expect(ok({ action: 'connection.tools_confirmed', accountId: acct, generation: 1, policyRev: 1, read: CONNECTION_TOOLS_MAX, write: 0, off: 0 })).toBe(true)
     expect(ok({ action: 'connection.tools_updated', accountId: acct, count: 0 })).toBe(false)
+    expect(ok({ action: 'connection.tools_updated', accountId: acct, count: CONNECTION_TOOLS_MAX + 1 })).toBe(false)
     expect(ok({ action: 'connection.tools_updated', accountId: acct, count: 2 })).toBe(true)
     expect(ok({ action: 'connection.trusted', accountId: acct, trusted: true, policyRev: 0 })).toBe(false)
   })
