@@ -634,8 +634,10 @@ export function createRoot(deps: RootDeps): Root {
       live.idle = true
       // A clean turn on a process that may be kept: its audit entries are stored (its `finished` waited for them) and
       // what its uid left in the shared temp folders is wiped (`wipeForKeep`), both while a call still ends it; then its
-      // token goes, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first.
-      const [, wiped] = await Promise.all([live.auditSender?.flush(), wipeForKeep(deps.users, config.chatId, user, live.runId, deps.log)])
+      // token goes, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first. A turn that
+      // can't be kept skips the wipe (its release wipes the uid whole), and only a wiped process is ever parked.
+      const wipe = keptState(live, config, handle, spawnedAt, {}) !== null
+      const [, wiped] = await Promise.all([live.auditSender?.flush(), wipe && wipeForKeep(deps.users, config.chatId, user, live.runId, deps.log)])
       live.token = null
       if (wiped && park(live, config, user, handle, spawnedAt, await live.lists.settled())) return
       handle.kill()
@@ -645,10 +647,15 @@ export function createRoot(deps: RootDeps): Root {
     await end()
   }
 
-  /** Keeps the run's idle process for the chat's next start; false when it can't be kept (stopping, no checkpoint, its cap). */
+  /** What a clean turn's process would be kept with; null when it can't be kept (stopping, no checkpoint, its cap). */
+  function keptState(live: LiveRun, config: RunConfig, handle: SessionHandle, spawnedAt: number, lists: KeptLists) {
+    if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return null
+    return keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now(), lists, minLeftMs: deps.sessionPrestart === true ? KEEP_MIN_LEFT_MS : 0 })
+  }
+
+  /** Keeps the run's idle process for the chat's next start; false when it can't be kept any more. */
   function park(live: LiveRun, config: RunConfig, user: SessionUser, handle: SessionHandle, spawnedAt: number, lists: KeptLists): boolean {
-    if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return false
-    const state = keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now(), lists, minLeftMs: deps.sessionPrestart === true ? KEEP_MIN_LEFT_MS : 0 })
+    const state = keptState(live, config, handle, spawnedAt, lists)
     if (state === null) return false
     kept.park({ chatId: config.chatId, person: chats.get(config.chatId), runId: live.runId, user, handle, state })
     // The process is the kept table's now: nothing of this run reaches it any more.

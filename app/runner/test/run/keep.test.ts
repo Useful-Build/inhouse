@@ -173,6 +173,14 @@ describe('the kept session process', () => {
     cleanup(users)
   })
 
+  it('a turn that won\'t be kept (at its budget cap) wipes nothing of its own: its release wipes the uid whole', async () => {
+    const root = await keepRoot()
+    const t = await firstTurn(root, { maxBudgetUsd: 0.01 })
+    expect(chatReleased(root.users, t.first.chatId)).toBe(true)
+    expect(root.users.wipedShared).toEqual([])
+    expect(answeredBy(await postRun(root, t.next())).pid).not.toBe(t.by.pid)
+  })
+
   it('a turn whose wipe fails is not kept: the process ends and its user is released (the release wipes it whole)', async () => {
     const users = testSessionUsers({ onWipeShared: () => { throw new Error('a file of the uid is still in /tmp') } })
     const root = await keepRoot({ users })
