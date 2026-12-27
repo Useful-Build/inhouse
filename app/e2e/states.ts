@@ -436,11 +436,11 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('dialog', { name: 'Share with the whole team?' })).toBeVisible()
     },
   },
-  // U-07 to U-09: a skill's page while its instructions are being read (the layout is already there: label, card placeholder
-  // and side rail), and a skill with reference files, all collapsed and with one open. Axe scans these two in
+  // A built-in skill's page while its instructions are being read (the How it works card and side rail are already
+  // there), and one with reference files, all collapsed and with one open. Axe scans these two in
   // skill-references.spec.ts (the try-it button's known label mismatch is excluded there, as in a11y.spec.ts).
   {
-    name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Instructions',
+    name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'How it works',
     // The sample instructions are their own chunk: held, the page stays in its first layout.
     before: async page => { await page.route(/skill-bodies/, () => new Promise<void>(() => undefined)) },
   },
@@ -448,8 +448,7 @@ export const STATES: UiState[] = [
   {
     name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'References',
     act: async page => {
-      // The instructions load in their own chunk above the references: clicked before they are in, the page scrolls to another place.
-      await expect(page.getByRole('heading', { name: 'What you get' })).toBeVisible()
+      // References show only once the instructions are in, so a click cannot race content arriving above them.
       await page.getByRole('button', { name: /Seasonal demand/ }).click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
     },

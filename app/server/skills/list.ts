@@ -11,6 +11,17 @@ const ICONS: Readonly<Record<string, string>> = {
 }
 const DEFAULT_ICON = 'auto_awesome'
 
+/** One short example request for each of our skills, shown on its page as the try-it strip. A skill folder added without one still lists; a test fails until its example is added here. */
+const EXAMPLES: Readonly<Record<string, string>> = {
+  pdf: "Turn last week's sales into a one-page PDF.",
+  word: "Write a one-page returns policy as a Word document.",
+  spreadsheet: "Put last month's orders in a spreadsheet and total them by product.",
+  slides: "Turn this week's sales into a five-slide deck.",
+  'skill-creator': "Create a skill that sums up each week's wholesale orders.",
+  'about-inhouse': 'How do I connect a helpdesk to Inhouse?',
+  'skill-scanner': 'Check whether this skill is safe to share with the team.',
+}
+
 /**
  * When each of our skills last changed (`updatedAt` on routes 79 and 84), and the SHA-256 of the SKILL.md it ships. build-support/skills.test.ts fails when a SKILL.md changes without both here, or a skill
  * has no entry.
@@ -35,7 +46,11 @@ export function changedAtMs(name: string, changes: Readonly<Record<string, { cha
 /** One of our skills in the page's list shape, from what its file says. */
 export const skillDefOf = (s: { name: string; description: string }, changes?: Readonly<Record<string, { changedOn: string }>>): SkillDef => {
   const ms = changedAtMs(s.name, changes)
-  return { n: s.name, d: s.description, icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse', used: '', updatedAt: { iso: new Date(ms).toISOString(), ms } }
+  return {
+    n: s.name, d: s.description, icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse', used: '',
+    ...(Object.hasOwn(EXAMPLES, s.name) ? { example: EXAMPLES[s.name]! } : {}),
+    updatedAt: { iso: new Date(ms).toISOString(), ms },
+  }
 }
 
 export const SKILLS: readonly SkillDef[] = BUILT_IN_SKILLS.map(s => skillDefOf(s))
