@@ -1064,7 +1064,9 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             proposal may say the tool is for the Admin alone (`whoUses: me`, on `connect_propose` when the person asks for
             just themselves; the whole team otherwise): the card says so in its own words, whatever the reason line says,
             and Connect (a catalog tool's too) opens the dialog on Just me, with no "Not a tool Inhouse knows" line for a
-            listed one. The field only preselects: the Admin can change it in the dialog, and the connection's owner is
+            listed one. The choice travels and is stored beside the card, never in it (`connectWho` on the question, the
+            `questions.connect_who` column), so a page or Worker from before it still reads the card, as the team's. A card
+            settled elsewhere while the dialog is open leaves the dialog's choice as it is. The field only preselects: the Admin can change it in the dialog, and the connection's owner is
             whoever sends route 161 (see the personal connection below). A
             catalog card connects in one click: detect's login server and the sign-in page must both be the entry's own
             login host, a connection already under the name at another address is never used, the hub's defaults are

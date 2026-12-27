@@ -2148,6 +2148,19 @@ describe("a chat card's address", () => {
     warn.mockRestore()
   })
 
+  test('a card for the Admin alone settled elsewhere keeps Just me on the tool already found: it never turns into the team\'s', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, who: 'me' }))
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    await show()
+    fake.questions.mockResolvedValue([{ id: CARD.questionId, state: 'answered' }])
+    await act(async () => { for (const fn of fake.changed.get('approvals') ?? []) fn() }); await flush()
+    expect(stored()).toBeNull()
+    await press('Continue to Kestreldesk')
+    expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ personal: true })
+  })
+
   test('without a card, the bare page checks nothing by itself', async () => {
     await show()
     expect(fake.detect).not.toHaveBeenCalled()

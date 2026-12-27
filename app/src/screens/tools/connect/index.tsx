@@ -241,7 +241,7 @@ export function ConnectTool() {
   /** The card is no longer this page's to answer: drop its way back and its address, and the page is a plain one. */
   function dropCard(): void {
     forgetChatConnect()
-    card.current = null; if (fromChat?.who === 'me') setWho('everyone') // its preselect goes with it
+    card.current = null
     setFromChat(null)
     setAddress(a => (fromChat !== null && a === fromChat.address ? '' : a))
   }

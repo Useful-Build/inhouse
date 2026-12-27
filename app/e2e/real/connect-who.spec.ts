@@ -59,7 +59,7 @@ for (const c of [
     const chatId = await createChat(request, admin)
     const answers = await serveCard(page, {
       chatId, question: 'Your help desk, set up for just you.',
-      connect: { kind: 'address', address: HELPDESK, host: HOSTS.helpdesk, ...(c.whoUses ? { whoUses: c.whoUses } : {}) },
+      connect: { kind: 'address', address: HELPDESK, host: HOSTS.helpdesk }, ...(c.whoUses ? { connectWho: c.whoUses } : {}),
     }, (await me(request, admin)).memberId)
     await signInAs(context, 'admin')
     await open(page, 'admin', '#/approvals')

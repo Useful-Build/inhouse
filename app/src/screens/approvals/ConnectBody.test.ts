@@ -276,7 +276,7 @@ describe('who the card says it is for', () => {
     expect(who()).toBeUndefined()
   })
   test("a catalog card for the Admin alone says so, and Connect opens the dialog on Just me instead of making the team's connection", async () => {
-    await show(card({ connect: { kind: 'catalog', catalogKey: 'klaviyo', whoUses: 'me' } }))
+    await show(card({ connectWho: 'me' }))
     expect(who()).toBe('Only you')
     expect(host.textContent).not.toContain('Everyone in the brand can use what this sign-in can see.')
     await press('Connect')
@@ -286,7 +286,7 @@ describe('who the card says it is for', () => {
     expect(fake.answerQuestion).not.toHaveBeenCalled()
   })
   test('an address card for the Admin alone carries the choice to the dialog, still not a tool Inhouse knows', async () => {
-    await show({ ...addressCard(), connect: { kind: 'address', address: 'https://mcp.acmeops.io/mcp', host: 'mcp.acmeops.io', whoUses: 'me' } } as Question)
+    await show({ ...addressCard(), connectWho: 'me' } as Question)
     expect(who()).toBe('Only you')
     await press('Connect')
     expect(readChatConnect()).toEqual({ chatId: CHAT, questionId: Q, slug: '', kind: 'address', address: 'https://mcp.acmeops.io/mcp', who: 'me' })

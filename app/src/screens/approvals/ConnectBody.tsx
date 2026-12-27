@@ -54,7 +54,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
 
   const entry = connect.kind === 'catalog' ? catalogEntry(connect.catalogKey) : null
   const name = proposalName(connect)
-  const personal = connect.whoUses === 'me'
+  const personal = question.connectWho === 'me'
   const host = entry !== null ? entryLoginHost(entry) : connect.kind === 'address' ? connect.host : null
   const manage = !!me?.can.editTechnical && demo === null && question.chatId !== null
   const unknownKey = connect.kind === 'catalog' && entry === null

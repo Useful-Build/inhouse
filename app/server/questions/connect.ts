@@ -112,7 +112,7 @@ export function proposedAddress(raw: string): { ok: { address: string; host: str
 }
 
 /** A checked proposal: what the card shows and the question's own words. */
-export interface CheckedProposal { proposal: ConnectProposal; name: string; question: string }
+export interface CheckedProposal { proposal: ConnectProposal; name: string; question: string; connectWho?: 'me' }
 
 /**
  * The proposal a valid input makes. A catalog key must be one of the listed entries'; an address that is exactly a listed
@@ -120,17 +120,17 @@ export interface CheckedProposal { proposal: ConnectProposal; name: string; ques
  * `listed` included, is a tool Inhouse doesn't know. `listed` is `listedCatalog()`; a test passes its own.
  */
 export function proposalOf(input: ConnectProposeInput, listed: readonly CatalogEntry[] = listedCatalog()): { ok: CheckedProposal } | { refused: ProposalRefusal } {
-  const who = input.whoUses === 'me' ? { whoUses: 'me' as const } : {}
+  const who = input.whoUses === 'me' ? { connectWho: 'me' as const } : {}
   if (input.catalogKey !== undefined) {
     const e = listed.find(x => x.key === input.catalogKey)
-    return e === undefined ? { refused: 'unknown_tool' } : { ok: { proposal: { kind: 'catalog', catalogKey: e.key, ...who }, name: e.name, question: `Connect ${e.name}?` } }
+    return e === undefined ? { refused: 'unknown_tool' } : { ok: { proposal: { kind: 'catalog', catalogKey: e.key }, ...who, name: e.name, question: `Connect ${e.name}?` } }
   }
   const a = proposedAddress(input.address ?? '')
   if ('refused' in a) return a
   const endpoint = catalogEntryFor(a.ok.href)
   const known = endpoint !== null && listed.some(x => x.key === endpoint.key) ? endpoint : null
-  if (known !== null) return { ok: { proposal: { kind: 'catalog', catalogKey: known.key, ...who }, name: known.name, question: `Connect ${known.name}?` } }
-  return { ok: { proposal: { kind: 'address', address: a.ok.address, host: a.ok.host, ...who }, name: `the tool at ${a.ok.host}`, question: input.reason ?? '' } }
+  if (known !== null) return { ok: { proposal: { kind: 'catalog', catalogKey: known.key }, ...who, name: known.name, question: `Connect ${known.name}?` } }
+  return { ok: { proposal: { kind: 'address', address: a.ok.address, host: a.ok.host }, ...who, name: `the tool at ${a.ok.host}`, question: input.reason ?? '' } }
 }
 
 /** The tool's name in the agent's words, from a stored proposal. */
@@ -146,8 +146,8 @@ export interface AppliedModes { read: number; write: number; ask: number; off: n
  * out (`hidden`) counts nowhere. A card for the Admin alone reads null: that connection has its own slug, and the one
  * under the tool's name is the team's.
  */
-export async function appliedModes(db: D1Database, p: ConnectProposal): Promise<AppliedModes | null> {
-  if (p.kind !== 'catalog' || p.whoUses === 'me') return null
+export async function appliedModes(db: D1Database, p: ConnectProposal, connectWho: string | null): Promise<AppliedModes | null> {
+  if (p.kind !== 'catalog' || connectWho === 'me') return null
   const e = catalogEntry(p.catalogKey)
   if (e === null) return null
   const id = `mcp:${slugOfName(e.name)}`
