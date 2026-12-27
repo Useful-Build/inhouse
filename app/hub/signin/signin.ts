@@ -85,10 +85,10 @@ export async function upstreamFor(env: HubEnv): Promise<Upstream> {
  * A promise kept at module level and chained on (as this once did) is shared by every request and every SignIn object in
  * the isolate, and workerd runs a `.then` callback in the context that resolves its predecessor, so the callback's stub call
  * was made on behalf of a different Durable Object or request ("Cannot perform I/O on behalf of a different ...") and the
- * error left the `finally` of an alarm or a hub call. Every caller awaits its own flush before it answers, so a line
- * has landed by the time the call that made it returns; only a line of a call still running elsewhere can be missing from a
- * read of `logs`. Runs in `finally` blocks, so it never throws; a failed append is logged loudly (error name and line count,
- * never content).
+ * error left the `finally` of an alarm or a hub call. Every caller awaits its own flush before it answers, so a finished
+ * call's lines have been sent by the time the call returns (by that flush or a concurrent flush that drained the shared
+ * queue), but not necessarily landed, and order across concurrent flushes isn't kept. Runs in `finally` blocks, so it
+ * never throws; a failed append is logged loudly (error name and line count, never content).
  */
 export function flushTestLogs(env: HubEnv): Promise<void> {
   // The whole test path sits inside the `if`, never after an early return: the deployable build folds the flag to
@@ -513,7 +513,14 @@ export class SignIn extends DurableObject<Env> {
           log('hub_internal', { accountId, code: 'moved' })
           return { ok: false as const, error: { code: 'internal' as const, message: 'internal error' }, sent: 'no' as const }
         }
-        return await this.#core.connectionCall(accountId, req)
+        // A call's `refreshed` proof of the list it started on is minted inside the object (snapshot.ts `callFresh`),
+        // never taken from a caller over RPC.
+        let safeReq = req
+        if (req !== null && typeof req === 'object' && 'refreshed' in req) {
+          const { refreshed: _callerRefreshed, ...rest } = req
+          safeReq = rest
+        }
+        return await this.#core.connectionCall(accountId, safeReq)
       } catch {
         log('hub_internal', { accountId, code: 'internal' })
         return { ok: false as const, error: { code: 'internal' as const, message: 'internal error' }, sent: 'unknown' as const }
