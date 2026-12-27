@@ -441,7 +441,7 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     ]
   }
   it('handles 256 KiB adversarial markdown without failing', () => {
-    for (const input of adversarial()) expect(() => helperSummary(input)).not.toThrow()
+    for (const input of adversarial()) expect(helperSummary(input)?.length ?? 0).toBeLessThanOrEqual(HELPER_SUMMARY_MAX_CHARS)
   })
   it.runIf(DEEP)('finishes 256 KiB adversarial markdown under 200 ms', () => {
     for (const input of adversarial()) expect(timed(() => helperSummary(input))).toBeLessThan(200)

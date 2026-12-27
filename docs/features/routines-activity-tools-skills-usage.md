@@ -19,7 +19,7 @@ Routines: the list (Wave 4)
             for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a team
             routine's row shows the tool logos, count and write label its last finished run's kept steps give
             (`last.tools`, `last.write` from `tool_calls` and its Slack post action, no new storage): "Posts to Slack"
-            for a Slack post, "Makes changes" for another tool write, else "Drafts for your approval" or "Read only",
+            for a Slack post, else "Drafts for your approval", else "Makes changes" for another tool write, else "Read only",
             and no tools or write for a viewer who may not read that run (a private run doesn't say whether it wrote,
             so it shows no write label unless the routine drafts for approval); a
             routine whose maker holds a personal
