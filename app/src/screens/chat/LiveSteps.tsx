@@ -81,7 +81,8 @@ function Elapsed({ start }: { start: number }) {
       setNow(at)
       id = setTimeout(tick, 1000 - ((at - start) % 1000))
     }
-    id = setTimeout(tick, 1000 - ((Date.now() - start) % 1000))
+    // At once: on a busy page a second can pass between the draw and this effect, and the timer would aim past it.
+    tick()
     return () => clearTimeout(id)
   }, [start])
   const ms = Math.max(0, now - start)

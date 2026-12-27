@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // The status line's dots and words through a turn. Ways it can fail: the first state plays a seam from nothing, a change of
 // state doesn't, a second read folds the dots though their move stays, the old words stay in the page for a test or a
-// reader to find, a step's move follows its words instead of its tool, or rows the person closed open again after a notice
-// or a wait takes the line.
-import { act, createElement } from 'react'
+// reader to find, a step's move follows its words instead of its tool, rows the person closed open again after a notice
+// or a wait takes the line, or the clock skips a second that passes while the line is being drawn.
+import { act, createElement, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { StatusLook } from './status'
@@ -69,6 +69,26 @@ describe('StatusLine', () => {
     expect(title().hasAttribute('data-rolled')).toBe(true)
     expect(host.querySelector('.words-out')!.getAttribute('data-was')).toBe('Starting')
     expect(host.textContent).toBe('Thinking')
+  })
+
+  test('the clock shows its first second when that second passes between the draw and its timer', async () => {
+    vi.useFakeTimers()
+    try {
+      const start = Date.now()
+      vi.setSystemTime(start + 990)
+      const line = { kind: 'thinking', text: 'Thinking' } as const
+      const Late = () => {
+        // Runs before the line's own effect, as a busy page does: the second passes in between.
+        useLayoutEffect(() => { vi.setSystemTime(start + 1010) }, [])
+        return createElement(StatusLine, { line, start })
+      }
+      act(() => root.render(createElement(Late)))
+      expect(host.querySelector('[data-elapsed]')?.textContent).toBe('· 1s')
+      act(() => { vi.advanceTimersByTime(990) })
+      expect(host.querySelector('[data-elapsed]')?.textContent).toBe('· 2s')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('helper rows the person closed stay closed after a held notice takes the line and the run steps on', async () => {
