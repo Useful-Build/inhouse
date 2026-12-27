@@ -15,7 +15,7 @@ import { PLACES, readLibrary, reconcileSides } from './library'
 import { readTeam } from './team'
 import { readToday } from './today'
 import { readSkills } from './skills'
-import { findMemoryLine, readMemory } from './memory'
+import { readMemory, stillForgotten } from './memory'
 import { readRoutines } from './routines'
 import { listedModels, readModels } from './models'
 import { readPause } from './pause'
@@ -442,9 +442,8 @@ export class HttpAgentReads extends HttpAgentBase {
     try {
       const memory = await this.fresh('memory', () => readMemory(this.http))
       if (memory === null) return
-      // The server lists no forgotten line: one it lists was brought back elsewhere, so this tab's mark goes.
-      const forgot = Object.fromEntries(Object.entries(this.s.state.forgot).filter(([key]) => !findMemoryLine(memory, key)))
-      this.patch({ memory, state: { ...this.s.state, forgot }, res: { ...this.s.res, memory: { status: 'ready' } } })
+      const forgot = stillForgotten(this.s.state.forgot, memory)
+      this.patch({ memory, state: forgot === this.s.state.forgot ? this.s.state : { ...this.s.state, forgot }, res: { ...this.s.res, memory: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the memory')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('memory', { status: 'ready' })
