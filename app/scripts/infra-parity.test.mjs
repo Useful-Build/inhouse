@@ -15,15 +15,18 @@ describe('the runner image holds every shared file the runner imports', () => {
   const DOCKERFILE = read('runner/Dockerfile')
   const DOCKERIGNORE = read('runner/Dockerfile.dockerignore')
 
+  /** The files a source imports when it runs. The bundler drops a whole `import type`, so the image doesn't need those. */
+  const imported = source => [...source
+    .replace(/\b(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s*['"][^'"]+['"]/g, '')
+    .matchAll(/\b(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)].map(m => m[1])
+
   /** Every file outside runner/ that the runner's code reaches, with the file that imports it. */
   const reached = () => {
     const outside = new Map()
     const files = readdirSync(join(APP, 'runner/src'), { recursive: true }).filter(f => /(?<!\.test)\.ts$/.test(f)).map(f => `runner/src/${f}`)
     // The list grows as it's read: a shared file's own imports count too.
     for (const file of files) {
-      // The bundler drops a whole `import type`, so the image doesn't need what it names.
-      const source = read(file).replace(/\b(?:import|export)\s+type\b[^'"]*\bfrom\s*['"][^'"]+['"]/g, '')
-      for (const [, specifier] of source.matchAll(/\b(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+      for (const specifier of imported(read(file))) {
         const target = relative(APP, resolve(APP, dirname(file), specifier))
         if (files.includes(target)) continue
         files.push(target)
@@ -42,6 +45,10 @@ describe('the runner image holds every shared file the runner imports', () => {
       ...(letIn(file) ? [] : [`${importer} imports ${file}: runner/Dockerfile.dockerignore keeps it out`]),
     ])
   }
+
+  test('a type import needs no copy, and an exported type hides no import under it', () => {
+    expect(imported("import type { A } from './a.ts'\nexport type { B } from './b.ts'\nexport type C = { d: A }\nimport { e } from './e.ts'")).toEqual(['./e.ts'])
+  })
 
   test('each one is copied in, and let into the build', () => {
     expect(reached().size).toBeGreaterThan(0)
@@ -71,8 +78,16 @@ describe('a config that stands in for another says where it differs', () => {
       'r2_buckets.FILES.bucket_name': 'its own bucket',
       ai: 'tests play a scripted model, and the config check refuses a real one',
       images: 'the Library draws the originals without it',
-      secrets: 'its keys are invented and sit in vars',
-      vars: 'invented values',
+      'secrets.required.AUDIT_HASH_KEY': 'an invented one, in vars',
+      'secrets.required.SHOPIFY_WEBHOOK_SECRETS': 'invented ones, in vars',
+      'secrets.required.AI_GATEWAY_TOKEN': 'it has no gateway',
+      'vars.AUDIT_HASH_KEY': 'an invented key',
+      'vars.SHOPIFY_WEBHOOK_SECRETS': 'invented keys',
+      'vars.SLACK_SIGNING_SECRET': 'an invented key',
+      'vars.INHOUSE_ACCESS': 'an invented sign-in',
+      'vars.INHOUSE_TEST_BUILD': "the test issuer's switch",
+      'vars.AI_GATEWAY_ID': 'it has no gateway',
+      'vars.RUNNER_KEEP_WARM': 'it has no container to keep up',
       upload_source_maps: 'nobody reads its errors in a dashboard',
     }],
     ['wrangler.eval.jsonc', 'wrangler.product.jsonc', {
@@ -83,8 +98,10 @@ describe('a config that stands in for another says where it differs', () => {
       images: 'the Library draws the originals without it',
       'services.HUB_WRITE.entrypoint': 'its writes go to a log, never to a shop',
       'services.HUB_DELIVERY': 'its brand only watches, so it delivers nothing',
-      secrets: 'no shop sends it webhooks',
-      vars: "the test issuer's switch and the eval brand's mark",
+      'secrets.required.SHOPIFY_WEBHOOK_SECRETS': 'no shop sends it webhooks',
+      'vars.INHOUSE_TEST_BUILD': "the test issuer's switch",
+      'vars.INHOUSE_EVAL_BRAND': "the eval brand's mark",
+      'vars.RUNNER_KEEP_WARM': "unset means the product's own `always`",
     }],
     ['wrangler.hub.test.jsonc', 'wrangler.hub.jsonc', {
       main: 'the test hub adds invented upstreams',
@@ -129,8 +146,8 @@ describe('a CI step that checks the product builds makes them all first', () => 
 
   test('every one of them', () => {
     const found = steps(read('../.github/workflows/ci.yml'))
-    expect(found.length).toBeGreaterThan(0)
-    expect(found.map(step => [step.trim(), unbuilt(step)]).filter(([, left]) => left.length > 0)).toEqual([])
+    expect(found.length, 'ci.yml no longer runs check-product-build.mjs: point this test at the file that does').toBeGreaterThan(0)
+    expect(found.map(step => [step.trim(), unbuilt(step)]).filter(([, left]) => left.length > 0), 'put `npm run <build>` for each of these before check-product-build.mjs, on its line in .github/workflows/ci.yml').toEqual([])
   })
 
   test('names the build a step forgot', () => {
