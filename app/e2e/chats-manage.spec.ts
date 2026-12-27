@@ -22,9 +22,12 @@ const row = (scope: ReturnType<typeof side>, title: string) =>
   scope.locator('[data-chat-row]').filter({ has: scope.page().getByRole('button', { name: title }) })
 async function rowMenu(scope: ReturnType<typeof side>, title: string, item: string) {
   const r = row(scope, title)
+  const menu = scope.page().getByRole('menu', { name: 'Task actions' })
+  // The menu used before this one fades out: opened too soon, both are on the page and both hold the item.
+  await expect(menu).toHaveCount(0)
   await r.hover()
   await r.getByRole('button', { name: 'Task actions' }).click()
-  await scope.page().getByRole('menu', { name: 'Task actions' }).getByRole('menuitem', { name: item }).click()
+  await menu.getByRole('menuitem', { name: item }).click()
 }
 const seeAll = async (page: Page) => {
   await side(page).getByRole('button', { name: 'See all' }).click()
