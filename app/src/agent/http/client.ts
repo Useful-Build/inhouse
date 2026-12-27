@@ -56,8 +56,9 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       lane: `chat:${temp.id}`,
       apply: s => (known ? s : { ...s, chats: [temp, ...s.chats].sort(byRecent) }),
       // A first message that carried the title saved the chat already, whichever answer comes first: the chat exists and
-      // its answer is running, so this save failing changes nothing and takes nothing back.
-      send: () => saveChat(this.http, k, body.data).catch(async (e: unknown) => { if (await this.savedByTurn.get(temp.id)) return null; throw e }),
+      // its answer is running, so this save failing changes nothing and takes nothing back. The same when the server has
+      // listed the chat since: only this save's answer was lost.
+      send: () => saveChat(this.http, k, body.data).catch(async (e: unknown) => { if (this.confirmed.has(`chat:${temp.id}`) || await this.savedByTurn.get(temp.id)) return null; throw e }),
       done: (s, c) => (c === null ? s : { ...s, chats: replaceChat(s.chats, confirmChat(this.confirmed, c)).sort(byRecent) }),
       undo: s => (known ? s : { ...s, chats: s.chats.filter(c => c.id !== temp.id) }),
     })
