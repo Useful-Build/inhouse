@@ -178,7 +178,7 @@ async function egressDay(db: SoakDb, s: number, e: number): Promise<EgressFacet>
   const listed = new Set(typeof hosts === 'string' ? parseHostlist(hosts) ?? [] : [])
   // As the egress's checks see a host (lowercase, one trailing dot dropped): a row written another way is judged the same.
   const offList = mode === 'open' ? [] : [...new Set(allowed.map(r => String(r.host).replace(/\.$/, '').toLowerCase()).filter(h => !listed.has(h)))].sort()
-  return { allowed: allowed.length, offList }
+  return { mode, allowed: allowed.length, offList }
 }
 const BROKEN = Symbol('unreadable setting value')
 

@@ -10,7 +10,7 @@ export const normalizedName = (name: string): string => name.toLowerCase().repla
 export const OAUTH_NAMES: ReadonlySet<string> = new Set(['accesstoken', 'refreshtoken', 'idtoken', 'clientsecret', 'codeverifier'])
 // Names that end like a credential but hold a page cursor. `max_tokens`, `input_tokens`, `tokens_used` and
 // `token_count` never reach the list below: they don't end in a credential word.
-const CURSOR_NAMES = new Set(['pagetoken', 'nextpagetoken', 'prevpagetoken', 'previouspagetoken', 'nexttoken', 'continuationtoken', 'synctoken'])
+const CURSOR_NAMES = new Set(['pagetoken', 'nextpagetoken', 'prevpagetoken', 'previouspagetoken', 'nexttoken', 'continuationtoken', 'synctoken', 'nextsynctoken'])
 /** A name that ends in one of these words, normalized, holds a credential (`db_password`, `X-Shopify-Access-Token`, `PHPSESSID`). */
 export const CREDENTIAL_WORDS: readonly string[] = [
   'token', 'secret', 'password', 'passwd', 'passphrase', 'credential', 'credentials', 'apikey', 'privatekey', 'secretkey',
@@ -26,6 +26,18 @@ export function credentialKind(name: string): NameKind | null {
   if (/cookies?$/.test(n)) return 'cookie'
   if (CURSOR_NAMES.has(n)) return null
   return n === 'pass' || CREDENTIAL_END.test(n) ? 'credential' : null
+}
+
+/**
+ * A value under a credential name that is no secret: a chat's id as a session id, Google Analytics' session number (a
+ * Unix time), and `fetch`'s cookie mode.
+ */
+export function ordinaryValue(name: string, value: string): boolean {
+  const n = normalizedName(name)
+  if (n === 'gasessionid') return /^[0-9]{1,16}$/.test(value)
+  // Nothing after `chat_` still counts: a key glued there leaves only that once its marker stands.
+  if (n.endsWith('sessionid')) return /^chat_[A-Za-z0-9_-]{0,59}$/.test(value)
+  return n === 'credentials' && /^(?:include|omit|same-origin)$/.test(value)
 }
 
 /** A name too ordinary to hide every value of: `min` is the shortest value taken, `paths` whether a path counts. */

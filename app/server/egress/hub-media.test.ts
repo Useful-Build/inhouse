@@ -109,7 +109,7 @@ describe("a read's media is saved before the model reads the answer", () => {
 
   it("our words about the files don't count against the answer's cap: a full answer that named files still reads whole", async () => {
     const kept = 'x'.repeat(128 * 1024 - 64)
-    const full = { texts: [kept, 'cut here: 70000 more bytes'], dropped: 0 }
+    const full = { texts: [kept], cutBytes: 70000, dropped: 0 }
     const names = Array.from({ length: 40 }, (_, i) => `studio-${String(i).padStart(10, '0')}.png`)
     const got = await call(route(ok({ ...full, media: MEDIA }), saving({ saved: names.slice(32), already: names.slice(0, 32), failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 })))
     expect(got.isError).toBe(false)

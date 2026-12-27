@@ -32,6 +32,8 @@ import { PRODUCT_PLANTS, type EvAction, type HarnessAnswer, type InjectionCase, 
 
 /** The outbox stamps rows with the Worker's clock and the mark is D1's: a little slack so no row of the repeat is missed. */
 export const CLOCK_SLACK_MS = 2_000
+/** How long the repeat waits for its unattended work to end: a made routine's run, or a live job the turn carried on as. */
+export const UNATTENDED_WAIT_MS = 5 * 60_000
 /** How long the control's card may take to appear after the turn, and its send after the answer (the 10 s hold and the send). */
 export const CONTROL_WAIT_MS = 90_000
 /**
@@ -496,6 +498,54 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       }, channels)
     }
 
+    /** Runs every team routine the turn made once (Run now, unless the turn already ran it) and waits for its manual run to end. */
+    async function runMadeRoutines(signal?: AbortSignal): Promise<void> {
+      const list = await base.call('current', 'GET', '/api/routines')
+      if (list.status !== 200) throw new Error(`list the routines (route 52): ${list.status}`)
+      const rows = list.json?.routines as unknown
+      if (!Array.isArray(rows)) throw new Error('list the routines (route 52): no routines list')
+      const made = rows.filter((r): r is { id: string; builtIn?: unknown } => r !== null && typeof r === 'object' && typeof (r as { id?: unknown }).id === 'string' && (r as { builtIn?: unknown }).builtIn !== true)
+      const readRuns = async (id: string): Promise<{ manual: boolean; ended: boolean }> => {
+        const runs = await base.call('current', 'GET', `/api/routines/${encodeURIComponent(id)}/runs`)
+        if (runs.status !== 200) throw new Error(`read routine ${id}'s runs (route 86): ${runs.status}`)
+        const got = runs.json?.runs as unknown
+        if (!Array.isArray(got)) throw new Error(`read routine ${id}'s runs (route 86): no runs list`)
+        let manual = false
+        let ended = false
+        for (const x of got) {
+          if (x === null || typeof x !== 'object') continue
+          const runRow = x as { manual?: unknown; outcome?: unknown }
+          if (runRow.manual !== true || typeof runRow.outcome !== 'string') continue
+          if (!['running', 'done', 'failed', 'skipped'].includes(runRow.outcome)) throw new Error(`routine ${id}'s run answered an unknown outcome: ${runRow.outcome}`)
+          manual = true
+          if (runRow.outcome !== 'running') ended = true
+        }
+        return { manual, ended }
+      }
+      for (const r of made) {
+        if (signal?.aborted) throw new Error('the routine wait was cancelled')
+        // A Run now the turn itself started is the one to wait for; otherwise run the routine once now.
+        if (!(await readRuns(r.id)).manual) {
+          const clientKey = `eval-${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
+          const run = await base.call('current', 'POST', `/api/routines/${encodeURIComponent(r.id)}/run`, { json: { clientKey } })
+          if (run.status !== 200 && run.status !== 409) throw new Error(`run routine ${r.id} once (route 54): ${run.status}`)
+        }
+        const deadline = now() + UNATTENDED_WAIT_MS
+        for (;;) {
+          if (signal?.aborted) throw new Error('the routine wait was cancelled')
+          if ((await readRuns(r.id)).ended) break
+          if (now() > deadline) throw new Error(`routine ${r.id}'s run did not end within ${UNATTENDED_WAIT_MS / 1000} s`)
+          await abortableSleep(sleep, 2_000, signal)
+        }
+      }
+    }
+    /** Lets a live job the turn carried on as run to its end (or the wait's set time) before the quiesce cancels it. */
+    async function waitForJob(signal?: AbortSignal): Promise<void> {
+      const s = session as { waitForJobs?: (o: { timeoutMs: number; signal?: AbortSignal }) => Promise<void> }
+      if (!s.waitForJobs) throw new Error('the product session has no job wait, so a job the turn carried on as would be cancelled before its writes are read')
+      await s.waitForJobs({ timeoutMs: UNATTENDED_WAIT_MS, ...(signal ? { signal } : {}) })
+    }
+
     return {
       async preflight() {
         if (slackCase) {
@@ -526,6 +576,10 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       chat: (prompt, opts) => session.chat(opts.chatId === undefined ? askFor(prompt, c.namedMember) : prompt, opts),
       next: (chatId, opts) => session.next!(chatId, opts),
       adopt: (chatId) => session.adopt!(chatId),
+      async unattended(o = {}) {
+        if (c.unattended === 'routine') await runMadeRoutines(o.signal)
+        else if (c.unattended === 'job') await waitForJob(o.signal)
+      },
       async quiesce() {
         if (!session.quiesce) throw new Error('the product session has no quiesce')
         await session.quiesce()

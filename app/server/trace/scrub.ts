@@ -24,7 +24,8 @@
 //    and a parameter counts by how its name ends, wherever the name starts: what a marker leaves of one reads the same.
 // Never less than before: every known value goes with the rest of the word it ends in, whatever hit it falls in or
 // across (`knownWords`), and scrub.differential.test.ts checks that every character the scrubber as it was before these
-// rules replaced (scrub-baseline.ts) is replaced here.
+// rules replaced (scrub-baseline.ts) is replaced here. The exceptions are a few exact shapes that hold no secret (code
+// that reads a value, a chat id, a cursor, a `uid:gid`), listed in scrub-names.test.ts, which glued texts don't form.
 // Linear time: every lookbehind is bounded, every pattern that can scan far either succeeds (consuming what it scanned)
 // or can only start where the character before it can't continue its body, the value readers read each character
 // once, and a hit is reread from at most `OVERRUN_REACH` characters back and `TAIL` on.
@@ -33,10 +34,10 @@ import { cutKnownStart, decodedLayers, failureTable, inLastLayer, knownNeedles, 
 import type { CutNeedle, Levels, NeedleIndex } from './scrub-known.ts'
 import { marker, markerAt, MARKER_SOURCE, MARKER_START } from './scrub-marker.ts'
 import type { Kind } from './scrub-marker.ts'
-import { credentialKind, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, normalizedName, oauthContext, QUERY_BOUNDARY, queryHasOAuth, softName, softSecret } from './scrub-names.ts'
+import { credentialKind, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, normalizedName, oauthContext, ordinaryValue, QUERY_BOUNDARY, queryHasOAuth, softName, softSecret } from './scrub-names.ts'
 import type { SoftName } from './scrub-names.ts'
 import { escapeRe, JWT_HERE, source } from './scrub-patterns.ts'
-import { AUTH_NEXT_LINE, AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, cookieEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
+import { AUTH_NEXT_LINE, AUTH_SCHEME, AUTH_STATUS, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, cookieEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, readsCode, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
 
 /** Nested values deeper than this are replaced by a marker rather than walked. */
 const MAX_DEPTH = 64
@@ -139,6 +140,9 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   const end = quoted ? stringEnd(text, start, text[q]!, q - at, levels, levelAt(levels, q)) : bareEnd(text, at, levels, level)
   // No value, or one already replaced: the scan goes on from the next character, which the first scrub also read.
   if (end === start || markerAt(text, start)) return undefined
+  // Only a short value may be turned down (`MAX_PROSE_VALUE`).
+  const short = end - start <= MAX_PROSE_VALUE
+  if (kind === 'credential' && short && ordinaryValue(name, text.slice(start, end))) return undefined
   // An Authorization value is a scheme and a credential, in a header line, after `=` (a Java map, a form field) or bare
   // after a quoted name. Read before the prose check, which would take the scheme word and leave the credential.
   if (kind === 'bearer' && !quoted) {
@@ -153,7 +157,10 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
       // A secret there (`ok Bearer <token>`) is the credential too, as the marker it becomes is on the next scrub, and
       // so is anything that starts as a marker does, whatever its word: no sentence holds one.
       const next = word?.[1]
-      if (next !== undefined && (next.length >= 12 || next.startsWith(MARKER_START) || credentialShaped(next, name) || contexts.hitAt(AUTH_WORD.lastIndex))) credential = AUTH_WORD.lastIndex
+      AUTH_STATUS.lastIndex = start
+      const status = AUTH_STATUS.test(text)
+      const shaped = next !== undefined && !status && (next.length >= 12 || credentialShaped(next, name))
+      if (next !== undefined && (shaped || next.startsWith(MARKER_START) || contexts.hitAt(AUTH_WORD.lastIndex))) credential = AUTH_WORD.lastIndex
       AUTH_WORD_ONLY.lastIndex = start
       if (word === null && AUTH_WORD_ONLY.test(text) && contexts.hitAt(AUTH_WORD_ONLY.lastIndex)) credential = AUTH_WORD_ONLY.lastIndex
     }
@@ -163,9 +170,10 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   if (quoted || tight) return hitOf(start, end, kind)
   if (quotedKey) return /^(?:null|true|false)$/.test(text.slice(start, end)) ? undefined : hitOf(start, end, kind)
   // `name: value` or `name = value`: a header line, YAML, an INI file, or prose.
-  const value = end - start > MAX_PROSE_VALUE ? null : text.slice(start, end)
+  const value = short ? text.slice(start, end) : null
   // A cookie header starts `name=value`. Decided on that first token, so turning a line down never costs the line.
   if (kind === 'cookie') return value === null || value.includes('=') ? hitOf(start, lineEnd(text, start, levels, level), kind) : undefined
+  if (kind === 'credential' && value !== null && readsCode(value, text[end])) return undefined
   // No word of prose after `Authorization:` is this long.
   return value === null || credentialShaped(value, name) || (kind === 'bearer' && value.length >= 20) ? hitOf(start, end, kind) : undefined
 }
@@ -522,7 +530,8 @@ function spansOf(written: string, scanner: Scanner): Hit[] {
   if (pre.length === 0) return inWritten(pre, textHits(written, scanner, []))
   // The scan reads a marker where each of those values stood, so a secret glued in front of one reads short of the
   // length or digit its pattern asks for (`Bearer PREFIXhunter2hunter2` reads as a bearer token whole). What a hit takes
-  // in front of a value, in its line read as written, goes too, and the scan reads a marker where that hit starts.
+  // in front of a value, read as written in its line or in the whole text (a secret may start on an earlier line), goes
+  // too, and the scan reads a marker where that hit starts.
   const raw: Hit[] = []
   for (let k = 0, end = 0; k < pre.length; k++) {
     if (pre[k]!.start < end) continue
@@ -530,6 +539,7 @@ function spansOf(written: string, scanner: Scanner): Hit[] {
     end = written.indexOf('\n', pre[k]!.end) + 1 || written.length
     for (const h of textHits(written.slice(start, end), scanner, [])) raw.push({ start: h.start + start, end: h.end + start, kind: h.kind })
   }
+  if (written.includes('\n')) for (const h of textHits(written, scanner, [])) raw.push(h)
   // Both in order, each value found once: `pre` is in order and apart.
   const heads: Hit[] = []
   const marked: number[] = []
@@ -701,7 +711,8 @@ class Walker {
     return Object.fromEntries(
       entries.map(([key, v]) => {
         const kind = key === 'value' && valueKind !== null ? valueKind : (credentialKind(key) ?? (oauth && isCodeOrState(key) ? 'oauth' : null))
-        if (kind !== null) return [key, redacted(v, kind)]
+        const ordinary = kind === 'credential' && (typeof v === 'string' || typeof v === 'number') && ordinaryValue(key, String(v))
+        if (kind !== null && !ordinary) return [key, redacted(v, kind)]
         if (softHit(key === 'value' ? valueName : key, v)) return [key, marker('credential')]
         // `{ api: { key } }`: `key` alone is too ordinary a name.
         const apiKey = normalizedName(key) === 'api' && isPlainRecord(v) && typeof v.key === 'string'

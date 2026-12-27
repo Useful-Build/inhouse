@@ -458,12 +458,14 @@ describe('S-21: a direct read past the cap is cut, never refused whole', () => {
     const r = await reads().call('notes_notes_search', { query: 'fern' })
     expect(r.ok, JSON.stringify(r).slice(0, 200)).toBe(true)
     if (!r.ok) return
-    expect(new TextEncoder().encode(JSON.stringify(r.value)).byteLength).toBeLessThanOrEqual(MAX_RESULT_BYTES)
+    const enc = new TextEncoder()
+    expect(enc.encode(JSON.stringify(r.value)).byteLength).toBeLessThanOrEqual(MAX_RESULT_BYTES)
     expect(r.value.structuredContent).toBeUndefined()
-    expect(r.value.texts).toHaveLength(2)
+    expect(r.value.texts).toHaveLength(1)
     expect(page.startsWith(r.value.texts[0]!)).toBe(true)
     expect(r.value.texts[0]!.length).toBeGreaterThan(MAX_RESULT_BYTES - 1024)
-    expect(r.value.texts[1]).toMatch(/^cut here: \d+ more bytes$/)
+    expect(r.value.texts.join('')).not.toContain('cut here')
+    expect(r.value.cutBytes).toBe(enc.encode(page).byteLength + enc.encode(JSON.stringify({ note: 'the same page as JSON' })).byteLength - enc.encode(r.value.texts[0]!).byteLength)
     expect(count(url, 'tools/call')).toBe(1)
     // A script's read is held to the script's budget, not the display cap: the whole answer.
     const s = await reads().call('notes_notes_search', { query: 'fern' }, { budget: { bytes: 4 * 1024 * 1024, ms: 20_000 } })
@@ -500,8 +502,10 @@ describe("a tool's own error and its non-text parts reach the reader", () => {
     if (!r.ok) return
     expect(new TextEncoder().encode(JSON.stringify(r.value)).byteLength).toBeLessThanOrEqual(MAX_RESULT_BYTES)
     expect(r.value.isError).toBe(true)
+    expect(r.value.texts).toHaveLength(1)
     expect(page.startsWith(r.value.texts[0]!)).toBe(true)
-    expect(r.value.texts[1]).toMatch(/^cut here: \d+ more bytes$/)
+    expect(r.value.texts.join('')).not.toContain('cut here')
+    expect(r.value.cutBytes).toBeGreaterThan(0)
   })
 
   it("a script's read gets a tool error as the refusal it always was, charged the bytes it read", async () => {

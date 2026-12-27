@@ -109,3 +109,71 @@ describe('scrubSecrets: flags, short names, signed URLs and more vendors', () =>
     }
   })
 })
+
+describe('scrubSecrets: code, ids and status text stay readable', () => {
+  it.each([
+    'const password = req.body.password;',
+    'apiKey: process.env.API_KEY,',
+    'const token = tokenizer.encode(text)',
+    'password: z.string().min(8)',
+    'fetch(url, {credentials: "include"})',
+    'sessionId: chat_Zq9w0fake1',
+    '{"sessionId":"chat_Zq9w0fake1"}',
+    'ga_session_id=1700000000',
+    '{"ga_session_id":1700000000}',
+    'nextSyncToken=fakeCursor123',
+    '{"nextSyncToken":"fakeCursor123"}',
+    'xoxo-valentines-candle-set',
+    'docker run -u 1000:1000 img',
+    'Authorization: handled automatically',
+    'Authorization: expired 2026-12-08',
+    '{"log":"Authorization: expired 2026-12-08\\nHost: x"}',
+  ])('keeps %j', (text) => {
+    expect(scrubSecrets(text, [])).toBe(text)
+  })
+
+  it.each<[shape: string, text: string, out: string]>([
+    ['a password with dots', 'password: correct.horse.battery', 'password: [secret:credential]'],
+    ['a password with a dot and a bracket', 'password: fake.pass(word1', 'password: [secret:credential]'],
+    ['a dotted token', 'token: MTfake0.Cl2fake.ZnCfake1VW7', 'token: [secret:credential]'],
+    ['an env-like value written after `=`', 'password=process.env.fakePw1', 'password=[secret:credential]'],
+    ['a quoted value that reads as code', '"password": "req.body.fake1"', '"password": "[secret:credential]"'],
+    ['another credentials value', '{"credentials":"fakePw123"}', '{"credentials":"[secret:credential]"}'],
+    ['a session id', 'session_id=fake0123456789abcdef', 'session_id=[secret:credential]'],
+    ['a chat prefix inside a session id', 'sessionId: fakechat_123', 'sessionId: [secret:credential]'],
+    ['a chat id under another name', 'password: chat_fake123', 'password: [secret:credential]'],
+    ['a Google Analytics session id with letters', 'ga_session_id=fake123abc', 'ga_session_id=[secret:credential]'],
+    ['a key under a cursor name', `nextSyncToken=${GHP}`, 'nextSyncToken=[secret:api_key]'],
+    ['a token beside the cursor name', 'nextAuthToken=fake123abc', 'nextAuthToken=[secret:credential]'],
+    ['a Slack xoxo token', `use ${k('xo', 'xo-1234567890-abcdefABCDEF')} now`, 'use [secret:api_key] now'],
+    ['a Slack xoxo token in one run', `use ${k('xo', 'xo-abcdefghijklmnop')} now`, 'use [secret:api_key] now'],
+    ['a Slack bot token of words', `use ${k('xo', 'xb-fake-words-only')} now`, 'use [secret:api_key] now'],
+    ['a numeric password for a named user', 'curl -u admin:1000 x', 'curl -u [secret:credential] x'],
+    ['a long numeric pair', 'curl -u 1000000:12345678 x', 'curl -u [secret:credential] x'],
+    ['a numeric pair with more behind it', 'curl -u 1000:1000fake x', 'curl -u [secret:credential] x'],
+    ['a short Basic value', 'authorization: Basic YTpi', 'authorization: [secret:bearer]'],
+    ['a credential after a status word', 'Authorization: expired fake0123456789', 'Authorization: [secret:bearer]'],
+    ['a long word after another scheme word', 'Authorization: Custom automatically', 'Authorization: [secret:bearer]'],
+    ['more words after a status', 'Authorization: handled automatically fake123', 'Authorization: [secret:bearer]'],
+  ])('still replaces %s', (_shape, text, out) => {
+    expect(scrubSecrets(text, [])).toBe(out)
+    expect(scrubSecrets(out, [])).toBe(out)
+  })
+
+  it('keeps the same ids and cursors as object fields, and still replaces other values there', () => {
+    const kept = { sessionId: 'chat_Zq9w0fake1', ga_session_id: 1700000000, nextSyncToken: 'fakeCursor123', credentials: 'include' }
+    expect(scrubDeep(kept, [])).toEqual(kept)
+    expect(scrubDeep({ sessionId: 'fake0123456789', credentials: { user: 'a' } }, [])).toEqual({
+      sessionId: '[secret:credential]',
+      credentials: '[secret:credential]',
+    })
+  })
+
+  it('keeps a root name that a replaced key left behind, so a second scrub changes nothing', () => {
+    for (const text of [`password: process.env.${GHP}`, `sessionId: chat_${GHP}`]) {
+      const once = scrubSecrets(text, [])
+      expect(once, text).toContain('[secret:api_key]')
+      expect(scrubSecrets(once, []), text).toBe(once)
+    }
+  })
+})

@@ -124,6 +124,13 @@ describe('the ceiling has one writer', () => {
     expect(importersOf(WRITER).filter(f => f !== EVAL_DOOR)).toEqual([...IMPORTERS].sort())
   })
 
+  it('nothing outside evals/ imports the eval door, which writes its own SQL (failure 2)', () => {
+    const outside = (from: Record<string, string>) => importersOf(EVAL_DOOR, from).filter(f => !f.startsWith('evals/'))
+    expect(outside({ 'ops/planted/x.ts': "import { door } from '../../evals/targets/write-door.ts'\n" })).toEqual(['ops/planted/x.ts'])
+    expect(Object.keys(sources)).toContain(EVAL_DOOR)
+    expect(outside(sources)).toEqual([])
+  })
+
   it('no migration inserts a ceiling row (failure 3)', () => {
     const seeding = Object.entries(migrations).filter(([, sql]) => /\b(INSERT|REPLACE)\b[^;]*\bpermission_ceiling\b/i.test(sql)).map(([f]) => f)
     expect(seeding).toEqual([])
