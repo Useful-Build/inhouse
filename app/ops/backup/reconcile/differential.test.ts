@@ -4,7 +4,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { fc } from '@fast-check/vitest'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFailed } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../server/db/ids.ts'
 import { libraryKey } from '../../../server/db/r2-keys.ts'
 import { openStores } from '../../../server/db/stores.ts'
@@ -108,6 +108,7 @@ let runSeq = 0
 describe('backup, live retention and person deletion, restore and replay converge across D1, R2 and BrandAgent', () => {
   // One test per generated history, each with the whole test timeout: the four together went past it on a busy CI runner.
   it.each(fc.sample(historyArb, { numRuns: 4 }))('history %$ of 4', async generated => {
+    onTestFailed(() => console.error(`The history that failed: ${JSON.stringify(generated)}`))
     const seq = ++runSeq
     await resetAll()
     const liveAgent = () => e.BRAND_AGENT.getByName(`replay-diff-live-${seq}`) as DurableObjectStub<BrandAgent>
