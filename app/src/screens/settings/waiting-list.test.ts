@@ -42,16 +42,16 @@ describe('reading the list (failure 1)', () => {
   it('ready with the facts; a 403 is refused (no section); anything else is failed, and Retry reads again', async () => {
     const h = harness()
     expect(h.list.get().status).toBe('unread')
-    h.list.read(); h.reads[0].resolve([fact('a')]); await flush()
+    void h.list.read(); h.reads[0].resolve([fact('a')]); await flush()
     expect(h.list.get()).toMatchObject({ status: 'ready', facts: [fact('a')] })
-    h.list.read(); h.reads[1].reject(new AgentError('forbidden', 'No.')); await flush()
+    void h.list.read(); h.reads[1].reject(new AgentError('forbidden', 'No.')); await flush()
     expect(h.list.get().status).toBe('refused')
-    h.list.read(); h.reads[2].reject(new AgentError('unavailable', 'Down.')); await flush()
+    void h.list.read(); h.reads[2].reject(new AgentError('unavailable', 'Down.')); await flush()
     expect(h.list.get().status).toBe('failed')
     // An answer that failed the contract (a person or active fact on route 77) rejects with `unknown`: failed, with Retry.
-    h.list.read(); h.reads[3].reject(new AgentError('unknown', 'Something went wrong.')); await flush()
+    void h.list.read(); h.reads[3].reject(new AgentError('unknown', 'Something went wrong.')); await flush()
     expect(h.list.get().status).toBe('failed')
-    h.list.read(); h.reads[4].resolve([]); await flush()
+    void h.list.read(); h.reads[4].resolve([]); await flush()
     expect(h.list.get()).toMatchObject({ status: 'ready', facts: [] })
   })
 })
@@ -60,23 +60,23 @@ describe('the list changed elsewhere', () => {
   it('reads again behind the page: a failed read leaves the facts shown, a 403 still closes the section, and nothing says "reading"', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const h = harness()
-    h.list.read(); h.reads[0].resolve([fact('a')]); await flush()
-    h.list.changed()
+    void h.list.read(); h.reads[0].resolve([fact('a')]); await flush()
+    void h.list.changed()
     expect(h.list.get().reading).toBe(false)
     h.reads[1].reject(new AgentError('unavailable', 'Down.')); await flush()
     expect(h.list.get()).toMatchObject({ status: 'ready', facts: [fact('a')], reading: false })
     expect(warn).toHaveBeenCalledTimes(1)
-    h.list.changed(); h.reads[2].resolve([fact('a'), fact('b')]); await flush()
+    void h.list.changed(); h.reads[2].resolve([fact('a'), fact('b')]); await flush()
     expect(h.list.get()).toMatchObject({ status: 'ready', facts: [fact('a'), fact('b')] })
     // No longer an Admin: the section goes, whatever it showed.
-    h.list.changed(); h.reads[3].reject(new AgentError('forbidden', 'No.')); await flush()
+    void h.list.changed(); h.reads[3].reject(new AgentError('forbidden', 'No.')); await flush()
     expect(h.list.get()).toMatchObject({ status: 'refused', facts: [] })
     warn.mockRestore()
   })
   it('before any list is shown (a failed first read), a change reads as Retry does', async () => {
     const h = harness()
-    h.list.read(); h.reads[0].reject(new AgentError('unavailable', 'Down.')); await flush()
-    h.list.changed()
+    void h.list.read(); h.reads[0].reject(new AgentError('unavailable', 'Down.')); await flush()
+    void h.list.changed()
     expect(h.list.get().reading).toBe(true)
     h.reads[1].reject(new AgentError('unavailable', 'Down.')); await flush()
     expect(h.list.get().status).toBe('failed')
@@ -86,7 +86,7 @@ describe('the list changed elsewhere', () => {
 describe('a decision settles (failures 2 to 4)', () => {
   async function ready(...facts: WaitingMemory[]) {
     const h = harness()
-    h.list.read(); h.reads[0].resolve(facts); await flush()
+    void h.list.read(); h.reads[0].resolve(facts); await flush()
     return h
   }
 
@@ -178,19 +178,19 @@ describe('a decision settles (failures 2 to 4)', () => {
 describe('reading state and reopening (review round 2)', () => {
   it('reading is true while the latest read is out, false once it answers (the Retry row waits on it)', async () => {
     const h = harness()
-    h.list.read()
+    void h.list.read()
     expect(h.list.get().reading).toBe(true)
     h.reads[0].reject(new AgentError('unavailable', 'Down.')); await flush()
     expect(h.list.get()).toMatchObject({ status: 'failed', reading: false })
-    h.list.read()
+    void h.list.read()
     expect(h.list.get()).toMatchObject({ status: 'failed', reading: true })
     h.reads[1].resolve([fact('a')]); await flush()
     expect(h.list.get()).toMatchObject({ status: 'ready', reading: false })
   })
   it('reopening shows no rows until the fresh read answers (no last list with live buttons)', async () => {
     const h = harness()
-    h.list.read(); h.reads[0].resolve([fact('a', 2)]); await flush()
-    h.list.open()
+    void h.list.read(); h.reads[0].resolve([fact('a', 2)]); await flush()
+    void h.list.open()
     expect(h.list.get()).toMatchObject({ status: 'unread', facts: [], reading: true })
     h.reads[1].resolve([fact('a', 3)]); await flush()
     expect(h.list.get()).toMatchObject({ status: 'ready', facts: [fact('a', 3)] })
@@ -200,8 +200,8 @@ describe('reading state and reopening (review round 2)', () => {
 describe('stale reads and double clicks (failures 5 and 6)', () => {
   it('a read started before the decision settled, answering after the re-read, is dropped', async () => {
     const h = harness()
-    h.list.read(); h.reads[0].resolve([fact('a', 2)]); await flush()
-    h.list.read() // reads[1]: started before the decision, still out
+    void h.list.read(); h.reads[0].resolve([fact('a', 2)]); await flush()
+    void h.list.read() // reads[1]: started before the decision, still out
     h.list.decide('a', 2, true)
     h.decisions[0].d.resolve(); await flush() // re-read: reads[2]
     h.reads[2].resolve([]); await flush()
@@ -210,15 +210,15 @@ describe('stale reads and double clicks (failures 5 and 6)', () => {
   })
   it('a second decision on a row on its way sends nothing', async () => {
     const h = harness()
-    h.list.read(); h.reads[0].resolve([fact('a')]); await flush()
+    void h.list.read(); h.reads[0].resolve([fact('a')]); await flush()
     h.list.decide('a', 2, true)
     h.list.decide('a', 2, false)
     expect(h.decisions.map(d => [d.key, d.approved])).toEqual([['a', true]])
   })
   it('a decision goes at the revision its row was drawn with, though the list was read again since', async () => {
     const h = harness()
-    h.list.read(); h.reads[0].resolve([{ ...fact('a', 3), proposed: 'Ship with DPD' }]); await flush()
-    h.list.changed(); h.reads[1].resolve([{ ...fact('a', 4), proposed: 'Ship with Evri' }]); await flush()
+    void h.list.read(); h.reads[0].resolve([{ ...fact('a', 3), proposed: 'Ship with DPD' }]); await flush()
+    void h.list.changed(); h.reads[1].resolve([{ ...fact('a', 4), proposed: 'Ship with Evri' }]); await flush()
     h.list.decide('a', 3, false)
     expect(h.decisions.map(d => [d.key, d.rev, d.approved])).toEqual([['a', 3, false]])
     h.decisions[0].d.reject(conflict({ ...fact('a', 4), proposed: 'Ship with Evri' })); await flush()
@@ -235,12 +235,12 @@ describe('a row whose words changed while it was shown (failure 7)', () => {
     ['a retirement that became a change', { ...fact('a', 3), retiring: true }, change(4, 'Ship with Evri'), 'Someone changed this. It\'s now "Ship with Evri".'],
   ])('%s: marked, in its place, and the first press is a conflict that says what it is now; the next one decides', async (_what, before, after, words) => {
     const h = harness()
-    h.list.open(); h.reads[0].resolve([before, fact('b')]); await flush()
+    void h.list.open(); h.reads[0].resolve([before, fact('b')]); await flush()
     // The server lists the newest first: the changed one, and one more.
-    h.list.changed(); h.reads[1].resolve([fact('c'), fact('b'), after]); await flush()
+    void h.list.changed(); h.reads[1].resolve([fact('c'), fact('b'), after]); await flush()
     expect(h.list.get().facts).toEqual([{ ...after, rev: 3, changed: true }, fact('b'), fact('c')])
     // Read again with nothing new: still marked, still at the revision it was opened at.
-    h.list.changed(); h.reads[2].resolve([fact('c'), fact('b'), after]); await flush()
+    void h.list.changed(); h.reads[2].resolve([fact('c'), fact('b'), after]); await flush()
     const row = h.list.get().facts[0]!
     expect(row).toEqual({ ...after, rev: 3, changed: true })
     h.list.decide('a', row.rev, true)
@@ -255,7 +255,7 @@ describe('a row whose words changed while it was shown (failure 7)', () => {
   })
   it('the read after a decision on one row marks another that changed meanwhile', async () => {
     const h = harness()
-    h.list.open(); h.reads[0].resolve([fact('b'), change(3, 'Ship with DPD')]); await flush()
+    void h.list.open(); h.reads[0].resolve([fact('b'), change(3, 'Ship with DPD')]); await flush()
     h.list.decide('b', 2, true); h.decisions[0].d.resolve(); await flush()
     h.reads[1].resolve([change(4, 'Ship with Evri')]); await flush()
     expect(h.list.get().facts).toEqual([{ ...change(4, 'Ship with Evri'), rev: 3, changed: true }])

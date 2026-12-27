@@ -128,7 +128,7 @@ test.prop([fc.array(opArb, { minLength: 1, maxLength: 30 })], { numRuns: 60 })('
         if (row.state === 'live') { h.push(id, ev.started(), ev.finished('error_during_execution'), ev.checkpoint(2, 'u1', 1)); m.finish(CHATS.indexOf(row.chat_id)) }
       }
     } else if (o.op === 'pause') {
-      h.core.pause({ kind: 'person', memberId: 'm_admin' })
+      void h.core.pause({ kind: 'person', memberId: 'm_admin' })
       m.pause()
     } else {
       void h.core.resume({ kind: 'person', memberId: 'm_admin' })

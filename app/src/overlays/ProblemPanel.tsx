@@ -182,7 +182,7 @@ export function ProblemPanel() {
             {/* An email's text needs no label under its subject; a note on an order or a change does. */}
             {!subject && <div className="mb-1 text-sm text-muted-foreground">{dv.bodyLabel ?? 'Your note'}</div>}
             {isEditing
-              ? <textarea aria-label={dv.bodyLabel ?? 'Your note'} value={dv.body ?? ''} placeholder={dv.body === null ? 'Add a note to this draft' : undefined} onChange={e => agent.editDraft(openId, e.target.value).catch((err: unknown) => { console.warn('Inhouse: could not save the note.', err) })}
+              ? <textarea aria-label={dv.bodyLabel ?? 'Your note'} value={dv.body ?? ''} placeholder={dv.body === null ? 'Add a note to this draft' : undefined} onChange={e => { agent.editDraft(openId, e.target.value).catch((err: unknown) => { console.warn('Inhouse: could not save the note.', err) }) }}
                   className="block min-h-37.5 w-full resize-y rounded-md border border-border-strong bg-card px-3 py-2.5 text-sm leading-prose text-foreground focus:border-foreground/45 focus:shadow-halo" />
               : <p className="m-0 whitespace-pre-line">{dv.body}</p>}
           </div>

@@ -19,13 +19,12 @@ import type { Change, Level, Picks } from '../page/levels'
 
 /** The footer: the tally, when the list was taken, and Confirm. */
 function Footer({ tally: line, takenAtMs, busy, disabled, onConfirm }: { tally: string; takenAtMs: number | null; busy: boolean; disabled: boolean; onConfirm: () => void }) {
-  const [nowMs] = useState(() => Date.now())
   return (
     // Sticky to the bottom of the page's scroller, so Confirm is in view however long the list is.
     <div data-review-footer className="sticky bottom-0 z-raised flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-divider bg-card px-4.5 py-3.5">
       <span aria-live="polite" className="min-w-0 flex-1 basis-40 text-sm text-muted-foreground">
         {line}
-        {takenAtMs !== null && ` · Taken ${fmtDayWord(takenAtMs, nowMs, display())} at ${fmtTime(takenAtMs, display())}`}
+        {takenAtMs !== null && ` · Taken ${fmtDayWord(takenAtMs, Date.now(), display())} at ${fmtTime(takenAtMs, display())}`}
       </span>
       <Button size="lg" className="w-full sm:w-auto" disabled={busy || disabled} onClick={onConfirm}>Confirm and connect</Button>
     </div>

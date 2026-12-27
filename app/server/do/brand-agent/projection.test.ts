@@ -244,7 +244,7 @@ describe('a failed or never-run turn keeps its end (failure 5)', () => {
       h.pool.placeAnswer = () => new Promise(() => {})
       const p = await send(h, c, 'key-proj24'); await settle()
       expect(h.turn(p.turnId)).toMatchObject({ state: 'starting', placed: 1 })
-      h.core.pause({ kind: 'person', memberId: 'm_admin' })
+      void h.core.pause({ kind: 'person', memberId: 'm_admin' })
       await h.tick(MIN); await h.tick(MIN)
       expect(h.turn(p.turnId)).toMatchObject({ state: 'ended', outcome: 'cancelled', cancel_why: 'paused', started_at_ms: null })
       const rows = await d1Rows(c)
@@ -258,7 +258,7 @@ describe('a failed or never-run turn keeps its end (failure 5)', () => {
     await inAgent(async h => {
       const l = await send(h, c, 'key-proj26'); await settle()
       h.push(l.turnId, ev.started(), ev.text('partial'))
-      h.core.pause({ kind: 'person', memberId: 'm_admin' })
+      void h.core.pause({ kind: 'person', memberId: 'm_admin' })
       await h.tick(MIN); await h.tick(MIN)
       expect(h.turn(l.turnId)).toMatchObject({ state: 'ended', cancel_why: 'paused' })
       expect(h.turn(l.turnId).started_at_ms).not.toBeNull()
@@ -273,7 +273,7 @@ describe('a failed or never-run turn keeps its end (failure 5)', () => {
     await inAgent(async h => {
       const d = await send(h, c, 'key-proj27'); await settle()
       h.push(d.turnId, ev.started(), ev.text('answered'), ev.checkpoint(2, null, null), ev.success())
-      h.core.pause({ kind: 'person', memberId: 'm_admin' })
+      void h.core.pause({ kind: 'person', memberId: 'm_admin' })
       h.push(d.turnId, ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null }))
       await h.tick(MIN); await h.tick(MIN)
       // The fence keeps the outcome and still writes its own reason on the row; that reason is not this turn's end.

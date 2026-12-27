@@ -351,7 +351,7 @@ describe('interrupt, fence and settle (8.2, 4.6, 9)', () => {
     h.usage.release = async (...a) => { if (first) { first = false; await inRelease.promise } return realRelease(...a) }
     const a = ok(await h.submit('c1', 'key-gate9'))
     await settle()
-    h.core.pause({ kind: 'person', memberId: 'm_admin' })
+    void h.core.pause({ kind: 'person', memberId: 'm_admin' })
     await settle()
     // The first release is out (unanswered) when the reserve lands.
     inReserve.resolve()
@@ -699,7 +699,7 @@ describe('refusals and waiters at the turn\'s end (8.2)', () => {
       if (how === 'interrupt') h.core.interrupt(t, { kind: 'person', memberId: MEMBER })
       if (how === 'stop') h.core.stop(t, { kind: 'person', memberId: MEMBER })
       if (how === 'terminal') h.push(t, ev.started(), ev.success())
-      if (how === 'pause') h.core.pause({ kind: 'person', memberId: 'm_admin' })
+      if (how === 'pause') void h.core.pause({ kind: 'person', memberId: 'm_admin' })
       await settle()
       expect(c5.v).toEqual(BUSY)
       // And no new call is admitted on that turn.
@@ -911,7 +911,7 @@ describe('#159 round 1 lows', () => {
     await liveTurn(h)
     const q = ok(await h.submit('c1', 'key-cnc01'))
     await settle()
-    h.core.pause({ kind: 'person', memberId: 'm_admin' })
+    void h.core.pause({ kind: 'person', memberId: 'm_admin' })
     await settle()
     expect(h.turn(q.turnId).state).toBe('cancelled')
     expect(turnCalls(h.sql, q.turnId)).toEqual({ micro: 0, byModel: {} })

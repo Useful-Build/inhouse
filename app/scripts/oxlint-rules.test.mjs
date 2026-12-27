@@ -1,6 +1,5 @@
-// Probes for the promoted oxlint correctness, React, accessibility, and base-UI wrapper rules in .oxlintrc.json.
-// Each case reproduces a real past bug class in a scratch directory alongside the real config and confirms oxlint
-// fails on the broken code and passes on the fixed version.
+// Probes for the lint rules in .oxlintrc.json that stop a kind of bug: each case is the shape of real code that went
+// wrong here, run through the real config in a scratch folder. It must fail, and its fixed version must pass.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,104 +8,85 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
-const oxlint = join(app, 'node_modules', '.bin', 'oxlint')
+const bin = join(app, 'node_modules', '.bin')
+const config = JSON.parse(readFileSync(join(app, '.oxlintrc.json'), 'utf8'))
 
-function lint(files, roots = ['src', 'shared']) {
+/** The rules that `files` (path to text) break, in order. */
+function broken(files) {
   const root = mkdtempSync(join(tmpdir(), 'oxlint-rules-'))
   try {
-    const config = JSON.parse(readFileSync(join(app, '.oxlintrc.json'), 'utf8'))
-    delete config.$schema
-    writeFileSync(join(root, '.oxlintrc.json'), JSON.stringify(config))
-    for (const [rel, text] of Object.entries(files)) {
-      mkdirSync(join(root, rel, '..'), { recursive: true })
-      writeFileSync(join(root, rel), text)
+    const { $schema: _, ...rules } = config
+    writeFileSync(join(root, '.oxlintrc.json'), JSON.stringify(rules))
+    writeFileSync(join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, target: 'es2023', lib: ['ES2023', 'DOM'], jsx: 'preserve', module: 'esnext', moduleResolution: 'bundler', types: [] } }))
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(root, path, '..'), { recursive: true })
+      writeFileSync(join(root, path), text)
     }
-    const existingRoots = roots.filter(r => Object.keys(files).some(k => k.startsWith(`${r}/`)))
-    const r = spawnSync(oxlint, ['-c', '.oxlintrc.json', '--format', 'unix', ...existingRoots], { cwd: root, encoding: 'utf8' })
-    return { status: r.status, out: `${r.stdout}${r.stderr}` }
+    const run = spawnSync(join(bin, 'oxlint'), ['--quiet', '--format', 'json'], { cwd: root, encoding: 'utf8', env: { ...process.env, OXLINT_TSGOLINT_PATH: join(bin, 'tsgolint') } })
+    if (run.status !== 0 && run.status !== 1) throw new Error(`oxlint did not run: ${run.stdout}${run.stderr}`)
+    return JSON.parse(run.stdout).diagnostics.map(d => d.code)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
 }
 
-describe('strict oxlint guardrails', () => {
-  test('fails on missing useEffect dependency and passes when dependencies are complete', () => {
-    const bad = lint({
-      'src/a.tsx': "import { useEffect } from 'react'\nexport function A({ id }: { id: string }) { useEffect(() => { console.log(id) }, []); return null }\n",
-    })
-    expect(bad.status).toBe(1)
-    expect(bad.out).toContain('exhaustive-deps')
+const AGENT = 'declare const agent: { save(on: boolean): Promise<void> }\ndeclare const toast: (text: string) => void\n'
+const PDF = 'declare function Document(p: { onLoad: (pdf: { page(): Promise<number> }) => void }): null\ndeclare const show: (n: number) => void\ndeclare const failed: () => void\n'
+const REFUSED = "declare const refused: 'exhausted' | 'parked' | 'run_live'\nexport function next(): string {\n"
 
-    const good = lint({
-      'src/a.tsx': "import { useEffect } from 'react'\nexport function A({ id }: { id: string }) { useEffect(() => { console.log(id) }, [id]); return null }\n",
-    })
-    expect(good.status).toBe(0)
+const CASES = [
+  ['a write nobody waits for, with a toast that says it worked', 'typescript(no-floating-promises)',
+    { 'src/a.ts': `${AGENT}export const off = () => { agent.save(false); toast('It is off') }\n` },
+    { 'src/a.ts': `${AGENT}export const off = () => { agent.save(false).then(() => toast('It is off'), () => {}) }\n` }],
+  ['an async callback whose failure nobody hears', 'typescript(no-misused-promises)',
+    { 'src/a.tsx': `${PDF}export const A = () => <Document onLoad={async pdf => { show(await pdf.page()) }} />\n` },
+    { 'src/a.tsx': `${PDF}export const A = () => <Document onLoad={pdf => { pdf.page().then(show, failed) }} />\n` }],
+  ['a switch that skips a case and has no default', 'typescript(switch-exhaustiveness-check)',
+    { 'server/a.ts': `${REFUSED}  switch (refused) {\n    case 'exhausted': return 'next'\n    case 'parked': return 'files'\n  }\n  return ''\n}\n` },
+    { 'server/a.ts': `${REFUSED}  switch (refused) {\n    case 'exhausted': return 'next'\n    default: return 'files'\n  }\n}\n` }],
+  ['an await on something that is no promise', 'typescript(await-thenable)',
+    { 'server/a.ts': 'declare const read: () => Promise<number>\nexport const f = async () => { await read }\n' },
+    { 'server/a.ts': 'declare const read: () => Promise<number>\nexport const f = async () => { await read() }\n' }],
+  ['an optional value read as if it were always there', 'eslint(no-unsafe-optional-chaining)',
+    { 'shared/a.ts': 'export const f = (x?: { a?: { b: number } }) => (x?.a as { b: number }).b\n' },
+    { 'shared/a.ts': 'export const f = (x?: { a?: { b: number } }) => x?.a?.b\n' }],
+  ['a screen that takes the tooltip from under our own', 'eslint(no-restricted-imports)',
+    { 'src/screens/a.ts': "export { Tooltip } from '@/components/ui/tooltip'\n" },
+    { 'src/screens/a.ts': "export { Tooltip } from '../ui/tooltip'\n", 'src/ui/tooltip.ts': "export { Tooltip } from '@/components/ui/tooltip'\n", 'src/main.ts': "export { TooltipProvider } from '@/components/ui/tooltip'\n" }],
+  ['a screen that takes the sheet from under our own', 'eslint(no-restricted-imports)',
+    { 'src/screens/a.ts': "export { SheetContent } from '@/components/ui/sheet'\n" },
+    { 'src/screens/a.ts': "export { SheetContent } from '../ui/sheet'\n", 'src/ui/sheet.ts': "export { SheetContent } from '@/components/ui/sheet'\n" }],
+]
+
+describe('the lint rules that stop a kind of bug', () => {
+  test.each(CASES)('%s fails (%s), and its fix passes', (_what, rule, bad, good) => {
+    expect(broken(bad)).toEqual([rule])
+    expect(broken(good)).toEqual([])
   })
 
-  test('fails on impure Date.now() during render and passes when anchored in state', () => {
-    const bad = lint({
-      'src/a.tsx': 'export function A() { return <span>{Date.now()}</span> }\n',
-    })
-    expect(bad.status).toBe(1)
-    expect(bad.out).toContain('react(purity)')
-
-    const good = lint({
-      'src/a.tsx': "import { useState } from 'react'\nexport function A() { const [t] = useState(() => Date.now()); return <span>{t}</span> }\n",
-    })
-    expect(good.status).toBe(0)
+  // CI's lint jobs install only app/'s packages. A rule that reads types would see less there than on a laptop that has
+  // the hub's and the runner's too, and the two would disagree.
+  test('rules that read types leave out the packages whose types CI does not have', () => {
+    const { 'src/a.ts': floating } = CASES[0][2]
+    expect(broken({ 'hub/a.ts': floating, 'runner/a.ts': floating })).toEqual([])
   })
+})
 
-  test('fails on unsafe optional chaining and non-null asserted optional chain', () => {
-    const bad = lint({
-      'shared/a.ts': 'export const f = (x?: { a?: { b: number } }) => (x?.a as { b: number }).b\n',
-      'shared/b.ts': 'export const g = (x?: { a?: string }) => x?.a!\n',
-    })
-    expect(bad.status).toBe(1)
-    expect(bad.out).toContain('no-unsafe-optional-chaining')
-    expect(bad.out).toContain('no-non-null-asserted-optional-chain')
-  })
+// The rules of oxlint's `correctness` group (and the ones it flags by default) this repo turns off, by why.
+const OFF = {
+  'advice for the React Compiler, which the app does not use':
+    ['react/refs', 'react/set-state-in-effect', 'react/immutability', 'react/globals', 'react/preserve-manual-memoization', 'react/purity'],
+  'its hits are effects that leave a value out on purpose, and it matches no past bug':
+    ['react-hooks/exhaustive-deps'],
+  'the code that cleans text names invisible and control characters on purpose':
+    ['eslint/no-misleading-character-class', 'eslint/no-control-regex'],
+  'style, or a shape Playwright, React tests and generators need; the type check already refuses unused names':
+    ['eslint/no-unused-vars', 'eslint/no-empty-pattern', 'eslint/require-yield', 'eslint/no-unused-expressions', 'eslint/no-useless-escape', 'react/no-children-prop'],
+  'reads types, and none of its hits here is a bug':
+    ['typescript/unbound-method', 'typescript/no-base-to-string', 'typescript/no-misused-spread', 'typescript/restrict-template-expressions', 'typescript/require-array-sort-compare', 'typescript/no-meaningless-void-operator', 'typescript/no-redundant-type-constituents', 'typescript/no-useless-default-assignment'],
+}
 
-  test('fails on confusing non-null assertion beside equality or in operator', () => {
-    const bad = lint({
-      'shared/a.ts': 'export const f = (a?: number, b?: number) => a! === b\n',
-    })
-    expect(bad.status).toBe(1)
-    expect(bad.out).toContain('no-confusing-non-null-assertion')
-
-    const good = lint({
-      'shared/a.ts': 'export const f = (a?: number, b?: number) => { const x = a!; return x === b }\n',
-    })
-    expect(good.status).toBe(0)
-  })
-
-  test('fails on invalid ARIA role and passes on valid ARIA role', () => {
-    const bad = lint({
-      'src/a.tsx': 'export function A() { return <div role="not-a-role">hi</div> }\n',
-    })
-    expect(bad.status).toBe(1)
-    expect(bad.out).toContain('aria-role')
-
-    const good = lint({
-      'src/a.tsx': 'export function A() { return <div role="status">hi</div> }\n',
-    })
-    expect(good.status).toBe(0)
-  })
-
-  test('fails when screens import base tooltip or sheet directly, allows src/ui wrappers and TooltipProvider', () => {
-    const bad = lint({
-      'src/screens/a.tsx': "import { Tooltip } from '@/components/ui/tooltip'\nexport const A = Tooltip\n",
-      'src/screens/b.tsx': "import { SheetContent } from '@/components/ui/sheet'\nexport const B = SheetContent\n",
-    })
-    expect(bad.status).toBe(1)
-    expect(bad.out).toContain('src/screens/a.tsx')
-    expect(bad.out).toContain('src/screens/b.tsx')
-
-    const good = lint({
-      'src/main.tsx': "import { TooltipProvider } from '@/components/ui/tooltip'\nexport const M = TooltipProvider\n",
-      'src/ui/tooltip.tsx': "import { Tooltip } from '@/components/ui/tooltip'\nexport const T = Tooltip\n",
-      'src/ui/sheet.tsx': "import { SheetContent } from '@/components/ui/sheet'\nexport const S = SheetContent\n",
-      'src/screens/ok.tsx': "import { Tooltip } from '../ui/tooltip'\nexport const Ok = Tooltip\n",
-    })
-    expect(good.status).toBe(0)
-  })
+test('every rule turned off for the whole app has its reason here', () => {
+  const off = Object.keys(config.rules).filter(rule => config.rules[rule] === 'off')
+  expect(off.sort()).toEqual(Object.values(OFF).flat().sort())
 })

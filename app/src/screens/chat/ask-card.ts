@@ -506,6 +506,7 @@ export function answeredToast(
       case 'withdraw': return 'Withdrawn. No order is made.'
       case 'sent': return 'Marked as made.'
       case 'failed': return 'Marked as not made.'
+      default: break // Every other answer reads the same as any card's, below.
     }
   }
   switch (choice) {

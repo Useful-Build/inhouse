@@ -63,7 +63,7 @@ export function MemoryCard({ rule }: { rule: ProposedRule }) {
     // The pressed button is disabled now, which would drop the keyboard's place.
     headingRef.current?.focus()
     // Refused or lost, the client has told the person why; the read says how the proposal stands either way.
-    agent.reviewMemory(key, rev, answer === 'approve')
+    void agent.reviewMemory(key, rev, answer === 'approve')
       .catch((e: unknown) => { console.warn('Inhouse: the decision on a proposed rule was refused.', e) })
       .then(read)
       .finally(() => setPressed(null))

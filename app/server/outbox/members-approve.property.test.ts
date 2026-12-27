@@ -158,7 +158,7 @@ describe('the mark, roles and leftover rows in any order (Phase 9 P2)', () => {
           break
         case 'age':
           now += 10 * 60_000 + 1
-          await sweepOutbox({ db, nowMs: now, state: () => ({ paused: false, pauseGen }), scheduler: { ensure: async () => {} }, notify: notices().notify, requestId: fresh('sweep') })
+          await sweepOutbox({ db, nowMs: now, state: () => ({ paused: false, pauseGen }), scheduler: { ensure: () => {} }, notify: notices().notify, requestId: fresh('sweep') })
           break
         case 'send': {
           const approved = await cards('approved')

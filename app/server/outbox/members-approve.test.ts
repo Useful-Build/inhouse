@@ -348,7 +348,7 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
     const id = await approvedThenUnmarked()
     const n = notices()
     const at = T0 + 1 + 10 * 60_000 + 1
-    await sweepOutbox({ db, nowMs: at, state: () => ({ paused: false, pauseGen: 0 }), scheduler: { ensure: async () => {} }, notify: n.notify, requestId: fresh('sweep') })
+    await sweepOutbox({ db, nowMs: at, state: () => ({ paused: false, pauseGen: 0 }), scheduler: { ensure: () => {} }, notify: n.notify, requestId: fresh('sweep') })
     expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', lapsed_reason: 'stale_approval', approver_kind: 'admins', approver: 'role:admin' })
     expect(n.list.filter(x => x.kind === 'approval_lapsed').map(x => x.to)).toEqual([ASKER])
     expect(await handedOver(id)).toHaveLength(1)

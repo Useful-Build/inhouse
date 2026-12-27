@@ -228,6 +228,8 @@ export class RunnerPool implements RunnerPoolPort {
           this.#setState(r.runner, 'up')
           this.#enqueue(turnId)
           return { queued: true }
+        case 'run_live': // Answered above, before the turn's runner was cleared.
+          break
       }
     }
   }

@@ -24,7 +24,7 @@ export function useLastWeek(ready: boolean, me: string, now: number, d: Display)
       const text = mondayLine(...await Promise.all([agent.results(last), agent.results(before)]), d)
       return text === null ? null : { period: last, text }
     }
-    read().catch((e: unknown) => {
+    void read().catch((e: unknown) => {
       // Today stands without it, and Results says its own error.
       console.warn("Inhouse: could not read last week's results.", e)
       return null

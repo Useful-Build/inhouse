@@ -892,16 +892,15 @@ function bareAddresses(view: string, charge: (n: number) => void): { spans: Bare
       break
     }
     // A scheme with no letter or digit after it, in any script ("https:" in a sentence), names no address.
-    return end <= from || (alnum[end]! - alnum[from]!) === 0 ? -1 : end
+    return end <= from || alnum[end]! - alnum[from]! === 0 ? -1 : end
   }
   for (const m of view.matchAll(BARE_START)) {
     const s = m.index
     const end = endOf(s, s + m[0].length, stop[s]!)
     if (end < 0) continue
-    const sStop = stop[s]!
-    if (sStop !== run) {
+    if (stop[s]! !== run) {
       endRun()
-      run = sStop
+      run = stop[s]!
       runAt = spans.length
     }
     spans.push({ start: s, end })

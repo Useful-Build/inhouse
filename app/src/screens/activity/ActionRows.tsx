@@ -57,7 +57,7 @@ export function useActivityActions(needle: string): ActivityActions {
     agent.removePermission(p.id, p.rev).then(items => {
       setPermissions(items)
       showToast('Removed. Your Inhouse agent will ask first from now on.', { icon: 'check' })
-    }, (e: unknown) => { setRefusal(removeRefusal(e)); readPermissions() })
+    }, (e: unknown) => { setRefusal(removeRefusal(e)); void readPermissions() })
   }
   const row = (a: ActionCard) => {
     const offer = stopAllowing(a, permissions)
