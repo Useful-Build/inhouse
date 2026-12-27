@@ -48,8 +48,8 @@
 //   the hub.
 // No console output, and nothing from an upstream body, header or error message reaches a result.
 //
-// Bounds: each request has `mcpFetch`'s deadline and byte cap (a list's page MCP_LIST_MAX_BYTES, any other answer
-// MCP_MAX_BYTES); a whole list also has a total budget (`LIST_BUDGET`:
+// Bounds: each request has `mcpFetch`'s deadline and byte cap (a list's page MCP_LIST_MAX_BYTES and
+// MCP_LIST_MAX_VALUES JSON values, any other answer MCP_MAX_BYTES); a whole list also has a total budget (`LIST_BUDGET`:
 // every page's bytes and the time since its first request), so 50 pages can't hold 50 times either. Output-schema
 // validation can't run: the Client gets a validator that throws (`refusingValidator`), so the workerd shim's default
 // (`@cfworker/json-schema`) is never used, and the definition we pass carries no `outputSchema` anyway.
