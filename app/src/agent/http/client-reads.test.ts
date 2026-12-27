@@ -2,7 +2,7 @@
 // (React sees no change); a refresh that changes the data replaces them.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
-import { ME_ID, reads, server } from './testing/fake-server'
+import { ME_ID, reads, record, server } from './testing/fake-server'
 
 describe('a refresh that brings back the same data', () => {
   test('keeps read() and the snapshot; a refresh with changed data replaces them', async () => {
@@ -33,5 +33,42 @@ describe('a refresh that brings back the same data', () => {
     memory = { team: [{ group: 'Brand', lines: [{ key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'Ships Wednesdays', source: 'Sam', rev: 2 }] }], personal: [] }
     await agent.refresh('memory')
     expect(agent.read().memory.team[0]?.lines[0]?.text).toBe('Ships Wednesdays')
+  })
+})
+
+describe('the Activity split when the brand day or zone moves with the lines unchanged', () => {
+  // 2026-11-21 00:00 in New York; Chicago reaches it an hour later.
+  const MIDNIGHT = Date.UTC(2026, 10, 21, 5)
+  const MINUTE = 60_000
+  const at = { iso: new Date(MIDNIGHT - 20 * MINUTE).toISOString(), ms: MIDNIGHT - 20 * MINUTE }
+  const line = { at, kind: 'read', text: 'Read the orders', who: 'Your Inhouse agent', why: 'Its time came', result: 'It finished', by: { text: 'Your Inhouse agent', times: {} } }
+  async function loaded() {
+    const clock = { now: MIDNIGHT - 10 * MINUTE, zone: 'America/New_York', rev: 1 }
+    const s = server({ ...reads({ activity: [line] }), 'GET /api/settings/brand': () => ({ body: { items: [record('g:tz', clock.zone, clock.rev)] } }) })
+    const agent = new HttpAgent({ fetch: s.fetch, now: () => clock.now })
+    await agent.whenLoaded()
+    const split = () => ({ today: agent.read().activity.today.length, earlier: agent.read().activity.earlier.length })
+    return { agent, clock, split }
+  }
+  test('a refresh within the day keeps read(); after midnight it moves today to earlier', async () => {
+    const { agent, clock, split } = await loaded()
+    const data = agent.read()
+    expect(split()).toEqual({ today: 1, earlier: 0 })
+    clock.now = MIDNIGHT - MINUTE
+    await agent.refresh('activity')
+    expect(agent.read()).toBe(data)
+    clock.now = MIDNIGHT + MINUTE
+    await agent.refresh('activity')
+    expect(split()).toEqual({ today: 0, earlier: 1 })
+  })
+  test('a change of the brand zone alone splits again', async () => {
+    const { agent, clock, split } = await loaded()
+    clock.now = MIDNIGHT + 10 * MINUTE
+    await agent.refresh('activity')
+    expect(split()).toEqual({ today: 0, earlier: 1 })
+    clock.zone = 'America/Chicago'
+    clock.rev = 2
+    await agent.refresh('meta')
+    expect(split()).toEqual({ today: 1, earlier: 0 })
   })
 })
