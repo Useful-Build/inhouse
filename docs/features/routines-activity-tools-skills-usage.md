@@ -662,7 +662,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             asks) on the left rail (`[data-steps-rail]`, `[data-rail-step]` with `aria-current="step"`), the step's
             fields on the right, and Back, a quiet other way and the main button in the footer. A login server that
             takes no Inhouse app (`signin_needs_app`) asks for the team's own app in two steps: Register an app at it,
-            with the hub's exact callback address to copy (`[data-redirect-address]`, the hub's `CONNECT_REDIRECT_URI`
+            with the hub's exact callback address to copy (`[data-redirect-address]`, never cut short, the hub's `CONNECT_REDIRECT_URI`
             on the detect answer) and what signing in asks for, in words (`[data-scopes]`: the strongest permission
             and how many more, with See all in a popover; a permission the table doesn't know shows as the server
             spelled it, as text), then Paste its ID and secret (Client ID and a write-only Client secret, with "Where
