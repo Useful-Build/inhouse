@@ -701,6 +701,26 @@ describe('review round 1', () => {
     expect(start).toMatchObject({ resume: true, expect: cp(5) })
   }))
 
+  it('a call left out that is run again and given up again still frees the chat, and is listed once', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    h.push(liveTurn(h)!.turn_id, ...deferredEnd(5))
+    await settle()
+    h.core.cancelJob(jobId, by)
+    await settle()
+    const next = await h.submit(CHAT, 'key-again001')
+    if (!('turnId' in next)) throw new Error(`refused ${JSON.stringify(next)}`)
+    await settle()
+    h.push(next.turnId, ...maxTurns(7))
+    await settle()
+    await h.tick(0)
+    // A runner from before this release leaves nothing out, so the same call can be asked a second time.
+    h.push(liveTurn(h)!.turn_id, ...deferredEnd(9))
+    await settle()
+    expect(h.sql.exec('SELECT session FROM chat_state WHERE chat_id = ?', CHAT).one().session).toBe('waiting')
+    h.core.cancelJob(jobsOf(h).find(j => j.job_id !== jobId)!.job_id, by)
+    expect(h.sql.exec('SELECT session, waiting_json, dropped_calls FROM chat_state WHERE chat_id = ?', CHAT).one()).toEqual({ session: 'resumable', waiting_json: null, dropped_calls: '["tu_9"]' })
+  }))
+
   it('Cancel on a waiting job lets a message queued behind its question run', () => inAgent(async h => {
     const { jobId } = await startJob(h)
     const parked = liveTurn(h)!
