@@ -167,11 +167,15 @@ describe('a session that misbehaves', () => {
       await waitFor(() => spawned.length === 1 && run.events.length >= 1)
       // What ECONNRESET does on Linux (the peer closed with data unread): an error on the channel, never an end.
       channelOf(spawned[0]!).destroy(new Error('read ECONNRESET'))
+      // The kill that follows can reset fd 4 too, on some runs only: planted, so every run has it.
+      ;(spawned[0]!.stdio[4] as Writable).destroy(new Error('write EPIPE'))
       const events = await run.done
       expectOneEnd(events)
       expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed' })
       expect(spawned[0]!.signalCode).toBe('SIGKILL')
-      expect(own.logs.filter((l) => l.type === 'session_pipe_error' && l.runId === start.runId)).toHaveLength(1)
+      const pipeErrors = own.logs.filter((l) => l.type === 'session_pipe_error' && l.runId === start.runId)
+      expect(pipeErrors.filter((l) => l.fd === 3)).toHaveLength(1)
+      expect(pipeErrors.filter((l) => l.fd !== 3 && l.fd !== 4)).toEqual([])
     } finally {
       await own.close()
     }
