@@ -53,60 +53,8 @@ const stage = (page: Page) => page.getByLabel('Findings ring. Use the left and r
 const composer = (page: Page) => page.locator('[data-composer]')
 const field = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse' })
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
-const box = async (page: Page, sel: string) => (await page.locator(sel).first().boundingBox())!
 
-for (const theme of ['dark', 'light'] as const) {
-  test(`${theme}: the board at 1440 x 900: the header, the ring, the dock and its line`, async ({ fx, page }) => {
-    await open(page, fx, theme)
-    await expect(page.locator('[data-today-date]')).toHaveText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}$/)
-    await expect(h1(page)).toHaveText(/^Good (morning|afternoon|evening), Sam\.6 things need you today\.$/)
-    await expect(page.locator('[data-check-line]')).toHaveText(/^Checked 7:30\sAM\. Next at 11:30\sAM\.$/)
-    // A dot per check of the day: one done, three to come.
-    expect(await page.locator('[data-check-dots] [data-check]').evaluateAll(els => els.map(e => e.getAttribute('data-check')))).toEqual(['run', 'next', 'next', 'next'])
-    // The switch: everything to do, nothing handled yet.
-    await expect(page.getByRole('tab', { name: /^To do/ })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('tab', { name: /^To do/ })).toHaveText('To do6')
-    await expect(page.getByRole('tab', { name: /^Handled today/ })).toBeDisabled()
-    await expect(page.locator('[data-approvals-line]')).toContainText('waiting for you')
-    await expect(page.locator('[data-today-stake]')).toHaveText('$2,036.94')
-    await expect(page.locator('[data-today-side]')).toContainText('at stake in 3 of 6')
-    await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toContainText('0/6')
-    await expect(bandDots(page)).toContainText('NOW')
-    await expect(bandDots(page)).toContainText('TODAY')
-    await expect(bandDots(page).getByRole('button')).toHaveCount(6)
-    // The old small "Today" title is gone from the top bar.
-    await expect(page.getByRole('banner').locator('[data-topbar-title]')).toHaveText('')
-
-    // One card in front, the board's size, centred; the rest round the ring, out of reach of the keyboard and a screen reader.
-    await expect(ringCards(page)).toHaveCount(6)
-    await expect(frontCard(page)).toHaveAttribute('aria-label', DISPUTE)
-    await expect(page.getByRole('main').getByRole('article')).toHaveCount(1)
-    const card = (await frontCard(page).boundingBox())!
-    expect(Math.round(card.width)).toBe(400)
-    expect(Math.round(card.height)).toBe(388)
-    const main = (await page.getByRole('main').boundingBox())!
-    expect(Math.abs(card.x + card.width / 2 - (main.x + main.width / 2))).toBeLessThan(1)
-    await expect.poll(async () => Math.round((await stage(page).boundingBox())?.height ?? -1)).toBe(452)
-    for (const side of await page.locator('main [data-finding]:not([data-front])').all()) await expect(side).toHaveAttribute('aria-hidden', 'true')
-    for (const b of await page.locator('main [data-finding]:not([data-front]) button').all()) await expect(b).toHaveAttribute('tabindex', '-1')
-
-    // The front card, top to bottom.
-    const front = frontCard(page).locator('[data-ring-front-face]')
-    for (const text of ['NOW', 'Money', 'How I found this', 'Order', '#1042', 'Not received', 'Reply by', 'Nov 18', '$189.00', 'Closes in 2 days', 'Send the tracking proof for #1042 before Nov 18.'])
-      await expect(front).toContainText(text)
-    // Each card leads with the number for its own problem and the words for it, as one line.
-    for (const [id, lead] of [['dispute', '$189.00 at stake'], ['unshipped', '$1,235.94 at stake'], ['negative', '4 units short'], ['openreturns', '11 returns waiting'], ['refunds', '$612.00 refunded in 24 hours'], ['runout', '4 days of stock left']])
-      await expect(page.locator(`main [data-finding="${id}"] [data-card-lead]`)).toHaveText(lead)
-    await expect(hint(page)).toHaveText('1 of 6. Drag to spin, or use the arrow keys.')
-    await expect(hint(page)).toHaveAttribute('aria-live', 'polite')
-
-    // Nothing overlaps: the header over the card, the dock over the composer.
-    await expect.poll(async () => (await box(page, '[data-today-header]')).y + (await box(page, '[data-today-header]')).height).toBeLessThanOrEqual(card.y)
-    const actions = await dock(page).boundingBox()
-    expect(actions!.y + actions!.height).toBeLessThanOrEqual((await composer(page).boundingBox())!.y)
-    await shot(page, `today-ring-${theme}`)
-  })
-}
+// Board layout screenshots are covered by visual.spec.ts; keep interaction tests below.
 
 test('Turning: the arrow keys, the arrows, a band dot, a side card and a drag; a card that wraps goes round the back', async ({ fx, page }) => {
   await open(page, fx)

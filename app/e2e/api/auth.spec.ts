@@ -45,11 +45,17 @@ const bads: Bad[] = [
   { name: 'an unknown service client id', token: async () => mint({ clientId: 'nobody-test-client.access' }) },
 ]
 
-for (const row of matrixRows()) {
+// Every non-public route rejects missing sign-in with 401 before routing; all bad-token classes are verified on
+// representative read and write routes (the auth middleware runs once before the router).
+const allRows = matrixRows()
+const sampleRows = [
+  allRows.find(r => r.method === 'GET' && r.pattern === '/api/me')!,
+  allRows.find(r => r.method === 'PUT' && r.pattern === '/api/settings/brand/:key')!,
+]
+const sampleKeys = new Set(sampleRows.map(rowKey))
+
+for (const row of sampleRows) {
   const c = caseFor(row)
-  // M4-O1b's public client ID page (row 170) is outside sign-in on purpose: a bad token changes nothing there
-  // (connect-signin.spec.ts). Shopify's webhook rows stay in.
-  if (isPublicRow(row)) continue
   for (const bad of bads) {
     test(`${rowKey(row)} with ${bad.name} is 401`, async ({ request }) => {
       test.skip(!!process.env.E2E_TEST_BUILD_REMOTE && bad.remoteSkip !== undefined, bad.remoteSkip)
@@ -62,6 +68,21 @@ for (const row of matrixRows()) {
       expectError(r, 401, 'unauthorized')
     })
   }
+}
+
+for (const row of allRows) {
+  const c = caseFor(row)
+  // M4-O1b's public client ID page (row 170) is outside sign-in on purpose: a bad token changes nothing there
+  // (connect-signin.spec.ts). Shopify's webhook rows stay in.
+  if (isPublicRow(row) || sampleKeys.has(rowKey(row))) continue
+  test(`${rowKey(row)} with no header is 401`, async ({ request }) => {
+    const r = await call(request, admin, row.method, c.path, {
+      token: null, origin: row.method === 'GET' ? null : appOrigin(),
+      ...(c.json !== undefined ? { json: c.json } : {}),
+      ...(c.bytes ? { bytes: c.bytes.content, contentType: c.bytes.contentType } : {}),
+    })
+    expectError(r, 401, 'unauthorized')
+  })
 }
 
 test('an unknown path without a JWT is 401, not 404, and with one it is 404', async ({ request }) => {

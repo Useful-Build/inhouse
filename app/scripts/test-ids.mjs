@@ -14,7 +14,7 @@
 //     (app/hub and app/runner each need `npm ci` first).
 // Paths are relative to app/. Fails loud: a command that fails, or a list that names no test, stops it (exit 1).
 // Usage, from anywhere: node scripts/test-ids.mjs <app dir> <out dir> [--without-unit]
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -28,10 +28,17 @@ export const BUILD_PLACEHOLDERS = ['dist-product/inhouse_product/wrangler.json',
 export const PLAYWRIGHT_ENV = { CI: '1', E2E_ENGINES: '1', E2E_PRODUCT: '1', E2E_TEST_BUILD: '1', E2E_PREBUILT: '1' }
 
 function sh(cmd, args, cwd, env = {}) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env } })
-  if (r.error) throw r.error
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} (in ${cwd}) exited ${r.status ?? r.signal}:\n${r.stderr.slice(-4000)}`)
-  return r.stdout
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const out = [], err = []
+    child.stdout.on('data', chunk => out.push(chunk))
+    child.stderr.on('data', chunk => err.push(chunk))
+    child.on('error', reject)
+    child.on('close', (status, signal) => {
+      if (status !== 0) reject(new Error(`${cmd} ${args.join(' ')} (in ${cwd}) exited ${status ?? signal}:\n${Buffer.concat(err).toString('utf8').slice(-4000)}`))
+      else resolve(Buffer.concat(out).toString('utf8'))
+    })
+  })
 }
 
 function save(out, name, inv) {
@@ -41,14 +48,14 @@ function save(out, name, inv) {
 }
 
 /** scripts/vitest-collect.mjs on `dir`, ids relative to `root`, every project prefixed with `suite` when given. */
-function vitestIds(dir, root, out, name, suite) {
+async function vitestIds(dir, root, out, name, suite) {
   const file = path.join(out, name)
   const args = [COLLECT, dir, file, '--root', root, ...(suite ? ['--suite', suite] : [])]
-  process.stdout.write(sh(process.execPath, args, dir))
+  process.stdout.write(await sh(process.execPath, args, dir))
   save(out, name, toInventory(JSON.parse(readFileSync(file, 'utf8'))))
 }
 
-function playwrightIds(app, out) {
+async function playwrightIds(app, out) {
   const made = []
   try {
     for (const rel of BUILD_PLACEHOLDERS) {
@@ -60,28 +67,29 @@ function playwrightIds(app, out) {
       mkdirSync(path.dirname(file), { recursive: true })
       writeFileSync(file, '{}\n')
     }
-    const report = sh('npx', ['--no-install', 'playwright', 'test', '--list', '--reporter=json'], app, PLAYWRIGHT_ENV)
+    const report = await sh('npx', ['--no-install', 'playwright', 'test', '--list', '--reporter=json'], app, PLAYWRIGHT_ENV)
     save(out, 'playwright.json', toInventory(JSON.parse(report)))
   } finally {
     for (const made1 of made) rmSync(made1, { recursive: true })
   }
 }
 
-export function main([appDir, outDir, flag, ...rest]) {
+export async function main([appDir, outDir, flag, ...rest]) {
   if (!appDir || !outDir || (flag !== undefined && flag !== '--without-unit') || rest.length) throw new Error('usage: test-ids.mjs <app dir> <out dir> [--without-unit]')
   const app = path.resolve(appDir), out = path.resolve(outDir)
   mkdirSync(out, { recursive: true })
-  if (!flag) vitestIds(app, app, out, 'vitest.json')
-  playwrightIds(app, out)
-  vitestIds(path.join(app, 'hub'), app, out, 'hub.json', 'hub')
-  vitestIds(path.join(app, 'runner'), app, out, 'runner.json', 'runner')
+  const tasks = [
+    playwrightIds(app, out),
+    vitestIds(path.join(app, 'hub'), app, out, 'hub.json', 'hub'),
+    vitestIds(path.join(app, 'runner'), app, out, 'runner.json', 'runner'),
+  ]
+  if (!flag) tasks.unshift(vitestIds(app, app, out, 'vitest.json'))
+  await Promise.all(tasks)
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  try {
-    main(process.argv.slice(2))
-  } catch (e) {
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch(e => {
     console.error(`test-ids: ${e.message}`)
     process.exitCode = 1
-  }
+  })
 }

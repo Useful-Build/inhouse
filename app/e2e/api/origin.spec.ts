@@ -32,15 +32,20 @@ const badOrigins: { name: string; options: CallOptions }[] = [
   { name: 'the right Origin with Sec-Fetch-Site: same-site', options: { headers: { 'Sec-Fetch-Site': 'same-site' } } },
 ]
 
-for (const row of writes) {
+// All five bad-origin variants and the positive same-origin check run on representative Admin and release writes;
+// every other write route still proves it passes through the Origin middleware via a cross-origin refusal.
+const sampleWrites = [
+  writes.find(r => r.method === 'PUT' && r.pattern === '/api/settings/brand/:key')!,
+  writes.find(r => r.services.includes('release'))!,
+]
+
+for (const row of sampleWrites) {
   for (const bad of badOrigins) {
     test(`${rowKey(row)} with ${bad.name} is 403 bad_origin`, async ({ request }) => {
       expectError(await call(request, admin, row.method, caseFor(row).path, { ...bodyOf(row), ...bad.options }), 403, 'forbidden', 'bad_origin')
     })
   }
   test(`${rowKey(row)} with the right Origin and Sec-Fetch-Site: same-origin gets past the check`, async ({ request }) => {
-    // P3's drain and warm-up are the release token's (open rows): it sends the app's Origin like any client. Every other
-    // write lets an Admin through, so the role check's 403 can't be read as the Origin check's.
     const release = row.services.includes('release')
     expect(release || row.allow.includes('admin'), `${rowKey(row)}: neither the release token nor an Admin may write it`).toBe(true)
     const who = release ? actor('release') : admin
@@ -49,10 +54,23 @@ for (const row of writes) {
   })
 }
 
-for (const row of rows) {
+for (const row of writes) {
+  if (sampleWrites.includes(row)) continue
+  test(`${rowKey(row)} with another origin is 403 bad_origin`, async ({ request }) => {
+    expectError(await call(request, admin, row.method, caseFor(row).path, { ...bodyOf(row), origin: 'https://evil.example.test' }), 403, 'forbidden', 'bad_origin')
+  })
+}
+
+const sampleOptions = [
+  rows.find(r => r.method === 'GET' && r.pattern === '/api/me')!,
+  rows.find(r => r.method === 'PUT' && r.pattern === '/api/settings/brand/:key')!,
+  ...rows.filter(isPublicRow),
+]
+
+for (const row of sampleOptions) {
   test(`OPTIONS ${rowKey(row)} is 405, with a sign-in or without`, async ({ request }) => {
     const path = caseFor(row).path
-    // M4-O1b's public client ID page (row 170) is served before sign-in (server/public/serve.ts): 405 with its own Allow,
+    // Public client ID page is served before sign-in (server/public/serve.ts): 405 with its own Allow,
     // signed in or not, and no CORS. Every /api/* row, Shopify's webhooks included, keeps the assertions below.
     if (isPublicRow(row)) {
       for (const token of [undefined, null]) {

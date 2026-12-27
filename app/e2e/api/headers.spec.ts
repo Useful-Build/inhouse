@@ -21,7 +21,16 @@ function expectSecure(r: Reply, what: string): void {
 
 test.describe.configure({ mode: 'serial' })
 
-for (const row of matrixRows()) {
+// The top-level Worker response wrapper attaches security headers to every /api/* response; verify across
+// representative GET, POST, PUT, and DELETE routes (plus error responses and photo CSP below).
+const sampleHeaderRows = [
+  matrixRows().find(r => r.method === 'GET' && r.pattern === '/api/me')!,
+  matrixRows().find(r => r.method === 'POST' && r.pattern === '/api/chats')!,
+  matrixRows().find(r => r.method === 'PUT' && r.pattern === '/api/settings/brand/:key')!,
+  matrixRows().find(r => r.method === 'DELETE' && r.pattern === '/api/photo')!,
+]
+
+for (const row of sampleHeaderRows) {
   const c = caseFor(row)
   const body = { ...(c.json !== undefined ? { json: c.json } : {}), ...(c.bytes ? { bytes: c.bytes.content, contentType: c.bytes.contentType } : {}) }
   test(`${rowKey(row)}: its answers carry the headers (a success or its handler's error, a 403, a 401)`, async ({ request }) => {

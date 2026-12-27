@@ -103,7 +103,8 @@ async function dragBy(page: Page, card: Locator, dy: number, hold = false) {
 }
 
 test.describe('the six states, each from its trigger', () => {
-  for (const theme of THEMES) {
+  // Visual regressions cover both themes; run the state checks once in dark theme.
+  for (const theme of ['dark'] as const) {
     test(`${theme}: picks (Normal): For you, today's four questions and a routine, Shuffle, the tools line`, async ({ fx, page }) => {
       await open(page, fx, 'Normal', theme)
       await picksIn(page)

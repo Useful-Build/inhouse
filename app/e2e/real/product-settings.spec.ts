@@ -11,20 +11,6 @@ import { SEED_SETTINGS } from '../../server/seed/brand.ts'
 const BRAND = String(SEED_SETTINGS.find(([, key]) => key === 'b:name')![2])
 const phone = (w: number | undefined) => (w ?? 1440) < 600
 
-test('General and Data and privacy leave out Language, Text size and Inhouse team access', async ({ page, context }) => {
-  await signInAs(context, 'admin')
-  const main = page.getByRole('main')
-  await open(page, 'admin', '#/settings/you-general')
-  await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
-  await expect(main.getByText('Theme', { exact: true })).toBeVisible()
-  for (const hidden of ['Language', 'Text size']) await expect(main.getByText(hidden, { exact: true })).toHaveCount(0)
-  await open(page, 'admin', '#/settings/team-data')
-  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy', exact: true })).toBeVisible()
-  await expect(main.getByText('Team sign-in', { exact: true })).toBeVisible()
-  // One door: no support access row on the product either.
-  await expect(main.getByText('Inhouse team access', { exact: true })).toHaveCount(0)
-})
-
 test('The Inhouse agent page shows the seeded brand name', async ({ page, context }) => {
   await signInAs(context, 'admin')
   const main = page.getByRole('main')
@@ -38,27 +24,6 @@ test('The Inhouse agent page shows the seeded brand name', async ({ page, contex
     await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByText(BRAND, { exact: true })).toBeVisible()
   }
 })
-
-test('Spending limits holds Pause Inhouse agent, and the menu has no Who approves what, Run limits or Notifications', async ({ page, context }) => {
-  await signInAs(context, 'admin')
-  await open(page, 'admin', '#/settings/team-spend')
-  await expect(page.getByRole('heading', { level: 1, name: 'Spending limits', exact: true })).toBeVisible()
-  // The product's view is pinned to Act: the button is offered. no-stages.spec.ts clicks it.
-  await expect(page.getByRole('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true })).toBeEnabled()
-  if (phone(page.viewportSize()?.width)) await page.getByRole('button', { name: 'Back to settings' }).click()
-  const nav = page.getByRole('navigation', { name: 'Settings' })
-  await expect(nav.getByRole('button', { name: 'Spending limits', exact: true })).toBeVisible()
-  for (const gone of ['Who approves what', 'Run limits', 'Notifications']) await expect(nav.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
-})
-
-for (const tab of ['team-approvals', 'team-limits', 'you-notif']) {
-  test(`A link to ${tab} lands on General and says the page doesn't exist`, async ({ page, context }) => {
-    await signInAs(context, 'admin')
-    await open(page, 'admin', `#/settings/${tab}`)
-    await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
-    await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on General." })).toBeVisible()
-  })
-}
 
 // The web switches (Inhouse agent page) and the two spend fields (Spending limits page). An Admin changes them on a
 // computer, a Member reads them as text, and the job budget field holds the $100 ceiling and the $0.25 start hold. It

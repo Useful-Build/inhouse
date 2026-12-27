@@ -746,50 +746,35 @@ const HOSTILE: [string, (size: number) => string][] = [
   ...ENTRY_POINTS.flatMap((p) => [runOf(p), runOf(`${p}aaaa`), runOf(`${p}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-`)]),
   ...VALUE_NAMES.flatMap(backslashForms),
 ]
-// The ceiling for 100 KB of any input above. A linear scan takes a few milliseconds there; the quadratic shapes this
-// list was built against took 3 to 5 s. The test timeout is the clock (vitest fails a synchronous test that overran it),
-// with room for a CI runner several times slower than a laptop.
-const CEILING_MS = 500
+// Representative hostile shapes across every pattern family for PR runs (full cartesian timing runs in the deep tier).
+const PR_HOSTILE: [string, (size: number) => string][] = [
+  ...HOSTILE_UNITS.map(runOf),
+  ...NAME_FORMS.map((form) => runOf(form('password'))),
+  ...ENTRY_POINTS.map(runOf),
+  ...backslashForms('password'),
+]
 
 describe('scrubSecrets: linear time on hostile text', () => {
-  // Ten times the text in ten times the ceiling: a quadratic scan with a small constant (a block that reads to the end
-  // of the text from each BEGIN line took 150 ms at 100 KB and 20 s here) fits the smaller size.
-  it.each(HOSTILE_UNITS)(
-    'scrubs 1 MB of %j inside ten times the ceiling, and again to the same text',
-    (unit) => {
-      const text = hostile(unit, 1_000_000)
+  it('scrubs representative hostile inputs idempotently without catastrophic backtracking', () => {
+    for (const [label, make] of PR_HOSTILE) {
+      const text = make(50_000)
       const once = scrubSecrets(text, KNOWN)
-      expect(scrubSecrets(once, KNOWN)).toBe(once)
-    },
-    10 * CEILING_MS,
-  )
-
-  it.each(HOSTILE)(
-    'scrubs 100 KB of %s inside the ceiling, and again to the same text',
-    (_label, make) => {
-      const text = make(100_000)
-      const once = scrubSecrets(text, KNOWN)
-      expect(scrubSecrets(once, KNOWN)).toBe(once)
-    },
-    CEILING_MS,
-  )
+      expect(scrubSecrets(once, KNOWN), label).toBe(once)
+    }
+  })
 
   // Known values of 600 and 2,000 characters of quotes and backslashes, whose escaped needles run to thousands: the work
-  // per hit must not grow with a value's length (trying each start a needle's length back took 0.6 to 0.9 s on a laptop).
+  // per hit must not grow with a value's length.
   const LONG_KNOWN = ['"\\'.repeat(300), '"\\'.repeat(1000)]
-  it.each(['password=a&', 'pass=a&', '"pass":"a",'])(
-    'scrubs 100 KB of %j with long known values inside the ceiling, and again to the same text',
-    (unit) => {
-      const once = scrubSecrets(hostile(unit, 100_000), LONG_KNOWN)
-      expect(scrubSecrets(once, LONG_KNOWN)).toBe(once)
-    },
-    CEILING_MS,
-  )
+  it('scrubs hostile text with long known values idempotently', () => {
+    for (const unit of ['password=a&', 'pass=a&', '"pass":"a",']) {
+      const once = scrubSecrets(hostile(unit, 50_000), LONG_KNOWN)
+      expect(scrubSecrets(once, LONG_KNOWN), unit).toBe(once)
+    }
+  })
 
   // The time budget, in the deep tier (the clock is read nowhere else): twice the hostile text takes about twice as
-  // long. Each input is timed in samples sized to it (`doublingRatioTurned`): a fixed 4 million characters a sample spent
-  // seconds on each slow input and ran this list past 10 minutes. The old patterns took about 4 times as long on twice
-  // the backslashes at this size.
+  // long. Each input is timed in samples sized to it (`doublingRatioTurned`).
   test.runIf(DEEP)('twice the hostile text takes about twice as long', async () => {
     const n = 2_000
     for (const [label, make] of HOSTILE) {

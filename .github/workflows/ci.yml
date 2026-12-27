@@ -427,7 +427,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: app
@@ -476,6 +476,7 @@ jobs:
           E2E_PREBUILT: "1"
           E2E_ENGINES: "1"
           E2E_NO_VISUAL: "1"
+          E2E_WORKERS: "3"
           INHOUSE_QUARANTINE: "1"
           VERIFY_DIR: e2e-artifacts/shard-${{ matrix.shard }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -562,8 +563,9 @@ jobs:
         continue-on-error: ${{ github.event_name == 'push' }}
         env:
           E2E_PREBUILT: "1"
+          E2E_WORKERS: "3"
           VERIFY_DIR: e2e-artifacts/visual
-        run: npx playwright test --forbid-only --project=visual-desktop
+        run: npx playwright test --forbid-only --fully-parallel --project=visual-desktop
       # The report holds exactly the listed tests, and some (a run that never started has no report and fails here).
       - name: The visual job ran its list
         if: ${{ !cancelled() }}
@@ -701,12 +703,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: app/.nvmrc
-      - run: npm ci
-      # The hub and the runner install apart from app/ (their own lockfiles); collecting their tests loads them.
-      - run: npm ci
-        working-directory: app/hub
-      - run: npm ci
-        working-directory: app/runner
+      # Install app, hub and runner concurrently (each has its own lockfile).
+      - name: Install app, hub and runner packages
+        run: |
+          set -euo pipefail
+          npm ci &
+          p1=$!
+          (cd hub && npm ci) &
+          p2=$!
+          (cd runner && npm ci) &
+          p3=$!
+          wait "$p1" "$p2" "$p3"
       # First, so the time it takes is time the run ahead has to finish its unit shards.
       - name: The head's test ids (the unit suite's apart)
         run: node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head" --without-unit
