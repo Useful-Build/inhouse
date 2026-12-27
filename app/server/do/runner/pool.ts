@@ -72,6 +72,10 @@ export const RESTARTS_PER_HOUR = 3
 export const DRAIN_MS = 30 * 60_000
 /** Warm-up proves runners `0 .. min(2, N) - 1`. */
 export const WARM_RUNNERS = 2
+/** Route 48's refusal reason by which check a runner failed; `busy` is a runner still on the container from before the drain. */
+const WARM_FAILURE_REASON = {
+  start: 'runner_start', health: 'runner_health', protocol: 'runner_protocol', busy: 'draining',
+} as const satisfies Record<Extract<WarmResult, { ok: false }>['why'], NonNullable<Refusal['refused']['reason']>>
 export const POOL_RETRY_TASK = 'pool-retry'
 
 /** What the pool asks of one Runner object (its RPC methods, index.ts). */
@@ -544,6 +548,7 @@ export class RunnerPool implements RunnerPoolPort {
     )
     let stale = false
     results.forEach((w, i) => {
+      if (!w.ok) console.error({ event: 'runner_warmup_failed', runner: names[i], why: w.why, detail: w.detail })
       if (w.ok) {
         const before = this.#d.sql.exec<{ drain_gen: number | null }>('SELECT drain_gen FROM pool_runners WHERE runner = ?', names[i]).one().drain_gen
         if (draining && before !== null && w.gen <= before) stale = true
@@ -552,7 +557,8 @@ export class RunnerPool implements RunnerPoolPort {
     })
     // A container from before the drain still running turns: the drain goes on.
     if (results.some(w => !w.ok && w.why === 'busy')) return { refused: { code: 'unavailable', reason: 'draining' } }
-    if (results.some(w => !w.ok)) return { refused: { code: 'unavailable' } }
+    const failed = results.find((w): w is Extract<WarmResult, { ok: false }> => !w.ok)
+    if (failed !== undefined) return { refused: { code: 'unavailable', reason: WARM_FAILURE_REASON[failed.why] } }
     // The container from before the drain still runs (the rollout hasn't replaced it): not the new generation yet.
     if (stale) return { refused: { code: 'unavailable', reason: 'draining' } }
     if (this.#flag('draining_until_ms') !== until) return { refused: { code: 'unavailable', reason: 'draining' } }
