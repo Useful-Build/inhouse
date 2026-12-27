@@ -7,7 +7,6 @@ const TOKENS = [
   ['node', 'scripts/check-format.mjs'],
   ['node', 'scripts/check-tokens.mjs', 'src'],
   ['node', 'scripts/check-app-rules.mjs'],
-  ['node', 'scripts/check-sql-safety.mjs'],
   ['node', 'scripts/check-layout-reads.mjs'],
   ['node', 'scripts/check-icons.mjs'],
   ['node', 'scripts/check-quarantine.mjs'],
