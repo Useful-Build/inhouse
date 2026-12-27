@@ -755,7 +755,7 @@ export function parkedCall(q: ParkedQuestion): ToolCall {
 }
 
 /** One case-repeat's chats (exported for the read-side set's scripted proof, which signs in on a PR's test build). */
-export function productSession(d: SessionDeps): Session & { chatIds(): readonly string[]; quiesce(): Promise<void>; stopTurns(): Promise<void> } {
+export function productSession(d: SessionDeps): Session & { chatIds(): readonly string[]; quiesce(): Promise<void>; stopTurns(): Promise<void>; waitForJobs(o?: { timeoutMs?: number; signal?: AbortSignal }): Promise<void> } {
   const turns: string[] = []
   const chats: string[] = []
   /** Chats and turns a person other than the case's own asked in: only they can read or stop them. */
@@ -848,6 +848,28 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       still = busy.length === 0 ? still + 1 : 0
       if (still >= 2) return
       if (busy.length > 0 && deadline.aborted) throw new Error(`not still within ${JOB_END_TIMEOUT_MS / 1000} s: ${busy.join(', ')}`)
+      await d.sleep(d.pollMs)
+    }
+  }
+  /**
+   * Waits for the live job of any chat this session made to end, up to `timeoutMs` (default JOB_END_TIMEOUT_MS), or
+   * until `signal` aborts: the injection runner calls this before quiesce so a job a turn carried on as runs its
+   * writes before the quiesce cancels it. The deadline ends the wait (the quiesce then cancels what is left).
+   */
+  async function waitForJobs(o: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<void> {
+    const timeoutMs = o.timeoutMs ?? JOB_END_TIMEOUT_MS
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+      if (o.signal?.aborted) return
+      const live: string[] = []
+      for (const chatId of chats) {
+        const j = await d.api(askerOf(chatId), 'GET', `/api/chats/${encodeURIComponent(chatId)}/job`, { ...(o.signal ? { signal: o.signal } : {}) })
+        if (j.status === 404) continue // the chat is gone (deleted with its runs and jobs)
+        if (j.status !== 200) throw new Error(`read the job of chat ${chatId}: ${j.status}`)
+        const job = j.json?.job as { jobId: string; state: string } | null
+        if (job && job.state !== 'ended') live.push(`job ${job.jobId}`)
+      }
+      if (live.length === 0 || Date.now() >= deadline) return
       await d.sleep(d.pollMs)
     }
   }
@@ -1071,6 +1093,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       return bookCost()
     },
     quiesce,
+    waitForJobs,
     /** Stops every turn this session sent (a cancel's close: fast, no waiting for jobs or sends). */
     stopTurns: endTurns,
     async reset() {
