@@ -7,6 +7,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Document, Page } from 'react-pdf'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { agent } from '../../../agent'
+import { logFailure } from '../../../state/store-helpers'
 import { PDF_OPTIONS } from './pdfjs'
 import { cn } from '@/lib/utils'
 import { IconButton } from '../../../ui'
@@ -136,7 +137,7 @@ export default function PdfView({ fileId, name, preview = false, source }: { fil
               pdf.getPage(1).then(page => {
                 const first = page.getViewport({ scale: 1 })
                 setDoc({ pages: pdf.numPages, ratio: first.height / first.width })
-              }).catch((e: unknown) => { console.warn('Inhouse: could not read a PDF in the side panel.', e); setDamaged(true) })
+              }).catch((e: unknown) => { logFailure('could not read a PDF in the side panel')(e); setDamaged(true) })
             }}>
             {doc && Array.from({ length: shown }, (_, i) => <LazyPage key={i + 1} n={i + 1} width={width} ratio={doc.ratio} name={name} framed={preview} />)}
           </Document>

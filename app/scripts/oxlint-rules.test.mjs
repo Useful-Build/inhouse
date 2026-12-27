@@ -86,7 +86,29 @@ const OFF = {
     ['typescript/unbound-method', 'typescript/no-base-to-string', 'typescript/no-misused-spread', 'typescript/restrict-template-expressions', 'typescript/require-array-sort-compare', 'typescript/no-meaningless-void-operator', 'typescript/no-redundant-type-constituents', 'typescript/no-useless-default-assignment'],
 }
 
-test('every rule turned off for the whole app has its reason here', () => {
-  const off = Object.keys(config.rules).filter(rule => config.rules[rule] === 'off')
-  expect(off.sort()).toEqual(Object.values(OFF).flat().sort())
+// And the rules it turns off for some files only.
+const OFF_IN = {
+  'a base-owned file holds a component and its variants':
+    [['src/components/ui/**'], ['react/only-export-components']],
+  'a registry is what reaches into the packs':
+    [['server/packs/*', 'hub/packs/*', 'shared/packs/*'], ['no-restricted-imports']],
+  'a test imports whatever it tests':
+    [['**/*.test.*', '**/testing/**'], ['no-restricted-imports']],
+  'files from before the limit, each named':
+    [expect.any(Array), ['max-lines']],
+  'a build that must fail its check has a dead branch':
+    [['scripts/check-hub-build-fixtures/**'], ['eslint/no-constant-condition']],
+  'a hole in a list is what it tests':
+    [['hub/codemode/api.test.ts'], ['eslint/no-sparse-arrays']],
+  'a test awaits what may answer at once, and runs code from a string':
+    [['**/*.test.*', '**/testing/**', 'e2e/**', 'evals/**'], ['typescript/await-thenable', 'typescript/no-implied-eval']],
+  'read types that CI does not install for these folders':
+    [['hub/**', 'runner/**', 'test/**', 'connector-kit/**', 'scripts/**', '**/*.{js,mjs}'],
+      ['typescript/await-thenable', 'typescript/no-array-delete', 'typescript/no-duplicate-type-constituents', 'typescript/no-floating-promises', 'typescript/no-for-in-array', 'typescript/no-implied-eval', 'typescript/no-misused-promises', 'typescript/no-unsafe-unary-minus', 'typescript/switch-exhaustiveness-check']],
+}
+const offIn = rules => Object.keys(rules).filter(rule => rules[rule] === 'off')
+
+test('every rule turned off has its reason here, for the whole app or for some files', () => {
+  expect(offIn(config.rules).sort()).toEqual(Object.values(OFF).flat().sort())
+  expect(config.overrides.map(o => [o.files, offIn(o.rules)]).filter(([, off]) => off.length > 0)).toEqual(Object.values(OFF_IN))
 })
