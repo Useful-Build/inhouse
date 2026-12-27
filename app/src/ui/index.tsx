@@ -18,7 +18,6 @@ import { useAgentData, useAgentState, useUi } from '../state/store'
 import { Icon as BaseIcon } from '@/components/ui/icon'
 import { ICON_NAMES, type IconName } from './icon-manifest'
 import { logoSrc } from '../../shared/logo-keys'
-import { RELAY } from './relay'
 import { NO_MOTION } from './motion'
 import { TAP, TAP_Y } from './fields'
 import { claimTrigger, keepForToast, restoreFocus } from './dialogs'
@@ -388,15 +387,12 @@ export function GooDefs() {
 }
 
 /**
- * The Inhouse mark: it signs the agent's work. `className` recolors it (`text-current` takes its parent's color).
+ * The Inhouse mark: it signs the agent's work. A file, not inline shapes: the tile is its own container and keeps its colors
+ * on every ground. Up to 16 px it is the browser tab's icon, which is drawn on a 16 px grid.
  * `landing` marks the sidebar's own, where the startup logo lands (shell/Handoff.tsx).
  */
-export function InhouseMark({ size = 18, className, landing }: { size?: number; className?: string; landing?: boolean }) {
-  return (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" data-mark-landing={landing} className={cn('flex-none text-foreground', className)}>
-      <path d={RELAY.head + RELAY.arm + RELAY.foot} fill="currentColor" />
-    </svg>
-  )
+export function InhouseMark({ size, className, landing }: { size: number; className?: string; landing?: boolean }) {
+  return <img src={size > 16 ? '/mark.svg' : '/favicon.svg'} alt="" width={size} height={size} draggable={false} data-mark-landing={landing} className={cn('flex-none', className)} />
 }
 
 /** Full-shell Turrell Skyspace skylight cove: hero intensity on Today and blank New chat, softly quieted in an active chat. */

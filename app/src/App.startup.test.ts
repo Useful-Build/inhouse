@@ -7,7 +7,7 @@ import { StrictMode, act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AgentData, ResourceStatus } from './agent/types'
-import { DOCK_MS, DRAW_MS, OPTICAL_SHIFT, START_SIZE } from './shell/handoff-motion'
+import { DOCK_MS, DRAW_MS, START_SIZE } from './shell/handoff-motion'
 import { SIGNED_IN_KEY } from './shell/start-screen'
 
 const env = vi.hoisted(() => {
@@ -55,7 +55,7 @@ vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id) })
 /** One animation frame at `t`. */
 const frame = (t: number) => act(async () => { const due = [...frames.values()]; frames = new Map(); for (const f of due) f(t) })
 
-const MARK = { left: 21, top: 18, width: 22, height: 22 }
+const MARK = { left: 19, top: 16, width: 26, height: 26 }
 let markBox = MARK
 const plainRect = Element.prototype.getBoundingClientRect
 Element.prototype.getBoundingClientRect = function (this: Element) {
@@ -78,7 +78,7 @@ const ready = () => firstRead({ status: 'ready' })
 
 const logo = () => host.querySelector('[data-startup-mark]')
 const flight = () => host.querySelector<HTMLElement>('[data-mark-flight]')
-const sidebarMark = () => host.querySelector<SVGElement>('#sidebar [data-mark-landing]')
+const sidebarMark = () => host.querySelector<HTMLElement>('#sidebar [data-mark-landing]')
 /** Where the moving logo's middle is, and its size. */
 function flightAt() {
   const [x, y, scale] = flight()!.style.transform.match(/-?[\d.]+/g)!.map(Number)
@@ -161,13 +161,13 @@ describe('once the app is ready', () => {
     expect(sidebarMark()!.style.visibility).toBe('hidden')
     expect(flight()!.getAttribute('aria-hidden')).toBe('true')
     expect(flight()!.classList).toContain('pointer-events-none')
-    expect(flightAt()).toEqual({ x: 720 + OPTICAL_SHIFT, y: 450, size: START_SIZE })
+    expect(flightAt()).toEqual({ x: 720, y: 450, size: START_SIZE })
     await frame(5000)
     await frame(5000 + DOCK_MS / 2)
     const half = flightAt()
-    expect(half.x).toBeCloseTo((720 + OPTICAL_SHIFT + 32) / 2, 2)
+    expect(half.x).toBeCloseTo((720 + 32) / 2, 2)
     expect(half.y).toBeCloseTo((450 + 29) / 2, 2)
-    expect(half.size).toBeCloseTo((START_SIZE + 22) / 2, 2)
+    expect(half.size).toBeCloseTo((START_SIZE + 26) / 2, 2)
     await frame(5000 + DOCK_MS)
     landed()
     // Going to another page plays nothing again.

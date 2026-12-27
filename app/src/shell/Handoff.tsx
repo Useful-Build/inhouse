@@ -1,17 +1,15 @@
 // The startup logo: it draws itself on the loading screen (NotConnected.tsx), then moves to the sidebar as the app shows
 // (App.tsx). Its own chunk (handoff-chunk.ts): the motion as numbers is handoff-motion.ts.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { prefersReducedMotion } from '../screens/chat/reveal'
-import { InhouseMark } from '../ui'
-import { RELAY } from '../ui/relay'
-import { DOCK_MS, DRAW_MS, OPTICAL_SHIFT, START_SIZE, dock, drawFrame } from './handoff-motion'
+import { DOCK_MS, DRAW_MS, START_SIZE, dock, drawFrame } from './handoff-motion'
+import { MARK } from './mark-shapes'
 
 /**
  * The logo drawing itself, once, then still. With reduced motion it is the finished mark from the start, and `onDrawn` is
- * never called. The svg is twice the logo's size, so the dot's arc has room outside the 32-unit artboard.
+ * never called.
  */
 export function DrawnMark({ onDrawn }: { onDrawn: () => void }) {
-  const clip = 'relay' + useId().replace(/\W/g, '')
   const [t, setT] = useState(() => (prefersReducedMotion() ? DRAW_MS : 0))
   useEffect(() => {
     if (prefersReducedMotion()) return
@@ -19,31 +17,48 @@ export function DrawnMark({ onDrawn }: { onDrawn: () => void }) {
     const step = (now: number) => {
       const at = Math.min(DRAW_MS, now - (start ??= now))
       setT(at)
-      if (at < DRAW_MS) id = requestAnimationFrame(step)
+      if (at < DRAW_MS) frame = requestAnimationFrame(step)
       else onDrawn()
     }
-    let id = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(id)
+    let frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
   }, [onDrawn])
+  return <MarkArt t={t} data-startup-mark={t < DRAW_MS ? 'drawing' : 'drawn'} className="pointer-events-none absolute inset-0" />
+}
+
+/** The logo `t` ms into its drawing, finished by default. */
+function MarkArt({ t = DRAW_MS, ...svg }: { t?: number } & ComponentProps<'svg'>) {
+  const id = 'mark' + useId().replace(/\W/g, '')
   const f = drawFrame(t)
   const drawing = t < DRAW_MS
+  const { rx, ry, turn } = MARK.glint
   return (
-    <svg viewBox="-16 -16 64 64" width={START_SIZE * 2} height={START_SIZE * 2} aria-hidden="true" data-startup-mark={drawing ? 'drawing' : 'drawn'}
-      style={{ transform: `translateX(${OPTICAL_SHIFT}px)` }} className="pointer-events-none absolute -inset-11 max-w-none fill-current text-foreground">
-      {drawing && <clipPath id={clip}><polygon points={`-50,${f.cut - 50} 50,${f.cut + 50} 50,110 -50,110`} /></clipPath>}
-      <path d={RELAY.arm} clipPath={drawing ? `url(#${clip})` : undefined} />
-      <path d={RELAY.foot} transform={`translate(0 ${f.foot.drop})`} opacity={f.foot.opacity} />
-      {drawing && <g className="fill-brand">{f.trail.map((d, i) => <circle key={i} cx={d.x} cy={d.y} r={d.r} opacity={d.opacity} />)}</g>}
-      {drawing && <circle cx={6} cy={6} r={f.ring.r} opacity={f.ring.opacity} strokeWidth={.34} className="fill-none stroke-brand" />}
-      <circle cx={f.dot.x} cy={f.dot.y} r={f.dot.r} />
-      {drawing && <circle cx={f.dot.x} cy={f.dot.y} r={f.dot.r} opacity={f.signal} className="fill-brand" />}
+    <svg viewBox="0 0 100 100" width={START_SIZE} height={START_SIZE} aria-hidden="true" {...svg}>
+      {drawing && <>
+        <clipPath id={`${id}-tile`}><rect width={100} height={100} rx={MARK.tileRadius} /></clipPath>
+        <clipPath id={`${id}-blinds`}><rect x={0} y={MARK.sill - f.windows * (MARK.sill - MARK.windowTop)} width={64} height={f.windows * (MARK.sill - MARK.windowTop)} /></clipPath>
+      </>}
+      <g opacity={f.tile.opacity} transform={`translate(50 50) scale(${f.tile.scale}) translate(-50 -50)`}>
+        <rect width={100} height={100} rx={MARK.tileRadius} className="fill-mark" />
+        <g clipPath={drawing ? `url(#${id}-tile)` : undefined}>
+          <g transform={`translate(0 ${f.house.drop})`}>
+            <g transform={MARK.place}>
+              <path d={MARK.house} className="fill-mark-house" />
+              <path d={MARK.windows} clipPath={drawing ? `url(#${id}-blinds)` : undefined} className="fill-mark" />
+              <g opacity={f.glint} className="fill-mark-house">
+                {MARK.glints.map(({ cx, cy }) => <ellipse key={cx} cx={cx} cy={cy} rx={rx} ry={ry} transform={`rotate(${turn} ${cx} ${cy})`} />)}
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
     </svg>
   )
 }
 
 /** The sidebar's mark as it shows now (expanded or the rail), or null: a phone's closed drawer has none. */
-function landing(): { mark: SVGElement; box: DOMRect } | null {
-  const mark = document.querySelector<SVGElement>('#sidebar [data-mark-landing]')
+function landing(): { mark: HTMLElement; box: DOMRect } | null {
+  const mark = document.querySelector<HTMLElement>('#sidebar [data-mark-landing]')
   const box = mark?.getBoundingClientRect()
   return mark && box && box.width > 0 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight ? { mark, box } : null
 }
@@ -89,7 +104,7 @@ export function MarkFlight() {
   if (over) return null
   return (
     <div ref={logo} aria-hidden="true" data-mark-flight className="pointer-events-none fixed top-0 left-0">
-      <InhouseMark size={START_SIZE} />
+      <MarkArt />
     </div>
   )
 }

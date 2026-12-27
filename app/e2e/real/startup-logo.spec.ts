@@ -56,8 +56,7 @@ for (const rail of [false, true]) {
     const release = await openHeld(page)
     try {
       await finishDrawing(page)
-      // The svg is twice the logo's 88 px; the artwork's middle is what sits in the window's.
-      await expect.poll(() => placeOf(logo(page))).toEqual({ x: 724, y: 450, width: 176 })
+      await expect.poll(() => placeOf(logo(page))).toEqual({ x: 720, y: 450, width: 88 })
       const status = page.getByRole('status').filter({ hasText: 'Loading…' })
       await expect(status).toBeVisible()
       await expect.poll(async () => (await status.boundingBox())!.y).toBeGreaterThan(450 + 44)
@@ -68,10 +67,10 @@ for (const rail of [false, true]) {
     // The app is there at once, with the logo where the loading screen had it.
     await expect(mark(page)).toBeAttached()
     await expect(page.locator('[data-app-loading]')).toHaveCount(0)
-    await expect.poll(() => placeOf(flight(page))).toEqual({ x: 724, y: 450, width: 88 })
+    await expect.poll(() => placeOf(flight(page))).toEqual({ x: 720, y: 450, width: 88 })
     await expect(mark(page)).toHaveCSS('visibility', 'hidden')
     const target = await placeOf(mark(page))
-    expect(target.width).toBe(22)
+    expect(target.width).toBe(26)
 
     // A click where the logo is reaches the page under it.
     expect(await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-mark-flight]') ?? null)).toBeNull()

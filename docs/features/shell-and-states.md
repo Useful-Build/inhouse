@@ -22,16 +22,16 @@ Product build: the startup logo
   Path:     the initial loading screen, then the app
   Selector: the loading screen's logo (`[data-startup-mark]`, `drawing` then `drawn`); on its way, `[data-mark-flight]`;
             where it lands, the sidebar's or the rail's mark (`[data-mark-landing]`)
-  Expected: the logo, 88 px in the window's exact middle with "Loading…" under it, draws itself once in 840 ms (the blue dot
-            draws the arm, arcs back and becomes the head) and then stays still. The app never waits for it: once the
-            account read answers, the shell is there at once. A finished logo then moves to the sidebar's own 22 px mark in
+  Expected: the logo, 88 px in the window's exact middle with "Loading…" under it, draws itself once in 840 ms (the tile comes in,
+            the house rises into it, the window blinds open from the sill and the reflections appear) and then stays still. The app never waits for it: once the
+            account read answers, the shell is there at once. A finished logo then moves to the sidebar's own 26 px mark in
             420 ms, over a shell that already works (it takes no clicks and no screen reader reads it); the mark keeps its
             place and is hidden only meanwhile. Nothing moves when the logo wasn't finished, after an error or a Retry, with
             no mark on screen (a phone's closed drawer), or with reduced motion (the finished logo stands still from the
             start); a resize, a collapse or the mark moving on the way ends it with the mark in place. It never plays for a
             browser that was signed in (next entries), on a page change or on a later read. Its code is its own chunk
             (`src/shell/handoff-chunk.ts`), so other visits don't load it. The demo never shows it: it has no account
-            read to wait for. The design is `brand/relay/handoff/`
+            read to wait for. The design is `src/shell/handoff-motion.ts` on the artwork in `brand/lights-on/`
   Covered:  src/shell/handoff-motion.test.ts (the first and last moment of the drawing and of the way),
             src/App.startup.test.ts (the app in Strict Mode: a slow and a fast read, the sidebar and the rail, each reason
             to skip or stop, an error then Retry, a browser that was signed in), e2e/real/startup-logo.spec.ts (in a
@@ -391,7 +391,7 @@ Sidebar
             it) above nav "Main": Today, Approvals (count), Library, Routines, Plugins, one list with no group label;
             Recent tasks; rail: New Task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
             "Expand sidebar" with `⌘\`); rail tooltips; Recent tasks `[data-side-scroll]` (the rows' scroller)
-  Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (no tile) level
+  Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (the house in its sapphire tile) level
             with the top bar's title, "Inhouse" on the mark's line and the brand name under it, left-aligned with the
             name; a hovered row takes the sidebar's hover step and the selected row (a page, the open task, the account
             row) a soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same

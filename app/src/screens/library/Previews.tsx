@@ -136,7 +136,7 @@ export function PageFrame({ src, title, phone, fill, sandbox = PAGE_SANDBOX, che
 export function PreviewLoading({ className }: { className?: string }) {
   return (
     <div role="status" data-preview-loading className={cn('flex size-full flex-col items-center justify-center gap-3 text-sm text-foreground-3', className)}>
-      <InhouseMark size={24} className="text-foreground" />
+      <InhouseMark size={28} />
       Loading…
     </div>
   )
