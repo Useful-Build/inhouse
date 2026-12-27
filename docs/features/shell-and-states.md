@@ -11,7 +11,10 @@ Product build: startup and initial loading screen
             the read returns 503 and the load error with Retry replaces the requested page. The screen has no sample
             names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
             the absence of the demo clock). The logo stands in the middle over the status (next entry).
-  Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
+            Across a release, an open tab ignores new fields on account and permission records, skill pages and
+            references, and the export size check. Known permissions must still be booleans.
+  Covered:  src/agent/http/client.test.ts (new fields on account, skill and export answers),
+            e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
             then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
             that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
 
