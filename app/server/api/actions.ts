@@ -1,11 +1,11 @@
 // Routes 120 to 127 (125 is a batch's full list, 126 the asker's withdraw, 127 stops the rest of a bulk change going out): the outbox's cards and a person's answers to them. Brand people only
 // (the matrix); the rules on the object are the outbox's, in its statements: the asker sees their own cards (with the
 // chat), an admin sees every card's facts (never another person's chat) and may resolve a "Needs a check"; only the
-// card's approver answers, undoes or resolves it otherwise. An admins card is any active admin's to answer, its
-// approving admin's to undo, and its asker's to withdraw. No route makes an action: `request` is the agent's.
+// card's approver answers or resolves it otherwise. An admins card is any active admin's to answer and its asker's to
+// withdraw. No route makes an action: `request` is the agent's.
 import {
   ActionCardSchema, ActionFilterSchema, ActionIdSchema, ActionItemsPageSchema, ActionItemsQuerySchema, ActionsListSchema, AnswerActionInputSchema,
-  ResolveActionInputSchema, StopActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema,
+  ResolveActionInputSchema, StopActionInputSchema, WithdrawActionInputSchema,
 } from '../../shared/contract/actions.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { personViewer, readBody, readQuery, storesOf } from '../db/handler-kit.ts'
@@ -116,20 +116,6 @@ export async function answerCard(c: Answering, outbox: Stores['outbox'], viewer:
   await scheduleSend(c, change)
   await tellAgent(c, change)
   return change
-}
-
-/**
- * Route 123, `POST /api/actions/:id/undo` `{ ifRev }`: an approved action, before its claim. After it: 409. No card offers
- * Undo since approvals stopped holding (2026-12-11); kept for one release for tabs opened before it.
- */
-export async function undoAction(c: Ctx): Promise<Response> {
-  const id = ActionIdSchema.safeParse(c.params.id)
-  if (!id.success) return apiError('not_found')
-  const body = await readBody(c.request, UndoActionInputSchema)
-  if ('error' in body) return body.error
-  const change = await storesOf(c).outbox.undo(personViewer(c), id.data, body.ok, at(c))
-  await tellAgent(c, change)
-  return answerOf(c, id.data, change)
 }
 
 /**

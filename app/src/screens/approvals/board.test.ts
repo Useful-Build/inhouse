@@ -29,7 +29,7 @@ vi.mock('../../agent', () => ({
   demo: null,
   agent: {
     subscribe: () => () => undefined,
-    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, stopAction: fake.stopAction, questions: async () => { const read = fake.questions; await fake.held; return read }, answerQuestion: fake.answerQuestion, undoAction: vi.fn(), resolveAction: vi.fn(),
+    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, stopAction: fake.stopAction, questions: async () => { const read = fake.questions; await fake.held; return read }, answerQuestion: fake.answerQuestion, resolveAction: vi.fn(),
     onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     me: () => fake.me,
   },

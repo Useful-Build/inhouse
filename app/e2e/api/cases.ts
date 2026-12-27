@@ -7,6 +7,7 @@
 // access-matrix.ts has no case here, or a case here has no route.
 import type { Row } from './kit.ts'
 import { rowKey } from './kit.ts'
+import { onlyRoutinesRed } from '../support/routines-red.ts'
 
 type Role = 'member' | 'admin'
 
@@ -30,17 +31,6 @@ export interface RouteCase {
   alsoPasses?: number[]
   /** A status that is right only when the body says so: `holds` gives why not, or null when it does. */
   passesWhen?: { status: number; holds: (json: unknown) => string | null }
-}
-
-/**
- * The test build's database is shared by every api spec, and routines.spec.ts seeds a failed routine run in it on purpose,
- * so `/api/health` may answer 503 with `routines` red. Any other red signal is still a failure.
- */
-export function onlyRoutinesRed(json: unknown): string | null {
-  const signals = (json as { signals?: { name: string; ok: boolean }[] } | undefined)?.signals
-  if (!Array.isArray(signals)) return 'the body names no signals'
-  const red = signals.filter(s => !s.ok).map(s => s.name)
-  return red.length > 0 && red.every(n => n === 'routines') ? null : `red: ${red.join(', ') || 'none'}`
 }
 
 const NO_MEMBER = 'm_e2e_nobody'
@@ -232,7 +222,6 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/actions': { design: d('baseline', PEOPLE), path: '/api/actions', passes: 200 },
   'GET /api/actions/:id': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}`, passes: 404 },
   'POST /api/actions/:id/answer': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/answer`, json: { choice: 'deny', ifRev: 1 }, passes: 404 },
-  'POST /api/actions/:id/undo': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/undo`, json: { ifRev: 1 }, passes: 404 },
   'POST /api/actions/:id/resolve': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/resolve`, json: { outcome: 'sent', ifRev: 1 }, passes: 404 },
   'GET /api/actions/:id/items': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/items`, passes: 404 },
   // The asker's withdraw of a waiting card.

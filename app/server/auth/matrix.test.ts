@@ -263,7 +263,6 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'GET /api/actions': ['ok', 'ok', 'no', 'no', 'no'],
   'GET /api/actions/:id': ['ok', 'ok', 'no', 'no', 'no'],
   'POST /api/actions/:id/answer': ['ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/actions/:id/undo': ['ok', 'ok', 'no', 'no', 'no'],
   'POST /api/actions/:id/resolve': ['ok', 'ok', 'no', 'no', 'no'],
   'GET /api/actions/:id/items': ['ok', 'ok', 'no', 'no', 'no'],
   'POST /api/actions/:id/withdraw': ['ok', 'ok', 'no', 'no', 'no'],
