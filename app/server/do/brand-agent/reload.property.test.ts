@@ -211,6 +211,8 @@ const FIXED: Move[][] = [
   [SEND, { do: 'server turn', source: 'fix' }, { do: 'refuse the next start', why: 'model_off' }, { do: 'interrupt' }],
   // So it did when the next turn went back to waiting for money.
   [SEND, { do: 'refuse the next start', why: 'budget_busy' }, { do: 'server turn', source: 'fix' }, { do: 'interrupt' }, { do: 'stop', late: false }],
+  // An answer to a question of another turn, while a long job ran, was taken for the job's: its failure offered the job's question again.
+  [SEND, { do: 'server turn', source: 'fix' }, { do: 'end', how: 'max_turns' }, { do: 'refuse the next start', why: 'files' }, { do: 'ask', card: 'in the turn' }, { do: 'answer' }],
   // A job that ended while it waited on its question went on as running in an open tab.
   [SEND, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'in the turn' }, { do: 'pause' }],
 ]
