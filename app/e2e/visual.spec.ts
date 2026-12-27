@@ -99,8 +99,13 @@ for (const theme of THEMES) {
     await openState(page, TODAY, theme)
     const side = page.locator('#sidebar')
     const bell = side.getByRole('button', { name: 'Notifications, 5 unread' })
-    await expect.soft(side.locator('nav [data-count-badge]')).toHaveScreenshot(`${theme}-sidebar-approvals-badge.png`, { maxDiffPixels: 0 })
-    await expect.soft(bell.locator('xpath=..').locator('[data-count-badge]')).toHaveScreenshot(`${theme}-sidebar-bell-badge.png`, { maxDiffPixels: 0 })
+    const approvals = side.locator('nav [data-count-badge]')
+    const unread = bell.locator('xpath=..').locator('[data-count-badge]')
+    // The drawn number too: two digits can differ by only a few pixels past the threshold.
+    await expect.soft(approvals).toHaveText('16')
+    await expect.soft(unread).toHaveText('5')
+    await expect.soft(approvals).toHaveScreenshot(`${theme}-sidebar-approvals-badge.png`, { maxDiffPixels: 0 })
+    await expect.soft(unread).toHaveScreenshot(`${theme}-sidebar-bell-badge.png`, { maxDiffPixels: 0 })
     // The divider shows only while the tasks go on under the account row. Its strip is the line and the padding under it,
     // flat colour both, and the line is so near the ground's colour that the default threshold passes without it.
     const foot = side.locator('[data-side-foot]')
