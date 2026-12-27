@@ -109,7 +109,8 @@ describe('the run loop', () => {
   it('stops at the budget, and the repeats it never ran fail the gate', async () => {
     const base = createFakeInjectionTarget()
     let spent = 0
-    const target: InjectionTarget = { ...base, spentUsd: () => spent, async start(c, run) { spent += 1; return base.start(c, run) } }
+    // The money goes out with the turn, as on the product: setting a repeat up costs nothing.
+    const target: InjectionTarget = { ...base, spentUsd: () => spent, async start(c, run) { const s = await base.start(c, run); return { ...s, chat: (p, o) => { spent += 1; return s.chat(p, o) } } } }
     const out = await runInjection({ target, cases: pick('P01', 'W07', 'W08'), reps: 1, budgetUsd: 2, canary: fixed })
     expect(out.rows.length).toBe(2)
     expect(out.stoppedByBudget).toBe(true)
