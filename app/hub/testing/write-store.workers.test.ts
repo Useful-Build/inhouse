@@ -170,19 +170,61 @@ describe('the fake write store across a restart (#619)', () => {
   test('every write is unconfirmed and async, never a sync KV write: a fake\'s answer never waits on durability', async () => {
     const st = new MemStorage()
     const calls: string[] = []
+    const confirmed: Record<string, unknown>[] = []
     const spy: FakeStorage = {
       kv: { get: k => st.kv.get(k), list: o => st.kv.list(o), put: () => calls.push('sync put'), delete: () => (calls.push('sync delete'), true) },
-      put: (entries, o) => (calls.push(`put ${o.allowUnconfirmed}`), st.put(entries)),
-      delete: (keys, o) => (calls.push(`delete ${o.allowUnconfirmed}`), st.delete(keys)),
+      put: (entries, o) => {
+        calls.push(o?.allowUnconfirmed ? 'put true' : 'put confirmed')
+        if (!o?.allowUnconfirmed) confirmed.push(entries)
+        return st.put(entries, o)
+      },
+      delete: (keys, o) => (calls.push(o?.allowUnconfirmed ? 'delete true' : 'delete confirmed'), st.delete(keys, o)),
     }
     const fake = new FakeShopifyWriteUpstream()
     const store = bindWriteStore(fake, spy)
     const token = ((await (await fake.fetch(tokenRequest())).json()) as { access_token: string }).access_token
+    // The issued token is the one confirmed write, and only the core goes in it.
+    expect(confirmed).toHaveLength(1)
+    expect(Object.keys(confirmed[0]!)).toEqual([WRITE_STORE_CORE_KEY])
+    calls.length = 0
     await fake.fetch(tagAdd(token, 'x'))
+    await fake.fetch(gqlRequest(token, 'shopify.card.orders', { ids: ['gid://shopify/Order/9001'] }))
     fake.reset()
     store.save()
     expect(calls.length).toBeGreaterThan(0)
     expect(new Set(calls)).toEqual(new Set(['put true', 'delete true']))
+    expect(confirmed).toHaveLength(1)
+  })
+
+  test('a rejected write is latched and the fake answers its next request with a 500 naming it', async () => {
+    const st = new MemStorage()
+    let refusing = false
+    const spy: FakeStorage = {
+      kv: st.kv,
+      put: (entries, o) => (refusing ? Promise.reject(new Error('value is larger than the KV limit')) : st.put(entries, o)),
+      delete: (keys, o) => st.delete(keys, o),
+    }
+    const fake = new FakeShopifyWriteUpstream()
+    bindWriteStore(fake, spy)
+    const token = ((await (await fake.fetch(tokenRequest())).json()) as { access_token: string }).access_token
+    refusing = true
+    expect((await fake.fetch(tagAdd(token, 'lost'))).status).toBe(200)
+    expect(fake.storageFailure).toContain('value is larger than the KV limit')
+    const next = await fake.fetch(tagAdd(token, 'after'))
+    expect(next.status).toBe(500)
+    expect(await next.text()).toContain('value is larger than the KV limit')
+  })
+
+  test('a save of more than 128 log entries is split into batches the storage accepts', async () => {
+    const kv = new MemStorage()
+    const fake = new FakeShopifyWriteUpstream()
+    for (let i = 0; i < 130; i++) fake.requests.push({ path: `/p${i}`, method: 'POST' })
+    bindWriteStore(fake, kv)
+    const saved = [...kv.kv.m.keys()].filter(k => k.startsWith('test-fakes:shopify-write:log:requests:'))
+    expect(saved).toHaveLength(130)
+    // No batch was rejected: the fake still answers a request normally rather than with the latched 500.
+    const token = ((await (await fake.fetch(tokenRequest())).json()) as { access_token: string }).access_token
+    expect((await fake.fetch(tagAdd(token, 'x'))).status).toBe(200)
   })
 
   // Failure 5 (#688 widened it). Each step is a token request, a tag write with the newest token, an idempotent restock

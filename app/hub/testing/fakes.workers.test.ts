@@ -151,11 +151,13 @@ describe('set (failure 3)', () => {
   })
 
   it('withhold ends the write store\'s tokens, and the next grant lists what the store still gives; an empty list gives all back', async () => {
+    // Through the singleton DO, as the hub does: its storage is what binds the write store.
+    const upstream = await upstreamFor(env)
     const token = async () => {
       const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: SHOPIFY_WRITE_TEST_CLIENT_ID, client_secret: SHOPIFY_WRITE_TEST_CLIENT_SECRET })
-      return (await (await testUpstreamFetch(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/oauth/access_token`, { method: 'POST', body }))).json()) as { access_token: string; scope: string }
+      return (await (await upstream(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/oauth/access_token`, { method: 'POST', body }))).json()) as { access_token: string; scope: string }
     }
-    const status = async (t: string) => (await testUpstreamFetch(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/api/${SHOPIFY_WRITE_API_VERSION}/graphql.json`, { method: 'POST', headers: { 'X-Shopify-Access-Token': t }, body: '{}' }))).status
+    const status = async (t: string) => (await upstream(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/api/${SHOPIFY_WRITE_API_VERSION}/graphql.json`, { method: 'POST', headers: { 'X-Shopify-Access-Token': t }, body: '{}' }))).status
     const before = await token()
     expect(await status(before.access_token)).not.toBe(401)
     await value({ op: 'set', shopifyWrite: { withhold: ['write_products'] } })
