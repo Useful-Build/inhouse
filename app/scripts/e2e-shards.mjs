@@ -10,7 +10,7 @@
 //                                        artifacts are still there; prints run=<id> to $GITHUB_OUTPUT, or run= and
 //                                        writes a timings file that says why there are none
 //        durations <dir> --run <id> --out <timings>
-//                                        every report.json under <dir> (that run's shard artifacts), as per-test ms
+//                                        every report.json under <dir> (that run's e2e and test-build artifacts), as per-test ms
 //   2. each `e2e (n/N)` job (N is the matrix's size, strategy.job-total), from the same timings and its own
 //      `playwright test --list --reporter=json`:
 //        plan --shard <n> --of <N> --timings <timings> --listed <list.json> --out <dir>
@@ -19,6 +19,8 @@
 //                                        run); prints list=<file> to $GITHUB_OUTPUT. Fails when the lists' union isn't
 //                                        exactly the listed tests, each once, or a line would select another test too.
 //                                        With no timings it prints a ::warning:: and list= (the job falls back to --shard).
+//                                        --by file (the test-build legs): each shard is a run of whole spec files in
+//                                        the order they run in, since those tests share their leg's one database.
 // Same inputs, same lists: the order is fixed (longest first, ties by id) and each test goes to the least loaded shard
 // (the lowest index on a tie). A test the timings don't have (new since that run) counts as the mean of those they do,
 // so new tests spread across the shards by count.
@@ -86,14 +88,19 @@ export function selects(line, tests) {
   return tests.filter(t => t.project === p && t.file === file && titles.length <= t.titles.length && titles.every((x, i) => t.titles[i] === x)).length
 }
 
-/** `of` lists of near-equal estimated ms. `timings` maps keyOf to ms; a test without one counts as their mean. */
-export function balance(tests, timings, of) {
+/** Each test with its estimated ms. `timings` maps keyOf to ms; a test without one counts as the mean of the others. */
+function estimate(tests, timings) {
   const known = tests.map(t => timings[keyOf(t)]).filter(ms => typeof ms === 'number')
   const mean = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 1
-  const items = tests.map(t => {
+  return tests.map(t => {
     const ms = timings[keyOf(t)]
     return { test: t, key: keyOf(t), ms: typeof ms === 'number' ? ms : mean, isNew: typeof ms !== 'number' }
   })
+}
+
+/** `of` lists of near-equal estimated ms. */
+export function balance(tests, timings, of) {
+  const items = estimate(tests, timings)
   items.sort((a, b) => b.ms - a.ms || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
   const shards = Array.from({ length: of }, () => ({ ms: 0, tests: [], fresh: 0 }))
   for (const item of items) {
@@ -103,6 +110,41 @@ export function balance(tests, timings, of) {
     if (item.isNew) s.fresh++
   }
   return shards
+}
+
+/**
+ * `of` runs of whole spec files, in listed order, whose longest estimated ms is the least it can be. For tests that
+ * share a database: a file's tests stay together, and the files of a run keep the order they have in the whole suite.
+ */
+export function balanceFiles(tests, timings, of) {
+  const byFile = new Map()
+  for (const item of estimate(tests, timings)) {
+    const f = byFile.get(item.test.specFile) ?? { ms: 0, tests: [], fresh: 0 }
+    f.ms += item.ms
+    f.tests.push(item.test)
+    if (item.isNew) f.fresh++
+    byFile.set(item.test.specFile, f)
+  }
+  const files = [...byFile.values()]
+  if (files.length < of) throw new UsageError(`${files.length} spec file(s) can't fill ${of} shards`)
+  const total = (from, to) => files.slice(from, to).reduce((sum, f) => sum + f.ms, 0)
+  // best[i]: the first i + 1 files in k runs, as the longest run's ms and where each later run starts.
+  let best = files.map((_, i) => ({ ms: total(0, i + 1), starts: [0] }))
+  for (let k = 2; k <= of; k++) {
+    best = files.map((_, i) => {
+      let min = { ms: Infinity, starts: [] }
+      for (let j = k - 2; j < i; j++) {
+        const ms = Math.max(best[j].ms, total(j + 1, i + 1))
+        if (ms < min.ms) min = { ms, starts: [...best[j].starts, j + 1] }
+      }
+      return min
+    })
+  }
+  const { starts } = best.at(-1)
+  return starts.map((from, n) => {
+    const run = files.slice(from, starts[n + 1])
+    return { ms: total(from, starts[n + 1]), tests: run.flatMap(f => f.tests), fresh: run.reduce((sum, f) => sum + f.fresh, 0) }
+  })
 }
 
 /** The guard: the lists hold exactly the listed tests, each once, and each line selects exactly its own test. */
@@ -202,8 +244,8 @@ export async function main(argv, log = console.log) {
   }
   if (cmd === 'plan') {
     const shard = Number(o.shard), of = Number(o.of)
-    if (!Number.isInteger(of) || of < 1 || !Number.isInteger(shard) || shard < 1 || shard > of || !o.timings || !o.listed || !o.out) {
-      throw new UsageError('plan --shard <n> --of <N> --timings <timings file> --listed <playwright --list json> --out <dir>')
+    if (!Number.isInteger(of) || of < 1 || !Number.isInteger(shard) || shard < 1 || shard > of || !o.timings || !o.listed || !o.out || !['file', undefined].includes(o.by)) {
+      throw new UsageError('plan --shard <n> --of <N> --timings <timings file> --listed <playwright --list json> --out <dir> [--by file]')
     }
     const timings = readJson(o.timings)
     if (timings.format !== TIMINGS_FORMAT) throw new UsageError(`${o.timings}: not an ${TIMINGS_FORMAT} file`)
@@ -216,7 +258,7 @@ export async function main(argv, log = console.log) {
     if (listedReport.errors?.length) throw new UsageError(`${o.listed}: Playwright couldn't list the suite: ${listedReport.errors.map(e => e.message ?? e).join('; ').slice(0, 500)}`)
     const listed = testsOf(listedReport)
     if (!listed.length) throw new UsageError(`${o.listed} lists no test`)
-    const shards = balance(listed, timings.tests, of)
+    const shards = (o.by === 'file' ? balanceFiles : balance)(listed, timings.tests, of)
     const problems = guard(listed, shards)
     if (problems.length) {
       log(`::error::The e2e shard lists don't cover the suite exactly (${problems.length} problem(s)):\n${problems.map(p => `  ${p}`).join('\n')}`)

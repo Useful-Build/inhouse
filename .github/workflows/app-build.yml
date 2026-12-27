@@ -1,0 +1,63 @@
+# Builds the demo app of each same-repo PR for its Workers Preview, and nothing else: preview.yml (trusted code on main)
+# starts when this run ends and deploys what it uploaded. A workflow of its own so nothing has to hold a runner while it
+# waits for a build inside ci: under a burst of PRs those waits took up to a quarter of the org's 60 concurrent jobs.
+# This job runs the PR's code, so it holds no secret, ever, and preview.yml treats everything it uploads as hostile.
+# ci builds the app again for its own tests: a preview says nothing about whether ci passes (its comment says that).
+name: app-build
+
+on:
+  pull_request:
+    branches: [main, "fleet/**"]
+    # A PR that changes nothing under app/ builds the same demo as its base, so it gets no preview.
+    paths: ["app/**", ".github/workflows/app-build.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Fork and Dependabot PRs never get a preview (preview.yml refuses them too).
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
+      # The build needs no install script (ci.yml's ignore-scripts job proves it on every PR).
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+        env:
+          # The commit the client reports its errors from: the PR head, not the merge commit.
+          RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
+      # include-hidden-files: wrangler's redirect file lives under .wrangler/.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-build
+          path: |
+            app/dist
+            app/.wrangler/deploy/config.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      # Which PR this build is for and the merge commit it was built from, for preview.yml to check and show.
+      - env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.sha }}
+        run: printf '{"pr":%s,"sha":"%s"}\n' "$PR" "$SHA" > pr-meta.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-meta
+          path: app/pr-meta.json
+          if-no-files-found: error
+          retention-days: 7
