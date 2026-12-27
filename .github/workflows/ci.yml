@@ -254,8 +254,8 @@ jobs:
   # PR run never does (its e2e shard builds the preview), but its whole-suite pass is the usual proof: the queue re-tests
   # the same tree whenever main hasn't moved since. Any doubt, a lookup error included, is a miss and everything runs.
   # Always says exactly true or false, and the tree and base the ci job records and inventory-lists compares with. On a
-  # miss it also names a PR run that tested exactly the base's tree, if one did (ids_run): inventory-lists can read the
-  # base's test ids from it.
+  # miss it also names a run that tested exactly the base's tree, if one did (ids_run): a PR run or a merge-queue run;
+  # inventory-lists can read the base's test ids from it.
   proof:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1406,17 +1406,18 @@ jobs:
             if [ "$FLEET_PR" = true ]; then visual_wants=skipped; else visual_wants=success; fi
             test "$RESULT" = success && test "$VISUAL" = "$visual_wants" && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
           fi
-      # A whole-suite pass (the last branch above; never a queue run) records its tree, so a later run on the same tree can skip
+      # A whole-suite pass (the last branch above) records its tree, so a later run on the same tree can skip
       # (app/scripts/ci-proof.mjs). The record is a pointer only: the lookup checks the run itself and works out what it
       # tested. A PR run (never a fork's: it gets no OIDC token) adds the OIDC token GitHub signs for this run, whose
       # claims say which merge commit it checked out and which branch the PR targets; the lookup reads nothing else from
-      # a PR run's record. A fleet PR's pass (visual skipped by design) is recorded too, never as a proof (the lookup wants
-      # visual and a PR into main): a later run whose base has this tree reads its test ids. A token that doesn't name this
-      # run's commit records nothing (a miss later, never a false hit).
+      # a PR run's record. A fleet PR's pass (visual skipped by design) and a merge-queue pass are recorded too, never as
+      # a proof (the lookup wants visual and a PR into main, and never a merge-queue run): a later run whose base has
+      # this tree reads its test ids. A token that doesn't name this run's commit records nothing (a miss later, never a
+      # false hit).
       # overwrite: a re-run of a passed run records again.
       - name: Record this tree's proof
         id: record
-        if: needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && github.event_name != 'merge_group' && !(github.event_name == 'pull_request' && (github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository))
+        if: needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && (github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository))
         env:
           TREE: ${{ needs.proof.outputs.tree }}
           BASE: ${{ needs.proof.outputs.base }}

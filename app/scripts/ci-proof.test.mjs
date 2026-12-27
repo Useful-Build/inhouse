@@ -302,6 +302,28 @@ describe("idsRun: only a passed PR run that tested exactly the base's tree lends
     expect((await idsRun(tree(), fake([], []))).why).toMatch(/no run has recorded/)
     expect(await idsRun(tree(), { ...fake([], []), read: async () => { throw new Error('GET x: 502') } })).toEqual({ run: null, why: 'the lookup failed (GET x: 502)', warn: true })
   })
+  test("a passed merge-queue run whose tested tree is the base's lends its test ids", async () => {
+    const t = git.tree(c.q)
+    const look = (head_sha, f = fake([art(8, t)], [ghRun(8, { event: 'merge_group', head_sha })])) => idsRun(t, f)
+    const ok = await look(c.q)
+    expect(ok.run.id).toBe(8)
+    expect(ok.why).toContain('merge-queue run 8')
+    // The queue commit need not be in the branch history: its tree comes from GitHub's commit record.
+    const noGit = await look(c.q, { ...fake([art(8, t)], [ghRun(8, { event: 'merge_group', head_sha: c.q })]), git: { ...git, has: () => false } })
+    expect(noGit.run.id).toBe(8)
+    // A queue run that tested another tree is refused, as is one whose commit can't be read.
+    const wrong = await look(c.c1)
+    expect(wrong.run).toBeNull()
+    expect(wrong.why).toContain(`it tested tree ${git.tree(c.c1)}`)
+    const unknown = await look('f'.repeat(40))
+    expect(unknown.run).toBeNull()
+    expect(unknown.why).toContain("what it tested can't be worked out")
+  })
+  test('a merge-queue run still never proves the suite, even though its tree is recorded', async () => {
+    const d = await decide('merge_group', want(), fake([art(8, want().tree)], [ghRun(8, { event: 'merge_group', head_sha: c.q })]))
+    expect(d.run).toBeNull()
+    expect(d.why).toContain('a merge_group run is never a proof')
+  })
 })
 
 describe('answers: what the proof job writes for the jobs after it', () => {
@@ -317,6 +339,11 @@ describe('answers: what the proof job writes for the jobs after it', () => {
   test('a miss with no such run still says so, with an empty ids_run', async () => {
     sh('checkout', '-q', '--detach', c.m)
     expect(await answers({ event: 'pull_request', mqBase: '', sha: c.m }, fake([art(7, git.tree(c.m))], [ghRun(7)]), quiet)).toMatch(/\nproven=false\nrun=\nrun_url=\nids_run=\n$/)
+  })
+  test("a PR run names a merge-queue run that tested its base's tree", async () => {
+    sh('checkout', '-q', '--detach', c.m)
+    const f = fake([art(7, git.tree(c.m)), art(8, git.tree(c.c1))], [ghRun(7), ghRun(8, { event: 'merge_group', head_sha: c.ofC0 })])
+    expect(await answers({ event: 'pull_request', mqBase: '', sha: c.m }, f, quiet)).toBe(`tree=${git.tree(c.m)}\nbase=${c.c1}\nproven=false\nrun=\nrun_url=\nids_run=8\n`)
   })
   test('a proven queue group names its proof, and asks for no ids: its inventory jobs skip', async () => {
     sh('checkout', '-q', '--detach', c.q)

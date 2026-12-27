@@ -32,15 +32,17 @@
 // night either way. What reuse gives up is the queue's backstop for an input the derivation misses.
 // Every event may be proven by a PR run, but only REUSE_EVENTS may skip on one: a PR run's e2e shard builds its preview.
 //
-// On a miss it also asks whether a PR run already listed the base's test ids (`idsRun`): a passed PR run whose merge
-// commit has exactly the base's tree ran the base's own code, its ci.yml and collector included, so its test-ids are the
-// base's. The usual case is a fleet tip: the merge of a PR that was tested on the tip before it. The same record leads
-// there and the same signed token says which commit the run checked out, but the run may be a fleet PR's (visual tests
-// no id) and may target any branch: a tree equal to the base's leaves nothing for the target to change. Its list must
-// be one it made itself on a first attempt (listRefusal). Any doubt is no run, and inventory-lists goes on without it
-// (app/scripts/inventory-base.mjs).
+// On a miss it also asks whether an earlier run already listed the base's test ids (`idsRun`): a passed PR run whose
+// merge commit has exactly the base's tree, or a passed merge-queue run whose head commit has it, ran the base's own
+// code, its ci.yml and collector included, so its test-ids are the base's. The usual case is a fleet tip (the merge of a
+// PR that was tested on the tip before it) or a main commit (the squash of a queue group that tested that tree). The
+// same record leads there and the same signed token says which commit a PR run checked out, but the PR run may be a
+// fleet PR's (visual tests no id) and may target any branch: a tree equal to the base's leaves nothing for the target to
+// change. A merge-queue run's commit is not in the branch history, so its tree comes from GitHub's commit record. Its
+// list must be one it made itself on a first attempt (listRefusal). Any doubt is no run, and inventory-lists goes on
+// without it (app/scripts/inventory-base.mjs).
 //
-// Writes tree=, base= (the inventory's base commit), proven=true|false, run=, run_url= and ids_run= (the PR run with the
+// Writes tree=, base= (the inventory's base commit), proven=true|false, run=, run_url= and ids_run= (the run with the
 // base's ids, or empty) to $GITHUB_OUTPUT. Fails only when it can't say what this run tests; a lookup that fails is a
 // miss with a ::warning::.
 // A dispatch with the full input set never skips (FULL=true).
@@ -237,29 +239,43 @@ export async function decide(event, want, deps, { full = false } = {}) {
   }
 }
 
-/** Why PR run `run` didn't list the test ids of exactly `tree`, or null when it did. */
+/** The tree of `sha`, from the checkout when it has the commit, else GitHub's commit record (a queue commit may not be in a branch's history). */
+async function commitTree(sha, deps) {
+  if (deps.git.has(sha)) return deps.git.tree(sha)
+  const commit = await deps.read(`git/commits/${sha}`)
+  if (typeof commit?.tree?.sha !== 'string') throw new Error(`git/commits/${sha} has no tree`)
+  return commit.tree.sha
+}
+
+/** Why run `run` didn't list the test ids of exactly `tree`, or null when it did. */
 async function idsRefusal(run, tree, deps) {
   const foreign = notOurs(run, deps.repo)
   if (foreign) return foreign
-  if (run.event !== 'pull_request') return `it's a ${run.event} run (inventory-base.mjs looks those up by commit)`
   const short = await listRefusal(run, deps.read)
   if (short) return short
+  if (run.event === 'merge_group') {
+    // The queue commit is the tested tree itself; it is never read as a proof (PROVING_EVENTS excludes merge_group).
+    const t = await orRefuse(async () => ({ tree: await commitTree(run.head_sha, deps) }))
+    if (t.no) return t.no
+    return t.tree === tree ? null : `it tested tree ${t.tree}`
+  }
+  if (run.event !== 'pull_request') return `it's a ${run.event} run (inventory-base.mjs looks those up by commit)`
   const t = await orRefuse(() => testedByPr(run, tree, deps))
   if (t.no) return t.no
   return t.tree === tree ? null : `it tested tree ${t.tree}`
 }
 
-/** `{ run, why, warn }`: a passed PR run that tested exactly `tree` (the base's), so its test ids are that tree's (null: none). */
+/** `{ run, why, warn }`: a passed PR or merge-queue run that tested exactly `tree` (the base's), so its test ids are that tree's (null: none). */
 export async function idsRun(tree, deps) {
   try {
     const refused = []
     for (const id of await recorded(tree, deps.read)) {
       const run = await deps.read(`actions/runs/${id}`)
       const why = await idsRefusal(run, tree, deps)
-      if (!why) return { run, why: `pull_request run ${id} (${run.html_url}) tested exactly the base's tree ${tree}` }
+      if (!why) return { run, why: `${run.event === 'merge_group' ? 'merge-queue' : 'pull_request'} run ${id} (${run.html_url}) tested exactly the base's tree ${tree}` }
       refused.push(`run ${id}: ${why}`)
     }
-    return { run: null, why: refused.length ? `no PR run tested the base's tree ${tree} (${refused.join('; ')})` : `no run has recorded a pass on the base's tree ${tree}` }
+    return { run: null, why: refused.length ? `no run tested the base's tree ${tree} (${refused.join('; ')})` : `no run has recorded a pass on the base's tree ${tree}` }
   } catch (e) {
     return { run: null, why: `the lookup failed (${e.message.replace(/\s+/g, ' ')})`, warn: true }
   }
@@ -306,7 +322,7 @@ export async function answers({ event, mqBase, sha, full = false }, deps, log = 
     // The base's tree, never this run's own: a run that tested this tree lists the tests this change keeps, and read as
     // the base's list it would hide every test the change deletes.
     const ids = await idsRun(t.baseTree, deps)
-    log(`${ids.warn ? '::warning::' : ''}The base's test ids from a PR run: ${ids.run ? 'yes' : 'no'}, ${oneLine(ids.why)}.`)
+    log(`${ids.warn ? '::warning::' : ''}The base's test ids from an earlier run: ${ids.run ? 'yes' : 'no'}, ${oneLine(ids.why)}.`)
     out.push(`ids_run=${ids.run?.id ?? ''}`)
   }
   return out.map(line => `${line}\n`).join('')

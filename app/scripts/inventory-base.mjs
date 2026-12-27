@@ -3,16 +3,18 @@
 // out exactly their head: a merge_group run (main only moves through the merge queue, and the queue puts on main the
 // commit its group tested) and a push run (a fleet branch's tip, the base of every PR into that fleet). A pull_request
 // run tests a merge commit, not its head, so it's never found here; the proof job looks for one whose merge commit has
-// exactly the base's tree (ci-proof.mjs `idsRun`) and names it in IDS_RUN. Either way the list must be one the run made
-// itself, on a first attempt that passed (ci-proof.mjs `listRefusal`). Reusing the ids saves about 8 minutes of the job.
+// exactly the base's tree (ci-proof.mjs `idsRun`) and names it in IDS_RUN. A merge-queue run's tested tree is found by
+// tree too, since its commit lives only on the queue branch: a squash merge keeps the tree the group tested, and the
+// base of the next queued group is the previous group's commit. Either way the list must be one the run made itself, on
+// a first attempt that passed (ci-proof.mjs `listRefusal`). Reusing the ids saves about 8 minutes of the job.
 // Collected here instead when:
 //   - this change edits what decides the ids (COLLECTOR): ids listed by the base's copy could differ from what this
 //     head's copy lists at the base; or ci.yml, which sets the jobs' environment (a test only listed under a new env var
 //     would be missing from the reused ids);
 //   - no run has the base's ids: its own run hasn't passed yet (a group behind another in the queue), failed, was
 //     cancelled (a fleet tip a newer merge replaced) or skipped its jobs (docs-only, a push a ready PR covers, or a run
-//     proven by an earlier one, whose list it only carries), and no PR run tested the same tree; or the artifact's 7
-//     days are over; or the run was re-run;
+//     proven by an earlier one, whose list it only carries), and no PR or merge-queue run tested the same tree; or the
+//     artifact's 7 days are over; or the run was re-run;
 //   - the API can't be read.
 // Prints which path runs and why (a warning when it collects here), and writes `run=<id>` (reuse) or `run=` (collect here) to $GITHUB_OUTPUT.
 // Usage, from app/: node scripts/inventory-base.mjs <base sha>
@@ -47,12 +49,12 @@ export async function decide(base, { read = readApi, collectorDiffers, idsRun = 
       if (!no) return { run, why: `${run.event} run ${run.id} (${run.html_url}) has them at ${base.slice(0, 12)}` }
       refused.push(`${run.event} run ${run.id}: ${no}`)
     }
-    if (idsRun === '') refused.push('no PR run tested its tree')
+    if (idsRun === '') refused.push('no PR or merge-queue run tested its tree')
     else {
       // Read again: minutes after the proof job's check, a re-run may have started.
       const no = await listRefusal(await read(`actions/runs/${idsRun}`), read)
-      if (!no) return { run: { id: idsRun }, why: `pull_request run ${idsRun} tested exactly the tree of ${base.slice(0, 12)} (the proof job's log says how that was checked)` }
-      refused.push(`pull_request run ${idsRun}: ${no}`)
+      if (!no) return { run: { id: idsRun }, why: `run ${idsRun} tested exactly the tree of ${base.slice(0, 12)} (the proof job's log says how that was checked)` }
+      refused.push(`run ${idsRun}: ${no}`)
     }
     return { run: null, why: refused.join('; ') }
   } catch (e) {
