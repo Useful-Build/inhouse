@@ -16,7 +16,7 @@ import { PLACES, readLibrary, reconcileSides } from './library'
 import { readTeam } from './team'
 import { readToday } from './today'
 import { readSkills } from './skills'
-import { readMemory } from './memory'
+import { findMemoryLine, readMemory } from './memory'
 import { readRoutines } from './routines'
 import { listedModels, readModels } from './models'
 import { readPause } from './pause'
@@ -259,7 +259,7 @@ export class HttpAgentReads extends HttpAgentBase {
     try {
       const read = await this.readMeta()
       // The resources this client has nothing for yet are ready and empty, as `meta` is.
-      this.patch({ revs: read.revs, state: { ...this.s.state, settings: read.settings, toggles: read.toggles }, res: { ...this.s.res, ...NOTHING_TO_READ, meta: { status: 'ready' } } })
+      this.patch({ ...this.withSettings(read), res: { ...this.s.res, ...NOTHING_TO_READ, meta: { status: 'ready' } } })
       if (this.liveOn) this.socket.keep(true)
       // A first load (or a reload) reads every list: it counts as caught up, so the focus a new page gets reads nothing more.
       this.caughtUpAt = this.now()
@@ -302,15 +302,18 @@ export class HttpAgentReads extends HttpAgentBase {
       if (typeof r.value === 'string') settings[r.key] = r.value
       else if (typeof r.value === 'boolean') toggles[r.key] = r.value
     }
-    // A routine's switch (`r:<id>`) comes from route 52, not the settings: a settings reload keeps it.
-    for (const [key, on] of Object.entries(held.toggles)) if (key.startsWith('r:')) toggles[key] = on
     return { settings, toggles, revs }
+  }
+  /** A settings read as the state holds it. A routine's switch (`r:<id>`) comes from route 52, not the settings, and stays as it is now. */
+  private withSettings({ settings, toggles, revs }: Awaited<ReturnType<HttpAgentReads['readMeta']>>): Pick<Slices, 'revs' | 'state'> {
+    const routines = Object.entries(this.s.state.toggles).filter(([key]) => key.startsWith('r:'))
+    return { revs, state: { ...this.s.state, settings, toggles: { ...toggles, ...Object.fromEntries(routines) } } }
   }
   /** `meta` again (a live notice, a catch-up): who is signed in, the settings and the pause. A failure leaves what is shown. */
   private async refreshMeta() {
     try {
-      const read = await this.readMeta()
-      this.patch({ revs: read.revs, state: { ...this.s.state, settings: read.settings, toggles: read.toggles } })
+      const read = await this.fresh('meta', () => this.readMeta())
+      if (read !== null) this.patch(this.withSettings(read))
     } catch (e) { this.afterRefreshFailed(e, 'the settings') }
     await this.loadPause()
   }
@@ -433,8 +436,11 @@ export class HttpAgentReads extends HttpAgentBase {
    */
   private async loadMemory(refresh = false) {
     try {
-      const memory = await readMemory(this.http)
-      this.patch({ memory, res: { ...this.s.res, memory: { status: 'ready' } } })
+      const memory = await this.fresh('memory', () => readMemory(this.http))
+      if (memory === null) return
+      // The server lists no forgotten line: one it lists was brought back elsewhere, so this tab's mark goes.
+      const forgot = Object.fromEntries(Object.entries(this.s.state.forgot).filter(([key]) => !findMemoryLine(memory, key)))
+      this.patch({ memory, state: { ...this.s.state, forgot }, res: { ...this.s.res, memory: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the memory')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('memory', { status: 'ready' })
@@ -446,8 +452,12 @@ export class HttpAgentReads extends HttpAgentBase {
   private async loadChats(refresh = false) {
     try {
       // What the server had confirmed of each held chat when this read began: only those can this read judge gone.
-      const before = new Map(this.s.chats.map(c => [c.id, this.confirmed.get(`chat:${c.id}`)]))
-      const page = await readChats(this.http, { limit: CHAT_PAGE })
+      let before = new Map<string, unknown>()
+      const page = await this.fresh('chat', () => {
+        before = new Map(this.s.chats.map(c => [c.id, this.confirmed.get(`chat:${c.id}`)]))
+        return readChats(this.http, { limit: CHAT_PAGE })
+      }, false)
+      if (page === null) return
       // A refresh keeps the paging where it is: the pages already read stay merged in.
       const gone = refresh ? { before, complete: page.nextCursor === null } : undefined
       this.patch({ chats: this.mergeChats(page.items, { gone, pinned: page.pinned }), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
@@ -509,7 +519,8 @@ export class HttpAgentReads extends HttpAgentBase {
   /** Route 52. */
   protected async loadRoutines(refresh = false) {
     try {
-      const list = await readRoutines(this.http)
+      const list = await this.fresh('routines', () => readRoutines(this.http), false)
+      if (list === null) return
       this.commit(this.withRoutines(this.s, list.routines, list.deleted, list.enabled))
       this.setStatus('routines', { status: 'ready' })
     } catch (e) {
@@ -527,6 +538,8 @@ export class HttpAgentReads extends HttpAgentBase {
   protected async loadSkills(_asked = false, quiet = false) {
     try {
       const list = await readSkills(this.http)
+      // A write on its way decides what shows, and its refusal would put back what this list says is gone: read again after it.
+      if (this.listWrites.skills.queued.size > 0) this.listWrites.skills.dirty = true
       const before = new Map(this.s.skills.map(s => [s.n, s]))
       const skills = list.map(s => {
         const old = before.get(s.n)
@@ -548,9 +561,7 @@ export class HttpAgentReads extends HttpAgentBase {
   protected async loadProblems(refresh = false) {
     try {
       // A read a card's write overlapped may predate it (the card back, its Undo lost): read again once the writes are done.
-      // Every try overlapped: a refresh keeps what is shown; a first read or a Retry takes one more read as it comes, so
-      // the page never stays loading.
-      const today = (await this.unraced('problems', () => readToday(this.http))) ?? (refresh || this.s.res.problems.status === 'ready' ? null : await this.plainRead('problems', () => readToday(this.http)))
+      const today = await this.fresh('problems', () => readToday(this.http))
       if (today === null) return
       const { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, leftOut, durationMs, stoppedMeta, picks, check, newAt, escalatedIds = [], fixes: open = {}, fixed: closed = [], can = {} } = today
       const todayScene = { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, leftOut, durationMs, stoppedMeta, picks }
@@ -578,7 +589,7 @@ export class HttpAgentReads extends HttpAgentBase {
   private async loadNotifications(refresh = false) {
     try {
       // As Today: a read that a mark-read overlapped would put the dots back.
-      const notifications = (await this.unraced('notifications', () => readNotifications(this.http))) ?? (refresh || this.s.res.notifications.status === 'ready' ? null : await this.plainRead('notifications', () => readNotifications(this.http)))
+      const notifications = await this.fresh('notifications', () => readNotifications(this.http))
       if (notifications === null) return
       this.patch({ notifications, res: { ...this.s.res, notifications: { status: 'ready' } } })
     } catch (e) {
@@ -590,7 +601,10 @@ export class HttpAgentReads extends HttpAgentBase {
 
   /** Route C: the tools, with each one's pause. */
   protected async loadTools(refresh = false) {
-    try { this.patch({ tools: await readTools(this.http), res: { ...this.s.res, tools: { status: 'ready' } } }) } catch (e) {
+    try {
+      const tools = await this.fresh('tools', () => readTools(this.http))
+      if (tools !== null) this.patch({ tools, res: { ...this.s.res, tools: { status: 'ready' } } })
+    } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the tools')
       this.failStatus('tools', e)
     }
@@ -711,30 +725,12 @@ export class HttpAgentReads extends HttpAgentBase {
     return err
   }
   /**
-   * A read no write to its list overlapped: read again once the writes sending are done, a few times at most (null: none
-   * was). It waits only for writes sending, never for queued ones: a queued write may wait on a write whose `after` is this
-   * very read. A read given up on marks the list `dirty`: the last of those writes to finish reads it again (`write`).
+   * `unraced` for a list's every read. When every try was overlapped, a list on screen keeps what it shows (null), and one
+   * still waiting for its first answer takes one more read as it comes, so its page never stays loading. `waits` false:
+   * the list keeps what a write on its way shows by itself, so a read may land during one, and one more follows the write.
    */
-  private async unraced<T>(list: keyof HttpAgent['listWrites'], read: () => Promise<T>): Promise<T | null> {
-    const w = this.listWrites[list]
-    for (let tries = 0; tries < 3; tries++) {
-      await Promise.all(w.inFlight)
-      // A write still waiting in its lane will overlap any read made now.
-      if (w.queued.size > w.inFlight.size) break
-      const done = w.done
-      const answer = await read()
-      if (w.done === done && w.queued.size === 0) return answer
-    }
-    w.dirty = true
-    return null
-  }
-  /** A read taken as it comes (a first read or a Retry every guarded try missed): a write it overlapped marks the list `dirty`. */
-  private async plainRead<T>(list: keyof HttpAgent['listWrites'], read: () => Promise<T>): Promise<T> {
-    const w = this.listWrites[list]
-    const done = w.done
-    const answer = await read()
-    if (w.done !== done || w.queued.size > 0) w.dirty = true
-    return answer
+  private async fresh<T>(list: keyof HttpAgent['listWrites'], read: () => Promise<T>, waits = true): Promise<T | null> {
+    return (await this.unraced(list, read, waits)) ?? (this.s.res[list].status === 'ready' ? null : this.plainRead(list, read))
   }
 
   // ----- the team -----

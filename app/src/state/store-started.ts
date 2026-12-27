@@ -13,7 +13,12 @@ export function startedChats(set: SetUi, get: GetUi, saved: ChatEntry[] = []) {
   const unmade = new Map<string, boolean>()
   /** Tells the agent about a chat the person started. A failure shows the agent's notice (it told the person); the chat stays on screen. */
   const createChat = (c: ChatEntry, before = false) => {
-    agent.createChat({ id: c.id, title: c.title }).then(() => { if (!demo) made(c.id, before) }, (e: unknown) => { unmade.set(c.id, before); logFailure('the agent could not make the chat')(e) })
+    agent.createChat({ id: c.id, title: c.title }).then(() => { if (!demo) made(c.id, before) }, (e: unknown) => {
+      unmade.set(c.id, before)
+      logFailure('the agent could not make the chat')(e)
+      // Only the answer may have been lost: once the agent lists the chat, the server has it.
+      const off = agent.subscribe(() => { if (!agent.allChatIds().includes(c.id)) return; off(); unmade.delete(c.id); if (!demo) made(c.id, before) })
+    })
   }
   /** A send into a chat the agent never got: it is created again, under the same id, before the file or the message goes. */
   const createAgain = (cid: string) => {

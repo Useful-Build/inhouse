@@ -296,6 +296,8 @@ describe('live notices', () => {
         hold: (path: string) => { holds.add(path) },
         release: async (path: string) => { holds.delete(path); gates.get(path)!(); await settle(); await settle() },
         deleteElsewhere: async () => { items = [chatRow('c1', { at: iso(2000) })]; t.sockets[0].say({ type: 'changed', lists: ['chat'] }); await settle(); await settle() },
+        /** The server lists it again, at `rev`; the notice that says so is still on its way. */
+        restoreElsewhere: (rev: number) => { items = [chatRow('c2', { at: iso(3000), rev }), chatRow('c1', { at: iso(2000) })] },
         shown: () => t.agent.read().chat.chats.map(c => c.id),
       }
     }
@@ -340,6 +342,7 @@ describe('live notices', () => {
       const read = after.agent.getChat('c2')
       await settle()
       await after.deleteElsewhere()
+      after.restoreElsewhere(3)
       await after.release('/api/chats/c2')
       await read
       expect(after.shown()).toEqual(['c2', 'c1'])

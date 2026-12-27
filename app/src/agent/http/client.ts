@@ -79,14 +79,18 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   /**
    * One chat's own answer, merged in when it lands. An answer from before the chat was deleted elsewhere can land after a
    * list read has dropped it: that one is left out, or the deleted chat would come back. A newer rev was restored since.
+   * Any other that a list read since doesn't hold may be older or newer than that read: the list is asked again.
    */
   private async landChat<T>(id: string, answer: Promise<T>, chatOf: (a: T) => ChatSummary): Promise<T> {
     const holds = () => this.s.chats.some(c => c.id === id)
     const held = holds()
+    const { landed } = this.listWrites.chat
     const a = await answer
     const chat = chatOf(a)
     const dropped = held && !holds() && chat.rev <= ((this.confirmed.get(`chat:${id}`) as ChatSummary | undefined)?.rev ?? 0)
+    const unsure = !dropped && !holds() && this.listWrites.chat.landed !== landed
     if (!dropped) this.patch({ chats: this.mergeChats([chat]) })
+    if (unsure) void this.refreshList('chat', true)
     return a
   }
   getChat = async (id: string, cursor?: string) => {
@@ -297,8 +301,9 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       onConflict: (st, current) => {
         if (current === null) return remove(st)
         const skill = k.ANSWERS.skill.safeParse(current)
+        // As for the sharing below: a refusal older than what a read has shown since says nothing new.
         return skill.success && skill.data.id === id
-          ? { ...st, skills: st.skills.map(x => x.id === id ? skill.data : x) }
+          ? { ...st, skills: st.skills.map(x => x.id === id && !(x.rev !== undefined && skill.data.rev !== undefined && x.rev > skill.data.rev) ? skill.data : x) }
           : st
       },
     })
@@ -429,10 +434,15 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   /** Route 62 with `deleted=1`: what the server holds as deleted replaces `gone` (so a restore sends each file's own rev), except files the live list has at a newer revision. */
   loadDeletedFiles = async (): Promise<void> => {
     try {
+      const mine = ++this.trashReads.left
       const rows = await this.readLibrarySide(true)
-      if (rows !== null) this.patch(reconcileSides(this.s.files, Object.fromEntries(rows.map(f => [f.id, f]))))
+      // The place opened twice: the first answer, landing last, is the older one.
+      if (rows === null || mine < this.trashReads.landed) return
+      this.trashReads.landed = mine
+      this.patch(reconcileSides(this.s.files, Object.fromEntries(rows.map(f => [f.id, f]))))
     } catch (e) { throw this.fail(e) }
   }
+  private readonly trashReads = { left: 0, landed: 0 }
   /** A conflict asked for a fresh read: it starts once that write has finished. */
   private libraryRelist = false
 
@@ -494,7 +504,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const finish = () => {
       for (const id of ids) { const n = (flight.get(id) ?? 1) - 1; if (n > 0) flight.set(id, n); else flight.delete(id) }
       this.libraryWritesDone++
-      if (this.libraryRelist) { this.libraryRelist = false; if (this.libraryShown) void this.loadLibrary() }
+      if (this.libraryRelist) { this.libraryRelist = false; void this.refreshList('library', true) }
     }
     void run.then(finish, finish)
     return run
@@ -650,7 +660,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       done: (s, st, others) => settle(st === null ? s : this.withRoutine(s, st.routine, what === 'delete'), others, s),
       undo: (s, _before, others) => settle(s, others, s),
       // A restored routine goes back to its place in the server's order (newest first), which only the list knows.
-      after: what === 'restore' ? () => this.loadRoutines() : undefined,
+      after: what === 'restore' ? () => this.loadRoutines(true) : undefined,
       onConflict: (s, current, others) => {
         const st = k.ANSWERS.routineState.safeParse(current)
         // Refused: it's still where it was before this write (deleted for a restore, live for a delete).

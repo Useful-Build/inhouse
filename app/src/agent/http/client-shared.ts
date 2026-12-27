@@ -145,9 +145,10 @@ export const replaceChat = (list: ChatSummary[], c: ChatSummary): ChatSummary[] 
  */
 const laterOpened = (c: ChatSummary, other: ChatSummary | undefined): ChatSummary =>
   other?.openedAt && (c.openedAt === null || other.openedAt.ms > c.openedAt.ms) ? { ...c, openedAt: other.openedAt } : c
-/** A chat as the server just sent it, kept as its confirmed record (`confirmed`), its open time never going back. */
+/** A chat as the server just sent it, kept as its confirmed record (`confirmed`): its rev and its open time never go back. */
 export function confirmChat(confirmed: Map<string, unknown>, c: ChatSummary): ChatSummary {
-  const kept = laterOpened(c, confirmed.get(`chat:${c.id}`) as ChatSummary | undefined)
+  const was = confirmed.get(`chat:${c.id}`) as ChatSummary | undefined
+  const kept = was && was.rev > c.rev ? laterOpened(was, c) : laterOpened(c, was)
   confirmed.set(`chat:${c.id}`, kept)
   return kept
 }
@@ -274,6 +275,8 @@ export const withPaused = (t: ToolsData | null, key: string, paused: boolean): T
   t && t.details[key] ? { ...t, details: { ...t.details, [key]: { ...t.details[key], paused } } } : t
 export const replaceById = (list: MemberRecord[], m: MemberRecord) => (list.some(x => x.id === m.id) ? list.map(x => (x.id === m.id ? m : x)) : [...list, m])
 
+const noWrites = () => ({ queued: new Set<Promise<void>>(), inFlight: new Set<Promise<void>>(), done: 0, dirty: false, left: 0, landed: 0 })
+
 export class HttpAgentBase {
   /** A 401, or a 403 that says the person isn't on the team (never invited, or removed): the signed-out state, whichever request met it. */
   protected static gone(err: AgentError): boolean {
@@ -322,16 +325,52 @@ export class HttpAgentBase {
    * The very objects come back only for a write that found nothing queued before it and saw nothing change since.
    */
   /**
-   * Writes to Today's cards and the bell, and how many have finished: what `unraced`
-   * checks. `queued` holds each from its call, `inFlight` only once the write ahead of it in its lane is done (it is
-   * sending). A write counts as finished once its answer (or refusal) is in, before its `after`, which may read.
+   * Writes to the lists a read must not cross, and how many have finished: what `unraced` checks. `left` numbers a list's
+   * reads as they leave, `landed` is the newest that has answered. `queued` holds each write from its call, `inFlight`
+   * only once the write ahead of it in its lane is done (it is sending). A write counts as finished once its answer (or refusal) is in, before its `after`, which may read.
    */
-  protected listWrites = {
-    problems: { queued: new Set<Promise<void>>(), inFlight: new Set<Promise<void>>(), done: 0, dirty: false },
-    notifications: { queued: new Set<Promise<void>>(), inFlight: new Set<Promise<void>>(), done: 0, dirty: false },
+  protected listWrites = { chat: noWrites(), problems: noWrites(), notifications: noWrites(), tools: noWrites(), routines: noWrites(), skills: noWrites(), memory: noWrites(), meta: noWrites() }
+  protected static guardedList(lane: string | undefined): 'chat' | 'problems' | 'notifications' | 'tools' | 'routines' | 'skills' | 'memory' | 'meta' | null {
+    switch (lane?.split(':')[0]) {
+      case 'chat': case 'chats': return 'chat'
+      case 'today': return 'problems'
+      case 'notices': return 'notifications'
+      case 'tool': return 'tools'
+      case 'routine': return 'routines'
+      case 'skills': return 'skills'
+      case 'memory': return 'memory'
+      case 'setting': return 'meta'
+      default: return null
+    }
   }
-  protected static guardedList(lane: string | undefined): 'problems' | 'notifications' | null {
-    return lane?.startsWith('today:') ? 'problems' : lane === 'notices' ? 'notifications' : null
+  /**
+   * A read no write to its list overlapped: read again once the writes sending are done, a few times at most (null: none
+   * was). It waits only for writes sending, never for queued ones: a queued write may wait on a write whose `after` is this
+   * very read. Two reads can be out at once: an answer that left before one already in is dropped. A read given up on
+   * marks the list `dirty`: the last of those writes to finish reads it again (`write`).
+   */
+  protected async unraced<T>(list: keyof HttpAgentBase['listWrites'], read: () => Promise<T>, waits: boolean): Promise<T | null> {
+    const w = this.listWrites[list]
+    for (let tries = 0; tries < 3; tries++) {
+      if (waits && w.inFlight.size > 0) await Promise.all(w.inFlight)
+      // A write still waiting in its lane will overlap any read made now.
+      if (waits && w.queued.size > w.inFlight.size) break
+      const done = w.done
+      const mine = ++w.left
+      const answer = await read()
+      if (mine < w.landed) return null
+      if (w.done === done && (!waits || w.queued.size === 0)) { w.landed = mine; w.dirty ||= w.queued.size > 0; return answer }
+    }
+    w.dirty = true
+    return null
+  }
+  /** A read taken as it comes (a first read or a Retry every guarded try missed): a write it overlapped marks the list `dirty`. */
+  protected async plainRead<T>(list: keyof HttpAgentBase['listWrites'], read: () => Promise<T>): Promise<T> {
+    const w = this.listWrites[list]
+    const done = w.done
+    const answer = await read()
+    if (w.done !== done || w.queued.size > 0) w.dirty = true
+    return answer
   }
   protected static readonly SKILL_READS_MAX = 5
   protected static readKey = (s: SkillDef) => JSON.stringify([s.n, s.id ?? null, s.rev ?? null])
