@@ -55,13 +55,16 @@ export function SlackPage({ channel, connection, manage }: { channel?: ToolChann
         {(slack.state !== SLACK_NOT_SET_UP || slack.me.linked) && <Account slack={slack} busy={state.busy} manage={manage} />}
         <Teammate slack={slack} state={state} manage={manage} />
       </>}
-      <SectionHeader title="How it works" className={LABEL} />
-      <div className={CARD}>
-        <Row title="In channels">Inhouse uses only the team's tools and team memory, never anyone's personal tools, tasks or memory.</Row>
-        <Row title="Changes still ask first">Approve in the thread. Refunds, spending and messages to customers open in Inhouse.</Row>
-        <Row title="Guests and other companies">Inhouse only answers full members of your workspace who linked their account.</Row>
-      </div>
-      <Notices channel={channel} connection={connection} />
+      {/* What's below waits for the settings above it, so it's never drawn first and then pushed down. */}
+      {(slack !== null || failed) && <>
+        <SectionHeader title="How it works" className={LABEL} />
+        <div className={CARD}>
+          <Row title="In channels">Inhouse uses only the team's tools and team memory, never anyone's personal tools, tasks or memory.</Row>
+          <Row title="Changes still ask first">Approve in the thread. Refunds, spending and messages to customers open in Inhouse.</Row>
+          <Row title="Guests and other companies">Inhouse only answers full members of your workspace who linked their account.</Row>
+        </div>
+        <Notices channel={channel} connection={connection} />
+      </>}
     </Page>
   )
 }
