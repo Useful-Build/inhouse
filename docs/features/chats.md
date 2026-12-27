@@ -560,7 +560,9 @@ Chat: a saved file's card
   Expected: each file the answer saved is one card under it (one per row, up to 448px): a tile in the type's colour with
             its icon (a page, a sheet, a PDF, a picture, else a document), the name on one line and a quiet line with
             its kind and size ("HTML page · 6 KB", "Excel sheet · 11 KB", "PDF", "Markdown", "JSON", "Text file", "Word
-            document", "PNG image", "ZIP file"); a deck says "Slides · 6 slides · 117 KB" once its preview is ready,
+            document", "PNG image", "ZIP file"); a workbook and a PDF the agent saved say how many sheets or pages between the
+            two ("Excel sheet · 3 sheets · 24 KB", "PDF · 1 page · 1.2 MB"; hidden sheets aren't counted, as the side panel doesn't
+            show them), and nothing when the save couldn't tell; a deck says "Slides · 6 slides · 117 KB" once its preview is ready,
             "Slides · 117 KB · Getting the preview ready" while its answer is live and "Slides · 117 KB · No preview for
             this one. Download it to open in PowerPoint." when none came, and its downloads are "Download PowerPoint"
             plus "Download PDF" once its preview is ready; on a desktop the whole card of a file the side panel shows
@@ -568,10 +570,11 @@ Chat: a saved file's card
             sapphire edge and tint; Download is its own button on the right with a tooltip; on a phone, and for a type
             that only downloads, the card has Download alone; a person's own attachments keep the small chip
   Covered:  e2e/file-download.spec.ts (Open from the card, the open card, Download, the kind line of each kind),
-            src/lib/file-meta.test.ts (the kind words), src/lib/svg-size.test.ts (an SVG's own size), e2e/visual.spec.ts
+            src/lib/file-meta.test.ts (the kind words, the sheet and page counts), runner/test/files/files.test.ts (counting at save,
+            unreadable files), src/lib/svg-size.test.ts (an SVG's own size), e2e/visual.spec.ts
             (`chat-side-panel`, light and dark)
-  Gaps:     the title is the file's name: a page's own `<title>` isn't read for it; the line doesn't count a workbook's
-            sheets or a PDF's pages (that needs the file read for every card)
+  Gaps:     the title is the file's name: a page's own `<title>` isn't read for it; no sheet or page count for a
+            person's attachment, a Library copy, a file saved before counting began or one a connected tool made
 
 Chat: side panel (desktop)
   Path:     a chat -> ask for a page or a sheet (demo: "Make a dashboard of this week's numbers"; "... uses a CDN

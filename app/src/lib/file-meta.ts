@@ -33,14 +33,20 @@ export function fileKind(name: string, contentType: string): string {
 }
 
 
+/** What `parts` counts, by type. */
+const PART_WORDS: Readonly<Record<string, string>> = { 'application/pdf': 'page', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'sheet' }
+
 /**
- * A file card's quiet line: its kind and size ("Excel sheet · 12 KB"). A deck says how many slides once its preview is
+ * A file card's quiet line: its kind and size ("Excel sheet · 12 KB"), with a workbook's sheets or a PDF's pages between
+ * them when `parts` says ("PDF · 12 pages · 1.2 MB"). A deck says how many slides once its preview is
  * ready ("Slides · 12 slides · 2.4 MB"), that it's getting the preview ready while its answer is still live and the runner
  * hasn't said, and otherwise that there's no preview, so the card is a download (`previewPages` 0, or none came).
  */
-export function fileLine(name: string, contentType: string, bytes: number, deck?: { previewPages?: number; live: boolean }): string {
+export function fileLine(name: string, contentType: string, bytes: number, deck?: { previewPages?: number; live: boolean }, parts?: number): string {
   const kind = fileKind(name, contentType)
   const size = fileSize(bytes)
+  const part = PART_WORDS[contentType]
+  if (part !== undefined && parts !== undefined) return `${kind} · ${parts} ${parts === 1 ? part : `${part}s`} · ${size}`
   if (contentType !== PPTX_TYPE || deck === undefined) return `${kind} · ${size}`
   const pages = deck.previewPages
   if (pages !== undefined && pages > 0) return `${kind} · ${pages} ${pages === 1 ? 'slide' : 'slides'} · ${size}`

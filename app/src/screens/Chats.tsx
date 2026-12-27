@@ -700,7 +700,7 @@ function Thread() {
                             </div>
                           )}
                           <div className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">
-                            {files.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} tap={phone} open={f.fileId === shownFileId}
+                            {files.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} parts={f.parts} tap={phone} open={f.fileId === shownFileId}
                               deck={{ ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }), live: streaming }}
                               onOpen={!phone && openId !== null && panelKindOf(f) !== null ? () => openSidePanel(openId, f) : undefined} />)}
                           </div>

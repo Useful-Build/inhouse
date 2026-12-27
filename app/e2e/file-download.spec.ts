@@ -220,8 +220,8 @@ test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in
   const log = page.getByRole('log', { name: 'Conversation' })
   // Each card says what the file is.
   const card = (name: string) => log.locator('[data-file-card]').filter({ hasText: name })
-  await expect(card('weekly-numbers.xlsx')).toContainText('Excel sheet · 11 KB')
-  await expect(card('weekly-summary.pdf')).toContainText('PDF · 2 KB')
+  await expect(card('weekly-numbers.xlsx')).toContainText('Excel sheet · 2 sheets · 11 KB')
+  await expect(card('weekly-summary.pdf')).toContainText('PDF · 2 pages · 2 KB')
   await expect(card('weekly-notes.md')).toContainText('Markdown · 1 KB')
   await expect(card('weekly-numbers.json')).toContainText('JSON · 1 KB')
   await expect(card('sync-log.txt')).toContainText('Text file · 1 KB')

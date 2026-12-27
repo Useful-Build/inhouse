@@ -37,10 +37,11 @@ function filesPort(env: Env): FileLedgerPort {
     ({
       id: f.id, chatId: f.chatId, kind: f.kind, path: f.path, name: f.name, contentType: f.contentType, bytes: f.bytes, sha256: f.sha256, turnId: f.turnId,
       ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }),
+      ...(f.parts === undefined ? {} : { parts: f.parts }),
     })
   return {
-    async confirm(chatId, turnId, path, sha256, nowMs) {
-      const f = await files.confirm(chatId, turnId, path, sha256, nowMs)
+    async confirm(chatId, turnId, path, sha256, nowMs, parts) {
+      const f = await files.confirm(chatId, turnId, path, sha256, nowMs, parts)
       return f && chatFile(f)
     },
     async previewed(chatId, turnId, path, sha256, pages) {

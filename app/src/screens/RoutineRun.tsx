@@ -85,7 +85,7 @@ function RunFile({ file, open, tap, onOpen }: { file: TurnFile; open: boolean; t
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-semibold">{file.name}</span>
-          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes)}</span>
+          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes, undefined, file.parts)}</span>
         </span>
       </div>
       <div className="flex gap-1.5 px-3.5 pt-2.5 pb-3">
@@ -148,7 +148,7 @@ export function RunFilePreview({ file, onClose }: { file: TurnFile; onClose: () 
       <div className="flex h-14.5 flex-none items-center gap-2 border-b border-divider pr-3 pl-5">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-semibold">{file.name}</span>
-          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes)}</span>
+          <span className="truncate text-xs text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes, undefined, file.parts)}</span>
         </span>
         <Button variant="outline" size="sm" disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }}>Download</Button>
         <IconButton icon="close" label="Close preview" tip={false} onClick={onClose} />

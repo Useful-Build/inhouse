@@ -49,8 +49,9 @@ export function FileChip({ fileId, icon, name, meta, tap, onOpen }: { fileId: st
  * and `open` marks the one the panel shows; Download stays its own button on the card's right. Without it (a phone, or a
  * type that only downloads) the card is just Download.
  */
-export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, onOpen }: {
+export function FileCard({ fileId, name, contentType, bytes, parts, deck, open, tap, onOpen }: {
   fileId: string; name: string; contentType: string; bytes: number
+  parts?: number
   /** A deck's preview (`fileLine`): its pages once ready, and whether its answer is still live. */
   deck?: { previewPages?: number; live: boolean }
   open?: boolean; tap?: boolean; onOpen?: () => void
@@ -84,7 +85,7 @@ export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, on
       </AttachmentMedia>
       <AttachmentContent>
         <AttachmentTitle className="text-sm font-semibold text-foreground">{name}</AttachmentTitle>
-        <AttachmentDescription data-file-line>{fileLine(name, contentType, bytes, deck)}</AttachmentDescription>
+        <AttachmentDescription data-file-line>{fileLine(name, contentType, bytes, deck, parts)}</AttachmentDescription>
       </AttachmentContent>
       {/* The whole card is its button (Attachment's trigger); Download sits above it. Named as the chip's was, so lists and specs find it. */}
       {onOpen && <AttachmentTrigger data-file-open aria-label={`Open ${name}`} aria-current={open || undefined} onPointerDown={e => { if (e.pointerType !== 'touch' && e.button === 0) warm() }} onClick={() => { warm(); onOpen() }} className="cursor-pointer" />}

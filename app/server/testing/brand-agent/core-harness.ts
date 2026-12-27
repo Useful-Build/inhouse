@@ -273,6 +273,7 @@ export const ev = {
   mirrorError: (): RunEventBody => ({ type: 'mirror_error', message: 'store write failed' }),
   deferred: (): RunEventBody => ({ type: 'deferred', toolUseId: 'tu_9', toolName: 'mcp__inhouse__ask_approval', input: { q: 1 } }),
   fileSaved: (path: string, sha: string): RunEventBody => ({ type: 'file_saved', path, bytes: 10, contentType: 'text/plain', sha256: sha }),
+  fileCounted: (path: string, sha: string, parts: number): RunEventBody => ({ type: 'file_saved', path, bytes: 10, contentType: 'application/pdf', sha256: sha, parts }),
   filesRestored: (): RunEventBody => ({ type: 'files_restored', restored: 1, bytes: 10, leftOut: [] }),
   filePreview: (path: string, sha: string, pages: number | null): RunEventBody => ({ type: 'file_preview', path, sha256: sha, pages }),
 }
