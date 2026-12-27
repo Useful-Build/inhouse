@@ -20,6 +20,7 @@
 //   ignores it, or a cut restore leaves a half-written temp file.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { open } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { appendFileSync, chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -36,7 +37,9 @@ import { badProxyPath, createProxy } from '../../src/proxy/server.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
 import { PPTX_TYPE, PREVIEW_MAX_BYTES } from '../../../shared/files/preview.ts'
 import type { Preview, PreviewResult } from '../../src/files/convert.ts'
-import { deck } from './support/zip.ts'
+import { deck, zip, type ZipEntry } from './support/zip.ts'
+import { streamPdf, tablePdf, tree, updated } from './support/pdf.ts'
+import { countParts } from '../../src/files/parts.ts'
 
 // Runs right after each read of a file being saved, so a test can cut a save between the read and the hash.
 const afterRead = vi.hoisted(() => ({ fn: null as (() => void) | null, onOpen: null as (() => void) | null, opened: 0 }))
@@ -525,6 +528,81 @@ describe("a saved deck's preview", () => {
       ['file_preview', 'outputs/b.pptx', ''],
       ['file_refused', 'outputs/c.csv', 'too_large'],
     ])
+  })
+})
+
+describe("a saved file's sheets and pages", () => {
+  const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  const workbookXml = (sheets: string, p = '') => `<?xml version="1.0" encoding="UTF-8"?><${p}workbook><${p}sheets>${sheets}</${p}sheets></${p}workbook>`
+  const sheet = (n: number, p = '') => `<${p}sheet name="S${n}" sheetId="${n}" r:id="rId${n}"/>`
+  const workbook = (xml: string, over: Partial<ZipEntry> = {}, o: { zip64?: boolean } = {}) =>
+    Buffer.from(zip([{ name: '[Content_Types].xml', data: '<Types/>' }, { name: 'xl/workbook.xml', data: xml, ...over }], o))
+  const three = workbookXml(sheet(1) + sheet(2) + sheet(3))
+
+  const hidden = (n: number, state = 'hidden', name = `S${n}`) => `<sheet name="${name}" sheetId="${n}" state="${state}" r:id="rId${n}"/>`
+  const long = `${'a'.repeat(65)}:`
+
+  async function count(body: Buffer, contentType: string, signal?: AbortSignal) {
+    const path = join(elsewhere, 'counted')
+    writeFileSync(path, body)
+    const fh = await open(path, 'r')
+    try {
+      return await countParts(fh, body.length, contentType, signal)
+    } finally {
+      await fh.close()
+    }
+  }
+
+  it.each<[string, Buffer, string, number]>([
+    ['a workbook', workbook(three), XLSX, 3],
+    ['a workbook with prefixed names, stored', workbook(workbookXml(sheet(1, 'x:') + sheet(2, 'x:'), 'x:'), { method: 0 }), XLSX, 2],
+    ['the shown sheets of a workbook with a hidden one', workbook(workbookXml(sheet(1) + sheet(2) + hidden(3))), XLSX, 2],
+    ['the shown sheets of a workbook with a very hidden one', workbook(workbookXml(sheet(1) + hidden(2, 'veryHidden') + hidden(3, 'visible'))), XLSX, 2],
+    ['a hidden sheet whose name holds a >', workbook(workbookXml(sheet(1) + hidden(2, 'hidden', 'a>b') + sheet(3))), XLSX, 2],
+    ['a PDF with a classic table', tablePdf(tree(12)), 'application/pdf', 12],
+    ['a PDF updated since: the newest page tree', updated(tablePdf(tree(12)), 2, '<< /Type /Pages /Kids [] /Count 9 >>'), 'application/pdf', 9],
+    ['a PDF whose page tree is in a compressed object stream', streamPdf(7), 'application/pdf', 7],
+    ['a PDF whose count is its own object', tablePdf(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Title (a \\) /Count 99) /Count 3 0 R >>', '4']), 'application/pdf', 4],
+  ])('counts %s', async (_what, body, type, parts) => {
+    expect(await count(body, type)).toBe(parts)
+  })
+
+  it.each<[string, Buffer, string]>([
+    ['a truncated workbook', workbook(three).subarray(0, -30), XLSX],
+    ['a workbook claiming a huge size', workbook(three, { claimedLength: 0xfffffff0 }), XLSX],
+    ['a workbook that inflates past the limit', workbook(workbookXml(sheet(1) + ' '.repeat(5 * 1024 * 1024)), { claimedLength: 200 }), XLSX],
+    ['a zip64 workbook', workbook(three, {}, { zip64: true }), XLSX],
+    ['a zip with no workbook part', Buffer.from(zip([{ name: 'xl/styles.xml', data: three }])), XLSX],
+    ['a sheet list holding a comment', workbook(workbookXml(`${sheet(1)}<!-- ${sheet(2)} -->`)), XLSX],
+    ['an empty sheet list', workbook(workbookXml('')), XLSX],
+    ['a workbook whose every sheet is hidden', workbook(workbookXml(hidden(1) + hidden(2, 'veryHidden'))), XLSX],
+    ['a sheet in a state it does not know', workbook(workbookXml(sheet(1) + hidden(2, 'hid&#100;en'))), XLSX],
+    ['a dotted namespace prefix', workbook(workbookXml(sheet(1, 'a.b:') + sheet(2, 'aXb:'), 'a.b:')), XLSX],
+    ['a namespace prefix too long to take', workbook(workbookXml(sheet(1, long) + sheet(2, long), long)), XLSX],
+    ['a PDF whose object stream unzips past its limit', streamPdf(7, 1024 * 1024), 'application/pdf'],
+    ['a truncated PDF', tablePdf(tree(12)).subarray(0, -40), 'application/pdf'],
+    ['a PDF cut off inside an update', updated(tablePdf(tree(12)), 2, '<< /Type /Pages /Count 9 >>').subarray(0, -30), 'application/pdf'],
+    ['a PDF whose tables point at each other', Buffer.from('%PDF-1.7\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root 1 0 R /Prev 9 >>\nstartxref\n9\n%%EOF\n'), 'application/pdf'],
+    ['a PDF claiming no pages', tablePdf(tree(0)), 'application/pdf'],
+    ['a PDF claiming too many pages', tablePdf(tree(100_001)), 'application/pdf'],
+    ['a PDF nested past the limit', tablePdf([`<< /A ${'['.repeat(10_000)}`]), 'application/pdf'],
+  ])('gives no count for %s', async (_what, body, type) => {
+    await expect(count(body, type)).rejects.toThrow()
+  })
+
+  it('ends a count the run has stopped', async () => {
+    await expect(count(tablePdf(tree(12)), 'application/pdf', AbortSignal.abort())).rejects.toThrow()
+  })
+
+  it('says the count on file_saved; a file it cannot read is saved all the same, with none', async () => {
+    out('book.xlsx', workbook(three))
+    out('scan.pdf', PDF)
+    const events: RunEventBody[] = []
+    const { f, logs } = files(caps({ maxFileBytes: 100_000, allowedTypes: [XLSX, 'application/pdf'] }))
+    await f.save(new Map(), (e) => void events.push(e))
+    expect(events.map((e) => (e.type === 'file_saved' ? [e.path, e.parts] : e.type))).toEqual([['outputs/book.xlsx', 3], ['outputs/scan.pdf', undefined]])
+    expect(events[1]).not.toHaveProperty('parts')
+    expect(logs).toEqual([{ type: 'file_parts_unread', code: 'Unread' }])
   })
 })
 

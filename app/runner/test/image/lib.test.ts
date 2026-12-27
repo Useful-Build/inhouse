@@ -18,7 +18,7 @@ const DOCKERFILE = read('Dockerfile').toString('utf8')
 /** The Dockerfile with its backslash lines joined, as the shell sees each RUN. */
 const JOINED = DOCKERFILE.replace(/\\\n\s*/g, ' ')
 const CHART = read('image/lib/chart.umd.min.js')
-const CHART_SHA256 = '87364cc2b2a76a6684929e7d6b80b18a897794db38400caff1fcf1791c6925d2'
+const CHART_SHA256 = 'c17f2ce49fb9c71ef7fb39c03f868804ac5ab34730149976eebe6b7f807bef0c'
 
 /**
  * Every package a Dockerfile's apt-get installs name, with its pin (or none): each token after the install's options up
@@ -53,6 +53,7 @@ describe('the chart library under /opt/inhouse/lib', () => {
     const js = CHART.toString('utf8')
     expect(js.startsWith('/*!\n * Chart.js v4.6.1\n * https://www.chartjs.org\n')).toBe(true)
     expect(js).toContain('window.Chart=')
+    expect(js).not.toContain('sourceMappingURL')
     expect([...new Set(js.match(/https?:\/\/[^\s"'`)]+/g))].sort()).toEqual(['https://github.com/kurkle/color#readme', 'https://www.chartjs.org'])
     for (const call of ['fetch(', 'XMLHttpRequest', 'import(', 'importScripts', 'WebSocket', 'sendBeacon', 'EventSource']) expect(js, call).not.toContain(call)
   })

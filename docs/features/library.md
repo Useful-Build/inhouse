@@ -5,7 +5,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Library: browse and filter
   Path:     Library (`#/library`)
   Selector: tabs, places panel, search, view switch (`radiogroup` "View": Gallery, List)
-  Expected: tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
+  Expected: file types wrap on narrow desktops and All files has no title tooltip. Tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
             show the same files; the view picked is kept across a reload, and a view saved before the gallery
             ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list.
             In the product the files are read when the page opens and again on each change while it shows; with the page
@@ -97,7 +97,8 @@ Library: viewer
             yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything else that could run or render (xml, js, py, sh
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
-  Covered:  e2e/library.spec.ts (the players' markup, Enlarge for a picture and a video, a recording has none),
+  Covered:  e2e/library.spec.ts (the players' markup, Enlarge for a picture and a video, a recording has none, a byte
+            range on the demo's sample video), server/demo-video-range.test.ts (the demo Worker's ranges),
             src/ui/z-layers.test.ts (the stacking order, the media viewer over the file window),
             e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
             server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
@@ -108,10 +109,9 @@ Library: viewer
             e2e/real/library-pdf-card.spec.ts (opening the PDF's viewer shows its drawn pages)
   Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
             runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
-            live QA; the demo's sample files are static assets, which answer no byte range, so there they play but
-            can't seek (and not at all in Safari) until the demo's Worker answers ranges (see chats.md, "what the agent
-            made"); the product keeps a video only as a connected tool's saved file (chats.md, "a connected tool's pictures
-            and videos are kept") and no audio type, so its Library shows a recording only in the demo; the agent's
+            live QA; the demo's Worker answers byte ranges for its MP4 samples only, so its WebM and M4A samples are
+            static assets that answer a range with the whole file: they play but may not seek; the product keeps a video only as
+            a connected tool's saved file (chats.md, "a connected tool's pictures and videos are kept") and no audio type, so its Library shows a recording only in the demo; the agent's
             Library search names a video's type as FILE
 
 Library: HTML and SVG files (S-20)
@@ -247,7 +247,8 @@ Library: the agent reads a Library file (S-38)
             never a chat's attachment, a pending or superseded output or a deleted file; a member, an admin and a
             routine run see the same files), by words in the name (any case and script, folded the way the Library page
             folds it: "übersicht" finds "Übersicht.csv") and by type, newest first, at most 25, with ids, names, types,
-            sizes and dates and no contents, chat title or person name; `library_get` copies one into the run's chat as
+            sizes and dates and no contents, chat title or person name in a private task (a channel task names who uploaded
+            or made each); `library_get` copies one into the run's chat as
             an attachment (`inputs/<id>-<name>`, route 39's size, type and name rules; one row and one path however many
             gets of the same file, at once or later; refused as `chat_full` once the chat holds 100 attachments or its
             files with this one pass what a run can bring in, reserved before any byte is written; a file deleted,
@@ -311,7 +312,7 @@ Library: the agent deletes Library files, on the person's Delete
             what, the resume, a Stop, an interrupt or a Cancel after Delete, on its own turn or a later one, a Pause, and a Delete chosen after an earlier Stop), server/do/brand-agent/stop-per-task.test.ts (a Stop or a Cancel while the saved Delete is on its way, or on another waiting turn of the task, a Pause, a change two tasks wait on), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
             only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card,
             and its folded step naming each file), src/screens/approvals/question-words.test.ts (the outcome's words),
-            src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and prompts.test.ts (the tool's
+            src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and server/freeze/prompts.test.ts (the tool's
             words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, the folded step, unanswered, the
             keyboard staying in the task after a keyboard answer),
             e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
@@ -382,7 +383,7 @@ Chat: the agent's question and the routine it made (product build)
             src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry; a
             card answered part way asks the question it was on after a reload, answers that don't fit are let go; a double click;
             a file attached), src/screens/chat/ComposerQuestion.drafts.test.ts (own words sent while another task opens),
-            src/state/session-product.test.ts and session.property.test.ts (the answers so far survive a reload and
+            src/state/session-product.test.ts and src/state/session.property.test.ts (the answers so far survive a reload and
             another tab's save, hold no agent words, and go when another member signs in),
             e2e/question-composer.spec.ts (the demo at 1440 and 1100 px with axe: own words, a digit, Skip then
             Approvals), shared/question-answers.test.ts (own words' cleaning, property),

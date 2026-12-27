@@ -17,12 +17,15 @@ import { pageOf } from '../../../shared/contract/paging'
 import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from '../../../shared/contract/settings'
 import { ResultsAnswerSchema } from '../../../shared/contract/results'
 import { UsageDataSchema } from '../../../shared/contract/usage'
-import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
+import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema, SkillReferenceSchema } from '../../../shared/contract/skill'
 import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
 import { RoutineDefSchema, RoutineRunSchema } from '../../../shared/contract/routine'
 import { ROUTINE_RUNS_MAX } from '../../../shared/contract/keys'
 import { FixResultSchema, KIND_KEYS, SetAsideBodySchema, StartFixBodySchema, StartFixResultSchema, TodayAnswerSchema, TodayAsideSchema, TodayCanSchema, TodayFixedSchema, TodayFixSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
 import { PicksReadSchema } from '../../../shared/contract/picks'
+import { ProblemSchema } from '../../../shared/contract/problem'
+import type { Problem } from '../../../shared/contract/problem'
+import { ReorderLineSchema, ReorderSchema } from '../../../shared/contract/reorder'
 import type { TodayAnswer, TodayAside, TodayCan, TodayFix, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema, StoredMessageSchema } from '../../../shared/contract/chats'
@@ -36,7 +39,7 @@ import { DataExportCheckSchema } from '../../../shared/contract/data-access-chec
 import { ToolDisconnectResultSchema, ToolPausedInputSchema, ToolListSchema, ToolPausedResultSchema, ToolsDataSchema } from '../../../shared/contract/tools'
 import { PutSlackTeammateSchema, SlackLinkStartSchema, SlackTeammateSchema, TeammateChannelChoicesSchema } from '../../../shared/contract/slack'
 import { AvailableChannelsSchema, NotifyChannelListSchema, PutNotifyChannelsSchema } from '../../../shared/contract/notify-slack'
-import { ActionCardSchema, ActionItemsPageSchema, ActionsListSchema, AnswerActionInputSchema, ResolveActionInputSchema, StopActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema } from '../../../shared/contract/actions'
+import { ActionCardSchema, ActionItemsPageSchema, ActionsListSchema, AnswerActionInputSchema, ResolveActionInputSchema, StopActionInputSchema, WithdrawActionInputSchema } from '../../../shared/contract/actions'
 import { PermissionSchema, PermissionsListSchema, RemovePermissionInputSchema } from '../../../shared/contract/permissions'
 import { AnswerQuestionInputSchema, QuestionSchema, QuestionsListSchema } from '../../../shared/contract/questions'
 import { ChatJobSchema } from '../../../shared/contract/jobs'
@@ -54,6 +57,12 @@ export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSc
 
 const isKindKey = (k: string) => (KIND_KEYS as readonly string[]).includes(k)
 
+/** A card as Today's read takes it: unknown keys dropped on it and in its reorder sum, and `reorderShort` read as `reorder`. */
+const LINE = ReorderLineSchema.shape
+const ReorderRead = z.object({ ...ReorderSchema.shape, lines: z.array(z.object({ ...LINE, overdue: z.object(LINE.overdue.unwrap().shape).optional() })).min(1) })
+const ProblemRead = z.object({ ...ProblemSchema.shape, reorder: ReorderRead.optional(), reorderShort: ReorderRead.optional() })
+  .transform(({ reorderShort, ...p }): Problem => (reorderShort === undefined ? p : { ...p, reorder: reorderShort }))
+
 const SCENE = TodaySceneSchema.shape
 /**
  * The scenes' fields as the client reads them, unknown keys dropped at every level (as above), each defaulting to
@@ -62,8 +71,8 @@ const SCENE = TodaySceneSchema.shape
  */
 const OffToolsRead = z.array(z.object(SCENE.offTools.unwrap().element.shape)).optional()
 const TodaySceneRead = {
-  handled: z.array(z.object({ item: SCENE.handled.element.shape.item, aside: TodayAsideReadSchema })).default([]),
-  previous: SCENE.previous.default([]),
+  handled: z.array(z.object({ item: ProblemRead, aside: TodayAsideReadSchema })).default([]),
+  previous: z.array(ProblemRead).default([]),
   progress: z.object({ ...TodayProgressSchema.shape, sources: z.array(z.object(TodayProgressSourceSchema.shape)), offTools: OffToolsRead }).nullable().default(null),
   receipt: z.array(z.object({ ...TodayReceiptRowSchema.shape, key: z.string() }))
     .transform(rows => rows.filter((r): r is TodayReceiptRow => isKindKey(r.key))).nullable().default(null),
@@ -103,6 +112,7 @@ const CheckRuleRead = z.object(CheckRuleSchema.shape)
  */
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
+  items: z.array(ProblemRead),
   aside: z.record(z.string(), TodayAsideReadSchema),
   check: z.object(TodayAnswerSchema.shape.check.shape),
   fixes: knownById(TodayFixReadSchema).optional(),
@@ -132,9 +142,15 @@ const [storedUser, storedAgent, storedEvent] = StoredMessageSchema.options
 const messagesRead = z.array(z.discriminatedUnion('role', [storedUser, storedAgent.extend({ part: z.union([MessagePartSchema, UnknownPartRead]) }), storedEvent]))
 const RoutineRunChatReadSchema = z.object({ ...RoutineRunChatSchema.shape, messages: messagesRead })
 
+// As on Today, a tab across a release can ignore new record fields. Only known permissions reach the UI.
+const MeRead = z.object({ ...MeSchema.shape, can: z.object(MeSchema.shape.can.shape) })
+const ReferencesRead = z.array(z.object(SkillReferenceSchema.shape))
+const SkillRead = SkillDefSchema.extend({ references: ReferencesRead.optional() })
+const SkillPageRead = z.object({ ...SkillPageSchema.shape, references: ReferencesRead.default([]) })
+
 /** What each route answers with. */
 export const ANSWERS = {
-  me: MeSchema, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
+  me: MeRead, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
   audit: AuditPageSchema, photo: PhotoResultSchema, usage: UsageDataSchema, results: ResultsAnswerSchema,
   // Routes 43 to 45.
   memory: MemoryDataSchema, memoryLine: MemoryLineSchema,
@@ -165,9 +181,9 @@ export const ANSWERS = {
   // Inhouse in Slack, routes 182 to 187.
   slackTeammate: SlackTeammateSchema, slackChannels: TeammateChannelChoicesSchema, slackLinkStart: SlackLinkStartSchema,
   // The skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
-  skills: z.array(SkillDefSchema), skillPage: SkillPageSchema, skill: SkillDefSchema,
+  skills: z.array(SkillRead), skillPage: SkillPageRead, skill: SkillRead,
   // Export everything's check (route 96).
-  dataExportCheck: DataExportCheckSchema,
+  dataExportCheck: z.object(DataExportCheckSchema.shape),
   // The actions (routes 120 to 124), the permissions (110 and 111) and the questions (140 and 141).
   actions: ActionsListSchema, actionCard: ActionCardSchema, permissions: PermissionsListSchema, permission: PermissionSchema, questions: QuestionsListSchema, question: QuestionSchema,
   // A batch's full list (route 125).
@@ -200,7 +216,7 @@ export const BODIES = {
   toolPaused: ToolPausedInputSchema,
   notifyChannels: PutNotifyChannelsSchema,
   slackTeammate: PutSlackTeammateSchema,
-  answerAction: AnswerActionInputSchema, undoAction: UndoActionInputSchema, resolveAction: ResolveActionInputSchema,
+  answerAction: AnswerActionInputSchema, resolveAction: ResolveActionInputSchema,
   // The asker's withdraw (route 126).
   withdrawAction: WithdrawActionInputSchema,
   stopAction: StopActionInputSchema,

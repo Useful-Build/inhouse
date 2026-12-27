@@ -75,6 +75,21 @@ describe('tool calls', () => {
     expect(byKey(spans, 'step:3')).toMatchObject({ status: 'ok', attributes: { 'inhouse.outcome': 'unknown' } })
   })
 
+  it("a call's span carries its arguments as input and its result as output; a failed one carries its error", () => {
+    const spans = buildTurnSpans({
+      ...base,
+      steps: [
+        { atMs: T + 1_000, tool: 'Read', label: 'Reading a file', toolUseId: 'tu_ok', outcome: 'ok', args: '{"path":"a.csv"}', result: 'sku,qty [cut]' },
+        { atMs: T + 2_000, tool: 'Bash', label: 'Working it out', toolUseId: 'tu_err', outcome: 'error', args: '{"command":"x"}', errorText: 'Exit code 1' },
+        { atMs: T + 3_000, tool: 'Read', label: 'Reading a file', toolUseId: 'tu_off', outcome: 'ok' },
+      ],
+    })
+    expect(byKey(spans, 'tool:tu_ok')).toMatchObject({ input: '{"path":"a.csv"}', output: 'sku,qty [cut]' })
+    expect(byKey(spans, 'tool:tu_err')).toMatchObject({ input: '{"command":"x"}', output: { error: 'Exit code 1' } })
+    expect(byKey(spans, 'tool:tu_off')).not.toHaveProperty('input')
+    expect(byKey(spans, 'tool:tu_off')).not.toHaveProperty('output')
+  })
+
   it("a subagent's calls nest under the call that started it; a parent outside the turn leaves them at the top", () => {
     const spans = buildTurnSpans({
       ...base,

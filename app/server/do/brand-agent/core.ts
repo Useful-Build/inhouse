@@ -228,25 +228,27 @@ export class AgentCore extends AgentCoreIngest {
   }
 
   /**
-   * The web egress's claim on a typed link: true, once, when a turn placed on `runner` that is starting, live or
-   * ending still holds exactly `link` among the links its person typed; the link leaves that turn's list in the same
-   * step, so a second read of it (in this run, a resumed one or a re-placement) is refused. The egress sees only the
-   * runner, not which of its turns asked: the runner's WebFetch hook ties the call to the turn, and the URL is exactly
-   * what a person typed, so a turn beside it on that runner that read it carries nothing out of its own.
+   * The web egress's claim on a typed link: true, once, when a turn placed on `runner` that is starting, live or ending still holds exactly
+   * `link` among the links its person typed; the link leaves that turn's list in the same step, so a second read of it (in this run, a resumed
+   * one or a re-placement) is refused. The egress sees only the runner, not which of its turns asked, and asks only for a host the brand's list
+   * doesn't hold now. The runner's WebFetch hook goes by each turn's own rule from its start, so another turn there whose rule allows this host
+   * (a list from before an admin removed it, or any site) could be the one asking: false, and the link stays. Never an id the container sends,
+   * which it could forge.
    */
   claimTypedLink(runner: string, link: string): boolean {
-    const rows = this.sql.exec<{ turn_id: string; web_fetch_typed_json: string }>(
-      "SELECT turn_id, web_fetch_typed_json FROM turns WHERE runner = ? AND state IN ('starting', 'live', 'ending') AND web_fetch_typed_json IS NOT NULL ORDER BY created_at_ms",
+    const rows = this.sql.exec<{ turn_id: string; web_fetch_json: string | null; web_fetch_typed_json: string | null }>(
+      "SELECT turn_id, web_fetch_json, web_fetch_typed_json FROM turns WHERE runner = ? AND state IN ('starting', 'live', 'ending') ORDER BY created_at_ms",
       runner,
     ).toArray()
-    for (const r of rows) {
-      const left = webFetchTypedOf(r.web_fetch_typed_json)
-      if (!left.includes(link)) continue
-      const rest = left.filter(l => l !== link)
-      this.sql.exec('UPDATE turns SET web_fetch_typed_json = ? WHERE turn_id = ?', rest.length === 0 ? null : JSON.stringify(rest), r.turn_id)
-      return true
-    }
-    return false
+    const holder = rows.find(r => webFetchTypedOf(r.web_fetch_typed_json).includes(link))
+    if (!holder) return false
+    // The host as the hook matches it (runner `allowedFetchHost`): exact, less one trailing dot.
+    const host = new URL(link).hostname.replace(/\.$/, '')
+    const allowsHost = (domains: string[] | null) => domains === null || domains.includes(host)
+    if (rows.some(r => r !== holder && allowsHost(webFetchOf(r.web_fetch_json)))) return false
+    const rest = webFetchTypedOf(holder.web_fetch_typed_json).filter(l => l !== link)
+    this.sql.exec('UPDATE turns SET web_fetch_typed_json = ? WHERE turn_id = ?', rest.length === 0 ? null : JSON.stringify(rest), holder.turn_id)
+    return true
   }
 
   /**
@@ -550,6 +552,8 @@ export class AgentCore extends AgentCoreIngest {
       `INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, tool_use_id, decision, input_bytes, input_sha256, at_ms)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (turn_id, n) DO NOTHING`,
     ).bind(turnId, n, t.chat_id, t.owner_id, entry.hook, entry.toolName, entry.toolUseId ?? null, entry.decision, input.byteLength, sha, this.d.now()).run()
+    // After the row is in: what the turn's end compares the runner's entries with (core-ingest.ts `logAuditGap`).
+    this.sql.exec("UPDATE turns SET audit_stored_json = json_insert(COALESCE(audit_stored_json, '[]'), '$[#]', json_array(?, ?)) WHERE turn_id = ?", entry.hook, entry.toolUseId ?? null, turnId)
   }
 
   // ---------- P6's deferral seams (P6 asks 4 and 5) ----------

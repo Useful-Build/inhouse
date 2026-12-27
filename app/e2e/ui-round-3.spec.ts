@@ -102,7 +102,11 @@ test("A skill's page: Try in a task starts a task holding the skill; one of ours
   await expect(page.getByRole('heading', { level: 1, name: 'Reorder check' })).toBeVisible()
   // Plugins, which holds Skills, stays the selected sidebar row on a skill's page.
   await expect(side(page).getByRole('button', { name: 'Plugins', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('article', { name: 'Instructions' })).toContainText('When to use')
+  const how = page.getByRole('button', { name: 'How it works' })
+  await expect(how).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('article')).toHaveCount(0)
+  await how.click()
+  await expect(page.getByRole('article', { name: 'How it works' })).toContainText('When to use')
   const rail = page.getByRole('complementary', { name: 'About this skill' })
   await expect(rail).toContainText('Who can change itInhouse')
   await expect(rail.getByRole('heading', { name: 'Versions' })).toHaveCount(0)

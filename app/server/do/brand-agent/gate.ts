@@ -31,7 +31,8 @@
 //   again with the counted worst case, which may do all of these). The same answer when its worst case is over a quarter
 //   of the turn's room, so loose holds can't starve other turns near the cap. It is never clamped. The room is the
 //   turn's reach (`turns.ledger_reach_micro`: the ledger's room plus the turn's hold, as of the reserve's answer or the
-//   last `headroom` read made with no ledger write of the turn out) less what the turn already holds or asks. A reach
+//   last `headroom` read made with no ledger write of the turn out; a read with a close out counts the hold that close
+//   leaves) less what the turn already holds or asks. A reach
 //   younger than `REACH_FRESH_MS` is trusted: a call well inside it reads nothing (the turn's first call, after its
 //   reserve). Any other call reads `headroom` first, as before, since other turns spend the room meanwhile.
 // - A loose call is granted beside its extend (it rides): one the hold already covers needs no ledger call at all (the
@@ -202,9 +203,9 @@ export class ModelGate {
       // From the headroom's answer to the call's row, in one step: a call arriving beside it sees this one waiting.
       const t = this.money(turnId)
       if (!t) return { count: true }
-      const reach = headroom + t.ledger_hold_micro
-      // With a write of the turn out, the read may already count what that write moved and the turn's hold not yet: the
-      // reach decides this call only, and isn't kept for the next ones.
+      const reach = headroom + this.holdAfterClose(turnId, t.ledger_hold_micro)
+      // With a write of the turn out, the read may or may not count what that write moved: the reach decides this call
+      // only, and isn't kept for the next ones.
       if (!this.writing(turnId)) this.sql.exec('UPDATE turns SET ledger_reach_micro = ?, ledger_reach_at_ms = ? WHERE turn_id = ?', reach, this.d.now(), turnId)
       if (!this.inside(turnId, worst.micro, reach)) return { count: true }
     }
@@ -243,6 +244,16 @@ export class ModelGate {
     const t = this.money(turnId)
     if (!t || t.ledger_reach_micro === null || t.ledger_reach_at_ms === null) return null
     return this.d.now() - t.ledger_reach_at_ms <= REACH_FRESH_MS ? t.ledger_reach_micro : null
+  }
+
+  /**
+   * The turn's hold once a close that is out has landed. The room read may already count what that close frees, and
+   * adding the hold from before it would count the money twice. When it hasn't landed yet the reach is low by that much,
+   * which only sends a call to be counted.
+   */
+  private holdAfterClose(turnId: string, hold: number): number {
+    const q = this.sql.exec<QueueRow>("SELECT * FROM ledger_queue WHERE turn_id = ? AND op = 'close' AND state = 'sent'", turnId).toArray()[0]
+    return q ? Math.min(hold, (JSON.parse(q.args_json!) as CloseArgs).hold) : hold
   }
 
   /** Whether a ledger write of the turn is queued or out. */

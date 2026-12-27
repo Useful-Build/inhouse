@@ -1204,7 +1204,8 @@
 [data-skyspace-offset="full"] { --app-cove-shift: calc(var(--app-sidebar) / 2); }
 [data-skyspace-offset="rail"] { --app-cove-shift: 31px; }
 .skyspace-cove, .skyspace-inner {
-  transition: left .24s var(--app-side-ease);
+  transition: left .24s var(--app-side-ease), max-width .24s var(--app-side-ease);
+  max-width: calc(100% - 2 * var(--app-cove-shift, 0px));
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
 [data-skyspace-offset="none"] { --app-cove-shift: 0px; }

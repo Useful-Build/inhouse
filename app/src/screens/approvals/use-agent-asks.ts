@@ -30,6 +30,8 @@ export interface AgentAsksRead {
   /** Questions still listed that need no answer any more, and one more of them. */
   settled: ReadonlySet<string>
   settleQuestion: (id: string) => void
+  /** Cards an answer found no longer there: their rows stay to say so, and are counted no more. */
+  uncount: (ids: readonly string[]) => void
 }
 
 const NONE: readonly never[] = []
@@ -56,7 +58,7 @@ export function useAgentAsks(): AgentAsksRead {
   }, [])
   useEffect(() => { if (brandPerson) read() }, [brandPerson, read])
   // The header's count and the badge are worked out from what the list holds, each time that changes.
-  useEffect(() => { if (lists.status === 'ready') publishAsks(lists.actions, lists.questions.filter(q => !closed.has(q.id))) }, [lists, closed])
+  useEffect(() => { if (lists.status === 'ready') publishAsks(lists.actions.filter(a => !closed.has(a.id)), lists.questions.filter(q => !closed.has(q.id))) }, [lists, closed])
 
   // The first read groups; a later one never adds a card to a group. A card still waiting stays in its group only while the
   // server says the same of it; one that stopped waiting keeps its place, so its row can say why.
@@ -112,6 +114,6 @@ export function useAgentAsks(): AgentAsksRead {
     retry: () => { setLists({ status: 'loading' }); read() },
     questions: ready?.questions ?? NONE, actions: ready?.actions ?? NONE,
     whose: a => whoseCard(a, meId, id => data.people.members.find(m => m.id === id)?.name),
-    update: updateAndFollow, split, dropQuestion, settled: closed, settleQuestion: id => close([id]),
+    update: updateAndFollow, split, dropQuestion, settled: closed, settleQuestion: id => close([id]), uncount: close,
   }
 }

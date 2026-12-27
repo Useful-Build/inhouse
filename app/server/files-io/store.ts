@@ -32,6 +32,7 @@ interface Row {
   preview_key: string | null
   preview_bytes: number | null
   preview_pages: number | null
+  parts: number | null
 }
 
 /** A saved file with where its bytes are and when it was made. */
@@ -49,9 +50,12 @@ export interface StoredFile extends ChatFile {
  */
 const previewPages = (r: Pick<Row, 'preview_pages'>): { previewPages?: number } => (r.preview_pages === null ? {} : { previewPages: r.preview_pages })
 
+/** A workbook's sheets or a PDF's pages, when the save could tell. */
+const partsOf = (r: Pick<Row, 'parts'>): { parts?: number } => (r.parts === null ? {} : { parts: r.parts })
+
 const file = (r: Row): StoredFile => ({
   id: r.id, chatId: r.chat_id, kind: r.kind, path: r.path, name: r.name, contentType: r.content_type, bytes: r.bytes, sha256: r.sha256,
-  turnId: r.turn_id, r2Key: r.r2_key, createdAtMs: r.created_at_ms, createdBy: r.created_by, ...previewPages(r),
+  turnId: r.turn_id, r2Key: r.r2_key, createdAtMs: r.created_at_ms, createdBy: r.created_by, ...previewPages(r), ...partsOf(r),
   preview: r.preview_key !== null && r.preview_bytes !== null && r.preview_pages !== null && r.preview_pages > 0
     ? { r2Key: r.preview_key, bytes: r.preview_bytes, pages: r.preview_pages } : null,
 })
@@ -70,7 +74,7 @@ export const savedOfTurnsStmt = (chatId: string, turns: Stmt): Stmt => stmt(
 /** A `savedOfTurnsStmt` row: `turn_id IN (...)`, so never null. */
 export type TurnFileRow = Row & { turn_id: string }
 export const turnFileOf = (r: TurnFileRow): TurnFile =>
-  ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type, ...previewPages(r) })
+  ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type, ...previewPages(r), ...partsOf(r) })
 
 /** A turn's outputs and their previews, pending ones at their declared size: what the answer's total counts. */
 const ANSWER_BYTES = "COALESCE((SELECT SUM(bytes + COALESCE(preview_bytes, 0)) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0)"
@@ -231,7 +235,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
      * before or after the first confirm, and the turn keeps one saved row for that file. Null when no output of the turn
      * has that path and hash.
      */
-    async confirm(chatId: string, turnId: string, path: string, sha256: string, nowMs: number): Promise<StoredFile | null> {
+    async confirm(chatId: string, turnId: string, path: string, sha256: string, nowMs: number, parts?: number): Promise<StoredFile | null> {
       const match = `SELECT id FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND sha256 = ? AND kind = 'output' AND state = 'pending'`
       const savedSame = `SELECT 1 FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND sha256 = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL`
       const same = [chatId, turnId, path, sha256] as const
@@ -244,8 +248,8 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
         ),
         // The newest matching pending row is saved, unless this file is saved already.
         stmt(
-          `UPDATE chat_files SET state = 'saved' WHERE id = (${match} ORDER BY created_at_ms DESC, id DESC LIMIT 1) AND NOT EXISTS (${savedSame})`,
-          ...same, ...same,
+          `UPDATE chat_files SET state = 'saved', parts = ? WHERE id = (${match} ORDER BY created_at_ms DESC, id DESC LIMIT 1) AND NOT EXISTS (${savedSame})`,
+          parts ?? null, ...same, ...same,
         ),
         // Any other pending copy of the same file (a retried PUT) is dropped: its slot comes free.
         stmt(`DELETE FROM chat_files WHERE id IN (${match}) AND EXISTS (${savedSame})`, ...same, ...same),
@@ -271,7 +275,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
       const row: Row = {
         id, chat_id: f.chatId, kind: 'input', path: `inputs/${id}-${f.name}`, name: f.name, content_type: s.contentType,
         bytes: s.bytes, sha256: s.sha256, r2_key: r2Key, state: 'saved', turn_id: null,
-        created_by: f.createdBy, created_at_ms: f.nowMs, replaced_at_ms: null, preview_key: null, preview_bytes: null, preview_pages: null,
+        created_by: f.createdBy, created_at_ms: f.nowMs, replaced_at_ms: null, preview_key: null, preview_bytes: null, preview_pages: null, parts: null,
       }
       await runBatch(db, [stmt(
         `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)

@@ -20,7 +20,8 @@
 //
 // The renewal rule: a "this grant is over" refusal ends the login (`sign_in_again`), and so does a refusal by name of a
 // client we registered (flow.ts drops its registration). A fault with our ID page or an Admin's app keeps the login and
-// reports `client_fault`; an outage, timeout, 5xx or 429 retries later with the old credential intact.
+// reports `client_fault`; an outage, timeout, 5xx or 429 retries later with the old credential intact. Only a long run of
+// 2xx answers that can't be read ends the login (`UNREADABLE_RENEWAL_CAP`).
 //
 // Credit: the exceptions table (E1 to E12), the provider-specific client-rejection and ended-grant error code lists
 // (E6, E7), and the renewal classification rules are carried over from Executor's
@@ -170,6 +171,19 @@ const RENEWAL_BACKOFF_MS = [1_000, 5_000, 30_000, 300_000] as const
 
 /** A login's renewal entry (single flight, backoff): one per account and sign-in, so a new sign-in starts with no backoff. */
 export const renewalKey = (r: { accountId: string; generation: number }): string => `${r.accountId}#${r.generation}`
+
+/**
+ * Unreadable answers in a row before the login ends: the server took the request and may have rotated the refresh token,
+ * so sending the old one for ever helps no one. High on purpose: under the backoff above it is at least 55 minutes of
+ * nothing else, longer than a provider's page served with a 200 should last.
+ */
+export const UNREADABLE_RENEWAL_CAP = 15
+
+/**
+ * A 2xx with neither a token we can read nor an error. A 429, a 5xx, a timeout, a lost connection and a refusal by name
+ * or status are not this: none of them may ever sign a person out through the cap.
+ */
+export const isUnreadableRenewal = ({ status, error }: { status: number; error: string | null }): boolean => status >= 200 && status < 300 && error === null
 
 export function renewalBackoffMs(failures: number, retryAfterMs?: number): number {
   const base = RENEWAL_BACKOFF_MS[Math.min(Math.max(failures, 1), RENEWAL_BACKOFF_MS.length) - 1]!

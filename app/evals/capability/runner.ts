@@ -111,7 +111,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     if (why) return stop(t.id, null, 'prepare', new Error(why))
   }
   try {
-    await target.prepare(tasks)
+    await target.prepare(tasks, o.reps)
   } catch (e) {
     return stop(null, null, 'prepare', e)
   }

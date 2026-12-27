@@ -234,6 +234,17 @@ describe('normalise.ts: raw answer isolation (N53 plant 3)', () => {
     expect(JSON.stringify(okJson)).not.toContain(rawSecret)
   })
 
+  it('normaliseTokenBody refuses an expires_in or refresh_token it cannot read, never drops it', () => {
+    const answer = (extra: Record<string, unknown>) => normaliseTokenBody(200, JSON.stringify({ access_token: 't1', ...extra }))
+    for (const extra of [{ expires_in: 'soon' }, { expires_in: true }, { expires_in: {} }, { refresh_token: 7 }, { refresh_token: ['r'] }]) {
+      expect(answer(extra), JSON.stringify(extra)).toEqual({ ok: false, status: 200, error: null })
+    }
+    for (const extra of [{ expires_in: null }, { expires_in: 0 }, { refresh_token: null }, { refresh_token: '' }]) {
+      expect(answer(extra), JSON.stringify(extra)).toEqual({ ok: true, body: { access_token: 't1', token_type: 'Bearer' } })
+    }
+    expect(answer({ expires_in: '3600' })).toMatchObject({ ok: true, body: { expires_in: 3600 } })
+  })
+
   it('normaliseTokenBody handles F1, E2, E3, E4, E5 cleanly', () => {
     expect(normaliseTokenBody(200, JSON.stringify({ access_token: 't1' }))).toEqual({
       ok: true,

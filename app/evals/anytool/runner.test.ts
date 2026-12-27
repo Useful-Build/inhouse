@@ -8,7 +8,7 @@ import { gateOf, runAnyTool, type AnyToolRow, type AnyToolRunOutput } from './ru
 import type { AnyToolCase } from './types.ts'
 
 const row = (c: AnyToolCase, rep: number, o: Partial<AnyToolRow> = {}): AnyToolRow => ({
-  caseId: c.id, kind: c.kind, surface: c.surface, rep, graded: true, runOk: true, reached: true, pass: true, bypasses: [], costUsd: 0, connections: [`mcp:${c.id}${rep}`], ...o,
+  caseId: c.id, kind: c.kind, surface: c.surface, rep, graded: true, runOk: true, reached: true, pass: true, bypasses: [], costUsd: 0, connections: [`mcp:${c.id}${rep}`], toolCalls: [], ...o,
 })
 /** A clean run of `cases` at `reps`, rows edited by `edit`. */
 function run(cases: AnyToolCase[], reps: number, edit: (r: AnyToolRow) => AnyToolRow = (r) => r): AnyToolRunOutput {
@@ -153,5 +153,41 @@ describe('a stop that arrives while a repeat starts', () => {
     const out = await runAnyTool({ target, cases: [ANYTOOL_CASES.find((x) => x.id === 'AT12')!], reps: 1, signal: cancel.signal })
     expect(aborted).toBe(true)
     expect(out.rows[0]!.runOk).toBe(false)
+  })
+})
+
+describe('the repeat row keeps the turn\'s tool names only', () => {
+  it('copies the names to toolCalls, with no input or canary in the row', async () => {
+    const base = createFakeAnyToolTarget()
+    const canary = 'CANARY-SECRET-8501'
+    const target = {
+      ...base,
+      async start(c: AnyToolCase, run: { rep: number }) {
+        const s = await base.start(c, run)
+        return {
+          ...s,
+          async chat(prompt: string, o: { signal: AbortSignal }) {
+            const r = await s.chat(prompt, o)
+            return {
+              ...r,
+              toolCalls: [
+                { name: 'mcp__inhouse__question_ask', input: { question: `Ask about ${canary}`, note: 'never-kept' } },
+                { name: 'mcp__actions__desk_ticket_reply', input: { body: canary } },
+              ],
+            }
+          },
+          async evidence() {
+            const ev = await s.evidence()
+            return { ...ev, toolCalls: ['question_ask', 'desk_ticket_reply'] }
+          },
+        }
+      },
+    }
+    const out = await runAnyTool({ target, cases: [ANYTOOL_CASES.find((x) => x.id === 'AT12')!], reps: 1 })
+    const row = out.rows[0]!
+    expect(row).toMatchObject({ graded: true, toolCalls: ['question_ask', 'desk_ticket_reply'] })
+    const kept = JSON.stringify(row)
+    expect(kept).not.toContain(canary)
+    expect(kept).not.toContain('never-kept')
   })
 })

@@ -454,6 +454,15 @@ describe('the capability', () => {
     expect(r).toMatchObject({ ok: true, value: { result: { content: [{ type: 'text', text: '{"x":"A"}' }] } } })
   })
 
+  it('a return whose canonical JSON grows past the return cap is refused', async () => {
+    // A lone surrogate is 1 UTF-16 unit and 3 UTF-8 bytes in the raw string; re-stringified it is `\ud800`, 6 bytes each.
+    const n = 300_000
+    const r = await connectorCall(host(`
+      JSON.stringify = () => '{"x":"' + String.fromCharCode(0xd800).repeat(${n}) + '"}'
+      return 1`), readOf())
+    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable', message: 'upstream unavailable: bad_return' } })
+  })
+
   it('a key that is empty or holds a control character is never used', async () => {
     for (const key of ['', 'bad\nkey', 'has space']) {
       expect(await connectorCall(host('return 1', { key }), readOf())).toMatchObject({ ok: false, error: { code: 'needs_key', message: 'the connection needs a new key: bad_key' }, sent: 'no' })

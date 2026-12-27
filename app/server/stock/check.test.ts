@@ -16,6 +16,7 @@ import { SUPPLY_FACTS } from '../../shared/reorder.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import type { EndSlot, ResultContext } from '../routines/results.ts'
 import { morningCheck } from '../today/check.ts'
+import { todayStore } from '../today/store.ts'
 import { toProblem } from '../today/problem.ts'
 import { SHOPIFY, addSlot, hubWith } from '../today/test-kit.ts'
 import { besideLowStock } from './card.ts'
@@ -132,6 +133,15 @@ describe("the team's rules (failure 6)", () => {
     const ran = await check(CLAIMED, { rules: [rule(1, ['HX-01', 'HX-02', 'RIDGE'])], ignored: [{ rule: 7, kind: 'low-stock', count: 9, sev: AMBER }] })
     expect(ran).toMatchObject({ items: [], failure: undefined, leftOut: [{ rule: rule(1, []).id, kind: 'low-stock', count: 3, sev: RED }] })
   })
+  it('refreshes rule counts and retires a card when only the excluded product is late', async () => {
+    await readStock(CLAIMED, [{ id: 1, sku: 'HX-01', sold: 14, available: 10 }, { id: 2, sku: 'HX-02', sold: 14, available: 20 }])
+    await check(CLAIMED, { rules: [rule(1, ['HX-02'])] })
+    const today = () => todayStore({ db }).read(CLAIMED + 90_000)
+    expect((await today()).items).toHaveLength(1)
+    await saveSupply(db, { items: [{ sku: 'HX-01', delivery_days: 5 }, { sku: 'HX-02', delivery_days: 45 }] }, { memberId: 'm_system', nowMs: CLAIMED + 80_000, requestId: 'req_refresh' })
+    expect(await today()).toMatchObject({ items: [], leftOut: [{ rule: rule(1, []).id, kind: 'low-stock', count: 1, sev: RED }] })
+  })
+
   it('hold when a saved fact works the card out again, and a rule made from it names no product without a SKU', async () => {
     const ran = await check(CLAIMED, { rules: [rule(1, ['HX-01'])] })
     expect(lines(ran)).toEqual(['Hex Cup', 'Ridge 30L Pack', 'HX-01'])

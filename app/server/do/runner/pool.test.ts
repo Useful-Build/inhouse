@@ -26,7 +26,7 @@
 import { fc } from '@fast-check/vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RunStart } from '../../../shared/protocol/index.ts'
 import type { Scheduler } from '../brand-agent/scheduler.ts'
 import { createAgentTables } from '../brand-agent/schema.ts'
@@ -93,7 +93,7 @@ const inObject = <R>(fn: (sql: SqlStorage) => Promise<R>) =>
   runInDurableObject(env.BRAND_AGENT.getByName(`pool-test-${++objects}`), (_i, s) => fn(s.storage.sql))
 
 /** A 2-runner pool whose Runners answer `admit` through `admit(name)`; every other call is inert. */
-function poolWith(sql: SqlStorage, admit: (name: string) => (start: RunStart, person: string) => Promise<AdmitResult>, clock = { now: T0 }, hooks: PlacementHooks = { retryPlacement: async () => {}, placementExpired: async () => {} }, sched: Scheduler = new FakeScheduler()) {
+function poolWith(sql: SqlStorage, admit: (name: string) => (start: RunStart, person: string, dropCalls?: string[]) => Promise<AdmitResult>, clock = { now: T0 }, hooks: PlacementHooks = { retryPlacement: async () => {}, placementExpired: async () => {} }, sched: Scheduler = new FakeScheduler()) {
   return new RunnerPool({
     sql, scheduler: sched, now: () => clock.now, size: 2, hooks,
     runner: name => ({
@@ -473,6 +473,22 @@ describe('routing', () => {
       })
       expect(await pool.place(rs('t_a'), 1)).toEqual({ admitted: 'runner-0' })
       expect(people).toEqual(['m_test'])
+    })
+  })
+
+  it("the admission carries the closed questions of the turn's chat, and none for a chat with none", async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      sql.exec("INSERT INTO seed_turns (turn_id, state, gen, runner) VALUES ('t_a', 'starting', 1, NULL), ('t_b', 'starting', 1, NULL)")
+      sql.exec(`INSERT INTO chat_state (chat_id, owner_id, last_at_ms, dropped_calls) VALUES ('c_t_a', 'm_test', 0, '["tu_9"]')`)
+      const said: (string[] | undefined)[] = []
+      const pool = poolWith(sql, () => async (_start, _person, dropCalls?: string[]) => {
+        said.push(dropCalls)
+        return { accepted: true, gen: 1, protocol: 2 }
+      })
+      await pool.place(rs('t_a'), 1)
+      await pool.place(rs('t_b'), 1)
+      expect(said).toEqual([['tu_9'], undefined])
     })
   })
 
@@ -1111,8 +1127,50 @@ describe('warm-up', () => {
         warmed.push(name)
         return name === 'runner-1' ? { ok: false, why: 'health', detail: 'health answered 503' } : { ok: true, gen: 2, protocol: 2 }
       }
-      expect(await rig.pool.warmup()).toEqual({ refused: { code: 'unavailable' } })
+      expect(await rig.pool.warmup()).toEqual({ refused: { code: 'unavailable', reason: 'runner_health' } })
       expect(warmed.sort()).toEqual(['runner-0', 'runner-1'])
+      expect(rig.pool.drainState().drainingUntilMs).toBe(T0 + 1_800_000)
+    })
+  })
+
+  it.each([
+    ['start', 'runner_start'],
+    ['health', 'runner_health'],
+    ['protocol', 'runner_protocol'],
+  ] as const)('a runner whose warm-up fails at %s refuses with %s and keeps the drain', async (why, reason) => {
+    await inObject(async sql => {
+      const rig = drainRig(sql)
+      rig.pool.drain(rig.clock.now)
+      rig.warm = async name => (name === 'runner-1' ? { ok: false, why, detail: 'detail' } : { ok: true, gen: 2, protocol: 2 })
+      const logged: unknown[] = []
+      const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => { logged.push(...args) })
+      try {
+        expect(await rig.pool.warmup()).toEqual({ refused: { code: 'unavailable', reason } })
+      } finally {
+        spy.mockRestore()
+      }
+      expect(logged).toEqual([{ event: 'runner_warmup_failed', runner: 'runner-1', why, detail: 'detail' }])
+      expect(rig.pool.drainState().drainingUntilMs).toBe(T0 + 1_800_000)
+    })
+  })
+
+  it('a container start that throws answers runner_start and logs only the safe error, never its message', async () => {
+    await inObject(async sql => {
+      const rig = drainRig(sql)
+      rig.pool.drain(rig.clock.now)
+      rig.warm = async name => {
+        if (name === 'runner-1') throw Object.assign(new Error('the container failed: private detail'), { code: 'E_NO_INSTANCE' })
+        return { ok: true, gen: 2, protocol: 2 }
+      }
+      const logged: unknown[] = []
+      const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => { logged.push(...args) })
+      try {
+        expect(await rig.pool.warmup()).toEqual({ refused: { code: 'unavailable', reason: 'runner_start' } })
+      } finally {
+        spy.mockRestore()
+      }
+      expect(logged).toEqual([{ event: 'runner_warmup_failed', runner: 'runner-1', why: 'start', detail: 'Error:E_NO_INSTANCE' }])
+      expect(JSON.stringify(logged)).not.toContain('private detail')
       expect(rig.pool.drainState().drainingUntilMs).toBe(T0 + 1_800_000)
     })
   })
@@ -1174,6 +1232,33 @@ describe('signals', () => {
       expect(await rig.pool.place(rs('t_b'), 1)).toEqual({ admitted: 'runner-1' })
       expect(rig.pool.health().protocol.ok).toBe(false)
       expect(rig.pool.health().restarts.ok).toBe(true)
+    })
+  })
+
+  it('pool_restarts: exits a completed deploy made are left out; four with no deploy since are red', async () => {
+    await inObject(async sql => {
+      const rig = drainRig(sql)
+      let gen = 1
+      rig.warm = async () => ({ ok: true, gen: ++gen, protocol: 2 })
+      sql.exec("UPDATE pool_runners SET container_gen = 1 WHERE runner = 'runner-0'")
+      // First release: two exits, then warm-up completes it.
+      rig.pool.drain(rig.clock.now)
+      rig.pool.containerExited('runner-0', 1, true)
+      rig.pool.containerExited('runner-0', 2, true)
+      expect(await rig.pool.warmup()).toEqual({ ok: true })
+      // Second release 18 minutes later: two more exits, then warm-up completes it.
+      rig.clock.now = T0 + 18 * 60_000
+      rig.pool.drain(rig.clock.now)
+      rig.pool.containerExited('runner-0', 3, true)
+      rig.pool.containerExited('runner-0', 4, true)
+      expect(await rig.pool.warmup()).toEqual({ ok: true })
+      expect(rig.pool.health().restarts.ok).toBe(true)
+      // Four exits after it: a storm with no deploy in between is red.
+      rig.clock.now = T0 + 20 * 60_000
+      for (const g of [5, 6, 7]) rig.pool.containerExited('runner-0', g, true)
+      expect(rig.pool.health().restarts.ok).toBe(true)
+      rig.pool.containerExited('runner-0', 8, true)
+      expect(rig.pool.health().restarts.ok).toBe(false)
     })
   })
 

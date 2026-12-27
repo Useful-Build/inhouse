@@ -32,7 +32,7 @@
 import { z } from 'zod'
 import type { HubErrorCode, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
-import { CONNECTION_SLUG, HUB_TOOL_NAME, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
+import { CONNECTION_SLUG, HUB_TOOL_NAME, MediaSchema, PicturesSchema, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { log } from '../index/log'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
@@ -42,7 +42,6 @@ import type { ObjectOpContext } from './hooks'
 import { callable, callFresh, refreshIfStale, shouldRefreshForRead } from './snapshot'
 import { shownNow } from './defaults'
 import { cutConnectionAnswer } from '../registry/cut'
-import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS } from './media'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS, writeToolsOf } from './write'
@@ -167,15 +166,20 @@ export const QUOTE_NEEDS_OK = "it carries a quote, so it would spend, and only a
  * answer and a refusal carry `bytes`, what the call read off the wire; the display cap (MAX_RESULT_BYTES, past which the
  * answer is cut) is for direct reads only (the budget caps a script's).
  */
-export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<ConnectionReadResult> {
+export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<ConnectionReadResult & { held?: true }> {
   const parsed = ReadCallSchema.safeParse(raw)
   if (!parsed.success) return err('invalid_args', 'req')
-  const { hubName, args, trustedOnly, budget, requestId } = parsed.data
+  const { hubName, trustedOnly } = parsed.data
   const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
   const tool = r.tools.find(t => t.hubName === hubName)
   if (!tool || !readToolsOf(r).tools.some(t => t.hubName === hubName)) return err('unknown_tool', hubName)
   if (trustedOnly && !r.trusted) return err('unknown_tool', hubName)
+  // From here the name is one this record holds, so the gateway's log line may carry it.
+  return { ...(await readHeld(ctx, parsed.data, tool)), held: true }
+}
+
+async function readHeld(ctx: ObjectOpContext, { hubName, args, trustedOnly, budget, requestId }: z.infer<typeof ReadCallSchema>, tool: ConnectionRecord['tools'][number]): Promise<ConnectionReadResult> {
   const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(trustedOnly ? { trustedOnly } : {}), ...(budget ? { budget } : {}), ...(requestId !== undefined ? { requestId } : {}) })
   // Our code and our name only: a refusal's own detail can name a destination or a server's word. One exception: an
   // argument the call sent or the tool declares, named so the model can fix it (`refusedArgOf`).
@@ -194,13 +198,13 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
     ...(res.value.isError ? { isError: true as const } : {}),
   }
   if (budget) return ok({ ...answer, bytes: res.value.bytes ?? 0 })
-  // a direct read past the cap is cut (its last text part says how much was left out), never refused whole.
+  // a direct read past the cap is cut (its cutBytes field says how much was left out), never refused whole.
   const cut = cutConnectionAnswer(answer, MAX_RESULT_BYTES)
   if (cut === null) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
   // The links and the media ride beside the answer, never in it: a cut answer keeps them (each was a whole value of what
   // the server sent), and a script's read (above) carries none (a script's output is not a tool's answer).
-  const { links, media } = res.value
-  return ok({ ...cut, ...(links !== undefined ? { links } : {}), ...(media !== undefined ? { media } : {}) })
+  const { links, media, pictures } = res.value
+  return ok({ ...cut, ...(links !== undefined ? { links } : {}), ...(media !== undefined ? { media } : {}), ...(pictures !== undefined ? { pictures } : {}) })
 }
 
 const ReadSetSchema = z.strictObject({
@@ -208,8 +212,7 @@ const ReadSetSchema = z.strictObject({
   trusted: z.boolean(),
   tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
 })
-const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS), cut: z.int().min(1).optional() })
-const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), bytes: z.int().min(0).optional() })
+const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), pictures: PicturesSchema.optional(), bytes: z.int().min(0).optional(), cutBytes: z.int().min(1).optional() })
 const ReadBytesSchema = z.int().min(0)
 const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone', 'write_now']).nullable()
 
@@ -258,6 +261,8 @@ const readable = (set: ReadSet | null | symbol): set is ReadSet => set !== null 
  */
 export function connectionReads(
   deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string, onShort?: () => void,
+  /** A call's name that its connection's record holds (`readCallOp` found it). */
+  onHeld?: (name: string) => void,
 ): Required<ConnectionReads> {
   return {
     async list(name) {
@@ -299,7 +304,8 @@ export function connectionReads(
       if (slug === null || off.has(`mcp:${slug}`)) return err('unknown_tool')
       const accountId = `mcp:${slug}`
       const req = { hubName: name, args, ...(opts.trustedOnly ? { trustedOnly: true } : {}), ...(opts.budget ? { budget: opts.budget } : {}), ...(requestId !== undefined ? { requestId } : {}) }
-      const r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, req, as))) as ConnectionReadResult
+      const r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, req, as))) as ConnectionReadResult & { held?: true }
+      if (r.held) onHeld?.(name)
       if (!r.ok) {
         // A script's refusal keeps the bytes it read, as a count only; every other field is the object's HubResult.
         const bytes = ReadBytesSchema.safeParse(r.bytes)

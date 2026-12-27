@@ -11,6 +11,7 @@
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { LAST_PART_HEADER } from '../../shared/protocol/index.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { sessionKey, sessionPrefix } from '../db/r2-keys.ts'
 import { STORE_CHUNK_MAX_BYTES, STORE_CHUNK_PARTS, STORE_LOAD_MAX_BYTES, STORE_READ_AHEAD, storeRoute } from './store.ts'
@@ -38,7 +39,12 @@ async function chat(r2: R2Bucket = bucket, raw: R2Bucket = bucket, listOnly = fa
   const route = (body: unknown) =>
     storeRoute(new Request('http://egress.internal/store/load', { method: 'POST', body: JSON.stringify(body) }), '/store/load', g, h.deps, async () => g, STORE_READ_AHEAD, job => void jobs.push(job))
   /** A load's answer as text: the plain route, or a delta load after `after`. */
-  const load = async (after?: string | null) => (await route(after === undefined ? { key: KEY } : { key: KEY, delta: { after } })).text()
+  const load = async (after?: string | null) => {
+    const res = await route(after === undefined ? { key: KEY } : { key: KEY, delta: { after } })
+    // A plain load names the last listed part in its header.
+    if (after === undefined) expect(res.headers.get(LAST_PART_HEADER)).toBe((await partsOf()).at(-1)?.key.slice(prefix.length, -'.json'.length) ?? null)
+    return res.text()
+  }
   /** What `later` work the loads left, run now (in the order they were left). */
   const later = async () => {
     const due = jobs.splice(0)
@@ -168,6 +174,9 @@ describe('a load with chunks is the load from the parts (failures 1, 2, 4)', () 
     await c.put(`${part(5).slice(0, 15)}-000001`, [{ type: 'late', uuid: 'late' }])
     expect(await used()).toBe(STORE_CHUNK_PARTS + 4 + 1)
     expect(c.h.logs).toContainEqual(expect.objectContaining({ event: 'store_chunks_stale', chunks: 1 }))
+    // The next load of the same chat finds it stale again and reads it as its parts, without logging it again.
+    expect(await used()).toBe(STORE_CHUNK_PARTS + 4 + 1)
+    expect(c.h.logs.filter(l => l.event === 'store_chunks_stale')).toHaveLength(1)
     // A part it holds gone from the listing: still ignored.
     const c2 = await chat(r2.bucket)
     await writeParts(c2, 0, STORE_CHUNK_PARTS)

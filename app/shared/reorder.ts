@@ -15,8 +15,11 @@ export const SUPPLY_FACTS = ['supplier', 'delivery_days', 'min_order', 'pack_siz
 export type SupplyFact = (typeof SUPPLY_FACTS)[number]
 export interface Supply { supplier: string | null; deliveryDays: number | null; minOrder: number | null; packSize: number | null; unitCost: Money | null }
 
-/** One variant's units: sold in the last `SOLD_DAYS` closed days, available, Shopify's incoming, and on our own open purchase orders. */
-export interface StockFacts { sold: number; available: number; incoming: number; ordered: number }
+/**
+ * One variant's units: sold in the last `SOLD_DAYS` closed days, available, Shopify's incoming, and on our own open purchase orders.
+ * `days`: how many of those days it could sell, when not all of them (it was sold out, or not made yet, on the rest).
+ */
+export interface StockFacts { sold: number; available: number; incoming: number; ordered: number; days?: number }
 
 export type ReorderSum = Pick<ReorderLine, 'onWay' | 'daysLeft' | 'runOut' | 'orderBy' | 'need' | 'quantity' | 'cost' | 'missing'> & {
   /** Whether it is time: the order-by date has come, or with no delivery time, `LOW_DAYS` of stock or less. */
@@ -53,17 +56,18 @@ export function reorderSum(today: string, stock: StockFacts, supply: Supply): Re
   // The larger of the two, never both: one delivery may be on both lists.
   const onWay = Math.max(stock.incoming, stock.ordered)
   const units = stock.available + onWay
-  const daysLeft = Math.max(0, Math.floor((units * SOLD_DAYS) / stock.sold))
+  const over = stock.days ?? SOLD_DAYS
+  const daysLeft = Math.max(0, Math.floor((units * over) / stock.sold))
   const runOut = plusDays(today, daysLeft)
   const orderBy = deliveryDays === null ? null : plusDays(runOut, -deliveryDays)
-  const need = deliveryDays === null ? null : Math.max(0, Math.ceil((stock.sold * (deliveryDays + COVER_DAYS)) / SOLD_DAYS) - units)
+  const need = deliveryDays === null ? null : Math.max(0, Math.ceil((stock.sold * (deliveryDays + COVER_DAYS)) / over) - units)
   const quantity = need === null || minOrder === null || packSize === null ? null : need === 0 ? 0 : Math.ceil(Math.max(need, minOrder) / packSize) * packSize
   const known: Record<SupplyFact, unknown> = { supplier: supply.supplier, delivery_days: deliveryDays, min_order: minOrder, pack_size: packSize, unit_cost: unitCost }
   return {
     onWay, daysLeft, runOut, orderBy, need, quantity,
     cost: quantity === null || unitCost === null ? null : { minor: quantity * unitCost.minor, currency: unitCost.currency },
     missing: SUPPLY_FACTS.filter(f => known[f] === null),
-    due: orderBy === null ? units * SOLD_DAYS <= LOW_DAYS * stock.sold : orderBy <= today,
+    due: orderBy === null ? units * over <= LOW_DAYS * stock.sold : orderBy <= today,
     late: orderBy !== null && orderBy < today,
   }
 }
@@ -77,7 +81,7 @@ export interface StockedItem { variantId: string; sku: string | null; title: str
 /** One variant's line and whether it's time to order it. */
 export function lineOf(today: string, { variantId, sku, title, stock, supply, overdue, paceLow }: StockedItem): { line: ReorderLine } & Pick<ReorderSum, 'due' | 'late'> {
   const { due, late, ...sum } = reorderSum(today, stock, supply)
-  return { line: { variantId, sku, title, ...supply, sold: stock.sold, available: stock.available, ...sum, ...(overdue === undefined ? {} : { overdue }), ...(paceLow === undefined ? {} : { paceLow }) }, due, late }
+  return { line: { variantId, sku, title, ...supply, sold: stock.sold, ...(stock.days === undefined ? {} : { days: stock.days }), available: stock.available, ...sum, ...(overdue === undefined ? {} : { overdue }), ...(paceLow === undefined ? {} : { paceLow }) }, due, late }
 }
 
 /** The most variants a card lists; its `total` counts the rest. */
@@ -105,7 +109,7 @@ export const count = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g
 export const units = (n: number): string => `${count(n)} ${n === 1 ? 'unit' : 'units'}`
 const days = (n: number): string => `${count(n)} ${n === 1 ? 'day' : 'days'}`
 /** The pace in units a day, to one decimal: words only, no sum reads it. */
-const pace = (sold: number): string => { const [whole, tenth] = (sold / SOLD_DAYS).toFixed(1).split('.'); return `${count(Number(whole))}${tenth === '0' ? '' : `.${tenth}`}` }
+const pace = (sold: number, over: number): string => { const [whole, tenth] = (sold / over).toFixed(1).split('.'); return `${count(Number(whole))}${tenth === '0' ? '' : `.${tenth}`}` }
 /** The facts among `of` nobody saved, as one name ("Minimum order and pack size"); empty when all are known. */
 const unknown = (line: ReorderLine, of: readonly SupplyFact[]): string =>
   of.filter(f => line.missing.includes(f)).map((f, i) => (i === 0 ? FACT_NAMES[f] : FACT_NAMES[f].toLowerCase())).join(' and ')
@@ -125,7 +129,8 @@ export function reorderFacts({ today, lines }: Reorder, say: CardWords): { label
   const lead = lines[0]!
   const fact = (label: string, value: string, warn = false) => ({ label, value, warn })
   if (lead.orderBy === null || lead.need === null) {
-    return [fact('In stock', units(lead.available)), fact('Sells', lead.sold < SOLD_DAYS ? `${lead.sold} in ${SOLD_DAYS} days` : `${pace(lead.sold)} a day`), fact(FACT_NAMES.delivery_days, NOT_KNOWN, true)]
+    const over = lead.days ?? SOLD_DAYS
+    return [fact('In stock', units(lead.available)), fact('Sells', lead.sold < over ? `${lead.sold} in ${days(over)}` : `${pace(lead.sold, over)} a day`), fact(FACT_NAMES.delivery_days, NOT_KNOWN, true)]
   }
   const by = fact('Order by', lead.orderBy === today ? `Today, ${say.day(today)}` : orderDay(lead.orderBy, today, say), lead.orderBy <= today)
   if (lead.quantity === null) return [by, fact('Short by', units(lead.need)), fact(unknown(lead, ['min_order', 'pack_size']), NOT_KNOWN, true)]
@@ -143,10 +148,11 @@ const leftOn = (l: ReorderLine, today: string): number => daysBetween(today, l.r
 
 function subOf({ today, lines, total }: Reorder, say: CardWords): string {
   const { supplier, deliveryDays, sold, onWay, overdue } = lines[0]!
+  const over = lines[0]!.days ?? SOLD_DAYS
   const more = total > 1 ? ` ${count(total - 1)} other ${total === 2 ? 'item needs' : 'items need'} an order too.` : ''
   const out = overdue === undefined ? '' : `${orderName(overdue.order)} was due ${say.day(overdue.expectedOn)}. Tell me if it came in. `
   if (deliveryDays === null) {
-    const sells = sold < SOLD_DAYS ? `It sold ${sold} in ${SOLD_DAYS} days` : `It sells ${pace(sold)} a day`
+    const sells = sold < over ? `It sold ${sold} in ${days(over)}` : `It sells ${pace(sold, over)} a day`
     // An order past its day may have come in or not, so with one there's no saying that nothing is on its way.
     const coming = onWay > 0 ? ` and ${units(onWay)} ${onWay === 1 ? 'is' : 'are'} on the way` : overdue === undefined ? ' and nothing is on its way' : ''
     return `${out}${sells}${coming}.${more}`
@@ -203,7 +209,8 @@ export interface SumRow { label: string; value: string; note?: string; rule?: tr
 export function reorderSteps({ today: summedOn, lines, total }: Reorder, say: CardWords, today: string = summedOn): { rows: SumRow[]; stop: string | null; lasts: string; also: [string, string][]; more: number } {
   const lead = lines[0]!
   const { sold, available, onWay, daysLeft, deliveryDays, need, quantity, cost, unitCost, minOrder, packSize, supplier } = lead
-  const rows: SumRow[] = [{ label: 'Sells a day', value: pace(sold), note: `${count(sold)} in ${SOLD_DAYS} days` }]
+  const over = lead.days ?? SOLD_DAYS
+  const rows: SumRow[] = [{ label: 'Sells a day', value: pace(sold, over), note: over === SOLD_DAYS ? `${count(sold)} in ${SOLD_DAYS} days` : `${count(sold)} in the ${days(over)} it could sell` }]
   const answer = (stop: string | null) => ({
     rows, stop, lasts: `${units(available + onWay)} ${available + onWay === 1 ? 'lasts' : 'last'} ${days(daysLeft)} at that pace, to ${say.day(lead.runOut)}.${lead.paceLow ? ' It may sell faster: it went a day or more without a sale, as when it’s sold out or not on sale yet.' : ''}`,
     also: lines.slice(1).map(l => alsoRow(l, today, say)), more: total - lines.length,
@@ -218,10 +225,10 @@ export function reorderSteps({ today: summedOn, lines, total }: Reorder, say: Ca
   }
   const cover = deliveryDays + COVER_DAYS
   // Rounded in words only when it isn't whole, so the line's own sum always comes out.
-  const each = sold % SOLD_DAYS === 0 ? count(sold / SOLD_DAYS) : `${count(sold)} ÷ ${SOLD_DAYS}`
+  const each = sold % over === 0 ? count(sold / over) : `${count(sold)} ÷ ${over}`
   rows.push(
     { label: 'Days to cover', value: count(cover), note: `${deliveryDays} to deliver, ${COVER_DAYS} after` },
-    { label: 'Needed', value: count(Math.ceil((sold * cover) / SOLD_DAYS)), note: `${each} × ${cover}`, rule: true },
+    { label: 'Needed', value: count(Math.ceil((sold * cover) / over)), note: `${each} × ${cover}`, rule: true },
     { label: 'In stock', value: `−${count(available)}` },
     { label: 'On its way', value: onWay === 0 ? '0' : `−${count(onWay)}` },
     { label: 'Short by', value: count(need), rule: true },

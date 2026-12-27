@@ -173,9 +173,12 @@ export interface SyncDeps {
  */
 export interface ListedConnection { hub: HubConnection; text: ConnectionText; toolsLeftOut: boolean }
 
+/** A connection the hub listed but couldn't read now, with the owner the copy last knew (null when unknown or nobody's). */
+export interface UnreadableConnection { accountId: string; owner: string | null }
+
 export type SyncResult =
   /** `withdrawn`: the cards it withdrew, whose tasks the caller may tell at once (the asks' sweep finds them within a minute). */
-  | { ok: true; listed: ListedConnection[]; writes: number; withdrawn: string[] }
+  | { ok: true; listed: ListedConnection[]; unreadable: UnreadableConnection[]; writes: number; withdrawn: string[] }
   | { ok: false; code: string }
 
 const ListAnswerSchema = z.discriminatedUnion('ok', [
@@ -561,6 +564,7 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   const listed: HubConnection[] = []
   /** Every account the answer names, read or not: none of them is tombstoned. */
   const named = new Set<string>()
+  const unreadableIds = new Set<string>()
   let blind = false
   for (const entry of answer.data.value) {
     const parsed = HubConnectionSchema.safeParse(entry)
@@ -575,6 +579,7 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     else blind = true
     // The hub names one it couldn't read (`unreadable`, its code); anything else is an answer that broke its shape.
     const code = (entry as { unreadable?: unknown } | null)?.unreadable
+    if (id.success && typeof code === 'string' && (d.only === undefined || id.data === d.only)) unreadableIds.add(id.data)
     d.log({ event: 'tool_connection_unreadable', ...(id.success ? { accountId: id.data } : {}), ...(typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? { code } : {}) })
   }
   listed.sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0))
@@ -621,7 +626,11 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     const results = await runBatch(d.db, stmts)
     if (withdraws) withdrawn.push(...withdrawnOf(results).map(w => w.id))
   }
-  return { ok: true, writes: batches.length, withdrawn, listed: listed.map(hub => ({ hub, text: textOf(rows.get(hub.accountId), hub.slug), toolsLeftOut: rows.get(hub.accountId)?.tools_left_out === 1 })) }
+  return {
+    ok: true, writes: batches.length, withdrawn,
+    unreadable: [...unreadableIds].sort().map(accountId => ({ accountId, owner: rows.get(accountId)?.owner_known === 1 ? rows.get(accountId)!.owner : null })),
+    listed: listed.map(hub => ({ hub, text: textOf(rows.get(hub.accountId), hub.slug), toolsLeftOut: rows.get(hub.accountId)?.tools_left_out === 1 })),
+  }
 }
 
 const textOf = (row: ToolConnectionRow | undefined, slug: string): ConnectionText => (row ? { name: row.name, about: row.about } : { name: slug, about: '' })
@@ -762,20 +771,28 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     },
 
     /**
-     * Route 171: the hub removed it. One batch: the `removed` tombstone at the hub's tombstone `generation` and the
-     * `connection.removed` line, guarded on it; with no row (the hub prepared it and the copy never got it), the line alone.
-     * Returns the waiting and approved actions it withdrew, read in the same batch.
+     * Route 171: the hub removed it. One batch: the tombstone at the hub's generation and the `connection.removed` line,
+     * guarded on it; no copy row and a generation the hub holds gets a tombstone in its place, so two removals write one line (generation 0 keeps the line alone).
      */
-    async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<{ id: string }[]> {
-      const args: AuditArgs = { action: 'connection.removed', accountId, revoked }
+    async removed(accountId: string, revoked: boolean, generation: number, at: At, retry = false): Promise<{ id: string }[]> {
+      const args: AuditArgs = { action: 'connection.removed', accountId, revoked, ...(retry ? { retry: true as const } : {}) }
       if ((await this.get(accountId)) === null) {
-        return withdrawnOf(await runBatch(db, [...ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)]))
+        if (generation === 0) return withdrawnOf(await runBatch(db, [...ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)]))
+        const stamp = writeStamp(at.requestId)
+        return withdrawnOf(await runBatch(db, [
+          stmt(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, removed, removed_at_ms, req_id)
+                VALUES (?, ?, ?, '', 'https', 'none', 'needs_review', 0, 0, 0, ?, 1, ?, 'removed', ?, ?)
+                ON CONFLICT (account_id) DO UPDATE SET removed = excluded.removed, removed_at_ms = excluded.removed_at_ms, tools_left_out = 0, generation = max(tool_connections.generation, excluded.generation), req_id = excluded.req_id, rev = tool_connections.rev + 1
+                WHERE tool_connections.removed IS NOT 'removed' AND (excluded.generation = 0 OR tool_connections.generation < excluded.generation)`,
+            accountId, accountId.slice(4), accountId.slice(4), generation, at.nowMs, at.nowMs, stamp),
+          stmt(`DELETE FROM tool_connection_tools WHERE account_id = ? AND EXISTS (${LANDED})`, accountId, accountId, stamp),
+          ...ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp]),
+          line(args, accountId, at, stamp),
+          ...endsWith(accountId, at, { sql: LANDED, params: [accountId, stamp] }),
+        ]))
       }
       const stamp = writeStamp(at.requestId)
-      return withdrawnOf(await runBatch(db, [
-        ...tombstoneBatch(accountId, 'removed', at.nowMs, stamp, undefined, generation), line(args, accountId, at, stamp),
-        ...endsWith(accountId, at, { sql: LANDED, params: [accountId, stamp] }),
-      ]))
+      return withdrawnOf(await runBatch(db, [...tombstoneBatch(accountId, 'removed', at.nowMs, stamp, undefined, generation), line(args, accountId, at, stamp), ...endsWith(accountId, at, { sql: LANDED, params: [accountId, stamp] })]))
     },
   }
 }

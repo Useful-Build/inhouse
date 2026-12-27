@@ -299,7 +299,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     case 'helper.ended':
       return v.live === ev.turnId ? { ...v, helperFrames: framed(v, ev.turnId, ev, at.ms) } : v
     case 'file':
-      return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType }] }
+      return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType, ...(ev.parts === undefined ? {} : { parts: ev.parts }) }] }
     case 'file.preview':
       return v.previews[ev.fileId] === ev.pages ? v : { ...v, previews: { ...v.previews, [ev.fileId]: ev.pages } }
     case 'file.refused':

@@ -7,12 +7,26 @@ import { hasHeldFiles } from '../state/pending-files'
 import { onlyReadAhead } from './page-chunks'
 
 const RELOAD_KEY = 'inhouse.preload-reload'
+// Vite dispatches the same error it then throws. Only a route that actually receives that rejection can
+// distinguish its own failed visit from a concurrent read-ahead.
+const deferred = new WeakMap<Error, Page>()
+
+export function reloadsForVisit(page: Page, error: unknown): boolean {
+  return error instanceof Error && deferred.get(error) === page && stampReload()
+}
 
 /** Decides for the page the person is on, and stamps a yes: a second failure within 30 s is a no, so nothing loops. */
-export function reloadsForChunk(page: Page): boolean {
+export function reloadsForChunk(page: Page, error?: Error): boolean {
   // A nav item read ahead under a resting pointer or focus isn't worth a reload (and the person's unsaved edits): left
   // alone, the failure is forgotten, and going to that page loads it again and reloads here.
-  if (onlyReadAhead(page)) return false
+  if (onlyReadAhead(page)) {
+    if (error) deferred.set(error, page)
+    return false
+  }
+  return stampReload()
+}
+
+function stampReload(): boolean {
   // The saved session holds no file, so a reload would drop what is attached and a message still uploading.
   if (hasHeldFiles()) return false
   // Offline, a reload would only show the browser's error page.

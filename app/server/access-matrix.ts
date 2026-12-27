@@ -164,12 +164,11 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 100 */ { method: 'GET', pattern: '/api/chats/:id/job', class: 'personal', allow: ['member', 'admin'] },
   /* 101 */ { method: 'POST', pattern: '/api/jobs/:id/cancel', class: 'personal', allow: ['member', 'admin'] },
   // Stage 1 M2-B (N15): the outbox's cards. Brand people only: the asker sees their own; an admin sees every card's facts
-  // (never another person's chat) and may resolve a "Needs a check"; only the approver answers or undoes (the outbox's
+  // (never another person's chat) and may resolve a "Needs a check"; only the approver answers (the outbox's
   // statements decide the object). People only, no token.
   /* 120 */ { method: 'GET', pattern: '/api/actions', class: 'baseline', allow: ['member', 'admin'] },
   /* 121 */ { method: 'GET', pattern: '/api/actions/:id', class: 'baseline', allow: ['member', 'admin'] },
   /* 122 */ { method: 'POST', pattern: '/api/actions/:id/answer', class: 'baseline', allow: ['member', 'admin'] },
-  /* 123 */ { method: 'POST', pattern: '/api/actions/:id/undo', class: 'baseline', allow: ['member', 'admin'] },
   /* 124 */ { method: 'POST', pattern: '/api/actions/:id/resolve', class: 'baseline', allow: ['member', 'admin'] },
   // Stage 1 M3-B (N22, N33): a batch's full list, to a person who may see its card (the outbox's read decides).
   /* 125 */ { method: 'GET', pattern: '/api/actions/:id/items', class: 'baseline', allow: ['member', 'admin'] },

@@ -14,7 +14,7 @@
 // in memory for at most 15 minutes, so nothing here waits on a long read: the runner pushes, and every push touches).
 import { z } from 'zod'
 import {
-  ACCEPTED_VERSIONS, BootMarks, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, SPEED_VERSION,
+  ACCEPTED_VERSIONS, BootMarks, DROP_CALLS_HEADER, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, SPEED_VERSION,
   negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
 } from '../../../shared/protocol/index.ts'
 import type { PrestartAnswer, RunnerTurnStatus } from '../brand-agent/ports.ts'
@@ -293,11 +293,11 @@ export class RunnerCore<B> {
 
   /**
    * The run's admission in a span: the runner, the turn, and which answer it got (never the start's content). `person`:
-   * whose turn it is, for the root alone (`PERSON_HEADER`).
+   * whose turn it is, for the root alone (`PERSON_HEADER`). `dropCalls`: the session's closed questions (`DROP_CALLS_HEADER`).
    */
-  admit(rs: RunStart, person?: string): Promise<AdmitResult> {
+  admit(rs: RunStart, person?: string, dropCalls?: string[]): Promise<AdmitResult> {
     return withSpan('runner.admit', { 'inhouse.runner': this.#d.name, 'inhouse.turn_id': rs.runId }, async span => {
-      const r = await this.#admit(rs, person)
+      const r = await this.#admit(rs, person, dropCalls)
       // A typed refusal is the runner saying it's full or busy (the turn waits for room); every other answer but an
       // admission is a failure, `ambiguous` (the 15 s abort) above all.
       markOutcome(span, admitOutcome(r), !('accepted' in r) && !('refused' in r))
@@ -305,7 +305,7 @@ export class RunnerCore<B> {
     })
   }
 
-  async #admit(rs: RunStart, person?: string): Promise<AdmitResult> {
+  async #admit(rs: RunStart, person?: string, dropCalls?: string[]): Promise<AdmitResult> {
     let up: { gen: number; protocol: number | null }
     try {
       up = await this.#up()
@@ -322,7 +322,7 @@ export class RunnerCore<B> {
     try {
       res = await this.#port().fetch(`http://runner/runs`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(up.protocol), [COLD_WHY_HEADER]: '1', ...(person === undefined ? {} : { [PERSON_HEADER]: person }) },
+        headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(up.protocol), [COLD_WHY_HEADER]: '1', ...(person === undefined ? {} : { [PERSON_HEADER]: person }), ...(dropCalls === undefined ? {} : { [DROP_CALLS_HEADER]: dropCalls.map(encodeURIComponent).join(',') }) },
         body: JSON.stringify(start),
         signal: this.#timeout(ADMIT_TIMEOUT_MS),
       })

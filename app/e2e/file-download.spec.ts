@@ -171,7 +171,7 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
   if (h264) await expect.poll(() => mp4.locator('video').evaluate((v: HTMLVideoElement) => v.error === null && v.readyState >= 1)).toBe(true)
 
   // Enlarge stops the card and opens the viewer on the clip, asking for it from the second the card had reached. (The
-  // demo's files come from static assets, which answer no byte range, so the seek itself is the file routes' to prove.)
+  // demo Worker answers ranges for its MP4s only and this clip is a WebM, so the seek itself is the file routes' to prove.)
   const enlarge = log.getByRole('button', { name: 'Enlarge brightframe-c05b82409c.webm' })
   await enlarge.click()
   expect(await clip.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
@@ -220,8 +220,8 @@ test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in
   const log = page.getByRole('log', { name: 'Conversation' })
   // Each card says what the file is.
   const card = (name: string) => log.locator('[data-file-card]').filter({ hasText: name })
-  await expect(card('weekly-numbers.xlsx')).toContainText('Excel sheet · 11 KB')
-  await expect(card('weekly-summary.pdf')).toContainText('PDF · 2 KB')
+  await expect(card('weekly-numbers.xlsx')).toContainText('Excel sheet · 2 sheets · 11 KB')
+  await expect(card('weekly-summary.pdf')).toContainText('PDF · 2 pages · 2 KB')
   await expect(card('weekly-notes.md')).toContainText('Markdown · 1 KB')
   await expect(card('weekly-numbers.json')).toContainText('JSON · 1 KB')
   await expect(card('sync-log.txt')).toContainText('Text file · 1 KB')

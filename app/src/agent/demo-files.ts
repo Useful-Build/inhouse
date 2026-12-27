@@ -6,6 +6,8 @@ export interface DemoFile {
   fileId: string; name: string; contentType: string; bytes: number; path: string
   /** A deck's PDF preview beside it in the demo build (route 174's answer), and its page count. */
   preview?: { path: string; pages: number }
+  /** The sample file's shown sheets or pages, as the runner counts them at save. */
+  parts?: number
 }
 
 export const DEMO_FILES: readonly DemoFile[] = [
@@ -15,8 +17,8 @@ export const DEMO_FILES: readonly DemoFile[] = [
   { fileId: 'f_demoRefundsChartPage01', name: 'refunds-chart.html', contentType: 'text/html', bytes: 4071, path: '/library/refunds-chart.html' },
   // One of each other kind the side panel shows (mock-script.ts `EVERY_FORMAT_ASK`): a workbook with two sheets and a
   // hidden one, a two-page PDF in a standard font, Markdown notes, compact JSON and a plain text log. Invented numbers.
-  { fileId: 'f_demoWeeklyWorkbook0001', name: 'weekly-numbers.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 11083, path: '/library/weekly-numbers.xlsx' },
-  { fileId: 'f_demoWeeklySummaryPdf01', name: 'weekly-summary.pdf', contentType: 'application/pdf', bytes: 2341, path: '/library/weekly-summary.pdf' },
+  { fileId: 'f_demoWeeklyWorkbook0001', name: 'weekly-numbers.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 11083, path: '/library/weekly-numbers.xlsx', parts: 2 },
+  { fileId: 'f_demoWeeklySummaryPdf01', name: 'weekly-summary.pdf', contentType: 'application/pdf', bytes: 2341, path: '/library/weekly-summary.pdf', parts: 2 },
   { fileId: 'f_demoWeeklyNotesMd00001', name: 'weekly-notes.md', contentType: 'text/markdown', bytes: 819, path: '/library/weekly-notes.md' },
   { fileId: 'f_demoWeeklyNumbersJson1', name: 'weekly-numbers.json', contentType: 'application/json', bytes: 559, path: '/library/weekly-numbers.json' },
   { fileId: 'f_demoSyncLogText0000001', name: 'sync-log.txt', contentType: 'text/plain', bytes: 237, path: '/library/sync-log.txt' },
@@ -37,7 +39,7 @@ export const DEMO_FILES: readonly DemoFile[] = [
 
 /** The purchase order a low stock card's fix makes (mock-fixes.ts), as the product writes one (server/stock/order-file.ts). */
 export const ORDER_FILE: DemoFile = {
-  fileId: 'f_demoPurchaseOrder00001', name: 'PO-1 Fieldhouse Goods.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 9167, path: '/library/purchase-order-1.xlsx',
+  fileId: 'f_demoPurchaseOrder00001', name: 'PO-1 Fieldhouse Goods.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 9167, path: '/library/purchase-order-1.xlsx', parts: 1,
 }
 
 export const demoFile = (id: string): DemoFile | undefined => [...DEMO_FILES, ORDER_FILE].find(f => f.fileId === id)
