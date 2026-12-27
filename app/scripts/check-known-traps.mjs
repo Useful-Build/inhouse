@@ -51,6 +51,31 @@ const spreads = n => n?.type === 'ObjectExpression' && n.properties.some(p => p.
 
 // ---------- the traps ----------
 
+/** Whether nothing after `n` hears that this `agent.change(...)` failed: it isn't awaited, or a `.catch` took the failure first. A read changes nothing. */
+const unheard = n => {
+  if (n.type === 'LogicalExpression') return unheard(bare(n.right))
+  if (n.type === 'ConditionalExpression') return unheard(bare(n.consequent)) || unheard(bare(n.alternate))
+  if (n.type === 'UnaryExpression') return unheard(bare(n.argument))
+  let call = bare(n.type === 'AwaitExpression' ? n.argument : n)
+  let caught = n.type !== 'AwaitExpression'
+  for (let name = called(call); ['then', 'catch', 'finally'].includes(name); name = called(call)) {
+    const [taken, refused] = call.arguments
+    if (name === 'then' && nameOf(taken) !== 'undefined') return false
+    caught ||= name === 'catch' || refused !== undefined
+    call = bare(bare(call.callee).object)
+  }
+  return caught && call.type === 'CallExpression' && /(?:^|\.)agent\.(?!retry$|refresh$)\w+$/.test(pathOf(call.callee) ?? '')
+}
+/** The changes a step sends without hearing back, on its way to the next step: not in a function it makes, nor in a branch that returns. */
+const unheardIn = step => {
+  const found = []
+  walk(step, n => {
+    if (isFunction(n) || (n.type === 'BlockStatement' && ['ReturnStatement', 'ThrowStatement'].includes(n.body.at(-1)?.type))) return false
+    if (n.type === 'ExpressionStatement' && unheard(bare(n.expression))) found.push(n)
+  })
+  return found
+}
+
 const TESTS = /\.(?:test|spec)\.|(?:^|\/)(?:testing|test|e2e|fixtures)\/|(?:^|\/)test-[\w-]+\.ts$/
 /** Whether a rule reads the file at `rel`: in one of its folders (every one, unless it names some), and no test unless it asks for them. */
 const reads = (r, rel) => (r.name ?? /\.(?:tsx?|mjs)$/).test(rel) && (r.in ?? ['']).some(d => rel.startsWith(d)) && !(r.but ?? []).some(d => rel.startsWith(d)) && (r.tests || !TESTS.test(rel))
@@ -132,14 +157,12 @@ export const RULES = {
     instead: "say it once the server took the change: `agent.change(...).then(() => showToast(...), refused)`. A refused change goes back on screen, and a message that didn't wait still says it's done",
     find: (node, _parents, hit) => {
       const steps = node.type === 'BlockStatement' ? node.body : node.type === 'SwitchCase' ? node.consequent : []
-      // `agent.change(...)` as a whole step, with a `.catch` or without: nothing here hears that it worked. A read changes nothing.
-      const unheard = step => {
-        let call = step.type === 'ExpressionStatement' ? step.expression : null
-        if (call?.type === 'UnaryExpression') call = call.argument
-        if (call?.type === 'CallExpression' && called(call) === 'catch') call = bare(bare(call.callee).object)
-        return call?.type === 'CallExpression' && /(?:^|\.)agent\.(?!retry\b|refresh\b)\w+$/.test(pathOf(call.callee) ?? '')
-      }
-      if (steps.some(step => inside(step, n => called(n) === 'showToast').length > 0)) for (const step of steps) if (unheard(step)) hit(step)
+      const says = n => called(n) === 'showToast'
+      steps.forEach((step, i) => {
+        // The message comes after the change, or right before it. One in a branch before it (`if (offline) { ...; return }`) is about something else.
+        const said = steps.slice(i + 1).some(s => inside(s, says).length > 0) || steps.slice(0, i).some(s => s.type === 'ExpressionStatement' && says(bare(s.expression)))
+        if (said) for (const change of unheardIn(step)) hit(change)
+      })
     },
   },
   'blob-picture': {
@@ -216,8 +239,9 @@ export function trapsIn(rel, source) {
   const inCode = rules.filter(([, r]) => r.find)
   if (inCode.length === 0) return hits
   const program = parseAst(source, { lang: rel.endsWith('.tsx') ? 'tsx' : rel.endsWith('.ts') ? 'ts' : 'js', sourceType: 'module' }, rel)
-  walk(program, (node, parents) => { for (const [name, r] of inCode) r.find(node, parents, at => hits.push([name, source.slice(0, at.start).split('\n').length])) })
-  return hits
+  const found = new Set()
+  walk(program, (node, parents) => { for (const [name, r] of inCode) r.find(node, parents, at => found.add(`${name} ${at.start}`)) })
+  return [...hits, ...[...found].map(f => f.split(' ')).map(([name, at]) => [name, source.slice(0, at).split('\n').length])]
 }
 
 /** The folders and files a rule names that `paths` has none of: moved or renamed, the rule would read nothing and pass for ever. */
