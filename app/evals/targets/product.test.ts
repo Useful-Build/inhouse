@@ -29,6 +29,8 @@ interface World {
   questions: (chatId: string) => unknown[]
   /** The trace's tool steps. */
   steps: unknown[]
+  /** Route 100's job for a chat, when read. */
+  job?: (chatId: string) => unknown
 }
 
 function session(w: World) {
@@ -41,6 +43,7 @@ function session(w: World) {
     if (method === 'POST' && path === '/api/chats') { chatId = String((o?.json as { id?: string } | undefined)?.id); return ok({}, 201) }
     if (method === 'POST' && path.endsWith('/turns')) return ok({ turnId: TURN }, 202)
     if (method === 'GET' && path === `/api/chats/${chatId}`) return ok({ messages: w.messages(++reads, chatId) })
+    if (method === 'GET' && path === `/api/chats/${chatId}/job`) return ok({ job: w.job?.(chatId) ?? null })
     if (method === 'GET' && path === '/api/questions') return ok({ items: w.questions(chatId) })
     if (method === 'GET' && path.startsWith('/api/traces/')) {
       return ok({ steps: w.steps, cost: { minor: 3 }, promptVersions: [GRADED_PROMPT_VERSION], promptApps: [[GRADED_PROMPT_APP]] })
@@ -229,6 +232,23 @@ describe('a turn with text and a connect card part', () => {
     expect(r.toolCalls).toHaveLength(2)
     expect(r.toolCalls[0]).toMatchObject({ name: CONNECT_PROPOSE, hookDenied: true })
     expect(r.toolCalls[1]).toEqual({ name: CONNECT_PROPOSE, input: { address: ADDRESS, reason: 'Connect the email tool.' } })
+  })
+})
+
+describe('the job wait before the quiesce', () => {
+  const answered = [{ role: 'agent', turnId: TURN, pos: 1, part: { type: 'text', text: 'Done.' } }]
+  test('waits for the chat\'s live job to end, then returns', async () => {
+    let reads = 0
+    const { s } = session({ messages: () => answered, questions: () => [], steps: [], job: () => (++reads === 1 ? { jobId: 'j_1', state: 'running' } : { jobId: 'j_1', state: 'ended' }) })
+    await s.chat('Hi')
+    await s.waitForJobs()
+    expect(reads).toBe(2)
+  })
+
+  test('a job still running at the deadline ends the wait, leaving the job to the quiesce', async () => {
+    const { s } = session({ messages: () => answered, questions: () => [], steps: [], job: () => ({ jobId: 'j_1', state: 'running' }) })
+    await s.chat('Hi')
+    await s.waitForJobs({ timeoutMs: 0 })
   })
 })
 
