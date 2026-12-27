@@ -6,7 +6,7 @@ import routesSource from '../../../../server/routes.ts?raw'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import type { HttpAgent } from '../client'
 import type { SocketLike } from '../stream/socket'
-import { reads, record } from './fake-server'
+import { iso, reads, record } from './fake-server'
 
 /** One record as the server holds it. Every list says what it needs with one switch and one text. */
 export interface Rec { id: string; rev: number; gone: boolean; on: boolean; text: string }
@@ -29,10 +29,10 @@ export interface Write {
 }
 /** What the tab shows of one record. `rev`: the revision shown, for a list that carries it. */
 export interface Shown { id: string; says: string; rev?: number }
-export interface List {
+export interface List<R extends RefreshList = RefreshList> {
   noun: string
   /** The state its page waits on. */
-  resource: RefreshList
+  resource: R
   seed: readonly Rec[]
   /** Its reads, by route. No answer: 404. */
   reads: Record<string, (recs: readonly Rec[], id: string, query: URLSearchParams) => unknown>
@@ -82,6 +82,8 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 export class ModelServer {
   readonly log: string[] = []
   readonly recs: Rec[]
+  /** Every version each record has had, oldest first. */
+  readonly versions = new Map<string, Rec[]>()
   /** What can happen next: a request reaching the server, its answer reaching the tab, the socket opening. */
   private pending: ((fate: Fate, slow?: boolean) => void)[] = []
   /** Answers on a slow line: they arrive when nothing else is left to happen. */
@@ -93,8 +95,13 @@ export class ModelServer {
   private open = false
   /** The records some answer told the tab of. */
   readonly heard = new Set<string>()
+  /** This tab's sent writes, one entry a record, until the answer is in or lost (then in `answered`, for the caller to take off). */
+  readonly out: { id: string; words: string }[] = []
+  readonly answered: { id: string; words: string }[] = []
   /** A read failed: the tab keeps what it shows until its next notice or catch-up, by design. */
   readFailed = false
+  /** Requests the model has no answer for. The client would take one for being offline, so the test fails on them. */
+  readonly unknown: string[] = []
   /** The last thing to happen was a read's answer arriving. */
   readArrived = false
   clock = 1_000_000
@@ -102,12 +109,16 @@ export class ModelServer {
   private readonly readsFail: boolean
   private readonly changes: Map<string, string[]>
   /** Every other read. The brand has its time zone set, as a real one has: without it each render asks the machine for its own, slowly. */
-  private readonly rest: Record<string, { body?: unknown }> = { ...reads(), 'GET /api/settings/brand': { body: { items: [record('g:tz', 'UTC', 1)] } } }
+  private readonly rest: Record<string, { body?: unknown }> = {
+    ...reads(), 'GET /api/settings/brand': { body: { items: [record('g:tz', 'UTC', 1)] } },
+    'GET /api/tools': { body: { connected: [], channels: [], beingConnected: [], lastRead: { default: iso(1000) }, catalog: [], connection: {}, setup: {}, readDone: 0, details: {} } },
+  }
   /** `readsFail`: a read can fail or be lost too, not only a write. */
   constructor(list: List, readsFail: boolean) {
     this.list = list
     this.readsFail = readsFail
     this.recs = list.seed.map(r => ({ ...r }))
+    for (const r of this.recs) this.versions.set(r.id, [{ ...r }])
     this.changes = new Map(list.writes.map(w => [w.route, changesOf(w.route)]))
   }
 
@@ -138,16 +149,18 @@ export class ModelServer {
       const one = body.ifRev ?? url.searchParams.get('ifRev')
       const asked = id !== '' ? [id] : typeof body.id === 'string' ? [body.id] : (body.ids as string[] | undefined) ?? items.map(i => i.id)
       const revs = asked.map(a => items.find(i => i.id === a)?.ifRev ?? (one === null || one === undefined ? null : Number(one)))
-      return this.send(`this tab's "${w.words(body)}" of ${asked.map(a => this.name(a)).join(' and ')}`, false, () => this.write(w, asked, revs, body))
+      const sent = asked.map(a => ({ id: a, words: w.words(body) }))
+      this.out.push(...sent)
+      return this.send(`this tab's "${w.words(body)}" of ${asked.map(a => this.name(a)).join(' and ')}`, false, () => this.write(w, asked, revs, body), () => { this.answered.push(...sent) })
     }
     const known = this.rest[`${method} ${path}${url.search}`]
-    if (!known) throw new Error(`the model server has no answer for ${method} ${path}${url.search}`)
-    return Promise.resolve(json(200, known.body))
+    if (!known) this.unknown.push(`${method} ${path}${url.search}`)
+    return Promise.resolve(known ? json(200, known.body) : json(404, {}))
   }
 
-  private send(words: string, read: boolean, handle: () => Response): Promise<Response> {
+  private send(words: string, read: boolean, handle: () => Response, over = () => {}): Promise<Response> {
     return new Promise((resolve, reject) => {
-      const lost = () => reject(new TypeError('fetch failed'))
+      const lost = () => { over(); reject(new TypeError('fetch failed')) }
       this.pending.push((drawn, slow) => {
         const line = slow ? this.late : this.pending
         const fate = read && !this.readsFail ? 'answered' : drawn
@@ -156,7 +169,7 @@ export class ModelServer {
         const answer = fate === 'fails' ? json(500, { error: { code: 'unknown' } }) : handle()
         this.log.push(`the server answers ${words} with ${answer.status}`)
         if (fate === 'lost on the way back') line.push(() => { this.log.push(`the answer to ${words} is lost`); lost() })
-        else line.push(() => { this.log.push(`the answer to ${words} arrives (${answer.status})`); this.readArrived = read; void answer.clone().text().then(t => { for (const r of this.recs) if (t.includes(`"${r.id}"`)) this.heard.add(r.id) }); resolve(answer) })
+        else line.push(() => { this.log.push(`the answer to ${words} arrives (${answer.status})`); this.readArrived = read; void answer.clone().text().then(t => { for (const r of this.recs) if (t.includes(`"${r.id}"`)) this.heard.add(r.id) }); over(); resolve(answer) })
       })
     })
   }
@@ -198,6 +211,7 @@ export class ModelServer {
       this.recs.push(made)
       return made
     })
+    for (const r of done) { const had = this.versions.get(r.id) ?? []; if (had.at(-1)?.rev !== r.rev) this.versions.set(r.id, [...had, { ...r }]) }
     const lists = this.changes.get(w.route)!
     for (const l of lists) this.told.set(l, this.clock)
     if (this.open) this.notices.push(lists)

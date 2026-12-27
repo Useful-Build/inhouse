@@ -4,6 +4,7 @@ import { chatEntries } from '../../../state/store-types'
 import type { ChatEntry, GetUi } from '../../../state/store-types'
 import { startedChats } from '../../../state/store-started'
 import { instantOf } from '../../../lib/format'
+import type { RefreshList } from '../../types'
 import type { HttpAgent } from '../client'
 import { chatRow, iso, ME_ID, record } from './fake-server'
 import type { List, Rec, Shown, Write } from './model-server'
@@ -23,18 +24,18 @@ const flip = (field: string, words: string, o: Omit<Write, 'body' | 'words' | 's
 // ---------- chats, as the sidebar lists them ----------
 
 /** The chats started in each tab, kept by the store's own code. */
-const started = new WeakMap<HttpAgent, { list: () => ChatEntry[]; start: (c: ChatEntry) => void }>()
+const started = new WeakMap<HttpAgent, { list: () => ChatEntry[]; start: (c: ChatEntry) => void; again: (id: string) => void }>()
 function startedIn(agent: HttpAgent) {
   const have = started.get(agent)
   if (have) return have
   let ui = { started: [] as ChatEntry[] } as ReturnType<GetUi>
-  const { createChat } = startedChats(p => { ui = { ...ui, ...(typeof p === 'function' ? p(ui) : p) } }, () => ui)
-  const made = { list: () => ui.started, start: (c: ChatEntry) => { ui = { ...ui, started: [c, ...ui.started] }; createChat(c) } }
+  const { createChat, createAgain } = startedChats(p => { ui = { ...ui, ...(typeof p === 'function' ? p(ui) : p) } }, () => ui)
+  const made = { list: () => ui.started, start: (c: ChatEntry) => { ui = { ...ui, started: [c, ...ui.started] }; createChat(c) }, again: createAgain }
   started.set(agent, made)
   return made
 }
 const chat = (r: Rec) => chatRow(r.id, { title: r.text, customTitle: r.text, pinned: r.on, deleted: r.gone, rev: r.rev })
-const chats: List = {
+const chats: List<'chat'> = {
   noun: 'chat', resource: 'chat', writesDeleted: true, repeats: 'change nothing',
   seed: [rec('c1', { text: 'Stock' }), rec('c2', { text: 'Orders', on: true }), rec('c3', { text: 'Returns' })],
   reads: {
@@ -52,7 +53,11 @@ const chats: List = {
       tab: async (a, _id, b) => { if (!startedIn(a).list().some(c => c.id === b.id) && !a.allChatIds().includes(String(b.id))) startedIn(a).start({ id: String(b.id), title: String(b.title), at: instantOf(1000) }) },
     },
   ],
-  pages: { 'opens a chat': (a, id) => a.getChat(id) },
+  pages: {
+    'opens a chat': (a, id) => a.getChat(id),
+    // A send into a chat whose start failed starts it again first.
+    'presses Try again': a => { for (const c of startedIn(a).list()) startedIn(a).again(c.id) },
+  },
   shown: a => chatEntries(a.read(), startedIn(a).list(), a.getSnapshot()).map(c => ({ id: c.id, says: `"${c.title}"${c.pinned ? ', pinned' : ''}` })),
   // A chat started here that no answer ever told of stays listed, whatever the server has: the next message in it starts it again.
   truth: (recs, a, heard) => [
@@ -68,7 +73,7 @@ const file = (r: Rec) => ({
   at: iso(1000), rev: r.rev, canDelete: true, ...(r.gone ? { deletedAt: iso(2000) } : {}),
 })
 const leave = new WeakMap<HttpAgent, () => void>()
-const library: List = {
+const library: List<'library'> = {
   noun: 'file', resource: 'library', repeats: 'change nothing',
   seed: [rec(id22('f', 'A'), { text: 'stock' }), rec(id22('f', 'B'), { text: 'orders' }), rec(id22('f', 'C'), { text: 'returns', gone: true })],
   reads: { 'GET /api/library': (recs, _id, q) => page((q.get('deleted') === '1' ? dead(recs) : live(recs)).map(file)) },
@@ -90,20 +95,20 @@ const library: List = {
 
 // ---------- settings and switches ----------
 
-const PERSONAL = ['g:theme', 'm:learn']
+const PERSONAL = ['g:theme', 'm:learn', 'g:name']
 const BRAND = ['b:name', 'm:ask', 'g:tz']
 const settingOf = (r: Rec) => record(r.id, r.text === '' ? r.on : r.text, r.rev)
 const setting = (scope: 'personal' | 'brand', key: string): Write => {
-  const values = key === 'g:theme' ? ['Light', 'Dark', 'System'] : key === 'b:name' ? ['Acme', 'Birch', 'Cedar'] : [false, true]
+  const values = key === 'g:theme' ? ['Light', 'Dark', 'System'] : key.endsWith(':name') ? ['Acme', 'Birch', 'Cedar'] : [false, true]
   return {
     route: `PUT /api/settings/${scope}/:key`, only: [key], body: n => ({ value: values[n % values.length] }), words: b => `set to ${String(b.value)}`,
     set: b => (typeof b.value === 'boolean' ? { on: b.value } : { text: String(b.value) }),
     tab: (a, id, b) => (typeof b.value === 'boolean' ? a.setToggle(id, b.value) : a.setSetting(id, String(b.value))),
   }
 }
-const settings: List = {
+const settings: List<'meta'> = {
   noun: 'setting', resource: 'meta',
-  seed: [rec('g:theme', { text: 'System' }), rec('m:learn'), rec('b:name', { text: 'Northwind' }), rec('m:ask', { on: true }), rec('g:tz', { text: 'UTC' })],
+  seed: [rec('g:theme', { text: 'System' }), rec('m:learn'), rec('g:name', { text: 'Sam' }), rec('b:name', { text: 'Northwind' }), rec('m:ask', { on: true }), rec('g:tz', { text: 'UTC' })],
   reads: {
     'GET /api/settings/personal': recs => ({ items: recs.filter(r => PERSONAL.includes(r.id)).map(settingOf) }),
     'GET /api/settings/brand': recs => ({ items: recs.filter(r => BRAND.includes(r.id)).map(settingOf) }),
@@ -117,7 +122,7 @@ const settings: List = {
 // ---------- the team ----------
 
 const member = (r: Rec) => ({ id: r.id, name: r.text, email: `${r.text.toLowerCase()}@example.test`, title: null, role: r.on ? 'admin' : 'member', status: r.gone ? 'removed' : 'active', photo: null, rev: r.rev })
-const members: List = {
+const members: List<'members'> = {
   noun: 'member', resource: 'members',
   seed: [rec(ME_ID, { text: 'Sam', on: true }), rec('m_Dana', { text: 'Dana' }), rec('m_Eli', { text: 'Eli', on: true })],
   reads: { 'GET /api/members': recs => page(recs.map(member)) },
@@ -133,7 +138,7 @@ const members: List = {
 // ---------- routines ----------
 
 const routine = (r: Rec) => ({ id: r.id, name: r.text, what: 'Checks the store.', freq: 'Daily', day: '', time: { hour: 8, minute: 0 }, next: iso(9000), need: 0, rev: r.rev })
-const routines: List = {
+const routines: List<'routines'> = {
   noun: 'routine', resource: 'routines',
   seed: [rec(id22('rt', 'A'), { text: 'Stock', on: true }), rec(id22('rt', 'B'), { text: 'Orders' }), rec(id22('rt', 'C'), { text: 'Returns', on: true, gone: true })],
   reads: { 'GET /api/routines': recs => ({ routines: live(recs).map(routine), deleted: dead(recs).map(routine), enabled: Object.fromEntries(recs.map(r => [r.id, r.on])) }) },
@@ -154,7 +159,7 @@ const routines: List = {
 // ---------- memory: a person's own lines ----------
 
 const line = (r: Rec) => ({ key: r.id, text: r.text, source: 'A task', rev: r.rev, scope: 'person', ...(r.gone ? { forgotten: true } : {}) })
-const memory: List = {
+const memory: List<'memory'> = {
   noun: 'line', resource: 'memory', repeats: 'conflict', tellsFailure: true,
   seed: [rec(id22('mem', 'A'), { text: 'Likes tables' }), rec(id22('mem', 'B'), { text: 'Works in Oslo' })],
   reads: { 'GET /api/memory': recs => ({ team: [], personal: live(recs).map(line) }) },
@@ -170,7 +175,7 @@ const memory: List = {
 
 // ---------- the bell ----------
 
-const notifications: List = {
+const notifications: List<'notifications'> = {
   noun: 'notice', resource: 'notifications',
   seed: [rec('n1', { on: true }), rec('n2', { on: true }), rec('n3')],
   reads: { 'GET /api/notifications': recs => ({ items: recs.map(r => ({ id: r.id, icon: 'sort', text: 'The store check ran.', who: 'Inhouse agent', at: iso(1000), unread: r.on, link: { to: 'page', page: 'today' } })) }) },
@@ -182,7 +187,7 @@ const notifications: List = {
 
 // ---------- tools ----------
 
-const tools: List = {
+const tools: List<'tools'> = {
   noun: 'tool', resource: 'tools',
   seed: [rec('mcp:mail'), rec('mcp:desk', { on: true })],
   reads: {
@@ -200,7 +205,7 @@ const tools: List = {
 // ---------- skills ----------
 
 const skill = (r: Rec) => ({ n: r.text, d: 'How we write.', icon: 'sort', need: 0, by: 'Sam Mercer', used: '', mine: true, updatedAt: iso(1000), id: r.id, rev: r.rev, canChange: true, visibility: r.on ? 'team' : 'private', madeByMe: true, makerLeft: false })
-const skills: List = {
+const skills: List<'skills'> = {
   noun: 'skill', resource: 'skills', readsMayGoBack: true,
   seed: [rec(id22('bs', 'A'), { text: 'tone' }), rec(id22('bs', 'B'), { text: 'refunds', on: true })],
   reads: {
@@ -221,4 +226,11 @@ const skills: List = {
 }
 const nameOf = (a: HttpAgent, id: string) => a.read().skills.find(s => s.id === id)?.n ?? ''
 
-export const LISTS: Record<string, List> = { chats, library, settings, members, routines, memory, notifications, tools, skills }
+export const LISTS = { chats, library, settings, members, routines, memory, notifications, tools, skills }
+/** The lists with no row, each with its reason. A list in neither place doesn't type-check. */
+export const NOT_MODELLED: Record<Exclude<RefreshList, (typeof LISTS)[keyof typeof LISTS]['resource']>, string> = {
+  problems: "Today's cards are worked out by the server from drafts, checks and fixes: a card isn't one record with one switch",
+  activity: 'the tab only reads it: nothing here writes a line',
+  usage: 'the tab only reads it: nothing here writes the spending',
+  audit: 'the tab only reads it: nothing here writes a line',
+}
