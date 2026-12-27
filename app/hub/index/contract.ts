@@ -709,10 +709,12 @@ export type SlackPosted = { ts: string; bot: boolean }
  * `value.media`: the full files a connected write's answer names, on hosts its reviewed manifest lists (connections/media.ts
  * `mediaOf`). The product saves them to the chat; they are never stored with the action.
  *
+ * `value.pictures`: the pictures a reviewed tool's answer carried itself, base64, saved and kept the same way.
+ *
  * `value.post`: a Slack post's own answer, which message it is and whether Inhouse's bot posted it (only the bot can edit
  * it later) or the brand's Slack connection did.
  */
-export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true; links?: string[]; post?: SlackPosted; media?: { hosts: string[]; urls: string[]; cut?: number } } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true; links?: string[]; post?: SlackPosted; media?: { hosts: string[]; urls: string[]; cut?: number }; pictures?: string[] } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
 
 /**
  * A connected write's `value.result`: the server's answer (its text parts and `structuredContent`), joined, at most this

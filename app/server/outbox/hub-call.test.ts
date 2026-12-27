@@ -21,6 +21,8 @@ describe('the sent result', () => {
   it('keeps the ref and the tool\'s text apart; over the cap is a check', () => {
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'done' } } })).toEqual({ kind: 'sent', ref: 'x ran', result: 'done' })
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran' } } })).toEqual({ kind: 'sent', ref: 'x ran' })
+    // Inline pictures are saved as the addresses are, with or without any.
+    expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', pictures: ['AAAA'] } } })).toEqual({ kind: 'sent', ref: 'x ran', media: { hosts: [], urls: [], pictures: ['AAAA'] } })
     // A tool that ran and answered with an error of its own (hub write.ts): sent, never a check, its text kept for the waiter.
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x answered with an error', result: 'Folder is locked.', isError: true } } })).toEqual({ kind: 'sent', ref: 'x answered with an error', result: 'Folder is locked.', toolError: true })
     // An older hub sends no mark: still sent, told by its ref alone.

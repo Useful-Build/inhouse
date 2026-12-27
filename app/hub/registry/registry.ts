@@ -30,7 +30,7 @@ export type ConnectionReadTool = { name: string; accountId: string; trusted: boo
  * `links`: the answer's tool links (shared/protocol/tool-links.ts), each a whole value the server sent, on a host its
  * reviewed manifest names; the product may show one as a link when the assistant writes it exactly.
  */
-export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; links?: string[]; bytes?: number; media?: ConnectionMedia; cutBytes?: number }
+export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; links?: string[]; bytes?: number; media?: ConnectionMedia; pictures?: string[]; cutBytes?: number }
 
 /**
  * The pictures and videos a read named by address (connections/media.ts): the full files' addresses, on the hosts the
