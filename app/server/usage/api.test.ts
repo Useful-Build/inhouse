@@ -167,10 +167,25 @@ describe('route 42', () => {
     expect((await usage()).months).toContain('2026-08')
   })
 
+  it('keeps the routine name in both months of a resumed run after its slot expires', async () => {
+    const apr = Date.UTC(2026, 3, 30, 12)
+    const digest = await insertRoutine(routine({ name: 'Monthly digest', creator_id: 'm_u_ada', checked_until_ms: apr }))
+    const chat = { memberId: 'm_system', chatId: 'rc_apr_digest' }
+    const slot = await insertSlot({ routine_id: digest.id, local_date: '2026-04-30', claimed_at_ms: apr, chat_id: chat.chatId })
+    // The slot already owns the chat when the first turn reserves, before the scheduler records its turn id.
+    await settle('t_apr', { ...chat, nowMs: apr }, 300_000)
+    await db.prepare("UPDATE routine_slots SET turn_id = 't_apr' WHERE slot_key = ?").bind(slot.slot_key).run()
+    await settle('t_may', { ...chat, nowMs: Date.UTC(2026, 4, 1, 12) }, 100_000)
+    const row = (cents: number) => [{ name: 'Monthly digest', sub: '1 run', spent: usd(cents), conversations: 1 }]
+    expect((await usage('?month=2026-05')).breakdown.job).toEqual(row(10))
+    await db.prepare('DELETE FROM routine_slots WHERE slot_key = ?').bind(slot.slot_key).run()
+    expect((await usage('?month=2026-04')).breakdown.job).toEqual(row(30))
+    expect((await usage('?month=2026-05')).breakdown.job).toEqual(row(10))
+  })
+
   it('a routine turn with no slot row is one run under "Other routines" and still adds up (failure 5)', async () => {
     // July: no other test reads it. Ada asks one question ($0.50). Digest runs once ($0.30, its slot names the first turn).
-    // A second run's slot was deleted after the steps retention period (the turns outlive the slots), so its system turn
-    // matches no `routine_slots` row ($0.20). The cross-month case (first turn in June, resume turn in July) takes the same path.
+    // A second run ($0.20) has no surviving slot from which to recover its routine id.
     const jul = Date.UTC(2026, 6, 10, 12)
     const digest = await insertRoutine(routine({ name: 'Digest', creator_id: 'm_u_ada', checked_until_ms: jul }))
     await insertSlot({ routine_id: digest.id, local_date: '2026-07-10', claimed_at_ms: jul, chat_id: 'rc_jul_1', turn_id: 't_j2' })

@@ -133,7 +133,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     why: "route 42: the brand's spend by member; another person's turns without their chat, run, turn or job ids or times",
     where: everyRow,
     project: (row, c) => (row.member_id === c.memberId ? row
-      : without(row, ['turn_id', 'run_id', 'chat_id', 'job_id', 'created_at_ms', 'settled_at_ms', 'stamp'])),
+      : without(row, ['turn_id', 'run_id', 'chat_id', 'job_id', 'routine_id', 'created_at_ms', 'settled_at_ms', 'stamp'])),
   },
   // Route 43 shows active brand facts and the caller's own active facts; route 77 shows waiting brand facts to Admins.
   // A forgotten fact no route shows; another person's facts never.
