@@ -178,7 +178,8 @@ Settings: Slack notifications
   Expected: an Admin adds a public channel the connected Slack account is in, removes one (asks first) and picks one
             alerts channel; shared and non-member channels aren't offered; a Member reads the list and the rules only;
             while Slack isn't connected or is paused the picker says so with Try again; a stale save shows the latest
-            list. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
+            list; a picked channel Slack no longer shows as public and unshared is taken off the list when Inhouse
+            next finds it closed. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
             follows the same rule as any Slack post: it goes through the outbox as `slack.channel.post`, waits for its
             person's OK as a card unless a live grant covers that channel (then it posts at once), and goes to
             the run person's bell (the chat's owner; for a team routine, its creator only; the Admins for a system
@@ -402,7 +403,8 @@ Settings: Data and privacy
             registry store and whether the caller gets all, part or none of it, a line per row or file, an end line with
             counts) with a toast that it can take a few minutes, and the audit log gets one "downloaded all brand data"
             line with counts only; the export holds the brand's shared data and the caller's own, never another person's
-            personal memories, personal settings, photo or chats, and members as the Members page shows them (no sign-in
+            personal memories, personal settings, photo, chats or personal connections (nor their tools' names; a
+            connection whose owner the product's copy hasn't recorded yet is left out too), and members as the Members page shows them (no sign-in
             subject, no service row); the export's chats and requester ids are the caller's own
             (ops/export/brand-for-caller.ts); the export includes shared connector status and listed Slack channels
             without attribution and excludes credentials, delivery history and the internal log of what each cleanup

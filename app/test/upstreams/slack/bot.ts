@@ -31,7 +31,7 @@ export const BOT_USERS: readonly FakeUser[] = [
   user('U0TESTOUT1', 'Olga', { team_id: 'T0OTHER001', is_stranger: true }),
 ]
 
-export type FakeMessage = { channel: string; ts: string; thread_ts?: string; user: string; text: string; blocks?: unknown[] }
+export type FakeMessage = { channel: string; ts: string; thread_ts?: string; user: string; text: string; blocks?: unknown[]; files?: { id: string; name: string }[] }
 export type BotRequest = { method: string; params: Record<string, string> }
 
 const PARAMS: Record<string, readonly string[]> = {
@@ -56,6 +56,8 @@ export class FakeSlackBot {
   users = new Map<string, FakeUser>(BOT_USERS.map(u => [u.id, { ...u, profile: { ...u.profile } }]))
   /** Everything standing in the workspace: what people wrote (tests add it) and what the bot posted, edited in place. */
   messages: FakeMessage[] = []
+  /** Files the bot shared in a thread, as messages there; kept apart from `messages` so posts stay unchanged. */
+  fileShares: FakeMessage[] = []
   whispers: { channel: string; user: string; thread_ts?: string; text: string; blocks: unknown[] }[] = []
   forms: { trigger_id: string; view: Record<string, unknown> }[] = []
   files = new Map<string, { name: string; mimetype: string; bytes: Uint8Array; sharedIn?: { channel: string; thread_ts: string } }>()
@@ -126,7 +128,8 @@ export class FakeSlackBot {
       case 'conversations.replies':
       {
         // As Slack does: the earliest first, a page at a time.
-        const all = this.messages.filter(m => m.channel === c!.id && (m.thread_ts ?? m.ts) === p.ts && Number(m.ts) < Number(p.latest))
+        const all = [...this.messages, ...this.fileShares].filter(m => m.channel === c!.id && (m.thread_ts ?? m.ts) === p.ts && Number(m.ts) < Number(p.latest))
+          .sort((x, y) => Number(x.ts) - Number(y.ts))
         const start = Number((p.cursor ?? 'page_0').replace('page_', ''))
         const end = start + Number(p.limit)
         return yes({ messages: all.slice(start, end), response_metadata: { next_cursor: end < all.length ? `page_${end}` : '' } })
@@ -165,12 +168,17 @@ export class FakeSlackBot {
         return yes({ upload_url: `https://${SLACK_FILES_HOST}/upload/v1/${file}`, file_id: file })
       }
       default: {
-        for (const { id: file } of JSON.parse(p.files!) as { id: string }[]) {
+        const shared = JSON.parse(p.files!) as { id: string }[]
+        for (const { id: file } of shared) {
           const f = this.files.get(file)
           if (!f) return no('file_not_found')
           f.sharedIn = { channel: c!.id, thread_ts: p.thread_ts! }
         }
-        return yes({ files: JSON.parse(p.files!) })
+        this.fileShares.push({
+          channel: c!.id, ts: this.nextTs(), thread_ts: p.thread_ts!, user: BOT_USER, text: '',
+          files: shared.map(({ id }) => ({ id, name: this.files.get(id)!.name })),
+        })
+        return yes({ files: shared })
       }
     }
   }

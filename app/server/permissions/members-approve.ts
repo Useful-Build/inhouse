@@ -64,7 +64,8 @@ export const membersMayApprove = (marked: readonly string[] | null | undefined, 
  * update read it in their own statement). `alias` is a plain SQL identifier of a table with `account_id`, `operation` and
  * `mark_rev`. Only `mcp.tool.call` matches. The text is decoded only when valid JSON holding a string (CASE: a forged
  * value never fails the statement), and the id is matched between newlines, so one id never matches inside another. The
- * account id must be a connection's (`CONNECTION_ID`, in GLOB words), so a built-in account id never matches.
+ * account id must be a connection's (`CONNECTION_ID`, in GLOB words), so a built-in account id never matches. A row
+ * pinned 0 (before the mark, or under one that didn't name its tool) never matches, whatever the setting's revision.
  */
 export function membersApproveSql(alias: string): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) throw new Error('membersApproveSql: alias must be a plain identifier')
@@ -73,7 +74,7 @@ export function membersApproveSql(alias: string): string {
   return `EXISTS (SELECT 1 FROM (SELECT rev, (CASE WHEN json_valid(value_json) THEN (CASE WHEN json_type(value_json) = 'text'
       THEN char(10) || json_extract(value_json, '$') || char(10) ELSE '' END) ELSE '' END) AS ids
     FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}') mas
-    WHERE ${alias}.operation = '${MEMBERS_APPROVE_OPERATION}' AND mas.rev = ${alias}.mark_rev
+    WHERE ${alias}.operation = '${MEMBERS_APPROVE_OPERATION}' AND ${alias}.mark_rev > 0 AND mas.rev = ${alias}.mark_rev
     AND ${alias}.account_id GLOB 'mcp:[a-z]*' AND substr(${alias}.account_id, 5) NOT GLOB '*[^a-z0-9]*' AND length(${alias}.account_id) BETWEEN 6 AND 28
     AND instr(mas.ids, char(10) || ${alias}.account_id || char(10)) > 0)`
 }
@@ -103,7 +104,7 @@ export async function membersApproveTools(db: D1Database): Promise<readonly stri
 
 /** `membersApproveSql` in TS, for a row read: the set holds its tool now, at the revision the row was pinned to. */
 export const markCovers = (mark: MembersApproveMark | null, row: { account_id: string; operation: string; mark_rev: number | null }): boolean =>
-  mark !== null && row.mark_rev === mark.rev && membersMayApprove(mark.tools, row.account_id, row.operation)
+  mark !== null && row.mark_rev !== null && row.mark_rev > 0 && row.mark_rev === mark.rev && membersMayApprove(mark.tools, row.account_id, row.operation)
 
 /** The operations only an Admin approves (`memberMay: false`): a refund, and a connected tool's write unless the mark covers it. */
 const ADMIN_ONLY = OPERATION_KEYS.filter(k => !OPERATIONS[k].memberMay)
