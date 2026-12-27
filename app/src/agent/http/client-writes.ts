@@ -80,6 +80,8 @@ export class HttpAgentWrites extends HttpAgentReads {
         finished()
         const err = e instanceof AgentError ? e : new AgentError('unknown', MESSAGE.unknown)
         const undone = !prior && this.s === mine ? before : o.undo(this.s, before, others())
+        // Queued behind another write, it found that one's change on screen, not what the server has: the list is read again.
+        if (prior && w) w.dirty = true
         this.commit(err.current !== undefined && o.onConflict ? o.onConflict(undone, err.current, others()) : undone)
         throw this.fail(err)
       } finally {

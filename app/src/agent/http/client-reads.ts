@@ -27,7 +27,7 @@ import { readTools } from './tools'
 import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, confirmChat, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
 import type { ChatPageParts, Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -453,14 +453,16 @@ export class HttpAgentReads extends HttpAgentBase {
     try {
       // What the server had confirmed of each held chat when this read began: only those can this read judge gone.
       let before = new Map<string, unknown>()
-      const page = await this.fresh('chat', () => {
+      const page = await this.fresh('chat', async () => {
         before = new Map(this.s.chats.map(c => [c.id, this.confirmed.get(`chat:${c.id}`)]))
-        return readChats(this.http, { limit: CHAT_PAGE })
+        const read = await readChats(this.http, { limit: CHAT_PAGE })
+        // A write that crossed it means its list isn't used, but the server did have these chats (their rev never goes back).
+        for (const c of read.items) confirmChat(this.confirmed, c)
+        return read
       }, false)
       if (page === null) return
       // A refresh keeps the paging where it is: the pages already read stay merged in.
-      const gone = refresh ? { before, complete: page.nextCursor === null } : undefined
-      this.patch({ chats: this.mergeChats(page.items, { gone, pinned: page.pinned }), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
+      this.patch({ chats: this.mergeChats(page.items, { gone: { before, complete: page.nextCursor === null }, pinned: page.pinned }), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the chats')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', { status: 'ready' })

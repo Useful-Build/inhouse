@@ -163,11 +163,11 @@ export function mergeChat(list: ChatSummary[], confirmed: Map<string, unknown>, 
 }
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 export const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
-/** What came with a page of chats: `gone` on a refresh (what the server had confirmed when the read began, and whether the page is the whole list), and `pinned`. */
+/** What came with a page of chats: `gone` for the first page (what the server had confirmed when the read began, and whether the page is the whole list), and `pinned`. */
 export interface ChatPageParts { gone?: { before: Map<string, unknown>; complete: boolean }; pinned?: ChatSummary[] }
 /**
  * Chats as the server sent them, merged into what is held: a record never goes back to an older rev (a write's answer
- * may be newer than a page read before it). On a refresh (`gone`), a held chat missing from the first page was deleted
+ * may be newer than a page read before it). On the first page (`gone`), a held chat missing from it was deleted
  * (another tab, another device) when the page covers where it would sort, or is the whole list, and the server had
  * confirmed it before the read began with nothing written to it since (its rev: another answer about the chat that lands
  * during the read and says nothing new is no write). Anything else stays: a chat made a moment ago, not yet saved or

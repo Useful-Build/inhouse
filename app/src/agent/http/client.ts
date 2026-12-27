@@ -476,6 +476,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const after: 'live' | 'gone' = to === 'delete' ? 'gone' : 'live'
     const before: 'live' | 'gone' = to === 'delete' ? 'live' : 'gone'
     const flight = this.libraryInFlight
+    const queued = flight.size > 0
     for (const id of ids) flight.set(id, (flight.get(id) ?? 0) + 1)
     /** This write's files that a later queued write also names: that write decides their side. */
     const named = () => new Set(ids.filter(id => (flight.get(id) ?? 0) > 1))
@@ -491,7 +492,8 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       apply: s => place(s, to === 'delete' ? rowsOf(s).map(f => ({ ...f, deletedAt })) : rowsOf(s), after),
       send: () => postLibraryWrite(this.http, k, to, ids.map(id => ({ id, ifRev: there(this.s, id)?.rev ?? 1 }))),
       done: (s, r) => settle(s, r.items, after),
-      undo: s => settle(s, rowsOf(s), before),
+      // Behind another write that was refused too, the files never moved: only the server says which side they are on.
+      undo: s => { this.libraryRelist ||= queued; return settle(s, rowsOf(s), before) },
       onConflict: (s, current) => {
         const c = k.ANSWERS.libraryFiles.safeParse(current)
         this.libraryRelist = true
