@@ -58,19 +58,14 @@ export const CONNECTION_TEXT = {
  */
 export function upsert(messages: ChatMessage[], m: ChatMessage): ChatMessage[] {
   const i = messages.findIndex(x => x.id === m.id)
-  if (i < 0) {
-    const [turn, row] = m.id.split('.')
-    const mine = (x: ChatMessage) => x.id.startsWith(`${turn}.`)
-    // The turn's lines that stay under this one: its notes (r, l) and its end line (x, f).
-    const under = row === 'q' ? 'rlxf' : row === 'r' ? 'xf' : null
-    if (under === null || !messages.some(mine)) return [...messages, m]
-    const last = messages.findLastIndex(x => mine(x) && !under.includes(x.id.split('.')[1]!))
-    const at = last >= 0 ? last + 1 : messages.findIndex(mine)
-    return [...messages.slice(0, at), m, ...messages.slice(at)]
-  }
-  const next = messages.slice()
-  next[i] = m
-  return next
+  if (i >= 0) return messages.toSpliced(i, 1, m)
+  const [turn, row] = m.id.split('.')
+  // The turn's lines that stay under this one: its notes (r, l) and its end line (x, f).
+  const under = row === 'q' ? 'rlxf' : row === 'r' ? 'xf' : ''
+  const last = (stays: boolean) => messages.findLastIndex(x => x.id.startsWith(`${turn}.`) && under.includes(x.id.split('.')[1]!) === stays)
+  // Under the last line above it, or right above the end line of a turn that has no other.
+  const at = under ? last(false) + 1 || last(true) : -1
+  return messages.toSpliced(at < 0 ? messages.length : at, 0, m)
 }
 
 /**

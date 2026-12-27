@@ -32,7 +32,7 @@ export type TurnState = 'queued' | 'live' | 'done' | 'interrupted' | 'stopped' |
  * wrote a turn the person didn't type (a question's resume is told by its empty text: a person's message never is).
  */
 export interface TurnInfo {
-  turnId: string; runId: string; messageId: string; state: TurnState; text: string; quote?: string; atts: Attachment[]; at: Instant; failure?: TurnFailure
+  turnId: string; runId: string; messageId: string; state: TurnState; priority: QueuedTurn['priority']; text: string; quote?: string; atts: Attachment[]; at: Instant; failure?: TurnFailure
   source?: TurnSource
   /** The picker's model the turn runs on, known from `turn.started`: the model marker can show before the answer's first part. */
   model?: string
@@ -193,26 +193,19 @@ const over = (v: ChatView, ev: Extract<ChatEvent, { type: 'turn.finished' | 'tur
 })
 
 const RANK = { now: 0, next: 1, later: 2 } as const
-/** Whether a turn the server wrote waits ahead of this one. They go in as `next` with no chip, so one sent before it, or any when it goes `later`. */
-function serverAhead(v: ChatView, turnId: string, priority: QueuedTurn['priority']): boolean {
-  const order = Object.keys(v.turns)
-  return priority !== 'now' && Object.values(v.turns).some(s => s.state === 'queued' && s.source !== undefined && s.turnId !== turnId
-    && (priority === 'later' || order.indexOf(s.turnId) < order.indexOf(turnId)))
-}
+/** The turn the server starts next (core.ts `advance`): by priority, then arrival, the server's own turns among them. */
+const nextUp = (v: ChatView): TurnInfo | undefined =>
+  Object.values(v.turns).filter(t => t.state === 'queued').sort((a, b) => RANK[a.priority] - RANK[b.priority])[0]
+/** An answer is live or starting, or an end is held. */
+const busy = (v: ChatView): boolean => v.live !== null || v.starting !== null || v.pendingEnd !== null
 /**
- * With nothing live and nothing starting, the person's turn the server starts next (core.ts `advance`: priority, then
- * arrival) is `starting`: no chip, and its question shows in the thread at once. Not while a held end waits
- * (`pendingEnd`): it shows first, where the stored history has it, so the next question stays a chip until then. Not
- * while the chat waits for an answer either.
+ * With nothing live and nothing starting, the next turn, when it's the person's, is `starting`: no chip, and its question
+ * shows in the thread at once. Not while a held end waits (`pendingEnd`): it shows first, where the stored history has it,
+ * so the next question stays a chip until then. Not while the chat waits for an answer either.
  */
 function nextStarting(v: ChatView): ChatView {
-  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.waiting) return v
-  if (v.queued.length === 0) return v
-  const head = v.queued.reduce((a, b) => (RANK[b.priority] < RANK[a.priority] ? b : a))
-  const t = v.turns[head.turnId]
-  if (!t) return v
-  if (serverAhead(v, head.turnId, head.priority)) return v
-  return { ...v, starting: head.turnId, messages: withAsked(v.messages, t) }
+  const t = busy(v) || v.waiting ? undefined : nextUp(v)
+  return !t || t.source ? v : { ...v, starting: t.turnId, messages: withAsked(v.messages, t) }
 }
 
 /**
@@ -224,10 +217,9 @@ const settlesWithoutJob = (ev: ChatEvent, turnId: string, budgetWait: boolean): 
   ev.type === 'turn.started' || ev.type === 'run.finished' || (ev.type === 'job.started' && ev.rootTurnId !== turnId)
   // Another turn's cancel shows that turn's question: a cancel this early (a pause, a deleted chat) means no job either,
   // and the held end goes first, where the stored history has it.
-  || (ev.type === 'turn.cancelled' && ev.turnId !== turnId)
   // So does another turn's failure: the server starts none before the held one is settled, so one that fails at its start tells the same,
   // and so does one that ends however it does after its start was put off for the budget.
-  || (ev.type === 'turn.finished' && (ev.outcome === 'failed' || budgetWait) && ev.turnId !== turnId)
+  || ((ev.type === 'turn.cancelled' || (ev.type === 'turn.finished' && (budgetWait || ev.outcome === 'failed'))) && ev.turnId !== turnId)
 
 export function reduce(v: ChatView, ev: ChatEvent, at: Instant, runId = ''): ChatView {
   if (v.pendingEnd !== null && settlesWithoutJob(ev, v.pendingEnd.turnId, v.budgetWait)) {
@@ -246,7 +238,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       // A question's resume carries no source on the wire (core.ts) and no text: a person's message always has text.
       const source: TurnSource | undefined = ev.source ?? (ev.text === '' && atts.length === 0 ? 'question' : undefined)
       const info: TurnInfo = {
-        turnId: ev.turnId, runId, messageId: ev.messageId, state: 'queued', text: ev.text, ...(ev.quote !== undefined ? { quote: ev.quote } : {}), atts, at,
+        turnId: ev.turnId, runId, messageId: ev.messageId, state: 'queued', priority: ev.priority, text: ev.text, ...(ev.quote !== undefined ? { quote: ev.quote } : {}), atts, at,
         ...(source !== undefined ? { source } : {}),
       }
       const next = { ...v, turns: { ...v.turns, [ev.turnId]: info } }
@@ -254,10 +246,10 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       if (source !== undefined) {
         // A fix the person just pressed for opens its task: its line shows at once, unless another of the server's turns waits ahead, and it is starting until the runner takes it.
         // So is their answer's turn, which goes before any message, even when the turn that asked is still ending.
-        const starts = source === 'question' || (source === 'fix' && v.live === null && v.starting === null && v.pendingEnd === null && !serverAhead(next, ev.turnId, 'next'))
+        const starts = source === 'question' || (source === 'fix' && !busy(v) && nextUp(next) === info)
         return starts ? { ...next, waiting: false, starting: ev.turnId, messages: withAsked(v.messages, info) } : next
       }
-      return nextStarting({ ...next, queued: [...v.queued, { ...info, priority: ev.priority }] })
+      return nextStarting({ ...next, queued: [...v.queued, info] })
     }
     case 'turn.started': {
       const t = v.turns[ev.turnId]
