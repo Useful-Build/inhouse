@@ -18,7 +18,7 @@
 // a chunk whose bytes don't match `body` is logged and read as its parts. The size cap and the fingerprint count parts
 // only. A chunk is a key one level deeper than the parts, which the part listing skips, so a Worker from before chunks
 // reads the parts alone.
-import { StoreAppend, StoreListSubkeys, StoreLoad } from '../../shared/protocol/index.ts'
+import { LAST_PART_HEADER, StoreAppend, StoreListSubkeys, StoreLoad } from '../../shared/protocol/index.ts'
 import type { StoreKey } from '../../shared/protocol/index.ts'
 import { sessionChunkKey, sessionKey, sessionPrefix } from '../db/r2-keys.ts'
 import { SESSION_CHUNK_NAME } from '../db/session-chunk-key.ts'
@@ -309,8 +309,10 @@ export async function storeRoute(
       new Response(entriesStream(d, plan(parts, start, parts.length, from), head, ahead, ended), { headers: { 'content-type': 'application/json' } })
     const delta = body.data.delta
     if (delta === undefined) {
-      if (parts.length === 0) return jsonAnswer({ entries: null, last: null })
-      return stream(0, `{"last":${JSON.stringify(parts.at(-1)!.id)},"entries":[`)
+      if (parts.length === 0) return jsonAnswer({ entries: null })
+      const res = stream(0, '{"entries":[')
+      res.headers.set(LAST_PART_HEADER, parts.at(-1)!.id)
+      return res
     }
     const after = delta.after
     const firstNewer = after === null ? -1 : parts.findIndex(p => p.id > after)

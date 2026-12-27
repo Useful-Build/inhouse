@@ -21,12 +21,18 @@ export const StorePart = z.string().regex(/^[0-9]{15}-[0-9]{6}$/)
  */
 export const StoreAppend = z.strictObject({ key: StoreKey, entries: z.array(StoreEntry), part: StorePart })
 /**
- * `POST /store/load` -> `StoreLoadResult` (`entries: null` for a key never written, `last`: the id of its last part, or
- * null when none; absent from an older Worker). With `delta` (only from a runner whose start says `storeDelta`) ->
- * `StoreDeltaResult`: the parts after `delta.after` (every part when null).
+ * The plain load's answer header: the id of the key's last part, so a run's new parts sort after it. A key with no part,
+ * or a Worker from before it, sends none. A header, not a body field: a runner that doesn't know it ignores it, while
+ * its strict `StoreLoadResult` would refuse the whole load.
+ */
+export const LAST_PART_HEADER = 'x-inhouse-last-part'
+/**
+ * `POST /store/load` -> `StoreLoadResult` (`entries: null` for a key never written), with `LAST_PART_HEADER`. With
+ * `delta` (only from a runner whose start says `storeDelta`) -> `StoreDeltaResult`: the parts after `delta.after` (every
+ * part when null).
  */
 export const StoreLoad = z.strictObject({ key: StoreKey, delta: z.strictObject({ after: StorePart.nullable() }).optional() })
-export const StoreLoadResult = z.strictObject({ entries: z.array(StoreEntry).nullable(), last: StorePart.nullable().optional() })
+export const StoreLoadResult = z.strictObject({ entries: z.array(StoreEntry).nullable() })
 /**
  * What a key's parts at or before a point were: how many, and a SHA-256 (hex) over each one's id and R2 etag, one line
  * each in part order. Any part added, removed or rewritten there changes it.
