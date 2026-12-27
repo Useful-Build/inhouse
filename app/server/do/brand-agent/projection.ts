@@ -7,7 +7,7 @@
 // `flush-turn:<turnId>` task with the SAME fixed rows: positions are never computed twice.
 import type { ChatEvent } from '../../../shared/contract/runs.ts'
 import type { FileNote } from '../../../shared/contract/chats.ts'
-import { CANCEL, FAIL } from '../../../shared/contract/chat-codes.ts'
+import { CANCEL, FAIL, NOTICE } from '../../../shared/contract/chat-codes.ts'
 import { cheaperMode } from './cheaper-mode.ts'
 import type { StoredAttachment } from './run-start.ts'
 import { JOB_TURN_FAILURES_SHOWN, isServerTurnSource, type ServerTurnSource } from '../../../shared/server-turn-text.ts'
@@ -66,47 +66,75 @@ export const resultNeverRan = (t: { source: string | null; outcome: string | nul
 
 const RANK = { now: 0, next: 1, later: 2 } as const
 
+type NextEvent = Extract<ChatEvent, { type: 'turn.queued' | 'turn.started' | 'turn.finished' | 'turn.cancelled' | 'job.started' | 'notice' }>
+
 /**
  * Whether the turn was ever the chat's next one, as the run's events told an open tab (src/screens/chat/view.ts
  * `starting`): from then on its message stands in the thread. The claim comes later, once the runner of the answer before
  * it lets go, so the turn's row alone can't say. A message that was next stays so when a newer one goes first.
  */
 function wasNext(sql: SqlStorage, t: TurnForRows): boolean {
-  const queued = new Map<string, { rank: number; source: string | undefined }>()
-  const first = () => [...queued].sort(([, a], [, b]) => a.rank - b.rank)[0]
-  /** The turn being answered or about to be; and whether the chat waits for the person's answer. */
+  const ofJob = new Set(sql.exec<{ turn_id: string }>('SELECT turn_id FROM turns WHERE run_id = ? AND job_id IS NOT NULL AND job_n <> 0', t.run_id).toArray().map(r => r.turn_id))
+  const sources = new Map<string, string | undefined>()
+  const queued = new Map<string, number>()
+  const first = () => [...queued].sort(([, a], [, b]) => a - b)[0]?.[0]
+  /** The turn being answered or about to be; the one whose end the tab holds (`pendingEnd`): nothing is next until that is settled. */
   let next: string | null = null
+  let held: string | null = null
+  /** The chat waits for the person's answer; a start was put off for the budget. */
   let waits = false
+  let budget = false
+  const pick = () => {
+    const head = first()
+    if (next === null && held === null && !waits && head !== undefined && sources.get(head) === undefined) next = head
+    return next === t.turn_id
+  }
   const events = sql.exec<{ json: string }>(
-    "SELECT json FROM events WHERE run_id = ? AND json_extract(json, '$.type') IN ('turn.queued', 'turn.started', 'turn.finished', 'turn.cancelled') ORDER BY seq", t.run_id)
+    `SELECT json FROM events WHERE run_id = ? AND json_extract(json, '$.type') IN ('turn.queued', 'turn.started', 'turn.finished', 'turn.cancelled', 'job.started', 'notice') ORDER BY seq`, t.run_id)
   for (const { json } of events) {
-    const ev = JSON.parse(json) as Extract<ChatEvent, { type: 'turn.queued' | 'turn.started' | 'turn.finished' | 'turn.cancelled' }>
-    if (ev.type === 'turn.queued') {
+    const ev = JSON.parse(json) as NextEvent
+    if (ev.type === 'notice') budget ||= ev.code === NOTICE.budgetBusy
+    else if (ev.type === 'job.started') held = null
+    else if (ev.type === 'turn.queued') {
       // An answer's turn has no source in its event, and no words: a person's message always has some.
       const answer = ev.source === undefined && ev.text === '' && ev.attachments.length === 0
-      queued.set(ev.turnId, { rank: RANK[ev.priority], source: answer ? 'question' : ev.source })
-      if (answer || (ev.source === 'fix' && next === null && first()![0] === ev.turnId)) [next, waits] = [ev.turnId, false]
+      sources.set(ev.turnId, answer ? 'question' : ev.source)
+      queued.set(ev.turnId, RANK[ev.priority])
+      if (answer || (ev.source === 'fix' && next === null && held === null && first() === ev.turnId)) [next, waits] = [ev.turnId, false]
+      if (pick()) return true
     } else if (ev.type === 'turn.started') {
       queued.delete(ev.turnId)
-      ;[next, waits] = [ev.turnId, false]
+      ;[next, held, waits, budget] = [ev.turnId, null, false, false]
+      if (next === t.turn_id) return true
     } else {
-      if (ev.type === 'turn.finished') waits = ev.waits === true || (queued.has(ev.turnId) && waits)
-      queued.delete(ev.turnId)
+      const finished = ev.type === 'turn.finished'
+      // Another turn's end settles the held one first, unless it is only a waiting message taken back.
+      if (held !== null && held !== ev.turnId && (!finished || budget || ev.outcome === 'failed')) {
+        held = null
+        if (pick()) return true
+      }
+      const ran = !queued.delete(ev.turnId)
+      if (finished) {
+        waits = ev.waits === true || (!ran && waits)
+        const carries = ev.outcome === 'interrupted' || (ev.outcome === 'failed' && (ev.reason === FAIL.maxTurns || ev.reason === FAIL.turnBudget))
+        if (ran && carries && sources.get(ev.turnId) !== 'check_back' && !ofJob.has(ev.turnId) && ![...queued.keys()].some(q => sources.get(q) === undefined)) held = ev.turnId
+      }
       if (next === ev.turnId) next = null
+      budget = false
+      if (pick()) return true
     }
-    const head = first()
-    if (next === null && !waits && head !== undefined && head[1].source === undefined) next = head[0]
-    if (next === t.turn_id) return true
   }
   return false
 }
 
-/** A person's message they stopped before the server claimed it. */
-const stoppedUnclaimed = (t: { source: string | null; claimed_at_ms: number | null; outcome: string | null }): boolean =>
-  t.source === 'person' && t.claimed_at_ms === null && (t.outcome === 'stopped' || t.outcome === 'interrupted')
+const cutMessage = (t: { source: string | null; outcome: string | null }): boolean => t.source === 'person' && (t.outcome === 'stopped' || t.outcome === 'interrupted')
 
-/** A message the person took out of the queue: it was never in the thread (src/screens/chat/view.ts agrees live). */
-const takenOut = (sql: SqlStorage, t: TurnForRows): boolean => stoppedUnclaimed(t) && !wasNext(sql, t)
+/**
+ * A message the person took out of the queue: it was never in the thread (src/screens/chat/view.ts agrees live). A tab isn't
+ * told of a claim, so one removed just after it leaves nothing either. One `interrupted` after its claim wasn't removed: a
+ * newer message took its place, and it says so.
+ */
+const takenOut = (sql: SqlStorage, t: TurnForRows): boolean => cutMessage(t) && (t.outcome === 'stopped' || t.claimed_at_ms === null) && !wasNext(sql, t)
 
 /** The chat shows nothing of the turn, live or after a reload: it never ran, and any Stop it went with is said elsewhere. */
 const unsaid = (sql: SqlStorage, t: TurnForRows): boolean => resultNeverRan(t) || takenOut(sql, t) || t.cancel_why === CANCEL.stopped
@@ -159,7 +187,7 @@ function noteRow(ev: ChatEvent): { id: string; extra: FileNote } | null {
  */
 export function fixDueRows(sql: SqlStorage, t: { turn_id: string; run_id: string; source: string | null; claimed_at_ms: number | null; outcome: string | null }, atMs: number): string[] {
   const ending = sql.exec("SELECT 1 FROM turns WHERE run_id = ? AND state = 'ending' AND outcome IS NOT NULL LIMIT 1", t.run_id).toArray().length > 0
-  if (ending && stoppedUnclaimed(t)) return []
+  if (ending && cutMessage(t) && t.claimed_at_ms === null) return []
   fixTurnRows(sql, t.turn_id, atMs)
   if (ending) return [t.turn_id]
   const held = sql.exec<{ turn_id: string; ended_at_ms: number }>(
