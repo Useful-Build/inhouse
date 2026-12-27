@@ -640,7 +640,8 @@ export function createFiles(deps: {
           sha256 = hash.digest('hex')
         }
         // Counted before the PUT, whose hash check then covers a change to the file since. No count is no line on the card.
-        const counted = await countParts(fh, size, contentType).then((parts) => ({ parts }), (error: unknown) => ({ parts: null, error }))
+        const counted = await countParts(fh, size, contentType, signal).then((parts) => ({ parts }), (error: unknown) => ({ parts: null, error }))
+        if (signal?.aborted) throw new Cut() // a stop during the count: nothing is sent
         try {
           const res = await untilAborted(
             deps.fetch(`${base}${url}`, {

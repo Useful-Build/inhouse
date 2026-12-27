@@ -486,7 +486,7 @@ export class ChatEngine {
       const saveFiles = () => {
         if (filesSaved.length > 0) return
         for (const f of files) {
-          const saved: TurnFile = { turnId: turn.turnId, fileId: f.fileId, name: f.name, bytes: f.bytes, contentType: f.contentType }
+          const saved: TurnFile = { turnId: turn.turnId, fileId: f.fileId, name: f.name, bytes: f.bytes, contentType: f.contentType, ...(f.parts === undefined ? {} : { parts: f.parts }) }
           this.savedFiles.set(turn.chatId, [...(this.savedFiles.get(turn.chatId) ?? []), saved])
           this.emit(run, { type: 'file', ...saved })
           filesSaved.push(saved)

@@ -600,7 +600,7 @@ export class MockAgentRecords extends MockAgentCore {
       files: (report.files ?? []).map(fileId => {
         const f = demoFile(fileId)
         if (!f) throw new Error(`Sample data: the run "${chatId}" saved "${fileId}", which isn't one of the demo's files.`)
-        return { turnId, fileId, name: f.name, bytes: f.bytes, contentType: f.contentType, ...(f.preview ? { previewPages: f.preview.pages } : {}) }
+        return { turnId, fileId, name: f.name, bytes: f.bytes, contentType: f.contentType, ...(f.preview ? { previewPages: f.preview.pages } : {}), ...(f.parts === undefined ? {} : { parts: f.parts }) }
       }),
       nextCursor: null,
       approvals: (await this.demoActions()).list().filter(c => c.routineRun?.runChatId === chatId),

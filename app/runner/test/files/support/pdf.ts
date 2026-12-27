@@ -34,11 +34,12 @@ export function updated(pdf: Buffer, num: number, object: string): Buffer {
   return Buffer.from(body, 'latin1')
 }
 
-/** The catalog and page tree inside a compressed object stream (object 3), found by a compressed, predicted xref stream. */
-export function streamPdf(count: number): Buffer {
+/** The catalog and page tree inside a compressed object stream (object 3), found by a compressed, predicted xref stream.
+ * `padding` spaces make the stream that much bigger unzipped. */
+export function streamPdf(count: number, padding = 0): Buffer {
   const [catalog, pages] = tree(count) as [string, string]
   const header = `1 0 2 ${catalog.length + 1} `
-  const packed = deflateSync(Buffer.from(`${header}${catalog} ${pages}`, 'latin1')).toString('latin1')
+  const packed = deflateSync(Buffer.from(`${header}${catalog} ${pages}${' '.repeat(padding)}`, 'latin1')).toString('latin1')
   let body = HEADER
   const holder = body.length
   body += `3 0 obj\n<< /Type /ObjStm /N 2 /First ${header.length} /Filter /FlateDecode /Length ${packed.length} >>\nstream\n${packed}\nendstream\nendobj\n`

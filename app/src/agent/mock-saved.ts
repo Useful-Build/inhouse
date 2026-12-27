@@ -329,7 +329,7 @@ export type Script = {
    */
   helpers?: { list: readonly { name: string; work: HelperWork }[]; beats: readonly HelperBeat[] }
   /** Files the answer saves (demo-files.ts), each a `file` event after its parts, as the server sends one per saved output. */
-  files?: readonly { fileId: string; name: string; bytes: number; contentType: string; preview?: { pages: number } }[]
+  files?: readonly { fileId: string; name: string; bytes: number; contentType: string; preview?: { pages: number }; parts?: number }[]
   /**
    * A check-back the answer sets (the product's check_back tool): once the turn ends done, the chat opens again by itself
    * `afterMs` later with a check-back turn whose answer is `then`. `note` is that turn's text (the server's own words,

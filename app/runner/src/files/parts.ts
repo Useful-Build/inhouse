@@ -18,6 +18,8 @@ const WORKBOOK_PACKED_MAX = MiB
 const WORKBOOK_MAX = 4 * MiB
 const PDF_STREAM_PACKED_MAX = 4 * MiB
 const PDF_OBJECT_MAX = MiB
+/** An object stream is inflated and parsed in one go, so it is kept small: past this there is no count. */
+const PDF_OBJECT_STREAM_MAX = MiB
 const PDF_SECTIONS_MAX = 16
 const PDF_DEPTH_MAX = 32
 
@@ -29,17 +31,23 @@ function unread(): never {
 }
 
 /** The bounded window onto one file that both counts read through. */
-function source(fh: FileHandle, size: number) {
+function source(fh: FileHandle, size: number, signal: AbortSignal | undefined) {
   const until = performance.now() + COUNT_MS
+  /** Ends the count at its deadline or the run's stop: asked at each read, and inside long synchronous work. */
+  const check = () => {
+    if (signal?.aborted || performance.now() > until) unread()
+  }
   let bytes = 0
   let reads = 0
   let inflated = 0
   return {
     size,
+    check,
     async read(at: number, length: number): Promise<Buffer> {
       if (!Number.isSafeInteger(at) || !Number.isSafeInteger(length) || at < 0 || length < 0 || at + length > size) unread()
+      check()
       bytes += length
-      if (bytes > READ_MAX || ++reads > READS_MAX || performance.now() > until) unread()
+      if (bytes > READ_MAX || ++reads > READS_MAX) unread()
       const buf = Buffer.alloc(length)
       for (let done = 0; done < length; ) {
         const { bytesRead } = await fh.read(buf, done, length - done, at + done)
@@ -54,6 +62,7 @@ function source(fh: FileHandle, size: number) {
       if (room <= 0) unread()
       const out = (raw ? inflateRawSync : inflateSync)(data, { maxOutputLength: room })
       inflated += out.length
+      check()
       return out
     },
   }
@@ -61,14 +70,14 @@ function source(fh: FileHandle, size: number) {
 type Source = ReturnType<typeof source>
 
 /** The saved file's sheets or pages; null for a type that has neither. Throws when the file can't be read for it. */
-export async function countParts(fh: FileHandle, size: number, contentType: string): Promise<number | null> {
+export async function countParts(fh: FileHandle, size: number, contentType: string, signal?: AbortSignal): Promise<number | null> {
   if (contentType !== XLSX_TYPE && contentType !== PDF_TYPE) return null
-  const src = source(fh, size)
+  const src = source(fh, size, signal)
   const n = contentType === XLSX_TYPE ? await sheets(src) : await pages(src)
   return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= FILE_PARTS_MAX ? n : unread()
 }
 
-// ---------- a workbook: the `<sheet>` elements of its zip's `xl/workbook.xml` ----------
+// ---------- a workbook: the `<sheet>` elements of its zip's `xl/workbook.xml` that aren't hidden ----------
 
 async function sheets(src: Source): Promise<number> {
   const tailLength = Math.min(src.size, 22 + 0xffff)
@@ -98,17 +107,42 @@ async function sheets(src: Source): Promise<number> {
   const data = await src.read(found.at + 30 + local.readUInt16LE(26) + local.readUInt16LE(28), found.packed)
   const xml = found.method === 0 ? data : found.method === 8 ? src.inflate(data, WORKBOOK_MAX, true) : unread()
   if (xml.length !== found.unpacked) unread()
-  return sheetsOf(xml.toString('utf8'))
+  return sheetsOf(xml.toString('utf8'), src.check)
 }
 
-function sheetsOf(xml: string): number {
+// An attribute and the end of its tag, one at a time: a quoted value may hold a `>`.
+const ATTRIBUTE = /\s+([^\s=/<>"']+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y
+const TAG_END = /\s*\/?>/y
+
+/** The sheets Excel and the side panel show: a `hidden` or `veryHidden` one isn't counted. */
+function sheetsOf(xml: string, check: () => void): number {
   // A comment, CDATA or DOCTYPE could hold an element that isn't a sheet; no spreadsheet writer puts one here.
   if (xml.includes('<!')) unread()
-  const open = /<((?:[A-Za-z_][\w.-]*:)?)sheets\s*>/.exec(xml)
+  // The prefix goes into the pattern below, so only a short one of safe characters is taken.
+  const open = /<((?:[A-Za-z_][\w-]{0,63}:)?)sheets\s*>/.exec(xml)
   if (open === null) unread()
   const close = xml.indexOf(`</${open[1]}sheets>`, open.index)
   if (close < 0) unread()
-  return xml.slice(open.index, close).match(new RegExp(`<${open[1]}sheet[\\s/>]`, 'g'))?.length ?? 0
+  const list = xml.slice(open.index, close)
+  const sheet = new RegExp(`<${open[1]}sheet(?=[\\s/>])`, 'g')
+  let shown = 0
+  for (let n = 1; sheet.exec(list) !== null; n++) {
+    if (n % 1024 === 0) check()
+    let at = sheet.lastIndex
+    let state: string | undefined
+    for (;;) {
+      ATTRIBUTE.lastIndex = at
+      const attribute = ATTRIBUTE.exec(list)
+      if (attribute === null) break
+      at = ATTRIBUTE.lastIndex
+      if (attribute[1] === 'state') state = attribute[2] ?? attribute[3]
+    }
+    TAG_END.lastIndex = at
+    if (!TAG_END.test(list)) unread()
+    if (state === undefined || state === 'visible') shown++
+    else if (state !== 'hidden' && state !== 'veryHidden') unread()
+  }
+  return shown
 }
 
 // ---------- a PDF: `/Count` of the page tree's root, found through the cross-reference chain ----------
@@ -123,8 +157,9 @@ const TOKEN = new RegExp(`/?[^${DELIMITERS}]*`, 'y')
 const REF_TAIL = new RegExp(`[\\x00\\t\\n\\f\\r ]+\\d+[\\x00\\t\\n\\f\\r ]+R(?![^${DELIMITERS}])`, 'y')
 
 /** Reads one PDF value from `s` at `from`: names keep their slash, strings and booleans read as null. */
-function parse(s: string, from: number): { value: Value; end: number } {
+function parse(s: string, from: number, check: () => void): { value: Value; end: number } {
   let i = from
+  let values = 0
   const match = (re: RegExp) => {
     re.lastIndex = i
     const m = re.exec(s)
@@ -139,6 +174,7 @@ function parse(s: string, from: number): { value: Value; end: number } {
   }
   function value(depth: number): Value {
     if (depth > PDF_DEPTH_MAX) unread()
+    if (++values % 1024 === 0) check()
     if (closes('<<')) {
       const dict = new Map<string, Value>()
       while (!closes('>>')) {
@@ -188,7 +224,7 @@ async function objectAt(src: Source, at: number, num: number | null): Promise<{ 
     const s = (await src.read(at, Math.min(window, src.size - at))).toString('latin1')
     const head = /^\s*(\d+)\s+\d+\s+obj/.exec(s)
     if (head === null || (num !== null && Number(head[1]) !== num)) unread()
-    const { value, end } = parse(s, head[0].length)
+    const { value, end } = parse(s, head[0].length, src.check)
     // The value must be followed by its end, so one cut off by the window (or the file) is never taken as whole.
     const tail = /\s*(endobj|stream(\r\n|\n))/y
     tail.lastIndex = end
@@ -205,21 +241,22 @@ async function objectAt(src: Source, at: number, num: number | null): Promise<{ 
 }
 
 /** A stream's decoded bytes: none or `FlateDecode`, with the PNG predictors cross-reference streams use. */
-async function decode(src: Source, dict: Map<string, Value>, at: number, length: number): Promise<Buffer> {
+async function decode(src: Source, dict: Map<string, Value>, at: number, length: number, max: number): Promise<Buffer> {
   if (length > PDF_STREAM_PACKED_MAX) unread()
   const raw = await src.read(at, length)
   const one = (v: Value | undefined) => (Array.isArray(v) && v.length === 1 ? v[0] : v)
   const filter = one(dict.get('/Filter'))
-  if (filter === undefined) return raw
+  if (filter === undefined) return raw.length > max ? unread() : raw
   if (filter !== '/FlateDecode') unread()
-  const data = src.inflate(raw, INFLATED_MAX / 2)
+  const data = src.inflate(raw, max)
   const parms = one(dict.get('/DecodeParms'))
   const predictor = parms instanceof Map && parms.has('/Predictor') ? numberOf(parms.get('/Predictor')) : 1
   if (predictor === 1) return data
   const columns = parms instanceof Map && parms.has('/Columns') ? numberOf(parms.get('/Columns')) : 1
   if (predictor < 10 || columns < 1 || data.length % (columns + 1) !== 0) unread()
   const out = Buffer.alloc((data.length / (columns + 1)) * columns)
-  for (let row = 0, to = 0; row < data.length; row += columns + 1) {
+  for (let row = 0, to = 0, n = 1; row < data.length; row += columns + 1, n++) {
+    if (n % 1024 === 0) src.check()
     const kind = data[row]!
     if (kind > 2) unread() // none, sub and up are what writers use
     for (let c = 0; c < columns; c++, to++) {
@@ -252,7 +289,7 @@ async function tableSection(src: Source, at: number): Promise<Section> {
     pos += trailer[0].length
     break
   }
-  const trailer = dictOf(parse((await src.read(pos, Math.min(65536, src.size - pos))).toString('latin1'), 0).value)
+  const trailer = dictOf(parse((await src.read(pos, Math.min(65536, src.size - pos))).toString('latin1'), 0, src.check).value)
   return {
     trailer,
     async find(num) {
@@ -270,7 +307,7 @@ async function streamSection(src: Source, at: number): Promise<Section> {
   const object = await objectAt(src, at, null)
   const dict = dictOf(object.value)
   if (dict.get('/Type') !== '/XRef' || object.stream === null) unread()
-  const data = await decode(src, dict, object.stream, numberOf(dict.get('/Length')))
+  const data = await decode(src, dict, object.stream, numberOf(dict.get('/Length')), INFLATED_MAX / 2)
   const w = dict.get('/W')
   if (!Array.isArray(w) || w.length !== 3) unread()
   const widths = w.map(numberOf)
@@ -348,13 +385,13 @@ async function pages(src: Source): Promise<number> {
     const dict = dictOf(holder.value)
     if (dict.get('/Type') !== '/ObjStm' || holder.stream === null) unread()
     const length = dict.get('/Length')
-    const data = await decode(src, dict, holder.stream, numberOf(typeof length === 'number' ? length : (await direct(refOf(length))).value))
+    const data = await decode(src, dict, holder.stream, numberOf(typeof length === 'number' ? length : (await direct(refOf(length))).value), PDF_OBJECT_STREAM_MAX)
     const first = numberOf(dict.get('/First'))
     const header = data.toString('latin1', 0, first).trim().split(/\s+/).map(Number)
     const from = header[found.index * 2 + 1]
     if (header[found.index * 2] !== num || from === undefined) unread()
     const to = header[found.index * 2 + 3]
-    return parse(data.toString('latin1', first + from, to === undefined ? data.length : first + to), 0).value
+    return parse(data.toString('latin1', first + from, to === undefined ? data.length : first + to), 0, src.check).value
   }
 
   let root: Value | undefined
