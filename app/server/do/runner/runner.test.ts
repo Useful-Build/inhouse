@@ -305,6 +305,42 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(headerOf(c.requests[1]!.init)).toBe('11')
   }))
 
+  it('a Worker upgraded above the version kept for a running container asks it again, and moves up to the shared version', t(async state => {
+    const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, ...spare } = RS
+    const c = new FakeContainer()
+    c.route = fakeRunner([12, 11])
+    // An older Worker negotiated v11 with a container that already speaks v12.
+    expect(await make(c, state, [11, 10]).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    c.requests.length = 0
+    // A newer Worker takes over: spares skip until /protocol runs again, and the next admission moves up to v12.
+    const next = make(c, state, [12, 11, 10])
+    expect(await next.core.prestart(spare, PRESTART_TOKEN)).toEqual({ skipped: 'protocol' })
+    expect(c.requests).toEqual([])
+    expect(await next.core.admit({ ...RS, runId: 't_turnBBBBBBBBBBBBBBBBBBBB' })).toEqual({ accepted: true, gen: 1, protocol: 12 })
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol', '/runs'])
+    expect(headerOf(c.requests[1]!.init)).toBe('12')
+    // Once negotiated at v12, a later restart on the same Worker asks nothing more.
+    c.requests.length = 0
+    const again = make(c, state, [12, 11, 10])
+    expect(await again.core.admit({ ...RS, runId: 't_turnCCCCCCCCCCCCCCCCCCCC' })).toEqual({ accepted: true, gen: 1, protocol: 12 })
+    expect(c.requests.map(r => r.path)).toEqual(['/runs'])
+  }))
+
+  it('a Worker upgraded against an older container asks /protocol once on the upgrade, then keeps the lower version across restarts', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([11, 10])
+    expect(await make(c, state, [11, 10]).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    c.requests.length = 0
+    const next = make(c, state, [12, 11, 10])
+    expect(await next.core.admit({ ...RS, runId: 't_turnBBBBBBBBBBBBBBBBBBBB' })).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol', '/runs'])
+    // A second restart on the same v12 Worker does not re-ask /protocol.
+    c.requests.length = 0
+    const again = make(c, state, [12, 11, 10])
+    expect(await again.core.admit({ ...RS, runId: 't_turnCCCCCCCCCCCCCCCCCCCC' })).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    expect(c.requests.map(r => r.path)).toEqual(['/runs'])
+  }))
+
   // v3 (brand skills) and v4 (helpers): a start carries only the keys the runner's version knows. Brand
   // skills reach a v3 runner; the helper keys (agents, subagentModel, actions) reach only a v4 runner, all three or none.
   const skills = [{ name: 'weekly-report', description: 'Writes the weekly report.', body: 'Read the orders.' }]

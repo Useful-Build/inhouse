@@ -72,7 +72,9 @@ export interface RunnerState {
   setGen(gen: number): void
   /** The version negotiated with generation `gen`: a number, `null` for no shared version, `undefined` when not asked yet. */
   protocol(gen: number): number | null | undefined
-  setProtocol(gen: number, version: number | null | undefined): void
+  /** The Worker's highest accepted version when `protocol(gen)` was stored, or `undefined` when not recorded. */
+  protocolMax(gen: number): number | undefined
+  setProtocol(gen: number, version: number | null | undefined, workerMax?: number): void
   exitReported(): number
   setExitReported(gen: number): void
 }
@@ -337,7 +339,7 @@ export class RunnerCore<B> {
     }
     if (res.status === 426) {
       await res.body?.cancel()
-      this.#d.state.setProtocol(gen, null)
+      this.#d.state.setProtocol(gen, null, this.#accepted[0])
       return { protocol: 'none', gen }
     }
     let body: unknown = null
@@ -492,11 +494,18 @@ export class RunnerCore<B> {
 
   /**
    * The version negotiated with generation `gen`, as this Worker can use it. One it doesn't speak was kept by a newer
-   * Worker, since rolled back: as good as never asked, so the container is asked again (it may accept an older one too).
+   * Worker, since rolled back; one below this Worker's newest version (or `null`) that was stored by an older Worker may
+   * have been capped by that older Worker while the container speaks newer: both read as never asked, so the container is
+   * asked once again.
    */
   #known(gen: number): number | null | undefined {
     const version = this.#d.state.protocol(gen)
-    return typeof version === 'number' && !this.#accepted.includes(version) ? undefined : version
+    if (version === undefined) return undefined
+    const top = this.#accepted[0]
+    if (version === null) return top !== undefined && (this.#d.state.protocolMax(gen) ?? 0) < top ? undefined : null
+    if (!this.#accepted.includes(version)) return undefined
+    if (top !== undefined && version < top && (this.#d.state.protocolMax(gen) ?? 0) < top) return undefined
+    return version
   }
 
   #port() {
@@ -585,7 +594,7 @@ export class RunnerCore<B> {
           const info = ProtocolInfo.parse(await res.json())
           const version = negotiateVersion(info, this.#accepted)
           this.#peerAccepted = info.accepted
-          this.#d.state.setProtocol(gen, version)
+          this.#d.state.setProtocol(gen, version, this.#accepted[0])
           if (version === null) this.#log({ event: 'protocol_mismatch', gen })
           return version
         }
@@ -645,11 +654,18 @@ export function sqlRunnerState(sql: SqlStorage): RunnerState {
     gen: () => get('gen') ?? 0,
     setGen: gen => set('gen', gen),
     protocol: gen => get(`protocol:${gen}`),
-    setProtocol: (gen, version) => {
+    protocolMax: gen => get(`protocol_max:${gen}`) ?? undefined,
+    setProtocol: (gen, version, workerMax) => {
       // Only the current generation's answer is kept.
-      sql.exec("DELETE FROM runner_state WHERE key LIKE 'protocol:%' AND key != ?", `protocol:${gen}`)
-      if (version === undefined) del(`protocol:${gen}`)
-      else set(`protocol:${gen}`, version)
+      sql.exec("DELETE FROM runner_state WHERE (key LIKE 'protocol:%' OR key LIKE 'protocol_max:%') AND key NOT IN (?, ?)", `protocol:${gen}`, `protocol_max:${gen}`)
+      if (version === undefined) {
+        del(`protocol:${gen}`)
+        del(`protocol_max:${gen}`)
+      } else {
+        set(`protocol:${gen}`, version)
+        if (workerMax === undefined) del(`protocol_max:${gen}`)
+        else set(`protocol_max:${gen}`, workerMax)
+      }
     },
     exitReported: () => get('exit_reported') ?? 0,
     setExitReported: gen => set('exit_reported', gen),
