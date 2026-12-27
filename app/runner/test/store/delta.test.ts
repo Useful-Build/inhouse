@@ -71,7 +71,7 @@ describe('the adapter', () => {
   })
 
   // Any stored history (ids anywhere, counters any), any clock against it (behind, equal or ahead, moving forward): the
-  // run's parts come after every stored one, in order, and none is lost. (A plain load doesn't name the last part.)
+  // run's parts come after every stored one, in order, and none is lost.
   it.prop(
     [
       fc.uniqueArray(fc.tuple(fc.integer({ min: 0, max: 50 }), fc.integer({ min: 0, max: 3 })), { minLength: 1, maxLength: 8, selector: ([ms, n]) => `${ms}-${n}` }),
@@ -119,6 +119,17 @@ describe('the adapter', () => {
     await a.store.append(key, [{ type: 'assistant', uuid: 'a1' }])
     expect(await a.checkpoint()).toMatchObject({ ok: true, main: { mainEntries: 4, lastUuid: 'a1', lastUuidIndex: 3 } })
     expect(s.loads).toEqual([{ key }, { key }])
+  })
+
+  it('without delta, a run whose clock is behind the last writer\'s writes after the stored last part', async () => {
+    const egress = fakeEgress()
+    const history = new Map<string, unknown[]>([[partId(T0 + 4, 1), [{ type: 'user', uuid: 'h' }]]])
+    egress.parts.set(JSON.stringify([key.projectKey, key.sessionId, null]), history)
+    const a = createStoreAdapter({ fetch: egress.fetch, proxyUrl: PROXY_URL, now: () => T0 - 1000 })
+    await a.store.load(key)
+    await a.store.append(key, [{ type: 'assistant', uuid: 'a1' }])
+    expect([...history.keys()].sort()).toEqual([partId(T0 + 4, 1), partId(T0 + 5, 1)])
+    expect(egress.entries(key).map((e) => (e as { uuid: string }).uuid)).toEqual(['h', 'a1'])
   })
 })
 

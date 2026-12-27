@@ -67,7 +67,7 @@ async function chat(r2: R2Bucket = bucket, raw: R2Bucket = bucket, listOnly = fa
     const ids = ps.map(o => o.key.slice(prefix.length, -'.json'.length))
     const texts = await Promise.all(ps.map(async o => (await raw.get(o.key))!.text()))
     const inner = (from: number) => texts.slice(from).map(t => t.trim().slice(1, -1).trim()).filter(t => t !== '').join(',')
-    if (after === undefined) return ps.length === 0 ? '{"entries":null}' : `{"entries":[${inner(0)}]}`
+    if (after === undefined) return ps.length === 0 ? '{"entries":null,"last":null}' : `{"last":${JSON.stringify(ids.at(-1))},"entries":[${inner(0)}]}`
     const firstNewer = after === null ? ps.length : ids.findIndex(id => id > after) === -1 ? ps.length : ids.findIndex(id => id > after)
     const fingerprint = { count: firstNewer, digest: await sha(ps.slice(0, firstNewer).map((o, i) => `${ids[i]} ${o.etag}\n`).join('')) }
     if (after === null) return ps.length === 0 ? JSON.stringify({ entries: null, last: null, fingerprint }) : `{"last":${JSON.stringify(ids.at(-1))},"fingerprint":${JSON.stringify(fingerprint)},"entries":[${inner(0)}]}`
