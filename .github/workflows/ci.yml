@@ -2,8 +2,8 @@
 # merge_group trigger serves main's merge queue (on since decision 0028): each queued group runs the whole suite here.
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Eight e2e jobs, an eighth of the suite each by measured
-# time, and the visual job (the visual-desktop project) beside them, each about 6 minutes. A PR into main runs at most 25
-# jobs at once (changes, proof and timings first, then 8 e2e, visual, 4 unit, the 4 test-build legs, runner, hub,
+# time, and the visual job (the visual-desktop project) beside them, each about 6 minutes. A PR into main runs at most 29
+# jobs at once (changes, proof and timings first, then 8 e2e, visual, 8 unit, the 4 test-build legs, runner, hub,
 # ignore-scripts and inventory-lists, with pr-gates beside them; inventory after the unit shards, ci last), well under
 # GitHub Team's 60 concurrent jobs.
 # Proof reuse (never test the same tree twice): a queue group, a push to fleet/** or a dispatch whose exact tree and base
@@ -610,14 +610,14 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  # The unit suite (npm run test:unit) in four shards, one job each: as one job it took 13 to 20 minutes at three Vitest
-  # workers, the longest of most runs. The files of every project are cut in four by measured time (the timings job's
+  # The unit suite (npm run test:unit) in eight shards, one job each: as one job it took 13 to 20 minutes at three Vitest
+  # workers, the longest of most runs. The files of every project are cut in eight by measured time (the timings job's
   # unit numbers; build-support/unit-shard-sequencer.ts, which vitest.config.ts names), every file in exactly one
   # shard; with no timings, by Vitest's hash of their path. Same image and install as e2e. Every run but a docs-only one, the fast set included.
   # ci needs all four, so a failing unit test still fails ci. The count is in three places: the matrix, --shard and the
   # reports the inventory job reads.
   unit:
-    name: unit (${{ matrix.shard }}/4)
+    name: unit (${{ matrix.shard }}/8)
     needs: [changes, proof, timings]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
@@ -629,7 +629,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: app
@@ -653,7 +653,7 @@ jobs:
           UNIT_METRICS_OUT: unit-metrics-${{ matrix.shard }}.json
           UNIT_TIMINGS: unit-timings/timings.json
           PROP_SEED: ${{ github.event_name == 'merge_group' && env.QUEUE_PROP_SEED || '' }}
-        run: node --version && npm run test:unit -- --shard=${{ matrix.shard }}/4 --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs --reporter=./scripts/unit-metrics-vitest-reporter.mjs
+        run: node --version && npm run test:unit -- --shard=${{ matrix.shard }}/8 --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs --reporter=./scripts/unit-metrics-vitest-reporter.mjs
       - name: The shard's test inventory
         if: ${{ !cancelled() }}
         run: node scripts/test-inventory.mjs check unit-inventory-${{ matrix.shard }}.json --require node --require server
@@ -824,7 +824,7 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/unit
       - name: The head's unit ids, from the four shards' reports
-        run: node scripts/test-inventory.mjs normalize "$RUNNER_TEMP"/unit/unit-inventory-{1,2,3,4}.json --out "$RUNNER_TEMP/ids/head/vitest.json"
+        run: node scripts/test-inventory.mjs normalize "$RUNNER_TEMP"/unit/unit-inventory-{1,2,3,4,5,6,7,8}.json --out "$RUNNER_TEMP/ids/head/vitest.json"
       - name: No test removed without a declaration
         run: |
           set -euo pipefail
