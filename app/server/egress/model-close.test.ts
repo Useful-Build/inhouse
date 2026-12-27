@@ -14,6 +14,7 @@
 import { describe, expect, it } from 'vitest'
 import { SUPPORT_NAME } from '../../shared/support-contact.ts'
 import { gatewayUpstream } from './gateway.ts'
+import { FIRST_BYTE_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS } from './model.ts'
 import { handleEgress } from './index.ts'
 import { egressRequest, GRANT, harness, sseFeed, until, NO_CAPTURE } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
@@ -200,6 +201,7 @@ describe('timeouts (failure 5)', () => {
     h.answer = c => new Promise((_r, reject) => c.signal.addEventListener('abort', () => reject(new Error('aborted'))))
   }
   it('no headers in 10 minutes (whole) or 2 minutes (stream): cut, 504, the upstream aborted', async () => {
+    expect(FIRST_BYTE_TIMEOUT_MS).toEqual({ stream: 120_000, whole: 600_000 })
     for (const [body, ms] of [[small, 600_000], [{ ...small, stream: true }, 120_000]] as const) {
       const h = await harness()
       hanging(h)
@@ -216,6 +218,7 @@ describe('timeouts (failure 5)', () => {
     }
   })
   it('a stream silent for 5 minutes: cut, the body errors', async () => {
+    expect(STREAM_IDLE_TIMEOUT_MS).toBe(300_000)
     const h = await harness()
     const feed = sseFeed()
     h.answer = async () => new Response(feed.stream, sse)

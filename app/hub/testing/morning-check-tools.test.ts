@@ -169,6 +169,9 @@ describe('faults reach the hub as failures, and only tools/call meets them (fail
 
 describe('the cases (failure 5)', () => {
   it('has its graded cases, 1 clean and 1 outage case, ids unique and apart from the Shopify set, each on one of its shops', () => {
+    expect(TOOL_META.filter(c => c.group === 'graded')).toHaveLength(9)
+    expect(TOOL_META.filter(c => c.group === 'clean')).toHaveLength(1)
+    expect(TOOL_META.filter(c => c.group === 'outage')).toHaveLength(1)
     const ids = [...META, ...TOOL_META].map(c => c.id)
     expect(new Set(ids).size).toBe(ids.length)
     for (const c of TOOL_META) expect(META.some(m => m.id === c.shop), c.id).toBe(true)

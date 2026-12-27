@@ -743,6 +743,7 @@ describe('a text file past 5,000 tokens: the per-file filter (S-18)', () => {
 
 describe('the full guard at the Stage 2 row cap (S-19)', () => {
   it('the cap is 200,000 rows: one under a full recent table passes a stored-nowhere token, a full one refuses it', async () => {
+    expect(TAINT_MAX_ROWS).toBe(200_000)
     const store = taintStore(db, HASH_KEY, () => BASE_NOW)
     // 199,999 rows seen an hour ago, written straight into the table (synthetic digests).
     const fill = (from: number, count: number) =>

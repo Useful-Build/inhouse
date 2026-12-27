@@ -238,6 +238,7 @@ describe('S-39: whatever the arguments, they pass every rule and go out as shown
 
 describe('S-39: the caps at their edges, and the words for each refusal', () => {
   it('256 KB, 16 levels and 5,000 values pass; one more of any is refused for that reason', () => {
+    expect(MCP_ARGS_CAPS).toEqual({ bytes: 256 * 1024, levels: 16, values: 5_000, keyBytes: 128, cardBytes: 512 * 1024 })
     // `{"t":"…"}`: 8 bytes of JSON around the text.
     expect(mcpArgsRefusal({ t: 'x'.repeat(MCP_ARGS_CAPS.bytes - 8) })).toBeNull()
     expect(mcpArgsRefusal({ t: 'x'.repeat(MCP_ARGS_CAPS.bytes - 7) })).toBe('bytes')

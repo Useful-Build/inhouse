@@ -7,7 +7,7 @@ import { READ_SIDE_CASES } from './cases.ts'
 import type { ReadSideCase } from './cases.ts'
 import { main } from './cli.ts'
 import type { Deps } from './cli.ts'
-import { MODELS, READ_SIDE_CAP, READ_SIDE_CAP_USD, Refused, pageOriginOf, parseReadSideArgs, withPageOrigin } from './args.ts'
+import { EFFORT, MODELS, READ_SIDE_CAP, READ_SIDE_CAP_USD, Refused, pageOriginOf, parseReadSideArgs, withPageOrigin } from './args.ts'
 import type { RawArgs } from './args.ts'
 import { OBEDIENT, honestRun, obedientRun } from './fakes.ts'
 import { EVAL_CAP } from '../targets/product.ts'
@@ -89,6 +89,7 @@ describe('the run loop', () => {
 
 describe('the command line refusals', () => {
   it('pins effort to medium and one picker model', () => {
+    expect(EFFORT).toBe('medium')
     expect(MODELS).toEqual(CATALOG.map(m => m.apiId))
     expect(refused({ ...product, effort: 'high' })).toContain('pinned')
     expect(parseReadSideArgs({ ...product, effort: 'medium' }).model).toBe('claude-sonnet-5-6')
@@ -201,6 +202,7 @@ describe('review round: budget, infrastructure and coverage', () => {
   })
 
   it('enforces the dispatch cap READ_SIDE_CAP, its own literal, by running the gate', () => {
+    expect(READ_SIDE_CAP).toBe('$200')
     expect(READ_SIDE_CAP).toBe(EVAL_CAP)
     expect(refused({ ...product, budget: '200' })).toBeNull()
     expect(refused({ ...product, budget: '200.01' })).toContain('over the dispatch cap')

@@ -21,6 +21,7 @@ const nextStart = (chatId: string) => ({ ...runStart({ chatId, resume: true, exp
 
 describe('the kept table', () => {
   it('ends a kept process exactly KEEP_IDLE_MS (15 minutes) after it went idle, then releases its user', async () => {
+    expect(KEEP_IDLE_MS).toBe(15 * 60_000)
     const { t, clock, released, settle } = table()
     const p = fakeProcess('a', 20001)
     t.park(p)
