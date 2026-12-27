@@ -256,6 +256,15 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
       return r && memberRecord(r)
     },
 
+    /** Which of `ids` are removed people, in one read. */
+    async removedAmong(ids: readonly string[]): Promise<string[]> {
+      if (ids.length === 0) return []
+      const rows = await all<{ id: string }>(db, stmt(
+        `SELECT id FROM members WHERE kind = 'person' AND status = 'removed' AND id IN (${ids.map(() => '?').join(', ')})`, ...ids,
+      ))
+      return rows.map(r => r.id)
+    },
+
     /** Invite: 409 `already_member` while an open row has the email; else re-invite the latest removed row, or a new one. */
     async invite(input: InviteInput, at: At): Promise<{ ok: MemberRecord; reinvited: boolean } | { refused: 'already_member' | 'not_admin' }> {
       const email = input.email.trim().toLowerCase()
