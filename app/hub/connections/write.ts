@@ -8,7 +8,8 @@
 //   (`sdkCallTool` with `mode: 'write', session: null`).
 // - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`, or
 //   `"<hubName> answered with an error"` for a tool that ran and said so) and the server's text parts and
-//   `structuredContent`, cut as a read's answer is (128 KB and the leak check's tokens), as outside data.
+//   `structuredContent`, cut as a read's answer is (128 KB and the leak check's tokens), as outside data. A cut answer
+//   has our note on what was left out after the server's text.
 // - `listWriteToolsMethod` / `writeToolsOp`: reads every confirmed write tool (On or Ask each time) of every live, unpaused connection from
 //   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list, and
 //   keeps every connection together within one answer's room (list-budget.ts: past it, a connection's tools are cut).
@@ -65,13 +66,18 @@ export async function writeTool(ctx: WriteContext): Promise<CallResult> {
   }
 }
 
+/** Our words after a cut write answer: what was left out, said by us rather than written into the server's text. */
+export const WRITE_CUT_NOTE = (moreBytes: number): string => `Inhouse cut this answer because it was too long: ${moreBytes} more ${moreBytes === 1 ? 'byte was' : 'bytes were'} left out.`
+const CUT_NOTE_MAX_BYTES = new TextEncoder().encode(`\n\n${WRITE_CUT_NOTE(Number.MAX_SAFE_INTEGER)}`).byteLength
+
 /**
  * Converts a `connectionCall` write outcome into a `WriteResult`: `ref` is ours (`"<hubName> ran"`), and `result` is the
  * server's answer as a read's is kept (registry/cut.ts `cutConnectionAnswer`: within `WRITE_RESULT_MAX_BYTES` and the
- * leak check's tokens, past them cut with a last line saying how much was left out, never refused): its text parts
- * and its `structuredContent` as JSON (unless a text part already is that JSON), joined by a blank line. Absent when
- * it sent neither. The answer went out already, so one that can't be cut at all keeps the ref alone. The result is
- * outside data: the product hands it to the waiting turn only, framed as such (contract.ts `WriteResult`).
+ * leak check's tokens, past them cut with `cutBytes` saying how much was left out, never refused): its text parts
+ * and its `structuredContent` as JSON (unless a text part already is that JSON), joined by a blank line, and after
+ * our note when it was cut. Absent when it sent neither. The answer went out already, so one that can't be cut at all
+ * keeps the ref alone. The result is outside data: the product hands it to the waiting turn only, framed as such
+ * (contract.ts `WriteResult`).
  */
 export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   if (!call.ok) return { ok: false, error: call.error, sent: call.sent }
@@ -88,11 +94,19 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   // cut sees the answer once and a duplicate never takes room under the cap.
   const structured = call.value.structured
   const echoed = structured !== undefined && texts.includes(JSON.stringify(structured))
-  const cut = cutConnectionAnswer({ texts, ...(structured !== undefined && !echoed ? { structuredContent: structured } : {}), dropped: 0 }, WRITE_RESULT_MAX_BYTES)
+  const answer = { texts, ...(structured !== undefined && !echoed ? { structuredContent: structured } : {}), dropped: 0 }
+  let cut = cutConnectionAnswer(answer, WRITE_RESULT_MAX_BYTES)
   if (cut === null) return { ok: true, value: { ref, ...mark, ...links } }
+  let note = ''
+  if (cut.cutBytes !== undefined) {
+    // The note stands after the server's text, so the cut leaves room for its longest form.
+    cut = cutConnectionAnswer(answer, WRITE_RESULT_MAX_BYTES - CUT_NOTE_MAX_BYTES)
+    if (cut === null) return { ok: true, value: { ref, ...mark, ...links } }
+    note = cut.cutBytes !== undefined ? `\n\n${WRITE_CUT_NOTE(cut.cutBytes)}` : ''
+  }
   const parts = cut.structuredContent !== undefined ? [...cut.texts, JSON.stringify(cut.structuredContent)] : cut.texts
-  const text = parts.join('\n\n')
-  // The cut bounds the answer's JSON, and the joined text is no longer than that.
+  const text = `${parts.join('\n\n')}${note}`
+  // The cut bounds the answer's JSON, the joined text is no longer than that, and the note has its reserved room.
   return { ok: true, value: { ref, ...(text !== '' ? { result: text } : {}), ...mark, ...links } }
 }
 

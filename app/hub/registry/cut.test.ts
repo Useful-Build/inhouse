@@ -1,20 +1,19 @@
 // A connected tool's answer past the cap is cut, never refused whole. Ways it could go wrong:
-//  - a cut answer whose JSON is still over the cap (escapes, multi-byte characters, the cut line itself);
+//  - a cut answer whose JSON is still over the cap (escapes, multi-byte characters, the cutBytes field itself);
 //  - a cut that splits a character (half a surrogate pair), reorders parts or keeps a part that isn't the original's start;
 //  - an answer that fits changed at all, or one over the cap that loses far more than it must;
-//  - the cut line's count not what was left out;
+//  - cutBytes not the bytes left out, or a cut noted in a text part where a server's text could pass for it;
 //  - a dense answer (more ids than the egress's leak check reads) passed on whole, to be refused there.
 import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { resultTokens } from '../../shared/taint/tokens'
-import { capturable, CUT_TOKEN_ROOM, cutConnectionAnswer, cutLine } from './cut'
+import { capturable, CUT_TOKEN_ROOM, cutConnectionAnswer } from './cut'
 import { MAX_RESULT_BYTES, type ConnectionReadAnswer } from './registry'
 
 const enc = new TextEncoder()
 const bytes = (v: unknown) => enc.encode(JSON.stringify(v)).byteLength
 const utf8 = (s: string) => enc.encode(s).byteLength
-const LINE = /^cut here: (\d+) more bytes$/
 /** A string with no lone surrogate (what JSON from a server decodes to). */
 const wellFormed = (s: string) => !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s)
 
@@ -45,20 +44,18 @@ describe('a connection\'s answer (cutConnectionAnswer)', () => {
       const original = [...texts, ...(sc !== undefined ? [JSON.stringify(sc)] : [])]
       const total = original.reduce((n, p) => n + utf8(p), 0)
       if (out === null) {
-        // Only when not even the cut line, alone, fits.
-        expect(bytes({ texts: [cutLine(total)], dropped })).toBeGreaterThan(max)
+        // Only when not even the empty texts with cutBytes, alone, fits.
+        expect(bytes({ texts: [], dropped, cutBytes: total })).toBeGreaterThan(max)
         return
       }
       expect(bytes(out)).toBeLessThanOrEqual(max)
       expect(out.structuredContent).toBeUndefined()
       expect(out.dropped).toBe(dropped)
-      const kept = out.texts.slice(0, -1)
-      keptAreStarts(kept, original)
-      for (const k of kept) expect(wellFormed(k)).toBe(true)
-      const more = LINE.exec(out.texts.at(-1)!)
-      expect(more).not.toBeNull()
-      expect(Number(more![1])).toBe(total - kept.reduce((n, p) => n + utf8(p), 0))
-      expect(Number(more![1])).toBeGreaterThan(0)
+      keptAreStarts(out.texts, original)
+      for (const k of out.texts) expect(wellFormed(k)).toBe(true)
+      const more = total - out.texts.reduce((n, p) => n + utf8(p), 0)
+      if (more > 0) expect(out.cutBytes).toBe(more)
+      else expect(out.cutBytes).toBeUndefined()
     },
   )
 
@@ -67,9 +64,10 @@ describe('a connection\'s answer (cutConnectionAnswer)', () => {
     const out = cutConnectionAnswer({ texts: [doc], dropped: 0 }, MAX_RESULT_BYTES)!
     expect(bytes(out)).toBeLessThanOrEqual(MAX_RESULT_BYTES)
     expect(bytes(out)).toBeGreaterThan(MAX_RESULT_BYTES - 8)
-    expect(out.texts).toHaveLength(2)
+    expect(out.texts).toHaveLength(1)
     expect(doc.startsWith(out.texts[0]!)).toBe(true)
-    expect(out.texts[1]).toBe(cutLine(utf8(doc) - utf8(out.texts[0]!)))
+    expect(out.texts.join('')).not.toMatch(/cut here/)
+    expect(out.cutBytes).toBe(utf8(doc) - utf8(out.texts[0]!))
   })
 
   it('a cut never ends on half a character', () => {
@@ -100,7 +98,7 @@ describe('#902 round 1: a dense answer is cut to what the leak check reads', () 
     const tokens = resultTokens(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(out) }] } }), { route: 'hub', tool: null })
     expect(tokens.length).toBeLessThanOrEqual(CUT_TOKEN_ROOM)
     expect(tokens.length).toBeGreaterThan(CUT_TOKEN_ROOM - 4)
-    expect(Number(LINE.exec(out.texts.at(-1)!)![1])).toBe(utf8(text) - utf8(out.texts[0]!))
+    expect(out.cutBytes).toBe(utf8(text) - utf8(out.texts[0]!))
   })
 
   it('fits by bytes but holds too many: cut anyway (it would be refused whole at the egress)', () => {
@@ -108,7 +106,8 @@ describe('#902 round 1: a dense answer is cut to what the leak check reads', () 
     expect(bytes({ texts: [text], dropped: 0 })).toBeLessThanOrEqual(MAX_RESULT_BYTES)
     expect(capturable({ texts: [text], dropped: 0 })).toBe(false)
     const out = cutConnectionAnswer({ texts: [text], dropped: 0 }, MAX_RESULT_BYTES)!
-    expect(out.texts.at(-1)).toMatch(LINE)
+    expect(out.cutBytes).toBeGreaterThan(0)
+    expect(out.texts.join('')).not.toMatch(/cut here/)
     expect(capturable(out)).toBe(true)
   })
 

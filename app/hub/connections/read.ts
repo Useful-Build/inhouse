@@ -199,7 +199,7 @@ async function readHeld(ctx: ObjectOpContext, { hubName, args, trustedOnly, budg
     ...(res.value.isError ? { isError: true as const } : {}),
   }
   if (budget) return ok({ ...answer, bytes: res.value.bytes ?? 0 })
-  // a direct read past the cap is cut (its last text part says how much was left out), never refused whole.
+  // a direct read past the cap is cut (its cutBytes field says how much was left out), never refused whole.
   const cut = cutConnectionAnswer(answer, MAX_RESULT_BYTES)
   if (cut === null) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
   // The links and the media ride beside the answer, never in it: a cut answer keeps them (each was a whole value of what
@@ -214,7 +214,7 @@ const ReadSetSchema = z.strictObject({
   tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
 })
 const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS), cut: z.int().min(1).optional() })
-const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), bytes: z.int().min(0).optional() })
+const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), bytes: z.int().min(0).optional(), cutBytes: z.int().min(1).optional() })
 const ReadBytesSchema = z.int().min(0)
 const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone', 'write_now']).nullable()
 
