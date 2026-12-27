@@ -2436,10 +2436,12 @@ Chat: a turn's store check reads only what the turn wrote
             401 and nothing stored, so an earlier attempt's part can't land after the next attempt loaded. A delta load
             counts the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its
             parts up to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load.
-            Either switch off, or a v9 Worker: the full check, one part at a time (and no floor on part ids: a plain
-            load doesn't name the last part)
+            Either switch off, or a v9 Worker: the full check, one part at a time. The plain load names the key's
+            last part too (an additive field absent from a v9 Worker): with the switches off a slow container clock
+            still writes after every stored part; a v9 Worker names no last part, so no floor
   Covered:  server/egress/store-delta.test.ts (the delta load, its paging and order, reading ahead, an empty part, a
-            refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the property
+            refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the plain
+            load's last part, the property
             that the delta check accepts exactly when the full check does with the same checkpoint under lost, doubled,
             reordered and silently dropped appends, another writer's part before or after the last one, a history part
             deleted or rewritten mid-run, part ids less than, equal to and greater than the last one, and a loaded
