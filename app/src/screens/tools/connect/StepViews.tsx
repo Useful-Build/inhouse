@@ -83,8 +83,8 @@ function CallbackField({ address }: { address: string }) {
   return (
     <div className="mt-7">
       <p id="connect-callback-label" className="mb-2 text-sm font-strong">Callback address</p>
-      <div className="flex h-11 items-center gap-2 rounded-lg bg-muted pr-1.25 pl-3.5">
-        <span data-redirect-address aria-labelledby="connect-callback-label" className="min-w-0 flex-1 truncate font-mono text-sm text-foreground">{address}</span>
+      <div className="flex min-h-11 items-center gap-2 rounded-lg bg-muted py-1.25 pr-1.25 pl-3.5">
+        <span data-redirect-address aria-labelledby="connect-callback-label" className="min-w-0 flex-1 font-mono text-sm wrap-anywhere text-foreground">{address}</span>
         <Button variant="outline" size="sm" className="bg-card" onClick={copy}>
           <Icon name={copied === 'yes' ? 'check' : 'content_copy'} size={15} />{copied === 'yes' ? 'Copied' : copied === 'failed' ? "Couldn't copy" : 'Copy'}
         </Button>
