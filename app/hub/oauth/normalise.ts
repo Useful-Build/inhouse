@@ -61,13 +61,10 @@ function safeErrorCode(error: string | null): string {
   return 'server_error'
 }
 
-function parseExpiresIn(raw: unknown): number | undefined {
-  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : undefined
-  if (typeof raw === 'string' && /^\d+(?:\.\d+)?$/.test(raw.trim())) {
-    const n = Number(raw.trim())
-    return Number.isFinite(n) && n > 0 ? n : undefined
-  }
-  return undefined
+/** Seconds as a number or a numeric string; null when it is neither. */
+function parseExpiresIn(raw: unknown): number | null {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+(?:\.\d+)?$/.test(raw.trim()) ? Number(raw.trim()) : NaN
+  return Number.isFinite(n) ? n : null
 }
 
 /**
@@ -107,8 +104,15 @@ export function normaliseTokenBody(status: number, text: string, retryMs?: numbe
     scope = parseGrantedScopes(json.scope).join(' ')
   }
 
-  const refreshToken = typeof json.refresh_token === 'string' && json.refresh_token.length > 0 ? json.refresh_token : undefined
-  const expiresIn = parseExpiresIn(json.expires_in)
+  // Absent or null says nothing. A value we can't read is refused: dropped, the token would read as never expiring, or
+  // the old refresh token would be kept after the server replaced it.
+  const rawRefresh = json.refresh_token ?? undefined
+  if (rawRefresh !== undefined && typeof rawRefresh !== 'string') return { ok: false, status, error: null, ...retry }
+  const refreshToken = rawRefresh !== undefined && rawRefresh.length > 0 ? rawRefresh : undefined
+  const rawExpires = json.expires_in ?? undefined
+  const seconds = rawExpires === undefined ? undefined : parseExpiresIn(rawExpires)
+  if (seconds === null) return { ok: false, status, error: null, ...retry }
+  const expiresIn = seconds !== undefined && seconds > 0 ? seconds : undefined
 
   return {
     ok: true,
