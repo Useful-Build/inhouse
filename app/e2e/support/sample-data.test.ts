@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest'
 import { demoCodeText, mockSource, sampleFiles, sampleJson as json } from './sample-reads.js'
 import { stepOf } from '../../shared/step-label.ts'
+import { DEFAULT_JOB_BUDGET_USD } from '../../shared/contract/settings-table.ts'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -169,6 +170,81 @@ test("Data: every seeded answer names its own trace, and its steps and seconds a
   // All chats is newest first by a real time.
   const ats = chats.map(c => offsetMin(c.at))
   expect(ats).toEqual([...ats].sort((a, b) => b - a))
+})
+
+test("Data: the demo's job timelines fit the job engine", () => {
+  type RawStep = { kind: string }
+  type RawTrace = { durationSeconds: number; cost: { minor: number; currency: string }; steps: RawStep[] }
+  const traces = json('traces.json').traces as Record<string, RawTrace>
+  type RawMsg = { id: string; role: string; text?: string; trace?: string; at: string; turnId: string }
+  type RawJob = { state: string; outcome: string | null; startedAt: string; deadlineAt: string; endedAt: string | null; cost: { minor: number } | null }
+  const chats = json('jobs.json').chats as Record<string, { job: RawJob | null; messages: RawMsg[] }>
+  const bad: string[] = []
+  const fail = (chat: string, why: string) => bad.push(`${chat}: ${why}`)
+  const carryOn = 'Your Inhouse agent carried on with this task by itself.'
+  for (const [chat, { job, messages }] of Object.entries(chats)) {
+    if (!job) continue
+    for (let i = 1; i < messages.length; i++) {
+      if (offsetMin(messages[i]!.at) < offsetMin(messages[i - 1]!.at)) fail(chat, `message ${messages[i]!.id} is stamped before the one before it`)
+    }
+    type Turn = { id: string; startAt: number; endAt: number; trace: string; carriesOn: boolean }
+    const turns: Turn[] = []
+    let current: Turn | null = null
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i]!
+      if (m.role === 'user') {
+        current = { id: m.turnId, startAt: offsetMin(m.at), endAt: offsetMin(m.at), trace: '', carriesOn: false }
+        turns.push(current)
+      } else if (m.role === 'event') {
+        if (m.text !== carryOn) fail(chat, `unexpected event text in turn ${m.turnId}`)
+        const prev = messages[i - 1]
+        if (!prev || prev.role !== 'agent') fail(chat, `carry-on note ${m.id} has no answer before it`)
+        else if (prev.at !== m.at) fail(chat, `carry-on note ${m.id} is ${offsetMin(m.at) - offsetMin(prev.at)} min after the answer before it`)
+        const last = turns.at(-1)
+        if (!last) fail(chat, `carry-on note ${m.id} has no turn before it`)
+        else last.carriesOn = true
+        current = { id: m.turnId, startAt: offsetMin(m.at), endAt: offsetMin(m.at), trace: '', carriesOn: false }
+        turns.push(current)
+      } else if (m.role === 'agent') {
+        if (!current) fail(chat, `answer ${m.id} has no turn`)
+        else {
+          const trace = (m.trace ?? '').split(' ')[0]!
+          if (current.trace && current.trace !== trace) fail(chat, `turn ${current.id} names two traces`)
+          if (!current.trace) current.trace = trace
+          current.endAt = Math.max(current.endAt, offsetMin(m.at))
+        }
+      }
+    }
+    const firstUser = messages.find(m => m.role === 'user')
+    if (!firstUser || offsetMin(firstUser.at) !== offsetMin(job.startedAt)) fail(chat, "the job didn't start with the person's message")
+    for (const [i, turn] of turns.entries()) {
+      const tr = traces[turn.trace]
+      if (!tr) { fail(chat, `turn ${turn.id} has no trace`); continue }
+      const steps = tr.steps.filter(s => s.kind !== 'root').length
+      const seconds = (turn.endAt - turn.startAt) * 60
+      if (Math.abs(seconds - tr.durationSeconds) > 60) fail(chat, `turn ${turn.id} spans ${seconds}s but its trace ran ${tr.durationSeconds}s`)
+      const carriesOn = i === 0 || turn.carriesOn || (job.state === 'running' && i === turns.length - 1)
+      if (carriesOn) {
+        if (i === 0 && tr.durationSeconds < 60) fail(chat, `first turn ${turn.id} ran ${tr.durationSeconds}s, not minutes`)
+        const bySteps = steps >= 10 && tr.durationSeconds >= 60
+        const byCut = tr.durationSeconds >= 25 * 60
+        if (!bySteps && !byCut) fail(chat, `turn ${turn.id} carries on after ${steps} steps and ${tr.durationSeconds}s`)
+      }
+    }
+    const lastAt = job.endedAt === null ? messages.at(-1)!.at : job.endedAt
+    const spanMin = offsetMin(lastAt) - offsetMin(job.startedAt)
+    if (spanMin > turns.length * 25) fail(chat, `the job runs ${spanMin} min across ${turns.length} turns, over the 25-min cut`)
+    if (job.endedAt !== null && messages.at(-1)?.at !== job.endedAt) fail(chat, `the job ended at ${job.endedAt} but its last message is at ${messages.at(-1)?.at}`)
+    if (job.cost) {
+      const spent = sum(turns.map(t => traces[t.trace]?.cost.minor ?? 0))
+      if (job.state === 'ended' && spent !== job.cost.minor) fail(chat, `its traces cost ${spent} minor but the job cost ${job.cost.minor}`)
+      if (job.state === 'running' && spent > job.cost.minor) fail(chat, `its traces cost ${spent} minor, more than the running job's ${job.cost.minor}`)
+      if (job.outcome === 'budget' && job.cost.minor !== Math.round(DEFAULT_JOB_BUDGET_USD * 100)) {
+        fail(chat, `a budget-stopped job cost ${job.cost.minor} minor, not the ${DEFAULT_JOB_BUDGET_USD} dollar job limit`)
+      }
+    }
+  }
+  expect(bad).toEqual([])
 })
 
 test('Data: PO-1187, the stuck-orders window, the cap and Slack each have one value', () => {

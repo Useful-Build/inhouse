@@ -9,6 +9,8 @@ import { Icon } from './index'
 export type Disclosure = {
   id: string
   title: string
+  /** The title's id, when content elsewhere names the section (`aria-labelledby`). */
+  titleId?: string
   /** Small mono text beside the title (a file's path). */
   hint?: string
   /** What the section holds, built each time it opens. */
@@ -29,7 +31,7 @@ export function Disclosures({ label, items }: { label: string; items: Disclosure
           <AccordionTrigger className={TRIGGER}>
             <Icon name="description" size={20} className="flex-none text-foreground-3" />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">
-              <span className="min-w-0 text-pretty">{item.title}</span>
+              <span id={item.titleId} className="min-w-0 text-pretty">{item.title}</span>
               {item.hint && <span className="min-w-0 font-mono text-xs font-normal break-all text-muted-foreground">{item.hint}</span>}
             </span>
           </AccordionTrigger>

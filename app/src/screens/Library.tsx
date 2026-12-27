@@ -280,7 +280,7 @@ export function Library() {
 
       <section ref={filesArea} aria-label={title} className={phone ? 'min-w-0 flex-1' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
         {uploadInputEl}
-        <PageHeader title={title} truncate description={inDeleted ? KEPT_FOR : undefined} actions={phone || empty ? (uploadButton ?? undefined) : <>
+        <PageHeader title={title} truncate={place !== 'all'} description={inDeleted ? KEPT_FOR : undefined} actions={phone || empty ? (uploadButton ?? undefined) : <>
           <Select label="Sort" value={sort} options={SORTS} onChange={v => setSort(v as Sort)} minWidth={120} />
           <Segmented label="View" value={view} options={VIEWS} onChange={setView} />
           {selectButton}
@@ -297,7 +297,7 @@ export function Library() {
         )}
         {!phone && !empty && (
           // On desktop the tab bar is a nav row's 36px, level with the selected place beside it.
-          <Segmented label="File type" value={tab} onChange={pickTab} className="mt-3.5 h-9 w-fit max-w-full self-start"
+          <Segmented label="File type" value={tab} onChange={pickTab} className="mt-3.5 min-h-9 w-fit max-w-full flex-none flex-wrap self-start *:min-h-7.5"
             options={TABS.map(([k, t]) => [k, <>{t}{!loading && <> <span className="font-book text-muted-foreground tabular-nums">{count(k)}</span></>}</>] as [Tab, ReactNode])} />
         )}
 

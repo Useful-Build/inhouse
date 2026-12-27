@@ -285,6 +285,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
     // The browser's close code, under the upgrade's request id (no span is held open for the socket's life).
     withSpan('socket.close', { 'inhouse.request_id': this.hub.requestIdOf(ws) ?? undefined, 'inhouse.close_code': code, 'inhouse.by': 'client' }, () => undefined)
+    this.hub.closed(ws)
   }
   // A socket's error is logged under the request that opened it; the runtime closes the socket itself.
   async webSocketError(ws: WebSocket, error: unknown): Promise<void> {
