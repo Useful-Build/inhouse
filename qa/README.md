@@ -1,12 +1,12 @@
 # Live QA journeys
 
-Reusable flows for the global `live-qa` skill (`~/.agents/skills/live-qa`), one journey per file: `aside repl` JavaScript with the skill's `qa` helper in scope, role, label and text locators only, each under about 100 s. `VERIFY.md` §5 decides where each journey runs. Each runs at one stage only, the cheapest that can prove it:
+Reusable flows for the global `live-qa` skill (`~/.agents/skills/live-qa`), one journey per file: `aside repl` JavaScript with the skill's `qa` helper in scope, role, label and text locators only, each under about 100 s. `VERIFY.md` §5 decides what runs where. Live QA runs once, on house, after each house release:
 
-- `qa/preview/` runs on a PR's preview (the demo build: fake data, no sign-in): what the demo shows.
+- `qa/preview/` was written for a PR's preview (the demo build: fake data, no sign-in). It runs there only when Wasim asks. `look-and-feel.js` also runs on house after each release.
 - The PR sandbox has no live-qa: Aside can't sign in there and there's no live model. CI's Playwright E2E proves those product flows on seeded data.
 - `qa/house/` runs on house after each house release: what needs a real model, real vendors or real store data.
 
-live-qa needs Aside on Wasim's Mac. These never run on fleet or cloud runners (`needs-local`).
+live-qa needs Aside on Wasim's Mac. These never run on cloud runners (`needs-local`).
 
 ## Run them
 
@@ -35,6 +35,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `preview/approvals-page.js` | the list and the open request, three like requests on one answer with one left out, moving, opening and answering from the keyboard, a refund always on its own |
 | | `preview/first-check.js` | day one waits for Shopify and not a time, then "Starting soon", then live progress tool by tool with what was found so far |
 | `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
+| | `preview/look-and-feel.js@1440`, `@1100` | The same sweep as on the preview, on house's real data. Read-only |
 | | `house/library-previews.js` | PDF and deck cards in Library draw their previews (an image that loaded), with no CSP or blob error in the console. Read-only
 | | `house/tools-catalog.js` | Tools lists all 12 open catalog connectors with logos (connected ones under Connected), never a Connect for a closed entry; a catalog entry's Connect dialog opens and is closed without continuing; the first frames never offer Connect for a connected tool. Read-only
 | `chat` | `house/chat-answer.js` | A real answer streams, finishes and survives a reload (the one real-answer check) |

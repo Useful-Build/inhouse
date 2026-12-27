@@ -7,7 +7,7 @@
 //        durations <dir> --run <id> --out <timings>
 //                                     every unit-metrics-<n>.json under <dir> (that run's artifacts), as per-file ms; a
 //                                     run whose metrics have no fileTimes writes a timings file that says so
-//   2. each `unit (n/4)` job runs vitest with --shard=n/4 and UNIT_TIMINGS=<timings>; the sequencer vitest.config.ts
+//   2. each `unit (n/8)` job runs vitest with --shard=n/8 and UNIT_TIMINGS=<timings>; the sequencer vitest.config.ts
 //      names (build-support/unit-shard-sequencer.ts) plans every shard and runs its own. With no times, a ::warning::
 //      and Vitest's hash split.
 // Env: GITHUB_REPOSITORY, GITHUB_TOKEN (actions: read), GITHUB_API_URL, GITHUB_OUTPUT.
