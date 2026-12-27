@@ -2,8 +2,15 @@
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { PurchaseOrderArgsSchema, PurchaseOrderInputSchema } from './operations/purchase-order-create.ts'
+import { OPERATIONS } from './operations/index.ts'
+import { DraftOrderArgsSchema } from '../packs/ecommerce-shopify/operations/shopify-draft-order-create.ts'
+import { OrderTagsArgsSchema } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
+import { RefundArgsSchema } from '../packs/ecommerce-shopify/operations/shopify-refund-create.ts'
 import { ACTION_WORDS } from '../egress/action-words.ts'
+import { fixStepsTool } from '../egress/fix-steps.ts'
 import { failedJson, outcomeOf } from './hub-call.ts'
+import { RECORD_FIELDS } from './invalid-args-words.ts'
 import { FAILED_TEXT, failedForAgent, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
 
 const Schema = z.strictObject({
@@ -49,6 +56,61 @@ describe('invalidArgsText', () => {
   it('has no em dash and no Oxford comma, and the fallback still says what to do', () => {
     for (const t of [words({ ...good, tag: '' }), REFUSAL_TEXT.invalid_args]) expect(t).not.toMatch(/—|,[^,.]+, (?:and|or) /)
     expect(REFUSAL_TEXT.invalid_args).toBe('Some details of that action aren’t valid, so nothing was asked or sent. Check each one against the action’s description and propose it again.')
+  })
+})
+
+describe('invalidArgsText never echoes the model\u2019s own words', () => {
+  it('stops naming fields at a record: every name under one is the model\u2019s', () => {
+    const inCall = z.strictObject({ arguments: z.record(z.string(), z.array(z.strictObject({ n: z.int() }))) }).safeParse({ arguments: { madeUpKey: [{ n: 'x' }] } })
+    expect(invalidArgsText(inCall.error!.issues)).toContain('(arguments.(a field)[0].(a field) is missing or isn’t a number)')
+    expect(invalidArgsText([{ code: 'custom', path: ['steps', 0, 'args', 'madeUpKey'], message: 'x' }])).toContain('(steps[0].args.(a field) isn’t valid)')
+  })
+
+  it('never prints a custom message it doesn\u2019t list, even one worded like a rule', () => {
+    const built = z.string().superRefine((v, ctx) => ctx.addIssue({ code: 'custom', message: `The name ${v} is taken` }))
+    const read = z.strictObject({ name: built }).safeParse({ name: 'madeup' })
+    expect(invalidArgsText(read.error!.issues)).toContain('(name isn’t valid)')
+    expect(invalidArgsText([{ code: 'custom', path: ['name'], message: 'constructor' }])).toContain('(name isn’t valid)')
+  })
+
+  it('lists every record field of the schemas whose failures it words', () => {
+    const found = new Set<string>()
+    const walk = (node: unknown, name: string) => {
+      if (typeof node !== 'object' || node === null) return
+      const o = node as Record<string, unknown>
+      if (typeof o.additionalProperties === 'object') return void found.add(name)
+      for (const [key, child] of Object.entries(o.properties ?? {})) walk(child, key)
+      walk(o.items, name)
+      for (const branch of [o.anyOf, o.oneOf, o.allOf]) if (Array.isArray(branch)) for (const b of branch) walk(b, name)
+    }
+    const schemas = [...Object.values(OPERATIONS).map(o => o.args), PurchaseOrderInputSchema]
+    // Both sides: a preprocessed or transformed schema shows its fields on one side only.
+    for (const s of schemas) for (const io of ['input', 'output'] as const) walk(z.toJSONSchema(s, { io, unrepresentable: 'any' }), '(root)')
+    walk(fixStepsTool().inputSchema, '(root)')
+    expect([...found].sort()).toEqual([...RECORD_FIELDS].sort())
+  })
+
+  const line = { lineItemId: 'gid://shopify/LineItem/1', quantity: 1 }
+  const refund = { orderId: 'gid://shopify/Order/1', lines: [line], amount: { minor: 1, currency: 'USD' }, restock: false, notifyCustomer: false }
+  const variant = 'gid://shopify/ProductVariant/1'
+  const ordered = { variantId: variant, sku: null, title: 't', quantity: 1000, unitCost: Number.MAX_SAFE_INTEGER }
+  const order = 'gid://shopify/Order/1'
+  it.each<[string, z.ZodType, unknown]>([
+    ['lines isn’t valid: each product once', PurchaseOrderInputSchema, { lines: [{ variant_id: variant, quantity: 1 }, { variant_id: variant, quantity: 1 }] }],
+    ['the whole request isn’t valid: the total is too large', PurchaseOrderArgsSchema, { supplier: 's', currency: 'USD', expectedOn: '2026-01-01', lines: [ordered] }],
+    ['tags[0] isn’t valid: no surrounding space', OrderTagsArgsSchema, { orderIds: [order], tags: [' a'] }],
+    ['tags isn’t valid: each tag once', OrderTagsArgsSchema, { orderIds: [order], tags: ['a', 'A'] }],
+    ['orderIds isn’t valid: each order once', OrderTagsArgsSchema, { orderIds: [order, order], tags: ['a'] }],
+    ['lines isn’t valid: each variant once', DraftOrderArgsSchema, { lines: [{ variantId: variant, quantity: 1 }, { variantId: variant, quantity: 1 }] }],
+    ['lines isn’t valid: each line once', RefundArgsSchema, { ...refund, lines: [line, line] }],
+    ['amount.currency isn’t valid: not a currency', RefundArgsSchema, { ...refund, amount: { minor: 1, currency: 'ZZQ' } }],
+    ['lines isn’t valid: refund at least one line or the shipping', RefundArgsSchema, { ...refund, lines: [] }],
+    ['restock isn’t valid: nothing to restock', RefundArgsSchema, { ...refund, lines: [], shippingMinor: 1, restock: true, restockLocationId: 'gid://shopify/Location/1' }],
+    ['restockLocationId isn’t valid', RefundArgsSchema, { ...refund, restockLocationId: 'gid://shopify/Location/1' }],
+    ['lines isn’t valid: each line says restockAs with a restock, and only then', RefundArgsSchema, { ...refund, lines: [{ ...line, restockAs: 'return' }] }],
+  ])('keeps a schema\u2019s own rule word for word: %s', (said, schema, args) => {
+    const read = schema.safeParse(args)
+    expect(invalidArgsText(read.error!.issues)).toContain(`(${said})`)
   })
 })
 
