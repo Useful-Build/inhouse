@@ -220,16 +220,17 @@ function nextStarting(v: ChatView): ChatView {
  * A held end (`pendingEnd`) shows before an event that settles it without a job: the next turn starting, the run
  * finishing, or another turn's job starting. Its own `job.started` drops it; every other event leaves it held.
  */
-const settlesWithoutJob = (ev: ChatEvent, turnId: string): boolean =>
+const settlesWithoutJob = (ev: ChatEvent, turnId: string, budgetWait: boolean): boolean =>
   ev.type === 'turn.started' || ev.type === 'run.finished' || (ev.type === 'job.started' && ev.rootTurnId !== turnId)
   // Another turn's cancel shows that turn's question: a cancel this early (a pause, a deleted chat) means no job either,
   // and the held end goes first, where the stored history has it.
   || (ev.type === 'turn.cancelled' && ev.turnId !== turnId)
-  // So does another turn's failure: the server starts none before the held one is settled, so one that fails at its start tells the same.
-  || (ev.type === 'turn.finished' && ev.outcome === 'failed' && ev.turnId !== turnId)
+  // So does another turn's failure: the server starts none before the held one is settled, so one that fails at its start tells the same,
+  // and so does one that ends however it does after its start was put off for the budget.
+  || (ev.type === 'turn.finished' && (ev.outcome === 'failed' || budgetWait) && ev.turnId !== turnId)
 
 export function reduce(v: ChatView, ev: ChatEvent, at: Instant, runId = ''): ChatView {
-  if (v.pendingEnd !== null && settlesWithoutJob(ev, v.pendingEnd.turnId)) {
+  if (v.pendingEnd !== null && settlesWithoutJob(ev, v.pendingEnd.turnId, v.budgetWait)) {
     v = { ...v, messages: upsert(v.messages, v.pendingEnd.message), pendingEnd: null }
   }
   return step(v, ev, at, runId)

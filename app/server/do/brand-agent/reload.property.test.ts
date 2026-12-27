@@ -36,6 +36,9 @@ const smallPrint = (line: string) => (/^t_[^ ]+\.[qf] /.test(line) ? line.replac
 
 /** What a known fault leaves out of the comparison: messages one side doesn't have, and turns that stand elsewhere. */
 interface Allowed { unsaid: string[]; misplaced: string[] }
+/** Whether an answer was being written at the event `seq` of the turn's run, as its events told an open tab. */
+const answering = (seq: string) => `EXISTS (SELECT 1 FROM events s WHERE s.run_id = turns.run_id AND s.seq < ${seq} AND json_extract(s.json, '$.type') = 'turn.started'
+  AND NOT EXISTS (SELECT 1 FROM events f WHERE f.run_id = s.run_id AND f.turn_id = s.turn_id AND f.seq > s.seq AND f.seq < ${seq} AND json_extract(f.json, '$.type') IN ('turn.finished', 'turn.cancelled')))`
 /**
  * Where a reload differs and shouldn't: a fault in the product, each held to the turns it happens to and shown by a
  * script that fails without its line. Once one is fixed, its script says so here and its entry goes.
@@ -59,10 +62,11 @@ const KNOWN_FAULTS: { sees: string; turns: string; allows: (turnId: string) => P
     says: /the order differs/,
   },
   {
-    // The open tab showed the question when it was starting, and a message never moves once it is in the thread.
-    sees: 'a message that went back to waiting for money stands above a newer one that was answered before it',
-    turns: `gen > 1 AND started_at_ms IS NOT NULL
-      AND EXISTS (SELECT 1 FROM turns a WHERE a.run_id = turns.run_id AND a.ord > turns.ord AND a.pos_from < turns.pos_from)`,
+    // Nothing was being answered, so the open tab showed it as starting: it had gone back to wait for money, or the turn before
+    // it still held the place. Then a newer one went first, and a message never moves once it is in the thread.
+    sees: 'a message about to be answered stands above a newer one that went before it',
+    turns: `source IN ('person', 'fix') AND EXISTS (SELECT 1 FROM turns a WHERE a.run_id = turns.run_id AND a.ord > turns.ord AND a.pos_from < turns.pos_from
+      AND NOT ${answering('(SELECT MIN(seq) FROM events WHERE run_id = a.run_id AND turn_id = a.turn_id)')})`,
     allows: turnId => ({ misplaced: [turnId] }),
     script: [SEND, { do: 'refuse the next start', why: 'budget_busy' }, { do: 'end', how: 'broken_output' }, { ...SEND, prio: 'later' }, SEND],
     says: /the order differs/,
@@ -70,10 +74,8 @@ const KNOWN_FAULTS: { sees: string; turns: string; allows: (turnId: string) => P
   {
     // The turn before it has ended and only its runner still holds the place, so the open tab shows the message as starting; the server never claimed it.
     sees: 'a message stopped right after the turn before it ended leaves the thread, with its question',
-    turns: `source = 'person' AND claimed_at_ms IS NULL AND outcome IN ('stopped', 'interrupted') AND 'turn.finished' = (
-      SELECT json_extract(e.json, '$.type') FROM events e JOIN turns a ON a.turn_id = e.turn_id AND a.started_at_ms IS NOT NULL
-        WHERE e.run_id = turns.run_id AND json_extract(e.json, '$.type') IN ('turn.started', 'turn.finished')
-          AND e.seq < (SELECT MAX(seq) FROM events WHERE run_id = turns.run_id AND turn_id = turns.turn_id) ORDER BY e.seq DESC LIMIT 1)`,
+    turns: `source = 'person' AND claimed_at_ms IS NULL AND outcome IN ('stopped', 'interrupted')
+      AND NOT ${answering('(SELECT MAX(seq) FROM events WHERE run_id = turns.run_id AND turn_id = turns.turn_id)')}`,
     allows: turnId => ({ unsaid: [`${turnId}.u`, `${turnId}.x`] }),
     script: [SEND, { do: 'wait', ms: 120_000 }, { do: 'wait', ms: 120_000 }, SEND, { do: 'stop', late: false }],
     says: /a message differs/,
@@ -207,6 +209,8 @@ const FIXED: Move[][] = [
   [SEND, SEND, { do: 'stop', late: true }, { do: 'reload' }, { do: 'ask', card: 'after it' }],
   // A stopped answer's end line, held while the answer could still become a job, came under the next turn's failure.
   [SEND, { do: 'server turn', source: 'fix' }, { do: 'refuse the next start', why: 'model_off' }, { do: 'interrupt' }],
+  // So it did when the next turn went back to waiting for money.
+  [SEND, { do: 'refuse the next start', why: 'budget_busy' }, { do: 'server turn', source: 'fix' }, { do: 'interrupt' }, { do: 'stop', late: false }],
   // A job that ended while it waited on its question went on as running in an open tab.
   [SEND, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'in the turn' }, { do: 'pause' }],
 ]
