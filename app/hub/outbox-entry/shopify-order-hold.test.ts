@@ -199,16 +199,24 @@ describe('a store with only some of the permissions', () => {
     const r = await w.hold(9002)
     expect(r).toMatchObject({ ok: false, sent: 'no' })
     expect(missingScopeOf(errorOf(r).code, errorOf(r).message)).toBe(lacks)
-    expect(w.fake.writes).toEqual([])
     expect(refusal(await w.hold(9005))).toBe('already_held')
     expect(refusal(await w.hold(9003))).toBe('nothing_to_hold')
+    // Our hold already on the part it may write to: the other is refused by the permission's name, never as already on hold.
+    Object.assign(w.parts(9002)[has === MERCHANT ? 0 : 1]!, { status: 'ON_HOLD', holds: [{ id: HOLD(500), handle: 'inhouse', ours: true }] })
+    const again = await w.hold(9002)
+    expect(missingScopeOf(errorOf(again).code, errorOf(again).message)).toBe(lacks)
+    expect(w.fake.writes).toEqual([])
   })
 
   it('a visible part whose shipper can\'t be told is left alone while a permission is missing', async () => {
+    // The order's only part is one this grant could write to, but the answer doesn't say so.
     const w = world(MERCHANT, 'read_third_party_fulfillment_orders')
-    expect(await w.hold(9002)).toMatchObject({ ok: false, sent: 'no' })
-    expect(w.parts(9002).map(p => p.status)).toEqual(['OPEN', 'OPEN'])
-    expect(await world().hold(9002)).toMatchObject({ ok: true })
+    const r = await w.hold(9001)
+    expect(r).toMatchObject({ ok: false, sent: 'no' })
+    expect(missingScopeOf(errorOf(r).code, errorOf(r).message)).toBe(THIRD_PARTY)
+    expect(w.fake.writes).toEqual([])
+    w.fake.scope.push(THIRD_PARTY)
+    expect(await w.hold(9001)).toMatchObject({ ok: true })
   })
 
   it('with neither, nothing is asked of the store', async () => {
@@ -316,7 +324,7 @@ describe('what a real store answers to the lookup', () => {
 
   it.each<[string, (b: Body) => void, string]>([
     ['a field refused beside the rest of the order', b => { b.errors = [denied(['order', 'x'])] }, 'upstream unavailable: lookup ACCESS_DENIED'],
-    ['the whole order refused', b => { b.data = { order: null, shipments: null }; b.errors = [denied(['order'])] }, 'upstream rejected the request: lookup ACCESS_DENIED'],
+    ['the whole order refused', b => { b.data!.order = null; b.errors = [denied(['order', 'fulfillmentOrders'])] }, 'upstream rejected the request: lookup ACCESS_DENIED'],
     ['a query that costs too much', b => { b.data = null; b.errors = [gql(undefined, 'MAX_COST_EXCEEDED')] }, 'upstream unavailable: lookup MAX_COST_EXCEEDED'],
     ['an error whose code isn\'t a plain name', b => { b.data = null; b.errors = [gql(undefined, 'undefinedField example-write'), gql(undefined)] }, 'upstream unavailable: lookup uncoded'],
     ['the shipments refused beside an error of the order\'s', b => { b.errors = [denied(['shipments']), gql(['order'], 'INTERNAL_SERVER_ERROR')] }, 'upstream unavailable: lookup INTERNAL_SERVER_ERROR'],
@@ -330,6 +338,19 @@ describe('what a real store answers to the lookup', () => {
       expect(lookupStep(errorOf(r))).toBe(message.slice(message.indexOf('lookup')))
     }
     expect(w.fake.writes).toEqual([])
+  })
+
+  it('a permission taken away since the grant: the next try names it, though the shipments still answer', async () => {
+    const w = looking(b => {
+      w.fake.scope = [...SHOPIFY_WRITE_SCOPES]
+      b.data!.order = null
+      b.errors = [denied(['order', 'fulfillmentOrders'])]
+      expect(b.data!.shipments).not.toBeNull()
+    })
+    expect(await w.hold(9001)).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })
+    const next = await w.hold(9001)
+    expect(missingScopeOf(errorOf(next).code, errorOf(next).message)).toBe(MERCHANT)
+    expect(w.fake.issuedTokens).toHaveLength(2)
   })
 
   it('only a lookup\'s own words are a step', () => {

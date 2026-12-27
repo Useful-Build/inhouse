@@ -34,7 +34,7 @@
 import { z } from 'zod'
 import type { WriteResult } from '../../../../index/contract'
 import { hubError } from '../../../../index/errors'
-import { writeErr, type MutationDoc } from '../provider'
+import { writeErr, type LookupDoc } from '../provider'
 import { PART_ALREADY_SHIPPED, REF_MAX } from '../../../../../shared/order-part'
 import { rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
 
@@ -132,7 +132,7 @@ const refuse = (detail: string): LookupVerdict<never> => ({ ok: false, result: {
 const lacks = (scope: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('scope_mismatch', `missing ${scope}`), sent: 'no' } })
 const unread = (step: 'shape' | 'more_parts'): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_unavailable', `lookup ${step}`), sent: 'no' } })
 
-const partsDoc = (a: { orderId: string }): MutationDoc => ({ query: ORDER_PARTS_QUERY, variables: { id: a.orderId, ...PAGES }, optionalRoot: 'shipments' })
+const partsDoc = (a: { orderId: string }): LookupDoc => ({ query: ORDER_PARTS_QUERY, variables: { id: a.orderId, ...PAGES }, optionalRoot: 'shipments' })
 
 /** The order with its open parts, or why nothing is sent. More parts than one page can't all be seen, so none is touched. */
 function readOrder(data: Record<string, unknown>, orderId: string): LookupVerdict<{ order: Order; open: Part[] }> {

@@ -100,12 +100,14 @@ async function withDeadline<T>(ms: number, onDeadline: () => T, fn: (signal: Abo
 const DEFINITE_GQL_REFUSALS = new Set(['ACCESS_DENIED', 'BAD_REQUEST', 'INVALID', 'GRAPHQL_VALIDATION_FAILED', 'GRAPHQL_PARSE_FAILED'])
 
 /** One mutation document: its text and its variables (built by an operation in `ops/`, never from upstream text). */
-export type MutationDoc = {
-  query: string
-  variables: Record<string, unknown>
-  /** A query's root field that only adds words to the answer: an error inside it leaves it null and fails nothing else. */
-  optionalRoot?: string
-}
+export type MutationDoc = { query: string; variables: Record<string, unknown>; optionalRoot?: never }
+
+/**
+ * A document that changes nothing. `optionalRoot` is a root field that only adds words to the answer: an error inside it
+ * fails nothing else, and its value never counts as something that ran. Only a query's text may name one, and
+ * `MutationDoc` can't: a mutation's root left out of that count could read as `sent: 'no'` after it ran.
+ */
+export type LookupDoc = MutationDoc | { query: `query ${string}`; variables: Record<string, unknown>; optionalRoot: string }
 
 /** The transport's answer: the response's `data` object (the operation reads it), or a finished WriteResult. */
 export type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult }
@@ -133,14 +135,14 @@ export function throttleWaitMs(extensions: unknown): number | undefined {
 /**
  * Sends one mutation document to the write shop's Admin GraphQL endpoint. Never retries. The transport's own failures
  * (status, version, size, JSON, top-level errors) are finished here; a 200 with a `data` object goes back for the
- * operation to read. A top-level error answer is `sent: 'no'` only when no root field of the document has a value
+ * operation to read. A top-level error answer is `sent: 'no'` only when no root field but `optionalRoot` has a value
  * (Shopify ran none of it) and every error carries a known pre-execution code.
  */
 export function postMutation(
   upstream: Upstream,
   config: ShopifyConfig,
   token: string,
-  doc: MutationDoc,
+  doc: LookupDoc,
   timeoutMs: number = WRITE_TIMEOUT_MS,
 ): Promise<MutationAnswer> {
   return withDeadline(
@@ -155,7 +157,7 @@ const fail = (code: HubErrorCode, sent: 'no' | 'unknown', detail?: string, retry
   result: writeErr(code, sent, detail, retryAfterMs),
 })
 
-async function post(upstream: Upstream, config: ShopifyConfig, token: string, doc: MutationDoc, signal: AbortSignal): Promise<MutationAnswer> {
+async function post(upstream: Upstream, config: ShopifyConfig, token: string, doc: LookupDoc, signal: AbortSignal): Promise<MutationAnswer> {
   let res: Response
   try {
     res = await upstream(
@@ -222,7 +224,7 @@ async function post(upstream: Upstream, config: ShopifyConfig, token: string, do
     // A partial result (errors next to any root field's value) means part of the document may have run: never
     // `sent: 'no'` then.
     const noMutationResult = body.data === undefined || body.data === null
-      || (typeof body.data === 'object' && !Array.isArray(body.data) && Object.values(body.data as Record<string, unknown>).every(v => v == null))
+      || (typeof body.data === 'object' && !Array.isArray(body.data) && Object.entries(body.data as Record<string, unknown>).every(([root, v]) => v == null || root === doc.optionalRoot))
     // A definite `'no'` needs every error to carry a known code: an uncoded error beside one could be anything.
     const allCoded = codes.length === errors.length
     if (codes.includes('THROTTLED')) {
