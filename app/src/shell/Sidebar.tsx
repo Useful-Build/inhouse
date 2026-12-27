@@ -16,6 +16,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { itemOf, mac, SHORTCUTS, SIDEBAR } from './nav'
 import type { NavDef } from './nav'
 import { TAP } from '../ui/fields'
+import { gateOf } from '../screens/list-gate'
 
 // The account row while its menu is open: it holds its hover look (open is hover, never selected).
 const OPEN_ROW = 'data-[state=open]:bg-side-hover data-[state=open]:text-foreground'
@@ -130,6 +131,7 @@ export function Sidebar() {
   // The chats started in this browser wait for the list too: mixed in early, they showed other titles and moved as the
   // server's rows sorted in around them. The demo keeps no snapshot: its list is local.
   const listLoading = ctx.data.resources.chat.status === 'loading' || ctx.data.resources.meta.status === 'loading'
+  const listFailed = ctx.data.resources.chat.status === 'error'
   // The Pinned group arrives with the list: while it loads, its height is held with quiet rows for the last count read
   // here (the same label and row heights), so Recent tasks doesn't move when the pins land.
   const member = ctx.data.resources.meta.status === 'ready' && ctx.data.meta.currentUser.id
@@ -240,14 +242,21 @@ export function Sidebar() {
             {heldPins ? <ChatRowsLoading count={heldPins} /> : pinned.map(chatRow)}
           </div>
         )}
-        {/* No tasks yet (day one, or every one deleted): no heading over an empty list. */}
-        {(chats.length > 0 || listLoading) && (
+        {/* No tasks yet (day one, or every one deleted): no heading over an empty list. A list that couldn't be read is not
+            one, so it says so. */}
+        {(chats.length > 0 || listLoading || listFailed) && (
           <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
             <span className="mono-label">Recent tasks</span>
           </div>
         )}
         {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
         <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
+        {listFailed && (
+          <div role="status" className="flex flex-none items-center gap-1 pl-2.5 text-sm text-muted-foreground">
+            Couldn't load your tasks.
+            <Button variant="link" size="sm" className="h-8 px-1 text-xs font-medium" onClick={gateOf(ctx.data, 'chat').onRetry}>Retry</Button>
+          </div>
+        )}
         {(chats.length > 0 || listLoading) && <>
         <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
         {listLoading && saved.length === 0 && <ChatRowsLoading />}

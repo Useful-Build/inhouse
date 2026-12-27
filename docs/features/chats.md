@@ -772,7 +772,13 @@ Lists while read, after a failed read (U-03, U-04, U-05)
             page's "nothing here" words show only when its own list is read and empty; a failed read says so with Retry,
             and Retry reads it again; the bell shows two quiet skeleton rows ("Loading notifications" to a screen
             reader) while its list is read; the composer shows no "No model yet" while models are read and none is known
-            (Send waits; models already known, as in the demo's Loading scenario, send as usual); a stored chat, and a
+            (Send waits; models already known, as in the demo's Loading scenario, send as usual), and says "Couldn't load
+            your models." with Retry when they can't be read; the sidebar says "Couldn't load your tasks." with Retry; no
+            page says the spending limit is reached before the usage is read; a settings page shows the counts and
+            choices of its lists (members, saved lines, skills, models, this month's spend, the audit log's "No changes
+            yet") once they're read, and Slack notifications keeps its own page while the tools are; Activity
+            says when today's drafts couldn't load; a link to a skill or a file keeps its address while the list can't
+            be read, and Retry opens it; a stored chat, and a
             chat the address names that the list doesn't hold (yet), shows a quiet loading state in the thread's rhythm (a
             question, a steps line, three lines of text) from the first frame after the open until its history is in,
             never the new-task screen (nor while its first turn is still to begin: nothing is stored yet, and its run has shown
@@ -786,7 +792,9 @@ Lists while read, after a failed read (U-03, U-04, U-05)
             still fails the read, and is skipped live; a routine's Last runs has a small skeleton; the trace window opens at once with "Loading the steps…", and a
             failed read offers Retry (not kept for good); an answer's steps are read when its row comes near the view;
             Activity's empty words show only when neither its action rows nor its lines show anything
-  Covered:  src/state/derive.first-day.test.ts (incl. a property over list states), src/screens/chat/traces.test.ts,
+  Covered:  src/App.sweep.missing.test.ts (every page with each of its answers held, failed and given again: nothing false,
+            and Retry brings the page back), src/App.sweep.test.ts (every page over every kind of answer the server may
+            give: no crash, broken value or raw code), src/state/derive.first-day.test.ts (incl. a property over list states), src/screens/chat/traces.test.ts,
             e2e/real/list-states.spec.ts, e2e/activity-empty.spec.ts, e2e/no-persona.spec.ts (the bell's skeleton and a
             send in the Loading scenario); a gone or deleted chat: src/state/chat-known.test.ts, src/state/chat-open.test.ts,
             e2e/real/start-errors.spec.ts; a first turn still to begin: src/screens/chat/fix-opens.test.ts;

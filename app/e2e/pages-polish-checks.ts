@@ -116,7 +116,8 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       // The audit log.
       await go(page, '#/settings/team-audit')
       await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible()
-      await expect(page.locator('main')).toContainText(firstDay ? 'No changes yet. Changes to settings, rules and members appear here.' : 'Loading audit log.')
+      if (firstDay) await expect(main).toContainText('No changes yet. Changes to settings, rules and members appear here.')
+      else await expect(main.locator('[data-list-loading]')).toBeVisible()
       await expect.poll(() => noSideways(page)).toBe(true)
       expect(errors, errors.join('\n')).toEqual([])
     })

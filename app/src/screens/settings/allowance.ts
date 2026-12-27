@@ -29,13 +29,17 @@ export const mayEditNotify = (can: Can | undefined): boolean => !!can?.editBrand
 /** Whether a row's Remove button shows: the key the row names (a channel: `editBrandSettings`), else a member's removal. */
 export const showsRemove = (row: Row, can: Can | undefined): boolean => !!row.remove && can?.[row.remove.can ?? 'remove'] !== false
 
-/** The lists a settings page reads, so a failed read says what couldn't load. */
+/** The lists a settings page stands on: it says so while one is read, and what couldn't load when a read fails. */
 export function pageResources(tab: string): ResourceKey[] {
   switch (tab) {
     case 'team-members': return ['members']
     case 'team-audit': return ['audit']
     case 'team-data': return ['members']
     case 'you-memory': case 'team-memory': return ['memory']
+    case 'team-agent': return ['memory', 'skills']
+    case 'team-modes': return ['models']
+    case 'team-spend': return ['usage']
+    case 'team-slack': return ['tools']
     default: return []
   }
 }

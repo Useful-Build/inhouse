@@ -22,6 +22,7 @@ import { SearchBox, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, rememberTrigger, restoreFocus } from '../ui/dialogs'
 import { ListGate } from '../ui/list-state'
+import { LoadError } from '../ui/retry'
 import { gateOf } from './list-gate'
 import { goRoutine } from './routine-route'
 
@@ -60,6 +61,8 @@ export function Activity() {
   ])
   // The open row is looked up in every row, not just the shown ones, so a search typed behind the sheet doesn't close it.
   const openRow = open ? all.find(r => r.key === open) : undefined
+  // Today's drafts are lines here too, so a page without them says so.
+  const drafts = gateOf(ctx.data, 'problems')
   // "Nothing here" only when neither the lines nor the actions show anything, and not while the actions are read.
   const empty = filter === 'all' ? 'Nothing yet. Lines show here once your Inhouse agent starts working.' : 'Nothing has been changed yet.'
 
@@ -76,6 +79,7 @@ export function Activity() {
           ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}".</EmptyState>
           : <EmptyState className="mt-6">{empty}</EmptyState>)}
       </ListGate>
+      {drafts.state === 'error' && <LoadError what="today's drafts" error={drafts.error} onRetry={drafts.onRetry} />}
       {actions.around}
       {days.map(day => (
         <section key={day.label} aria-label={day.label}>
