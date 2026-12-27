@@ -183,6 +183,19 @@ test('added', () => {})
     expect(r.stdout).toBe('')
   })
 
+  test('fails when the base version of a changed test file cannot be read', () => {
+    const root = tempRepo()
+    write(root, 'app/src/example.test.ts', "it('kept', () => {})\nit('removed', () => {})\n")
+    const base = commit(root, 'base')
+    write(root, 'app/src/example.test.ts', "it('kept', () => {})\n")
+    const head = commit(root, 'head')
+    const blob = git(root, 'rev-parse', `${base}:app/src/example.test.ts`)
+    rmSync(path.join(root, '.git/objects', blob.slice(0, 2), blob.slice(2)))
+    const r = removed(root, base, head)
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain(`git show ${base}:app/src/example.test.ts failed`)
+  })
+
   test('passes when each removed title has a line added to app/test-removals.txt in the range', () => {
     const root = tempRepo()
     write(root, 'app/test-removals.txt', '# Declared test removals\n')

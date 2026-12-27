@@ -305,9 +305,10 @@ function commitExists(root, sha) {
   return r.status === 0
 }
 
+// Read from the tree, which every checkout has. CI's checkout has no old file contents, so asking for the file itself
+// would download it, and a failed download would read as "no such file" and hide the tests removed from it.
 function fileExistsAt(root, sha, repoPath) {
-  const r = spawnSync('git', ['cat-file', '-e', `${sha}:${repoPath}`], { cwd: root, encoding: 'utf8' })
-  return r.status === 0
+  return git(root, ['ls-tree', '--name-only', sha, '--', repoPath]) !== ''
 }
 
 function vitestEntries(root, sha, testInfo, repoPath) {
