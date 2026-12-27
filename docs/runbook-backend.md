@@ -70,6 +70,14 @@ sees the new value and doesn't re-arm. The container then sleeps after its 10 id
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
 
+## A file card shows no sheet or page count
+
+The root logs `file_uncounted` for each saved workbook or PDF whose card will show no count, with the run's `protocol` and
+`why`: `protocol` (counted, but the run speaks a version below 12, so the count was left out) or `unread` (the file
+couldn't be counted: a locked or broken one, or the count hit a limit). After a deploy an active object keeps the old code
+for up to [5 minutes](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/), so
+`protocol` lines are expected in that window and while a container on the older image still runs.
+
 ## Kept session processes (`SESSION_KEEP`)
 
 **What.** After a clean turn the chat's session process stays alive for 15 minutes and takes the chat's next message, if

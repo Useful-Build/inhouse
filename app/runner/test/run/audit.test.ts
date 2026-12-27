@@ -138,6 +138,17 @@ describe("a saved file's parts on the wire (v12)", () => {
     expect(events.flatMap((e) => (e.type === 'file_saved' ? [e.parts] : []))).toEqual([parts])
     expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
   })
+
+  it.each([
+    ['parts', 12, []],
+    ['parts', 11, ['protocol']],
+    ['parts-unread', 12, ['unread']],
+  ])('the root logs why a saved workbook has no count (%s at v%i): %j', async (prompt, version, whys) => {
+    const runId = `t_log-${prompt}-v${version}`
+    await postRun(root, runStart({ prompt, runId, chatId: `chat-log-${prompt}-v${version}` }), version)
+    // The whole line: no file name in it.
+    expect(root.logs.filter((l) => l.type === 'file_uncounted' && l.runId === runId)).toEqual(whys.map((why) => ({ type: 'file_uncounted', runId, protocol: version, why })))
+  })
 })
 
 describe("a new chat's title on the wire (v9)", () => {
