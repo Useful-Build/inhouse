@@ -14,6 +14,7 @@ const skillFile = (name: string) => readFileSync(new URL(`../../runner/image/plu
 const descriptionOf = (name: string) => /^description: (.*)$/m.exec(skillFile(name))![1]!
 const ARTICLE = 'article[aria-labelledby="skill-instructions"]'
 const RAIL = 'aside[aria-label="About this skill"]'
+const EXAMPLE = "Turn last week's sales into a one-page PDF."
 
 /** Watches the document from its first byte: how often the instructions' article is removed, where the side rail's left edge has been, and each `[data-page-loading]` that appears after `reset`. */
 const WATCH = () => {
@@ -66,9 +67,14 @@ test("Opening a skill: the instructions appear once and stay, the page reads rou
 
   await row.click()
   await expect(page.getByRole('heading', { level: 1, name: 'pdf', exact: true })).toBeVisible()
-  // The layout is whole before the instructions arrive: the label is there, and the rail.
-  await expect(page.getByText('Instructions', { exact: true })).toBeVisible()
+  // The layout is whole before the instructions arrive: the How it works row is there, and the rail. The instructions
+  // stay folded (no code in the page) until it is opened.
+  const how = page.getByRole('button', { name: 'How it works' })
+  await expect(how).toBeVisible()
+  await expect(how).toHaveAttribute('aria-expanded', 'false')
   await expect(page.locator(RAIL)).toBeVisible()
+  await expect(page.locator(ARTICLE)).toHaveCount(0)
+  await how.click()
   await expect(page.locator(ARTICLE)).toContainText('PDF files')
   await expect.poll(() => reads.page).toBe(1)
   // Nothing reads the list on the way in, so no answer of it can land on the instructions.
@@ -82,6 +88,8 @@ test("Opening a skill: the instructions appear once and stay, the page reads rou
   await expect(row).toBeVisible()
   await page.evaluate(() => (window as unknown as { skillWatch: Watched }).skillWatch.reset())
   await page.getByRole('main').getByRole('button', { name: 'word', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'word', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'How it works' }).click()
   await expect(page.locator(ARTICLE)).toContainText('Word documents')
   const second = await watched(page)
   expect(second.removed).toBe(0)
@@ -92,11 +100,13 @@ test("Opening a skill: the instructions appear once and stay, the page reads rou
 test("A skill's page says only the skill's own words and the page's fixed labels", async ({ page, context }) => {
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/skills/pdf')
+  await page.getByRole('button', { name: 'How it works' }).click()
   await expect(page.locator(ARTICLE)).toContainText('PDF files')
+  await expect(page.locator('[data-skill-try]')).toHaveAttribute('aria-label', `Ask: Use the "pdf" skill: ${EXAMPLE}`)
   const words = await ownWords(page)
   const allowed: (string | RegExp)[] = [
     'Skills', 'pdf', descriptionOf('pdf'), /^Changed on [A-Z][a-z]{2} \d{1,2}(, \d{4})?\.$/, 'Try in a task',
-    'Instructions', 'Made by', 'Inhouse', 'Who can change it',
+    'How it works', EXAMPLE, 'Made by', 'Inhouse', 'Who can change it',
   ]
   const stray = words.filter(w => !allowed.some(a => (typeof a === 'string' ? a === w : a.test(w))))
   expect(stray, 'text on the page that is not the skill\'s own words or a fixed label').toEqual([])
@@ -104,4 +114,35 @@ test("A skill's page says only the skill's own words and the page's fixed labels
   expect(words).toContain(descriptionOf('pdf'))
   // "Made by" is said once: in the side rail, not again under the title.
   expect(words.filter(w => /made by|by inhouse/i.test(w))).toEqual(['Made by'])
+})
+
+test("a skill's references wait for its instructions, and an opened reference stays in view", async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  const refs = [{ path: 'references/seasonal-demand.md', title: 'Seasonal demand', body: '# Seasonal demand\n\nSales climb from March.' }]
+  const long = '# PDF files\n\n' + Array.from({ length: 80 }, (_, i) => `## Part ${i + 1}\n\nA long paragraph of instructions so the card grows well past the loading placeholder and the viewport.`).join('\n\n')
+  await page.route(url => url.pathname === '/api/skills', async route => {
+    const res = await route.fetch()
+    const list = await res.json() as { n: string; references?: unknown[] }[]
+    list.find(s => s.n === 'pdf')!.references = refs
+    await route.fulfill({ status: res.status(), contentType: 'application/json', body: JSON.stringify(list) })
+  })
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route(url => url.pathname === '/api/skills/pdf', async route => {
+    await held
+    const res = await route.fetch()
+    const read = await res.json() as Record<string, unknown>
+    await route.fulfill({ status: res.status(), contentType: 'application/json', body: JSON.stringify({ ...read, body: long, references: refs }) })
+  })
+  await open(page, 'admin', '#/skills/pdf')
+  await expect(page.getByRole('heading', { level: 1, name: 'pdf', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^References/ })).toHaveCount(0)
+  const ref = page.getByRole('button', { name: /Seasonal demand/ })
+  await expect(ref).toHaveCount(0)
+  release()
+  await expect(page.getByRole('heading', { name: /^References\s*·\s*1$/ })).toBeVisible()
+  await ref.click()
+  const region = page.getByRole('region', { name: /Seasonal demand/ })
+  await expect(region).toContainText('Sales climb from March.')
+  await expect(region).toBeInViewport()
 })

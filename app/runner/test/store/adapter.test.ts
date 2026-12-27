@@ -277,6 +277,27 @@ describe('checkpoint and repair', () => {
   })
 })
 
+describe('a closed question', () => {
+  const call = (id: string) => ({ type: 'assistant', uuid: `a-${id}`, parentUuid: 'u-0', message: { content: [{ type: 'tool_use', id }] } })
+  const rows = (answered: boolean) => [
+    { type: 'user', uuid: 'u-0' },
+    call('toolu_q'),
+    { type: 'attachment', uuid: 'deferral', parentUuid: 'a-toolu_q' },
+    ...(answered ? [{ type: 'user', uuid: 'answer', parentUuid: 'deferral', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_q' }] } }] : []),
+    { type: 'user', uuid: 'u-1', parentUuid: 'u-0' },
+  ]
+
+  it.each([
+    ['unanswered: the call and what follows it on its branch are left out of the load', false, ['u-0', 'u-1']],
+    ['answered after all (it has a result): nothing is left out', true, ['u-0', 'a-toolu_q', 'deferral', 'answer', 'u-1']],
+  ])('%s', async (_, answered, loaded) => {
+    const egress = fakeEgress()
+    await createStoreAdapter({ fetch: egress.fetch, proxyUrl: PROXY_URL }).store.append(key, rows(answered))
+    const a = createStoreAdapter({ fetch: egress.fetch, proxyUrl: PROXY_URL, dropCalls: ['toolu_q'] })
+    expect((await a.store.load(key))!.map((e) => e.uuid)).toEqual(loaded)
+  })
+})
+
 describe('partId', () => {
   it.prop([fc.array(fc.tuple(fc.integer({ min: 0, max: 5 }), fc.integer({ min: 1, max: 3 })), { minLength: 2, maxLength: 50 })])(
     'parts sort in append order while the clock and the counter move forward',

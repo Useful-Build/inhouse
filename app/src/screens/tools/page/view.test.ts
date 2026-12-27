@@ -211,6 +211,12 @@ describe('the App row of a sign-in', () => {
   test('a login server with no registration that signed in with no ID held has an app whose ID is not known', () => {
     expect(appRowOf(sign(), true)).toBe('unshown')
   })
+  test('the recorded client source decides where no ID is held: only a hand-registered app has a row', () => {
+    for (const clientSource of ['cimd', 'registered', 'saved'] as const) expect(appRowOf(sign({ clientSource }), true)).toBeNull()
+    expect(appRowOf(sign({ clientSource: 'app' }), true)).toBe('unshown')
+    // A server that takes registrations and refused ours still signs in with the team's own app.
+    expect(appRowOf(sign({ clientSource: 'app', destinations: { ...NO_REG, registration: 'https://auth.kestreldesk.com/register' } }), true)).toBe('unshown')
+  })
   test('no row: not signed in yet, a server that registers us, one our ID page signs in at alone, a key or no sign-in', () => {
     expect(appRowOf(sign(), false)).toBeNull()
     expect(appRowOf(sign({ destinations: { ...NO_REG, registration: 'https://auth.kestreldesk.com/register' } }), true)).toBeNull()

@@ -45,6 +45,11 @@ describe('live words', () => {
     expect(t?.state).toBe('writing')
   })
 
+  test('a block sent again from its start takes the place of what is held, and goes on from there', () => {
+    const t = withFrames(undefined, [text(0, 0, 'Hel'), text(0, 0, 'Hello'), text(0, 5, ' there')])
+    expect(words(t)).toEqual(['Hello there'])
+  })
+
   test('a block that starts anywhere but 0 never shows', () => {
     expect(words(withFrames(undefined, [text(0, 3, 'lo')]))).toEqual([])
   })

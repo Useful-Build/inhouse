@@ -364,7 +364,7 @@ function decodePercentOnce(s: string): string {
 
 /** Decodes base64 or base64url (with or without `=` padding) to UTF-8; a dangling sixth-bit character is dropped. */
 function decodeBase64(s: string): string | null {
-  let std = s.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/')
+  let std = trimTrailingChars(s, '=').replace(/-/g, '+').replace(/_/g, '/')
   if (std.length % 4 === 1) std = std.slice(0, -1)
   if (std.length < 4) return null
   try {

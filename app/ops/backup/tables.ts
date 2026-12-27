@@ -122,8 +122,10 @@ export const TABLE_RULES: readonly TableRule[] = [
   // 0941: a row per fact of each variant, a row per day, and a row per variant the check read. A big catalogue passes
   // 10,000, and an upsert moves the only time columns, so the two by variant are read by key.
   { name: 'product_supply', orderBy: ['variant_id', 'fact'], mode: 'paged', createdColumn: null, after: ['members'] },
+  { name: 'supplier_supply', orderBy: ['supplier', 'fact'], mode: 'paged', createdColumn: null, after: ['members'] },
   { name: 'stock_sales_days', orderBy: ['local_date'], mode: 'snapshot', maxRows: SNAPSHOT_MAX_ROWS },
   { name: 'stock_levels', orderBy: ['variant_id'], mode: 'paged', createdColumn: null },
+  { name: 'stock_out_days', orderBy: ['day_key'], mode: 'paged', createdColumn: 'read_at_ms' },
   // 0944: an order is updated when it closes, and its lines' stock when an earlier order of the same product comes in.
   // Both are bounded by the order's number, which only rises, so a line is never read without its order.
   { name: 'purchase_orders', orderBy: ['number'], mode: 'paged', createdColumn: 'number', after: ['members'] },
@@ -191,8 +193,8 @@ export const ident = (name: string): string => {
 }
 
 /** D1's own tables: never backed up (the target is migrated to the same level instead). */
-const D1_INTERNAL = /^(?:d1_migrations$|sqlite_|_cf_)/
-const isVirtual = (sql: string) => /^\s*CREATE\s+VIRTUAL\s+TABLE/i.test(sql)
+export const D1_INTERNAL = /^(?:d1_migrations$|sqlite_|_cf_)/
+export const isVirtual = (sql: string) => /^\s*CREATE\s+VIRTUAL\s+TABLE/i.test(sql)
 /** An FTS5 virtual table: the only kind a `derived` entry may name (its shadow tables are skipped with it). */
 const isFts5 = (sql: string) => isVirtual(sql) && /\bUSING\s+fts5\b/i.test(sql)
 

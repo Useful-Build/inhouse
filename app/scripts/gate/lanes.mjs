@@ -61,6 +61,8 @@ const LANE4_PATHS = [
   // The same hub trust folders keep their lane once they move under a pack.
   [/^app\/hub\/packs\/[^/]+\/(?:signin|scope|testing)\//, 'trust boundary: the hub'],
   [/^app\/runner\/src\/(?:guards|proxy)\//, 'trust boundary: the runner'],
+  // The runner's WebFetch deny list. The egress scan only sees hosts added, so a suffix taken out needs the path.
+  [/^app\/shared\/protocol\/webfetch-hosts\.ts$/, 'trust boundary: the runner'],
   [/^app\/shared\/security-headers\.ts$/, 'trust boundary: security headers'],
   [/^app\/public\/_headers$/, 'trust boundary: security headers'],
   [/^app\/vite\.config\.ts$/, 'trust boundary: the build seams'],
@@ -92,6 +94,8 @@ const ROUTES = /^app\/server\/(?:routes|access-matrix)\.ts$/
 const EGRESS_CODE = /^app\/(?:server|hub|runner\/src)\//
 // A write operation keeps its ledger item when it moves under a pack (the pack data that declares its key, and the server's registry of operation entries).
 const WRITE_OPS = /^app\/(?:(?:hub\/connectors\/[^/]+\/write|server\/outbox\/operations|server\/packs\/[^/]+\/operations|hub\/packs\/[^/]+\/write|shared\/packs)\/|server\/packs\/operations\.ts$)/
+/** Type declarations (generated ones quote doc links) and goldens (snapshots of output) fetch nothing. */
+const NEVER_FETCHES = /\.d\.ts$|\/goldens\//
 /** The check scripts folders: existing files there are the referee. */
 const SCRIPTS = /^app\/(?:hub\/|runner\/|runner\/harness\/)?scripts\//
 const PACKAGE_JSON = /(?:^|\/)package\.json$/
@@ -242,14 +246,55 @@ function ciSkip(cond, skipsWhen, name, picked = false) {
 /** The condition before the `?` of the ternary a value sits in (the text after the last `(`, `=`, `,`, `;` or return). */
 const ternaryCondition = before => before.slice(0, before.lastIndexOf('?')).replace(/^[^]*(?:[(=,;]|\breturn\b)/, '').trim()
 
+// ---- Directives -----------------------------------------------------------------------------------------------------
+// A lint disable or @ts-nocheck is live where it starts a comment, so naming one in a string or mid-sentence isn't
+// check-weakening. Missing a live one is the worse mistake: a comment marker is dismissed only when it surely sits in a
+// string, or behind the `//` of a whole-line comment.
+
+const DIRECTIVE = /^(?:(?:oxlint|eslint)-disable|@ts-nocheck\b)/
+/** What a string literal can follow. A backtick first on its line may be closing a template from above. */
+const OPENS_STRING = /(?:[([{,=:+?|&]|=>|\breturn)$/
+/** What can follow a string's closing quote. */
+const AFTER_STRING = /^\s*(?:$|[)\]},;:+.?|&=!]|\/[/*]|(?:as|satisfies)\b)/
+
+/** Whether text[at] surely sits in a string. A `/` outside one (a comment, a regex) or an odd quote leaves it unsure. */
+function inString(text, at) {
+  for (let i = 0; i < at; i++) {
+    if (text[i] === '/') return false
+    if (!'\'"`'.includes(text[i])) continue
+    const before = text.slice(0, i).trimEnd()
+    if (!OPENS_STRING.test(before) && (before || text[i] === '`')) return false
+    const end = skipString(text, i)
+    if (end < 0 || !AFTER_STRING.test(text.slice(end + 1))) return false
+    if (end > at) return true
+    i = end
+  }
+  return false
+}
+
+/** The live directive on an added line, or null. */
+function directiveIn(text) {
+  // The line's own start (a block comment opened above, or `#`), then each `//` and `/*`.
+  const starts = [0]
+  const first = text.trimStart()
+  if (!first.startsWith('//') || first.includes('*/')) {
+    for (const m of text.matchAll(/\/(?=[/*])/g)) if (!inString(text, m.index)) starts.push(m.index)
+  }
+  for (const at of starts) {
+    const found = DIRECTIVE.exec(text.slice(at).replace(/^[\s/*#]*/, ''))
+    if (found) return found[0]
+  }
+  return null
+}
+
 /**
  * Why the new-file line at view[i] weakens a check by skipping, or null. `view` is the hunk's new-file lines (context and
  * added), so a call that spans lines is read with the lines after it.
  */
 export function skipIn(view, i) {
   const text = view[i].text
-  if (/\b(?:oxlint|eslint)-disable/.test(text)) return 'a lint disable comment'
-  if (/@ts-nocheck\b/.test(text)) return 'a @ts-nocheck'
+  const directive = directiveIn(text)
+  if (directive) return directive === '@ts-nocheck' ? 'a @ts-nocheck' : 'a lint disable comment'
   for (const m of text.matchAll(CHAIN)) {
     const members = m[2].split('.').map(s => s.trim()).filter(Boolean)
     const at = members.findIndex(x => SKIP_MEMBERS.has(x) || IF_MEMBERS.has(x))
@@ -524,7 +569,11 @@ const QUOTED = /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g
 const HOST = /^(?:(?:https?|wss?):\/\/)?(?:\*\.|\.)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+([a-z][a-z0-9-]{0,62}))(?::\d+)?(?:[/?#].*)?$/i
 const HOST_LIST = /allowedHosts|\bhosts\b|HOSTS/
 
+/** Slack Web API methods that end like a domain. Exact strings, so a URL or any other `.info` name is still a host. */
+const SLACK_METHODS = new Set(['conversations.info', 'users.info', 'files.info'])
+
 function hostOf(s) {
+  if (SLACK_METHODS.has(s)) return null
   const m = HOST.exec(s)
   if (!m) return null
   if (!/^(?:https?|wss?):\/\//i.test(s) && !TLDS.has(m[2].toLowerCase())) return null
@@ -646,7 +695,7 @@ function scanFile(f, sources) {
         if (!/^\s*--/.test(text) && /\b(?:DROP|RENAME|UPDATE|DELETE)\b/i.test(text)) lane4.push(`irreversible: non-additive migration (line ${line})`)
       }
     }
-    if (EGRESS_CODE.test(f.filename) && productCode) {
+    if (EGRESS_CODE.test(f.filename) && !NEVER_FETCHES.test(f.filename) && productCode) {
       const hostsIn = lines => new Set(lines.flatMap(text => [...text.matchAll(QUOTED)].map(m => hostOf(m[2])).filter(Boolean)))
       const added = hostsIn(hunks.flatMap(h => h.added.map(a => a.text)))
       const removed = hostsIn(hunks.flatMap(h => h.removed))

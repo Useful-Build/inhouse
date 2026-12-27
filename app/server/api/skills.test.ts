@@ -17,7 +17,7 @@ const get = async (path: string) => {
 const page = async (name: string) => {
   const { c } = ctx(stores, personPrincipal('m_skills', 'member'), { method: 'GET', path: `/api/skills/${name}`, params: { name } })
   const res = await readSkill(c as never)
-  return { status: res.status, body: (await res.json()) as { references?: unknown[]; updatedAt: { ms: number }; version?: string } }
+  return { status: res.status, body: (await res.json()) as { body?: string; references?: unknown[]; updatedAt: { ms: number }; version?: string } }
 }
 
 describe('route 79', () => {
@@ -40,7 +40,12 @@ describe('route 79', () => {
     const { body } = await get('/api/skills')
     for (const s of body as { n: string; version?: string }[]) {
       expect(s.version, s.n).toMatch(/^[0-9a-f]{16}$/)
-      expect((await page(s.n)).body.version, s.n).toBe(s.version)
+      const p = await page(s.n)
+      expect(p.body.version, s.n).toBe(s.version)
+      const bytes = new TextEncoder().encode(JSON.stringify({ body: p.body.body, references: p.body.references }))
+      const digest = await crypto.subtle.digest('SHA-256', bytes)
+      const hex = [...new Uint8Array(digest)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('')
+      expect(hex, s.n).toBe(s.version)
     }
   })
   it('refuses a query string', async () => {

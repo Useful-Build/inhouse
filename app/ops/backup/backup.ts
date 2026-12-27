@@ -1,8 +1,8 @@
 // The canonical-table backup to R2 (P8 G1; plan "Design notes", acceptance item 4). C1 calls it nightly.
 // One consistent point: D1 has no read snapshot across queries, so one batch (one transaction,
 // https://developers.cloudflare.com/d1/worker-api/d1-database/ read 2026-11-20) reads every `snapshot` table whole,
-// the max id of every `append_only` table and every applied migration's name. Append-only rows at or below a recorded max
-// can't change after the batch, so paging them afterwards still gives exactly the state at the batch.
+// the max id of every `append_only` table, every applied migration's name and the schema. Append-only rows at or
+// below a recorded max can't change after the batch, so paging them afterwards still gives exactly the state at the batch.
 // Layout: `backups/d1/<backupId>/<table>/<part>.ndjson`, then `backups/d1/<backupId>/manifest.json` last.
 // Derived tables (FTS5 indexes, registry entries with `derived`) aren't copied: the manifest lists them with their
 // source tables, and a restore records them as needing a rebuild.
@@ -14,6 +14,8 @@ import { BackupManifestSchema } from './manifest.ts'
 import type { BackupManifest, TableManifest } from './manifest.ts'
 import { KeySet } from './key-set.ts'
 import { migrationSet } from './migrations.ts'
+import { SCHEMA_SELECT, schemaFingerprint } from './schema.ts'
+import type { SchemaRow } from './schema.ts'
 import { canonicalTables, ident } from './tables.ts'
 import type { TableRule } from './tables.ts'
 
@@ -45,7 +47,8 @@ export async function backup(deps: BackupDeps): Promise<BackupManifest> {
   const cols = (name: string) => columns.get(name) as string[]
   const fks = await foreignKeys(db, rules)
 
-  // The point batch: snapshot tables whole, append-only maxima, each bounded table's point and count, the migration.
+  // The point batch: snapshot tables whole, append-only maxima, each bounded table's point and count, the migrations and
+  // the schema.
   // `paged` and `insert_only` tables are read after it (C1), each bounded by its creation column at its point.
   const snapshotRules = rules.filter(r => r.mode === 'snapshot')
   const appendRules = rules.filter(r => r.mode === 'append_only')
@@ -56,11 +59,13 @@ export async function backup(deps: BackupDeps): Promise<BackupManifest> {
     ...insertRules.map(r => pointSelect(db, r)),
     // Every applied name: the apply order isn't a level, since migrations merge out of number order.
     db.prepare('SELECT name FROM d1_migrations'),
+    db.prepare(SCHEMA_SELECT),
   ])
   const snapshotRows = new Map(snapshotRules.map((r, i) => [r.name, results[i].results as Record<string, unknown>[]]))
   const maxIds = new Map(appendRules.map((r, i) => [r.name, (results[snapshotRules.length + i].results[0] as { max: number }).max]))
   const points = new Map(insertRules.map((r, i) => [r.name, results[snapshotRules.length + appendRules.length + i].results[0] as { point: number; n: number }]))
-  const migrations = migrationSet((results[results.length - 1].results as { name: string }[]).map(r => r.name))
+  const migrations = migrationSet((results[results.length - 2].results as { name: string }[]).map(r => r.name))
+  const schema = await schemaFingerprint(db, results[results.length - 1].results as SchemaRow[])
   const migration = migrations.at(-1)
   if (!migration) throw new BackupError('no_migration', 'd1_migrations is empty')
   for (const [name, rows] of snapshotRows) if (rows.length > SNAPSHOT_MAX_ROWS) throw new BackupError('snapshot_too_large', `${name}: over ${SNAPSHOT_MAX_ROWS} rows`, name)
@@ -114,7 +119,7 @@ export async function backup(deps: BackupDeps): Promise<BackupManifest> {
       sha256: digest.sha256, parts: digest.parts,
     })
   }
-  const manifest = BackupManifestSchema.parse({ format: 1, backupId, takenAtMs: nowMs, migration, migrations, tables, derived })
+  const manifest = BackupManifestSchema.parse({ format: 1, backupId, takenAtMs: nowMs, migration, migrations, schema, tables, derived })
   await bucket.put(backupManifestKey(backupId), JSON.stringify(manifest), json)
   return manifest
 }

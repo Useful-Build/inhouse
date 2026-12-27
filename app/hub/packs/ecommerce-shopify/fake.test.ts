@@ -121,6 +121,17 @@ describe('refusals', () => {
     expect((await post(up2, await token(up2), ORDERS_SEARCH, { first: 1 })).body.errors[0].extensions.code).toBe('RE_RECORD_NEEDED')
   })
 
+  it('status:not_closed lists every order that is not archived, cancelled ones included', async () => {
+    const data = structuredClone(handDataset) as unknown as { orders: { id: string; closedAt?: string | null; cancelledAt: string | null }[] }
+    const [archived, cancelled] = data.orders
+    archived!.closedAt = '2026-11-20T00:00:00Z'
+    cancelled!.cancelledAt = '2026-11-20T00:00:00Z'
+    const up = createShopifyUpstream(data)
+    const { body } = await post(up, await token(up), ORDERS_SEARCH, { first: 250, query: 'status:"not_closed"' })
+    const ids = (body.data.orders.nodes as { id: string }[]).map(n => n.id).sort()
+    expect(ids).toEqual(data.orders.filter(o => o !== archived).map(o => o.id).sort())
+  })
+
   it('a query outside the recorded grammar is a GraphQL error', async () => {
     const up = createShopifyUpstream(handDataset)
     const { body } = await post(up, await token(up), ORDERS_SEARCH, { first: 1, query: 'sku:HX-0013' })

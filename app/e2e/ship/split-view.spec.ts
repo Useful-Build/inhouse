@@ -1,7 +1,7 @@
 // Ship spec for the rest of the open-tools milestone (docs/history/2026-12-07-open-tools-and-chat-fixes.md): files in the
 // split view beside the chat, a deck's slides as a PDF in it, and pages that follow a change made elsewhere with no
 // reload. Its scenes go on from open-tools.spec.ts's S1 to S4, so the milestone's two reels read as one list. Real people
-// on the TEST BUILD (`build=test`): the product Worker alone, as the ship workflow serves it. Desktop 1440x900. Each test
+// on the TEST BUILD (`build=test`): the product Worker and the test hub, as the ship workflow serves them. Desktop 1440x900. Each test
 // is titled `S<n>: ...` (the card before its clip).
 //
 // What runs where. The test build has no container turns, so for S5 to S7 the test plays the server's part only where a

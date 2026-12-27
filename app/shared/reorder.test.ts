@@ -53,6 +53,17 @@ const stock: fc.Arbitrary<StockFacts> = fc.record({ sold: fc.integer({ min: 1, m
 /** Around a year's end, a leap day and both clock changes, and anywhere else. */
 const day = fc.oneof(fc.constantFrom('2026-12-28', '2027-12-31', '2028-02-27', '2027-03-13', '2026-10-31', '2027-11-06'), fc.integer({ min: 0, max: 1500 }).map(n => walk('2026-01-01', n)))
 
+describe('a pace over fewer days', () => {
+  it('is what the card and its sum say', () => {
+    const lead = line('Cap', { sold: 147, available: 0, incoming: 0, days: 7 }, {})
+    const steps = reorderSteps(cardOf([lead]), WORDS)
+    expect(steps.rows.slice(0, 1)).toEqual([{ label: 'Sells a day', value: '21', note: '147 in the 7 days it could sell' }])
+    expect(steps.rows).toContainEqual({ label: 'Needed', value: '924', note: '21 × 44', rule: true })
+    expect(reorderCard(cardOf([line('Cap', { sold: 147, days: 7 }, { deliveryDays: null })]), WORDS).sub).toMatch(/^It sells 21 a day/)
+    expect(() => ReorderSchema.parse(cardOf([lead]))).not.toThrow()
+  })
+})
+
 describe('reorderSum (failures 1 to 4)', () => {
   prop.prop([day, stock, supply], { numRuns: runs('default') })('agrees with the rule worked out by search, and names every fact nobody gave', (today, s, f) => {
     const { need, missing, ...got } = reorderSum(today, s, f)
@@ -65,6 +76,12 @@ describe('reorderSum (failures 1 to 4)', () => {
     expect(reorderSum('2026-11-16', { sold: 294, available: 190, incoming: 108, ordered: 0 }, { supplier: 'Kestrel Supply', deliveryDays: 14, minOrder: 200, packSize: 12, unitCost: { minor: 3850, currency: 'USD' } })).toEqual({
       onWay: 108, daysLeft: 14, runOut: '2026-11-30', orderBy: '2026-11-16', need: 626, quantity: 636, cost: { minor: 2_448_600, currency: 'USD' }, missing: [], due: true, late: false,
     })
+  })
+  it('divides the pace by the days it could sell, in the need and the due date', () => {
+    const facts: Supply = { supplier: null, deliveryDays: 14, minOrder: 1, packSize: 1, unitCost: null }
+    expect(reorderSum('2026-11-16', { sold: 147, available: 0, incoming: 0, ordered: 0, days: 7 }, facts)).toMatchObject({ need: 924, quantity: 924 })
+    expect(reorderSum('2026-11-16', { sold: 80, available: 150, incoming: 0, ordered: 0, days: 4 }, facts)).toMatchObject({ daysLeft: 7, due: true, late: true })
+    expect(reorderSum('2026-11-16', { sold: 80, available: 150, incoming: 0, ordered: 0 }, facts)).toMatchObject({ daysLeft: 26, due: false })
   })
   it('refuses a variant that sold nothing: it has no pace', () => {
     expect(() => reorderSum('2026-11-16', { sold: 0, available: 5, incoming: 0, ordered: 0 }, { supplier: null, deliveryDays: null, minOrder: null, packSize: null, unitCost: null })).toThrow(/nothing sold/)

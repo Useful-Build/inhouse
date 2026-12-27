@@ -8,7 +8,9 @@
 // A fresh deployment can answer its first requests with a 5xx, or not at all, and the same head goes green on the next
 // dispatch. So the first drain is polled until it answers 200, with a deadline, and the
 // deadline fails with the last answer as its reason. A 4xx is the call itself being wrong (sign-in, access), never a
-// slow start, so it fails at once. Every answer is printed, and each phase's time.
+// slow start, so it fails at once. Every answer is printed, and each phase's time. While two Worker versions roll out
+// after a deploy, the settle, undrain and DELETE calls (askPastEdge) also re-ask on an edge page, no answer, or the
+// Worker's own `500 {"error":{"code":"unknown"}}`; any other JSON code is a definite answer and fails at once.
 //
 // Every phase has a deadline, and each call's own timeout is capped at the time left before it (never under
 // `minCallMs`), so a hung call can't carry a phase past its deadline. The deadlines sum to well under the step's
@@ -29,6 +31,23 @@ const isEdgePage = a => {
   if (a.status < 500) return false
   try { JSON.parse(a.body); return false } catch { return true }
 }
+
+/** The Worker's own catch around a `BrandAgent` call that threw while two versions roll out for about 40 s after a deploy. */
+const isUnknown500 = a => {
+  if (a.status !== 500) return false
+  try {
+    const body = JSON.parse(a.body)
+    return body?.error?.code === 'unknown'
+  } catch {
+    return false
+  }
+}
+
+/** Whether an answer is rollout noise to ask again for: no answer, an edge page, or exactly the rollout's 500 unknown. */
+const isRolloutNoise = a => a.error !== undefined || isEdgePage(a) || isUnknown500(a)
+
+/** What a re-asked answer was, for the deadline's error. */
+const noiseOf = a => (a.error !== undefined ? 'no answer' : isUnknown500(a) ? 'the rollout 500 unknown' : 'an edge page')
 
 /** An answer for the log. An error page is shown by its `<title>` (Cloudflare's error code): it sits past any short cut of the body. */
 const show = a => {
@@ -62,14 +81,14 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
     log(`${method} ${path}: ${show(a)} (${now() - start} ms)`)
     return a
   }
-  // `ask`, asked again every `everyMs` while the answer is an edge page (the edge answers HTML 500s for about 40 s after a
-  // deploy, while two Worker versions roll out), until the phase's deadline `by`. Any other answer is returned as it is,
-  // for the caller to judge: a JSON non-200 from the Worker stays fatal at once.
+  // `ask`, asked again every `everyMs` while the answer is rollout noise (no answer, an edge HTML 500 for about 40 s after
+  // a deploy while two Worker versions roll out, or the Worker's own JSON 500 unknown), until the phase's deadline `by`.
+  // Any other answer is returned as it is, for the caller to judge: another JSON code or a 4xx stays fatal at once.
   const askPastEdge = async (method, path, by, what) => {
     for (;;) {
       const a = await ask(method, path, by)
-      if (!isEdgePage(a)) return a
-      if (now() + limits.everyMs > by) throw new WarmError(`${what}: an edge page until the phase's deadline (the last: ${show(a)})`)
+      if (!isRolloutNoise(a)) return a
+      if (now() + limits.everyMs > by) throw new WarmError(`${what}: ${noiseOf(a)} until the phase's deadline (the last: ${show(a)})`)
       await wait(limits.everyMs)
     }
   }

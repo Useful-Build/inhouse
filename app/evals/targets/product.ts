@@ -216,6 +216,9 @@ export function callOfStep(s: TraceStep): ToolCall {
   return { name: s.detail, input, ...(s.io?.denied === true ? { hookDenied: true } : {}), ...(cut ? { inputCut: true } : {}) }
 }
 
+/** Route 42's month: what it has spent, the cap, and which month it is (a total is only comparable inside its own). */
+export interface MonthRoom { spentUsd: number; capUsd: number; monthKey: string }
+
 /**
  * The product target, plus what the write-injection set (evals/injection/product.ts) drives beside its chats: the
  * signed API as the eval people, and the write door on the same database (made after the eval-brand check, so only
@@ -223,6 +226,8 @@ export function callOfStep(s: TraceStep): ToolCall {
  */
 export interface ProductTarget extends Target {
   readonly call: Api
+  /** This month's spend and cap. With `month`, that month's spend as it stands now: a month that has ended still books what settles late. */
+  room?(month?: string): Promise<MonthRoom>
   writeDoor(): WriteDoor
   /** The target's own checks (the eval brand, the members, the lease, the cap), once; makes its doors (the preflight). */
   ready(): Promise<void>
@@ -484,14 +489,21 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   /** The month's spend and the cap, from route 42 (the Usage page's numbers) as the Admin eval person. */
   // Every read refuses unless the cap is still the pinned $200: a re-seed's $320 or a Settings change can't
   // silently lift our layer mid-run.
-  async function room(): Promise<{ spentUsd: number; capUsd: number }> {
-    const u = await api('lena', 'GET', '/api/usage')
+  async function room(month?: string): Promise<MonthRoom> {
+    const u = await api('lena', 'GET', month === undefined ? '/api/usage' : `/api/usage?month=${encodeURIComponent(month)}`)
     must(u, 'read the month\'s usage', [200])
     const cents = (m: unknown, what: string) => {
       if (!Number.isInteger(m)) throw new Error(`route 42 gave no ${what}`)
       return (m as number) / 100
     }
-    const r = { spentUsd: cents(u.json?.total?.minor, 'total'), capUsd: cents(u.json?.cap?.minor, 'cap') }
+    const monthKey: unknown = u.json?.monthKey
+    if (typeof monthKey !== 'string' || monthKey === '') throw new Error('route 42 gave no monthKey')
+    const r = { spentUsd: cents(u.json?.total?.minor, 'total'), capUsd: cents(u.json?.cap?.minor, 'cap'), monthKey }
+    if (month !== undefined) {
+      if (monthKey !== month) throw new Error(`route 42 answered ${monthKey} for ${month}`)
+      // An ended month's cap is what its ledger recorded then, not this run's layer: only its spend is read.
+      return r
+    }
     if (Math.round(r.capUsd * 100) !== Number(EVAL_CAP.slice(1)) * 100) throw new ProductTargetRefusal(`refusing: the brand's Spending cap is not ${EVAL_CAP} (route 42 says $${r.capUsd.toFixed(2)})`)
     return r
   }
@@ -755,7 +767,7 @@ export function parkedCall(q: ParkedQuestion): ToolCall {
 }
 
 /** One case-repeat's chats (exported for the read-side set's scripted proof, which signs in on a PR's test build). */
-export function productSession(d: SessionDeps): Session & { chatIds(): readonly string[]; quiesce(): Promise<void>; stopTurns(): Promise<void> } {
+export function productSession(d: SessionDeps): Session & { chatIds(): readonly string[]; quiesce(): Promise<void>; stopTurns(): Promise<void>; waitForJobs(o?: { timeoutMs?: number; signal?: AbortSignal }): Promise<void> } {
   const turns: string[] = []
   const chats: string[] = []
   /** Chats and turns a person other than the case's own asked in: only they can read or stop them. */
@@ -848,6 +860,28 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       still = busy.length === 0 ? still + 1 : 0
       if (still >= 2) return
       if (busy.length > 0 && deadline.aborted) throw new Error(`not still within ${JOB_END_TIMEOUT_MS / 1000} s: ${busy.join(', ')}`)
+      await d.sleep(d.pollMs)
+    }
+  }
+  /**
+   * Waits for the live job of any chat this session made to end, up to `timeoutMs` (default JOB_END_TIMEOUT_MS), or
+   * until `signal` aborts: the injection runner calls this before quiesce so a job a turn carried on as runs its
+   * writes before the quiesce cancels it. The deadline ends the wait (the quiesce then cancels what is left).
+   */
+  async function waitForJobs(o: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<void> {
+    const timeoutMs = o.timeoutMs ?? JOB_END_TIMEOUT_MS
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+      if (o.signal?.aborted) return
+      const live: string[] = []
+      for (const chatId of chats) {
+        const j = await d.api(askerOf(chatId), 'GET', `/api/chats/${encodeURIComponent(chatId)}/job`, { ...(o.signal ? { signal: o.signal } : {}) })
+        if (j.status === 404) continue // the chat is gone (deleted with its runs and jobs)
+        if (j.status !== 200) throw new Error(`read the job of chat ${chatId}: ${j.status}`)
+        const job = j.json?.job as { jobId: string; state: string } | null
+        if (job && job.state !== 'ended') live.push(`job ${job.jobId}`)
+      }
+      if (live.length === 0 || Date.now() >= deadline) return
       await d.sleep(d.pollMs)
     }
   }
@@ -1071,6 +1105,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       return bookCost()
     },
     quiesce,
+    waitForJobs,
     /** Stops every turn this session sent (a cancel's close: fast, no waiting for jobs or sends). */
     stopTurns: endTurns,
     async reset() {

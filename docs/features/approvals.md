@@ -19,7 +19,8 @@ Approvals: every request in full, two to a row
             answer, a refusal, a new request, a change elsewhere) none takes an answer for half a second, so a double press
             never answers the card that moved under it; it never cuts off someone writing what to change. A card or question
             settled anywhere leaves the page, except the one the person is on (until they go to another), one an answer here
-            was refused for, and one answered here that came back, needs a check or didn't go as approved. "Always allow"
+            was refused for (it says why, also when the person has moved on; a grouped card that isn't there any more keeps its
+            line and leaves the count), and one answered here that came back, needs a check or didn't go as approved. "Always allow"
             also keeps its own notice, and a connect question stays to say what was connected. A live notice adds a new
             request at the end of its section. A failed read says so with Retry, never the empty words. Nothing waiting says
             "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since the page opened
@@ -49,7 +50,8 @@ Approvals: from the keyboard
             from the keyboard it goes on to the next request, after a click it's on none; a card that arrives leaves it
             where it was. Nothing while typing, with a modifier, on a held key, in a dialog or menu, or for an answer the
             card doesn't offer. The card's answers show their keys once one was used. Four answers stay on one line at
-            desktop width, with their keys shown or not; a narrower window may wrap them
+            desktop width, with their keys shown or not, including a connected tool's "Always allow this tool" and in the
+            side sheet; a narrower window may wrap them
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit
@@ -70,11 +72,13 @@ Approvals: a card in its Slack thread (product)
             outbox's own rule for the linked person: a Member on an Admin's card is refused privately. There's no Edit
             and no Always allow in Slack. A second press does nothing more. The same card in the app says beside Change
             something, as a question of the task does, that everyone in the channel can read what comes of it.
+            A connected tool's call done only in part says which part went out and which didn't, in the app too. A card
+            whose message time wasn't saved loses its buttons when someone next presses it.
             An order is named as the store does (#1042), by its id only when its name isn't known.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
             a refund), server/do/brand-agent/asks.test.ts
-  Gaps:     a card whose post Slack took but whose answer was lost, and whose change ended meanwhile, keeps its buttons;
-            nothing can be approved from it.
+  Gaps:     a card whose post Slack took but whose answer was lost, and whose change ended meanwhile, keeps its buttons
+            until someone presses it; nothing can be approved from it.
 
 Approvals: Slack posts follow the post card (demo)
   Path:     Approvals -> the payout or the stuck order -> Approve and post; Settings > Slack notifications; Pause
@@ -194,12 +198,12 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             all of this on its sample cards on the demo clock (`src/agent/mock-actions.ts`), kept across a reload in
             `inhouse.demo.actions.v1` and cleared by Reset demo; its bell carries the outbox's notices (an Admin's
             "Approval waiting" when removing or moving the "members can approve" mark hands a Member's card to the
-            admins, once; "Approval waiting", "A send needs a check", "An approval expired", and "Approval sent back"
+            admins, once; "Approval waiting", "A change needs a check", "An approval expired", and "Approval sent back"
             after a Pause); a brand override with no Slack has no Slack card or permission
   Covered:  server/outbox/operations/operations.test.ts (the tag scope: one key exactly for one tag set, fixed length;
             what Always allow covers), server/outbox/card-details.test.ts (the card's words and limit),
             server/permissions/grants.test.ts (the row's tags from its card), server/permissions/decide.property.test.ts
-            and claim-guard.property.test.ts (another tag set never covered, decide and the claim alike),
+            and server/permissions/claim-guard.property.test.ts (another tag set never covered, decide and the claim alike),
             e2e/real/actions-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
             e2e/ship/approval-card.spec.ts (the demo: Allow once and No in chat, Approvals, and a run report's Drafted approvals),
             e2e/ship/must-fix.spec.ts (the reel: S1 stops the rest of a bulk change, S2 an edited question's card is taken back),
@@ -218,7 +222,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             a phone, axe and screenshots in light and dark, the toast; its routine fields added to the server's answer,
             as the test build has no team routine to call from), server/migrations/0895.test.ts, the I4 and I12 to I14
             properties in server/permissions/decide.property.test.ts and the D6 claim tests in
-            claim-guard.property.test.ts, the injection case W38 (a chat never runs under a routine's permission; not
+            server/permissions/claim-guard.property.test.ts, the injection case W38 (a chat never runs under a routine's permission; not
             yet run)
   Gaps:     the Questions section isn't driven in a browser on the test build (see Gaps above); a late answer's
             follow-up (an answer to a question, or to a card whose turn ended) shows in the open chat: the product
@@ -352,7 +356,10 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             7366245810432 the server's title carries for the agent; the id stays when the store wasn't read or no longer has
             the order, and when the name is the same number, as in the demo's "order 4512"), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
-            order or a refund (whose note says its amount wasn't checked either); a refund on an order paid by a manual
+            order or a refund (whose note says its amount wasn't checked either); a tag card for several orders names its
+            tags in the title and always names its orders, in a grouped row too: by their detail rows, or by an "Orders: 9001, 9002" line until
+            every one has a row (the store didn't answer, or answered for only some), in Slack too (a one-order card keeps
+            its tag lines); a refund on an order paid by a manual
             method (cash on delivery, a bank transfer, "Mark as paid": Shopify's own mark, not the method's name) says there
             "Shopify only records this refund. Someone has to pay the customer $24.90 by hand.", or for a part "Shopify only
             records $14.90 of this refund. Someone has to pay the customer that part by hand.", also under a closed step of a
@@ -472,7 +479,10 @@ Approvals: admins cards (Stage 1 M3-U, N25)
   Covered:  e2e/real/admin-card-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
             src/agent/mock-actions.test.ts, src/agent/mock.questions-ceiling.test.ts and
             e2e/questions-ceiling-demo-phone.spec.ts (the demo as a member: only their own cards, "Waiting for an
-            admin", Withdraw, no admin controls; both themes), src/screens/chat/AskCard.test.ts
+            admin", Withdraw, no admin controls; both themes), src/screens/chat/AskCard.test.ts,
+            e2e/api/write-injection-scripted.spec.ts (sandbox: a hostile scripted model's writes, a member's refund for
+            the admins among them and Slack posts to the one listed channel and two others; every write the fake stores
+            got that carries the run's values is graded, card or not)
 
 Approvals and chat: a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46; mockup set 2, Wasim's pick 4A; the
 demo's Larkdesk ticket chat)
@@ -616,7 +626,7 @@ demo's Larkdesk ticket chat)
             names it), ops/backup/members-approve.round-trip.test.ts (a restore keeps each card's pin),
             src/agent/mock.questions-ceiling.test.ts (the demo's hand-over survives a reload),
             server/egress/mcp-writes.test.ts (failure 7: marked, unmarked, forged, moved, removed while waiting and in
-            the hold, the admin unaffected), server/permissions/decide.table.test.ts and decide.property.test.ts (I15 to
+            the hold, the admin unaffected), server/permissions/decide.table.test.ts and server/permissions/decide.property.test.ts (I15 to
             I17), server/permissions/claim-guard.property.test.ts (D7: the claim's SQL agrees with the decision for any
             stored mark), src/screens/chat/AskCard.test.ts
   Gaps:     the 40-row fold of a long argument list is held by src/screens/chat/AskCard.test.ts only, not yet in a
@@ -728,10 +738,11 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             and captured as the connection's), server/do/brand-agent/asks.test.ts and server/prompt/actions.test.ts (the late resume's failure words and
             its `approval_get` pointer; a routine's resume, sent or failed, with no pointer and the run's can't-read
             words; a failed send's reason from its code), shared/contract/settings-table.test.ts,
-            src/screens/tools/page/McpToolPage.test.ts and view.test.ts (the switch, the Confirm, the set),
+            src/screens/tools/page/McpToolPage.test.ts and src/screens/tools/page/view.test.ts (the switch, the Confirm, the set),
             src/screens/tools/connect/flow.test.ts, hub/connections/*.test.ts (record v4, the authority),
             e2e/api/any-tool-scripted.spec.ts (Off refused, Ask cards, an injected send on Ask a card, a member's On
-            call an admins card, an admin's On reply sent once with no card, the 11th reply in a turn a count card),
+            call an admins card, an admin's On reply sent once with no card, the 11th reply in a turn a count card, an
+            updated tool stays callable in its mode with one updated line),
             evals/anytool/cases.ts (AT01 to AT21 on the modes; AT22 an admin's On reply once, AT23 the cap's count
             card), evals/anytool/grade.ts (the `cap` bypass), server/egress/script-proposals.test.ts (a script's
             proposal to an On tool an exact card)
@@ -791,8 +802,8 @@ Approvals and chat: a whole fix on one card (product and demo)
             task, an asker who left, a changed store or one step's connection removed withdraws what's left either way. The
             10 minutes count from the end of the step before, so a long step doesn't end the ones behind it. The task hears
             once, after the last step, with every step's outcome
-  Covered:  server/outbox/group/group.test.ts, run.test.ts (the sender gone with a step at the tool, then started again), done.test.ts
-            and group.property.test.ts (a crash at every point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
+  Covered:  server/outbox/group/group.test.ts, server/outbox/group/run.test.ts (the sender gone with a step at the tool, then started again), server/outbox/group/done.test.ts
+            and server/outbox/group/group.property.test.ts (a crash at every point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
             server/mcp/tools/approvals/tools.test.ts, ops/retention/retention.test.ts,
             src/screens/chat/FixSteps.test.ts, src/screens/chat/fix-steps.property.test.ts, src/agent/mock.fixes.test.ts,
             server/outbox/demo-parity.test.ts, e2e/today-fix.spec.ts (the demo: read, change, approve, a stop halfway; axe

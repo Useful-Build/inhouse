@@ -26,6 +26,16 @@ describe('fileKind', () => {
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 describe('fileLine', () => {
+  const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  it.each([
+    ['week.xlsx', XLSX, 3, 'Excel sheet · 3 sheets · 24 KB'],
+    ['week.xlsx', XLSX, 1, 'Excel sheet · 1 sheet · 24 KB'],
+    ['summary.pdf', 'application/pdf', 12, 'PDF · 12 pages · 24 KB'],
+    ['summary.pdf', 'application/pdf', 1, 'PDF · 1 page · 24 KB'],
+    ['summary.pdf', 'application/pdf', undefined, 'PDF · 24 KB'],
+    ['week.csv', 'text/csv', 3, 'CSV sheet · 24 KB'],
+  ])('%s (%s) with %s parts reads "%s"', (name, type, parts, line) => expect(fileLine(name, type, 24_000, undefined, parts)).toBe(line))
+
   it('a file that isn\'t a deck: its kind and size, whatever the preview says', () => {
     expect(fileLine('week.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 12_000)).toBe('Excel sheet · 12 KB')
     expect(fileLine('summary.pdf', 'application/pdf', 2_400_000, { previewPages: 3, live: true })).toBe('PDF · 2.4 MB')

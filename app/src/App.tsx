@@ -1,13 +1,13 @@
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { chunk, lazyRoute } from './lib/lazy-route'
+import { chunk, lazyRoute, type Chunk } from './lib/lazy-route'
 import { agent, demo } from './agent'
 import { isChatUnknown } from './state/chat-known'
 import type { AgentErrorCode } from './agent/types'
 import type { Page } from './state/store'
 import { readOnOpen } from './state/page-reads'
 import { PAGE_SLUG } from './shell/page-slug'
-import { reloadsForChunk } from './shell/chunk-reload'
+import { reloadsForChunk, reloadsForVisit } from './shell/chunk-reload'
 import { setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
@@ -42,6 +42,17 @@ import { useShortcuts } from './shell/shortcuts'
 import { FramePage, PageFallback } from './shell/frame-page'
 import { painted } from './lib/marks'
 
+// Only the rendered route can claim a deferred failure. Idle and pointer prefetches use the raw chunk.
+async function visit<M>(c: Chunk<M>): Promise<M> {
+  const page = useUi.getState().page
+  try { return await c.load() }
+  catch (error) {
+    if (page !== useUi.getState().page || !reloadsForVisit(page, error)) throw error
+    reloadTab()
+    return new Promise<never>(() => {})
+  }
+}
+
 // The heavy routes load on first visit: Settings, Usage, the Library (its viewer and previews come with it) and
 // the Trace window are the biggest source files after Chats, which Today's first send needs anyway. Approvals, Routines,
 // Activity, Tools (and its tool page) and Skills load on first visit too (to keep Today's first load under its
@@ -54,14 +65,14 @@ const toolsChunk = chunk(() => import('./screens/Tools'))
 const skillsChunk = chunk(() => import('./screens/Skills'))
 const problemChunk = chunk(() => import('./overlays/ProblemPanel'))
 const paletteChunk = chunk(() => import('./overlays/CommandPalette'))
-const Approvals = lazyRoute(approvalsChunk, m => m.Approvals)
-const Routines = lazyRoute(routinesChunk, m => m.Routines)
-const Activity = lazyRoute(activityChunk, m => m.Activity)
-const Tools = lazyRoute(toolsChunk, m => m.Tools)
-const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
+const Approvals = lazyRoute(approvalsChunk, m => m.Approvals, visit)
+const Routines = lazyRoute(routinesChunk, m => m.Routines, visit)
+const Activity = lazyRoute(activityChunk, m => m.Activity, visit)
+const Tools = lazyRoute(toolsChunk, m => m.Tools, visit)
+const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage, visit)
 // Connecting a tool (an Admin's dialog over the Tools page). Today's first load never carries it; idle prefetch and hover warm it.
 const connectChunk = chunk(() => import('./screens/tools/connect'))
-const ConnectTool = lazyRoute(connectChunk, m => m.ConnectTool)
+const ConnectTool = lazyRoute(connectChunk, m => m.ConnectTool, visit)
 const warmConnections = () => agent.connections.warm?.() ?? Promise.resolve()
 const warmConnect = () => Promise.allSettled([connectChunk.load(), warmConnections()])
 const warmTools = () => Promise.allSettled([toolsChunk.load(), warmConnections()])
@@ -69,8 +80,8 @@ const warmTools = () => Promise.allSettled([toolsChunk.load(), warmConnections()
 const returnWordsChunk = chunk(() => import('./screens/tools/connect/return-words'))
 /** How linking a Slack account ended, for its toast: loaded only then, too. */
 const slackWordsChunk = chunk(() => import('./screens/tools/slack/words'))
-const Skills = lazyRoute(skillsChunk, m => m.Skills)
-const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
+const Skills = lazyRoute(skillsChunk, m => m.Skills, visit)
+const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage, visit)
 // Once the shell has painted and the browser is idle, these load in the background, so a first visit finds its chunk
 // already there and the page renders at once (U-10: the chunk remembers its module). Library, Usage and Settings stay on first visit: they are the big ones.
 /** How many chats at the top of Recent tasks are read ahead at idle: the read-ahead keep's size (state/history-keep.ts). */
@@ -86,10 +97,10 @@ const PREFETCH: (() => Promise<unknown>)[] = [
 const libraryChunk = chunk(() => import('./screens/Library'))
 const resultsChunk = chunk(() => import('./screens/Results'))
 const settingsChunk = chunk(() => import('./screens/Settings'))
-const Library = lazyRoute(libraryChunk, m => m.Library)
-const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
-const Results = lazyRoute(resultsChunk, m => m.Results)
-const Settings = lazyRoute(settingsChunk, m => m.Settings)
+const Library = lazyRoute(libraryChunk, m => m.Library, visit)
+const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage, visit)
+const Results = lazyRoute(resultsChunk, m => m.Results, visit)
+const Settings = lazyRoute(settingsChunk, m => m.Settings, visit)
 // The sidebar loads a page's chunk on intent too: its nav item (the account row for Settings) under a resting pointer, a press or focus.
 setPageChunks({
   approvals: approvalsChunk.load, routines: routinesChunk.load, activity: activityChunk.load, apps: warmTools, connect: warmConnect, skills: skillsChunk.load,
@@ -168,13 +179,16 @@ const SCREENS: Record<Page, React.ComponentType> = {
 
 // Set right before the reload: a later failure in this same document (a CSS dependency, then the module) must not reach the screen's error boundary.
 let reloading = false
+function reloadTab() {
+  reloading = true
+  location.reload()
+}
 // A page chunk the new build no longer has: the tab reloads into the current one, unless that would lose something (shell/chunk-reload.ts).
 window.addEventListener('vite:preloadError', e => {
   if (reloading) { e.preventDefault(); return }
-  if (!reloadsForChunk(useUi.getState().page)) return
+  if (!reloadsForChunk(useUi.getState().page, e.payload)) return
   e.preventDefault()
-  reloading = true
-  location.reload()
+  reloadTab()
 })
 
 /** The page's h1 (or main, for a page without one) takes focus on a route change, not on first load. Rendered inside the page's Suspense, so a lazy page is in the DOM first. */

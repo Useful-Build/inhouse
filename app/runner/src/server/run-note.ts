@@ -19,19 +19,20 @@ export type RunNotes = {
   /** Notes whether the run's `POST /runs` asked for its `cold_why`. */
   asked(run: object, req: IncomingMessage): void
   /**
-   * `kept.take` for this run's start, writing into its note why a spare that was there wasn't taken (and the launch fields
+   * `kept.take` for this run's start, setting what it took as `run.taken` at once (so a throw later in here leaves it with
+   * the run, to be ended), and writing into its note why a spare that was there wasn't taken (and the launch fields
    * that differed, for a spare or a kept process refused for another launch), or, for a chat's
    * first run (no resume, no `expect`, a message) that found none, why there was none; for any run that took nothing, why
    * (`coldWhy`); and on the container's first run, how it came up.
    */
   take(
     kept: KeptTable,
-    run: object,
+    run: { taken: KeptProcess | SpareProcess | null },
     config: RunConfig,
     protocol: number,
     keep: boolean,
     accept: { kept: boolean; spare: boolean },
-  ): KeptProcess | SpareProcess | null
+  ): void
 }
 
 export function createRunNotes(deps: {
@@ -53,11 +54,11 @@ export function createRunNotes(deps: {
     take(kept, run, config, protocol, keep, accept) {
       const note = of(run)
       let unnamed = false
-      const taken = kept.take(config, protocol, keep, accept, (why, differs) => {
+      const taken = (run.taken = kept.take(config, protocol, keep, accept, (why, differs) => {
         if (why === undefined) unnamed = true
         else if (why !== null) note.spareWhy = why
         if (differs !== undefined) note.launchDiffers = differs
-      })
+      }))
       // Read whatever comes of the take: an end from before a process that served is no later run's reason.
       const [ended, setupFailed] = [kept.takeEnded(config.chatId), deps.setupFailed(config.chatId)]
       if (taken === null) {
@@ -68,7 +69,6 @@ export function createRunNotes(deps: {
         bootReported = true
         note.boot = { ...deps.boot(), up_ms: Math.round(process.uptime() * 1000) }
       }
-      return taken
     },
   }
 }

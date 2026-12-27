@@ -18,7 +18,7 @@
 // a chunk whose bytes don't match `body` is logged and read as its parts. The size cap and the fingerprint count parts
 // only. A chunk is a key one level deeper than the parts, which the part listing skips, so a Worker from before chunks
 // reads the parts alone.
-import { StoreAppend, StoreListSubkeys, StoreLoad } from '../../shared/protocol/index.ts'
+import { LAST_PART_HEADER, StoreAppend, StoreListSubkeys, StoreLoad } from '../../shared/protocol/index.ts'
 import type { StoreKey } from '../../shared/protocol/index.ts'
 import { sessionChunkKey, sessionKey, sessionPrefix } from '../db/r2-keys.ts'
 import { SESSION_CHUNK_NAME } from '../db/session-chunk-key.ts'
@@ -42,6 +42,9 @@ export const STORE_CHUNK_PARTS = 32
 export const STORE_CHUNK_MAX_BYTES = 4 * 1024 * 1024
 /** The digests in a chunk's name: the first 32 hex characters of a SHA-256. */
 const digest32 = async (s: string) => (await sha256Hex(s)).slice(0, 32)
+/** Chats whose stale chunk is already logged in this object's lifetime: a late append leaves the same chunk stale on every load. */
+const staleLogged = new Set<string>()
+const STALE_LOGGED_MAX = 1024
 /** The lines a part's id and etag add to a fingerprint (and to a chunk's `cover`). */
 const lines = (parts: readonly Part[]) => parts.map(p => `${p.id} ${p.etag}\n`).join('')
 
@@ -302,7 +305,11 @@ export async function storeRoute(
     } while (cursor !== undefined)
     parts.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     const { from, stale } = await usable(parts, chunks)
-    if (stale > 0) d.log({ event: 'store_chunks_stale', chunks: stale, runner: d.runner })
+    if (stale > 0 && !staleLogged.has(grant.chatId)) {
+      if (staleLogged.size >= STALE_LOGGED_MAX) staleLogged.delete(staleLogged.values().next().value!)
+      staleLogged.add(grant.chatId)
+      d.log({ event: 'store_chunks_stale', chunks: stale, runner: d.runner })
+    }
     let ended!: () => void
     const answered = new Promise<void>(r => (ended = r))
     const stream = (start: number, head: string) =>
@@ -310,7 +317,9 @@ export async function storeRoute(
     const delta = body.data.delta
     if (delta === undefined) {
       if (parts.length === 0) return jsonAnswer({ entries: null })
-      return stream(0, '{"entries":[')
+      const res = stream(0, '{"entries":[')
+      res.headers.set(LAST_PART_HEADER, parts.at(-1)!.id)
+      return res
     }
     const after = delta.after
     const firstNewer = after === null ? -1 : parts.findIndex(p => p.id > after)

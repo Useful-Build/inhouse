@@ -227,10 +227,11 @@ export class MockAgentCore {
   getSnapshot = () => this.state
   /** `read()` with what the server holds laid over the scenario's data: members, rules, revs, resource status. Rebuilt only when one of those changes. */
   /** The last few views by what they were built from, so a write taken back reads the very object it read before. */
+  protected ruleActivity: AgentData['activity']['today'] = []
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = dataFor(this.demo.scenario)
-    const key = [this.server, this.state.settings, this.state.toolPaused, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools, sampleFiles(), this.fixing, this.fixesOver]
+    const key = [this.server, this.state.settings, this.state.toolPaused, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools, sampleFiles(), this.fixing, this.fixesOver, this.ruleActivity]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -321,7 +322,7 @@ export class MockAgentCore {
         approvalRules: APPROVAL_RULES.map((r, i) => ({ ...r, approver: this.approverOf(i, r.approver), rev: revs[`setting:a:${i}`] ?? 0 })),
       },
       routines: base.routines.map(r => ({ ...r, rev: revs[`routine:${r.id}`] ?? r.rev })),
-      activity: { today: base.activity.today.map(l => this.lineSteps(l)), earlier: base.activity.earlier.map(l => this.lineSteps(l)) },
+      activity: { today: [...this.ruleActivity, ...base.activity.today.map(l => this.lineSteps(l))], earlier: base.activity.earlier.map(l => this.lineSteps(l)) },
       memory: {
         team: this.withApproved(base.memory.team).map(g => ({ ...g, lines: g.lines.map(l => ({ ...l, rev: revs[`memory:${l.key}`] ?? l.rev })) })),
         personal: base.memory.personal.map(l => ({ ...l, rev: revs[`memory:${l.key}`] ?? l.rev })),
@@ -419,6 +420,7 @@ export class MockAgentCore {
   }
 
   reset() {
+    this.ruleActivity = []
     this.offlineNow = false
     Object.values(this.sendTimers).forEach(clearTimeout)
     this.sendTimers = {}

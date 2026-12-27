@@ -447,6 +447,8 @@ describe('types-gen: JSDoc escaping, invisible chars (#616), directives and N53 
       '\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u2060', '\uFEFF', '\u061C', '\u00AD', '\u180E',
       '\u2061', '\u2062', '\u2063', '\u2064', '\uFE00', '\uFE0F', '\u115F', '\u1160', '\u3164', '\uFFA0',
       '\u{E0000}', '\u{E0001}', '\u{E0041}', '\u{E007F}', '\u{E0100}', '\u{E01EF}',
+      '\u034F', '\u2800', '\u00A0', '\u1680', '\u2000', '\u200A', '\u202F', '\u205F', '\u3000', '\uE000', '\uF8FF',
+      '\u{F0000}', '\u{FFFFD}',
     ]
     const joined = invisibles.map((ch, idx) => `p${idx}${ch}`).join('_')
     expect(escapeJsDoc(`clean_${joined}_text`)).toMatch(/^clean_(?:p\d+_)*p\d+_text$/)
@@ -459,24 +461,30 @@ describe('types-gen: JSDoc escaping, invisible chars (#616), directives and N53 
         inputSchema: {
           type: 'object',
           properties: {
-            [`k\u200B\u061C\u00AD\u180E\u200E\u{E0041}\u{E0100}`]: {
+            [`k\u200B\u061C\u00AD\u180E\u200E\u{E0041}\u{E0100}\u034F\u2800\u00A0\u3000\uE000\u{F0000}`]: {
               type: 'string',
               description: `prop_${joined}`,
-              enum: ['a\u200Bb\u{E0001}c\u2061d\uFE00e\u3164f'],
+              enum: ['a\u200Bb\u{E0001}c\u2061d\uFE00e\u3164f\u034F\u2800\u00A0\uE000'],
             },
           },
-          required: [`k\u200B\u061C\u00AD\u180E\u200E\u{E0041}\u{E0100}`],
+          required: [`k\u200B\u061C\u00AD\u180E\u200E\u{E0041}\u{E0100}\u034F\u2800\u00A0\u3000\uE000\u{F0000}`],
         },
       },
     ])
 
     // None of the invisible characters may appear raw anywhere in the emitted declarations.
     expect(decls).not.toMatch(
-      /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u115F\u1160\u3164\uFFA0\u2028\u2029\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\p{Cf}]/u,
+      /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u00A0\u034F\u115F\u1160\u1680\u2000-\u200A\u202F\u205F\u2800\u3000\u3164\uFFA0\u2028\u2029\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\p{Cf}\p{Co}]/u,
     )
     expect(decls).toContain('\\u200b')
     expect(decls).toContain('\\u200e')
     expect(decls).toContain('\\u{e0041}')
+    expect(decls).toContain('\\u034f')
+    expect(decls).toContain('\\u2800')
+    expect(decls).toContain('\\u00a0')
+    expect(decls).toContain('\\u3000')
+    expect(decls).toContain('\\ue000')
+    expect(decls).toContain('\\u{f0000}')
     typecheckFiles({ 'tools.d.ts': decls })
   })
 
@@ -680,7 +688,22 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
       },
     ])
     expect(hugeNames.length).toBeLessThan(MAX_NAME_CHARS * 6)
+    expect(hugeNames).toContain('s'.repeat(MAX_NAME_CHARS))
     typecheckFiles({ 'tools.d.ts': hugeNames })
+  })
+
+  it('stops at the incremental output budget instead of expanding every $ref of an oversized schema', () => {
+    let refReads = 0
+    const ref = () => ({ get $ref() { refReads++; return '#/$defs/big' } })
+    const schema = {
+      type: 'array',
+      prefixItems: Array.from({ length: 199 }, ref),
+      $defs: { big: { type: 'object', properties: { ['\u007F'.repeat(5_000)]: { type: 'string' } } } },
+    }
+    expect(jsonSchemaToType(schema)).toBe('unknown')
+    // The byte-bound walk reads each $ref once; conversion must stop after the first expansions spend the 32 KiB budget.
+    expect(refReads).toBeGreaterThanOrEqual(199)
+    expect(refReads).toBeLessThan(250)
   })
 
   it('handles $ref cycles, mutual cycles, external $refs, prototype pointers and billion-laughs DAGs safely', () => {
@@ -940,7 +963,7 @@ function assertDeclarationLexicallySafe(decls: string, inputDescriptors: readonl
   expect(decls.length).toBeLessThanOrEqual(MAX_TOTAL_OUTPUT_CHARS)
   expect(decls).not.toContain('`')
   expect(decls).not.toMatch(
-    /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u115F\u1160\u3164\uFFA0\u2028\u2029\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\p{Cf}]/u,
+    /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u00A0\u034F\u115F\u1160\u1680\u2000-\u200A\u202F\u205F\u2800\u3000\u3164\uFFA0\u2028\u2029\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\p{Cf}\p{Co}]/u,
   )
 
   const inputIdents = new Set<string>()

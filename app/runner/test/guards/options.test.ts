@@ -140,6 +140,7 @@ describe('the guarded options', () => {
     expect(o.allowDangerouslySkipPermissions).toBeUndefined()
     expect(o.settingSources).toEqual([])
     expect(o.strictMcpConfig).toBe(true)
+    expect(o.settingsDelivery).toBe('initialize')
     expect(o.plugins).toEqual([{ type: 'local', path: PLUGIN_DIR, skipMcpDiscovery: true }])
     // The base's fields come through untouched.
     expect(o.model).toBe(c.model)
@@ -232,6 +233,7 @@ describe('the guarded options', () => {
       `Edit(/${p.workDir}/.claude)`,
       `Edit(/${p.workDir}/.claude/**)`,
       `Edit(/${p.workDir}/.mcp.json)`,
+      `Edit(/${p.workDir}/.mcp.json/**)`,
       `Edit(/${own.home})`,
       `Edit(/${own.home}/**)`,
       'Edit(//opt/**)',
@@ -364,7 +366,7 @@ describe('the guarded options', () => {
   })
 
   it('guards agents and disableBundledSkills', () => {
-    expect(GUARDED_OPTIONS).toEqual(expect.arrayContaining(['agents', 'disableBundledSkills']))
+    expect(GUARDED_OPTIONS).toEqual(expect.arrayContaining(['agents', 'disableBundledSkills', 'settingsDelivery']))
   })
 
   it.prop([config, fc.oneof(fc.ipV4(), fc.ipV4Extended(), fc.constantFrom(...LOCAL_NAMES, ...ADDRS, 'a.localhost', 'printer.local', 'db.internal', 'r.home.arpa', '1.2', '0x7f.1', 'Example.com', 'example.com.', ...INTERNAL_NAMES))])(

@@ -31,4 +31,10 @@ describe('the detect answer, for the team\'s own app', () => {
     expect(ok('https://brand.example.com/api/connect/callback')).toBe(true)
     for (const bad of ['http://brand.example.com/api/connect/callback', 'https://brand.example.com/api/connect/callback?x=1', 'javascript:alert(1)', 'https://u@brand.example.com/cb', 1]) expect(ok(bad), String(bad)).toBe(false)
   })
+
+  test('only a resource-metadata address may carry a query', () => {
+    const ok = (destinations: Record<string, unknown>) => DetectAnswerSchema.safeParse({ ...base, destinations: { ...base.destinations, ...destinations } }).success
+    expect(ok({ metadata: ['https://res.example.com/.well-known/oauth-protected-resource/mcp?tenant=acme'] })).toBe(true)
+    for (const key of ['issuer', 'authorize', 'token', 'registration', 'revoke']) expect(ok({ [key]: 'https://login.example.com/endpoint?x=1' }), key).toBe(false)
+  })
 })

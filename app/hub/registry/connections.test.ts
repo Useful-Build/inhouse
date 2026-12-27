@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { CallerScope } from '../index/contract'
 import {
-  buildRegistry, callReadyTool, CONNECTION_TOO_LARGE, listReadyTools, MAX_RESULT_BYTES,
+  buildRegistry, callReadyTool, CONNECTION_TOO_LARGE, listReadyTools, MAX_RESULT_BYTES, toolNameForLog,
   type ConnectionReadAnswer, type ConnectionReads, type ConnectionReadTool, type ConnectorModule, type ReadyGatewayDeps,
 } from './registry'
 
@@ -47,6 +47,15 @@ const deps = (connections?: ConnectionReads): ReadyGatewayDeps => ({
   nowMs: () => 0,
   isReady: async () => ({ ready: true }),
   ...(connections ? { connections } : {}),
+})
+
+describe('the name a call logs', () => {
+  it('is a compiled tool\'s, or one a connection\'s record held; any other is `unknown`', () => {
+    const registry = buildRegistry([shopify])
+    expect(toolNameForLog(registry, 'orders_list')).toBe('orders_list')
+    expect(toolNameForLog(registry, 'notes_search', true)).toBe('notes_search')
+    expect(toolNameForLog(registry, 'notes_search')).toBe('unknown')
+  })
 })
 
 describe('the ready list with connections', () => {

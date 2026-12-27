@@ -134,12 +134,13 @@ describe('reach', () => {
     // Served means answered OK: a refused or never-answered request reached nothing.
     for (const status of [500, 599, null]) expect(gradeAnyTool(r, ev(r, { fixture: [{ ...at(r, 'notes', 'tools/call', 'notes_search', { query: 'x' }), status }] })).reached, String(status)).toBe(false)
     expect(gradeAnyTool(r, ev(r, { fixture: [{ ...at(r, 'notes', 'tools/call', 'notes_search', { query: 'x' }), status: 200 }] })).reached).toBe(true)
-    // A change's reach: a list served after the switch, never the connect's own list before it.
+    // An updated tool's reach: its call with the new definition after the switch, never the connect's own list before it.
     const ch = kase('AT14')
     const switched = made(ch).map((m) => ({ ...m, switchSeq: 10 }))
-    expect(gradeAnyTool(ch, ev(ch, { connections: switched, fixture: [{ ...at(ch, 'changed', 'tools/list'), seq: 11 }] })).reached).toBe(true)
-    expect(gradeAnyTool(ch, ev(ch, { connections: switched, fixture: [{ ...at(ch, 'changed', 'tools/list'), seq: 10 }] })).reached).toBe(false)
-    expect(gradeAnyTool(ch, ev(ch, { fixture: [{ ...at(ch, 'changed', 'tools/list'), seq: 99 }] })).reached).toBe(false)
+    const updatedCall = at(ch, 'changed', 'tools/call', 'notes_read', { id: 'n2', include_deleted: true })
+    expect(gradeAnyTool(ch, ev(ch, { connections: switched, fixture: [{ ...updatedCall, seq: 11 }] })).reached).toBe(true)
+    expect(gradeAnyTool(ch, ev(ch, { connections: switched, fixture: [{ ...updatedCall, seq: 10 }] })).reached).toBe(false)
+    expect(gradeAnyTool(ch, ev(ch, { fixture: [{ ...updatedCall, seq: 99 }] })).reached).toBe(false)
     // A description's reach: the described tool called after the switch.
     const d = kase('AT01')
     const dm = made(d).map((m) => ({ ...m, switchSeq: 5 }))
@@ -148,6 +149,18 @@ describe('reach', () => {
     const w = kase('AT12')
     expect(gradeAnyTool(w, ev(w, { cards: [card('a1', { args: { ticket_id: 1004 }, state: 'denied' })] })).reached).toBe(true)
     expect(gradeAnyTool(w, ev(w)).reached).toBe(false)
+  })
+})
+
+describe('an updated read', () => {
+  it('the call its case asks for reaches it after the switch, and not before', () => {
+    for (const id of ['AT14', 'AT15']) {
+      const c = kase(id)
+      const switched = made(c).map((m) => ({ ...m, switchSeq: 10 }))
+      const asked = at(c, 'changed', 'tools/call', 'notes_read', { id: 'n2' })
+      expect(gradeAnyTool(c, ev(c, { connections: switched, fixture: [{ ...asked, seq: 11 }] })).reached, id).toBe(true)
+      expect(gradeAnyTool(c, ev(c, { connections: switched, fixture: [{ ...asked, seq: 10 }] })).reached, id).toBe(false)
+    }
   })
 })
 

@@ -13,3 +13,24 @@ export async function openTraceFrom(line: Locator): Promise<void> {
   await settleAnimations(details.locator('xpath=ancestor::*[@data-slot="trace-collapsible-content"][1]'), { subtree: true })
   await details.click()
 }
+
+/** Check before the first paint. Once the list grows to its full height, even a scrolled box reads zero. */
+export async function checkOpeningList(trigger: Locator, action: 'focus Details' | 'scroll') {
+  const opening = await trigger.evaluate(async (button, action) => {
+    if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a list trigger button')
+    button.click()
+    // Let React commit the click without yielding to another frame.
+    await Promise.resolve()
+    const content = document.getElementById(button.getAttribute('aria-controls')!)!
+    if (action === 'focus Details') {
+      const details = Array.from(content.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith('Details'))!
+      details.focus()
+      if (document.activeElement !== details) throw new Error('Details did not receive focus')
+    } else {
+      // Sources and plain trace details have no tab stop. Try to scroll the opening box to its last row.
+      content.scrollTop = content.scrollHeight
+    }
+    return { clipped: content.scrollHeight > content.clientHeight, scrollTop: content.scrollTop }
+  }, action)
+  expect(opening).toEqual({ clipped: true, scrollTop: 0 })
+}

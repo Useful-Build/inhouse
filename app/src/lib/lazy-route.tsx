@@ -23,9 +23,9 @@ export function chunk<M>(load: () => Promise<M>): Chunk<M> {
  * Picking a component from that would throw into the screen's error boundary for the moment before the reload lands, so a
  * missing module returns a promise that never settles: the Suspense fallback stays up until the reload.
  */
-export function lazyRoute<M>(c: Chunk<M>, pick: (m: M) => ComponentType): ComponentType {
+export function lazyRoute<M>(c: Chunk<M>, pick: (m: M) => ComponentType, visit?: (c: Chunk<M>) => Promise<M>): ComponentType {
   const Lazy = lazy(async () => {
-    const m = await c.load()
+    const m = await (visit ? visit(c) : c.load())
     return m === undefined ? new Promise<never>(() => {}) : { default: pick(m) }
   })
   return function Route() {

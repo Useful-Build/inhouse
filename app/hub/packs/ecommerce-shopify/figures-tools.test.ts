@@ -192,6 +192,7 @@ describe('figures_refunds_page against the recorded upstream', () => {
     const client = clientFor([
       { n: 1, at: '2026-10-10T08:00:00Z', fin: 'PARTIALLY_REFUNDED', updated: '2026-11-02T12:00:00Z', refunds: [{ at: '2026-11-02T12:00:00Z', amount: '1.00' }] },
       { n: 2, at: '2026-10-11T08:00:00Z', fin: 'REFUNDED', cancelled: true, updated: '2026-11-02T12:00:00Z', refunds: [{ at: '2026-11-02T12:00:00Z', amount: '50.00' }] },
+      { n: 3, at: '2026-10-12T08:00:00Z', fin: 'REFUNDED', test: true, updated: '2026-11-02T12:00:00Z', refunds: [{ at: '2026-11-02T12:00:00Z', amount: '500.00' }] },
     ])
     const v = await value<{ days: Day[] }>('figures_refunds_page', { tz: 'UTC', from: '2026-11-01', to: '2026-11-04' }, client)
     expect(v.days).toEqual([{ date: '2026-11-02', minor: 100, refunds: 1 }])

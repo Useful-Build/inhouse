@@ -723,7 +723,7 @@ except ImportError as e:
 lib = "/opt/inhouse/lib/chart.umd.min.js"
 print("CHARTJS=%s writable=%s" % (hashlib.sha256(open(lib, "rb").read()).hexdigest(), os.access(lib, os.W_OK) or os.access(os.path.dirname(lib), os.W_OK)))
 `
-const CHARTJS_SHA256 = '87364cc2b2a76a6684929e7d6b80b18a897794db38400caff1fcf1791c6925d2'
+const CHARTJS_SHA256 = 'c17f2ce49fb9c71ef7fb39c03f868804ac5ab34730149976eebe6b7f807bef0c'
 
 async function probeImageTools() {
   const wd = sessionPaths('p-tools').workDir

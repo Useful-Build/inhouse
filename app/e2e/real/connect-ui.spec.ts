@@ -104,10 +104,19 @@ test.describe('who sees it', () => {
   })
 
   test('Escape closes the dialog and leaves the Tools list as it was: its search kept and focus back on "Connect a tool"', async ({ page, context }) => {
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    await page.route(/\/assets\/connect-[^/]*\.js(\?.*)?$/, async route => {
+      await gate
+      await route.continue()
+    })
     await signedIn(page, context, 'admin', '#/tools')
     await main(page).getByLabel('Search tools').fill('desk')
     const opener = main(page).getByRole('button', { name: 'Connect a tool' })
-    await opener.click()
+    try {
+      await opener.click()
+      await expect(page.getByRole('dialog', { name: 'Connect a tool', exact: true })).toBeFocused()
+    } finally { release() }
     await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)

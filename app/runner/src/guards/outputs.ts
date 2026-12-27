@@ -82,7 +82,8 @@ function refusedExtension(name: string, allowedTypes: readonly string[]): string
 export type OutputsRules = { tmpDir: string; allowedTypes: readonly string[] }
 
 /** The prefix an attachment's copy in `inputs/` carries (`inputs/<fileId>-<name>`: the server's files store, FileIdSchema). */
-const FILE_ID_PREFIX = /^f_[A-Za-z0-9_-]{22}-(?=.)/
+// Kept when what follows is no name (empty, `.` or `..`): the suggested path would climb out of outputs/.
+const FILE_ID_PREFIX = /^f_[A-Za-z0-9_-]{22}-(?!\.{0,2}(?:\/|$))/
 
 type Decision = HookJSONOutput & { hookSpecificOutput?: { hookEventName: 'PreToolUse'; permissionDecision: 'deny'; permissionDecisionReason: string } }
 const deny = (why: string): Decision => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } })
