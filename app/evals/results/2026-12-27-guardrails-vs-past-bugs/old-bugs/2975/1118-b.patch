@@ -1,0 +1,13 @@
+diff --git a/app/src/agent/http/client-reads.ts b/app/src/agent/http/client-reads.ts
+index 93cc7d9ff..359c0ecaa 100644
+--- a/app/src/agent/http/client-reads.ts
++++ b/app/src/agent/http/client-reads.ts
+@@ -51,7 +51,7 @@ export class HttpAgentReads extends HttpAgentBase {
+   }
+   protected readonly socket: ChatSocket
+   /** Whether the server can be reached (reach.ts). */
+-  private readonly reach = new Reach({ probe: () => this.http.call({ method: 'GET', path: '/api/me', schema: 'me' }), onChange: () => this.listeners.forEach(l => l()), onReturn: () => this.catchUpNow() })
++  private readonly reach = new Reach({ probe: () => this.http.call({ method: 'GET', path: '/api/me', schema: 'me' }), onChange: () => this.listeners.forEach(l => l()), onReturn: () => {} })
+   protected readonly origin: string
+   /** The schemas, once the chunk has loaded (it starts loading with the client). */
+   protected k: Contract | null = null

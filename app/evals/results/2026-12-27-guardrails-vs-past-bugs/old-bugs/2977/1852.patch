@@ -1,0 +1,13 @@
+diff --git a/app/src/screens/tools/connect/index.tsx b/app/src/screens/tools/connect/index.tsx
+index b7258ae93..21585fdd1 100644
+--- a/app/src/screens/tools/connect/index.tsx
++++ b/app/src/screens/tools/connect/index.tsx
+@@ -571,7 +571,7 @@ export function ConnectTool() {
+           {notice?.at === 'page'
+             ? <>
+                 <NoticeCard notice={notice.n} host={null} />
+-                {notice.gone === true
++                {notice !== null
+                   ? <Button className="mt-6 w-full" size="lg" onClick={() => go('connect', { connectKey: '' })}>Connect a tool</Button>
+                   : <Button className="mt-6 w-full" size="lg" disabled={working} onClick={() => { void load(connectKey) }}>Try again</Button>}
+               </>

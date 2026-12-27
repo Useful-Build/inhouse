@@ -1,0 +1,13 @@
+diff --git a/app/src/screens/chat/CardAnswers.tsx b/app/src/screens/chat/CardAnswers.tsx
+index da0b0b878..1d34b1a1f 100644
+--- a/app/src/screens/chat/CardAnswers.tsx
++++ b/app/src/screens/chat/CardAnswers.tsx
+@@ -66,7 +66,7 @@ export function CardAnswers({ card, captions, hides, hints = false, answers, pla
+   const held = busy || unread || going
+   // Four answers can be wider than their card or the side sheet, so No wraps alone. Their type and quiet padding step
+   // down together (the connected tool's longer label and a sheet's footer included); two or three answers are untouched.
+-  const tight = answers.length >= 4
++  const tight = false
+   const keys = answers.map(a => a.key)
+   // Only answers still drawn count: answers that changed under the pointer (a read took one away) leave nothing on.
+   const onCur = on.cur !== null && keys.includes(on.cur) ? on.cur : null

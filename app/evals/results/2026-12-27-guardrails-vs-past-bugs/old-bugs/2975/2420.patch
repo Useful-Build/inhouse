@@ -1,0 +1,27 @@
+diff --git a/app/src/agent/http/client.ts b/app/src/agent/http/client.ts
+index a315bbe21..e12ad976b 100644
+--- a/app/src/agent/http/client.ts
++++ b/app/src/agent/http/client.ts
+@@ -446,7 +446,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
+   loadDeletedFiles = async (): Promise<void> => {
+     try {
+       const rows = await this.readLibrarySide(true)
+-      if (rows !== null) this.patch(reconcileSides(this.s.files, Object.fromEntries(rows.map(f => [f.id, f]))))
++      if (rows !== null) this.patch({ gone: Object.fromEntries(rows.map(f => [f.id, f])) })
+     } catch (e) { throw this.fail(e) }
+   }
+   /** A conflict asked for a fresh read: it starts once that write has finished. */
+diff --git a/app/src/agent/http/library.ts b/app/src/agent/http/library.ts
+index 96a395a38..1d017afd7 100644
+--- a/app/src/agent/http/library.ts
++++ b/app/src/agent/http/library.ts
+@@ -58,8 +58,7 @@ export function reconcileSides(files: LibraryFile[], gone: Record<string, Librar
+   for (const [id, g] of Object.entries(gone)) {
+     const l = live.get(id)
+     if (!l) continue
+-    if (g.rev > l.rev) newerGone.add(id)
+-    else delete left[id]
++    delete left[id]
+   }
+   const moved = newerGone.size > 0 || Object.keys(left).length !== Object.keys(gone).length
+   return { files: newerGone.size > 0 ? files.filter(f => !newerGone.has(f.id)) : files, gone: moved ? left : gone }

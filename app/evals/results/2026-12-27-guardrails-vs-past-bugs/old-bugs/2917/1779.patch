@@ -1,0 +1,52 @@
+diff --git a/app/src/components/Composer.tsx b/app/src/components/Composer.tsx
+index 7a9956841..b9727fede 100644
+--- a/app/src/components/Composer.tsx
++++ b/app/src/components/Composer.tsx
+@@ -23,7 +23,7 @@ import { useDictation } from './use-dictation'
+ import { prepareChatAhead, prepareOnOpen } from '../state/prestart'
+ import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_NOTE, NO_MODEL_YET, attachmentNameTooLong } from '../screens/chat/notes'
+ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
++import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
+ import { ToolTile } from './ToolTile'
+ import { chunk } from '../lib/lazy-route'
+diff --git a/app/src/screens/Settings.tsx b/app/src/screens/Settings.tsx
+index ab4560370..1b3525e9e 100644
+--- a/app/src/screens/Settings.tsx
++++ b/app/src/screens/Settings.tsx
+@@ -27,7 +27,7 @@ import { Input } from '@/components/ui/input'
+ import { PHOTO_MAX_BYTES, PHOTO_TYPES, PhotoDecodeError, squarePhoto } from '../ui/photo'
+ import { hasSlack, menuFor, settingsPage } from './settings/content'
+ import { TypedField, fieldProps } from './settings/TypedField'
+-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
++import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+ import { useTheme } from '@/lib/theme'
+ import { saveBlob } from '@/lib/save-file'
+ import type { Env, Row } from './settings/content'
+diff --git a/app/src/screens/Usage.tsx b/app/src/screens/Usage.tsx
+index b0f5f3099..56e2c1894 100644
+--- a/app/src/screens/Usage.tsx
++++ b/app/src/screens/Usage.tsx
+@@ -13,7 +13,7 @@ import { Avatar, CardGrid, EmptyState, InhouseMark, Page, PageHeader, Segmented
+ import { TAP } from '../ui/fields'
+ import { Select } from '../ui/select-field'
+ import { LoadError } from '../ui/retry'
+-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
++import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+ import { cn } from '@/lib/utils'
+ 
+ const TABS: [UsageTab, string][] = [['person', 'Person'], ['job', 'Job'], ['model', 'Model'], ['tool', 'Tool']]
+diff --git a/app/src/shell/DemoButton.tsx b/app/src/shell/DemoButton.tsx
+index a89282189..085f18639 100644
+--- a/app/src/shell/DemoButton.tsx
++++ b/app/src/shell/DemoButton.tsx
+@@ -2,7 +2,7 @@
+ // DevSwitcher.tsx, which loads on first open.
+ import { useUi } from '../state/store'
+ import { Icon } from '../ui'
+-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
++import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+ import { demoEnabled } from './demo'
+ 
+ /** The dashed circle that opens the switches. It sits in the top bar, so it never covers a page's controls. */

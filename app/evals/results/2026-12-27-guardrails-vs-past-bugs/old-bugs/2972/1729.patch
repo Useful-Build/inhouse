@@ -1,0 +1,13 @@
+diff --git a/app/server/do/brand-agent/runs-read.ts b/app/server/do/brand-agent/runs-read.ts
+index b88b2e9d4..c943878dd 100644
+--- a/app/server/do/brand-agent/runs-read.ts
++++ b/app/server/do/brand-agent/runs-read.ts
+@@ -116,7 +116,7 @@ export function chatSteps(sql: SqlStorage, chatId: string, scope: RunScope, befo
+     if (held >= rows) break
+     // Only its rows below the cursor are on this page (a turn can run past it). A question's resume turn or a check-back
+     // starts with its own row, which no page shows (db/chats.ts `SHOWN`): it holds one less.
+-    held += Math.min(t.pos_to, (before ?? Number.MAX_SAFE_INTEGER) - 1) - t.pos_from + 1 - (HIDDEN_SOURCES.has(t.source ?? '') ? 1 : 0)
++    held += t.pos_to - t.pos_from + 1 - (HIDDEN_SOURCES.has(t.source ?? '') ? 1 : 0)
+     try {
+       const trace = traceOf(sql, t.turn_id, scope, nowMs)
+       if (trace) out[t.turn_id] = stepsSummaryOf(trace)

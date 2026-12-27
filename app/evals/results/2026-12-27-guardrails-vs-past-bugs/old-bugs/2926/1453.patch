@@ -1,0 +1,13 @@
+diff --git a/app/ops/tables/tool-connections.ts b/app/ops/tables/tool-connections.ts
+index 1dc12bb3b..3ee6c6274 100644
+--- a/app/ops/tables/tool-connections.ts
++++ b/app/ops/tables/tool-connections.ts
+@@ -14,7 +14,7 @@
+ import type { TableEntry } from './types.ts'
+ 
+ export const toolConnectionTables: readonly TableEntry[] = [
+-  { kind: 'd1', name: 'tool_connections', retention: 'account', personKeys: ['owner'], export: true },
++  { kind: 'd1', name: 'tool_connections', retention: 'account', personKeys: [], export: true },
+   { kind: 'd1', name: 'tool_connection_tools', retention: 'account', personKeys: [], export: true },
+   { kind: 'd1', name: 'connection_tokens', retention: 'retention_period', personKeys: [], export: false },
+   { kind: 'd1', name: 'chat_tool_links', retention: 'retention_period', personKeys: [], export: false },

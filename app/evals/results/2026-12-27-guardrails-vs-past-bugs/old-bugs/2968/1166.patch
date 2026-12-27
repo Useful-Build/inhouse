@@ -1,0 +1,22 @@
+diff --git a/app/src/overlays/Menus.tsx b/app/src/overlays/Menus.tsx
+index 8da569c1e..4bd4410db 100644
+--- a/app/src/overlays/Menus.tsx
++++ b/app/src/overlays/Menus.tsx
+@@ -104,7 +104,7 @@ export function Notifications({ side = 'bottom', children }: { side?: 'bottom' |
+       <PopoverTrigger asChild>{children}</PopoverTrigger>
+       {/* As tall as its list, up to the room under the bell (less the 16px collision padding) or a fixed cap. The header
+           stays put and the list scrolls under it. */}
+-      <PopoverContent side={side} align="start" collisionPadding={16} aria-label="Notifications" className="flex max-h-notifications-height w-popover-notifications flex-col p-2"
++      <PopoverContent side={side} align="start" collisionPadding={16} aria-label="Notifications" className="flex w-popover-notifications flex-col p-2"
+         // Escape closes only this popover. Only while it's open: a closing one still hears keys during its exit animation.
+         onEscapeKeyDown={e => { if (useUi.getState().pop === 'notif') e.stopPropagation() }}>
+         <div className="flex items-center px-3 pt-2.5 pb-2">
+@@ -112,7 +112,7 @@ export function Notifications({ side = 'bottom', children }: { side?: 'bottom' |
+           {unread > 0 && <button type="button" className="rounded-xs text-sm text-foreground-3" onClick={() => markRead(items.map(n => n.id))}>Mark all as read</button>}
+         </div>
+         {/* The list clips its overflow on every side, so its focus rings draw inside their rows. */}
+-        <div data-notices-scroll className="max-h-list-cap min-h-0 flex-1 overflow-y-auto overscroll-contain">
++        <div data-notices-scroll>
+         {noticeState === 'loading' && items.length === 0 && (
+           <div role="status" data-list-loading className="flex flex-col">
+             <span className="sr-only">Loading notifications</span>

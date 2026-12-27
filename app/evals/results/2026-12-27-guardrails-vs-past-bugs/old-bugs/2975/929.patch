@@ -1,0 +1,22 @@
+diff --git a/app/src/agent/http/client.ts b/app/src/agent/http/client.ts
+index a315bbe21..6a9beeaa5 100644
+--- a/app/src/agent/http/client.ts
++++ b/app/src/agent/http/client.ts
+@@ -350,7 +350,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
+       send: () => postSkillSharing(this.http, k, id, visibility, rev).catch((e: unknown) => { throw HttpAgent.sharingRefusal(e, s.madeByMe === true) }),
+       done: change,
+       // Only the version this write changed goes back: a read that landed meanwhile (a newer rev) holds the server's answer.
+-      undo: (now, before) => ({ ...now, skills: now.skills.map(x => (x.id === id && x.rev === rev ? { ...x, visibility: before.skills.find(y => y.id === id)?.visibility ?? x.visibility } : x)) }),
++      undo: (now, before) => ({ ...now, skills: now.skills.map(x => (x.id === id ? { ...x, visibility: before.skills.find(y => y.id === id)?.visibility ?? x.visibility } : x)) }),
+       // A stale rev: the skill as the server has it now, without the instructions read at the old rev, so the page reads
+       // them again (route 84) and the next Share sends the rev of the version the person sees.
+       onConflict: (st, current) => {
+@@ -358,7 +358,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
+         const skill = k.ANSWERS.skill.safeParse(current)
+         // A delayed 409 older than what is shown (a newer read landed) leaves the newer skill alone.
+         const older = (x: SkillDef) => skill.success && skill.data.rev !== undefined && x.rev !== undefined && skill.data.rev < x.rev
+-        return skill.success && skill.data.id === id ? { ...st, skills: st.skills.map(x => (x.id === id && !older(x) ? skill.data : x)) } : st
++        return skill.success && skill.data.id === id ? { ...st, skills: st.skills.map(x => (x.id === id ? skill.data : x)) } : st
+       },
+     })
+   })

@@ -1,0 +1,13 @@
+diff --git a/app/server/do/brand-agent/projection.ts b/app/server/do/brand-agent/projection.ts
+index 3b5f95718..eb36c95e5 100644
+--- a/app/server/do/brand-agent/projection.ts
++++ b/app/server/do/brand-agent/projection.ts
+@@ -139,7 +139,7 @@ export function fixTurnRows(sql: SqlStorage, turnId: string, atMs: number): Proj
+   const parts = sql.exec<{ json: string }>('SELECT json FROM events WHERE run_id = ? AND turn_id = ? ORDER BY seq', t.run_id, turnId).toArray()
+   for (const e of parts) {
+     const ev = JSON.parse(e.json) as ChatEvent
+-    const note = noteRow(ev)
++    const note = ev.type === 'run.started' ? noteRow(ev) : null
+     if (note) {
+       // The same note twice (a name refused twice) is one message live (upserted by id): one row.
+       if (rows.some(r => r.id === note.id)) continue

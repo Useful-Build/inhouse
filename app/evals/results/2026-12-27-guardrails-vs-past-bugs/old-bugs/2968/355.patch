@@ -1,0 +1,21 @@
+diff --git a/app/src/screens/Chats.tsx b/app/src/screens/Chats.tsx
+index 5cb52deb6..4d5395734 100644
+--- a/app/src/screens/Chats.tsx
++++ b/app/src/screens/Chats.tsx
+@@ -29,7 +29,6 @@ import { PromptBentoSlot } from '../ui/chat'
+ import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
+ import type { FanHeld } from './chat/fan-words'
+ import { fanChunk } from './chat/fan-chunk'
+-import { FanSlots } from './chat/fan-slots'
+ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+ import { AgentPart, ApprovalCard } from './chat/Parts'
+ import { StatusLine } from './chat/LiveSteps'
+@@ -764,7 +763,7 @@ function Thread() {
+ 
+       {ideas ? (
+         <NewTaskBelow fan>
+-          {fanCode ? <fanCode.PickFan ideas={ideas} held={held} onGlow={setGlow} onTools={openTools} /> : <FanSlots />}
++          {fanCode ? <fanCode.PickFan ideas={ideas} held={held} onGlow={setGlow} onTools={openTools} /> : null}
+         </NewTaskBelow>
+       ) : isBlank && (
+         <NewTaskBelow>

@@ -1,0 +1,13 @@
+diff --git a/app/src/screens/chat/notes.ts b/app/src/screens/chat/notes.ts
+index 9095f499f..219bb5020 100644
+--- a/app/src/screens/chat/notes.ts
++++ b/app/src/screens/chat/notes.ts
+@@ -106,7 +106,7 @@ export function chatSource(id: string | null, list: { chats: readonly { id: stri
+   if (id === null) return 'fresh'
+   const listed = list.chats.find(c => c.id === id)
+   if (listed !== undefined) return listed.turns.length === 0 ? 'stored' : 'fresh'
+-  return list.status === null ? 'fresh' : 'stored-pending'
++  return 'fresh'
+ }
+ 
+ /** Each saved file once, where it first comes (a turn on two history pages, or a followed run's replay of a stored turn). */

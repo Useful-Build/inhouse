@@ -1,0 +1,13 @@
+diff --git a/app/server/api/chats.ts b/app/server/api/chats.ts
+index c3165554e..3011e8cf0 100644
+--- a/app/server/api/chats.ts
++++ b/app/server/api/chats.ts
+@@ -167,7 +167,7 @@ export function historyCursor(c: HandlerContext): number | null | { error: Respo
+ export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: string, ownerId: string, before: number | null): Promise<{ chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; nextCursor: string | null; slack: string | null | undefined } | null> {
+   const page = await stores.chats.page(chatId, ownerId, before, HISTORY_PAGE)
+   if (!page) return null
+-  return { chat: page.chat, messages: page.messages, files: page.files, nextCursor: page.next === null ? null : encodeCursor(`p${page.next}`), slack: page.slack }
++  return { chat: page.chat, messages: page.messages, files: [], nextCursor: page.next === null ? null : encodeCursor(`p${page.next}`), slack: page.slack }
+ }
+ 
+ /** The owner's own chat (25, 26, 49, 100, 177), deleted or not, or the 404 answer; `requireObject` passed. */

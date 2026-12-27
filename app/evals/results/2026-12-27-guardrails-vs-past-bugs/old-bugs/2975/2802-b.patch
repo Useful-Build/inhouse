@@ -1,0 +1,13 @@
+diff --git a/app/src/agent/http/client-shared.ts b/app/src/agent/http/client-shared.ts
+index 03d641dbb..641de451d 100644
+--- a/app/src/agent/http/client-shared.ts
++++ b/app/src/agent/http/client-shared.ts
+@@ -188,7 +188,7 @@ export function mergeChatPage(held: ChatSummary[], confirmed: Map<string, unknow
+       // One deleted here stays, marked: route 22 lists none, and the trash and Undo read it from this list.
+       if (listed.has(h.id) || h.deleted) return true
+       const was = gone.before.get(h.id) as ChatSummary | undefined
+-      if (was === undefined || now(h.id).rev !== was.rev) return true
++      if (was === undefined || now(h.id) !== was) return true
+       return !(gone.complete || (oldest !== undefined && byRecent(h, oldest) < 0))
+     })
+     if (pinned) list = list.map(h => {

@@ -15,9 +15,9 @@ check	past bug	result	note
 2921	957	caught	proxy-returns-bare-method
 2921	148	caught	run-timer-races-start
 2921	1641	caught	run-timer-races-start
-2921	1654	caught	run-timer-races-start
+2921	1654	caught	run-timer-races-start; it only carried #1641, so not counted again
 2921	1719	caught	run-timer-races-start
-2921	1724	caught	run-timer-races-start
+2921	1724	caught	run-timer-races-start; it only carried #1719, so not counted again
 2921	150	caught	secrets-handed-to-child
 2921	973	caught	exit-code-lost
 2921	1145	caught	commits-cut-at-250
@@ -42,8 +42,8 @@ check	past bug	result	note
 2975	2322	caught	3 of 3 runs
 2975	299	caught	3 of 3 runs
 2975	1118	caught	3 of 3 runs for each half
-2975	2802	caught in part	first half 3 of 3; second half 0 of 3, and 1 of 6 with stories kept to one chat
-2975	929	caught in part	2 of 3 runs
+2975	2802	caught in part	first half 3 of 3; second half 4 of 4,000 stories, so about 1 CI run in 10
+2975	929	caught in part	2 of 3 runs; 19 of 4,000 stories, so about 4 CI runs in 10
 2975	267	missed	the client now repairs it by itself
 2975	1437	outside	server code
 2975	1720	outside	not one of the client's nine lists
@@ -65,7 +65,7 @@ check	past bug	result	note
 2968	1166	caught	
 2968	355	caught	
 2968	2851	caught	
-2968	2881	caught	
+2968	2881	missed	first written down as caught; only a connected tool's longer button was too wide, and no demo page shows one
 2968	46	caught in part	on Escape; the original was picking an item
 2968	1155	missed	caught only with a state states.ts lacks
 2968	2479	missed	caught only with a state states.ts lacks
@@ -90,7 +90,7 @@ check	past bug	result	note
 2933	319	caught	
 2933	941	caught	
 2933	257	caught	
-2926	1344	caught	
+2926	1344	caught	the report that #1453 fixed, so not counted again
 2926	1453	caught	
 2926	2397	caught	
 2917	2683	caught	

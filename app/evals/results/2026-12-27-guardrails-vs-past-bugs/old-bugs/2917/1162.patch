@@ -1,0 +1,13 @@
+diff --git a/app/hub/oauth/http.ts b/app/hub/oauth/http.ts
+index 23e229046..bdebdb5f5 100644
+--- a/app/hub/oauth/http.ts
++++ b/app/hub/oauth/http.ts
+@@ -511,7 +511,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
+         const supported = typeof error.data === 'object' && error.data !== null ? (error.data as { supported?: unknown }).supported : undefined
+         // A -32022 whose list names only 2025 versions says the one version we share is a 2025 one: retrying "with a
+         // supported version" (2026-07-28 basic/versioning) is the 2025 handshake, as the SDK's classifier reads it.
+-        if (MODERN_ERROR_CODES.has(error.code) && !(error.code === -32022 && legacyOnly(supported))) modernSeen = true
++        if (MODERN_ERROR_CODES.has(error.code)) modernSeen = true
+         return true
+       }
+       return mine && ('result' in m || 'error' in m)
