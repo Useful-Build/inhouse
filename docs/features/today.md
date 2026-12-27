@@ -995,7 +995,8 @@ Today: Not a problem, and the check's rules
             card, turns the card back with nothing set aside. A card no rule can be made from (the check's own status card, an older server's)
             is set aside at once, with no question; one of a kind only a newer server names offers Just this once alone. A reason or the person's words shows the rule as one sentence ("Ignore preorders in late
             orders."; a person's own words in quotes; a stock kind names its SKUs): Save the rule makes it and sets the card
-            aside, Just this once only keeps the reason. A refused save keeps the card and says so; at 40 rules it says
+            aside, Just this once only keeps the reason. A save that answers after the card was handled or left the front
+            changes no card and takes its rule back. A refused save keeps the card and says so; at 40 rules it says
             to remove one, with See the rules. The line under the dock then says "Rule saved. The 11:30 AM check follows it."
             with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved).
             After the last card the same line stands under the day's list, or under a running check. The list's Undo and Handled
@@ -1062,7 +1063,9 @@ Today: the composer that opens
             sends, Shift+Enter is a new line. Ask Inhouse attaches the card ("About: <title>") over its question, opens
             the box and puts the caret at the end; nothing is sent until the person sends it; removing the card takes its
             question out too without handling the card, while sending marks it asked. The unsent card and its question
-            survive leaving Today and coming back, and a reload restores both (a malformed saved card is dropped). The page hears
+            survive leaving Today and coming back, and a reload restores both (a malformed saved card is dropped). While Today
+            couldn't load, a restored card leaves its question as a plain draft; once it loads, the card attaches again if the
+            question is unchanged. The page hears
             `onOpen` in the same commit as the box's change (a layout effect), so the lift and the morph start together,
             and the ring fit settles on the page's final layout (frame less header, dock padding and the composer's
             target height) instead of reading mid-morph sizes; a send opens the task it starts. The phone

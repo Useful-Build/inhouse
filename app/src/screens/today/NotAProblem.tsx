@@ -20,7 +20,7 @@ const refusal = (e: unknown): { text: string; full: boolean } =>
   e instanceof AgentError && e.reason === RULES_FULL ? { text: `The check already follows ${CHECK_RULES_MAX} rules, the most it can. Remove one first.`, full: true }
     : { text: "The rule couldn't be saved. Try again.", full: false }
 
-export function WhySide({ about, open, rulesGone, onBack, onAnswer }: {
+export function WhySide({ about, open, rulesGone, onBack, onAnswer, holdAnswer }: {
   about: NonNullable<Problem['leaveOut']>
   /** The card faces the person with this side. */
   open: boolean
@@ -28,6 +28,8 @@ export function WhySide({ about, open, rulesGone, onBack, onAnswer }: {
   rulesGone: () => Promise<void>
   onBack: () => void
   onAnswer: (answer: WhyAnswer) => void
+  /** Called at the press of Save the rule: what takes the answer once the rule is saved, however late that is. */
+  holdAnswer: () => (answer: WhyAnswer) => void
 }) {
   // A kind only a newer server names has no words here for a rule: it can still be set aside.
   const kind = KIND_KEYS.find(k => k === about.kind)
@@ -73,10 +75,11 @@ export function WhySide({ about, open, rulesGone, onBack, onAnswer }: {
     if (saving) return
     setSaving(true)
     setRefused(null)
+    const answer = holdAnswer()
     try {
       await rulesGone()
       const { rule: saved, added } = await agent.checkRules.add(rule)
-      onAnswer({ why: said.label, rule: { id: saved.id, added, said: rule } })
+      answer({ why: said.label, rule: { id: saved.id, added, said: rule } })
     } catch (e) {
       logFailure('could not save the rule')(e)
       setRefused(refusal(e))

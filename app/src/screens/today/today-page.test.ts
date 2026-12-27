@@ -383,6 +383,30 @@ describe('Not a problem', () => {
     expect(q('[data-handled][data-reason=back]')).not.toBeNull()
   })
 
+  test.each([
+    ['pressed Done on it', () => press('Done'), ['To do4', 'Handled today2']],
+    ['turned to another card', () => press('Turn on'), ['To do5', 'Handled today1']],
+  ] as const)('a slow Save the rule leaves the cards alone, and takes its rule back, when the person has %s', async (_, moveOn, after) => {
+    await open('Busy morning')
+    await press('Done')
+    const before = await rules()
+    const side = await why()
+    await press('The customer asked us to wait', side)
+    let letAdd = () => {}
+    const held = new Promise<void>(resolve => { letAdd = resolve })
+    const add = agent.checkRules.add.bind(agent.checkRules)
+    vi.spyOn(agent.checkRules, 'add').mockImplementationOnce(async rule => { await held; return add(rule) })
+    const pressedOn = front()
+    await press('Save the rule', side)
+    await moveOn()
+    expect(front()).not.toBe(pressedOn)
+    const next = front()
+    letAdd(); await flush()
+    expect(counts()).toEqual(after)
+    expect(front()).toBe(next)
+    expect(await rules()).toEqual(before)
+  })
+
   test('a few words are quoted in the rule, as one plain line; Just this once makes none', async () => {
     await open('Busy morning')
     await press('Done')
@@ -657,6 +681,18 @@ describe('Ask Inhouse', () => {
     await flush()
     expect(useUi.getState()).toMatchObject({ todayAbout: null, todayDraft: question })
     expect(q<HTMLButtonElement>('[data-composer-send]')?.disabled).toBe(false)
+  })
+
+  test("a card restored without its words is attached again once Today loads after a failed read", async () => {
+    await open('Busy morning')
+    const card = agent.read().problems.find(p => p.title === UNSHIPPED)!
+    await act(async () => demo!.setDemo({ scenario: "Couldn't load", viewAs: 'admin' })); await flush()
+    const question = 'What should I do about this?'
+    act(() => useUi.setState({ todayDraft: question, todayAbout: { id: card.id, title: '', quote: '', task: null, question } }))
+    await flush()
+    expect(useUi.getState().todayAbout).toBeNull()
+    await act(async () => demo!.setDemo({ scenario: 'Busy morning', viewAs: 'admin' })); await flush()
+    expect(useUi.getState()).toMatchObject({ todayAbout: { id: card.id, title: UNSHIPPED, question }, todayDraft: question })
   })
 })
 
