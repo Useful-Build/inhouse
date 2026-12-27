@@ -11,10 +11,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, WriteResult } from '../index/contract'
 import { hubError, ok } from '../index/errors'
-import { START_MS } from '../signin/testing/kit'
-import { SCOPES_ASK_AGAIN_MS } from '../packs/ecommerce-shopify/write/core'
+import { MemStore, START_MS } from '../signin/testing/kit'
+import { SCOPES_ASK_AGAIN_MS, type WriteTokenRecord } from '../packs/ecommerce-shopify/write/core'
 import { holdsScope, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES } from '../packs/ecommerce-shopify/write/provider'
-import { writeAccountStatus, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
+import { writeAccountStatus, writeConfig, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../test/upstreams/shopify/write/server'
 import { missingScopeOf } from '../../shared/missing-scope'
 import { HOLD_ORDERS, KIND_ACTIONS } from '../../shared/contract/today-actions'
@@ -42,21 +42,25 @@ beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}))
 afterEach(() => vi.restoreAllMocks())
 
 function world(scope: readonly string[]) {
+  const store = new MemStore()
+  let shop = SHOPIFY_WRITE_SHOP
   const fake = createShopifyWriteUpstream()
   fake.scope = [...scope]
   const status = writeAccountStatus()
   let now = START_MS
   let gate = Promise.resolve()
   const core = writeCore(fake, {
+    store,
+    config: () => writeConfig({ shop }),
     now: () => now,
     upstream: async () => async (req: Request) => { await gate; return fake.fetch(req) },
     accountStatus: async () => ok(status),
   })
   const run = (operation: string, args: unknown): Promise<WriteResult> =>
-    core.run({ operation, accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, args, idempotencyKey: `${operation}:1` })
+    core.run({ operation, accountId: SHOPIFY_WRITE_ACCOUNT, expect: { ...EXPECT, shop }, args, idempotencyKey: `${operation}:1` })
   /** Holds every request to Shopify until the returned function is called. */
   const hold = (): (() => void) => { let open = () => {}; gate = new Promise<void>(done => { open = done }); return open }
-  return { fake, core, run, status, hold, tick: (ms: number) => { now += ms } }
+  return { fake, core, store, run, status, hold, connect: (handle: string) => { shop = handle }, tick: (ms: number) => { now += ms } }
 }
 
 /** Lets a renewal that was going to be asked for go out and finish. */
@@ -112,6 +116,28 @@ describe('the permissions the store gave, for its account row', () => {
     answer()
     await vi.waitFor(() => expect(w.core.grantedScopes()).toContain('write_products'))
     expect(w.fake.issuedTokens).toHaveLength(2)
+  })
+
+  it('another store\'s are never shown for the store connected now, nor its token sent there', async () => {
+    const w = world([...SHOPIFY_WRITE_SCOPES, 'write_products'])
+    await w.run(...REQUIRED_OPS[0]!)
+    w.connect('other-store')
+    w.fake.scope = [...SHOPIFY_WRITE_SCOPES]
+    expect(w.core.grantedScopes()).toBeNull()
+    await vi.waitFor(() => expect(w.core.grantedScopes()?.sort()).toEqual([...SHOPIFY_WRITE_SCOPES].sort()))
+    w.connect('third-store')
+    expect(await w.run(...REQUIRED_OPS[0]!)).toMatchObject({ ok: true })
+    expect(w.fake.issuedTokens).toHaveLength(3)
+  })
+
+  it('a grant saved without its store still lists its permissions and sends writes on its token', async () => {
+    const w = world(SHOPIFY_WRITE_SCOPES)
+    await w.run(...REQUIRED_OPS[0]!)
+    const { shop: _, ...old } = w.store.get<WriteTokenRecord>('write_record')!
+    w.store.put('write_record', old)
+    expect(w.core.grantedScopes()?.sort()).toEqual([...SHOPIFY_WRITE_SCOPES].sort())
+    expect(await w.run(...REQUIRED_OPS[1]!)).toMatchObject({ ok: true })
+    expect(w.fake.issuedTokens).toHaveLength(1)
   })
 
   it('a grant that fails keeps the last one\'s and isn\'t tried again at once; a store that gave them all is never asked', async () => {
