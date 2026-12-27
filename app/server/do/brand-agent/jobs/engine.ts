@@ -421,6 +421,8 @@ export class JobEngine {
     this.h.scheduler.ensure({ id: endTaskId(jobId), kind: 'job-end', dueAtMs: now })
     this.h.dropAnswered(job.chat_id)
     this.h.advanceChat(job.chat_id)
+    // A job that waited on its question kept no run live, so no open tab follows one: the notice has its card read again.
+    this.h.changed(['chat'], job.owner_id)
     return true
   }
 

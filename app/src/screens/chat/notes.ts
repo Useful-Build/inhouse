@@ -50,13 +50,22 @@ export const CONNECTION_TEXT = {
   reload: 'Inhouse has been updated. Reload the page to go on.',
 } as const
 
-/** Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). */
+/**
+ * Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). Two lines can come
+ * after their turn's end, even after another turn's lines, and go where the stored history has them (db/chats.ts `page`,
+ * projection.ts): a question's card (`<turnId>.q`) under what the turn said, a file that wasn't saved (`<turnId>.r.<name>`)
+ * above its end line.
+ */
 export function upsert(messages: ChatMessage[], m: ChatMessage): ChatMessage[] {
   const i = messages.findIndex(x => x.id === m.id)
-  if (i < 0) return [...messages, m]
-  const next = messages.slice()
-  next[i] = m
-  return next
+  if (i >= 0) return messages.toSpliced(i, 1, m)
+  const [turn, row] = m.id.split('.')
+  // The turn's lines that stay under this one: its notes (r, l) and its end line (x, f).
+  const under = row === 'q' ? 'rlxf' : row === 'r' ? 'xf' : ''
+  const last = (stays: boolean) => messages.findLastIndex(x => x.id.startsWith(`${turn}.`) && under.includes(x.id.split('.')[1]!) === stays)
+  // Under the last line above it, or right above the end line of a turn that has no other.
+  const at = under ? last(false) + 1 || last(true) : -1
+  return messages.toSpliced(at < 0 ? messages.length : at, 0, m)
 }
 
 /**
