@@ -271,7 +271,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     project: (row, c) => (row.asked_as === 'owner' && row.asked_of === c.memberId ? row
       : without(row, ['chat_id', 'turn_id', 'tool_use_id'])),
   },
-  // Stage 1 M4-R2. Route 70 lists the brand's connections to every caller and a personal one to its owner only, and route
+  // Route 70 lists the brand's connections to every caller and a personal one to its owner only, and route
   // 162 shows an Admin each one it lists: the copy's facts and text, without the internal request id. The tools' names and
   // hashes follow their connection (route 168). Neither table holds an address or a secret.
   tool_connections: {
