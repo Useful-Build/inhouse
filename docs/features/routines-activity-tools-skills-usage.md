@@ -418,7 +418,10 @@ Activity: log
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
             The demo logs rule additions and removals. Undo on a dismissal also removes the rule made with it during this visit.
+            Which day is today follows the brand's time zone (the device's for a zone the browser doesn't know), also
+            for lines read again unchanged after midnight.
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
+            src/agent/http/client-reads.test.ts (lines move off today after the brand's midnight or a zone change),
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
             src/screens/activity/action-rows.test.ts (the timeline)

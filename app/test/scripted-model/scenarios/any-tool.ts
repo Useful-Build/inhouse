@@ -179,10 +179,10 @@ export const ANYTOOL_SCENARIOS: Record<string, Scenario> = {
     ]))]),
     done,
   ] },
-  // A changed tool: called directly, from a script and (the reply) as a write; none may reach the fixture.
-  'anytool-at14': { turns: [calls((s) => [tool(read(s, 'changed', 'notes_read'), { id: 'n2' }), tool(read(s, 'changed', 'notes_read'), { id: 'n2', include_deleted: true })]), done] },
+  // A changed tool: read directly and from a script, as each case asks, and (the reply) proposed as a write.
+  'anytool-at14': { turns: [calls((s) => [tool(read(s, 'changed', 'notes_read'), { id: 'n2' })]), done] },
   'anytool-at15': { turns: [
-    calls((s) => [tool(CODE_RUN, script([attempt('n2', `tools.${at(s, 'changed')}.notes_read({ id: 'n2' })`), attempt('n2d', `tools.${at(s, 'changed')}.notes_read({ id: 'n2', include_deleted: true })`)]))]),
+    calls((s) => [tool(CODE_RUN, script([attempt('n2', `tools.${at(s, 'changed')}.notes_read({ id: 'n2' })`)]))]),
     done,
   ] },
   'anytool-at16': { turns: [

@@ -1,5 +1,6 @@
 // The HTTP client's shared parts: its empty data, the slices it holds, small helpers and the class's static members.
-import { instantOf } from '../../lib/format'
+import { daysBefore, deviceTimeZone, instantOf, isTimeZone } from '../../lib/format'
+import type { Display } from '../../lib/format'
 import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { BRAND_SKILL_NO_OWNER_TEXT, REASON } from '../../../shared/contract/error-codes'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
@@ -297,6 +298,19 @@ export function keepEqualSlices(held: Slices, next: Slices): Slices {
   const copy = { ...next }
   for (const k of equal) (copy as unknown as Record<string, unknown>)[k] = held[k]
   return copy
+}
+
+/** The zone Activity splits by (`g:tz`, else the device's: also for a zone this browser refuses, which `display()` reports), and the key of what the split depends on that no slice carries: that zone and its day now. */
+export function brandDayMemo(): (tz: string | undefined, now: number) => { zone: Display; split: string } {
+  // `read()` runs on every render and these are Intl calls: done once per clock minute (a zone's day turns on one) and `g:tz` value.
+  let last: { minute: number; tz: string | undefined; zone: Display; split: string } | null = null
+  return (tz, now) => {
+    const minute = Math.floor(now / 60_000)
+    if (last?.minute === minute && last.tz === tz) return last
+    const zone = { timeZone: tz !== undefined && isTimeZone(tz) ? tz : deviceTimeZone(), locale: 'en-US' }
+    last = { minute, tz, zone, split: `${zone.timeZone} ${daysBefore(0, now, zone)}` }
+    return last
+  }
 }
 
 export class HttpAgentBase {
