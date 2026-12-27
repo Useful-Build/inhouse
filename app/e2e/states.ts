@@ -38,11 +38,22 @@ async function sidebar(page: Page) {
 const page_ = (name: string, scenario: string, hash: string, ready: string, a11y = false): UiState =>
   ({ name, scenario, hash, ready, a11y })
 
-/** A settled card leaves the thread for its turn's steps row: opens the newest folded row, where the card's title shows. */
+/**
+ * A settled card leaves the thread for its turn's steps row: opens the newest folded row, where the card's title shows. Pressed
+ * once every card has read its action and the chat rests at its end, so the row opens from the same place each time, and
+ * it stays in view as its steps come in.
+ */
 const openFolded = (title: string) => async (page: Page) => {
   const row = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps][data-folded]').last()
-  await row.getByRole('button', { name: /^Worked for/ }).click()
+  await expect(row).toBeVisible()
+  await page.waitForFunction(() => {
+    const box = document.querySelector('[role=log]')!.closest('.overflow-auto')!
+    return !box.querySelector(':is([data-action-card="loading"], [data-question="loading"])') && box.scrollHeight - box.scrollTop - box.clientHeight < 1
+  })
+  const button = row.getByRole('button', { name: /^Worked for/ })
+  await button.click()
   await expect(row.locator('[data-fold-card]').filter({ hasText: title })).toBeVisible()
+  await expect(button).toBeInViewport()
 }
 
 /**
@@ -424,7 +435,8 @@ export const STATES: UiState[] = [
   // cards (a batch that partly went out, a draft order, a refused stock call with its reduction, an order note).
   // Approvals above now carries the two questions; the member's view is checked in src/agent/mock.questions-ceiling.test.ts.
   page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Add tags to orders', true),
-  page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Alerts channel', true),
+  // Ready with the picker's channels: they come last, and make the page a line taller.
+  page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Choose a channel', true),
   // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private
   // skill), the question before sharing it, the Inhouse agent page with its websites list and a pasted link, and the Spending
   // cap page with the spend bar and a cap over the plan's limit refused under the field. On a phone team settings are text.
