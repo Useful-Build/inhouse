@@ -7,6 +7,8 @@ import { TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
 /** Most UTF-8 bytes of arguments and results one turn keeps: a turn's number of tool calls has no useful bound. */
 export const TOOL_IO_TURN_MAX_BYTES = 256 * 1024
+/** Each string is cut to this before the scrubber reads it: one large value must not be read whole for what is kept. */
+const SCRUB_INPUT_MAX_BYTES = TOOL_ERROR_MAX_BYTES * 8
 
 /** Each tool_use block's input in one SDK assistant message, by its id. */
 export function toolInputs(message: Record<string, unknown>): Map<string, unknown> {
@@ -19,24 +21,35 @@ export function toolInputs(message: Record<string, unknown>): Map<string, unknow
   return out
 }
 
-/** A call's input as text, with every field named like a credential replaced whole. */
-export const argsText = (input: unknown, known: readonly string[]): string => JSON.stringify(scrubDeep(input, known))
-
 /**
- * Keeps `text` on the call's step: scrubbed first (so a cap never leaves half a secret readable), then cut to the field's
- * cap and to the turn's room left, and marked when cut.
+ * Keeps a call's input (as JSON text) or its result's text on the call's step: scrubbed before the final cut (so it never
+ * leaves half a secret readable), cut to the field's cap and to the turn's room left, and marked when anything was cut.
  */
-export function keepToolIo(sql: SqlStorage, turnId: string, toolUseId: string, field: 'args' | 'result', text: string, known: readonly string[]): void {
-  if (text === '') return
+export function keepToolIo(sql: SqlStorage, turnId: string, toolUseId: string, field: 'args' | 'result', value: unknown, known: readonly string[]): void {
+  if (value === '') return
   const { used } = sql.exec<{ used: number }>(
     `SELECT COALESCE(SUM(COALESCE(LENGTH(CAST(json_extract(json, '$.args') AS BLOB)), 0)
       + COALESCE(LENGTH(CAST(json_extract(json, '$.result') AS BLOB)), 0)), 0) AS used FROM turn_trace WHERE turn_id = ?`, turnId).one()
   const room = Math.min(TOOL_ERROR_MAX_BYTES, TOOL_IO_TURN_MAX_BYTES - used)
-  // With no room the text isn't scrubbed at all: only the mark says there was one.
-  const clean = room > 0 ? scrubSecrets(text, known) : text
-  const kept = capUtf8(clean, room)
+  // With no room nothing is scrubbed: only the mark says there was something.
+  let kept = ''
+  let cut = true
+  if (room > 0) {
+    cut = false
+    const head = (_key: string, v: unknown) => {
+      if (typeof v !== 'string') return v
+      const start = capUtf8(v, SCRUB_INPUT_MAX_BYTES)
+      cut ||= start !== v
+      return start
+    }
+    const short = JSON.parse(JSON.stringify(value, head)) as unknown
+    // `scrubDeep` replaces every field of an input that is named like a credential, whole.
+    const clean = field === 'result' ? scrubSecrets(short as string, known) : JSON.stringify(scrubDeep(short, known))
+    kept = capUtf8(clean, room)
+    cut ||= kept !== clean
+  }
   sql.exec(
     `UPDATE turn_trace SET json = json_set(json, '$.${field}', ?) WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?`,
-    kept === clean ? kept : `${kept} [cut]`, turnId, toolUseId,
+    cut ? `${kept} [cut]` : kept, turnId, toolUseId,
   )
 }

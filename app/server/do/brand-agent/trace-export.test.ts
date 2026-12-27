@@ -126,8 +126,8 @@ describe("a tool call's arguments and result", () => {
     const a = ok(await h.submit('c1', 'key-tio01'))
     await settle()
     h.push(a.turnId, ...turn(
-      [call('tu_1', { command: `lookup order 4821 --key ${KEY}`, password: 'hunter2-not-real' }), call('tu_2', {})],
-      [answer('tu_1', `key ${KEY} ${'r'.repeat(TOOL_ERROR_MAX_BYTES * 2)}`), answer('tu_2', 'Exit code 1', true)],
+      [call('tu_1', { command: `lookup order 4821 --key ${KEY}`, password: 'hunter2-not-real' }), call('tu_2', {}), call('tu_3', { password: 'p'.repeat(100_000) })],
+      [answer('tu_1', `key ${KEY} ${'r'.repeat(TOOL_ERROR_MAX_BYTES * 2)}`), answer('tu_2', 'Exit code 1', true), answer('tu_3', `key ${KEY} ${'z'.repeat(100_000)}`)],
     ))
     await settle()
     const by = (k: string) => sent[0]!.find(s => s.key === k)!
@@ -142,6 +142,9 @@ describe("a tool call's arguments and result", () => {
       expect(text).not.toContain('hunter2-not-real')
     }
     expect(by('tool:tu_2')).toMatchObject({ input: '{}', output: { error: 'Exit code 1' } })
+    // Far over what the scrubber reads: still scrubbed, capped and marked, even when only that first cut shortened it.
+    expect(by('tool:tu_3').input).toMatch(/^\{"password":"\[secret:[a-z-]+\]"\} \[cut\]$/)
+    expect(by('tool:tu_3').output).toMatch(/^key \[secret:anthropic\] z+ \[cut\]$/)
     const shown = JSON.stringify(h.core.readTrace(a.turnId, { owner: 'm_owner' }))
     expect(shown).toContain('Bash')
     expect(shown).not.toContain('lookup order 4821')

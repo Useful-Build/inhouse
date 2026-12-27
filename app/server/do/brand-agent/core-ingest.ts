@@ -8,7 +8,7 @@ import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { HELPER_TOOLS, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
-import { argsText, keepToolIo, toolInputs } from './tool-io.ts'
+import { keepToolIo, toolInputs } from './tool-io.ts'
 import { activeRuns, chatSteps, failedTools, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
@@ -381,7 +381,7 @@ export class AgentCoreIngest extends AgentCoreStart {
           step: label, stepId, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
           ...(b.startsHelper === undefined ? {} : { helperName: b.startsHelper.name, helperWork: b.startsHelper.work }),
         })
-        if (b.toolUseId !== undefined && inputs?.has(b.toolUseId)) keepToolIo(this.sql, t.turn_id, b.toolUseId, 'args', argsText(inputs.get(b.toolUseId), this.d.knownSecrets ?? []), this.d.knownSecrets ?? [])
+        if (b.toolUseId !== undefined && inputs?.has(b.toolUseId)) keepToolIo(this.sql, t.turn_id, b.toolUseId, 'args', inputs.get(b.toolUseId), this.d.knownSecrets ?? [])
         steps++
       }
     }
