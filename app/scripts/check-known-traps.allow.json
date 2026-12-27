@@ -1,5 +1,7 @@
 [
   { "rule": "remote-bind", "path": "server/do/brand-agent/prestart.ts", "code": "const send = d.pool.prestart?.bind(d.pool)", "reason": "The pool is our own object around the runner's binding (runnerPool), not a stub: its methods are ordinary functions." },
   { "rule": "remote-bind", "path": "server/do/brand-agent/prestart.ts", "code": "const send = d.pool.prestart?.bind(d.pool)", "reason": "The pool is our own object around the runner's binding (runnerPool), not a stub: its methods are ordinary functions." },
-  { "rule": "promise-kept-by-module", "path": "hub/signin/signin.ts", "code": "let registry: Promise<Registry> | null = null", "reason": "It only builds a table in memory: the promise does no I/O in the deployed build, so no request waits on another's." }
+  { "rule": "promise-kept-by-module", "path": "hub/signin/signin.ts", "code": "let registry: Promise<Registry> | null = null", "reason": "It only builds a table in memory: the promise does no I/O in the deployed build, so no request waits on another's." },
+  { "rule": "done-before-the-answer", "path": "src/state/store.ts", "code": "agent.setAside(id, reason).catch(logFailure('could not set the problem aside'))", "reason": "A known bug (#2981): a refused change still says it worked. The entry goes with its fix." },
+  { "rule": "done-before-the-answer", "path": "src/state/store.ts", "code": "agent.pinChat(id, pinned).catch(logFailure('could not pin the chat'))", "reason": "A known bug (#2981): a refused change still says it worked. The entry goes with its fix." }
 ]

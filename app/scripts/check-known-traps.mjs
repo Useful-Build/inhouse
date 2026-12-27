@@ -126,6 +126,22 @@ export const RULES = {
       if (returned.flatMap(branches).some(e => e && asIs(e))) hit(node)
     },
   },
+  'done-before-the-answer': {
+    in: ['src/'],
+    word: /\bshowToast\(/,
+    instead: "say it once the server took the change: `agent.change(...).then(() => showToast(...), refused)`. A refused change goes back on screen, and a message that didn't wait still says it's done",
+    find: (node, _parents, hit) => {
+      const steps = node.type === 'BlockStatement' ? node.body : node.type === 'SwitchCase' ? node.consequent : []
+      // `agent.change(...)` as a whole step, with a `.catch` or without: nothing here hears that it worked. A read changes nothing.
+      const unheard = step => {
+        let call = step.type === 'ExpressionStatement' ? step.expression : null
+        if (call?.type === 'UnaryExpression') call = call.argument
+        if (call?.type === 'CallExpression' && called(call) === 'catch') call = bare(bare(call.callee).object)
+        return call?.type === 'CallExpression' && /(?:^|\.)agent\.(?!retry\b|refresh\b)\w+$/.test(pathOf(call.callee) ?? '')
+      }
+      if (steps.some(step => inside(step, n => called(n) === 'showToast').length > 0)) for (const step of steps) if (unheard(step)) hit(step)
+    },
+  },
   'blob-picture': {
     in: ['src/'],
     but: ['src/lib/save-file.ts'],
