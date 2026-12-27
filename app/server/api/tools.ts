@@ -31,7 +31,7 @@ import type { AccountSummary, ConnectGateway, ConnectionPath, ConnectionState, C
 import { ConnectionIdSchema } from '../../shared/contract/connections.ts'
 import type { LogoKey } from '../../shared/known-logo.ts'
 import type { ConnectorAccount } from '../db/connector-accounts.ts'
-import type { ToolConnectionStore } from '../db/tool-connections.ts'
+import type { ToolConnectionStore, UnreadableConnection } from '../db/tool-connections.ts'
 import { safeError } from '../safe-error.ts'
 import { actorOf } from './tool-connections/kit.ts'
 import { askIcons } from './tool-connections/icon.ts'
@@ -139,12 +139,12 @@ export function failureReason(code: string): NonNullable<ToolConnectionDetail['l
 /** Route C's sync of the connections (the hub's list into the copy), and what it read. */
 export interface ToolsConnections {
   /** `now`: the clock, read by the sync once the hub has answered (its freshness stamp). */
-  sync(at: { requestId: string; now(): number }): Promise<{ ok: true; listed: RuntimeConnection[] } | { ok: false; code: string }>
+  sync(at: { requestId: string; now(): number }): Promise<{ ok: true; listed: RuntimeConnection[]; unreadable?: readonly UnreadableConnection[] } | { ok: false; code: string }>
   /**
    * Finishes a removed member's personal connections that the removal left (its hub call failed), for the connections
-   * this sync listed. Absent: nothing is retried.
+   * this sync listed and those it named unreadable. Absent: nothing is retried.
    */
-  removeLeft?(c: HandlerContext, listed: readonly RuntimeConnection[]): Promise<void>
+  removeLeft?(c: HandlerContext, listed: readonly RuntimeConnection[], unreadable: readonly UnreadableConnection[]): Promise<void>
   /** Asks the hub, in the background, for the icons these connections lack (tool-connections/icon.ts). Absent: never asked. */
   askIcons?(c: HandlerContext, listed: readonly RuntimeConnection[]): void
 }
@@ -160,6 +160,7 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
       if (!r.ok) return r
       return {
         ok: true,
+        unreadable: r.unreadable ?? [],
         listed: r.listed.map(({ hub, text, toolsLeftOut }) => ({
           id: hub.accountId, name: text.name, about: text.about, state: hub.state, path: hub.path, trusted: hub.trusted,
           paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length, owner: hub.owner, ...(hub.logo === undefined ? {} : { logo: hub.logo }),
@@ -330,10 +331,10 @@ const entryOf = (param: string | undefined): CatalogEntry | undefined => (param 
  * threw). A failure is logged and never takes the page down: the page lists the built-in tools and says the
  * connections couldn't be read (`connectionsUnreadable`), and never falls back to the copy's rows.
  */
-async function syncedConnections(deps: ToolsDeps, c: HandlerContext): Promise<RuntimeConnection[] | null> {
+async function syncedConnections(deps: ToolsDeps, c: HandlerContext): Promise<{ listed: RuntimeConnection[]; unreadable: readonly UnreadableConnection[] } | null> {
   try {
     const r = await deps.connections.sync({ requestId: c.requestId, now: () => Date.now() })
-    if (r.ok) return r.listed
+    if (r.ok) return { listed: r.listed, unreadable: r.unreadable ?? [] }
     console.error({ event: 'tool_connections_unreadable', requestId: c.requestId, code: r.code })
   } catch (err) {
     console.error({ event: 'tool_connections_unreadable', requestId: c.requestId, error: safeError(err) })
@@ -346,22 +347,23 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   const listTools: Handler = async c => {
     const deps = resolve(c)
     // The connections' copy is synced when the Tools page loads, beside the other reads.
-    const [hub, rows, enabled, pauses, connections, lastStoreRead] = await Promise.all([
+    const [hub, rows, enabled, pauses, synced, lastStoreRead] = await Promise.all([
       (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), deps.accounts.lastPauses(), syncedConnections(deps, c), deps.accounts.lastStoreRead(),
     ])
     if (!hub.ok) return hubFailure(hub.error)
-    if (connections !== null) {
-      // A failure is logged and never takes the page down; the next load tries again.
-      try {
-        await deps.connections.removeLeft?.(c, connections)
-      } catch (err) {
-        console.error({ event: 'owned_connections_retry_failed', requestId: c.requestId, error: safeError(err) })
+    if (synced !== null) {
+      // After the answer: a retry that fails is logged and never takes the page down, and the next load tries again.
+      const retry = deps.connections.removeLeft?.(c, synced.listed, synced.unreadable)
+      if (retry !== undefined) {
+        c.ctx.waitUntil(retry.catch(err => {
+          console.error({ event: 'owned_connections_retry_failed', requestId: c.requestId, error: safeError(err) })
+        }))
       }
     }
     // A personal connection is listed to its owner only: another person, an Admin included, never sees it here. The hub
     // refuses them every call on it anyway; any Admin can still remove it (route 171) by its id.
     const me = c.principal.kind === 'person' ? c.principal.memberId : null
-    const visible = connections?.filter(x => x.owner === null || x.owner === me)
+    const visible = synced?.listed.filter(x => x.owner === null || x.owner === me)
     if (visible !== undefined) deps.connections.askIcons?.(c, visible)
     return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, pauses, lastStoreRead, ...(visible === undefined ? { connectionsUnreadable: true } : { connections: visible }) }))
   }

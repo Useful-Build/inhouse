@@ -269,6 +269,9 @@ describe('Stage 1 M4 (M4-A): connection lines', () => {
     expect(auditText(sample['connection.removed'], names)).toEqual({
       what: 'removed a connected tool', detail: 'Connected tool helpdesk: its login wasn’t removed on the tool’s side, so remove the app there too',
     })
+    expect(auditText({ action: 'connection.removed', accountId: 'mcp:helpdesk', revoked: true, retry: true }, names)).toEqual({
+      what: 'finished removing a connected tool left by a removed member', detail: 'Connected tool helpdesk',
+    })
     for (const action of ['connection.prepared', 'connection.changed', 'connection.trusted', 'connection.credential', 'connection.tools_confirmed', 'connection.tool_changed', 'connection.tools_updated', 'connection.removed'] as const) {
       const t = auditText(sample[action], names)
       expect(`${t.what} ${t.detail}`, action).not.toMatch(/[0-9a-f]{16}|mcp:|—/)

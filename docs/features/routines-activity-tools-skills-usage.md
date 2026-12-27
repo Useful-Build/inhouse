@@ -525,6 +525,7 @@ Tools: list and pages
             a Member), e2e/real/tool-page-ui.spec.ts ("the Tools list": an Admin removes a connect left unfinished),
             e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts and
             client.test.ts (route 171, its failures),
+            server/db/connector-accounts.test.ts (route C's pause line reads only the pause lines, off its index),
             src/state/derive.tool-history.test.ts
   Gaps:     a refused sign-in is kept as one reason ("refused the sign-in"), whatever the login server's own reason was
             (the connect dialog still shows the specific one)
@@ -1108,7 +1109,12 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             `owner` there. Removing a member (route 6) removes each personal connection they own the same way, as the
             removing Admin (revoked at the vendor where the hub can, a `connection.removed` line each); the hub's list
             says whose each is (one it can't read now goes when the copy names the member its owner), and a failure is
-            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. One left behind is removed on the next load of route C by an Admin, which finds a listed connection whose owner is a removed member (a Member's load, or an owner re-invited since, changes nothing); a retry that fails is logged again. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
+            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. One left behind is
+            removed on the next Admin load of route C, after the answer: it checks every listed owner in one read
+            (including a connection the hub listed but couldn't read now when the copy names the member its owner),
+            and removes any whose owner is removed (a Member's load, or an owner re-invited since, changes nothing);
+            its `connection.removed` line carries `retry: true` and reads as finishing a removed member's connection,
+            and a retry that fails is logged again. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
             and audit lines still name it to Admins (decision 0033). The acting member (`server/routines/acting.ts`) is
             a chat's or job's own active person; a routine run's creator only while the routine is a live team routine,
             the run is on its current rev and its instruction was last written by its creator
@@ -1126,9 +1132,12 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             unfilled row, random partly filled copies), server/migrations/0907.test.ts,
             server/egress/hub.test.ts (the acting member from the grant only),
             server/egress/acting-writes.test.ts, server/outbox/hub-call.test.ts, server/api/tools.test.ts (route C to
-            its owner only), server/db/tool-connections.test.ts (the owner's notice),
-            server/api/tool-connections/registry.test.ts (route 161's flag; a removed member's go), src/screens/tools/connect/who-uses.test.ts,
-            src/screens/tools/page/mcp-row.test.ts
+            its owner only; the retry runs after the answer with the unreadable entries), server/db/tool-connections.test.ts
+            (the owner's notice; unreadable entries; two removals at once write one line),
+            server/api/tool-connections/registry.test.ts (route 161's flag; a removed member's go; one members read;
+            a leftover the hub lists unreadable), shared/audit-text.test.ts (the retry's words),
+            server/db/connector-accounts.test.ts (the pause line off its index),
+            src/screens/tools/connect/who-uses.test.ts, src/screens/tools/page/mcp-row.test.ts
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
             drives Only me end to end; a personal
