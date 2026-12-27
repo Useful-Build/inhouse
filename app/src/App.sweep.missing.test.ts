@@ -8,7 +8,6 @@
 import { act } from 'react'
 import { expect, test } from 'vitest'
 import type { Answer } from './agent/http/transport'
-import { ideasOf } from './state/new-task-ideas'
 import { setsOf } from './state/new-task-sets'
 import { plainly } from './testing/app-sweep/answers'
 import { openApp, stubBrowser } from './testing/app-sweep/app'
@@ -28,11 +27,9 @@ const retry = () => [...document.querySelectorAll('button')].find(b => {
 })
 
 const strings = (v: unknown): string[] => (typeof v === 'string' ? [v.trim()] : typeof v === 'object' && v !== null ? Object.values(v).flatMap(strings) : [])
-/** The words of New Task's ideas when its tools can't be read, and of the ones it had before (state/new-task-ideas.ts). */
-const IDEAS = new Set((['error', 'ready'] as const).flatMap(list => {
-  const ideas = ideasOf({ list, readable: [], custom: [], empty: list === 'ready' ? 'unreadable' : null, fix: null, picks: null })
-  return strings([ideas, setsOf(ideas.deal)])
-}))
+/** The cards New Task deals when its tools can't be read, and the ones it had: the questions themselves, never what the page claims beside them. */
+const CARDS = new Set(strings([setsOf({ from: 'starter', tools: null, custom: [] }), setsOf({ from: 'unreadable', fix: null })]))
+const BESIDE_CARDS = /^(?:For you|Your own picks come after the first check|Under a minute|About \d+ min|I can't read any of your tools right now\.|Manage tools|While your tools are off|These work without them)$/
 
 /** A line a page may say or lose without an answer, and why nobody is misled. Each is needed: one no page uses fails. */
 interface Fine {
@@ -46,7 +43,7 @@ const FINE: Fine[] = [
   { missing: ['actions', 'questions', 'today', 'routines', 'tools'], line: /^\d+(?: waiting.*)?$|^,$/, why: "the Approvals badge and Today's line count what is read so far (shell/asks-count.ts)" },
   { missing: ['notifications'], line: /^(?:Notifications.*|\d+)$/, why: 'the bell has no number without its list, and says why once opened' },
   { missing: ['tools'], line: /tools connected$|^Tools read in this task$/, why: "the composer's tools button has no count without the list" },
-  { missing: ['tools'], pages: ['New Task'], line: { test: l => IDEAS.has(l) || /^(?:Under a minute|About \d+ min)$/.test(l) }, why: 'the ideas are then the starters for any tool, with no line about which are connected' },
+  { missing: ['tools'], pages: ['New Task'], line: { test: l => CARDS.has(l) || BESIDE_CARDS.test(l) }, why: 'the ideas are then the starters for any tool, with no line about which are connected' },
   { missing: ['chatJob'], pages: ['a task'], line: /^(?:Working on a long job.*|(?:\w+ ){2}\d{5}|·|\d+ helpers working|Cancel job)$/, why: "the job's card is read again on the next event of its run (screens/chat/JobStatus.tsx)" },
   { missing: ['tools'], pages: ['Usage'], line: /^(?:\w+ ){2}\d{5}$/, why: 'a tool goes by the name Usage has for it' },
   { missing: ['tools'], pages: ['Routines', 'a routine'], line: /^(?:Uses .*|(?:1 tool · )?Read only)$/, why: 'that it only reads is right; which tool it reads comes with the list' },
