@@ -422,17 +422,19 @@ Approvals: hold an order and release our hold
             theirs, ours go on the rest and the order is only partly held: "Inhouse holds only part of this order.
             Another app or a person holds some of the rest. What Inhouse doesn’t hold may still ship." A hold on an
             order with a shipment behind it says part of it had already shipped, on the card, a whole fix's step and in
-            Slack.
+            Slack; when Shopify doesn't let that be read, the hold goes on without those words.
             When only part of it is held (a part was refused, is on its way out or is behind a permission the store hasn't
-            given, or gave only to read) the card is "Partly done": "Only part of this order is on hold. The rest may still
+            given) the card is "Partly done": "Only part of this order is on hold. The rest may still
             ship." (a release: "Inhouse’s hold came off only part of this order. The rest may still be on hold."), with the
             permission's name when that's why. Its one answer is "Got it"; the server refuses "didn't go out" for it, it
             stays "Partly done" once seen, and the agent reads the same words in its waiting turn, later and with
             `approval_get`. A release that can't see or write to a part never says the hold is off or that there was none.
-            One of the two fulfillment permissions is enough for the parts it covers. The card has no "Reaches customers"
+            One of the two fulfillment permissions is enough for the parts it covers, but with only the read of the other
+            nothing goes out and the card names the permission to add: Shopify then shows parts Inhouse may not change and
+            doesn't say which. The card has no "Reaches customers"
             chip, Settings says "because it affects a customer" and the activity log's request line says "needs an exact
             approval, it affects a customer". In the demo, a settled card shows an order held for a fraud warning
-  Covered:  hub/outbox-entry/shopify-order-hold.test.ts (another's hold, a part already shipped, the longest ref), server/slack/cards.test.ts, src/screens/chat/fix-steps.property.test.ts, src/screens/approvals/LikeGroup.test.ts, hub/outbox-entry/shopify-ops.test.ts,
+  Covered:  hub/outbox-entry/shopify-order-hold.test.ts (another's hold, a part already shipped, the longest ref, a field or answer the store refuses), server/slack/cards.test.ts, src/screens/chat/fix-steps.property.test.ts, src/screens/approvals/LikeGroup.test.ts, hub/outbox-entry/shopify-ops.test.ts,
             hub/packs/ecommerce-shopify/card-stock.test.ts, server/outbox/card-details.test.ts (a stock change's names),
             src/screens/chat/item-detail.test.ts,
             server/outbox/hub-call.test.ts, server/outbox/words.test.ts, server/outbox/operations/operations.test.ts,

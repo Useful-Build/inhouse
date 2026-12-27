@@ -114,8 +114,6 @@ export type FakePart = {
   status: 'OPEN' | 'IN_PROGRESS' | 'ON_HOLD' | 'CLOSED'
   units: number
   holds: { id: string; handle: string; ours: boolean }[]
-  /** Shopify no longer has its location, so who ships it can't be told. */
-  locationGone?: true
 }
 /** Order 9001 is one part of ours, 9002 one of ours and one a third party ships, 9003 has shipped, 9005 is on hold by us (a store order only the parts know). */
 const startParts = (): FakePart[] => [
@@ -204,6 +202,30 @@ const copyRefundOrders = () => new Map(INITIAL_REFUND_ORDERS.map(o => [o.id, {
   ...o, lines: o.lines.map(l => ({ ...l })), transactions: o.transactions.map(t => ({ ...t })),
 }]))
 const copyStock = () => new Map(INITIAL_STOCK.map(l => [levelKey(l.item, l.location), l.available]))
+
+/**
+ * Fields that need a scope of their own beside their object's, from each field's "Requires" line
+ * (https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Location, read 2026-12-27). A new lookup's go here too.
+ */
+const FIELD_SCOPES: Readonly<Record<string, string>> = { isFulfillmentService: 'read_locations' }
+
+/**
+ * An answer as Shopify gives it to a grant that may not read one of `FIELD_SCOPES`: the field is non-null, so the object
+ * that holds it becomes null, and an ACCESS_DENIED error names its path beside the rest of the data.
+ */
+export function withFieldScopes(data: Record<string, unknown>, scope: readonly string[]): { data: Record<string, unknown>; errors?: unknown[] } {
+  const errors: unknown[] = []
+  const walk = (v: unknown, path: (string | number)[]): unknown => {
+    if (Array.isArray(v)) return v.map((x, i) => walk(x, [...path, i]))
+    if (typeof v !== 'object' || v === null) return v
+    const refused = Object.keys(v).find(k => FIELD_SCOPES[k] !== undefined && !scope.includes(FIELD_SCOPES[k]))
+    if (refused === undefined) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, [...path, k])]))
+    errors.push({ message: `Access denied for ${refused} field. Required access: \`${FIELD_SCOPES[refused]}\` access scope.`, path: [...path, refused], extensions: { code: 'ACCESS_DENIED' } })
+    return null
+  }
+  const read = walk(data, []) as Record<string, unknown>
+  return errors.length > 0 ? { data: read, errors } : { data: read }
+}
 
 export type ShopifyWriteRequestLog = { path: string; method: string; operation?: string }
 /** A mutation the fake received. `replayed`: an idempotency key it had seen (its first answer or an idempotency error; nothing ran). */
@@ -524,7 +546,7 @@ export class FakeShopifyWriteUpstream {
     }
     const data = handler.run(this, variables, fault === 'refuse')
     if (key !== null) this.#idempotent.set(key, { variables: JSON.stringify(variables), data: JSON.parse(JSON.stringify(data)) as Record<string, unknown> })
-    return json({ data }, 200, headers)
+    return json(withFieldScopes(data, this.scope), 200, headers)
   }
 }
 

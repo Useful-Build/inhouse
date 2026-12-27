@@ -39,6 +39,19 @@ export function hubError(code: HubErrorCode, detail?: string, retryAfterMs?: num
   return error
 }
 
+/** The same failure, its detail naming the lookup before a write as the step that failed: `lookup`, then the detail it had. */
+export function inLookup(error: HubError): HubError {
+  const detail = error.message.slice(TEXT[error.code].length + 2)
+  return hubError(error.code, detail ? `lookup ${detail}` : 'lookup', error.retryAfterMs)
+}
+
+const LOOKUP_STEP = /^lookup(?: [A-Za-z_]{1,64}(?:,[A-Za-z_]{1,64}){0,10})?$/
+/** The step a failed lookup names, for the log; undefined for any other failure, whose detail stays out of it. */
+export function lookupStep(error: HubError): string | undefined {
+  const detail = error.message.slice(TEXT[error.code].length + 2)
+  return LOOKUP_STEP.test(detail) ? detail : undefined
+}
+
 export const err = <T = never>(code: HubErrorCode, detail?: string, retryAfterMs?: number): HubResult<T> => ({
   ok: false,
   error: hubError(code, detail, retryAfterMs),

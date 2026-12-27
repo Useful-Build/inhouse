@@ -100,7 +100,12 @@ async function withDeadline<T>(ms: number, onDeadline: () => T, fn: (signal: Abo
 const DEFINITE_GQL_REFUSALS = new Set(['ACCESS_DENIED', 'BAD_REQUEST', 'INVALID', 'GRAPHQL_VALIDATION_FAILED', 'GRAPHQL_PARSE_FAILED'])
 
 /** One mutation document: its text and its variables (built by an operation in `ops/`, never from upstream text). */
-export type MutationDoc = { query: string; variables: Record<string, unknown> }
+export type MutationDoc = {
+  query: string
+  variables: Record<string, unknown>
+  /** A query's root field that only adds words to the answer: an error inside it leaves it null and fails nothing else. */
+  optionalRoot?: string
+}
 
 /** The transport's answer: the response's `data` object (the operation reads it), or a finished WriteResult. */
 export type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult }
@@ -163,7 +168,7 @@ async function post(upstream: Upstream, config: ShopifyConfig, token: string, do
       }),
     )
   } catch {
-    return fail('upstream_unavailable', 'unknown')
+    return fail('upstream_unavailable', 'unknown', 'network')
   }
 
   if (res.status === 401) {
@@ -177,7 +182,7 @@ async function post(upstream: Upstream, config: ShopifyConfig, token: string, do
   }
   if (res.status >= 500 || res.status < 200 || (res.status >= 300 && res.status < 400)) {
     await res.body?.cancel().catch(() => {})
-    return fail('upstream_unavailable', 'unknown')
+    return fail('upstream_unavailable', 'unknown', 'http_status')
   }
   if (res.status >= 400) {
     await res.body?.cancel().catch(() => {})
@@ -197,19 +202,21 @@ async function post(upstream: Upstream, config: ShopifyConfig, token: string, do
   }
 
   const capped = await readCapped(res, WRITE_MAX_BODY_BYTES)
-  if (!capped.ok) return fail(capped.reason === 'too_large' ? 'result_too_large' : 'upstream_unavailable', 'unknown')
+  if (!capped.ok) return fail(capped.reason === 'too_large' ? 'result_too_large' : 'upstream_unavailable', 'unknown', 'body')
 
   let json: unknown
   try {
     json = JSON.parse(capped.text)
   } catch {
-    return fail('upstream_unavailable', 'unknown')
+    return fail('upstream_unavailable', 'unknown', 'body')
   }
-  if (typeof json !== 'object' || json === null || Array.isArray(json)) return fail('upstream_unavailable', 'unknown')
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return fail('upstream_unavailable', 'unknown', 'body')
 
   const body = json as { data?: unknown; errors?: unknown; extensions?: unknown }
-  if (Array.isArray(body.errors) && body.errors.length > 0) {
-    const codes = (body.errors as { extensions?: { code?: unknown } }[])
+  const errors = (Array.isArray(body.errors) ? body.errors as { path?: unknown; extensions?: { code?: unknown } }[] : [])
+    .filter(e => doc.optionalRoot === undefined || !Array.isArray(e?.path) || e.path[0] !== doc.optionalRoot)
+  if (errors.length > 0) {
+    const codes = errors
       .map(e => (typeof e?.extensions?.code === 'string' ? e.extensions.code : null))
       .filter((c): c is string => c !== null && /^[A-Z_]{1,64}$/.test(c))
     // A partial result (errors next to any root field's value) means part of the document may have run: never
@@ -217,18 +224,16 @@ async function post(upstream: Upstream, config: ShopifyConfig, token: string, do
     const noMutationResult = body.data === undefined || body.data === null
       || (typeof body.data === 'object' && !Array.isArray(body.data) && Object.values(body.data as Record<string, unknown>).every(v => v == null))
     // A definite `'no'` needs every error to carry a known code: an uncoded error beside one could be anything.
-    const allCoded = codes.length === body.errors.length
+    const allCoded = codes.length === errors.length
     if (codes.includes('THROTTLED')) {
       const none = noMutationResult && allCoded && codes.every(c => c === 'THROTTLED')
       return fail('rate_limited', none ? 'no' : 'unknown', undefined, none ? throttleWaitMs(body.extensions) : undefined)
     }
-    if (noMutationResult && allCoded && codes.every(c => DEFINITE_GQL_REFUSALS.has(c))) {
-      const unique = [...new Set(codes)].slice(0, 10)
-      return fail('upstream_rejected', 'no', unique.join(','))
-    }
-    return fail('upstream_unavailable', 'unknown')
+    const named = [...new Set(codes)].slice(0, 10)
+    if (noMutationResult && allCoded && codes.every(c => DEFINITE_GQL_REFUSALS.has(c))) return fail('upstream_rejected', 'no', named.join(','))
+    return fail('upstream_unavailable', 'unknown', [...named, ...(allCoded ? [] : ['uncoded'])].join(','))
   }
 
-  if (typeof body.data !== 'object' || body.data === null || Array.isArray(body.data)) return fail('upstream_unavailable', 'unknown')
+  if (typeof body.data !== 'object' || body.data === null || Array.isArray(body.data)) return fail('upstream_unavailable', 'unknown', 'no_data')
   return { ok: true, data: body.data as Record<string, unknown> }
 }

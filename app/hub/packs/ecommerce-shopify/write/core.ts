@@ -4,7 +4,7 @@
 //
 // Pure over injected store, clock, upstream, keyring, and config so the Node test project tests every branch and race.
 import type { AccountStatus, CardFacts, CardFactsRequest, HubErrorCode, HubResult, WriteResult } from '../../../index/contract'
-import { err, hubError } from '../../../index/errors'
+import { err, hubError, inLookup } from '../../../index/errors'
 import { open, sameEnvelope, seal, type Envelope } from '../../../crypto/envelope'
 import type { KeyRing, KeyRingResult } from '../../../crypto/keyring'
 import { log } from '../../../index/log'
@@ -240,7 +240,7 @@ export class ShopifyWriteCore {
       if (!looked.ok) {
         this.#afterRefusal(looked.result, acquired.envelope)
         // A query changes nothing: whatever its answer, the write didn't happen.
-        return looked.result.ok ? writeErr('internal', 'no') : { ...looked.result, sent: 'no' }
+        return looked.result.ok ? writeErr('internal', 'no') : { ...looked.result, error: inLookup(looked.result.error), sent: 'no' }
       }
       lookupData = looked.data
     }

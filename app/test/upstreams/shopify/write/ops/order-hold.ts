@@ -20,36 +20,36 @@ export const fakeOrderParts: FakeWriteOp<'shopify.order.parts'> = {
   document: () => `query OrderFulfillmentParts($id: ID!, $parts: Int!, $partLines: Int!, $orderLines: Int!, $shipments: Int!, $displayable: Boolean!) {
     order(id: $id) {
       id
-      fulfillments(first: $shipments) { status }
       lineItems(first: $orderLines) { nodes { quantity nonFulfillableQuantity unfulfilledQuantity } pageInfo { hasNextPage } }
       fulfillmentOrders(first: $parts, displayable: $displayable) {
         nodes {
-          id status assignedLocation { location { isFulfillmentService } } supportedActions { action } fulfillmentHolds { id handle heldByRequestingApp }
+          id status supportedActions { action } fulfillmentHolds { id handle heldByRequestingApp }
           lineItems(first: $partLines) { nodes { remainingQuantity } pageInfo { hasNextPage } }
         }
         pageInfo { hasNextPage }
       }
     }
+    shipments: order(id: $id) { fulfillments(first: $shipments) { status } }
   }`,
   root: 'order',
-  cost: () => 720,
+  cost: () => 700,
   needs: 'write_orders',
   run: (fake, v) => {
     const all = fake.parts.filter(p => p.orderId === v.id)
-    if (all.length === 0) return { order: null }
+    if (all.length === 0) return { order: null, shipments: null }
     return {
       order: {
         id: v.id,
-        // A closed part is one that has shipped.
-        fulfillments: all.filter(p => p.status === 'CLOSED').map(() => ({ status: 'SUCCESS' })),
         lineItems: page(all.map(p => ({ quantity: Math.max(p.units, 1), nonFulfillableQuantity: 0, unfulfilledQuantity: p.units }))),
         fulfillmentOrders: page(visible(fake).filter(p => p.orderId === v.id).map(p => ({
-          id: p.id, status: p.status, assignedLocation: { location: p.locationGone ? null : { isFulfillmentService: p.shipper === 'third_party' } },
+          id: p.id, status: p.status,
           supportedActions: p.status === 'OPEN' ? [{ action: 'CREATE_FULFILLMENT' }, { action: 'HOLD' }] : p.status === 'ON_HOLD' ? [{ action: 'RELEASE_HOLD' }] : [],
           fulfillmentHolds: p.holds.map(h => ({ id: h.id, handle: h.handle, heldByRequestingApp: h.ours })),
           lineItems: page([{ remainingQuantity: p.units }]),
         }))),
       },
+      // A closed part is one that has shipped.
+      shipments: { fulfillments: all.filter(p => p.status === 'CLOSED').map(() => ({ status: 'SUCCESS' })) },
     }
   },
 }
