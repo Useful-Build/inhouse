@@ -32,6 +32,7 @@ const fakeHost = (over: Partial<SessionHost> = {}): SessionHost => ({
   wipeUserFiles: async () => {},
   prepareFolder: async (k) => ({ workDir: `/work/${k}`, home: `/work/${k}/.home` }),
   parkFolder: async () => {},
+  makeRoom: async () => 0,
   writeBrandPlugin: unusedBrandPlugin,
   ...over,
 })
