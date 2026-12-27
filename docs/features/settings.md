@@ -401,7 +401,8 @@ Settings: Data and privacy
             registry store and whether the caller gets all, part or none of it, a line per row or file, an end line with
             counts) with a toast that it can take a few minutes, and the audit log gets one "downloaded all brand data"
             line with counts only; the export holds the brand's shared data and the caller's own, never another person's
-            personal memories, personal settings, photo or chats, and members as the Members page shows them (no sign-in
+            personal memories, personal settings, photo, chats or personal connections (nor their tools' names; a
+            connection whose owner the product's copy hasn't recorded yet is left out too), and members as the Members page shows them (no sign-in
             subject, no service row); the export's chats and requester ids are the caller's own
             (ops/export/brand-for-caller.ts); the export includes shared connector status and listed Slack channels
             without attribution and excludes credentials, delivery history and the internal log of what each cleanup
