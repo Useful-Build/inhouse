@@ -12,11 +12,13 @@ import { fc } from '@fast-check/vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import { LAST_PART_HEADER } from '../../shared/protocol/index.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { sessionKey, sessionPrefix } from '../db/r2-keys.ts'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
 import { handleEgress } from './index.ts'
-import { storeRoute, STORE_LOAD_MAX_BYTES, STORE_READ_AHEAD } from './store.ts'
+import { storeRoute, STORE_LOAD_MAX_BYTES, STORE_READ_AHEAD, STORE_READ_SERIAL } from './store.ts'
 import { egressRequest, FakeEgressRpc, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
 import { memoryBucket } from './testing/memory-bucket.ts'
 import {
@@ -39,11 +41,32 @@ const load = async (h: Awaited<ReturnType<typeof harness>>, key: Key, after: str
   return rest
 }
 
+/** A plain load's body, and the last part its header names. */
+const plainLoad = async (h: Awaited<ReturnType<typeof harness>>, key: Key) => {
+  const res = await post(h, '/store/load', { key })
+  return [await res.json(), res.headers.get(LAST_PART_HEADER)]
+}
+
+// A runner from before this release still serves chats while this Worker goes live, and parses a plain load with exactly
+// this. Written out here on purpose: the shared schema may move, that runner's won't.
+const OlderLoadResult = z.strictObject({ entries: z.array(z.looseObject({ type: z.string(), uuid: z.string().optional() })).nullable() })
+
+describe('the plain load and an older runner', () => {
+  it.each([['reading ahead', STORE_READ_AHEAD], ['one part at a time', STORE_READ_SERIAL]])('answers a body that runner takes, for an empty key and a written one, %s', async (_, ahead) => {
+    const g = uniqGrant()
+    const h = await harness({ bucket }, g)
+    const load = async () => OlderLoadResult.parse(await (await storeRoute(egressRequest('/store/load', { body: { key: KEY } }), '/store/load', g, h.deps, async () => g, ahead)).json())
+    expect(await load()).toEqual({ entries: null })
+    expect((await post(h, '/store/append', { key: KEY, entries: [{ type: 'x', uuid: 'u1' }], part: part(1) })).status).toBe(200)
+    expect(await load()).toEqual({ entries: [{ type: 'x', uuid: 'u1' }] })
+  })
+})
+
 describe('the delta load (failures 1, 2)', () => {
   it('answers the parts after `after`, in part order, with the last part listed', async () => {
     const h = await harness({ bucket }, uniqGrant())
     expect(await load(h, KEY, null)).toEqual({ entries: null, last: null })
-    expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: null, last: null })
+    expect(await plainLoad(h, KEY)).toEqual([{ entries: null }, null])
     for (const n of [1, 2, 3]) expect((await post(h, '/store/append', { key: KEY, entries: [{ type: 'x', uuid: `u${n}` }], part: part(n) })).status).toBe(200)
     expect((await post(h, '/store/append', { key: { ...KEY, subpath: 'a' }, entries: [{ type: 's', uuid: 's1' }], part: part(9) })).status).toBe(200)
     expect(await load(h, KEY, null)).toEqual({ entries: [{ type: 'x', uuid: 'u1' }, { type: 'x', uuid: 'u2' }, { type: 'x', uuid: 'u3' }], last: part(3) })
@@ -55,13 +78,13 @@ describe('the delta load (failures 1, 2)', () => {
     // A subagent's transcript is its own.
     expect(await load(h, { ...KEY, subpath: 'a' }, null)).toEqual({ entries: [{ type: 's', uuid: 's1' }], last: part(9) })
     // The plain load names its last part too, so a loaded key raises the part floor with the delta check off.
-    expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: [{ type: 'x', uuid: 'u1' }, { type: 'x', uuid: 'u2' }, { type: 'x', uuid: 'u3' }], last: part(3) })
+    expect(await plainLoad(h, KEY)).toEqual([{ entries: [{ type: 'x', uuid: 'u1' }, { type: 'x', uuid: 'u2' }, { type: 'x', uuid: 'u3' }] }, part(3)])
   })
 
   it('a part with no entries ends neither load early nor never', async () => {
     const h = await harness({ bucket }, uniqGrant())
     for (const [n, entries] of [[1, []], [2, [{ type: 'x', uuid: 'u2' }]], [3, []]] as const) expect((await post(h, '/store/append', { key: KEY, entries, part: part(n) })).status).toBe(200)
-    expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: [{ type: 'x', uuid: 'u2' }], last: part(3) })
+    expect(await plainLoad(h, KEY)).toEqual([{ entries: [{ type: 'x', uuid: 'u2' }] }, part(3)])
     expect(await load(h, KEY, null)).toEqual({ entries: [{ type: 'x', uuid: 'u2' }], last: part(3) })
     expect(await load(h, KEY, part(2))).toEqual({ entries: [], last: part(3) })
   })

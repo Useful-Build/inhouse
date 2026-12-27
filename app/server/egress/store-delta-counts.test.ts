@@ -98,8 +98,8 @@ describe('a turn\'s store cost against the chat\'s length', () => {
       // plus one step per 16 parts.
       expect(delta.start.r2.get, countGuard(START, `R2 gets in a chat of ${turns} turns`, FILE)).toBe(parts)
       expect(delta.start.r2.chain, countGuard(START, `R2 reads in a row in a chat of ${turns} turns`, FILE)).toBeLessThanOrEqual(delta.start.r2.list + Math.ceil(parts / STORE_READ_AHEAD.parts))
-      // The same bytes reach the session at the start either way, but for the delta load's fingerprint.
-      const extra = `"fingerprint":{"count":${parts},"digest":"${'0'.repeat(64)}"},`
+      // The same bytes reach the session at the start either way, but for the delta load's last part id and fingerprint.
+      const extra = `"last":"${'0'.repeat(22)}","fingerprint":{"count":${parts},"digest":"${'0'.repeat(64)}"},`
       expect(delta.start.proxy.receivedBytes - full.start.proxy.receivedBytes).toBe(extra.length)
       // Writes don't change.
       expect(delta.writes.r2.put, countGuard('during a turn', `R2 writes in a chat of ${turns} turns`, FILE)).toBe(PARTS_PER_TURN)

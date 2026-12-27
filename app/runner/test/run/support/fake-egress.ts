@@ -1,7 +1,7 @@
 // An in-memory stand-in for the Worker's store and files routes, behind the loopback proxy, as a `fetch`. Every request
 // body is parsed through the shared protocol's schemas, so the adapters are held to the same contract W3 serves.
 // Store parts are kept by part id and read back in part order, like an object store's sorted listing.
-import { FileListing, StoreAppend, StoreListSubkeys, StoreLoad } from '../../../../shared/protocol/index.ts'
+import { FileListing, LAST_PART_HEADER, StoreAppend, StoreListSubkeys, StoreLoad } from '../../../../shared/protocol/index.ts'
 import type { Fetch } from '../../../src/store/adapter.ts'
 import { PROBE_HEADER } from '../../../../shared/files/probe.ts'
 import { PREVIEW_OF_HEADER } from '../../../../shared/files/preview.ts'
@@ -91,7 +91,8 @@ export function fakeEgress(): FakeEgress {
         const { key, delta } = StoreLoad.parse(json)
         if (delta === undefined) {
           const ids = [...(egress.parts.get(keyOf(key))?.keys() ?? [])].sort()
-          return Response.json({ entries: egress.parts.has(keyOf(key)) ? egress.entries(key) : null, last: ids.at(-1) ?? null })
+          const last = ids.at(-1)
+          return Response.json({ entries: egress.parts.has(keyOf(key)) ? egress.entries(key) : null }, { headers: last === undefined ? {} : { [LAST_PART_HEADER]: last } })
         }
         // The Worker's delta load: the parts after `delta.after`, the last one's id, and a fingerprint of the parts at or
         // before `after` (all of them when it is null): their ids and contents, as the Worker's ids and etags.
