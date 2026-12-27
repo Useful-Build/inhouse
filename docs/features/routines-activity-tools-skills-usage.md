@@ -414,8 +414,9 @@ Activity: log
   Expected: one timeline: the day's lines and the agent's actions under one day heading each, newest first, the days
             newest first; rows look like All tasks' rows (the same icon on every row, no per-kind colours or status
             words); every time sits on one line; the filter and the search apply to both, with an empty line only when
-            neither shows a row; no day shows until the actions are read (the list's loading rows stand there), so no
-            line is drawn and then pushed down; no Needs you tab (Approvals holds what waits on
+            neither shows a row; no day shows until both the Activity lines and the actions are read (the list's
+            loading rows stand there), and a failed lines read still shows the actions under its error (today's drafts
+            come from their own read and can still arrive after); no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
             The demo logs rule additions and removals. Undo on a dismissal also removes the rule made with it during this visit.
