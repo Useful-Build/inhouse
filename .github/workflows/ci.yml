@@ -683,10 +683,6 @@ jobs:
     # About 2.5 minutes when the base's ids are reused and 11 when they're collected here; 25 leaves room for a slow
     # runner.
     timeout-minutes: 25
-    # The same image as e2e (keep the tag and digest in step with it): the Playwright list loads its config there.
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001 --ipc=host
     defaults:
       run:
         working-directory: app
@@ -696,6 +692,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # On the runner itself, not in e2e's image: listing the Playwright tests loads the config but opens no browser,
+      # and pulling the image costs about 30 s.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
       - run: npm ci
       # The hub and the runner install apart from app/ (their own lockfiles); collecting their tests loads them.
       - run: npm ci
@@ -1237,10 +1238,6 @@ jobs:
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && github.event_name == 'pull_request' && github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The same image as e2e (keep the tag and digest in step with it).
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001 --ipc=host
     defaults:
       run:
         working-directory: app
@@ -1248,6 +1245,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # On the runner itself, not in e2e's image: nothing here opens a browser, and pulling the image costs about 30 s.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
