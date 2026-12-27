@@ -502,7 +502,7 @@ Trace window
             tool call keeps the runner's measured length on its step (clamped to the trace's length); a tool
             step with `outcome: 'error'` renders as failed in both views (`Failed after ...`, or just `Failed` when the
             step has no measured time, `Problems`/`Errors` count, destructive bar/text); the plain view says only "This
-            step ran into a problem" and Technical shows its capped `errorText`, scrubbed of credentials (a vendor key, a bearer token, the Worker's own secret values) when it is stored and again when it is read, so an older row reads scrubbed too; a write whose own answer is `failed` or
+            step ran into a problem" and Technical shows its capped `errorText`, scrubbed of credentials (a vendor key, a bearer token, the Worker's own secret values) when it is stored and again when it is read, so an older row reads scrubbed too, with any marker a cut would split in half dropped; a write whose own answer is `failed` or
             `needs_check` counts as failed (the server's words are its `errorText`); a call a hook denied counts once
             (its `fail` step); a deferred call's result pairs onto the asking turn's step; a result over the runner's
             cap keeps its error flag; Replay maps `t` to pending, running, or done and updates stats and playhead; an
