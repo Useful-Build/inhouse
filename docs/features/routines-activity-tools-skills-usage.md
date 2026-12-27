@@ -1570,9 +1570,11 @@ Tools: connected by address (Stage 1 M4; the server side)
             `invalid_args`, on a brand's own tool too, and an `inhouse` tool's refused arguments carry them as well; a
             connection's are framed and captured as its data) (an error whose only payload is
             `structuredContent` carries that JSON as its text; one with nothing to hand on, and a script's read, still
-            get the bare refusal), and one past 128 KB is cut, never refused (S-21: what fits, in order, then a last
-            part "cut here: N more bytes"; the leak check reads the whole kept answer, JSON cut short included, and a
-            dense answer is cut to the ids it can read; a tool's call, a read's or a write's, waits up to 60 s, S-23); a
+            get the bare refusal), and one past 128 KB is cut, never refused (S-21: what fits, in order, then the
+            `cutBytes` field says how many text bytes were left out, which the egress says as our `cutNote` beside the
+            server's content and a write appends after its joined text; the leak check reads the whole kept answer,
+            JSON cut short included, and a dense answer is cut to the ids it can read; a tool's call, a read's or a
+            write's, waits up to 60 s, S-23); a
             call to an untrusted connection carrying another tool's data is refused in plain words before anything is
             sent ("too long" for arguments the leak check can't read); routes 71 and 72 take a connection's id (pause
             hides its tools; an open connection has nothing to disconnect) A confirmed write tool's call (Stage 1 M4-W2,

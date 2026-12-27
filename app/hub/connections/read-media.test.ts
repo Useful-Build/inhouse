@@ -61,7 +61,8 @@ describe('a reviewed read hands its full files on beside the answer', () => {
     const { media, ...read } = r.value
     expect(media).toEqual({ hosts: [BUCKET], urls: [file(1).full_url] })
     expect(read.structuredContent).toBeUndefined()
-    expect(read.texts.at(-1)).toMatch(/^cut here: \d+ more bytes$/)
+    expect(read.cutBytes).toBeGreaterThan(0)
+    expect(read.texts.join('')).not.toContain('cut here')
     expect(read.texts.join('')).not.toContain(file(1).full_url)
     expect(new TextEncoder().encode(JSON.stringify(read)).byteLength).toBeLessThanOrEqual(MAX_RESULT_BYTES)
   })

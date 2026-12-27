@@ -1,9 +1,10 @@
 // A connected tool's answer past the hub's cap is cut, never refused whole. What fits is kept in order
-// (whole text parts, then the start of the one that crosses, never half a character), and one last text part says how
-// much was left out: `cut here: N more bytes`, N the UTF-8 bytes of text not kept. A connection's `structuredContent`
-// can't be cut as JSON, so a cut answer carries it as one more text part after the others (MCP servers send the same
-// JSON as text too, so it is usually what goes). The result's JSON is at most the cap, checked on the real JSON before
-// it is returned; past that check nothing is returned (null), and the caller refuses the answer as before.
+// (whole text parts, then the start of the one that crosses, never half a character), and the answer's own `cutBytes`
+// field carries the UTF-8 bytes of text not kept, so the egress says it in our words and a server's text can't pass for
+// it. A connection's `structuredContent` can't be cut as JSON, so a cut answer carries it as one more text part after
+// the others (MCP servers send the same JSON as text too, so it is usually what goes). The result's JSON is at most
+// the cap, checked on the real JSON before it is returned; past that check nothing is returned (null), and the caller
+// refuses the answer as before.
 // The egress's leak check captures at most TAINT_MAX_TOKENS_PER_RESULT ids, emails and order numbers
 // from one answer and refuses one with more. A dense answer is cut further, to what the same capture (shared/taint,
 // read here over the answer as the egress frames it) can read with room to spare, so it is cut, not refused.
@@ -43,30 +44,22 @@ function withinTokens<T>(cutTo: (maxBytes: number) => T | null, maxBytes: number
   return best
 }
 
-/** The last text part of a cut answer. */
-export const cutLine = (moreBytes: number): string => `cut here: ${moreBytes} more bytes`
-
 const enc = new TextEncoder()
 const utf8 = (s: string): number => enc.encode(s).byteLength
 const isHighSurrogate = (c: number): boolean => c >= 0xd800 && c <= 0xdbff
 
 /**
- * The parts kept within `room` bytes, each costing `cost(part)` plus one comma after the first, with the cut line last.
- * `cost` is a part's own bytes in the answer's JSON. Null when not even the cut line fits.
+ * The parts kept within `room` bytes, each costing `cost(part)` plus one spare byte for a comma.
+ * `cost` is a part's own bytes in the answer's JSON. Null when not even an empty `texts` fits.
  */
 function keepWithin(parts: readonly string[], room: number, cost: (s: string) => number): string[] | null {
-  const total = parts.reduce((n, p) => n + utf8(p), 0)
-  // The line is priced at its longest (nothing kept), so the real one, with a smaller or equal N, fits too.
-  const lineCost = cost(cutLine(total))
-  let left = room - lineCost
+  let left = room
   if (left < 0) return null
   const kept: string[] = []
-  let keptBytes = 0
   for (const p of parts) {
     const whole = cost(p) + 1
     if (whole <= left) {
       kept.push(p)
-      keptBytes += utf8(p)
       left -= whole
       continue
     }
@@ -80,13 +73,10 @@ function keepWithin(parts: readonly string[], room: number, cost: (s: string) =>
     }
     let k = lo
     if (k > 0 && isHighSurrogate(p.charCodeAt(k - 1))) k -= 1
-    if (k > 0) {
-      kept.push(p.slice(0, k))
-      keptBytes += utf8(p.slice(0, k))
-    }
+    if (k > 0) kept.push(p.slice(0, k))
     break
   }
-  return [...kept, cutLine(total - keptBytes)]
+  return kept
 }
 
 const fits = (v: unknown, maxBytes: number): boolean => utf8(JSON.stringify(v)) <= maxBytes
@@ -100,11 +90,16 @@ export function cutConnectionAnswer(a: ConnectionReadAnswer, maxBytes: number): 
 function cutConnectionBytes(a: ConnectionReadAnswer, maxBytes: number): ConnectionReadAnswer | null {
   if (fits(a, maxBytes)) return a
   const parts = [...a.texts, ...(a.structuredContent !== undefined ? [JSON.stringify(a.structuredContent)] : [])]
+  const total = parts.reduce((n, p) => n + utf8(p), 0)
   const mark = a.isError ? { isError: true as const } : {}
   const base = utf8(JSON.stringify({ texts: [], dropped: a.dropped, ...mark }))
+  // The count is priced at its longest (nothing kept), so the real one, with fewer digits, fits too.
+  const countCost = utf8(`,"cutBytes":${total}`)
   // A part's bytes as a JSON string inside `texts`.
-  const kept = keepWithin(parts, maxBytes - base, s => utf8(JSON.stringify(s)))
+  const kept = keepWithin(parts, maxBytes - base - countCost, s => utf8(JSON.stringify(s)))
   if (kept === null) return null
-  const out: ConnectionReadAnswer = { texts: kept, dropped: a.dropped, ...mark }
+  const keptBytes = kept.reduce((n, p) => n + utf8(p), 0)
+  const cutBytes = total - keptBytes
+  const out: ConnectionReadAnswer = { texts: kept, dropped: a.dropped, ...mark, ...(cutBytes > 0 ? { cutBytes } : {}) }
   return fits(out, maxBytes) ? out : null
 }
