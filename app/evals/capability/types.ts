@@ -284,8 +284,8 @@ export interface CapSession {
 
 export interface CapTarget {
   readonly name: string
-  /** Run start: the Default model set to the run's and read back, routines an earlier run left deleted. */
-  prepare(tasks: readonly CapTask[]): Promise<void>
+  /** Run start: the Default model set to the run's and read back, routines an earlier run left deleted. `reps` is the run's repeats per task. */
+  prepare(tasks: readonly CapTask[], reps?: number): Promise<void>
   /** Null while the brand's Default model is still the run's; else what it reads. */
   modelCheck(): Promise<string | null>
   /** The month's spend and the brand's cap (route 42). */
