@@ -5,6 +5,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 import { openTraceFrom } from './support/steps.js'
+import { settleAnimations } from './support/settle-animations.js'
 import { phoneOn } from './support/frozen-390.js'
 
 const SCENARIOS = [
@@ -133,6 +134,7 @@ for (const size of SIZES) {
       for (let i = 0; i < nGuides; i++) {
         await guides.nth(i).click()
         await expect(guides.nth(i)).toHaveAttribute('aria-expanded', 'true')
+        await settleAnimations(help, { subtree: true })
       }
       await page.keyboard.press('Escape')
       await expect(help).toHaveCount(0)
@@ -339,6 +341,8 @@ async function traceWindow(page: Page, steps: boolean) {
     for (let i = 0; i < n; i++) {
       await rows.nth(i).click()
       await expect(rows.nth(i)).toHaveAttribute('aria-expanded', 'true')
+      // The rows below move while this one opens and the last one closes: a click then can land between two rows.
+      await settleAnimations(tech, { subtree: true })
     }
   }
   await page.keyboard.press('Escape')

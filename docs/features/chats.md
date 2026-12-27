@@ -201,7 +201,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             says Send and the sidebar row's edge light goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/LiveSteps.test.ts (each state's move, a step's from its tool; the seam on a change of move and
-            never on the first; the old words only drawn by CSS), src/screens/chat/step-data.test.ts (`moveOf`),
+            never on the first; the old words only drawn by CSS; the clock's first second on a busy page),
+            src/screens/chat/step-data.test.ts (`moveOf`),
             src/screens/chat/Steps.test.ts (the steps row's dots: still from history, once in view, amber when cut or stored as stopped), src/screens/chat/past-words.test.ts (every step label has a past), src/screens/chat/failed-step.test.ts and
             server/do/brand-agent/step-failed.test.ts (a failed or refused step, live and reopened),
             hub/connections/step-words.test.ts (every registry tool and every read a manifest classes has its own words),
