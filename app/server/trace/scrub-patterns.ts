@@ -44,7 +44,8 @@ const API_KEYS = [
   'sk-(?=[A-Za-z0-9]{0,100}[0-9])(?=[A-Za-z0-9]{0,100}[A-Za-z])[A-Za-z0-9]{20,}[A-Za-z0-9_-]*',
   'gh[pousr]_[A-Za-z0-9]{20,}',
   'github_pat_[A-Za-z0-9_]{20,}',
-  'xox[a-z]-[A-Za-z0-9-]{8,}',
+  // A Slack token. `xoxo-` with nothing but lower case words is a product name (hugs and kisses), as its tokens carry ids.
+  String.raw`(?!xoxo-(?:[a-z]{1,20}-){2,8}[a-z]{1,20}(?![A-Za-z0-9_-]))xox[a-z]-[A-Za-z0-9-]{8,}`,
   'xapp-[A-Za-z0-9-]{8,}',
   'shp[a-z]{2,4}_[A-Za-z0-9]{16,}',
   '(?:AKIA|ASIA)[A-Z0-9]{16}',
@@ -70,7 +71,8 @@ const GOOGLE_OAUTH = [
   'GOCSPX-[A-Za-z0-9_-]{16,}',
 ]
 // `curl -u user:password` and its long forms. The whole pair goes: with Stripe's `-u sk_live_...:` the user is the key.
-const CLI_USER = String.raw`(?:-[uU]|--(?:proxy-)?user)(?:[ \t+]{1,8}|=)\\{0,3}["']?(?<cliValue>[^\s:'"\\[\]]{1,128}:[^\s'"\\]{0,256})`
+// Two short numbers are a `uid:gid` (`docker run -u 1000:1000`), not a user and password.
+const CLI_USER = String.raw`(?:-[uU]|--(?:proxy-)?user)(?:[ \t+]{1,8}|=)\\{0,3}["']?(?<cliValue>(?![0-9]{1,5}:[0-9]{1,5}(?![^\s'"\\]))[^\s:'"\\[\]]{1,128}:[^\s'"\\]{0,256})`
 // `scheme://user:password@host`: the password is the secret; the last `@` before the path ends it.
 const URL_CREDENTIAL = String.raw`[A-Za-z][A-Za-z0-9+.-]{1,20}:(?:\\{0,3}/){2}[^\s/?#@:"'<>\\[\]]{0,128}:[^\s/?#"'<>\\[\]]{1,256}@`
 // A token as the whole user of a web address (`https://<token>@host`). Other schemes carry real user names there.

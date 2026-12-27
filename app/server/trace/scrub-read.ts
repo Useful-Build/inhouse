@@ -107,6 +107,18 @@ export function cookieEnd(text: string, end: number, levels: Levels, level: numb
   }
 }
 
+// The name after the root may be missing: a key found inside it leaves only the root once its marker stands.
+const ENV_OR_REQUEST_READ = /^(?:process\.env|import\.meta\.env|req(?:uest)?\.(?:body|query|params))(?:\.[A-Za-z_][A-Za-z0-9_]{0,63})?$/
+// `z.string()`, `tokenizer.encode(text)`: the `)` must follow, as a password may hold a `.` and a `(`.
+const METHOD_CALL = /^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*){1,3}\((?:[a-z][A-Za-z0-9]*)?$/
+
+/** Whether a lone value after `name:` is source code that reads or builds the value, followed there by `next`. */
+export const readsCode = (value: string, next: string | undefined): boolean =>
+  ENV_OR_REQUEST_READ.test(value) || (next === ')' && METHOD_CALL.test(value))
+
+/** Status text after `Authorization:`, whose second word would otherwise read as a credential under an unlisted scheme. */
+export const AUTH_STATUS = /(?:handled|expired)[ \t]{1,8}(?:automatically|[0-9]{4}-[0-9]{2}-[0-9]{2})(?=[.!?]?(?:$|[\r\n"',]|\\[nr"']))/iy
+
 /**
  * Whether a lone value after `name:` is a credential, not prose ("Password: required"). A credential holds a digit, a
  * symbol or a capital inside. A header-style name (`x-api-key`, `X-Shopify-Access-Token`: hyphenated, so not a word in
