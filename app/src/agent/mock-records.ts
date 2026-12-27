@@ -260,7 +260,8 @@ export class MockAgentRecords extends MockAgentCore {
     return [...facts].reverse()
   }
   reviewMemory(key: string, rev: number, approved: boolean) {
-    if (!this.me()?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
+    const me = this.me()
+    if (!me?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
     const line = this.server.memoryWaiting.find(l => l.key === key)
     if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for approval.', true)
     const rec = `memory:${key}`
@@ -271,7 +272,8 @@ export class MockAgentRecords extends MockAgentCore {
     const memoryDecided = { ...this.server.memoryDecided, [`${key}@${rev}`]: approved }
     if (line.retiring === true) return this.writeRecs([[rec, line.rev]], approved ? { forgot: { ...this.state.forgot, [key]: true } } : {}, { memoryWaiting, memoryDecided })
     const { proposed, ...rest } = line
-    const memoryApproved = approved ? [...this.server.memoryApproved.filter(l => l.key !== key), { ...rest, text: proposed ?? line.text }] : this.server.memoryApproved
+    const next = proposed === undefined ? rest : { ...rest, text: proposed, previous: { text: line.text, approvedBy: me.name, at: this.stamp().at } }
+    const memoryApproved = approved ? [...this.server.memoryApproved.filter(l => l.key !== key), next] : this.server.memoryApproved
     return this.writeRecs([[rec, line.rev]], {}, { memoryWaiting, memoryApproved, memoryDecided })
   }
   memoryStandingNow(key: string, rev: number): ProposalStanding | undefined {

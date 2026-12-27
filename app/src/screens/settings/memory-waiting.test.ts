@@ -25,6 +25,16 @@ function page(o: Partial<Env> = {}, approve = true, tab = 'team-memory') {
   return settingsPage(tab, testEnv(agent, { me: me && { ...me, can: { ...me.can, approveMemory: approve } }, ...o }))
 }
 
+it('only a changed rule shows its previous words, approver and date to an Admin', () => {
+  const changed = { ...fact('first', 'Monday'), previous: { text: 'Friday', approvedBy: 'Cy', at } }
+  const memory = { team: [{ group: 'Team', lines: [changed, fact('second', 'Tuesday')] }], personal: [] }
+  const data = { ...agent.read(), memory }
+  const rows = page({ data }).sections[0].rows
+  expect(rows[0].desc).toMatch(/Before: Friday · Approved by Cy, .*20/)
+  expect(rows[1].desc).not.toMatch(/Before|Approved by/)
+  expect(page({ data }, false).sections[0].rows[0].desc).not.toContain('Friday')
+})
+
 it('an approver sees "Pending approval" first, one row per fact with its text, who and when, Approve and Reject', () => {
   const decided: [string, number, boolean][] = []
   const p = page({ waiting: list(WAITING, { decide: (key, rev, approved) => { decided.push([key, rev, approved]) } }) })
