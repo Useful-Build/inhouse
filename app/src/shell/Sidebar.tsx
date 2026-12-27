@@ -251,7 +251,7 @@ export function Sidebar() {
         {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
         <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
         {list === 'error' && (
-          <div role="status" className="flex items-center pl-2.5 text-sm text-muted-foreground">
+          <div role="status" className="flex items-center gap-1.5 pl-2.5 text-sm text-muted-foreground">
             Couldn't load your tasks.
             <Button variant="link" size="sm" onClick={() => { agent.retry('chat').catch(() => {}) }}>Retry</Button>
           </div>
