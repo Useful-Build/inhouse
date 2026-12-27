@@ -4,6 +4,8 @@ import type { Page } from '@playwright/test'
 
 /** One break of a rule: the element (a short selector and its text), what's wrong with it and by how many pixels. */
 export interface Fault { rule: 'sideways' | 'cut' | 'shortened' | 'spills' | 'stranded' | 'reach' | 'moves'; element: string; says: string; px: number }
+/** Something already drawn that moved by itself, with the layout-shift score the browser gave it. */
+export interface Move extends Fault { score: number }
 
 /** Every pop-up the app opens: a dialog, a menu, a select's list. */
 export const POPUPS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
@@ -126,11 +128,11 @@ function read({ popups, controls }: { popups: string; controls: string }): Fault
     }
   }
 
-  // A row of controls that wraps doesn't leave its last one alone on a line: the row is a little too wide for its card.
-  for (const row of document.querySelectorAll('body *')) {
-    if (css(row).display !== 'flex' || css(row).flexWrap !== 'wrap' || !shown(row)) continue
+  // A card's answers never leave the last one alone on a second line: the row is a little too wide for its card. Only
+  // answers: filters and chips may wrap wherever they end.
+  for (const row of document.querySelectorAll('[data-answers]')) {
     const kids = [...row.children].filter(k => k.getBoundingClientRect().width > 1)
-    if (kids.length < 3 || !kids.every(k => k.matches(controls))) continue
+    if (kids.length < 3 || !shown(row)) continue
     const [before, last] = kids.slice(-2).map(k => k.getBoundingClientRect())
     const first = kids[0]!.getBoundingClientRect()
     if (last!.top >= before!.bottom && before!.top < first.bottom) add('stranded', kids.at(-1)!, 'is alone on a second line, its row being too narrow', before!.right + parseFloat(css(row).columnGap) + last!.width - inside(row).right)
@@ -204,17 +206,16 @@ export async function layoutStill(page: Page): Promise<void> {
   })
 }
 
-interface Move { score: number; px: number; what: string }
-
 /**
  * Keeps the browser's own layout-shift entries from the page's start, less those a click, a key or a resize caused. Call
- * it before the page opens; what it returns reads the total so far, as a fault when it's over `limit`.
+ * it before the page opens; what it returns reads them so far.
  */
-export async function recordMoves(page: Page, limit: number): Promise<() => Promise<Fault[]>> {
+export async function recordMoves(page: Page): Promise<() => Promise<Move[]>> {
+  type Seen = { what: string; px: number; score: number }
   await page.addInitScript(() => {
     if (window !== window.top) return
-    const moves: Move[] = []
-    ;(window as unknown as { __moves: Move[] }).__moves = moves
+    const moves: Seen[] = []
+    ;(window as unknown as { __moves: Seen[] }).__moves = moves
     type Entry = PerformanceEntry & { value: number; hadRecentInput: boolean; sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[] }
     new PerformanceObserver(list => {
       for (const e of list.getEntries() as Entry[]) {
@@ -228,11 +229,6 @@ export async function recordMoves(page: Page, limit: number): Promise<() => Prom
       }
     }).observe({ type: 'layout-shift', buffered: true })
   })
-  return async () => {
-    const moves = await page.evaluate(() => (window as unknown as { __moves: Move[] }).__moves)
-    const total = moves.reduce((sum, m) => sum + m.score, 0)
-    if (total <= limit) return []
-    const [most] = moves.sort((a, b) => b.score - a.score)
-    return [{ rule: 'moves', element: `"${moves.map(m => m.what).join('" and "')}"`, says: `moved by itself while the page settled (layout shift ${total.toFixed(3)}, limit ${limit})`, px: Math.round(most!.px) }]
-  }
+  return async () => (await page.evaluate(() => (window as unknown as { __moves: Seen[] }).__moves))
+    .map(({ what, px, score }) => ({ rule: 'moves', element: `"${what}"`, says: `moved by itself while the page settled, layout shift ${score.toFixed(3)}`, px: Math.round(px), score }))
 }
