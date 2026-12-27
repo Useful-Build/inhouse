@@ -24,7 +24,8 @@
 // - a session that ends without its end event leaves no trace of how (its exit code or signal, when its channel closed,
 //   what it said last), or that record carries anything but numbers, or reaches a Worker below SPEED_VERSION.
 import type { ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import type { Readable, Writable } from 'node:stream'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
@@ -33,6 +34,8 @@ import { ACCEPTED_VERSIONS, DROP_CALLS_HEADER, Health, PROMPT_MAX_CHARS, PROTOCO
 import { SessionMessage } from '../../src/protocol/local.ts'
 import { expectOneEnd, heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
+import { createSessionHost } from '../../src/guards/host.ts'
+import { createSessionPool } from '../../src/guards/users.ts'
 import { LOCAL_LINE_MAX_BYTES } from '../../src/protocol/ndjson.ts'
 import { RunStream } from '../../src/server/run-stream.ts'
 import { hostSession, stopEndWithinMs, type SessionHandle } from '../../src/server/session-host.ts'
@@ -81,6 +84,44 @@ describe('health', () => {
   })
 })
 
+describe('a full work disk', () => {
+  it('refuses the start as unavailable before it is taken, and no session starts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'runner-test-full-'))
+    const workRoot = join(dir, 'work')
+    mkdirSync(workRoot)
+    chmodSync(workRoot, 0o711)
+    mkdirSync(join(dir, 'users'))
+    const host = createSessionHost({
+      workRoot,
+      usersRoot: join(dir, 'users'),
+      poolUids: new Set(),
+      rootUid: process.getuid!(),
+      chown: async () => {},
+      lchown: async () => {},
+      sharedWritable: [],
+      procDir: join(dir, 'proc'),
+      listProcs: async () => [],
+      killAsUser: async () => {},
+      runAsUser: async () => ({ code: 0, stdout: '' }),
+      runAsRoot: async () => ({ code: 0, stdout: '' }),
+      freeBytes: async () => 0,
+    })
+    const pool = createSessionPool([{ user: 's00', uid: 30000, gid: 30000 }], host, () => {})
+    let spawned = 0
+    const own = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: () => spawned++ }), { users: { ...testSessionUsers(), allocate: pool.allocate } })
+    try {
+      const res = await fetch(`${own.url}/runs`, { method: 'POST', headers: protocolHeaders, body: JSON.stringify(runStart()) })
+      expect(res.status).toBe(500)
+      expect(await res.json()).toEqual({ error: 'could not set up the session user' })
+      expect([spawned, own.liveCount(), pool.state().free]).toEqual([0, 0, [30000]])
+      expect(own.logs).toContainEqual(expect.objectContaining({ type: 'session_user_failed', error: 'DiskFullError' }))
+    } finally {
+      await own.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('a session that misbehaves', () => {
   it.each([
     ['crash', 'session_crashed'],
@@ -125,11 +166,15 @@ describe('a session that misbehaves', () => {
       await waitFor(() => spawned.length === 1 && run.events.length >= 1)
       // What ECONNRESET does on Linux (the peer closed with data unread): an error on the channel, never an end.
       channelOf(spawned[0]!).destroy(new Error('read ECONNRESET'))
+      // The kill that follows can reset fd 4 too, on some runs only: planted, so every run has it.
+      ;(spawned[0]!.stdio[4] as Writable).destroy(new Error('write EPIPE'))
       const events = await run.done
       expectOneEnd(events)
       expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed' })
       expect(spawned[0]!.signalCode).toBe('SIGKILL')
-      expect(own.logs.filter((l) => l.type === 'session_pipe_error' && l.runId === start.runId)).toHaveLength(1)
+      const pipeErrors = own.logs.filter((l) => l.type === 'session_pipe_error' && l.runId === start.runId)
+      expect(pipeErrors.filter((l) => l.fd === 3)).toHaveLength(1)
+      expect(pipeErrors.filter((l) => l.fd !== 3 && l.fd !== 4)).toEqual([])
     } finally {
       await own.close()
     }

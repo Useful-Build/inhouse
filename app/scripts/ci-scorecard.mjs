@@ -10,8 +10,10 @@
 //   - p50 and p90: nearest rank.
 //   - a run's kind: full (every suite job ran; a ready PR into a fleet, which skips only visual, counts), fast (the
 //     fast job ran: a draft PR), proven (an earlier run passed the whole suite on the same tree, so every suite job
-//     skipped: the proof job carried its test ids), docs (every suite job skipped otherwise), or other (cancelled
-//     before the suite jobs, or a layout this script doesn't know).
+//     skipped: the proof job carried its test ids), covered (a push to fleet/** whose ready PR into main is already
+//     running the whole suite on this commit: the changes job's log says so), docs (every suite job skipped otherwise),
+//     or other (cancelled before the suite jobs, or a layout this script doesn't know). A covered run is left out of
+//     the runner wait figures, since it never waited for the suites.
 //   - a failed merge-queue group: a merge_group run that concluded failure, over those that concluded success or failure.
 //
 // Commands (in app/, `gh` signed in; GITHUB_REPOSITORY or --repo names the repo):
@@ -68,16 +70,23 @@ const SUITE = [/^e2e \(\d\/\d\)$/, /^unit( \(.+\))?$/, /^test-build( \(.+\))?$/]
 const isSuite = name => SUITE.some(re => re.test(name))
 const ran = job => job.conclusion !== 'skipped' && job.started_at && job.completed_at
 
-/** One run in the scorecard's terms. `jobs` are the REST jobs of its latest attempt. */
-export function summarizeRun(run, jobs) {
+const proofCarried = jobs => (jobs.find(j => j.name === 'proof')?.steps ?? []).some(s => s.name === CARRY_STEP && s.conclusion === 'success')
+
+/** Whether the changes job's log says a ready PR into main covers this push's tree. */
+export const prCovers = log => /(?:^|\n)[^\n]*\bpr covers: true\b/.test(log)
+
+/** One run in the scorecard's terms. `jobs` are the REST jobs of its latest attempt; `changesLog` is the changes job's log when read. */
+export function summarizeRun(run, jobs, changesLog = '') {
   const byName = new Map(jobs.map(j => [j.name, j]))
   const suite = jobs.filter(j => isSuite(j.name))
   const fast = byName.get('fast')
-  const proven = (byName.get('proof')?.steps ?? []).some(s => s.name === CARRY_STEP && s.conclusion === 'success')
+  const proven = proofCarried(jobs)
+  const suiteSkipped = suite.length > 0 && suite.every(j => j.conclusion === 'skipped')
   let kind = 'other'
   if (fast && ran(fast)) kind = 'fast'
-  else if (proven && suite.length && suite.every(j => j.conclusion === 'skipped')) kind = 'proven'
-  else if (suite.length && suite.every(j => j.conclusion === 'skipped')) kind = 'docs'
+  else if (proven && suiteSkipped) kind = 'proven'
+  else if (suiteSkipped && run.event === 'push' && prCovers(changesLog)) kind = 'covered'
+  else if (suiteSkipped) kind = 'docs'
   else if (suite.length && suite.every(ran)) kind = 'full'
   const ranJobs = jobs.filter(ran)
   const ci = byName.get('ci')
@@ -118,6 +127,8 @@ export function scorecard(runs) {
   for (const event of [...new Set(runs.map(r => r.event))].sort()) {
     const all = runs.filter(r => r.event === event)
     const done = all.filter(r => r.conclusion === 'success' || r.conclusion === 'failure')
+    // Covered pushes skip every suite because their PR is already testing the same tree, so their short wait says nothing.
+    const waited = done.filter(r => r.kind !== 'covered')
     const full = done.filter(r => r.kind === 'full')
     const greenFull = full.filter(r => r.green !== undefined)
     const fast = done.filter(r => r.kind === 'fast')
@@ -135,8 +146,8 @@ export function scorecard(runs) {
       greenFullRuns: greenFull.length,
       greenP50: round(percentile(greenFull.map(r => r.green), 50)),
       greenP90: round(percentile(greenFull.map(r => r.green), 90)),
-      waitP50: round(percentile(done.map(r => r.wait).filter(x => x !== undefined), 50)),
-      waitP90: round(percentile(done.map(r => r.wait).filter(x => x !== undefined), 90)),
+      waitP50: round(percentile(waited.map(r => r.wait).filter(x => x !== undefined), 50)),
+      waitP90: round(percentile(waited.map(r => r.wait).filter(x => x !== undefined), 90)),
       jobMinutesFullP50: round(percentile(full.map(r => r.jobMinutes), 50)),
       fastRuns: fast.length,
       jobMinutesFastP50: round(percentile(fast.map(r => r.jobMinutes), 50)),
@@ -577,7 +588,12 @@ export function main(argv, log = console.log) {
       if (r.conclusion !== 'success' && r.conclusion !== 'failure') return { id: r.id, event: r.event, conclusion: r.conclusion }
       const jobs = jobsOf(o.repo, r, o.cache)
       jobsById.set(r.id, jobs)
-      return summarizeRun(r, jobs)
+      // Only a skipped push can be covered or docs, and the changes job's log tells them apart.
+      const suite = jobs.filter(j => isSuite(j.name))
+      const allSkipped = suite.length > 0 && suite.every(j => j.conclusion === 'skipped')
+      const changes = jobs.find(j => j.name === 'changes')
+      const changesLog = r.event === 'push' && allSkipped && !proofCarried(jobs) && changes ? jobLog(o.repo, changes.id, o.cache) : ''
+      return summarizeRun(r, jobs, changesLog)
     })
     const card = scorecard(summaries)
     const shadow = shadowScore(o.repo, runs, jobsById, o.cache)

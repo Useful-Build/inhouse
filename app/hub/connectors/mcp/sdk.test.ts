@@ -5,7 +5,7 @@
 // sent twice (the lossy write count); the SDK left to list and retry on HeaderMismatch (the header-drift write count and
 // its "no tools/list"); any console line (the spies); the stream read to its end (the open-stream deadline).
 // Control for all of them: a lost read is sent once more. A read call left at a list's or a write's 20 s.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
@@ -42,6 +42,13 @@ const answeringRpc = (method: string, answer: (body: { id?: unknown; method?: st
     return body.method === method ? answer(body, req) : fx.fetch(req)
   },
 })
+
+// Plant (F's legacy fixture checks the session first, so it answers a probe 400 over JSON): the probe gets what a 2025
+// server answers an unknown method with, in band, over an event stream; everything else is the legacy fixture's /sse/mcp.
+const inband = (code: number, id: 'same' | 'null'): SdkDeps => (answeringRpc('server/discover', async (body) => {
+  const msg = { jsonrpc: '2.0', id: id === 'same' ? body.id : null, error: { code, message: 'Method not found' } }
+  return new Response(`id: ev-0\ndata: \n\nevent: message\nid: ev-1\ndata: ${JSON.stringify(msg)}\n\n`, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+}))
 
 describe('both eras answer a list and a call', () => {
   it('modern (2026-07-28): a probe, every page, then a call on the cached era with no probe', async () => {
@@ -81,13 +88,6 @@ describe('both eras answer a list and a call', () => {
 })
 
 describe('#646: a 2025 server that answers the probe in-band over an event stream', () => {
-  // Plant (F's legacy fixture checks the session first, so it answers a probe 400 over JSON): the probe gets what a 2025
-  // server answers an unknown method with, in band, over an event stream; everything else is the legacy fixture's /sse/mcp.
-  const inband = (code: number, id: 'same' | 'null'): SdkDeps => (answeringRpc('server/discover', async (body) => {
-    const msg = { jsonrpc: '2.0', id: id === 'same' ? body.id : null, error: { code, message: 'Method not found' } }
-    return new Response(`id: ev-0\ndata: \n\nevent: message\nid: ev-1\ndata: ${JSON.stringify(msg)}\n\n`, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
-  }))
-
   it('falls back to initialize and lists', async () => {
     const url = `${LEGACY}/sse/mcp`
     const out = await sdkListTools(inband(-32601, 'same'), target(url))
@@ -115,6 +115,46 @@ describe('#646: a 2025 server that answers the probe in-band over an event strea
     const url = `${LEGACY}/sse/mcp`
     expect(await sdkListTools(inband(-32021, 'same'), target(url))).toMatchObject({ kind: 'error', reason: 'rejected' })
     expect(wire(url)).toEqual([])
+  })
+})
+
+describe('a null-id error over an event stream ends the wait at once', () => {
+  /** Runs `start` on fake timers: settles before any deadline fires, and lets a hung operation expire so a failed check fails fast. */
+  async function beforeDeadline<T>(start: () => Promise<T>): Promise<{ settledBeforeDeadline: boolean; out: T }> {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const op = start()
+      let settled = false
+      void op.then(() => { settled = true })
+      await vi.advanceTimersByTimeAsync(0)
+      const settledBeforeDeadline = settled
+      if (!settledBeforeDeadline) await vi.advanceTimersByTimeAsync(NEVER_MS + 5_000)
+      return { settledBeforeDeadline, out: await op }
+    } finally { vi.useRealTimers() }
+  }
+
+  it('a probe answered a null-id error over a stream ends before its deadline: one POST, no initialize', async () => {
+    const { settledBeforeDeadline, out } = await beforeDeadline(() => sdkListTools({ ...inband(-32601, 'null'), timeoutMs: NEVER_MS }, target(`${LEGACY}/sse/mcp`)))
+    expect(settledBeforeDeadline).toBe(true)
+    expect(out.kind).toBe('error')
+    expect(out.wire.filter(e => e.method === 'POST').map(e => e.rpc)).toEqual(['server/discover'])
+  })
+  it('a write answered a null-id error over a stream ends before its deadline: one POST, sent unknown', async () => {
+    const url = `${MODERN}/open/mcp`
+    await sdkListTools(deps, target(url))
+    const plant: SdkDeps = {
+      ...deps, timeoutMs: NEVER_MS,
+      upstream: async req => {
+        const body = (await req.clone().json()) as { method?: string }
+        if (body.method !== 'tools/call') return fx.fetch(req)
+        const msg = { jsonrpc: '2.0', id: null, error: { code: -32601, message: 'Method not found' } }
+        return new Response(`event: message\ndata: ${JSON.stringify(msg)}\n\n`, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+      },
+    }
+    const { settledBeforeDeadline, out } = await beforeDeadline(() => sdkCallTool(plant, target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' }))
+    expect(settledBeforeDeadline).toBe(true)
+    expect(out).toMatchObject({ kind: 'error', sent: 'unknown' })
+    expect(out.wire.filter(e => e.method === 'POST').map(e => e.rpc)).toEqual(['tools/call'])
   })
 })
 
@@ -327,10 +367,10 @@ describe('#651: a long session id (a signed one) is kept', () => {
     const url = `${LEGACY}/mcp`
     const long = `ey${'J'.repeat(2_046)}`
     const sent: (string | null)[] = []
-    const plant = (sid: string): SdkDeps => ({
+    const plant = (sid: string, requests: (string | null)[]): SdkDeps => ({
       ...deps,
       upstream: async req => {
-        sent.push(req.headers.get('Mcp-Session-Id'))
+        requests.push(req.headers.get('Mcp-Session-Id'))
         const res = await fx.fetch(req)
         const real = res.headers.get('Mcp-Session-Id')
         if (real === null) return res
@@ -341,9 +381,14 @@ describe('#651: a long session id (a signed one) is kept', () => {
         return new Response(res.body, { status: res.status, headers })
       },
     })
-    const out = await sdkCallTool(plant(long), target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })
+    const out = await sdkCallTool(plant(long, sent), target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })
     expect(out).toMatchObject({ kind: 'ok', session: { id: long } })
     expect(sent.slice(-1)).toEqual([long])
+
+    const spacedSent: (string | null)[] = []
+    expect(await sdkCallTool(plant('bad id', spacedSent), target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'error' })
+    expect(spacedSent.length).toBeGreaterThan(1)
+    expect(spacedSent.every(h => h === null)).toBe(true)
   })
 })
 

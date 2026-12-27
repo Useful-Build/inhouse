@@ -2,9 +2,10 @@
 # video on, slowed for a person to follow, and stitches one reel.mp4 with a title card per scenario.
 # Two builds, picked at dispatch with `build`:
 # - demo (the default): the PR's demo preview, found through the preview comment below.
-# - test: the backend's test build (P2 on), built and served inside the `record` job at the PR's head SHA: the product
-#   Worker under `wrangler dev` with a fresh local D1, migrated and seeded with the invented brand, and the test issuer.
-#   Its key pair is made in the job for this run only, so nothing in the job is a secret.
+# - test: the backend's test build (P2 on), built and served inside the `record` job at the PR's head SHA, the way
+#   ci.yml's test-build job serves it (app/playwright.config.ts): the product Worker and the test hub under one
+#   `wrangler dev` with a fresh local D1, migrated and seeded with the invented brand, and the test issuer. Its key pair
+#   is made in the job for this run only, so nothing in the job is a secret.
 # Manual only: workflow_dispatch runs from the default branch, so this file is trusted code. The PR's code runs only in
 # the `record` job, which has read access and no secrets.
 #
@@ -158,14 +159,17 @@ jobs:
         env:
           SPEC: ${{ inputs.spec }}
         shell: bash
+      # The hub's own packages, as ci.yml's test-build job: the hub Worker in the multi-config `wrangler dev` bundles from them.
+      - name: Install the hub's packages
+        if: inputs.build == 'test'
+        run: npm ci
+        working-directory: app/hub
       - name: Build the test build
         if: inputs.build == 'test'
         run: npm run build:product-test
-      # One step, so the server lives exactly as long as the spec run. The key pair is this run's own test issuer key:
-      # the Worker gets only the public JWKS (TEST_ISSUER_JWKS), the spec gets the private JWK's file to sign members in.
-      # Readiness is a condition: /api/health answers 401 to a request without a JWT (every /api/* route authenticates
-      # first), on the brand origin. Until the deadline it waits through refused connections and 5xx (a Worker or binding
-      # still loading); any other status fails at once. The server's log is printed when it doesn't come up.
+      # E2E_TEST_BUILD, as ci.yml's test-build job: app/playwright.config.ts migrates and seeds a fresh local D1 where the
+      # specs read it (e2e/api/db.ts), makes this run's test issuer key and runs the server for as long as the specs run.
+      # BASE_URL is the brand origin the specs open; it also keeps the demo server off.
       - name: Record ${{ inputs.spec }} on the test build
         if: inputs.build == 'test'
         env:
@@ -173,74 +177,17 @@ jobs:
           # The phone input (off by default; phone is frozen, docs/decisions/0031): PHONE=1 makes ship-phone run tests.
           PHONE: ${{ inputs.phone && '1' || '' }}
           PHONE_PROJECT: ${{ inputs.phone && '--project=ship-phone' || '' }}
+          E2E_TEST_BUILD: "1"
+          BASE_URL: http://brand.localhost:8787
           SPEC: ${{ inputs.spec }}
-          TEST_BUILD_PORT: "8787"
           WRANGLER_SEND_METRICS: "false"
           VERIFY_DIR: e2e-artifacts/ship
           PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-artifacts/ship/report.json
           PLAYWRIGHT_HTML_OUTPUT_DIR: e2e-artifacts/ship/report
           PLAYWRIGHT_HTML_OPEN: never
-        shell: bash
         run: |
-          set -euo pipefail
-          shopt -s nullglob
-          configs=(dist-product-test/*/wrangler.json)
-          [ "${#configs[@]}" -eq 1 ] || { echo "::error::Expected one Worker config in dist-product-test/, found ${#configs[@]}"; exit 1; }
-          work="$RUNNER_TEMP/test-build"
-          state="$work/state"
-          keys="$work/issuer"
-          log="$work/wrangler-dev.log"
-          mkdir -p "$state" "$keys"
-          chmod 700 "$keys"
-          # shellcheck disable=SC2016 # JavaScript
-          node --input-type=module -e '
-            import { generateKeyPairSync, randomUUID } from "node:crypto"
-            import { writeFileSync } from "node:fs"
-            const dir = process.argv[1]
-            const kid = randomUUID()
-            const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
-            const pub = { ...publicKey.export({ format: "jwk" }), kid, alg: "RS256", use: "sig" }
-            writeFileSync(`${dir}/jwks.json`, JSON.stringify({ keys: [pub] }))
-            writeFileSync(`${dir}/private.jwk.json`, JSON.stringify({ ...privateKey.export({ format: "jwk" }), kid, alg: "RS256" }), { mode: 0o600 })
-          ' "$keys"
-          npm run test-build:migrate -- --persist-to "$state"
-          npm run test-build:seed -- --persist-to "$state"
-          npx wrangler dev -c "${configs[0]}" --ip 127.0.0.1 --port "$TEST_BUILD_PORT" --persist-to "$state" \
-            --var "TEST_ISSUER_JWKS:$(cat "$keys/jwks.json")" > "$log" 2>&1 &
-          server=$!
-          # shellcheck disable=SC2016 # expands when the trap runs
-          trap 'kill "$server" 2>/dev/null || true' EXIT
-          # shellcheck disable=SC2016 # JavaScript
-          if ! node -e '
-            const http = require("node:http")
-            const [pid, port] = process.argv.slice(1).map(Number)
-            const deadline = Date.now() + 120_000
-            let last = 0
-            const probe = () => new Promise(resolve => {
-              const req = http.get({ host: "127.0.0.1", port, path: "/api/health", headers: { host: `brand.localhost:${port}` } }, res => { res.resume(); resolve(res.statusCode) })
-              req.on("error", () => resolve(0))
-              req.setTimeout(5_000, () => req.destroy())
-            })
-            const alive = () => { try { process.kill(pid, 0); return true } catch { return false } }
-            const run = async () => {
-              for (;;) {
-                if (!alive()) { console.log("::error::wrangler dev exited before it answered"); process.exit(1) }
-                const status = await probe()
-                if (status === 401) { console.log("The test build is up: /api/health answers 401 without a JWT"); return }
-                if (status !== 0 && status < 500) { console.log(`::error::/api/health answered ${status} without a JWT, expected 401`); process.exit(1) }
-                last = status
-                if (Date.now() > deadline) { console.log(`::error::The test build did not answer 401 within 120 s (last status: ${last || "no answer"})`); process.exit(1) }
-                await new Promise(r => setTimeout(r, 500))
-              }
-            }
-            run()' "$server" "$TEST_BUILD_PORT"; then
-            echo "--- wrangler dev log (last 200 lines) ---"; tail -n 200 "$log"; exit 1
-          fi
           # shellcheck disable=SC2086 # PHONE_PROJECT is one option or empty, from a boolean input
-          BASE_URL="http://brand.localhost:$TEST_BUILD_PORT" \
-          TEST_ISSUER_PRIVATE_JWK_FILE="$keys/private.jwk.json" \
-            npx playwright test "e2e/ship/$SPEC" --project=ship-desktop $PHONE_PROJECT --forbid-only --reporter=list,html,json \
-            || { rc=$?; echo "--- wrangler dev log (last 200 lines) ---"; tail -n 200 "$log"; exit "$rc"; }
+          npx playwright test "e2e/ship/$SPEC" --project=ship-desktop $PHONE_PROJECT --forbid-only --reporter=list,html,json
       - name: Every test has a video, and at least one ran
         if: ${{ !cancelled() }}
         run: node scripts/ship-report.mjs check e2e-artifacts/ship/report.json e2e-artifacts/ship/results

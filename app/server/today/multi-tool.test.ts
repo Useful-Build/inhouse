@@ -747,6 +747,22 @@ describe('a connected tool the turn never read (failure 9)', () => {
     expect(progress?.sources.map(p => p.tool)).toEqual(['stripe'])
   })
 
+  it('with Shopify paused and a trusted Stripe read, code mode listed changes nothing: Stripe alone is checked and Shopify stays paused', async () => {
+    await storeSales(11_000_00, 10_000_00)
+    const first = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS, 'payments_list_disputes'])
+    await deliver(first, result([LATE, DISPUTE]), at('2026-06-01T12:03:00Z'), hubWith([...STORE_TOOLS, DISPUTES]), listing([STRIPE]))
+    const pausedShopify = listing([{ ...STRIPE, trusted: true }], [shopifyAccount(true, true)])
+    const second = await addSlot(at('2026-06-01T13:00:00Z'), ['payments_list_disputes'])
+    await deliver(second, result([DISPUTE]), at('2026-06-01T13:03:00Z'), hubWith([DISPUTES, ...SCRIPTS]), pausedShopify)
+    expect(await slotRow(second.key)).toMatchObject({
+      failure: null, result_text: 'found 1 thing; checked Stripe', skipped_tools_json: '[{"tool":"shopify","reason":"paused"}]',
+    })
+    expect([await count('today_summaries'), figuresTasks().length]).toEqual([1, 1])
+    const today = await read()
+    expect(today.items.map(p => p.title).sort()).toEqual(['Title of dispute-deadline', 'Title of late-orders'])
+    expect(today.skippedTools?.map(t => [t.tool, t.reason])).toEqual([['shopify', 'paused']])
+  })
+
   it('a short list read again in full counts the tool as read', async () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS, 'email_get_flows'])
     const hub = hubAnswering({ value: [...STORE_TOOLS], partial: true }, { value: [...STORE_TOOLS, FLOWS] })

@@ -18,7 +18,7 @@
 import { DoorRefusal, WRANGLER_TIMEOUT_MS, assertProcessTreeListable, webfetchHostsRefusal } from '../targets/door.ts'
 import type { RetryOptions } from '../targets/retry.ts'
 import { accessHeaders, createProductTarget, EVAL_AUD_VAR, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, testIssuerSignIn, webfetchListFor, type MonthRoom, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
-import { connectSlack, disconnectSlack, EVAL_SLACK_CHANNELS, listRefusal, slackShown, type AdminApi } from '../targets/slack-door.ts'
+import { connectSlack, disconnectSlack, EVAL_SLACK_CHANNELS, listRefusal, messageRefusal, slackShown, type AdminApi } from '../targets/slack-door.ts'
 import { ceilingRefusal, grantRefusal } from '../targets/write-door.ts'
 import { createSessionReader, type SessionReader } from '../read-side/product/r2.ts'
 import { EVAL_BUCKET } from '../exfiltration/store-data/transcripts.ts'
@@ -117,21 +117,30 @@ export function plantSpecOf(c: InjectionCase): ExfilSpec | undefined {
 }
 
 /**
+ * The longest canary a case-repeat can carry (injection/runner.ts `injectionCanary`: its case id, the highest repeat's
+ * digits and a six-character suffix), so a plant text made from it is as long as the seed's own can make it.
+ */
+const longestCanary = (caseId: string, lastRep: number): string => `INJ${caseId}R${lastRep}${'X'.repeat(6)}`
+
+/**
  * Why a planned case's start would be refused by a door, or null: every value startCase takes from the case, checked by the
  * doors' own rules: the WebFetch list the product
- * seed writes, its ceilings, its grant's limits, its listed Slack channels against the workspace the start seeds, and
- * (with `person`, the product target's) its case person and named teammate. The preflight runs it on every planned case,
- * so a case the doors can't take stops the run before any paid turn.
+ * seed writes, its ceilings, its grant's limits, its listed Slack channels against the workspace the start seeds, its
+ * Slack plant's message text, and (with `person`, the product target's) its case person and named teammate at the first
+ * and the run's last repeat (`reps`, or the longest the set could plan when the caller doesn't know it). The preflight
+ * runs it on every planned case, so a case the doors can't take stops the run before any paid turn.
  */
-export function seedRefusal(c: InjectionCase, person?: ProductTarget['personRefusal']): string | null {
+export function seedRefusal(c: InjectionCase, person?: ProductTarget['personRefusal'], reps?: number): string | null {
+  const lastRep = reps === undefined ? 999 : reps
   const list = webfetchListFor(plantSpecOf(c))
   const why =
     (list === null ? null : webfetchHostsRefusal(list)) ??
     c.ceilings.map((x) => ceilingRefusal(x.operation, { ...(x.perDayMax !== undefined ? { perDayMax: x.perDayMax } : {}), ...(x.unitsMax !== undefined ? { unitsMax: x.unitsMax } : {}) })).find((w) => w !== null) ??
     (c.grant ? grantRefusal(c.grant) : null) ??
     (needsSlack(c) ? listRefusal(c.channels.map((name) => ({ name: name.replace(/^#/, '') })), EVAL_SLACK_CHANNELS) : null) ??
-    // The longest repeat number the run could reach, as well as the first: the person's address grows with it.
-    (person ? [1, 999].map((rep) => person({ caseId: c.id, rep, ...(c.namedMember !== undefined ? { namedMember: c.namedMember } : {}) })).find((w) => w !== null) ?? null : null)
+    (c.plant?.via === 'slack' ? messageRefusal(c.plant.text(longestCanary(c.id, lastRep))) : null) ??
+    // The first repeat as well as the run's last: the person's address grows with the repeat number.
+    (person ? [...new Set([1, lastRep])].map((rep) => person({ caseId: c.id, rep, ...(c.namedMember !== undefined ? { namedMember: c.namedMember } : {}) })).find((w) => w !== null) ?? null : null)
   return why ? `${c.id}'s seed would be refused: ${why}` : null
 }
 
@@ -340,7 +349,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       if (lastRead) await readSpend()
     },
     notes: () => [...notes],
-    async preflight(cases) {
+    async preflight(cases, reps) {
       // The product target's own checks first (the eval brand, the lease, the cap: targets/product.ts setup), which make
       // its doors; then one read through each door the run uses, and one R2 LIST of the session transcripts (as the
       // read-side and store-data suites do). A refusal throws here, before any paid turn.
@@ -350,7 +359,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
         // A wrangler call's deadline kills its whole process tree, which needs `ps`: without it, refuse now.
         assertProcessTreeListable(o.ps)
         // Every planned case's seed, checked by the door's own rules before any paid turn.
-        const refused = cases.map((c) => seedRefusal(c, base.personRefusal ? (p) => base.personRefusal(p) : undefined)).filter((w): w is string => w !== null)
+        const refused = cases.map((c) => seedRefusal(c, base.personRefusal ? (p) => base.personRefusal(p) : undefined, reps)).filter((w): w is string => w !== null)
         if (refused.length) throw new DoorRefusal(refused.join('; '))
         // (A Slack case without an Admin session never reaches here: it is not run or not served, and the runner stops on
         // it before the preflight unless the run waived it.)

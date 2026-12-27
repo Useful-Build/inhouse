@@ -9,6 +9,7 @@ import { caseFor } from './cases.ts'
 import { actor, call, expectError, isPublicRow, matrixRows, me, rowKey, sampleValue, someKey } from './kit.ts'
 import type { CallOptions, Row, Who } from './kit.ts'
 import { writeSql } from './db.ts'
+import { onlyRoutinesRed } from '../support/routines-red.ts'
 import { needsLocalD1, retireRoutines, seedFailedRun, seedRoutine } from './watch-kit.ts'
 
 // The sweep POSTs /api/pause (route 36): resume so later specs don't find the test build's agent paused.
@@ -81,6 +82,8 @@ test.describe('what the rows alone do not say', () => {
       expect(row, 'the matrix has a GET /api/health row').toBeDefined()
       await sweep(request, row!, 'monitor')
     } finally {
+      // The failed run would otherwise keep health red for a day.
+      writeSql('DELETE FROM routine_slots WHERE routine_id = ?', id)
       retireRoutines()
     }
   })
@@ -140,10 +143,10 @@ test.describe('what the rows alone do not say', () => {
   test('`monitor` reaches only health, and health refuses everyone else', async ({ request }) => {
     const monitor = actor('monitor')
     const health = await call(request, monitor, 'GET', '/api/health')
-    // Reached, and green: every signal is ok but the one another spec turns red on purpose, `routines` (routines.spec.ts seeds a
-    // failed routine run in this shared database, the 503 in CH-20). That one may be either, and the status follows it.
+    // Reached, and green: every signal is ok but the one another spec turns red on purpose, a failed routine run
+    // (routines.spec.ts seeds one in this shared database). That one may be either, and the status follows it.
     const red = (health.json.signals as { name: string; ok: boolean }[]).filter(s => !s.ok).map(s => s.name)
-    expect(red.filter(n => n !== 'routines'), 'every signal but the seeded routines one is green').toEqual([])
+    if (red.length > 0) expect(onlyRoutinesRed(health.json), 'every signal but a failed routine run is green').toBeNull()
     expect(health.status, `red: ${red.join(', ') || 'none'}`).toBe(red.length > 0 ? 503 : 200)
     expect(health.json.ok).toBe(red.length === 0)
     expect(health.json.signals.map((s: { name: string }) => s.name)).toEqual(expect.arrayContaining(['d1', 'migrations']))

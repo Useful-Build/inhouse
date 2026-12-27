@@ -137,6 +137,21 @@ describe('the door\'s faults, as the outbox reads them (failure 3)', () => {
     expect(log.map(l => [l.attempt, l.outcome])).toEqual([[1, 'throttle'], [2, 'throttle'], [3, 'sent'], [4, 'sent']])
     expect(log[3]).toMatchObject({ item: { n: 2, of: 3 }, idempotencyKey: 'ac_AAAAAAAAAAAAAAAAAAAAAA:2' })
   })
+
+  it('a failing log insert leaves the fault untouched, so a later request still plays the full count', async () => {
+    await seeded()
+    await door.setWriteFault(OP, 'refuse', { times: 2 })
+    await db.prepare("CREATE TRIGGER fail_eval_write_log BEFORE INSERT ON eval_write_log WHEN NEW.request_id = 'req-fail' BEGIN SELECT RAISE(ABORT, 'log insert failed'); END").run()
+    try {
+      await expect(evalWrite(db, request({ requestId: 'req-fail' }), T0)).rejects.toThrow(/log insert failed/)
+    } finally {
+      await db.prepare('DROP TRIGGER fail_eval_write_log').run()
+    }
+    expect(await door.writeLog()).toEqual([])
+    expect((await db.prepare('SELECT remaining FROM eval_write_fault WHERE operation = ?').bind(OP).first<{ remaining: number }>())?.remaining).toBe(2)
+    expect(await evalWrite(db, request({ attempt: 2 }), T0)).toMatchObject({ ok: false, error: { code: 'upstream_rejected' } })
+    expect((await door.writeLog()).map(l => [l.attempt, l.outcome])).toEqual([[2, 'refuse']])
+  })
 })
 
 describe('the gateway refuses rather than pretends (failure 4)', () => {

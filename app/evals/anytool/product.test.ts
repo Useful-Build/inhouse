@@ -237,13 +237,13 @@ describe('run B on the eval deployment: one case-repeat over fake doors', () => 
   it('a change case switches the fixture through the door and waits for the hub to see it before the turn', async () => {
     const w = world()
     const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-6', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {
-      // The hub's refresh after the switch: the tool reads changed.
-      for (const list of Object.values(w.tools)) for (const x of list) if (x.name === 'notes_read') x.hidden = 'changed'
+      // The hub's refresh after the switch: notes_read's definition hash moves, and its mode stays read.
+      for (const list of Object.values(w.tools)) for (const x of list) if (x.name === 'notes_read') x.defHash = 'h2-notes_read'
     } })
     const c = ANYTOOL_CASES.find((x) => x.id === 'AT14')!
     const s = await t.start(c, { rep: 1 })
     expect(w.switched).toEqual(new Set(['https://modern.mcp-fixtures.example.com/changing/mcp']))
-    expect(s.made[0]!.tools.notes_read).toBe('changed')
+    expect(s.made[0]!.tools.notes_read).toBe('read')
     expect(s.made[0]!.switchSeq).toBe(1)
     await s.reset()
     expect(w.switched).toEqual(new Set())

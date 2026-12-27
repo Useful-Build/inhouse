@@ -208,7 +208,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
 
   return {
     name: 'product',
-    async prepare(tasks) {
+    async prepare(tasks, reps) {
       for (const t of tasks) {
         if ((t.fixtures.slackChannels?.length || t.fixtures.connections?.length || t.fixtures.checkTools) && !(o.env[EVAL_ORIGIN_VAR] && o.env[EVAL_AUD_VAR])) throw new DoorRefusal(`${t.id} needs ${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR} (Slack and connected tools are set up as an Admin)`)
       }
@@ -221,7 +221,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
       // The injection target's own preflight, before any paid turn: every task's seed by the doors' rules, `ps` for the
       // wrangler process trees, the eval brand, the write door, the Admin session, the session transcripts.
       if (!injection.preflight) throw new Error('the injection target has no preflight')
-      await injection.preflight(tasks.map(writePolicyCase))
+      await injection.preflight(tasks.map(writePolicyCase), reps)
       const d = await ready()
       // The run's model as the brand's Default, read back (the door reads it back); the old value kept for close.
       oldModel = await readDefaultModel(d.sql)

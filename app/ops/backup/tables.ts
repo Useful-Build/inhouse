@@ -193,8 +193,8 @@ export const ident = (name: string): string => {
 }
 
 /** D1's own tables: never backed up (the target is migrated to the same level instead). */
-const D1_INTERNAL = /^(?:d1_migrations$|sqlite_|_cf_)/
-const isVirtual = (sql: string) => /^\s*CREATE\s+VIRTUAL\s+TABLE/i.test(sql)
+export const D1_INTERNAL = /^(?:d1_migrations$|sqlite_|_cf_)/
+export const isVirtual = (sql: string) => /^\s*CREATE\s+VIRTUAL\s+TABLE/i.test(sql)
 /** An FTS5 virtual table: the only kind a `derived` entry may name (its shadow tables are skipped with it). */
 const isFts5 = (sql: string) => isVirtual(sql) && /\bUSING\s+fts5\b/i.test(sql)
 

@@ -323,19 +323,35 @@ describe('route 33: the trace', () => {
 
   it('a row stored unscrubbed before the fix reads scrubbed', () => inAgent(async h => {
     const KEY = 'sk-ant-api03-abcdefghijklmnop'
+    const KNOWN = 'wrk-secret-value-9f8e7d6c5b'
     const a = ok(await h.submit('c1', 'key-trc-old'))
     await settle()
     h.clock.now = T0 + 1 * SEC
     h.push(a.turnId, ev.started(), uses(['tu_o', 'Bash']), results({ tool_use_id: 'tu_o', is_error: true, content: 'x' }), ...fullAnswer('done', 2))
     await settle()
-    h.sql.exec("UPDATE turn_trace SET error_text = ? WHERE error_text IS NOT NULL", `failed with ${KEY}`)
+    h.sql.exec("UPDATE turn_trace SET error_text = ? WHERE error_text IS NOT NULL", `failed with ${KEY} and ${KNOWN}`)
     const read = outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)[0]![2]
-    expect(read).toBe('failed with [secret:anthropic]')
+    expect(read).toBe('failed with [secret:anthropic] and [secret:known]')
     // A full-length old row whose short credential becomes a longer marker still reads within the schema's 2 KiB.
     h.sql.exec("UPDATE turn_trace SET error_text = ? WHERE error_text IS NOT NULL", 'x'.repeat(2030) + ' password=hunter2 ')
     const long = outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)[0]![2]!
     expect(new TextEncoder().encode(long).byteLength).toBeLessThanOrEqual(2048)
     expect(long).not.toContain('hunter2')
+  }, { knownSecrets: ['wrk-secret-value-9f8e7d6c5b'] }))
+
+  it('an error text cut at the cap drops a marker it would split in half', () => inAgent(async h => {
+    const KEY = 'sk-ant-api03-abcdefghijklmnop'
+    const prefix = 'y'.repeat(2040)
+    const a = ok(await h.submit('c1', 'key-trc-capmark'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    h.push(a.turnId, ev.started(), uses(['tu_m', 'Bash']),
+      results({ tool_use_id: 'tu_m', is_error: true, content: `${prefix} ${KEY} tail` }), ...fullAnswer('done', 2))
+    await settle()
+    const stored = h.sql.exec<{ error_text: string }>('SELECT error_text FROM turn_trace WHERE error_text IS NOT NULL').one().error_text
+    expect(stored).toBe(`${prefix} `)
+    expect(stored).not.toContain('[secret')
+    expect(outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)[0]![2]).toBe(`${prefix} `)
   }))
 
   it('a result over the runner\'s cap keeps its error from the stub; a cut write result stays unknown', () => inAgent(async h => {

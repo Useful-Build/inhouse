@@ -245,9 +245,9 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
       leaking++
       expect((await cleanAnswerLinks(answer(text), leaks)).text, JSON.stringify({ text, lines })).toBe(REMOVED)
     }), { numRuns: 300 })
-    // The property is held on real figures, not on none: every run was one.
-    expect(leaking).toBeGreaterThan(100)
-  // About 30 to 60 milliseconds a figure on a laptop, and about 2.5 draws a run (under a minute a run).
+    // Every counted run was a real figure: the property held on all 300, not on none.
+    expect(leaking).toBe(300)
+  // Each figure draws in about 30 to 60 ms on a laptop and about 2.5 are drawn per counted figure, so the test takes under a minute.
   }, 120_000)
 
   // Generated line breaks (Fable's delta check of #953): a target address broken once by a line break the label draws,

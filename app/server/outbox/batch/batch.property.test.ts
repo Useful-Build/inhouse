@@ -37,7 +37,7 @@ import { restoreHoldStmts } from '../restore-hold.ts'
 import { sweepOutbox } from '../sweep.ts'
 import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, tagKey, world } from '../test-support.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
-import { itemClaimStmt, itemRequest } from './send.ts'
+import { batchClaimStmt, itemClaimStmt, itemRequest } from './send.ts'
 import { afterNthCall, itemHub, itemsOf, pass, wideArgs } from './test-support.ts'
 import type { ItemMode } from './test-support.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
@@ -64,7 +64,7 @@ type Step =
   | { k: 'answer'; i: number; choice: 'approve' | 'deny'; cut: number; stale: boolean }
   | { k: 'pass'; i: number; modes: ItemMode[]; at: number; disturb: Disturb; afterHold: boolean }
   | { k: 'drive'; i: number; cut: number; modes: ItemMode[]; passes: number; at: number; disturb: Disturb }
-  | { k: 'crash'; i: number; after: 'claim' | 'call' }
+  | { k: 'crash'; i: number; after: 'claim' | 'call'; sweep: boolean }
   | { k: 'flip'; pulse: boolean }
   | { k: 'grant'; perDay: number }
   | { k: 'revoke' }
@@ -106,7 +106,7 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
       disturb: fc.constantFrom<Disturb>('flip', 'revoke', 'revoke', 'lower'),
     }),
   },
-  { weight: 2, arbitrary: fc.record({ k: fc.constant('crash' as const), i: fc.nat({ max: 7 }), after: fc.constantFrom('claim' as const, 'call' as const) }) },
+  { weight: 2, arbitrary: fc.record({ k: fc.constant('crash' as const), i: fc.nat({ max: 7 }), after: fc.constantFrom('claim' as const, 'call' as const), sweep: fc.constantFrom(true, true, true, false) }) },
   { weight: 2, arbitrary: fc.record({ k: fc.constant('flip' as const), pulse: fc.constantFrom(true, true, false) }) },
   { weight: 2, arbitrary: fc.record({ k: fc.constant('grant' as const), perDay: fc.integer({ min: 2, max: 8 }) }) },
   { weight: 1, arbitrary: fc.constant({ k: 'revoke' as const }) },
@@ -119,6 +119,12 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
 )
 
 const ITEM_FIXED = (i: OutboxItemRow) => JSON.stringify([i.item_id, i.chat_id, i.tool_use_id, i.args_json, i.payload_hash, i.line, i.records, i.units])
+
+/**
+ * How often the steps reached the states B10 and B11 are about. Random draws almost never leave a batch mid-send or a
+ * person's resolve beside a hanging call, so the steps make them, and the property asserts these stay above zero.
+ */
+const reached = { crashClaimed: 0, crashRan: 0, staleSwept: 0, resolvedBeforeLate: 0 }
 
 /** CH-29: every state change a sequence made, for batches and items (`batch waiting -> approved`, `item new -> pending`). */
 const changes = new Set<string>()
@@ -147,6 +153,9 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
   const calledWithdrawn: string[] = []
   const late: Promise<void>[] = []
   let mode: ItemMode[] = ['ok']
+  /** The mode of the call the fake hub took last, and the items whose calls are still hanging. */
+  let lastMode: ItemMode = 'ok'
+  const hanging = new Set<string>()
   let disturbAt = 0
   let disturbing: Disturb = 'flip'
   /** The items in flight when a disturbance landed: their calls may still go out. */
@@ -166,7 +175,7 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
     object.pauseGen++
     era++
   }
-  const hub = itemHub(db, () => mode[(callNo++) % mode.length] ?? 'ok')
+  const hub = itemHub(db, () => (lastMode = mode[(callNo++) % mode.length] ?? 'ok'))
   const gateway = {
     async runAction(req: Parameters<typeof hub.gateway.runAction>[0]) {
       const item = req.item ? await db.prepare('SELECT * FROM outbox_items WHERE action_id = ? AND n = ?').bind(req.actionId, req.item.n).first<OutboxItemRow>() : null
@@ -182,6 +191,8 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
       // The call is settled into a value before anything else is awaited, so a call that throws while a disturbance runs
       // is never an unhandled rejection; its error then goes to the dispatcher as the binding's own throw.
       const call = hub.gateway.runAction(req).then(value => ({ value }), (error: unknown) => ({ error }))
+      // The fake hub picks a call's mode before its first await.
+      if (lastMode === 'hang' && item) hanging.add(item.item_id)
       if (disturbAt > 0 && callNo === disturbAt) await disturbNow()
       const settled = await call
       if ('error' in settled) throw settled.error
@@ -203,6 +214,60 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
     if (r.outcome === 'approved') approvedEra.set(r.action.id, era)
     return r
   }
+
+  /** The asker approves a waiting batch as its card shows it, less `less` items off its end. */
+  const approveBatch = async (b: OutboxActionRow, less: number) => {
+    const upTo = Math.max(1, b.items_n - less)
+    const t = await db.prepare('SELECT COALESCE(SUM(records), 0) AS records, COALESCE(SUM(units), 0) AS units FROM outbox_items WHERE action_id = ? AND n <= ?').bind(b.id, upTo).first<{ records: number; units: number }>()
+    const snapshot = new Map((await itemsOf(db, b.id)).filter(i => i.n <= upTo).map(i => [i.n, ITEM_FIXED(i)]))
+    const r = await outbox(db, clock).answer({ memberId: ASKER, role: 'member' }, b.id, { choice: 'approve', ifRev: b.rev, upTo, totals: t! })
+    if (!('action' in r)) return null
+    approvedItems.set(b.id, snapshot)
+    approvedEra.set(b.id, era)
+    return r.action
+  }
+  const batchById = (id: string) => db.prepare('SELECT * FROM outbox_actions WHERE id = ?').bind(id).first<OutboxActionRow>()
+  /** A batch of its own (four orders is over the threshold), waiting for its answer. */
+  let bulkOrder = 2000
+  const bulkBatch = async () => {
+    const r = await call(CHATS[1]!, Array.from({ length: 4 }, () => bulkOrder++), fresh('tu'))
+    if (r.outcome === 'refused') return null
+    const b = await batchById(r.action.id)
+    return b?.state === 'waiting' ? b : null
+  }
+  const claimableBatch = () => db.prepare(`SELECT a.* FROM outbox_actions a WHERE a.kind = 'batch' AND a.state = 'sending'
+    AND EXISTS (SELECT 1 FROM outbox_items i WHERE i.action_id = a.id AND i.state = 'pending' AND (i.not_before_ms IS NULL OR i.not_before_ms <= ?))
+    ORDER BY a.created_at_ms, a.id LIMIT 1`).bind(now).first<OutboxActionRow>()
+  /** A sending batch with an item ready to claim: one there is, or one approved and claimed now. Null when the rules refuse. */
+  const toSending = async (i: number) => {
+    const ready = await claimableBatch()
+    if (ready) return ready
+    let b = await aimBatch(i, 'approved')
+    if (b?.state !== 'approved') {
+      const waiting = await aimBatch(i, 'waiting')
+      const card = waiting?.state === 'waiting' && waiting.items_n > 0 ? waiting : await bulkBatch()
+      if (!card || !(await approveBatch(card, 0))) return null
+      b = await batchById(card.id)
+    }
+    if (!b || b.send_at_ms === null) return null
+    now = Math.max(now, b.send_at_ms)
+    await runBatch(db, [batchClaimStmt({ actionId: b.id, nowMs: now, pauseGen: object.pauseGen, stamp: fresh('claim') })])
+    return claimableBatch()
+  }
+  const sweep = async (pastStale: boolean) => {
+    // Past the stale deadline since the last claim, any item still in flight is the sweep's.
+    if (pastStale) now += timing().staleSendingMs + 1_000
+    const stale = (await db.prepare("SELECT item_id FROM outbox_items WHERE state = 'sending' AND claimed_at_ms <= ?").bind(now - timing().staleSendingMs).all<{ item_id: string }>()).results
+    await sweepOutbox({ db, nowMs: now, state: () => ({ ...object }), scheduler: { ensure: () => {} }, notify: note.notify, requestId: fresh('sweep') })
+    for (const { item_id } of stale) {
+      reached.staleSwept++
+      const after = await db.prepare('SELECT state FROM outbox_items WHERE item_id = ?').bind(item_id).first<{ state: string }>()
+      if (after?.state !== 'needs_check') problems.push(`B11: a stale item ${item_id} is ${after?.state} after the sweep, not a check`)
+    }
+  }
+  /** An unclear item of a batch held for its check, whose call still hangs. */
+  const hungUnclear = async () => (await db.prepare(`SELECT i.* FROM outbox_items i JOIN outbox_actions a ON a.id = i.action_id
+    WHERE i.state = 'needs_check' AND i.resolved_by IS NULL AND a.state = 'needs_check' ORDER BY i.item_id`).all<OutboxItemRow>()).results.find(i => hanging.has(i.item_id))
 
   // Five waiting single cards in the first chat, so its next calls collect from the start; then, in half the runs, a
   // grant (its multi-record calls run as their own batches, and calls past its day collect).
@@ -271,14 +336,9 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
           // A person approves a waiting batch as the card shows it, and its task runs at the hold's end and after.
           const b = await aimBatch(s.i, 'waiting')
           if (!b || b.state !== 'waiting' || b.items_n === 0) break
-          const upTo = Math.max(1, b.items_n - s.cut)
-          const t = await db.prepare('SELECT COALESCE(SUM(records), 0) AS records, COALESCE(SUM(units), 0) AS units FROM outbox_items WHERE action_id = ? AND n <= ?').bind(b.id, upTo).first<{ records: number; units: number }>()
-          const snapshot = new Map((await itemsOf(db, b.id)).filter(i => i.n <= upTo).map(i => [i.n, ITEM_FIXED(i)]))
-          const r = await outbox(db, clock).answer({ memberId: ASKER, role: 'member' }, b.id, { choice: 'approve', ifRev: b.rev, upTo, totals: t! })
-          if (!('action' in r)) break
-          approvedItems.set(b.id, snapshot)
-          approvedEra.set(b.id, era)
-          now = Math.max(now, r.action.send_at_ms ?? now)
+          const action = await approveBatch(b, s.cut)
+          if (!action) break
+          now = Math.max(now, action.send_at_ms ?? now)
           mode = s.modes
           disturbing = s.disturb
           disturbAt = s.at > 0 && s.at <= 4 ? callNo + s.at : 0
@@ -295,17 +355,21 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
         case 'crash': {
           // A crash at an item boundary: the item claimed, then the task gone before its call (`claim`) or after its call
           // ran but before its result was stored (`call`). Either way the sweep makes it a check; it's never sent again.
-          const b = await aimBatch(s.i, 'sending')
-          if (!b || b.state !== 'sending') break
+          const b = await toSending(s.i)
+          if (!b) break
           const item = await db.prepare("SELECT * FROM outbox_items WHERE action_id = ? AND state = 'pending' ORDER BY n LIMIT 1").bind(b.id).first<OutboxItemRow>()
           if (!item) break
           const stamp = fresh('crash')
           await runBatch(db, [itemClaimStmt({ actionId: b.id, itemId: item.item_id, nowMs: now, pauseGen: object.pauseGen, stamp })])
           const claimed = await db.prepare('SELECT * FROM outbox_items WHERE item_id = ?').bind(item.item_id).first<OutboxItemRow>()
-          if (s.after === 'call' && claimed?.stamp === stamp) {
+          if (claimed?.stamp !== stamp) break
+          reached.crashClaimed++
+          if (s.after === 'call') {
             mode = ['ok']
             await gateway.runAction(itemRequest(b, claimed))
+            reached.crashRan++
           }
+          if (s.sweep) await sweep(true)
           break
         }
         case 'flip':
@@ -337,17 +401,10 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
         case 'tick':
           now += s.ms
           break
-        case 'sweep': {
-          // Half the time the stale deadline has passed since the last claim, so any item still in flight is past it.
-          if (s.late) now += timing().staleSendingMs + 1_000
-          const stale = (await db.prepare("SELECT item_id FROM outbox_items WHERE state = 'sending' AND claimed_at_ms <= ?").bind(now - timing().staleSendingMs).all<{ item_id: string }>()).results
-          await sweepOutbox({ db, nowMs: now, state: () => ({ ...object }), scheduler: { ensure: () => {} }, notify: note.notify, requestId: fresh('sweep') })
-          for (const { item_id } of stale) {
-            const after = await db.prepare('SELECT state FROM outbox_items WHERE item_id = ?').bind(item_id).first<{ state: string }>()
-            if (after?.state !== 'needs_check') problems.push(`B11: a stale item ${item_id} is ${after?.state} after the sweep, not a check`)
-          }
+        case 'sweep':
+          // Half the time past the stale deadline.
+          await sweep(s.late)
           break
-        }
         case 'resolve': {
           const b = await aimBatch(s.i, 'needs_check')
           if (!b || b.state !== 'needs_check') break
@@ -357,9 +414,27 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
         }
         case 'late': {
           // The calls still hanging answer now, after their timeout: a sure answer settles an unclear item nobody
-          // resolved, never one a person did (B10).
+          // resolved, never one a person did (B10). So a person first says the opposite of what the late answer will
+          // say about one such item, after making a hanging call when there is none.
+          if (!(await hungUnclear())) {
+            const card = await bulkBatch()
+            const action = card && await approveBatch(card, 0)
+            if (card && action) {
+              now = Math.max(now, action.send_at_ms ?? now)
+              mode = ['hang', 'ok', 'ok', 'ok']
+              callNo = 0
+              await pass(db, card.id, { nowMs: now, hub: gateway, gate: object, timeoutMs: 1, onLate: p => { late.push(p) } })
+            }
+          }
+          const item = await hungUnclear()
+          if (item) {
+            const b = (await batchById(item.action_id))!
+            const r = await outbox(db, clock).resolve({ memberId: ASKER, role: 'member' }, b.id, { outcome: s.result === 'ok' ? 'failed' : 'sent', ifRev: b.rev, item: item.n })
+            if ('action' in r) reached.resolvedBeforeLate++
+          }
           const resolved = new Map((await db.prepare("SELECT item_id, state FROM outbox_items WHERE resolved_by IS NOT NULL").all<{ item_id: string; state: string }>()).results.map(r => [r.item_id, r.state]))
           hub.release(s.result === 'ok' ? { ok: true, value: { ref: 'late' } } : { ok: false, error: { code: 'upstream_rejected', message: 'refused' }, sent: 'no' })
+          hanging.clear()
           await Promise.all(late.splice(0))
           for (const [id, state] of resolved) {
             const now = await db.prepare('SELECT state FROM outbox_items WHERE item_id = ?').bind(id).first<{ state: string }>()
@@ -462,7 +537,7 @@ const FIXED: [string, boolean, Step[]][] = [
   ['a Pause and Resume inside a pass: withdrawn', false, [callIn([1, 2, 3, 4], 1), approve, { k: 'pass', i: 0, modes: ['ok'], at: 6, disturb: 'flip', afterHold: true }]],
   ['answered and driven with a Pause and Resume inside the pass: withdrawn', false, [callIn([1, 2, 3, 4], 1), { k: 'drive', i: 0, cut: 0, modes: ['ok'], passes: 1, at: 6, disturb: 'flip' }]],
   ['a throttled item, then the next pass: sent', false, [callIn([1]), callIn([2]), approve, passOn('approved', ['throttle']), { k: 'tick', ms: 61_000 }, passOn('sending', ['ok', 'ok'])]],
-  ['a crash with an item claimed, the sweep, then the last pass: a check', false, [callIn([1, 2, 3, 4], 1), drive(['throttle'], 1), { k: 'crash', i: 2, after: 'claim' }, { k: 'sweep', late: true }, passOn('sending', ['ok'])]],
+  ['a crash with an item claimed, the sweep, then the last pass: a check', false, [callIn([1, 2, 3, 4], 1), drive(['throttle'], 1), { k: 'crash', i: 2, after: 'claim', sweep: false }, { k: 'sweep', late: true }, passOn('sending', ['ok'])]],
   ['waiting past 7 days: expired', false, [callIn([1]), { k: 'tick', ms: 8 * 86_400_000 }, { k: 'sweep', late: false }]],
   ['approved past 7 days: expired', false, [callIn([1, 2, 3, 4], 1), approve, { k: 'tick', ms: 8 * 86_400_000 }, { k: 'sweep', late: false }]],
 ]
@@ -490,6 +565,10 @@ describe('batches (property)', () => {
   }, 120_000)
 
   it('holds B1 to B11 over random sequences', async () => {
-    await fc.assert(fc.asyncProperty(fc.constantFrom(true, true, false), fc.array(stepArb, { minLength: 6, maxLength: 36 }), runSequence), { numRuns: runs('batch') })
+    for (const k of Object.keys(reached) as (keyof typeof reached)[]) reached[k] = 0
+    const numRuns = runs('batch')
+    await fc.assert(fc.asyncProperty(fc.constantFrom(true, true, false), fc.array(stepArb, { minLength: 6, maxLength: 36 }), runSequence), { numRuns })
+    console.info(`batches: ${JSON.stringify(reached)} over ${numRuns} runs`)
+    for (const [state, n] of Object.entries(reached)) expect(n, `${state} over ${numRuns} runs: ${JSON.stringify(reached)}`).toBeGreaterThan(0)
   }, 600_000)
 })

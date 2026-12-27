@@ -101,6 +101,34 @@ describe('the egress\'s claim (claimTypedLink)', () => {
     expect(h.core.claimTypedLink('runner-0', A)).toBe(false)
   }))
 
+  // The egress sees only the runner, so it can't tell which of its turns asked. A turn beside the typed one whose own
+  // rule still allows the link's host (its list from before an admin removed the site, or any site from before the
+  // switch to a list) would pass the runner's hook, so the claim is refused and the link kept.
+  it.each([
+    ['still lists the removed host', ['docs.example.com', 'example.com']],
+    ['may reach any site', null],
+  ])('refused while a routine beside the typed turn %s, and the link stays', (_n, domains) => inAgent(async h => {
+    const id = turnId(await send(h, 'k1', `Read ${A}`))
+    const routine = turnId(await send(h, 'k2', 'Morning check.', { chatId: 'c_routine', webFetchDomains: domains, webFetchTyped: false }))
+    await settle()
+    expect([h.turn(id).runner, h.turn(routine).runner]).toEqual(['runner-0', 'runner-0'])
+    expect(h.core.claimTypedLink('runner-0', A)).toBe(false)
+    expect(JSON.parse(h.turn(id).web_fetch_typed_json!)).toEqual([A])
+    // Once it has ended, the person's read goes through.
+    await h.push(routine, ...fullAnswer('Done.', 1))
+    await settle()
+    expect(h.core.claimTypedLink('runner-0', A)).toBe(true)
+  }))
+
+  it('a turn beside it that lists other hosts costs nothing, and one that lists a removed host blocks only that host', () => inAgent(async h => {
+    const id = turnId(await send(h, 'k1', `Compare ${A} with ${B}.`))
+    await send(h, 'k2', 'Morning check.', { chatId: 'c_routine', webFetchDomains: ['docs.example.com', 'example.org'], webFetchTyped: false })
+    await settle()
+    expect(h.core.claimTypedLink('runner-0', B)).toBe(false)
+    expect(h.core.claimTypedLink('runner-0', A)).toBe(true)
+    expect(JSON.parse(h.turn(id).web_fetch_typed_json!)).toEqual([B])
+  }))
+
   it('a later message does not bring back a link an earlier one typed', () => inAgent(async h => {
     const first = turnId(await send(h, 'k1', `Read ${A}`))
     await settle()

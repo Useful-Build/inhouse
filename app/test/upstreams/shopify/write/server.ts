@@ -291,6 +291,12 @@ export class FakeShopifyWriteUpstream {
   #issued = 0
   /** Runs after each request is answered (and before a `timeout` fault starts to hang), so a store can keep the state. */
   onChange: (() => void) | null = null
+  /**
+   * Set by the store keeping this fake (app/hub/testing/write-store.ts) when a write to its storage failed: every
+   * later request answers 500 with it until a fresh isolate builds a fresh fake, so state storage does not hold is
+   * never served as though it were kept.
+   */
+  storageFailure: string | null = null
 
   /** A JSON copy of what requests and the hook change (`FakeShopifyWriteCore`), stamped with `WRITE_STATE_VERSION`. */
   snapshot(): FakeShopifyWriteCore {
@@ -396,6 +402,7 @@ export class FakeShopifyWriteUpstream {
   }
 
   fetch = async (req: Request): Promise<Response> => {
+    if (this.storageFailure !== null) return json({ errors: `the fake write store lost a write: ${this.storageFailure}` }, 500)
     try {
       return await this.#serve(req)
     } finally {

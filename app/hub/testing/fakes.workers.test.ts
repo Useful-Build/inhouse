@@ -118,11 +118,13 @@ describe('set (failure 3)', () => {
   })
 
   it('withhold ends the write store\'s tokens, and the next grant lists what the store still gives; an empty list gives all back', async () => {
+    // Through the singleton DO, as the hub does: its storage is what binds the write store.
+    const upstream = await upstreamFor(env)
     const token = async () => {
       const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: SHOPIFY_WRITE_TEST_CLIENT_ID, client_secret: SHOPIFY_WRITE_TEST_CLIENT_SECRET })
-      return (await (await testUpstreamFetch(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/oauth/access_token`, { method: 'POST', body }))).json()) as { access_token: string; scope: string }
+      return (await (await upstream(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/oauth/access_token`, { method: 'POST', body }))).json()) as { access_token: string; scope: string }
     }
-    const status = async (t: string) => (await testUpstreamFetch(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/api/${SHOPIFY_WRITE_API_VERSION}/graphql.json`, { method: 'POST', headers: { 'X-Shopify-Access-Token': t }, body: '{}' }))).status
+    const status = async (t: string) => (await upstream(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/api/${SHOPIFY_WRITE_API_VERSION}/graphql.json`, { method: 'POST', headers: { 'X-Shopify-Access-Token': t }, body: '{}' }))).status
     const before = await token()
     expect(await status(before.access_token)).not.toBe(401)
     await value({ op: 'set', shopifyWrite: { withhold: ['write_products'] } })
@@ -320,13 +322,31 @@ describe('test log flush and answer recording (non-throwing, loud)', () => {
 
   it('flushes started together each land their own lines before returning, and none waits on another', async () => {
     const before = await value<{ next: number }>({ op: 'logs' })
+    const gate = Promise.withResolvers<void>()
+    const real = env.SIGNIN.getByName(TEST_FAKES_DO_NAME)
+    const sentToFirst: string[] = []
+    const blockingEnv = {
+      ...env,
+      SIGNIN: {
+        getByName: () => ({
+          testAppendLogs: async (lines: string[]) => {
+            sentToFirst.push(...lines)
+            await gate.promise
+            await real.testAppendLogs(lines)
+          },
+        }),
+      },
+    } as unknown as Env
     log('connect_start', { accountId: 'first-flush' })
-    const first = flushTestLogs(env)
+    const first = flushTestLogs(blockingEnv)
     log('connect_start', { accountId: 'second-flush' })
     const second = flushTestLogs(env)
     await second
-    // The second flush drained its own line and sent it: it is there the moment `second` is.
+    // The second flush drained its own line and sent it while the first is still blocked on its send.
     expect((await value<{ lines: string[] }>({ op: 'logs', since: before.next })).lines.some(l => l.includes('second-flush'))).toBe(true)
+    expect(sentToFirst.some(l => l.includes('first-flush'))).toBe(true)
+    expect(sentToFirst.some(l => l.includes('second-flush'))).toBe(false)
+    gate.resolve()
     await first
     expect((await value<{ lines: string[] }>({ op: 'logs', since: before.next })).lines.some(l => l.includes('first-flush'))).toBe(true)
   })
@@ -341,7 +361,7 @@ describe('test log flush and answer recording (non-throwing, loud)', () => {
     expect(msg).toMatch(/2 lines/)
     expect(msg).toMatch(/TypeError/)
     expect(msg).not.toMatch(/secret-detail|mcp:teamslack|connect_start/)
-    // The chain survives the failure: the next flush still works.
+    // A failed flush does not stop the next one: it drained its lines already, and a later flush sends the new queue.
     const before = await value<{ next: number }>({ op: 'logs' })
     log('connect_start', { accountId: 'after-failure' })
     await flushTestLogs(env)

@@ -58,6 +58,11 @@ permissions:
 # move it, set it by PR to the seed of another green deep.yml share on main. PR runs and deep.yml keep drawing their own.
 env:
   QUEUE_PROP_SEED: "-1488903755"
+  # Now and then a fetch's connection to GitHub goes silent, and git waits on it with no limit of its own. These make git
+  # drop a transfer that stays under 1,000 bytes a second for 30 seconds, and actions/checkout then tries again (three
+  # tries). They don't cover a connection that never opens: git gives that up itself after about two minutes.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "30"
 
 concurrency:
   # A push to fleet/** has its own group per branch, and the newest merge cancels the run in progress. A PR's group
@@ -690,7 +695,7 @@ jobs:
         working-directory: app
         shell: bash
     steps:
-      # A checkout can hang, and then only a time limit ends it: this one's, not the job's.
+      # A backstop for a checkout that hangs in a way the stall limit (env, at the top) doesn't end.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 5
         with:

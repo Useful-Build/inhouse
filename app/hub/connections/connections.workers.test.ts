@@ -5,12 +5,15 @@
 // straight through the exports, runs every step an Admin does (who may call is the product's access matrix), a
 // sign-in and Slack's connect coming back to the brand's host.
 import { env, exports } from 'cloudflare:workers'
+import { runInDurableObject } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
 import type { CallerScope, ConnectGateway, ConnectionView, HubResult } from '../index/contract'
 import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { connectSlackByAddress } from '../testing/slack-connection'
 import { movedName } from '../signin/move'
+import type { ConnectionRecord } from '../connections/record'
+import { LIST_TTL } from '../connections/snapshot'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-r1' }
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-r1' }
@@ -64,6 +67,28 @@ describe('a connection is prepared, listed and removed through the gateway', () 
     expect(await other.getConnection('mcp:wkelse')).toMatchObject({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: accountId' } })
     expect(await other.removeConnection('mcp:wkelse')).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     expect(await other.connectionCall('mcp:wkelse', { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
+  })
+
+  it('connectionCall judges a caller\'s refreshed token as absent, never as proof of a list', async () => {
+    const prepared = await connect.prepareConnection!(server, { actor, slug: 'wkfresh', binding })
+    expect(prepared.ok).toBe(true)
+    const accountId = 'mcp:wkfresh'
+    const stubAt = env.SIGNIN.get(env.SIGNIN.idFromName(movedName(accountId)))
+    const stub = stubAt as unknown as ObjectStub
+    expect(await stub.connectionCall(accountId, { kind: 'list' })).toMatchObject({ ok: true })
+    const tools = must<{ generation: number; policyRev: number; tools: { name: string; defHash: string; class: string }[] }>(await connect.listConnectionTools!(server, { actor, accountId }))
+    const tool = tools.tools.find(t => t.name === 'notes_search')!
+    expect(tool.class).toBe('read')
+    expect(await connect.confirmConnectionTools!(server, { actor, accountId, generation: tools.generation, ifRev: tools.policyRev, tools: [{ name: tool.name, defHash: tool.defHash, mode: 'read' }] })).toMatchObject({ ok: true })
+    // Move the stored list's fetch time into the past so a call treats the list as stale.
+    await runInDurableObject(stubAt, (_instance, state) => {
+      const r = state.storage.kv.get<ConnectionRecord>('record')!
+      state.storage.kv.put('record', { ...r, list: { ...r.list!, fetchedAtMs: r.list!.fetchedAtMs - LIST_TTL.callFloorMs - 1 } })
+    })
+    const read = { kind: 'read', tool: tool.name, args: { query: 'fern' } }
+    expect(await stub.connectionCall(accountId, { ...read, refreshed: { fetchedAtMs: 0, untilMs: Number.MAX_SAFE_INTEGER } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
+    expect(await stub.connectionCall(accountId, read)).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
+    await connect.removeConnection!(server, { actor, accountId })
   })
 
   it('only the index object answers the index methods', async () => {

@@ -49,6 +49,9 @@ import {
   startForPeer,
   NO_FILES_VERSION,
   SPEED_VERSION,
+  PARTS_VERSION,
+  FILE_PARTS_MAX,
+  savedForPeer,
   RunTiming,
   TIMING_TOOLS_MAX,
   terminalForPeer,
@@ -292,8 +295,8 @@ describe('run events', () => {
 
 describe('versions', () => {
   it('v11 accepts itself and v10 (current and previous; v9 and older are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(11)
-    expect(ACCEPTED_VERSIONS).toEqual([11, 10])
+    expect(PROTOCOL_VERSION).toBe(12)
+    expect(ACCEPTED_VERSIONS).toEqual([12, 11, 10])
     expect(acceptsVersion('11')).toBe(true)
     expect(acceptsVersion('10')).toBe(true)
     expect(acceptsVersion('9')).toBe(false)
@@ -874,6 +877,21 @@ describe('structured output on the wire', () => {
 // The timing record (v10), written first: a field that carries text (a tool's name or input, a message) rides in beside
 // the numbers; a negative, fractional or unbounded list slips through; a v9 Worker, whose strict schema has no `timing`,
 // is sent one.
+describe("a saved file's sheets or pages on the wire (v12)", () => {
+  const saved = { type: 'file_saved' as const, path: 'outputs/a.pdf', bytes: 1, contentType: 'application/pdf', sha256: 'a'.repeat(64) }
+
+  it('a Worker below v12 gets file_saved without parts, which its strict schema would refuse; at v12 it gets them', () => {
+    expect(savedForPeer({ ...saved, parts: 3 }, PARTS_VERSION - 1)).toEqual(saved)
+    expect(savedForPeer({ ...saved, parts: 3 }, PARTS_VERSION)).toEqual({ ...saved, parts: 3 })
+    expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(PARTS_VERSION)
+  })
+
+  it('a v12 Worker takes file_saved from an older runner, which sends none, and refuses a count that is not one', () => {
+    expect(RunEventBody.safeParse(saved).success).toBe(true)
+    for (const parts of [0, 1.5, FILE_PARTS_MAX + 1, '3']) expect(RunEventBody.safeParse({ ...saved, parts }).success, String(parts)).toBe(false)
+  })
+})
+
 describe('the timing record on the wire (v10)', () => {
   const timing: RunTiming = {
     marks: { user: 3, skills_write: 4, spawn: 120, restore: 130, sdk_init: 900, mcp_ready: 1500, first_request: 1520, first_delta: 2600, first_text: 2900, result: 3100, save: 3200, end: 3210 },

@@ -1,5 +1,6 @@
 // The HTTP client's shared parts: its empty data, the slices it holds, small helpers and the class's static members.
-import { instantOf } from '../../lib/format'
+import { daysBefore, deviceTimeZone, instantOf, isTimeZone } from '../../lib/format'
+import type { Display } from '../../lib/format'
 import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { BRAND_SKILL_NO_OWNER_TEXT, REASON } from '../../../shared/contract/error-codes'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
@@ -273,6 +274,44 @@ export const pausedOf = (t: ToolsData | null): Record<string, true> => Object.fr
 export const withPaused = (t: ToolsData | null, key: string, paused: boolean): ToolsData | null =>
   t && t.details[key] ? { ...t, details: { ...t.details, [key]: { ...t.details[key], paused } } } : t
 export const replaceById = (list: MemberRecord[], m: MemberRecord) => (list.some(x => x.id === m.id) ? list.map(x => (x.id === m.id ? m : x)) : [...list, m])
+
+/** Whether two data slices carry the same value (the server's plain objects, arrays and primitives). */
+function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => sameData(v, b[i]))
+  }
+  const ao = a as Record<string, unknown>
+  const bo = b as Record<string, unknown>
+  const keys = Object.keys(ao)
+  return keys.length === Object.keys(bo).length && keys.every(k => Object.hasOwn(bo, k) && sameData(ao[k], bo[k]))
+}
+/**
+ * `next` with any slice that changed identity but holds the same data as `held` keeping `held`'s object. A refresh that
+ * brings back equal data then leaves `read()` and the derived values with the identities they had. `state` is never
+ * swapped: a rollback hands back its own snapshot, and a setting that `read()` doesn't carry still moves it.
+ */
+export function keepEqualSlices(held: Slices, next: Slices): Slices {
+  const equal = (Object.keys(next) as (keyof Slices)[]).filter(k => k !== 'state' && next[k] !== held[k] && sameData(next[k], held[k]))
+  if (equal.length === 0) return next
+  const copy = { ...next }
+  for (const k of equal) (copy as unknown as Record<string, unknown>)[k] = held[k]
+  return copy
+}
+
+/** The zone Activity splits by (`g:tz`, else the device's: also for a zone this browser refuses, which `display()` reports), and the key of what the split depends on that no slice carries: that zone and its day now. */
+export function brandDayMemo(): (tz: string | undefined, now: number) => { zone: Display; split: string } {
+  // `read()` runs on every render and these are Intl calls: done once per clock minute (a zone's day turns on one) and `g:tz` value.
+  let last: { minute: number; tz: string | undefined; zone: Display; split: string } | null = null
+  return (tz, now) => {
+    const minute = Math.floor(now / 60_000)
+    if (last?.minute === minute && last.tz === tz) return last
+    const zone = { timeZone: tz !== undefined && isTimeZone(tz) ? tz : deviceTimeZone(), locale: 'en-US' }
+    last = { minute, tz, zone, split: `${zone.timeZone} ${daysBefore(0, now, zone)}` }
+    return last
+  }
+}
 
 export class HttpAgentBase {
   /** A 401, or a 403 that says the person isn't on the team (never invited, or removed): the signed-out state, whichever request met it. */

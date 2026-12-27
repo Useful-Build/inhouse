@@ -10,7 +10,7 @@ import type { JWK } from 'jose'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { TEST_ISSUER, appOrigin, signIn, testAccessConfig } from './issuer.ts'
 
-/** A key pair as ship.yml makes it: the private JWK in a file, with kid and alg. */
+/** A key pair as a deployed test build's runner gets it: the private JWK in a file, with kid and alg. */
 function shipKey(extra: Partial<JWK> = {}) {
   const kid = randomUUID()
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })

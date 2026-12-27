@@ -34,7 +34,7 @@ describe('ids (failure 2)', () => {
 })
 
 describe('inputs (failure 3)', () => {
-  it('answer, undo, resolve and remove take exactly their keys', () => {
+  it('answer, resolve and remove take exactly their keys', () => {
     // A change note: with a No only, clean, not empty and at most 1,000 characters.
     const note = (changeNote: unknown, choice = 'deny') => AnswerActionInputSchema.safeParse({ choice, ifRev: 1, changeNote }).success
     expect(note('Use "wholesale",\nnot vip')).toBe(true)

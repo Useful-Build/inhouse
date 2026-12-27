@@ -5,6 +5,7 @@ import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 
 const CHUNK = /\/assets\/Usage-[^/]*\.js(\?.*)?$/
+const SETTINGS = /\/assets\/Settings-[^/]*\.js(\?.*)?$/
 const CRASH = 'inhouse.e2e.crash-seen'
 
 /** Seeds the demo once per tab, and records in sessionStorage (so it survives a reload) every moment the crash screen was in the DOM. */
@@ -33,10 +34,12 @@ test('A lazy chunk that fails once reloads into the route, keeps the draft and n
   const composer = page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ })
   await composer.fill('A question I had half typed')
 
-  // Only Usage's chunk: the account row's press reads the Settings chunk ahead (shell/page-chunks.ts), and a failure there
-  // would reload the tab before Usage opens.
+  // The account row's press reads Settings ahead. Keep it pending until the reload cancels the request.
+  const settings = page.waitForRequest(SETTINGS)
+  await page.route(SETTINGS, () => {}, { times: 1 })
   let failed = 0
-  await page.route(CHUNK, route => {
+  await page.route(CHUNK, async route => {
+    await settings
     if (failed === 0) { failed++; return route.abort() }
     return route.continue()
   })
@@ -112,6 +115,21 @@ test('A chunk read ahead under a resting pointer that fails keeps the tab; going
   expect(loads, 'the visit reloaded the tab once').toBe(1)
   expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept), 'a new document').toBeUndefined()
   expect(await crashSeen(page), 'the crash screen was never in the page').toBe(false)
+})
+
+test('a failed Settings read-ahead leaves typed text in the Tools search form', async ({ fx, page }) => {
+  await start(page, fx, '#/tools')
+  const search = page.getByLabel('Search tools')
+  await search.fill('desk')
+  await page.evaluate(() => {
+    window.addEventListener('vite:preloadError', event => {
+      document.body.dataset.failedAhead = event.defaultPrevented ? 'reloading' : 'kept'
+    }, { once: true })
+  })
+  await page.route(SETTINGS, route => route.abort())
+  await sidebar(page).getByRole('button', { name: /account and settings/i }).hover()
+  await expect(page.locator('body')).toHaveAttribute('data-failed-ahead', 'kept')
+  await expect(search).toHaveValue('desk')
 })
 
 test('A second chunk failure inside the guard window reaches the error screen instead of looping', async ({ fx, page }) => {

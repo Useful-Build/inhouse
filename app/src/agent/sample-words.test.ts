@@ -11,6 +11,7 @@ import activity from '@sample/activity.json'
 import chatScript from '@sample/chat-script.json'
 import seedThread from '@sample/seed-thread.json'
 import chats from '@sample/chats.json'
+import fixes from '@sample/fixes.json'
 import help from '@sample/help.json'
 import library from '@sample/library.json'
 import memory from '@sample/memory.json'
@@ -22,6 +23,7 @@ import skillBodies from '@sample/skill-bodies.json'
 import skills from '@sample/skills.json'
 import tools from '@sample/tools.json'
 import traces from '@sample/traces.json'
+import { operationEntry } from '../../server/outbox/operations/index.ts'
 
 const FILES: Record<string, unknown> = { actions, activity, 'chat-script': chatScript, 'seed-thread': seedThread, chats, help, library, memory, notifications, 'people-and-rules': people, problems, routines, 'skill-bodies': skillBodies, skills, tools }
 const UNSHOWN = new Set(['note', 'fieldGuide', 'usedBy', 'match', 'trace'])
@@ -70,6 +72,63 @@ describe('the sample data shows only what the product can do', () => {
     const bell = (notifications as { notifications: { text?: string; who: string }[] }).notifications.filter(n => /approved/i.test(n.text ?? '') && /refund/i.test(n.text ?? ''))
     expect(bell.length, 'there is a refund notice to check').toBeGreaterThan(0)
     for (const n of bell) expect(admins.has(n.who), n.text).toBe(true)
+  })
+  // The server's operation table is the one source of who may approve what: `memberMay: false` means only an Admin may
+  // approve. Every operation the sample data names must be in that table, and every Activity change row or approved bell
+  // notice must name an approver whose role may approve the operation it is about.
+  test('every approval names someone whose role may approve its operation, and every operation the sample data names exists', () => {
+    type Person = { name: string; role: string }
+    type ChangeRow = { text: string; result?: string; who: string; by?: { text: string }; kind?: string }
+    const members = new Map((people as { members: Person[] }).members.map(m => [m.name, m]))
+    const about = [{ what: /\brefund\b/i, operation: 'shopify.refund.create' }] as const
+    const operationOf = (where: string, text: string) => {
+      const matches = about.filter(x => x.what.test(text))
+      expect(matches, `${where}: no known operation for "${text.slice(0, 80)}"`).toHaveLength(1)
+      const entry = operationEntry(matches[0]!.operation)
+      expect(entry, `${where}: ${matches[0]!.operation} is not in server/outbox/operations`).not.toBeNull()
+      return entry!
+    }
+    const allowed = (who: string, member: Person | undefined, entry: NonNullable<ReturnType<typeof operationEntry>>) => {
+      expect(member, `${who} is not in people-and-rules`).toBeDefined()
+      return member!.role === 'Admin' || entry.memberMay
+    }
+
+    const rows = [...(activity as { today: ChangeRow[]; earlier: ChangeRow[] }).today, ...(activity as { earlier: ChangeRow[] }).earlier].filter(r => r.kind === 'change')
+    expect(rows.length, 'there is an Activity change row to check').toBeGreaterThan(0)
+    for (const r of rows) {
+      const approved = /approved by (.+?) at /.exec(r.by?.text ?? '')
+      const named = /^(\S+) approved$/.exec(r.who)
+      expect(named, `${r.text}: names no approver`).not.toBeNull()
+      expect(approved, `${r.text}: names no approver`).not.toBeNull()
+      const who = approved![1]!
+      expect(who.split(' ')[0], r.text).toBe(named![1])
+      const entry = operationOf(r.text, `${r.text} ${r.result ?? ''}`)
+      expect(allowed(who, members.get(who), entry), `${r.text}: ${who} may not approve ${entry.key}`).toBe(true)
+    }
+
+    const approvals = (notifications as { notifications: { text?: string; who: string }[] }).notifications.filter(n => /\bapproved\b/i.test(n.text ?? ''))
+    expect(approvals.length, 'there is an approval notice to check').toBeGreaterThan(0)
+    for (const n of approvals) {
+      const entry = operationOf(n.text ?? '', n.text ?? '')
+      expect(allowed(n.who, members.get(n.who), entry), `${n.text}: ${n.who} may not approve ${entry.key}`).toBe(true)
+    }
+
+    const namedOperations: [string, string][] = []
+    const collect = (v: unknown, path: string): void => {
+      if (Array.isArray(v)) v.forEach((x, i) => collect(x, `${path}[${i}]`))
+      else if (v && typeof v === 'object') {
+        for (const [k, x] of Object.entries(v)) {
+          if (k === 'operation' && typeof x === 'string') namedOperations.push([`${path}.${k}`, x])
+          else collect(x, `${path}.${k}`)
+        }
+      }
+    }
+    for (const [name, v] of Object.entries({ actions, fixes })) {
+      collect(v, name)
+      if (name === 'actions') for (const key of Object.keys((v as { operations: Record<string, unknown> }).operations)) namedOperations.push([`${name}.operations.${key}`, key])
+    }
+    expect(namedOperations.length).toBeGreaterThan(0)
+    for (const [where, op] of namedOperations) expect(operationEntry(op), `${where}: ${op} is not in server/outbox/operations`).not.toBeNull()
   })
   test("the Kestrel answer and its steps read only a tool the demo connects, never an email the product can't read", () => {
     const connected = new Set((tools as { connected: string[] }).connected)

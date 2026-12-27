@@ -53,6 +53,16 @@ describe('summarizeRun', () => {
     const jobs = [job('changes', 0, 0, 0.3), ...[1, 2, 3, 4].map(n => job(`e2e (${n}/4)`, 0.3, 0.5, 19, 'success', steps(n))), job('test-build', 0.3, 0.5, 25), skipped('fast'), job('ci', 25, 25.1, 25.2)]
     expect(summarizeRun(run(5, 'merge_group', 'success'), jobs).unitStep).toBe(12)
   })
+  test('a push whose ready PR covers it is covered, not docs, and stays out of the runner wait figures', () => {
+    const jobs = [job('changes', 0, 0, 0.3), ...['e2e (1/4)', 'e2e (2/4)', 'unit', 'test-build (api)', 'test-build (real)', 'visual', 'fast', 'hub', 'proof'].map(skipped), job('ci', 0.3, 0.5, 0.6)]
+    const log = '2026-12-04T10:00:00.0000000Z pr covers: true (ready PR #7 from fleet/x into main has abc as its head; its own run is the whole suite on this commit)'
+    const covered = summarizeRun(run(20, 'push', 'success'), jobs, log)
+    expect(covered.kind).toBe('covered')
+    expect(summarizeRun(run(21, 'push', 'success'), jobs, 'pr covers: false (no ready PR from fleet/x into main has abc as its head)').kind).toBe('docs')
+    expect(summarizeRun(run(22, 'push', 'success'), jobs).kind).toBe('docs')
+    const full = summarizeRun(run(23, 'push', 'success'), fullJobs())
+    expect(scorecard([full, covered]).push).toMatchObject({ runs: 2, waitP50: full.wait })
+  })
   test('a failed run names its first failed job and step, never ci', () => {
     const jobs = [job('unit', 0, 1, 9, 'failure', [{ name: 'npm ci', conclusion: 'success' }, { name: 'Run npm run test:unit', conclusion: 'failure' }]), job('test-build (api)', 0, 1, 12, 'failure'), job('ci', 12, 13, 13.1, 'failure')]
     expect(summarizeRun(run(6, 'merge_group', 'failure'), jobs).failedJob).toEqual({ id: 4, name: 'unit', step: 'Run npm run test:unit' })

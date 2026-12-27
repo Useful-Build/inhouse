@@ -15,28 +15,32 @@
 // foreign value) is dropped with its logs, and the fake starts clean, as after a first deploy.
 //
 // Writes are unconfirmed (async `put`/`delete` with `allowUnconfirmed`): a DO holds its answers until a confirmed write
-// is durable, and every fake request writes, so confirmed writes held each card-facts read (one per collected call since
-// #555) and made #557's 500-call loop a quarter slower on the sandbox, past its turn's time. An unconfirmed write is
-// still flushed, in order, before the isolate goes; a failed one resets the object (and is logged here). The sync and
-// async KV APIs share one table (`__cf_kv`), so the sync reads see these writes.
+// is durable, and every fake request writes, so confirmed writes held each card-facts read and made the 500-call loop a
+// quarter slower on the sandbox, past its turn's time. An unconfirmed write is still flushed, in order, before the
+// isolate goes, but Cloudflare does not promise a failed one resets the object, and a rejected write leaves the fake's
+// memory ahead of storage. The first rejected write is latched and the fake answers every later request with a 500
+// naming it, until a new isolate builds a fresh fake. The one confirmed write is the core when a token is issued: a
+// token the hub saved must survive a crash before the next write. The sync and async KV APIs share one table (`__cf_kv`),
+// so the sync reads see these writes.
 //
 // Rules: as ./index.ts. Reached only from ./index.ts and ./fakes.ts, so the deployable bundle drops it.
 import { WRITE_LOG_NAMES, type FakeShopifyWriteUpstream, type WriteLogName } from '../../test/upstreams/shopify/write/server'
 
-/** The singleton DO's storage as the fakes use it: sync KV reads (and the hook's var overrides), unconfirmed async writes. */
+/** The singleton DO's storage as the fakes use it: sync KV reads (and the hook's var overrides), async writes (the default confirmed, or unconfirmed). */
 export interface FakeStorage {
   kv: Pick<SyncKvStorage, 'get' | 'put' | 'delete' | 'list'>
-  put(entries: Record<string, unknown>, options: { allowUnconfirmed: true }): Promise<void>
-  delete(keys: string[], options: { allowUnconfirmed: true }): Promise<number>
+  put(entries: Record<string, unknown>, options?: { allowUnconfirmed: true }): Promise<void>
+  delete(keys: string[], options?: { allowUnconfirmed: true }): Promise<number>
 }
 
 /** The async KV API takes at most 128 keys per call. */
-const KEYS_PER_CALL = 128
+export const KEYS_PER_CALL = 128
 
-/** Unconfirmed writes in the KV's key batches; a failed one is said aloud under `label`. */
-export function unconfirmedWrites(storage: FakeStorage, label: string) {
+/** Unconfirmed writes in the KV's key batches; a failed one is said aloud under `label` and handed to `onFail`. */
+export function unconfirmedWrites(storage: FakeStorage, label: string, onFail?: (what: string, e: unknown) => void) {
   const loud = (what: string) => (e: unknown) => {
-    console.error(`${label}: ${what} failed (${e instanceof Error ? e.name : 'error'}); the DO resets`)
+    console.error(`${label}: ${what} failed (${e instanceof Error ? e.name : 'error'})`)
+    onFail?.(what, e)
   }
   return {
     del(keys: string[]): void {
@@ -66,7 +70,14 @@ export type WriteStore = { save: () => void; restored: boolean }
  */
 export function bindWriteStore(fake: FakeShopifyWriteUpstream, storage: FakeStorage): WriteStore {
   const { kv } = storage
-  const writes = unconfirmedWrites(storage, 'fake write store')
+  const failed = { why: null as string | null }
+  const latch = (what: string, e: unknown) => {
+    if (failed.why !== null) return
+    const why = e instanceof Error ? (e.message ? `${e.name}: ${e.message}` : e.name) : String(e)
+    failed.why = `${what} failed (${why})`
+    fake.storageFailure = failed.why
+  }
+  const writes = unconfirmedWrites(storage, 'fake write store', latch)
   const core = kv.get<unknown>(WRITE_STORE_CORE_KEY)
   const logs = () => Object.fromEntries(WRITE_LOG_NAMES.map(n => [n, [...kv.list({ prefix: logPrefix(n) })].map(([, v]) => v)]))
   const restored = core !== undefined && fake.restore(core, logs() as Pick<FakeShopifyWriteUpstream, WriteLogName>)
@@ -75,9 +86,10 @@ export function bindWriteStore(fake: FakeShopifyWriteUpstream, storage: FakeStor
   const kept = new Map<WriteLogName, { arr: unknown[]; n: number }>(
     WRITE_LOG_NAMES.map(n => [n, { arr: restored ? fake[n] : [], n: restored ? fake[n].length : 0 }]),
   )
+  let issued = fake.issuedTokens.length
   const save = () => {
     const gone: string[] = []
-    const puts: [string, unknown][] = [[WRITE_STORE_CORE_KEY, fake.snapshot()]]
+    const puts: [string, unknown][] = []
     for (const name of WRITE_LOG_NAMES) {
       const arr: unknown[] = fake[name]
       let k = kept.get(name)!
@@ -88,9 +100,22 @@ export function bindWriteStore(fake: FakeShopifyWriteUpstream, storage: FakeStor
       for (let i = k.n; i < arr.length; i++) puts.push([logKey(name, i), arr[i]])
       kept.set(name, { arr, n: arr.length })
     }
+    const coreEntry: [string, unknown] = [WRITE_STORE_CORE_KEY, fake.snapshot()]
+    const tokenIssued = fake.issuedTokens.length > issued
+    issued = fake.issuedTokens.length
     // Deletes first, then puts (a key a reset cleared and a later entry wrote again ends written): the KV applies
     // unawaited writes in the order they're made.
     writes.del(gone)
+    if (tokenIssued) {
+      // An issued token the hub saved must survive a crash before its next write: only this core put is confirmed.
+      // Every other write stays unconfirmed, so a card-facts read or the write loop never waits on durability.
+      void storage.put(Object.fromEntries([coreEntry])).catch(e => {
+        console.error(`fake write store: the confirmed core put failed (${e instanceof Error ? e.name : 'error'})`)
+        latch('a confirmed put', e)
+      })
+    } else {
+      puts.unshift(coreEntry)
+    }
     writes.put(puts)
   }
   fake.onChange = save

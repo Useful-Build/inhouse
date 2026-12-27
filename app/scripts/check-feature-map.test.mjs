@@ -29,6 +29,13 @@ describe('feature map check', () => {
     ])
   })
 
+  test('a spec or test named without its folder fails in a Covered field, on a continuation line too (main named `run.test.ts`)', () => {
+    const today = TODAY + ', `run.test.ts` (the sender gone),\n            today-redesign.spec.ts and AskCard.revisit.test.tsx'
+    expect(run({ today })).toEqual(['run.test.ts', 'today-redesign.spec.ts', 'AskCard.revisit.test.tsx']
+      .map(name => `area/today.md:5: Covered names ${name} without its folder: write its path from app/`))
+    expect(run({ today: TODAY + ', server/outbox/group/run.test.ts' })).toEqual(["area/today.md:5: Covered names server/outbox/group/run.test.ts, which doesn't exist"])
+  })
+
   test('brace shorthand fails (main named five api specs as one)', () => {
     const today = TODAY + '\nProduct proof: `e2e/api/{today,activity,bell,library,routines}.spec.ts` on the test build.'
     expect(run({ today })).toEqual([

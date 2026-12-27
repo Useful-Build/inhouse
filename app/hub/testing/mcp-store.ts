@@ -1,5 +1,5 @@
-// The fake Slack MCP server's tokens, kept in the singleton `__test-fakes__` SignIn Durable Object's SQLite KV (M3 paid
-// run 3, W15 and W29; the Slack twin of #619's ./write-store.ts).
+// The fake OAuth MCP servers' tokens (Slack and notes), kept in the singleton `__test-fakes__` SignIn Durable Object's
+// SQLite KV (the M3 run's twin of ./write-store.ts; W15 and W29).
 //
 // Every upstream request of the hub's test build is served in that one DO (signin.ts `upstreamFor`), but the fake lives
 // in its isolate's module memory. On the eval deployment a Slack case connects Slack (the fake issues a token), then the
@@ -18,7 +18,7 @@
 // Rules: as ./index.ts. Reached only from ./index.ts, so the deployable bundle drops it.
 import type { FakeMcpServer } from '../../test/upstreams/mcp/server'
 
-const mcpStoreKey = (profile: FakeMcpServer['profile']): string => `test-fakes:mcp:${profile}:core`
+export const mcpStoreKey = (profile: FakeMcpServer['profile']): string => `test-fakes:mcp:${profile}:core`
 
 /** Binds `fake` to `kv`: puts back the tokens kept there, then keeps every later change. Answers whether any were put back. */
 export function bindMcpStore(fake: FakeMcpServer, kv: Pick<SyncKvStorage, 'get' | 'put'>): boolean {

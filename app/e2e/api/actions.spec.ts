@@ -194,7 +194,7 @@ test('a card is its asker\'s: another member can\'t see it, an admin can\'t answ
   expect(denied.json.state).toBe('denied')
 })
 
-test('an approved action goes out once, at once; an old tab\'s Undo or another answer after it is 409', async ({ request }) => {
+test('an approved action goes out once, at once; another answer after it is 409 and there is no Undo route', async ({ request }) => {
   test.setTimeout(120_000)
   const sentTag = tag()
   const sent = await ask(request, sentTag)
@@ -204,9 +204,8 @@ test('an approved action goes out once, at once; an old tab\'s Undo or another a
   expect(after.serverNow.ms).toBeGreaterThanOrEqual(approved.sendAtMs)
   expect(after.result).toBeTruthy()
   expect(await writesOf(request, sentTag)).toEqual([{ operation: TAG_ADD, variables: { tags: [sentTag], id0: 'gid://shopify/Order/9001' }, outcome: 'succeed' }])
-  // Undo (kept one release for tabs from before the deploy) or another answer after the send: 409 with the card as it
-  // is; still one write.
-  expect(expectConflict(await call(request, dana, 'POST', `/api/actions/${sent}/undo`, { json: { ifRev: after.rev } }))).toMatchObject({ state: 'sent' })
+  // Nothing takes a sent write back: there is no Undo route, and another answer is 409 with the card as it is; still one write.
+  expectError(await call(request, dana, 'POST', `/api/actions/${sent}/undo`, { json: { ifRev: after.rev } }), 404, 'not_found')
   expect(expectConflict(await answer(request, dana, sent, 'once', after.rev))).toMatchObject({ state: 'sent' })
   expect(await writesOf(request, sentTag)).toHaveLength(1)
 })
