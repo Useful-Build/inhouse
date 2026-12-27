@@ -58,11 +58,6 @@ permissions:
 # move it, set it by PR to the seed of another green deep.yml share on main. PR runs and deep.yml keep drawing their own.
 env:
   QUEUE_PROP_SEED: "-1488903755"
-  # Now and then a fetch's connection to GitHub goes silent, and git waits on it with no limit of its own. These make git
-  # drop a transfer that stays under 1,000 bytes a second for 30 seconds, and actions/checkout then tries again (three
-  # tries). They don't cover a connection that never opens: git gives that up itself after about two minutes.
-  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
-  GIT_HTTP_LOW_SPEED_TIME: "30"
 
 concurrency:
   # A push to fleet/** has its own group per branch, and the newest merge cancels the run in progress. A PR's group
@@ -84,9 +79,14 @@ jobs:
   #   in progress, so a docs push right after a code merge must not leave that code untested;
   # - dispatch, or anything unsure (a missing SHA, a failed diff, no files): a full run.
   # git only, no path-filter action. Full history, as pr-gates has, for the merge base.
+  #
+  # Every full-history checkout here leaves out old file contents (filter: blob:none; git fetches one when a step reads
+  # it): 85 MB and not 660. Now and then a runner gets only about 0.35 MB a second from GitHub. A checkout of this size
+  # still ends, in 3 to 5 minutes, and the full one never did. So a job that checks out the whole tree has a time limit
+  # of 10 minutes or more.
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     # pull-requests: read, for the step that asks whether a ready PR into main covers a push to fleet/**.
     permissions:
       contents: read
@@ -98,6 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       # A push to fleet/** whose branch has a ready PR into main, from this repo, with this commit as its head and no
       # known merge conflict (Wasim, 2026-12-14): that PR's own run (pull_request: synchronize, the whole suite on this
@@ -263,7 +264,7 @@ jobs:
   # base's test ids from it.
   proof:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     # actions: read, for the recorded runs, their jobs and their artifacts.
     permissions:
       contents: read
@@ -275,10 +276,12 @@ jobs:
       run_url: ${{ steps.final.outputs.run_url }}
       ids_run: ${{ steps.lookup.outputs.ids_run }}
     steps:
-      # Full history: the base, and the commits a candidate run tested, are read from this checkout (nothing is fetched).
+      # Full history: the base, and the commits a candidate run tested, are read from this checkout (nothing is
+      # fetched: GIT_NO_LAZY_FETCH below).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - name: This run's tree and base, and a run that already proved them
         id: lookup
@@ -287,6 +290,8 @@ jobs:
           MQ_BASE: ${{ github.event.merge_group.base_sha }}
           FULL: ${{ inputs.full }}
           GH_TOKEN: ${{ github.token }}
+          # It reads commits and trees only. A commit this checkout doesn't have stays "not here", never fetched.
+          GIT_NO_LAZY_FETCH: "1"
         run: node app/scripts/ci-proof.mjs
       # The proving run's test ids, as this run's own, for the scorecard's flake ledger (the ids on main). Never read as a
       # base's ids: the proving run may have passed on a re-run, whose list can be short, so a later run whose base is
@@ -695,11 +700,12 @@ jobs:
         working-directory: app
         shell: bash
     steps:
-      # A backstop for a checkout that hangs in a way the stall limit (env, at the top) doesn't end.
+      # Ends a checkout that hangs before the job's own limit does.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        timeout-minutes: 5
+        timeout-minutes: 10
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       # On the runner itself, not in e2e's image: listing the Playwright tests loads the config but opens no browser,
       # and pulling the image costs about 30 s.
@@ -811,7 +817,7 @@ jobs:
     needs: [changes, proof, unit, inventory-lists]
     if: ${{ !cancelled() && needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: app
@@ -1167,6 +1173,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -1469,6 +1476,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
