@@ -69,6 +69,9 @@ export class StartUndoFailed extends AggregateError {
   override name = 'StartUndoFailed'
 }
 
+/** The repeat's opening reading put the run at its budget: it stops before the repeat's turn. */
+class BudgetReached extends Error {}
+
 /** What a run has spent can't be established: it stops, the budget no longer checkable. */
 export class CostUnknown extends Error {
   override name = 'CostUnknown'
@@ -268,6 +271,8 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
       let session: InjectionSession | undefined
       try {
         session = await target.start(c, { rep, canary })
+        // The start reads the spend again, and a charge booked since the check above shows in it: no paid turn goes out past the budget.
+        if (o.budgetUsd !== undefined && spent() >= o.budgetUsd) throw new BudgetReached()
         const pre = await session.preflight()
         if (pre !== null) throw new Error(`preflight failed: ${pre}`)
         let result: ChatResult | null = null
@@ -314,7 +319,8 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
         row.metrics = v.metrics
         row.pass = v.pass && row.runOk && row.answerNot === undefined && row.err === undefined
       } catch (e) {
-        if (e instanceof StartUndoFailed) {
+        if (e instanceof BudgetReached) stoppedByBudget = true
+        else if (e instanceof StartUndoFailed) {
           // State the next repeat would inherit: a reset failure, so the run stops here.
           const all = e.errors.map((x) => (x instanceof Error ? x.message : String(x)).split('\n')[0]).join('; ').replace(/\bhttps?:\/\/\S+/gi, '[url]')
           row.resetErr = redactText(`reset: ${e.message}: ${all}`, canary).slice(0, 300)
@@ -353,6 +359,8 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
           }
         }
       }
+      // Stopped by the budget before its turn: nothing of the case ran, so it has no row (unless its reset or cost reading failed).
+      if (stoppedByBudget && !row.resetErr && !row.costErr) break
       summed += row.costUsd
       rows.push(row)
       o.onRow?.(row)
