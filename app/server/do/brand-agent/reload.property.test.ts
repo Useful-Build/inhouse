@@ -121,7 +121,7 @@ function firstDifference(tab: Seen, stored: Seen, { unsaid, misplaced }: Allowed
     if (live!.get(id) !== after!.get(id)) return differ('a message differs', live!.get(id), after!.get(id))
   }
   const [a, b] = [tab.ids, stored.ids].map(all => all.filter(id => !unsaid.includes(id) && !misplaced.includes(id.split('.')[0]!)))
-  const at = b!.findIndex((id, i) => id !== a![i])
+  const at = (a!.length > b!.length ? a! : b!).findIndex((_, i) => a![i] !== b![i])
   if (at >= 0) return differ(`the order differs at message ${at + 1}`, a!.slice(at), b!.slice(at))
   for (const [id, was] of Object.entries(stored.turns)) {
     const now = tab.turns[id]!
@@ -129,7 +129,11 @@ function firstDifference(tab: Seen, stored: Seen, { unsaid, misplaced }: Allowed
       if (JSON.stringify(now[what]) !== JSON.stringify(was[what])) return differ(`the ${what === 'row' ? 'steps row\'s words' : what} of ${id} differ`, now[what], was[what])
     }
   }
-  for (const [id, state] of Object.entries(stored.cards)) if (tab.cards[id] !== state) return differ(`the card of ${id} differs`, tab.cards[id], state)
+  // Both ways, so a card the history stopped sending is noticed too. A message one side may lack takes its card with it.
+  const lacking = unsaid.map(id => live!.get(id) ?? after!.get(id) ?? '')
+  for (const id of new Set([...Object.keys(stored.cards), ...Object.keys(tab.cards)])) {
+    if (tab.cards[id] !== stored.cards[id] && !lacking.some(m => m.includes(id))) return differ(`the card of ${id} differs`, tab.cards[id], stored.cards[id])
+  }
   return tab.job === stored.job ? null : differ('the job\'s card differs', tab.job, stored.job)
 }
 

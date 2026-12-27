@@ -199,7 +199,10 @@ const over = (v: ChatView, ev: Extract<ChatEvent, { type: 'turn.finished' | 'tur
 })
 
 const RANK = { now: 0, next: 1, later: 2 } as const
-/** The turn the server starts next (core.ts `advance`): by priority, then arrival, the server's own turns among them. */
+/**
+ * The turn the server starts next (core-start.ts `advance`): by priority, then arrival, the server's own turns among them. An
+ * answer to a question goes before them all, and is `starting` from the moment it's queued.
+ */
 const nextUp = (v: ChatView): TurnInfo | undefined =>
   Object.values(v.turns).filter(t => t.state === 'queued').sort((a, b) => RANK[a.priority] - RANK[b.priority])[0]
 /** An answer is live or starting, or an end is held. */
