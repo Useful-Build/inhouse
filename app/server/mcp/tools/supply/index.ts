@@ -113,7 +113,7 @@ function rowOf(today: string, v: StockedVariant, rules: readonly PinnedRule[]) {
   const known = { supplier, delivery_days: deliveryDays, min_order: minOrder, pack_size: packSize, unit_cost: unitCost && amountOf(unitCost) } satisfies Record<SupplyFact, unknown>
   return {
     variant_id: v.variantId, sku: v.sku, title: v.title, ...known, missing: line.missing,
-    from_shopify: SUPPLY_FACTS.filter(f => known[f] !== null && v.saved[f] === undefined), saved_by: savedBy(v.saved), sold_14_days: v.stock.sold,
+    from_shopify: SUPPLY_FACTS.filter(f => known[f] !== null && v.saved[f] === undefined), saved_by: savedBy(v.saved), sold_14_days: v.stock.sold, ...(v.stock.days === undefined ? {} : { days_on_sale: v.stock.days }),
     ...(teamRule === undefined ? {} : { team_rule: teamRule }),
     // A product whose stock Shopify doesn't count has none to run out, so there is no plan for it.
     ...(v.tracked ? {

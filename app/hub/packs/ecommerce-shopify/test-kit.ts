@@ -353,7 +353,7 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
     data: {
       shop: { name: 'Example Shop', currencyCode: 'USD' },
       nodes: rep(L.stock.variants, i => (i === L.stock.variants - 1 ? null : {
-        id: worstVariant(i), sku: W.str(CAPS.sku), title: W.str(CAPS.variantTitle), inventoryQuantity: W.int,
+        id: worstVariant(i), sku: W.str(CAPS.sku), title: W.str(CAPS.variantTitle), createdAt: W.instant, inventoryQuantity: W.int, inventoryPolicy: 'CONTINUE',
         product: { title: W.str(CAPS.title), vendor: W.str(CAPS.vendor), status: 'ACTIVE' },
         inventoryItem: {
           tracked: true, unitCost: { amount: '90071992547409.91', currencyCode: 'USD' },

@@ -365,7 +365,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             other work: a change approved meanwhile is sent at once, and the check's end still waits for them. Once a day it then
             reads the older days again, newest first and at most 10 pages a run, so an order cancelled since its day was stored
             stops counting; whatever stops that keeps the rows, and the plan, there were.
-            The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
+            The sum (`shared/reorder.ts`): a day's units are those of the 14 days / the days it could sell (every day it
+            sold, and each other day since Shopify says the variant was made that no check saw it sold out, kept in
+            `stock_out_days`; a variant that sells at zero stock is never kept from selling); on its way is the larger of
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
             today or earlier ("Today, Nov 16", or "Nov 12, passed"). The words are read on the brand's own day, so a card read after
@@ -373,7 +375,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             has gone says "was due to run out"), while the sum on its back stays as it was counted; the order covers the delivery and 30 days after, less what is there and coming, raised to the
             minimum order and then to whole packs; the cost is that times the unit cost. A product that went a day or more without a sale,
             as when it's sold out or not on sale yet (`paceMayBeLow`; never a slow seller's ordinary gap), may sell
-            faster than those 14 days say: the card's back says so, and `supply_get` marks it for the agent to ask first. Amber, or red when any of them
+            faster than those days say: the card's back says so, and `supply_get` marks it for the agent to ask first. Amber, or red when any of them
             runs out before a delivery ordered today could land. One card: the variant to order first leads and its back
             lists the others (20 at most, then a count). A variant sold out, oversold, deleted or that Shopify doesn't
             count isn't on it. A team rule for low stock takes out the products whose SKU it names, one by one: the rest make
@@ -402,14 +404,14 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
-            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, e2e/ship/worth-it.spec.ts (the reel: S1),
+            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, the days a variant could sell (task.test.ts), e2e/ship/worth-it.spec.ts (the reel: S1),
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A card that needs no order after a save stays until the next check. A person's saved price in
             another currency stays if the shop changes currency. The daily read again covers about 30 pages of 40 orders a check, so
             a store with more keeps cancellations in its older days, and it runs beside the check's own reads. A store that keeps its products at 11 to 40 locations has the stock
-            of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. A pace that may read low is marked, not corrected, so the
-            product's card can come late: Inhouse keeps no record of the days it could sell. It isn't marked for a sell-out of a
+            of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. A day no check read, one from before these records began
+            and one spent as a draft still count, so a pace over them may read low: it is marked, not corrected. It isn't marked for a sell-out of a
             day or two that is back in stock, or for a product with one selling day, and the card's back says it of its lead
             product only. The Normal scenario's low stock card keeps its older words
 

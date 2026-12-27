@@ -20,6 +20,8 @@ export const todayTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'product_supply', retention: 'config', personKeys: ['set_by'], export: true },
   { kind: 'd1', name: 'stock_sales_days', retention: 'retention_period', personKeys: [], export: true },
   { kind: 'd1', name: 'stock_levels', retention: 'retention_period', personKeys: [], export: true },
+  // The days a variant was seen sold out, store data like the rest.
+  { kind: 'd1', name: 'stock_out_days', retention: 'retention_period', personKeys: [], export: true },
   // Migration 0944: the purchase orders the brand approved, business records kept like its settings.
   { kind: 'd1', name: 'purchase_orders', retention: 'config', personKeys: ['created_by', 'closed_by'], export: true },
   { kind: 'd1', name: 'purchase_order_lines', retention: 'config', personKeys: [], export: true },
