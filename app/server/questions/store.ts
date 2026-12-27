@@ -33,6 +33,8 @@ export interface NewQuestion {
   createdAtMs: number; expiresAtMs: number
   /** A connect card's proposal (connect.ts); absent for any other question. */
   connect?: ConnectProposal
+  /** A connect card for the Admin alone; absent is the whole team. */
+  connectWho?: 'me'
   /** A Library delete card's files (library-delete.ts); absent for any other question. */
   libraryDelete?: StoredDelete
 }
@@ -111,10 +113,10 @@ export function questionStore(d: { db: D1Database }): QuestionStore {
     async create(q, at) {
       const insert = stmt(
         `INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms,
-          expires_at_ms, req_id, connect_json, steps_json, delete_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+          expires_at_ms, req_id, connect_json, steps_json, delete_json, connect_who) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
         q.id, q.chatId, q.turnId, q.toolUseId, q.askedOf, q.askedAs, q.question, JSON.stringify(q.options), q.createdAtMs, q.expiresAtMs, at.requestId,
         q.connect === undefined ? null : JSON.stringify(q.connect), q.steps === undefined ? null : JSON.stringify(q.steps),
-        q.libraryDelete === undefined ? null : JSON.stringify(q.libraryDelete))
+        q.libraryDelete === undefined ? null : JSON.stringify(q.libraryDelete), q.connectWho ?? null)
       const line = auditInsert({
         atMs: at.nowMs, actorId: at.actorId, args: { action: 'question.asked', questionId: q.id, askedOf: q.askedAs, options: q.options.length },
         target: null, requestId: at.requestId,
