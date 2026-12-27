@@ -200,7 +200,7 @@ export class Tab {
     const before = this.view
     this.view = reduce(before, ev, at, runId)
     for (const m of this.view.messages) if (!before.messages.includes(m)) this.streamed = upsert(this.streamed, m)
-    if (ev.type === 'question.updated') changed.add(ev.questionId)
+    if (ev.type === 'question.updated' && Object.hasOwn(this.cards, ev.questionId)) changed.add(ev.questionId)
     if (ev.type === 'action.updated') changed.add(ev.actionId)
     if (jobKey(this.view) !== jobKey(before)) this.job = this.chat.h.core.chatJob(this.chat.id)
     if (ev.type !== 'run.finished') return

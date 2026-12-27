@@ -23,7 +23,7 @@ export const QUESTION_TOOL = 'mcp__inhouse__question_ask'
  * What a deferred call asks: the (first) question's words and options, every question of a card of several, for a
  * connect card what it proposes, and for a Library delete card its files.
  */
-interface Ask { question: string; options: readonly string[]; steps?: QuestionStep[]; connect?: ConnectProposal; libraryDelete?: StoredDelete }
+interface Ask { question: string; options: readonly string[]; steps?: QuestionStep[]; connect?: ConnectProposal; connectWho?: 'me'; libraryDelete?: StoredDelete }
 
 /** The Library delete card this deferred call asks for, or null: a routine's run, an input the tool would refuse, or an id that isn't a live Library file. */
 async function deleteAskOf(q: DeferredQuestion, ctx: TaskContext): Promise<Ask | null> {
@@ -56,7 +56,7 @@ async function askOf(q: DeferredQuestion, ctx: TaskContext, store: QuestionStore
     db: ctx.env.DB, sql: ctx.sql, chatId: q.chatId, turnId: q.turnId, ownerId: q.ownerId,
     cardsSince: sinceMs => store.connectCardsSince(q.chatId, sinceMs, q.questionId),
   })
-  return may ? { question: p.ok.question, options: CONNECT_OPTIONS, connect: p.ok.proposal } : null
+  return may ? { question: p.ok.question, options: CONNECT_OPTIONS, connect: p.ok.proposal, ...(p.ok.connectWho === undefined ? {} : { connectWho: p.ok.connectWho }) } : null
 }
 
 export const EXPIRY_KIND = 'question-expiry'
@@ -103,7 +103,7 @@ export const questionOnDeferred: OnDeferredHook = async (q, ctx) => {
     await store.create({
       id: q.questionId, chatId: q.chatId, turnId: q.turnId, toolUseId: q.toolUseId, ...who,
       question: ask.question, options: [...ask.options], createdAtMs: ctx.nowMs, expiresAtMs,
-      ...(ask.steps === undefined ? {} : { steps: ask.steps }), ...(ask.connect === undefined ? {} : { connect: ask.connect }),
+      ...(ask.steps === undefined ? {} : { steps: ask.steps }), ...(ask.connect === undefined ? {} : { connect: ask.connect }), ...(ask.connectWho === undefined ? {} : { connectWho: ask.connectWho }),
       ...(ask.libraryDelete === undefined ? {} : { libraryDelete: ask.libraryDelete }),
     }, { actorId: q.ownerId, requestId: `question-${crypto.randomUUID()}`, nowMs: ctx.nowMs })
   }

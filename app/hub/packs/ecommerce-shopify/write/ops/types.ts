@@ -9,7 +9,7 @@
 //   store, so every way the lookup fails is `sent: 'no'`; its answer can refuse the write (`sent: 'no'`) or shape it.
 import type { z } from 'zod'
 import type { WriteOperationKey, WriteResult } from '../../../../index/contract'
-import type { MutationDoc, ShopifyWriteScope } from '../provider'
+import type { LookupDoc, MutationDoc, ShopifyWriteScope } from '../provider'
 
 /** The hub's Shopify writes: every operation key under `shopify.`. */
 export type ShopifyWriteKey = Extract<WriteOperationKey, `shopify.${string}`>
@@ -28,7 +28,7 @@ export interface ShopifyWriteOp<A, L = undefined> {
   /** The mutation takes an idempotency key (`@idempotent`); a call without one is refused before any request. */
   idempotent: boolean
   /** A query sent before the mutation, and what its `data` says under the scopes `granted`: go ahead with these facts, or refuse. */
-  lookup?: { document(a: A): MutationDoc; decide(data: Record<string, unknown>, a: A, granted: readonly string[]): LookupVerdict<L> }
+  lookup?: { document(a: A): LookupDoc; decide(data: Record<string, unknown>, a: A, granted: readonly string[]): LookupVerdict<L> }
   /** The one mutation document this call sends (one upstream write request per hub call). */
   document(a: A, ctx: { idempotencyKey: string | undefined; looked: L }): MutationDoc
   /** Reads a 200's `data` into the answer: `sent: 'no'` only when nothing in the document ran. */
@@ -78,7 +78,7 @@ export function rootOutcome(payload: unknown, resultKey: string, isDone: (result
 export type MutationStep = { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult } | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
 
 /** A call whose arguments passed: an optional lookup query, then the mutation built from its answer. */
-export type PreparedCall = { lookup: MutationDoc | null; mutation(lookupData: Record<string, unknown> | null, granted: readonly string[]): MutationStep }
+export type PreparedCall = { lookup: LookupDoc | null; mutation(lookupData: Record<string, unknown> | null, granted: readonly string[]): MutationStep }
 
 /** An operation with its argument type closed over, so the table holds every operation under one type. */
 export interface PreparedShopifyWriteOp {

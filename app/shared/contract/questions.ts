@@ -84,6 +84,13 @@ export const QuestionSchema = z.object({
   answeredAt: InstantSchema.nullable(),
   /** Set on a connect card only: what it proposes. Its options are Connect and Not now. */
   connect: ConnectProposalSchema.optional(),
+  /**
+   * On a connect card for the Admin alone; absent is the whole team. It is what the card says and the choice the connect
+   * dialog opens on, and grants nothing: the connection's owner is whoever sends the request that makes it. Beside
+   * `connect` rather than in it: `connect` is strict, so a page from before this field would refuse the whole answer
+   * that held it; here it drops it.
+   */
+  connectWho: z.literal('me').optional(),
   /** Set on a Library delete card only: the files it asks to delete. Its options are Delete and Keep. */
   libraryDelete: LibraryDeleteCardSchema.optional(),
 })

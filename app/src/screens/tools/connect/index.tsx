@@ -75,7 +75,7 @@ export function ConnectTool() {
   const [name, setName] = useState('')
   const [about, setAbout] = useState('')
   const [place, setPlace] = useState<{ header: string; prefix: string }>({ ...DEFAULT_KEY_PLACE })
-  const [who, setWho] = useState<WhoUses>('everyone')
+  const [who, setWho] = useState<WhoUses>(fromChat?.who ?? 'everyone')
   const [conn, setConn] = useState<ConnectionDetail | null>(null)
   const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
   // On connect: the levels the Admin picked in the review (levels.ts `Picks`); what the rows show is what Confirm sends.
@@ -139,7 +139,7 @@ export function ConnectTool() {
     app.clear(); trust.reset()
     setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setDefaultsSent(null); setRereview(false); setAgain(false); setAddressError(null); setRenewed(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
-    setWho('everyone')
+    setWho(card.current?.who ?? 'everyone')
   }
 
   /** Reads the stored snapshot for the review; a connection already live reads it to count what was confirmed. True when it was read. */
@@ -233,7 +233,7 @@ export function ConnectTool() {
       setChecked(found); setName(nm); setAbout(''); app.clear()
       if (kind === 'app') { app.ask('register'); app.setInfo(appInfoOf(d)) }
       // An address that needs no sign-in goes straight to its tools; if its name can't be saved, the step opens to fix it.
-      if (kind === 'open' && detailsOk(nm, '')) { const c = await prepare(found, nm, '', 'open'); if (c !== null) enter(c) }
+      if (kind === 'open' && detailsOk(nm, '', who)) { const c = await prepare(found, nm, '', 'open'); if (c !== null) enter(c) }
     } catch (e) { if (alive.current) say('address', e, 'detect') }
     finally { if (alive.current) setBusy(b => (b === 'detect' ? null : b)) }
   }
@@ -593,7 +593,7 @@ export function ConnectTool() {
   const asked = parseAddress(address)
   const moved = checked !== null ? movedTo(checked.url, checked.detect.destinations.mcp) : null
   // Before the connection exists its name and about line must be savable: the first action saves them.
-  const held = working || (conn === null && checked !== null && !detailsOk(name, about))
+  const held = working || (conn === null && checked !== null && !detailsOk(name, about, who))
   const here = (id: StepId, flush?: boolean) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} flush={flush} /> : null)
   // The catalog entry this connect is for (its exact address), which names the tool, its logo and its one line.
   const known = mcp !== null ? catalogEntryFor(mcp) : entry
@@ -606,7 +606,7 @@ export function ConnectTool() {
       {known?.seesAsOne === true && who === 'everyone' && <p className="mt-1.5 text-sm text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}
     </>
   )
-  const fromChatLine = fromChat !== null && (
+  const fromChatLine = fromChat !== null && fromChat.listed !== true && (
     <p data-from-chat className="mt-3 text-sm text-pretty text-warning-text">
       Not a tool Inhouse knows. Your Inhouse agent proposed <span className="font-mono">{hostOf(fromChat.address)}</span> in a task: check it's the tool you meant before you sign in.
     </p>
@@ -653,7 +653,7 @@ export function ConnectTool() {
     const steps = (kind === 'signin' || kind === 'app' || kind === 'key') && renewed === null && (kind !== 'key' || mcpHost !== null || builtKey)
     if (steps) {
       const sub = foundSub({ name: nm, kind, renew, keyInstead: app.keyInstead, leaving: busy === 'signin' && demo === null, loginHost, line: known?.line ?? null })
-      const facts = <FoundFacts address={mcp !== null && (entry === null || fromChat !== null) && !builtKey ? mcp : null} moved={conn === null ? moved : null} busy={working}
+      const facts = <FoundFacts who={who} address={mcp !== null && (entry === null || fromChat !== null) && !builtKey ? mcp : null} moved={conn === null ? moved : null} busy={working}
         onChangeAddress={changeable ? () => { setChecked(null); setNotice(null); app.clear() } : undefined}
         name={conn?.name ?? name} about={conn?.about ?? about} onName={changeable ? (n, a) => { setName(n); setAbout(a) } : undefined} />
       const frame: Frame = { mark, title, sub, heading, onClose: close, facts }
@@ -710,7 +710,7 @@ export function ConnectTool() {
           )}
           {renewed !== null && <PromiseBox reads={null} />}
           {checked !== null && conn === null && !(kind === 'open' && working) && (
-            <Details name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />
+            <Details who={who} name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />
           )}
           {kind === 'open' && checked !== null && conn === null && !working && (
             <OpenBody name={name} host={mcpHost ?? ''} busy={held} onContinue={() => { void continueOpen() }}>{who_}</OpenBody>

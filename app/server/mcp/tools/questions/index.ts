@@ -70,7 +70,7 @@ async function connectResult(db: D1Database, row: QuestionRow): Promise<ToolResu
   const p = connectOf(row)!
   const name = proposalName(p)
   const data = { question_id: row.id, state: row.state, answer: row.answer }
-  if (row.answer === CONNECT) return answer(connectedText(name, await appliedModes(db, p)), data)
+  if (row.answer === CONNECT) return answer(connectedText(name, await appliedModes(db, p, row.connect_who)), data)
   if (row.answer === NOT_NOW) return answer(`The person chose Not now, so ${name} isn't connected. Carry on without it, and don't propose it again in this chat unless they ask.`, data)
   if (row.state === 'expired') return refusal('question_expired', `Nobody answered the connect card within 7 days, so it was closed and nothing was connected. Carry on without ${name}.`)
   if (row.state === 'closed') return refusal('question_closed', `The connect card was withdrawn before anyone answered it, so nothing was connected. Carry on without ${name}.`)

@@ -18,7 +18,10 @@ import { waitingQuestionOf } from './agent.ts'
 import { questionOnDeferred } from './ask.ts'
 import { CATALOG, catalogEntry, listedCatalog } from '../../shared/catalog.ts'
 import type { CatalogEntry } from '../../shared/catalog.ts'
-import { CONNECT_OPTIONS, CONNECT_TOOL, ConnectProposeInputSchema, PROPOSAL_REFUSAL_TEXT, catalogKeyWords, connectedText, proposalOf, proposedAddress } from './connect.ts'
+import { CONNECT_OPTIONS, CONNECT_TOOL, ConnectProposeInputSchema, PROPOSAL_REFUSAL_TEXT, appliedModes, catalogKeyWords, connectedText, proposalOf, proposedAddress } from './connect.ts'
+import { z } from 'zod'
+import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
+import { MemberIdSchema } from '../../shared/contract/members.ts'
 import { questionStore } from './store.ts'
 import { toQuestion } from './types.ts'
 
@@ -126,6 +129,23 @@ describe('the proposal (failure 2)', () => {
     expect(connectedText('the tool at mcp.example.com', null)).toContain('If none show, its tools are off until an Admin turns them on')
     // Neither unknown nor all-off ever says reads are on.
     for (const t of [none, connectedText('x', null)]) expect(t).not.toMatch(/^Connected|reads on|read tools? on/)
+  })
+  it('a proposal for the Admin alone says so beside the card on every kind, never in it; the whole team, asked for or left out, says nothing', () => {
+    for (const input of [{ catalogKey: 'klaviyo' }, { address: 'https://mcp.klaviyo.com/mcp', reason: 'Their docs name it.' }, ADDR]) {
+      const plain = proposalOf(parse(input), LISTED)
+      const mine = proposalOf(parse({ ...input, whoUses: 'me' }), LISTED)
+      if (!('ok' in plain) || !('ok' in mine)) throw new Error(`refused ${JSON.stringify(input)}`)
+      expect(mine.ok).toEqual({ ...plain.ok, connectWho: 'me' })
+      for (const who of [{}, { whoUses: 'everyone' }]) {
+        const p = proposalOf(parse({ ...input, ...who }), LISTED)
+        expect('ok' in p && 'connectWho' in p.ok, JSON.stringify({ ...input, ...who })).toBe(false)
+      }
+    }
+    for (const bad of ['just me', 'team', '', true, null]) expect(ConnectProposeInputSchema.safeParse({ catalogKey: 'klaviyo', whoUses: bad }).success, String(bad)).toBe(false)
+  })
+  it("a card for the Admin alone never reads the team connection's tools as its own", async () => {
+    const db = { prepare: () => { throw new Error('read the team connection') } } as unknown as D1Database
+    expect(await appliedModes(db, { kind: 'catalog', catalogKey: 'klaviyo' }, 'me')).toBeNull()
   })
   it('the input is a key alone, or an address with a reason', () => {
     for (const bad of [{}, { catalogKey: 'klaviyo', address: 'https://a.example/' }, { catalogKey: 'klaviyo', reason: 'x' }, { address: 'https://a.example/' }, { address: 'https://a.example/', reason: ' ' }]) {
@@ -237,5 +257,44 @@ describe("who is shown a card (failures 3 to 5)", () => {
     h.clock.now += SEC
     const next = await propose(h, 'c-conn-cap', 'm_cadmin5', ADDR2, { toolUseId: 'tu_c3' })
     expect(await store.get(qid(next.turnId))).toMatchObject({ connect_json: '{"kind":"address","address":"https://mcp.notes.example/mcp","host":"mcp.notes.example"}' })
+  }))
+})
+
+/**
+ * The question shapes as the release before `connectWho` read them, copied and frozen: a page left open across a release,
+ * and a Worker after a rollback, still parse with these. The proposal's strictness is what matters, so it stays written
+ * out here even as the contract moves on.
+ */
+const EarlierProposal = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('catalog'), catalogKey: z.string().regex(/^[a-z]{2,24}$/) }).strict(),
+  z.object({ kind: z.literal('address'), address: z.string().max(2048), host: z.string().regex(/^[a-z0-9.-]{1,253}$/) }).strict(),
+])
+const EarlierInstant = z.object({ iso: z.string(), ms: z.number() })
+const EarlierList = z.object({ items: z.array(z.object({
+  id: z.string(), state: z.enum(['open', 'answered', 'expired', 'closed']), question: z.string().min(1), options: z.array(z.string()),
+  chatId: ChatIdSchema.nullable(), askedAt: EarlierInstant, expiresAt: EarlierInstant,
+  answer: z.string().nullable(), answeredBy: MemberIdSchema.nullable(), answeredAt: EarlierInstant.nullable(),
+  connect: EarlierProposal.optional(),
+})) })
+
+describe('a "just me" card read by the release before it', () => {
+  it('its list and its stored row read whole, without the choice; a row from before reads as the whole team', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await adminChat('c-conn-old', 'm_cold')
+    const a = await propose(h, 'c-conn-old', 'm_cold', { catalogKey: 'klaviyo', whoUses: 'me' })
+    const row = (await store.get(qid(a.turnId)))!
+    expect(row).toMatchObject({ connect_json: '{"kind":"catalog","catalogKey":"klaviyo"}', connect_who: 'me' })
+    const sent = toQuestion(row)
+    expect(sent).toMatchObject({ connectWho: 'me', connect: { kind: 'catalog', catalogKey: 'klaviyo' } })
+    // The earlier page drops the field and keeps the whole list; the earlier Worker reads the stored proposal.
+    const read = EarlierList.parse({ items: [sent] })
+    expect(read.items[0]).not.toHaveProperty('connectWho')
+    expect(EarlierProposal.parse(JSON.parse(row.connect_json!))).toEqual(sent.connect)
+    // A row as the earlier Worker writes it, naming no such column.
+    await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms, connect_json)
+      SELECT 'q_EarlierEarlierEarlier1', chat_id, turn_id, 'tu_earlier', asked_of, asked_as, question, options_json, 'open', created_at_ms, expires_at_ms, connect_json FROM questions WHERE id = ?`).bind(row.id).run()
+    const old = (await store.get('q_EarlierEarlierEarlier1'))!
+    expect(old.connect_who).toBeNull()
+    expect(toQuestion(old)).not.toHaveProperty('connectWho')
   }))
 })

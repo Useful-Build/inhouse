@@ -25,12 +25,21 @@ export function findMemoryLine(data: MemoryData, key: string): { line: MemoryLin
 }
 
 /**
+ * `read` keeping any line `held` already has at a newer revision: a Retry read that crossed a save may carry an older
+ * revision of a line already answered here.
+ */
+export function newerMemory(held: MemoryData, read: MemoryData): MemoryData {
+  const newest = (l: MemoryLine) => { const had = findMemoryLine(held, l.key)?.line; return had && had.rev > l.rev ? had : l }
+  return { team: read.team.map(g => ({ ...g, lines: g.lines.map(newest) })), personal: read.personal.map(newest) }
+}
+
+/**
  * The marks on forgotten lines (`state.forgot`) that still hold once `data` is read: the server lists no forgotten line,
  * so one it lists was brought back elsewhere, unless its forget is still being saved (`saving`): that answer settles it.
  * The very same object when every mark stays, so nothing re-renders for it.
  */
 export function stillForgotten(forgot: Record<string, true>, data: MemoryData, saving: (key: string) => boolean): Record<string, true> {
-  const back = Object.keys(forgot).filter(key => findMemoryLine(data, key) && !saving(key))
+  const back = Object.keys(forgot).filter(key => { const found = findMemoryLine(data, key); return found !== null && !found.line.forgotten && !saving(key) })
   return back.length === 0 ? forgot : Object.fromEntries(Object.entries(forgot).filter(([key]) => !back.includes(key)))
 }
 

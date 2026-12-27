@@ -4,7 +4,7 @@
 // under the wrong scope. Wire paths and bodies are literals.
 import { describe, expect, test } from 'vitest'
 import { AgentError } from '../types'
-import { findMemoryLine, forgetMemoryLine, readMemory } from './memory'
+import { findMemoryLine, forgetMemoryLine, newerMemory, readMemory, stillForgotten } from './memory'
 import { fake } from './testing/fake-transport'
 
 const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -45,5 +45,15 @@ describe('findMemoryLine', () => {
     expect(findMemoryLine(PAGE as never, teamLine.key)).toEqual({ line: teamLine, scope: 'brand' })
     expect(findMemoryLine(PAGE as never, ownLine.key)).toEqual({ line: ownLine, scope: 'person' })
     expect(findMemoryLine(PAGE as never, 'mem_CCCCCCCCCCCCCCCCCCCCCC')).toBeNull()
+  })
+})
+
+describe('newerMemory and stillForgotten', () => {
+  test('keeps a newer held revision and its forgotten mark when an older read arrives', () => {
+    const held = { team: [{ group: 'Shared with the team', lines: [{ ...teamLine, rev: 5 }] }], personal: [{ ...ownLine, rev: 4, forgotten: true }] }
+    const merged = newerMemory(held as never, PAGE as never)
+    expect(merged.team[0]!.lines[0]!.rev).toBe(5)
+    expect(merged.personal[0]).toMatchObject({ key: ownLine.key, rev: 4, forgotten: true })
+    expect(stillForgotten({ [ownLine.key]: true }, merged, () => false)).toEqual({ [ownLine.key]: true })
   })
 })

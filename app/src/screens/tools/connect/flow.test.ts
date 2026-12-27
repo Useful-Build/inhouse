@@ -71,7 +71,7 @@ describe('names', () => {
     expect(Object.keys(KNOWN_ENDPOINTS).sort(), 'a new known address needs its name here').toEqual(Object.keys(expected).sort())
     for (const [address, name] of Object.entries(expected)) {
       expect(defaultName(address), address).toBe(name)
-      expect(detailsOk(name, ''), name).toBe(true)
+      expect(detailsOk(name, '', 'everyone'), name).toBe(true)
     }
   })
   test('a catalog address keeps its entry name; any other address is named from its host', () => {
@@ -96,28 +96,40 @@ describe('names', () => {
     for (const host of ['mcp.slack.com', 'slack.com', 'mcp.slack.com:443']) {
       const name = nameOfHost(host)
       expect(name, host).toBe('Slack workspace')
-      expect(detailsOk(name, ''), host).toBe(true)
+      expect(detailsOk(name, '', 'everyone'), host).toBe(true)
       expect(slugOfName(name)).toBe('slackworkspace')
     }
-    expect(detailsOk('Slack', '')).toBe(false)
+    expect(detailsOk('Slack', '', 'everyone')).toBe(false)
     // Any other host whose label is a reserved slug still lands on a name the screen refuses in words (and so must show them).
-    expect(nameProblem(nameOfHost('mcp.code.example.com'))).toBe('Inhouse already uses that name.')
-    expect(nameProblem(nameOfHost('slack.example.com'))).toBe('Inhouse already uses that name.')
+    expect(nameProblem(nameOfHost('mcp.code.example.com'), 'everyone')).toBe('Inhouse already uses that name.')
+    expect(nameProblem(nameOfHost('slack.example.com'), 'everyone')).toBe('Inhouse already uses that name.')
   })
   test('the slug is the name\'s letters and digits, 24 at most; reserved, short and number-first names are refused in words', () => {
     expect(slugOfName("Kestrel Desk & Co's")).toBe('kestreldeskcos')
     expect(slugOfName('x'.repeat(50))).toHaveLength(24)
-    expect(nameProblem('Kestrel Desk')).toBeNull()
-    expect(nameProblem('Slack')).toBe('Inhouse already uses that name.')
-    expect(nameProblem('Shopify')).toBe('Inhouse already uses that name.')
-    expect(nameProblem('A')).toBe('Use at least 2 letters or numbers, and start with a letter.')
-    expect(nameProblem('7eleven')).toBe('Use at least 2 letters or numbers, and start with a letter.')
-    expect(nameProblem('')).toMatch(/^Start with a letter or number/)
-    expect(nameProblem('a'.repeat(41))).toMatch(/^Start with a letter or number/)
-    expect(nameProblem('<b>x</b>')).toMatch(/^Start with a letter or number/)
+    expect(nameProblem('Kestrel Desk', 'everyone')).toBeNull()
+    expect(nameProblem('Slack', 'everyone')).toBe('Inhouse already uses that name.')
+    expect(nameProblem('Shopify', 'everyone')).toBe('Inhouse already uses that name.')
+    expect(nameProblem('A', 'everyone')).toBe('Use at least 2 letters or numbers, and start with a letter.')
+    expect(nameProblem('7eleven', 'everyone')).toBe('Use at least 2 letters or numbers, and start with a letter.')
+    expect(nameProblem('', 'everyone')).toMatch(/^Start with a letter or number/)
+    expect(nameProblem('a'.repeat(41), 'everyone')).toMatch(/^Start with a letter or number/)
+    expect(nameProblem('<b>x</b>', 'everyone')).toMatch(/^Start with a letter or number/)
     // A region, a pair or a plan: the marks a real tool's name carries; brackets, braces, backticks and line breaks stay out.
-    for (const ok of ['HubSpot (EU)', 'Zapier + Gmail', 'Stripe, test', 'Notion: Sales', 'Sales/Ops']) expect(nameProblem(ok), ok).toBeNull()
-    for (const bad of ['Notion [EU]', 'Notion {x}', 'Notion `x`', 'Notion\nx', 'Notion; x']) expect(nameProblem(bad), bad).toMatch(/^Start with a letter or number/)
+    for (const ok of ['HubSpot (EU)', 'Zapier + Gmail', 'Stripe, test', 'Notion: Sales', 'Sales/Ops']) expect(nameProblem(ok, 'everyone'), ok).toBeNull()
+    for (const bad of ['Notion [EU]', 'Notion {x}', 'Notion `x`', 'Notion\nx', 'Notion; x']) expect(nameProblem(bad, 'everyone'), bad).toMatch(/^Start with a letter or number/)
+  })
+
+  test("a name with no Latin letters is fine for Just me, and refused for the whole team with why", () => {
+    // The team's slug is made of the name's a to z and 0 to 9; a personal one adds its own characters.
+    for (const name of ['知識', 'Почта', 'Éé']) {
+      expect(nameProblem(name, 'me'), name).toBeNull()
+      expect(detailsOk(name, '', 'me'), name).toBe(true)
+      expect(nameProblem(name, 'everyone'), name).toBe('For the whole team, use at least 2 letters or numbers from A to Z, and start with a letter. Or pick Just me.')
+      expect(detailsOk(name, '', 'everyone'), name).toBe(false)
+    }
+    // Just me still keeps the characters' own rule.
+    expect(nameProblem('知識 [x]', 'me')).toMatch(/^Start with a letter or number/)
   })
 
   test('a personal slug is the name and four random characters, never the base slug, and still a valid slug', () => {

@@ -58,13 +58,14 @@ export function takeDialogReturn(slug: string): boolean {
 }
 
 // A connect card in a chat (the agent's connect proposal) starts a connect too, and its sign-in comes back to that chat:
-// the card's question, its chat, the connection's slug once it has one, and how the card asked (a catalog tool, which the
-// card finishes in one click; an address Inhouse doesn't know, which the connect dialog reviews). Session state only: kept
+// the card's question, its chat, the connection's slug once it has one, and how it goes on (`catalog`: the card finishes it
+// in one click; `address`: the connect dialog does, for an address Inhouse doesn't know and for a tool that is for the
+// Admin alone). Session state only: kept
 // until the connect finishes or the card's Not now, and never trusted beyond the shape below (a chat id and question id
 // only pick which card answers, and the server checks that answer is this person's to give).
 const CHAT_KEY = 'inhouse.connect-chat'
 
-export type ChatConnect = { chatId: string; questionId: string; slug: string; kind: 'catalog' } | { chatId: string; questionId: string; slug: string; kind: 'address'; address: string }
+export type ChatConnect = { chatId: string; questionId: string; slug: string; kind: 'catalog' } | { chatId: string; questionId: string; slug: string; kind: 'address'; address: string; who?: 'me'; listed?: true }
 
 const CHAT_ID = /^[A-Za-z0-9_-]{1,64}$/
 const QUESTION_ID = /^q_[A-Za-z0-9_-]{22}$/
@@ -86,7 +87,7 @@ export function readChatConnect(): ChatConnect | null {
   const o = v as Record<string, unknown>
   if (typeof o.chatId !== 'string' || !CHAT_ID.test(o.chatId) || typeof o.questionId !== 'string' || !QUESTION_ID.test(o.questionId) || typeof o.slug !== 'string' || !SLUG.test(o.slug)) return null
   if (o.kind === 'catalog') return { chatId: o.chatId, questionId: o.questionId, slug: o.slug, kind: 'catalog' }
-  if (o.kind === 'address' && typeof o.address === 'string' && /^https:\/\/[^\s]{1,2040}$/.test(o.address)) return { chatId: o.chatId, questionId: o.questionId, slug: o.slug, kind: 'address', address: o.address }
+  if (o.kind === 'address' && typeof o.address === 'string' && /^https:\/\/[^\s]{1,2040}$/.test(o.address)) return { chatId: o.chatId, questionId: o.questionId, slug: o.slug, kind: 'address', address: o.address, ...(o.who === 'me' ? { who: 'me' as const } : {}), ...(o.listed === true ? { listed: true as const } : {}) }
   return null
 }
 

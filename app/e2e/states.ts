@@ -138,7 +138,8 @@ export const STATES: UiState[] = [
   page_('act-approvals', 'Normal', '#/approvals', 'One at a time', true),
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
-  page_('act-library', 'Normal', '#/library', 'All files', true),
+  // Ready with the last file: the files load after the rest of the page.
+  page_('act-library', 'Normal', '#/library', 'shopify-orders-export-oct.csv', true),
   // The Library with nothing in it yet, and while it loads.
   page_('act-library-first-day', 'First day', '#/library', 'No files yet', true),
   page_('act-library-loading', 'Loading', '#/library', 'All files', true),
@@ -443,7 +444,8 @@ export const STATES: UiState[] = [
   // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private
   // skill), the question before sharing it, the Inhouse agent page with its websites list and a pasted link, and the Spending
   // cap page with the spend bar and a cap over the plan's limit refused under the field. On a phone team settings are text.
-  page_('act-skill-sharing', 'Normal', '#/skills/return-reason-summary', 'Who uses it', true),
+  // Ready with the instructions: they load after the rest of the page, and make it taller.
+  page_('act-skill-sharing', 'Normal', '#/skills/return-reason-summary', 'A list of return reasons with counts', true),
   {
     name: 'act-skill-share-question', scenario: 'Normal', hash: '#/skills/return-reason-summary', ready: 'Who uses it', a11y: true,
     act: async page => {

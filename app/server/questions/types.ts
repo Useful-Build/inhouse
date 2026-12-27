@@ -50,6 +50,8 @@ export interface QuestionRow {
   created_at_ms: number; expires_at_ms: number; ended_at_ms: number | null; delivered_at_ms: number | null
   /** A connect card's proposal (0905), or null for any other question. */
   connect_json: string | null
+  /** A connect card for the Admin alone (0960): 'me'; null is the whole team, or not a connect card. */
+  connect_who: string | null
   /** A Library delete card's files (0916), or null for any other question. */
   delete_json: string | null
 }
@@ -99,6 +101,7 @@ export function toQuestion(row: QuestionRow): Question {
     askedAt: instant(row.created_at_ms), expiresAt: instant(row.expires_at_ms),
     answer: row.answer, answeredBy: row.answered_by, answeredAt: row.answered_at_ms === null ? null : instant(row.answered_at_ms),
     ...(connect === null ? {} : { connect }),
+    ...(row.connect_who === null ? {} : { connectWho: row.connect_who }),
     ...(libraryDelete === null ? {} : { libraryDelete: shownDelete(libraryDelete) }),
   })
 }

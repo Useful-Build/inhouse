@@ -719,6 +719,8 @@ Chat: side panel (desktop)
             page's turns' saved files, oldest first: a superseded one stays its turn's; a pending one, an attachment or
             another chat's never shows), e2e/real/chat-files-reload.spec.ts (test build: a live answer's page, sheet and
             picture, then a reload: the chips and the picture are back, the panel stays shut, the chips open it),
+            e2e/real/chat-file-counts.spec.ts (sandbox container: a 3-sheet workbook and 2-page PDF made with openpyxl
+            and reportlab show "3 sheets" and "2 pages" on their file cards live and after a reload),
             src/screens/chat/panel/outside.test.ts (what counts as an outside load), src/screens/chat/panel/use-read.test.ts
             (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
             Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
