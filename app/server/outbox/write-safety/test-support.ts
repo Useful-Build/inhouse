@@ -903,6 +903,28 @@ function splitOf(operation: WriteOperationKey, args: Record<string, unknown>): R
   return [args]
 }
 
+interface Count { records: number; units: number }
+/**
+ * A call's records and units, counted from what the test asked for and never by the product's counters: the limits are
+ * checked against these, so a wrong counter can't agree with itself.
+ */
+function countOf(operation: WriteOperationKey, args: Record<string, unknown>): Count {
+  switch (operation) {
+    case 'shopify.order.tag_add':
+    case 'shopify.order.tag_remove': {
+      const orders = (args.orderIds as string[]).length
+      return { records: orders, units: orders }
+    }
+    case 'shopify.inventory.restock':
+    case 'shopify.inventory.reduce':
+      return { records: 1, units: args.quantity as number }
+    case 'shopify.refund.create':
+      return { records: 1, units: (args.amount as { minor: number }).minor }
+    default:
+      return { records: 1, units: 1 }
+  }
+}
+
 /** JSON with object keys sorted, so two values compare as data. */
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x !== null && typeof x === 'object' && !Array.isArray(x)
   ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
@@ -1155,11 +1177,26 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
     return n
   }
 
+  /** The test's own count for a send key; a claim for a key it never asked for is over every limit. */
+  function askedCount(key: string): Count {
+    const want = asked.get(key)
+    if (want) return countOf(want.operation, want.args)
+    problems.push(`W9: a claim for something the test never asked for (${key})`)
+    return { records: Infinity, units: Infinity }
+  }
+
+  /** Every limit is checked against `askedCount`, so the row the product wrote must hold the same counts. */
+  function checkCounts(row: Count & { id?: string; item_id?: string }, want: Count): void {
+    if (row.records !== want.records || row.units !== want.units) {
+      problems.push(`W2: ${row.item_id ?? row.id} holds ${row.records} records and ${row.units} units for a call of ${want.records} and ${want.units}`)
+    }
+  }
+
   /**
    * The rules shared by a single action's claim and a batch item's: the gate, the ceiling, the account, the asker, and
-   * the grant or the person's approval. `units` and `records` are the call's (an item's own).
+   * the grant or the person's approval. `units` and `records` are the call's (an item's own), as the test counted them.
    */
-  async function ruleFaults(pre: OutboxActionRow, units: number, records: number, useId: string): Promise<{ faults: string[]; limit: number | null; opLimit: number | null; day: string | null }> {
+  async function ruleFaults(pre: OutboxActionRow, { units, records }: Count, useId: string): Promise<{ faults: string[]; limit: number | null; opLimit: number | null; day: string | null }> {
     const f: string[] = []
     let limit: number | null = null
     let opLimit: number | null = null
@@ -1235,7 +1272,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
   /** The oracle's look at a single action's claim, right after its batch: W2, in the test's own words. */
   async function claimFaults(pre: OutboxActionRow, post: OutboxActionRow): Promise<{ faults: string[]; limit: number | null; opLimit: number | null; day: string | null }> {
     const claimedAt = post.claimed_at_ms ?? -1
-    const r = await ruleFaults(pre, pre.units, pre.records, `${pre.id}#${pre.rev}`)
+    const r = await ruleFaults(pre, askedCount(pre.id), `${pre.id}#${pre.rev}`)
     const f = r.faults
     const ap = approvals.get(pre.id)
     if (!ap || ap.rev !== pre.approved_rev) f.push('no approval of this revision')
@@ -1251,7 +1288,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
   /** M3-W: the oracle's look at a batch item's claim, right after it. W2 for items, in the test's own words. */
   async function itemClaimFaults(b: OutboxActionRow, it: OutboxItemRow, claimedAtMs: number): Promise<{ faults: string[]; limit: number | null; opLimit: number | null; day: string | null }> {
     const rev = b.approved_rev ?? -1
-    const r = await ruleFaults({ ...b, rev }, it.units, it.records, `${b.id}#${rev}`)
+    const r = await ruleFaults({ ...b, rev }, askedCount(it.item_id), `${b.id}#${rev}`)
     const f = r.faults
     if (b.kind !== 'batch' || b.state !== 'sending') f.push(`an item of a batch that is ${b.state}`)
     const ap = approvals.get(b.id)
@@ -1318,7 +1355,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
             const r = await claimFaults(pre, post)
             claims.set(`${id}#${post.attempt}`, {
               ...r, era, gen: object.pauseGen, claimedAtMs: post.claimed_at_ms ?? -1, grantId: pre.grant_id, useId: `${pre.id}#${pre.rev}`, releaseId: null,
-              sendKey: pre.id, units: pre.units,
+              sendKey: pre.id, units: askedCount(pre.id).units,
             })
           }
           pre = null
@@ -1331,7 +1368,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
             const rev = batch.approved_rev ?? -1
             claims.set(`${post.action_id}:${post.n}#${post.attempt}`, {
               ...r, era, gen: object.pauseGen, claimedAtMs: post.claimed_at_ms ?? -1, grantId: batch.grant_id, useId: `${batch.id}#${rev}`,
-              releaseId: `${batch.id}#${rev}#${item.n}`, sendKey: item.item_id, units: item.units,
+              releaseId: `${batch.id}#${rev}#${item.n}`, sendKey: item.item_id, units: askedCount(item.item_id).units,
             })
           }
           preItems = null
@@ -1483,6 +1520,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
       // One item holding the whole call.
       if (!asked.has(r.item.item_id)) {
         if (canon(JSON.parse(r.item.args_json)) !== canon(args)) problems.push(`W9: a collected item whose arguments are not the call's (${r.item.item_id})`)
+        checkCounts(r.item, countOf(operation, args))
         asked.set(r.item.item_id, { operation, args })
       }
       return
@@ -1496,20 +1534,25 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
         if (items.length !== parts.length || items.some((i, k) => canon(JSON.parse(i.args_json)) !== canon(parts[k]))) {
           problems.push(`W9: a batch whose items are not the call split in order (${r.action.id})`)
         }
-        items.forEach((i, k) => { if (parts[k]) asked.set(i.item_id, { operation, args: parts[k] }) })
+        items.forEach((i, k) => {
+          if (!parts[k]) return
+          asked.set(i.item_id, { operation, args: parts[k] })
+          checkCounts(i, countOf(operation, parts[k]))
+        })
+        checkCounts(r.action, countOf(operation, args))
       }
       if (r.outcome === 'approved' && !approvals.has(r.action.id)) {
-        const entry = OPERATIONS[operation]
         approvals.set(r.action.id, {
           rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now, holdMs: timing().holdMs, upTo: parts.length,
           shown: new Map(items.map(i => [i.n, { itemId: i.item_id, args: i.args_json }])),
-          call: { records: entry.records(entry.args.parse(args) as never), units: entry.units(entry.args.parse(args) as never) },
+          call: countOf(operation, args),
         })
       }
       return
     }
     if (!asked.has(r.action.id) && !(replay && r.outcome === 'existing')) {
       asked.set(r.action.id, { operation, args })
+      checkCounts(r.action, countOf(operation, args))
       if (operation === 'mcp.tool.call') connAsked.set(r.action.id, { ...hub.conn })
     }
     if (r.outcome === 'approved') approvals.set(r.action.id, { rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now, holdMs: timing().holdMs })
@@ -1839,7 +1882,10 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
           admittedOnCeiling++ // a Slack post
           if (!ids.includes(x.approval_id)) ids.push(x.approval_id)
           if (call.memberId === SYSTEM_MEMBER_ID) routineActions.add(x.approval_id)
-          if (!asked.has(x.approval_id)) asked.set(x.approval_id, { operation: 'slack.channel.post', args: { text: call.args.text } })
+          if (!asked.has(x.approval_id)) {
+            asked.set(x.approval_id, { operation: 'slack.channel.post', args: { text: call.args.text } })
+            checkCounts((await rowOf(x.approval_id))!, countOf('slack.channel.post', {}))
+          }
           if (x.created && x.status === 'approved') {
             const row = (await rowOf(x.approval_id))!
             approvals.set(x.approval_id, { rev: row.approved_rev ?? -1, by: 'grant', era, atMs: now, holdMs: timing().holdMs })
