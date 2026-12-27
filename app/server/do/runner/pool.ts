@@ -64,8 +64,8 @@ export const SLOW_ADMIT_MS = 3_000
 export const SHORTFALL_WAIT_MS = 30_000
 export const SHORTFALL_WINDOW_MS = 15 * 60_000
 /**
- * `pool_restarts`: more than this many counted container exits of one runner in an hour (every exit, except a start that
- * never answered /protocol during a drain: warm-up's retries).
+ * `pool_restarts`: more than this many counted container exits of one runner in an hour (every exit since the newest
+ * completed deploy, except a start that never answered /protocol during a drain: warm-up's retries).
  */
 export const RESTARTS_PER_HOUR = 3
 /** A drain undoes itself after this long. */
@@ -562,6 +562,8 @@ export class RunnerPool implements RunnerPoolPort {
     const now = this.#d.now()
     this.#clearDrain()
     this.#d.sql.exec('UPDATE pool_runners SET drain_gen = NULL')
+    // A deploy's own replacements during its drain are not a restart storm: only exits since this warm-up count.
+    if (draining) this.#d.sql.exec(`UPDATE pool_runners SET restarts_json = json_set(restarts_json, '$.exits', json('[]'))`)
     if (this.#queueHead() !== null) this.#d.scheduler.schedule({ id: POOL_RETRY_TASK, kind: POOL_RETRY_TASK, dueAtMs: now })
     this.#advanceLiveRuns(now)
     return { ok: true }

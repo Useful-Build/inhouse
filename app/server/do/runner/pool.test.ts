@@ -1193,6 +1193,33 @@ describe('signals', () => {
     })
   })
 
+  it('pool_restarts: exits a completed deploy made are left out; four with no deploy since are red', async () => {
+    await inObject(async sql => {
+      const rig = drainRig(sql)
+      let gen = 1
+      rig.warm = async () => ({ ok: true, gen: ++gen, protocol: 2 })
+      sql.exec("UPDATE pool_runners SET container_gen = 1 WHERE runner = 'runner-0'")
+      // First release: two exits, then warm-up completes it.
+      rig.pool.drain(rig.clock.now)
+      rig.pool.containerExited('runner-0', 1, true)
+      rig.pool.containerExited('runner-0', 2, true)
+      expect(await rig.pool.warmup()).toEqual({ ok: true })
+      // Second release 18 minutes later: two more exits, then warm-up completes it.
+      rig.clock.now = T0 + 18 * 60_000
+      rig.pool.drain(rig.clock.now)
+      rig.pool.containerExited('runner-0', 3, true)
+      rig.pool.containerExited('runner-0', 4, true)
+      expect(await rig.pool.warmup()).toEqual({ ok: true })
+      expect(rig.pool.health().restarts.ok).toBe(true)
+      // Four exits after it: a storm with no deploy in between is red.
+      rig.clock.now = T0 + 20 * 60_000
+      for (const g of [5, 6, 7]) rig.pool.containerExited('runner-0', g, true)
+      expect(rig.pool.health().restarts.ok).toBe(true)
+      rig.pool.containerExited('runner-0', 8, true)
+      expect(rig.pool.health().restarts.ok).toBe(false)
+    })
+  })
+
   it('pool_restarts: more than 3 exits of one runner in an hour; a repeated generation counts once', async () => {
     await inObject(async sql => {
       const rig = drainRig(sql)

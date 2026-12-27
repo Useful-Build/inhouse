@@ -43,6 +43,7 @@ describe('the delta load (failures 1, 2)', () => {
   it('answers the parts after `after`, in part order, with the last part listed', async () => {
     const h = await harness({ bucket }, uniqGrant())
     expect(await load(h, KEY, null)).toEqual({ entries: null, last: null })
+    expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: null, last: null })
     for (const n of [1, 2, 3]) expect((await post(h, '/store/append', { key: KEY, entries: [{ type: 'x', uuid: `u${n}` }], part: part(n) })).status).toBe(200)
     expect((await post(h, '/store/append', { key: { ...KEY, subpath: 'a' }, entries: [{ type: 's', uuid: 's1' }], part: part(9) })).status).toBe(200)
     expect(await load(h, KEY, null)).toEqual({ entries: [{ type: 'x', uuid: 'u1' }, { type: 'x', uuid: 'u2' }, { type: 'x', uuid: 'u3' }], last: part(3) })
@@ -53,14 +54,14 @@ describe('the delta load (failures 1, 2)', () => {
     expect(await load(h, KEY, part(8))).toEqual({ entries: [], last: part(8) })
     // A subagent's transcript is its own.
     expect(await load(h, { ...KEY, subpath: 'a' }, null)).toEqual({ entries: [{ type: 's', uuid: 's1' }], last: part(9) })
-    // The plain load is unchanged.
-    expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: [{ type: 'x', uuid: 'u1' }, { type: 'x', uuid: 'u2' }, { type: 'x', uuid: 'u3' }] })
+    // The plain load names its last part too, so a loaded key raises the part floor with the delta check off.
+    expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: [{ type: 'x', uuid: 'u1' }, { type: 'x', uuid: 'u2' }, { type: 'x', uuid: 'u3' }], last: part(3) })
   })
 
   it('a part with no entries ends neither load early nor never', async () => {
     const h = await harness({ bucket }, uniqGrant())
     for (const [n, entries] of [[1, []], [2, [{ type: 'x', uuid: 'u2' }]], [3, []]] as const) expect((await post(h, '/store/append', { key: KEY, entries, part: part(n) })).status).toBe(200)
-    expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: [{ type: 'x', uuid: 'u2' }] })
+    expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: [{ type: 'x', uuid: 'u2' }], last: part(3) })
     expect(await load(h, KEY, null)).toEqual({ entries: [{ type: 'x', uuid: 'u2' }], last: part(3) })
     expect(await load(h, KEY, part(2))).toEqual({ entries: [], last: part(3) })
   })

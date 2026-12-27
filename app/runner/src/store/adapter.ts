@@ -21,8 +21,9 @@
 //
 // Part ids and the clock: a part's id is the time, then a counter (`partId`). A container whose clock is behind the last
 // writer's would make ids that sort before the parts already stored (out of order), or equal one (same millisecond and
-// counter: the write overwrites it). So every load that names a key's last part raises a floor, and a new part's time is
-// at least that part's millisecond plus one: a part made after a load sorts after every part that load saw.
+// counter: the write overwrites it). So every load, plain or delta, names the key's last part and raises a floor, and a
+// new part's time is at least that part's millisecond plus one: a part made after a load sorts after every part that
+// load saw.
 //
 // A kept process (src/session/keep.ts) runs several turns on one query and one adapter: `beginTurn()` starts the next.
 // A checkpoint checks only its own turn's batches (plus the main key), and its `entries` are that turn's. With the

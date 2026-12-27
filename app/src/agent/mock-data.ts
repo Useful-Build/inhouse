@@ -350,6 +350,7 @@ export const QUIET_DAY: AgentData = {
 const failedCardId = (at: Instant) => `p_check_${demoDateOf(at)}_failed_demo0000000000000000000`
 const FAILED_AT = sampleAt('the Check failed scenario', scenarios['Check failed'].failedAt)
 const FAILED_CARD = scenarios['Check failed'].card
+const expiredTool = scenarios['Check failed'].expiredTool as ToolsData['details'][string]
 const failedRoutines = withMorningLast({ at: FAILED_AT, result: "It didn't finish" })
 /**
  * This morning's check didn't finish: the server's status card (server/today/problem.ts
@@ -357,6 +358,7 @@ const failedRoutines = withMorningLast({ at: FAILED_AT, result: "It didn't finis
  */
 export const CHECK_FAILED: AgentData = {
   ...DATA,
+  tools: { ...DATA.tools, details: { ...DATA.tools.details, [scenarios['Check failed'].expiredTool.connection.id]: expiredTool } },
   chat: WITHOUT_ACTION_CHATS,
   problems: [{
     id: failedCardId(FAILED_AT), sev: FAILED_CARD.sev, area: 'Orders', title: FAILED_CARD.title, sub: FAILED_CARD.sub, logos: ['shopify'],

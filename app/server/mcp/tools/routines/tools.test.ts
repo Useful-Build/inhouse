@@ -265,6 +265,19 @@ describe('the routine tools (test 9)', () => {
     expect(data(next).next_cursor).toBeNull()
   })
 
+  it('routine_list in a channel task says who made each routine', async () => {
+    await db.prepare("UPDATE members SET name = 'Alex Rivera' WHERE id = ?").bind(ALEX).run()
+    try {
+      const id = await create(ALEX)
+      const r = await call('routine_list', {}, scope(SAM, { othersRead: true }))
+      expect((data(r).routines as Record<string, unknown>[]).find(x => x.routine_id === id)).toMatchObject({ made_by: 'Alex Rivera' })
+      expect(text(r)).toContain('made by Alex Rivera')
+      expect(JSON.stringify(await call('routine_list', {}, scope(ALEX)))).not.toContain('Alex Rivera')
+    } finally {
+      await db.prepare("UPDATE members SET name = 'Test person' WHERE id = ?").bind(ALEX).run()
+    }
+  })
+
   it('routine_run_now: one claimed manual row per turn, a second open one is run_open', async () => {
     const id = await create()
     const s = scope(ALEX)

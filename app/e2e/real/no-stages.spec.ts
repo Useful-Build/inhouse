@@ -73,6 +73,7 @@ test("A skill's page and a routine's panel don't say which stage they work from"
   // The instructions are the skill's own text for the agent (runner/image/plugin/skills/pdf/SKILL.md: "Run `python3`"),
   // so the check reads everything else on the page. They have loaded, so leaving them out is a real cut.
   const instructions = 'article[aria-labelledby="skill-instructions"]'
+  await page.getByRole('button', { name: 'How it works' }).click()
   await expect(page.locator(instructions)).toContainText('PDF')
   await expectNoStageWords(page, 'the pdf skill', instructions)
 
