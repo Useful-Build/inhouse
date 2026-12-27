@@ -15,10 +15,9 @@ const MOVES = 0.05
 // `element` is part of the element's description in the failure message.
 const KNOWN: { states: string[]; rule: Fault['rule']; element: string; why: string }[] = [
   { states: ['act-activity'], rule: 'moves', element: 'read 3 tools', why: "the agent's actions land after the lines and push them 270px down" },
-  { states: ['act-channel-slack', 'act-slack-link', 'pop-slack-channels'], rule: 'moves', element: 'In channels', why: 'the channels land after the rest of the page and push it 355px down' },
+  { states: ['act-channel-slack', 'act-slack-link', 'pop-slack-channels'], rule: 'moves', element: 'In channels', why: 'the top of the page lands after what is under it and pushes it 355px down' },
   { states: ['act-chat-charts'], rule: 'moves', element: 'one of each type', why: 'the chat follows the answer it asked for up the page' },
-  { states: ['act-quiet-day', 'act-quiet-day-off', 'act-today-paused', 'act-today-handled'], rule: 'moves', element: 'Good morning, Sam.', why: "a scene's code lands after Today's frame, which then makes room for the header" },
-  { states: ['act-library', 'act-library-select'], rule: 'spills', element: 'role=radio', why: 'at 1100px the count on the last file type runs out of the row' },
+  { states: ['act-quiet-day', 'act-quiet-day-off', 'act-today-paused', 'act-today-handled', 'act-today-checking'], rule: 'moves', element: 'Good morning, Sam.', why: 'the notice over the page (a tool is disconnected) lands after Today and pushes it 116px down' },
   { states: ['act-today-ask'], rule: 'reach', element: 'today-tab-todo', why: 'on a short window the lift for the open composer takes the top 5px off the switch' },
   { states: ['act-approvals'], rule: 'shortened', element: 'data-kicker-word', why: "at 1100px a card's kicker ends in dots, and the card has no other place that says it" },
 ]

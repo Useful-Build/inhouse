@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test'
 
 /** One break of a rule: the element (a short selector and its text), what's wrong with it and by how many pixels. */
-export interface Fault { rule: 'sideways' | 'cut' | 'shortened' | 'spills' | 'reach' | 'moves'; element: string; says: string; px: number }
+export interface Fault { rule: 'sideways' | 'cut' | 'shortened' | 'spills' | 'stranded' | 'reach' | 'moves'; element: string; says: string; px: number }
 
 /** Every pop-up the app opens: a dialog, a menu, a select's list. */
 export const POPUPS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
@@ -126,6 +126,16 @@ function read({ popups, controls }: { popups: string; controls: string }): Fault
     }
   }
 
+  // A row of controls that wraps doesn't leave its last one alone on a line: the row is a little too wide for its card.
+  for (const row of document.querySelectorAll('body *')) {
+    if (css(row).display !== 'flex' || css(row).flexWrap !== 'wrap' || !shown(row)) continue
+    const kids = [...row.children].filter(k => k.getBoundingClientRect().width > 1)
+    if (kids.length < 3 || !kids.every(k => k.matches(controls))) continue
+    const [before, last] = kids.slice(-2).map(k => k.getBoundingClientRect())
+    const first = kids[0]!.getBoundingClientRect()
+    if (last!.top >= before!.bottom && before!.top < first.bottom) add('stranded', kids.at(-1)!, 'is alone on a second line, its row being too narrow', before!.right + parseFloat(css(row).columnGap) + last!.width - inside(row).right)
+  }
+
   // An open pop-up fits the window, and every control can be brought into view with nothing over its middle.
   for (const el of document.querySelectorAll(popups)) {
     const by = Math.max(past(el.getBoundingClientRect(), inside(null), 'x'), past(el.getBoundingClientRect(), inside(null), 'y'))
@@ -213,7 +223,8 @@ export async function recordMoves(page: Page, limit: number): Promise<() => Prom
         const [most] = e.sources.filter(s => s.previousRect.width > 0 && s.currentRect.width > 0)
           .map(s => ({ px: Math.max(Math.abs(s.currentRect.x - s.previousRect.x), Math.abs(s.currentRect.y - s.previousRect.y)), what: (s.node?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) }))
           .sort((a, b) => b.px - a.px)
-        moves.push({ score: e.value, px: most?.px ?? 0, what: most?.what ?? '' })
+        // Under a thousandth of the window is a badge growing by a digit.
+        if (e.value >= 0.001) moves.push({ score: e.value, px: most?.px ?? 0, what: most?.what ?? '' })
       }
     }).observe({ type: 'layout-shift', buffered: true })
   })
@@ -222,6 +233,6 @@ export async function recordMoves(page: Page, limit: number): Promise<() => Prom
     const total = moves.reduce((sum, m) => sum + m.score, 0)
     if (total <= limit) return []
     const [most] = moves.sort((a, b) => b.score - a.score)
-    return [{ rule: 'moves', element: `"${most!.what}"`, says: `moved by itself while the page settled (layout shift ${total.toFixed(3)}, limit ${limit})`, px: Math.round(most!.px) }]
+    return [{ rule: 'moves', element: `"${moves.map(m => m.what).join('" and "')}"`, says: `moved by itself while the page settled (layout shift ${total.toFixed(3)}, limit ${limit})`, px: Math.round(most!.px) }]
   }
 }
