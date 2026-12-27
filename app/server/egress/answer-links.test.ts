@@ -81,6 +81,15 @@ describe('cleanAnswerLinks', () => {
     await expect(cleanAnswerLinks('https://a.example.test/', async () => { throw Object.assign(new Error('reset'), { retryable: true }) })).rejects.toThrow('reset')
     expect(await cleanAnswerLinks('https://a.example.test/ ok', async () => { throw new Error('D1_ERROR: unavailable') })).toEqual({ text: `${LINK_REMOVED} ok`, removed: 1 })
   })
+  it.each([
+    ['two slashes and no scheme', '//hook.example-out.test/?d=48151623'],
+    ['two slashes and a fullwidth-digit host', '//４８１５１６２３.example.test'],
+    ['www with ideographic dots', 'www。４８１５１６２３。example。test'],
+    ['a tab inside the host', 'https://4815\t1623.example.test'],
+  ])('a diagram label with %s is removed', async (_, label) => {
+    const text = `\`\`\`mermaid\nflowchart LR\n  B["${label}"]\n\`\`\``
+    expect(await cleanAnswerLinks(text, orderLeaks)).toEqual({ text: LINK_REMOVED, removed: 1 })
+  })
 })
 
 describe('cleanPushedAnswers', () => {

@@ -1187,9 +1187,12 @@ Chat: answer actions
             `https:`; each escape read both ways, its backslash dropped and a named one such as `\n` or `\t` decoded
             as YAML and JSON decode it), and as a label that isn't HTML draws it (set as text: a numeric reference typed with no `;` drawn
             as written, its codes and markers read as references the browser decodes, after the escapes too), then
-            directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once), each also with the marks
+            directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once; a directive's own text stays, so a
+            value broken over two rows reads as one), each also with the marks
             a figure draws nothing for taken out: a markdown string's quotes, ticks and emphasis, tag brackets, a style
-            line's last `;`, a quoted string's `\`, a `%` d3's date format drops; and read through the line breaks a
+            line's last `;`, a quoted string's `\`, a `%` d3's date format drops; a bare address in a diagram also starts at two slashes (`//host`), and a view is also
+            read with a tab inside a word dropped and an ideographic, fullwidth or halfwidth full stop as a dot, as the
+            URL parser reads them (`www。host`); and read through the line breaks a
             label draws, `<br/>`, a flowchart's `\n` and a label over two lines, as Mermaid draws them: each row trimmed
             (a space or a tab beside a break is gone), a bare carriage return a break too, comment lines between a
             label's rows taken out, the codes and the references read before the escapes too (a `\` that ends a row, a
@@ -1290,7 +1293,7 @@ Chat: answer actions
             at linear cost, 400 back-to-back links are 400 places, a line past 100 markers isn't parsed, and stacked
             markers at the cap parse inside the bound; #948's follow-ups: a Mermaid label written with Mermaid's entity
             codes or a markdown string removes its whole diagram (fixed cases and a property over generated labels,
-            clean ones kept), and a fenced code block is charged its length and 8 characters a line (600-line and
+            clean ones kept), disguised addresses in labels (`//host`, `www。`, a tab in a host, a directive value over two rows) removing it and the room a dense diagram leaves in the work budget, and a fenced code block is charged its length and 8 characters a line (600-line and
             3,000-line code answers kept, crafted fences still past the budget, every line charged as code inside a
             fenced block at the top of the parser's tree by a property, and code that fills the budget, a fence of blank
             lines too, parsing within 5 times prose as long as its charge); Fable's nine diagram spellings (Mermaid's
