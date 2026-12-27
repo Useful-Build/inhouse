@@ -2252,7 +2252,7 @@ Chat: a follow-up reuses the chat's session process
             write list) keeps the kept process without a second read: a tool it lacks is unknown, not removed, and the
             next turn reads the lists again. Every turn, a fresh process's too, sees only the chat's files in `inputs/`
             and `outputs/` (one deleted from the chat, or never saved, is gone, even from a warm container's folder for
-            the chat). At each kept turn's end, what its user left in the shared temp folders goes (a wipe that fails
+            the chat, and so is a folder that leaves empty). At the end of each turn whose process is kept, what its user left in the shared temp folders goes (a wipe that fails
             ends the process). One difference from a fresh process: the shell's folder carries
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
             16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process (a waiting one ends at its
@@ -2265,7 +2265,7 @@ Chat: a follow-up reuses the chat's session process
             during the audit flush, the cap under parallel chats, a full pool, the audit flush before `released`, a late
             audit answer, the tool lists read per turn, a tool gained, lost or changed, one the CLI holds that the list
             lost, a list unread, paged or refused twice, one failing once read again, a baseline read that throws, a stop
-            during the read, the shared temp wipe per kept turn and one that fails), runner/test/guards/host.test.ts and
+            during the read, the shared temp wipe per kept turn, none for a turn that won't be kept, and one that fails), runner/test/guards/host.test.ts and
             runner/test/guards/users.test.ts (that wipe: shared places only, the live session's own user only),
             runner/test/run/session.test.ts (a fresh process's first turn in a folder an earlier run left), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, a short list read
             once and its missing tools kept, the session's check against it), server/egress/tools-list-counts.test.ts (a short

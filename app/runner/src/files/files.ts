@@ -18,7 +18,7 @@
 // two folders (`root:<gid> 1770`), which only stops the agent replacing them.
 import { createHash, randomBytes } from 'node:crypto'
 import type { Stats } from 'node:fs'
-import { mkdir, open, rename, unlink, type FileHandle } from 'node:fs/promises'
+import { mkdir, open, rename, rmdir, unlink, type FileHandle } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { join, relative, resolve, sep } from 'node:path'
 import { FileListing, type FileCaps, type RunEventBody } from '../../../shared/protocol/index.ts'
@@ -36,6 +36,8 @@ import type { Preview, PreviewResult } from './convert.ts'
 
 /** The most entries walked under `outputs/` at a run's end; past it the rest aren't looked at (logged). */
 export const OUTPUTS_MAX_WALK = 10_000
+/** The most walks a turn's sweep makes over one folder (something left running could refill it for ever). */
+const SWEEP_MAX_PASSES = 10
 /** `file_refused` events sent per run; past it they're counted, and one `file_refused_more` says how many. */
 export const REFUSALS_MAX = 50
 /** The most names in `files_restored.leftOut` (the schema's cap): past it, the last one says how many more. */
@@ -70,8 +72,10 @@ function split(rel: string) {
  * Walks the real folders under `root` (never a symlinked one): regular files, everything else, and the folders that
  * couldn't be opened (no permission, say). Throws `Cut` once `signal` aborts.
  */
-async function walk(root: Dir, limit: number, signal?: AbortSignal): Promise<{ files: string[]; others: string[]; unreadable: string[]; truncated: boolean }> {
+async function walk(root: Dir, limit: number, signal?: AbortSignal): Promise<{ files: string[]; dirs: string[]; others: string[]; unreadable: string[]; truncated: boolean }> {
   const files: string[] = []
+  /** Every folder seen, each after its parent. */
+  const dirs: string[] = []
   const others: string[] = []
   const unreadable: string[] = []
   const stack = ['']
@@ -94,14 +98,14 @@ async function walk(root: Dir, limit: number, signal?: AbortSignal): Promise<{ f
       continue
     }
     for (const e of entries) {
-      if (++seen > limit) return { files, others, unreadable, truncated: true }
+      if (++seen > limit) return { files, dirs, others, unreadable, truncated: true }
       const p = rel === '' ? e.name : `${rel}/${e.name}`
-      if (e.isDirectory()) stack.push(p)
+      if (e.isDirectory()) (stack.push(p), dirs.push(p))
       else if (e.isFile()) files.push(p)
       else others.push(p) // symlinks, sockets, fifos: never followed, never saved
     }
   }
-  return { files, others, unreadable, truncated: false }
+  return { files, dirs, others, unreadable, truncated: false }
 }
 
 /**
@@ -415,7 +419,7 @@ export function createFiles(deps: {
    * Makes the work folder's `inputs/` and `outputs/`, then brings in the chat's files, up to the run's restore budget;
    * the rest are named in `leftOut` (and the event's capped list). Throws `Cut` once `signal` aborts (a stop), leaving
    * no half-written temp file behind. First the regular files in the two folders that the chat doesn't hold go (one
-   * deleted from the chat, or one never saved): on every turn, a fresh process's too, since a warm container's folder
+   * deleted from the chat, or one never saved), and the folders that leaves empty: on every turn, a fresh process's too, since a warm container's folder
    * for the chat still holds what its last run there left. So the turn sees the chat's files and nothing else in them.
    * Scratch files elsewhere in the work folder stay. `noFiles` (the start's word that the chat holds none) skips the
    * list's round trip; the sweep still runs, so a warm folder's leftovers still go.
@@ -439,28 +443,60 @@ export function createFiles(deps: {
     }, noFiles))
   }
 
+  /**
+   * Removes every file the chat doesn't hold, then every folder left empty (its name can be a deleted file's). A
+   * walk cut at its limit is walked again while it still removes something, so names past the limit go too.
+   */
   async function sweepUnheld(tops: Map<string, Dir>, held: Set<string>, signal: AbortSignal | undefined) {
     let removed = 0
     for (const [top, root] of tops) {
-      const { files, truncated } = await walk(root, OUTPUTS_MAX_WALK, signal)
-      if (truncated) log({ type: 'files_sweep_truncated', limit: OUTPUTS_MAX_WALK })
-      for (const rel of files.filter((r) => !held.has(`${top}/${r}`))) {
-        const { folders, name } = split(rel)
-        let dir: Dir | null = null
-        try {
-          dir = folders.length === 0 ? root : await openBelow(root, folders)
-          await dropStale(dir, name)
-          removed++
-        } catch (e) {
-          // Gone or swapped for a symlink since the walk (a process the last turn left running, say): nothing to remove.
-          if (!(e instanceof NotFollowed) && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
-          log({ type: 'files_sweep_skipped', ...errnoOf(e) })
-        } finally {
-          if (dir !== null && dir !== root) await closeDir(dir)
+      for (let pass = 1; ; pass++) {
+        const { files, dirs, truncated } = await walk(root, OUTPUTS_MAX_WALK, signal)
+        let progress = 0
+        for (const rel of files.filter((r) => !held.has(`${top}/${r}`))) {
+          if (await sweepEntry(root, rel, dropStale)) (removed++, progress++)
+        }
+        // Children before their parents, so a folder holding only empty folders goes too.
+        for (const rel of dirs.reverse()) {
+          if (await sweepEntry(root, rel, dropEmpty)) progress++
+        }
+        if (!truncated) break
+        if (progress === 0 || pass === SWEEP_MAX_PASSES) {
+          log({ type: 'files_sweep_truncated', limit: OUTPUTS_MAX_WALK })
+          break
         }
       }
     }
     if (removed > 0) log({ type: 'files_swept', removed })
+  }
+
+  /** Runs `drop` on the entry at `rel` in its own folder; true unless it says there was nothing to remove. */
+  async function sweepEntry(root: Dir, rel: string, drop: (dir: Dir, name: string) => Promise<unknown>): Promise<boolean> {
+    const { folders, name } = split(rel)
+    let dir: Dir | null = null
+    try {
+      dir = folders.length === 0 ? root : await openBelow(root, folders)
+      return (await drop(dir, name)) !== false
+    } catch (e) {
+      // Gone or swapped for a symlink since the walk (a process the last turn left running, say): nothing to remove.
+      if (!(e instanceof NotFollowed) && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+      log({ type: 'files_sweep_skipped', ...errnoOf(e) })
+      return false
+    } finally {
+      if (dir !== null && dir !== root) await closeDir(dir)
+    }
+  }
+
+  /** Removes the folder if it is empty; false when it isn't, or is no longer a folder. */
+  async function dropEmpty(dir: Dir, name: string): Promise<boolean> {
+    try {
+      await rmdir(inDir(dir, name))
+      return true
+    } catch (e) {
+      const { code } = e as NodeJS.ErrnoException
+      if (code === 'ENOTEMPTY' || code === 'ENOENT' || code === 'ENOTDIR') return false
+      throw e
+    }
   }
 
   /**

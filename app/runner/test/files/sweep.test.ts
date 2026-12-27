@@ -1,11 +1,11 @@
 // Each turn's sweep of `inputs/` and `outputs/` (files the chat no longer holds go). Ways it could fail, written
 // first: a folder that is gone, or swapped for a symlink, between the walk and the removal (a process the last turn
 // left running) fails the whole restore and so the turn; or any other failure there is swallowed instead of failing it.
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFiles } from '../../src/files/files.ts'
+import { OUTPUTS_MAX_WALK, createFiles } from '../../src/files/files.ts'
 import { PROXY_URL, fakeEgress } from '../run/support/fake-egress.ts'
 
 // Runs right before a folder below a top is opened the second time (the walk opened it first; the sweep opens it to
@@ -73,6 +73,27 @@ describe('the kept turn\'s sweep', () => {
     // Nothing through the symlink was touched.
     expect(existsSync(join(elsewhere, 'b.txt'))).toBe(true)
   })
+
+  it('removes the folders it empties, and leaves one that still holds something', async () => {
+    put('outputs/Acme layoffs/notes/a.txt')
+    mkdirSync(join(cwd, 'inputs', 'empty', 'deeper'), { recursive: true })
+    mkdirSync(join(cwd, 'outputs', 'linked'))
+    symlinkSync(elsewhere, join(cwd, 'outputs', 'linked', 'l'))
+    const { run } = sweep()
+    await run()
+    expect(readdirSync(join(cwd, 'outputs'))).toEqual(['linked'])
+    expect(readdirSync(join(cwd, 'inputs'))).toEqual([])
+  })
+
+  it('past the walk limit it walks again, so no unheld file or folder name is left', async () => {
+    put('outputs/deleted-name/a.txt')
+    for (let i = 0; i < OUTPUTS_MAX_WALK; i++) writeFileSync(join(cwd, 'outputs', `f${i}`), '')
+    const { run, logs } = sweep()
+    await run()
+    expect(readdirSync(join(cwd, 'outputs'))).toEqual([])
+    expect(logs.filter((l) => l.type === 'files_sweep_truncated')).toEqual([])
+    // Ten thousand real files, written and removed.
+  }, 30_000)
 
   it('any other failure there still fails the restore', async () => {
     put('outputs/locked/a.txt')
