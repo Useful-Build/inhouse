@@ -915,7 +915,7 @@ describe('the run lifecycle', () => {
     const egress = fakeEgress()
     egress.files.set('inputs/brief.txt', { body: new TextEncoder().encode('brief') })
     const cwd = mkdtempSync(join(tmpdir(), 'runner-parked-'))
-    for (const [rel, text] of [['inputs/brief.txt', 'brief'], ['inputs/deleted.txt', 'gone'], ['outputs/old/deleted.txt', 'gone'], ['scratch.txt', 'S']]) {
+    for (const [rel, text] of [['inputs/brief.txt', 'brief'], ['inputs/deleted.txt', 'gone'], ['outputs/old/deleted.txt', 'gone'], ['scratch.txt', 'S']] as const) {
       mkdirSync(join(cwd, rel, '..'), { recursive: true })
       writeFileSync(join(cwd, rel), text)
     }
@@ -945,7 +945,7 @@ describe('the run lifecycle', () => {
     const egress = fakeEgress()
     for (const path of held) egress.files.set(path, { body: new TextEncoder().encode('brief') })
     const cwd = mkdtempSync(join(tmpdir(), 'runner-nofiles-'))
-    for (const [rel, text] of [['inputs/old.txt', 'gone'], ['outputs/old/answer.txt', 'gone'], ['scratch.txt', 'S']]) {
+    for (const [rel, text] of [['inputs/old.txt', 'gone'], ['outputs/old/answer.txt', 'gone'], ['scratch.txt', 'S']] as const) {
       mkdirSync(join(cwd, rel, '..'), { recursive: true })
       writeFileSync(join(cwd, rel), text)
     }

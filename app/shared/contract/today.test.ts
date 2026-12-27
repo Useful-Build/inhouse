@@ -207,7 +207,7 @@ describe('a full result at realistic lengths, in other scripts', () => {
   const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
   const ACCENTED: Record<string, string> = { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', n: 'ñ', c: 'ç', A: 'Á', E: 'É', O: 'Ó' }
   /** Every vowel accented (two bytes each): more accents than any Latin-script language writes. */
-  const accented = (t: string) => t.replace(/[aeiouncAEO]/g, ch => ACCENTED[ch])
+  const accented = (t: string) => t.replace(/[aeiouncAEO]/g, ch => ACCENTED[ch] ?? ch)
   /** Every letter a three-byte character, at the English length: CJK text says the same in fewer characters, so this is over what it takes. */
   const cjk = (t: string) => t.replace(/[A-Za-z]/g, '検')
   const item = (text: (t: string) => string) => ({

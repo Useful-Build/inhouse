@@ -27,5 +27,5 @@ export function renderStmt(s: Stmt): string {
   if (s.sql.split("'").some((seg, i) => i % 2 === 1 && seg.includes('?'))) throw new Error('renderStmt: a ? inside a quoted string')
   const pieces = s.sql.split('?')
   if (pieces.length - 1 !== s.params.length) throw new Error(`renderStmt: ${pieces.length - 1} placeholders, ${s.params.length} params`)
-  return pieces.map((p, i) => (i === 0 ? p : sqlLiteral(s.params[i - 1]) + p)).join('').trim() + ';'
+  return pieces.map((p, i) => (i === 0 ? p : sqlLiteral(s.params[i - 1]!) + p)).join('').trim() + ';'
 }

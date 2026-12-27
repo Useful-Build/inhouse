@@ -18,7 +18,7 @@ function installScript(): string {
     .split('\n')
     .filter((l) => l.startsWith('RUN ') && l.includes('npm ci --omit=dev'))
   if (blocks.length !== 1) throw new Error(`expected one RUN block with npm ci --omit=dev, found ${blocks.length}`)
-  return blocks[0].slice('RUN '.length)
+  return blocks[0]!.slice('RUN '.length)
 }
 
 const dirs: string[] = []

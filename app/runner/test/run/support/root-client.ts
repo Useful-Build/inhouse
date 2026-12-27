@@ -277,7 +277,9 @@ export function heldRunTimeout() {
     /** Fires the one armed run timeout. */
     fire() {
       if (armed.size !== 1) throw new Error(`expected one armed run timeout, found ${armed.size}`)
-      const [[handle, fn]] = [...armed]
+      const first = [...armed][0]
+      if (!first) throw new Error('expected one armed run timeout')
+      const [handle, fn] = first
       armed.delete(handle)
       fn()
     },

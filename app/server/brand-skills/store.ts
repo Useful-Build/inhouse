@@ -190,7 +190,7 @@ export async function saveSkill(db: SkillDatabase, input: SkillInput, at: At, { 
       ).bind(id, s.name, s.description, s.body, at.actorId, at.nowMs, at.actorId, at.nowMs, stamp, s.name, at.actorId, at.actorId, BRAND_PRIVATE_SKILLS_MAX, at.actorId, id, bytes, BRAND_SKILLS_BYTES_MAX),
       auditStmt(db, at, { action: 'brand_skill.created', skillId: id }, id, stamp),
     ])
-    if (made.meta.changes > 0) return { ok: written(made, 'saveSkill'), created: true }
+    if (made && made.meta.changes > 0) return { ok: written(made, 'saveSkill'), created: true }
     if (!(await isActivePerson(db, at.actorId))) return { refused: 'inactive' }
     // The same name raced this one in (the caller saves again to change it), or the person has 10 private skills.
     if (await readByName(db, s.name)) return { refused: 'conflict' }
@@ -209,7 +209,7 @@ export async function saveSkill(db: SkillDatabase, input: SkillInput, at: At, { 
     ).bind(s.description, s.body, at.actorId, at.nowMs, stamp, before.id, before.rev, at.actorId, at.actorId, at.actorId, before.id, bytes, BRAND_SKILLS_BYTES_MAX),
     auditStmt(db, at, { action: 'brand_skill.changed', skillId: before.id }, before.id, stamp),
   ])
-  if (changed.meta.changes > 0) return { ok: written(changed, 'saveSkill'), created: false }
+  if (changed && changed.meta.changes > 0) return { ok: written(changed, 'saveSkill'), created: false }
   // Refused: a departed actor first, then a change that came in meanwhile (a share bumps the rev), then size.
   if (!(await isActivePerson(db, at.actorId))) return { refused: 'inactive' }
   const now = await readById(db, before.id)
@@ -243,7 +243,7 @@ export async function deleteSkill(db: SkillDatabase, i: { id: string; ifRev: num
     auditStmt(db, at, { action: 'brand_skill.deleted', skillId: i.id }, i.id, stamp),
     db.prepare('DELETE FROM brand_skills WHERE id = ? AND req_id = ?').bind(i.id, stamp),
   ])
-  if (stamped.meta.changes > 0) return { ok: written<BrandSkillListed>(stamped, 'deleteSkill') }
+  if (stamped && stamped.meta.changes > 0) return { ok: written<BrandSkillListed>(stamped, 'deleteSkill') }
   // Refused: an unknown id first, then who may delete it, then the row as it is now.
   const row = await readById(db, i.id)
   if (!row) return { refused: 'not_found' }
@@ -273,7 +273,7 @@ export async function setSkillVisibility(db: SkillDatabase, i: { id: string; vis
     ).bind(i.visibility, stamp, i.id, i.ifRev, i.visibility, i.visibility, at.actorId, i.visibility, BRAND_TEAM_SKILLS_MAX, i.id, BRAND_SKILLS_RUN_MAX, i.id, BRAND_SKILLS_BYTES_MAX, i.visibility, BRAND_PRIVATE_SKILLS_MAX),
     auditStmt(db, at, { action: i.visibility === 'team' ? 'brand_skill.shared' : 'brand_skill.unshared', skillId: i.id }, i.id, stamp),
   ])
-  if (changed.meta.changes > 0) return { ok: written<BrandSkillListed>(changed, 'setSkillVisibility') }
+  if (changed && changed.meta.changes > 0) return { ok: written<BrandSkillListed>(changed, 'setSkillVisibility') }
   // Refused: an unknown id first, then who may share it, then already so at that rev (nothing to do), then no maker to
   // take it back to, else a conflict.
   const row = await readById(db, i.id)

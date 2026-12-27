@@ -287,7 +287,7 @@ export const PATTERN_ROWS: [RegExp, SettingRow][] = [
 
 /** The row of a settings key, or null when it isn't a setting (see `settingSpec` in settings.ts). */
 export function settingRow(key: string): SettingRow | null {
-  if (Object.hasOwn(EXACT_ROWS, key)) return EXACT_ROWS[key]
+  if (Object.hasOwn(EXACT_ROWS, key)) return EXACT_ROWS[key] ?? null
   for (const [re, row] of PATTERN_ROWS) if (re.test(key)) return row
   return null
 }

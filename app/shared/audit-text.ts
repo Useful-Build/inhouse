@@ -127,7 +127,7 @@ const GUARDRAIL: Record<string, string> = {
 const NOT_TOLD = 'it affects a customer'
 const guardrailWords = (guardrail: string, op: WriteOperationKey): string | undefined =>
   op === OWN_OPERATION && guardrail === 'money' ? 'it commits the brand to a purchase' : guardrail === 'customer' && isCeilingOperation(op) && operationData(op).customerNotTold ? NOT_TOLD : GUARDRAIL[guardrail]
-const LAPSED: Record<string, string> = {
+const LAPSED = {
   paused: 'the agent was paused', restore_hold: 'the brand’s data was being restored', expired: 'no one answered in 7 days',
   over_ceiling: 'this kind of action is turned off', policy_changed: 'the rules changed', account_changed: 'the tool’s connection changed',
   asker_removed: 'the person who asked left the team', approver_not_allowed: 'the approver can no longer approve it',
@@ -138,13 +138,13 @@ const LAPSED: Record<string, string> = {
   over_limit: 'it’s over the limit set in Settings',
   step_stopped: 'a step before it didn’t finish',
   stopped: 'what was already on its way still finishes',
-}
-const NEEDS_CHECK: Record<string, string> = {
+} as const
+const NEEDS_CHECK = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',
   bad_result: 'the answer couldn’t be read', stale: 'it was sending for too long',
   restore: 'the brand’s data was restored from a backup, and it may have gone out since',
   part: 'only part of it was done',
-}
+} as const
 /** Why a send failed, from the hub's closed codes; any other code says the tool couldn't do it. */
 const FAILED: Record<string, string> = {
   not_configured: 'writing to the tool isn’t set up', paused: 'the tool is paused', credentials_rejected: 'the tool refused the sign-in',

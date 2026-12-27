@@ -55,7 +55,7 @@ export function settingSpec(key: string): SettingSpec | null {
 
 /** One example key per key pattern of settings-table.ts (`PATTERN_ROWS`), in its order. */
 const PATTERN_EXAMPLES = ['tm:fable:effort', 'tm:fable:on', 'l:returns', 'a:0'] as const
-if (PATTERN_EXAMPLES.length !== PATTERN_ROWS.length || PATTERN_ROWS.some(([re], i) => !re.test(PATTERN_EXAMPLES[i]))) {
+if (PATTERN_EXAMPLES.length !== PATTERN_ROWS.length || PATTERN_ROWS.some(([re], i) => !re.test(PATTERN_EXAMPLES[i]!))) {
   throw new Error('settings.ts: PATTERN_EXAMPLES must name one key per PATTERN_ROWS entry, in order')
 }
 
@@ -78,7 +78,7 @@ const SETTING_LABELS: Record<string, string> = {
 
 /** A key's readable name: the page's label for an exact key, a described one for a key pattern, else null. */
 export function settingLabel(key: string): string | null {
-  if (Object.hasOwn(SETTING_LABELS, key)) return SETTING_LABELS[key]
+  if (Object.hasOwn(SETTING_LABELS, key)) return SETTING_LABELS[key] ?? null
   let m = /^tm:([^:]+):effort$/.exec(key)
   if (m) return `Effort for ${m[1]}`
   if ((m = /^tm:([^:]+):on$/.exec(key))) return `Model ${m[1]}`

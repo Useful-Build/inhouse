@@ -117,7 +117,7 @@ describe('headlineOf (failure 6)', () => {
     // A percent takes the words of the measure whose own range holds it.
     const rule = kind.of === 'percent' ? [kind, ...(kind.or ?? [])].find(r => r.words === h.words)! : kind
     expect(rule, `${key} ${h.words}`).toBeDefined()
-    expect(h.figure).toMatch('decimals' in rule ? [/^-?\d+%$/, /^-?\d+(\.\d)?%$/, /^-?\d+(\.\d{1,2})?%$/][rule.decimals] : /^\d{1,3}(,\d{3})*$/)
+    expect(h.figure).toMatch('decimals' in rule ? ([/^-?\d+%$/, /^-?\d+(\.\d)?%$/, /^-?\d+(\.\d{1,2})?%$/][rule.decimals] ?? /^-?\d+(\.\d+)?%$/) : /^\d{1,3}(,\d{3})*$/)
     const shown = Number(h.figure!.replace(/[,%]/g, ''))
     expect(Math.abs(shown - number!)).toBeLessThanOrEqual('decimals' in rule ? 0.501 / 10 ** rule.decimals : 0)
     expect(number!).toBeGreaterThanOrEqual(rule.min)
