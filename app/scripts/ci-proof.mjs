@@ -30,7 +30,7 @@
 // proving run skipped them only when its change reaches none of the image's inputs, so this tree's inputs are its base
 // tree's, which main's runs (or this proof's own base) already built and probed; nightly.yml probes main's image each
 // night either way. What reuse gives up is the queue's backstop for an input the derivation misses.
-// Every event may be proven by a PR run, but only REUSE_EVENTS may skip on one: a PR run's e2e shard builds its preview.
+// Every event may be proven by a PR run, but only REUSE_EVENTS may skip on one: a PR run is what later runs are proven by.
 //
 // On a miss it also asks whether a PR run already listed the base's test ids (`idsRun`): a passed PR run whose merge
 // commit has exactly the base's tree ran the base's own code, its ci.yml and collector included, so its test-ids are the
