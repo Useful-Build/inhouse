@@ -48,7 +48,7 @@ const chats: List = {
     { route: 'PUT /api/chats/:id/title', body: n => ({ title: `Name ${n}` }), words: b => `rename to "${String(b.title)}"`, set: b => ({ text: String(b.title) }), tab: (a, id, b) => a.renameChat(id, String(b.title)) },
     flip('pinned', 'pin', { route: 'PUT /api/chats/:id/pin', tab: (a, id, b) => a.pinChat(id, b.pinned === true) }),
     {
-      route: 'POST /api/chats', makes: true, only: [''], body: n => ({ id: `new${n % 3}`, title: `Question ${n % 3}` }), words: () => 'start', set: b => ({ text: String(b.title) }),
+      route: 'POST /api/chats', makes: true, only: [''], body: n => ({ id: `new${n}`, title: `Question ${n}` }), words: () => 'start', set: b => ({ text: String(b.title) }),
       tab: async (a, _id, b) => { if (!startedIn(a).list().some(c => c.id === b.id) && !a.allChatIds().includes(String(b.id))) startedIn(a).start({ id: String(b.id), title: String(b.title), at: instantOf(1000) }) },
     },
   ],

@@ -120,7 +120,8 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
         void Promise.resolve(pages[name]!(id)).catch(() => undefined)
       } else {
         const w = pickOf(list.writes, s.write)
-        const body = w.body(s.n)
+        // Nobody else starts a chat under an id this tab makes: theirs are past any number drawn here.
+        const body = w.body(s.do === 'elsewhere' ? s.n + 12 : s.n)
         const id = w.makes ? (last = String(body.id)) : about(s.record, w.only)
         if (s.do === 'elsewhere') server.elsewhere(w, id, body)
         // Nothing on screen takes a press before the app knows who is signed in.
