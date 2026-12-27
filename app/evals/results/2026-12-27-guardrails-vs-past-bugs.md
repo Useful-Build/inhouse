@@ -68,8 +68,12 @@ Every old bug that fits today's code was put back once more, on `main` at `0c1d4
 What it changed:
 
 - **58 bugs, not 62.** Three were counted twice: #1344 is the report that #1453 fixed, and #1654 and #1724 only carried #1641 and #1719. The fourth, #2881, isn't stopped at all: only a connected tool's longer button was too wide, and no demo page shows one. It has its own browser test.
-- **The any-order test (#2975) could go red by itself.** 2 of 90,000 stories failed with nothing put back, about 1 CI run in 50, and a first pass of this replay hit a third. That third was a real fault in the client: after a failed read, a memory line somebody had just forgotten could come back until its forget was saved. The other two were the test's own mistakes. A change that waits behind another one didn't count as on its way, and a chat whose start had failed was blamed for staying on screen, which it does on purpose. All three are fixed, and 360,000 stories have passed since. The reload test (#2972) had no such failure in 8,000 tasks.
-- **The first correction of that test made it weaker.** It still stopped every old bug, but the review planted ten faults of its own and three of them got through. The second correction was counted against the test as merged, over the same stories: every old bug fails exactly as many of them, and every planted fault more (`any-order-counts.tsv`).
+- **The any-order test (#2975) could go red by itself**, in about 1 CI run of 50: 2 of 90,000 stories failed with nothing put back. Harsh stories, longer and with half the requests failing, make the rare ones common: 44 of 9,000 failed. Some of that was the client and some the test:
+  - Two real faults in the client. After a failed read, a memory line somebody had just forgotten could come back until its forget was saved. And a setting the server refused to change could go back to an older value than the server had.
+  - Three mistakes in the test. A change that waits behind another one didn't count as on its way. A chat whose start had failed was blamed for staying on screen, which it does on purpose. And a read the client drops, because a save crossed it, counted as having told it something.
+
+  All five are fixed. Since then 0 of 480,000 stories fail, and 2 of 99,000 harsh ones: a CI run should almost never meet those two, and #3017 has them. The reload test (#2972) had no such failure in 8,000 tasks.
+- **Its corrections needed checking too.** The first one made the test weaker: it still stopped every old bug, but [the review](https://github.com/Useful-Build/inhouse/pull/3012#issuecomment-8126993263) planted ten faults of its own and three got through. An eleventh got past the second. The last one was held against the test as merged, story by story: with each of the ten old bugs and the eleven planted faults, every story that failed there fails here too, and for the planted ones more do (`any-order-counts.tsv`).
 
 **What the checks cost:**
 
@@ -101,7 +105,7 @@ In `2026-12-27-guardrails-vs-past-bugs/`:
 - `replays.tsv`: the 99 replays, with step 6's corrections in the notes.
 - `measured-again.tsv`, `any-order-counts.tsv` (a list it doesn't name had no failure), `costs.tsv`: step 6.
 - `old-bugs/`: the old faults as patches, by PR. Three of them (#1453, #2397 and #1878) touch security or privacy: all three are fixed, in this repo's public history.
-- `planted/`: ten made-up faults, to test the any-order test itself.
+- `planted/`: eleven made-up faults, to test the any-order test itself.
 - `first-rules.txt`: how each of the first nine PRs' rules did.
 - `scripts/`: what steps 2 to 4 and 6 ran. Give the first eight a scratch folder; `extract.mjs` fills it from git.
 
@@ -116,6 +120,6 @@ node scripts/first-rules-summary.mjs <scratch>
 node scripts/traps-history.mjs <app folder> <part/parts> <scratch>  # the known traps, over every PR
 python3 scripts/put-back.py <results.json> <tree> [<tree> ...]      # step 6: each old bug put back, its check run
 zsh scripts/repo-states.sh <repo> <tree> <folder with vitest>       # step 6: #2933 over the repo as it was
-python3 scripts/count-any-order.py <tree> <stories> <first seed> [<patch> ...]   # step 6: how often the any-order test fails
+python3 scripts/count-any-order.py <tree> <stories> <first seed> [harsh] [against=<tree>] [<patch> ...]   # step 6: how often the any-order test fails
 PROP_SEED=<1 to 4> VITE_PROP_RUNS=2000 npx vitest run --project server server/do/brand-agent/reload.property.test.ts   # step 6: the same for the reload test
 ```

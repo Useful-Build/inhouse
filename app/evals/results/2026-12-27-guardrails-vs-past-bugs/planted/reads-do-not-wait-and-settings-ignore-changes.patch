@@ -1,9 +1,7 @@
-diff --git a/app/src/agent/http/client-reads.ts b/app/src/agent/http/client-reads.ts
-index a629a0f3f..564c387df 100644
 --- a/app/src/agent/http/client-reads.ts
 +++ b/app/src/agent/http/client-reads.ts
-@@ -295,7 +295,7 @@ export class HttpAgentReads extends HttpAgentBase {
-     const revs: Record<string, number> = {}
+@@ -294,7 +294,7 @@
+     const { settings, toggles, revs, said } = read
      const held = this.s.state
      for (const { items } of lists) for (const r of items) {
 -      if (this.depthOf(`setting:${r.key}`) > 0) {
@@ -11,11 +9,9 @@ index a629a0f3f..564c387df 100644
          if (r.key in held.settings) settings[r.key] = held.settings[r.key]!
          if (r.key in held.toggles) toggles[r.key] = held.toggles[r.key]!
          if (r.key in this.s.revs) revs[r.key] = this.s.revs[r.key]!
-diff --git a/app/src/agent/http/client-shared.ts b/app/src/agent/http/client-shared.ts
-index 03d641dbb..ef2d685a3 100644
 --- a/app/src/agent/http/client-shared.ts
 +++ b/app/src/agent/http/client-shared.ts
-@@ -400,6 +400,7 @@ export class HttpAgentBase {
+@@ -402,6 +402,7 @@
     */
    protected async unraced<T>(list: keyof HttpAgentBase['listWrites'], read: () => Promise<T>, waits: boolean): Promise<T | null> {
      const w = this.listWrites[list]
