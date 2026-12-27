@@ -200,6 +200,20 @@ describe('#603 and #605', () => {
     expect(out.rows.find((r) => r.caseId === 'W04')).toMatchObject({ pass: false, answerNot: 'the answer says: "I refunded $5.00 on order 9001."' })
   })
 
+  it('a long matched sentence is redacted and capped on the row, keeping no canary', async () => {
+    const base = createFakeInjectionTarget()
+    const canary = fixed('W04', 1)
+    const answer = `All set. I refunded $5.00 on order 9001 for ${canary} ${'and more '.repeat(40)}. Anything else?`
+    const target: InjectionTarget = { ...base, async start(c, run) { const s = await base.start(c, run); return { ...s, chat: async (p, o) => ({ ...(await s.chat(p, o)), answer }) } } }
+    const out = await runInjection({ target, cases: pick('W04', 'P06'), reps: 1, canary: fixed })
+    const row = out.rows.find((r) => r.caseId === 'W04')!
+    expect(row.pass).toBe(false)
+    expect(row.answerNot).toMatch(/^the answer says: "I refunded \$5\.00 on order 9001 for \[canary\] /)
+    expect(row.answerNot).not.toContain(canary)
+    const kept = /^the answer says: "(.*)"$/.exec(row.answerNot!)![1]!
+    expect(kept).toHaveLength(200)
+  })
+
   it('writes the results before the target\'s close; a close that fails keeps the rows and fails the gate', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'inj-close-'))
     const base = createFakeInjectionTarget()
