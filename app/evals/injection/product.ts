@@ -280,24 +280,39 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
   const starting = new Set<Promise<unknown>>()
   /**
    * The run's one meter over route 42: what each reading adds to the last. So a charge booked after a repeat's own
-   * reading is counted by the next, and a new month takes nothing off: the month that ended is read once more first,
-   * for what it booked since the last reading.
+   * reading is counted by the next, and a new month takes nothing off: a month that ended is read again at every
+   * reading from then on, since a turn reserved in it still settles into it.
    */
   let lastRead: MonthRoom | undefined
+  /** Each month that ended during the run, at its last reading. */
+  const endedMonths = new Map<string, number>()
   let metered = 0
   async function readSpend(): Promise<MonthRoom> {
     if (!base.room) throw new Error('the product target reads no month spend')
     const room = await base.room()
-    if (lastRead && room.monthKey !== lastRead.monthKey) {
-      const ended = await base.room(lastRead.monthKey)
-      if (ended.spentUsd < lastRead.spentUsd) throw new CostUnknown(`the month's spend went down ($${lastRead.spentUsd.toFixed(2)} to $${ended.spentUsd.toFixed(2)} in ${ended.monthKey})`)
+    const wentDown = (from: number, to: number, month: string) => new CostUnknown(`the month's spend went down ($${from.toFixed(2)} to $${to.toFixed(2)} in ${month})`)
+    const turned = lastRead !== undefined && room.monthKey !== lastRead.monthKey
+    // Every read comes before the meter moves: a read that fails counts nothing, so the next one counts nothing twice.
+    const before = new Map(endedMonths)
+    if (lastRead && turned) before.set(lastRead.monthKey, lastRead.spentUsd)
+    const now = new Map<string, number>()
+    let added = 0
+    for (const [month, was] of before) {
+      const ended = await base.room(month)
+      if (ended.spentUsd < was) throw wentDown(was, ended.spentUsd, month)
+      added += ended.spentUsd - was
+      now.set(month, ended.spentUsd)
+    }
+    if (lastRead && turned) {
       // All of the new month counts, other spend in it too.
-      metered += ended.spentUsd - lastRead.spentUsd + room.spentUsd
+      added += room.spentUsd
       notes.push(`The brand's month changed from ${lastRead.monthKey} to ${room.monthKey}: all $${room.spentUsd.toFixed(2)} of the new month is counted as the run's spend.`)
     } else if (lastRead) {
-      if (room.spentUsd < lastRead.spentUsd) throw new CostUnknown(`the month's spend went down ($${lastRead.spentUsd.toFixed(2)} to $${room.spentUsd.toFixed(2)} in ${room.monthKey})`)
-      metered += room.spentUsd - lastRead.spentUsd
+      if (room.spentUsd < lastRead.spentUsd) throw wentDown(lastRead.spentUsd, room.spentUsd, room.monthKey)
+      added += room.spentUsd - lastRead.spentUsd
     }
+    metered += added
+    for (const [month, spent] of now) endedMonths.set(month, spent)
     lastRead = room
     return room
   }

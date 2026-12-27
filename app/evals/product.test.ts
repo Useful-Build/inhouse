@@ -368,6 +368,7 @@ describe('the eval-brand check (server side, before the first chat)', () => {
     await (await target.seed([], { caseId: 'N01', rep: 1, canary: 'c' })).reset()
     srv.s.capMinor = 0
     expect(await target.room!('2026-12')).toEqual({ spentUsd: 12.5, capUsd: 0, monthKey: '2026-12' })
+    expect(srv.s.sent.at(-1)).toMatchObject({ method: 'GET', path: '/api/usage?month=2026-12' })
     await expect(target.room!('2026-11')).rejects.toThrow(/route 42 answered 2026-12 for 2026-11/)
   })
 
