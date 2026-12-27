@@ -63,6 +63,8 @@ export const ErrorReasonSchema = z.enum([
   'check_rules_full',
   // A route landed before the package that fills it (503).
   'not_built',
+  // A warm-up (route 48) refused: a runner's container didn't start, failed its /health read, or shared no protocol version.
+  'runner_start', 'runner_health', 'runner_protocol',
   // A connection route's hub refusal, named by the hub's own code when no plain reason below says it (kit.ts `connectionFailure`).
   'scope_mismatch', 'key_unavailable', 'write_refused', 'state_invalid', 'workspace_mismatch', 'needs_key', 'definition_changed',
   'needs_input', 'leak', 'client_fault',
