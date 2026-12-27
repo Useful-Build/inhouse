@@ -171,7 +171,7 @@ const webServers = [
 ]
 
 // Playwright workers per run, 1 unless E2E_WORKERS says more (1 to 4; any other value stops the run, so a typo can't pass as 1).
-// The default is what every run has used; a targeted run (.github/workflows/targeted.yml `workers`) trials more. One count
+// ci.yml runs 2 in its e2e shards and 3 in its visual job; a targeted run (.github/workflows/targeted.yml `workers`) takes its own. One count
 // covers every project in the run, so a run of the demo's quarters can't give the visual project fewer than the rest.
 const workers = (() => {
   const v = process.env.E2E_WORKERS

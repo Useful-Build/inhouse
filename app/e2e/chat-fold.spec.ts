@@ -202,14 +202,17 @@ test('a question answered leaves the thread for its turn\'s steps with the answe
   await question.getByRole('button', { name: 'Keep it in this task', exact: true }).click()
   await expect(question).toHaveCount(0)
   await expect(log(page).locator('[data-question]')).toHaveCount(0)
-  const row = rowOf(page, 'Before I go ahead, I have one question for you.')
-  await foldedIn(row, `Asked you: ${asked}`, 'You answered: Keep it in this task')
+  // The answer resumes in the same run, and its reply folds the lead-in line into the steps: the row is the one with the
+  // reply, once it's there.
+  const reply = "Got it. I'll keep the stock summary here in this task."
+  await expect(log(page)).toContainText(reply, { timeout: 20_000 })
+  await foldedIn(rowOf(page, reply), `Asked you: ${asked}`, 'You answered: Keep it in this task')
   await page.screenshot({ path: test.info().outputPath('fold-question-1440.png') })
 
   await page.reload()
-  await expect(log(page)).toContainText('Before I go ahead, I have one question for you.')
+  await expect(log(page)).toContainText(reply)
   await expect(log(page).locator('[data-question]')).toHaveCount(0)
-  await foldedIn(rowOf(page, 'Before I go ahead, I have one question for you.'), `Asked you: ${asked}`, 'You answered: Keep it in this task')
+  await foldedIn(rowOf(page, reply), `Asked you: ${asked}`, 'You answered: Keep it in this task')
 })
 
 // A card of several questions asks them one at a time in the composer and sends every answer together.
