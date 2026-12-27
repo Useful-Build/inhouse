@@ -360,8 +360,10 @@ const notThisModel = () => messagesError(403, 'permission_error', 'This turn may
 
 /**
  * A lone call whose worst case doesn't fit what's left under the cap is sent with `max_tokens` clamped to fit, down
- * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output can't
- * pass `max_tokens`; the catalogue's models think adaptively, so there is no `budget_tokens` that must stay under it).
+ * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output,
+ * thinking included, can't pass `max_tokens`). No `thinking.budget_tokens` has to stay under the clamped value: the API
+ * answers 400 to one on Claude 4.7 and later, which every catalogue model is. Anthropic docs, read 2026-12-27:
+ * platform.claude.com/docs/en/build-with-claude/extended-thinking ("only `max_tokens` is a hard limit").
  * Unclamped when it fits, isn't alone, or can't fit even at the floor: admission then decides as before. Never clamped
  * when it can run web search: `SEARCH_INPUT_ALLOWANCE` is a stated allowance for what the results add, not an upstream
  * limit, so such a call keeps its full worst case and is refused (`cap_reached`) when that doesn't fit, rather than
