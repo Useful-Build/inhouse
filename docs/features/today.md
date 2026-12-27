@@ -64,7 +64,7 @@ Today: the page frame and header (Today and New Task redesign)
             connected." (or "<Store> is connected. The first check starts within a minute or two."; in amber, what holds it and
             what to do: the agent paused, the check off or deleted, the store paused in Tools, the spending limit reached); Check stopped "The 2:00 PM check stopped early." over "Stopped
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
-            status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
+            status card's words, or "Disconnected <when>" (Store disconnected says the login expired, as the banner does); Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
             e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (short windows fit the ring
             and scroll below its floor, the open composer composes its lift with the fit scale and fits at 1280 x 720 with the

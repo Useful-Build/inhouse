@@ -449,7 +449,7 @@ Activity: a line's side sheet
   Selector: dialog named by the line (440px on the right, a bottom sheet on a phone): status ("Needs you" in amber,
             "Needs a look", "Done", "Checked") and "{day}, {time}", the title, one paragraph, one action ("Review the
             draft" or "Undo"), toggle "How your Inhouse agent worked it out", Close
-  Expected: the open row is selected; the paragraph joins why, result and who in plain words, with no timings, costs or
+  Expected: a skipped read names the tool whose updates may be missing. The open row is selected; the paragraph joins why, result and who in plain words, with no timings, costs or
             the word "trace"; Review the draft closes the sheet and opens the review window on that draft, and closing
             that window gives focus back to the row; Undo takes the change back; the steps toggle lists plain step
             sentences (at least one line shows them); Escape or Close gives focus back to the row
@@ -612,7 +612,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             link is told "Ask Sam to connect tools." (the active Admins by first name; "Ask an admin" when none is known) and gets no field. An Admin runs every step (routes 160 to
             171), and an Admin's sign-in comes back to the brand's host. The demo walks the same flow on sample data
             (agent/mock-connections.ts) and stops short of a real sign-in: a catalog tool from its row, or a pasted
-            address, is found as a sign-in with nothing asked of it (no request leaves the app), the found step says
+            address, normally offers sign-in without a request leaving the app. Try the invented addresses
+            `keyhaven.example/mcp` for the key form, `appvale.example/mcp` to register an app,
+            `openmere.example/mcp` to connect without a login and `offline.quillbay.example/mcp` for a refusal.
+            The sign-in step says
             "This is a demo, so Continue skips the sign-in and connects sample data." (`[data-demo-signin]`), Continue
             goes on to the tools without opening any page, the first connect takes the safe defaults as above (three
             sample reads Always allowed, three changes Ask each time; nothing is trusted with other tools' data until
@@ -901,8 +904,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             answers route 165 at the browser in connect-ui.spec.ts (the real round trip is e2e/real/m4-flow.spec.ts for
             the team and e2e/api/connections.spec.ts for an Admin, on the brand's host); the built connector card's
             "How" row still reads as if the connector were yet to be written (its copy is a decision for the team); the
-            page shows no account name ("Signed in as": no route carries it); no demo (D3, M4-U2b adds its behavior):
-            the demo's calls are refused; the trust choice has no real-build spec (the test build reaches no catalog
+            page shows no account name ("Signed in as": no route carries it); the demo answers locally on invented data; the trust choice has no real-build spec (the test build reaches no catalog
             address; the leak guard itself is server/egress's tests)
 
 Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
@@ -1432,7 +1434,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
             ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask Sam to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
-            allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
+            allow (an Admin can edit levels and trust before Check now); Larkdesk is marked "members can
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
             demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline's connect
             failed (the login server refused the sign-in): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
@@ -1446,9 +1448,13 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             The page's own steps work on Larkdesk for an Admin: its Sign-in line says when it signed in (11 days ago)
             and its App row shows a sample Client ID; the pencil saves a new name and what it's for, Check now says
             what changed, Replace app moves it to Sign in again and the sign-in brings it back, and the search filters
-            its Permissions. Once one of these changes Larkdesk the demo keeps its copy (until Reset demo), and from then
-            on its levels and trust save too
-  Covered:  src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
+            its Permissions. The demo keeps edits until Reset demo.
+            In Check failed, Quillbay needs a new login. Its Permissions tab folds 60 reads and 59 changes,
+            including blocked deletes, and lists one rejected tool separately. Sign in again keeps the levels.
+  Covered:  e2e/states.ts (act-tool-quillbay, act-tool-quillbay-permissions and pop-connect-*),
+            src/screens/tools/connect/demo.test.ts (key and open addresses), src/agent/mock.connections.test.ts
+            (the four address outcomes, renewing Quillbay and editing fresh samples),
+            src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
             sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
             tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk

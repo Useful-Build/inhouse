@@ -488,6 +488,31 @@ export const STATES: UiState[] = [
   // Stage 1 M4-U2b (D3: the demo shows what a brand's people see): the changed tool's page (one notice), one being set up, the card for a
   // write on an unreviewed tool in its chat, that chat's steps with a script's step opened, and what the demo says when it couldn't
   // read the tools connected by address. The Tools list above (act-tools) lists both tools.
+  page_('act-tool-quillbay', 'Check failed', '#/tools/mcp:quillbay', "Quillbay's sign-in ended", true),
+  {
+    name: 'act-tool-quillbay-permissions', scenario: 'Check failed', hash: '#/tools/mcp:quillbay', ready: "Quillbay's sign-in ended", a11y: true,
+    act: async page => {
+      await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Show all 60', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Show all 59', exact: true })).toBeVisible()
+      await pointerAway(page)
+    },
+  },
+  ...([
+    ['key', 'keyhaven.example', '#connect-key'],
+    ['app', 'appvale.example', '[data-redirect-address]'],
+    ['open', 'openmere.example', '[data-connected]'],
+    ['refused', 'offline.quillbay.example', '[data-connect-notice]'],
+  ] as const).map(([step, host, selector]): UiState => ({
+    name: `pop-connect-${step}`, scenario: 'Normal', hash: '#/tools', ready: 'Not connected', a11y: true,
+    act: async page => {
+      await page.getByRole('button', { name: 'Connect a tool', exact: true }).click()
+      await page.getByRole('textbox', { name: 'Address', exact: true }).fill(`https://${host}/mcp`)
+      await page.getByRole('button', { name: 'Check the address', exact: true }).click()
+      await expect(page.getByRole('dialog').locator(selector)).toBeVisible()
+      await pointerAway(page)
+    },
+  })),
   page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', 'One tool is waiting for a check', true),
   page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline didn't connect", true),
   // Connected, with its tools left out of the agent's list (too many to check at once): the one notice and Choose tools.

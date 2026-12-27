@@ -163,7 +163,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
         </div>
       </div>
       {/* Its edges fade while there's more; a request the arrows reach stops clear of the fade. */}
-      <section ref={pane} tabIndex={-1} aria-label="Requests" className={cn('mt-2 flex min-w-0 flex-1 flex-col outline-none', !phone && 'min-h-0 scroll-fade scroll-py-10 overflow-y-auto scrollbar-soft')}>
+      <section ref={pane} tabIndex={-1} aria-label="Requests" className={cn('mt-2 flex min-w-0 flex-1 flex-col outline-none', !phone && 'min-h-0 scroll-fade scroll-py-10 overflow-y-auto')}>
         {asks.state === 'error' && <div className={COLUMN}><LoadError what="what your Inhouse agent asked you" error={asks.error ?? 'unknown'} onRetry={asks.retry} /></div>}
         {/* Out of reach, not dimmed, for the moment a double press takes. One flat list, the cards out of sight too: a card that leaves or changes section is still the same card, with what it knows. */}
         <div className={cn(COLUMN, 'grid grid-cols-1 gap-4 pb-10 lg:grid-cols-2')}>
