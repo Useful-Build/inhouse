@@ -91,6 +91,7 @@ export default function PdfView({ fileId, name, preview = false, source }: { fil
   const [ref, width] = useWidth()
   const [doc, setDoc] = useState<{ pages: number; ratio: number } | null>(null)
   const [locked, setLocked] = useState(false)
+  const [damaged, setDamaged] = useState(false)
   const [page, setPage] = useState(1)
   // A step names its page until the reader scrolls: the last pages can share one screen, where the scroll alone can't
   // tell them apart and Next would never reach the end.
@@ -114,6 +115,7 @@ export default function PdfView({ fileId, name, preview = false, source }: { fil
   const resized = useEffectEvent(() => { if (stepped.current) showPage(page, 'auto'); else follow() })
   useEffect(() => { resized() }, [width])
   if (file.state === 'failed') return <Failed what={preview ? 'slides' : 'PDF'} onRetry={file.retry} />
+  if (damaged) return <Failed what={preview ? 'slides' : 'PDF'} />
   if (locked) return <Centered>This PDF has a password. Download it to open it.</Centered>
   const shown = doc ? Math.min(doc.pages, PDF_PAGES_SHOWN) : 0
   return (
@@ -129,9 +131,12 @@ export default function PdfView({ fileId, name, preview = false, source }: { fil
             error={<Failed what={preview ? 'slides' : 'PDF'} />}
             onPassword={() => setLocked(true)}
             onLoadError={e => console.warn('Inhouse: could not open a PDF in the side panel.', e)}
-            onLoadSuccess={async pdf => {
-              const first = (await pdf.getPage(1)).getViewport({ scale: 1 })
-              setDoc({ pages: pdf.numPages, ratio: first.height / first.width })
+            onLoadSuccess={pdf => {
+              // A damaged PDF can open and still have no first page to read: said, or the panel would stay blank.
+              pdf.getPage(1).then(page => {
+                const first = page.getViewport({ scale: 1 })
+                setDoc({ pages: pdf.numPages, ratio: first.height / first.width })
+              }).catch((e: unknown) => { console.warn('Inhouse: could not read a PDF in the side panel.', e); setDamaged(true) })
             }}>
             {doc && Array.from({ length: shown }, (_, i) => <LazyPage key={i + 1} n={i + 1} width={width} ratio={doc.ratio} name={name} framed={preview} />)}
           </Document>
