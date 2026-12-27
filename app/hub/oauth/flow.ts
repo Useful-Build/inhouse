@@ -51,8 +51,8 @@
 //   rather than send the person through consent again for a server's bad moment.
 // - Renewal keeps the generation: the same login, so the tools' confirms still hold; a new refresh token is saved
 //   at once. `invalid_grant` ends the login (`sign_in_again`), and so does a client fault on a client we registered,
-//   which also drops that registration so the next sign-in registers again; anything else keeps it. Single flight per
-//   object.
+//   which also drops that registration so the next sign-in registers again; anything else keeps it, except a long run of
+//   2xx answers that can't be read (exceptions.ts `UNREADABLE_RENEWAL_CAP`). Single flight per object.
 // - A wider scope is always a fresh sign-in by a person: a 403 `insufficient_scope` is answered `scope_mismatch` and
 //   never refreshes, re-signs or re-sends (call.ts and the SDK's `onInsufficientScope: 'throw'`). The scopes it named
 //   are remembered on the record (`stepUp`), and the next sign-in asks for them beside the rest (MCP "step-up").
@@ -78,7 +78,7 @@ import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
 import { jsonObject, MAX_SCOPES, McpFetchRefused, scopesFrom, scopeTokens, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, withOfflineAccess, type McpCredential, type Upstream } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
-import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenType, parseGrantedScopes, renewalBackoffMs, renewalKey } from './exceptions'
+import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenType, isUnreadableRenewal, parseGrantedScopes, renewalBackoffMs, renewalKey, UNREADABLE_RENEWAL_CAP } from './exceptions'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf } from './providers'
@@ -964,11 +964,15 @@ export async function revokeSignIn(ctx: RevokeContext): Promise<boolean> {
 
 // ---------- the credential for a call (the `credentialFor` hook, sign-in path) ----------
 
-export type RenewalBackoff = { failures: number; notBeforeMs: number; code: HubErrorCode }
+/** `unreadable`: how many answers in a row couldn't be read (absent: the last failure wasn't one). */
+export type RenewalBackoff = { failures: number; notBeforeMs: number; code: HubErrorCode; unreadable?: number }
+
+/** A renewed access token and the envelope it was saved in. */
+type Renewed = { accessToken: string; token: Envelope }
 
 /** Per-SignInCore single-flight and backoff state for OAuth renewals. */
 export type RenewalTracker = {
-  inflight: Map<string, Promise<HubResult<string>>>
+  inflight: Map<string, Promise<HubResult<Renewed>>>
   backoff: Map<string, RenewalBackoff>
 }
 
@@ -981,7 +985,8 @@ export function renewed(r: ConnectionRecord, token: Envelope, refresh: Envelope)
 
 /** The grant is over (E7 ended-grant code): both tokens dropped, `sign_in_again`. A person signs in again (a new generation then). */
 export function loginEnded(r: ConnectionRecord): ConnectionRecord {
-  return { ...r, token: null, refresh: null, state: 'sign_in_again' }
+  // The card says "Sign in again": an error kept from before would sit beside it and explain nothing.
+  return { ...r, token: null, refresh: null, state: 'sign_in_again', lastError: null }
 }
 
 /**
@@ -1028,7 +1033,7 @@ export function endRenewedLogin(commit: (change: (r: ConnectionRecord) => Connec
 }
 
 /** The access token for a call, renewed first when it is expired or about to be, or the server just refused it. Never logged or answered. */
-export async function signInCredential(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: 'access_token' }>> {
+export async function signInCredential(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: 'access_token'; token: Envelope }>> {
   const ringResult = await ctx.keyring()
   if (!ringResult.ok) return err('key_unavailable')
   // The record as it is now, not as the call started: a renewal or a key rotation that landed meanwhile is read,
@@ -1048,7 +1053,7 @@ export async function signInCredential(ctx: CredentialForContext): Promise<HubRe
   // The server refused this very token (revoked, or expired before it said): it is due whatever its expiry says. A token
   // renewed since that 401 is used as it is, so calls refused together renew once.
   const refused = ctx.rejected !== undefined && sameEnvelope(r.token, ctx.rejected)
-  if (!refused && (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS)) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
+  if (!refused && (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS)) return ok({ credential: bearer(login.accessToken), cls: 'access_token', token: r.token! })
   // Expired with nothing to renew it: only a person signing in again brings it back.
   if (r.refresh === null) return endedHere(ctx, r)
   const tracker = ctx.renewal
@@ -1063,10 +1068,10 @@ export async function signInCredential(ctx: CredentialForContext): Promise<HubRe
     tracker.inflight.set(key, p)
   }
   const at = await p
-  return at.ok ? ok({ credential: bearer(at.value), cls: 'access_token' }) : at
+  return at.ok ? ok({ credential: bearer(at.value.accessToken), cls: 'access_token', token: at.value.token }) : at
 }
 
-async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: SealedLogin, ring: KeyRing, tracker: RenewalTracker, key: string): Promise<HubResult<string>> {
+async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: SealedLogin, ring: KeyRing, tracker: RenewalTracker, key: string): Promise<HubResult<Renewed>> {
   const d = r.binding.destinations
   if (d === null || d.token === null || d.authorize === null || r.refresh === null) return err('not_configured')
   // As a sign-in's start holds it, for a login made before: it ends here, with nothing sent.
@@ -1128,9 +1133,15 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
       return err('credentials_rejected')
     }
     // Kept: the old credential stays intact, and the next try backs off so repeated calls don't hammer the token endpoint.
-    const failures = (tracker.backoff.get(key)?.failures ?? 0) + 1
+    const prior = tracker.backoff.get(key)
+    const unreadable = isUnreadableRenewal(evidence) ? (prior?.unreadable ?? 0) + 1 : 0
+    if (unreadable >= UNREADABLE_RENEWAL_CAP) {
+      tracker.backoff.delete(key)
+      return endedHere(ctx, r)
+    }
+    const failures = (prior?.failures ?? 0) + 1
     const waitMs = renewalBackoffMs(failures, outcome.kind === 'retry' ? outcome.retryAfterMs : undefined)
-    tracker.backoff.set(key, { failures, notBeforeMs: ctx.nowMs + waitMs, code: outcome.code })
+    tracker.backoff.set(key, { failures, notBeforeMs: ctx.nowMs + waitMs, code: outcome.code, ...(unreadable > 0 ? { unreadable } : {}) })
     if (outcome.kind === 'client_fault') {
       // E6 / E7: a fault with our ID page or an Admin's own app keeps the connection live (the app's secret can be
       // fixed) and is shown on the record. A temporary failure never is: `lastError` is the tool-list refresh's.
@@ -1153,5 +1164,5 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
   if (!saved) return err('connect_stale')
   tracker.backoff.delete(key)
   log('signin_grant', { accountId: r.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })
-  return ok(tokens.access_token)
+  return ok({ accessToken: tokens.access_token, token: sealedToken })
 }

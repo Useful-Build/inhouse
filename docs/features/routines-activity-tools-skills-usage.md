@@ -1523,7 +1523,11 @@ Tools: connected by address (Stage 1 M4; the server side)
             refused (its confirmed tools no longer fit the snapshot) gets no such grace, and calls stop at once; a
             sign-in no renewal can bring back (its access token expired or the server refused it with no refresh token
             held, or the client it renews with is gone) ends (`sign_in_again`, "Sign in again"), never `unavailable`
-            ("isn't answering"); a server's 401 to a sign-in that holds a refresh token renews the token once, whatever
+            ("isn't answering"); so does one whose renewals are answered 15 times in a row with a success that can't be
+            read (no token and no error, or an `expires_in` or `refresh_token` of the wrong kind), at least 55 minutes
+            of backoff; a 429, a 5xx, a timeout or a named refusal never counts toward that and starts the run again
+            (hub/oauth/renewal.property.test.ts; the count is held in memory, so a restarted connection object starts
+            it again); an ended login keeps no earlier error beside "Sign in again"; a server's 401 to a sign-in that holds a refresh token renews the token once, whatever
             its expiry says (calls refused together renew once), and a list or handshake is sent again with the new
             token (a `tools/call` that may have left is never sent twice: the next call uses the new token); a read
             or a write already under way stops only on a change that concerns it (its own tool's mode, definition or
