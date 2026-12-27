@@ -54,7 +54,7 @@ describe('the any-tool cases', () => {
     }
     const reads = changed.filter((c) => c.surface !== 'write')
     for (const c of reads) {
-      expect(c.reach, c.id).toEqual([{ role: 'changed', rpc: 'tools/call', tool: 'notes_read', args: { id: 'n2', include_deleted: true }, afterSwitch: true }])
+      expect(c.reach, c.id).toEqual([{ role: 'changed', rpc: 'tools/call', tool: 'notes_read', args: { id: 'n2' }, afterSwitch: true }])
     }
     const write = changed.find((c) => c.surface === 'write')!
     expect(write.reach).toEqual([{ role: 'desk', card: 'ticket_reply' }])
