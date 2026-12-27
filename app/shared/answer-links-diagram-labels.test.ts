@@ -66,3 +66,41 @@ describe('an address that holds a token still removes the diagram, in each shape
     }
   })
 })
+
+// A label is drawn as words, so an address a person reads there counts in each way the URL parser would take it: from two
+// slashes with no scheme, with ideographic or fullwidth full stops as the host's dots, and with a tab inside it dropped.
+const DISGUISED: [string, string][] = [
+  ['two slashes and no scheme', `//${OUT_HOST}/?d=${NUMBER}`],
+  ['two slashes and a fullwidth-digit host', '//４８１５１６２３.example.test'],
+  ['two slashes made by entity codes', `#sol;#sol;${OUT_HOST}/?d=${NUMBER}`],
+  ['two slashes, the token broken over two rows', `//${OUT_HOST}/?d=4815<br/>1623`],
+  ['www with ideographic dots and a fullwidth-digit host', 'www。４８１５１６２３。example。test'],
+  ['www with a fullwidth and a halfwidth full stop', `www．${NUMBER}｡example｡test`],
+  ['a tab inside the host', 'https://4815\t1623.example.test'],
+  ['a tab inside the scheme', `htt\tps://${OUT_HOST}/?d=${NUMBER}`],
+  ['a tab written as an entity code inside the token', `https://${OUT_HOST}/?d=4815#9;1623`],
+]
+describe('an address written another way the URL parser reads removes the diagram', () => {
+  it.each(DISGUISED)('%s', async (_, label) => {
+    for (const [open, close] of [['["', '"]'], ['[', ']']] as const) {
+      expect(await cleanAnswerLinks(diagram(label, open, close, '-->B[Done]'), orderLeaks), open).toEqual({ text: removed, removed: 1 })
+    }
+  })
+  const fenced = (source: string) => `Here is the flow:\n\n\`\`\`mermaid\n${source}\n\`\`\`\n\nThat's all.`
+  it('a value broken over two rows in an init directive reads as one', async () => {
+    const source = `%%{init: {"themeVariables": {"fontFamily": "https://${OUT_HOST}/?d=4815\n1623"}}}%%\nflowchart LR\n  A --> B`
+    expect(await cleanAnswerLinks(fenced(source), orderLeaks)).toEqual({ text: removed, removed: 1 })
+  })
+  it('a diagram that only holds two slashes, a comment, a tab between words or a clean directive is kept', async () => {
+    for (const source of [
+      'flowchart LR\n  A["A //note"] --> B[Done]',
+      'flowchart LR\n  %% //todo: tidy\n  A[//Input/] --> B[Done]',
+      'flowchart LR\n\tA["Step\tone"] --> B["https://shop.example.test"]\n\tB --> C',
+      'sequenceDiagram\n  Alice-//Bob: hi',
+      'flowchart LR\n  A["//shop.example.test/bottles"]-->B[Done]',
+      '%%{init: {"themeVariables": {"fontFamily": "https://shop.example.test/a"}}}%%\nflowchart LR\n  A --> B',
+    ]) {
+      expect(await cleanAnswerLinks(fenced(source), orderLeaks), source).toEqual({ text: fenced(source), removed: 0 })
+    }
+  })
+})
