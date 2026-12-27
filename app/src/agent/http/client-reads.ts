@@ -490,8 +490,8 @@ export class HttpAgentReads extends HttpAgentBase {
   protected async readLibrarySide(deleted: boolean): Promise<LibraryFile[] | null> {
     for (let tries = 0; tries < 3; tries++) {
       await this.lanes.get('library')
-      const finished = this.libraryWritesDone
-      const read = await readLibrary(this.http, deleted)
+      let finished = this.libraryWritesDone
+      const read = await this.inTurn(deleted ? 'library, deleted' : 'library', () => { finished = this.libraryWritesDone; return readLibrary(this.http, deleted) })
       if (this.libraryWritesDone === finished && this.libraryInFlight.size === 0) return read
     }
     return null

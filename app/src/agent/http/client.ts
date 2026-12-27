@@ -434,15 +434,10 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   /** Route 62 with `deleted=1`: what the server holds as deleted replaces `gone` (so a restore sends each file's own rev), except files the live list has at a newer revision. */
   loadDeletedFiles = async (): Promise<void> => {
     try {
-      const mine = ++this.trashReads.left
       const rows = await this.readLibrarySide(true)
-      // The place opened twice: the first answer, landing last, is the older one.
-      if (rows === null || mine < this.trashReads.landed) return
-      this.trashReads.landed = mine
-      this.patch(reconcileSides(this.s.files, Object.fromEntries(rows.map(f => [f.id, f]))))
+      if (rows !== null) this.patch(reconcileSides(this.s.files, Object.fromEntries(rows.map(f => [f.id, f]))))
     } catch (e) { throw this.fail(e) }
   }
-  private readonly trashReads = { left: 0, landed: 0 }
   /** A conflict asked for a fresh read: it starts once that write has finished. */
   private libraryRelist = false
 
