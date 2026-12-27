@@ -37,6 +37,10 @@ const who = (role: 'user' | 'agent') => (role === 'user' ? 'Person' : 'Agent')
 const sentWith = (m: HistoryMessage) =>
   `${m.quote === null ? '' : `\n[Quoted with this message: ${JSON.stringify(m.quote)}]`}${m.attachments.length === 0 ? '' : `\n[Files attached: ${m.attachments.map(n => JSON.stringify(n)).join(', ')}]`}`
 
+/** A card's questions and answers, as JSON strings for the same reason. An answer shows once the whole message has. */
+const askedWith = (m: HistoryMessage) => m.questions.map(q =>
+  `Agent asked (${day(m.atMs)}): ${JSON.stringify(q.question)}\n${q.answer !== null ? `The person answered: ${JSON.stringify(q.answer)}` : q.open ? 'Not answered yet.' : 'Never answered.'}`).join('\n')
+
 const storeOf = (deps: ToolDeps, scope: ToolScope) => historyStore({ db: deps.db, chatId: scope.chatId })
 
 /** The history area's handlers (composed in ../index.ts). */
@@ -74,8 +78,12 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const chat = await storeOf(deps, scope).read(scope.memberId, chat_id, { fromPos, limit })
       if (!chat) return refusal('not_found', `No past chat of this person has chat_id "${chat_id}". Use history_search to find it.`)
       const parts = chat.messages.map(m => ({ m, ...partOf(m, m.pos === fromPos ? start : 0) }))
-      const lines = parts.map(({ m, text, readOnFrom }) =>
-        `${who(m.role)} (${day(m.atMs)}): ${text}${readOnFrom === null ? '' : `… (cut: read on with from_position ${readOnFrom})`}${sentWith(m)}`)
+      const lines = parts.map(({ m, text, readOnFrom }) => {
+        // A row that only holds a card has nothing of its own to say.
+        const said = m.text === '' && m.questions.length > 0 ? ''
+          : `${who(m.role)} (${day(m.atMs)}): ${text}${readOnFrom === null ? '' : `… (cut: read on with from_position ${readOnFrom})`}${sentWith(m)}`
+        return [said, readOnFrom === null ? askedWith(m) : ''].filter(Boolean).join('\n')
+      })
       const head = `"${chat.title}", started ${day(chat.createdAtMs)}, last ${day(chat.lastAtMs)}.`
       const body = lines.length === 0 ? 'No messages from that position.' : lines.join('\n\n')
       const more = chat.nextPos === null ? '' : `\n\nMore: call history_read with from_position ${chat.nextPos}.`
@@ -85,6 +93,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         messages: parts.map(({ m, text, readOnFrom }) => ({
           position: m.pos, role: m.role, text, ...(readOnFrom === null ? {} : { read_on_from: readOnFrom }), at: new Date(m.atMs).toISOString(),
           ...(m.quote === null ? {} : { quote: m.quote }), ...(m.attachments.length === 0 ? {} : { attachments: m.attachments }),
+          ...(m.questions.length === 0 || readOnFrom !== null ? {} : { questions: m.questions.map(q => ({ question: q.question, answer: q.answer })) }),
         })),
         next_position: chat.nextPos,
       })

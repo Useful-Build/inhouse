@@ -153,8 +153,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             the live notes (each note reads its own block, `useLiveBlock`; the thread follows the line's kind and which
             blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. A step, a part or the
             turn's end redraws the thread, but no finished answer's words are parsed again unless its own words, links or
-            diagram numbers change. They're never stored or replayed: a reload, a second tab joining late or an old
-            server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
+            diagram numbers change. They're never stored: a reload or a second tab joining late gets the words not yet
+            stored from the server's memory, with Stop, and they carry on until the turn ends; an old server
+            shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
             (a step says the work and the tool, with the tool's logo: "Reading orders in Shopify" while it runs, "Read
             orders in Shopify" once done. The store's reads take their words from their pack (`step` in `pack.ts`). A
@@ -224,7 +225,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             e2e/real/stream-words.spec.ts (at the swap frame the same first text node, height within 4 px),
             src/agent/mock.live-words.test.ts (the demo's states and words before each part),
             server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
-            to the owner's caught-up `v=2` sockets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
+            to the owner's caught-up `v=2` sockets, and the words a reloaded page gets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
             socket with no SQL or D1 write), server/egress/routes.test.ts (the live lane, 410 with the switch off; the runner touched
             at most once a minute, never awaited), runner/test/run/live.test.ts, pusher.test.ts and session.test.ts
             (frames from the SDK's deltas, the lane's batching and pause, the end before the title),
@@ -241,9 +242,9 @@ Chat: status line while it works (U-01, U-13, U-18)
   Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts; a Worker release, warm containers included:
             the live route answers 410 from the next batch, and the next message's start has no `live`) no live frame
             is sent: no line shows between
-            Send and the server's answer to it, then Getting started until the first step or the answer's stored words; a
-            reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
-            first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's
+            Send and the server's answer to it, then Getting started until the first step or the answer's stored words; a reload or a reopened chat mid-answer shows no live words for the block being written until its stored part
+            only when the server no longer holds it (it restarted or slept, no page was following when the words were
+            made, or the block passed 64,000 characters); words are streamed only for the main agent's
             text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
             not for a scripted refusal
 
@@ -642,9 +643,10 @@ Chat: side panel (desktop)
             "Not calculated" with a line under the table to open the file in Excel, only its first 50 columns read ("Showing the first 50 of N columns."), and a
             workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, as does one
             whose zip headers could make the reader unzip more than that (a local header that disagrees with the
-            central directory, a zip64 record, or an entry that claims no bytes but holds a stream; an entry written
-            with a data descriptor, as LibreOffice does, is read by its directory's sizes), and one the
-            reader can't finish in 10 s says "Couldn't load the sheet."; a PDF is its pages at the panel's width (PDF.js
+            central directory, a zip64 size that disagrees with the directory, or an entry that claims no bytes but
+            holds a non-empty stream; a zip64 size that matches the directory or fills its 32-bit sentinel, and an
+            empty deflated entry, are read, and an entry written with a data descriptor, as LibreOffice does, is read
+            by its directory's sizes), and one the reader can't finish in 10 s says "Couldn't load the sheet."; a PDF is its pages at the panel's width (PDF.js
             through react-pdf, from the file's bytes, no WebAssembly, no links or form fields, its character maps and
             standard fonts from the app's own `/pdfjs/` files), its text selectable, each page drawn as it comes near
             the view, straight on the card (a deck's slides each in a frame), the first 50 pages ("Showing the first 50
@@ -697,14 +699,15 @@ Chat: side panel (desktop)
             main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
-            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, one with no
-            stored value marked while a stored 0 stays 0, hidden sheets left out, an empty
-            sheet, a broken file, a stray cell far to the right read only to 50 columns; property: the first rows read
-            back and every row counted, from workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too
-            large zipped, unzipped or zip64, local headers that disagree with the directory, an entry that claims no
-            bytes, one written with a data descriptor read by its directory's sizes, not a zip, the reader's deadline;
-            property: the zip size read never throws), src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are
-            the file's own), src/screens/chat/panel/too-large.test.ts (a PDF over the cap isn't fetched),
+            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, one with no stored value
+            marked while a stored 0 stays 0, hidden sheets left out, an empty sheet, a broken file, a stray cell far
+            to the right read only to 50 columns; property: the first rows read back and every row counted, from
+            workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too large zipped, unzipped or a
+            mismatched zip64 size, local headers that disagree with the directory, an entry that claims no bytes,
+            zip64 extras that agree, an empty deflated entry, one written with a data descriptor read by its
+            directory's sizes, not a zip, the reader's deadline; property: the zip size read never throws),
+            src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are the
+            file's own), src/screens/chat/panel/too-large.test.ts (a PDF over the cap isn't fetched),
             src/screens/chat/markdown-links.test.ts (a saved file links only to listed hosts), src/lib/highlight.test.ts
             (fence and file names to grammars, token kinds, a long unterminated line stays plain and fast; property: the
             highlighted text is the code, every language), src/state/side-panel.test.ts (the kind of each type),
@@ -819,7 +822,8 @@ Chat: near and at the spending cap (S-45)
             runner/test/run/max-tokens.test.ts (the real CLI on a cut answer); the step sent beside its hold:
             server/do/brand-agent/admit-model.test.ts, admit-model.property.test.ts and server/egress/admit-one-call.test.ts
   Gaps:     the demo has no scenario for the near-cap failure words; a helper's call isn't clamped while a sibling holds
-            money (it waits for the sibling at admission)
+            money (it waits for the sibling at admission); a step clamped to the room stays clamped when another answer frees
+            money between the room read and its hold
 
 Chat: the model service refuses or can't measure a step
   Path:     product: any task, while the model service is refusing or not answering
@@ -1013,7 +1017,7 @@ Chat: a task in Slack (product; the demo shows one)
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
             `in_slack`), and without Edit, Regenerate, Reply and Try again. A channel task's question and a card's
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
-            instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
+            instead: a message typed here could be answered in the channel once it's on again. A channel made private, archived or shared since is taken off the picked list when Inhouse finds it closed, so the line offers a new task and Tools > Slack no longer lists it. A tab that holds the task
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
             An answer that also holds a part from a newer build (after a server rollback) is still posted: only its text is read.
             A file Inhouse refused to save is named in the answer, never a bare "Done."; a long job names at its end those
@@ -1022,8 +1026,8 @@ Chat: a task in Slack (product; the demo shows one)
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
             e2e/slack-teammate.spec.ts, e2e/ship/slack-teammate.spec.ts (the reel)
-  Gaps:     no test reaches the real Slack (live QA does). A send whose answer Slack lost is said again, so a message
-            can rarely come twice.
+  Gaps:     no test reaches the real Slack (live QA does). A message whose answer Slack lost can rarely come twice; a
+            file is looked for in the thread first, so it isn't sent twice.
 
 Chat: Google Drive and Slack stubs
   Path:     composer -> Attach -> From Google Drive; answer -> More -> Send to Slack
@@ -1912,7 +1916,9 @@ Chat: a proposed team rule
             answer is still being written, whatever came first), in the exact words that would be saved: a change
             shows the old words, then the new, line breaks kept. Asked for again while it waits (the answer regenerated,
             a save retried), that turn shows the card of the proposal that waits, in its stored words, and an
-            earlier card of the same proposal leaves the task (Stop then Retry shows one card, not two). An Admin has Approve and Reject, the same decision as Settings > Team
+            earlier card of the same proposal leaves the task (Stop then Retry shows one card, not two). An Admin's card reserves room for
+            Approve and Reject and their caption while it checks the proposal (e2e/real/chat-open-ahead.spec.ts).
+            An Admin has Approve and Reject, the same decision as Settings > Team
             memory at the revision the words had; a note about the words (contact details, a character nobody can see)
             shows too. A Member reads that it waits for an admin, with no buttons. Once decided, here, on Team memory or
             by anyone, the card says how it ended and has no buttons, also after a reload. A proposal that newer words
@@ -1970,10 +1976,12 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             rules); the agent's history tools leave the server's
             notes out, and reading a past chat gives each of the person's messages with what they quoted (for a task
             started in a Slack thread, what the thread said before) and the names of the files they attached, and a message
-            longer than one answer holds (4,000 characters) says where to read on, to its end.
+            longer than one answer holds (4,000 characters) says where to read on, to its end. A question card's
+            questions and answers are read with the chat, and history search matches their words, only for the person
+            the card was asked of.
             In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
-            `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
+            `seasonal-restock` shows a finished 18 min job with two carry-on notes; `ad-spend-audit` shows a job
             stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
             where no job runs there it starts the job again (the turn stops at its limit, the job carries on to the
             chat's last seeded answer); a job ended by Pause, Delete or Cancel keeps its bell notice after a reload;
@@ -1985,7 +1993,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
-            server/mcp/tools/history/notes.test.ts (what a read of a past chat holds),
+            server/mcp/tools/history/notes.test.ts (what a read of a past chat holds, and questions with their answers),
             server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             src/agent/mock-jobs.ending.test.ts,
@@ -2299,7 +2307,8 @@ Chat: a chat's session starts before its next message
             each chat from a tab (over the server's 30 s, so none is dropped for arriving early). A new chat's session so
             stays for as long as its first message is being written; one left untouched for over 60 s after its last signal is
             gone, and the first question starts fresh unless a later key has asked again. A started chat's page asks on
-            open and on the first key only (its session waits 15 min). A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s for each chat and, per person, 4 in a row and then one per 30 s
+            open and on the first key only (its session waits 15 min). Words typed on Today before the models are read are
+            said as soon as they are (Today opened with words already in it says so too). A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s for each chat and, per person, 4 in a row and then one per 30 s
             (so three tasks opened in a row are each started ahead), only for an id with no chat or the caller's own chat with no
             turn, asks a runner already up to start a spare (the chat's first launch, with a prestart token that only connects
             and lists its tool servers) and, once one started, holds the id for that person for 60 s (another person's first send naming it
@@ -2427,10 +2436,12 @@ Chat: a turn's store check reads only what the turn wrote
             401 and nothing stored, so an earlier attempt's part can't land after the next attempt loaded. A delta load
             counts the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its
             parts up to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load.
-            Either switch off, or a v9 Worker: the full check, one part at a time (and no floor on part ids: a plain
-            load doesn't name the last part)
+            Either switch off, or a v9 Worker: the full check, one part at a time. The plain load names the key's
+            last part too (an additive field absent from a v9 Worker): with the switches off a slow container clock
+            still writes after every stored part; a v9 Worker names no last part, so no floor
   Covered:  server/egress/store-delta.test.ts (the delta load, its paging and order, reading ahead, an empty part, a
-            refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the property
+            refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the plain
+            load's last part, the property
             that the delta check accepts exactly when the full check does with the same checkpoint under lost, doubled,
             reordered and silently dropped appends, another writer's part before or after the last one, a history part
             deleted or rewritten mid-run, part ids less than, equal to and greater than the last one, and a loaded

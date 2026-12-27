@@ -2009,18 +2009,18 @@
     },
     "catalog-audit-start": {
       "title": "Audit gross margin across every SKU",
-      "durationSeconds": 8.2,
+      "durationSeconds": 275,
       "cost": {
-        "minor": 6,
+        "minor": 34,
         "currency": "USD"
       },
-      "tokens": "24.6k",
+      "tokens": "96.5k",
       "steps": [
         {
           "label": "Inhouse agent",
           "kind": "root",
           "startSeconds": 0,
-          "endSeconds": 8.2,
+          "endSeconds": 275,
           "depth": 0,
           "detail": "Question in the task"
         },
@@ -2028,25 +2028,81 @@
           "label": "Planned catalog margin checks",
           "kind": "model",
           "startSeconds": 0,
-          "endSeconds": 1.6,
+          "endSeconds": 16,
           "depth": 1,
           "detail": "Opus 5.6 · split into apparel, drinkware and packs"
         },
         {
           "label": "Shopify · active SKUs and unit costs",
           "kind": "tool",
-          "startSeconds": 1.7,
-          "endSeconds": 5.4,
+          "startSeconds": 17,
+          "endSeconds": 68,
           "depth": 1,
           "detail": "Output: 216 variants across 48 products"
         },
         {
+          "label": "Shopify · shipping weight and package rules",
+          "kind": "tool",
+          "startSeconds": 69,
+          "endSeconds": 96,
+          "depth": 1,
+          "detail": "Output: 48 products matched to 6 package types"
+        },
+        {
           "label": "ShipBob · 60-day fulfillment postage by SKU",
           "kind": "tool",
-          "startSeconds": 5.5,
-          "endSeconds": 8.2,
+          "startSeconds": 97,
+          "endSeconds": 178,
           "depth": 1,
           "detail": "Output: average pick, pack and zone postage"
+        },
+        {
+          "label": "Gorgias · return and exchange postage by SKU",
+          "kind": "tool",
+          "startSeconds": 179,
+          "endSeconds": 215,
+          "depth": 1,
+          "detail": "Output: 49 apparel exchanges, $11.40 average postage"
+        },
+        {
+          "label": "Shopify · 60-day ad spend by product",
+          "kind": "tool",
+          "startSeconds": 216,
+          "endSeconds": 236,
+          "depth": 1,
+          "detail": "Output: ad spend allocated per variant"
+        },
+        {
+          "label": "Memory · margin floor and return rules",
+          "kind": "tool",
+          "startSeconds": 237,
+          "endSeconds": 246,
+          "depth": 1,
+          "detail": "Output: team floor is 35% net margin"
+        },
+        {
+          "label": "Normalized margin inputs",
+          "kind": "model",
+          "startSeconds": 247,
+          "endSeconds": 254,
+          "depth": 1,
+          "detail": "Opus 5.6 · joined cost, postage, returns and ad spend"
+        },
+        {
+          "label": "Built apparel margin pass",
+          "kind": "model",
+          "startSeconds": 255,
+          "endSeconds": 263,
+          "depth": 1,
+          "detail": "Opus 5.6 · split 84 apparel variants for review"
+        },
+        {
+          "label": "Drafted progress update",
+          "kind": "model",
+          "startSeconds": 264,
+          "endSeconds": 273,
+          "depth": 1,
+          "detail": "Opus 5.6 · summarized the first pass for the task"
         }
       ]
     },
@@ -2159,61 +2215,141 @@
     },
     "restock-plan-part1": {
       "title": "Pull stock on hand across stores",
-      "durationSeconds": 10,
+      "durationSeconds": 420,
       "cost": {
-        "minor": 5,
+        "minor": 42,
         "currency": "USD"
       },
-      "tokens": "19.8k",
+      "tokens": "118.0k",
       "steps": [
         {
           "label": "Inhouse agent",
           "kind": "root",
           "startSeconds": 0,
-          "endSeconds": 10,
+          "endSeconds": 420,
           "depth": 0,
           "detail": "Question in the task"
         },
         {
           "label": "Shopify · sellable inventory across 48 SKUs",
           "kind": "tool",
-          "startSeconds": 0.4,
-          "endSeconds": 3.8,
+          "startSeconds": 0.5,
+          "endSeconds": 38,
           "depth": 1,
           "detail": "Output: 9 SKUs below 30 days of cover"
         },
         {
           "label": "ShipBob · warehouse stock and open receipts",
           "kind": "tool",
-          "startSeconds": 3.9,
-          "endSeconds": 7.1,
+          "startSeconds": 39,
+          "endSeconds": 72,
           "depth": 1,
           "detail": "Output: PO-1187 is open, none of its 420 received"
         },
         {
+          "label": "Shopify · units sold and returns over 14 days",
+          "kind": "tool",
+          "startSeconds": 73,
+          "endSeconds": 112,
+          "depth": 1,
+          "detail": "Output: daily run rates for all 48 SKUs"
+        },
+        {
+          "label": "ShipBob · open purchase orders and ETAs",
+          "kind": "tool",
+          "startSeconds": 113,
+          "endSeconds": 152,
+          "depth": 1,
+          "detail": "Output: 5 open POs, 2 held at customs"
+        },
+        {
+          "label": "Shopify · incoming transfers to 3PL",
+          "kind": "tool",
+          "startSeconds": 153,
+          "endSeconds": 188,
+          "depth": 1,
+          "detail": "Output: 2 transfers in transit"
+        },
+        {
+          "label": "Memory · supplier lead times and safety stock",
+          "kind": "tool",
+          "startSeconds": 189,
+          "endSeconds": 222,
+          "depth": 1,
+          "detail": "Output: Kestrel 13 to 16 days, 4-day buffer"
+        },
+        {
           "label": "Ranked low-cover SKUs",
           "kind": "model",
-          "startSeconds": 7.2,
-          "endSeconds": 10,
+          "startSeconds": 223,
+          "endSeconds": 258,
           "depth": 1,
           "detail": "Opus 5.6 · listed 9 SKUs under 30 days of cover"
+        },
+        {
+          "label": "Checked reorder packs and minimums",
+          "kind": "model",
+          "startSeconds": 259,
+          "endSeconds": 294,
+          "depth": 1,
+          "detail": "Opus 5.6 · matched 9 SKUs to Kestrel packs"
+        },
+        {
+          "label": "Shopify · unit cost by variant",
+          "kind": "tool",
+          "startSeconds": 295,
+          "endSeconds": 326,
+          "depth": 1,
+          "detail": "Output: landed cost for 9 low-cover SKUs"
+        },
+        {
+          "label": "ShipBob · stock by warehouse bin",
+          "kind": "tool",
+          "startSeconds": 327,
+          "endSeconds": 356,
+          "depth": 1,
+          "detail": "Output: 3 warehouses, 14 low bins"
+        },
+        {
+          "label": "Modeled days of cover to December",
+          "kind": "model",
+          "startSeconds": 357,
+          "endSeconds": 384,
+          "depth": 1,
+          "detail": "Opus 5.6 · flagged 4 SKUs that run out before delivery"
+        },
+        {
+          "label": "Shopify · current price and margin per SKU",
+          "kind": "tool",
+          "startSeconds": 385,
+          "endSeconds": 402,
+          "depth": 1,
+          "detail": "Output: margin floor 35% checked"
+        },
+        {
+          "label": "Drafted restock progress note",
+          "kind": "model",
+          "startSeconds": 403,
+          "endSeconds": 417,
+          "depth": 1,
+          "detail": "Opus 5.6 · listed low-cover SKUs for the task"
         }
       ]
     },
     "restock-plan-part2": {
       "title": "Check Kestrel transit and peak demand",
-      "durationSeconds": 294,
+      "durationSeconds": 420,
       "cost": {
-        "minor": 34,
+        "minor": 50,
         "currency": "USD"
       },
-      "tokens": "94.2k",
+      "tokens": "142.0k",
       "steps": [
         {
           "label": "Inhouse agent",
           "kind": "root",
           "startSeconds": 0,
-          "endSeconds": 294,
+          "endSeconds": 420,
           "depth": 0,
           "detail": "Long job continuation"
         },
@@ -2229,7 +2365,7 @@
           "label": "Researcher · Kestrel PO transit windows",
           "kind": "agent",
           "startSeconds": 2,
-          "endSeconds": 238,
+          "endSeconds": 150,
           "depth": 1,
           "detail": "Checked 8 prior purchase orders and customs notes"
         },
@@ -2237,39 +2373,95 @@
           "label": "Memory · Kestrel delivery reliability",
           "kind": "tool",
           "startSeconds": 4,
-          "endSeconds": 64,
+          "endSeconds": 52,
           "depth": 2,
           "detail": "Output: 13 to 16 days transit, Mei Chen confirms ETAs"
         },
         {
           "label": "Shopify · daily run rates by SKU",
           "kind": "tool",
-          "startSeconds": 65,
-          "endSeconds": 158,
+          "startSeconds": 53,
+          "endSeconds": 108,
           "depth": 2,
           "detail": "Output: Ridge 30L sells 21 a day"
         },
         {
+          "label": "ShipBob · receiving history by SKU",
+          "kind": "tool",
+          "startSeconds": 109,
+          "endSeconds": 148,
+          "depth": 2,
+          "detail": "Output: 2 late receipts in the last 90 days"
+        },
+        {
           "label": "Modeled late-November sell-through",
           "kind": "model",
-          "startSeconds": 159,
-          "endSeconds": 236,
-          "depth": 2,
+          "startSeconds": 151,
+          "endSeconds": 208,
+          "depth": 1,
           "detail": "Sonnet 5.6 · buffer 4 days for customs"
+        },
+        {
+          "label": "Shopify · inventory transfers and incoming PO lines",
+          "kind": "tool",
+          "startSeconds": 209,
+          "endSeconds": 252,
+          "depth": 1,
+          "detail": "Output: 5 open PO lines with arrival dates"
+        },
+        {
+          "label": "ShipBob · warehouse capacity and bin counts",
+          "kind": "tool",
+          "startSeconds": 253,
+          "endSeconds": 288,
+          "depth": 1,
+          "detail": "Output: 3 warehouses, 14 low bins"
+        },
+        {
+          "label": "Gorgias · supplier delay tickets",
+          "kind": "tool",
+          "startSeconds": 289,
+          "endSeconds": 316,
+          "depth": 1,
+          "detail": "Output: 2 customs holds on Kestrel POs"
+        },
+        {
+          "label": "Built reorder quantity sheet",
+          "kind": "model",
+          "startSeconds": 317,
+          "endSeconds": 346,
+          "depth": 1,
+          "detail": "Opus 5.6 · quantities rounded to pack sizes"
+        },
+        {
+          "label": "Shopify · current stock by variant",
+          "kind": "tool",
+          "startSeconds": 347,
+          "endSeconds": 368,
+          "depth": 1,
+          "detail": "Output: 9 low-cover SKUs with variant split"
+        },
+        {
+          "label": "Checked quantities against open POs",
+          "kind": "model",
+          "startSeconds": 369,
+          "endSeconds": 390,
+          "depth": 1,
+          "detail": "Opus 5.6 · avoided double-ordering PO-1187"
         },
         {
           "label": "Summarized lead-time checks",
           "kind": "model",
-          "startSeconds": 239,
-          "endSeconds": 292,
+          "startSeconds": 391,
+          "endSeconds": 412,
           "depth": 1,
           "detail": "Opus 5.6 · preparing final order table"
         },
         {
           "label": "Answer",
           "kind": "answer",
-          "startSeconds": 292,
-          "endSeconds": 294,
+          "startSeconds": 412,
+          "endSeconds": 420,
           "depth": 1,
           "detail": "Sent to the task"
         }
@@ -2328,50 +2520,114 @@
     },
     "ad-audit-part1": {
       "title": "Audit 90-day Meta Ads contribution margin",
-      "durationSeconds": 11.9,
+      "durationSeconds": 1320,
       "cost": {
-        "minor": 7,
+        "minor": 1085,
         "currency": "USD"
       },
-      "tokens": "27.0k",
+      "tokens": "3.1M",
       "steps": [
         {
           "label": "Inhouse agent",
           "kind": "root",
           "startSeconds": 0,
-          "endSeconds": 11.9,
+          "endSeconds": 1320,
           "depth": 0,
           "detail": "Question in the task"
         },
         {
+          "label": "Planned ad margin audit",
+          "kind": "model",
+          "startSeconds": 0,
+          "endSeconds": 25,
+          "depth": 1,
+          "detail": "Fable 5.2 · split campaigns by cohort and return rate"
+        },
+        {
           "label": "Meta Ads · 90-day spend across 14 ad sets",
           "kind": "tool",
-          "startSeconds": 0.5,
-          "endSeconds": 4.8,
+          "startSeconds": 26,
+          "endSeconds": 180,
           "depth": 1,
           "detail": "Output: campaign spend and attributed revenue"
         },
         {
+          "label": "Meta Ads · daily spend and impressions by ad set",
+          "kind": "tool",
+          "startSeconds": 181,
+          "endSeconds": 340,
+          "depth": 1,
+          "detail": "Output: 90 days of daily rows for 14 ad sets"
+        },
+        {
           "label": "Gorgias · refund and return reasons by SKU",
           "kind": "tool",
-          "startSeconds": 4.9,
-          "endSeconds": 8.4,
+          "startSeconds": 341,
+          "endSeconds": 480,
           "depth": 1,
           "detail": "Output: matched 90-day return rates"
         },
         {
+          "label": "Shopify · orders and discounts by campaign",
+          "kind": "tool",
+          "startSeconds": 481,
+          "endSeconds": 650,
+          "depth": 1,
+          "detail": "Output: 1,842 attributed orders with discount codes"
+        },
+        {
+          "label": "Shopify · shipping cost and zone by order",
+          "kind": "tool",
+          "startSeconds": 651,
+          "endSeconds": 790,
+          "depth": 1,
+          "detail": "Output: average shipping cost $9.80 per order"
+        },
+        {
+          "label": "Memory · return postage and exchange policy",
+          "kind": "tool",
+          "startSeconds": 791,
+          "endSeconds": 860,
+          "depth": 1,
+          "detail": "Output: exchange postage $11.40 per apparel return"
+        },
+        {
+          "label": "Joined orders to campaign spend",
+          "kind": "model",
+          "startSeconds": 861,
+          "endSeconds": 1000,
+          "depth": 1,
+          "detail": "Fable 5.2 · built contribution margin rows"
+        },
+        {
+          "label": "Meta Ads · audience breakdown by ad set",
+          "kind": "tool",
+          "startSeconds": 1001,
+          "endSeconds": 1110,
+          "depth": 1,
+          "detail": "Output: prospecting and retargeting split"
+        },
+        {
           "label": "Planned cohort margin tables",
           "kind": "model",
-          "startSeconds": 8.5,
-          "endSeconds": 11.7,
+          "startSeconds": 1111,
+          "endSeconds": 1240,
           "depth": 1,
           "detail": "Fable 5.2 · building net return rows"
         },
         {
+          "label": "Drafted audit progress note",
+          "kind": "model",
+          "startSeconds": 1241,
+          "endSeconds": 1300,
+          "depth": 1,
+          "detail": "Fable 5.2 · listed ad sets and margin method"
+        },
+        {
           "label": "Answer",
           "kind": "answer",
-          "startSeconds": 11.7,
-          "endSeconds": 11.9,
+          "startSeconds": 1300,
+          "endSeconds": 1320,
           "depth": 1,
           "detail": "Sent to the task"
         }
@@ -2379,18 +2635,18 @@
     },
     "ad-audit-part2": {
       "title": "Join ad cohorts with return shipping",
-      "durationSeconds": 342,
+      "durationSeconds": 1500,
       "cost": {
-        "minor": 58,
+        "minor": 1415,
         "currency": "USD"
       },
-      "tokens": "164.0k",
+      "tokens": "4.0M",
       "steps": [
         {
           "label": "Inhouse agent",
           "kind": "root",
           "startSeconds": 0,
-          "endSeconds": 342,
+          "endSeconds": 1500,
           "depth": 0,
           "detail": "Long job continuation"
         },
@@ -2398,17 +2654,89 @@
           "label": "Meta Ads · prospecting vs retargeting cohorts",
           "kind": "tool",
           "startSeconds": 2,
-          "endSeconds": 186,
+          "endSeconds": 180,
           "depth": 1,
           "detail": "Output: Ridge 30L Autumn at 2.8 net"
         },
         {
+          "label": "Shopify · returns by campaign and cohort",
+          "kind": "tool",
+          "startSeconds": 181,
+          "endSeconds": 360,
+          "depth": 1,
+          "detail": "Output: 214 returns matched to ad sets"
+        },
+        {
+          "label": "Gorgias · exchange tickets by ad set",
+          "kind": "tool",
+          "startSeconds": 361,
+          "endSeconds": 520,
+          "depth": 1,
+          "detail": "Output: 49 apparel exchanges tied to retargeting"
+        },
+        {
+          "label": "Shopify · contribution margin by product",
+          "kind": "tool",
+          "startSeconds": 521,
+          "endSeconds": 680,
+          "depth": 1,
+          "detail": "Output: Trail Shell drops to 1.4 net"
+        },
+        {
+          "label": "Meta Ads · spend by day and campaign",
+          "kind": "tool",
+          "startSeconds": 681,
+          "endSeconds": 840,
+          "depth": 1,
+          "detail": "Output: checked for spend spikes in last 90 days"
+        },
+        {
+          "label": "Shopify · discount codes by campaign",
+          "kind": "tool",
+          "startSeconds": 841,
+          "endSeconds": 980,
+          "depth": 1,
+          "detail": "Output: promo codes took 6% off attributed orders"
+        },
+        {
           "label": "Compared prospecting and retargeting cohorts",
           "kind": "model",
-          "startSeconds": 187,
-          "endSeconds": 342,
+          "startSeconds": 981,
+          "endSeconds": 1120,
           "depth": 1,
           "detail": "Fable 5.2 · Ridge 30L at 2.8 net, Trail Shell at 1.4 net"
+        },
+        {
+          "label": "Meta Ads · creative and placement breakdown",
+          "kind": "tool",
+          "startSeconds": 1121,
+          "endSeconds": 1240,
+          "depth": 1,
+          "detail": "Output: 9 creatives with return rates"
+        },
+        {
+          "label": "Ranked campaigns by net return",
+          "kind": "model",
+          "startSeconds": 1241,
+          "endSeconds": 1360,
+          "depth": 1,
+          "detail": "Fable 5.2 · flagged 3 campaigns under 1.6 net"
+        },
+        {
+          "label": "Drafted campaign summary table",
+          "kind": "model",
+          "startSeconds": 1361,
+          "endSeconds": 1460,
+          "depth": 1,
+          "detail": "Fable 5.2 · summarized ad sets for the task"
+        },
+        {
+          "label": "Checked remaining ad sets",
+          "kind": "model",
+          "startSeconds": 1461,
+          "endSeconds": 1495,
+          "depth": 1,
+          "detail": "Fable 5.2 · 4 ad sets left to compare"
         }
       ]
     },

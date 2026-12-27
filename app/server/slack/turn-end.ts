@@ -108,12 +108,12 @@ async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql' | 'chats'>, t: T
   const refusedMore = ctx.sql.exec<{ n: number }>('SELECT COALESCE(SUM(refused_more), 0) AS n FROM turns WHERE turn_id IN (SELECT value FROM json_each(?))', JSON.stringify(turns)).one().n
   if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why))) {
     const up = await writable(d, channels, thread)
-    if (up !== null) await sayAnswer(d, up, t, { origin: on.origin, turns, outcome: job?.outcome ?? null, cause: job?.end_cause ?? null, refusedMore, waits: ctx.chats.status(t.chat_id).waiting })
+    if (up !== null) await sayAnswer(d, up, t, { origin: on.origin, botUserId: on.botUserId, turns, outcome: job?.outcome ?? null, cause: job?.end_cause ?? null, refusedMore, waits: ctx.chats.status(t.chat_id).waiting })
   }
   await takeBackWorking(d, thread, isOver(t, turns))
 }
 
-async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; turns: string[]; outcome: JobOutcome | null; cause: JobEndCause | null; refusedMore: number; waits: boolean }): Promise<void> {
+async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; botUserId: string; turns: string[]; outcome: JobOutcome | null; cause: JobEndCause | null; refusedMore: number; waits: boolean }): Promise<void> {
   const say = (key: string, send: () => Promise<string>) => once(d, { key, chatId: thread.chatId, turnId: t.turn_id }, send)
   // A job that ended while it waited for an answer: this turn has asked its question already, so only the end is new.
   const endedWaiting = t.deferred === 1 && o.outcome !== null
@@ -157,14 +157,15 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
     })
   }
   const refused: string[] = []
+  const seenFiles = sent.length === 0 ? new Map<string, string>() : await filesSince(d, thread, o.botUserId, await answerTsOf(d, thread.chatId, t.turn_id))
   for (const f of sent) {
     try {
-      await say(`file:${f.id}`, async () => {
+      await once(d, { key: `file:${f.id}`, chatId: thread.chatId, turnId: t.turn_id }, async () => {
         const body = await d.files.readBytes({ r2Key: f.r2_key })
         // Deleted from the Library since.
         if (body === null) return 'gone'
         return must(await d.bot('sendFile', { channelId: thread.channelId, threadTs: thread.threadTs, name: f.name, bytes: await new Response(body).arrayBuffer() })).fileId
-      })
+      }, async () => seenFiles.get(f.name) ?? null)
     } catch (err) {
       if (!(err instanceof Refused)) throw err
       console.error({ event: 'slack_file_refused', turnId: t.turn_id, error: safeError(err) })
@@ -172,6 +173,27 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
     }
   }
   if (refused.length > 0) await postOnce(d, thread, { key: `turn:${t.turn_id}:files`, turnId: t.turn_id }, words.filesRefusedText(refused, o.origin, thread.chatId))
+}
+
+/** The last answer message's Slack time for this turn: every file came after it, so a file before it is not this turn's. */
+async function answerTsOf(d: EndDeps, chatId: string, turnId: string): Promise<number> {
+  const posts = (await d.store.postsLike(chatId, `turn:${turnId}:`)).filter(p => p.key !== `turn:${turnId}:files` && typeof p.ts === 'string' && p.ts !== '')
+  if (posts.length === 0) throw new Error('slack: no answer message before its files')
+  const ts = Math.max(...posts.map(p => Number(p.ts)))
+  if (!Number.isFinite(ts)) throw new Error('slack: answer message has no Slack time')
+  return ts
+}
+
+/** Files Inhouse shared in this thread since `sinceTs`, by name, with their message time: a lost answer sent one already. */
+async function filesSince(d: EndDeps, thread: SlackThread, botUserId: string, sinceTs: number): Promise<Map<string, string>> {
+  const beforeTs = `${Math.floor((d.now() + 60_000) / 1000)}.000000`
+  const seen = must(await d.bot('thread', { channelId: thread.channelId, threadTs: thread.threadTs, beforeTs }))
+  const out = new Map<string, string>()
+  for (const m of seen.messages) {
+    if (m.userId !== botUserId || Number(m.ts) <= sinceTs) continue
+    for (const name of m.files ?? []) if (!out.has(name)) out.set(name, m.ts)
+  }
+  return out
 }
 
 function questionBlocks(q: QuestionRow, origin: string, chatId: string): unknown[] {

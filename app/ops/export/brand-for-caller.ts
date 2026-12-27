@@ -80,6 +80,12 @@ const mayReadRun = (creator: unknown, c: ExportCaller): boolean => {
 const runCreator = (id: string) =>
   `(SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id WHERE c.owner_id = 'm_system' AND (s.run_id = ${id} OR s.turn_id = ${id}) LIMIT 1) AS trace_creator`
 
+/**
+ * The connections route 70 lists to the caller: the brand's and their own. A row whose owner the copy hasn't been told
+ * (`owner_known = 0`) may be anyone's, so it stays out, as the prompt leaves it out.
+ */
+const CALLERS_CONNECTIONS = 'owner_known = 1 AND (owner IS NULL OR owner = ?)'
+
 /** One policy per `export: true` registry entry, by name. */
 export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   // Route 3 (`memberRecord`): person rows only, with the Members page's fields. No sign-in subject, no service row and
@@ -127,7 +133,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     why: "route 42: the brand's spend by member; another person's turns without their chat, run, turn or job ids or times",
     where: everyRow,
     project: (row, c) => (row.member_id === c.memberId ? row
-      : without(row, ['turn_id', 'run_id', 'chat_id', 'job_id', 'created_at_ms', 'settled_at_ms', 'stamp'])),
+      : without(row, ['turn_id', 'run_id', 'chat_id', 'job_id', 'routine_id', 'created_at_ms', 'settled_at_ms', 'stamp'])),
   },
   // Route 43 shows active brand facts and the caller's own active facts; route 77 shows waiting brand facts to Admins.
   // A forgotten fact no route shows; another person's facts never.
@@ -266,17 +272,21 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     project: (row, c) => (row.asked_as === 'owner' && row.asked_of === c.memberId ? row
       : without(row, ['chat_id', 'turn_id', 'tool_use_id'])),
   },
-  // Stage 1 M4-R2. Route 70 shows every caller the brand's tools connected by address, and route 162 an Admin each one:
-  // the copy's facts and text, without the internal request id. The tools' names and hashes are
-  // the same connections' (route 168, Admins). Neither table holds an address or a secret.
+  // Route 70 lists the brand's connections to every caller and a personal one to its owner only, and route
+  // 162 shows an Admin each one it lists: the copy's facts and text, without the internal request id. The tools' names and
+  // hashes follow their connection (route 168). Neither table holds an address or a secret.
   tool_connections: {
     kind: 'rows',
-    why: 'routes 70 and 162: connection facts and the typed name and about line, without internal request ids',
-    where: () => ({ where: '1', params: [] }),
+    why: "routes 70 and 162: the brand's connections and the caller's own, without internal request ids",
+    where: c => ({ where: CALLERS_CONNECTIONS, params: [c.memberId] }),
     project: ({ account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, removed, removed_at_ms }) =>
       ({ account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, removed, removed_at_ms }),
   },
-  tool_connection_tools: { kind: 'whole', why: 'route 168: a connected tool\'s tool names, hashes and review state' },
+  tool_connection_tools: {
+    kind: 'rows',
+    why: "route 168: tool names, hashes and review state of the brand's connections and the caller's own",
+    where: c => ({ where: `account_id IN (SELECT account_id FROM tool_connections WHERE ${CALLERS_CONNECTIONS})`, params: [c.memberId] }),
+  },
 }
 
 /** P5 stores excluded from every export by the registry. */

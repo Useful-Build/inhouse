@@ -46,6 +46,7 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   },
   chat_messages: { kind: 'custom', ages: [], withParent: 'chats', why: 'goes only with its chat, so no message of a live chat goes by its own age' },
   chat_messages_fts: { kind: 'derived' },
+  questions_fts: { kind: 'derived' },
   tool_calls: { kind: 'custom', ages: [steps('at_ms')], withParent: 'chats', why: 'composite primary key (turn_id, n); also goes with its chat' },
   chat_files: {
     kind: 'custom',
