@@ -14,7 +14,7 @@
 // qa-interval: 1000
 // qa-include: lib/house.js
 const STAGE = "__ARG__";
-const pg = await qa.open(STAGE === "start" ? "__TARGET__/#/tools/shopify" : "__TARGET__/#/chats/new");
+const pg = await qa.open(STAGE === "start" ? "__TARGET__/#/settings/team-ceiling" : "__TARGET__/#/chats/new");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const main = pg.getByRole("main");
 const log = pg.getByRole("log", { name: "Conversation" });
@@ -145,7 +145,7 @@ async function onToday(title) {
 const STAGES = {
   async start() {
     await qa.step("The four actions this needs are on in Settings", async () => {
-      await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Shopify" }), "Shopify's page", { timeout: 20000 });
+      await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Actions and limits" }), "Actions and limits", { timeout: 20000 });
       await qa.waitFor(main.getByRole("switch").first(), "Its switches", { timeout: 10000 });
       const off = [];
       for (const name of ["Add tags to orders", "Remove tags from orders", "Hold orders", "Release order holds"]) {
