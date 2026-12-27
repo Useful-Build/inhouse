@@ -3,9 +3,9 @@
 import type { Page } from '@playwright/test'
 
 /** One break of a rule: the element (a short selector and its text), what's wrong with it and by how many pixels. */
-export interface Fault { rule: 'sideways' | 'cut' | 'shortened' | 'spills' | 'stranded' | 'reach' | 'moves'; element: string; says: string; px: number }
-/** Something already drawn that moved by itself, with the layout-shift score the browser gave it. */
-export interface Move extends Fault { score: number }
+export interface Fault { rule: 'sideways' | 'cut' | 'shortened' | 'spills' | 'stranded' | 'reach'; element: string; says: string; px: number }
+/** Something already drawn that moved by itself: the text that went the farthest, how far, and the browser's layout-shift score. */
+export interface Move { what: string; px: number; score: number }
 
 /** Every pop-up the app opens: a dialog, a menu, a select's list. */
 export const POPUPS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
@@ -211,11 +211,10 @@ export async function layoutStill(page: Page): Promise<void> {
  * it before the page opens; what it returns reads them so far.
  */
 export async function recordMoves(page: Page): Promise<() => Promise<Move[]>> {
-  type Seen = { what: string; px: number; score: number }
   await page.addInitScript(() => {
     if (window !== window.top) return
-    const moves: Seen[] = []
-    ;(window as unknown as { __moves: Seen[] }).__moves = moves
+    const moves: Move[] = []
+    ;(window as unknown as { __moves: Move[] }).__moves = moves
     type Entry = PerformanceEntry & { value: number; hadRecentInput: boolean; sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[] }
     new PerformanceObserver(list => {
       for (const e of list.getEntries() as Entry[]) {
@@ -229,6 +228,5 @@ export async function recordMoves(page: Page): Promise<() => Promise<Move[]>> {
       }
     }).observe({ type: 'layout-shift', buffered: true })
   })
-  return async () => (await page.evaluate(() => (window as unknown as { __moves: Seen[] }).__moves))
-    .map(({ what, px, score }) => ({ rule: 'moves', element: `"${what}"`, says: `moved by itself while the page settled, layout shift ${score.toFixed(3)}`, px: Math.round(px), score }))
+  return () => page.evaluate(() => (window as unknown as { __moves: Move[] }).__moves)
 }
