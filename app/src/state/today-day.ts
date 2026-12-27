@@ -56,6 +56,13 @@ export function checkedLine(ctx: Ctx, now: number, d: Display): string | null {
   return `Checked ${when}.${next !== null && next.ms > now ? ` Next ${nextText(next, now, d)}.` : ''}`
 }
 
+/** "The 3:12 PM check started. Usually done in about 3 minutes." while a check runs, else null. */
+export function checkingLine(ctx: Ctx, d: Display): string | null {
+  const p = ctx.data.todayScene.progress
+  if (p === null) return null
+  return `The ${checkClock(ctx, p.startedAt, d)} check started. Usually done in about 3 minutes.`
+}
+
 /** One of the day's checks in the header's row of dots. */
 export interface CheckDot { time: string; state: 'run' | 'running' | 'stopped' | 'next' }
 /**

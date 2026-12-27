@@ -58,7 +58,7 @@ export function Handled({ handled, back, next, d, onShow }: {
                 <ToolLogos tools={logos} />
                 {logos.length > 0 && <span className="sr-only">{listWords(logos.map(k => toolName(ctx, k)))}</span>}
                 <span className="min-w-0 flex-1">
-                  <span className="ellipsis block text-base">{title}</span>
+                  <span className="line-clamp-2 text-base wrap-anywhere">{title}</span>
                   {h.result && <span className="ellipsis block text-note text-muted-foreground">{h.result.line}</span>}
                 </span>
                 <span className="flex-none text-note text-muted-foreground tabular-nums">{fmtTime(h.at, d)}</span>

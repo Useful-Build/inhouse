@@ -156,7 +156,9 @@ async function refreshCard(db: D1Database, nowMs: number): Promise<void> {
     await db.batch([counts, db.prepare("UPDATE today_items SET item_json = json_set(item_json, '$.noOrder', 1) WHERE id = ? AND item_json = ?").bind(row.id, row.item_json)])
     return
   }
-  const red = card.sev !== RED ? {} : kept.sev === RED ? { ...(escalated && { escalated }), ...(redAtMs !== undefined && { redAtMs }) } : { redAtMs: nowMs }
+  const before = new Set(kept.reorder?.lines.map(l => l.variantId) ?? [])
+  const joined = kept.sev === RED && card.sev === RED && (card.reorder?.lines.some(l => !before.has(l.variantId)) ?? false)
+  const red = card.sev !== RED ? {} : kept.sev === RED ? { ...(escalated && { escalated }), ...(joined ? { redAtMs: nowMs } : redAtMs !== undefined && { redAtMs }) } : { redAtMs: nowMs }
   const item = { ...kept, ...red, ...card }
   // A check that rewrote the card meanwhile read the same facts, so its words stand.
   await db.batch([counts, db.prepare('UPDATE today_items SET item_json = ? WHERE id = ? AND item_json = ?').bind(JSON.stringify(item), row.id, row.item_json)])

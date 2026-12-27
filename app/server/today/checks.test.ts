@@ -188,6 +188,52 @@ describe('a card that turns urgent after it was set aside', () => {
     const { check } = await backAt10()
     expect((await check('13:00', { coverage: 'incomplete', gaps: ['orders'], items: [item('g', 0)] })).sort()).toEqual(['a', 'g'])
   })
+
+  it('brings back a dismissed red card without marking it moved up when a new product joins it, and ignores source formatting alone', async () => {
+    const run = async (time: string, sources: { n: string; text: string }[]) => {
+      const s = await addSlot(time, `2026-06-01T${time}:00-04:00`)
+      await deliver(s, { coverage: 'complete', gaps: [], items: [{ ...item('a', 0, RED), sources }] }, s.claimed + 180_000)
+    }
+    const today = async (time: string) => {
+      const t = await read(`2026-06-01T${time}:00-04:00`)
+      return { listed: t.items.map(p => nameOfTitle(p.title)), handled: t.handled.map(h => nameOfTitle(h.item.title)), escalated: t.escalatedIds ?? [], rev: t.aside[await idOf('a')]?.rev ?? 0 }
+    }
+    const dismiss = async (time: string, ifRev: number) => todayStore({ db }).setAside({ id: await idOf('a'), reason: 'dismissed', ifRev }, { actorId: MEMBER, requestId: `rj-${time}`, nowMs: at(`2026-06-01T${time}:00-04:00`) })
+    await run('06:00', [{ n: '#1001', text: 'first' }])
+    expect(await dismiss('07:00', 0)).toHaveProperty('ok')
+    await run('08:00', [{ n: '1001', text: 'reformatted' }])
+    expect(await today('08:30')).toEqual({ listed: [], handled: ['a'], escalated: [], rev: 1 })
+    await run('10:00', [{ n: '#1001', text: 'first' }, { n: '#1002', text: 'second' }])
+    const back = await today('10:30')
+    expect(back).toEqual({ listed: ['a'], handled: [], escalated: [], rev: 1 })
+    expect(await dismiss('11:00', back.rev)).toHaveProperty('ok')
+    await run('12:00', [{ n: '#1001', text: 'first' }, { n: '#1002', text: 'second' }])
+    expect(await today('12:30')).toEqual({ listed: [], handled: ['a'], escalated: [], rev: 2 })
+  })
+
+  it('brings back a dismissed red low-stock card when a new variant joins reorder.lines', async () => {
+    const id = await itemId('low-stock', DAY)
+    const line = (variantId: string) => ({
+      variantId, sku: variantId, title: variantId, supplier: null, deliveryDays: 7, minOrder: null, packSize: null, unitCost: null,
+      sold: 14, available: 1, onWay: 0, daysLeft: 1, runOut: DAY, orderBy: '2026-05-25', need: 10, quantity: null, cost: null, missing: [],
+    })
+    const card = (lines: ReturnType<typeof line>[]) => ({
+      key: 'low-stock', id, sev: RED as '#b23c22', area: 'Stock' as const, title: 'Low stock', sub: '', cost: null, costNote: '', next: 'Order',
+      found: [] as [string, string][], sources: [] as { n: string; text: string }[], since: null, foundAt: { iso: '2026-06-01T10:00:00.000Z', ms: at('2026-06-01T10:00:00Z') }, routineRun: 'r',
+      reorder: { today: DAY, readAt: { iso: '2026-06-01T10:00:00.000Z', ms: at('2026-06-01T10:00:00Z') }, soldDays: 14, coverDays: 30, lines, total: lines.length },
+    })
+    const s1 = await addSlot('06:00', '2026-06-01T06:00:00-04:00')
+    const { itemUpsert } = await import('./result.ts')
+    await itemUpsert(db, { slot_key: s1.key, local_date: DAY, claimed_at_ms: s1.claimed }, s1.runId, card([line('v1')]), at('2026-06-01T06:03:00-04:00')).run()
+    await db.prepare("UPDATE routine_slots SET state = 'ended', ended_at_ms = ? WHERE slot_key = ?").bind(at('2026-06-01T06:03:00-04:00'), s1.key).run()
+    expect(await todayStore({ db }).setAside({ id, reason: 'dismissed', ifRev: 0 }, { actorId: MEMBER, requestId: 'ls1', nowMs: at('2026-06-01T07:00:00-04:00') })).toHaveProperty('ok')
+    const s2 = await addSlot('10:00', '2026-06-01T10:00:00-04:00')
+    await itemUpsert(db, { slot_key: s2.key, local_date: DAY, claimed_at_ms: s2.claimed }, s2.runId, card([line('v1'), line('v2')]), at('2026-06-01T10:03:00-04:00')).run()
+    await db.prepare("UPDATE routine_slots SET state = 'ended', ended_at_ms = ? WHERE slot_key = ?").bind(at('2026-06-01T10:03:00-04:00'), s2.key).run()
+    const t = await read('2026-06-01T10:30:00-04:00')
+    expect(t.items.map(p => p.id)).toContain(id)
+    expect(t.escalatedIds).toEqual([])
+  })
 })
 
 describe('overlapping runs: the one claimed later wins', () => {

@@ -286,6 +286,15 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(cut('abcd', 3)).toBe('ab…')
   })
 
+  it('cuts at a word boundary when spaces are present, and keeps a single word or leading spaces intact', () => {
+    expect(cut('11 closed returns from Nov 19 are still open', 25)).toBe('11 closed returns from…')
+    expect(cut('foo bar baz', 8)).toBe('foo bar…')
+    expect(cut('foo bar baz', 9)).toBe('foo bar…')
+    expect(cut('foo   bar baz', 10)).toBe('foo   bar…')
+    expect(cut('foo   bar baz', 8)).toBe('foo…')
+    expect(cut('   hello world', 7)).toBe('   hel…')
+  })
+
   test.prop([fc.string({ minLength: 1, maxLength: 400 }), fc.string({ maxLength: 700 })])('any title and sub length saves, each cut to its maximum', (title, sub) => {
     const r = normaliseResult(result({ items: [item('late-orders', { title, sub })] }))
     expect('ok' in r).toBe(true)

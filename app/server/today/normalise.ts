@@ -65,10 +65,17 @@ const ITEM_MAX = { title: 120, sub: 200, costNote: 100, next: 140, since: 40 } a
 const CELL_MAX = 160
 const LEAD_FACT_MAX = 100
 
-/** `s` cut to `max` characters, the last of them `…` (a surrogate pair is never split). */
+/** `s` cut to `max` characters, preferring a word boundary and ending in `…` (a surrogate pair is never split). */
 export function cut(s: string, max: number): string {
   if (s.length <= max) return s
   let head = s.slice(0, max - 1)
+  if (/\s/.test(s[max - 1]!)) {
+    const trimmed = head.trimEnd()
+    if (trimmed.length > 0) head = trimmed
+  } else {
+    const at = head.search(/\s+\S*$/)
+    if (at > 0 && /\S/.test(head.slice(0, at))) head = head.slice(0, at)
+  }
   const last = head.charCodeAt(head.length - 1)
   if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1)
   return `${head}…`
