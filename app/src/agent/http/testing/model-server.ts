@@ -44,6 +44,8 @@ export interface List<R extends RefreshList = RefreshList> {
   pages?: Record<string, (agent: HttpAgent, id: string) => Promise<unknown> | void>
   /** Its page says when a read it asked for failed, over what it shows. */
   tellsFailure?: true
+  /** All its writes leave one after the other, whichever record they are about. */
+  oneLane?: true
   /** A read that lands late may put an older revision back until the next read. */
   readsMayGoBack?: true
   /** Its page comes on screen (a list only its open page keeps fresh). */
@@ -98,6 +100,8 @@ export class ModelServer {
   /** This tab's sent writes, one entry a record, until the answer is in or lost (then in `answered`, for the caller to take off). */
   readonly out: { id: string; words: string }[] = []
   readonly answered: { id: string; words: string }[] = []
+  /** The records whose start here failed. The tab keeps one on screen, to be started again, whatever else was asked for it. */
+  readonly unstarted = new Set<string>()
   /** A read failed: the tab keeps what it shows until its next notice or catch-up, by design. */
   readFailed = false
   /** Requests the model has no answer for. The client would take one for being offline, so the test fails on them. */
@@ -151,16 +155,19 @@ export class ModelServer {
       const revs = asked.map(a => items.find(i => i.id === a)?.ifRev ?? (one === null || one === undefined ? null : Number(one)))
       const sent = asked.map(a => ({ id: a, words: w.words(body) }))
       this.out.push(...sent)
-      return this.send(`this tab's "${w.words(body)}" of ${asked.map(a => this.name(a)).join(' and ')}`, false, () => this.write(w, asked, revs, body), () => { this.answered.push(...sent) })
+      return this.send(`this tab's "${w.words(body)}" of ${asked.map(a => this.name(a)).join(' and ')}`, false, () => this.write(w, asked, revs, body), ok => {
+        this.answered.push(...sent)
+        if (w.makes) for (const a of asked) if (ok) this.unstarted.delete(a); else this.unstarted.add(a)
+      })
     }
     const known = this.rest[`${method} ${path}${url.search}`]
     if (!known) this.unknown.push(`${method} ${path}${url.search}`)
     return Promise.resolve(known ? json(200, known.body) : json(404, {}))
   }
 
-  private send(words: string, read: boolean, handle: () => Response, over = () => {}): Promise<Response> {
+  private send(words: string, read: boolean, handle: () => Response, over: (ok: boolean) => void = () => {}): Promise<Response> {
     return new Promise((resolve, reject) => {
-      const lost = () => { over(); reject(new TypeError('fetch failed')) }
+      const lost = () => { over(false); reject(new TypeError('fetch failed')) }
       this.pending.push((drawn, slow) => {
         const line = slow ? this.late : this.pending
         const fate = read && !this.readsFail ? 'answered' : drawn
@@ -169,7 +176,7 @@ export class ModelServer {
         const answer = fate === 'fails' ? json(500, { error: { code: 'unknown' } }) : handle()
         this.log.push(`the server answers ${words} with ${answer.status}`)
         if (fate === 'lost on the way back') line.push(() => { this.log.push(`the answer to ${words} is lost`); lost() })
-        else line.push(() => { this.log.push(`the answer to ${words} arrives (${answer.status})`); this.readArrived = read; void answer.clone().text().then(t => { for (const r of this.recs) if (t.includes(`"${r.id}"`)) this.heard.add(r.id) }); over(); resolve(answer) })
+        else line.push(() => { this.log.push(`the answer to ${words} arrives (${answer.status})`); this.readArrived = read; void answer.clone().text().then(t => { for (const r of this.recs) if (t.includes(`"${r.id}"`)) this.heard.add(r.id) }); over(answer.ok); resolve(answer) })
       })
     })
   }

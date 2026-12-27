@@ -176,7 +176,7 @@ const memory: List<'memory'> = {
 // ---------- the bell ----------
 
 const notifications: List<'notifications'> = {
-  noun: 'notice', resource: 'notifications',
+  noun: 'notice', resource: 'notifications', oneLane: true,
   seed: [rec('n1', { on: true }), rec('n2', { on: true }), rec('n3')],
   reads: { 'GET /api/notifications': recs => ({ items: recs.map(r => ({ id: r.id, icon: 'sort', text: 'The store check ran.', who: 'Inhouse agent', at: iso(1000), unread: r.on, link: { to: 'page', page: 'today' } })) }) },
   one: () => ({}),

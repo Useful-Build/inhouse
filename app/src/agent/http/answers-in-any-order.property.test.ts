@@ -54,6 +54,8 @@ const oneIn = (n: number) => fc.nat({ max: n - 1 }).map(k => k === n - 1)
 const round = fc.record({ steps: fc.array(step, { minLength: 1, maxLength: 12, size: 'max' }), newestFirst: fc.boolean() })
 const story = fc.record({ booting: oneIn(4), readsFail: oneIn(5), drops: oneIn(4), rounds: fc.array(round, { minLength: 4, maxLength: 12, size: 'max' }) })
 type Story = typeof story extends fc.Arbitrary<infer S> ? S : never
+/** A change this tab made: what the record showed before and after the press, the server's revision then, and the changes it leaves after. */
+interface Press { id: string; words: string; was: string | undefined; now: string | undefined; rev: number; answered: boolean; behind: Press[] }
 
 /** Node's, which this folder's types leave out. */
 declare const setImmediate: (then: () => void) => void
@@ -66,10 +68,13 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
   const agent = tab = new HttpAgent({ fetch: server.fetch, now: () => server.clock, openSocket: server.openSocket, after: server.after, loadContract: async () => schemas })
   const wrong = (what: string) => new Error(`${what}\n${server.log.map((l, i) => `  ${i + 1}. ${l}`).join('\n')}`)
 
-  /** The last change this tab made to each record: what it showed before and after the press, and the server's revision then. */
-  const pressed = new Map<string, { words: string; was: string | undefined; now: string | undefined; rev: number; answered: boolean }>()
-  /** The records whose last change here hasn't left yet: just pressed, or behind another save that is still out. */
-  const unsent = new Set<string>()
+  /** The last change this tab made to each record. */
+  const pressed = new Map<string, Press>()
+  /** From a press until its request is out. */
+  let pressing = false
+  /** This tab's changes that aren't over: one is when its answer is in, and what it reads after that. */
+  const going = new Set<Press>()
+  const waits = (p: Press | undefined) => p !== undefined && !p.answered && going.has(p) && p.behind.some(b => going.has(b))
   const saysOf = (id: string) => list.shown(agent).find(s => s.id === id)?.says
   /** The revisions of a record that say this. */
   const revsOf = (id: string, says: string) => (server.versions.get(id) ?? []).filter(r => {
@@ -78,32 +83,33 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
   }).map(r => r.rev)
   const texts = new Map<Rec, string | undefined>()
   // What the person sees at each change: no older revision over a newer one, no list back to loading.
-  let shown = new Map<string, { rev: number; says: string }>()
+  let shown = new Map<string, number>()
   let was = 'loading'
   let broken: Error | null = null
   const look = () => {
     const { status } = agent.read().resources[list.resource]
     if (was === 'ready' && status !== 'ready' && !(list.tellsFailure && status === 'error')) broken ??= wrong(`The list was on screen and went to ${status}.`)
     was = status
-    const now: typeof shown = new Map()
+    const now = new Map<string, number>()
     const all = list.shown(agent)
     const twice = all.find((s, i) => all.findIndex(x => x.id === s.id) !== i)
     if (twice) broken ??= wrong(`${server.name(twice.id)} shows twice.`)
     for (const s of all) {
       const { id, says } = s
-      const before = shown.get(id)?.rev ?? 0
-      const mine = unsent.has(id) || server.out.some(o => o.id === id) ? pressed.get(id) : undefined
-      if (mine && !mine.answered && server.readArrived && shown.get(id)?.says !== says && !list.readsMayGoBack && says === mine.was && says !== mine.now && !revsOf(id, says).some(r => r > mine.rev)) broken ??= wrong(`A read put ${server.name(id)} back to ${says} while this tab's change is on its way.`)
+      const before = shown.get(id) ?? 0
+      const mine = pressing || server.out.some(o => o.id === id) || waits(pressed.get(id)) ? pressed.get(id) : undefined
+      if (mine && !mine.answered && server.readArrived && !server.unstarted.has(id) && !list.readsMayGoBack && says === mine.was && says !== mine.now && !revsOf(id, says).some(r => r > mine.rev)) broken ??= wrong(`A read put ${server.name(id)} back to ${says} while this tab's change is on its way.`)
       // A list that shows no revision: the first from `before` on that says this, or else the last one that did.
       const revs = s.rev === undefined && !mine ? revsOf(id, says) : []
       const rev = s.rev ?? revs.find(r => r >= before) ?? revs.at(-1) ?? before
       if (rev < before && !(list.readsMayGoBack && server.readArrived)) broken ??= wrong(`${server.name(id)} went back from revision ${before} to ${rev} (${says}).`)
-      now.set(id, { rev, says })
+      now.set(id, rev)
     }
     shown = now
   }
   const settled = async () => {
     await settle()
+    pressing = false
     if (server.answered.length > 0) {
       for (const o of server.answered.splice(0)) {
         server.out.splice(server.out.indexOf(o), 1)
@@ -112,8 +118,6 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
       }
       look()
     }
-    // With no save out there is nothing to wait for: it left, or it had nothing to send.
-    for (const id of unsent) if (server.out.length === 0 || server.out.some(o => o.id === id)) unsent.delete(id)
     if (server.unknown.length > 0) throw wrong(`The model has no answer for ${server.unknown.join(', ')}.`)
     if (broken) throw broken
     if (errors.length > 0) throw wrong(`The client reported: ${errors.map(e => e.map(String).join(' ')).join('; ')}`)
@@ -126,7 +130,6 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
 
   const stop = agent.subscribe(look)
   const stopLive = agent.live({ runStarted: () => {}, caughtUp: () => {}, trouble: () => {} })
-  let writing = 0
   // The list's own come first: the likeliest pick.
   const pages: Record<string, (id: string) => Promise<unknown> | void> = {
     ...Object.fromEntries(Object.entries(list.pages ?? {}).map(([k, f]) => [k, (id: string) => f(agent, id)])),
@@ -159,13 +162,17 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
         // Nothing on screen takes a press before the app knows who is signed in.
         else if (agent.read().resources.meta.status === 'ready') {
           server.log.push(`this tab: "${w.words(body)}" of ${server.name(id)}`)
-          writing++
-          const over = () => { writing-- }
           const was = saysOf(id)
-          unsent.add(id)
-          pressed.set(id, { words: w.words(body), was, now: was, rev: server.versions.get(id)?.at(-1)?.rev ?? 0, answered: false })
+          const last = pressed.get(id)
+          const press: Press = { id, words: w.words(body), was, now: was, rev: server.versions.get(id)?.at(-1)?.rev ?? 0, answered: false, behind: [...going].filter(p => p.id === id || list.oneLane) }
+          pressing = true
+          pressed.set(id, press)
+          going.add(press)
+          const over = () => { going.delete(press) }
           w.tab(agent, id, body).then(over, over)
-          pressed.get(id)!.now = saysOf(id)
+          press.now = saysOf(id)
+          // One that changes nothing on screen leaves the one before it to be watched.
+          if (press.now === was && last && going.has(last)) pressed.set(id, last)
         }
       }
       await settled()
@@ -186,7 +193,7 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
       if (agent.read().resources[list.resource].status === 'error') { server.log.push('the person presses Retry'); void agent.retry(list.resource) }
       await settled()
       await quiet()
-      if (writing > 0) throw wrong(`${writing} of this tab's changes never finished.`)
+      if (going.size > 0) throw wrong(`${going.size} of this tab's changes never finished.`)
       same(says => !list.trash || says !== 'deleted')
       if (list.trash) { void list.trash(agent).catch(() => undefined); await settled(); await quiet(); same(() => true) }
     }
