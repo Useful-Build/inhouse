@@ -668,7 +668,8 @@ jobs:
   # The base, by event (the proof job works it out, so a proof's base is this one): a PR's merge commit's first parent (its target branch as GitHub merged it); a merge-queue group's
   # base_sha (the entry ahead, or main); a push or dispatch, the merge base with main. The base's ids come from the passed
   # merge-queue run that put the base on main, the passed push run of that fleet tip, or a passed PR run that tested exactly
-  # the base's tree (its test-ids artifact, when the run made it itself on its first attempt; app/scripts/inventory-base.mjs says when and why not). Otherwise, and the
+  # the base's tree (its test-ids artifact, when the run made it itself on its first attempt; app/scripts/inventory-base.mjs says when and why not).
+  # When the base is the entry ahead and its run is still going, the job waits for that run's list. Otherwise, and the
   # log says which path ran and why, the base is listed here with the head's scripts (about 8 more minutes), and with
   # the head's install of each package (app, hub, runner) whose lockfile matches, else with its own. Every run but a
   # docs-only one, the fast set included.
@@ -680,9 +681,10 @@ jobs:
       contents: read
       # Finding and downloading the base's test-ids artifact from the run that tested it.
       actions: read
-    # About 2.5 minutes when the base's ids are reused and 11 when they're collected here; 25 leaves room for a slow
-    # runner.
-    timeout-minutes: 25
+    # About 2.5 minutes when the base's ids are ready to reuse and 11 when they're collected here. A queue group behind
+    # another waits for the list of the run ahead (25 minutes at most, scripts/inventory-base.mjs), and 45 leaves room to
+    # collect after that.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app
@@ -718,6 +720,9 @@ jobs:
           git cat-file -e "$base^{commit}" || { echo "::error::The base $base isn't in this checkout"; exit 1; }
           echo "Base $base, head $(git rev-parse HEAD)"
           echo "sha=$base" >> "$GITHUB_OUTPUT"
+      # Before the lookup below, which may wait for the run ahead: the two run at the same time.
+      - name: Test ids, the head's (the unit suite's apart)
+        run: node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head" --without-unit
       - name: Where the base's ids come from
         id: reuse
         env:
@@ -749,17 +754,15 @@ jobs:
               (cd "$RUNNER_TEMP/base/app/$pkg" && npm ci)
             fi
           done
-      - name: Test ids, the base's and the head's (the unit suite's apart)
+      - name: Test ids, the base's
         env:
           REUSED_FROM: ${{ steps.reuse.outputs.run }}
         run: |
           set -euo pipefail
-          node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head" --without-unit
           if [[ -n "$REUSED_FROM" ]]; then
             for s in vitest playwright hub runner; do
               [[ -s "$GITHUB_WORKSPACE/inventory-base/head/$s.json" ]] || { echo "::error::Run $REUSED_FROM's test-ids artifact has no head/$s.json"; exit 1; }
             done
-            mkdir -p "$RUNNER_TEMP/ids"
             cp -R "$GITHUB_WORKSPACE/inventory-base/head" "$RUNNER_TEMP/ids/base"
             echo "Base ids: reused from run $REUSED_FROM" | tee -a "$GITHUB_STEP_SUMMARY"
           else

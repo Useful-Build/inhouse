@@ -157,7 +157,7 @@ function notOurs(run, repo) {
 const notPassed = run => (run.status === 'completed' && run.conclusion === 'success' ? null : `it's ${run.status}${run.conclusion ? `, ${run.conclusion}` : ''}`)
 
 /** `run`'s unexpired test-ids artifacts. */
-const testIds = async (run, read) => (await read(`actions/runs/${run.id}/artifacts?name=test-ids&per_page=10`)).artifacts.filter(a => a.name === 'test-ids' && !a.expired)
+export const testIds = async (run, read) => (await read(`actions/runs/${run.id}/artifacts?name=test-ids&per_page=10`)).artifacts.filter(a => a.name === 'test-ids' && !a.expired)
 
 /**
  * Why `run`'s test-ids can't be read as the whole list of the tree it tested, or null when it can. One rule: the run made

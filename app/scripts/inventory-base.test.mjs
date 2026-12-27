@@ -97,6 +97,53 @@ describe('decide: reuse, or collect here and say why', () => {
   })
 })
 
+// A queue group's base is the group ahead, and the two start together: its list is waited for, not made again.
+describe('decide: the group ahead in the queue', () => {
+  const going = (over = {}) => run(7, { status: 'in_progress', conclusion: null, ...over })
+  const jobs = (inventory, over = {}) => Object.entries({ 'unit (1/8)': 'success', 'unit (2/8)': 'success', 'inventory-lists': 'success', 'e2e (1/8)': null, inventory, ...over }).map(([name, conclusion]) => ({ name, conclusion }))
+  /** Decides while the run ahead moves through `looks` ({ jobs, run, artifacts }), one per poll; the last one stays. */
+  const queued = async (...looks) => {
+    let t = 0, i = 0
+    const at = () => looks[Math.min(i, looks.length - 1)]
+    const read = async route => {
+      if (route.startsWith('actions/workflows/')) return { workflow_runs: [going()] }
+      if (route.includes('/jobs?')) return { jobs: at().jobs }
+      if (route.includes('/artifacts?')) return { artifacts: at().artifacts ?? [ids()] }
+      return at().run ?? going()
+    }
+    const d = await decide(BASE, { read, clock: { now: () => t, wait: async ms => { t += ms; i++ }, log: () => {} } })
+    return { ...d, polls: i, minutes: t / 60_000 }
+  }
+
+  test("its list is taken as soon as its inventory job passes, while its browser tests still run", async () => {
+    expect(await queued({ jobs: jobs('success') })).toMatchObject({ run: { id: 7 }, polls: 0, why: expect.stringContaining('the group ahead in the queue') })
+    expect(await queued({ jobs: jobs(null, { 'unit (2/8)': null }) }, { jobs: jobs(null) }, { jobs: jobs('success') })).toMatchObject({ run: { id: 7 }, polls: 2 })
+  })
+  test('a unit shard or list of it that failed, was cancelled or skipped collects here at once', async () => {
+    for (const bad of [{ 'unit (2/8)': 'failure' }, { 'inventory-lists': 'cancelled' }, { inventory: 'skipped' }]) {
+      const d = await queued({ jobs: jobs(null, bad) })
+      expect(d, JSON.stringify(bad)).toMatchObject({ run: null, polls: 0, why: expect.stringContaining(`its ${Object.keys(bad)[0]} job is ${Object.values(bad)[0]}`) })
+    }
+    // The list says success, but a shard behind it didn't: the shard's report can be partial.
+    expect((await queued({ jobs: jobs('success', { 'unit (1/8)': 'failure' }) })).run).toBeNull()
+  })
+  test('a re-run of it, or a list that is missing or there twice, collects here', async () => {
+    expect((await queued({ jobs: jobs('success'), run: going({ run_attempt: 2 }) })).why).toContain("it's on attempt 2")
+    for (const artifacts of [[], [ids(), ids()], [ids({ expired: true })]]) expect((await queued({ jobs: jobs('success'), artifacts })).run).toBeNull()
+  })
+  test('it ends without a list, or takes too long: collected here', async () => {
+    expect((await queued({ jobs: jobs(null) }, { jobs: jobs(null), run: run(7, { conclusion: 'cancelled' }) })).why).toContain('it ended (cancelled) without a list')
+    const slow = await queued({ jobs: jobs(null) })
+    expect(slow).toMatchObject({ run: null, minutes: 25 })
+  })
+  test("only the base's own queue run is waited for", async () => {
+    for (const over of [{ head_sha: 'b'.repeat(40) }, { event: 'push' }, { path: '.github/workflows/deep.yml' }]) {
+      const d = await decide(BASE, { read: async () => ({ workflow_runs: [going(over)] }), clock: { wait: () => { throw new Error('waited') }, log: () => {} } })
+      expect(d.why, JSON.stringify(over)).toBe('no passed merge_group or push run of aaaaaaaaaaaa; no PR run tested its tree')
+    }
+  })
+})
+
 // The decision, then the compare ci.yml runs on the ids of the run it chose.
 test("a test this change deletes is still caught when the base's ids come from the PR run", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'inventory-base-test-'))
