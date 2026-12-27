@@ -32,7 +32,7 @@
 import { z } from 'zod'
 import type { HubErrorCode, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
-import { CONNECTION_SLUG, HUB_TOOL_NAME, MediaSchema, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
+import { CONNECTION_SLUG, HUB_TOOL_NAME, MediaSchema, PicturesSchema, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { log } from '../index/log'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
@@ -203,8 +203,8 @@ async function readHeld(ctx: ObjectOpContext, { hubName, args, trustedOnly, budg
   if (cut === null) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
   // The links and the media ride beside the answer, never in it: a cut answer keeps them (each was a whole value of what
   // the server sent), and a script's read (above) carries none (a script's output is not a tool's answer).
-  const { links, media } = res.value
-  return ok({ ...cut, ...(links !== undefined ? { links } : {}), ...(media !== undefined ? { media } : {}) })
+  const { links, media, pictures } = res.value
+  return ok({ ...cut, ...(links !== undefined ? { links } : {}), ...(media !== undefined ? { media } : {}), ...(pictures !== undefined ? { pictures } : {}) })
 }
 
 const ReadSetSchema = z.strictObject({
@@ -212,7 +212,7 @@ const ReadSetSchema = z.strictObject({
   trusted: z.boolean(),
   tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
 })
-const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), bytes: z.int().min(0).optional(), cutBytes: z.int().min(1).optional() })
+const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), pictures: PicturesSchema.optional(), bytes: z.int().min(0).optional(), cutBytes: z.int().min(1).optional() })
 const ReadBytesSchema = z.int().min(0)
 const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone', 'write_now']).nullable()
 

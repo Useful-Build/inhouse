@@ -12,6 +12,15 @@ import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS } from '../index/schemas'
 
 export { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS }
 
+const reviewedFields = (manifest: McpManifest | null, tool: string): readonly string[] | undefined =>
+  manifest?.mediaFields !== undefined && Object.hasOwn(manifest.mediaFields, tool) ? manifest.mediaFields[tool] : undefined
+
+/**
+ * Whether the pictures `tool`'s answer carries itself are kept: only a tool the server's review names for media. No
+ * host is asked of bytes already received, and `mediaDone` can't apply, as an inline part has no job to read a status on.
+ */
+export const takesInlinePictures = (manifest: McpManifest | null, tool: string): boolean => reviewedFields(manifest, tool) !== undefined
+
 /**
  * The full files among `urls`, the addresses `tool`'s answer gave: null when the server isn't reviewed for media, the
  * review doesn't name this tool, or the answer names none. Each sat on a reviewed path (its last keys), in a finished
@@ -21,7 +30,7 @@ export { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS }
  */
 export function mediaOf(manifest: McpManifest | null, tool: string, urls: readonly ResultUrl[]): ConnectionMedia | null {
   const hosts = manifest?.mediaHosts ?? []
-  const fields = (manifest?.mediaFields !== undefined && Object.hasOwn(manifest.mediaFields, tool) ? manifest.mediaFields[tool] : undefined) ?? []
+  const fields = reviewedFields(manifest, tool) ?? []
   const done = manifest?.mediaDone !== undefined && Object.hasOwn(manifest.mediaDone, tool) ? manifest.mediaDone[tool] : undefined
   // A path counts when it ends with a reviewed one's keys; the item holding the first of them must be finished, when asked.
   const counts = (path: readonly UrlKey[]) => fields.some(f => {

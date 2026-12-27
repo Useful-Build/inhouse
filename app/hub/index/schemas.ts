@@ -2,6 +2,7 @@
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
 import { MAX_CALLS } from '../codemode/caps.ts'
+import { INLINE_PICTURE_MAX_BYTES, INLINE_PICTURES_MAX } from '../connectors/mcp/inline-pictures.ts'
 import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
@@ -200,9 +201,11 @@ export const MEDIA_MAX_URLS = 32
 export const MEDIA_MAX_URL_CHARS = 4096
 /** The media beside an answer, as each hop checks it (the object's answer to the gateway, a write's result). */
 export const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS), cut: z.int().min(1).optional() })
+/** The inline pictures beside an answer, base64, within connectors/mcp/inline-pictures.ts's bounds. A field of their own: `media` needs an address, and an older product skips a field it doesn't know. */
+export const PicturesSchema = z.array(z.string().max(Math.ceil(INLINE_PICTURE_MAX_BYTES / 3) * 4)).min(1).max(INLINE_PICTURES_MAX)
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), post: z.strictObject({ ts: z.string().max(40), bot: z.boolean() }).optional(), media: MediaSchema.optional() }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), post: z.strictObject({ ts: z.string().max(40), bot: z.boolean() }).optional(), media: MediaSchema.optional(), pictures: PicturesSchema.optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])
