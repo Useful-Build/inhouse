@@ -25,11 +25,11 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 - A reviewer starts in a fresh context and wrote none of the PR. It may be the same model as the builder.
 - If a reviewer isn't available, the PR waits and the report says so. Don't merge on fewer reviews or swap in another model without Wasim's word.
 
-**A build loop's PRs wait for Wasim's pick.** The `build-loop` skill opens separate PRs into `main` and arms none of them. Once CI and the reviews pass on one head, the PR gets the `ready-to-land` label. The `ship-loop` skill shows them to Wasim, he picks in chat, and only then is auto-merge armed (§7). His pick isn't a Lane 4 yes unless the message that asked named the PR's Lane 4 items, and that yes is still recorded as §3 says.
+**A build loop's PRs wait for Wasim's pick.** The `build-loop` skill opens separate PRs into `main` and arms none of them. Once CI and the reviews pass on one head, the PR gets the `ready-to-land` label, and its body names that head. A `gate` that's red only because it waits for the reviewers' `Gate check` lines or for Wasim's OK doesn't hold up the reviews, and one that waits only for his OK doesn't hold up the label: the body lists the Lane 4 items instead. Nobody changes the code to get past that. The `ship-loop` skill shows them to Wasim, he picks in chat, and only then is auto-merge armed (§7). His pick isn't a Lane 4 yes unless the message that asked named the PR's Lane 4 items, and that yes is still recorded as §3 says.
 
 ## 3. Lane 3, Lane 4 and the Gate ledger
 
-**Lane 3 paths** (sensitive: a mistake here can send, spend, leak, change store data or change the database): `app/server/egress/`, `app/server/permissions/`, `app/server/outbox/`, `app/server/usage/`, `app/server/migrations/`, `app/server/routes.ts` and `app/server/access-matrix.ts`, `app/hub/outbox-entry/`, `app/hub/connectors/*/write/`, `app/hub/packs/*/write/`, and any other file that holds a write operation or a host list (ledger items, below). A prompt edit is Lane 2 and still needs its committed eval results (`AGENTS.md` §6). A change elsewhere that weakens a check, or that a reviewer finds touches one of these risks, takes the higher lane.
+**Lane 3 paths** (sensitive: a mistake here can send, spend, leak, change store data or change the database): `app/server/egress/`, `app/server/permissions/`, `app/server/outbox/`, `app/server/usage/`, `app/server/notify-slack/`, `app/server/migrations/`, `app/server/routes.ts` and `app/server/access-matrix.ts`, `app/hub/outbox-entry/`, `app/hub/connectors/*/write/`, `app/hub/packs/*/write/`, `app/hub/packs/writes.ts`, `app/server/packs/*/privacy/`, the agent core's guards (`gate.ts`, `admit-model.ts`, `tokens.ts`, `authority.ts`, `write-tools.ts` and `schema.ts` in `app/server/do/brand-agent/`), and any other file that holds a write operation or a host list (ledger items, below). A prompt edit is Lane 2 and still needs its committed eval results (`AGENTS.md` §6). A change elsewhere that weakens a check, or that a reviewer finds touches one of these risks, takes the higher lane.
 
 **Lane 4: Wasim's OK.** A PR is Lane 4 if it touches any of these:
 
@@ -66,7 +66,7 @@ Classify every finding by real user, agent, or system impact:
 
 If review fixes make a PR much bigger, stop and put the question to Wasim instead of growing it.
 
-**Before a house release,** one fresh-context reviewer reads the PRs that landed since the last house release for one thing: where one PR breaks or contradicts another. It's not a review of all of `main` and not a second review of each PR, though it looks harder at the Lane 3 and 4 ones. Wasim names the model and effort when he picks. A Critical/High is fixed in its own PR before the release; the rest become issues.
+**Before a house release,** one fresh-context reviewer reads the PRs that landed since the last house release for one thing: where one PR breaks or contradicts another. It's not a review of all of `main` and not a second review of each PR, though it looks harder at the Lane 3 and 4 ones. Wasim names the model and effort when he picks. A Critical/High is fixed in its own PR, by its lane's rules, before the release; the rest become issues.
 
 ## 5. What to check (in order)
 

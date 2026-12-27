@@ -40,6 +40,7 @@ because the high-risk path list was that wide.
 
 - A model can miss its own kind of mistake, and a normal PR may now be built and reviewed by the same one. The release
   review and house QA are the backstop.
-- Agent runs, chat code, prompts, Slack notices and new tests move from two reviews to one.
+- Most agent-core code, prompts, other pack code and new tests move from two reviews to one. The agent core's own guards
+  (model spend, run tokens, removed members, its write list and tables) and Slack posting keep two.
 - A layout bug that CI's visual baselines miss is found after the merge instead of before. It reaches house, not a brand.
 - CI still knows `fleet/**` branches. That code can go once the last fleet has landed.

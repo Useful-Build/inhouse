@@ -561,12 +561,16 @@ describe('Lane 3 paths', () => {
   const lane3 = [
     'app/server/egress/x.ts', 'app/server/permissions/x.ts', 'app/server/outbox/x.ts', 'app/server/usage/x.ts',
     'app/server/routes.ts', 'app/server/access-matrix.ts', 'app/hub/outbox-entry/x.ts',
-    'app/hub/connectors/shopify/write/core.ts', 'app/hub/packs/p/write/core.ts',
+    'app/hub/connectors/shopify/write/core.ts', 'app/hub/packs/p/write/core.ts', 'app/hub/packs/writes.ts',
+    'app/server/notify-slack/x.ts', 'app/server/do/brand-agent/gate.ts', 'app/server/do/brand-agent/admit-model.ts',
+    'app/server/do/brand-agent/tokens.ts', 'app/server/do/brand-agent/authority.ts', 'app/server/do/brand-agent/write-tools.ts',
+    'app/server/do/brand-agent/schema.ts', 'app/server/packs/p/privacy/hmac.ts',
   ]
   test.each(lane3)('modified %s is Lane 3', path => expect(laneOf([file(path)])).toBe('Lane 3'))
   test.each(lane3)('added %s is Lane 3', path => expect(laneOf([added(path, ['export const x = 1'])])).toBe('Lane 3'))
-  const notLane3 = ['app/server/notify-slack/x.ts', 'app/server/do/brand-agent/x.ts', 'app/server/prompt/x.md', 'app/e2e/a.spec.ts',
-    'app/e2e/support/fx.ts', 'app/src/a.property.test.ts', 'app/ops/tables/x.ts', 'app/ops/soak/x.ts',
+  const notLane3 = ['app/server/do/brand-agent/x.ts', 'app/server/do/brand-agent/gate.test.ts', 'app/server/prompt/x.md', 'app/e2e/a.spec.ts',
+    'app/e2e/support/fx.ts', 'app/src/a.property.test.ts', 'app/hub/x.property.test.ts', 'app/server/y.property.test.ts', 'app/ops/tables/x.ts',
+    'app/ops/soak/x.ts', 'app/ops/coverage/x.test.ts',
     'app/server/egressx/a.ts', 'app/server/do/brand-agentx/a.ts', 'app/hub/connectors/shopify/read/a.ts', 'app/e2ex/a.ts', 'app/src/a.property.test.tsx', 'app/opsx/a.ts']
   test.each(notLane3)('%s is not Lane 3', path => expect(laneOf([file(path)])).toBe('Lane 1/2'))
   test('check-weakening in a Lane 3 file is still Lane 4', () => {
@@ -693,12 +697,13 @@ describe('M7 pack folders keep their review lane (N81)', () => {
     expect(ledgerOf([added('app/shared/packs/p/pack.ts', ['x'])])).toEqual([{ path: 'app/shared/packs/p/pack.ts', reason: 'new write op' }])
     expect(ledgerOf([file('app/shared/packs/installed.ts')])).toEqual([{ path: 'app/shared/packs/installed.ts', reason: 'write op change' }])
   })
-  test('the hub registries (files directly in hub/packs/) are not Lane 3', () => {
-    for (const path of ['app/hub/packs/installed.ts', 'app/hub/packs/writes.ts', 'app/hub/packs/do-exports.ts']) expect(laneOf([file(path)]), path).toBe('Lane 1/2')
+  test('of the hub registries (files directly in hub/packs/) only the write map is Lane 3', () => {
+    for (const path of ['app/hub/packs/installed.ts', 'app/hub/packs/do-exports.ts']) expect(laneOf([file(path)]), path).toBe('Lane 1/2')
+    expect(laneOf([file('app/hub/packs/writes.ts')])).toBe('Lane 3')
   })
-  test('the server registries and pack folders are Lane 3 only where they hold a write operation', () => {
+  test('the server registries and pack folders are Lane 3 only where they hold a write operation or a privacy webhook', () => {
     for (const path of ['app/server/packs/webhooks.ts', 'app/server/packs/p/routines/a.ts', 'app/server/packs/p/privacy/a.ts']) {
-      expect(laneOf([file(path)]), path).toBe('Lane 1/2')
+      expect(laneOf([file(path)]), path).toBe(path.includes('/privacy/') ? 'Lane 3' : 'Lane 1/2')
       expect(ledgerOf([file(path)]), path).toEqual([])
     }
     expect(ledgerOf([file('app/server/packs/p/operations/x.ts')])).toEqual([{ path: 'app/server/packs/p/operations/x.ts', reason: 'write op change' }])

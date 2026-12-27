@@ -75,11 +75,15 @@ const LANE4_PATHS = [
  * elsewhere is Lane 3 too. Check-weakening in these files is still Lane 4.
  */
 const LANE3_PATHS = [
-  /^app\/server\/(?:egress|permissions|outbox|usage|migrations)\//,
+  /^app\/server\/(?:egress|permissions|outbox|usage|notify-slack|migrations)\//,
+  // The agent core's own guards: model spend, run tokens, removed members, which writes exist, and its tables.
+  /^app\/server\/do\/brand-agent\/(?:gate|admit-model|tokens|authority|write-tools|schema)\.ts$/,
+  // A pack's vendor privacy webhooks (their signature check is the only sign-in) and its data deletion.
+  /^app\/server\/packs\/[^/]+\/privacy\//,
   /^app\/server\/(?:routes|access-matrix)\.ts$/,
   /^app\/hub\/outbox-entry\//,
   /^app\/hub\/connectors\/[^/]+\/write\//,
-  /^app\/hub\/packs\/[^/]+\/write\//,
+  /^app\/hub\/packs\/(?:[^/]+\/write\/|writes\.ts$)/,
 ]
 
 const MIGRATIONS = /^app\/server\/migrations\//
