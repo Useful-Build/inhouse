@@ -56,6 +56,12 @@ const latest = new Map<string, number>()
 /** A card's latest-click count, so a slow write can tell a newer handling happened since it started. */
 export const cardClicks = (id: string): number => latest.get(id) ?? 0
 
+/** `then`, unless the card is handled again between now and when it runs. */
+export const unlessHandledAgain = (id: string, then: () => void): (() => void) => {
+  const clicks = cardClicks(id)
+  return () => { if (cardClicks(id) === clicks) then() }
+}
+
 /** The rules on their way out. */
 const leaving = new Set<Promise<void>>()
 

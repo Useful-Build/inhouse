@@ -67,10 +67,19 @@ const RESOURCE_NAMES: Record<string, string> = {
 interface Ask { title: string; text: string; action: string; gives?: true; go: () => void }
 
 let savedTimer: ReturnType<typeof setTimeout> | undefined
-/** A small "Saved" toast once typing stops, not one per keystroke. */
-const toastSaved = () => {
+let savedSeq = 0
+/** Drops a "Saved" still waiting, and any an unanswered save would bring. */
+const dropSaved = () => {
+  savedSeq++
   clearTimeout(savedTimer)
-  savedTimer = setTimeout(() => useUi.getState().showToast('Saved', { icon: 'check', key: 'saved' }), 600)
+}
+/** A small "Saved" toast once typing stops, not one per keystroke: only for the latest save, once the server took it. */
+const toastSaved = (write: Promise<unknown>) => {
+  dropSaved()
+  const mine = savedSeq
+  write.then(() => {
+    if (mine === savedSeq) savedTimer = setTimeout(() => useUi.getState().showToast('Saved', { icon: 'check', key: 'saved' }), 600)
+  }, () => undefined) // A refusal is told by `tell` and the agent's own notice.
 }
 
 /**
@@ -102,8 +111,7 @@ export function PlainField({ row, disabled }: { row: Row; disabled: boolean }) {
           if (!e.target.value.trim() || e.target.value.length > 80) return
           const write = agent.setSetting(row.key!, e.target.value)
           tell(write, row)
-          // A refusal also drops an earlier keystroke's "Saved" still waiting: the field no longer holds what was typed.
-          write.then(toastSaved, () => clearTimeout(savedTimer))
+          toastSaved(write)
         }} />
       {error && <p id={errorId} className="m-0 w-55 max-w-full text-sm text-destructive-text">{error}</p>}
     </div>
@@ -198,8 +206,8 @@ export function Settings() {
   const more = useRef(single((list: 'audit' | 'members') => agent.loadMore(list), setLoadingMore)).current
   const contentRef = useRef<HTMLDivElement>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
-  // A "Saved" still waiting for typing to stop doesn't follow the person off the page.
-  useEffect(() => () => clearTimeout(savedTimer), [])
+  // A "Saved" doesn't follow the person off the page, whether it waits for typing to stop or for the server.
+  useEffect(() => dropSaved, [])
   // A Memory page re-reads memory when it opens: what the agent saved since the app started isn't in the first read.
   const readsMemory = pageResources(setTab).includes('memory')
   useEffect(() => { if (readsMemory) agent.refreshMemory().catch(() => undefined) }, [readsMemory, setTab])

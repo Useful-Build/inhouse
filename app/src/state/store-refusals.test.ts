@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { agent } from '../agent'
 import { useUi } from './store'
+import { undoAside } from './today-visit'
 
 const refuse = () => Promise.reject(new Error('refused'))
 const texts = () => useUi.getState().toasts.map(t => t.text)
@@ -34,6 +35,16 @@ describe('a refused change says nothing worked', () => {
     await answered()
     expect(texts()).toEqual([])
   })
+})
+
+test('a card brought back before the answer gets no stale message', async () => {
+  let answer!: () => void
+  vi.spyOn(agent, 'setAside').mockImplementationOnce(() => new Promise<void>(resolve => { answer = resolve })).mockResolvedValue()
+  useUi.getState().setAside('oversell', 'snoozed')
+  undoAside('oversell')
+  answer()
+  await answered()
+  expect(texts()).toEqual([])
 })
 
 test('a delete with one group refused counts and undoes only the tasks that were deleted', async () => {
