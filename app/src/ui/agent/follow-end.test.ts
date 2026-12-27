@@ -205,6 +205,20 @@ test('something opened at rest (holdView) holds the view: following stops until 
   expect(following()).toBe(true)
 })
 
+test('something opened at the very end that has not grown by the next frame holds the view too', () => {
+  height = 1400
+  mount(false)
+  toEnd()
+  act(() => { holdView(vp, { opening: true }) })
+  // Its opening animates: the view is still at the very end when the frame is checked.
+  flush()
+  expect(following(), 'still at the end, nothing has grown yet').toBe(false)
+  grow(300)
+  expect(following(), 'it has grown').toBe(false)
+  toEnd()
+  expect(following(), 'the reader went back to the end').toBe(true)
+})
+
 test('a wheel down at the very end at rest moves nothing, so following comes back after the frame; a wheel up does not bring it back', () => {
   height = 1400
   mount(false)

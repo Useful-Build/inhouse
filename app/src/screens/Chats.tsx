@@ -267,7 +267,7 @@ function Thread() {
 
   const threadKey = openId ?? 'new'
   // Show more or less, and opening an answer's steps or sources, keeps the reader where they are: it grows below, the view doesn't follow it down.
-  const onToggleLong = () => holdView(viewport.current)
+  const onToggleLong = () => holdView(viewport.current, { opening: true })
   // The live turn's helpers, for the status line (it names them while one works).
   const liveHelpers = view?.live != null ? { frames: view.helperFrames[view.live], turnId: view.live } : {}
   // Once they all reported back and the answer's words take the line's place, they fold into the steps row early: it's the
