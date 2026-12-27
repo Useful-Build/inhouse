@@ -217,7 +217,7 @@
   --app-switch-off: #888888;                           /* an off switch's track: 3:1 on a card, the page, a window and a menu's cursor */
   --app-side-hover: #ededf0;                           /* a hovered sidebar row. Solid, so a chat row's "···" button covers the title with it; it reads on the page and on the Skyspace wall */
   --app-side-rule: rgba(15, 15, 20, .09);              /* the one line between the sidebar and the page */
-  --app-mark: #1f44a8;                                 /* the Inhouse mark's tile and windows: its own colors, the same in dark */
+  --app-mark: #1f44a8;                                 /* the startup logo's tile and windows: the colors of public/mark.svg, the same in dark */
   --app-mark-house: #ffffff;                           /* the house and the light in its windows */
   --app-count: #dde5f7;                                /* the sidebar's waiting count: the agent's sapphire as a tint (8:1 under --brand-text) */
   --app-side-ease: cubic-bezier(.2, .8, .2, 1);        /* the sidebar's width on a collapse */

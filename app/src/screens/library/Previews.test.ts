@@ -38,7 +38,7 @@ describe('an HTML preview', () => {
     act(() => root.render(createElement(PageFrame, { src: '/api/library/f1/preview', title: 'Preview of page.html', phone: false, fill: true })))
     expect(loader()?.getAttribute('role')).toBe('status')
     expect(loader()?.textContent).toBe('Loading…')
-    expect(loader()?.querySelector('svg')).not.toBeNull()
+    expect(loader()?.querySelector('img')?.getAttribute('src')).toBe('/mark.svg')
 
     await act(async () => { answer(new Response('', { status: 200 })) })
     expect(loader()).not.toBeNull()

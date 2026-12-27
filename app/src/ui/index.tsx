@@ -21,7 +21,6 @@ import { logoSrc } from '../../shared/logo-keys'
 import { NO_MOTION } from './motion'
 import { TAP, TAP_Y } from './fields'
 import { claimTrigger, keepForToast, restoreFocus } from './dialogs'
-import { MARK, SMALL_MARK } from './mark'
 
 export type { IconName }
 
@@ -388,39 +387,12 @@ export function GooDefs() {
 }
 
 /**
- * The Inhouse mark: it signs the agent's work. The tile is its own container and keeps its colors on every ground.
- * The drawing follows the size: the 16-unit pixel grid up to 16 px, then no reflections up to 29 px.
+ * The Inhouse mark: it signs the agent's work. A file, not inline shapes: the tile is its own container and keeps its colors
+ * on every ground. Up to 16 px it is the browser tab's icon, which is drawn on a 16 px grid.
  * `landing` marks the sidebar's own, where the startup logo lands (shell/Handoff.tsx).
  */
-export function InhouseMark({ size = 18, className, landing }: { size?: number; className?: string; landing?: boolean }) {
-  const small = size <= 16
-  return (
-    <svg viewBox={small ? '0 0 16 16' : '0 0 100 100'} width={size} height={size} aria-hidden="true" data-mark-landing={landing} className={cn('flex-none', className)}>
-      {small
-        ? <>
-            <rect width={16} height={16} rx={SMALL_MARK.tileRadius} className="fill-mark" />
-            <path d={SMALL_MARK.house} fillRule="evenodd" className="fill-mark-house" />
-          </>
-        : <>
-            <rect width={100} height={100} rx={MARK.tileRadius} className="fill-mark" />
-            <g transform={MARK.place}>
-              <path d={MARK.house} className="fill-mark-house" />
-              <path d={MARK.windows} className="fill-mark" />
-              {size >= 30 && <MarkGlints />}
-            </g>
-          </>}
-    </svg>
-  )
-}
-
-/** The two reflections in the windows, on the mark's 64-unit grid. */
-export function MarkGlints({ opacity }: { opacity?: number }) {
-  const { rx, ry, turn } = MARK.glint
-  return (
-    <g opacity={opacity} className="fill-mark-house">
-      {MARK.glints.map(({ cx, cy }) => <ellipse key={cx} cx={cx} cy={cy} rx={rx} ry={ry} transform={`rotate(${turn} ${cx} ${cy})`} />)}
-    </g>
-  )
+export function InhouseMark({ size, className, landing }: { size: number; className?: string; landing?: boolean }) {
+  return <img src={size > 16 ? '/mark.svg' : '/favicon.svg'} alt="" width={size} height={size} draggable={false} data-mark-landing={landing} className={cn('flex-none', className)} />
 }
 
 /** Full-shell Turrell Skyspace skylight cove: hero intensity on Today and blank New chat, softly quieted in an active chat. */

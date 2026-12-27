@@ -78,7 +78,7 @@ const ready = () => firstRead({ status: 'ready' })
 
 const logo = () => host.querySelector('[data-startup-mark]')
 const flight = () => host.querySelector<HTMLElement>('[data-mark-flight]')
-const sidebarMark = () => host.querySelector<SVGElement>('#sidebar [data-mark-landing]')
+const sidebarMark = () => host.querySelector<HTMLElement>('#sidebar [data-mark-landing]')
 /** Where the moving logo's middle is, and its size. */
 function flightAt() {
   const [x, y, scale] = flight()!.style.transform.match(/-?[\d.]+/g)!.map(Number)

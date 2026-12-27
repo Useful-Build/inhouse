@@ -1,7 +1,8 @@
 /**
- * The Inhouse mark's shapes (brand/lights-on/), the one source for every place the app draws it: a house with two arched
- * windows in a rounded tile. `MARK` is on a 100-unit artboard; the house and its windows are drawn on a 64-unit grid that
- * `place` puts in the tile. `SMALL_MARK` is its own drawing on a 16-unit pixel grid, for 16 px and below.
+ * The Inhouse mark's shapes, for the startup logo, which moves them (Handoff.tsx): a house with two arched windows in a
+ * rounded tile. Everywhere else the mark is a file (`InhouseMark`), and handoff-motion.test.ts holds the two together, as
+ * the startup logo lands on the file. The tile is on a 100-unit artboard; the house and its windows are drawn on a 64-unit
+ * grid that `place` puts in the tile.
  */
 export const MARK = {
   tileRadius: 23,
@@ -14,10 +15,4 @@ export const MARK = {
   /** The light's reflection in each window, turned about its own middle. */
   glints: [{ cx: 24.1, cy: 36.4 }, { cx: 40.7, cy: 36.4 }],
   glint: { rx: 1.55, ry: 2.1, turn: 24 },
-} as const
-
-/** The windows are holes in the house (even-odd), so the tile shows through them. */
-export const SMALL_MARK = {
-  tileRadius: 3.6,
-  house: 'M2 6.6Q2 5.6 2.7 4.9L5.2 2.4Q6.4 1.2 7.8 2.1L12.7 5.3Q14 6.2 14 7.8V11.8Q14 14 11.8 14H4.2Q2 14 2 11.8ZM6 12V9A1 1 0 0 1 8 9V12ZM10 12V9A1 1 0 0 1 12 9V12Z',
 } as const
