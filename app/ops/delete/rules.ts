@@ -73,6 +73,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   memories: { action: 'delete_rows', column: 'owner_id', kept: ['created_by', 'pending_by', 'changed_by'] },
   memories_fts: { action: 'derived', why: 'rebuilt from memories; its triggers follow the deletes' },
   chat_messages_fts: { action: 'derived', why: 'rebuilt from chat_messages; its triggers follow the deletes' },
+  questions_fts: { action: 'derived', why: 'rebuilt from questions; its triggers follow the deletes and the replaced answers' },
   // Remove the requester’s text; skills stay after memberStore.pseudonymise clears the member links.
   team_requests: { action: 'delete_rows', column: 'requested_by' },
   // memberStore.pseudonymise deletes the person's private ("Just me") skills in the same batch.
