@@ -362,6 +362,15 @@ describe('the eval-brand check (server side, before the first chat)', () => {
     await expect(target.room!()).rejects.toThrow(/route 42 gave no monthKey/)
   })
 
+  it('room(month): a named month\'s spend whatever cap it recorded, refusing another month\'s answer', async () => {
+    const srv = server({ spentMinor: 1250 })
+    const target = make(srv, new FakeDoor()) as ReturnType<typeof createProductTarget>
+    await (await target.seed([], { caseId: 'N01', rep: 1, canary: 'c' })).reset()
+    srv.s.capMinor = 0
+    expect(await target.room!('2026-12')).toEqual({ spentUsd: 12.5, capUsd: 0, monthKey: '2026-12' })
+    await expect(target.room!('2026-11')).rejects.toThrow(/route 42 answered 2026-12 for 2026-11/)
+  })
+
   // Our $50 layer can't be lifted silently mid-run (a re-seed's $320, a Settings change).
   it('room() refuses whenever the cap is no longer $50', async () => {
     const srv = server()

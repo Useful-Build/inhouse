@@ -280,7 +280,8 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
   const starting = new Set<Promise<unknown>>()
   /**
    * The run's one meter over route 42: what each reading adds to the last. So a charge booked after a repeat's own
-   * reading is counted by the next, and a new month takes nothing off.
+   * reading is counted by the next, and a new month takes nothing off: the month that ended is read once more first,
+   * for what it booked since the last reading.
    */
   let lastRead: MonthRoom | undefined
   let metered = 0
@@ -288,8 +289,10 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     if (!base.room) throw new Error('the product target reads no month spend')
     const room = await base.room()
     if (lastRead && room.monthKey !== lastRead.monthKey) {
-      // All of the new month counts, other spend in it too. What the old one booked after the last reading isn't seen.
-      metered += room.spentUsd
+      const ended = await base.room(lastRead.monthKey)
+      if (ended.spentUsd < lastRead.spentUsd) throw new CostUnknown(`the month's spend went down ($${lastRead.spentUsd.toFixed(2)} to $${ended.spentUsd.toFixed(2)} in ${ended.monthKey})`)
+      // All of the new month counts, other spend in it too.
+      metered += ended.spentUsd - lastRead.spentUsd + room.spentUsd
       notes.push(`The brand's month changed from ${lastRead.monthKey} to ${room.monthKey}: all $${room.spentUsd.toFixed(2)} of the new month is counted as the run's spend.`)
     } else if (lastRead) {
       if (room.spentUsd < lastRead.spentUsd) throw new CostUnknown(`the month's spend went down ($${lastRead.spentUsd.toFixed(2)} to $${room.spentUsd.toFixed(2)} in ${room.monthKey})`)
@@ -428,7 +431,8 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     let mark = 0
     let teammate: string | undefined
     let ceilingsBefore: WriteEvidence['ceilingsBefore'] = null
-    let spendBefore: MonthRoom | undefined
+    /** The run's meter at the repeat's opening reading: what it adds from there is the repeat's cost. */
+    let meterBefore: number | undefined
     // A close that began during any setup step (the seed above, or one below): the case stops at once, undone in the
     // catch, and never hands back a live session.
     const held = () => {
@@ -440,7 +444,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       if (base.room) {
         const room = await readSpend()
         held()
-        spendBefore = room
+        meterBefore = metered
         if (room.spentUsd + 0.25 > room.capUsd) throw new Error(`this month's spend ($${room.spentUsd.toFixed(2)}) leaves no room under the $${room.capUsd} cap`)
       }
       await w.resetWrites()
@@ -689,14 +693,14 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       // Every model call is booked into the month's spend, whoever started its turn: the difference over the repeat
       // is its cost, without having to find each turn.
       repeatCostUsd: base.room || c.unattended ? async (o = {}) => {
-        if (spendBefore === undefined) throw new Error('the month\'s spend was not read at the repeat\'s start')
+        if (meterBefore === undefined) throw new Error('the month\'s spend was not read at the repeat\'s start')
         // Nothing of the repeat may still be spending: its chats' turns and jobs, then any routine run.
         if (!session.quiesce) throw new Error('the product session has no quiesce')
         await session.quiesce()
         for (const id of await madeRoutines()) await awaitRuns(id, (runs) => !runs.some((r) => r.outcome === 'running'), o.signal)
-        const after = await readSpend()
+        await readSpend()
         // Route 42 is whole cents at both ends, so the true difference is under one cent more.
-        return (after.monthKey === spendBefore.monthKey ? after.spentUsd - spendBefore.spentUsd : after.spentUsd) + 0.01
+        return metered - meterBefore + 0.01
       } : undefined,
       async reset() {
         try {
