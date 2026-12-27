@@ -258,6 +258,60 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect(await db.prepare("SELECT state FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<string>('state')).toBe('needs_check')
   })
 
+  it('a restore while an item is being sent makes every unfinished item a check, and nothing sends any of them again', async () => {
+    const out = await runSequence([
+      askFor(0, 'shop', 'many'),
+      answer('own', 'approve'),
+      // The task dies after the first item's call, so the item is still `sending` when the restore holds the outbox.
+      { k: 'tick', ms: 11_000, alarm: { ...SEND, crashOnResult: true } },
+      { k: 'restore', gap: false },
+      { k: 'confirm' },
+      { k: 'sweep', passes: 2 },
+      { k: 'tick', ms: STALE_TICK, alarm: SEND },
+      { k: 'dispatch', i: 0, ...SEND },
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.itemEffects).toBe(1)
+    const [batch] = (await db.prepare("SELECT * FROM outbox_actions WHERE kind = 'batch'").all<OutboxActionRow>()).results
+    expect(batch?.state).toBe('needs_check')
+    const items = await itemsOf(batch!.id)
+    expect(items.length).toBeGreaterThan(1)
+    expect(items.every(i => i.state === 'needs_check')).toBe(true)
+  })
+
+  it('a ceiling lowered between two items of a grant-backed batch stops the second: it moves to a new card and its units go back', async () => {
+    const out = await runSequence([
+      ...allow(0, 'shop'),
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      askFor(0, 'shop', 'few'),
+      { k: 'tick', ms: 11_000, alarm: { ...SEND, inCall: 'lower' } },
+      { k: 'tick', ms: 2_000, alarm: SEND },
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.itemEffects).toBe(1)
+    const rows = (await db.prepare("SELECT state, items_n, grant_id FROM outbox_actions WHERE kind = 'batch' ORDER BY created_at_ms, id").all<{ state: string; items_n: number; grant_id: string | null }>()).results
+    expect(rows).toEqual([{ state: 'sent', items_n: 1, grant_id: expect.any(String) }, { state: 'waiting', items_n: 1, grant_id: null }])
+    expect((await db.prepare("SELECT units FROM permission_item_releases WHERE reason = 'moved'").all()).results).toEqual([{ units: 1 }])
+  })
+
+  it('a refund Shopify throttles fails with nothing run, and is never tried again', async () => {
+    const out = await runSequence([
+      askFor(2, 'refund'),
+      { ...answer('own', 'approve'), newest: true } as Step,
+      { k: 'fault', target: 'refund', shop: 'throttle', slack: 'succeed' },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      { k: 'fault', target: 'refund', shop: 'succeed', slack: 'succeed' },
+      { k: 'sweep', passes: 2 },
+      { k: 'tick', ms: STALE_TICK, alarm: SEND },
+      { k: 'dispatch', i: 0, ...SEND },
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    // The one write the store received is the throttled one, which ran nothing.
+    expect(out.effects).toBe(1)
+    const card = await db.prepare("SELECT state, error_code FROM outbox_actions WHERE operation = 'shopify.refund.create'").first()
+    expect(card).toEqual({ state: 'failed', error_code: 'rate_limited' })
+  })
+
   it('one call over the bulk threshold is one exact card; approved below its tip, only the items it covered go out', async () => {
     // Five or six orders (`many`): the card is approved for one less than it holds; the last moves to a new card.
     const out = await runSequence([
