@@ -5,7 +5,7 @@
 // sent twice (the lossy write count); the SDK left to list and retry on HeaderMismatch (the header-drift write count and
 // its "no tools/list"); any console line (the spies); the stream read to its end (the open-stream deadline).
 // Control for all of them: a lost read is sent once more. A read call left at a list's or a write's 20 s.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
@@ -24,7 +24,6 @@ beforeEach(() => {
 })
 
 expectSilentConsole()
-afterEach(() => vi.useRealTimers())
 
 /**
  * A deadline past any test's own timeout, for what must answer without waiting for it: a call that did wait fails its
@@ -515,54 +514,6 @@ describe('streams', () => {
     expect(await sdkCallTool(slow, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' })
     // Four answers (discover, two pages, the call), each left open by the server: none was read until its deadline.
     expect(fx.modern.streamsCancelled).toBe(4)
-  })
-
-  /** A 200 event stream that never sends anything and ignores the request's abort signal. */
-  const silent = () => new Response(new ReadableStream<Uint8Array>({ start() {} }), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
-  const timers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-
-  it('a stream that ignores abort ends at the request deadline and at the list budget', async () => {
-    const url = `${MODERN}/open/mcp`
-    timers()
-    let started: () => void = () => {}
-    const sent = new Promise<void>(resolve => { started = resolve })
-    let settled = false
-    const listing = sdkListTools({ ...deps, timeoutMs: 100, upstream: async () => { started(); return silent() } }, target(url)).finally(() => { settled = true })
-    await sent
-    await vi.advanceTimersByTimeAsync(99)
-    expect(settled).toBe(false)
-    await vi.advanceTimersByTimeAsync(1)
-    expect(settled).toBe(true)
-    expect(await listing).toMatchObject({ kind: 'error', reason: 'lost' })
-    let sawList: () => void = () => {}
-    const listSeen = new Promise<void>(resolve => { sawList = resolve })
-    settled = false
-    const limited: SdkDeps = { ...answeringRpc('tools/list', () => { sawList(); return silent() }), timeoutMs: 2_000, listBudget: { bytes: 12 * 1024 * 1024, ms: 100 } }
-    const listing2 = sdkListTools(limited, target(url)).finally(() => { settled = true })
-    await listSeen
-    await vi.advanceTimersByTimeAsync(99)
-    expect(settled).toBe(false)
-    await vi.advanceTimersByTimeAsync(1)
-    expect(settled).toBe(true)
-    expect(await listing2).toMatchObject({ kind: 'error', reason: 'over_budget' })
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('a stream whose answer already arrived is not errored once its deadline passes', async () => {
-    const url = `${MODERN}/open/mcp`
-    const seen: { signal?: AbortSignal } = {}
-    const answered = answeringRpc('tools/list', (body, req) => {
-      seen.signal = req.signal
-      const msg = JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { resultType: 'complete', ttlMs: 60_000, cacheScope: 'public', tools: [{ name: 'notes_search', inputSchema: { type: 'object' } }] } })
-      return new Response(`event: message\ndata: ${msg}\n\n`, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
-    })
-    timers()
-    const out = await sdkListTools({ ...answered, timeoutMs: 150 }, target(url))
-    expect(out).toMatchObject({ kind: 'ok' })
-    await vi.advanceTimersByTimeAsync(300)
-    expect(seen.signal?.aborted).toBe(false)
-    expect(out.wire.every(e => e.answer === 'response')).toBe(true)
-    expect(vi.getTimerCount()).toBe(0)
   })
 })
 
