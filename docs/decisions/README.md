@@ -48,6 +48,7 @@ tracker's.
 | [0036](0036-session-started-ahead.md) | A new chat's session process is started ahead of its first message (a spare with no token; the chat id held 60 s for its person) | Speed P12, standing yes of 2026-12-10 |
 | [0038](0038-fleet-and-milestone-reviewers.md) | Fable reviews the fleet diff, Opus the milestone, both at once (amends 0029 item 3; models no longer fixed, 0040) | UI polish 2, Wasim 2026-12-13 |
 | [0040](0040-agents-pick-their-models.md) | The agent picks its workers and reviewers, model and effort, within limits (replaces 0029 items 1 to 3, amends 0038) | Wasim 2026-12-21 |
+| [0041](0041-fleets-build-then-land.md) | A fleet opens separate PRs into `main` and stops; Wasim picks, then one house release and one live QA (narrows 0010 and 0038) | Proposed 2026-12-27 |
 
 `PD` ids are the [production plan](../history/2026-11-19-production.md#decisions)'s. The
 [backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)

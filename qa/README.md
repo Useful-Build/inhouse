@@ -1,8 +1,8 @@
 # Live QA journeys
 
-Reusable flows for the global `live-qa` skill (`~/.agents/skills/live-qa`), one journey per file: `aside repl` JavaScript with the skill's `qa` helper in scope, role, label and text locators only, each under about 100 s. `VERIFY.md` §5 decides where each journey runs. Each runs at one stage only, the cheapest that can prove it:
+Reusable flows for the global `live-qa` skill (`~/.agents/skills/live-qa`), one journey per file: `aside repl` JavaScript with the skill's `qa` helper in scope, role, label and text locators only, each under about 100 s. `VERIFY.md` §5 decides what runs where. Live QA runs once, on house, after each house release:
 
-- `qa/preview/` runs on a PR's preview (the demo build: fake data, no sign-in): what the demo shows.
+- `qa/preview/` was written for a PR's preview (the demo build: fake data, no sign-in). It runs there only when Wasim asks. `look-and-feel.js` also runs on house after each release.
 - The PR sandbox has no live-qa: Aside can't sign in there and there's no live model. CI's Playwright E2E proves those product flows on seeded data.
 - `qa/house/` runs on house after each house release: what needs a real model, real vendors or real store data.
 
