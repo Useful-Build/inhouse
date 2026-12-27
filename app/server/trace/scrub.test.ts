@@ -426,7 +426,7 @@ const CREDENTIAL_EXAMPLES: Record<string, string> = {
   token: 'auth_token', secret: 'webhook_secret', password: 'db_password', passwd: 'passwd', passphrase: 'key_passphrase',
   credential: 'gcp_credential', credentials: 'credentials', apikey: 'x-api-key', privatekey: 'private_key', secretkey: 'secret_key',
   secretaccesskey: 'aws_secret_access_key', signingkey: 'signing_key', encryptionkey: 'encryption_key', masterkey: 'master_key',
-  sessionkey: 'session_key', sessionid: 'JSESSIONID', sessid: 'PHPSESSID',
+  sessionkey: 'session_key', sessionid: 'JSESSIONID', sessid: 'PHPSESSID', accesskey: 'access_key', accountkey: 'account_key',
 }
 const OAUTH_EXAMPLES = ['access_token', 'refresh_token', 'id_token', 'client_secret', 'code_verifier']
 
@@ -715,9 +715,11 @@ const HOSTILE_UNITS = [
 const KNOWN = ['known-value-123', 'another known value']
 const hostile = (unit: string, n: number): string => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
 
-// Names a value is read after, in every way a name meets its value, repeated with nothing between: each repeat is a name
-// whose value runs into the next.
-const VALUE_NAMES = ['password', 'access_token', 'code']
+// Every name a value is read after, built from the scrubber's own lists so a name added there is covered here, in every
+// way a name meets its value, repeated with nothing between: each repeat is a name whose value runs into the next.
+const VALUE_NAMES = [
+  ...CREDENTIAL_WORDS, ...OAUTH_NAMES, 'pass', 'authorization', 'Proxy-Authorization', 'cookie', 'Set-Cookie', 'x-api-key', 'code', 'state',
+]
 const NAME_FORMS = [
   (n: string) => `${n}:`, (n: string) => `${n}=`, (n: string) => `${n}: `, (n: string) => `${n} = `, (n: string) => `--${n}=`,
   (n: string) => `[${n}]=`, (n: string) => `"${n}":`, (n: string) => `'${n}':`, (n: string) => `\\"${n}\\":`, (n: string) => `"${n}":"`,
@@ -728,6 +730,7 @@ const ENTRY_POINTS = [
   'sk-', 'sk-proj-', 'sk-ant-', 'pk-lf-', 'ghp_', 'github_pat_', 'xoxb-', 'xapp-', 'shpat_', 'AKIA', 'AIza', 'sk_live_', 'whsec_',
   'ya29.', '1//0', '1\\/\\/0', 'GOCSPX-', 'eyJ', 'eyJa.eyJa.', '-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----', 'https://a:',
   'postgres://u:p', 'Bearer ', 'Basic ', 'Digest a="', '-u ', '-u a:', '--user=', '%3D', '%25', '[secret:', '[secret:oauth]',
+  'auth=', 'tokens: ', 'pwd=/', 'jwt=eyJ', 'sig=', 'STRIPE_KEY=', '--password ', '--token a1 ', 'mysql ', 'mysql -a b ', 'cookie=a=b; c=', 'Authorization: Bearer\n', 'SG.', 'EAA', 'glpat-', 'npm_', 'pk_', 'AC', 'https://aaaaaaaaaaaaaaaaaaaaaaa1',
 ]
 // A backslash run beside each JSON key form, in each quoting: a key pattern tried at every backslash rescans the run.
 const backslashForms = (n: string): [string, (size: number) => string][] =>
@@ -751,7 +754,7 @@ const CEILING_MS = 500
 describe('scrubSecrets: linear time on hostile text', () => {
   // Ten times the text in ten times the ceiling: a quadratic scan with a small constant (a block that reads to the end
   // of the text from each BEGIN line took 150 ms at 100 KB and 20 s here) fits the smaller size.
-  it.each(HOSTILE_UNITS.filter((u) => u.includes('BEGIN') || ['\\', 'eyJ', 'Bearer '].includes(u)))(
+  it.each(HOSTILE_UNITS)(
     'scrubs 1 MB of %j inside ten times the ceiling, and again to the same text',
     (unit) => {
       const text = hostile(unit, 1_000_000)

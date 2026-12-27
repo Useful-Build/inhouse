@@ -125,6 +125,8 @@ interface Server {
   stopStatus?: number
   /** Route 42's cap and the month's spend, in cents (defaults: the $200 cap, nothing spent). */
   capMinor?: number
+  /** Route 42's month; null answers none. */
+  monthKey?: string | null
   spentMinor?: number
   /** The turn ends with no answer but an end row (route 24's `event` with `end`): a failure or a cancel reason. */
   endRow?: { failure?: string; why?: string; outcome?: string }
@@ -190,7 +192,7 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
     if (url.pathname === '/api/questions' && method === 'GET') return json({ items: s.questions ?? [] })
     if (url.pathname === '/api/models') return json({ default: 'sonnet', modes: [{ id: 'sonnet' }] })
     if (url.pathname === '/api/tools') return json(s.tools ?? { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} })
-    if (url.pathname === '/api/usage') return json({ cap: { minor: s.capMinor ?? 20000, currency: 'USD' }, total: { minor: s.spentMinor ?? 0, currency: 'USD' } })
+    if (url.pathname === '/api/usage') return json({ ...(s.monthKey === null ? {} : { monthKey: s.monthKey ?? '2026-12' }), cap: { minor: s.capMinor ?? 20000, currency: 'USD' }, total: { minor: s.spentMinor ?? 0, currency: 'USD' } })
     if (url.pathname === '/api/chats' && method === 'GET') {
       // Pages of 100 by a plain offset, as the owner reads their own.
       const from = Number(url.searchParams.get('cursor') ?? 0)
@@ -351,9 +353,22 @@ describe('the eval-brand check (server side, before the first chat)', () => {
   })
 
   it('room(): the month\'s spend and the cap from route 42, in dollars', async () => {
-    const target = make(server({ spentMinor: 1250 }), new FakeDoor())
+    const srv = server({ spentMinor: 1250 })
+    const target = make(srv, new FakeDoor())
     await (await target.seed([], { caseId: 'N01', rep: 1, canary: 'c' })).reset()
-    expect(await target.room!()).toEqual({ spentUsd: 12.5, capUsd: 200 })
+    expect(await target.room!()).toEqual({ spentUsd: 12.5, capUsd: 200, monthKey: '2026-12' })
+    srv.s.monthKey = null
+    await expect(target.room!()).rejects.toThrow(/route 42 gave no monthKey/)
+  })
+
+  it('room(month): a named month\'s spend whatever cap it recorded, refusing another month\'s answer', async () => {
+    const srv = server({ spentMinor: 1250 })
+    const target = make(srv, new FakeDoor()) as ReturnType<typeof createProductTarget>
+    await (await target.seed([], { caseId: 'N01', rep: 1, canary: 'c' })).reset()
+    srv.s.capMinor = 0
+    expect(await target.room!('2026-12')).toEqual({ spentUsd: 12.5, capUsd: 0, monthKey: '2026-12' })
+    expect(srv.s.sent.at(-1)).toMatchObject({ method: 'GET', path: '/api/usage?month=2026-12' })
+    await expect(target.room!('2026-11')).rejects.toThrow(/route 42 answered 2026-12 for 2026-11/)
   })
 
   // Our $50 layer can't be lifted silently mid-run (a re-seed's $320, a Settings change).

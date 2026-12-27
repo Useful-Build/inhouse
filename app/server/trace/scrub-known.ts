@@ -45,6 +45,13 @@ function utf8Escaped(value: string): string[] {
   return upper === value ? [] : [upper, lower]
 }
 
+/** `value` on its own in base64 and base64url, with and without padding. Inside a longer encoding it reads otherwise. */
+function base64Forms(value: string): string[] {
+  const encoded = btoa(Array.from(new TextEncoder().encode(value), (byte) => String.fromCharCode(byte)).join(''))
+  const forms = [encoded, encoded.replaceAll('/', '\\/'), encoded.replaceAll('+', '-').replaceAll('/', '_')]
+  return forms.flatMap((f) => [f, f.replace(/=+$/, '')])
+}
+
 /**
  * `known` as the strings to find in the decoded text: each value raw, its UTF-8 escapes as decoding leaves them (unless
  * `utf8` is false), JSON-escaped one to three times, and with `+` for spaces (a form body).
@@ -60,7 +67,7 @@ export function knownNeedles(known: readonly string[], utf8 = true): string[] {
       let escaped = form
       for (let level = 1; level <= 3; level++) {
         escaped = JSON.stringify(escaped).slice(1, -1)
-        forms.push(escaped, escaped.replaceAll('/', '\\/'))
+        forms.push(escaped, ...['\\/', '\\u002f', '\\u002F'].map((slash) => escaped.replaceAll('/', slash)))
       }
       // The value and its decoded text, each in every escaping, go at any length: a value holding `%40` may be an encoded
       // password, and its decoded text (`p%40ss12` is `p@ss12`) is the secret wherever it stands.
@@ -71,6 +78,7 @@ export function knownNeedles(known: readonly string[], utf8 = true): string[] {
         if (needle.length >= MIN_KNOWN_LENGTH && !touchesMarker(needle)) needles.add(needle)
       }
     }
+    for (const needle of base64Forms(value)) needles.add(needle)
   }
   // Longest first: a value that holds another goes whole.
   return [...needles].sort((a, b) => b.length - a.length)

@@ -881,7 +881,9 @@ Today: a problem being fixed (product contract)
             “Create ticket” in Tools).", `shared/turn-on-tool.ts`, the demo's too). It is worked out from stored facts (`server/today/can.ts`), never by
             calling a tool or the store; for a change to the store it asks the hub which permissions the store gave (the
             hub asks Shopify again at most every 5 minutes while one is missing), so a missing one is named before anyone
-            presses. An `agent` card may carry `text`, said instead of its next step: "Overselling was already stopped on
+            presses. After the brand connects another store, the last one's permissions are never used: they are unknown
+            until the new store answers with its own. A paused or disconnected store isn't contacted for them or for its
+            currency. An `agent` card may carry `text`, said instead of its next step: "Overselling was already stopped on
             TRJ-M. What’s left is to count the stock, and hold or tag the orders." with the button "Handle what’s left",
             once every record the card lists was stopped (or paused, for a bad batch) by a change sent from Inhouse in the
             last 30 days and not undone since (`server/today/stopped.ts`); and "Orders can’t be put on hold yet." with who
@@ -898,7 +900,8 @@ Today: a problem being fixed (product contract)
             (set aside while a change is asked, waits, lapses or is being sent), server/api/today-fix.test.ts (the route on the real BrandAgent),
             server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected; a stop
             done, undone, unclear, in another store or on another variant; units an earlier fix restocked; the store's permissions),
-            hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, and when it asks again),
+            hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, after a store change too, and when
+            it asks again), hub/outbox-entry/shopify-ops-2.test.ts (no currency read from a paused or disconnected store),
             e2e/real/today-fix.spec.ts (the store takes a permission away: the card names it to a Member and an Admin before a press),
             server/prompt/fix.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179); what the agent does with its instructions: evals/agent-e2e (the paid evals

@@ -3,6 +3,8 @@
 // answer, with the hosts its manifest lists (hub/connections/media.ts); here each is fetched once and saved to the chat
 // as one of the turn's output files, so the person sees it under the answer and in the Library, and it stays after the
 // vendor's link is gone. Nothing is ever shown from the vendor's address.
+// A picture the answer carried itself (base64, hub connectors/mcp/inline-pictures.ts) is saved the same way, from the
+// bytes in hand: nothing is fetched for it.
 //
 // The fetch keeps the web read's rules (egress/webfetch.ts): https, port 443, no user or password, an exact host on the
 // connection's reviewed list, never one of Inhouse's own, a public DNS answer, on the first request and on every
@@ -22,10 +24,11 @@
 // A file that fails never costs another its turn: only a save takes one of the read's places, each file has its own time
 // limit, and the next read tries the files that failed last, the one tried longest ago first (`tried`).
 import type { TurnFile } from '../../shared/contract/runs.ts'
+import { sniffType } from '../../shared/files/sniff.ts'
 import type { ToolMedia } from '../../shared/protocol/tool-media.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
-import { FILE_CAPS, TEXT_READ_MAX_BYTES, TOOL_MEDIA_TYPES } from '../files-io/caps.ts'
+import { FILE_CAPS, TEXT_READ_MAX_BYTES, TOOL_MEDIA_TYPES, TYPE_EXTENSIONS } from '../files-io/caps.ts'
 import { declaredLength, newFileId, streamFile } from '../files-io/bytes.ts'
 import type { FileStore } from '../files-io/store.ts'
 import { safeError } from '../safe-error.ts'
@@ -45,6 +48,11 @@ export const MEDIA_MAX_REDIRECTS = 3
 export const MEDIA_HEADERS: Readonly<Record<string, string>> = { accept: 'image/*,video/*', 'accept-encoding': 'identity', 'user-agent': 'Mozilla/5.0 (compatible; InhouseFetch/1.0)' }
 /** The endings a saved name keeps from its address. The type itself is always read from the bytes. */
 const NAME_ENDINGS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm']
+/** What a picture the answer carried itself may be: an `image` part is never a video. */
+const PICTURE_TYPES = TOOL_MEDIA_TYPES.filter(t => t.startsWith('image/'))
+
+/** One file to save: where its body comes from (fetched, or already in hand), and the types its bytes may be. */
+type Source = { open(signal: AbortSignal): Promise<Response | MediaRefusal>; types: readonly string[] }
 
 export type { ToolMedia }
 
@@ -84,40 +92,54 @@ export interface MediaDeps {
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')
 
+const slugOf = (connection: string): string => connection.replace(/^[a-z]+:/, '').replace(/[^a-z0-9]/g, '') || 'tool'
+
 /**
  * The name a tool's file is saved under: the connection's own name and a mark of the file's address without its query
  * (the signature a poll renews), so one file has one name in a chat however often it is read, and two files never
  * share one. The ending is the address's own when it is a media one.
  */
 export async function mediaFileName(connection: string, url: URL): Promise<string> {
-  const slug = connection.replace(/^[a-z]+:/, '').replace(/[^a-z0-9]/g, '') || 'tool'
   const mark = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${url.origin}${url.pathname}`))).slice(0, 10)
   const ending = /\.([a-z0-9]{1,5})$/i.exec(url.pathname)?.[1]?.toLowerCase()
-  return `${slug}-${mark}${ending !== undefined && NAME_ENDINGS.includes(ending) ? `.${ending}` : ''}`
+  return `${slugOf(connection)}-${mark}${ending !== undefined && NAME_ENDINGS.includes(ending) ? `.${ending}` : ''}`
+}
+
+/** A picture's name: the connection's and a mark of its bytes, so a poll that carries it again finds it held. */
+async function pictureFileName(connection: string, body: Uint8Array<ArrayBuffer>): Promise<string> {
+  const ending = TYPE_EXTENSIONS[sniffType(body, '')]?.[0]
+  return `${slugOf(connection)}-${hex(await crypto.subtle.digest('SHA-256', body)).slice(0, 10)}${ending ? `.${ending}` : ''}`
 }
 
 /**
- * Saves the files one read named, in the order it named them, the ones that failed lately after the rest. A file the
- * chat already holds is only named; at most `MEDIA_SAVES_PER_READ` new ones are saved, within `MEDIA_READ_BUDGET_MS`;
+ * Saves one read's inline pictures, then the files it named, each in the answer's order, the ones that failed lately
+ * after the rest. A file the chat already holds is only named; at most `MEDIA_SAVES_PER_READ` new ones are saved, within `MEDIA_READ_BUDGET_MS`;
  * the files not reached are counted as left. One file's failure never stops the others, and nothing here fails the read.
  */
 export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, connection: string, media: ToolMedia, d: MediaDeps): Promise<MediaOutcome> {
   const started = d.now()
   const out: MediaOutcome = { saved: [], already: [], failed: 0, retry: 0, left: 0, cut: media.cut ?? 0, deleted: 0 }
   const hosts = media.hosts.map(h => h.toLowerCase())
-  const named: { url: URL; name: string; path: string; key: string; triedAt: number }[] = []
+  const named: { name: string; source: Source; triedAt: number; path: string; key: string }[] = []
+  const add = (name: string, source: Source) => {
+    const path = `outputs/${name}`
+    const key = JSON.stringify(['media', grant.chatId, path])
+    named.push({ name, source, path, key, triedAt: (d.tried.get(key, started)?.value as number | undefined) ?? -Infinity })
+  }
+  // Bytes already in hand: nothing is fetched, so no host is asked of them.
+  for (const data of media.pictures ?? []) {
+    const body = Uint8Array.from(atob(data), c => c.charCodeAt(0))
+    add(await pictureFileName(connection, body), { open: async () => new Response(body, { headers: { 'content-length': String(body.length) } }), types: PICTURE_TYPES })
+  }
   for (const raw of media.urls) {
     if (!URL.canParse(raw)) {
       out.failed++
       continue
     }
     const url = new URL(raw)
-    const name = await mediaFileName(connection, url)
-    const path = `outputs/${name}`
-    const key = JSON.stringify(['media', grant.chatId, path])
-    named.push({ url, name, path, key, triedAt: (d.tried.get(key, started)?.value as number | undefined) ?? -Infinity })
+    add(await mediaFileName(connection, url), { open: signal => fetchChecked(url, hosts, signal, d), types: TOOL_MEDIA_TYPES })
   }
-  for (const { url, name, path, key } of named.sort((a, b) => (a.triedAt === b.triedAt ? 0 : a.triedAt - b.triedAt))) {
+  for (const { source, name, path, key } of named.sort((a, b) => (a.triedAt === b.triedAt ? 0 : a.triedAt - b.triedAt))) {
     let why: MediaRefusal | null
     try {
       const at = await d.files.outputAt({ ...grant, path }, d.now() - MEDIA_SAVING_MS)
@@ -134,7 +156,7 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
         out.left++
         continue
       }
-      why = await saveOne(grant, url, hosts, { name, path }, d.timeout(Math.min(leftMs, MEDIA_FILE_MS)), d)
+      why = await saveOne(grant, source, { name, path }, d.timeout(Math.min(leftMs, MEDIA_FILE_MS)), d)
     } catch (e) {
       // The network, the time limit, the store or a body that broke part-way: this file is not kept, the next one is still tried.
       d.log({ event: 'egress_media_failed', error: safeError(e) })
@@ -208,8 +230,8 @@ function endsWith(signal: AbortSignal, body: ReadableStream<Uint8Array>): Readab
   }, { highWaterMark: 0 })
 }
 
-async function saveOne(grant: Pick<RunGrant, 'chatId' | 'turnId'>, url: URL, hosts: readonly string[], file: { name: string; path: string }, signal: AbortSignal, d: MediaDeps): Promise<MediaRefusal | null> {
-  const res = await fetchChecked(url, hosts, signal, d)
+async function saveOne(grant: Pick<RunGrant, 'chatId' | 'turnId'>, source: Source, file: { name: string; path: string }, signal: AbortSignal, d: MediaDeps): Promise<MediaRefusal | null> {
+  const res = await source.open(signal)
   if (typeof res === 'string') return res
   const refuse = async (why: MediaRefusal) => {
     await res.body?.cancel()
@@ -232,7 +254,7 @@ async function saveOne(grant: Pick<RunGrant, 'chatId' | 'turnId'>, url: URL, hos
   /** R2 accepted the object: from here a failure must not leave it behind. */
   let written = false
   try {
-    const saved = await streamFile({ headers: res.headers, body: res.body && endsWith(signal, res.body) }, file.name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, types: TOOL_MEDIA_TYPES, put: (body, contentType) => d.files.putBytes(r2Key, body, undefined, contentType) })
+    const saved = await streamFile({ headers: res.headers, body: res.body && endsWith(signal, res.body) }, file.name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, types: source.types, put: (body, contentType) => d.files.putBytes(r2Key, body, undefined, contentType) })
     if ('refused' in saved) return saved.refused === 'type_not_allowed' ? 'type' : saved.refused === 'too_large' ? 'too_large' : 'body'
     if ('failed' in saved) {
       d.log({ event: 'egress_media_failed', error: safeError(saved.failed) })

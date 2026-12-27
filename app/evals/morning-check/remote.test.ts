@@ -16,8 +16,9 @@
 //     doesn't serve, or a per-PR run takes --budget; the scripted proof's door refuses its per-PR database;
 // 10. two runs hold the eval lease at once, a run starts over another's test shop override, the lease outlives the run
 //     (exit, signal), the cap isn't pinned or reads back other than MORNING_CHECK_CAP, or a run goes past its --budget.
+import { spawnSync } from 'node:child_process'
 import { freshSlug } from '../targets/connection-door.ts'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import fc from 'fast-check'
@@ -592,6 +593,30 @@ describe('requests behind the eval host\'s Access (failure 7)', () => {
 })
 
 describe('run.mjs arguments (failure 6)', () => {
+  it('remote mode refuses a missing ps before reading the wrangler config, making any call or writing results', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'mc-ps-'))
+    try {
+      const key = path.join(dir, 'issuer.json')
+      writeFileSync(key, '{}')
+      const bin = path.join(dir, 'bin')
+      mkdirSync(bin)
+      const out = path.join(dir, 'out')
+      const r = spawnSync(process.execPath, [
+        'evals/morning-check/run.mjs', '--target', 'https://pr12.example.dev', '--out-dir', out, '--sha', 'abc1234', '--issuer-key-file', key, '--aud', 'aud',
+      ], {
+        cwd: path.resolve(import.meta.dirname, '../..'),
+        encoding: 'utf8',
+        env: { PATH: bin, INHOUSE_EVAL_D1_NAME: 'inhouse-sbx-pr12-db', INHOUSE_EVAL_WRANGLER_CONFIG: path.join(dir, 'missing.jsonc'), CF_SANDBOX_ACCOUNT_ID: 'acct' },
+      })
+      expect(r.status).toBe(2)
+      expect(r.stderr).toContain('STOPPED before any case')
+      expect(r.stderr).toContain('the process tree could not be listed')
+      expect(r.stderr).not.toContain('wrangler config')
+      expect(() => readdirSync(out)).toThrow()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
   const common = { 'out-dir': 'o', sha: 'abc1234', 'issuer-key-file': 'k.json', aud: 'aud' }
   const doorEnv = { INHOUSE_EVAL_D1_NAME: 'inhouse-sbx-pr12-db', INHOUSE_EVAL_WRANGLER_CONFIG: 'w.json', CF_SANDBOX_ACCOUNT_ID: 'acct' }
 

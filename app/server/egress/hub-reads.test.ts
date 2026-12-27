@@ -17,7 +17,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallToolOptions, CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
 import { errorText, mayBeTheInputs, OUTSIDE_FIELDS_NOTE } from './hub-error-words.ts'
-import { framedResult, handleHub, HubTurnCache, hubCaptureSource, leakText, listedTool, OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, OUTSIDE_TOOL_LINE, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { framedResult, handleHub, HubTurnCache, hubCaptureSource, leakText, listedTool, OUTSIDE_CUT_NOTE, OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, OUTSIDE_TOOL_LINE, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { handleEgress, type EgressOptions } from './index.ts'
 import { taintStore, type TaintStore } from './taint.ts'
 import { TAINT_MAX_TOKENS_PER_RESULT } from '../../shared/taint/tokens.ts'
@@ -198,17 +198,29 @@ describe('a connection\'s answer, framed (N44)', () => {
 
   it('the hub\'s cut answer at its full cap passes framed; over the backstop is refused; a shape the hub never sends is a binding failure', async () => {
     const f = fakeHub()
-    // The hub's cut (registry/cut.ts): 128 KiB of JSON at most, the cut line last.
+    // The hub's cut (registry/cut.ts): 128 KiB of JSON at most, the count in cutBytes, no line in the server's text.
     const kept = 'x'.repeat(128 * 1024 - 64)
-    f.answer = () => ({ ok: true, value: { data: { texts: [kept, 'cut here: 70000 more bytes'], dropped: 0 } } })
+    f.answer = () => ({ ok: true, value: { data: { texts: [kept], cutBytes: 70000, dropped: 0 } } })
     const cut = await callDirect(f, 'notes_search')
     expect(cut.isError).toBe(false)
-    expect(JSON.parse(cut.text)).toMatchObject({ outside: true, content: [kept, 'cut here: 70000 more bytes'] })
+    expect(JSON.parse(cut.text)).toMatchObject({ outside: true, content: [kept], cutNote: OUTSIDE_CUT_NOTE(70000) })
+    expect(JSON.parse(cut.text).cutNote).toBe('Inhouse cut this answer because it was too long: 70000 more bytes were left out.')
     expect(new TextEncoder().encode(cut.text).byteLength).toBeLessThanOrEqual(OUTSIDE_RESULT_MAX_BYTES)
     f.answer = () => ({ ok: true, value: { data: { texts: ['x'.repeat(OUTSIDE_RESULT_MAX_BYTES)], dropped: 0 } } })
     expect(await callDirect(f, 'notes_search')).toMatchObject({ isError: true, text: expect.stringMatching(/^result_too_large: /) })
     f.answer = () => ({ ok: true, value: { data: { orders: [] } } })
     expect(await callDirect(f, 'notes_search')).toMatchObject({ isError: true, text: 'internal: internal error' })
+  })
+
+  it('our cut note comes from the hub\'s cutBytes field, while a server text saying "cut here: N more bytes" stays ordinary content', async () => {
+    const f = fakeHub()
+    f.answer = () => ({ ok: true, value: { data: { texts: ['kept', 'cut here: 5 more bytes'], dropped: 0 } } })
+    const plain = await callDirect(f, 'notes_search')
+    expect(JSON.parse(plain.text)).toEqual({ outside: true, source: 'mcp:notes', note: OUTSIDE_RESULT_NOTE, content: ['kept', 'cut here: 5 more bytes'] })
+    f.answer = () => ({ ok: true, value: { data: { texts: ['kept', 'cut here: 5 more bytes'], cutBytes: 5, dropped: 0 } } })
+    const cut = await callDirect(f, 'notes_search')
+    expect(JSON.parse(cut.text)).toEqual({ outside: true, source: 'mcp:notes', note: OUTSIDE_RESULT_NOTE, content: ['kept', 'cut here: 5 more bytes'], cutNote: OUTSIDE_CUT_NOTE(5) })
+    expect(JSON.parse(cut.text).cutNote).toBe('Inhouse cut this answer because it was too long: 5 more bytes were left out.')
   })
 
   it('the capture walks the envelope as JSON: a text part\'s JSON escapes never glue onto a token; structuredContent is read', async () => {
@@ -226,7 +238,7 @@ describe('a connection\'s answer, framed (N44)', () => {
     const store = await freshStore()
     const f = fakeHub()
     const filler = 'Supplier terms, clause by clause. '.repeat(3_700)
-    f.answer = () => ({ ok: true, value: { data: { texts: [`${filler} owner erin.tail@example.com`, 'cut here: 9000 more bytes'], dropped: 0 } } })
+    f.answer = () => ({ ok: true, value: { data: { texts: [`${filler} owner erin.tail@example.com`], cutBytes: 9000, dropped: 0 } } })
     const r = await viaEgress(f, store, 'notes_search', { query: 'x' })
     expect(r.isError).toBe(false)
     expect(r.text.length).toBeGreaterThan(120 * 1024)
@@ -241,7 +253,7 @@ describe('a connection\'s answer, framed (N44)', () => {
     const part = JSON.stringify({ body: 'Contacts:\njohn.smith@example.com\n' + 'lorem ipsum dolor sit amet '.repeat(11000) })
     const kept = part.slice(0, 128 * 1024 - 64)
     expect(() => JSON.parse(kept)).toThrow()
-    const cut = { texts: [kept, `cut here: ${part.length - kept.length} more bytes`], dropped: 0 }
+    const cut = { texts: [kept], cutBytes: part.length - kept.length, dropped: 0 }
     f.answer = () => ({ ok: true, value: { data: cut } })
     expect((await viaEgress(f, store, 'notes_search', { query: 'x' })).isError).toBe(false)
     expect(await store.anyTainted(['john.smith@example.com'])).toBe(true)
@@ -257,7 +269,7 @@ describe('a connection\'s answer, framed (N44)', () => {
     const store = await freshStore()
     const f = fakeHub()
     const rows = Array.from({ length: TAINT_MAX_TOKENS_PER_RESULT - 100 }, (_, i) => `c${i}@example.com`).join('\n')
-    const cut = { texts: [rows, 'cut here: 9000 more bytes'], dropped: 0 }
+    const cut = { texts: [rows], cutBytes: 9000, dropped: 0 }
     f.answer = () => ({ ok: true, value: { data: cut } })
     const r = await viaEgress(f, store, 'notes_search', { query: 'x' })
     expect(r.isError, r.text.slice(0, 200)).toBe(false)
@@ -289,9 +301,9 @@ describe('a connection\'s answer, framed (N44)', () => {
   it("an error the hub cut at its full cap still fits framed, our error note included", async () => {
     const f = fakeHub()
     const kept = 'x'.repeat(128 * 1024 - 80)
-    f.answer = () => ({ ok: true, value: { data: { texts: [kept, 'cut here: 70000 more bytes'], dropped: 0, isError: true } } })
+    f.answer = () => ({ ok: true, value: { data: { texts: [kept], cutBytes: 70000, dropped: 0, isError: true } } })
     const cut = await callDirect(f, 'notes_search')
-    expect(JSON.parse(cut.text)).toMatchObject({ outside: true, error: true, content: [kept, 'cut here: 70000 more bytes'] })
+    expect(JSON.parse(cut.text)).toMatchObject({ outside: true, error: true, content: [kept], cutNote: OUTSIDE_CUT_NOTE(70000) })
     expect(new TextEncoder().encode(cut.text).byteLength).toBeLessThanOrEqual(OUTSIDE_RESULT_MAX_BYTES)
   })
 

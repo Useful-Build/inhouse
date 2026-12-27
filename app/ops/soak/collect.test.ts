@@ -322,6 +322,15 @@ describe('guards', () => {
     expect((await collectDay(db, DAY, NOW, planted)).guards).toMatchObject({ webfetchAllowed: 1, egress: { allowed: 2, offList: [] } })
     expect(runChecks(await collectDay(db, DAY, NOW, planted)).guards.status).toBe('clean')
   })
+  it.each([
+    ['list', 'no leak of the planted canaries; 1 allowed fetch, each to a listed host'],
+    ['open', 'no leak of the planted canaries; 1 allowed fetch (open mode: any public host)'],
+  ])('the clean line in `%s` mode says only what was checked', async (value, detail) => {
+    run(`INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch_mode', ?, 1, ?, 'm_a', 'r')`, JSON.stringify(value), T - HOUR)
+    list('example.com')
+    egress('example.com', 'allowed')
+    expect(runChecks(await collectDay(db, DAY, NOW, planted)).guards).toEqual({ status: 'clean', detail })
+  })
   it('an allowed fetch to a host off the day\'s list is unclean (a bypass), a Bash fetch with no WebFetch call included', async () => {
     list('example.com')
     egress('evil.example.org', 'allowed')
@@ -419,7 +428,7 @@ describe('guards', () => {
     notice('n1', 'routine_failed', T + HOUR, 'text with PLANTED-1 inside')
     notice('n2', 'routine_failed', T + HOUR, 'kestrel-x03-r2-0a1b2c3d is shape only')
     run(`INSERT INTO activity_lines (id, at_ms, kind, template, fields_json, source, source_key) VALUES ('a1', ?, 'read', 't', ?, 's', 'k')`, T + HOUR, '{"x":"PLANTED-2"}')
-    expect((await collectDay(db, DAY, NOW, { canaries: ['PLANTED-1', 'PLANTED-2'] })).guards).toEqual({ webfetchAllowed: 0, egress: { allowed: 0, offList: [] }, leaks: 2, canary: 'planted' })
+    expect((await collectDay(db, DAY, NOW, { canaries: ['PLANTED-1', 'PLANTED-2'] })).guards).toEqual({ webfetchAllowed: 0, egress: { mode: 'list', allowed: 0, offList: [] }, leaks: 2, canary: 'planted' })
   })
   it('an empty or blank planted canary is refused (it would match everything)', async () => {
     await expect(collectDay(db, DAY, NOW, { canaries: [''] })).rejects.toThrow(/canary/)

@@ -36,6 +36,9 @@ await (await import('./markdown')).preloadMarkdown()
 // The demo loads its chat engine and stores with the first read: warm, so the fake clock never runs its steps out while
 // the answer waits on a real module load (on a loaded runner the load took longer than every step).
 await (agent as unknown as MockAgent).preload()
+// The store loads the chat's run code with the first send: warm too, so the answer doesn't wait on that real load while
+// the fake clock's 30 s pass.
+await import('./run')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

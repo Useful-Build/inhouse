@@ -15,6 +15,7 @@ import { JAMMED_MAX } from '../../../../shared/answer-links.ts'
 import { cleanAnswerLinks, LINK_REMOVED } from '../../../../server/egress/answer-links.ts'
 import { EMAIL, NUMBER, orderLeaks } from '../../../../server/egress/testing/answer-link-cases.ts'
 import { quietStyleAddresses } from '../../../../shared/style-addresses.ts'
+import { tidySvg } from './diagram-svg'
 import { MERMAID_CONFIG } from './diagram-theme'
 
 type Mermaid = typeof import('mermaid').default
@@ -294,6 +295,18 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
 })
 
 describe('a figure with line breaks in its labels and no leaking address is kept', () => {
+  it.each([
+    'flowchart LR\n  A["https://e.test/docs"] --> B',
+    'flowchart LR\n  A["https://e.test/<br/>docs"] --> B',
+    `sequenceDiagram\n  Alice->>Bob: htt#${112};s#colon;//e.test/docs`,
+  ])('keeps the drawn address in %s', async source => {
+    mermaid.initialize({ ...MERMAID_CONFIG, fontFamily: 'Geist', themeVariables: { fontSize: '14px' } })
+    const { svg } = await mermaid.render('ih-diagram-1', source)
+    const holder = document.createElement('template')
+    holder.innerHTML = tidySvg(svg, 'Diagram 1', 'ih-diagram-1', source)
+    expect([...holder.content.querySelectorAll('text')].map(el => el.textContent)).toContain('https://e.test/docs')
+  })
+
   // The other side of the line-break reading: ordinary charts break their labels, list clean addresses one a row and put
   // the diagram's syntax right after a label. None of that may remove a figure.
   it.each([

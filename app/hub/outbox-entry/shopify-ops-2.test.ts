@@ -14,6 +14,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, HubResult, WriteRequest } from '../index/contract'
+import { ok } from '../index/errors'
 import { WriteResultSchema } from '../index/schemas'
 import { parseKeyRing, type KeyRingResult } from '../crypto/keyring'
 import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
@@ -22,7 +23,7 @@ import { SHOPIFY_WRITE_ACCOUNT } from '../packs/ecommerce-shopify/write/provider
 import { SHOPIFY_WRITE_OPS, type ShopifyWriteKey } from '../packs/ecommerce-shopify/write/ops/index'
 import { fromMinor, minorDigits, toMinor } from '../packs/ecommerce-shopify/write/ops/money'
 import { decideRefund, RefundCreateArgsSchema } from '../packs/ecommerce-shopify/write/ops/refund-create'
-import { writeConfig, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
+import { writeAccountStatus, writeConfig, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import {
   createShopifyWriteUpstream,
   SHOPIFY_WRITE_SHOP,
@@ -585,6 +586,18 @@ describe('the store\'s currency', () => {
     shop = null
     expect(await w.core.currency()).toBeNull()
     expect(w.fake.reads).toHaveLength(3)
+  })
+
+  it.each([
+    ['paused', { paused: true }],
+    ['disconnected', { state: 'disconnected' as const }],
+  ])('a %s store is not contacted, and is read at once when it is back', async (_, held) => {
+    let state: Partial<AccountStatus> = held
+    const w = world({ status: async () => ok(writeAccountStatus(state)) })
+    expect(await w.core.currency()).toBeNull()
+    expect(w.fake.requests).toEqual([])
+    state = {}
+    expect(await w.core.currency()).toBe('USD')
   })
 
   it('a throttled or broken read is none, and nothing is kept', async () => {

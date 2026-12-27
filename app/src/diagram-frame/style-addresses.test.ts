@@ -68,6 +68,14 @@ describe('quietStyleAddresses', () => {
     expect(loads(quietStyleAddresses(`stateDiagram-v2\n${line}`).split('\n')[1]!.slice(line.indexOf(';')))).toBe(false)
   })
 
+  it('does not join a statement across a directive that runs across lines', () => {
+    for (const source of ['class%%{a\n}%%Def', 'class%%{a b Def', '%%{a b\nclassDef']) {
+      expect(quietStyleAddresses(source + ' x filter:url(/x)')).toBe('classDef x filter:inert-url(/x)')
+    }
+    const clean = '%%{init:\n {}}%%\nclassDef x fill:none'
+    expect(quietStyleAddresses(clean)).toBe(clean)
+  })
+
   it('finds a style statement after a bare carriage return, and keeps the line breaks it had', () => {
     const out = quietStyleAddresses('stateDiagram-v2\r[*] --> A\rclassDef x filter:url(/x)')
     expect(out.split('\n').every(l => !loads(l))).toBe(true)

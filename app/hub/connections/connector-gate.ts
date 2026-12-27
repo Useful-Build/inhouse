@@ -40,7 +40,7 @@ export const CONNECTOR_WRAPPER_VERSION = 2
 /** The hub's own compatibility date (wrangler.hub.jsonc), as code mode's (codemode/caps.ts). */
 export const CONNECTOR_COMPATIBILITY_DATE = '2026-11-11'
 
-/** One call: its wall clock, the capability's requests, each request's bounds, what may cross back. */
+/** One call: its wall clock, the capability's requests, each request's bounds, what may cross back. Built connectors keep their own 20 s fetch and 30 s call deadline, not the 60 s a connection's read gets. */
 export const CONNECTOR_LIMITS = {
   deadlineMs: 30_000,
   fetchTimeoutMs: 20_000,
@@ -214,6 +214,14 @@ export function keyForms(key: string, prefix: string): KeyForm[] {
   return [...forms.values()]
 }
 
+/** Whether any of `views` holds a key form; the caller passes the raw text and its canonical JSON when it has both. */
+export function containsKeyIn(views: readonly string[], forms: readonly KeyForm[]): boolean {
+  return views.some(v => {
+    const lower = v.toLowerCase()
+    return forms.some(f => (f.ci ? lower.includes(f.text) : v.includes(f.text)))
+  })
+}
+
 /** Whether `text` holds any form; also its canonical JSON when it parses (so `\uXXXX` escapes can't hide one). */
 export function containsKey(text: string, forms: readonly KeyForm[]): boolean {
   const views = [text]
@@ -222,10 +230,7 @@ export function containsKey(text: string, forms: readonly KeyForm[]): boolean {
   } catch {
     // Not JSON: the text alone.
   }
-  return views.some(v => {
-    const lower = v.toLowerCase()
-    return forms.some(f => (f.ci ? lower.includes(f.text) : v.includes(f.text)))
-  })
+  return containsKeyIn(views, forms)
 }
 
 /** The only response headers a connector sees. */
@@ -301,10 +306,14 @@ const ConnectorToolSchema = z.strictObject({
 })
 const ToolListSchema = z.array(ConnectorToolSchema).max(CONNECTION_CAPS.snapshotTools).refine(t => new Set(t.map(x => x.name)).size === t.length, 'each tool once')
 
+/** Whether `text` is at most maxReturnBytes in UTF-16 units and UTF-8 bytes: what may cross back from the sandbox. */
+export function returnWithinLimit(text: string): boolean {
+  return text.length <= CONNECTOR_LIMITS.maxReturnBytes && new TextEncoder().encode(text).byteLength <= CONNECTOR_LIMITS.maxReturnBytes
+}
+
 /** The sandbox's return: a string of at most maxReturnBytes (UTF-8), parsed here. */
 export function readConnectorReturn(v: unknown): { ok: true; text: string; value: unknown } | { ok: false } {
-  if (typeof v !== 'string') return { ok: false }
-  if (v.length > CONNECTOR_LIMITS.maxReturnBytes || new TextEncoder().encode(v).byteLength > CONNECTOR_LIMITS.maxReturnBytes) return { ok: false }
+  if (typeof v !== 'string' || !returnWithinLimit(v)) return { ok: false }
   try {
     return { ok: true, text: v, value: JSON.parse(v) as unknown }
   } catch {

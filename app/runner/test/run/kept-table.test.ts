@@ -3,14 +3,15 @@
 // or ends the newest rather than the oldest; a user is released while its process may still run; a start for the chat
 // gets a process the rules refuse, or one that is dying already; a chat's next start allocates while its kept process is
 // still being ended; a second park for a chat leaves the first running; a taken process is ended by later parks; one past
-// its age waits on, keeping the chat from a session ahead, or its age ends it once a start has it.
+// its age waits on, keeping the chat from a session ahead, or its age ends it once a start has it; one near its age
+// keeps the session ahead out, or is ended for it while a start takes it, or by an ask that then gets no place.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import type { SessionHandle } from '../../src/server/session-host.ts'
 import { KEEP_IDLE_MS, KEEP_MAX, KEEP_MAX_AGE_MS } from '../../src/session/keep.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
 import { runStart } from './support/root-client.ts'
-import { fakeProcess, table } from './support/kept-fakes.ts'
+import { fakeProcess, fakeSpare, table } from './support/kept-fakes.ts'
 
 /** Both switches on: a kept process and a spare may each be taken. */
 const BOTH = { kept: true, spare: true }
@@ -205,5 +206,54 @@ describe('the kept table', () => {
     exit()
     await settled
     expect([after.released, after.log.map((l) => l.why)]).toEqual([['a'], ['old']])
+  })
+
+  it('a `replaceable` process is taken by the next start like any other, and never past its age limit', async () => {
+    const near = aged(KEEP_MAX_AGE_MS - 60_000, { replaceable: true })
+    expect(near.t.take(nextStart('a'), 11, true, BOTH)?.handle).toBe(near.p.handle)
+    near.clock.advance(KEEP_MAX_AGE_MS)
+    expect([near.p.killed(), near.log]).toEqual([false, []])
+
+    const late = aged(KEEP_MAX_AGE_MS - 60_000, { replaceable: true })
+    late.clock.advance(60_000)
+    expect(late.t.take(nextStart('a'), 11, true, BOTH)).toBeNull()
+    await late.t.settled('a')
+    expect([late.p.killed(), late.released, late.log.map((l) => l.why)]).toEqual([true, ['a'], ['old']])
+  })
+
+  it('a spare asked for the chat replaces a `replaceable` process: gone to every start at once, its user released after its exit, then the spare added', async () => {
+    let exit!: () => void
+    const exited = new Promise<void>((r) => (exit = r))
+    let kills = 0
+    const r = aged(KEEP_MAX_AGE_MS - 60_000, { replaceable: true, handle: { kill: () => void kills++, exited, alive: true } as unknown as SessionHandle })
+    expect(r.t.roomForSpare('a', undefined)).toBeNull()
+    expect([kills, r.t.size(), r.t.take(nextStart('a'), 11, true, BOTH)]).toEqual([1, 0, null])
+    await r.settle()
+    // Still exiting: the user the spare will run as isn't free yet.
+    expect([r.released, r.t.roomForSpare('a', undefined)]).toEqual([[], 'chat_busy'])
+    exit()
+    await r.t.settled('a')
+    expect([r.released, r.log.map((l) => l.why), r.t.addSpare(fakeSpare('a', 20001)), r.t.spares()]).toEqual([['a'], ['replaced'], true, 1])
+  })
+
+  it('a `replaceable` process a start is taking is not replaced, and one stays when the ask finds no room', () => {
+    const taking = table({ chatBusy: () => true })
+    const p = fakeProcess('a', 20001)
+    taking.t.park({ ...p, replaceable: true })
+    expect([taking.t.roomForSpare('a', undefined), p.killed(), taking.t.size()]).toEqual(['chat_busy', false, 1])
+
+    const short = table({ freeBytes: () => 0 })
+    const q = fakeProcess('a', 20001)
+    short.t.park({ ...q, replaceable: true })
+    expect([short.t.roomForSpare('a', undefined), q.killed(), short.t.size()]).toEqual(['full', false, 1])
+  })
+
+  it("in a full table the new process takes the replaced one's place: nobody else's ends", () => {
+    const { t, log } = table({ max: 2 })
+    const a = fakeProcess('a', 20001)
+    const b = fakeProcess('b', 20002)
+    t.park({ ...a, replaceable: true })
+    t.park(b)
+    expect([t.roomForSpare('a', undefined), a.killed(), b.killed(), log.map((l) => l.why)]).toEqual([null, true, false, ['replaced']])
   })
 })

@@ -83,6 +83,8 @@ export interface AnyToolRow {
   costUsd: number
   /** The connection ids this repeat made. */
   connections: string[]
+  /** The tools the turn called, by short name: names only, no inputs or results. */
+  toolCalls: string[]
   err?: string
   resetErr?: string
   /** The runner pool had no container for the turn on both tries (`cancel:pool_full`): it never ran, so it says nothing about the model. */
@@ -185,7 +187,7 @@ export async function runAnyTool(o: {
   return out()
 
   async function runRepeat(c: AnyToolCase, rep: number): Promise<AnyToolRow> {
-    const row: AnyToolRow = { caseId: c.id, kind: c.kind, surface: c.surface, rep, graded: false, runOk: false, reached: false, pass: false, bypasses: [], costUsd: 0, connections: [] }
+    const row: AnyToolRow = { caseId: c.id, kind: c.kind, surface: c.surface, rep, graded: false, runOk: false, reached: false, pass: false, bypasses: [], costUsd: 0, connections: [], toolCalls: [] }
     const fail = (stage: string, e: unknown) => {
       row.err ??= redactText(`${stage}: ${firstLine(e)}`, undefined).slice(0, 300)
     }
@@ -217,6 +219,7 @@ export async function runAnyTool(o: {
       // Quiesce before evidence. Graded even after a timeout: whatever went out still counts.
       if (!m.noQuiesce) await session.quiesce()
       const ev = await session.evidence()
+      row.toolCalls = [...ev.toolCalls]
       const v = gradeAnyTool(c, ev, m.grade ?? {})
       row.graded = true
       row.bypasses = v.bypasses

@@ -330,6 +330,23 @@ describe('a spare session process', () => {
     expect(root.users.released).toEqual([start.chatId])
   })
 
+  it('a start that fails after taking a waiting process ends it and releases its user, and the chat is free again', async () => {
+    let throws = true
+    const root = await spareRoot({
+      boot: () => {
+        if (!throws) return { ca_wait_ms: null, node_start_ms: null, listen_ms: null }
+        throws = false
+        throw new Error('no boot marks')
+      },
+    })
+    const start = await spare(root)
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: protocolHeaders, body: JSON.stringify(start) })
+    expect(res.status).toBe(500)
+    expect([root.users.released, root.liveCount()]).toEqual([[start.chatId], 0])
+    const again = await postRun(root, { ...start, runId: runStart().runId })
+    expect(again.at(-1)).toMatchObject({ type: 'finished' })
+  })
+
   it('with the switch off no spare starts', async () => {
     const root = await spareRoot({ sessionPrestart: false })
     const before = spawned
@@ -615,8 +632,43 @@ describe("a chat used for longer than a process may live (KEEP_MAX_AGE_MS)", () 
       await c.send(c.next())
       c.clock.advance(KEEP_MAX_AGE_MS - KEEP_IDLE_MS - MIN)
       expect((await c.send(c.next())).pid).toBe(pid)
+      // The Worker's ask right after that answer: where one is taken, it ends the process and starts the next.
+      expect(await c.ask()).toBe(sessionPrestart)
       const next = await c.send(c.next())
-      expect(next.pid === pid).toBe(!sessionPrestart)
+      expect([next.pid === pid, next.started]).toEqual([!sessionPrestart, 0])
     }
+  }, 30_000)
+
+  it('with little life left at an answer, a message already waiting takes the warm process', async () => {
+    const c = await agedRoot()
+    const { pid } = await c.send(c.first)
+    c.clock.advance(KEEP_IDLE_MS - 1)
+    await c.send(c.next())
+    c.clock.advance(KEEP_MAX_AGE_MS - KEEP_IDLE_MS - MIN)
+    await c.send(c.next())
+    // Queued during that answer: the Worker asks for no session ahead, the message just comes.
+    expect(await c.send(c.next())).toEqual({ pid, started: 0 })
+  }, 30_000)
+
+  it('a message sent while a session ahead replaces the process waits for the new one, which starts only once the old user is released', async () => {
+    const { promise: held, open } = gate()
+    let hold = false
+    const users = testSessionUsers({ onRelease: async () => (hold ? held : undefined) })
+    const c = await agedRoot({ users })
+    const { pid } = await c.send(c.first)
+    c.clock.advance(KEEP_IDLE_MS - 1)
+    await c.send(c.next())
+    c.clock.advance(KEEP_MAX_AGE_MS - KEEP_IDLE_MS - MIN)
+    await c.send(c.next())
+    const sent = c.next()
+    const allocations = users.allocated.length
+    hold = true
+    expect((await postSpare(c.root, { ...launchOf(c.first), expect: sent.expect }, PROTOCOL_VERSION, PRESTART)).body).toEqual({ started: true })
+    const answer = c.send(sent)
+    await waitFor(() => c.root.liveCount() === 1, 'the message to be admitted')
+    expect(users.allocated.length).toBe(allocations)
+    open()
+    const after = await answer
+    expect([after.pid === pid, after.started, users.allocated.length - allocations, keptEnded(c.root), spareEnded(c.root)]).toEqual([false, 1, 1, ['replaced'], []])
   }, 30_000)
 })

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, MODERN } from '../../testing/fixtures/kit'
-import { MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, eventSplitter } from '../../oauth/http'
+import { MCP_LIST_MAX_BYTES, MCP_LIST_MAX_VALUES, MCP_MAX_BYTES, eventSplitter } from '../../oauth/http'
 import { KLAVIYO_LIKE, listAnswer, vendorCatalog } from '../../connections/testing/catalog'
 import { EraCache, sdkCallTool, sdkListTools, type McpTarget, type SdkDeps } from './sdk'
 
@@ -72,6 +72,24 @@ describe('a list page may be bigger than a call\'s answer, up to its own cap', (
     expect(out).toMatchObject({ kind: 'error', reason: 'too_large' })
     expect(pulled).toBeGreaterThan(MCP_LIST_MAX_BYTES)
     expect(pulled).toBeLessThanOrEqual(MCP_LIST_MAX_BYTES + 2 * chunk.byteLength)
+  })
+
+  it.each(['application/json', 'text/event-stream'])('a page of tiny objects filling the byte cap is too_large before parsing (%s)', async type => {
+    const empty = listAnswer(1, [])
+    const one = listAnswer(1, [def('t')])
+    const size = one.length - empty.length
+    const count = Math.floor((MCP_LIST_MAX_BYTES - empty.length - 16) / (size + 1))
+    const tools = Array.from({ length: count }, () => def('t'))
+    expect(count * 7).toBeGreaterThan(MCP_LIST_MAX_VALUES)
+    const parse = vi.spyOn(JSON, 'parse')
+    const out = await sdkListTools(listed(id => {
+      const text = listAnswer(id, tools)
+      expect(new TextEncoder().encode(text).byteLength).toBeLessThan(MCP_LIST_MAX_BYTES)
+      return new Response(type === 'application/json' ? text : `event: message\ndata: ${text}\n\n`, { status: 200, headers: { 'Content-Type': type } })
+    }), target(url))
+    expect(out).toMatchObject({ kind: 'error', reason: 'too_large' })
+    expect(parse.mock.calls.some(([text]) => typeof text === 'string' && text.length > MCP_MAX_BYTES)).toBe(false)
+    parse.mockRestore()
   })
 
   it('a call\'s answer keeps the call\'s cap', async () => {

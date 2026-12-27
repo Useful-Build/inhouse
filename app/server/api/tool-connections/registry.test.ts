@@ -310,16 +310,15 @@ describe('the routes (failure 3)', () => {
     const f = fakeHub()
     const s = slug()
     await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
-    f.held.set(`mcp:${s}`, view(s, { state: 'live', path: 'signin', signedInAtMs: T - 86_400_000, clientId: 'Iv23liQ8nR2xKp7vT4mZ' }))
+    f.held.set(`mcp:${s}`, view(s, { state: 'live', path: 'signin', signedInAtMs: T - 86_400_000, clientId: 'Iv23liQ8nR2xKp7vT4mZ', clientSource: 'app' }))
     const read = await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))
     const body = await json(read)
-    expect(body).toMatchObject({ signedInAt: { ms: T - 86_400_000, iso: new Date(T - 86_400_000).toISOString() }, clientId: 'Iv23liQ8nR2xKp7vT4mZ' })
+    expect(body).toMatchObject({ signedInAt: { ms: T - 86_400_000, iso: new Date(T - 86_400_000).toISOString() }, clientId: 'Iv23liQ8nR2xKp7vT4mZ', clientSource: 'app' })
     expect(ConnectionDetailSchema.safeParse(body).success).toBe(true)
-    for (const none of [{}, { signedInAtMs: null, clientId: null }]) {
+    for (const none of [{}, { signedInAtMs: null, clientId: null, clientSource: null }]) {
       f.held.set(`mcp:${s}`, view(s, { state: 'waiting_signin', path: 'signin', ...none }))
       const bare = await json(await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } })))
-      expect(bare).not.toHaveProperty('signedInAt')
-      expect(bare).not.toHaveProperty('clientId')
+      for (const key of ['signedInAt', 'clientId', 'clientSource']) expect(bare, key).not.toHaveProperty(key)
     }
   })
 

@@ -29,9 +29,16 @@ describe('a record is whole and checked', () => {
     // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`), a personal
     // connection's `owner` (this one is everyone's), `notStored` (only a list past the snapshot's caps sets it) and
     // `stepUp`, which only a call a server refused for a scope sets, `lastReadAtMs`, which only an answered read sets, and
-    // `sharedRev`, which the core's put stamps (`withRevs`), `appClientId`, which only a saved hand-registered app sets, and `icon`, which only an icon's fetch sets.
-    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => !['workspace', 'signedInAtMs', 'owner', 'notStored', 'stepUp', 'stepUpGen', 'lastReadAtMs', 'sharedRev', 'appClientId', 'icon'].includes(k)).sort())
+    // `sharedRev`, which the core's put stamps (`withRevs`), `appClientId`, which only a saved hand-registered app sets, `clientSource`, which only a saved sign-in sets, and `icon`, which only an icon's fetch sets.
+    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => !['workspace', 'signedInAtMs', 'owner', 'notStored', 'stepUp', 'stepUpGen', 'lastReadAtMs', 'sharedRev', 'appClientId', 'clientSource', 'icon'].includes(k)).sort())
     expect(r).toMatchObject({ generation: 1, policyRev: 1, trusted: false, key: null, client: null, token: null, refresh: null, tools: [], state: 'waiting_signin' })
+  })
+
+  it('a record stored before the client source was kept still checks, and its view names none', () => {
+    const r = signedIn(fresh(binding(undefined, { path: 'signin' })), ENVELOPE, null, START_MS)
+    expect(r).not.toHaveProperty('clientSource')
+    expect(checkRecord(r)).toEqual({ ok: true })
+    expect(viewOf(r).clientSource).toBeNull()
   })
 
   it('addresses are kept in one spelling, so the destination rule compares exact strings', () => {
