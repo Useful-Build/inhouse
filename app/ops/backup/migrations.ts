@@ -26,7 +26,7 @@ export function migrationDiff(backup: readonly string[], target: readonly string
 }
 
 /** The names, at most 10, then how many more. */
-function list(names: readonly string[]): string {
+export function list(names: readonly string[]): string {
   return names.length <= 10 ? names.join(', ') : `${names.slice(0, 10).join(', ')} and ${names.length - 10} more`
 }
 

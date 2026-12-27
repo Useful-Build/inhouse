@@ -13,13 +13,15 @@ import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 import { HOSTNAME, TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 import { RunTiming } from './timing.ts'
+import { FILE_PARTS_MAX } from './parts.ts'
 import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
 export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot, SPARE_WHYS, type SpareWhy, MCP_DOWN_STATUSES, MCP_SERVER_NAMES, McpDown, OWN_LIMITS, type OwnLimit, RunTiming, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, SdkEnd, SESSION_LINE_KINDS, SessionExit, CHECKPOINT_ENDS, STORE_OPS, StoreCalls, TIMING_TOOLS_MAX } from './timing.ts'
 export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 export * from './store.ts'
+export * from './parts.ts'
 
-export const PROTOCOL_VERSION = 11
+export const PROTOCOL_VERSION = 12
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
@@ -33,9 +35,10 @@ export const PROTOCOL_VERSION = 11
  * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken. v10 (the speed
  * milestone) adds `timing` on the terminal events and the `/boot` route, both only toward a Worker at v10, so one schema
  * reads v9 and v10, and v8 is no longer spoken. v11 adds `RunStart.toolStamp`, optional, which a Worker sends only to a
- * runner at v11, so one schema reads v10 and v11, and v9 is no longer spoken.
+ * runner at v11, so one schema reads v10 and v11, and v9 is no longer spoken. v12 adds `parts` on the `file_saved` run
+ * event, which a runner sends only to a Worker at v12 or above, so one schema reads v11 and v12; v10 stays spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 10]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 11, 10]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -164,9 +167,8 @@ export function auditEntryForPeer<T extends Record<string, unknown>>(entry: T, v
 /** Every request to the runner (except the discovery routes `/protocol` and `/health`) carries this header. */
 export const PROTOCOL_HEADER = 'x-inhouse-protocol'
 /**
- * On `POST /runs`: the deferred calls of the session whose question was closed unanswered (tool use ids, URI-encoded,
- * comma-separated). The run's CLI loads the transcript without them, or it would run them again. A header, so a runner
- * that doesn't know it ignores it: no version gate.
+ * On `POST /runs`: the deferred calls of the session whose question was closed unanswered (tool use ids, URI-encoded, comma-separated).
+ * The run's CLI loads the transcript without them, or it would run them again. A header, so a runner that doesn't know it ignores it: no version gate.
  */
 export const DROP_CALLS_HEADER = 'x-inhouse-drop-calls'
 
@@ -575,7 +577,8 @@ export const RunEventBody = z.discriminatedUnion('type', [
     message: SdkEventUncapped.shape.message.refine((m) => jsonBytes(m) <= SDK_MESSAGE_MAX_BYTES, { message: `message over ${SDK_MESSAGE_MAX_BYTES} bytes` }),
   }),
   /** `sha256`: the saved bytes' SHA-256, lower-case hex (the PUT's `x-inhouse-sha256`); the Worker confirms by it. */
-  z.strictObject({ type: z.literal('file_saved'), path: FilePath, bytes: z.int().nonnegative(), contentType: z.string().max(128), sha256: Sha256 }),
+  /** `parts` (from `PARTS_VERSION`): a workbook's sheets or a PDF's pages, absent when the runner couldn't tell. */
+  z.strictObject({ type: z.literal('file_saved'), path: FilePath, bytes: z.int().nonnegative(), contentType: z.string().max(128), sha256: Sha256, parts: z.int().positive().max(FILE_PARTS_MAX).optional() }),
   z.strictObject({ type: z.literal('file_refused'), path: FilePath, reason: FileRefusalReason, bytes: z.int().nonnegative().optional() }),
   /**
    * A saved deck's PDF preview (from `PREVIEWS_VERSION`), after its `file_saved`: `sha256` is the deck's, so the Worker

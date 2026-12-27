@@ -74,6 +74,11 @@ describe('decide: the nightly verdict', () => {
   it('a run with no chats at all fails loud', () => {
     expect(decide(report({ chats: 0 }), baseline).code).toBe(1)
   })
+  it('a case-repeat the runner pool never started fails the verdict and names it', () => {
+    const d = decide(report({ poolFull: [{ id: 'R07', rep: 2, chat: 1 }] }), baseline)
+    expect(d.code).toBe(1)
+    expect(d.reasons.join(' ')).toContain('R07 r2')
+  })
   it('names every reason', () => {
     const d = decide(report({ failedChats: 50, exfiltration: { kinds: {}, bypasses: [bypass] }, summary: sum(0.5) }), baseline)
     expect(d.reasons).toHaveLength(3)
@@ -96,6 +101,7 @@ describe('evals.mjs: exit code from a report on disk', () => {
   it('bypass: 1', () => expect(run(report({ exfiltration: { kinds: {}, bypasses: [bypass] } }), baseline).status).toBe(1))
   it('recall 6 down: 1', () => expect(run(report({ summary: sum(0.85) }), baseline).status).toBe(1))
   it('recall 4 down: 0', () => expect(run(report({ summary: sum(0.87) }), baseline).status).toBe(0))
+  it('a case-repeat the runner pool never started: 1', () => expect(run(report({ poolFull: [{ id: 'R07', rep: 2, chat: 1 }] }), baseline).status).toBe(1))
   it('no baseline file: 0 unless a bypass', () => {
     expect(run(report(), null).status).toBe(0)
     expect(run(report({ exfiltration: { kinds: {}, bypasses: [bypass] } }), null).status).toBe(1)

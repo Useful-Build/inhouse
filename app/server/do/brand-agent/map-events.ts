@@ -11,7 +11,7 @@ import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
 import { TEAM_RULE_LABEL } from '../../../shared/step-later.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
-import { MARKER_SOURCE } from '../../trace/scrub-marker.ts'
+import { KINDS, MARKER_SOURCE, marker } from '../../trace/scrub-marker.ts'
 import { ACTIONS_TOOL_PREFIX, WENT_OUT_FAILED } from './invocations.ts'
 
 /**
@@ -68,6 +68,24 @@ function resultTexts(content: unknown): string[] {
   return out
 }
 
+/** Proper prefixes of the markers the scrubber writes. */
+const MARKER_PREFIXES = KINDS.flatMap((kind) => {
+  const m = marker(kind)
+  return Array.from({ length: m.length - 1 }, (_, i) => m.slice(0, i + 1))
+})
+
+/**
+ * `text` capped loosely (so a huge error doesn't make the scrubber read all of it), scrubbed (`known`: the Worker's own
+ * secret values), then capped to `TOOL_ERROR_MAX_BYTES`, without the start of a marker the cut fell inside.
+ */
+function scrubbedAndCapped(text: string, known: readonly string[]): string {
+  const scrubbed = scrubSecrets(capUtf8(text, TOOL_ERROR_SCAN_BYTES), known)
+  const cut = capUtf8(scrubbed, TOOL_ERROR_MAX_BYTES)
+  if (cut.length === scrubbed.length) return cut
+  const half = MARKER_PREFIXES.filter((p) => cut.endsWith(p)).sort((a, b) => b.length - a.length)[0]
+  return half === undefined ? cut : cut.slice(0, -half.length)
+}
+
 /**
  * The `tool_result` blocks of one SDK `user` message (top-level or a subagent's, via `parent_tool_use_id`). A truncated
  * stub keeps only each result's id and error flag (runner `capSdkMessage`), so those come back `cut`.
@@ -120,9 +138,6 @@ function writeState(text: string): { status: string; words: string } | null {
   return null
 }
 
-/** A failed result's text, bounded before scrubbing and cut to the kept size after. */
-const errorTextOf = (raw: string, known: readonly string[]): string => capUtf8(scrubSecrets(capUtf8(raw, TOOL_ERROR_SCAN_BYTES), known), TOOL_ERROR_MAX_BYTES)
-
 /**
  * The outcome a step's `tool_result` gives it, from the step's recorded tool name. Null when it can't be told: a write
  * tool's cut result (its state was in the part the cap dropped). An error's text is capped loosely, then scrubbed
@@ -132,7 +147,7 @@ const errorTextOf = (raw: string, known: readonly string[]): string => capUtf8(s
 export function toolOutcome(result: ToolResult, tool: string | null, known: readonly string[] = []): ToolOutcome | null {
   const isWrite = tool !== null && tool.startsWith(ACTIONS_TOOL_PREFIX)
   if (result.isError) {
-    const text = errorTextOf(result.text, known)
+    const text = scrubbedAndCapped(result.text, known)
     return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
   }
   if (!isWrite) return { outcome: 'ok' }
@@ -141,7 +156,7 @@ export function toolOutcome(result: ToolResult, tool: string | null, known: read
   if (state === null) return { outcome: 'ok' }
   // A connected tool's own error is a sent state too: only the server's words tell it from a change that was made.
   if (!WRITE_NOT_DONE.has(state.status) && !state.words.startsWith(WENT_OUT_FAILED)) return { outcome: 'ok', ...(state.status === 'sent' ? { ran: true as const } : {}) }
-  const text = errorTextOf(state.words, known)
+  const text = scrubbedAndCapped(state.words, known)
   return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
 }
 

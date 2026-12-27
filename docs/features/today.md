@@ -158,7 +158,7 @@ Today: the ring of cards (Today and New Task redesign)
             motion, long facts on the tightest card: two-line values, a product's name with its code whole, nothing off the card, the tooltip), e2e/page-actions.spec.ts,
             e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts
             (`act-today-busy`, `act-today-partly`, `act-today-ask`, and `act-today-busy` at 1280 x 800 and 1920 x 1080 in
-            visual.spec.ts), src/screens/today/card-lines.test.ts (the lines the values and the detail share),
+            e2e/visual.spec.ts), src/screens/today/card-lines.test.ts (the lines the values and the detail share),
             src/screens/today/ring.property.test.ts (the
             shortest turn, the wrap's nearest angle, the veil, the drag snap, what a card leads with, the header's sum and its
             note), src/screens/today/today-page.test.ts (the header with money on some cards, on none, and all handled)
@@ -411,7 +411,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             changes; the card's words with each fact missing and read after its day; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
-            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, the days a variant could sell (task.test.ts),
+            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, the days a variant could sell (server/stock/task.test.ts),
             server/today/problem.test.ts and src/agent/http/today.test.ts (an open tab's read, a key a newer server adds),
             e2e/ship/worth-it.spec.ts (the reel: S1),
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
@@ -1160,7 +1160,7 @@ Today: composer logo row
             nothing switched off renders as before; the changes unread), evals/cases.test.ts and evals/product.test.ts (N10: the store switched off for the
             message, its grading and the harness's switch), server/api/tools.test.ts (owner-only personal connections),
             shared/contract/runs.test.ts, server/do/brand-agent/core.test.ts (the turn's grant carries the list),
-            server/do/brand-agent/p6-seams.test.ts, jobs/engine.test.ts and asks.test.ts (the resume and continuation
+            server/do/brand-agent/p6-seams.test.ts, jobs/engine.test.ts and server/do/brand-agent/asks.test.ts (the resume and continuation
             turns carry it), server/egress/hub.test.ts (the hub's scope), server/egress/mcp-writes.test.ts (no write
             listed or taken; a Slack post refused), server/egress/script-proposals.test.ts (nothing admitted or proposed
             to it; a Slack proposal refused), server/mcp/tools/approvals/tools.test.ts and notifications/send.test.ts

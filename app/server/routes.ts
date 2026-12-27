@@ -49,7 +49,7 @@ import { checkExport, exportEverything } from './api/data-access.ts'
 // Stage 1 M2-A: the permissions a person can see and remove.
 import { listPermissions, removePermission } from './api/permissions.ts'
 // Stage 1 M2-B: the outbox's cards and a person's answers to them.
-import { answerAction, getAction, listActionItems, listActions, resolveAction, stopAction, undoAction, withdrawAction } from './api/actions.ts'
+import { answerAction, getAction, listActionItems, listActions, resolveAction, stopAction, withdrawAction } from './api/actions.ts'
 // Stage 1 M2-Q: the questions asked of a person, and answering one.
 import { answerQuestionRoute, listQuestions } from './api/questions.ts'
 // Stage 1 M3-C: the Inhouse ceiling ("What the agent can do").
@@ -295,11 +295,10 @@ export const routes: readonly Route[] = [
   // Stage 1 M1-B (N3): a chat's long job, and its owner's Cancel.
   /* 100 */ { method: 'GET', pattern: '/api/chats/:id/job', handler: getChatJob },
   /* 101 */ { method: 'POST', pattern: '/api/jobs/:id/cancel', handler: cancelJob, changes: [] },
-  // Stage 1 M2-B (rows 120 to 129): the outbox's cards; answering, undoing and resolving one.
+  // The outbox's cards (rows 120 to 129): answering and resolving one.
   /* 120 */ { method: 'GET', pattern: '/api/actions', handler: listActions },
   /* 121 */ { method: 'GET', pattern: '/api/actions/:id', handler: getAction },
   /* 122 */ { method: 'POST', pattern: '/api/actions/:id/answer', handler: answerAction, changes: [] },
-  /* 123 */ { method: 'POST', pattern: '/api/actions/:id/undo', handler: undoAction, changes: [] },
   /* 124 */ { method: 'POST', pattern: '/api/actions/:id/resolve', handler: resolveAction, changes: [] },
   /* 125 */ { method: 'GET', pattern: '/api/actions/:id/items', handler: listActionItems },
   /* 126 */ { method: 'POST', pattern: '/api/actions/:id/withdraw', handler: withdrawAction, changes: [] },

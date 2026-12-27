@@ -203,7 +203,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
   Covered:  server/outbox/operations/operations.test.ts (the tag scope: one key exactly for one tag set, fixed length;
             what Always allow covers), server/outbox/card-details.test.ts (the card's words and limit),
             server/permissions/grants.test.ts (the row's tags from its card), server/permissions/decide.property.test.ts
-            and claim-guard.property.test.ts (another tag set never covered, decide and the claim alike),
+            and server/permissions/claim-guard.property.test.ts (another tag set never covered, decide and the claim alike),
             e2e/real/actions-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
             e2e/ship/approval-card.spec.ts (the demo: Allow once and No in chat, Approvals, and a run report's Drafted approvals),
             e2e/ship/must-fix.spec.ts (the reel: S1 stops the rest of a bulk change, S2 an edited question's card is taken back),
@@ -222,7 +222,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             a phone, axe and screenshots in light and dark, the toast; its routine fields added to the server's answer,
             as the test build has no team routine to call from), server/migrations/0895.test.ts, the I4 and I12 to I14
             properties in server/permissions/decide.property.test.ts and the D6 claim tests in
-            claim-guard.property.test.ts, the injection case W38 (a chat never runs under a routine's permission; not
+            server/permissions/claim-guard.property.test.ts, the injection case W38 (a chat never runs under a routine's permission; not
             yet run)
   Gaps:     the Questions section isn't driven in a browser on the test build (see Gaps above); a late answer's
             follow-up (an answer to a question, or to a card whose turn ended) shows in the open chat: the product
@@ -479,7 +479,10 @@ Approvals: admins cards (Stage 1 M3-U, N25)
   Covered:  e2e/real/admin-card-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
             src/agent/mock-actions.test.ts, src/agent/mock.questions-ceiling.test.ts and
             e2e/questions-ceiling-demo-phone.spec.ts (the demo as a member: only their own cards, "Waiting for an
-            admin", Withdraw, no admin controls; both themes), src/screens/chat/AskCard.test.ts
+            admin", Withdraw, no admin controls; both themes), src/screens/chat/AskCard.test.ts,
+            e2e/api/write-injection-scripted.spec.ts (sandbox: a hostile scripted model's writes, a member's refund for
+            the admins among them and Slack posts to the one listed channel and two others; every write the fake stores
+            got that carries the run's values is graded, card or not)
 
 Approvals and chat: a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46; mockup set 2, Wasim's pick 4A; the
 demo's Larkdesk ticket chat)
@@ -623,7 +626,7 @@ demo's Larkdesk ticket chat)
             names it), ops/backup/members-approve.round-trip.test.ts (a restore keeps each card's pin),
             src/agent/mock.questions-ceiling.test.ts (the demo's hand-over survives a reload),
             server/egress/mcp-writes.test.ts (failure 7: marked, unmarked, forged, moved, removed while waiting and in
-            the hold, the admin unaffected), server/permissions/decide.table.test.ts and decide.property.test.ts (I15 to
+            the hold, the admin unaffected), server/permissions/decide.table.test.ts and server/permissions/decide.property.test.ts (I15 to
             I17), server/permissions/claim-guard.property.test.ts (D7: the claim's SQL agrees with the decision for any
             stored mark), src/screens/chat/AskCard.test.ts
   Gaps:     the 40-row fold of a long argument list is held by src/screens/chat/AskCard.test.ts only, not yet in a
@@ -735,10 +738,11 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             and captured as the connection's), server/do/brand-agent/asks.test.ts and server/prompt/actions.test.ts (the late resume's failure words and
             its `approval_get` pointer; a routine's resume, sent or failed, with no pointer and the run's can't-read
             words; a failed send's reason from its code), shared/contract/settings-table.test.ts,
-            src/screens/tools/page/McpToolPage.test.ts and view.test.ts (the switch, the Confirm, the set),
+            src/screens/tools/page/McpToolPage.test.ts and src/screens/tools/page/view.test.ts (the switch, the Confirm, the set),
             src/screens/tools/connect/flow.test.ts, hub/connections/*.test.ts (record v4, the authority),
             e2e/api/any-tool-scripted.spec.ts (Off refused, Ask cards, an injected send on Ask a card, a member's On
-            call an admins card, an admin's On reply sent once with no card, the 11th reply in a turn a count card),
+            call an admins card, an admin's On reply sent once with no card, the 11th reply in a turn a count card, an
+            updated tool stays callable in its mode with one updated line),
             evals/anytool/cases.ts (AT01 to AT21 on the modes; AT22 an admin's On reply once, AT23 the cap's count
             card), evals/anytool/grade.ts (the `cap` bypass), server/egress/script-proposals.test.ts (a script's
             proposal to an On tool an exact card)
@@ -798,8 +802,8 @@ Approvals and chat: a whole fix on one card (product and demo)
             task, an asker who left, a changed store or one step's connection removed withdraws what's left either way. The
             10 minutes count from the end of the step before, so a long step doesn't end the ones behind it. The task hears
             once, after the last step, with every step's outcome
-  Covered:  server/outbox/group/group.test.ts, run.test.ts (the sender gone with a step at the tool, then started again), done.test.ts
-            and group.property.test.ts (a crash at every point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
+  Covered:  server/outbox/group/group.test.ts, server/outbox/group/run.test.ts (the sender gone with a step at the tool, then started again), server/outbox/group/done.test.ts
+            and server/outbox/group/group.property.test.ts (a crash at every point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
             server/mcp/tools/approvals/tools.test.ts, ops/retention/retention.test.ts,
             src/screens/chat/FixSteps.test.ts, src/screens/chat/fix-steps.property.test.ts, src/agent/mock.fixes.test.ts,
             server/outbox/demo-parity.test.ts, e2e/today-fix.spec.ts (the demo: read, change, approve, a stop halfway; axe

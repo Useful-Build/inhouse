@@ -14,6 +14,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs.ts'
+import { HOSTILE_FRAGMENTS, hostileText } from './scrub-glued.ts'
 import { scrubDeep, scrubSecrets } from './scrub.ts'
 
 const numRuns = runs('default')
@@ -436,3 +437,11 @@ test.prop([plainAlphabet, re(/^[QXZ]{8,14}$/), fc.integer({ min: 1, max: PIECE -
     expect(scrubSecrets(shared, [value])).toBe(shared)
   },
 )
+
+const FRAGMENT_PAIR = fc.tuple(fc.constantFrom(...HOSTILE_FRAGMENTS), fc.constantFrom(...HOSTILE_FRAGMENTS))
+const PAIR_KNOWN = ['known-value-123', 'another known value']
+test.prop([FRAGMENT_PAIR], { numRuns })('S5: a pair of hostile fragments glued and repeated scrubs once', ([a, b]) => {
+  const text = hostileText(`${a}${b}`, 20_000)
+  const once = scrubSecrets(text, PAIR_KNOWN)
+  expect(scrubSecrets(once, PAIR_KNOWN), JSON.stringify([a, b])).toBe(once)
+})

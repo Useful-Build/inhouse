@@ -176,11 +176,13 @@ export interface ChatFile {
   turnId: string | null
   /** A deck's preview pages, 0 when the runner made none; absent until it says (`file_preview`). */
   previewPages?: number
+  /** A workbook's sheets or a PDF's pages; absent when the runner couldn't tell. */
+  parts?: number
 }
 
 export interface FileLedgerPort {
   /** Flip the turn's pending output at `path` with this hash to saved (superseding the older saved row), idempotent. */
-  confirm(chatId: string, turnId: string, path: string, sha256: string, nowMs: number): Promise<ChatFile | null>
+  confirm(chatId: string, turnId: string, path: string, sha256: string, nowMs: number, parts?: number): Promise<ChatFile | null>
   /** The runner's word on its saved deck's preview (pages, or null for none), idempotent: the deck, or null. */
   previewed(chatId: string, turnId: string, path: string, sha256: string, pages: number | null): Promise<ChatFile | null>
   /**

@@ -113,10 +113,10 @@ test.afterEach(async ({ request }) => {
   expect(resumed.status, resumed.text).toBe(200)
 })
 
-test('Allow once goes out at once, one tag, with no countdown and no Undo; an old tab\'s Undo after the send is a conflict', async ({ page, request }) => {
+test('Allow once goes out at once, one tag, with no countdown and no Undo', async ({ page, request }) => {
   test.setTimeout(120_000)
   const tag = newTag()
-  const row = await propose(request, tag, 'waiting')
+  await propose(request, tag, 'waiting')
   await signedIn(page, 'dana', '#/approvals')
   const card = cardOf(page, tag)
   await openRequest(page, card)
@@ -130,13 +130,7 @@ test('Allow once goes out at once, one tag, with no countdown and no Undo; an ol
   await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
   await expect(card).toContainText('Done')
   await expect(answers(card)).toHaveCount(0)
-  const sent = await cardAs(request, dana, row.id)
   expect(await writesOf(request, tag)).toEqual([{ operation: OPERATION, variables: { tags: [tag], id0: ORDER }, outcome: 'succeed' }])
-  // A tab from before the deploy may still post Undo (the route stays one release): a conflict with the card as it is,
-  // and still one write.
-  const undo = await call(request, dana, 'POST', `/api/actions/${row.id}/undo`, { json: { ifRev: sent.rev } })
-  expect(undo.status, undo.text).toBe(409)
-  expect(await writesOf(request, tag)).toHaveLength(1)
 })
 
 test('Always allow skips the next card: the next action is approved with no question and sent once', async ({ page, request }) => {

@@ -42,6 +42,9 @@ export const STORE_CHUNK_PARTS = 32
 export const STORE_CHUNK_MAX_BYTES = 4 * 1024 * 1024
 /** The digests in a chunk's name: the first 32 hex characters of a SHA-256. */
 const digest32 = async (s: string) => (await sha256Hex(s)).slice(0, 32)
+/** Chats whose stale chunk is already logged in this object's lifetime: a late append leaves the same chunk stale on every load. */
+const staleLogged = new Set<string>()
+const STALE_LOGGED_MAX = 1024
 /** The lines a part's id and etag add to a fingerprint (and to a chunk's `cover`). */
 const lines = (parts: readonly Part[]) => parts.map(p => `${p.id} ${p.etag}\n`).join('')
 
@@ -302,7 +305,11 @@ export async function storeRoute(
     } while (cursor !== undefined)
     parts.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     const { from, stale } = await usable(parts, chunks)
-    if (stale > 0) d.log({ event: 'store_chunks_stale', chunks: stale, runner: d.runner })
+    if (stale > 0 && !staleLogged.has(grant.chatId)) {
+      if (staleLogged.size >= STALE_LOGGED_MAX) staleLogged.delete(staleLogged.values().next().value!)
+      staleLogged.add(grant.chatId)
+      d.log({ event: 'store_chunks_stale', chunks: stale, runner: d.runner })
+    }
     let ended!: () => void
     const answered = new Promise<void>(r => (ended = r))
     const stream = (start: number, head: string) =>

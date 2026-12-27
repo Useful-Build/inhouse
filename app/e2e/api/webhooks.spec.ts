@@ -10,6 +10,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { actor, appOrigin, call, expectError, fetchRaw } from './kit.ts'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
+import { onlyRoutinesRed } from '../support/routines-red.ts'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -93,13 +94,13 @@ test('a signed customers/redact: 200, recorded once across retries, audited by i
   expect(memberBell.json.items.some((n: { id: string }) => n.id === `privacy-${id}`), 'admins only').toBe(false)
 
   // Amber, not red: an open request needs the team but never blocks a release. Every signal is green but the one another spec
-  // turns red on purpose, `routines` (routines.spec.ts seeds a failed routine run in this shared database, the 503 in CH-20):
-  // that one may be either, and the status follows it alone.
+  // turns red on purpose, a failed routine run (routines.spec.ts seeds one in this shared database): that one may be either,
+  // and the status follows it alone.
   const open = await call(request, actor('monitor'), 'GET', '/api/health')
   const signals = open.json.signals as { name: string; ok: boolean; amber?: boolean; detail?: string }[]
   expect(signals.find(s => s.name === 'privacy_requests')).toEqual({ name: 'privacy_requests', ok: true, amber: true, detail: '1 open, oldest 29 days left' })
   const red = signals.filter(s => !s.ok).map(s => s.name)
-  expect(red.filter(n => n !== 'routines'), 'every signal but the seeded routines one is green, privacy_requests included').toEqual([])
+  if (red.length > 0) expect(onlyRoutinesRed(open.json), 'every signal but a failed routine run is green, privacy_requests included').toBeNull()
   expect(open.status, `red: ${red.join(', ') || 'none'}`).toBe(red.length > 0 ? 503 : 200)
 
   const closed = await call(request, actor('release'), 'POST', `/api/ops/privacy-requests/${id}/close`, { json: {} })

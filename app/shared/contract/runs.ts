@@ -86,6 +86,8 @@ export const TurnFileSchema = z.object({
    * hasn't said: a live turn's preview is still coming (a `file.preview` event follows), an ended turn's never came.
    */
   previewPages: z.number().int().min(0).optional(),
+  /** A workbook's sheets or a PDF's pages, counted when the file was saved; absent when that couldn't tell. */
+  parts: z.number().int().min(1).optional(),
 })
 export type TurnFile = z.infer<typeof TurnFileSchema>
 

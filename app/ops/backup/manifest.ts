@@ -6,6 +6,9 @@ const Count = z.number().int().nonnegative()
 
 export const PartSchema = z.object({ key: z.string().min(1), rows: Count, sha256: Sha256 })
 
+/** One `sqlite_master` object of the source (ops/backup/schema.ts). */
+const SchemaObjectSchema = z.object({ type: z.string().min(1), name: z.string().min(1), sha256: Sha256 })
+
 export const TableManifestSchema = z.object({
   name: z.string().min(1),
   columns: z.array(z.string().min(1)).min(1),
@@ -32,24 +35,26 @@ export const BackupManifestSchema = z.object({
   format: z.number(),
   backupId: z.string().min(1),
   takenAtMs: Count,
-  /**
-   * With `migrations`: the highest applied name (its last). Without (a backup taken before #585): the last row of
-   * `d1_migrations` by id, which the restore still checks the old way.
-   */
+  /** The highest applied name (the last of `migrations`). */
   migration: z.string().min(1),
   /** Every applied migration name at the point batch, sorted by name. The restore needs the target's to be equal. */
-  migrations: z.array(z.string().min(1)).min(1).optional(),
+  migrations: z.array(z.string().min(1)).min(1),
+  /**
+   * The source's schema at the point batch. The restore needs the target's to be equal. A backup from before this
+   * field has none, and gets the migration and column checks only.
+   */
+  schema: z.array(SchemaObjectSchema).min(1).optional(),
   tables: z.array(TableManifestSchema),
   /** Derived tables (FTS5 indexes): not in the backup, rebuilt from the tables in `from` after a restore. */
   derived: z.array(z.object({ name: z.string().min(1), from: z.array(z.string().min(1)).min(1) })),
 }).superRefine((m, ctx) => {
-  if (m.migrations === undefined) return
   for (let i = 1; i < m.migrations.length; i++) {
     if (!(m.migrations[i - 1] < m.migrations[i])) ctx.addIssue({ code: 'custom', path: ['migrations', i], message: 'not sorted by name, or named twice' })
   }
   if (m.migrations.at(-1) !== m.migration) ctx.addIssue({ code: 'custom', path: ['migration'], message: 'not the highest of migrations' })
 })
 
+export type SchemaObject = z.infer<typeof SchemaObjectSchema>
 export type TableManifest = z.infer<typeof TableManifestSchema>
 export type BackupManifest = z.infer<typeof BackupManifestSchema>
 

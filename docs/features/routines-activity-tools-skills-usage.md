@@ -418,7 +418,10 @@ Activity: log
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
             The demo logs rule additions and removals. Undo on a dismissal also removes the rule made with it during this visit.
+            Which day is today follows the brand's time zone (the device's for a zone the browser doesn't know), also
+            for lines read again unchanged after midnight.
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
+            src/agent/http/client-reads.test.ts (lines move off today after the brand's midnight or a zone change),
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
             src/screens/activity/action-rows.test.ts (the timeline)
@@ -525,7 +528,7 @@ Tools: list and pages
             (route 171), e2e/real/tools-return.spec.ts, e2e/real/connect-ui.spec.ts (no Request a tool for an Admin or
             a Member), e2e/real/tool-page-ui.spec.ts ("the Tools list": an Admin removes a connect left unfinished),
             e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts and
-            client.test.ts (route 171, its failures),
+            src/agent/http/client.test.ts (route 171, its failures),
             server/db/connector-accounts.test.ts (route C's pause line reads only the pause lines, off its index),
             src/state/derive.tool-history.test.ts
   Gaps:     a refused sign-in is kept as one reason ("refused the sign-in"), whatever the login server's own reason was
@@ -545,7 +548,7 @@ Tools: what Shopify's reads tell the agent
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units)
-  Covered:  hub/packs/ecommerce-shopify/tools.test.ts and search.test.ts, hub/codemode/route.test.ts, morning-check-set.test.ts (cases `oversold-variant`,
+  Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`)
   Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet, nor tell it to leave out
             test orders; the recorded fixture
@@ -632,7 +635,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             first through route 163 ("We couldn't save that. Try again." keeps the dialog) and then the trust offer; a draft that fails or is slow (15 seconds) leaves the field empty with its usual hint, and Done never
             waits for it. The demo drafts one sample sentence. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
-            (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
+            (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were, even when the loading dialog took focus first. Step 1 takes an address (a bare
             host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
             exact address, and one whose parameter names a key, a token, a secret or a password (or is exactly `auth`,
             `sig`, `signature`, `pwd`, `pass` or `jwt`) is refused,
@@ -852,9 +855,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             the tab's menus set a group and one row, the question first, and Confirm sends what the rows show; after connect a sign-in
             again gets the same review with no "changed" line and never the defaults, and a changed text says so;
             src/screens/tools/page/levels.test.ts "the review after connect" pins the starts and a property that Confirm
-            sends exactly the rows; tool-text.property.test.ts pins the titles; also "trust with other
+            sends exactly the rows; shared/tool-text.property.test.ts pins the titles; also "trust with other
             tools' data on a first connect": set first only for a flagged catalog tool, never for another or one already
-            trusted, a stale trust confirms nothing; flow.test.ts `connectDefaults` pins reads allowed, writes asking and
+            trusted, a stale trust confirms nothing; src/screens/tools/connect/flow.test.ts `connectDefaults` pins reads allowed, writes asking and
             the trust flag for every catalog entry; src/screens/tools/page/McpToolPage.test.ts pins the slim sign-in line; "Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on"
             and "a pasted address whose name is reserved opens the name fields with the reason, never a silently held
             button"), src/screens/tools/connect/flow.test.ts (also every known address's product name, and "Slack's own server is named so it can be saved: its
@@ -863,8 +866,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             hub/connections/defaults.test.ts ("a vendor catalog the size of Klaviyo's / Gorgias's connects": read, stored
             and connected with its defaults), hub/connectors/mcp/sdk.list-cap.test.ts ("a list page may be bigger than a call's
             answer"), hub/connections/detect.test.ts (an open server's catalog past 4 MiB), server/api/tool-connections/
-            tools.test.ts ("a confirm naming every tool of a big connection reaches the hub"), hub/connections/
-            snapshot.test.ts ("Mailchimp's campaign create and edit ... are admitted, stored and confirmable"),
+            server/api/tool-connections/tools.test.ts ("a confirm naming every tool of a big connection reaches the hub"), hub/connections/
+            hub/connections/snapshot.test.ts ("Mailchimp's campaign create and edit ... are admitted, stored and confirmable"),
             hub/codemode/types-gen.test.ts (Mailchimp's campaign create is typed whole),
             src/agent/mock.connections.test.ts, src/agent/http/connections.test.ts (route 164; a refused setup keeps its
             reason), server/api/tool-connections/registry.test.ts (route 161 passes token and revoke at one address to
@@ -876,21 +879,21 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             hub/connections/destinations.test.ts (a query on the address), hub/connections/index.test.ts (a removed name
             prepared again, any order of prepares and removes, new sign-in details at a new generation, two connections
             to the same address), server/api/tool-connections/registry.test.ts (a prepare refusal's reason, a rebind
-            carried to the hub, a name used again inheriting no mark and no tokens), ConnectTool.test.ts ("a sign-in
+            carried to the hub, a name used again inheriting no mark and no tokens), src/screens/tools/connect/ConnectTool.test.ts ("a sign-in
             whose details changed is reviewed in place"); src/screens/tools/connect/ConnectTool.test.ts ("tools the hub
             left out are named with why, apart from the lists, and never sent; a tool that is gone is in no list"),
             src/screens/tools/connect/words.test.ts (each reason's sentence; "plain words": no protocol names on the
             screen), server/api/tool-connections/tools.test.ts (route 168 carries the reason and the count);
-            the team's own app and a key instead: ConnectTool.test.ts ("the team's own app and an API key instead": the
+            the team's own app and a key instead: src/screens/tools/connect/ConnectTool.test.ts ("the team's own app and an API key instead": the
             callback address and Copy, the permissions and See all with a hostile one as text, the refused app's step 2
             with the ID kept and the secret focused, Change the app, the key in place of a new or waiting sign-in at the
-            generation read, never for a key or a built connector), demo.test.ts (the demo's GitHub from the
-            address to Connected), mock.connections.test.ts (the demo's turned-away first app and the move to a key),
-            scope-words.test.ts, flow.test.ts ("the steps window's words"), hub/connections/registered-app.test.ts,
+            generation read, never for a key or a built connector), src/screens/tools/connect/demo.test.ts (the demo's GitHub from the
+            address to Connected), src/agent/mock.connections.test.ts (the demo's turned-away first app and the move to a key),
+            src/screens/tools/connect/scope-words.test.ts, src/screens/tools/connect/flow.test.ts ("the steps window's words"), hub/connections/registered-app.test.ts,
             hub/oauth/app-retry.test.ts, shared/contract/detect-answer.test.ts, hub/connections/index.test.ts ("a
             sign-in with no working login moves to an API key at the same endpoint"), shared/known-logo.test.ts (GitHub's
             mark for its own address only), e2e/real/connect-ui.spec.ts (the registered-app steps: callback address,
-            permissions, Use an API key instead, then step 2), ConnectTool.test.ts "the about line on connect" (the
+            permissions, Use an API key instead, then step 2), src/screens/tools/connect/ConnectTool.test.ts "the about line on connect" (the
             draft shown and saved only on leaving, Try it in a task saving it first, an edited line, one the line can't hold, a failed draft, a slow one with
             words typed meanwhile, Done while drafting, a failed save, no field for a tool that has its line),
             server/api/tool-connections/draft-about.test.ts (route 178: who may draft, Sonnet 5.6 and the request body,
@@ -1010,7 +1013,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connections/destinations.test.ts (token and revoke may share one address, and nothing else),
             server/egress/mcp-writes.test.ts and server/egress/hub-reads.test.ts (the refusal's words),
             scripts/catalog-metadata.test.mjs, build-support/connect-known-servers.test.ts,
-            hub/connectors/mcp/sdk.test.ts and sdk.property.test.ts (a legacy-only -32022 takes the 2025 handshake; one
+            hub/connectors/mcp/sdk.test.ts and hub/connectors/mcp/sdk.property.test.ts (a legacy-only -32022 takes the 2025 handshake; one
             odd tool never fails a list), hub/connectors/mcp/sdk.probe-auth.test.ts and hub/connections/key.test.ts (a
             probe refused 401 or 403 takes the 2025 handshake and the key stays; a refused handshake still ends it),
             hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason),
@@ -1369,15 +1372,15 @@ only)
             the initials), src/screens/tools/page/tool-mark.test.ts (logo, then icon, then initials; a failed icon
             keeps the initials), server/api/tool-connections/icon.test.ts (route 176: who may load it, the same 404
             for another's personal connection, a stale hash or an unknown id; its headers; the background ask),
-            hub/connections/icon.test.ts and icon.property.test.ts (the fetch's order and rules, "none found" kept a
+            hub/connections/icon.test.ts and hub/connections/icon.property.test.ts (the fetch's order and rules, "none found" kept a
             week, single flight; only a proved image type is ever kept), src/screens/tools/page/McpToolPage.steps.test.ts (a level shown at once while it saves, back as read when
             refused, and Retry after a failed read-back; the App row and Replace app for an Admin, and the App row of an app whose ID isn't kept,
             none for a Member, the signed-in time; Check now's states and failures; the pencil's save, conflict and
             Cancel; Draft it's form, its failure, a late draft after the pencil and a Member's page; the search, its count, marks, no results, a group's scoped menu, the off-screen rows),
             hub/connections/key.test.ts (the app replaced over a working login and over one never confirmed: state,
-            generation, tools and levels kept, the old login gone, the next sign-in's client), registry.test.ts in
-            server/api/tool-connections (route 162's `signedInAt` and `clientId`), src/agent/http/connections.test.ts
-            (routes 163 and 167), view.test.ts and levels.test.ts in src/screens/tools/page (what changed, the
+            generation, tools and levels kept, the old login gone, the next sign-in's client), 
+            server/api/tool-connections/registry.test.ts (route 162's `signedInAt` and `clientId`), src/agent/http/connections.test.ts
+            (routes 163 and 167), src/screens/tools/page/view.test.ts and src/screens/tools/page/levels.test.ts (what changed, the
             signed-in words, the search's match and scope words; properties), shared/known-logo.test.ts (exact address -> key; every key has a file; the contract keeps
             only known keys), src/screens/tools/page/mcp-row.test.ts (the row's mark), server/api/tools.test.ts (route C
             carries `logo`, never the address), server/db/tool-connections.test.ts (the logo is carried, never stored;
@@ -1640,7 +1643,7 @@ Tools: connected by address (Stage 1 M4; the server side)
             server/db/tool-connection-tools.test.ts (one `updated` line, no notice); each rejection reason, a bad name
             kept under a cleaned one, a name twice, a list past the tool or byte cap stored up to it),
             hub/connectors/mcp/sdk.test.ts (a server with no `tools` capability is still asked; a tool's own error with
-            text is its answer, each part kind kept as text or counted; sdk.results.test.ts: a part the SDK's own schema
+            text is its answer, each part kind kept as text or counted; hub/connectors/mcp/sdk.results.test.ts: a part the SDK's own schema
             refuses is counted, never the whole answer), hub/connections/read.test.ts (a tool's own
             error and its non-text parts reach the reader, cut and marked; a script's read is refused),
             server/egress/hub-reads.test.ts (the error framed, answered `isError`, captured as that connection's; the

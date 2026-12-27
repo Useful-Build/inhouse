@@ -17,6 +17,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { parse } from 'yaml'
+import { RUN_TITLE } from './cleanup.mjs'
 
 const WORKFLOWS = new URL('../../../.github/workflows/', import.meta.url)
 const DEPLOY = 'sandbox-test-deploy.yml'
@@ -217,6 +218,30 @@ describe('secret jobs are frozen', () => {
   test('each workflow\'s header (its triggers, top permissions, concurrency, defaults, env) is exactly its frozen copy', () => {
     expect(split(FILES[DEPLOY]).header).toBe(frozen('sandbox-test-deploy.header.yml'))
     expect(split(FILES[CLEANUP]).header).toBe(frozen('sandbox-test-deploy-cleanup.header.yml'))
+  })
+})
+
+describe('the deploy run-name and cleanup\'s RUN_TITLE', () => {
+  test('the run-name with PR 7 matches RUN_TITLE, and the check job\'s numeric refusal holds the same PR numbers', () => {
+    const doc = parse(FILES[DEPLOY], { merge: false, uniqueKeys: true })
+    const runName = doc['run-name']
+    expect(typeof runName).toBe('string')
+    const titleFor = pr => runName.replace(/\$\{\{\s*inputs\.pr\s*\}\}/g, pr)
+    expect(RUN_TITLE.exec(titleFor('7'))?.[1]).toBe('7')
+    // The check job refuses a non-numeric PR before anything deploys, and RUN_TITLE keeps such a run's title untied to a
+    // PR, so cleanup keeps every closed PR instead of deleting one (fail safe).
+    const checkRun = doc.jobs.check.steps.find(s => s.id === 'pr')?.run ?? ''
+    const pattern = /\[\[ "\$PR" =~ (\S+) \]\]/.exec(checkRun)?.[1]
+    expect(pattern).toBeDefined()
+    const check = new RegExp(pattern)
+    for (const pr of ['1', '7', '123456']) {
+      expect(check.test(pr), `check ${pr}`).toBe(true)
+      expect(RUN_TITLE.test(titleFor(pr)), `title ${pr}`).toBe(true)
+    }
+    for (const pr of ['0', '07', 'abc', '1234567', '']) {
+      expect(check.test(pr), `check ${pr}`).toBe(false)
+      expect(RUN_TITLE.test(titleFor(pr)), `title ${pr}`).toBe(false)
+    }
   })
 })
 

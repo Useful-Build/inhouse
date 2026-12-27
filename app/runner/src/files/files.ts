@@ -33,6 +33,7 @@ import { PROBE_HEADER } from '../../../shared/files/probe.ts'
 import { MARKUP_MAX_BYTES, MARKUP_TYPES, safeMarkup } from '../../../shared/files/safe-markup.ts'
 import { PPTX_TYPE, PREVIEW_MAX_BYTES, PREVIEW_OF_HEADER, PREVIEW_TYPE } from '../../../shared/files/preview.ts'
 import type { Preview, PreviewResult } from './convert.ts'
+import { countParts } from './parts.ts'
 
 /** The most entries walked under `outputs/` at a run's end; past it the rest aren't looked at (logged). */
 export const OUTPUTS_MAX_WALK = 10_000
@@ -651,6 +652,9 @@ export function createFiles(deps: {
           }
           sha256 = hash.digest('hex')
         }
+        // Counted before the PUT, whose hash check then covers a change to the file since. No count is no line on the card.
+        const counted = await countParts(fh, size, contentType, signal).then((parts) => ({ parts }), (error: unknown) => ({ parts: null, unread: errnoOf(error) }))
+        if (signal?.aborted) throw new Cut() // a stop during the count: nothing is sent
         try {
           const res = await untilAborted(
             deps.fetch(`${base}${url}`, {
@@ -676,6 +680,7 @@ export function createFiles(deps: {
           log({ type: 'file_save_failed', ...errnoOf(e) })
           return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
         }
+        if ('unread' in counted) log({ type: 'file_parts_unread', ...counted.unread })
         count++
         savedBytes += size
         handled.add(path)
@@ -690,7 +695,7 @@ export function createFiles(deps: {
             log({ type: 'file_rename_skipped', ...errnoOf(e) })
           }
         }
-        await emit({ type: 'file_saved', path: storedPath, bytes: size, contentType, sha256 })
+        await emit({ type: 'file_saved', path: storedPath, bytes: size, contentType, sha256, ...(counted.parts === null ? {} : { parts: counted.parts }) })
         if (contentType === PPTX_TYPE && deps.preview) await sendPreview(deps.preview, fh, size, sha256, storedPath, url, emit, signal)
       } finally {
         await fh.close().catch(() => undefined)

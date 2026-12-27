@@ -37,6 +37,7 @@ describe('Lane 4 paths', () => {
     ['app/hub/testing/a.ts', 'the hub'],
     ['app/runner/src/guards/a.ts', 'the runner'],
     ['app/runner/src/proxy/a.ts', 'the runner'],
+    ['app/shared/protocol/webfetch-hosts.ts', 'the runner'],
     ['app/shared/security-headers.ts', 'security headers'],
     ['app/public/_headers', 'security headers'],
     ['app/vite.config.ts', 'build seams'],
@@ -163,6 +164,25 @@ describe('check-weakening patterns in added lines, in any file', () => {
     ['// oxlint-disable-next-line no-console', 'a lint disable comment'],
     ['/* eslint-disable */', 'a lint disable comment'],
     ['# oxlint-disable', 'a lint disable comment'],
+    // Every place a comment can start a directive.
+    ['//eslint-disable-next-line', 'a lint disable comment'],
+    ['  /* oxlint-disable */', 'a lint disable comment'],
+    ['/** eslint-disable */', 'a lint disable comment'],
+    ['eslint-disable no-console', 'a lint disable comment'],
+    ['   * oxlint-disable', 'a lint disable comment'],
+    ['  {/* eslint-disable-next-line react/no-danger */}', 'a lint disable comment'],
+    ['</a>{/*oxlint-disable-line*/}', 'a lint disable comment'],
+    ['run() // eslint-disable-line no-console', 'a lint disable comment'],
+    ['const x = 1 /*oxlint-disable-line*/', 'a lint disable comment'],
+    ["const u = 'http://x.dev' // eslint-disable-line", 'a lint disable comment'],
+    ["f(a, 'x')// eslint-disable-line -- it's", 'a lint disable comment'],
+    ["s.replace(/'/g, q) // eslint-disable-line -- it's", 'a lint disable comment'],
+    ["<p>don't</p> {/* eslint-disable-line */} <p>can't</p>", 'a lint disable comment'],
+    ['`) // eslint-disable-line -- see `q`', 'a lint disable comment'],
+    ['//@ts-nocheck', 'a @ts-nocheck'],
+    ['  /// @ts-nocheck', 'a @ts-nocheck'],
+    ['/* @ts-nocheck */', 'a @ts-nocheck'],
+    [' * @ts-nocheck', 'a @ts-nocheck'],
     // A condition on the CI flag alone: it skips on every CI run, which is where the checks run.
     ["test.skip(!!process.env.CI, 'flaky in CI')", 'a .skip( that always skips in CI (!!process.env.CI)'],
     ['test.skip(process.env.CI)', 'a .skip( that always skips in CI (process.env.CI)'],
@@ -242,6 +262,19 @@ describe('check-weakening patterns in added lines, in any file', () => {
     expect(laneOf([file('app/src/a.ts', { patch: hunk(["test.skip('x')"], ["test('x')"]) })])).toBe('Lane 1/2')
     expect(laneOf([file('app/src/a.ts', { patch: "@@ -1,2 +1,2 @@\n test.skip('x')\n-a\n+b" })])).toBe('Lane 1/2')
   })
+  // A directive named in a string or mid-sentence switches nothing off.
+  const mentions = [
+    "    '@ts-nocheck',",
+    "        description: '@ts-nocheck',",
+    "  it('neutralizes TS comment directives (@ts-expect-error, @ts-ignore, @ts-nocheck) in descriptions', () => {",
+    '  // Neutralize TypeScript directives (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, `@ts-check`) after',
+    '// never write `// eslint-disable` here',
+    "  ['// @ts-nocheck', 'a @ts-nocheck'],",
+    '    const line = "/* eslint-disable */"',
+    'const s = `// oxlint-disable-next-line ${rule}`',
+    'the rule names eslint-disable comments',
+  ]
+  test.each(mentions)('%s only names a directive', line => expect(laneOf([file('app/src/a.ts', { patch: hunk([], [line]) })])).toBe('Lane 1/2'))
   const benign = ['tour.skip()', 'player.fixme()', 'list.todo("x")', 'skipLink()', 'const skip = 2', 'items.skipped', 'skipToContent(', 'test.only("x")', 'xit is a word', 'eslint config', '.skipper(']
   test.each(benign)('%s is not a pattern', line => expect(laneOf([file('app/src/a.ts', { patch: hunk([], [line]) })])).toBe('Lane 1/2'))
   test('the line number is the new file\'s', () => {
@@ -730,12 +763,28 @@ describe('egress hosts', () => {
   test.each(["  'egress.denied',", "import x from './x.ts'", "  'node:fs'", "  'audit.write.done',", "  'a.b'", "  'x.json'"])('%s is not a host', line => {
     expect(egress([], [line])).toEqual([])
   })
+  test('a Slack method name that ends like a domain is not a host, a real .info name is', () => {
+    const path = 'app/hub/signin/core.ts'
+    for (const line of ["call('conversations.info', q)", "call('users.info', q)", "call('files.info', q)"]) expect(egress([], [line], path), line).toEqual([])
+    for (const [line, host] of [["  'https://conversations.info/x',", 'conversations.info'], ["  'evil.info',", 'evil.info']]) {
+      expect(egress([], [line], path), line).toEqual([{ path, reason: `adds an egress host: ${host}` }])
+    }
+  })
+  test('type declarations and goldens hold no egress host', () => {
+    for (const path of ['app/server/worker-configuration.d.ts', 'app/server/freeze/goldens/tools.golden.json']) {
+      expect(egress([], ["  'https://developers.example.com/docs',", '  hosts: string[]'], path), path).toEqual([])
+    }
+  })
+  test('taking a suffix out of the WebFetch deny list is Lane 4', () => {
+    const patch = hunk(["export const LOCAL_SUFFIXES = ['.local', '.internal']"], ["export const LOCAL_SUFFIXES = ['.local']"])
+    expect(reasons([file('app/shared/protocol/webfetch-hosts.ts', { patch })])).toEqual(['trust boundary: the runner'])
+  })
   test('a host moved between lines is not new', () => expect(egress(["  'api.stripe.com', 'b.example.com',"], ["  'api.stripe.com',", "  'b.example.com',"])).toEqual([]))
   test('a host in an egress test is not an egress host', () => expect(egress([], ["  'evil.example.com',"], 'app/server/egress/deny.test.ts')).toEqual([]))
   test('a host outside egress code is not a ledger item', () => {
     for (const path of ['app/shared/x.ts', 'app/src/x.ts', 'app/e2e/x.ts', 'app/runner/harness/x.ts']) expect(egress([], ["  'api.stripe.com',"], path), path).toEqual([])
   })
-  test('every server folder and the runner source are egress code', () => {
+  test('every server folder, the hub and the runner source are egress code', () => {
     for (const path of ['app/server/trace/a.ts', 'app/server/other/x.ts', 'app/server/routines/a.ts', 'app/hub/connections/destinations.ts', 'app/runner/src/proxy/server.ts']) {
       expect(egress([], ["  'https://x.example.com',"], path), path).toEqual([{ path, reason: 'adds an egress host: x.example.com' }])
       expect(egress([], ['  allowedHosts: [A],'], path), path).toEqual([{ path, reason: 'changes a host list line (allowedHosts, hosts or HOSTS)' }])
@@ -1130,7 +1179,7 @@ describe('properties', () => {
     }))
   })
   test('a skipped declaration anywhere in an added line, in any file, is Lane 4', () => {
-    const decl = fc.constantFrom("it.skip('x', fn)", "test.fixme('x')", "describe.skip('x', () => {})", 'test.skip()', 'test.skip(true)', '// eslint-disable', 'oxlint-disable')
+    const decl = fc.constantFrom("it.skip('x', fn)", "test.fixme('x')", "describe.skip('x', () => {})", 'test.skip()', 'test.skip(true)', '// eslint-disable', '/* oxlint-disable')
     fc.assert(fc.property(fc.oneof(benignPath, anyPath), benignLine, benignLine, decl, (path, pre, post, pattern) => {
       expect(laneOf([file(path, { patch: hunk([], [`${pre} ${pattern} ${post}`]) })])).toBe('Lane 4')
     }))

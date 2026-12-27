@@ -771,8 +771,6 @@ export function outboxStore({ db, hook }: { db: D1Database; hook?: AuditHook }) 
     },
     answer: (actor: OutboxActor, id: string, input: Parameters<OutboxPort['answer']>[2], at: { requestId: string; nowMs: number }): Promise<OutboxChange> =>
       port(at).answer(actor, id, input),
-    undo: (actor: OutboxActor, id: string, input: Parameters<OutboxPort['undo']>[2], at: { requestId: string; nowMs: number }): Promise<OutboxChange> =>
-      port(at).undo(actor, id, input),
     resolve: (actor: OutboxActor, id: string, input: Parameters<OutboxPort['resolve']>[2], at: { requestId: string; nowMs: number }): Promise<OutboxChange> =>
       port(at).resolve(actor, id, input),
     /** Stage 1 M3-X (N25): the asker takes back their own waiting card. */
