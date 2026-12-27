@@ -5,6 +5,11 @@
     // The server tests (vitest.config.ts's `server` project, in the Workers runtime): the product Worker's types plus
     // `cloudflare:test`. The code they import is typechecked here too, and without test types in tsconfig.server.json.
     "types": ["./server/worker-configuration.d.ts", "./server/trace/env.d.ts", "vite/client", "@cloudflare/vitest-plugin/types"],
+    // The chat's reload test runs the browser's own functions (src/) beside the engine, and src/ imports without file
+    // extensions. Vitest resolves these tests as a bundler does, so this does too; the deployed server code is still held to
+    // tsconfig.server.json's stricter rule. The names are vitest.config.ts's aliases.
+    "module": "esnext", "moduleResolution": "bundler", "jsx": "react-jsx",
+    "paths": { "@test-issuer": ["./server/auth/test-issuer.ts"], "@scripted-model": ["./test/scripted-model/index.ts"], "@test-controls": ["./server/ops/test-controls.ts"], "@test-shop": ["./server/egress/test-shop.ts"], "@test-fakes": ["./server/ops/test-fakes.ts"], "@eval-trace": ["./server/eval-trace/on.ts"], "@/*": ["./src/*"] },
   },
   "include": ["server/**/*.test.ts", "server/testing", "ops/backup/**/*.test.ts", "ops/retention/**/*.test.ts", "ops/export/**/*.test.ts", "ops/delete/**/*.test.ts", "ops/coverage/**/*.test.ts"],
   "exclude": []

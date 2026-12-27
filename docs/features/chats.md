@@ -192,7 +192,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             the header never changes size (a failed load says "Couldn't load this list. Try again." in a toast and
             the next click loads again); the line goes the moment the answer's
             words show and a later step brings it back; the pool and budget notices are said in the line, so the dock
-            never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread); Stop
+            never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread), and a
+            message behind a turn the server wrote (a check-back, a fix from Today) stays a chip until its own turn; Stop
             during the start-up stops that turn ("You stopped your Inhouse agent."); at `turn.finished` the composer
             says Send and the sidebar row's edge light goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
@@ -203,6 +204,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             hub/connections/step-words.test.ts (every registry tool and every read a manifest classes has its own words),
             src/screens/chat/step-data.test.ts (work and tool, old labels, running and finished, finding a tool left out),
             src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
+            server/do/brand-agent/reload.property.test.ts (random tasks on the real engine: a tab that watched, one that
+            reloaded in the middle and one opened after show the same messages, files, steps, helpers, cards and job end),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
@@ -245,7 +248,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
             first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's
             text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
-            not for a scripted refusal
+            not for a scripted refusal; after a reload, a message a pause cancelled stands above the answer it waited
+            behind, a question asked by a turn with nothing else to show has no card in the thread, and a long job's step
+            cut by a message that was taken back says "You stopped your Inhouse agent." though the open tab didn't
+            (`KNOWN_FAULTS` in reload.property.test.ts)
 
 Chat: notes as bubbles, folded at turn end (U-02, option B)
   Path:     any chat -> a question the agent answers in several steps (the demo: "Which products will run out before
@@ -1948,8 +1954,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
             budget, the team's monthly spending limit, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
-            (route 100) is read again when the followed turn or run ends, when a chat notice names it, after a reconnect and when the tab comes
-            back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save
+            (route 100) is read again when the followed turn or run ends, when a chat notice names it (one
+            comes at a job's end too, so a job that ends while it waits on its question leaves no row behind), after a
+            reconnect and when the tab comes back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save
             answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
             an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume and a

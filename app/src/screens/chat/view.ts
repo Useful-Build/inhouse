@@ -205,6 +205,10 @@ function nextStarting(v: ChatView): ChatView {
   const head = v.queued.reduce((a, b) => (RANK[b.priority] < RANK[a.priority] ? b : a))
   const t = v.turns[head.turnId]
   if (!t) return v
+  // The server's own turns go in as `next` and have no chip: a message after one, or sent `later`, still waits behind it.
+  const order = Object.keys(v.turns)
+  const behind = (s: TurnInfo) => s.state === 'queued' && s.source !== undefined && (head.priority === 'later' || order.indexOf(s.turnId) < order.indexOf(head.turnId))
+  if (head.priority !== 'now' && Object.values(v.turns).some(behind)) return v
   return { ...v, starting: head.turnId, messages: withAsked(v.messages, t) }
 }
 
@@ -218,6 +222,8 @@ const settlesWithoutJob = (ev: ChatEvent, turnId: string): boolean =>
   // Another turn's cancel shows that turn's question: a cancel this early (a pause, a deleted chat) means no job either,
   // and the held end goes first, where the stored history has it.
   || (ev.type === 'turn.cancelled' && ev.turnId !== turnId)
+  // So does another turn's failure: the server starts none before the held one is settled, so one that fails at its start tells the same.
+  || (ev.type === 'turn.finished' && ev.outcome === 'failed' && ev.turnId !== turnId)
 
 export function reduce(v: ChatView, ev: ChatEvent, at: Instant, runId = ''): ChatView {
   if (v.pendingEnd !== null && settlesWithoutJob(ev, v.pendingEnd.turnId)) {
