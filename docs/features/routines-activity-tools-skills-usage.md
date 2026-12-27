@@ -1793,7 +1793,7 @@ Skills: a skill's page
             a phone "Who uses it" sits above the instructions; a private skill's Delete says only its maker's chats stop
             using it; every one of the 12 sample skills has a full body (When to use, Inputs, Steps, Safety, What you
             get); Try in a task starts a new task holding `Use the "<name>" skill: `; the strip asks its example;
-            turning a skill off shows "Off" and survives a reload; the product reads the instructions from
+            turning a skill off shows "Off" and survives a reload, and says so only once it is saved; the product reads the instructions from
             `GET /api/skills/:name` (frontmatter dropped, rendered by the same Streamdown renderer in its page look,
             with larger type; images stay text there); the page shows only the skill's own words and the fixed labels
             (U-08): the line under the title is the file's `description`, the byline says only "Changed on <date>." (who
@@ -1853,7 +1853,7 @@ Skills: a skill's page
   Covered:  src/agent/sample-words.test.ts, e2e/page-details.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/api/brand-skills.spec.ts, src/screens/skills.test.ts, src/shell/route-sync.test.ts,
             src/agent/mock.brand-skills.test.ts, src/agent/http/skills.test.ts, server/brand-skills/store.test.ts,
-            e2e/ship/memory-skills.spec.ts (S9, S10), src/screens/skill-sharing.test.ts, e2e/stage2-ui-demo.spec.ts,
+            e2e/ship/memory-skills.spec.ts (S9, S10), src/screens/skill-sharing.test.ts, src/screens/Skills.switch.test.ts, e2e/stage2-ui-demo.spec.ts,
             e2e/stage2-ui-demo-phone.spec.ts, e2e/skill-references.spec.ts, e2e/skill-references-phone.spec.ts,
             e2e/real/skill-page.spec.ts, e2e/api/skills.spec.ts, server/api/skills.test.ts,
             server/skills/built-in.test.ts, build-support/skills.test.ts, src/screens/skill-read.test.ts,
