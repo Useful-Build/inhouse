@@ -62,7 +62,7 @@ export interface List<R extends RefreshList = RefreshList> {
 }
 
 /** A write this tab sent, for one record. `failedStart`: it was to make the record, and wasn't answered with it. */
-export interface Sent { id: string; words: string; failedStart?: true }
+export interface Sent { id: string; words: string; makes?: true; failedStart?: true }
 
 /** How a request ends: answered, refused for a fault of the server's, or lost on the way there or on the way back. */
 export type Fate = 'answered' | 'fails' | 'lost on the way there' | 'lost on the way back'
@@ -158,7 +158,7 @@ export class ModelServer {
       const one = body.ifRev ?? url.searchParams.get('ifRev')
       const asked = id !== '' ? [id] : typeof body.id === 'string' ? [body.id] : (body.ids as string[] | undefined) ?? items.map(i => i.id)
       const revs = asked.map(a => items.find(i => i.id === a)?.ifRev ?? (one === null || one === undefined ? null : Number(one)))
-      const sent = asked.map((a): Sent => ({ id: a, words: w.words(body) }))
+      const sent = asked.map((a): Sent => ({ id: a, words: w.words(body), ...(w.makes ? { makes: true } : {}) }))
       this.out.push(...sent)
       return this.send(`this tab's "${w.words(body)}" of ${asked.map(a => this.name(a)).join(' and ')}`, false, () => this.write(w, asked, revs, body), ok => {
         this.finished++
@@ -189,9 +189,11 @@ export class ModelServer {
   }
 
   private hears(answer: Response, surely: boolean): void {
+    // A read that arrives while a new record's start is still out is noted by the client even when the read is dropped.
+    const starting = new Set(this.out.filter(o => o.makes && !this.answered.includes(o)).map(o => o.id))
     void answer.text().then(t => {
       for (const { id } of this.recs) if (t.includes(`"${id}"`)) {
-        if (surely) this.unsure.delete(id); else if (!this.heard.has(id)) this.unsure.add(id)
+        if (surely || starting.has(id)) this.unsure.delete(id); else if (!this.heard.has(id)) this.unsure.add(id)
         this.heard.add(id)
       }
     })

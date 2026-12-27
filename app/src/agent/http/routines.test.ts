@@ -209,6 +209,27 @@ describe('the client: routines', () => {
     expect(calls.filter(c => c.path === '/api/routines/rt_a/restore')).toEqual([])
   })
 
+  test('an Undo refused with 404 while a delete is queued: the delete is still sent and settles against the live routine', async () => {
+    const liveAgain = def('rt_gone', 4)
+    let booted = false
+    const { agent, calls, release } = await loadedHolding({
+      ...reads({ routines: LIST }),
+      'GET /api/routines': () => ({ body: booted ? { routines: [def('rt_a', 1, { last: LAST }), def('rt_b', 2), liveAgain], deleted: [], enabled: { rt_a: true, rt_b: false, rt_gone: true } } : LIST }),
+      'POST /api/routines/rt_gone/restore': refusal(404, 'not_found'),
+      'POST /api/routines/rt_gone/delete': refusal(409, 'conflict', { current: state(liveAgain, true) }),
+    }, '/api/routines/rt_gone/restore')
+    booted = true
+    const pUndo = agent.restoreRoutine('rt_gone')
+    const pDelete = agent.deleteRoutine('rt_gone')
+    expect(agent.getSnapshot().routinesDeleted.rt_gone).toBe(true)
+    release()
+    await expect(pUndo).rejects.toMatchObject({ code: 'not_found' })
+    await expect(pDelete).rejects.toMatchObject({ code: 'conflict' })
+    expect(calls.filter(c => c.path === '/api/routines/rt_gone/delete').map(body)).toEqual([{ ifRev: 3 }])
+    expect(agent.getSnapshot().routinesDeleted.rt_gone).toBeUndefined()
+    expect(agent.read().routines.find(r => r.id === 'rt_gone')).toMatchObject({ rev: 4 })
+  })
+
   test('the Undo re-read keeps another routine\'s switch that is still on its way (L8)', async () => {
     const { agent, release } = await loadedHolding({
       ...reads({ routines: LIST }),
