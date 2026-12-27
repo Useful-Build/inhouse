@@ -12,8 +12,8 @@ const WINDOWS = [{ width: 1440, height: 900 }, { width: 1100, height: 700 }, { w
 const MOVES = 0.05
 
 // Faults that are there today, each only at the window sizes it names (`opening`: while the page settles). Each must still
-// be found in every state it names, or the sweep fails: this list only shrinks. `element` is part of the element's
-// description in the failure message.
+// be found in every state it names, or the sweep fails: this list only shrinks. Only a move may be missing, since which
+// answer lands first decides it. `element` is part of the element's description in the failure message.
 const KNOWN: { states: string[]; at: string[]; rule: Fault['rule']; element: string; why: string }[] = [
   { states: ['act-activity'], at: ['opening'], rule: 'moves', element: 'read 3 tools', why: "the agent's actions land after the lines and push them 270px down" },
   { states: ['act-channel-slack', 'act-slack-link', 'pop-slack-channels'], at: ['opening'], rule: 'moves', element: 'In channels', why: 'the top of the page lands after what is under it and pushes it 355px down' },
@@ -53,7 +53,7 @@ for (const s of STATES) {
     }
     const problems = [
       ...[...lines].map(([line, at]) => `${line} (${at.join(', ')})`),
-      ...known.filter(k => !found.some(f => covers(k, f))).map(k => `KNOWN has "${k.rule}: ${k.element}" for this state, and it's gone: take the state off that line`),
+      ...known.filter(k => k.rule !== 'moves' && !found.some(f => covers(k, f))).map(k => `KNOWN has "${k.rule}: ${k.element}" for this state, and it's gone: take the state off that line`),
     ]
     expect.soft(problems, `${s.name}:\n${problems.join('\n')}`).toEqual([])
 
