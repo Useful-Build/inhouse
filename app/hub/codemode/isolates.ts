@@ -18,7 +18,11 @@ import { DEADLINE_MS } from './caps'
 
 /** Ids whose history is kept; past it the oldest is forgotten (and a warm run of it is then `unknown`). */
 export const MAX_TRACKED_IDS = 512
-/** How long one run may hold its id: its deadline (DEADLINE_MS, caps.ts) and a margin for its close. */
+/**
+ * How long one run may hold its id: 125 s, its 120 s deadline (DEADLINE_MS, caps.ts) plus a 5 s margin for its close.
+ * The hold must outlive the deadline: a cancelled run can stop before it lets go, so its id stays held until its
+ * deadline has surely passed.
+ */
 export const HOLD_MS = DEADLINE_MS + 5_000
 
 type Hold = { expiresAtMs: number; done: Promise<void>; expire?: () => void }

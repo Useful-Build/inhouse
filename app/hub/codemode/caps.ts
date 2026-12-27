@@ -16,6 +16,10 @@ export const CAP_MESSAGES: readonly string[] = [RUN_CAP_MESSAGE, DAY_CAP_MESSAGE
  * count, one byte total (each answer charged before any shaping, retries included) and one call in flight.
  */
 export const MAX_CALLS = 200
+/**
+ * Memory: a script that holds all MAX_READ_BYTES (32 MiB) as parsed strings or objects can exceed a Dynamic Worker's
+ * memory. The runtime fails the script closed (no answer); the hub itself never holds that much for a script.
+ */
 export const MAX_READ_BYTES = 32 * 1024 * 1024
 export const DEADLINE_MS = 120_000
 export const MAX_RETURN_BYTES = 24 * 1024
