@@ -1351,7 +1351,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
   // ---------- snapshots ----------
   describe('snapshots keep their identity until something changes', () => {
-    test.each(['Normal', 'Loading'] as const)('nothing changed: every read returns the same object in %s', async scenario => {
+    test.each(SCENARIOS)('nothing changed: every read returns the same object in %s', async scenario => {
       await t.seed({ scenario })
       const c = t.client
       expect(c.getSnapshot()).toBe(c.getSnapshot())

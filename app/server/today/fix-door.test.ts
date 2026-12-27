@@ -15,6 +15,7 @@ import { isFixTask } from './fixes.ts'
 import { brandZone } from './result.ts'
 import { todayStore } from './store.ts'
 import { addSlot } from './test-kit.ts'
+import { KIND_KEYS } from '../../shared/contract/today-kinds.ts'
 
 const db = env.DB
 const ANA = 'm_fixdoor_ana'
@@ -35,7 +36,7 @@ beforeEach(async () => {
 })
 
 describe('the planted card', () => {
-  it.each(['open-returns'] as const)('starts the fix of %s, in a task of the person\'s own', async kind => {
+  it.each(KIND_KEYS)('starts the fix of %s, in a task of the person\'s own', async kind => {
     expect(TodayItemIdSchema.safeParse(await door.plant(kind)).success).toBe(true)
     const fix = await start()
     expect(fix).toMatchObject({ kind, startedBy: ANA, send: true })
