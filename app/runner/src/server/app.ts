@@ -7,9 +7,7 @@ import type { Socket } from 'node:net'
 import {
   ACCEPTED_VERSIONS,
   DROP_CALLS_HEADER,
-  PROTOCOL_HEADER,
-  PROTOCOL_VERSION,
-  SPEED_VERSION,
+  PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION,
   RunStart,
   type AuditEntry,
   type BootMarks,
