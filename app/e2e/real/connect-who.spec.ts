@@ -73,6 +73,10 @@ for (const c of [
     const who = page.getByRole('radiogroup', { name: 'Who uses it' })
     await expect(who.getByRole('radio', { name: c.radio, exact: true })).toBeChecked()
 
+    // This server reads its key from its own header, not the usual Authorization one.
+    await signin.getByRole('button', { name: 'Edit where the key goes' }).click()
+    await page.getByLabel('Header name', { exact: true }).fill('X-Api-Key')
+    await page.getByLabel('Before the key', { exact: true }).fill('')
     // The key first, so from here only the name can hold Save.
     await page.getByLabel('API key', { exact: true }).fill(HELPDESK_KEY)
     const save = page.getByRole('button', { name: 'Save key and connect', exact: true })
