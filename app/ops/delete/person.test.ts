@@ -17,11 +17,15 @@ import { FORMER_MEMBER } from '../../server/db/members.ts'
 import { openStores } from '../../server/db/stores.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
+import { account, ceiling, insertGrant } from '../../server/permissions/test-support.ts'
+import { POLICY_REV } from '../../server/permissions/policy.ts'
+import { operationDayInUseSql, reserveUseSql } from '../../server/permissions/uses.ts'
 import { retiredKindRow } from '../../server/testing/retired-kind.ts'
 import { traceIdOf } from '../../server/trace/langfuse.ts'
 import { planExport, runExport } from '../export/export.ts'
 import { coreTables } from '../tables/core.ts'
 import { p8Tables } from '../tables/p8.ts'
+import { permissionTables } from '../tables/permissions.ts'
 import { listDeletionLog, newRunId, writeLogEntry } from './log.ts'
 import { planPersonDeletion, runPersonDeletion } from './person.ts'
 import type { DeletionDeps, PersonDeletionPlan } from './person.ts'
@@ -295,6 +299,45 @@ describe('their Langfuse traces (failure 2)', () => {
     expect(r).toHaveProperty('ok')
     expect(r).not.toHaveProperty('ok.removed.langfuse')
     expect(calls).toBe(0)
+  })
+})
+
+describe('the brand\'s daily limit', () => {
+  it('still counts what a deleted person\'s permission sent that day, and refuses the unit past it', async () => {
+    const operation = 'shopify.order.tag_add'
+    const day = '2026-11-26'
+    await account(db, 'shopify:store', 1_000)
+    await ceiling(db, operation, { enabled: true, perDayMax: 3, loweredRev: 1 })
+    const grantFor = async (memberId: string) => {
+      const id = `pg_del${token()}`.padEnd(25, 'A').slice(0, 25)
+      await insertGrant(db, {
+        id, holder: `member:${memberId}`, accountId: 'shopify:store', accountGen: 1_000, operation, scopeKey: 'shop=store-a',
+        perDay: 3, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+      })
+      return id
+    }
+    const reserve = async (grantId: string, actionId: string) => {
+      const s = reserveUseSql({ actionId, actionRev: 1, grantId, day, units: 1, atMs: BASE })
+      return (await db.prepare(s.sql).bind(...s.params).run()).meta.changes
+    }
+    const inUse = () => {
+      const s = operationDayInUseSql(operation, day)
+      return db.prepare(s.sql).bind(...s.params).first<number>('n')
+    }
+    const leaving = await addPerson(db, { role: 'member', status: 'active' }, seeded.members.admin, BASE)
+    const staying = await addPerson(db, { role: 'member', status: 'active' }, seeded.members.admin, BASE)
+    const theirs = await grantFor(leaving.id)
+    for (const actionId of ['ac_del_first', 'ac_del_second']) expect(await reserve(theirs, actionId)).toBe(1)
+    expect(await inUse()).toBe(2)
+
+    const d = deps({ registry: [...p2AndP8, ...permissionTables] })
+    expect(await runPersonDeletion(d, await planOk(d, leaving.id))).toHaveProperty('ok')
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM permission_grants WHERE id = ?').bind(theirs).first<number>('n')).toBe(0)
+
+    expect(await inUse()).toBe(2)
+    const mine = await grantFor(staying.id)
+    expect(await reserve(mine, 'ac_del_third')).toBe(1)
+    expect(await reserve(mine, 'ac_del_over')).toBe(0)
   })
 })
 
