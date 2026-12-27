@@ -640,7 +640,7 @@ export function createFiles(deps: {
           sha256 = hash.digest('hex')
         }
         // Counted before the PUT, whose hash check then covers a change to the file since. No count is no line on the card.
-        const counted = await countParts(fh, size, contentType, signal).then((parts) => ({ parts }), (error: unknown) => ({ parts: null, error }))
+        const counted = await countParts(fh, size, contentType, signal).then((parts) => ({ parts }), (error: unknown) => ({ parts: null, unread: errnoOf(error) }))
         if (signal?.aborted) throw new Cut() // a stop during the count: nothing is sent
         try {
           const res = await untilAborted(
@@ -667,7 +667,7 @@ export function createFiles(deps: {
           log({ type: 'file_save_failed', ...errnoOf(e) })
           return refuse({ type: 'file_refused', path, reason: 'save_failed', bytes: st.size })
         }
-        if ('error' in counted) log({ type: 'file_parts_unread', ...errnoOf(counted.error) })
+        if ('unread' in counted) log({ type: 'file_parts_unread', ...counted.unread })
         count++
         savedBytes += size
         handled.add(path)
