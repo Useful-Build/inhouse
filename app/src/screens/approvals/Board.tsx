@@ -46,7 +46,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
   const [tried, setTried] = useState<ReadonlySet<string>>(new Set())
   const [said, setSaid] = useState<readonly Said[]>([])
   const [last, setLast] = useState<Said | null>(null)
-  const { questions, settled, actions, whose, update, split, dropQuestion, settleQuestion } = asks
+  const { questions, settled, actions, whose, update, split, dropQuestion, settleQuestion, uncount } = asks
   // The request the person is on: the one last pressed or reached with the keyboard. Settled meanwhile, it stays to say how it went.
   const [at, setAt] = useState<string | null>(null)
   // Drawn once everything is read: whatever came later would push down the cards already there.
@@ -127,13 +127,13 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
       case 'action': return askCard(r.card, keys)
       // A connect card goes on after its answer (it says what was connected), so it stays.
       case 'question': return (
-        <QuestionCard question={r.question} settled={r.settled} onSettled={() => settleQuestion(r.question.id)} onOpenChat={openChat} quiet={r.question.connect === undefined} onAnswered={r.question.connect !== undefined ? undefined : q => {
+        <QuestionCard question={r.question} settled={r.settled} onSettled={() => settleQuestion(r.question.id)} onRefused={() => setTried(t => new Set([...t, r.question.id]))} onOpenChat={openChat} quiet={r.question.connect === undefined} onAnswered={r.question.connect !== undefined ? undefined : q => {
           tell({ kind: 'text', id: q.id, text: `${q.question} You answered: ${answerWords(q) ?? ''}` })
           dropQuestion(q.id)
         }} />
       )
       case 'group': return (
-        <LikeGroup cards={r.cards} hints={keys} onOpenChat={openChat} onUpdate={update} onAnswered={({ done, refused, left }) => {
+        <LikeGroup cards={r.cards} hints={keys} onOpenChat={openChat} onUpdate={update} onAnswered={({ done, refused, gone, left }) => {
           for (const c of done) update(c)
           const { key, what } = r.cards[0]!.like!
           if (done.length > 0) {
@@ -141,6 +141,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
             tell({ kind: 'group', id: r.id, what, ids: done.map(c => c.id), refused: refused.length })
           }
           if (refused.length > 0) setTried(t => new Set([...t, key, ...refused]))
+          uncount(gone)
           split(left)
         }} />
       )

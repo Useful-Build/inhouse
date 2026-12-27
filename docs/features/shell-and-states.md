@@ -535,9 +535,11 @@ Notifications
               question asked of the admins); turns read and stops waiting once the question is answered anywhere (its
               chat, its card, Approvals), expires or is withdrawn (`server/notices/settle.ts` in the question's own batch)
             - "Approval waiting" (an admins card, to every active admin) and "Approval sent back" (a card back to
-              waiting): turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn,
-              expired). A card withdrawn after it was approved (its connection or rules changed, a pause) sends its
-              own "Approval sent back", which stays unread: the write didn't go out. "A send needs a check" (a late answer that says which part was done rewrites its words to the card's, with no
+              waiting): both say they wait while the card does, so "You're all caught up" never shows over them, and
+              turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn, expired). A list
+              stopped part way whose items moved to a new card settles with that card. "A change needs a check" waits the
+              same way until a person says what happened. A card withdrawn after it was approved (its connection or rules changed, a pause) sends its
+              own "Approval sent back", which stays unread: the write didn't go out. "A change needs a check" (a late answer that says which part was done rewrites its words to the card's, with no
               second notice): once it's
               resolved. Each card change reaches the deliver task
               (`server/do/brand-agent/asks.ts`), which marks them and tells the bells
@@ -554,10 +556,9 @@ Notifications
             one approved on Approvals: the count drops at once), server/questions/questions.test.ts and
             server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and
             src/agent/mock.questions-ceiling.test.ts (the demo)
-  Gaps:     a batch's "Approval sent back" for items moved to a new card (`stopped:` key) isn't marked read when that
-            card is answered; notices that settled before this release stay unread until opened or Mark all as
-            read; a question closed while loading the open list, or an "Approval waiting" written just after the card
-            was answered, doesn't refresh open bells or stays unread (#1948)
+  Gaps:     notices written before this release don't say they wait, and ones that settled before it stay unread until
+            opened or Mark all as read; a question closed while loading the open list, or answered after it closed,
+            doesn't refresh open bells
 
 Crashes and error reports
   Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown

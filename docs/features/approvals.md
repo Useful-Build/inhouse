@@ -19,7 +19,8 @@ Approvals: every request in full, two to a row
             answer, a refusal, a new request, a change elsewhere) none takes an answer for half a second, so a double press
             never answers the card that moved under it; it never cuts off someone writing what to change. A card or question
             settled anywhere leaves the page, except the one the person is on (until they go to another), one an answer here
-            was refused for, and one answered here that came back, needs a check or didn't go as approved. "Always allow"
+            was refused for (it says why, also when the person has moved on; a grouped card that isn't there any more keeps its
+            line and leaves the count), and one answered here that came back, needs a check or didn't go as approved. "Always allow"
             also keeps its own notice, and a connect question stays to say what was connected. A live notice adds a new
             request at the end of its section. A failed read says so with Retry, never the empty words. Nothing waiting says
             "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since the page opened
@@ -196,7 +197,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             all of this on its sample cards on the demo clock (`src/agent/mock-actions.ts`), kept across a reload in
             `inhouse.demo.actions.v1` and cleared by Reset demo; its bell carries the outbox's notices (an Admin's
             "Approval waiting" when removing or moving the "members can approve" mark hands a Member's card to the
-            admins, once; "Approval waiting", "A send needs a check", "An approval expired", and "Approval sent back"
+            admins, once; "Approval waiting", "A change needs a check", "An approval expired", and "Approval sent back"
             after a Pause); a brand override with no Slack has no Slack card or permission
   Covered:  server/outbox/operations/operations.test.ts (the tag scope: one key exactly for one tag set, fixed length;
             what Always allow covers), server/outbox/card-details.test.ts (the card's words and limit),

@@ -205,6 +205,9 @@ describe('Stage 1 M2 lines (N18)', () => {
       expect(t, action).not.toMatch(/pg_|ac_|q_|m_|=|\.tag_add|\.post|_|—/)
     }
   })
+  it('never says a finished action went out: a made order is sent nowhere', () => {
+    expect(auditText(sample['action.sent'], names).what).toBe('an action was completed')
+  })
   it('says what the permission was for and why it ended', () => {
     expect(auditText(sample['permission.granted'], names)).toEqual({ what: 'let the agent act without asking', detail: 'Post messages to Slack' })
     expect(auditText(sample['permission.revoked'], names)).toEqual({ what: 'a permission ended', detail: 'Add tags to orders in Shopify: its holder left the team' })
