@@ -235,7 +235,25 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
   }
   const unlisted = await settledAnswer(deps.index().indexRemove(accountId, upTo))
   if (!unlisted.ok) return unlisted
+  if (removed.value.generation === 0) {
+    const relisted = await relist(deps, accountId)
+    if (!relisted.ok) return relisted
+  }
   return ok({ revoked: removed.value.revoked, generation: removed.value.generation })
+}
+
+/**
+ * After unlisting a lost object's entry: a prepare that ran since the object answered merged into that entry, so it went
+ * too. The record is read after the unlisting (a prepare that writes later than this read also indexes later, so it adds
+ * its own entry) and put back. No owner check: the Admin removing may not own the newer personal connection.
+ */
+async function relist(deps: ConnectionGatewayDeps, accountId: string): Promise<HubResult<null>> {
+  const now = await settledAnswer(deps.object(accountId).connectionSummary(accountId))
+  if (!now.ok) return now.error.code === 'unknown_tool' ? ok(null) : now
+  const added = await settledAnswer(deps.index().indexAdd({ accountId, slug: accountId.slice('mcp:'.length), generation: now.value.generation }))
+  if (!added.ok) return added
+  if (added.value === 'cap') log('hub_internal', { accountId, code: 'connection_unlisted_at_cap' })
+  return ok(null)
 }
 
 /**
