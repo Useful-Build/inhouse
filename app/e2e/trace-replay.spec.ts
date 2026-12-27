@@ -3,6 +3,7 @@
 // and show everything shows the whole trace. And the Problems count brings the failed step into view. Driven on the page clock, paused, so each step of the playhead is exact.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
+import { settleAnimations } from './support/settle-animations.js'
 import { checkOpeningList } from './support/steps.js'
 
 const trace = (page: Page) => page.getByRole('dialog', { name: 'What your Inhouse agent did' })
@@ -129,7 +130,9 @@ test('Problems: the count opens the failed step below the fold, with focus on it
   await expect(failed).toBeInViewport()
   await expect(dialog.getByText(/^This step ran into a problem/)).toBeInViewport()
 
-  // Opening another row afterwards: the list stays where the person is, not back on the failed step.
+  // Opening another row afterwards: the list stays where the person is, not back on the failed step. The list follows the
+  // failed step's detail while it opens, so a click before that ends can miss its row.
+  await settleAnimations(dialog, { subtree: true })
   await rows.last().click()
   await expect(rows.last()).toHaveAttribute('aria-expanded', 'true')
   await expect(dialog.getByText(/^This step ran into a problem/)).toHaveCount(0)
