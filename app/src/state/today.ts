@@ -295,7 +295,7 @@ export function firstCheckHeld(ctx: Ctx, admin: boolean): { note: string; text: 
     if (ctx.agent.toggles[`r:${routine.id}`] === false) return held('Off', 'The store check is off.', 'turn it on in Routines')
   }
   if (listState(ctx.data, 'tools') === 'ready' && ctx.data.tools.details[STORE] && toolState(ctx, STORE) === 'paused') return held('Paused', `${storeNameOf(ctx)} is paused.`, 'resume it in Tools')
-  if (listState(ctx.data, 'usage') === 'ready' && capStatus(ctx).reached) return held('Limit reached', "This month's spending limit is reached.", 'raise it in Settings')
+  if (capStatus(ctx).reached) return held('Limit reached', "This month's spending limit is reached.", 'raise it in Settings')
   return null
 }
 

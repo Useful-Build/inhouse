@@ -63,9 +63,11 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
   // What was read, with the connection it was read for: a page kept while the route moves to another tool (a bell link) must never show
   // or act on the first one's answers under the second one's name.
   const [readConn, setConn] = useState<ConnectionDetail | null>(null)
-  const [readDoneFor, setReadDoneFor] = useState<string | null>(null)
+  // The last read's end: the connection it was for and, when it failed, why (its code, for the retry line).
+  const [readEnd, setReadEnd] = useState<{ id: string; failed?: { code?: AgentErrorCode } } | null>(null)
   const [readSnap, setSnap] = useState<{ id: string; snap: ConnectionToolsAnswer } | null>(null)
   const conn = readConn !== null && readConn.id === connection.id ? readConn : null
+  const ended = readEnd?.id === connection.id ? readEnd : null
   const snap = readSnap !== null && readSnap.id === connection.id ? readSnap.snap : null
   // Why the tools couldn't be read (its code, for the retry line), or null while they're read or were.
   const [toolsFailed, setToolsFailed] = useState<{ code?: AgentErrorCode } | null>(null)
@@ -93,8 +95,8 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
   useEffect(() => {
     let current = true
     if (reads) agent.connections.read(connection.id).then(
-      c => { if (current && alive.current) { setConn(c.id === connection.id ? c : null); setReadDoneFor(connection.id) } },
-      () => { if (current && alive.current) { setConn(null); setReadDoneFor(connection.id) } },
+      c => { if (current && alive.current) { setConn(c.id === connection.id ? c : null); setReadEnd({ id: connection.id }) } },
+      (e: unknown) => { if (current && alive.current) { setConn(null); setReadEnd({ id: connection.id, failed: e instanceof AgentError ? { code: e.code } : {} }) } },
     )
     return () => { current = false }
   }, [reads, connection.id, connection.state, connection.changed, reread, rereadConn])
@@ -265,7 +267,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
-  if (reads && conn === null && readDoneFor !== connection.id) {
+  if (reads && conn === null && ended === null) {
     info.push([connection.path === 'key' ? 'API key' : 'Sign-in', <Skeleton key="s" aria-hidden="true" data-conn-loading className="inline-block h-4 w-36 align-middle animate-none rounded-sm" />])
     info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <Skeleton key="a" aria-hidden="true" data-conn-loading className="inline-block h-4 w-44 align-middle animate-none rounded-sm" />])
   }
@@ -330,6 +332,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
   const controls = who === 'admin' && (listed || isReview(connection.state))
   const overview = (info.length > 0 || who === 'admin') && (
     <>
+      {ended?.failed && <LoadError what="its connection details" error={ended.failed.code} onRetry={() => { setReadEnd(null); setRereadConn(n => n + 1) }} />}
       <SectionHeader title="Connection" className={LABEL} />
       <div className={cn(CARD, 'px-5 py-2.5')}>
         {info.length > 0 && <DetailList variant="relaxed" items={info} className="text-base" />}

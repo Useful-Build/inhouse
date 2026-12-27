@@ -84,6 +84,15 @@ describe('the spend fields (failures 3 to 5)', () => {
       expect(allowance(row, MEMBER, true), key).toBe(false)
     }
   })
+  it('without the usage, a saved limit and alert can still be changed, and the ones in force wait for it', () => {
+    const e = env(true)
+    const limits = (settings: Record<string, string>) => settingsPage('team-spend', {
+      ...e, agent: { ...e.agent, settings }, data: { ...e.data, resources: { ...e.data.resources, usage: { status: 'error' } } },
+    }).sections.find(s => s.label === 'Limits and currency')!.rows.map(r => [r.title, r.value])
+    expect(limits({})).toEqual([['Per-job limit', '$25'], ['Display currency', 'USD ($)']])
+    expect(limits({ 's:cap': '$300', 's:alert': '70%' }))
+      .toEqual([['Monthly spending limit', '$300'], ['Per-job limit', '$25'], ['Spending alert', '70%'], ['Display currency', 'USD ($)']])
+  })
   it('the spend bar is the first thing on the Spending cap page: this month\'s spend and the cap', () => {
     const page = () => settingsPage('team-spend', env(true)).sections
     const bar = page()[0]!.spend!

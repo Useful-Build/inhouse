@@ -107,10 +107,11 @@ export const noToolsYet = (data: AgentData): boolean =>
 /**
  * Whether the composer may send: while the models are read and none is known yet Send waits and no "No model yet"
  * shows. Models already known (the demo's Loading scenario, where the morning check reads the tools) send as usual.
+ * `noModel`: why there's none to answer with. Only a list that was read says none is on; one that `failed` says nothing.
  */
-export function modelsReady(data: AgentData, settings: Record<string, string>): { loading: boolean; noModel: boolean } {
-  const loading = listState(data, 'models') === 'loading' && data.models.length === 0
-  return { loading, noModel: !loading && thinkingModes(data, settings).every(m => !m.on) }
+export function modelsReady(data: AgentData, settings: Record<string, string>): { loading: boolean; noModel: false | 'none' | 'failed' } {
+  const read = data.models.length > 0 ? 'ready' : listState(data, 'models')
+  return { loading: read === 'loading', noModel: read === 'error' ? 'failed' : read === 'ready' && thinkingModes(data, settings).every(m => !m.on) && 'none' }
 }
 
 /**
@@ -413,13 +414,16 @@ export interface CapStatus {
 }
 /** Spend against the cap. A new cap never rewrites what was spent; only these comparisons move with it. */
 export function capStatus(ctx: Ctx): CapStatus {
-  const spent = ctx.data.usage.total
+  const { usage } = ctx.data
+  const spent = usage.total
   const cap = usageCap(ctx)
   const alertAt = usageAlertAt(ctx)
   return {
     spent, cap, alertAt,
     // The server's own answer when it judged the cap Settings shows now (Usage does the same); else spend against the cap.
-    reached: ctx.data.usage.capReached !== undefined && ctx.data.usage.cap.minor === cap.minor ? ctx.data.usage.capReached : spent.minor >= cap.minor,
+    // Before the usage is read both are zero, and $0 of $0 is not a limit reached.
+    reached: listState(ctx.data, 'usage') === 'ready'
+      && ((usage.cap.minor === cap.minor ? usage.capReached : undefined) ?? spent.minor >= cap.minor),
     bannerText: `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.`,
   }
 }

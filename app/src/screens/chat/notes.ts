@@ -31,7 +31,6 @@ export const attachmentNameTooLong = (name: string): boolean => {
 }
 /** Why a name is refused: said on the file's chip and when the agent refuses a send with it (about 76 characters of Chinese, Japanese or Korean at 3 bytes each). */
 export const ATTACHMENT_NAME_TOO_LONG = 'The name is too long. Keep it under 200 letters or numbers, or about 76 characters in Chinese, Japanese or Korean.'
-export const NO_MODEL_NOTE = 'No model yet. An Admin turns one on in Settings.'
 
 /** What a reload took from a message that hadn't reached the agent: sent now, its words go alone. Null when it is whole. */
 export const lostText = (q: { lostFiles?: true; lostQuote?: true }): string | null => (!q.lostFiles && !q.lostQuote ? null
@@ -42,8 +41,8 @@ export const MODEL_OFF_FAILED = "The model for this answer is switched off, so i
 export const MODEL_OFF_REFUSED = 'Your team turned this model off. Pick another and ask again.'
 export const MODEL_OFF_TEXTS: readonly string[] = [MODEL_OFF_FAILED, MODEL_OFF_REFUSED]
 
-/** No model is on for the team (route 38), so Send waits. */
-export const NO_MODEL_YET = 'No model yet'
+/** Why Send waits without a model: none is on, or the list of them couldn't be read. */
+export const NO_MODEL_YET = { none: 'No model yet', failed: "Couldn't load your models" } as const
 export const NO_MODEL_TEXT = "Your team hasn't turned on a model yet, so there's nothing to answer with."
 
 export const CONNECTION_TEXT = {

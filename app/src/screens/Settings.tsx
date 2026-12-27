@@ -3,13 +3,14 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { STAGE_TAGS, memberFor, stageLocked, userName } from '../state/derive'
+import { STAGE_TAGS, listState, memberFor, stageLocked, userName } from '../state/derive'
 import { backToSettingsMenu, useCtx, useUi } from '../state/store'
 import { useLiveRead } from '../state/store-hooks'
 import { Avatar, Button, EmptyState, Icon, IconButton, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
 import { Select } from '../ui/select-field'
 import { Badge } from '@/components/ui/badge'
+import { ListLoading } from '../ui/list-state'
 import { LoadError } from '../ui/retry'
 import { InviteDialog } from './settings/InviteDialog'
 import { Permissions } from './settings/Permissions'
@@ -59,6 +60,7 @@ function PhotoControl({ personId, locked }: { personId: string; locked: boolean 
 
 const RESOURCE_NAMES: Record<string, string> = {
   members: 'the team', rules: 'the approval rules', audit: 'the audit log', memory: 'what your Inhouse agent remembers',
+  skills: 'your skills', models: 'your models', tools: 'your tools',
 }
 
 /** A question waiting before a setting is saved. */
@@ -272,6 +274,8 @@ export function Settings() {
     waiting: approves ? { state: waitingState, decide: waitingStore.decide, retry: () => { void waitingStore.read() } } : undefined,
   }
   const page = settingsPage(setTab, env)
+  // The first part whose list is still being read: its loading rows stand in its place, so nothing else on the page moves.
+  const onItsWay = page.sections.find(sec => sec.needs?.some(k => listState(data, k) === 'loading'))
   // Slack notices is listed only for a brand with Slack connected.
   const menu = menuFor(data.tools, agent.me()?.role)
   const readOnly = phone && setTab.startsWith('team-')
@@ -349,6 +353,7 @@ export function Settings() {
           {pageResources(setTab).filter(k => data.resources[k].status === 'error').map(k => (
             <LoadError key={k} what={RESOURCE_NAMES[k] ?? k} error={data.resources[k].error} onRetry={() => { agent.retry(k).catch(() => undefined) }} />
           ))}
+          {!onItsWay && pageResources(setTab).some(k => listState(data, k) === 'loading') && <ListLoading />}
           {hidesControls && (
             <p role="note" className="mt-3 flex items-center gap-2 text-sm text-foreground-3">
               <Icon name="desktop_windows" size={16} className="flex-none" />Open Inhouse on a computer to change these settings.
@@ -358,7 +363,7 @@ export function Settings() {
           {setTab === 'you-permissions' && <Permissions />}
           {/* What the agent can do draws itself too. */}
           {setTab === 'team-ceiling' && <Ceiling />}
-          {page.sections.filter(sec => sec.rows.length > 0 || sec.empty || sec.websites || sec.spend).map((sec, si) => sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
+          {page.sections.filter(sec => sec === onItsWay || ((sec.rows.length > 0 || sec.empty || sec.websites || sec.spend) && !sec.needs?.some(k => listState(data, k) !== 'ready'))).map((sec, si) => sec === onItsWay ? <ListLoading key="loading" rows={sec.rows.length || (sec.spend ? 1 : 3)} /> : sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
             <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null)} />
           ) : (
             <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>

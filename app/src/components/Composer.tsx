@@ -21,7 +21,7 @@ import { fileIcon, fileSize } from '@/lib/file-meta'
 import { clock } from '../lib/dictation'
 import { useDictation } from './use-dictation'
 import { prepareChatAhead, prepareOnOpen } from '../state/prestart'
-import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_NOTE, NO_MODEL_YET, attachmentNameTooLong } from '../screens/chat/notes'
+import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_YET, attachmentNameTooLong } from '../screens/chat/notes'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
@@ -63,7 +63,7 @@ const ATTACH_ITEM = 'rounded-xl px-2'
 // Radix draws its own check or dot at the left of checkbox and radio items; these rows show their own marker.
 const OWN_MARK = 'pl-2.5 [&>span:first-child]:hidden'
 const ROUND = 'flex size-8.5 flex-none items-center justify-center rounded-full'
-// A disabled Send keeps its flat look, not Button's faded one; in the box that opens it takes no pointer unless it says "No model yet".
+// A disabled Send keeps its flat look, not Button's faded one; in the box that opens it takes no pointer unless it says why it waits.
 const SEND = 'size-9 flex-none rounded-full disabled:bg-fill-strong disabled:text-muted-foreground disabled:opacity-100 disabled:pointer-events-auto'
 // Stop while the agent works is red, so "this stops the agent" reads at a glance and never as Send. Same size and focus ring.
 const STOP = 'bg-stop text-on-stop hover:bg-stop-hover'
@@ -227,8 +227,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     patch(variant === 'today' ? { todayDraft: v } : { chatDraft: v })
   }
   const dictation = useDictation({ value: () => (variant === 'today' ? useUi.getState().todayDraft : useUi.getState().chatDraft), set: setDraft, input: inputRef, scope: () => (variant === 'today' ? 'today' : openChatKey(useUi.getState(), ctx.data)) })
-  // While the models are read there is nothing to say (U-03): Send waits, and no "No model yet" bar flashes.
-  const { loading: modelsLoading, noModel } = modelsReady(data, ctx.agent.settings)
+  // While the models are read there is nothing to say: Send waits, and no "No model yet" bar flashes. A failed read says so.
+  const { loading: modelsLoading, noModel } = modelsReady(data, ctx.agent.settings), whyNoModel = noModel && NO_MODEL_YET[noModel]
   // The box that opens: focus anywhere in it (its menus too, which React reaches through their portals), and the rows over
   // the field, measured whenever one comes, goes or changes, so the box grows by exactly their height.
   const groupRef = useRef<HTMLDivElement>(null)
@@ -515,7 +515,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
       {rowsShown && noModel && (
         <InputGroupAddon align="block-start" className={NOTE_BAR} {...ADDON}>
           <Icon name="info" size={15} />
-          <b className="min-w-0 flex-1 font-semibold text-foreground">{NO_MODEL_NOTE}</b>
+          <b className="min-w-0 flex-1 font-semibold text-foreground">{noModel === 'none' ? `${whyNoModel}. An Admin turns one on in Settings.` : `${whyNoModel}.`}</b>{noModel === 'failed' && <Button variant="ghost" size="sm" onClick={() => { agent.retry('models').catch(() => {}); keepFocus() }} className={cn('-my-1.5 flex-none', phone && TAP)}>Retry</Button>}
         </InputGroupAddon>
       )}
       {rowsShown && variant === 'chat' && replyTo && (
@@ -732,8 +732,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
             <Icon name="stop" size={19} weight={400} fill />
           </InputGroupButton>
         ) : (
-          <Tip label={noModel ? NO_MODEL_YET : null}>
-            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={cn(SEND, flexOn && cn(FLEX_SEND, FLEX_SEND_AT[at], !noModel && 'disabled:pointer-events-none'))}>
+          <Tip label={whyNoModel || null}>
+            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={whyNoModel ? `Send, ${whyNoModel}` : answering ? 'Send your answer' : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={cn(SEND, flexOn && cn(FLEX_SEND, FLEX_SEND_AT[at], !noModel && 'disabled:pointer-events-none'))}>
               <Icon name="arrow_upward" size={flexOn ? 16 : 19} weight={400} />
             </InputGroupButton>
           </Tip>

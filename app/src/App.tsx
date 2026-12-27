@@ -394,8 +394,9 @@ function useHashRoute() {
       return
     }
     // An unknown skill likewise, once the skills themselves have loaded (the product reads them after the first paint,
-    // and the app as a whole can be ready while they're still on their way).
-    if (page === 'skill' && !skillKnown && skillsStatus !== 'loading') {
+    // and the app as a whole can be ready while they're still on their way). A read that failed says nothing about it: the
+    // address stays, and Retry opens it.
+    if (page === 'skill' && !skillKnown && skillsStatus === 'ready') {
       hashBar.replace(toHash('skills', appKey, setTab, chatKey))
       useUi.getState().patch({ page: 'skills' })
       notFound('Skills')
