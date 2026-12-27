@@ -1151,9 +1151,6 @@ jobs:
         with:
           node-version-file: app/.nvmrc
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run check:zod
       # The image, its start check and the container probes (about 6 minutes) run only when the change reaches them:
       # app/scripts/runner-image-inputs.mjs derives what does from the Dockerfile's COPY, ADD and bind-mount sources, the
       # runner package and the probe bundle's imports, and prints its answer. Always in the merge queue. Never in the fast
@@ -1181,10 +1178,23 @@ jobs:
           git -c core.quotepath=off diff --no-renames --name-only "$range" > "$RUNNER_TEMP/changed-files.txt"
           echo "Changed files ($range): $(wc -l < "$RUNNER_TEMP/changed-files.txt")"
           node ../scripts/runner-image-inputs.mjs --files "$RUNNER_TEMP/changed-files.txt"
+      # Built while the package's own checks run: neither needs the other, and one after the other they took about 90
+      # seconds more. The step after the checks waits for it, prints its log and fails if it failed.
       # Build context is app/, so the protocol schemas in app/shared/ can be bundled; Dockerfile.dockerignore keeps the
       # rest of app/ out.
-      - if: steps.image.outputs.changed == 'true'
-        run: docker build -f Dockerfile -t inhouse-runner:ci ..
+      - name: Run docker build beside the package's checks
+        if: steps.image.outputs.changed == 'true'
+        run: |
+          nohup sh -c 'docker build -f Dockerfile -t inhouse-runner:ci ..; echo $? > "$RUNNER_TEMP/image.exit"' > "$RUNNER_TEMP/image.log" 2>&1 &
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run check:zod
+      - name: Run docker build, its result
+        if: steps.image.outputs.changed == 'true'
+        run: |
+          until [ -s "$RUNNER_TEMP/image.exit" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/image.log"
+          exit "$(cat "$RUNNER_TEMP/image.exit")"
       # The image starts with the guards installed and answers its health route. Until Node listens, Docker's port
       # proxy may refuse the connection or accept and close it, so the check polls on that condition, at most 30 times
       # about a second apart, and stops at once if the container has exited. A failure prints the container's log.
