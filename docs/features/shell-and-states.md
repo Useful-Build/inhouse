@@ -745,7 +745,9 @@ PHONE=1
 Visual and a11y
   Path:     every state in `e2e/states.ts`
   Selector: screenshot, axe
-  Expected: visual shots match the Linux baselines in light and dark; axe finds no new WCAG 2.1 A or AA issue
+  Expected: visual shots match the Linux baselines in light and dark; axe finds no new WCAG 2.1 A or AA issue. The page
+            shots let 100 pixels change; the sidebar's Approvals and bell badges, its foot divider and each bell row's
+            mark have their own shots that let none (desktop)
   Covered:  e2e/visual.spec.ts, e2e/a11y.spec.ts
 
 Motion (30 fps)

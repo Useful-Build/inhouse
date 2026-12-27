@@ -3,13 +3,17 @@
 // Update the baselines on purpose with npm run test:visual:update; the image diff then shows in the PR.
 import { expect, test } from './csp.js'
 import type { Page } from '@playwright/test'
-import { atRest, chartsAnswered, fontsReady, openState, pointerAway, STATES, THEMES } from './states.js'
+import { approvalsCounted, atRest, chartsAnswered, fontsReady, openState, pointerAway, STATES, THEMES } from './states.js'
 import { mockClient } from './support/clients/mock.js'
 
 const TODAY_BUSY = STATES.find(s => s.name === 'act-today-busy')
 if (!TODAY_BUSY) throw new Error('The Today busy visual state is missing.')
 const CHARTS = STATES.find(s => s.name === 'act-chat-charts')
 if (!CHARTS) throw new Error('The chat charts visual state is missing.')
+const TODAY = STATES.find(s => s.name === 'act-today')
+if (!TODAY) throw new Error('The Today visual state is missing.')
+const NOTIFICATIONS = STATES.find(s => s.name === 'pop-notifications')
+if (!NOTIFICATIONS) throw new Error('The notifications visual state is missing.')
 
 // The app scrolls inside main (and, on desktop, inside the Settings page and the Library file list), not the
 // document, so a full-page shot alone stops at the fold. For page states, grow the viewport's height until those
@@ -24,6 +28,7 @@ async function newChat(page: Page, theme: (typeof THEMES)[number]) {
   await client.open('#/chats/new')
   const field = page.getByRole('textbox', { name: 'Message Inhouse' })
   await expect(field).toBeVisible()
+  await approvalsCounted(page, 'Normal')
   await fontsReady(page)
   return field
 }
@@ -84,6 +89,37 @@ for (const theme of THEMES) {
       await expect(page).toHaveScreenshot(`${theme}-${s.name}.png`, { fullPage: true })
     })
   }
+}
+
+// The page shots let 100 pixels change, which is more than a badge's digit or a small icon, and their per-pixel threshold
+// doesn't see a hairline. These shots are small enough to allow no changed pixel. Desktop only (decision 0031).
+for (const theme of THEMES) {
+  test(`${theme} · sidebar-marks`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await openState(page, TODAY, theme)
+    const side = page.locator('#sidebar')
+    const bell = side.getByRole('button', { name: 'Notifications, 5 unread' })
+    await expect.soft(side.locator('nav [data-count-badge]')).toHaveScreenshot(`${theme}-sidebar-approvals-badge.png`, { maxDiffPixels: 0 })
+    await expect.soft(bell.locator('xpath=..').locator('[data-count-badge]')).toHaveScreenshot(`${theme}-sidebar-bell-badge.png`, { maxDiffPixels: 0 })
+    // The divider shows only while the tasks go on under the account row. Its strip is the line and the padding under it,
+    // flat colour both, and the line is so near the ground's colour that the default threshold passes without it.
+    const foot = side.locator('[data-side-foot]')
+    await expect(foot).toHaveAttribute('data-side-foot', 'under')
+    const box = await foot.boundingBox()
+    if (!box) throw new Error('The sidebar foot has no box.')
+    await expect.soft(page).toHaveScreenshot(`${theme}-sidebar-foot-divider.png`, { clip: { x: box.x, y: box.y, width: box.width, height: 4 }, threshold: 0.01, maxDiffPixels: 0 })
+  })
+
+  test(`${theme} · notification-icons`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await openState(page, NOTIFICATIONS, theme)
+    // Each row's leading mark: its icon's tile, or the sender's picture.
+    const marks = page.locator('[data-notices-scroll] > div > button > :first-child')
+    await expect(marks).toHaveCount(11)
+    for (const [i, mark] of (await marks.all()).entries()) {
+      await expect.soft(mark).toHaveScreenshot(`${theme}-notification-mark-${i + 1}.png`, { maxDiffPixels: 0 })
+    }
+  })
 }
 
 // Today at a laptop window and on a wide screen: the fitted ring and the full-width header hold at both sizes.
