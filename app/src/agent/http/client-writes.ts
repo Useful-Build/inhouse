@@ -57,7 +57,7 @@ export class HttpAgentWrites extends HttpAgentReads {
       if (n > 0) this.depth.set(field, n); else this.depth.delete(field)
     }
     const others = () => field !== undefined && (this.depth.get(field) ?? 0) > 1
-    const guarded = HttpAgent.guardedList(lane)
+    const guarded = HttpAgent.guardedList(lane) ?? HttpAgent.guardedList(field)
     const w = guarded ? this.listWrites[guarded] : null
     let finished = () => {}
     let sending = () => {}
@@ -615,7 +615,9 @@ export class HttpAgentWrites extends HttpAgentReads {
     if (!found || found.deleted) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
     const was = this.s.state.toggles[`r:${id}`] ?? true
     const take = (s: Slices, st: { routine: RoutineDef; enabled: boolean }, others: boolean) => {
-      const next = this.withRoutine(s, st.routine, false)
+      const took = this.withRoutine(s, st.routine, false)
+      // A delete pressed since is on screen: its own answer settles it.
+      const next = this.depthOf(`routine:${id}`) > 0 ? { ...took, state: { ...took.state, routinesDeleted: s.state.routinesDeleted } } : took
       return others ? next : this.withToggle(next, id, st.enabled)
     }
     return this.write({

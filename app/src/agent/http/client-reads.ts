@@ -27,7 +27,7 @@ import { readTools } from './tools'
 import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, confirmChat, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, byRecent, confirmChat, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
 import type { ChatPageParts, Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -320,9 +320,9 @@ export class HttpAgentReads extends HttpAgentBase {
 
   private async loadMembers(refresh = false) {
     try {
-      const items = (await readTeam(this.http)).map(this.newest)
-      items.forEach(this.confirmMember)
-      this.patch({ members: items, res: { ...this.s.res, members: { status: 'ready' } } })
+      const team = await readTeam(this.http)
+      this.commit(team.reduce((st, m) => this.takeMember(st, m), this.s))
+      this.setStatus('members', { status: 'ready' })
     } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the team'); this.failStatus('members', e) }
   }
 
@@ -469,8 +469,11 @@ export class HttpAgentReads extends HttpAgentBase {
       this.failStatus('chat', e)
     }
   }
-  /** Chats as the server sent them, merged into what is held (`mergeChatPage`). */
-  protected mergeChats(items: ChatSummary[], o: ChatPageParts = {}): ChatSummary[] { return mergeChatPage(this.s.chats, this.confirmed, items, o) }
+  /** Chats as the server sent them, merged into what is held (`mergeChatPage`). One with a write on its way stays as shown: the write's own answer settles it. */
+  protected mergeChats(items: ChatSummary[], o: ChatPageParts = {}): ChatSummary[] {
+    const busy = this.s.chats.filter(c => this.writesTo(c.id) > 0)
+    return [...mergeChatPage(this.s.chats, this.confirmed, items, o).filter(c => !busy.some(b => b.id === c.id)), ...busy].sort(byRecent)
+  }
 
   /** Route 59, the first page. */
   private async loadActivity(refresh = false) {
@@ -743,6 +746,8 @@ export class HttpAgentReads extends HttpAgentBase {
     if (m.id === this.s.me?.memberId) this.confirmed.set(`photo:${m.id}`, m.photo)
   }
   protected depthOf = (field: string) => this.depth.get(field) ?? 0
+  /** How many writes on their way name this chat: its start, a rename or a pin, and a delete or a restore, which leave side by side. The last to finish settles it. */
+  protected writesTo = (id: string) => [...this.depth].reduce((n, [f, d]) => (f === `chat:${id}` || (f.startsWith('chats:') && f.slice(6).split(',').includes(id)) ? n + d : n), 0)
   /** A row as the server sent it, unless a newer one is already known: a page served before a write must not lower the rev or bring back a photo. */
   private newest = (m: MemberRecord): MemberRecord => {
     const c = this.confirmed.get(`member:${m.id}`) as MemberRecord | undefined
