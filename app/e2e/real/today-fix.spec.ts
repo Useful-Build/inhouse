@@ -330,8 +330,8 @@ test('Change something: the words go with the No, nothing goes out, and the card
     await expect(card.locator('[data-card-kicker]')).toHaveText('Sent back')
     await expect(card).toContainText('You sent it back for a change. Nothing went out.')
     await expect(card.locator('[data-card-change]')).toContainText('Use the wholesale tag')
-    const stored = await call(request, dana, 'GET', `/api/actions/${asked.action.id}`)
-    expect(stored.json).toMatchObject({ state: 'denied', changeNote: 'Use the wholesale tag' })
+    // The card shows the answer at the press, before the server has it.
+    await expect.poll(async () => (await call(request, dana, 'GET', `/api/actions/${asked.action.id}`)).json).toMatchObject({ state: 'denied', changeNote: 'Use the wholesale tag' })
     const writes = (await hook(request, { op: 'state' })).json.shopifyWrite as { writes: { variables: { tags?: string[] } }[] }
     expect(writes.writes.filter(w => w.variables.tags?.includes(tag))).toEqual([])
   } finally {

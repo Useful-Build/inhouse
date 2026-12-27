@@ -114,6 +114,9 @@ export const STATES: UiState[] = [
     // Ask Inhouse from the dock: the card rides in the opened composer, and the page lifts to make room.
     name: 'act-today-ask', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
     act: async page => {
+      // Reduced motion, so the ring is at its smaller size at once: shrinking over time, the browser keeps text it drew on
+      // the way, and the dock's letters came out one of two ways.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.getByRole('toolbar', { name: 'Card actions' }).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
       await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeFocused()
       await expect(page.locator('[data-ring-hint]')).toHaveCSS('height', '0px')
