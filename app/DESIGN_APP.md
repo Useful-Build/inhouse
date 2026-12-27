@@ -52,6 +52,7 @@ Surfaces climb with height in cool obsidian steps: page `#111113`, card `#19191c
 | `--app-side-hover` | `#1e1e22` (light: `#ededf0`) | A hovered sidebar row (`bg-side-hover`). Solid, so a chat row's "···" button covers the title's end with it; a clear step off the page and off the Skyspace wall in both themes |
 | `--app-scroll-thumb`, `--app-scroll-thumb-hover` | `#333333`, `#444444` (light: `#e3e3e3`, `#d4d4d4`) | Every scrollbar in the app: slim, on no track, a step darker while the pointer is over the scroller. Set once in `index.css`'s base layer on the `overflow-*` classes, so a new scroller needs nothing |
 | `--app-side-rule` | white at 9% (light: ink at 9%) | The one hairline between the sidebar and the page (`side-rule`, on the main column) |
+| `--app-mark`, `--app-mark-house` | `#1f44a8`, `#ffffff` (light: the same) | The Inhouse mark's tile and windows, and its house (`fill-mark`, `fill-mark-house`): the mark keeps its own colors in dark |
 | `--app-count` | `#1f2a44` (light: `#dde5f7`) | The sidebar's waiting count (`bg-count` under `text-brand-text`, 8:1): the agent's sapphire as a tint |
 | `--app-bubble` | `#161619` (light: `--fill-hover`) | Your message's bubble (`bg-bubble`): sits just under the `#19191c` answer card so the card leads, while keeping high contrast on `#ededef` text |
 | `--app-tag-edge-strong` | `#82828c` (light: `--border-strong`) | `StageTag strong`'s outline on a selected row (`border-tag-edge-strong`): 3.1:1 on `#34343b`, so the pill keeps its shape |

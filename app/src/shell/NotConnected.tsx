@@ -14,7 +14,7 @@ export function NotConnected({ onDrawn }: { onDrawn: () => void }) {
   return (
     <main id="main" data-app-loading tabIndex={-1} className="box-border flex min-h-dvh items-center justify-center overflow-hidden bg-background p-6 outline-none">
       <h1 className="sr-only">Loading Inhouse</h1>
-      {/* The logo is in the window's exact middle, where its way to the sidebar starts, so the status hangs under it, clear of the foot rising into place. */}
+      {/* The logo is in the window's exact middle, where its way to the sidebar starts, so the status hangs under it, clear of the tile. */}
       <div className="relative size-22">
         {DrawnMark && <DrawnMark onDrawn={onDrawn} />}
         <p role="status" className="absolute top-full left-1/2 mt-5 -translate-x-1/2 text-sm text-foreground-3">Loading…</p>

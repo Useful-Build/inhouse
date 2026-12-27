@@ -18,10 +18,10 @@ import { useAgentData, useAgentState, useUi } from '../state/store'
 import { Icon as BaseIcon } from '@/components/ui/icon'
 import { ICON_NAMES, type IconName } from './icon-manifest'
 import { logoSrc } from '../../shared/logo-keys'
-import { RELAY } from './relay'
 import { NO_MOTION } from './motion'
 import { TAP, TAP_Y } from './fields'
 import { claimTrigger, keepForToast, restoreFocus } from './dialogs'
+import { MARK, SMALL_MARK } from './mark'
 
 export type { IconName }
 
@@ -388,14 +388,38 @@ export function GooDefs() {
 }
 
 /**
- * The Inhouse mark: it signs the agent's work. `className` recolors it (`text-current` takes its parent's color).
+ * The Inhouse mark: it signs the agent's work. The tile is its own container and keeps its colors on every ground.
+ * The drawing follows the size: the 16-unit pixel grid up to 16 px, then no reflections up to 29 px.
  * `landing` marks the sidebar's own, where the startup logo lands (shell/Handoff.tsx).
  */
 export function InhouseMark({ size = 18, className, landing }: { size?: number; className?: string; landing?: boolean }) {
+  const small = size <= 16
   return (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" data-mark-landing={landing} className={cn('flex-none text-foreground', className)}>
-      <path d={RELAY.head + RELAY.arm + RELAY.foot} fill="currentColor" />
+    <svg viewBox={small ? '0 0 16 16' : '0 0 100 100'} width={size} height={size} aria-hidden="true" data-mark-landing={landing} className={cn('flex-none', className)}>
+      {small
+        ? <>
+            <rect width={16} height={16} rx={SMALL_MARK.tileRadius} className="fill-mark" />
+            <path d={SMALL_MARK.house} fillRule="evenodd" className="fill-mark-house" />
+          </>
+        : <>
+            <rect width={100} height={100} rx={MARK.tileRadius} className="fill-mark" />
+            <g transform={MARK.place}>
+              <path d={MARK.house} className="fill-mark-house" />
+              <path d={MARK.windows} className="fill-mark" />
+              {size >= 30 && <MarkGlints />}
+            </g>
+          </>}
     </svg>
+  )
+}
+
+/** The two reflections in the windows, on the mark's 64-unit grid. */
+export function MarkGlints({ opacity }: { opacity?: number }) {
+  const { rx, ry, turn } = MARK.glint
+  return (
+    <g opacity={opacity} className="fill-mark-house">
+      {MARK.glints.map(({ cx, cy }) => <ellipse key={cx} cx={cx} cy={cy} rx={rx} ry={ry} transform={`rotate(${turn} ${cx} ${cy})`} />)}
+    </g>
   )
 }
 

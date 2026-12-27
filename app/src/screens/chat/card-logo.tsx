@@ -14,7 +14,7 @@ export function CardLogo({ accountId, className }: { accountId: string; classNam
   // `toolLogo` knows only connected tools, on purpose (a connection's key may have no file): the catalog and the channels name the vendors that do.
   const logo = toolLogo(data, key) ?? (data.tools.catalog.some(c => c.k === key) || data.tools.channels.some(c => c.key === key) ? key : null)
   // Inhouse's own action (a purchase order), which no connected tool carries out.
-  if (key === 'inhouse') return <span className={cn('flex size-4 flex-none items-center justify-center', className)}><InhouseMark size={13} className="text-current" /></span>
+  if (key === 'inhouse') return <InhouseMark size={16} className={className} />
   if (logo !== null) return <LogoTile k={logo} size="meta" className={className} />
   return (
     <span aria-hidden="true" className={cn('flex size-4 flex-none items-center justify-center text-muted-foreground', className)}>

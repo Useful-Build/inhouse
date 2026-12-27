@@ -167,9 +167,9 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
   return (
     // The row whose sheet is open keeps its fill; its muted lines step up so they keep 4.5:1 on it in dark.
     <li className={cn('relative flex items-start gap-3.5 rounded-xl transition-colors hover:bg-accent', current && 'picked-muted bg-fill-hover hover:bg-fill-hover', phone ? 'flex-wrap px-3.5 py-4' : 'px-4.5 py-4')}>
-      <span aria-hidden="true" className={cn('flex size-9.5 flex-none items-center justify-center rounded-xl', r.builtIn ? 'bg-foreground text-background' : 'bg-fill text-foreground-3')}>
-        {r.builtIn ? <InhouseMark size={18} className="text-current" /> : <Icon name="event_repeat" size={18} />}
-      </span>
+      {r.builtIn
+        ? <InhouseMark size={38} />
+        : <span aria-hidden="true" className="flex size-9.5 flex-none items-center justify-center rounded-xl bg-fill text-foreground-3"><Icon name="event_repeat" size={18} /></span>}
       <div className="min-w-0 flex-1">
         <div className={cn('flex flex-wrap items-center gap-2 text-md font-strong', locked && 'text-foreground-3')}>
           {/* The name opens the details; its tap area covers the whole row. */}

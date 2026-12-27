@@ -196,7 +196,7 @@ export function ProblemPanel() {
   const suggestion = (
     <div className={cn(sheet, 'px-6 pt-5.5 pb-6')}>
       <div className="flex items-center gap-2.5 text-sm font-semibold text-foreground-2">
-        <span className="flex size-6.5 items-center justify-center rounded-lg border border-border"><InhouseMark size={13} /></span>
+        <InhouseMark size={26} />
         Your Inhouse agent suggests
       </div>
       <p className="m-0 mt-3.5 text-xl leading-normal font-medium tracking-section">{sentence(dv.suggestedNext)}</p>
