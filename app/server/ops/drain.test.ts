@@ -1,7 +1,7 @@
 // Routes 46-48 (drain, its state, warm-up) through the whole /api/* path (server/api.ts) with the real route table, the
 // real access matrix, the real sign-in and the real BrandAgent (its pool on the object's SQLite). The test pool has no
 // containers, so warm-up can't prove a runner here: it answers the pool's refusal (503 `unavailable`, reason
-// `runner_start`), which is still the built handler's answer, not PR0's `not_built`. Ways it can fail, written down first:
+// `runner_start`), still the built handler's answer, not an unbuilt route's stub. Ways it can fail, written down first:
 //  1. a route still answers PR0's 503 `not_built`;
 //  2. drain doesn't start a drain (no expiry), or the state route doesn't report the same drain;
 //  3. warm-up clears the drain although no runner was proven;
