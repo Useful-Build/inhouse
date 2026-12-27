@@ -19,7 +19,7 @@ const ID = 'mcp:propdesk'
 
 let firstAdmin: Principal
 beforeAll(async () => {
-  const s = `ih-cp-${Math.random().toString(36).slice(2, 8)}`
+  const s = 'ih-cp-admin'
   firstAdmin = personPrincipal(await person(stores, { email: `${s}@example.test`, subject: s, role: 'admin' }), 'admin')
 })
 

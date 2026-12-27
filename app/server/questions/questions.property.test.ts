@@ -97,12 +97,13 @@ async function run(ops: Op[]): Promise<void> {
     /** The first answer each question took, as the flow reported it. */
     const first = new Map<string, string>()
     let entries = 1
+    let reqSeq = 0
     let deleted = false
     let paused = false
     const rows = async () => (await env.DB.prepare('SELECT * FROM questions WHERE chat_id = ?').bind(chat).all<QuestionRow>()).results
     const answer = async (id: string, who: 'owner' | 'other', choice: string): Promise<AnswerOutcome> => {
       const input = OPTIONS.includes(choice) ? { choice } : { text: choice }
-      const out = await answerQuestion(store, agent, { id, answer: input, viewer: viewerOf(who), at: { actorId: viewerOf(who).memberId, requestId: `req-${crypto.randomUUID()}`, nowMs: h.clock.now } })
+      const out = await answerQuestion(store, agent, { id, answer: input, viewer: viewerOf(who), at: { actorId: viewerOf(who).memberId, requestId: `req-${++reqSeq}`, nowMs: h.clock.now } })
       // The answer the question took, as the flow reported it (kept, even when its resume couldn't be reached).
       const took = 'ok' in out ? out.ok : 'unavailable' in out ? out.unavailable : null
       if (took !== null && !first.has(id)) first.set(id, took.answer!)

@@ -41,7 +41,7 @@ describe('copyRefused matches the SQL guard (#783)', () => {
       fc.record({ generation: small, policyRev: small, fetchedAtMs: listAt }),
       fc.integer({ min: T - 2, max: T + 2 }),
       async (stored, c, nowMs) => {
-        const s = `p${++u}${Math.random().toString(36).slice(2, 6)}`
+        const s = `p${++u}`
         const r = row(s, stored)
         const cols = Object.keys(r)
         await db.prepare(`INSERT INTO tool_connections (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...Object.values(r)).run()

@@ -34,7 +34,7 @@ const OTHER = 'cdn.studio.example'
 const OWN = 'brand.inhouse.example'
 const PUBLIC_IP = '93.184.216.34'
 let n = 0
-const uniq = () => `${++n}-${Math.random().toString(36).slice(2, 8)}`
+const uniq = () => `m-${++n}`
 const hexBytes = (h: string) => Uint8Array.from(h.match(/../g)!.map(b => parseInt(b, 16)))
 /** The opening of a real MP4 (an `ftyp` box, then `moov`) and of a WebM (EBML with the `webm` DocType). */
 const MP4 = hexBytes('0000002066747970' + '69736f6d00000200' + '69736f6d69736f32' + '617663316d703431' + '000007f66d6f6f76')

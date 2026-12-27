@@ -182,7 +182,7 @@ const runJobs = (limit: boolean, rest: Op[]) => inAgent(async h0 => {
   setTimings({ JOB_CUT_MS: CUT_MS, JOB_DEADLINE_MS: 2 * 60 * MIN })
   try {
     let h = h0
-    CHAT = `c_jobprop${++runs}_${Math.random().toString(36).slice(2, 8)}`
+    CHAT = `c_jobprop${++runs}`
     await d1Chat(CHAT, MEMBER)
     const deps = wireJobs(h)
     h.pool.statusAnswer = { state: 'live', containerGone: false }
