@@ -1,0 +1,13 @@
+diff --git a/app/src/agent/http/client-reads.ts b/app/src/agent/http/client-reads.ts
+index a629a0f3f..e5c9ad64d 100644
+--- a/app/src/agent/http/client-reads.ts
++++ b/app/src/agent/http/client-reads.ts
+@@ -789,7 +789,7 @@ export class HttpAgentReads extends HttpAgentBase {
+    * answer settles it, never a read that left before it.
+    */
+   private withRoutines(s: Slices, live: RoutineDef[], gone: RoutineDef[], enabled: Record<string, boolean>): Slices {
+-    const busy = (id: string) => this.depthOf(`r:${id}`) > 0 || this.depthOf(`routine:${id}`) > 0
++    const busy = (_id: string) => false
+     const toggles = Object.fromEntries(Object.entries(s.state.toggles).filter(([key]) => !key.startsWith('r:') || busy(key.slice(2))))
+     for (const [id, on] of Object.entries(enabled)) if (!busy(id)) toggles[`r:${id}`] = on
+     const routinesDeleted: Record<string, true> = {}

@@ -1,0 +1,13 @@
+diff --git a/app/src/agent/http/client-reads.ts b/app/src/agent/http/client-reads.ts
+index a629a0f3f..f2a731b00 100644
+--- a/app/src/agent/http/client-reads.ts
++++ b/app/src/agent/http/client-reads.ts
+@@ -474,7 +474,7 @@ export class HttpAgentReads extends HttpAgentBase {
+   }
+   /** Chats as the server sent them, merged into what is held (`mergeChatPage`). One with a write on its way stays as shown: the write's own answer settles it. */
+   protected mergeChats(items: ChatSummary[], o: ChatPageParts = {}): ChatSummary[] {
+-    const busy = this.s.chats.filter(c => this.writesTo(c.id) > 0)
++    const busy = this.s.chats.filter(() => false)
+     return [...mergeChatPage(this.s.chats, this.confirmed, items, o).filter(c => !busy.some(b => b.id === c.id)), ...busy].sort(byRecent)
+   }
+ 

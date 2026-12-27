@@ -42,8 +42,8 @@ check	past bug	result	note
 2975	2322	caught	3 of 3 runs
 2975	299	caught	3 of 3 runs
 2975	1118	caught	3 of 3 runs for each half
-2975	2802	caught in part	first half 3 of 3; second half 4 of 4,000 stories, so about 1 CI run in 10
-2975	929	caught in part	2 of 3 runs; 19 of 4,000 stories, so about 4 CI runs in 10
+2975	2802	caught in part	first half 3 of 3; second half 18 of 20,000 stories, so about 1 CI run in 12
+2975	929	caught in part	2 of 3 runs; 73 of 20,000 stories, so about 3 CI runs in 10
 2975	267	missed	the client now repairs it by itself
 2975	1437	outside	server code
 2975	1720	outside	not one of the client's nine lists

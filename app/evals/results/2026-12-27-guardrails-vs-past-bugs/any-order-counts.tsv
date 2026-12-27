@@ -1,48 +1,62 @@
-put back	list	test	stories	failed
-nothing	routines	as merged	10000	0
-nothing	chats	as merged	10000	1
-nothing	settings	as merged	10000	0
-nothing	notifications	as merged	10000	1
-nothing	tools	as merged	10000	0
-nothing	memory	as merged	10000	0
-nothing	skills	as merged	10000	0
-nothing	library	as merged	10000	0
-nothing	members	as merged	10000	0
-nothing	routines	corrected, same stories	10000	0
-nothing	library	corrected, same stories	10000	0
-nothing	chats	corrected, same stories	10000	0
-nothing	settings	corrected, same stories	10000	0
-nothing	notifications	corrected, same stories	10000	0
-nothing	members	corrected, same stories	10000	0
-nothing	tools	corrected, same stories	10000	0
-nothing	memory	corrected, same stories	10000	0
-nothing	skills	corrected, same stories	10000	0
-nothing	routines	corrected, new stories	30000	0
-nothing	library	corrected, new stories	30000	0
-nothing	chats	corrected, new stories	30000	0
-nothing	settings	corrected, new stories	30000	0
-nothing	notifications	corrected, new stories	30000	0
-nothing	members	corrected, new stories	30000	0
-nothing	tools	corrected, new stories	30000	0
-nothing	memory	corrected, new stories	30000	0
-nothing	skills	corrected, new stories	30000	0
-224	chats	as merged	1000	504
-224	chats	corrected, same stories	1000	504
-299	library	as merged	1000	843
-299	library	corrected, same stories	1000	843
-929	skills	as merged	4000	19
-929	skills	corrected, same stories	4000	19
-1118-a	settings	as merged	1000	638
-1118-a	settings	corrected, same stories	1000	638
-1118-b	chats	as merged	1000	27
-1118-b	chats	corrected, same stories	1000	27
-2322	tools	as merged	1000	613
-2322	tools	corrected, same stories	1000	613
-2420	library	as merged	1000	211
-2420	library	corrected, same stories	1000	211
-2802-a	chats	as merged	4000	125
-2802-a	chats	corrected, same stories	4000	125
-2802-b	chats	as merged	4000	4
-2802-b	chats	corrected, same stories	4000	4
-2815	chats	as merged	1000	108
-2815	chats	corrected, same stories	1000	108
+put back	list	first seed	stories	failed, as merged	failed, corrected	says most often
+nothing	chats	100000	10000	1	0	A read put chat 4 back to "Question 7" while this tab's change is on its way.
+nothing	library	100000	10000	0	0	
+nothing	members	100000	10000	0	0	
+nothing	memory	100000	10000	0	0	
+nothing	notifications	100000	10000	1	0	notice 2 went back from revision 2 to 1 (unread).
+nothing	routines	100000	10000	0	0	
+nothing	settings	100000	10000	0	0	
+nothing	skills	100000	10000	0	0	
+nothing	tools	100000	10000	0	0	
+nothing	chats	5000000	30000	not run	0	
+nothing	library	5000000	30000	not run	0	
+nothing	members	5000000	30000	not run	0	
+nothing	memory	5000000	30000	not run	0	
+nothing	notifications	5000000	30000	not run	0	
+nothing	routines	5000000	30000	not run	0	
+nothing	settings	5000000	30000	not run	0	
+nothing	skills	5000000	30000	not run	0	
+nothing	tools	5000000	30000	not run	0	
+224	chats	700000	1000	504	504	chat 4 shows twice.
+299	library	700000	1000	843	843	At the end the tab doesn't show what the server has.
+299	notifications	700000	1000	429	429	At the end the tab doesn't show what the server has.
+929	skills	700000	1000	6	6	skill 1 went back from revision 3 to 2 (private).
+929	skills	800000	20000	73	73	skill 1 went back from revision 3 to 2 (private).
+1118-a	settings	700000	1000	638	638	At the end the tab doesn't show what the server has.
+1118-b	chats	700000	1000	27	27	At the end the tab doesn't show what the server has.
+1118-b	library	700000	1000	39	39	At the end the tab doesn't show what the server has.
+1118-b	members	700000	1000	14	14	At the end the tab doesn't show what the server has.
+1118-b	memory	700000	1000	25	25	At the end the tab doesn't show what the server has.
+1118-b	notifications	700000	1000	9	9	At the end the tab doesn't show what the server has.
+1118-b	routines	700000	1000	31	31	At the end the tab doesn't show what the server has.
+1118-b	settings	700000	1000	28	28	At the end the tab doesn't show what the server has.
+1118-b	skills	700000	1000	18	18	At the end the tab doesn't show what the server has.
+1118-b	tools	700000	1000	11	11	At the end the tab doesn't show what the server has.
+2322	tools	700000	1000	613	613	The list was on screen and went to loading.
+2420	library	700000	1000	211	211	file 2 shows twice.
+2802-a	chats	700000	1000	33	33	At the end the tab doesn't show what the server has.
+2802-b	chats	700000	1000	1	1	chat 4 went back from revision 2 to 1 ("Question 6").
+2802-b	chats	800000	20000	18	18	At the end the tab doesn't show what the server has.
+2815	chats	700000	1000	108	108	At the end the tab doesn't show what the server has.
+a-read-a-save-crossed-is-used	memory	700000	1000	16	16	line 2 went back from revision 3 to 1 (listed).
+a-read-a-save-crossed-is-used	notifications	700000	1000	153	171	A read put notice 2 back to unread while this tab's change is on its way.
+a-read-a-save-crossed-is-used	routines	700000	1000	232	232	routine 2 went back from revision 2 to 1 (listed, off).
+a-read-a-save-crossed-is-used	settings	700000	1000	237	237	setting 4 went back from revision 2 to 1 (Northwind).
+a-read-a-save-crossed-is-used	tools	700000	1000	415	430	A read put tool 1 back to read while this tab's change is on its way.
+answers-ignore-a-later-change-to-the-same-field	members	700000	1000	7	8	A read put member 2 back to member, removed while this tab's change is on its way.
+answers-ignore-a-later-change-to-the-same-field	routines	700000	1000	87	120	A read put routine 3 back to listed, on while this tab's change is on its way.
+chat-read-ignores-changes-on-their-way	chats	700000	1000	302	320	A read put chat 1 back to "Stock" while this tab's change is on its way.
+late-answer-overwrites-queued-chat-change	chats	700000	1000	80	86	A read put chat 2 back to "Orders", pinned while this tab's change is on its way.
+member-read-ignores-changes-on-their-way	members	700000	1000	397	444	A read put member 2 back to member, removed while this tab's change is on its way.
+reads-do-not-wait-and-memory-marks-dropped	memory	700000	1000	209	228	A read put line 1 back to listed while this tab's change is on its way.
+reads-do-not-wait-and-memory-marks-dropped	notifications	700000	1000	118	163	A read put notice 2 back to unread while this tab's change is on its way.
+reads-do-not-wait-and-memory-marks-dropped	tools	700000	1000	497	525	A read put tool 1 back to read while this tab's change is on its way.
+reads-do-not-wait-and-settings-ignore-changes	memory	700000	1000	17	17	line 1 went back from revision 3 to 1 (listed).
+reads-do-not-wait-and-settings-ignore-changes	notifications	700000	1000	118	163	A read put notice 2 back to unread while this tab's change is on its way.
+reads-do-not-wait-and-settings-ignore-changes	settings	700000	1000	590	602	A read put setting 2 back to false while this tab's change is on its way.
+reads-do-not-wait-and-settings-ignore-changes	tools	700000	1000	497	525	A read put tool 1 back to read while this tab's change is on its way.
+reads-do-not-wait-for-saves	memory	700000	1000	17	17	line 1 went back from revision 3 to 1 (listed).
+reads-do-not-wait-for-saves	notifications	700000	1000	118	163	A read put notice 2 back to unread while this tab's change is on its way.
+reads-do-not-wait-for-saves	tools	700000	1000	497	525	A read put tool 1 back to read while this tab's change is on its way.
+refusal-undoes-queued-chat-change	chats	700000	1000	85	91	A read put chat 2 back to "Orders", pinned while this tab's change is on its way.
+routine-read-ignores-changes-on-their-way	routines	700000	1000	406	443	A read put routine 1 back to listed, on while this tab's change is on its way.

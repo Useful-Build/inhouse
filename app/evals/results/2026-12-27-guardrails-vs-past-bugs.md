@@ -58,7 +58,7 @@ Every old bug that fits today's code was put back once more, on `main` at `0c1d4
 |---|---|---|
 | #2921 | the old files of 22 PRs | 22 |
 | #2972 | 11 | 11 |
-| #2975 | 8 bugs, as 10 faults | 8 faults every time, #929 in about 4 CI runs of 10, half of #2802 in 1 of 10 |
+| #2975 | 8 bugs, as 10 faults | 8 faults in all 3 runs; #929 goes red in about 3 CI runs of 10, half of #2802 in 1 of 12 |
 | #2977 | 7 | 7 |
 | #2968 | 5 | 4: not #2881 |
 | #2933 | the repo before 4 fixes | 4 |
@@ -68,13 +68,16 @@ Every old bug that fits today's code was put back once more, on `main` at `0c1d4
 What it changed:
 
 - **58 bugs, not 62.** Three were counted twice: #1344 is the report that #1453 fixed, and #1654 and #1724 only carried #1641 and #1719. The fourth, #2881, isn't stopped at all: only a connected tool's longer button was too wide, and no demo page shows one. It has its own browser test.
-- **The any-order test (#2975) could go red by itself.** 2 of 90,000 stories failed with nothing put back, about 1 CI run in 50, and a first pass of this replay hit a third. That third was a real fault in the client: after a failed read, a memory line somebody had just forgotten could come back until its forget was saved. The other two were the test's own mistakes. All three are fixed, 360,000 stories have passed since, and the test stops the old bugs exactly as often as before (`any-order-counts.tsv`). The reload test (#2972) had no such failure in 8,000 tasks.
+- **The any-order test (#2975) could go red by itself.** 2 of 90,000 stories failed with nothing put back, about 1 CI run in 50, and a first pass of this replay hit a third. That third was a real fault in the client: after a failed read, a memory line somebody had just forgotten could come back until its forget was saved. The other two were the test's own mistakes. A change that waits behind another one didn't count as on its way, and a chat whose start had failed was blamed for staying on screen, which it does on purpose. All three are fixed, and 360,000 stories have passed since. The reload test (#2972) had no such failure in 8,000 tasks.
+- **The first correction of that test made it weaker.** It still stopped every old bug, but the review planted ten faults of its own and three of them got through. The second correction was counted against the test as merged, over the same stories: every old bug fails exactly as many of them, and every planted fault more (`any-order-counts.tsv`).
 
 **What the checks cost:**
 
 - `npm run lint` on the laptop: 1.9 s before, 6.5 s after (medians of 6 runs each, in turn, 1.7 to 2.1 s and 5.9 to 7.5 s, on a busy machine). Reading types is what takes the time: oxlint alone went from 0.7 s to about 6 s.
-- A full CI run: about 7.5 minutes more test time, spread over 16 jobs (one run read). The length of a run didn't measurably change: queue runs took 490 to 1,410 s before and 522 to 724 s after.
+- A full CI run: 6 to 8 minutes more test time, spread over 16 jobs (two runs read). A run didn't get longer: ten queue runs before took 543 to 1,223 s and six after took 522 to 789 s. Waiting for machines decides that, not these tests.
 - The first load: 357.5 KB to 357.9 KB, under its limit of 358.1.
+
+Every number behind these is in `costs.tsv`.
 
 ## Conclusion
 
@@ -82,6 +85,7 @@ What it changed:
 - **Types and lint are the wrong place to look here.** The code is already strict. They could have stopped 1 fix in 30.
 - **The tests that pay try what nobody thought of:** random orders, every page, every missing answer.
 - **A test that draws at random needs a long count before it goes in.** 100 green stories say nothing about a failure in 1 of 45,000.
+- **A change to such a test needs planted faults as well.** The old bugs alone said that nothing was lost.
 
 ## Limits
 
@@ -95,8 +99,9 @@ In `2026-12-27-guardrails-vs-past-bugs/`:
 
 - `fixes.jsonl`: the 603 fixes, a line each: kind, class, cheapest check, how sure. The exact failing inputs are left out, and so is the cause wherever it touches security or privacy (159 lines), because this repo is public.
 - `replays.tsv`: the 99 replays, with step 6's corrections in the notes.
-- `measured-again.tsv`, `any-order-counts.tsv`: step 6.
-- `old-bugs/`: the old faults as patches, by PR.
+- `measured-again.tsv`, `any-order-counts.tsv` (a list it doesn't name had no failure), `costs.tsv`: step 6.
+- `old-bugs/`: the old faults as patches, by PR. Three of them (#1453, #2397 and #1878) touch security or privacy: all three are fixed, in this repo's public history.
+- `planted/`: ten made-up faults, to test the any-order test itself.
 - `first-rules.txt`: how each of the first nine PRs' rules did.
 - `scripts/`: what steps 2 to 4 and 6 ran. Give the first eight a scratch folder; `extract.mjs` fills it from git.
 
@@ -111,6 +116,6 @@ node scripts/first-rules-summary.mjs <scratch>
 node scripts/traps-history.mjs <app folder> <part/parts> <scratch>  # the known traps, over every PR
 python3 scripts/put-back.py <results.json> <tree> [<tree> ...]      # step 6: each old bug put back, its check run
 zsh scripts/repo-states.sh <repo> <tree> <folder with vitest>       # step 6: #2933 over the repo as it was
-python3 scripts/count-any-order.py <tree> <stories> <first seed>    # step 6: how often the any-order test fails
-VITE_PROP_RUNS=2000 npx vitest run --project server server/do/brand-agent/reload.property.test.ts   # step 6: the same for the reload test, four times
+python3 scripts/count-any-order.py <tree> <stories> <first seed> [<patch> ...]   # step 6: how often the any-order test fails
+PROP_SEED=<1 to 4> VITE_PROP_RUNS=2000 npx vitest run --project server server/do/brand-agent/reload.property.test.ts   # step 6: the same for the reload test
 ```

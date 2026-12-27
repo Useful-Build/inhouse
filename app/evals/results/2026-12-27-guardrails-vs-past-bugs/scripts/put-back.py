@@ -37,11 +37,12 @@ for t in tasks: todo.put(t)
 plain = lambda s: re.sub(r'\x1b\[[0-9;]*m', '', s)
 
 def vitest(app, project, file, page):
-    f = tempfile.mktemp(suffix='.json')
-    cmd = [LOCK, 'npx', 'vitest', 'run', '--project', project, file, '--reporter=json', f'--outputFile={f}'] + (['-t', f'^(?:{page})'] if page else [])
-    p = subprocess.run(cmd, cwd=app, capture_output=True, text=True)
-    if not os.path.exists(f): return {'broken': plain(p.stdout + p.stderr)[-600:]}
-    d = json.load(open(f)); os.remove(f)
+    with tempfile.TemporaryDirectory() as folder:
+        f = f'{folder}/results.json'
+        cmd = [LOCK, 'npx', 'vitest', 'run', '--project', project, file, '--reporter=json', f'--outputFile={f}'] + (['-t', f'^(?:{page})'] if page else [])
+        p = subprocess.run(cmd, cwd=app, capture_output=True, text=True)
+        if not os.path.exists(f): return {'broken': plain(p.stdout + p.stderr)[-600:]}
+        d = json.load(open(f))
     failed, broken = [], None
     for x in d['testResults']:
         tests = x['assertionResults']

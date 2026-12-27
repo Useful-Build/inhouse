@@ -1,0 +1,13 @@
+diff --git a/app/src/agent/http/client-shared.ts b/app/src/agent/http/client-shared.ts
+index 03d641dbb..f6c7f87f0 100644
+--- a/app/src/agent/http/client-shared.ts
++++ b/app/src/agent/http/client-shared.ts
+@@ -406,7 +406,7 @@ export class HttpAgentBase {
+       if (waits && w.queued.size > w.inFlight.size) break
+       let done = w.done
+       const answer = await this.inTurn(list, () => { done = w.done; return read() })
+-      if (w.done === done && (!waits || w.queued.size === 0)) { w.landed++; w.dirty ||= w.queued.size > 0; return answer }
++      if (done >= 0) { w.landed++; w.dirty ||= w.queued.size > 0; return answer }
+     }
+     w.dirty = true
+     return null

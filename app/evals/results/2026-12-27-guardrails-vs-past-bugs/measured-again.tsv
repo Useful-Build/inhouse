@@ -5,6 +5,7 @@ check	put back	red	runs	says
 2917	1779	1	1	lint: src/screens/Settings.tsx:31:10: error eslint(no-restricted-imports): 'Tooltip' import from '@/components/ui/tooltip' is restricted from being used by a pattern. ...
 2917	1878	1	1	lint: src/screens/library/GalleryCard.tsx:9:10: error eslint(no-restricted-imports): 'Tooltip' import from '@/components/ui/tooltip' is restricted from being used by a ...
 2917	2683	1	1	lint: src/screens/Settings.tsx:251:7: error typescript(no-floating-promises): Promises must be awaited, add void operator to ignore. help: The promise must end with a ...
+2921	nothing	0	1	known traps: none in 3738 files
 2921	106	1	1	the trap done-before-the-answer is in the files as they were before the fix, and gone after it
 2921	148	1	1	the trap run-timer-races-start is in the files as they were before the fix, and gone after it
 2921	150	1	1	the trap secrets-handed-to-child is in the files as they were before the fix, and gone after it
@@ -30,16 +31,19 @@ check	put back	red	runs	says
 2926	nothing	0	1	6 passed
 2926	1453	1	1	is one of its table's person keys (ops/tables), so a deletion and a person's own export find it: expected [ Array(1) ] to deeply equal []
 2926	2397	1	1	shows a column added later only when somebody chose to: expected [ …(2) ] to deeply equal []
+2933	nothing	0	1	12 passed, CI run 52144189919 (`main` at 0c1d4dfdf)
 2933	1178	1	1	runner/src/session/title.ts imports shared/chat-title.ts: COPY it in the build stage of runner/Dockerfile
 2933	319	1	1	services.HUB.binding, service and entrypoint missing from the eval build
 2933	941	1	1	compatibility_flags.global_fetch_strictly_public missing from the test hub
 2933	257	1	1	a build chained in one CI step, and build:product-eval in none
+2968	nothing	0	1	96 passed, CI run 52144189919 (`main` at 0c1d4dfdf)
 2968	1166	1	1	pop-notifications: "Notifications" runs past the edge of the window (1100x700 by 134px, 1280x800 by 34px)
 2968	355	1	1	chat-empty-starter and three more: the page moved by itself while it settled, by 173px (0.079 to 0.107, limit 0.05)
 2968	2851	1	1	act-approvals: "No" is alone on a second line, its row being too narrow (1280x800 by 20px)
 2968	46	1	1	pop-account: after Escape the focus is on something real, not on the page
 2968	2881	0	1	96 passed
 2972	nothing	0	1	9 passed
+2972	nothing	0	4	0 of 8,000 random tasks fail: 2,000 a run, PROP_SEED 1 to 4
 2972	177	1	1	over random tasks: fails at task 3
 2972	1099	1	1	over random tasks: fails at task 15
 2972	1172	1	1	over random tasks: fails at task 3
@@ -52,16 +56,17 @@ check	put back	red	runs	says
 2972	2489	1	1	over random tasks: fails at task 41
 2972	2497	1	1	over random tasks: fails at task 35
 2975	nothing	0	1	9 passed
-2975	224	3	3	chats: fails at story 3
+2975	nothing	1	1	on d8ee99dea, without the client's fix: memory fails at story 29; seed 2000801205, path 28:3:3:3:3:3:3:3:3:3:3:7:10:10:12:12:15:17:16:21:21:21:14:16:16:16
+2975	224	3	3	chats: fails at story 1
 2975	299	3	3	library: fails at story 1
 2975	929	0	3	still green in these three runs; any-order-counts.tsv says how often it goes red
-2975	1118-a	3	3	settings: fails at story 2
-2975	1118-b	3	3	chats: fails at story 2
+2975	1118-a	3	3	settings: fails at story 6
+2975	1118-b	3	3	chats: fails at story 1
 2975	2322	3	3	tools: fails at story 1
-2975	2420	3	3	library: fails at story 1
-2975	2802-a	3	3	chats: fails at story 2
+2975	2420	3	3	library: fails at story 3
+2975	2802-a	3	3	chats: fails at story 55
 2975	2802-b	0	3	still green in these three runs; any-order-counts.tsv says how often it goes red
-2975	2815	3	3	chats: fails at story 7
+2975	2815	3	3	chats: fails at story 11
 2977	nothing	0	1	66 passed
 2977	114	1	1	Today opens over any answers the server may give: Today is wrong: TypeError: Cannot read properties of undefined (reading 'id') The above error occurred in the ...
 2977	123	1	1	Today says nothing false while an answer is missing: when me can be read again, Retry doesn't bring back "Skip to content", "Sidebar", "Inhouse", "Search" when settings ...
