@@ -91,7 +91,7 @@ The visual suite compares Linux baselines in light and dark, desktop and phone; 
 
 ## Previews
 
-When `ci` passes on a same-repo PR, `preview.yml` deploys that build as a Cloudflare Workers Preview named
+When `app-build` has built a same-repo PR, `preview.yml` deploys that build as a Cloudflare Workers Preview named
 `pr-<n>` ([0011](decisions/0011-workers-previews-from-trusted-workflow.md)). It runs on `workflow_run`, so its code is
 always `main`'s. The build is treated as untrusted: only plain files under `dist/` pass, and the generated wrangler
 config must match `main`'s field by field before the token is used. One PR comment carries a URL that follows the PR, a
