@@ -1918,7 +1918,14 @@ async function probeStopEndsHelpers() {
 function startSlowTool() {
   const t0 = Date.now()
   const { done } = startRun({ chatId: 'p-slow-tool', script: { steps: [() => ({ tool: `mcp__${INHOUSE_MCP_SERVER}__${SLOW_TOOL}`, input: {} })] } })
+  // finishSlowTool awaits it much later; without a handler until then, a failed start would stop the whole script.
+  done.catch(() => undefined)
   return { t0, done }
+}
+
+/** The slow call is waiting at the egress, so the CLI is up and the probes that load the proxy can't slow its start. */
+async function slowToolWaiting() {
+  await waitUntil(() => egress.toolCalls.some((c) => c.name === SLOW_TOOL), 'the slow tool call to reach the egress')
 }
 
 async function finishSlowTool({ t0, done }: ReturnType<typeof startSlowTool>) {
@@ -2148,6 +2155,7 @@ await step('process-limit', probeProcessLimit)
 // After the isolation and process-limit probes (which expect no other live sessions), and before the proxy,
 // direct and helper probes, which each use their own session and run with the pool's 64 users.
 const slowTool = startSlowTool()
+await step('slow-tool-start', slowToolWaiting)
 await step('proxy-callers', probeProxyCallers)
 await step('direct', probeDirect)
 await step('inhouse-tools', probeInhouseTools)
