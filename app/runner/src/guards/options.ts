@@ -35,6 +35,7 @@ export const GUARDED_OPTIONS = [
   'permissionPromptToolName',
   'sandbox',
   'settings',
+  'settingsDelivery',
   'skills',
   'plugins',
   'strictMcpConfig',
@@ -254,6 +255,9 @@ export function guardedOptions(
     permissionMode: 'dontAsk',
     strictMcpConfig: true,
     settings,
+    // The settings and sandbox go over stdin, off the CLI's command line; the SDK holds the first prompt until the CLI
+    // confirms them and ends the session if it doesn't.
+    settingsDelivery: 'initialize',
     // Ours, plus the brand's own (`brand:<name>`, written root-owned by the root before this session started; their
     // frontmatter holds only a name and a description, so a brand skill can't widen anything set here).
     skills: [...OUR_SKILLS, ...brandSkills.map((n) => `${BRAND_PLUGIN_NAME}:${n}`)],
