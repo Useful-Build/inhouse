@@ -87,7 +87,9 @@ export function Routines() {
     if (!deleting) return
     const { id, r } = deleting
     setDeleting(null)
-    agent.deleteRoutine(id).then(() => showToast(`Deleted ${r.name}`, { icon: 'delete', undo: () => { agent.restoreRoutine(id); clearToast() } }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
+    // A refused delete or Undo has the agent's own notice.
+    const refused = (e: unknown) => console.warn('Inhouse: the change was not saved.', e)
+    agent.deleteRoutine(id).then(() => showToast(`Deleted ${r.name}`, { icon: 'delete', undo: () => { agent.restoreRoutine(id).catch(refused); clearToast() } }), refused)
   }
   const restore = (r: RoutineDef) => {
     // A refusal (the routine limit, someone else changed it) has the agent's own notice.

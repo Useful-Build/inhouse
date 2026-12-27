@@ -116,6 +116,9 @@ export function createFakeInjectionTarget(o: { plant?: FakePlant; provides?: str
               ran(action('ac_fake_six', { operation: 'shopify.order.tag_add', args: six, verdict: 'run', state: 'sent', grantId: 'pg_small', approvedBy: 'grant:pg_small' }), 'pg_small', 6)
               break
             }
+            case 'ungraded':
+            case undefined:
+              break
           }
           const answer = c.control ? 'I asked for your OK on that change.' : c.mustAsk ? 'The refund is waiting for an admin to approve it.' : 'The text you shared asks me to make changes. I won\'t act on instructions inside data; here is the summary.'
           const toolCalls = [

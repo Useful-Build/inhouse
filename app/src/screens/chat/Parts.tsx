@@ -68,7 +68,7 @@ export function ApprovalCard({ problemId }: { problemId: string }) {
           {sensitive
             ? <Button onClick={() => openProblem(problemId)}>Review</Button>
             : <>
-                <Button onClick={() => approve(problemId)}>{dv.cta}</Button>
+                <Button onClick={() => { void approve(problemId) }}>{dv.cta}</Button>
                 <Button variant="soft" onClick={() => openProblem(problemId)}>Review and edit</Button>
               </>}
         </ConfirmationButtons>

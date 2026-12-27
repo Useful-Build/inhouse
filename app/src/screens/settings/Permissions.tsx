@@ -42,18 +42,18 @@ export function Permissions() {
   const remove = (p: Permission) => {
     setBusy(p.id)
     setRefusal(null)
-    agent.removePermission(p.id, p.rev).then(items => {
+    void agent.removePermission(p.id, p.rev).then(items => {
       setList({ status: 'ready', items })
       showToast('Auto-approval removed. Your Inhouse agent will ask before doing this again.', { icon: 'check' })
     }, (e: unknown) => {
       setRefusal(removeRefusal(e))
-      read()
+      void read()
     }).finally(() => setBusy(null))
   }
 
   if (!brandPerson) return null
   if (list.status === 'loading') return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading auto-approvals.</p>
-  if (list.status === 'error') return <LoadError what="auto-approvals" error={list.error} onRetry={() => { setList({ status: 'loading' }); read() }} />
+  if (list.status === 'error') return <LoadError what="auto-approvals" error={list.error} onRetry={() => { setList({ status: 'loading' }); void read() }} />
   return (
     <section aria-labelledby="always-allowed">
       <SectionHeader id="always-allowed" title="Allowed without asking" className="mt-6 mb-2.5" />

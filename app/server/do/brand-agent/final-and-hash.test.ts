@@ -77,7 +77,7 @@ describe('one final-state step on every path (failure 2)', () => {
     h.pool.statusAnswer = { state: 'unknown', containerGone: false }
     await h.tick(2 * MIN); await h.tick(MIN); await h.tick(MIN)
     const paused = id(await h.submit('c7', 'key-fin08')); await settle()
-    h.core.pause({ kind: 'person', memberId: 'm_admin' })
+    void h.core.pause({ kind: 'person', memberId: 'm_admin' })
     await h.tick(MIN)
     const byTurn = (t: string) => seen.filter(s => s.startsWith(`${t} `))
     expect(byTurn(done)).toEqual([`${done} ended done -`])

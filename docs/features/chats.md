@@ -680,7 +680,7 @@ Chat: side panel (desktop)
             standard fonts from the app's own `/pdfjs/` files), its text selectable, each page drawn as it comes near
             the view, straight on the card (a deck's slides each in a frame), the first 50 pages ("Showing the first 50
             of N pages. Download to see all." past them), under them "Page N of M" between Previous page and Next page,
-            which follows the scroll and takes a step at a time to the last page (one page says "1 page"), a PDF with a password says so and points to Download, a broken one says "Couldn't load the PDF.",
+            which follows the scroll and takes a step at a time to the last page (one page says "1 page"), a PDF with a password says so and points to Download, a broken one says "Couldn't load the PDF." (also one that opens but whose first page can't be read),
             and one over 32 MB says it's too large without being fetched; a Markdown file is a page of text (the app's
             renderer, its file look: a page's type with the chat's link rules, so a link to a host the brand lists for
             web fetches opens in a new tab, any other address shows as text, and no picture loads), its first 256 KB
@@ -737,6 +737,7 @@ Chat: side panel (desktop)
             directory's sizes, not a zip, the reader's deadline; property: the zip size read never throws),
             src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are the
             file's own), src/screens/chat/panel/too-large.test.ts (a PDF over the cap isn't fetched),
+            src/screens/chat/panel/PdfView.test.ts (a PDF whose first page can't be read says so),
             src/screens/chat/markdown-links.test.ts (a saved file links only to listed hosts), src/lib/highlight.test.ts
             (fence and file names to grammars, token kinds, a long unterminated line stays plain and fast; property: the
             highlighted text is the code, every language), src/state/side-panel.test.ts (the kind of each type),

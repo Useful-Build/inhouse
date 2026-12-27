@@ -74,7 +74,7 @@ export function Ceiling() {
       const current = e instanceof AgentError && e.code === CONFLICT && e.current ? (e.current as unknown as CeilingRow) : null
       // A stale save without the row as it is now: read the list again, so the page never keeps the old values.
       if (current) put(current)
-      else if (e instanceof AgentError && e.code === CONFLICT) read()
+      else if (e instanceof AgentError && e.code === CONFLICT) void read()
       showToast(changeRefusal(e), { icon: 'info', tier: 'error' })
       return false
     } finally { setBusy(false) }
@@ -84,7 +84,7 @@ export function Ceiling() {
   if (role === 'member') return <p role="note" className="mt-6 text-sm text-foreground-3">Only admins can view and change action limits. Ask an admin.</p>
   if (!reads) return null
   if (state.status === 'loading') return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading actions and limits.</p>
-  if (state.status === 'error') return <LoadError what="actions and limits" error={state.error} onRetry={() => { setState({ status: 'loading' }); read() }} />
+  if (state.status === 'error') return <LoadError what="actions and limits" error={state.error} onRetry={() => { setState({ status: 'loading' }); void read() }} />
   const { list } = state
   const editable = list.can.edit
   return (

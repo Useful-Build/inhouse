@@ -5,6 +5,12 @@
     "typescript",
     "oxc"
   ],
+  "options": {
+    "typeAware": true
+  },
+  "categories": {
+    "correctness": "error"
+  },
   "rules": {
     "react/rules-of-hooks": "error",
     "react/only-export-components": [
@@ -13,6 +19,36 @@
         "allowConstantExport": true
       }
     ],
+    "typescript/no-misused-promises": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "considerDefaultExhaustiveForUnions": true
+      }
+    ],
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/immutability": "off",
+    "react/globals": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/purity": "off",
+    "react-hooks/exhaustive-deps": "off",
+    "eslint/no-misleading-character-class": "off",
+    "eslint/no-control-regex": "off",
+    "eslint/no-unused-vars": "off",
+    "eslint/no-empty-pattern": "off",
+    "eslint/require-yield": "off",
+    "eslint/no-unused-expressions": "off",
+    "eslint/no-useless-escape": "off",
+    "react/no-children-prop": "off",
+    "typescript/unbound-method": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/no-useless-default-assignment": "off",
     "max-lines": [
       "error",
       {
@@ -58,7 +94,7 @@
                   "!**/packs/do-exports",
                   "!**/packs/types"
                 ],
-                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. A new registry file needs a line in this list."
+                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. A new registry file needs a line in each copy of this list."
               }
             ]
           }
@@ -299,6 +335,95 @@
     },
     {
       "files": [
+        "src/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/packs/*/**",
+                  "**/packs/*",
+                  "!**/packs/*.ts",
+                  "!**/packs/installed",
+                  "!**/packs/operations",
+                  "!**/packs/routines",
+                  "!**/packs/webhooks",
+                  "!**/packs/stores",
+                  "!**/packs/signals",
+                  "!**/packs/writes",
+                  "!**/packs/do-exports",
+                  "!**/packs/types"
+                ],
+                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. A new registry file needs a line in each copy of this list."
+              },
+              {
+                "group": [
+                  "@/components/ui/tooltip",
+                  "**/components/ui/tooltip",
+                  "**/components/ui/tooltip.tsx"
+                ],
+                "importNames": [
+                  "Tooltip",
+                  "TooltipContent",
+                  "TooltipTrigger"
+                ],
+                "message": "Import tooltips from src/ui/tooltip so keyboard-only focus-visible and press-slop rules apply everywhere."
+              },
+              {
+                "group": [
+                  "@/components/ui/sheet",
+                  "**/components/ui/sheet",
+                  "**/components/ui/sheet.tsx"
+                ],
+                "importNames": [
+                  "Sheet",
+                  "SheetContent",
+                  "SheetTitle"
+                ],
+                "message": "Import sheets from src/ui/sheet so sheet and scrim z-index layers follow the token scale."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/ui/**",
+        "src/components/ui/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/packs/*/**",
+                  "**/packs/*",
+                  "!**/packs/*.ts",
+                  "!**/packs/installed",
+                  "!**/packs/operations",
+                  "!**/packs/routines",
+                  "!**/packs/webhooks",
+                  "!**/packs/stores",
+                  "!**/packs/signals",
+                  "!**/packs/writes",
+                  "!**/packs/do-exports",
+                  "!**/packs/types"
+                ],
+                "message": "M7 import rule (N74, N82): core code reaches a pack only through a registry file (a file directly in app/{shared,server,hub}/packs/), never a file or folder inside app/*/packs/<id>/. A new registry file needs a line in each copy of this list."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "**/*.test.*",
         "**/testing/**"
       ],
@@ -426,6 +551,55 @@
       ],
       "rules": {
         "max-lines": "off"
+      }
+    },
+    {
+      "files": [
+        "scripts/check-hub-build-fixtures/**"
+      ],
+      "rules": {
+        "eslint/no-constant-condition": "off"
+      }
+    },
+    {
+      "files": [
+        "hub/codemode/api.test.ts"
+      ],
+      "rules": {
+        "eslint/no-sparse-arrays": "off"
+      }
+    },
+    {
+      "files": [
+        "**/*.test.*",
+        "**/testing/**",
+        "e2e/**",
+        "evals/**"
+      ],
+      "rules": {
+        "typescript/await-thenable": "off",
+        "typescript/no-implied-eval": "off"
+      }
+    },
+    {
+      "files": [
+        "hub/**",
+        "runner/**",
+        "test/**",
+        "connector-kit/**",
+        "scripts/**",
+        "**/*.{js,mjs}"
+      ],
+      "rules": {
+        "typescript/await-thenable": "off",
+        "typescript/no-array-delete": "off",
+        "typescript/no-duplicate-type-constituents": "off",
+        "typescript/no-floating-promises": "off",
+        "typescript/no-for-in-array": "off",
+        "typescript/no-implied-eval": "off",
+        "typescript/no-misused-promises": "off",
+        "typescript/no-unsafe-unary-minus": "off",
+        "typescript/switch-exhaustiveness-check": "off"
       }
     }
   ]

@@ -3,7 +3,7 @@
 // Approvals) on the left; on the right, what the state puts there: with cards, the money at stake, the progress ring and
 // the band dots. Under both, a row for tools the check couldn't read.
 import type { ReactNode } from 'react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useUi } from '../../state/store'
 import { listWords } from '../../state/today'
 import type { CheckDot, ToolNotice } from '../../state/today-day'

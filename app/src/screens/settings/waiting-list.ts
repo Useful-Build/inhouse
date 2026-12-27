@@ -80,7 +80,7 @@ export function waitingList(d: WaitingDeps) {
     const decided = state.facts.find(f => f.key === key)
     set({ deciding: new Set(state.deciding).add(key) })
     const settled = () => { set({ facts: without(key) }) }
-    d.reviewMemory(key, rev, approved).then(
+    void d.reviewMemory(key, rev, approved).then(
       () => {
         settled()
         d.toast(doneWords(decided, approved))

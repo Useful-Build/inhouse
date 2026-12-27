@@ -27,6 +27,7 @@ export function refusalText(e: unknown, nameOf: (memberId: string) => string): s
     case REASON.modelOff: return 'Your team turned this model off. Pick another below and try again.'
     case REASON.draining: return 'Inhouse is restarting. Try again in a minute.'
     case REASON.waitingAnswer: return 'Its task is waiting for an answer from you first.'
+    default: break // No reason with words of its own: the code says why, below.
   }
   if (e.code === NOT_FOUND) return "This card isn't on Today any more."
   if (e.code === RATE_LIMITED) return 'Too many tasks at once. Try again in a minute.'

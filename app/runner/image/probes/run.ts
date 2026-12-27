@@ -1947,7 +1947,8 @@ async function probeHelpersOnResume() {
   const CAPS = 'caps=1,4,1,0,1,0,180000'
   record('helpers-resume.caps-first', (result(first, 1)?.text ?? '').includes(CAPS), `Bash saw ${shown(result(first, 1))}`)
   if (!cp || cp.mainEntries === 0) return record('helpers-resume.checkpoint', false, `no checkpoint to resume from: ${shown(first.events.filter((e) => e.type === 'checkpoint' || e.type === 'mirror_error'))}`)
-  const sessionId = (first.events.find((e) => e.type === 'started') as { sessionId?: string } | undefined)?.sessionId!
+  const sessionId = (first.events.find((e) => e.type === 'started') as { sessionId?: string } | undefined)?.sessionId
+  if (!sessionId) return record('helpers-resume.started', false, 'no sessionId in started event')
   const again = await startRun({
     chatId: 'p-helpers-resume',
     helpers,

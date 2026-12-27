@@ -123,7 +123,7 @@ export async function chartPng(card: HTMLElement): Promise<Blob> {
   const svgs = [...card.querySelectorAll('svg')].filter(svg => !skipped(svg) && svg.parentElement?.closest('svg') == null)
   const images = await Promise.all(svgs.map(svg => {
     const r = svg.getBoundingClientRect()
-    return r.width > 0 && r.height > 0 ? svgImage(svg, r.width, r.height).then(img => ({ img, r })) : null
+    return r.width > 0 && r.height > 0 ? svgImage(svg, r.width, r.height).then(img => ({ img, r })) : Promise.resolve(null)
   }))
   for (const drawn of images) if (drawn) ctx.drawImage(drawn.img, drawn.r.left - box.left - BLEED, drawn.r.top - box.top - BLEED)
 

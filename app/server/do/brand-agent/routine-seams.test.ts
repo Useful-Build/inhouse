@@ -133,7 +133,7 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
       }
       h.push(a.turnId, ev.checkpoint(2), ev.success(), released())
       await settle()
-      return (seen.get(a.turnId)?.[0]?.payload as { failedReads?: number }).failedReads ?? 0
+      return (seen.get(a.turnId)![0]!.payload as { failedReads?: number }).failedReads ?? 0
     }
     expect(await failedReads('k-s-kept', { failed: ['desk_search'] }, { worked: ['orders_search'] })).toBe(1)
     expect(await failedReads('k-s-again', { failed: ['desk_search'] }, { worked: ['desk_search'] })).toBe(0)
@@ -224,7 +224,7 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
     h.core.beforeStep = async step => { if (step === 'reserve') await gate.promise }
     const starting = ok(await submit(h, chatOf('k-start-1'), 'k-start-1')); await settle()
     h.clock.now += SEC
-    h.core.pause({ kind: 'person', memberId: 'm_admin' })
+    void h.core.pause({ kind: 'person', memberId: 'm_admin' })
     const atPause = h.clock.now
     gate.resolve(); await settle()
     h.clock.now += SEC
@@ -331,7 +331,7 @@ describe('B: a turn that already ended keeps its own outcome in the payload (#16
   it('done, then a pause before released: failure null', () => inSeams(async h => {
     const seen = captureEnds(h)
     const a = await doneThen(h, 'k-donep-01')
-    h.core.pause({ kind: 'person', memberId: 'm_admin' })
+    void h.core.pause({ kind: 'person', memberId: 'm_admin' })
     h.push(a.turnId, released())
     expect(seen.get(a.turnId)!.map(x => x!.payload)).toEqual([done('k-donep-01', a)])
   }))

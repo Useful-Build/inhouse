@@ -180,7 +180,8 @@ export function Library() {
     const prev = lastDelete
     const earlier = prev && useUi.getState().toasts.some(t => t.key === FILE_DELETE && t.undo === prev.undo) ? prev.ids : []
     const ids = [...earlier, ...gone]
-    const undo = () => { agent.restoreFiles(ids); clearToast() }
+    // A refused Undo has the agent's own notice, as a refused delete does.
+    const undo = () => { agent.restoreFiles(ids).catch((e: unknown) => console.warn('Inhouse: the change was not saved.', e)); clearToast() }
     lastDelete = { ids, undo }
     // U-17: "Deleted" once the delete is taken; a refusal has the agent's own notice instead.
     agent.deleteFiles(gone).then(() => showToast(`Deleted ${plural(ids.length)}`, { icon: 'delete', undo, key: FILE_DELETE }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
