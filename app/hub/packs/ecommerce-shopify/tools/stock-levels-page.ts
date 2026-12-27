@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, STOCK_INCOMING, STOCK_LEVELS_PAGE, VARIANT_GID } from '../documents'
-import { cap, capNullable, currencyExponent, enumValue, fail, money, PrecisionError, runQuery, within, zHasNext, zId, zInt, type Cut, type Money } from '../shape'
+import { cap, capNullable, currencyExponent, enumValue, fail, instant, money, PrecisionError, runQuery, within, zHasNext, zId, zInt, zInventoryPolicy, type Cut, type Money } from '../shape'
 
 const L = LIMITS.stock
 
@@ -14,7 +14,7 @@ type Input = z.infer<typeof input>
 export const stockLevelsPageParser = z.object({
   shop: z.object({ name: z.string(), currencyCode: z.string() }),
   nodes: z.array(z.object({
-    id: zId.regex(VARIANT_GID), sku: z.string().nullable(), title: z.string(), inventoryQuantity: zInt.nullable(),
+    id: zId.regex(VARIANT_GID), sku: z.string().nullable(), title: z.string(), createdAt: z.string(), inventoryQuantity: zInt.nullable(), inventoryPolicy: zInventoryPolicy,
     product: z.object({ title: z.string(), vendor: z.string(), status: z.string() }),
     inventoryItem: z.object({
       tracked: z.boolean(),
@@ -71,7 +71,7 @@ export function mapStockLevels(d: Data, i: Input, levels: number) {
     const vendor = v.product.vendor.trim()
     return [{
       id, sku: capNullable(cut, v.sku, CAPS.sku), product: cap(cut, v.product.title, CAPS.title), variant: cap(cut, v.title, CAPS.variantTitle), tracked,
-      available: v.inventoryQuantity ?? 0, incoming, vendor: vendor === '' || same(vendor, shop) ? null : cap(cut, vendor, CAPS.vendor), unitCost: costOf(unitCost, currency),
+      available: v.inventoryQuantity ?? 0, incoming, createdMs: instant(v.createdAt).ms, oversell: v.inventoryPolicy === 'CONTINUE', vendor: vendor === '' || same(vendor, shop) ? null : cap(cut, vendor, CAPS.vendor), unitCost: costOf(unitCost, currency),
     }]
   })
   return { currency, items, gone }
@@ -81,7 +81,7 @@ export const stockLevelsPage: ToolDef<Input> = {
   name: 'stock_levels_page',
   description:
     `Server only. Stock of up to ${L.variants} product variants by id: available and incoming units across their locations, whether stock is ` +
-    'tracked, the SKU and titles, the vendor (null when it is the shop itself) and the unit cost in minor units, with the shop\'s currency. ' +
+    'tracked, whether they sell at zero stock, when each was made, the SKU and titles, the vendor (null when it is the shop itself) and the unit cost in minor units, with the shop\'s currency. ' +
     `\`gone\` lists the ids that are deleted or archived. \`incoming\` is null for a variant at more locations than were read (${L.levels}; ` +
     `${L.fewer.map(f => `${f.levels} with at most ${f.variants} ids`).join('; ')}; ${L.allLevels} for one alone): ask for it with fewer others.`,
   mode: 'read',

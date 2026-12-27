@@ -1,5 +1,5 @@
-// The reorder plan from what is stored: the units each variant sold (`stock_sales_days`), its stock (`stock_levels`) and
-// what a person said about buying it (`product_supply`, whose word beats Shopify's). Nothing here calls the store, and a
+// The reorder plan from what is stored: the units each variant sold (`stock_sales_days`), its stock (`stock_levels`), the
+// days it was seen sold out (`stock_out_days`) and what a person said about buying it (`product_supply`, whose word beats Shopify's). Nothing here calls the store, and a
 // day or a level nobody read makes the whole read null: never a plan from part of it.
 import type { Money } from '../../shared/contract/common.ts'
 import { SOLD_DAYS, paceMayBeLow, plusDays } from '../../shared/reorder.ts'
@@ -37,7 +37,7 @@ export interface StockedVariant extends StockedItem {
 /** The brand's local date the reads count from, every variant sold in the 14 days before it that is still for sale, and our open purchase orders. */
 export interface StockRead { today: string; variants: StockedVariant[]; orders: OpenOrder[] }
 
-interface LevelRow { variant_id: string; gone: number; sku: string | null; title: string; tracked: number; available: number; incoming: number; vendor: string | null; unit_cost_minor: number | null; currency: string; read_at_ms: number }
+interface LevelRow { variant_id: string; gone: number; sku: string | null; title: string; tracked: number; available: number; incoming: number; vendor: string | null; unit_cost_minor: number | null; currency: string; read_at_ms: number; created_ms: number | null }
 
 /**
  * The stock as read for `today`, or null when a closed day of its window or the stock of a variant it sold wasn't read.
@@ -49,13 +49,15 @@ export async function stockRead(db: D1Database, tz: string, today: string, since
   const sold = soldUnits(days)
   const byDay = unitsOf(days)
   const ids = JSON.stringify([...sold.keys()])
-  const [levels, facts] = await db.batch([
+  const [levels, facts, outs] = await db.batch([
     db.prepare('SELECT * FROM stock_levels WHERE variant_id IN (SELECT value FROM json_each(?)) AND read_at_ms >= ?').bind(ids, sinceMs),
     db.prepare('SELECT variant_id, fact, value_json, set_by, set_at_ms FROM product_supply WHERE variant_id IN (SELECT value FROM json_each(?))').bind(ids),
-  ]) as [D1Result<LevelRow>, D1Result<{ variant_id: string; fact: SupplyFact; value_json: string; set_by: string; set_at_ms: number }>]
+    db.prepare('SELECT variant_id, local_date FROM stock_out_days WHERE local_date >= ? AND variant_id IN (SELECT value FROM json_each(?))').bind(plusDays(today, -SOLD_DAYS), ids),
+  ]) as [D1Result<LevelRow>, D1Result<{ variant_id: string; fact: SupplyFact; value_json: string; set_by: string; set_at_ms: number }>, D1Result<{ variant_id: string; local_date: string }>]
   if (levels.results.length < sold.size) return null
   const saved = new Map<string, StockedVariant['saved']>()
   for (const f of facts.results) saved.set(f.variant_id, { ...saved.get(f.variant_id), [f.fact]: { value: JSON.parse(f.value_json), by: f.set_by, atMs: f.set_at_ms } })
+  const soldOut = new Set(outs.results.map(o => `${o.variant_id} ${o.local_date}`))
   const orders = await openOrders(db, tz, today, sinceMs)
   return {
     today, orders,
@@ -63,10 +65,16 @@ export async function stockRead(db: D1Database, tz: string, today: string, since
       const own = saved.get(l.variant_id) ?? {}
       const said = <T>(fact: SupplyFact, shopify: T | null): T | null => (own[fact]?.value as T | undefined) ?? shopify
       const { ordered, overdue } = onOrder(orders, l.variant_id, today)
+      // The days it could sell, and whether it did: a day with a sale counts whatever else is known of it.
+      const madeOn = l.created_ms === null ? null : checkDay(tz, l.created_ms)
+      const soldOn = days.flatMap((d, i) => {
+        const sale = l.variant_id in byDay[i]!
+        return sale || ((madeOn === null || d.local_date >= madeOn) && !soldOut.has(`${l.variant_id} ${d.local_date}`)) ? [sale] : []
+      })
       return {
         variantId: l.variant_id, sku: l.sku, title: l.title, tracked: l.tracked === 1, readAtMs: l.read_at_ms, saved: own,
-        stock: { sold: sold.get(l.variant_id)!, available: l.available, incoming: l.incoming, ordered }, ...(overdue === null ? {} : { overdue }),
-        ...(l.tracked === 1 && paceMayBeLow(byDay.map(units => l.variant_id in units), l.available) ? { paceLow: true as const } : {}),
+        stock: { sold: sold.get(l.variant_id)!, available: l.available, incoming: l.incoming, ordered, ...(soldOn.length < SOLD_DAYS ? { days: soldOn.length } : {}) }, ...(overdue === null ? {} : { overdue }),
+        ...(l.tracked === 1 && paceMayBeLow(soldOn, l.available) ? { paceLow: true as const } : {}),
         supply: {
           supplier: said('supplier', l.vendor), deliveryDays: said('delivery_days', null), minOrder: said('min_order', null), packSize: said('pack_size', null),
           unitCost: said<Money>('unit_cost', l.unit_cost_minor === null ? null : { minor: l.unit_cost_minor, currency: l.currency }),
