@@ -4,7 +4,7 @@
 /** The kinds of secret a name's value is. */
 export type NameKind = 'oauth' | 'bearer' | 'cookie' | 'credential'
 
-const norm = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '')
+export const normalizedName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** Names whose value is an OAuth secret, normalized (`access_token`, `accessToken` and `ACCESS-TOKEN` are all `accesstoken`). */
 export const OAUTH_NAMES: ReadonlySet<string> = new Set(['accesstoken', 'refreshtoken', 'idtoken', 'clientsecret', 'codeverifier'])
@@ -14,19 +14,41 @@ const CURSOR_NAMES = new Set(['pagetoken', 'nextpagetoken', 'prevpagetoken', 'pr
 /** A name that ends in one of these words, normalized, holds a credential (`db_password`, `X-Shopify-Access-Token`, `PHPSESSID`). */
 export const CREDENTIAL_WORDS: readonly string[] = [
   'token', 'secret', 'password', 'passwd', 'passphrase', 'credential', 'credentials', 'apikey', 'privatekey', 'secretkey',
-  'secretaccesskey', 'signingkey', 'encryptionkey', 'masterkey', 'sessionkey', 'sessionid', 'sessid',
+  'secretaccesskey', 'signingkey', 'encryptionkey', 'masterkey', 'sessionkey', 'sessionid', 'sessid', 'accesskey', 'accountkey',
 ]
 const CREDENTIAL_END = new RegExp(`(?:${CREDENTIAL_WORDS.join('|')})$`)
 
 /** The kind of secret a field or parameter with this name holds, in any case and in snake, kebab or camel case. */
 export function credentialKind(name: string): NameKind | null {
-  const n = norm(name)
+  const n = normalizedName(name)
   if (OAUTH_NAMES.has(n)) return 'oauth'
   if (n.endsWith('authorization')) return 'bearer'
   if (/cookies?$/.test(n)) return 'cookie'
   if (CURSOR_NAMES.has(n)) return null
   return n === 'pass' || CREDENTIAL_END.test(n) ? 'credential' : null
 }
+
+/** A name too ordinary to hide every value of: `min` is the shortest value taken, `paths` whether a path counts. */
+export interface SoftName {
+  min: number
+  paths: boolean
+}
+
+// Exact names only: `max_tokens` and `input_tokens` are counts.
+const SOFT_NAMES = new Set(['tokens', 'secrets', 'apikeys', 'auth', 'bearer', 'jwt'])
+// `STRIPE_KEY`: an environment variable's spelling, as `sortKey` and `cache-key` are ordinary.
+const ENV_KEY = /^-*(?:[A-Z0-9]+_){1,8}KEY$/
+
+export function softName(name: string): SoftName | null {
+  const n = normalizedName(name)
+  // `PWD` is also the shell's working directory.
+  if (n === 'pwd') return { min: 6, paths: false }
+  if (SOFT_NAMES.has(n)) return { min: 6, paths: true }
+  return n === 'sig' || n.endsWith('signature') || ENV_KEY.test(name) ? { min: 16, paths: true } : null
+}
+
+/** Whether a soft name's value looks like a secret. */
+export const softSecret = (v: string, { min }: SoftName): boolean => v.length >= min && /[A-Za-z]/.test(v) && /[0-9]/.test(v)
 
 // `code` and `state` are also an order's discount code, an error code and a US state, so their values go only in an
 // OAuth context: a sibling only OAuth uses (`redirect_uri`, `client_id`, `grant_type`, a PKCE field...), an authorize,
@@ -38,7 +60,7 @@ export function credentialKind(name: string): NameKind | null {
 // object (in text, the stretch between braces), that holds the name.
 const OAUTH_SIGNS = new Set(['redirecturi', 'clientid', 'granttype', 'codechallenge', 'responsetype', ...OAUTH_NAMES])
 export const isCodeOrState = (name: string): boolean => {
-  const n = norm(name)
+  const n = normalizedName(name)
   return n === 'code' || n === 'state'
 }
 const looksRandom = (v: string): boolean =>
@@ -50,7 +72,7 @@ export function oauthContext(names: Iterable<readonly [name: string, value: unkn
   let code = false
   let state = false
   for (const [name, value] of names) {
-    const n = norm(name)
+    const n = normalizedName(name)
     for (const sign of OAUTH_SIGNS) if (n.endsWith(sign)) return true
     if (n.endsWith('code') && typeof value === 'string' && looksRandom(value) && (callback || value.includes('/'))) code = true
     if (n.endsWith('state')) state = true

@@ -381,6 +381,7 @@ const halfFormed = fc.constantFrom(
   'code=', 'state=', 'Bearer ', 'Authorization: ', 'authorization:"Basic ', 'sk-', 'sk-ant-', 'ghp_', 'eyJ', 'eyJabcd.eyJabcd.',
   '-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----', '"access_token":"', '\\"id_token\\":\\"', 'access_token=',
   'password: ', 'Cookie: ', 'https://u:', '%3D', '%26', '%25', '\\n', '\\"', 'redirect_uri=', '/callback?',
+  'auth=', 'tokens: ', 'sig=', 'STRIPE_KEY=', 'pwd=', '--token ', '--password ', 'mysql -p', 'cookie=', '; a=', 'Authorization: Bearer\n', 'https://', '@',
   '[secret:oauth]', '[secret:jwt]', '[secret:bearer]', '[secret:known]', '[secret:', ']', '[', 'AKIA', 'xoxb-', 'shpat_', '&', '=', '"', '\\', ',',
 )
 const messy = fc
