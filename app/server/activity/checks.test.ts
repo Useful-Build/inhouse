@@ -1,7 +1,7 @@
 // The writers' rules without a database, the pure part. Ways it can fail, written down first:
 //  1. a field the template doesn't declare (or an inherited key such as toString), a missing field, a value with a
 //     capital, a space, an @ or an m_ prefix, a negative or fractional count gets through;
-//  2. a table row carries a name slot;
+//  2. a template names a slot nobody fills (a field it doesn't declare), or a table row carries a name slot;
 //  3. an activity line with a missing actor or subject, the wrong source, or a notice with a wrong audience
 //     pair gets through;
 //  4. a body is accepted on a template that doesn't allow one, missing where it's required, or over its maximum
@@ -62,6 +62,8 @@ describe('the tables (failure 2)', () => {
   const slotsOfRow = (texts: string[]) => new Set(texts.flatMap(slotsOf))
   it('every activity row fills only declared field slots, actor and subject; none declares a name slot', () => {
     for (const [id, t] of Object.entries(ACTIVITY_TEMPLATES)) {
+      const allowed = new Set([...Object.keys(t.fields), 'actor', 'subject'])
+      for (const s of slotsOfRow([t.text, t.why, t.result, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
       for (const f of Object.keys(t.fields)) expect(['name', 'person', 'member', 'email', 'routine_name', 'title'], `${id}.${f}`).not.toContain(f)
     }
   })
@@ -110,16 +112,21 @@ describe('checkActivity (failure 3)', () => {
 })
 
 describe('checkNotice (failures 3 and 4)', () => {
-  // A kind that needs a body, with its maximum, and one that may go without, as literal lists.
-  const NEEDS: Record<string, number> = { notify_message: 3122 }
-  const MAY = ['approval_sent']
+  // The kinds that carry a body and their maximums, as literal lists: the ones that need it, then the ones that may go without.
+  const NEEDS: Record<string, number> = {
+    notify_message: 3122, notify_report: 3122, notify_chat_message: 3122, notify_chat_report: 3122, notify_routine_message: 3122, notify_routine_report: 3122,
+    job_stopped: 300, memory_decided: 2400,
+  }
+  const MAY = ['approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired', 'restore_reconciled', 'question_waiting', 'question_closed', 'spend_alert']
   const table = NOTICE_TEMPLATES
   const base: NoticeInput = { id: 'n1', audience: 'team', template: 'morning_check_found', fields: { items: 2 }, icon: 'x', link: { to: 'page', page: 'today' }, atMs: 1 }
 
   it('accepts a body exactly on the listed kinds, at the maximum, and refuses it everywhere else', () => {
-    for (const template of [...Object.keys(NEEDS), ...MAY, 'morning_check_found']) {
+    for (const template of Object.keys(table)) {
       const max = NEEDS[template] ?? (MAY.includes(template) ? 300 : undefined)
-      const n: NoticeInput = { ...base, template, fields: template === base.template ? base.fields : {} }
+      // Each declared field at a valid value: a count of 1, a fixed code `x`, a routine's id.
+      const fields = Object.fromEntries(Object.entries(table[template]!.fields).map(([k, type]) => [k, type === 'number' ? 1 : type === 'routine' ? 'rt_a' : 'x']))
+      const n: NoticeInput = { ...base, template, fields, ...(template.startsWith('notify_chat_') ? { personId: 'm_dana' } : {}) }
       if (max !== undefined) {
         expect(() => checkNotice(table, { ...n, body: 'a'.repeat(max) }), template).not.toThrow()
         expect(() => checkNotice(table, { ...n, body: 'a'.repeat(max + 1) }), template).toThrow(/code points/)

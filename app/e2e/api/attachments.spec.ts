@@ -129,6 +129,14 @@ test('HTML is kept with the no-network CSP stamped in and SVG cleaned; a GIF and
     // Never with its own type from a chat either: nothing can show it as a page or a picture from route 41.
     expect(got.headers['content-type'], name).toBe('application/octet-stream')
   }
+  const gif = await upload(request, dana, chatId, 'anim.gif', 'GIF89a')
+  expect(gif.status, gif.text).toBe(400)
+  expect(gif.json.error.code).toBe('invalid')
+  for (const name of ['a/b.csv', '', 'x'.repeat(201) + '.csv']) {
+    const r = await upload(request, dana, chatId, name, 'a,1\n')
+    expect(r.status, `name ${JSON.stringify(name.slice(0, 20))}: ${r.text}`).toBe(400)
+    expect(r.json.error.code).toBe('invalid')
+  }
   const noHeader = await call(request, dana, 'POST', `/api/chats/${chatId}/attachments`, { bytes: Buffer.from('a,1\n') })
   expect(noHeader.status, noHeader.text).toBe(400)
   expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items.map((i: { name: string }) => i.name).sort()).toEqual(['page.html', 'pic.svg'])
