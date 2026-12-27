@@ -59,10 +59,11 @@ const chats: List<'chat'> = {
     'presses Try again': a => { for (const c of startedIn(a).list()) startedIn(a).again(c.id) },
   },
   shown: a => chatEntries(a.read(), startedIn(a).list(), a.getSnapshot()).map(c => ({ id: c.id, says: `"${c.title}"${c.pinned ? ', pinned' : ''}` })),
-  // A chat started here that no answer ever told of stays listed, whatever the server has: the next message in it starts it again.
-  truth: (recs, a, heard) => [
+  // A chat started here that no answer ever told of stays listed, whatever the server has: the next message in it starts it
+  // again. After only a read that may have been dropped, the app's own mark (`made`) says whether it was.
+  truth: (recs, a, heard, unsure) => [
     ...live(recs).map(r => ({ id: r.id, says: `"${r.text}"${r.on ? ', pinned' : ''}` })),
-    ...startedIn(a).list().filter(c => !heard.has(c.id)).map(c => ({ id: c.id, says: `"${c.title}"` })),
+    ...startedIn(a).list().filter(c => !heard.has(c.id) || (unsure?.has(c.id) && !c.made)).map(c => ({ id: c.id, says: `"${c.title}"` })),
   ],
 }
 

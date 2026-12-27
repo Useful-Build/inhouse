@@ -98,7 +98,7 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
       const { id, says } = s
       const before = shown.get(id) ?? 0
       const mine = pressing || server.out.some(o => o.id === id) || waits(pressed.get(id)) ? pressed.get(id) : undefined
-      if (mine && !mine.answered && server.readArrived && !server.unstarted.has(id) && !list.readsMayGoBack && says === mine.was && says !== mine.now && !revsOf(id, says).some(r => r > mine.rev)) broken ??= wrong(`A read put ${server.name(id)} back to ${says} while this tab's change is on its way.`)
+      if (mine && !mine.answered && server.readArrived && !list.readsMayGoBack && says === mine.was && says !== mine.now && !revsOf(id, says).some(r => r > mine.rev)) broken ??= wrong(`A read put ${server.name(id)} back to ${says} while this tab's change is on its way.`)
       // A list that shows no revision: the first from `before` on that says this, or else the last one that did.
       const revs = s.rev === undefined && !mine ? revsOf(id, says) : []
       const rev = s.rev ?? revs.find(r => r >= before) ?? revs.at(-1) ?? before
@@ -114,7 +114,8 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
       for (const o of server.answered.splice(0)) {
         server.out.splice(server.out.indexOf(o), 1)
         const last = pressed.get(o.id)
-        if (last?.words === o.words) last.answered = true
+        // A record whose start failed is on screen again, to be started once more, whatever else was asked for it before.
+        if (last && (last.words === o.words || o.failedStart)) last.answered = true
       }
       look()
     }
@@ -125,7 +126,7 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
   const quiet = async (newestFirst = false) => { for (let n = 0; server.next(newestFirst ? -1 : 0, 'answered'); n++) { if (n > 500) throw wrong('It never goes quiet.'); await settled() } }
   const same = (side: (says: string) => boolean) => {
     const say = (all: { id: string; says: string }[]) => all.filter(s => side(s.says)).map(s => `${server.name(s.id)}: ${s.says}`).sort()
-    try { expect(say(list.shown(agent))).toEqual(say(list.truth(server.recs, agent, server.heard))) } catch (e) { throw wrong(`At the end the tab doesn't show what the server has.\n${(e as Error).message}`) }
+    try { expect(say(list.shown(agent))).toEqual(say(list.truth(server.recs, agent, server.heard, server.unsure))) } catch (e) { throw wrong(`At the end the tab doesn't show what the server has.\n${(e as Error).message}`) }
   }
 
   const stop = agent.subscribe(look)
@@ -200,13 +201,20 @@ async function play(list: List, { booting, readsFail, drops, rounds }: Story): P
   } finally { stopLive(); stop(); agent.disconnect() }
 }
 
+const PASSES = { do: 'time passes', pick: 0, fate: 'answered' } as const
 /** Stories that found a fault in the client, fixed since: always played, before the drawn ones. */
 const FIXED: { [L in keyof typeof LISTS]?: Story[] } = {
   // The page's read failed and was asked again: a line forgotten behind another save came back until that forget was saved.
   memory: [{ booting: false, readsFail: true, drops: false, rounds: [{ newestFirst: false, steps: [
-    { do: 'page', page: 0, record: 0, slow: false, fate: 'answered' }, { do: 'time passes', pick: 0, fate: 'fails' }, { do: 'time passes', pick: 0, fate: 'answered' },
+    { do: 'page', page: 0, record: 0, slow: false, fate: 'answered' }, { ...PASSES, fate: 'fails' }, PASSES,
     { do: 'page', page: 0, record: 0, slow: false, fate: 'answered' },
     { do: 'here', write: 1, record: 'the same', n: 0, slow: false, fate: 'answered' }, { do: 'here', write: 0, record: 'the same', n: 0, slow: false, fate: 'answered' },
+  ] }] }],
+  // A read left before a save and landed after it. It was dropped, but the next change, refused, went back to what it said.
+  settings: [{ booting: false, readsFail: false, drops: false, rounds: [{ newestFirst: false, steps: [
+    { do: 'page', page: 0, record: 0, slow: true, fate: 'answered' }, { do: 'here', write: 0, record: 'the same', n: 0, slow: false, fate: 'answered' },
+    PASSES, PASSES, PASSES, PASSES, PASSES,
+    { do: 'here', write: 0, record: 'the same', n: 0, slow: true, fate: 'fails' },
   ] }] }],
 }
 

@@ -57,9 +57,12 @@ export interface List<R extends RefreshList = RefreshList> {
   /** A delete of what is deleted, or a restore of what is live: 404 when this isn't given. */
   repeats?: 'change nothing' | 'conflict'
   shown: (agent: HttpAgent) => Shown[]
-  /** What a tab in step with the server shows. */
-  truth: (recs: readonly Rec[], agent: HttpAgent, heard: ReadonlySet<string>) => Omit<Shown, 'rev'>[]
+  /** What a tab in step with the server shows, by what it was told of (`ModelServer.heard`, `unsure`). */
+  truth: (recs: readonly Rec[], agent: HttpAgent, heard: ReadonlySet<string>, unsure?: ReadonlySet<string>) => Omit<Shown, 'rev'>[]
 }
+
+/** A write this tab sent, for one record. `failedStart`: it was to make the record, and wasn't answered with it. */
+export interface Sent { id: string; words: string; failedStart?: true }
 
 /** How a request ends: answered, refused for a fault of the server's, or lost on the way there or on the way back. */
 export type Fate = 'answered' | 'fails' | 'lost on the way there' | 'lost on the way back'
@@ -97,11 +100,13 @@ export class ModelServer {
   private open = false
   /** The records some answer told the tab of. */
   readonly heard = new Set<string>()
+  /** Those only a read that a write of this tab crossed told it of: the client drops most of these reads. */
+  readonly unsure = new Set<string>()
   /** This tab's sent writes, one entry a record, until the answer is in or lost (then in `answered`, for the caller to take off). */
-  readonly out: { id: string; words: string }[] = []
-  readonly answered: { id: string; words: string }[] = []
-  /** The records whose start here failed. The tab keeps one on screen, to be started again, whatever else was asked for it. */
-  readonly unstarted = new Set<string>()
+  readonly out: Sent[] = []
+  readonly answered: Sent[] = []
+  /** How many of this tab's writes are over. */
+  private finished = 0
   /** A read failed: the tab keeps what it shows until its next notice or catch-up, by design. */
   readFailed = false
   /** Requests the model has no answer for. The client would take one for being offline, so the test fails on them. */
@@ -153,11 +158,12 @@ export class ModelServer {
       const one = body.ifRev ?? url.searchParams.get('ifRev')
       const asked = id !== '' ? [id] : typeof body.id === 'string' ? [body.id] : (body.ids as string[] | undefined) ?? items.map(i => i.id)
       const revs = asked.map(a => items.find(i => i.id === a)?.ifRev ?? (one === null || one === undefined ? null : Number(one)))
-      const sent = asked.map(a => ({ id: a, words: w.words(body) }))
+      const sent = asked.map((a): Sent => ({ id: a, words: w.words(body) }))
       this.out.push(...sent)
       return this.send(`this tab's "${w.words(body)}" of ${asked.map(a => this.name(a)).join(' and ')}`, false, () => this.write(w, asked, revs, body), ok => {
+        this.finished++
+        if (w.makes && !ok) for (const s of sent) s.failedStart = true
         this.answered.push(...sent)
-        if (w.makes) for (const a of asked) if (ok) this.unstarted.delete(a); else this.unstarted.add(a)
       })
     }
     const known = this.rest[`${method} ${path}${url.search}`]
@@ -168,6 +174,7 @@ export class ModelServer {
   private send(words: string, read: boolean, handle: () => Response, over: (ok: boolean) => void = () => {}): Promise<Response> {
     return new Promise((resolve, reject) => {
       const lost = () => { over(false); reject(new TypeError('fetch failed')) }
+      const { finished } = this
       this.pending.push((drawn, slow) => {
         const line = slow ? this.late : this.pending
         const fate = read && !this.readsFail ? 'answered' : drawn
@@ -176,8 +183,17 @@ export class ModelServer {
         const answer = fate === 'fails' ? json(500, { error: { code: 'unknown' } }) : handle()
         this.log.push(`the server answers ${words} with ${answer.status}`)
         if (fate === 'lost on the way back') line.push(() => { this.log.push(`the answer to ${words} is lost`); lost() })
-        else line.push(() => { this.log.push(`the answer to ${words} arrives (${answer.status})`); this.readArrived = read; void answer.clone().text().then(t => { for (const r of this.recs) if (t.includes(`"${r.id}"`)) this.heard.add(r.id) }); over(answer.ok); resolve(answer) })
+        else line.push(() => { this.log.push(`the answer to ${words} arrives (${answer.status})`); this.readArrived = read; this.hears(answer.clone(), !read || (this.finished === finished && this.out.length === 0)); over(answer.ok); resolve(answer) })
       })
+    })
+  }
+
+  private hears(answer: Response, surely: boolean): void {
+    void answer.text().then(t => {
+      for (const { id } of this.recs) if (t.includes(`"${id}"`)) {
+        if (surely) this.unsure.delete(id); else if (!this.heard.has(id)) this.unsure.add(id)
+        this.heard.add(id)
+      }
     })
   }
 
