@@ -15,6 +15,7 @@ import { fmtDay } from '../lib/format'
 import { intent } from '../lib/intent'
 import { useResetOnRestore } from '../lib/use-reset-on-restore'
 import { preloadPage } from '../shell/page-chunks'
+import { rememberTrigger } from '../ui/dialogs'
 import { SLACK_KEY, toolRoute } from '../shell/tool-route'
 import { display } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
@@ -112,10 +113,15 @@ export function Tools() {
       showToast(removedText(r.name, revoked || !signedIn), revoked || !signedIn ? undefined : { icon: 'info', tier: 'stays' })
     } catch { /* told by the agent's notice: every code tells one */ } finally { setBusy(null) }
   }
+  const openConnect = (connectKey: string, connectEntry = '') => {
+    // The loading dialog can take focus before the real dialog claims its trigger.
+    rememberTrigger()
+    go('connect', { connectKey, connectEntry })
+  }
   const act = (r: NotConnected) => {
     const does = r.action?.does
-    if (does === 'resume') go('connect', { connectKey: r.key.slice('mcp:'.length) })
-    else if (does === 'catalog') go('connect', { connectKey: '', connectEntry: r.key })
+    if (does === 'resume') openConnect(r.key.slice('mcp:'.length))
+    else if (does === 'catalog') openConnect('', r.key)
     else if (does === 'signin') void connect(r.key)
   }
 
@@ -125,7 +131,7 @@ export function Tools() {
       <div className={cn('mt-5.5 flex gap-2.5', byAddress && 'flex-wrap')}>
         <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
         {byAddress && (
-          <Button variant="outline" size="lg" {...intent(() => preloadPage('connect'))} onClick={() => go('connect', { connectKey: '', connectEntry: '' })}>
+          <Button variant="outline" size="lg" {...intent(() => preloadPage('connect'))} onClick={() => openConnect('')}>
             <Icon name="link" size={18} />Connect a tool
           </Button>
         )}
