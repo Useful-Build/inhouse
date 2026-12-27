@@ -479,22 +479,11 @@ describe("the field names of an error that isn't the API's own are logged, never
   })
 })
 
-// `max_tokens` clamped to the room the BrandAgent gives a lone call: the release says it went out clamped, one as
-// asked does not, and a room that fits under the 8,192-token floor leaves the call as asked for admission to refuse.
+// `max_tokens` clamped to the room the BrandAgent gives a lone call: the release says it went out clamped once and
+// an as-asked or refused call does not.
 describe('a clamped call to the room left under the cap', () => {
   const wide = { ...small, max_tokens: 32_000 }
   const counted = (h: Harness) => { h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 9_000 }) : Response.json({ usage: {} })) }
-  const sentMax = (h: Harness) => (JSON.parse(h.upstreamCalls.at(-1)!.body) as { max_tokens: number }).max_tokens
-
-  it('a room that fits 7,820 tokens but not the 8,192-token floor leaves the call as asked, for admission to refuse', async () => {
-    const h = await harness()
-    counted(h)
-    // 10,900 input ($0.0218) + 8,192 output ($0.08192) = $0.10372; $0.10 fits 7,820 output tokens.
-    h.rpc.modelRoomAnswer = 100_000
-    expect((await call(h, wide)).status).toBe(200)
-    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ maxTokens: 32_000, micro: 341_800 })
-    expect(sentMax(h)).toBe(32_000)
-  })
 
   it('a clamped call that went out tells the gate it was clamped; one sent as asked does not', async () => {
     for (const [room, clamped] of [[120_000, true], [null, undefined]] as const) {

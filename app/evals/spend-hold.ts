@@ -39,7 +39,7 @@ const models = CATALOG.map(m => {
       inputTokens: input,
       // Raw worst cases (what the hold prices). One call as the CLI asks it (max_tokens clamped to 32,000 by the gate).
       call: usd(call),
-      // The same call at the clamp's 8,192-token floor.
+      // The same call at the clamp's 2,048-token floor.
       callAtFloor: usd(floor),
       // The same call with web search on (`MAX_SEARCH_USES` uses at `SEARCH_INPUT_ALLOWANCE` each, plus their fees). Never clamped.
       callWithSearch: usd(withSearch),
@@ -52,7 +52,7 @@ const models = CATALOG.map(m => {
       minBalanceWithClamp: usd(minBalance(Math.min(call, floor))),
       minBalanceWithSearch: usd(minBalance(withSearch)),
       // With $0.60 of room (the house cap's last 6%): the max_tokens the call is sent with (32,000 when it fits as asked,
-      // clamped when it doesn't), or null when even 8,192 doesn't fit and the call is refused.
+      // clamped when it doesn't), or null when even 2,048 doesn't fit and the call is refused.
       maxTokensAt60Cents: call <= 600_000 ? MAX_OUTPUT_TOKENS : clampMaxTokens(price, STANDARD, { inputTokens: input, rate: 'cacheWrite5m', searchUses: 0 }, MAX_OUTPUT_TOKENS, MIN_CLAMPED_OUTPUT_TOKENS, 600_000),
     }
   })

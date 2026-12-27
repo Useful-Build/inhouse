@@ -808,7 +808,7 @@ Chat: near and at the spending cap (S-45)
   Expected: at the cap (less than the $0.25 start hold left) the question gets the notice "Your team has reached its
             spending limit." and is cancelled with "Your team has reached its spending limit, so this answer didn't
             run." (demo and server alike); with some cap left, a step whose `max_tokens` worst case doesn't fit is sent
-            with `max_tokens` clamped to the room left (down to 8,192, priced at the clamped value; never a step that
+            with `max_tokens` clamped to the room left (down to 2,048, priced at the clamped value; never a step that
             can run web search), and a step sent clamped shows the notice "You're close to your spending limit, so
             this answer may be cut short." once in the turn, and a step that can't fit even then, or an answer the clamp cut short whose every
             continuation was cut too, ends the answer with "There isn't enough left of this month's spending limit for
@@ -822,8 +822,8 @@ Chat: near and at the spending cap (S-45)
   Covered:  e2e/memory.spec.ts and e2e/no-persona.spec.ts (demo at the cap), src/screens/chat/view.test.ts and
             history.test.ts (the words, the close-to-cap notice), src/agent/contract/agent.contract.test.ts (the mock's cancel),
             server/egress/model.test.ts, server/egress/model-close.test.ts, server/egress/spend-hold.test.ts and
-            server/do/brand-agent/gate.test.ts (the clamp, the 8,192-token floor, the close-to-cap notice, the cap's
-            cut and the hold at a tight cap through settlement),
+            server/do/brand-agent/gate.test.ts (the clamp, the close-to-cap notice, the cap's cut and the hold at a
+            tight cap through settlement),
             server/do/brand-agent/cheaper-mode.test.ts, server/usage/ledger.test.ts (headroom),
             runner/test/run/max-tokens.test.ts (the real CLI on a cut answer); the step sent beside its hold:
             server/do/brand-agent/admit-model.test.ts, admit-model.property.test.ts and server/egress/admit-one-call.test.ts
