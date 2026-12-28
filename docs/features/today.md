@@ -791,29 +791,34 @@ Today: the day's picks (morning check v2)
 Today: last week's line on Mondays, and Results
   Path:     Today on a Monday -> "Open Results"; Activity -> Results; the command palette; `#/results`;
             `GET /api/results?period=2026-12` or `week-<Monday>` (route 190)
-  Selector: `[data-last-week]`; `[data-results-sentence]` (its numbers are buttons), `[data-results-period]`, buttons
-            "Earlier month" and "Next month" (or week), radiogroup "Show a month or a week", regions "The other fixes" and
+  Selector: `[data-last-week]`; `[data-results-sentence]` (the page's one line), `[data-results-figures]` with
+            `[data-results-figure=found|approved|done|held]` (a button only when it has records), `[data-results-period]`, buttons
+            "Earlier month" and "Next month" (or week), radiogroup "Show a month or a week", regions "Fixes to look at" and
             "Money on your records", the proof's dialog `[data-results-proof]` with `[data-results-row]`
   Expected: on the brand's Monday, once Today's lists are in and setup is done, one line in the date's row says what last week came to
             and how the fixes of the week before held ("Last week: 6 problems found, 8 changes made, 4 of 5
-            earlier fixes held."); it takes no height, so the cards never move for it; nothing to say shows no line. Results is one sentence for a
-            month (this one first) or a week (last week first): problems found, changes approved and gone through, and of the fixes
-            whose 7 days are over, how many had held. Each number opens the records it counts: a problem opens the
+            earlier fixes held."); it takes no height, so the cards never move for it; nothing to say shows no line. Results shows a
+            month (this one first) or a week (last week first) as one line, four figures and two lists. The line is the first of these
+            that's true: fixes came back, changes didn't happen, changes need a check, every fix held, every change went through,
+            changes are on the way, problems found, no new problems. The figures are problems found, changes approved, went
+            through, and of the fixes whose 7 days are over, how many held ("Too early" before any are). Each figure with records
+            opens them; a zero is plain text. Under them, "Fixes to look at" lists the fixes that didn't hold with a badge ("Came
+            back", "Check after Nov 19" or "Can't tell"), and "Money on your records" lists each kind of money. A problem opens the
             check that found it, a change the asker's own task, a fix its starter's task or the check that settles it.
-            "You approved" only when every yes was this person's, else "Your team approved". The server counts it all from stored records, never an
+            "by you" only when every yes was this person's, else "by your team". The server counts it all from stored records, never an
             estimate: a problem is one kind from its first find until a check that read its area doesn't find it; a change
             counts record by record and only on a person's yes (a standing permission's is no one's yes), and a connected tool's read that
             asked first is no change; a fix counts from when all its changes had gone through, whatever its task
             changes later (`today_fixes.fixed_at_ms`), and never for a purchase order (its stock is on the way) or while it has orders on hold: those
             count only as changes; it held when
             the first check after its 7 days, and none before it, found the records it started from again, else it came back, is too early, or can't
-            be told (`server/results/results.ts`); when a team's rule left some of its kind out of the checks that would have told and none of them found it, it reads
-            "Left out by your rule." and isn't counted among the fixes that could have held; money is only what a change that went out carried, per currency, never summed across them. A
+            be told (`server/results/results.ts`); when a team's rule left some of its kind out of the checks that would have told and none of them found it, its row says
+            a rule left some out and it isn't counted among the fixes that could have held; money is only what a change that went out carried, per currency, never summed across them. A
             card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done, and so do the changes a stopped batch moved to a new card, until a person says yes to them there or on a later card. The arrows stop at the first
             check's month and at today; a period with no check says so
   Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
             server/today/fix-close.test.ts (what counts as a fix),
-            src/screens/results/words.property.test.ts (the sentence against its lists, the periods, the demo's sample),
+            src/screens/results/words.property.test.ts (the figures against their lists, the line, the periods, the demo's sample),
             e2e/results.spec.ts, e2e/api/matrix.spec.ts (route 190), e2e/states.ts `act-results`
   Gaps:     a read approved before 22 December 2026 carries no mark, so it still counts as a change; a fix whose outcome had moved on
             before migration 0945 stays out of Results, as does one from before it whose line now shows an order held later, and one the

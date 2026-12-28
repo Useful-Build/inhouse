@@ -49,36 +49,83 @@ export const heldOf = (r: ResultsAnswer): ResultsFix[] => r.fixes.filter(isHeld)
 export const moneyKey = (m: { what: string; currency: string }) => `${m.what} ${m.currency}`
 
 const s = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many)
-/** A piece of the sentence: plain words, or a number that opens its records. */
-export type Piece = string | { proof: Proof; text: string }
 
-/** The page's one sentence. `me`: "You approved" only when every yes was this person's. */
-export function sentence(r: ResultsAnswer, me: string, d: Display): Piece[] {
+/** Nothing was read, so the page has no figures to show. */
+export const nothingRan = (r: ResultsAnswer): boolean => r.checks === 0 && r.found.length === 0 && r.changes.approved === 0 && r.fixes.length === 0
+
+/** The page's one line: the most pressing thing that's true. */
+export function headline(r: ResultsAnswer, d: Display): string {
   const n = (k: number) => fmtCount(k, d)
-  if (r.checks === 0 && r.found.length === 0 && r.changes.approved === 0 && r.fixes.length === 0) return ['No checks ran in this time, so there is nothing to show.']
-  const out: Piece[] = r.found.length === 0
-    ? [`I ran ${n(r.checks)} ${s(r.checks, 'check')} and found no new problems.`]
-    : ['I found ', { proof: 'found', text: `${n(r.found.length)} ${s(r.found.length, 'problem')}` }, '.']
-  const { approved, done } = r.changes
-  if (approved > 0) {
-    const who = r.changes.rows.every(c => c.by === me) ? 'You' : 'Your team'
-    out.push(` ${who} approved `, { proof: 'approved', text: `${n(approved)} ${s(approved, 'change')}` }, ' and ')
-    out.push(done === 0 ? 'none went through yet.' : { proof: 'done', text: done === approved && done > 1 ? `all ${n(done)} went through` : `${n(done)} went through` })
-    if (done > 0) out.push('.')
-  }
+  if (nothingRan(r)) return 'No checks ran in this time, so there is nothing to show.'
+  const { approved, done, notDone, unclear, open } = r.changes
+  const back = r.fixes.filter(f => f.state === 'back').length
+  if (back > 0) return `${n(back)} ${s(back, 'fix', 'fixes')} came back.`
+  if (notDone > 0) return `${n(notDone)} ${s(notDone, 'change')} didn't happen.`
+  if (unclear > 0) return `${n(unclear)} ${s(unclear, 'change needs', 'changes need')} a check.`
   const over = settled(r).length
-  if (over > 0) {
-    const held = heldOf(r).length
-    const text = `${n(held)} of ${n(over)} ${s(over, 'fix', 'fixes')} had held`
-    out.push(' A week later, ', held === 0 ? text : { proof: 'held', text }, '.')
+  if (over > 0 && heldOf(r).length === over) return over === 1 ? 'The fix held.' : `All ${n(over)} fixes held.`
+  if (approved > 0 && done === approved) return done === 1 ? 'The change went through.' : `All ${n(done)} changes went through.`
+  if (open > 0) return `${n(open)} ${s(open, 'change is', 'changes are')} on the way.`
+  if (r.found.length > 0) return `${n(r.found.length)} ${s(r.found.length, 'problem')} found.`
+  return 'No new problems.'
+}
+
+/** One figure of the strip. It has a `proof` only when there are records to open. */
+export interface Figure {
+  key: 'found' | 'approved' | 'done' | 'held'
+  label: string
+  figure: string
+  /** The figure is words, not a number. */
+  words?: boolean
+  note: string
+  warn?: boolean
+  proof?: Proof
+}
+
+function heldFigure(r: ResultsAnswer, d: Display): Figure {
+  const n = (k: number) => fmtCount(k, d)
+  const base = { key: 'held', label: 'Fixes held' } as const
+  const over = settled(r).length
+  if (over === 0) {
+    if (r.fixes.length === 0) return { ...base, figure: 'None', words: true, note: 'no fixes' }
+    if (r.fixes.some(f => f.state === 'soon')) return { ...base, figure: 'Too early', words: true, note: `${n(r.fixes.length)} not judged yet` }
+    return { ...base, figure: "Can't tell", words: true, note: `${n(r.fixes.length)} left out by your rule` }
   }
-  return out
+  const held = heldOf(r).length
+  const back = r.fixes.filter(f => f.state === 'back').length
+  const unknown = settled(r).length - held - back
+  return {
+    ...base, figure: `${n(held)} of ${n(over)}`,
+    note: back > 0 ? `${n(back)} came back` : unknown > 0 ? `${n(unknown)} can't tell` : 'after 7 days',
+    warn: back > 0,
+    ...(held > 0 ? { proof: 'held' } as const : {}),
+  }
+}
+
+/** The four figures. `me`: "by you" only when every yes was this person's. */
+export function figures(r: ResultsAnswer, me: string, d: Display): Figure[] {
+  const n = (k: number) => fmtCount(k, d)
+  const { approved, done, notDone, unclear, open } = r.changes
+  const stillThere = r.found.filter(f => f.open).length
+  const rest = ([[notDone, "didn't happen"], [unclear, 'to check'], [open, 'on the way']] as const).filter(([k]) => k > 0).map(([k, words]) => `${n(k)} ${words}`)
+  const opens = (count: number, proof: Proof) => (count > 0 ? { proof } : {})
+  return [
+    { key: 'found', label: 'Problems found', figure: n(r.found.length), note: stillThere > 0 ? `${n(stillThere)} still there` : `in ${n(r.checks)} ${s(r.checks, 'check')}`, ...opens(r.found.length, 'found') },
+    { key: 'approved', label: 'Changes approved', figure: n(approved), note: approved === 0 ? 'none yet' : r.changes.rows.every(c => c.by === me) ? 'by you' : 'by your team', ...opens(approved, 'approved') },
+    { key: 'done', label: 'Went through', figure: n(done), note: rest.length > 0 ? rest.join(', ') : done === 0 ? 'none yet' : 'all of them', ...opens(done, 'done') },
+    heldFigure(r, d),
+  ]
 }
 
 /** The fixes that didn't hold or can't be told yet, the ones to look at first. */
 export const others = (r: ResultsAnswer): ResultsFix[] => {
   const order = { back: 0, unknown: 1, soon: 2, held: 3 }
   return r.fixes.filter(f => !isHeld(f)).sort((a, b) => order[a.state] - order[b.state])
+}
+/** A fix's state in a few words, for the list. The proof's rows say it in full. */
+export function fixBadge(f: ResultsFix, d: Display): { text: string; warn: boolean } {
+  if (f.state === 'back') return { text: 'Came back', warn: true }
+  return { text: f.state === 'soon' ? `Check after ${fmtDay(f.dueAt, d)}` : "Can't tell", warn: false }
 }
 /** What became of a fix, and since when. */
 export function fixLine(f: ResultsFix, d: Display): { state: string; line: string } {
