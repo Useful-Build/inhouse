@@ -35,13 +35,19 @@ test("the name's button is described by who uses it, what it's for and how it st
   const described = async (d: ToolDetail, found: UpdateLine | null = null) => {
     await act(async () => root.render(createElement(McpRow, { detail: d, connection: d.connection!, who: 'admin', onOpen: () => {}, found })))
     const ids = host.querySelector('[data-card-open]')!.getAttribute('aria-describedby')!.split(' ')
-    return ids.map(id => { const e = document.getElementById(id)!; return e.querySelector('[aria-label]')?.getAttribute('aria-label') ?? e.textContent })
+    return ids.map(id => {
+      const e = document.getElementById(id)!.cloneNode(true) as HTMLElement
+      const said = e.querySelector('[aria-label]')?.getAttribute('aria-label')
+      // An icon's name is hidden from a screen reader.
+      e.querySelectorAll('[aria-hidden="true"]').forEach(i => i.remove())
+      return said ?? e.textContent
+    })
   }
   expect(await described(detail(true))).toEqual(['Only you', 'Tickets', 'Connected'])
   expect(await described(detail(false), { text: '', warn: false, action: 'View', short: '2 new' })).toEqual(['Tickets', '2 new'])
   const lost = detail(false)
   lost.connection!.state = 'sign_in_again'
-  expect(await described({ ...lost, paused: true })).toEqual(['Tickets', 'Access paused'])
+  expect(await described({ ...lost, paused: true })).toEqual(['Tickets', 'Paused'])
 })
 
 test('a known vendor address shows its logo, not the initials; an unknown one keeps the initials', async () => {

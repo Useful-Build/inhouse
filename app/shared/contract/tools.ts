@@ -4,6 +4,7 @@ import { InstantSchema, StageIndexSchema } from './common.ts'
 import { AttachmentSchema } from './chat.ts'
 import { CeilingRowSchema } from './ceiling.ts'
 import { LOGO_KEYS } from '../logo-keys.ts'
+import { TOOL_CATEGORIES } from '../tool-category.ts'
 import { CONNECT_REASON_CODES } from '../connect-reasons.ts'
 import { ConnectionIdSchema, ConnectionPathSchema, ConnectionStateSchema } from './connections.ts'
 
@@ -51,10 +52,15 @@ export const ToolConnectionDetailSchema = z.object({
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>
 
+/** Where the Connectors list files a tool. Absent, or a kind only a newer server knows: with the tools nobody filed. */
+const category = z.enum(TOOL_CATEGORIES).optional().catch(undefined)
+
 export const ToolDetailSchema = z.object({
   name: z.string(),
   desc: z.string(),
+  category,
   progress: z.boolean().optional(),
+  /** Questions to try on its page. Empty for a connection by address the catalog doesn't know. */
   ex: z.array(z.string()),
   read: z.string(),
   draft: z.string(),
@@ -92,7 +98,7 @@ export const ToolDetailSchema = z.object({
 export type ToolDetail = z.infer<typeof ToolDetailSchema>
 
 export const CatalogToolSchema = z.object({
-  k: z.string(), name: z.string(), desc: z.string(), need: StageIndexSchema.optional(),
+  k: z.string(), name: z.string(), desc: z.string(), category, need: StageIndexSchema.optional(),
   /** The hub's account id, on a tool an Admin can connect here. The client sends it to the connect route. */
   accountId: z.string().optional(),
 })

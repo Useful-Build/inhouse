@@ -13,7 +13,9 @@ import { useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconTile, LogoTile, PluginPage, PageHeader, Segmented, Switch } from '../ui'
-import { AddButton, Count, NothingHere, PluginCard, PluginSection, SEARCH } from './plugin-card'
+import { AddButton, CardMenu, Count, NothingHere, OnlyTag, PluginCard, PluginSection, SEARCH } from './plugin-card'
+import type { CardAction } from './plugin-card'
+import { useSkillDelete } from './skill-delete'
 import { PluginBack, PluginsHeader } from './view-header'
 import { Confirm, SearchBox } from '../ui/fields'
 import { DetailColumns, DetailFacts, DetailSection, TryAsking } from '../ui/detail'
@@ -21,7 +23,7 @@ import { Disclosures } from '../ui/disclosures'
 import { LoadError } from '../ui/retry'
 import { GiveQuestion } from './settings/GiveQuestion'
 import { useSkillRead } from './skill-read'
-import { mayUse, sharingHelp, sharingLabel, sharingOf, shareQuestion } from './skill-sharing'
+import { mayDelete, mayEdit, mayUse, sharingHelp, sharingLabel, sharingOf, shareQuestion } from './skill-sharing'
 import { rememberTrigger } from '../ui/dialogs'
 import { Markdown } from './chat/markdown'
 import { ListGate } from '../ui/list-state'
@@ -34,19 +36,9 @@ const SHOWS = Object.keys(SHOW) as SkillTab[]
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
 /** What a brand skill's "Edit in a task" starts with. */
 export const editSkillPrompt = (name: string) => `Change the "${name}" skill: `
+const skillPrompt = (name: string) => `Use the "${name}" skill: `
 /** Who made a brand skill, as its page says it ("Made by Sam Mercer"). */
 export const madeBy = (s: SkillDef) => `Made by ${s.by.replace(/, in a task$/, '')}`
-
-/** Who uses a brand skill, beside its name, when that isn't the whole team: "Only you" or "Only Priya". */
-function SharingTag({ s }: { s: SkillDef }) {
-  const sharing = sharingOf(s)
-  if (sharing === undefined || sharing === 'team') return null
-  return (
-    <span data-sharing-tag={sharing} className="inline-flex flex-none items-center gap-1 text-xs whitespace-nowrap text-muted-foreground">
-      <Icon name="lock" size={13} />{sharingLabel(s)}
-    </span>
-  )
-}
 
 const HAS_LOGO: ReadonlySet<string> = new Set(LOGO_KEYS)
 /** The marks a card shows; the skill's page names every tool. */
@@ -54,19 +46,48 @@ const LOGOS_MAX = 5
 
 /** The tools a skill reads, as a stack of their marks. One with no mark of its own is left to the skill's page. */
 function SkillTools({ keys, nameOf }: { keys: readonly string[]; nameOf: (k: string) => string }) {
-  const shown = keys.filter(k => HAS_LOGO.has(k)).slice(0, LOGOS_MAX)
-  if (shown.length === 0) return null
   return (
-    <span className="flex flex-none items-center -space-x-1.5">
-      <span className="sr-only">Uses {listNames(shown.map(nameOf))}</span>
-      {shown.map(k => <LogoTile key={k} k={k} size="stack" round />)}
+    <span className="flex items-center -space-x-1.5">
+      <span className="sr-only">Uses {listNames(keys.map(nameOf))}</span>
+      {keys.map(k => <LogoTile key={k} k={k} size="reads" round className="ring-2 ring-tile" />)}
     </span>
+  )
+}
+
+const TILE = 'rounded-plugin-tile dark:bg-fill'
+
+/** A skill's card. What can be done from it is what its page offers this person: use it, edit it in a task, delete it. */
+function SkillCard({ s, nameOf, onOpen }: { s: SkillDef; nameOf: (k: string) => string; onOpen: () => void }) {
+  const ctx = useCtx()
+  const newChat = useUi(u => u.newChat)
+  const { ask, busy, question } = useSkillDelete(s.n)
+  const locked = stageLocked(ctx, s.need)
+  const sharing = sharingOf(s)
+  const logos = (s.tools ?? []).filter(k => HAS_LOGO.has(k)).slice(0, LOGOS_MAX)
+  const items: CardAction[] = locked ? [] : [
+    ...(mayEdit(s) ? [{ icon: 'edit', label: 'Edit in a task', go: () => newChat(editSkillPrompt(s.n)) }] : []),
+    ...(mayDelete(s) ? [{ icon: 'delete', label: 'Delete skill', go: ask, asks: true, destructive: true }] : []),
+  ]
+  const use = !locked && mayUse(s)
+  return (
+    <>
+      <PluginCard locked={locked} name={s.n} hooks={{ 'data-skill-open': true }} onOpen={onOpen}
+        tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone={locked ? 'locked' : s.need === 2 && ctx.S === 2 ? 'brand' : 'outline'} className={cn(locked || (s.need === 2 && ctx.S === 2) ? 'rounded-plugin-tile' : TILE)} />}
+        tag={sharing !== undefined && sharing !== 'team' && <OnlyTag data-sharing-tag={sharing}>{sharingLabel(s)}</OnlyTag>}
+        line={keepUnitsTogether(s.d)} lines={2}
+        status={logos.length > 0 && <SkillTools keys={logos} nameOf={nameOf} />}
+        actions={(use || items.length > 0) && <>
+          {use && <Button variant="outline" aria-label={`Use ${s.n}`} onClick={() => newChat(skillPrompt(s.n))}>Use</Button>}
+          {items.length > 0 && <CardMenu name={s.n} items={items} busy={busy} />}
+        </>} />
+      {question}
+    </>
   )
 }
 
 export function Skills() {
   const ctx = useCtx()
-  const { S, agent: st, data } = ctx
+  const { agent: st, data } = ctx
   const gate = gateOf(data, 'skills')
   const tab = useUi(s => s.skillTab)
   const patch = useUi(s => s.patch)
@@ -89,44 +110,41 @@ export function Skills() {
   const suggestions = tab === 'all' ? data.skillSuggestions.filter(s => hit(s.n, s.d)) : []
   const toolName = (k: string) => data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k
   // The agent's Skill Creator makes it with the person in a new task, and saves it for them.
-  const create = (variant: 'primary' | 'outline') => (
-    <Button size="lg" variant={variant} onClick={() => newChat(CREATE_SKILL_PROMPT)}><Icon name="add" size={18} />Create in a task</Button>
+  const create = (variant: 'primary' | 'outline', start = '') => (
+    <Button size="lg" variant={variant} className="gap-1.75" onClick={() => newChat(`${CREATE_SKILL_PROMPT}${start}`)}>{variant === 'primary' && <Icon name="add" size={18} />}Create in a task</Button>
   )
-  const card = (s: SkillDef) => {
-    const locked = stageLocked(ctx, s.need)
-    return (
-      <PluginCard key={listKey(s.n)} locked={locked} name={s.n} hooks={{ 'data-skill-open': true }} onOpen={() => openSkill(slugs.get(s)!)}
-        tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone={locked ? 'locked' : s.need === 2 && S === 2 ? 'brand' : 'outline'} />}
-        tag={<SharingTag s={s} />}
-        line={keepUnitsTogether(s.d)} end={<SkillTools keys={s.tools ?? []} nameOf={toolName} />} />
-    )
-  }
 
   return (
     <PluginPage>
       <PluginsHeader view="skills" actions={<>
-        <SearchBox value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" className={SEARCH} />
+        <SearchBox size="plugin" value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" className={SEARCH} />
         {create('primary')}
       </>} />
-      <div className="mt-6 flex">
+      <div className="mt-7 flex min-h-9 items-center">
         <Segmented label="Show skills" value={tab} onChange={v => patch({ skillTab: v })}
           options={SHOWS.map(k => [k, <>{SHOW[k]}{gate.state === 'ready' && <Count n={of[k].length} />}</>])} />
       </div>
-      <ListGate {...gate} what="your skills">
-        {sections.length === 0 && !(needle && suggestions.length > 0) && (needle
-          ? <NothingHere title={`Nothing matches "${query.trim()}"`} text="Try another word, or make the skill you're after.">{create('outline')}</NothingHere>
-          : <NothingHere title="No skills here yet" text="Describe the job in a task and Inhouse writes the skill.">{create('outline')}</NothingHere>)}
-      </ListGate>
-      {sections.map(g => <PluginSection key={g.title} title={g.title} count={g.skills.length}>{g.skills.map(card)}</PluginSection>)}
-      {suggestions.length > 0 && (
-        <PluginSection title={data.skillSuggestionsTitle ?? 'Suggested for you'} count={suggestions.length}>
-          {suggestions.map(s => (
-            // A suggestion is made like any other skill: the Skill Creator, in a new task, with its description as the ask.
-            <PluginCard key={suggestKey(s.n)} live name={s.n} line={keepUnitsTogether(s.d)} tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone="outline" />}
-              end={<AddButton cover label={`Create, ${s.n}`} tip="Create" className={cn(phone && 'min-h-11 min-w-11')} onClick={() => newChat(`${CREATE_SKILL_PROMPT}${s.d.charAt(0).toLowerCase()}${s.d.slice(1)}`)} />} />
-          ))}
-        </PluginSection>
-      )}
+      <div key={tab} className="animate-in duration-240 fade-in-0 motion-reduce:animate-none">
+        <ListGate {...gate} what="your skills">
+          {sections.length === 0 && !(needle && suggestions.length > 0) && (
+            <NothingHere title={needle ? `Nothing matches "${query.trim()}"` : 'No skills here yet'} text="Describe the job in a task and Inhouse writes the skill.">{create('outline', query.trim())}</NothingHere>
+          )}
+        </ListGate>
+        {sections.map(g => (
+          <PluginSection key={g.title} title={g.title} count={g.skills.length}>
+            {g.skills.map(s => <SkillCard key={listKey(s.n)} s={s} nameOf={toolName} onOpen={() => openSkill(slugs.get(s)!)} />)}
+          </PluginSection>
+        ))}
+        {suggestions.length > 0 && (
+          <PluginSection title={data.skillSuggestionsTitle ?? 'Ideas for you'} count={suggestions.length}>
+            {suggestions.map(s => (
+              // An idea is made like any other skill: the Skill Creator, in a new task, with its description as the ask.
+              <PluginCard key={suggestKey(s.n)} live name={s.n} line={keepUnitsTogether(s.d)} lines={2} tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone="outline" className={TILE} />}
+                end={<AddButton cover label={`Create, ${s.n}`} tip="Create" className={cn(phone && 'min-h-11 min-w-11')} onClick={() => newChat(`${CREATE_SKILL_PROMPT}${s.d.charAt(0).toLowerCase()}${s.d.slice(1)}`)} />} />
+            ))}
+          </PluginSection>
+        )}
+      </div>
     </PluginPage>
   )
 }

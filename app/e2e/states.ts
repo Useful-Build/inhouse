@@ -85,9 +85,9 @@ const newTask = (name: string, scenario: string, note: string): UiState => ({
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
-  page_('act-tools', 'Normal', '#/tools', 'Not connected', true),
+  page_('act-tools', 'Normal', '#/tools', 'Store and shipping', true),
   {
-    name: 'act-tools-checked', scenario: 'Normal', hash: '#/tools', ready: 'Not connected', a11y: true,
+    name: 'act-tools-checked', scenario: 'Normal', hash: '#/tools', ready: 'Store and shipping', a11y: true,
     act: async page => {
       await page.getByRole('button', { name: 'Check for updates', exact: true }).click()
       await expect(page.locator('[data-updates=done]')).toContainText('Checked 3 connectors just now')
@@ -105,7 +105,7 @@ export const STATES: UiState[] = [
     },
   },
   page_('act-tool-disconnected', 'Tool disconnected', '#/tools/gorgias', 'Disconnected'),
-  page_('act-skills', 'Normal', '#/skills', 'Suggested for Shopify brands', true),
+  page_('act-skills', 'Normal', '#/skills', 'Ideas for Shopify brands', true),
   page_('act-usage', 'Normal', '#/usage', 'Breakdown', true),
   page_('act-results', 'Normal', '#/results', 'Money on your records', true),
   page_('act-usage-cap', 'Cap reached', '#/usage', '$250.00'),
@@ -535,7 +535,7 @@ export const STATES: UiState[] = [
     ['open', 'openmere.example', '[data-connected]'],
     ['refused', 'offline.quillbay.example', '[data-connect-notice]'],
   ] as const).map(([step, host, selector]): UiState => ({
-    name: `pop-connect-${step}`, scenario: 'Normal', hash: '#/tools', ready: 'Not connected', a11y: true,
+    name: `pop-connect-${step}`, scenario: 'Normal', hash: '#/tools', ready: 'Store and shipping', a11y: true,
     act: async page => {
       await page.getByRole('button', { name: 'Add by address', exact: true }).click()
       await page.getByRole('textbox', { name: 'Address', exact: true }).fill(`https://${host}/mcp`)

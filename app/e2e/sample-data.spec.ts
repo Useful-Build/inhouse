@@ -288,7 +288,7 @@ test('Tools and Skills: search filters the lists; the tool page links to the ven
   await start(fx, '#/tools')
   const search = page.getByRole('searchbox', { name: 'Search connectors' })
   await search.fill('ship')
-  await expect(page.getByRole('button', { name: /ShipBob/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ShipBob', exact: true })).toBeVisible()
   await expect(page.getByText('ShipStation')).toBeVisible()
   await expect(page.getByRole('button', { name: /Xero/ })).toHaveCount(0)
   await shot(page, 'tools-search')

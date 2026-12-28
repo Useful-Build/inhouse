@@ -469,47 +469,60 @@ Activity: a line's side sheet
 
 Tools: list and pages
   Path:     Plugins -> Connectors (`#/tools`) -> a tool
-  Selector: the switch "Show plugins" (Connectors, Skills) above the page's own h1 and line; "Search connectors" and
-            "Add by address" (an Admin only, the demo's too) beside the title; the switch "Show connectors" (All N, Connected
-            N); "Check for updates" (its own entry below); up to three sections, the h2s "Needs you N" ("Need an admin N" for a
-            Member), "Connected N" and "Not connected N", each of cards in two columns (`[data-tool-row]`). A card that needs
-            someone is `[data-needs=<key>]` with its line `[data-row-status]` and an Admin's one button, "<what>, <name>" by
-            accessible name; an unfinished one (also `[data-not-connected=<key>]`) has "Remove, <name>" beside it. A tool
-            offered (`[data-not-connected=<key>]`) ends in "+", "Connect, <name>". Slack's card is `[data-channel-row]`.
-            Pause access and Reconnect are on a tool's page
-  Expected: a card shows the logo, the name and one line on what the tool is for; its name opens the tool's page and the
-            whole card is its press area. A tool that works ends in a check ("Connected" to a screen reader), a paused one says
-            "Access paused", whatever else is wrong with it, and is never under Needs you, one that isn't answering says so in amber and keeps its place, because nobody has to do anything.
-            The name's button is described by the tag, the line and that end ("Only you", "Access paused", "2 new").
+  Selector: the switch "Show plugins" above the page's own h1 and line; "Search connectors" and "Add by address" (an Admin
+            only, the demo's too) beside the title; the switch "Show connectors" (All N, Connected N); "Check for updates"
+            (its own entry below); the menu "All categories" (`[data-category-menu]`, `menuitemradio`, each with its count);
+            sections, each a region with an h2 "<title> N" and cards in two columns (`[data-tool-row]`): "Needs you" ("Need an
+            admin" for a Member), then "Store and shipping", "Money", "Customers", "Marketing" and "Team and files"; "Show all,
+            <title>" and "Show less, <title>" on a long one. A card that needs someone is `[data-needs=<key>]` with its line
+            `[data-row-status]` and an Admin's one button, "<what>, <name>" by accessible name (an unfinished one is also
+            `[data-not-connected=<key>]`). A connected card's menu is "More for <name>". A tool offered
+            (`[data-not-connected=<key>]`) ends in "+", "Connect, <name>", or in "On request" or when it goes live. Slack's
+            card is `[data-channel-row]`
+  Expected: a card shows the logo, the name and one line on what the tool is for, cut with an ellipsis and with no full stop;
+            what's wrong is never cut. Its name opens the tool's page and the whole card is its press area. A tool that
+            works ends in a check ("Connected" to a screen reader), a paused one says "Paused", whatever else is wrong with
+            it, and is never under Needs you, one that isn't answering says so in amber and keeps its place, because nobody
+            has to do anything. The name's button is described by the tag, the line and that end ("Only you", "Paused", "2 new").
+            Under the pointer, with focus inside or on a touch screen, an Admin's connected card shows its menu in place of
+            the check: Pause or Resume access, Disconnect and Remove, each only where the tool's own page offers it
+            (`src/screens/tools/use-card-menu.tsx`, the page's own `useControls`), with the page's words, toasts and questions.
+            Slack's card has no menu: its controls are on its page. No card has Remove outside that menu; an unfinished
+            connect is removed on its page.
             Needs you comes first and holds what waits for a person: what stopped working (a lost sign-in or key, a
-            built-in tool's ended login), then a connect left unfinished, then a check or a choice, by name within each
-            (`src/screens/tools/list.ts` `needsYou`). Its line and button are the tool's own page's notice (`noticeOf`), so the
-            two agree; a Member reads the line with who to ask and gets no button. Connected holds every other tool that has
-            worked and the Slack card ("Tools: Slack" below), what works now first. The Connected view keeps only what has
-            worked, Needs you among it. The switch counts the whole list, a search doesn't change it. While the custom tools couldn't be read no count is shown,
-            and neither "Nothing connected here yet" nor "Nothing matches" (the load error is the message). The catalog has no
-            categories, so the list has none. Each stored state is in exactly one section: a connection by address waiting for
-            its sign-in or key says "Finish connecting" (an Admin's Continue opens the connect dialog at it), one signed in and
-            waiting for its tools to be checked says "Needs review" (Review tools), and a Member reads "Waiting on an admin";
+            built-in tool's ended login), then a connect left unfinished, then a check or a choice
+            (`src/screens/tools/list.ts`). Whether a card is there, and what its button does, is its page's own rule
+            (`noticeOf`, `settingUp`); only the words are shorter, so the two agree; a Member reads the same line with no
+            button. Every other card is in its category's section, connected ones first, then what an Admin connects from here,
+            then what Inhouse support sets up. The category comes from the catalog (`category` in `shared/catalog.ts` and
+            `server/api/tools-catalog.ts`, sent by route C); a tool with none, a custom address among them, is under Team and
+            files, as Slack is. A section of more than six shows four until it's opened. A picked category shows its section
+            alone, what needs a person in it included, and never folds; nor does a search. The Connected view keeps only what
+            has worked, Needs you among it and the rest under "Working". The switch and the menu count the whole list, a
+            search doesn't change them. While the custom tools couldn't be read no count is shown,
+            and neither "Nothing connected here yet" nor "Nothing matches" (the load error is the message). Each stored state
+            is in exactly one place: a connection by address waiting for its sign-in says "The sign-in isn't finished", one
+            waiting for its key "It waits for its API key" (an Admin's Continue opens the connect dialog at it), one signed in
+            and waiting for its tools to be checked "Signed in, but not finished" (Finish);
             one whose last try the hub recorded as failed (`lastError`, carried through route C as a connect reason or `other`)
-            says "Didn't connect. <reason>" (Try again; a Member reads it too), and a review that waits keeps "Needs review"
-            with the reason after it; a sign-in the login server refused (an error reply, a wrong `iss`, a token or check
-            the product won't take) on a connection with no login yet is kept the same way ("The tool's login server
-            refused the sign-in."), and a refused second sign-in over a working login records nothing; a
-            built-in tool whose first login failed says "Didn't connect. Its login failed at <time>.", or "on <day>" from the next day on (Try again; in the
-            product, which can't start a built-in tool's login, no button and "Inhouse sets up this login. Write to
-            Inhouse support at …" there and on the tool's own page, in place of Sign in again or Connect; the app-wide
+            says "Didn't connect. <reason>" (Try again), and a review that waits has the reason after its line; a sign-in the
+            login server refused (an error reply, a wrong `iss`, a token or check
+            the product won't take) on a connection with no login yet is kept the same way ("Didn't connect. The sign-in was
+            refused."), and a refused second sign-in over a working login records nothing; a
+            built-in tool whose first login failed says "Didn't connect. Its sign-in failed at <time>.", or "on <day>" from the next day on (Try again; in the
+            product, which can't start a built-in tool's login, no button and "Inhouse support can fix it."; the tool's own
+            page says "Inhouse sets up this login. Write to Inhouse support at …", in place of Sign in again or Connect; the app-wide
             "<name> is disconnected." banner carries the same line with no button there, and offers Reconnect only where
             the app can start the login, as the demo can). The banner, the tool's page and Activity say a login that
             expired today by its time and an earlier one by its day ("on Nov 14").
-            Not connected holds a built-in tool being set up, with when it connects ("Connecting today", "Live by Fri, Nov 20"), then the
-            tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
+            The tools offered are a built-in tool being set up, with when it connects ("Connecting today", "Live by Nov 20"), the
+            built-in catalog ("On request" where only Inhouse support connects it), and the one-click catalog's listed entries, `listedCatalog()`: every
             open catalog connector, that have no connection yet, with "+" to the connect dialog; none until the tools read
-            answers, nor while the custom tools couldn't be read, so a connected one never reads Connect), by name. Until that read answers the sections
-            wait on skeleton rows; a failed read says "Couldn't load your tools." with Retry. Remove (an
-            Admin, on a connection by address not yet connected) asks first in the app's own window ("Remove <name>?",
-            Cancel or Remove), then
-            deletes it (route 171) and the list reads again ("<name> is removed."; the demo removes it too). A section with no cards has no heading; the search filters them all. When the tools
+            answers, nor while the custom tools couldn't be read, so a connected one never reads Connect. A card with nothing
+            to press opens a window on who connects it: Inhouse support, and by when, or for a Member an admin, by name. Until
+            the read answers the sections wait on skeleton rows; a failed read says "Couldn't load your tools." with Retry.
+            Remove asks first in the app's own window, then
+            deletes it (route 171) and the list reads again ("<name> is removed."; the demo removes it too). A section with no cards has no heading; the search filters them all and keeps the view and the category. When the tools
             connected by address couldn't be read, a line says so plainly under the toolbar
             (`[data-connections-unreadable]`: "Couldn't load your custom tools. Try again in a moment." with Retry, which
             reads the tools again in place without the drawn rows flashing to skeletons (a re-read over a list already
@@ -526,17 +539,17 @@ Tools: list and pages
             its newest `tools.pause` audit line, and its page says "Access is paused", with "Resume access" for an
             Admin and who to ask for a Member; nothing on Tools sends a request until a button is pressed: a tool offered shows
             "+" only to someone who can connect it, a search with no match says "Nothing matches ..." and offers an Admin Add by address, and
-            in the Connected view one that matches only what isn't connected says "Nothing connected matches ..." with See all
+            in the Connected view or in a category one that matches only what is outside it says "Nothing connected matches ..." or "Nothing in Money matches ..." with See all
             connectors, which keeps the search; an
             Admin has every control (Pause access, Disconnect, Remove, Add by address, whose sign-in brings an Admin
             back to the brand's host), a Member none (refused at routes 69, 71, 72, 165 and 171); a failed Remove tells
             once in plain words, and one another admin already removed reads the list again so its row leaves; only a
             card that opens a page or adds a tool lifts under the pointer; the list neither scrolls sideways nor
-            clips a word at 1440 and 1100 px, where an unfinished card's buttons stay beside its name
-  Covered:  e2e/tools-list.spec.ts (the three sections, their order and counts, the Connected view; descriptions match the search),
+            clips a name or what's wrong at 1440 and 1100 px, where an unfinished card's button stays beside its name
+  Covered:  e2e/tools-list.spec.ts (the sections, their order and counts, folding, the Connected view, a category, a card's menu, the words on who connects a tool; descriptions match the search),
             src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
             src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
-            an unreadable list counts and claims nothing, a Connected search that matches elsewhere; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
+            an unreadable list counts and claims nothing, a Connected search that matches elsewhere, the category menu, a long section, a card's menu; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
             held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
             e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
@@ -557,7 +570,7 @@ Tools: Check for updates
             "Review: <name>" or "Try again: <name>"), "Close results"
   Expected: it reads the tools of every connection by address again, as each tool's own Check now does (route 167): connected
             and not paused, and not one on a connector Inhouse builds (route C's `built`), whose tools change with an
-            Inhouse release. Four are asked at a time and each card settles as its answer lands ("Checking its actions", then "2 new",
+            Inhouse release. Four are asked at a time and each card and the panel's row settle as its answer lands ("Checking its actions", then "2 new",
             "1 updated", "1 removed" or "No answer"). The panel says "Checking 2 of 7 connectors", then "Checked 7 connectors just
             now" with how many have no changes, how many "couldn't be checked", any that turned out to need someone (its sign-in ended, or its
             list left no action in use: "Quillbay moved to Needs you.") and any
@@ -971,7 +984,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
 
 Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Plugins -> Connectors (`#/tools`) -> a listed entry's card, "+": the connect dialog opens on the entry
-  Selector: the list's Not connected cards (`[data-not-connected=<key>]`) with logo, name, line and "+" ("Connect, <name>");
+  Selector: the list's offered cards (`[data-not-connected=<key>]`), each in its category, with logo, name, line and "+" ("Connect, <name>");
             the dialog's start for the entry ("Connect <name>", its line, the promise box, Who uses it, "Continue to
             <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what this sign-in can
             see."
@@ -981,7 +994,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             Triple Whale, read 2026-12-15; then Higgsfield, read 2026-12-21), each with its exact endpoint,
             its login server's addresses as its metadata spells them, the client kind (ID page, registration or both),
             the vendor page and the day read. Every open entry is listed (`listedCatalog`, the first entries first): the
-            Not connected grid offers all 13 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
+            list offers all 13 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
             Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield), with no proof gate or Preview badge; a
             closed entry is never listed. Before anyone signs in, the dialog says what the tool can do, under "Reads freely"
             and "Asks before it changes anything": three to five plain lines for each listed entry
@@ -1254,10 +1267,8 @@ only)
             `app/shared/vendor-error.ts`), which go into that step's Copy details alone ("<name> said: <code>
             (<description>)"), never on the page, in a log or audit line, or to the model; no toast
   Selector: rows `[data-mcp-row]` (the vendor's logo tile when its exact address is a known one (Slack, or a catalog
-            entry with a file in `public/logos`), else a tile of two letters; name and status: under Not connected
-            "Finish connecting" or "Needs review" for an Admin ("Waiting on an admin" for a Member), see "Tools: list
-            and pages"; under Connected: Connected, "Sign in again", "Needs a new key", "Unavailable" with an amber
-            dot where someone must act); the page is the one every connector has (`ConnectorPage.tsx`; this one is
+            entry with a file in `public/logos`), else a tile of two letters; name and what it's for, or what it waits for, see "Tools: list
+            and pages"); the page is the one every connector has (`ConnectorPage.tsx`; this one is
             filled by `McpToolPage.tsx`, Shopify's and the demo's sample tools by `BuiltInPage.tsx`): the link
             "Connectors", the mark at xl, h1 (the name), an Admin's pencil "Edit name and what it's for", the line on
             what it's for, then the buttons an Admin has, "Disconnect" and "Pause access" (`[data-pause-toggle]`), and
@@ -1443,8 +1454,8 @@ too) asks once ("Remove <name>?": "Inhouse signs out of <name> and deletes it he
 can't use it after that. You can add it again from Connectors.", "signs out of" only where a login or key is held,
 then "Routines and skills that use it run without <name>, and its changes waiting for approval are
 withdrawn."), then removes it (route 171) while the page stays with Remove saying "Removing" and the
-controls held; once it's removed, back to the list: the row leaves Connected, a catalog entry shows
-again under Not connected to add fresh, and the toast says "<name> is removed." (or, when its access wasn't
+controls held; once it's removed, back to the list: the card leaves the list, a catalog entry shows
+again with a "+" to add fresh, and the toast says "<name> is removed." (or, when its access wasn't
 revoked at the tool, Disconnect's words). That is the only notice: the list is read again before the page leaves,
 and the tool being gone then is never called a page that doesn't exist. A remove that fails keeps the page as it was,
             with the agent's
@@ -1544,7 +1555,7 @@ added again it starts clean. Permissions with more than six reads and
             measures the off-screen rows
 
 Tools: a connection's tools left out of the agent's list (too much to check at once)
-  Path:     Plugins -> Tools (`#/tools`) -> a connection under Connected reading "Too many tools" -> its page (`#/tools/mcp:<slug>`)
+  Path:     Plugins -> Tools (`#/tools`) -> a card under Needs you reading "Not in use. Too many actions to check." -> its page (`#/tools/mcp:<slug>`)
   Selector: the row's status in `[data-mcp-row]` (amber dot), the page's `[data-tool-status]` (amber) and the one
             notice `[data-tool-notice]`
   Expected: when one connection's part of the hub's `tools/list` holds more ids than one leak-guard capture checks,
@@ -1578,7 +1589,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             (a day old, read) opens Larkdesk's page (`#/tools/mcp:larkdesk`)
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
-  Expected: Higgsfield is live at its catalog address with its logo, so Not connected doesn't offer it: three reads are Always
+  Expected: Higgsfield is live at its catalog address with its logo, so the list doesn't offer it: three reads are Always
             allow and Generate image is Ask first, never Always allow ("Spends money or credits").
             Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
             (""Update a ticket" changed"; the Admin's "See what changed"; a Member reads who to ask), on Permissions
@@ -1898,9 +1909,9 @@ Tools: Slack (Inhouse in Slack, and your own link to it)
   Gaps:     no spec signs in at Slack itself (the outcomes come from server/slack/routes.test.ts on the fake Slack); the page
             can't tell an app Slack refused from Slack being out of reach (the contract says only that it isn't working)
 
-Plugins: Tools, Skills and Memory behind one switch
+Plugins: Connectors, Skills and Memory behind one switch
   Path:     sidebar -> Plugins (opens `#/tools`)
-  Selector: h1 "Plugins", radiogroup "Show plugins" (Tools, Skills, Memory) at the title's right
+  Selector: radiogroup "Show plugins" (Connectors, Skills, Memory) above the open page's own h1 and line
   Expected: the switch opens `#/tools`, `#/skills` or `#/memory`; each keeps its own address, tab title and entry in the command
             palette (all are also found by "plugins"), so older links and notices still open them; Plugins stays the
             selected sidebar row on all three and on a tool's or a skill's own page; the switch doesn't move between the
@@ -1972,12 +1983,16 @@ Skills: list
   Path:     Plugins -> Skills (`#/skills`)
   Selector: the switch "Show skills" (All N, By your team N, Built in N), "Search skills", "Create in a task", cards in two
             columns under "By your team N" and "Built in N" (the name `[data-skill-open]` opens the skill), a private skill's
-            tag (`data-sharing-tag`), the suggestions' "+" ("Create, <name>")
+            tag (`data-sharing-tag`), "Use <name>" and "More for <name>" (Edit in a task, Delete skill) on a card, the ideas'
+            "+" ("Create, <name>") under the title the brand's data gives them ("Ideas for Shopify brands", else "Ideas for you")
   Expected: a private brand skill says who uses it beside its name: "Only you" on
             your own, "Only <first name>" on another person's (an admin sees those; a member never sees
             another person's private skill), never "Just me"; one the whole team uses, and Inhouse's built-in ones, say nothing.
-            A skill whose data names tools shows their logos (the demo's; the product's list names none). Search filters the
-            cards, suggestions too; the switch's counts stay the whole list's. Create in a task opens a new task holding `Create a skill that ` (the
+            A skill whose data names tools shows their logos (the demo's; the product's list names none). Under the pointer,
+            with focus inside or on a touch screen, a card shows what its page offers this person: Use (not on another
+            person's private skill), Edit in a task (your own, not shared) and Delete skill, which asks first. A search with
+            no match offers Create in a task with the words searched for. Search filters the
+            cards, ideas too; the switch's counts stay the whole list's. Create in a task opens a new task holding `Create a skill that ` (the
             agent's Skill Creator makes it with the person and saves it with `skill_save`, private to them until they
             share it); who made a skill is on its page ("Made by <name>", or "a former member" once the maker's personal
             data is deleted); a suggestion's "+" (shown to anyone who can chat) opens a new chat holding
@@ -1997,10 +2012,10 @@ Skills: list
             first, a type scale, a quiet table and KPI row, one palette for charts; values from data are escaped so they
             can't become links), proposed after a side-by-side eval and awaiting Wasim's verdict
             (app/evals/results/2026-12-14-design-skills.md)
-  Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts (First day: a suggestion's Create opens the chat with the
+  Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts (First day: an idea's Create opens the chat with the
             create-skill ask), e2e/sample-data.spec.ts, e2e/ui-round-3.spec.ts, e2e/api/skills.spec.ts,
             e2e/api/brand-skills.spec.ts, src/agent/http/skills.test.ts, e2e/ship/memory-skills.spec.ts (S6, S7, S9,
-            S10), src/screens/skill-sharing.test.ts, e2e/stage2-ui-demo.spec.ts, e2e/stage2-ui-demo-phone.spec.ts,
+            S10), src/screens/skill-sharing.test.ts, src/screens/skills-list.test.ts (what a card offers, Delete), e2e/stage2-ui-demo.spec.ts, e2e/stage2-ui-demo-phone.spec.ts,
             server/skills/built-in.test.ts, build-support/skills.test.ts, build-support/about-inhouse-skill.test.ts
 
 Skills: a skill's page

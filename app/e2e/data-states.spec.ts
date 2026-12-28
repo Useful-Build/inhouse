@@ -72,7 +72,7 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await shot(page, 'tool-paused-page')
   // Connectors: Shopify's card says paused, among the connected ones.
   await go(page, '#/tools')
-  await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
+  await expect(toolRow(page, 'Shopify')).toContainText('Paused')
   // The composer: Shopify isn't among the tools read; it is the one tool that needs attention (its menu says why).
   await side(page).getByRole('button', { name: 'New Task' }).click()
   await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
@@ -96,7 +96,7 @@ test('Tools: a disconnected tool reads as off on its page, in the count and in t
   await go(page, '#/tools')
   // This scenario's connections by address can't be read, so no section says how many it holds.
   await expect(page.getByRole('heading', { name: 'Needs you', exact: true })).toBeVisible()
-  await expect(toolRow(page, 'Gorgias')).toContainText("Gorgias's sign-in ended")
+  await expect(toolRow(page, 'Gorgias')).toContainText('Its sign-in ended')
   await go(page, '#/chats/new')
   await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Gorgias/)
@@ -166,7 +166,7 @@ test('Slack is a connected channel', async ({ page }) => {
   await start(page, 'Normal', '#/tools')
   const slack = page.locator('[data-channel-row]').filter({ hasText: 'Slack' })
   await expect(slack.getByRole('img', { name: 'Connected' })).toBeVisible()
-  // A channel, not a tool the agent reads: its own row under Connected, never a tool row too.
+  // A channel, not a tool the agent reads: its own row, never a tool row too.
   await expect(page.locator('[data-tool-row]').filter({ hasText: 'Slack' })).toHaveCount(0)
   await expect(page.locator('main').getByText('Slack', { exact: true })).toHaveCount(1)
   await shot(page, 'slack-act')

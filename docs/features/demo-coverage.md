@@ -27,8 +27,8 @@ How the browser layers work, for every screen below:
 | Library | "All files" | act-library*, act-library-first-day*, act-library-loading*, act-library-select*, act-library-viewer* | none |
 | Routines | "Routines" | act-routines*, act-routine-delete* | none |
 | Activity | "Activity" | act-activity* | none |
-| Tools | "Not connected" | act-tools*, act-tool-shopify*, act-tool-disconnected, act-channel-slack*, act-slack-link*, pop-slack-channels*, act-tool-larkdesk*, act-tool-ledgerline*, act-tool-tidewell*, act-tool-quillbay* (Check failed), pop-connect-key, pop-connect-app, pop-connect-open, pop-connect-refused, act-tool-disconnected-unreadable | none |
-| Skills | "Suggested for Shopify brands" | act-skills*, act-skill-sharing*, act-skill-references, act-skill-share-question*, act-skill-loading, act-skill-reference-open | none |
+| Tools | "Store and shipping" | act-tools*, act-tool-shopify*, act-tool-disconnected, act-channel-slack*, act-slack-link*, pop-slack-channels*, act-tool-larkdesk*, act-tool-ledgerline*, act-tool-tidewell*, act-tool-quillbay* (Check failed), pop-connect-key, pop-connect-app, pop-connect-open, pop-connect-refused, act-tool-disconnected-unreadable | none |
+| Skills | "Ideas for Shopify brands" | act-skills*, act-skill-sharing*, act-skill-references, act-skill-share-question*, act-skill-loading, act-skill-reference-open | none |
 | Usage | "Breakdown" | act-usage*, act-usage-cap | none |
 | Settings | "Profile" and each tab's heading | act-settings-general*, -memory, -audit, -data, act-memory-you, -permissions*, -ceiling*, -slack*, -models*, -websites*, -spend*, pop-settings-dropdown* | none |
 

@@ -3,6 +3,7 @@
 // hub returns its account and says it's configured. Slack isn't here since open-tools T3b: it is a connection by address
 // (its own entry on the page, by its account id), and the hub names it as the brand's Slack (tools.ts lists its channel).
 import type { StageIndex } from '../../shared/contract/common.ts'
+import type { ToolCategory } from '../../shared/tool-category.ts'
 
 export interface CatalogEntry {
   /** The connector id: the key the client speaks (`connectTool('slack')`, `/tools/slack`). */
@@ -11,6 +12,8 @@ export interface CatalogEntry {
   accountId: string
   name: string
   desc: string
+  /** Where the Connectors list files it. */
+  category: ToolCategory
   site: string
   /** The stage the tool starts at. */
   need: StageIndex
@@ -24,7 +27,7 @@ export interface CatalogEntry {
 /** In display order. */
 export const TOOL_CATALOG: readonly CatalogEntry[] = [
   {
-    key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory, refunds and returns', site: 'shopify.com', need: 0,
+    key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory, refunds and returns', category: 'store', site: 'shopify.com', need: 0,
     ex: ['Which products will run out before Black Friday?', 'Show me orders stuck over 3 days.', "What were last week's best sellers?"],
     read: 'Orders, products, inventory, refunds and returns',
     draft: 'Tag orders, create draft orders, adjust stock and refund orders, each needing approval',

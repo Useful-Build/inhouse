@@ -22,6 +22,11 @@ export function sharingLabel(s: SkillDef): string | null {
 /** A skill that's one person's alone is in nobody else's tasks, so only they are offered it to use. */
 export const mayUse = (s: SkillDef): boolean => sharingOf(s) !== 'private' || isOwn(s)
 
+/** Its maker or an Admin deletes a brand skill; Inhouse's built-in ones stay. */
+export const mayDelete = (s: SkillDef): boolean => !!s.mine && s.canChange === true
+/** A shared skill is changed only once sharing is off, and a private one only by its maker, in their own task. */
+export const mayEdit = (s: SkillDef): boolean => mayDelete(s) && sharingOf(s) !== 'team' && (sharingOf(s) === undefined || isOwn(s))
+
 /**
  * The line under the switch. Only its maker is told how to change the steps: nobody else can, shared or not. Someone
  * else who may stop the sharing is told that only the maker keeps it then.

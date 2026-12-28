@@ -1,7 +1,7 @@
 // The tool catalog: well-known remote MCP servers a brand connects in one click (the Tools page's "Connect a tool" grid
 // and, later, a card the agent proposes in a chat). One entry per server, read by the browser, the nightly metadata check
 // (scripts/catalog-metadata.mjs) and the hub's manifest test (each entry has a manifest for exactly its endpoint,
-// hub/connectors/mcp/manifests/). No imports, so all three read it as it is.
+// hub/connectors/mcp/manifests/). It imports types only, so all three read it as it is.
 //
 // An entry is the review's word on one server, as read on `source.read`:
 // - `endpoint`: the exact MCP endpoint (scheme, host, path), never an origin, as a WHATWG URL's `href`.
@@ -20,6 +20,7 @@
 //   the vendor. Taken out once the work is done.
 // Every catalog connection starts untrusted (the leak guard is on); trust is only ever an Admin's own click, on the
 // connect's last step for an entry that receives store data (`receivesStoreData`) or on the tool page.
+import type { ToolCategory } from './tool-category.ts'
 
 export const CATALOG_KEYS = [
   'klaviyo', 'notion', 'linear', 'airtable', 'xero', 'canva', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'intercom', 'customerio', 'square',
@@ -32,6 +33,10 @@ export type CatalogEntry = {
   name: string
   /** The card's one line: what the agent can do with it, plain. */
   line: string
+  /** Where the Connectors list files it. */
+  category: ToolCategory
+  /** Questions to try on its page, about what its line says it does. */
+  questions: readonly [string, string, string]
   endpoint: string
   /** The resource its metadata names, when that isn't the endpoint (Airtable's has no path): what the nightly check expects. */
   resource?: string
@@ -59,6 +64,7 @@ const READ_STORE = '2026-12-15'
 export const CATALOG: readonly CatalogEntry[] = [
   {
     key: 'klaviyo', name: 'Klaviyo', line: 'Email and SMS campaigns, flows, lists and profiles.',
+    category: 'marketing', questions: ['How did the last three campaigns do?', 'Which flow brings in the most revenue?', 'Which list grew the most this month?'],
     endpoint: 'https://mcp.klaviyo.com/mcp',
     signIn: { issuer: 'https://mcp.klaviyo.com', authorize: 'https://mcp.klaviyo.com/authorize', token: 'https://mcp.klaviyo.com/token', registration: 'https://mcp.klaviyo.com/register' },
     client: 'cimd+dcr', first: true, seesAsOne: false,
@@ -66,6 +72,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'notion', name: 'Notion', line: 'Pages, databases and comments in your workspace.',
+    category: 'team', questions: ['What does our returns policy page say?', 'Which pages changed this week?', "What's still open in our launch database?"],
     endpoint: 'https://mcp.notion.com/mcp',
     signIn: { issuer: 'https://mcp.notion.com', authorize: 'https://mcp.notion.com/authorize', token: 'https://mcp.notion.com/token', registration: 'https://mcp.notion.com/register' },
     client: 'cimd+dcr', first: true, seesAsOne: true,
@@ -73,6 +80,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'linear', name: 'Linear', line: 'Issues, projects and comments.',
+    category: 'team', questions: ['Which issues are overdue?', 'What got finished this week?', 'Which projects are behind?'],
     endpoint: 'https://mcp.linear.app/mcp',
     signIn: { issuer: 'https://mcp.linear.app', authorize: 'https://mcp.linear.app/authorize', token: 'https://mcp.linear.app/token', registration: 'https://mcp.linear.app/register' },
     client: 'cimd+dcr', first: true, seesAsOne: false,
@@ -82,6 +90,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     // Its resource metadata names the server without the endpoint's path (a same-origin prefix, so the sign-in takes it),
     // and its login server is an issuer with a path.
     key: 'airtable', name: 'Airtable', line: 'Bases, tables and records.',
+    category: 'team', questions: ['Which records changed this week?', "What's in our product launch table?", 'Which rows are missing an owner?'],
     endpoint: 'https://mcp.airtable.com/mcp', resource: 'https://mcp.airtable.com',
     signIn: { issuer: 'https://airtable.com/oauth2/v1', authorize: 'https://airtable.com/oauth2/v1/authorize', token: 'https://airtable.com/oauth2/v1/token', registration: 'https://airtable.com/oauth2/v1/register' },
     client: 'cimd+dcr', first: false, seesAsOne: true,
@@ -89,6 +98,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'xero', name: 'Xero', line: 'Invoices, bills, contacts and reports. Reads only.',
+    category: 'money', questions: ['Which invoices are overdue?', 'Which bills are due this week?', 'What does the profit and loss say for last month?'],
     endpoint: 'https://mcp.xero.com/mcp',
     signIn: { issuer: 'https://mcp.xero.com/', authorize: 'https://mcp.xero.com/oauth/authorize', token: 'https://mcp.xero.com/oauth/token', registration: null },
     client: 'cimd', first: false, seesAsOne: false,
@@ -97,6 +107,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'canva', name: 'Canva', line: 'Designs, folders, assets and brand templates.',
+    category: 'marketing', questions: ['Which designs changed this week?', "What's in our product launch folder?", 'Which brand templates do we have?'],
     endpoint: 'https://mcp.canva.com/mcp',
     signIn: { issuer: 'https://mcp.canva.com', authorize: 'https://mcp.canva.com/authorize', token: 'https://mcp.canva.com/token', registration: 'https://mcp.canva.com/register' },
     client: 'cimd+dcr', first: false, seesAsOne: true,
@@ -105,6 +116,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'mailchimp', name: 'Mailchimp', line: 'Audiences, campaigns and reports.',
+    category: 'marketing', questions: ['How did the last three campaigns do?', 'Which segment opens the most emails?', 'How has our audience grown this month?'],
     endpoint: 'https://mcp.mailchimp.com/mcp',
     signIn: { issuer: 'https://oauth.mailchimp.com', authorize: 'https://oauth.mailchimp.com/oauth2/authorize', token: 'https://oauth.mailchimp.com/oauth2/token', registration: 'https://oauth.mailchimp.com/oauth2/register' },
     client: 'cimd+dcr', first: false, seesAsOne: false,
@@ -112,6 +124,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'gorgias', name: 'Gorgias', line: 'Tickets, macros, rules and customers.',
+    category: 'customers', questions: ['Which tickets have waited longest for a reply?', 'What are customers asking about most this week?', 'Which macros do we use for returns?'],
     endpoint: 'https://mcp.gorgias.com/mcp',
     signIn: { issuer: 'https://mcp.gorgias.com/', authorize: 'https://mcp.gorgias.com/authorize', token: 'https://mcp.gorgias.com/token', registration: 'https://mcp.gorgias.com/register' },
     client: 'dcr', first: false, seesAsOne: false,
@@ -120,6 +133,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     // An endpoint with no path, and resource metadata that spells it without the trailing slash; an issuer with a path.
     key: 'stripe', name: 'Stripe', line: 'Payments, customers, refunds and invoices.',
+    category: 'money', questions: ['Which payments failed this week?', 'How much did we refund this month?', 'Which invoices are still unpaid?'],
     endpoint: 'https://mcp.stripe.com/',
     signIn: { issuer: 'https://access.stripe.com/mcp', authorize: 'https://access.stripe.com/mcp/oauth2/authorize', token: 'https://access.stripe.com/mcp/oauth2/token', registration: 'https://access.stripe.com/mcp/oauth2/register' },
     client: 'dcr', first: false, seesAsOne: false,
@@ -127,6 +141,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'paypal', name: 'PayPal', line: 'Orders, invoices, disputes and transactions.',
+    category: 'money', questions: ['Which disputes are open?', 'Which invoices are still unpaid?', 'What came in through PayPal this week?'],
     endpoint: 'https://mcp.paypal.com/mcp',
     signIn: { issuer: 'https://mcp.paypal.com', authorize: 'https://mcp.paypal.com/authorize', token: 'https://mcp.paypal.com/token', registration: 'https://mcp.paypal.com/register' },
     client: 'cimd+dcr', first: false, seesAsOne: false,
@@ -134,6 +149,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'intercom', name: 'Intercom', line: 'Conversations, contacts and help articles.',
+    category: 'customers', questions: ['Which conversations have waited longest?', 'What are people asking about most this week?', 'Which help article covers returns?'],
     endpoint: 'https://mcp.intercom.com/mcp',
     signIn: { issuer: 'https://mcp.intercom.com', authorize: 'https://mcp.intercom.com/authorize', token: 'https://mcp.intercom.com/token', registration: 'https://mcp.intercom.com/register' },
     client: 'dcr', first: false, seesAsOne: false,
@@ -144,6 +160,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'customerio', name: 'Customer.io', line: 'Customers, segments, campaigns and messages.',
+    category: 'marketing', questions: ['How did the last three campaigns do?', 'Which segment is growing fastest?', 'Which messages went out this week?'],
     endpoint: 'https://mcp.customer.io/mcp',
     signIn: { issuer: 'https://mcp.customer.io', authorize: 'https://mcp.customer.io/oauth2/authorize', token: 'https://mcp.customer.io/oauth2/token', registration: 'https://mcp.customer.io/oauth2/register' },
     client: 'cimd+dcr', first: false, seesAsOne: false,
@@ -151,6 +168,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: 'square', name: 'Square', line: 'Orders, payments, catalog and customers.',
+    category: 'store', questions: ["What were last week's best sellers?", 'How much did we take in payments yesterday?', 'Which customers ordered more than once this month?'],
     endpoint: 'https://mcp.squareup.com/mcp',
     signIn: { issuer: 'https://mcp.squareup.com', authorize: 'https://mcp.squareup.com/authorize', token: 'https://mcp.squareup.com/token', registration: 'https://mcp.squareup.com/register' },
     client: 'dcr', first: false, seesAsOne: false,
@@ -160,6 +178,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     // Its login server is an issuer with a path, and its metadata names a revocation endpoint on the same host.
     key: 'shipbob', name: 'ShipBob', line: 'Orders, shipments, inventory, receiving and returns.',
+    category: 'store', questions: ["Which orders haven't shipped yet?", "What's running low at ShipBob?", 'How many returns came back this week?'],
     endpoint: 'https://api.shipbob.com/developer-api/mcp',
     signIn: { issuer: 'https://api.shipbob.com/developer-api', authorize: 'https://api.shipbob.com/developer-api/connect/authorize', token: 'https://api.shipbob.com/developer-api/connect/token', registration: 'https://api.shipbob.com/developer-api/connect/register' },
     client: 'dcr', first: false, seesAsOne: false,
@@ -168,6 +187,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     // Its resource metadata is only at the origin's well-known address (none with the endpoint's path).
     key: 'loopreturns', name: 'Loop Returns', line: 'Returns, return policies, workflows and fraud flags.',
+    category: 'store', questions: ['Which returns are open right now?', 'Why do customers send things back?', 'Which returns were flagged for fraud?'],
     endpoint: 'https://api.loopreturns.com/mcp',
     signIn: { issuer: 'https://api.loopreturns.com', authorize: 'https://api.loopreturns.com/oauth/authorize', token: 'https://api.loopreturns.com/oauth/token', registration: 'https://api.loopreturns.com/oauth/register' },
     client: 'dcr', first: false, seesAsOne: false,
@@ -176,6 +196,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     // Its resource metadata names its older SSE address, not this endpoint: the manifest pins that resource.
     key: 'triplewhale', name: 'Triple Whale', line: 'Sales, ad spend, ROAS and attribution. Reads only.',
+    category: 'marketing', questions: ['What was ROAS last week?', 'Which channel brought in the most sales?', 'How does ad spend compare with last month?'],
     endpoint: 'https://mcp.triplewhale.com/v1/mcp', resource: 'https://mcp.triplewhale.com/sse',
     signIn: { issuer: 'https://mcp.triplewhale.com', authorize: 'https://mcp.triplewhale.com/authorize', token: 'https://mcp.triplewhale.com/token', registration: 'https://mcp.triplewhale.com/register' },
     client: 'dcr', first: false, seesAsOne: false,
@@ -184,6 +205,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     // Its login server is on another host than the endpoint, an issuer with a path.
     key: 'higgsfield', name: 'Higgsfield', line: 'Images, videos and audio, made with your Higgsfield credits.',
+    category: 'marketing', questions: ['Make a lifestyle photo of our best seller.', 'Is the last video ready?', 'What would 10 product images cost?'],
     endpoint: 'https://mcp.higgsfield.ai/mcp',
     signIn: { issuer: 'https://higgsfield.ai/_clerk', authorize: 'https://higgsfield.ai/_clerk/oauth/authorize', token: 'https://higgsfield.ai/_clerk/oauth/token', registration: 'https://higgsfield.ai/_clerk/oauth/register' },
     client: 'cimd+dcr', first: false, seesAsOne: true,

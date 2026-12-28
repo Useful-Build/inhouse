@@ -1,11 +1,14 @@
 // Tools list and the single tool page.
 import { agent } from '../agent'
-import { loginExpiredAt, stageLocked, todayListsRead, toolDetail, toolView } from '../state/derive'
+import { loginExpiredAt, setupDue, stageLocked, todayListsRead, toolDetail, toolView } from '../state/derive'
 import type { ToastTier } from '../state/store'
 import { useCtx, useUi } from '../state/store'
 import { useState, useSyncExternalStore } from 'react'
-import type { SlackTeammate } from '../agent/types'
-import { SLACK_NOT_SET_UP } from '../../shared/contract/error-codes'
+import type { ToolDetail } from '../agent/types'
+import { CATEGORY_TITLE, TOOL_CATEGORIES } from '../../shared/tool-category'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+import { fmtDay, fmtLongDay } from '../lib/format'
 import { intent } from '../lib/intent'
 import { useResetOnRestore } from '../lib/use-reset-on-restore'
 import { preloadPage } from '../shell/page-chunks'
@@ -14,26 +17,26 @@ import { SLACK_KEY, toolRoute } from '../shell/tool-route'
 import { display } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
 import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
-import { Button, EmptyState, Icon, LogoTile, PluginPage, Segmented } from '../ui'
+import { Button, EmptyState, Icon, MenuItem, PluginPage, Segmented } from '../ui'
 import { PluginsHeader } from './view-header'
-import { Count, InUse, NothingHere, PluginCard, PluginSection, SEARCH } from './plugin-card'
-import { CardStatus, McpRow } from './tools/page/McpRow'
+import { Count, NothingHere, PluginSection, SEARCH } from './plugin-card'
+import { BuiltInRow, ChannelRow, McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { connectTool } from './tools/reconnect'
-import { adminNames } from '../lib/admins'
+import { adminNames, askAdmins } from '../lib/admins'
 import { BuiltInPage } from './tools/page/BuiltInPage'
 import { skillsUsing } from './tools/page/skills-using'
-import { isReview, removedText, whoIs } from './tools/page/view'
-import { CHANNEL_LINE, needsYou, toolsList } from './tools/list'
-import type { NeedsRow } from './tools/list'
-import { NeedsCard, NotConnectedRow } from './tools/NotConnectedRow'
+import { whoIs } from './tools/page/view'
+import { countOf, sectionsOf, toolsList } from './tools/list'
+import type { Card, CategoryPick, NeedsRow, OfferedRow, View } from './tools/list'
+import { NeedsCard, OfferedCard, WaitsWindow } from './tools/NotConnectedRow'
 import { CheckForUpdates, UpdatesPanel } from './tools/UpdatesPanel'
 import { lineOf } from './tools/update-words'
 import { checkable, useUpdates } from './tools/updates'
 import { SlackPage } from './tools/slack/SlackPage'
 import { useSlack } from './tools/slack/use-slack'
 import { listedCatalog } from '../../shared/catalog'
-import { Confirm, SearchBox, TAP } from '../ui/fields'
+import { SearchBox, TAP } from '../ui/fields'
 import { LoadError } from '../ui/retry'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
@@ -48,8 +51,32 @@ function useToolControls() {
   return { manage: !!me?.can.editTechnical }
 }
 
-const VIEWS = ['all', 'connected'] as const
-type View = (typeof VIEWS)[number]
+/** Which kind of tool the list shows, with how many of each the open view holds. */
+function CategoryMenu({ value, onPick, countIn }: { value: CategoryPick; onPick: (c: CategoryPick) => void; countIn: (c: CategoryPick) => number | null }) {
+  const picked = value !== 'all'
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" data-category-menu className={cn('group/category h-8.5 gap-1.75 text-base font-normal text-foreground hover:bg-fill', picked ? 'bg-brand-tint text-brand-text hover:bg-brand-tint' : '-mr-1')}>
+          {titleOf(value)}<Icon name="expand_more" size={18} className="-mr-1 transition-transform duration-150 group-aria-expanded/category:rotate-180 motion-reduce:transition-none" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" collisionPadding={16} className="w-59 rounded-plugin-tile p-1.25">
+        {(['all', ...TOOL_CATEGORIES] as const).map(c => {
+          const n = countIn(c)
+          return (
+            <MenuItem key={c} role="menuitemradio" aria-checked={value === c} className="h-8.5 gap-2.5 rounded-md py-0" onSelect={() => onPick(c)}>
+              <span className="flex-1">{titleOf(c)}</span>
+              {value === c && <Icon name="check" size={18} />}
+              {n !== null && <span className="min-w-4 text-right text-sm text-muted-foreground tabular-nums">{n}</span>}
+            </MenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+const titleOf = (c: CategoryPick) => c === 'all' ? 'All categories' : CATEGORY_TITLE[c]
 
 export function Tools() {
   const ctx = useCtx()
@@ -62,6 +89,11 @@ export function Tools() {
   const tap = phone ? TAP : undefined
   const [query, setQuery] = useState('')
   const [view, setView] = useState<View>('all')
+  const [category, setCategory] = useState<CategoryPick>('all')
+  /** The long sections someone opened, by title. */
+  const [opened, setOpened] = useState<readonly string[]>([])
+  /** The offered tool whose "who connects it" is open. */
+  const [asking, setAsking] = useState<OfferedRow | null>(null)
   const needle = query.trim().toLowerCase()
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const who = whoIs(me?.can)
@@ -69,25 +101,25 @@ export function Tools() {
   const { manage } = useToolControls()
   const { slack } = useSlack()
   const gate = gateOf(data, 'tools')
-  // Each card's state and line come from the agent's data (toolView), so the list and the tool page agree (M17).
-  const viewOf = (k: string) => toolView(ctx, k)
-  const signsInBuiltIns = agent.signsInBuiltIns()
+  const detailOf = (k: string) => Object.hasOwn(tools.details, k) ? tools.details[k] : undefined
+  // A built-in tool's state is its page's own (toolView), so the list and the page agree.
+  const stateOf = (k: string) => toolView(ctx, k).state
   const listOf = (hit: (name: string, desc: string) => boolean) => toolsList({
     who, byAddress: manage, tools, slack, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
-    view: viewOf, signsInBuiltIns,
-    failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : loginExpiredAt(at, display()) },
+    stateOf, signsInBuiltIns: agent.signsInBuiltIns(),
+    liveBy: k => { const at = detailOf(k)?.liveBy; return setupDue(data, k) ?? (at === undefined ? 'Being set up' : `Live by ${fmtDay(at, display())}`) },
+    failedAt: k => { const at = detailOf(k)?.loginFailedAt; return at === undefined ? null : loginExpiredAt(at, display()) },
   })
-  // The switch counts the whole list, whatever the search holds.
+  // The switch and the menu count the whole list, whatever the search holds.
   const whole = listOf(() => true)
   const found = needle ? listOf((name, desc) => `${name} ${desc}`.toLowerCase().includes(needle)) : whole
-  const all = needsYou(found, { who, details: tools.details, admins: adminNames(data.people.members), view: viewOf, signsInBuiltIns })
-  const needs = view === 'all' ? all.needs : all.needs.filter(r => r.connected)
-  const notConnected = view === 'all' ? all.notConnected : []
+  const sections = sectionsOf(found, { who, view, category, searching: needle !== '', opened })
   // The connections by address couldn't be read, so nothing may be counted or called missing: the load error speaks for them.
   const unreadable = tools.connectionsUnreadable === true
-  const nothing = !unreadable && needs.length + all.connected.length + notConnected.length === 0
-  // The Connected view hides what the search did find.
-  const elsewhere = all.needs.length + all.notConnected.length > 0
+  const counted = gate.state === 'ready' && !unreadable
+  const nothing = !unreadable && sections.length === 0
+  // The view or the category hides what the search did find.
+  const elsewhere = countOf(found, 'all', 'all') > 0
   const run = useUpdates()
   const canCheck = manage && gate.state === 'ready' && checkable(tools.details).ids.length > 0
   const shownRun = manage && gate.state === 'ready' ? run : null
@@ -99,26 +131,12 @@ export function Tools() {
   const connect = async (k: string, label: 'Connect' | 'Reconnect') => { setConnecting(k); if (!(await connectTool(k, label, say))) setConnecting(null) }
   const [retrying, setRetrying] = useState(false)
   const retryTools = () => { setRetrying(true); void agent.retry('tools').finally(() => setRetrying(false)) }
-  const [removing, setRemoving] = useState<Pick<NeedsRow, 'key' | 'name'> | null>(null)
-  // The card being removed: it says so, and no card's button can be pressed until the remove settles.
-  const [busy, setBusy] = useState<string | null>(null)
-  const remove = async (r: Pick<NeedsRow, 'key' | 'name'>) => {
-    setRemoving(null)
-    // Only a sign-in that reached the review holds a login to revoke at the tool.
-    const c = tools.details[r.key]?.connection
-    const signedIn = c !== undefined && isReview(c.state) && c.path === 'signin'
-    setBusy(r.key)
-    try {
-      const { revoked } = await agent.connections.remove(r.key)
-      showToast(removedText(r.name, revoked || !signedIn), revoked || !signedIn ? undefined : { icon: 'info', tier: 'stays' })
-    } catch { /* told by the agent's notice: every code tells one */ } finally { setBusy(null) }
-  }
   const openConnect = (connectKey: string, connectEntry = '') => {
     // The loading dialog can take focus before the real dialog claims its trigger.
     rememberTrigger()
     go('connect', { connectKey, connectEntry })
   }
-  const act = (r: { key: string; action: NeedsRow['action'] }) => {
+  const act = (r: NeedsRow | OfferedRow) => {
     const does = r.action?.does
     if (does === 'resume') openConnect(r.key.slice('mcp:'.length))
     else if (does === 'permissions') go('app', { appKey: r.key, toolTab: 'permissions' })
@@ -126,32 +144,40 @@ export function Tools() {
     else if (does === 'signin') void connect(r.key, 'Connect')
     else if (does === 'reconnect') void connect(r.key, 'Reconnect')
   }
-  const detailOf = (k: string) => Object.hasOwn(tools.details, k) ? tools.details[k] : undefined
-  const cardOf = (key: string) => {
-    const detail = detailOf(key)
-    return { detail, onOpen: detail && (() => openTool(key)), busy: busy !== null || connecting !== null, mine: busy === key || connecting === key, tap }
+  const cardOf = ({ at, row }: Card) => {
+    const detail = detailOf(row.key)
+    const open = () => openTool(row.key)
+    const shared = { onOpen: detail && open, busy: connecting !== null, mine: connecting === row.key, tap }
+    if (at === 'needs') return <NeedsCard key={row.key} row={row} detail={detail} {...shared} onAction={() => act(row)} checking={shownRun?.busy.has(row.key) === true} />
+    // One being set up has details but nothing on its page yet that its few words don't say.
+    if (at === 'offered') return <OfferedCard key={row.key} row={row} {...shared} onOpen={row.waits === 'live' ? undefined : shared.onOpen} onAsk={() => { rememberTrigger(); setAsking(row) }} onAction={() => act(row)} />
+    if (row.kind === 'channel') return <ChannelRow key={row.key} name={row.name} slack={row.key === SLACK_KEY ? slack : null} onOpen={open} />
+    if (row.kind === 'mcp') return <McpRow key={row.key} detail={detail!} connection={detail!.connection!} who={who} onOpen={open} checking={shownRun?.busy.has(row.key) === true} found={foundIn(row.key)} />
+    return <BuiltInRow key={row.key} toolKey={row.key} detail={toolDetail(data, row.key)} state={stateOf(row.key)} who={who} onOpen={open} />
   }
   const addByAddress = manage && (
-    <Button variant="outline" size="lg" {...intent(() => preloadPage('connect'))} onClick={() => openConnect('')}>
-      <Icon name="link" size={16} />Add by address
+    <Button variant="outline" size="lg" className="gap-1.75" {...intent(() => preloadPage('connect'))} onClick={() => openConnect('')}>
+      <Icon name="link" size={18} />Add by address
     </Button>
   )
-  const count = (n: number) => gate.state === 'ready' && !unreadable && <Count n={n} />
-  const sectionCount = (n: number) => unreadable ? undefined : n
-  const seeAll = <Button variant="outline" size="lg" onClick={() => setView('all')}>See all connectors</Button>
+  const count = (of: View) => counted && <Count n={countOf(whole, of, 'all')} />
+  const seeAll = <Button variant="outline" size="lg" onClick={() => { setView('all'); setCategory('all') }}>See all connectors</Button>
 
   return (
     <PluginPage>
       <PluginsHeader view="apps" actions={<>
-        <SearchBox value={query} onChange={setQuery} placeholder="Search connectors" label="Search connectors" className={SEARCH} />
+        <SearchBox size="plugin" value={query} onChange={setQuery} placeholder="Search connectors" label="Search connectors" className={SEARCH} />
         {addByAddress}
       </>} />
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="mt-7 flex min-h-9 flex-wrap items-center justify-between gap-3">
         <Segmented label="Show connectors" value={view} onChange={setView} options={[
-          ['all', <>All{count(whole.connected.length + whole.notConnected.length)}</>],
-          ['connected', <>Connected{count(whole.connected.length)}</>],
+          ['all', <>All{count('all')}</>],
+          ['connected', <>Connected{count('connected')}</>],
         ]} />
-        {canCheck && <CheckForUpdates run={shownRun} />}
+        <div className="flex items-center gap-1">
+          {canCheck && <CheckForUpdates run={shownRun} />}
+          <CategoryMenu value={category} onPick={setCategory} countIn={c => counted ? countOf(whole, view, c) : null} />
+        </div>
       </div>
       {manage && <UpdatesPanel run={shownRun} details={tools.details} />}
       <ShowSetup />
@@ -161,61 +187,33 @@ export function Tools() {
 
       {/* Until the tools read answers, which tools are connected isn't known: cards wait, and a failed read offers Retry. */}
       <ListGate {...gate} what="your tools" rows={6}>
-        {nothing && (needle && elsewhere
-          ? <NothingHere title={`Nothing connected matches "${query.trim()}"`} text="A connector that isn't connected yet does.">{seeAll}</NothingHere>
-          : needle
-          ? <NothingHere title={`Nothing matches "${query.trim()}"`} text={manage ? 'If the tool has an MCP address, you can add it yourself.' : 'Try another name.'}>{addByAddress}</NothingHere>
-          : <NothingHere title="Nothing connected here yet" text={manage ? 'Connect one and Inhouse can start reading it.' : 'An admin connects the tools your team uses.'}>
-              {view === 'connected' && whole.notConnected.length > 0 && seeAll}
-            </NothingHere>)}
-        {needs.length > 0 && (
-          <PluginSection title={who === 'admin' ? 'Needs you' : 'Need an admin'} count={sectionCount(needs.length)}>
-            {needs.map(r => (
-              <NeedsCard key={r.key} row={r} {...cardOf(r.key)} onAction={() => act(r)} onRemove={() => setRemoving(r)} checking={shownRun?.busy.has(r.key) === true} />
-            ))}
-          </PluginSection>
-        )}
-        {all.connected.length > 0 && (
-          <PluginSection title="Connected" count={sectionCount(all.connected.length)}>
-            {all.connected.map(c => {
-              const open = () => openTool(c.key)
-              if (c.kind === 'mcp') return <McpRow key={c.key} detail={tools.details[c.key]!} connection={tools.details[c.key]!.connection!} who={who} onOpen={open} checking={shownRun?.busy.has(c.key) === true} found={foundIn(c.key)} />
-              if (c.kind === 'channel') return <ChannelRow key={c.key} name={c.name} slack={c.key === SLACK_KEY ? slack : null} onOpen={open} />
-              const d = toolDetail(data, c.key)
-              return (
-                <PluginCard key={c.key} cardHooks={{ 'data-tool-row': true }} tile={<LogoTile k={c.key} />} name={d.name} line={d.desc} onOpen={open}
-                  status={c.working ? <InUse /> : <CardStatus>{d.paused === true ? 'Access paused' : viewOf(c.key).listLine}</CardStatus>} />
-              )
-            })}
-          </PluginSection>
-        )}
-        {notConnected.length > 0 && (
-          <PluginSection title="Not connected" count={sectionCount(notConnected.length)}>
-            {notConnected.map(r => <NotConnectedRow key={r.key} row={r} line={r.desc} {...cardOf(r.key)} onAction={() => act(r)} />)}
-          </PluginSection>
-        )}
+        <div key={`${view} ${category}`} className="animate-in duration-240 fade-in-0 motion-reduce:animate-none">
+          {nothing && (needle && elsewhere
+            ? <NothingHere title={`Nothing ${view === 'connected' ? 'connected ' : ''}${category === 'all' ? '' : `in ${CATEGORY_TITLE[category]} `}matches "${query.trim()}"`}
+                text={category === 'all' ? "A connector that isn't connected yet does." : 'Another connector does.'}>{seeAll}</NothingHere>
+            : needle
+            ? <NothingHere title={`Nothing matches "${query.trim()}"`} text={manage ? 'If the tool has an MCP address, you can add it yourself.' : 'Try another name.'}>{addByAddress}</NothingHere>
+            : <NothingHere title="Nothing connected here yet" text={manage ? 'Connect one and Inhouse can start reading it.' : 'An admin connects the tools your team uses.'}>
+                {elsewhere && seeAll}
+              </NothingHere>)}
+          {sections.map(({ title, count: n, cards, open }) => (
+            <PluginSection key={title} title={title} count={unreadable ? undefined : n}
+              fold={open === null ? undefined : { open, toggle: () => setOpened(o => open ? o.filter(t => t !== title) : [...o, title]) }}>
+              {cards.map(cardOf)}
+            </PluginSection>
+          ))}
+        </div>
       </ListGate>
-      {removing !== null && (
-        <Confirm label={`Remove ${removing.name}`} title={`Remove ${removing.name}?`} action="Remove" onCancel={() => setRemoving(null)} onConfirm={() => { void remove(removing) }}>
-          It wasn't finished, so your Inhouse agent never used it. Removing it deletes the setup. You can connect it again any time.
-        </Confirm>
-      )}
-
+      {asking !== null && <WaitsWindow row={asking} text={waitsText(asking, detailOf(asking.key)?.liveBy, adminNames(data.people.members))} onClose={() => setAsking(null)} />}
     </PluginPage>
   )
 }
 
-/**
- * Slack's card, listed with the tools: how Inhouse in Slack stands when it's set up, else that the team gets notices there.
- */
-function ChannelRow({ name, slack, onOpen }: { name: string; slack: SlackTeammate | null; onOpen: () => void }) {
-  const set = slack !== null && slack.state !== SLACK_NOT_SET_UP ? slack : null
-  const wrong = set === null ? null : set.state === 'off' ? 'Off' : set.working ? null : 'Not working'
-  return (
-    <PluginCard cardHooks={{ 'data-channel-row': true }} tile={<LogoTile k={SLACK_KEY} />} name={name} onOpen={onOpen}
-      line={set === null ? CHANNEL_LINE : 'Tag @Inhouse in a channel or message it directly'}
-      status={wrong === null ? <InUse /> : <CardStatus warn={wrong !== 'Off'}>{wrong}</CardStatus>} />
-  )
+/** Who connects an offered tool with nothing to press, and when. */
+function waitsText({ waits }: OfferedRow, liveBy: ToolDetail['liveBy'], admins: readonly string[]): string {
+  if (waits === 'admin') return `Only an admin can connect it. ${askAdmins(admins)}`
+  if (waits === 'us') return "Inhouse support sets this one up for you, so there's nothing to connect yourself."
+  return `Inhouse support is setting this up.${liveBy === undefined ? '' : ` It goes live by ${fmtLongDay(liveBy, display())}.`}`
 }
 
 /** The way back to Today's checklist once someone hid it, while setup still has steps to do. */
