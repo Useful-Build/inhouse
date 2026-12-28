@@ -67,17 +67,16 @@ export function NavItem({ icon, leading, label, active, locked, side, hush, coun
   const current = 'aria-current' in rest ? rest['aria-current'] : active ? 'page' : undefined
   // Muted text on the selected fill falls under 4.5:1, so on a selected row it steps up a level.
   const quiet = active ? 'text-foreground-3' : 'text-muted-foreground'
-  // The Settings menu and the Library's places: the icon waits a step quieter than its label. The sidebar hushes whole rows instead.
-  const quietIcon = !side && !active && !locked && 'text-muted-foreground transition-colors duration-120 group-hover/nav:text-foreground'
   // The count is read with the name ("Approvals, 1 waiting"), never instead of it: the badge and dot are only drawn. The
   // whole name is one hidden run, since Chrome spaces a hidden span off the text beside it ("Approvals , 1 waiting"), and
   // not an aria-label, which would have to contain the drawn "Approvals1" (axe: label-content-name-mismatch).
   const named = count == null ? label : <><span aria-hidden="true">{label}</span><span className="sr-only">{label}, {countLabel}</span></>
   const row = (
-    <button type={type} {...rest} aria-current={current} className={cn('group/nav', navItemVariants({ size, tone, avatar, rail, active, locked, side, hush }), rail && 'relative', className)}>
+    <button type={type} {...rest} aria-current={current} className={cn(navItemVariants({ size, tone, avatar, rail, active, locked, side, hush }), rail && 'relative', className)}>
       {leading}
       {/* A fixed 20px box, so labels line up whatever the glyph's own width. */}
-      {icon && <span className={cn('flex w-5 flex-none justify-center', quietIcon)}><Icon name={icon} size={size && size !== 'default' ? 18 : 20} /></span>}
+      {/* The sidebar hushes whole rows, so only the Settings menu and the Library's places quiet the icon alone. */}
+      {icon && <span className={cn('flex w-5 flex-none justify-center', !side && !active && !locked && 'nav-icon')}><Icon name={icon} size={size && size !== 'default' ? 18 : 20} /></span>}
       {rail ? <span className="sr-only">{count == null ? label : `${label}, ${countLabel}`}</span> : (
         <span className="min-w-0 flex-1">
           <span className="ellipsis block">{named}</span>
