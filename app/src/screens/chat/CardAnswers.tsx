@@ -64,9 +64,9 @@ export function CardAnswers({ card, captions, hides, hints = false, answers, pla
   }
 
   const held = busy || unread || going
-  // Four answers can be wider than their card or the side sheet, so No wraps alone. Their type and quiet padding step
-  // down together (the connected tool's longer label and a sheet's footer included); two or three answers are untouched.
-  const tight = answers.length >= 4
+  // Four answers, or three with their keys on them, can be wider than their card or the side sheet, so No wraps alone.
+  // Their type and quiet padding step down together (the connected tool's longer label and a sheet's footer included).
+  const tight = answers.length >= 4 || (hints && answers.length === 3)
   const keys = answers.map(a => a.key)
   // Only answers still drawn count: answers that changed under the pointer (a read took one away) leave nothing on.
   const onCur = on.cur !== null && keys.includes(on.cur) ? on.cur : null
