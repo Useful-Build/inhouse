@@ -428,10 +428,13 @@ export function Settings() {
                           {asText && <ReadValue row={row} on={on} />}
                         </div>
                       </div>
+                      {/* Its own group, so a pair of buttons stays close while the text keeps its distance. */}
+                      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 empty:hidden">
                       {row.avatar?.at === 'control' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={28} fontSize={11} /></span>}
                       <Control readOnly={readOnly || denied} denied={denied} row={row} locked={locked} on={on} onToggle={() => tell(agent.setToggle(row.key!, !on), row)} onAsk={setAsk} caption={i === 0 && !readOnly ? sec.caption : undefined} />
                       {row.also && !denied && <Button variant="outline" size={button} aria-label={row.also.ariaLabel} disabled={row.busy} onClick={() => (row.also!.ask ? setAsk({ ...row.also!.ask, go: row.also!.go }) : row.also!.go())}>{row.also.label}</Button>}
                       {row.remove && showsRemove(row, me?.can) && !readOnly && <Button variant="outline" size={button} aria-label={row.remove.label} onClick={() => setAsk({ title: row.remove!.title, text: row.remove!.text, action: row.remove!.action, go: row.remove!.go })}>Remove</Button>}
+                      </div>
                     </div>
                   )
                 })}
