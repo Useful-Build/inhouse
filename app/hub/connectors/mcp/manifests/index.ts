@@ -78,6 +78,12 @@ export function hiddenTools(m: McpManifest | null, policies: readonly string[]):
 export const spendOf = (m: McpManifest | null, tool: string): ToolSpend | null =>
   m !== null && m.spends !== undefined && Object.hasOwn(m.spends, tool) ? m.spends[tool]! : null
 
+/** Whether the review says the tool changes many records in one call. */
+export const isBulk = (m: McpManifest | null, tool: string): boolean => m?.bulk?.includes(tool) === true
+
+/** Whether the tool always asks, whatever level it is given: it spends, or it changes many records at once. */
+export const alwaysAsks = (m: McpManifest | null, tool: string): boolean => spendOf(m, tool) !== null || isBulk(m, tool)
+
 /** What the review says of each kind of call a tool takes, or null. */
 export const callsOf = (m: McpManifest | null, tool: string): NamedCalls | null =>
   m !== null && m.calls !== undefined && Object.hasOwn(m.calls, tool) ? m.calls[tool]! : null

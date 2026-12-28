@@ -5,7 +5,8 @@
 // Before the BrandAgent ingests a batch, every web address in the agent's chat answer text goes through the
 // leak check (answer-links.ts), so no stored answer holds one that carries private data. A transient failure fails the
 // push (500, logged by the egress): the runner sends the batch again, and nothing unchecked is stored. A check that fails
-// for good removes its address instead, so a batch can't be refused forever.
+// for good removes its address instead, so a batch can't be refused forever. An address the chat read in a record is
+// removed the same way (record-links.ts).
 // The Runner's touch (it keeps the container from sleeping) guards nothing: with the `STREAM_LIVE` switch it goes at
 // most once a minute per runner and never holds the ack.
 //
@@ -27,7 +28,11 @@ export async function eventsRoute(request: Request, path: string, grant: RunGran
   const batch = PushBatch.safeParse(parseJson(bytes))
   if (!batch.success) return jsonAnswer({ error: 'invalid' }, 400)
   if (batch.data.turnId !== grant.turnId) return scopeRefused('events', d)
-  const clean = await cleanPushedAnswers(batch.data.events, { leaks: d.answerUrlLeaks, typed: () => d.typedLinks(grant.turnId), tool: hrefs => d.toolLinks.recorded(grant.chatId, hrefs), approved: d.approvedFacts })
+  const clean = await cleanPushedAnswers(batch.data.events, {
+    // An address goes when it carries private data, or when it was copied out of a record. Both are read at once.
+    leaks: async (url, written) => (await Promise.all([d.answerUrlLeaks(url, written), d.recordLinks.copied(grant.chatId, url)])).includes(true),
+    typed: () => d.typedLinks(grant.turnId), tool: hrefs => d.toolLinks.recorded(grant.chatId, hrefs), approved: d.approvedFacts,
+  })
   // Counted, never the address: it may carry the very data it was removed for.
   if (clean.failed !== null) d.log({ event: 'answer_link_check_failed', error: clean.failed.error, count: clean.failed.count, runner: d.runner })
   if (clean.removed > 0) d.log({ event: 'answer_links_removed', count: clean.removed, runner: d.runner })

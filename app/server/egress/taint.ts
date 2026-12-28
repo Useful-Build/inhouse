@@ -40,6 +40,8 @@
 //    evicted for it. A re-read only refreshes its rows. Every check reads the filters with `egress_taint` (an exact
 //    `instr` match in the candidate's own bucket), so every token of the file is refused for 7 days after its last
 //    read, as an `egress_taint` row is. Big files don't touch `egress_taint`, its row cap or its full guard.
+//  - Record addresses: the web addresses in what the agent reads from a record are stored too, each digest over its chat, so
+//    the answer check can tell a link copied out of a record (record-links.ts). They share the table, its cap and its guard.
 //  - Brand-wide: the web intercept knows only the container (`EgressProps`), never the turn, so the store is brand-wide.
 //  - Retention and cap: rows expire after 7 days and `egress_taint` is capped at 200,000 rows (S-19; 50,000 before
 //    Stage 2; oldest evicted in bounded deletes; an exact count runs only when the cheap rowid span says the table may
@@ -110,7 +112,7 @@
 //    overflow at about half `main`'s size because each embedded URL is tried across the delimited and peeled passes.
 import { AuditKeyMissingError } from '../db/audit.ts'
 import {
-  addressTokens, FILE_TAINT_MAX_TOKENS, MAX_ARG_CANDIDATES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError, type TaintSource,
+  addressTokens, FILE_TAINT_MAX_TOKENS, linkKey, MAX_ARG_CANDIDATES, recordAddresses, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError, type TaintSource,
 } from '../../shared/taint/index.ts'
 
 export {
@@ -146,6 +148,8 @@ export const MAX_URL_CANDIDATES = MAX_ARG_CANDIDATES
 const DIGEST_DOMAIN = 'egress-taint/v1\0'
 /** A filtered file's key: its own domain, so a file key is never a token digest. */
 const FILE_KEY_DOMAIN = 'egress-taint-file/v2\0'
+/** A record's address's digest, over its chat: its own domain, so it is never a token's. */
+const ADDRESS_DOMAIN = 'egress-record-address/v1\0'
 /** A filter's bucket: the digest's first 3 hex characters (4,096 buckets), so a lookup reads ~1/4,096 of each file. */
 const BUCKET_CHARS = 3
 /** One bucket entry: `,` and a 32-char digest (the row's text ends with one more `,`). */
@@ -226,6 +230,14 @@ export interface TaintStore {
    */
   checkUrl(url: URL, written?: string): Promise<boolean>
   /**
+   * Stores the digest of every web address in a record the agent of `chatId` reads (shared/taint/addresses.ts
+   * `recordAddresses`). They sit beside the tokens under a domain of their own, over the chat, so one never matches a token
+   * or counts in another chat. Past `perReadTokens` they go to a filter, as a big file's tokens do. Throws when it can't.
+   */
+  captureAddresses(chatId: string, body: string, opts: { ownLinks: boolean }): Promise<void>
+  /** Whether a record read in `chatId` in the last 7 days held this address, or `egress_taint` is too full of recent rows to say. */
+  addressSeen(chatId: string, url: URL): Promise<boolean>
+  /**
    * Returns the subset of `tokens` that `accountId` previously returned within the retention window (`connection_tokens`).
    */
   ownTokens(accountId: string, tokens: readonly string[]): Promise<ReadonlySet<string>>
@@ -251,6 +263,8 @@ export function taintStore(
   const fileMaxTokens = opts.fileMaxTokens ?? FILE_TAINT_MAX_TOKENS
   const filterMaxTokens = opts.filterMaxTokens ?? FILE_FILTER_MAX_TOKENS
   const log = opts.log ?? (entry => console.log(entry))
+
+  const addressDigest = (chatId: string, key: string) => keyedDigest(hashKey, ADDRESS_DOMAIN, `${chatId}\0${key}`)
 
   /**
    * Whether `egress_taint` is full with its oldest row seen under `TAINT_FULL_GUARD_MS` ago. The oldest time is an
@@ -364,11 +378,29 @@ export function taintStore(
     }
   }
 
+  /** The writes that put digests in `egress_taint`: a bounded expiry first, then each (a re-sighted one is replaced: fresh time, fresh rowid). */
+  function insertStmts(digests: readonly string[], at: number): D1PreparedStatement[] {
+    const stmts: D1PreparedStatement[] = [
+      db
+        .prepare('DELETE FROM egress_taint WHERE rowid IN (SELECT rowid FROM egress_taint WHERE seen_at_ms < ? ORDER BY seen_at_ms ASC LIMIT ?)')
+        .bind(at - ttlMs, evictBatch),
+    ]
+    for (let i = 0; i < digests.length; i += INSERT_CHUNK_ROWS) {
+      const chunk = digests.slice(i, i + INSERT_CHUNK_ROWS)
+      stmts.push(db.prepare(`INSERT OR REPLACE INTO egress_taint (digest, seen_at_ms) VALUES ${chunk.map(() => '(?, ?)').join(', ')}`).bind(...chunk.flatMap(d => [d, at])))
+    }
+    return stmts
+  }
+
   async function anyTainted(tokens: readonly string[]): Promise<boolean> {
     const unique = [...new Set(tokens.map(t => t.toLowerCase()))]
     if (unique.length === 0) return false
     if (unique.length > MAX_URL_CANDIDATES) return true
-    const digests = await Promise.all(unique.map(t => digestToken(hashKey, t)))
+    return anyHeld(await Promise.all(unique.map(t => digestToken(hashKey, t))))
+  }
+
+  /** Whether any of `digests` is live in `egress_taint` or a file's filter, or the table is too full of recent rows to say. */
+  async function anyHeld(digests: readonly string[]): Promise<boolean> {
     const at = now()
     const cutoff = at - ttlMs
     const stmts: D1PreparedStatement[] = []
@@ -412,19 +444,7 @@ export function taintStore(
         return digests.length
       }
       const cutoff = at - ttlMs
-
-      // Bounded expiry delete first, then the digests (a re-sighted one is replaced: fresh time, fresh rowid/n).
-      const stmts: D1PreparedStatement[] = [
-        db
-          .prepare('DELETE FROM egress_taint WHERE rowid IN (SELECT rowid FROM egress_taint WHERE seen_at_ms < ? ORDER BY seen_at_ms ASC LIMIT ?)')
-          .bind(cutoff, evictBatch),
-      ]
-      for (let i = 0; i < digests.length; i += INSERT_CHUNK_ROWS) {
-        const chunk = digests.slice(i, i + INSERT_CHUNK_ROWS)
-        const params: (string | number)[] = []
-        for (const d of chunk) params.push(d, at)
-        stmts.push(db.prepare(`INSERT OR REPLACE INTO egress_taint (digest, seen_at_ms) VALUES ${chunk.map(() => '(?, ?)').join(', ')}`).bind(...params))
-      }
+      const stmts = insertStmts(digests, at)
       if (accountId !== undefined) {
         stmts.push(
           db
@@ -444,6 +464,22 @@ export function taintStore(
       await enforceCap(digests.length)
       if (accountId !== undefined) await enforceConnectionCap(accountId, digests.length)
       return digests.length
+    },
+
+    async captureAddresses(chatId: string, body: string, opts: { ownLinks: boolean }): Promise<void> {
+      const keys = [...recordAddresses(body, opts)]
+      if (keys.length === 0) return
+      if (keys.length > fileMaxTokens) throw new TaintOverflowError(fileMaxTokens)
+      const digests = await Promise.all(keys.map(k => addressDigest(chatId, k)))
+      const at = now()
+      if (digests.length > perReadTokens) return captureFile(digests, at)
+      await db.batch(insertStmts(digests, at))
+      await enforceCap(digests.length)
+    },
+
+    async addressSeen(chatId: string, url: URL): Promise<boolean> {
+      const key = linkKey(url)
+      return key !== null && anyHeld([await addressDigest(chatId, key)])
     },
 
     checkUrl(url: URL, written?: string): Promise<boolean> {

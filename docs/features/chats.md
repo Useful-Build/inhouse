@@ -1232,6 +1232,14 @@ Chat: answer actions
             (a Markdown link keeps its label: "more details [link removed]"); a link the person typed in this chat is
             kept exactly, and so is an address that is, whole and exactly as spelled, in a team fact that counts now
             with the words an admin pressed Approve on (not in words only proposed);
+            an address the agent read inside a record in this chat (an app's record, a customer's message, a Slack thread's
+            earlier messages, an attached or Library file, a past chat) becomes "[link removed]" too, though it carries no
+            id: each is stored for the chat as a keyed digest when the agent reads it, for 7 days, and the same page in
+            another spelling (`www.`, a last `/`, a fragment, the query left off) is the same address. It stays when the
+            person typed it, a connected tool gave it as a link of its own (a value that is nothing but the address), an
+            admin approved it in a team fact, a team skill writes it, or its exact site is on the brand's web list; a file
+            the agent made itself (`outputs/`) adds none, as it cites the pages the agent found
+            (server/egress/record-links.ts);
             the text is also read as the chat draws it, one node after another, so an address that runs
             from one node into the next (a link's label, a code span, an image's text or a blocked link's shown address,
             then the text right after it: `[https://host/?d=](x)` and an email) is checked whole and its first part
@@ -1335,7 +1343,8 @@ Chat: answer actions
             and noreferrer; an unlisted host, or only its parent or a sibling listed, stays text with its address
             shown), e2e/source-links.spec.ts (S-26: the demo's web search sources, a listed site's link beside an
             unlisted result's address as text, and the search-only answer's sources), server/egress/approved-links.test.ts
-            (an approved fact's address), server/egress/answer-links.test.ts
+            (an approved fact's address), server/egress/record-links.test.ts and shared/taint/addresses.test.ts (an address
+            out of a record removed, and every source that keeps one; a failed store or check), server/egress/answer-links.test.ts
             and server/egress/answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
             taint store; an address carrying a token from a record, a file, a Slack message or a past chat, in any
             encoding the leak check reads and any Markdown form the renderer reads back to it, never reaches the stored
@@ -1506,9 +1515,10 @@ Chat: answer actions
             to it, so many references to one long definition (about 100 to a 300-character address) are past the scan budget and
             the answer is removed; more than 64 back-to-back links to different addresses, or 127 to one, lose the links
             past the cap on checks; 17 to 27 bare addresses joined with no space were checked one by one before (28 or
-            more removed the whole answer) and are now removed as a run; a bare address with no scheme and no `www.` and
-            a token-free address copied from a record aren't caught by the answer check (the prompt forbids the last; a
-            token-free one shows as text unless its host is listed); the demo has no "[link removed]" turn (phase 9);
+            more removed the whole answer) and are now removed as a run; a bare address with no scheme and no `www.`
+            isn't caught by the answer check, in the answer or in the record it came from, nor is a record's address the
+            agent changed (a query added, another path) or read over 7 days ago; a page web search found that a record in
+            the same chat also names is removed, as the check can't tell which one the agent took it from; the demo has no "[link removed]" turn (phase 9);
             the answer check reads a token only as far as the leak check's tokenizer does (a token encoded three or more
             times, or glued to letters, passes there as it does for a fetch); an answer that holds an address and is
             past the parse budget is removed whole (scanned once when nothing is removed: about 80,000 characters of

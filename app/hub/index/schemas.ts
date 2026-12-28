@@ -452,6 +452,7 @@ export const ConnectionToolSchema = z.strictObject({
   rejectedWhy: ToolRefusalSchema.nullable(),
   added: z.boolean(),
   spends: z.literal(true).optional(),
+  bulk: z.literal(true).optional(),
 })
 export const ConnectionToolsSchema = z.strictObject({
   generation: z.int().min(1),
@@ -506,6 +507,7 @@ export const WriteToolInfoSchema = z.strictObject({
   reads: z.literal(true).optional(),
   spends: z.strictObject({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(HUB_TOOL_NAME).optional(), money: z.literal(true).optional() }).optional(),
   reviewed: z.literal(true).optional(),
+  bulk: z.literal(true).optional(),
   calls: z.strictObject({
     by: z.string().max(128), inside: z.string().max(128), does: z.record(z.string(), z.string().max(60)), minor: z.record(z.string(), z.string().max(128)),
     ofCharge: z.array(z.string().max(128)), digits: z.record(z.string(), z.int().min(0).max(4)),

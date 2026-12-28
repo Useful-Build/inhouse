@@ -32,7 +32,7 @@ export interface SlackAgent { submit(turn: SubmitTurn): Promise<SendTurnResult |
 export interface InboxDeps extends SayDeps {
   db: D1Database; files: Pick<Stores['files'], 'saveInput'>; questions: Stores['questions']; agent: SlackAgent; requestId: string
   /** Records what others wrote for the check on what the agent sends out (egress/taint.ts), as reading it with a tool would. */
-  capture(text: string): Promise<unknown>
+  capture(text: string, chatId: string): Promise<unknown>
 }
 
 export function inboxDeps(env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'HUB_DELIVERY' | 'BRAND_AGENT'>, requestId: string): InboxDeps {
@@ -41,7 +41,7 @@ export function inboxDeps(env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'HU
   const taint = taintStore(env.DB, env.AUDIT_HASH_KEY)
   return {
     db: env.DB, store: stores.slack, files: stores.files, questions: stores.questions, bot: slackBotOf(env, requestId), requestId, now: Date.now,
-    capture: text => taint.capture(text, { route: 'hub', tool: null }),
+    capture: (text, chatId) => Promise.all([taint.capture(text, { route: 'hub', tool: null }), taint.captureAddresses(chatId, text, { ownLinks: false })]),
     agent: {
       submit: turn => agent.submitTurn(turn),
       submitFix: turn => agent.submitFix(turn),
@@ -122,7 +122,7 @@ async function startTurn(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, 
   })
   if (!input.success) return stopBefore(d, ask, t, words.tooLongText())
   // Before the agent can read it. A failure here starts nothing: the delivery is taken again.
-  if (quote !== '') await d.capture(quote)
+  if (quote !== '') await d.capture(quote, t.chatId)
   const sent = await d.agent.submit({ chatId: t.chatId, input: input.data, by: { kind: 'person', memberId: t.ownerId }, ...settings, requestId: d.requestId })
   if (!('refused' in sent)) await d.store.postIsFor(key, sent.turnId)
   else {

@@ -1407,13 +1407,15 @@ only)
             and a tool an Admin marked as only reading counts as Always allow; Ask first is `ask`; Block is `off`. A
             tool our reviewed manifest says spends money or the connection's credits (`spends`: Higgsfield's generate,
             edit,
-            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency and general write;
+            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency, analytics and general write;
             PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create
             order) can't be Always allow: its row says "Spends money or credits"
             (`[data-spends]`, to a Member too), its switch holds Always allow back and says why in its tooltip, a
             group's Always
             allow sets the others and says so (held back when every tool in it spends), the
-            hub refuses the level, and one set earlier reads and works as Ask first. The group is the tool's class (a
+            hub refuses the level, and one set earlier reads and works as Ask first. A tool the review says changes many
+            records in one call (`bulk`: Klaviyo's `bulk_*` changes) is held the same way: "Changes many items at once"
+            (`[data-bulk]`). The group is the tool's class (a
             reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read
             confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read
@@ -1529,8 +1531,8 @@ withdrawn in both views, its bell waiting notices follow, and its "members can u
             and an Admin, a Permissions row's Review on a tool nobody has reviewed (to the connect dialog's review), a
             quiet
             connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
-            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends: its line, its switch, a group's
-            Always allow),
+            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends, and one that
+            changes many items at once: its line, its switch, a group's Always allow),
             hub/connections/spends.test.ts (the hub refuses the level, an earlier one asks again, a send without an OK is refused),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its switch and Mixed over

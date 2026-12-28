@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { CONNECTION_NAME } from '../../../shared/catalog.ts'
 import type { NamedCalls } from '../../../shared/spend.ts'
 import type { ResolveFacts } from '../../permissions/types.ts'
-import { argumentLines, MCP_CARD, MCP_TITLE_MAX, mcpToolCall } from './mcp-tool-call.ts'
+import { argumentLines, MCP_CARD, MCP_TITLE_MAX, mcpToolCall, recordsIn } from './mcp-tool-call.ts'
 import type { McpCallArgs } from './mcp-tool-call.ts'
 
 const title = (name: string, label = 'Klaviyo', hubName = `klaviyo_${name.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`.slice(0, 50)) =>
@@ -85,7 +85,7 @@ describe('a tool whose review says what each kind of call does', () => {
 
   it('titles a refund by what it does and says its amount as money, with the number that is sent', () => {
     const args = refund({ amount: 100, currency: 'usd' })
-    expect(cardOn(args)).toEqual({ title: 'Refund in Stripe', lines: ['operation: "PostRefunds"', 'parameters.amount: "$1.00 if the charge is in USD (sent as 100)"', 'parameters.currency: "usd"'] })
+    expect(cardOn(args)).toEqual({ title: 'Refund in Stripe', lines: ['operation: "PostRefunds"', 'amount: "$1.00 if the charge is in USD (sent as 100)"', 'currency: "usd"'] })
     expect(args).toEqual(refund({ amount: 100, currency: 'usd' }))
     // Without the review's word, nothing is worked out.
     expect(cardOn(args, {})).toEqual({ title: 'Api write in Stripe', lines: ['operation: "PostRefunds"', 'parameters.amount: 100', 'parameters.currency: "usd"'] })
@@ -99,16 +99,57 @@ describe('a tool whose review says what each kind of call does', () => {
     ['an amount that is no whole number', { amount: 1.5, currency: 'usd' }, '1.5'],
     ['an amount sent as text', { amount: '100', currency: 'usd' }, '"100"'],
   ])('never guesses a unit: %s', (_, parameters, want) => {
-    expect(cardOn(refund(parameters)).lines).toContain(`parameters.amount: ${want}`)
+    expect(cardOn(refund(parameters)).lines).toContain(`amount: ${want}`)
   })
 
   it('says the money plainly where the call itself sets the currency', () => {
-    expect(cardOn({ operation: 'PostPrices', parameters: { unit_amount: 2490, currency: 'usd' } }).lines).toContain('parameters.unit_amount: "$24.90 (sent as 2490)"')
+    expect(cardOn({ operation: 'PostPrices', parameters: { unit_amount: 2490, currency: 'usd' } }).lines).toContain('unit_amount: "$24.90 (sent as 2490)"')
   })
 
   it('leaves the amount of a call whose unit the review doesn\'t name, and the title of one it doesn\'t know', () => {
-    expect(cardOn({ operation: 'PostCustomers', parameters: { amount: 100 } })).toEqual({ title: 'Create a customer in Stripe', lines: ['operation: "PostCustomers"', 'parameters.amount: 100'] })
-    for (const operation of ['PostSomethingNew', 'constructor', '__proto__', 7, null]) expect(cardOn({ operation, parameters: { amount: 100 } })).toMatchObject({ title: 'Api write in Stripe', lines: [expect.anything(), 'parameters.amount: 100'] })
+    expect(cardOn({ operation: 'PostCustomers', parameters: { amount: 100 } })).toEqual({ title: 'Create a customer in Stripe', lines: ['operation: "PostCustomers"', 'amount: 100'] })
+    for (const operation of ['PostSomethingNew', 'constructor', '__proto__', 7, null]) expect(cardOn({ operation, parameters: { amount: 100 } })).toMatchObject({ title: 'Api write in Stripe', lines: [expect.anything(), 'amount: 100'] })
+  })
+})
+
+describe('the wrapper a reviewed tool puts its inputs in', () => {
+  it('is left off their names, nested ones too, and stays on a tool the review doesn\'t know', () => {
+    const args = { op: 'PostX', parameters: { amount: 100, metadata: { order: '1042' }, items: [{ id: 'a' }] } }
+    expect(argumentLines(args, 'parameters')).toEqual(['op: "PostX"', 'amount: 100', 'metadata.order: "1042"', 'items[0].id: "a"'])
+    expect(argumentLines(args)).toContain('parameters.amount: 100')
+  })
+
+  it('stays when an input shares a name with an argument beside it, or it holds no inputs, so nothing is hidden or reads alike', () => {
+    expect(argumentLines({ amount: 1, parameters: { amount: 100 } }, 'parameters')).toEqual(['amount: 1', 'parameters.amount: 100'])
+    expect(argumentLines({ parameters: { parameters: 5 } }, 'parameters')).toEqual(['parameters.parameters: 5'])
+    expect(argumentLines({ parameters: {} }, 'parameters')).toEqual(['parameters: {}'])
+    expect(argumentLines({ parameters: [1] }, 'parameters')).toEqual(['parameters[0]: 1'])
+    expect(argumentLines({ parameters: 'x' }, 'parameters')).toEqual(['parameters: "x"'])
+  })
+})
+
+describe('a call that changes many records at once', () => {
+  const titled = (args: McpCallArgs['arguments'], tool: { bulk?: true } = { bulk: true }) => {
+    const facts = { connections: [{ accountId: 'mcp:klaviyo', label: 'Klaviyo', live: true, paused: false, writeTools: [{ name: 'bulk_create_events', hubName: 'klaviyo_bulk_create_events', ...tool }] }] } as unknown as ResolveFacts
+    return mcpToolCall.card({ connection: 'mcp:klaviyo', tool: 'bulk_create_events', arguments: args }, facts).title
+  }
+  const events = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `e${i}`, tags: ['a', 'b', 'c'] }))
+
+  it('says how many in its title, and only where the review calls the tool bulk', () => {
+    expect(titled({ events: events(25) })).toBe('Bulk create events in Klaviyo (25 records)')
+    expect(titled({ events: events(1) })).toBe('Bulk create events in Klaviyo (1 record)')
+    expect(titled({ events: events(1200) })).toBe('Bulk create events in Klaviyo (1,200 records)')
+    expect(titled({ events: events(25) }, {})).toBe('Bulk create events in Klaviyo')
+    expect(titled({ job: 'x' })).toBe('Bulk create events in Klaviyo')
+  })
+
+  it('counts the outermost records, never a list inside one, and never guesses between two', () => {
+    expect(recordsIn({ data: { type: 'job', attributes: { profiles: { data: events(4) } } } })).toBe(4)
+    expect(recordsIn({ ids: ['a', 'b', 'c'] })).toBe(3)
+    expect(recordsIn({ fields: ['name'], data: { items: events(2) } })).toBe(2)
+    expect(recordsIn({ add: events(2), remove: events(3) })).toBeNull()
+    expect(recordsIn({ ids: ['a'], names: ['b', 'c'] })).toBeNull()
+    expect(recordsIn({ events: [] })).toBeNull()
   })
 })
 

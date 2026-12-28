@@ -255,7 +255,7 @@ export const wireSteps = (wire: readonly WireEvent[]): string =>
 
 async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<CallResult> {
   const manifests = await loadManifests()
-  /** The record as this call's checks judge it: a tool that spends asks, whatever level is stored. */
+  /** The record as this call's checks judge it: a tool that always asks does, whatever level is stored. */
   const judged = () => judgedAs(host.read(), manifests)
   const r0 = judged()
   if (!r0) return refused('not_configured')

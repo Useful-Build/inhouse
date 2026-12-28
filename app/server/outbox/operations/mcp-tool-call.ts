@@ -39,6 +39,8 @@ export const MCP_CARD = {
   /** "Create catalog variants in Klaviyo"; "Use klaviyo_x9 in Klaviyo" when the name can't be said as words. */
   title: (tool: Pick<ConnectionWriteToolFacts, 'name' | 'hubName'>, connection: string) =>
     plainTitle(tool.name, connection) ?? `Use ${tool.hubName} in ${connection}`,
+  /** A bulk call's title, with how many records it holds: "Bulk create events in Klaviyo (25 records)". */
+  counted: (title: string, records: number) => `${title} (${records.toLocaleString('en-US')} ${records === 1 ? 'record' : 'records'})`,
   /** A call with no arguments says so in plain words, so the card never looks cut. */
   noArguments: 'This tool takes no inputs.',
 } as const
@@ -97,11 +99,28 @@ export function writeToolOf(f: Pick<ResolveFacts, 'connections'>, a: Pick<McpCal
 /**
  * Every argument as one line, `name: value`, in the arguments' own order (shared/mcp-args-guard.ts `cardLines`, whose
  * size the caps bound too). Nothing is cut or stripped; the caps (`MCP_ARGS_CAPS`) bound the card instead, and the card
- * folds a long value behind "Show all" (unreviewed.ts).
+ * folds a long value behind "Show all" (unreviewed.ts). `wrapper`: the argument whose name is left off its inputs' lines.
  */
-export function argumentLines(args: Record<string, unknown>): string[] {
-  const out = cardLines(args)
+export function argumentLines(args: Record<string, unknown>, wrapper?: string): string[] {
+  const out = cardLines(args, wrapper)
   return out.length === 0 ? [MCP_CARD.noArguments] : out
+}
+
+/**
+ * How many records a bulk call holds: the length of its one list of records, wherever a wrapper or two put it. The
+ * outermost lists count, as a record may hold lists of its own, and lists of objects before lists of plain values (a list
+ * of ids is the records only when nothing else is). Null when no list, or more than one, could be it: never a guess.
+ */
+export function recordsIn(args: Record<string, unknown>): number | null {
+  let plain: number | null | undefined
+  for (let level: unknown[] = Object.values(args); level.length > 0;) {
+    const lists = level.filter((v): v is unknown[] => Array.isArray(v) && v.length > 0)
+    const records = lists.filter(l => l.every(x => x !== null && typeof x === 'object' && !Array.isArray(x)))
+    if (records.length > 0) return records.length === 1 ? records[0]!.length : null
+    if (lists.length > 0 && plain === undefined) plain = lists.length === 1 ? lists[0]!.length : null
+    level = level.flatMap(v => (v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.values(v) : []))
+  }
+  return plain ?? null
 }
 
 const named = (f: ResolveFacts, a: McpCallArgs) => {
@@ -114,14 +133,17 @@ const named = (f: ResolveFacts, a: McpCallArgs) => {
 /**
  * The card's title and lines. For a tool whose review says what each kind of call does, the title is the review's words for
  * the one this call names (our words, picked by the argument, which itself never shows there) and an amount it knows the unit
- * of reads as money beside the number that is sent. The arguments that go out are never touched.
+ * of reads as money beside the number that is sent. A bulk tool's title says how many records the call holds. The
+ * arguments that go out are never touched.
  */
 function wordsOf(f: ResolveFacts, a: McpCallArgs): { title: string; lines: string[] } {
   const { c, t } = named(f, a)
   const does = t.calls && callDoes(t.calls, a.arguments)
+  const title = does === undefined ? MCP_CARD.title(t, c.label) : `${does} in ${c.label}`
+  const records = t.bulk === true ? recordsIn(a.arguments) : null
   return {
-    title: does === undefined ? MCP_CARD.title(t, c.label) : `${does} in ${c.label}`,
-    lines: argumentLines(t.calls ? withMoneyWords(t.calls, a.arguments) : a.arguments),
+    title: records === null ? title : MCP_CARD.counted(title, records),
+    lines: argumentLines(t.calls ? withMoneyWords(t.calls, a.arguments) : a.arguments, t.calls?.inside),
   }
 }
 
