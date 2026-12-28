@@ -232,18 +232,6 @@ const settlesWithoutJob = (ev: ChatEvent, turnId: string, budgetWait: boolean): 
   // and so does one that ends however it does after its start was put off for the budget.
   || ((ev.type === 'turn.cancelled' || (ev.type === 'turn.finished' && (budgetWait || ev.outcome === 'failed'))) && ev.turnId !== turnId)
 
-/**
- * A question's card can come after its turn's end. One with a line of its own goes under it (`upsert`); a turn that said
- * nothing holds its place in the stored thread all the same, so its card goes where the thread ended when the turn did,
- * not under whatever was said since.
- */
-function placeQuestion(v: ChatView, turnId: string, card: ChatMessage): ChatMessage[] {
-  const under = v.turns[turnId]?.endedUnder
-  if (under === undefined || v.messages.some(m => m.id.startsWith(`${turnId}.`))) return upsert(v.messages, card)
-  const at = under === null ? 0 : v.messages.findIndex(m => m.id === under) + 1
-  return at === 0 && under !== null ? upsert(v.messages, card) : v.messages.toSpliced(at, 0, card)
-}
-
 export function reduce(v: ChatView, ev: ChatEvent, at: Instant, runId = ''): ChatView {
   if (v.pendingEnd !== null && settlesWithoutJob(ev, v.pendingEnd.turnId, v.budgetWait)) {
     v = { ...v, messages: upsert(v.messages, v.pendingEnd.message), pendingEnd: null }
@@ -286,7 +274,10 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       // Real output of the live turn: the status line goes (its step is over), until a later step brings it back.
       const live = v.live === ev.turnId
       const message: ChatMessage = { id: ev.messageId, role: 'agent', part: ev.part, trace: ev.turnId, model: ev.model, at: ev.at }
-      const messages = ev.part.type === 'question' ? placeQuestion(v, ev.turnId, message) : upsert(v.messages, message)
+      // A card can come after its turn's end. A turn that said nothing still holds its place in the stored thread, so its
+      // card goes where the thread ended then, not under whatever was said since.
+      const under = v.turns[ev.turnId]?.endedUnder
+      const messages = upsert(v.messages, message, under === undefined ? undefined : [...v.messages.filter(m => m.id === under), message])
       return { ...v, ...(ev.part.type === 'question' ? { asker: ev.turnId } : {}), messages, ...(live ? { thinking: null, writing: true } : {}) }
     }
     case 'step': {
