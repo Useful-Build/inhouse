@@ -10,6 +10,10 @@ export const OTHERS_READ = 'EXISTS (SELECT 1 FROM slack_threads WHERE chat_id = 
 export const othersRead = async (db: D1Database, chatId: string): Promise<boolean> =>
   (await first<{ one: number }>(db, stmt(`SELECT ${OTHERS_READ} AS one`, chatId)))!.one === 1
 
+/** The task is a Slack thread, in a channel or in direct messages: its person reads it there, where not every card of the app shows. */
+export const readInSlack = async (db: D1Database, chatId: string): Promise<boolean> =>
+  (await first<{ one: number }>(db, stmt('SELECT EXISTS (SELECT 1 FROM slack_threads WHERE chat_id = ?) AS one', chatId)))!.one === 1
+
 /** Of these tasks, the ones others read. */
 export async function readByOthers(db: D1Database, chatIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (chatIds.length === 0) return new Set()

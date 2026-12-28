@@ -31,16 +31,17 @@ import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { all, first, stmt } from '../../db/sql.ts'
 import type { StoredCard } from '../../outbox/card.ts'
 import { batchMissed, laterItemsWait } from '../../outbox/batch/answer.ts'
-import { stepsTitle } from '../../outbox/group/card.ts'
+import { stepsTitle, storedTitle } from '../../outbox/group/card.ts'
 import { cardRow, cardRows, stepsOfOne } from '../../outbox/group/read.ts'
 import type { StepRow } from '../../outbox/group/read.ts'
+import { takenBack } from '../../outbox/replaced.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
 import { failedForAgent, mayCallAgain, nowReadsForAgent, partForAgent, shortfallForAgent, withoutCallAgain } from '../../outbox/words.ts'
 import { changeAskedWords } from '../../prompt/change-asked.ts'
 import { JOB_NOTE_PREFIX } from '../../prompt/job.ts'
-import { ORDER_NEXT, outcome } from '../../prompt/outcome.ts'
+import { inLine, ORDER_NEXT, outcome, takenBackWords } from '../../prompt/outcome.ts'
 import { stepsWords } from '../../prompt/steps.ts'
 import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
@@ -269,8 +270,7 @@ export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operati
  */
 function cameOf(row: OutboxActionRow, steps: readonly StepRow[] | null, owner: string, laterWait: boolean, missed: string | null = null): string {
   const { result, toolError, failCode, failReason, part, readable, changeNote, byAdmin } = resumeFacts(row, owner, missed)
-  const cards = (steps ?? [row]).map(s => JSON.parse(s.card_json) as StoredCard)
-  const title = steps === null ? cards[0]!.title : stepsTitle(steps.length, cards.map(c => c.label))
+  const title = storedTitle(row, steps)
   const came = part !== null ? 'was only partly done'
     : outcome(row.state, result, toolError, failReason === null ? failCode : null, row.operation === OWN_OPERATION, byAdmin).replace(`. ${ORDER_NEXT}`, '')
       + (row.state === 'waiting' && readable ? ` (approval_id: ${row.id})` : '')
@@ -279,9 +279,7 @@ function cameOf(row: OutboxActionRow, steps: readonly StepRow[] | null, owner: s
     : [`An action you asked for earlier has a result: "${title}" ${came}.`, failReason, nowReadsForAgent(row, steps), part, changeNote === null ? null : changeAskedWords(changeNote, laterWait)].filter(w => w !== null).join(' ')
 }
 
-/** The same in a turn's line: with no square bracket or line break, as a title holds words the agent chose, and could otherwise end this line and open another. */
-export const owedWords = (...of: Parameters<typeof cameOf>): string =>
-  withoutCallAgain(cameOf(...of)).replace(/\s+/g, ' ').replaceAll('[', '(').replaceAll(']', ')')
+export const owedWords = (...of: Parameters<typeof cameOf>): string => inLine(withoutCallAgain(cameOf(...of)))
 
 export interface AsksDeps {
   texts: ActionTexts
@@ -622,8 +620,8 @@ export class Asks {
   }
 
   /**
-   * What a turn's start says of the changes the person's Stop or Cancel called off, after its own lines (`context`): no turn
-   * was started for them, so this is where the agent hears that one went out, was declined, failed or needs a check. Each
+   * What a turn's start says of the changes the person's Stop or Cancel called off, and of the cards taken back, after its own
+   * lines (`context`): no turn was started for them, so the agent hears here that one went out, was declined, failed or needs a check. Each
    * is told once it has settled, by the first turn whose session keeps it; one that still waits, is on its way out or needs
    * a check is told as that at every start until then, so a Retry doesn't make it again. Settled ones are said first; one
    * that doesn't fit waits for the next turn, and those still open are counted. '' when nothing is owed.
@@ -634,13 +632,15 @@ export class Asks {
     const read = (id: string) => (this.wait(id)?.delivered === true ? 1 : 0)
     const owed = owedIn(sql, t.chat_id).sort((a, b) => read(a) - read(b))
     if (owed.length === 0) return ''
+    const off = (row: OutboxActionRow) => actionOff(sql, row.id, { turnId: row.turn_id, jobId: row.job_id })
     const found: { row: OutboxActionRow; words: string }[] = []
     try {
       const rows = new Map((await cardRows(db, ['c.id IN (SELECT value FROM json_each(?))'], [JSON.stringify(owed)], owed.length)).map(r => [r.id, r]))
       for (const id of owed) {
         const row = rows.get(id)
-        if (row === undefined || this.heard(row)) markTold(sql, id, '')
-        else found.push({ row, words: owedWords(...await this.owedOf(row, t.owner_id)) })
+        if (row === undefined || this.heard(row)) { markTold(sql, id, ''); continue }
+        const of = await this.owedOf(row, t.owner_id)
+        found.push({ row, words: takenBack(row) && !off(row) ? takenBackWords(storedTitle(row, of[1])) : owedWords(...of) })
       }
     } catch (err) {
       // Still owed: the next turn's start reads them again.
@@ -652,7 +652,7 @@ export class Asks {
     if (now === null || now.gen !== t.gen || now.state !== 'starting') return ''
     // One step from here to the marks, so no draft's turn is admitted between. Left out: one asked for again since by a turn
     // that will get its result, or sent back for a change that a turn of its own drafts.
-    const due = found.filter(({ row }) => actionOff(sql, row.id, { turnId: row.turn_id, jobId: row.job_id })
+    const due = found.filter(({ row }) => (takenBack(row) || off(row))
       && !this.triesOf(row.chat_id, row.id).some(x => x.state !== 'ended' && x.state !== 'cancelled'))
       .map(({ row, words }) => ({ id: row.id, words, settled: isFinal(row.state) }))
     const prompt = composeTurnPrompt({ text: t.text, quote: t.quote ?? undefined, attachments: JSON.parse(t.attachments_json) as StoredAttachment[], context })

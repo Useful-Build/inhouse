@@ -4,6 +4,7 @@ import type { ActionCard, ActionStep, ActionStepState } from '../../../shared/co
 import { alreadyText, NOW_READS_TEXT, nowReads, nowReadsStepsText, orderNamesOf, partDoneText, stepNotRunText } from '../words.ts'
 import type { OrderNames } from '../words.ts'
 import type { LapseReason } from '../sql.ts'
+import type { StoredCard } from '../card.ts'
 import type { StepRow } from './read.ts'
 
 /** A step's state on its card. */
@@ -53,6 +54,11 @@ function stepOf(row: StepRow, card: ActionCard): ActionStep {
 const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
 /** "4 changes in Shopify (Store A) and Slack". */
 export const stepsTitle = (n: number, labels: readonly string[]): string => `${n} changes in ${listed([...new Set(labels)])}`
+/** The title a card was stored under, a whole fix's (`steps`) too. */
+export function storedTitle(row: Pick<StepRow, 'card_json'>, steps: readonly Pick<StepRow, 'card_json'>[] | null): string {
+  const cards = (steps ?? [row]).map(s => JSON.parse(s.card_json) as StoredCard)
+  return steps === null ? cards[0]!.title : stepsTitle(steps.length, cards.map(c => c.label))
+}
 
 /** What came of the whole fix, once anything did: "3 of 5 steps are done. 1 failed. 1 didn’t run." A step known to be partly done is said as that, seen or not. */
 export function stepsResult(items: readonly Pick<ActionStep, 'state' | 'partDone'>[]): string | undefined {

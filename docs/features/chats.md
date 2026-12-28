@@ -35,7 +35,8 @@ Chat: ask a question
             meanwhile is no Stop: the agent takes the answer in first, then reads it. A Delete chosen on a card deletes
             nothing once its task is stopped or cancelled after that choice; one chosen after an earlier Stop goes ahead. A
             card another message still waits on, not stopped, still gets its result, and an answer asked for in that result's
-            turn stands. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
+            turn stands. That follow-up finishes its own task only: its start tells the agent that something else in the chat
+            was stopped, also when the Stop came while the follow-up waited. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
             written in Slack counts from when it was written) begins work of its own: what it asks for is followed up, and a
             second Stop on what was left of the old task leaves it, and any long job it became, alone; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
@@ -1807,13 +1808,13 @@ Chat: your message
             One approved, going out or gone keeps its course, a later question's card stays, and so does every card when the
             send is refused. Once the cards are taken back the question is in the chat: a pause that lands at that moment
             cancels it there as it does a waiting message, and a release only makes it wait. Undo brings the old answer back
-            with its card reading "Withdrawn": it isn't asked again. Retry on a stopped answer leaves its cards on the
+            with its card reading "Withdrawn": it isn't asked again. The next answer's start tells the agent, once, which card was taken back. Retry on a stopped answer leaves its cards on the
             screen, and waiting
   Covered:  e2e/conversation.spec.ts, e2e/conversation-polish.spec.ts, server/do/brand-agent/replaced-turn.test.ts (which
             cards go and which stay, a list answered in part, a refused send, a pause or a release while they're taken back, a
-            send again under its key), src/state/chat-run.test.ts (the turn sent, after
+            send again under its key, what the agent is told of it), src/state/chat-run.test.ts (the turn sent, after
             a reload too; the demo's edited question and its Undo)
-  Gaps:     the agent isn't told a card was withdrawn this way unless its turn had been stopped; a card a stopped turn
+  Gaps:     a card a stopped turn
             was still making as the edited question went in (up to about 5 s) can land after it and wait
 
 Chat: time markers
@@ -2013,7 +2014,7 @@ Chat: a proposed team rule
             src/screens/chat/bubbles.test.ts (the card under the answer, live and ended),
             server/api/memory-approvals.test.ts (how a proposal stands, and who is given the words),
             server/mcp/tools/memory/tools.test.ts and server/do/brand-agent/proposed-rule.test.ts (the card a tool call
-            sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts,
+            sends, and an admin pointed at the card, or at Plugins > Memory in Slack), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts,
             e2e/motion/switch.spec.ts (the demo task opens without a row moving)
   Gaps:     no product browser spec (it needs a container turn that proposes a rule); proposals made before the card
             existed show none; how a settled one ended is read from `audit_log`, which has no index on `target_id`, so

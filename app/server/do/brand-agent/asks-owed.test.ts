@@ -6,7 +6,9 @@
 //     that drafts it carries the stopped task on;
 // 10. a Stop on such a draft's turn lets the next draft start; a change is drafted twice, by a message's turn and its own;
 //     open cards crowd a settled one out of the line; the draft's turn takes a check-back that is dropped unsaid; or an
-//     upgrade has a result an older turn was given told again.
+//     upgrade has a result an older turn was given told again;
+// 11. an action's follow-up does the work of another task the person stopped, which the session still holds; or a plain
+//     follow-up is told of a stop that isn't there, was its own task's, came before the action, or never reached the agent.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OWN_OPERATION } from '../../../shared/packs/installed.ts'
 import { ASKER, rowOf, world } from '../../outbox/test-support.ts'
@@ -15,6 +17,7 @@ import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import { ACTION_TEXTS } from '../../prompt/actions.ts'
 import { changeAskedWords } from '../../prompt/change-asked.ts'
+import { STOPPED_BESIDE_LINE } from '../../prompt/turn-context.ts'
 import { d1Reports, owedWords } from './asks.ts'
 import { resumeKey } from './called-off.ts'
 import { CheckBacks } from './check-back.ts'
@@ -558,5 +561,87 @@ describe('"Change something" on a card a Stop left open (failure 9)', () => {
     const line = told(h, await send(h, chat))[0]!
     expect(line).toContain('was declined: the person said no.')
     expect(line).toContain(changeAskedWords('make it 12', false))
+  }))
+})
+
+describe("a follow-up beside a task the person stopped (failure 11)", () => {
+  const saysStopped = (h: Harness, turnId: string) => (JSON.parse(h.turn(turnId).start_json!) as { prompt: string }).prompt.split('\n').includes(STOPPED_BESIDE_LINE)
+  /** Task A asked for a change and ended with its card open; its action is reported by a turn of its own. */
+  async function cardOpen(h: Harness) {
+    wireOwed(h)
+    const { turnId, chat } = await liveTurn(h)
+    const id = await asked(h, turnId, chat)
+    await finish(h, turnId, 2)
+    await asksOf(h).turnEnded(turnId)
+    return { turnId, chat, id }
+  }
+  const comes = async (h: Harness, chat: string, id: string) => {
+    await settled(id)
+    await asksOf(h).deliver(id)
+    await settle()
+    return results(h, chat).at(-1)!.turn_id
+  }
+  const working = async (h: Harness, chat: string) => {
+    const other = await send(h, chat)
+    h.push(other, ev.started())
+    await settle()
+    return other
+  }
+
+  it('the card is approved while the other task works, then that one is stopped: the follow-up already waiting is told', () => inAgent(async h => {
+    const { chat, id } = await cardOpen(h)
+    const other = await working(h, chat)
+    const follow = await comes(h, chat, id)
+    expect(h.turn(follow).state).toBe('queued')
+    await stopped(h, other, 3)
+    expect(h.turn(follow).state).toBe('live')
+    expect(saysStopped(h, follow)).toBe(true)
+  }))
+
+  it('the other task is stopped first and the card approved after: told the same', () => inAgent(async h => {
+    const { chat, id } = await cardOpen(h)
+    await stopped(h, await working(h, chat), 3)
+    expect(saysStopped(h, await comes(h, chat, id))).toBe(true)
+  }))
+
+  it('the person\'s own next message is not told: what they ask for is theirs to say', () => inAgent(async h => {
+    const { chat } = await cardOpen(h)
+    await stopped(h, await working(h, chat), 3)
+    expect(saysStopped(h, await send(h, chat))).toBe(false)
+  }))
+
+  it('a plain follow-up, with the other task finished, says nothing', () => inAgent(async h => {
+    const { chat, id } = await cardOpen(h)
+    await finish(h, await working(h, chat), 3)
+    expect(saysStopped(h, await comes(h, chat, id))).toBe(false)
+  }))
+
+  it('a task stopped before the action was asked for, or a waiting message taken back, says nothing', () => inAgent(async h => {
+    wireOwed(h)
+    const { turnId: before, chat } = await liveTurn(h)
+    h.push(before, ev.started())
+    await stopped(h, before, 2)
+    const mine = await send(h, chat)
+    const id = await asked(h, mine, chat)
+    const behind = await send(h, chat)
+    expect(h.turn(behind).state).toBe('queued')
+    expect(h.core.stop(behind, by)).toEqual({ ok: true })
+    await finish(h, mine, 3)
+    await asksOf(h).turnEnded(mine)
+    expect(saysStopped(h, await comes(h, chat, id))).toBe(false)
+  }))
+
+  it('a change asked for on a card of the stopped task itself is not told of its own stop', () => inAgent(async h => {
+    wireOwed(h)
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ev.started())
+    const id = await asked(h, turnId, chat)
+    await stopped(h, turnId, 2)
+    await asksOf(h).turnEnded(turnId)
+    h.clock.now += 1_000
+    await db.prepare("UPDATE outbox_actions SET state = 'denied', change_note = 'make it 12', change_note_by = ?, final_at_ms = ? WHERE id = ?").bind(ASKER, h.clock.now, id).run()
+    await asksOf(h).deliver(id)
+    await settle()
+    expect(saysStopped(h, results(h, chat)[0]!.turn_id)).toBe(false)
   }))
 })
