@@ -1259,7 +1259,7 @@ describe('a connection that is already there', () => {
     expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Review changes to Kestreldesk')
     expect([...page().querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission')).sort()).toEqual(['close_ticket', 'get_ticket', 'send_reply'])
     // Its text changed (another hash than the one confirmed): the row says so.
-    expect([...page().querySelectorAll('[data-note]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['close_ticket', "This action's description or inputs changed since you last confirmed it. Read it again."], ['send_reply', "This tool's description or inputs changed since you last confirmed it. Read it again."]])
+    expect([...page().querySelectorAll('[data-note]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['close_ticket', "This action's description or inputs changed since you last confirmed it. Read it again."], ['send_reply', "This action's description or inputs changed since you last confirmed it. Read it again."]])
     await press('Confirm and connect')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 2, ifRev: 3, tools: [
       { name: 'get_ticket', defHash: hash('get_ticket'.length), mode: 'read' }, { name: 'close_ticket', defHash: hash(2), mode: 'ask' }, { name: 'send_reply', defHash: hash(3), mode: 'ask' },
