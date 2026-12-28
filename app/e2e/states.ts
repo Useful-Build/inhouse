@@ -466,8 +466,11 @@ export const STATES: UiState[] = [
     name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'References',
     act: async page => {
       // References show only once the instructions are in, so a click cannot race content arriving above them.
-      await page.getByRole('button', { name: /Seasonal demand/ }).click()
+      const trigger = page.getByRole('button', { name: /Seasonal demand/ })
+      await trigger.click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
+      // The click scrolls as far as it needs to, which varies: the shot is taken from one place.
+      await trigger.evaluate(el => el.scrollIntoView({ block: 'center' }))
     },
   },
   {
