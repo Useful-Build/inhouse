@@ -141,9 +141,9 @@ export class HttpAgentWrites extends HttpAgentReads {
 
   private putSetting(k: Contract, key: string, raw: SettingValue, kind: 'text' | 'switch'): Promise<void> {
     const row = settingRow(key)
-    // `r:` is a routine's switch (route 53); `s:` (a skill) is not handled here.
+    // `r:` is a routine's switch (route 53), on or off and nothing else.
     if (kind === 'switch' && /^r:./.test(key) && !row && typeof raw === 'boolean') return this.putRoutineEnabled(k, key.slice(2), raw)
-    if (kind === 'switch' && /^[rs]:./.test(key) && !row) return this.refuse()
+    if (kind === 'switch' && /^r:./.test(key) && !row) return this.refuse()
     if (!row) return this.refuseLocal('invalid', `"${key}" isn't a setting.`, REASON.wrongScope)
     if (raw !== null && (!meetsRule(row.rule, raw) || (row.rule.t === 'timezone' && (typeof raw !== 'string' || !isSupportedTimeZone(raw))))) return this.refuseLocal('invalid', `That isn't a value for "${key}".`, REASON.badType)
     // Text is kept as the server keeps it: trimmed.

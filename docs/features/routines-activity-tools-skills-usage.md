@@ -1852,7 +1852,8 @@ Skills: a skill's page
             the line under the switch reads "Only you can use it now." on your own private skill (the demo's Wholesale order
             summary, which keeps "Edit in a task"), "Only <first name> can use it now." on another person's, and
             "Everyone's tasks and routines use it." once shared (its maker is also told "To change its steps, stop
-            sharing it first."); a team skill has no "Edit in a task"; "you" and "Edit in a task" follow the server's `madeByMe` (the reader's member
+            sharing it first."; someone else who may turn it off is told "Turn this off and only <first name> can use
+            it."); another person's private skill (an admin sees it) has no "Use in a task" and no "Try asking" cards; a team skill has no "Edit in a task"; "you" and "Edit in a task" follow the server's `madeByMe` (the reader's member
             id is the maker's), never a name match, so two people with the same name never read each other's skill as
             their own; a team skill whose maker has left (the server's `makerLeft`) shows the switch with the reason
             "Its maker has left, so it stays shared" (an admin deletes it instead) and its help line says only "Everyone's tasks

@@ -7,7 +7,7 @@
 //  - the sharing question doesn't name the saved version, or says "Just me".
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
-import { shareQuestion, sharingHelp, sharingLabel } from './skill-sharing'
+import { mayUse, shareQuestion, sharingHelp, sharingLabel } from './skill-sharing'
 import type { SkillDef } from '../agent'
 
 const skill = (o: Partial<SkillDef> = {}): SkillDef => ({ n: 'Return reason summary', d: 'Groups returns.', icon: 'menu_book', need: 0, by: 'Priya Shah', used: '', mine: true, visibility: 'private', ...o })
@@ -28,6 +28,20 @@ describe('sharing words', () => {
     expect(sharingHelp(skill({ visibility: 'team', madeByMe: true }))).toBe("Everyone's tasks and routines use it. To change its steps, stop sharing it first.")
     // Someone else's: stopping the share wouldn't let the reader change it, so it isn't said.
     expect(sharingHelp(skill({ visibility: 'team', madeByMe: false }))).toBe("Everyone's tasks and routines use it.")
+  })
+
+  test("only its maker is offered a private skill to use; a team skill and Inhouse's are anyone's", () => {
+    expect(mayUse(skill({ madeByMe: true }))).toBe(true)
+    expect(mayUse(skill({ madeByMe: false, canChange: true }))).toBe(false)
+    expect(mayUse(skill())).toBe(false)
+    expect(mayUse(skill({ visibility: 'team', madeByMe: false }))).toBe(true)
+    expect(mayUse(skill({ mine: undefined, visibility: undefined, by: 'Inhouse' }))).toBe(true)
+  })
+
+  test('someone who may stop sharing another person\'s skill is told only its maker keeps it', () => {
+    expect(sharingHelp(skill({ visibility: 'team', canChange: true }))).toBe("Everyone's tasks and routines use it. Turn this off and only Priya can use it.")
+    expect(sharingHelp(skill({ visibility: 'team', canChange: true, madeByMe: true }))).not.toContain('Turn this off')
+    expect(sharingHelp(skill({ visibility: 'team', canChange: true, by: 'a former member', makerLeft: true }))).toBe("Everyone's tasks and routines use it.")
   })
 
   test('a team skill reads "Whole team" for everyone; Inhouse\'s built-in skills have none', () => {

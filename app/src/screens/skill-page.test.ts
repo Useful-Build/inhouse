@@ -114,3 +114,26 @@ test('references show when the instructions failed to load', async () => {
   expect(host.querySelector('#skill-references')).not.toBeNull()
   expect(host.textContent).toContain('Seasonal demand')
 })
+
+/** The Return reason summary (Priya's, not the reader's) as the server might list it. */
+async function openPriyas(over: Record<string, unknown>) {
+  const base = agent.read()
+  const data = { ...base, skills: base.skills.map(s => (s.n === 'Return reason summary' ? { ...s, body: 'Body.', ...over } : s)) }
+  vi.spyOn(agent, 'read').mockImplementation(() => data)
+  await open('return-reason-summary')
+}
+const use = () => host.querySelector('button[aria-label="Use in a task"]')
+
+test("another person's private skill offers no Use and no questions, and keeps its switch", async () => {
+  await openPriyas({ visibility: 'private', madeByMe: false, canChange: true })
+  expect(use()).toBeNull()
+  expect(host.querySelector('[data-try-asking]')).toBeNull()
+  expect(host.querySelector('[role="switch"]')).not.toBeNull()
+})
+
+test.each([['team', 'On'], ['private', 'Off']] as const)('someone who can\'t change sharing reads a %s skill as "%s", with no switch', async (visibility, word) => {
+  await openPriyas({ visibility, madeByMe: visibility === 'private', canChange: false })
+  expect(host.querySelector('[role="switch"]')).toBeNull()
+  expect(host.querySelector('[data-sharing-state]')?.textContent).toBe(word)
+  expect(use()).not.toBeNull()
+})

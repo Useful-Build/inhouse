@@ -21,7 +21,7 @@ import { Disclosures } from '../ui/disclosures'
 import { LoadError } from '../ui/retry'
 import { GiveQuestion } from './settings/GiveQuestion'
 import { useSkillRead } from './skill-read'
-import { sharingHelp, sharingLabel, sharingOf, shareQuestion } from './skill-sharing'
+import { mayUse, sharingHelp, sharingLabel, sharingOf, shareQuestion } from './skill-sharing'
 import { rememberTrigger } from '../ui/dialogs'
 import { Markdown } from './chat/markdown'
 import { ListGate } from '../ui/list-state'
@@ -187,8 +187,9 @@ export function SkillPage() {
   // App shows the list in place of a skill it doesn't know (and moves the route there once the skills have loaded).
   if (!s) return null
   const locked = stageLocked(ctx, s.need)
+  const usable = mayUse(s)
   // An older server sends one `example` and no list.
-  const questions = locked ? [] : s.examples ?? (s.example ? [s.example] : [])
+  const questions = locked || !usable ? [] : s.examples ?? (s.example ? [s.example] : [])
   const toolsOf = (s.tools ?? []).map(k => ({ k, name: data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k }))
   const usedBy = (s.routines ?? []).flatMap(id => data.routines.filter(r => r.id === id && !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))))
   const references = s.references ?? []
@@ -326,9 +327,11 @@ export function SkillPage() {
               <Icon name="edit" size={17} />Edit
             </Button>
           )}
-          <Button size="lg" aria-label="Use in a task" onClick={() => newChat(`Use the "${s.n}" skill: `)}>
-            <Icon name="chat_bubble" size={17} />Use
-          </Button>
+          {usable && (
+            <Button size="lg" aria-label="Use in a task" onClick={() => newChat(`Use the "${s.n}" skill: `)}>
+              <Icon name="chat_bubble" size={17} />Use
+            </Button>
+          )}
         </>} />
 
       {/* One layout from the first paint: the instructions' card and the side rail are always here, so nothing moves sideways when the instructions arrive. */}

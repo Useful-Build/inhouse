@@ -19,7 +19,7 @@ const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
   slides: ["Turn this week's sales into a five-slide deck.", "Make a deck on last month's returns and their reasons.", "Make a deck on this month's best sellers for the team meeting."],
   'skill-creator': ["Create a skill that sums up each week's wholesale orders.", 'Create a skill that finds orders not shipped after 3 days.', 'Turn how we answer return requests into a skill.'],
   'about-inhouse': ['How do I connect a helpdesk to Inhouse?', 'What can you change without asking me first?', 'How often do you check the store?'],
-  'skill-scanner': ['Check whether this skill is safe to share with the team.', 'What makes a skill unsafe to use?', 'What do you check before a skill is shared with the team?'],
+  'skill-scanner': ["What can a skill do once it's shared with the team?", 'What makes a skill unsafe to use?', 'What do you check before a skill is shared with the team?'],
 }
 
 /**

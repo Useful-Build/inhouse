@@ -19,11 +19,22 @@ export function sharingLabel(s: SkillDef): string | null {
   return isOwn(s) ? 'Only you' : `Only ${firstName(skillMaker(s))}`
 }
 
-/** The line under the switch. Only its maker is told how to change the steps: nobody else can, shared or not. */
+/** A skill that's one person's alone is in nobody else's tasks, so only they are offered it to use. */
+export const mayUse = (s: SkillDef): boolean => sharingOf(s) !== 'private' || isOwn(s)
+
+/**
+ * The line under the switch. Only its maker is told how to change the steps: nobody else can, shared or not. Someone
+ * else who may stop the sharing is told that only the maker keeps it then.
+ */
 export function sharingHelp(s: SkillDef): string | null {
   const v = sharingOf(s)
   if (v === undefined) return null
-  if (v === 'team') return `Everyone's tasks and routines use it.${isOwn(s) && s.makerLeft !== true ? ' To change its steps, stop sharing it first.' : ''}`
+  if (v === 'team') {
+    const line = "Everyone's tasks and routines use it."
+    if (s.makerLeft === true) return line
+    if (isOwn(s)) return `${line} To change its steps, stop sharing it first.`
+    return s.canChange === true ? `${line} Turn this off and only ${firstName(skillMaker(s))} can use it.` : line
+  }
   return `Only ${isOwn(s) ? 'you' : firstName(skillMaker(s))} can use it now.`
 }
 
