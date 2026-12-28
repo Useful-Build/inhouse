@@ -233,6 +233,27 @@ test('Opening the composer keeps the gap between the switch and the front card',
   expect(Math.abs(opened - rested)).toBeLessThanOrEqual(2)
 })
 
+test('At 1100 x 700 Ask Inhouse on a card keeps the switch fully in view below the header', async ({ fx, page }) => {
+  await open(page, fx, 'Busy morning', { width: 1100, height: 700 })
+  await expect(frontCard(page)).toBeVisible()
+  await dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
+  await expect(composer(page)).toHaveAttribute('data-composer-flex', 'open')
+  await expect(hint(page)).toHaveCSS('height', '0px')
+  await atRest(page)
+  const geometry = await page.evaluate(() => {
+    const r = (sel: string) => { const b = document.querySelector(sel)?.getBoundingClientRect(); return b ? [Math.round(b.top), Math.round(b.bottom), Math.round(b.height)] : null }
+    const m = document.querySelector<HTMLElement>('[data-today-middle]')!
+    return JSON.stringify({ header: r('[data-today-header]'), middle: r('[data-today-middle]'), scroll: [m.scrollTop, m.scrollHeight, m.clientHeight], switch: r('[data-today-switch]'), ring: r('[data-today-ring]'), stage: r('[data-today-ring] > :first-child'), card: r('[data-today-ring] [data-band-chip]'), toolbar: r('[role=toolbar][aria-label="Card actions"]'), composer: r('[data-composer]'), style: document.querySelector('[data-today-frame]')!.getAttribute('style') })
+  })
+  console.log(geometry)
+  const sw = await box(switchBox(page))
+  const head = await box(header(page))
+  expect(sw.y, geometry).toBeGreaterThanOrEqual(head.y + head.height - 0.5)
+  await switchVisible(page, '1100 x 700 with the card attached')
+  const actions = await box(dock(page))
+  expect(actions.y + actions.height, geometry).toBeLessThanOrEqual((await box(composer(page))).y + 0.5)
+})
+
 for (const viewport of [{ width: 1100, height: 800 }]) {
   const label = `${viewport.width} x ${viewport.height}`
   test(`At ${label} the ring fits with the switch and composer in place`, async ({ fx, page }) => {
