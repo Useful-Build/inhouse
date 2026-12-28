@@ -393,6 +393,8 @@ function DeskToday() {
   const switchShown = shown !== 'scene' || (handled.length > 0 && sceneName !== 'error' && sceneName !== 'loading' && sceneName !== 'first')
   // Lists and scenes keep their readable size and scroll inside the panel below the switch; the ring fits by scale.
   const panelScrolls = shown === 'list' || shown === 'scene'
+  // A view with no switch (the loading scene) doesn't count: the switch still waits for the first view it labels.
+  if (!switchShown && drawn) setDrawn(false)
   const ruleSaved = undos[0] !== undefined && rules[undos[0].item.id] !== undefined
   const undoLine = undos[0] && <UndoLine last={undos[0]} count={undos.length} follows={ruleSaved ? nextCheckName(times.next, now, d) : null} onUndo={undo} />
   const frameRef = useTodayFit(shown, composing, kind === 'cards' && v.failing !== null)
@@ -427,7 +429,7 @@ function DeskToday() {
                       : scene && <TodayScene {...scene} />}
                   </div>
                 )}
-                <Drawn on={onDrawn} />
+                <Drawn on={switchShown ? onDrawn : null} />
               </Suspense>
             </div>
             {/* The ring says it on its own line; a list or a scene has none. So the last card's saved rule is said here, also when a running check or a failed read takes the cards' place. */}
@@ -476,8 +478,8 @@ function useHeldWhilePressed(open: boolean): boolean {
 }
 
 /** Says its boundary's content is on the page. */
-function Drawn({ on }: { on: () => void }) {
-  useLayoutEffect(on, [on])
+function Drawn({ on }: { on: (() => void) | null }) {
+  useLayoutEffect(() => on?.(), [on])
   return null
 }
 

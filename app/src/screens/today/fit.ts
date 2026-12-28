@@ -209,7 +209,8 @@ function longDraft(composer: HTMLElement | null | undefined): boolean {
   if (!field) return false
   const line = parseFloat(getComputedStyle(field).lineHeight)
   if (!Number.isFinite(line)) throw new Error('Today fit: the composer field needs a pixel line height.')
-  return Math.round(field.clientHeight / line) > DRAFT_LINES
+  // The content's height, not the box's: the box is still growing to it when the overflow is first measured.
+  return Math.round(field.scrollHeight / line) > DRAFT_LINES
 }
 
 /** The y translation a lift wrapper currently carries; zero outside a compose or while it is off. */
