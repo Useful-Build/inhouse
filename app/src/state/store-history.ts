@@ -24,7 +24,7 @@ interface Deps {
    * The chat code (it loads with the first send, not with the page): the words of a turn's stored end row, and the
    * thread's card store (card-fold.ts) and the action card's code (card-code.ts), as a chat's page needs them.
    */
-  loadChat(): Promise<Pick<typeof import('../screens/chat/run'), 'historyMessages' | 'seedCards' | 'cardReady' | 'preloadCard' | 'questionReady' | 'preloadQuestion' | 'helpersReady' | 'preloadHelpers'>>
+  loadChat(): Promise<Pick<typeof import('../screens/chat/run'), 'historyMessages' | 'seedCards' | 'cardReady' | 'preloadCard' | 'helpersReady' | 'preloadHelpers'>>
 }
 
 /** What a read is for: the page the chat opens on, an older page, the newest page again behind what shows, or the page read ahead of an open. */
@@ -106,8 +106,7 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     Promise.all([agent.getChat(chatId, cursor), loadChat(), preloadMarkdown()]).then(([page, code]) => {
       // And the action card's code for a page that asks for one, so the card draws in its first frame, never its loading look.
       const needs = [
-        !code.cardReady() && page.messages.some(m => m.role === 'agent' && m.part.type === 'ask') ? code.preloadCard() : undefined,
-        !code.questionReady() && page.messages.some(m => m.role === 'agent' && m.part.type === 'question') ? code.preloadQuestion() : undefined,
+        !code.cardReady() && page.messages.some(m => m.role === 'agent' && (m.part.type === 'ask' || m.part.type === 'question')) ? code.preloadCard() : undefined,
         // A turn with helpers draws its crew in its steps row's first frame, which needs the helpers' code in.
         !code.helpersReady() && page.messages.some(m => m.role === 'agent' && m.steps?.helpers !== undefined) ? code.preloadHelpers() : undefined,
       ].filter(p => p !== undefined)

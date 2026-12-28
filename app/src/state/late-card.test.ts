@@ -118,9 +118,8 @@ describe('the demo (no socket): a follow-up the agent adds once a card settles o
     await import('../screens/chat/run')
     // A page's cards seed the thread's card store, which the read loads beside the page (store-history.ts).
     await import('../screens/chat/card-fold')
-    // This chat asks for cards and a question: its page waits for their code, loaded here first.
+    // This chat asks for cards: its page waits for the card's code, loaded here first.
     await (await import('../screens/chat/card-code')).preloadCard()
-    await (await import('../screens/chat/question-code')).preloadQuestion()
     await (agent as unknown as MockAgent).preload()
     const ui = () => store.useUi.getState()
     const chat = 'order-tags'

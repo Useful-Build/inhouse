@@ -276,8 +276,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const message: ChatMessage = { id: ev.messageId, role: 'agent', part: ev.part, trace: ev.turnId, model: ev.model, at: ev.at }
       // A card can come after its turn's end. A turn that said nothing still holds its place in the stored thread, so its
       // card goes where the thread ended then, not under whatever was said since.
-      const under = v.turns[ev.turnId]?.endedUnder
-      const messages = upsert(v.messages, message, under === undefined ? undefined : [...v.messages.filter(m => m.id === under), message])
+      const messages = upsert(v.messages, message, v.turns[ev.turnId]?.endedUnder)
       return { ...v, ...(ev.part.type === 'question' ? { asker: ev.turnId } : {}), messages, ...(live ? { thinking: null, writing: true } : {}) }
     }
     case 'step': {
