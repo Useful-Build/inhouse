@@ -407,18 +407,18 @@ describe('on its way (failures 4, 5)', () => {
   })
   // Each day: the stock read, what sold the days before, what the person says, and the units of an order made then.
   type Told = [order: number, why: 'arrived' | 'cancelled' | 'not_sent']
-  const overlapping: [string, { stock: number; sold?: number; close?: Told; order?: number }[]][] = [
-    ['the older one came in part before the newer was made', [{ stock: 0, order: 100 }, { stock: 80, order: 100 }, { stock: 180 }]],
-    ['the older one, short, is closed as arrived', [{ stock: 0, order: 100 }, { stock: 80, order: 100 }, { stock: 80, close: [1, 'arrived'] }, { stock: 180 }]],
-    ["a day's sales the older one's count misses", [{ stock: 1_000, order: 100 }, { stock: 970, sold: 30, order: 20 }, { stock: 1_070 }, { stock: 1_070 }]],
-    ['the older one is closed as arrived while it reads low', [{ stock: 100, order: 20 }, { stock: 93, sold: 7, order: 20 }, { stock: 113, close: [1, 'arrived'] }, { stock: 113 }]],
-    ['the older one is cancelled while it reads low', [{ stock: 100, order: 20 }, { stock: 93, sold: 7, order: 20 }, { stock: 113, close: [1, 'cancelled'] }, { stock: 113 }]],
-    ["the older one is cancelled before that morning's sales are known", [{ stock: 1_000, order: 100 }, { stock: 1_000, order: 20 }, { stock: 1_040, close: [1, 'cancelled'] }, { stock: 1_040, sold: 20 }]],
-    ['the middle one of three is cancelled', [{ stock: 0, order: 100 }, { stock: 0, order: 100 }, { stock: 0, order: 100 }, { stock: 80, close: [2, 'cancelled'] }, { stock: 180, close: [1, 'arrived'] }, { stock: 180 }]],
-    ['the older one is closed by the person before the newer is made, and lands after that read', [{ stock: 0, order: 20 }, { stock: 0, close: [1, 'arrived'], order: 20 }, { stock: 20 }]],
-    ['the last units of an order the count closed land before its day', [{ stock: 0, order: 200 }, { stock: 180, order: 20 }, { stock: 200 }]],
+  const overlapping: [string, { stock: number; sold?: number; close?: Told; order?: number }[], number][] = [
+    ['the older one came in part before the newer was made', [{ stock: 0, order: 100 }, { stock: 80, order: 100 }, { stock: 180 }], 20],
+    ['the older one, short, is closed as arrived', [{ stock: 0, order: 100 }, { stock: 80, order: 100 }, { stock: 80, close: [1, 'arrived'] }, { stock: 180 }], 20],
+    ["a day's sales the older one's count misses", [{ stock: 1_000, order: 100 }, { stock: 970, sold: 30, order: 20 }, { stock: 1_070 }, { stock: 1_070 }], 20],
+    ['the older one is closed as arrived while it reads low', [{ stock: 100, order: 20 }, { stock: 93, sold: 7, order: 20 }, { stock: 113, close: [1, 'arrived'] }, { stock: 113 }], 20],
+    ['the older one is cancelled while it reads low', [{ stock: 100, order: 20 }, { stock: 93, sold: 7, order: 20 }, { stock: 113, close: [1, 'cancelled'] }, { stock: 113 }], 20],
+    ["the older one is cancelled before that morning's sales are known", [{ stock: 1_000, order: 100 }, { stock: 1_000, order: 20 }, { stock: 1_040, close: [1, 'cancelled'] }, { stock: 1_040, sold: 20 }], 20],
+    ['the middle one of three is cancelled', [{ stock: 0, order: 100 }, { stock: 0, order: 100 }, { stock: 0, order: 100 }, { stock: 80, close: [2, 'cancelled'] }, { stock: 180, close: [1, 'arrived'] }, { stock: 180 }], 100],
+    ['the older one is closed by the person before the newer is made, and lands after that read', [{ stock: 0, order: 20 }, { stock: 0, close: [1, 'arrived'], order: 20 }, { stock: 20 }], 20],
+    ['the last units of an order the count closed land before its day', [{ stock: 0, order: 200 }, { stock: 180, order: 20 }, { stock: 200 }], 20],
   ]
-  it.each(overlapping)('orders that overlap have no count, and the newer one stays open: %s', async (_name, days) => {
+  it.each(overlapping)('orders that overlap have no count, and the newer one stays open: %s', async (_name, days, expected) => {
     const sold: Record<string, number> = {}
     let made = 0
     for (const [i, d] of days.entries()) {
@@ -431,8 +431,6 @@ describe('on its way (failures 4, 5)', () => {
     }
     const newest = (await openOrders(db, TZ, plusDays(TODAY, days.length - 1), 0)).at(-1)!
     expect([newest.number, newest.lines[0]!.cameIn, newest.arrived]).toEqual([made, null, false])
-    // On its way up to the group's remaining units (never past the order's own quantity), until its day.
-    const expected = newest.lines[0]!.overlap === undefined ? newest.lines[0]!.quantity : Math.min(newest.lines[0]!.quantity, newest.lines[0]!.overlap.out)
     expect(onOrder([newest], variant(1), '2026-12-31').ordered).toBe(expected)
     expect(onOrder([newest], variant(1), '2027-01-01')).toEqual({ ordered: 0, overdue: { order: made, expectedOn: '2026-12-31' } })
   })
@@ -481,6 +479,65 @@ describe('on its way (failures 4, 5)', () => {
     expect(cameIn(day6.open)).toEqual([[2, 180, true]])
     await closeArrived(db, day6.open, day6.at)
     expect((await orders())[1]).toMatchObject({ number: 2, closed_why: 'arrived' })
+  })
+  it('a restock outside Inhouse after an auto-closed order never closes a new order with nothing delivered', async () => {
+    await readOn(TODAY, 0, {})
+    await make('ac_1', 100, NOW, '2026-11-18')
+    const day1 = await readOn('2026-11-17', 100, { [TODAY]: 0 })
+    await closeArrived(db, day1.open, day1.at)
+    expect(await orders()).toMatchObject([{ number: 1, closed_why: 'arrived' }])
+
+    const day5 = await readOn('2026-11-21', 300, {})
+    await make('ac_2', 100, day5.at, '2026-12-10')
+    const day6 = await readOn('2026-11-22', 300, {})
+    expect(cameIn(day6.open)).toEqual([[2, null, false]])
+    expect(onOrder(day6.open, variant(1), '2026-11-22')).toEqual({ ordered: 100, overdue: null })
+    await closeArrived(db, day6.open, day6.at)
+    expect((await orders())[1]).toMatchObject({ number: 2, closed_why: null })
+  })
+  it('extra stock beside an open overlapping order never closes a new order with nothing delivered', async () => {
+    const line = (n: number) => ({ variantId: variant(n), sku: null as string | null, title: `Item ${n}`, quantity: 100, unitCost: 100 })
+    await readOn(TODAY, 0, {})
+    await make('ac_1', 100, NOW, '2026-12-31', [line(1), line(2)])
+    const day1 = await readOn('2026-11-17', 200, { [TODAY]: 0 })
+    await make('ac_2', 100, day1.at, '2026-12-31')
+    const day2 = await readOn('2026-11-18', 200, { '2026-11-17': 0 })
+    expect(day2.open.map(o => [o.number, o.lines.find(l => l.variantId === variant(1))!.cameIn, o.arrived])).toEqual([[1, null, false], [2, null, false]])
+    expect(onOrder(day2.open, variant(1), '2026-11-18')).toEqual({ ordered: 100, overdue: null })
+    await closeArrived(db, day2.open, day2.at)
+    expect(await orders()).toMatchObject([{ number: 1, closed_why: null }, { number: 2, closed_why: null }])
+  })
+  it('a stock correction after an auto-closed order does not strand a fully delivered follow-up order', async () => {
+    await readOn(TODAY, 0, {})
+    await make('ac_1', 100, NOW, '2026-11-18')
+    const day1 = await readOn('2026-11-17', 100, { [TODAY]: 0 })
+    await closeArrived(db, day1.open, day1.at)
+
+    const day5 = await readOn('2026-11-21', 60, {})
+    await make('ac_2', 100, day5.at, '2026-12-10')
+    const day6 = await readOn('2026-11-22', 160, {})
+    expect(cameIn(day6.open)).toEqual([[2, 90, true]])
+    expect(onOrder(day6.open, variant(1), '2026-11-22')).toEqual({ ordered: 0, overdue: null })
+    await closeArrived(db, day6.open, day6.at)
+    expect((await orders())[1]).toMatchObject({ number: 2, closed_why: 'arrived' })
+  })
+  it('an old closed order made a day after its stock read does not block a later follow-up order', async () => {
+    await readOn(TODAY, 0, {})
+    await make('ac_1', 100, NOW, '2026-11-18')
+    const day1 = await readOn('2026-11-17', 100, { [TODAY]: 0 })
+    await closeArrived(db, day1.open, day1.at)
+
+    const day5 = await readOn('2026-11-21', 100, {})
+    await make('ac_2', 100, day5.at + DAY_MS, '2026-12-10')
+    await closeOrder(db, 2, 'arrived', { memberId: ASKER, nowMs: day5.at + DAY_MS })
+
+    const day7 = await readOn('2026-11-23', 100, {})
+    await make('ac_3', 100, day7.at, '2026-12-15')
+    const day8 = await readOn('2026-11-24', 200, {})
+    expect(cameIn(day8.open)).toEqual([[3, 90, true]])
+    expect(onOrder(day8.open, variant(1), '2026-11-24')).toEqual({ ordered: 0, overdue: null })
+    await closeArrived(db, day8.open, day8.at)
+    expect((await orders())[2]).toMatchObject({ number: 3, closed_why: 'arrived' })
   })
   it('is counted again once the other was never sent, or came in before its first read', async () => {
     await readOn(TODAY, 0, {})

@@ -2,11 +2,13 @@
 // since the order, less what was there then. The day of that first read isn't counted as sold: only part of it came after
 // the read, and which part isn't known. So an order can read low by that day's sales.
 // Units look alike, so which of two orders a delivery belongs to can't be read from the stock. Orders of a product that
-// overlap form one group counted from the group's earliest stock read: each line keeps `cameIn: null` unless nine tenths
-// of it are proven in even if every other order in the group delivered whole, and `onOrder` counts at most the group's
-// remaining units so delivered stock is never counted twice. An auto-closed order stays in the overlap relation because
-// its unconfirmed last tenth can still arrive after its expected day. An order made on a later day than the stock read
-// it starts from has no count either: what landed between the two can't be told from its own units.
+// overlap (a newer order, an older one still open, one a person closed on or after the later order's stock read, or one
+// the count closed whose expected day hadn't passed by then) form one group: its remaining units `out` are bounded from
+// every order's own read (so stock added outside Inhouse never closes a new order), and earlier auto-closed orders past
+// their expected day hold back at most their unproven tenth (so a stock correction or an old `readBefore` order never
+// strands a delivered follow-up). A line keeps `cameIn: null` unless nine tenths are proven in under that bound, and
+// `onOrder` counts at most `out` per group so delivered stock is never counted twice. An order made on a later day than
+// the stock read it starts from has no count either: what landed between the two can't be told from its own units.
 import { recordActivity } from '../activity/store.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { intlZone } from '../routines/slots.ts'
@@ -51,59 +53,50 @@ export async function openOrders(db: D1Database, tz: string, today: string, sinc
         AND l.variant_id IN (SELECT x.variant_id FROM purchase_order_lines x JOIN purchase_orders p ON p.number = x.order_number WHERE p.closed_at_ms IS NULL)
       ORDER BY o.number, l.variant_id`,
   ).bind(tz, today, sinceMs).all<Row>()
-  // Two orders of a variant overlap when the earlier could still deliver on or after the later's stock read:
-  // still open, auto-closed at nine tenths (its last tenth may land past expected_on), or closed by a person on or after it.
-  const closedDay = (r: Row) => intlZone(tz)(r.closed_at_ms!).date
-  const readBefore = (r: Row) => intlZone(tz)(r.created_at_ms).date > r.stock_on
+  // Keep `expected_on` as the overlap cutoff for auto-closed orders; past that day they only hold back their unproven tenth.
+  // Bounding `out` from every order's own read stops unattributed restocks from closing a new order, while capping history
+  // at each auto-closed order's unproven tenth stops later stock corrections or old `readBefore` orders from stranding one.
+  const date = intlZone(tz)
+  const auto = (r: Row) => r.closed_by === SYSTEM_MEMBER_ID
+  const readBefore = (r: Row) => date(r.created_at_ms).date > r.stock_on
+  const cameSince = (r: Row) => Math.max(0, r.available! + r.sold - r.stock_before)
+  const units = (rows: Row[]) => rows.reduce((n, r) => n + r.quantity, 0)
   const connects = (a: Row, b: Row): boolean => {
     const [first, second] = a.number < b.number ? [a, b] : [b, a]
-    return first.closed_at_ms === null || first.closed_by === SYSTEM_MEMBER_ID || closedDay(first) >= second.stock_on
-  }
-  const byVariant = new Map<string, Row[]>()
-  for (const r of results) {
-    const list = byVariant.get(r.variant_id)
-    if (list === undefined) byVariant.set(r.variant_id, [r])
-    else list.push(r)
+    return first.closed_at_ms === null || (auto(first) ? first.expected_on : date(first.closed_at_ms).date) >= second.stock_on
   }
   const lineInfo = new Map<string, Omit<OrderLine, 'variantId' | 'quantity'>>()
   const keyOf = (r: Row) => `${r.number} ${r.variant_id}`
-  for (const rows of byVariant.values()) {
-    const visited = new Set<number>()
+  for (const variantId of new Set(results.map(r => r.variant_id))) {
+    const rows = results.filter(r => r.variant_id === variantId)
+    const seen = new Set<Row>()
     for (const start of rows) {
-      if (visited.has(start.number)) continue
-      const group: Row[] = []
-      const queue: Row[] = [start]
-      visited.add(start.number)
-      while (queue.length > 0) {
-        const cur = queue.shift()!
-        group.push(cur)
-        for (const other of rows) {
-          if (!visited.has(other.number) && connects(cur, other)) {
-            visited.add(other.number)
-            queue.push(other)
-          }
-        }
-      }
-      if (group.length === 1) {
-        const r = group[0]!
-        const cameIn = readBefore(r) || r.available === null ? null : Math.min(r.quantity, Math.max(0, r.available + r.sold - r.stock_before))
-        lineInfo.set(keyOf(r), { cameIn, arrived: cameIn !== null && allIn(r.quantity, cameIn) })
+      if (seen.has(start)) continue
+      const group = [start]
+      seen.add(start)
+      for (const cur of group) for (const x of rows) if (!seen.has(x) && connects(cur, x)) { seen.add(x); group.push(x) }
+      const open = group.filter(r => r.closed_at_ms === null)
+      if (open.length === 0) continue
+      group.sort((a, b) => a.number - b.number)
+      const first = group[0]!
+      const past = rows.filter(r => auto(r) && r.number < first.number)
+      if (first.available === null || group.some(readBefore)) {
+        for (const r of open) lineInfo.set(keyOf(r), { cameIn: null, arrived: false })
         continue
       }
-      const earliest = group.reduce((a, b) => (a.stock_on.localeCompare(b.stock_on) || a.number - b.number) < 0 ? a : b)
-      if (earliest.available === null || group.some(readBefore)) {
-        for (const r of group) if (r.closed_at_ms === null) lineInfo.set(keyOf(r), { cameIn: null, arrived: false })
+      if (group.length === 1 && past.length === 0) {
+        const cameIn = Math.min(first.quantity, cameSince(first))
+        lineInfo.set(keyOf(first), { cameIn, arrived: allIn(first.quantity, cameIn) })
         continue
       }
-      const totalQty = group.reduce((sum, r) => sum + r.quantity, 0)
-      const totalIn = Math.max(0, earliest.available + earliest.sold - earliest.stock_before)
-      const out = Math.max(0, totalQty - totalIn)
-      const overlap = { group: earliest.number, out }
-      for (const r of group) {
-        if (r.closed_at_ms !== null) continue
+      const least = Math.max(0, ...group.map((r, i) => units(group.slice(i)) - cameSince(r)))
+      const most = least + past.reduce((n, r) => n + Math.floor(r.quantity / 10), 0)
+      const all = past.length === 0 ? [] : rows.filter(r => r.number >= past[0]!.number && r.number <= group.at(-1)!.number)
+      const whole = all.length === 0 ? least : all.some(readBefore) ? most : units(all) - cameSince(past[0]!)
+      const out = Math.min(most, Math.max(least, whole))
+      for (const r of open) {
         const minIn = Math.max(0, r.quantity - out)
-        const arrived = allIn(r.quantity, minIn)
-        lineInfo.set(keyOf(r), arrived ? { cameIn: minIn, arrived: true } : { cameIn: null, arrived: false, overlap })
+        lineInfo.set(keyOf(r), allIn(r.quantity, minIn) ? { cameIn: minIn, arrived: true } : { cameIn: null, arrived: false, overlap: { group: first.number, out } })
       }
     }
   }
