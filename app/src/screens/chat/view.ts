@@ -45,7 +45,7 @@ export interface LiveStep { id: string; label: string; tool?: string; /** A buil
  * A turn's frames that tell its helpers' story, each at its frame's time: every helper's start, step and end, then the
  * turn's own end. Kept as they came; the helper rows are worked out from them outside Today's first load (helpers.ts).
  */
-export interface HelperFrame { ev: Extract<ChatEvent, { type: 'helper.started' | 'helper.ended' | 'step' | 'step.failed' | 'turn.finished' | 'turn.cancelled' }>; ms: number }
+export interface HelperFrame { ev: Extract<ChatEvent, { type: 'helper.started' | 'helper.progress' | 'helper.ended' | 'step' | 'step.failed' | 'turn.finished' | 'turn.cancelled' }>; ms: number }
 /** A finished or live turn's step as it came (U-02): `after` is how many of the turn's text parts had arrived by then, so the
  *  folded row can list each note with the steps that followed it. */
 export interface TurnStep extends LiveStep { after: number }
@@ -296,6 +296,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       return { ...v, liveSteps: v.liveSteps.map(mark), turnSteps, helperFrames }
     }
     case 'helper.started':
+    case 'helper.progress':
     case 'helper.ended':
       return v.live === ev.turnId ? { ...v, helperFrames: framed(v, ev.turnId, ev, at.ms) } : v
     case 'file':

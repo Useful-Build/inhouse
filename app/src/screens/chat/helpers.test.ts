@@ -64,6 +64,9 @@ describe("a helper row's second line", () => {
     expect(helperLine(working('x', 0, 'Looking at your Shopify'), T0 + 7400, SAME)).toEqual({ text: 'Looking at your Shopify', secs: '7s' })
     expect(helperLine(working('x', 0, 'Looking at your Shopify'), T0 + 999, SAME)).toEqual({ text: 'Looking at your Shopify', secs: null })
     expect(helperLine(working('x'), T0 + 65_000, SAME)).toEqual({ text: 'Thinking', secs: '1m 5s' })
+    expect(helperLine({ ...working('x'), stepCount: 19 }, T0 + 5_000, SAME)).toEqual({ text: '19 steps', secs: '5s' })
+    expect(helperLine({ ...working('x'), stepCount: 1 }, T0 + 5_000, SAME)).toEqual({ text: '1 step', secs: '5s' })
+    expect(helperLine({ ...working('x', 0, 'Looking at your Shopify'), stepCount: 19 }, T0 + 5_000, SAME)).toEqual({ text: 'Looking at your Shopify · 19 steps', secs: '5s' })
   })
   it("before its first step it says the status line's own word", () => {
     expect(HELPER_THINKING).toBe(THINKING)
@@ -74,7 +77,16 @@ describe("a helper row's second line", () => {
     expect(helperLine({ ...ended(A, 'done', 15), summary: 'Refunds are mostly sizing.' }, T0 + 99_000, SAME))
       .toEqual({ text: 'Refunds are mostly sizing.', secs: null })
     expect(helperLine(ended(B, 'failed', 11), T0 + 99_000, SAME)).toEqual({ text: "Didn't finish", secs: null })
+    expect(helperLine({ ...ended(B, 'failed', 11), reason: 'Stripe stopped answering' }, T0 + 99_000, SAME))
+      .toEqual({ text: "Didn't finish: Stripe stopped answering", secs: null })
+    expect(helperLine({ ...ended(B, 'failed', 11), stepCount: 19 }, T0 + 99_000, SAME))
+      .toEqual({ text: 'Stopped after 19 steps', secs: null })
+    expect(helperLine({ ...ended(B, 'failed', 11), stepCount: 1 }, T0 + 99_000, SAME))
+      .toEqual({ text: 'Stopped after 1 step', secs: null })
+    expect(helperLine({ ...ended(B, 'failed', 11), stepCount: 19, reason: 'Stripe stopped answering' }, T0 + 99_000, SAME))
+      .toEqual({ text: 'Stopped after 19 steps: Stripe stopped answering', secs: null })
     expect(helperLine(ended(C, 'stopped', 9), T0 + 99_000, SAME)).toEqual({ text: 'Stopped', secs: null })
+    expect(helperLine({ ...ended(C, 'stopped', 9), stepCount: 4 }, T0 + 99_000, SAME)).toEqual({ text: 'Stopped after 4 steps', secs: null })
   })
   it("a working helper's seconds don't follow a browser clock ahead of the server's or behind it", () => {
     // The helper started at T0 on the server, its frame seen live: 400 ms later it shows no seconds, 7.4 s later "7s".
@@ -163,5 +175,32 @@ describe('a reopened turn, from its saved trace', () => {
     expect(hs.map(h => [h.state, h.summary ?? null])).toEqual([['done', 'Refunds are mostly sizing.'], ['done', null]])
     expect(helperLine(hs[0]!, T0, SAME).text).toBe('Refunds are mostly sizing.')
     expect(helperLine(hs[1]!, T0, SAME).text).toBe('Done')
+  })
+  it('carries step counts and failure reasons from live frames and saved traces without changing old traces', () => {
+    const frames: HelperFrame[] = [
+      { ms: 0, ev: { type: 'helper.started', turnId: 't', helperId: 'a', name: 'A', work: 'reading' } },
+      { ms: 500, ev: { type: 'helper.progress', turnId: 't', helperId: 'a', steps: 19 } },
+      // An out-of-order lower progress count never moves the count backwards.
+      { ms: 600, ev: { type: 'helper.progress', turnId: 't', helperId: 'a', steps: 7 } },
+    ]
+    const live = helpersOf(frames)[0]!
+    expect(helperLine(live, T0 + 2_000, SAME).text).toBe('19 steps')
+    const stopped = helpersOf([...frames, { ms: 2000, ev: { type: 'turn.finished', turnId: 't', outcome: 'stopped' } }])[0]!
+    expect(helperLine(stopped, T0 + 2_000, SAME).text).toBe('Stopped after 19 steps')
+    const failed = helpersOf([...frames, { ms: 2000, ev: { type: 'helper.ended', turnId: 't', helperId: 'a', outcome: 'failed', steps: 19, reason: 'Stripe stopped answering' } }])[0]!
+    expect(helperLine(failed, T0 + 2_000, SAME).text).toBe('Stopped after 19 steps: Stripe stopped answering')
+
+    const reopened = helpersOfTrace({
+      durationMs: 10_000,
+      steps: [
+        { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 10_000, depth: 0, detail: '1 question' },
+        { label: 'Bringing in helpers', kind: 'tool', startMs: 0, endMs: 0, depth: 1, detail: 'Agent', helper: { id: 'a', name: 'A', work: 'reading', steps: 19, ended: { ms: 5000, outcome: 'failed', steps: 19, reason: 'Stripe stopped answering' } } },
+        { label: 'Bringing in helpers', kind: 'tool', startMs: 0, endMs: 0, depth: 1, detail: 'Agent', helper: { id: 'b', name: 'B', work: 'reading', steps: 5 } },
+      ],
+    })
+    expect(reopened.map(h => helperLine(h, T0, SAME).text)).toEqual([
+      'Stopped after 19 steps: Stripe stopped answering',
+      'Stopped after 5 steps',
+    ])
   })
 })

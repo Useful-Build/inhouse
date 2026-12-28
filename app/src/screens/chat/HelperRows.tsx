@@ -79,7 +79,12 @@ function HelperRow({ h, now, late }: { h: HelperInfo; now: number; late: boolean
         {was !== null && <i key={`was-${n}`} aria-hidden="true" data-was={was} className="words-out before:font-normal" />}
         {h.state === 'done' && <Icon name="check" size={15} weight={600} className="mt-0.5 flex-none text-success" />}
         <TraceTitle key={n} data-helper-step data-rolled={n > 0 || undefined}
-          className={cn(working ? 'shimmer-text' : n > 0 && 'words-in', h.state === 'done' && 'font-medium whitespace-normal text-success-text wrap-anywhere', h.state === 'failed' && 'font-medium text-warning-text')}>{line.text}</TraceTitle>
+          className={cn(
+            working ? 'shimmer-text' : n > 0 && 'words-in',
+            h.state === 'done' && 'font-medium whitespace-normal text-success-text wrap-anywhere',
+            h.state === 'failed' && 'font-medium whitespace-normal text-warning-text wrap-anywhere',
+            h.state === 'stopped' && (h.reason !== undefined || (h.stepCount !== undefined && h.stepCount > 0)) && 'whitespace-normal wrap-anywhere',
+          )}>{line.text}</TraceTitle>
       </span>
     </>
   )

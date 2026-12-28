@@ -388,6 +388,22 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   return cutHelperSummary(sentence)
 }
 
+const API_ERROR = /\bapi\s+error\b/i
+const HELPER_LIMIT = /concurrent\s+subagent\s+limit/i
+
+/**
+ * A failed helper's short plain-text reason from its `Agent` call's error result. Known SDK errors become plain words;
+ * raw frames, JSON, subagent internals and socket codes give null so the row falls back to "Didn't finish" (plus any
+ * step count). Anything else goes through `helperSummary` for markdown stripping, secret scrubbing and length capping.
+ */
+export function helperReason(text: string, known: readonly string[] = []): string | null {
+  const trimmed = text.trimStart()
+  if (API_ERROR.test(trimmed)) return 'The AI service stopped answering'
+  if (HELPER_LIMIT.test(trimmed)) return 'Too many helpers at once'
+  if (trimmed.startsWith('[') || trimmed.startsWith('<') || trimmed.includes('{"') || /subagent/i.test(trimmed) || trimmed.includes('ECONN')) return null
+  return helperSummary(text, known)
+}
+
 /** The helper an `Agent` call starts, when the chat can show it: its id fits `HelperIdSchema`, its work is known, it has a name. */
 function startedHelper(block: Record<string, unknown>): StartedHelper | undefined {
   const input = block.input
@@ -485,26 +501,41 @@ export function outcomeOf(ev: Terminal, interruptAsked: boolean): TurnOutcome {
  * hosts should leave them out of activity) and anything else map to null.
  */
 export type TaskEvent =
-  | { kind: 'started'; taskId: string; helper: boolean; label: string }
-  | { kind: 'progress'; taskId: string; label: string }
-  | { kind: 'ended'; taskId: string; label: string }
+  | { kind: 'started'; taskId: string; helper: boolean; label: string; toolUseId?: string }
+  | { kind: 'progress'; taskId: string; label: string; toolUseId?: string; steps?: number }
+  | { kind: 'ended'; taskId: string; label: string; toolUseId?: string }
 
 const ENDED_LABELS: Readonly<Record<string, string>> = { completed: 'A helper finished', failed: 'A helper failed', stopped: 'A helper stopped' }
+
+const taskToolUseId = (message: Record<string, unknown>): string | undefined =>
+  typeof message.tool_use_id === 'string' && HelperIdSchema.safeParse(message.tool_use_id).success ? message.tool_use_id : undefined
+
+const taskProgressSteps = (message: Record<string, unknown>): number | undefined => {
+  const usage = message.usage
+  if (!isRecord(usage) || typeof usage.tool_uses !== 'number' || !Number.isInteger(usage.tool_uses) || usage.tool_uses < 0) return undefined
+  return usage.tool_uses
+}
 
 export function mapTaskMessage(message: Record<string, unknown>, truncated: boolean): TaskEvent | null {
   if (truncated || message.type !== 'system' || typeof message.task_id !== 'string' || message.task_id === '') return null
   if (message.ambient === true || message.skip_transcript === true) return null
   const taskId = message.task_id
+  const toolUseId = taskToolUseId(message)
   switch (message.subtype) {
     case 'task_started': {
       const helper = message.task_type === 'local_agent' || typeof message.subagent_type === 'string'
-      return { kind: 'started', taskId, helper, label: helper ? stepLabel('Agent') : 'Working in the background' }
+      return { kind: 'started', taskId, helper, label: helper ? stepLabel('Agent') : 'Working in the background', ...(toolUseId === undefined ? {} : { toolUseId }) }
     }
-    case 'task_progress':
-      return { kind: 'progress', taskId, label: typeof message.last_tool_name === 'string' ? stepLabel(message.last_tool_name) : 'Working' }
+    case 'task_progress': {
+      const steps = taskProgressSteps(message)
+      return {
+        kind: 'progress', taskId, label: typeof message.last_tool_name === 'string' ? stepLabel(message.last_tool_name) : 'Working',
+        ...(toolUseId === undefined ? {} : { toolUseId }), ...(steps === undefined ? {} : { steps }),
+      }
+    }
     case 'task_notification': {
       const status = typeof message.status === 'string' && Object.hasOwn(ENDED_LABELS, message.status) ? message.status : 'stopped'
-      return { kind: 'ended', taskId, label: ENDED_LABELS[status] }
+      return { kind: 'ended', taskId, label: ENDED_LABELS[status], ...(toolUseId === undefined ? {} : { toolUseId }) }
     }
     default: return null
   }

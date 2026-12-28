@@ -25,6 +25,8 @@ export type HelperWork = z.infer<typeof HelperWorkSchema>
 export const HELPER_NAME_MAX_CHARS = 80
 /** The most characters (UTF-16 units, as zod counts) of a helper's one-line finding: its result's first sentence, cleaned and cut. */
 export const HELPER_SUMMARY_MAX_CHARS = 140
+/** The most characters (UTF-16 units, as zod counts) of a helper's short failure reason: plain untrusted text, cleaned and cut. */
+export const HELPER_REASON_MAX_CHARS = HELPER_SUMMARY_MAX_CHARS
 
 /** How a turn ended: its `turn.finished` outcome, or `cancelled` for a turn cancelled before it finished. */
 export const TraceOutcomeSchema = z.enum(['done', 'interrupted', 'stopped', 'failed', 'cancelled'])
@@ -32,15 +34,19 @@ export type TraceOutcome = z.infer<typeof TraceOutcomeSchema>
 
 /**
  * The helper an `Agent` step started, as the chat's `helper.started` named it (`name` is the main agent's own words,
- * untrusted text the browser only shows as text), and how it ended (`ended`: ms from the run's start, done or failed by
- * its call's result; `summary`: its one-line finding, plain text the browser only shows as text). No `ended`: the turn
- * ended first. A reopened task draws its helper rows from these.
+ * untrusted text the browser only shows as text), its done-so-far step count (`steps`, never an estimated total), and
+ * how it ended (`ended`: ms from the run's start, done or failed by its call's result; `summary`: its one-line finding on
+ * done; `steps`: steps done when it ended; `reason`: short plain untrusted text on failure). No `ended`: the turn ended
+ * first. A reopened task draws its helper rows from these.
  */
 export const TraceHelperSchema = z.object({
   id: HelperIdSchema, name: z.string().min(1).max(HELPER_NAME_MAX_CHARS), work: HelperWorkSchema,
+  steps: z.number().int().min(0).optional(),
   ended: z.object({
     ms: DurationMsSchema, outcome: z.enum(['done', 'failed']),
     summary: z.string().min(1).max(HELPER_SUMMARY_MAX_CHARS).optional(),
+    steps: z.number().int().min(0).optional(),
+    reason: z.string().min(1).max(HELPER_REASON_MAX_CHARS).optional(),
   }).optional(),
 })
 export type TraceHelper = z.infer<typeof TraceHelperSchema>

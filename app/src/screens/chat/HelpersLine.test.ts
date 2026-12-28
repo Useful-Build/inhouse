@@ -25,7 +25,8 @@ const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
 type Ev = HelperFrame['ev']
 const start = (helperId: string, name: string): Ev => ({ type: 'helper.started', turnId: T, helperId, name, work: 'reading' })
 const step = (helper: string, n: number, label: string, tool: string): Ev => ({ type: 'step', turnId: T, stepId: `${T}.s${n}`, label, tool, helper })
-const end = (helperId: string, outcome: 'done' | 'failed', summary?: string): Ev => ({ type: 'helper.ended', turnId: T, helperId, outcome, ...(summary ? { summary } : {}) })
+const end = (helperId: string, outcome: 'done' | 'failed', extra?: { summary?: string; steps?: number; reason?: string }): Ev => ({ type: 'helper.ended', turnId: T, helperId, outcome, ...extra })
+const progress = (helperId: string, steps: number): Ev => ({ type: 'helper.progress', turnId: T, helperId, steps })
 const finish = (outcome: 'done' | 'stopped'): Ev => ({ type: 'turn.finished', turnId: T, outcome })
 
 let host: HTMLDivElement
@@ -109,7 +110,7 @@ describe('a row', () => {
     expect(look(0), 'picking a tool names none').toEqual(['home', 'working'])
     await draw(A, shop, file)
     expect(look(0), 'the first tool, whatever came after').toEqual(['store', 'working'])
-    await draw(A, shop, end('hA', 'done', 'Most refunds are about sizing.'))
+    await draw(A, shop, end('hA', 'done', { summary: 'Most refunds are about sizing.' }))
     expect(look(0)).toEqual(['store', 'done'])
     expect(face(0).hasAttribute('data-still'), 'it ended in view, so it plays').toBe(false)
     expect(said(0)).toBe('Most refunds are about sizing.')
@@ -133,6 +134,17 @@ describe('a row', () => {
     await click(retry)
     expect(ui.set).toHaveBeenLastCalledWith('Also check last week\nTry Read refund reasons again', { focus: true })
     expect([...row(1).querySelectorAll('button')].some(b => b.textContent?.includes('Try again'))).toBe(false)
+  })
+
+  test('shows done-so-far step counts while working and renders a failure reason strictly as plain text', async () => {
+    await draw(A, progress('hA', 19))
+    expect(said(0)).toBe('19 steps')
+    const raw = 'Stripe stopped answering [docs](https://example.test) <b>err</b>'
+    await draw(A, progress('hA', 19), end('hA', 'failed', { steps: 19, reason: raw }))
+    expect(said(0)).toBe(`Stopped after 19 steps: ${raw}`)
+    const lineEl = row(0).querySelector('[data-helper-step]')!
+    expect(lineEl.querySelector('a')).toBeNull()
+    expect(lineEl.querySelector('b')).toBeNull()
   })
 
   test('the turn stopped is a quiet Stopped, with no Try again', async () => {

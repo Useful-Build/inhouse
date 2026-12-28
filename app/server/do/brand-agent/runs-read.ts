@@ -27,7 +27,7 @@ import { ioFrom } from '@eval-trace'
 import { safeError } from '../../safe-error.ts'
 import { HIDDEN_TURN_SOURCES, isServerTurnSource, serverTurnTitle } from '../../../shared/server-turn-text.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
-import { helperSummary, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
+import { helperReason, helperSummary, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -184,10 +184,11 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
     const io = new Map<string, NonNullable<TraceStep['io']>>()
     const denied = new Set<string>()
     const toolSteps: [TraceStep, string][] = []
-    // The helpers this turn's steps started, by id, for their ends (`helperEnded` records, after their steps).
+    // The helpers this turn's steps started, by id, for their ends (`helperEnded`) and live progress (`helperProgress`).
     const helpers = new Map<string, TraceStep>()
+    const progress = new Map<string, { max: number; bare: number }>()
     for (const r of sql.exec<{ at_ms: number; json: string; outcome: string | null; error_text: string | null }>('SELECT at_ms, json, outcome, error_text FROM turn_trace WHERE turn_id = ? ORDER BY n', t.turn_id).toArray()) {
-      const rec = JSON.parse(r.json) as Record<string, string> & { ms?: unknown; ran?: unknown }
+      const rec = JSON.parse(r.json) as Record<string, string> & { ms?: unknown; ran?: unknown; steps?: unknown }
       if (rec.step !== undefined) {
         const outcome = r.outcome === 'ok' || r.outcome === 'error' ? r.outcome : undefined
         // Scrubbed again here: a row stored before the write scrubbed it may still hold a credential.
@@ -212,12 +213,27 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
         }
         steps.push(step)
         if (rec.id !== undefined) toolSteps.push([step, rec.id])
+      } else if (rec.helperProgress !== undefined) {
+        const cur = progress.get(rec.helperProgress) ?? { max: 0, bare: 0 }
+        if (typeof rec.steps === 'number' && Number.isInteger(rec.steps) && rec.steps >= 0) cur.max = Math.max(cur.max, rec.steps)
+        else cur.bare++
+        progress.set(rec.helperProgress, cur)
       } else if (rec.helperEnded !== undefined) {
         const step = helpers.get(rec.helperEnded)
         if (step?.helper !== undefined && step.helper.ended === undefined && (rec.outcome === 'done' || rec.outcome === 'failed')) {
-          // Read back through the same cleaning and cap as the write, so an older or edited row stays a safe one-line finding.
+          // Read back through the same cleaning and cap as the write, so an older or edited row stays a safe one-line finding or reason.
           const summary = rec.outcome === 'done' && typeof rec.summary === 'string' ? helperSummary(rec.summary, known) : null
-          step.helper = { ...step.helper, ended: { ms: at(r.at_ms), outcome: rec.outcome, ...(summary === null ? {} : { summary }) } }
+          const reason = rec.outcome === 'failed' && typeof rec.reason === 'string' ? helperReason(rec.reason, known) : null
+          const endedSteps = typeof rec.steps === 'number' && Number.isInteger(rec.steps) && rec.steps >= 0 ? rec.steps : undefined
+          step.helper = {
+            ...step.helper,
+            ended: {
+              ms: at(r.at_ms), outcome: rec.outcome,
+              ...(summary === null ? {} : { summary }),
+              ...(endedSteps === undefined ? {} : { steps: endedSteps }),
+              ...(reason === null ? {} : { reason }),
+            },
+          }
         }
       } else if (rec.io !== undefined) {
         const kept = withIo ? ioFrom(rec) : null
@@ -226,6 +242,11 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
         if (rec.decision === 'deny' && rec.id !== undefined) denied.add(rec.id)
         steps.push({ label: rec.audit, kind: rec.decision === 'deny' ? 'fail' : 'approval', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: `${rec.hook} · ${rec.decision}` })
       }
+    }
+    for (const [id, step] of helpers) {
+      const p = progress.get(id)
+      const count = p === undefined ? 0 : Math.max(p.max, p.bare)
+      if (count > 0 && step.helper !== undefined) step.helper = { ...step.helper, steps: count }
     }
     for (const [step, toolUseId] of toolSteps) {
       if (denied.has(toolUseId)) {
