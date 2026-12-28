@@ -18,6 +18,8 @@ import type { EndSlot, ResultContext } from '../routines/results.ts'
 import { morningCheck } from '../today/check.ts'
 import { todayStore } from '../today/store.ts'
 import { toProblem } from '../today/problem.ts'
+import { activityReader } from '../activity/read.ts'
+import { renderLine } from '../activity/render.ts'
 import { SHOPIFY, addSlot, hubWith } from '../today/test-kit.ts'
 import { besideLowStock } from './card.ts'
 import { stockRead } from './plan.ts'
@@ -101,6 +103,38 @@ describe('the card (failures 2 and 3)', () => {
     await readStock(CLAIMED + 1000, [lead])
     expect(await check(CLAIMED + 1000, { time: '11:30', items: [itemOf('low-stock')] })).toMatchObject({ items: [], summary: 'found 0 things' })
   })
+  it("a dismissed card's line names its kind, never the new title a saved fact rewrites", async () => {
+    const stock = (at = CLAIMED) => readStock(at, [
+      { id: 1, sku: 'HX-01', title: 'Hex Mug', sold: 294, available: 100 },
+      { id: 2, sku: 'HX-02', title: 'Hex Cup', sold: 294, available: 120 },
+    ])
+    await stock()
+    for (const id of [1, 2]) await facts(id, FULL)
+    const ran = await check(CLAIMED)
+    const id = ran.items[0]!.id
+    const dismissedTitle = ran.items[0]!.title
+    expect(dismissedTitle).toContain('Hex Mug runs out')
+    const aside = await todayStore({ db }).setAside({ id, reason: 'dismissed', ifRev: 0 }, { actorId: 'm_system', requestId: 'req_dismiss_supply', nowMs: CLAIMED + 70_000 })
+    expect(aside).toMatchObject({ ok: { reason: 'dismissed' } })
+    try {
+      await saveSupply(db, { items: [{ sku: 'HX-02', delivery_days: 45 }] }, { memberId: 'm_system', nowMs: CLAIMED + 80_000, requestId: 'req_supply_rewrite' })
+      const now = JSON.parse((await db.prepare('SELECT item_json FROM today_items WHERE id = ?').bind(id).first<string>('item_json'))!) as TodayItem
+      expect(now.title).toContain('Hex Cup runs out')
+      expect(now.title).not.toBe(dismissedTitle)
+      const page = await activityReader({ db }).page({ limit: 50, before: null })
+      const row = page.rows.find(r => r.template === 'today_dismissed' && r.fields_json === JSON.stringify({ item: id }))!
+      const line = renderLine(row, page.names, page.items)
+      expect(line.text).toBe('Inhouse system dismissed the low stock card on Today')
+      expect(line.text).not.toContain(now.title)
+    } finally {
+      await db.batch([
+        db.prepare('DELETE FROM today_aside WHERE item_id = ?').bind(id),
+        db.prepare("DELETE FROM activity_lines WHERE source = 'today-aside' AND source_key = ?").bind(`${id}|1`),
+        db.prepare("DELETE FROM activity_lines WHERE source = 'supply' AND source_key = 'req_supply_rewrite'"),
+      ])
+    }
+  })
+
   it('a full list gives up its last amber card for it, never a red one while there is an amber', () => {
     const cards = ['red', 'amber', 'amber', 'red'].map((c, i) => ({ key: `k${i}`, sev: c === 'red' ? '#b23c22' : '#b97a14' }))
     const keys = (max: number, of = cards) => { const r = besideLowStock(of, max); return [r.cards.map(c => c.key).join(' '), r.over?.key ?? null] }

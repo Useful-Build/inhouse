@@ -32,13 +32,13 @@ export async function listActivity(c: ApiCtx): Promise<Response> {
     if (!m) return apiError('invalid')
     before = { atMs: Number(m[1]), n: Number(m[2]) }
   }
-  const { rows, names, last } = await storesOf(c).activity.page({ limit: page.ok.limit, before })
+  const { rows, names, items, last } = await storesOf(c).activity.page({ limit: page.ok.limit, before })
   const p = c.principal
   const reader = p.kind === 'person' ? { memberId: p.memberId, admin: p.role === 'admin' } : null
   const lineOf = ({ trace_run, ...row }: ReadLine) => {
     const run = trace_run === null ? null : JSON.parse(trace_run) as TraceRun
     const steps = reader !== null && run !== null && mayReadRoutineTrace(run.creator_id, reader)
-    return { ...renderLine(steps ? row : { ...row, trace: null }, names), ...runOf(run, reader) }
+    return { ...renderLine(steps ? row : { ...row, trace: null }, names, items), ...runOf(run, reader) }
   }
   return apiJson(ActivityPageSchema.parse({
     items: rows.map(lineOf),
