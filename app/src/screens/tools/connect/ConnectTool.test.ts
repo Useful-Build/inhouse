@@ -17,6 +17,7 @@ import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
 import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, DetectAnswer } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
+import { CAN_DO } from './can-do'
 
 const fake = vi.hoisted(() => ({
   detect: vi.fn(), prepare: vi.fn(), answerQuestion: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), retry: vi.fn(),
@@ -310,6 +311,9 @@ describe('a sign-in', () => {
     expect(body.querySelector('[data-signin-host]')?.textContent).toBe('You sign in at auth.kestreldesk.com. Your password stays with Kestreldesk.')
     expect(body.textContent).toContain('Reads freely')
     expect(body.textContent).toContain('Asks before it changes anything')
+    // Not a tool Inhouse knows: no list to show, and it says so.
+    expect(body.querySelector('[data-fact="unlisted"]')?.textContent).toContain("You'll see its tools before you change anything.")
+    expect(body.querySelector('[data-facts] li')).toBeNull()
     // The steps window: the step in hand in the rail, and the one main button in the foot, which names the tool.
     expect(body.querySelector('[data-rail-step][aria-current="step"]')?.textContent).toContain('Sign in at Kestreldesk')
     expect([...body.querySelectorAll('[data-steps-foot] button')].map(label).at(-1)).toBe('Continue to Kestreldesk')
@@ -706,6 +710,7 @@ describe('a first connect takes the defaults', () => {
     await opening()
     expect(step('review').textContent).toContain('Setting up its tools.')
     expect(step('review').textContent).toContain('Asks before it changes anything')
+    expect(step('review').querySelector('[data-row="unlisted"]')?.textContent).toContain("You'll see its tools before you change anything.")
     await act(async () => useUi.setState({ phone: false } as never))
     await flush()
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
@@ -1846,6 +1851,21 @@ describe("a catalog row's Connect", () => {
     expect(step('signin').querySelector('img')?.getAttribute('src')).toBe('/logos/klaviyo.svg')
     expect(page().querySelector('[data-address-line]')).toBeNull()
     expect(button('Continue to Klaviyo')).toBeDefined()
+  })
+  test('says what the tool can do before anyone signs in, while its address is checked and beside the sign-in', async () => {
+    const klaviyo = CAN_DO.klaviyo!
+    const lines = (at: Element, row: string) => [...at.querySelectorAll(`${row} li`)].map(li => li.textContent)
+    let answer!: (d: DetectAnswer) => void
+    fake.detect.mockReturnValueOnce(new Promise<DetectAnswer>(r => { answer = r }))
+    useUi.setState({ connectEntry: 'klaviyo' })
+    await show()
+    expect(lines(step('address'), '[data-row="reads"]')).toEqual(klaviyo.reads)
+    expect(lines(step('address'), '[data-row="asks"]')).toEqual(klaviyo.changes)
+    await act(async () => answer(found({ destinations: destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' }) })))
+    await flush()
+    expect(lines(step('signin'), '[data-fact="reads"]')).toEqual(klaviyo.reads)
+    expect(lines(step('signin'), '[data-fact="asks"]')).toEqual(klaviyo.changes)
+    expect(text()).not.toContain("You'll see its tools before you change anything.")
   })
   test('a refused check stays on the tool with why, and Try again checks the same address', async () => {
     fake.detect.mockRejectedValueOnce(new TypeError('Failed to fetch'))

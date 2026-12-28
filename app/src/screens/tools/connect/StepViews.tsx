@@ -12,9 +12,10 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/compon
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import { Button, Icon, Segmented } from '../../../ui'
+import type { CatalogEntry } from '../../../../shared/catalog'
 import { LONG_LABEL } from '../long-label'
 import { LIBRARY_NOTE } from '../page/view'
-import { Fact, Facts, StepList, StepsFrame } from './ConnectDialog'
+import { Fact, Facts, PromiseFacts, StepList, StepsFrame } from './ConnectDialog'
 import type { RailStep } from './ConnectDialog'
 import { NameFields, Row, SecretField } from './FoundStep'
 import { aboutProblem, appWhere, credentialProblem, keyPlaceLine, keyPlaceProblem, keyWhere, nameProblem, shortAddress } from './flow'
@@ -177,10 +178,12 @@ export function NameFact({ name, about, who, onChange }: { name: string; about: 
  * What was found, at the rail's foot: the address (Change while nothing is prepared, and where it moved), the name (Edit
  * while it can change) and what the agent does with the tool.
  */
-export function FoundFacts({ address, moved, busy, onChangeAddress, name, about, who, onName }: {
+export function FoundFacts({ address, moved, busy, onChangeAddress, name, about, who, onName, known }: {
   /** Null when the tool's row names it (a catalog tool) or a built connector's own config does. */
   address: string | null; moved: string | null; busy: boolean; onChangeAddress?: () => void
   name: string; about: string; who: WhoUses; onName?: (name: string, about: string) => void
+  /** The catalog entry this connect is for, or null for an address Inhouse doesn't know. */
+  known: CatalogEntry | null
 }) {
   return (
     <Facts>
@@ -195,8 +198,7 @@ export function FoundFacts({ address, moved, busy, onChangeAddress, name, about,
         </p>
       )}
       <NameFact name={name} about={about} who={who} onChange={onName} />
-      <Fact k="reads" icon="visibility"><span className="font-strong text-foreground">Reads freely</span></Fact>
-      <Fact k="asks" icon="front_hand"><span className="font-strong text-foreground">Asks before it changes anything</span></Fact>
+      <PromiseFacts known={known} />
     </Facts>
   )
 }

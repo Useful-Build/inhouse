@@ -6,7 +6,9 @@ import { useEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton, Window } from '../../../ui'
+import type { CatalogEntry } from '../../../../shared/catalog'
 import { ToolMark } from '../page/ToolMark'
+import { CAN_DO } from './can-do'
 import { shortAddress } from './flow'
 import type { StepId } from './flow'
 
@@ -87,13 +89,13 @@ export function IconMark({ icon, tone = 'plain' }: { icon: string; tone?: 'plain
 }
 
 /** A soft box of rows, each an icon, its words and an optional right-hand word. */
-export function SoftBox({ rows, className }: { rows: { icon: string; text: ReactNode; end?: string; key: string }[]; className?: string }) {
+export function SoftBox({ rows, className }: { rows: { icon: string; text: ReactNode; end?: string; key: string; /** Its words run to several lines, so the icon stays by the first. */ top?: boolean }[]; className?: string }) {
   return (
     <ul className={cn('m-0 mt-5 list-none rounded-xl bg-fill px-3.5 py-1', className)}>
       {rows.map(r => (
-        <li key={r.key} data-row={r.key} className="flex items-center gap-3 border-divider py-2.5 text-base text-foreground-2 not-first:border-t">
-          <Icon name={r.icon} size={18} className="flex-none text-foreground-3" />
-          <span className="min-w-0 flex-1 text-pretty">{r.text}</span>
+        <li key={r.key} data-row={r.key} className={cn('flex gap-3 border-divider py-2.5 text-base text-foreground-2 not-first:border-t', r.top ? 'items-start' : 'items-center')}>
+          <Icon name={r.icon} size={18} className={cn('flex-none text-foreground-3', r.top && 'mt-0.5')} />
+          <div className="min-w-0 flex-1 text-pretty">{r.text}</div>
           {r.end !== undefined && <span className="flex-none text-sm text-foreground-3">{r.end}</span>}
         </li>
       ))}
@@ -101,14 +103,41 @@ export function SoftBox({ rows, className }: { rows: { icon: string; text: React
   )
 }
 
-/** What the agent does with the tool once it's connected, said before anyone signs in. `reads`: what it reads, when known. */
-export function PromiseBox({ reads }: { reads: string | null }) {
+/** One promise and what it covers for this tool, a line each. */
+function Promised({ title, items }: { title: string; items: readonly string[] }) {
   return (
-    <SoftBox rows={[
-      { key: 'reads', icon: 'visibility', text: <><span className="font-strong text-foreground">Reads freely</span>{reads !== null && <> · {reads}</>}</> },
-      { key: 'asks', icon: 'front_hand', text: <span className="font-strong text-foreground">Asks before it changes anything</span> },
-    ]} />
+    <>
+      <p className="font-strong text-foreground">{title}</p>
+      {items.length > 0 && <ul className="m-0 mt-1 list-none space-y-0.5 p-0 text-sm text-foreground-2">{items.map(i => <li key={i}>{i}</li>)}</ul>}
+    </>
   )
+}
+
+/**
+ * What the agent does with the tool once it's connected, said before anyone signs in: what it reads and what it can change,
+ * or, for an address Inhouse doesn't know and an entry with nothing reviewed, that its tools show first.
+ */
+function promiseRows(known: CatalogEntry | null) {
+  const canDo = known === null ? null : CAN_DO[known.key] ?? null
+  return [
+    { key: 'reads', icon: 'visibility', text: <Promised title="Reads freely" items={canDo?.reads ?? []} /> },
+    { key: 'asks', icon: 'front_hand', text: <Promised title="Asks before it changes anything" items={canDo?.changes ?? []} /> },
+    ...(canDo === null ? [{ key: 'unlisted', icon: 'info', text: "You'll see its tools before you change anything." }] : []),
+  ]
+}
+
+export function PromiseBox({ known }: { known: CatalogEntry | null }) {
+  return <SoftBox rows={promiseRows(known).map(r => ({ ...r, top: true }))} />
+}
+
+/** The same promises among the rail's facts. */
+export function PromiseFacts({ known }: { known: CatalogEntry | null }) {
+  return promiseRows(known).map(r => (
+    <div key={r.key} data-fact={r.key} className="flex items-start gap-2.5 py-2 text-sm text-foreground-2">
+      <Icon name={r.icon} size={17} className="mt-px flex-none text-foreground-3" />
+      <div className="min-w-0 flex-1 text-pretty">{r.text}</div>
+    </div>
+  ))
 }
 
 /** The address detect answered for, small, with Change (back to the address field) while nothing is prepared. */
