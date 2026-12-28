@@ -101,10 +101,9 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   const nav = page.getByRole('navigation', { name: 'Settings' })
   const menu = nav.locator('button[data-nav-row]')
   const search = page.getByRole('searchbox', { name: 'Search settings' })
-  // 12 with P5 W4's Slack notifications: the sample brand has Slack connected (a brand without it keeps 11). Decision A13 took
-  // Notifications, Who approves what, Run limits and Stage and plan; the demo's permissions brought Auto-approvals, and the
-  // demo catch-up's PR 3 Actions and limits (an admin's).
-  await expect(menu).toHaveCount(12)
+  // An admin's pages, Slack notifications among them (the sample brand has Slack connected) and one row for Memory, which
+  // opens under Plugins.
+  await expect(menu).toHaveCount(11)
 
   await search.fill('time zone')
   await expect(menu).toHaveCount(1)
@@ -126,7 +125,7 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   // Escape clears the box and the whole menu comes back.
   await search.press('Escape')
   await expect(search).toHaveValue('')
-  await expect(menu).toHaveCount(12)
+  await expect(menu).toHaveCount(11)
 })
 
 test('Chats: New task and Recent tasks stay', async ({ page, fx }) => {
