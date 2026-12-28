@@ -42,14 +42,15 @@ export async function resetSettings(s: Signer): Promise<void> {
       rev = now.rev
     }
   }
-  for (const rec of await list('personal')) {
+  const [personal, technical, brand] = await Promise.all([list('personal'), list('technical'), list('brand')])
+  for (const rec of personal) {
     if (rec.value !== null && rec.key !== 'g:name') await put('personal', rec.key, null, rec.rev)
   }
-  for (const rec of await list('technical')) {
+  for (const rec of technical) {
     if (rec.key === settingFixtures.settingKey && rec.value !== null) await put('technical', rec.key, null, rec.rev)
   }
   const seeded = (key: string) => SEED_SETTINGS.find(([scope, k]) => scope === 'brand' && k === key)?.[2] ?? null
-  for (const rec of await list('brand')) {
+  for (const rec of brand) {
     if (rec.key === settingFixtures.choices.key && rec.value !== seeded(rec.key)) await put('brand', rec.key, seeded(rec.key), rec.rev)
   }
 }
