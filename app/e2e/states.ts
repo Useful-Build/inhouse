@@ -431,8 +431,7 @@ export const STATES: UiState[] = [
     act: async page => {
       await page.getByRole('button', { name: 'Unlink' }).click()
       await expect(page.getByRole('button', { name: 'Link Slack' })).toBeEnabled()
-      // The page is a little taller than the window, and a click tried again may have scrolled it.
-      await page.locator('main').evaluate(m => m.scrollTo({ top: 0 }))
+      await toTop(page)
       await pointerAway(page)
     },
   },
@@ -441,6 +440,7 @@ export const STATES: UiState[] = [
     act: async page => {
       await page.getByRole('button', { name: 'Add a channel' }).click()
       await expect(page.getByRole('menuitem', { name: '#supplier-kestrel' })).toBeVisible()
+      await toTop(page)
     },
   },
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
@@ -480,6 +480,7 @@ export const STATES: UiState[] = [
       // The pages are listed only once the instructions are in, so a click can't race them arriving.
       await page.getByRole('button', { name: 'Seasonal demand', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
+      await toTop(page)
       await pointerAway(page)
     },
   },
@@ -566,6 +567,8 @@ export const STATES: UiState[] = [
 export async function pointerAway(page: Page) {
   await page.mouse.move(page.viewportSize()!.width - 1, 0)
 }
+/** The page back at its top: on one a little taller than the window, Playwright scrolls when it tries a click again, so its place would depend on timing. */
+const toTop = (page: Page) => page.locator('main').evaluate(m => m.scrollTo({ top: 0 }))
 
 /** What waits on the demo's Admin in Normal: the drafts, and the agent's cards and questions. */
 const NORMAL_WAITING = 16

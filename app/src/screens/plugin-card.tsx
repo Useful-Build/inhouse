@@ -141,10 +141,10 @@ export interface CardAction {
 /** A card's "more" button, and the menu it opens. `busy`: one of them is on its way, so it turns, keeps focus and opens nothing. */
 export function CardMenu({ name, items, busy = false }: { name: string; items: readonly CardAction[]; busy?: boolean }) {
   const button = useRef<HTMLButtonElement>(null)
-  // A pick closes it here too: `busy` can hide the menu before the menu says it closed, and it would show again once the work is done.
+  // A pick closes it here too, and a press while busy opens nothing: `busy` only hides the menu, so one left open would show once the work is done.
   const [open, setOpen] = useState(false)
   return (
-    <DropdownMenu modal={false} open={open && !busy} onOpenChange={setOpen}>
+    <DropdownMenu modal={false} open={open && !busy} onOpenChange={o => setOpen(o && !busy)}>
       <DropdownMenuTrigger asChild>
         <IconButton ref={button} icon={busy ? 'progress_activity' : 'more_horiz'} label={`More for ${name}`} tip={false} aria-disabled={busy || undefined}
           className={cn('rounded-plugin-small text-muted-foreground hover:bg-fill hover:text-foreground aria-expanded:bg-fill', busy && 'animate-spin hover:bg-transparent')} />
