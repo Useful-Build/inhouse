@@ -33,8 +33,8 @@ const answer: fc.Arbitrary<ResultsAnswer> = fc.record({
 })
 const figure = (r: ResultsAnswer, key: string) => figures(r, ME, d).find(f => f.key === key)!
 
-describe('the figures', () => {
-  test.prop([answer], { numRuns: runs('default') })('are counts of the records they open', r => {
+describe('the sentence', () => {
+  test.prop([answer], { numRuns: runs('default') })('says only counts of records it can open', r => {
     const opened = Object.fromEntries(figures(r, ME, d).flatMap(f => (f.proof === undefined ? [] : [[String(f.proof), Number(/\d+/.exec(f.figure)![0])]])))
     const want: Record<string, number> = {}
     if (r.found.length > 0) want.found = r.found.length
