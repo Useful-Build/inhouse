@@ -329,8 +329,12 @@ test("a card's menu pauses and resumes in place, and removes a tool once asked; 
   expect(xero().querySelector('[data-row-status]')).toBeNull()
 
   expect(await labels('Higgsfield')).toEqual(['Pause access', 'Disconnect', 'Remove'])
-  await act(async () => menuItems()[2]!.click())
   const ask = () => document.querySelector('[role=alertdialog], [role=dialog]')
+  await act(async () => menuItems()[1]!.click())
+  expect(ask()?.textContent).toContain('Its permissions are kept for when you connect it again.')
+  await act(async () => [...ask()!.querySelectorAll('button')].find(b => b.textContent === 'Cancel')!.click()); await flush()
+  await labels('Higgsfield')
+  await act(async () => menuItems()[2]!.click())
   expect(ask()?.textContent).toContain('Remove Higgsfield?')
   await act(async () => [...ask()!.querySelectorAll('button')].find(b => b.textContent === 'Remove')!.click())
   await vi.waitFor(async () => { await flush(); expect(more('Higgsfield')).toBeNull() })

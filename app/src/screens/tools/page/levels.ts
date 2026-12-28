@@ -280,8 +280,9 @@ export function listOf(words: readonly string[]): string {
   return `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 }
 
-/** The toast once every change is saved. */
+/** The toast once every change is saved. Changes to different levels are an undo of a group that was Mixed. */
 export function savedToast(changes: readonly Change[]): string {
+  if (changes.some(c => c.level !== changes[0]!.level)) return `${changes.length} actions are back to what they were.`
   const [one, many] = { allow: ['is always allowed', 'are always allowed'], approve: ['asks first', 'ask first'], blocked: ['is blocked', 'are blocked'] }[changes[0]!.level]!
   return changes.length === 1 ? `${changes[0]!.row.title} ${one}.` : `${changes.length} actions ${many}.`
 }

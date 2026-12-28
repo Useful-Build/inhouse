@@ -80,10 +80,16 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   const [reread, setReread] = useState(0)
   // Bumped to read only the connection again: after a level saved, the tab has already read the tools.
   const [rereadConn, setRereadConn] = useState(0)
+  // What this visit's Check now said, on the Actions checked row.
+  const [checking, setChecking] = useState<{ at: 'checking' } | { at: 'done'; changed: number | null; by?: ConnectionCheckChanges; review: boolean } | { at: 'failed'; text: string } | null>(null)
   // The connect dialog, open over this page, may have changed what was read: read again once it closes.
   const connecting = useUi(s => s.page === 'connect')
   const [wasConnecting, setWasConnecting] = useState(connecting)
-  if (wasConnecting !== connecting) { setWasConnecting(connecting); if (!connecting) setReread(n => n + 1) }
+  if (wasConnecting !== connecting) {
+    setWasConnecting(connecting)
+    // What this visit's check found may be answered there: it's said no more, and the row offers a new check.
+    if (!connecting) { setReread(n => n + 1); setChecking(null) }
+  }
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
@@ -215,7 +221,6 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   }
 
   // "Check now": the hub reads the tools from the server now (and stores them for every live MCP path); the page then reads what it stored and says what changed.
-  const [checking, setChecking] = useState<{ at: 'checking' } | { at: 'done'; changed: number | null; by?: ConnectionCheckChanges; review: boolean } | { at: 'failed'; text: string } | null>(null)
   async function checkNow(): Promise<void> {
     const id = connection.id
     const before = snap

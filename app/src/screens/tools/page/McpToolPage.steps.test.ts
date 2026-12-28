@@ -159,12 +159,16 @@ describe('a row\'s details', () => {
     fake.tools.mockResolvedValue(snapshot([
       tool('add_note', { inputSchema: inputs({}) }),
       tool('reply', { inputSchema: inputs({ description: 'Sent to the customer.' }), defHash: hash(41), confirmedHash: hash(41) }),
+      // A title that says the name again adds nothing; any other words the agent reads do, wherever the server put them.
+      tool('tag', { inputSchema: inputs({ title: 'Note' }), defHash: hash(42), confirmedHash: hash(42) }),
+      tool('close', { inputSchema: inputs({ title: 'Sent to the customer' }), defHash: hash(43), confirmedHash: hash(43) }),
+      tool('merge', { inputSchema: { ...inputs({}), additionalProperties: { type: 'string', description: 'Any other field.' } }, defHash: hash(44), confirmedHash: hash(44) }),
     ]))
     await show({ state: 'live' })
     await openTab('Permissions')
-    for (const name of ['Add note', 'Reply']) await act(async () => { iconButton(`Show details for ${name}`)!.click() })
+    for (const name of ['Add note', 'Reply', 'Tag', 'Close', 'Merge']) await act(async () => { iconButton(`Show details for ${name}`)!.click() })
     expect(facts(permRow('add_note')!)).toEqual([['Name your agent sees', 'add_note'], ['What it can be given', 'ticket_id, note']])
-    expect(['add_note', 'reply'].map(n => [...permRow(n)!.querySelectorAll('[data-row-facts] button')].map(b => b.textContent))).toEqual([[], ['See the full text']])
+    expect(['add_note', 'reply', 'tag', 'close', 'merge'].map(n => [...permRow(n)!.querySelectorAll('[data-row-facts] button')].map(b => b.textContent))).toEqual([[], ['See the full text'], [], ['See the full text'], ['See the full text']])
   })
 })
 
@@ -309,6 +313,14 @@ describe('Check now', () => {
     expect(row()!.textContent).toContain('Just now. 2 changed.')
     await press('Review')
     expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
+    // Answered in the dialog over this page: once it closes, there's nothing left to review and the check is offered again.
+    Object.assign(fake.ui!, { page: 'connect' })
+    await show({ state: 'live' })
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets'), tool('close_ticket')]))
+    Object.assign(fake.ui!, { page: 'tool' })
+    await show({ state: 'live' })
+    expect(button('Review')).toBeUndefined()
+    expect(button('Check now')).toBeDefined()
 
     // Opened again, the row offers the check again. A hub that counts what it found is quoted.
     fake.go.mockReset()

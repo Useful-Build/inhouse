@@ -16,6 +16,7 @@ import { Button, Icon, IconTile, LogoTile, PluginPage, PageHeader, Segmented, Sw
 import { AddButton, CardMenu, Count, NothingHere, OnlyTag, PluginCard, PluginSection, SEARCH } from './plugin-card'
 import type { CardAction } from './plugin-card'
 import { useSkillDelete } from './skill-delete'
+import { underTitle } from './skill-doc'
 import { PluginBack, PluginsHeader } from './view-header'
 import { Confirm, SearchBox } from '../ui/fields'
 import { DetailColumns, DetailFacts, DetailSection, PANEL, RailIcon, RailList, RailRow, TryAsking } from '../ui/detail'
@@ -173,12 +174,6 @@ export function skillFacts(s: SkillDef): [string, string][] {
 
 /** The agent's read of a skill's instructions, as one function for the page's whole life (the hook's effect depends on it). */
 const loadSkillOf = (name: string) => agent.loadSkill(name)
-
-/** A document under its card's own title: the title it opens with (its #, or any heading that says `title` again) goes. A comment before it, such as a licence line, stays. */
-const underTitle = (body: string, title?: string): string => {
-  const first = /^((?:\s*<!--[\s\S]*?-->)*)\s*(#{1,6})[ \t]+(.+?)[ \t]*(?:\n|$)/.exec(body)
-  return first !== null && (first[2] === '#' || first[3] === title) ? `${first[1]}\n${body.slice(first[0].length)}` : body
-}
 
 /** A skill's page: what it's for, questions to try, its instructions (and its reference pages, one at a time) and the facts beside them. */
 export function SkillPage() {

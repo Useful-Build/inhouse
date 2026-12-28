@@ -1264,19 +1264,19 @@
 .plugin-dialog :is([data-slot="input"], [data-slot="textarea"]):focus { border-color: var(--foreground); box-shadow: inset 0 0 0 .5px var(--foreground); }
 .plugin-dialog :is([data-slot="input"], [data-slot="textarea"])[aria-invalid="true"] { border-color: var(--destructive); }
 .plugin-dialog [data-slot="label"] { font-weight: 400; line-height: inherit; }
-.plugin-dialog [data-slot="toggle-group"] { border-radius: var(--app-radius-plugin-control); background: var(--fill); }
-.plugin-dialog [data-slot="toggle-group"] > * { height: 30px; padding: 0 13px; }
+.plugin-dialog [data-slot="toggle-group"]:not([data-levels]) { border-radius: var(--app-radius-plugin-control); background: var(--fill); }
+.plugin-dialog [data-slot="toggle-group"]:not([data-levels]) > * { height: 30px; padding: 0 13px; }
 /* The picked segment slides to the next one. Without anchor positioning each segment keeps its own fill, which doesn't move. */
 @supports (anchor-name: --a) {
-  .plugin-dialog [data-slot="toggle-group"] { position: relative; anchor-scope: --plugin-dialog-picked; }
-  .plugin-dialog [data-slot="toggle-group"]:has(> [data-state="on"])::before {
+  .plugin-dialog [data-slot="toggle-group"]:not([data-levels]) { position: relative; anchor-scope: --plugin-dialog-picked; }
+  .plugin-dialog [data-slot="toggle-group"]:not([data-levels]):has(> [data-state="on"])::before {
     content: ''; position: absolute; position-anchor: --plugin-dialog-picked; top: 3px; bottom: 3px; left: anchor(left); width: anchor-size(width);
     border-radius: 8px; background: var(--fill-picked); box-shadow: 0 0 0 .5px var(--border), 0 1px 3px rgba(20, 20, 26, .1);
     transition: left .32s cubic-bezier(.2, 0, 0, 1), width .32s cubic-bezier(.2, 0, 0, 1);
   }
-  .plugin-dialog [data-slot="toggle-group"] > * { position: relative; z-index: 1; }
-  .plugin-dialog [data-slot="toggle-group"] > [data-state="on"] { anchor-name: --plugin-dialog-picked; background: transparent; box-shadow: none; }
-  @media (prefers-reduced-motion: reduce) { .plugin-dialog [data-slot="toggle-group"]:has(> [data-state="on"])::before { transition: none; } }
+  .plugin-dialog [data-slot="toggle-group"]:not([data-levels]) > * { position: relative; z-index: 1; }
+  .plugin-dialog [data-slot="toggle-group"]:not([data-levels]) > [data-state="on"] { anchor-name: --plugin-dialog-picked; background: transparent; box-shadow: none; }
+  @media (prefers-reduced-motion: reduce) { .plugin-dialog [data-slot="toggle-group"]:not([data-levels]):has(> [data-state="on"])::before { transition: none; } }
 }
 
 /* The Plugins pages (PluginPage: Connectors, Skills, Memory and their own pages), as their approved board draws them: a
@@ -1286,8 +1286,11 @@
   --text-3xl: 30px; --font-weight-strong: 500; --font-weight-semibold: 500;
   --fill: var(--app-plugin-fill); --border-strong: var(--app-plugin-line);
   &.page { padding-top: 10px; padding-bottom: 96px; }
-  & [data-slot='button'][data-size='lg'] { height: 40px; padding-inline: 14px; border-radius: var(--app-radius-plugin-control); }
-  & [data-slot='button'][data-size='default'] { padding-inline: 11px; border-radius: 9px; }
+  & [data-slot='button'][data-size='lg'] { height: 40px; padding-inline: 15px; border-radius: var(--app-radius-plugin-control); }
+  & [data-slot='button'][data-size='default'] { padding-inline: 12px; border-radius: 9px; }
+  /* An outlined button's edge is part of its width. */
+  & [data-slot='button'][data-variant='outline'][data-size='lg'] { padding-inline: 14px; }
+  & [data-slot='button'][data-variant='outline'][data-size='default'] { padding-inline: 11px; }
   & [data-slot='toggle-group']:not([data-pills], [data-levels]), & [role='tablist'] { gap: 0; border-radius: var(--app-radius-plugin-control); background: var(--fill); }
   & [data-slot='toggle-group']:not([data-pills], [data-levels]) > * { height: 30px; padding: 0 13px; }
   /* The picked segment slides to the next one. Without anchor positioning each segment keeps its own fill, which doesn't move. */

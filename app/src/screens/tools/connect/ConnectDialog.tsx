@@ -89,14 +89,15 @@ const readsLine = (line: string): string => {
   return `Reads ${what.charAt(0).toLowerCase()}${what.slice(1)}`
 }
 
-/** What it may do once it's connected, said before anyone signs in: what it reads, and that a change asks first. */
-export function Points({ known }: { known: CatalogEntry | null }) {
+/** What it may do once it's connected, said before anyone signs in: what it reads, and that a change asks first. `again`: signing in again, where the team may have set some to always allow. */
+export function Points({ known, again }: { known: CatalogEntry | null; again: boolean }) {
   const readsOnly = known !== null && /Reads only/.test(known.line)
   const points = [
     { key: 'reads', icon: 'check_circle', tone: 'text-success-text', text: known === null ? 'Reads what your tasks need' : readsLine(known.line) },
     readsOnly
       ? { key: 'asks', icon: 'lock', tone: 'text-muted-foreground', text: "Can't change anything" }
-      : { key: 'asks', icon: 'front_hand', tone: 'text-foreground', text: 'Asks you before it changes anything' },
+      : again ? { key: 'asks', icon: 'front_hand', tone: 'text-foreground', text: 'Keeps the permissions you set' }
+        : { key: 'asks', icon: 'front_hand', tone: 'text-foreground', text: 'Asks you before it changes anything' },
   ]
   return (
     <ul data-points className={cn('m-0 flex list-none flex-col gap-3 p-4', TILE)}>

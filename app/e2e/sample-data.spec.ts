@@ -124,7 +124,7 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   // Escape clears the box and the whole menu comes back.
   await search.press('Escape')
   await expect(search).toHaveValue('')
-  await expect(menu).toHaveCount(11)
+  await expect(menu).toHaveCount(10)
 })
 
 test('Chats: New task and Recent tasks stay', async ({ page, fx }) => {

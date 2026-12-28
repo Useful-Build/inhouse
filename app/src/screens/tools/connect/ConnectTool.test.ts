@@ -1086,6 +1086,8 @@ describe('a connection that is already there', () => {
     expect(title()).toBe('Sign in to Kestreldesk again')
     expect(step('signin').textContent).toContain('Kestreldesk signs in with your Kestreldesk account.')
     expect(step('signin').textContent).not.toContain('Found it')
+    // Some of its actions may be always allowed by now: nothing here says that every change asks.
+    expect(points(step('signin')).at(-1)).toEqual(['asks', 'Keeps the permissions you set'])
     await act(async () => root.unmount()); root = createRoot(host)
     fake.read.mockResolvedValueOnce(conn({ id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', path: 'key', state: 'needs_key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
     useUi.setState({ connectKey: 'ledgerline' })

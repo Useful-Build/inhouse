@@ -701,7 +701,7 @@ export function ConnectTool() {
           : kind === 'open'
             ? <ReadyView frame={frame} name={nm} known={known} host={null} busy={held} action={`Connect ${nm}`} onGo={() => { void continueOpen() }}
                 note={<p><span className="font-mono wrap-anywhere text-foreground">{mcpHost}</span> answers with no sign-in, so {nm} connects without one.</p>}>{whoRow}</ReadyView>
-          : <ReadyView frame={frame} name={nm} known={known} host={loginHost} scopes={app.own ? app.info?.scopes ?? [] : []} busy={held} hold={hold} waiting={busy === 'signin' && demo === null}
+          : <ReadyView frame={frame} name={nm} known={known} host={loginHost} scopes={app.own ? app.info?.scopes ?? [] : []} busy={held} hold={hold} waiting={busy === 'signin' && demo === null} again={renew === 'signin'}
               action={`Sign in to ${nm}`} links={[changeApp, toKey]} onGo={() => { void signIn() }}
               note={demo !== null ? <p data-demo-signin>This is a demo, so it skips the sign-in and connects sample data.</p> : undefined}>
               {otherHosts}

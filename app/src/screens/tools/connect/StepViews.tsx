@@ -216,7 +216,7 @@ export function OtherHosts({ page, hosts, tool, known, onKnown }: { page: string
  * Ready to connect: what it may do, who uses it and the one button. Where the person signs in is named under it, before
  * anyone leaves. While the browser is on its way there, only that shows.
  */
-export function ReadyView({ frame, name, known, host, action, scopes = [], busy, hold = false, checking = false, waiting = false, links = [], note, onGo, children }: {
+export function ReadyView({ frame, name, known, host, action, scopes = [], busy, hold = false, checking = false, waiting = false, again = false, links = [], note, onGo, children }: {
   frame: Frame; name: string
   /** The catalog entry this connect is for, or null for an address Inhouse doesn't know. */
   known: CatalogEntry | null
@@ -229,6 +229,8 @@ export function ReadyView({ frame, name, known, host, action, scopes = [], busy,
   checking?: boolean
   /** The browser is on its way to the sign-in page. */
   waiting?: boolean
+  /** It was connected before, and only its sign-in is new. */
+  again?: boolean
   links?: readonly (Link | null | undefined)[]
   /** In place of where the person signs in (a connector that needs no sign-in, the demo). */
   note?: ReactNode; onGo: () => void
@@ -243,7 +245,7 @@ export function ReadyView({ frame, name, known, host, action, scopes = [], busy,
   }
   return (
     <Framed frame={frame}>
-      {!frame.notice && <Points known={known} />}
+      {!frame.notice && <Points known={known} again={again} />}
       <Permissions host={host} scopes={scopes} />
       {frame.facts}
       {children}

@@ -29,7 +29,7 @@ export interface CardRights {
  */
 export function useCardMenu({ toolKey, name, rights }: { toolKey: string; name: string; rights: CardRights }): { menu: ReactNode; busy: ReactNode; question: ReactNode } {
   const showToast = useUi(s => s.showToast)
-  const { working, setWorking, flipPause, askDisconnect, confirm } = useControls({ toolKey, name, paused: rights.resume })
+  const { working, setWorking, flipPause, askDisconnect, confirm } = useControls({ toolKey, name, paused: rights.resume, keeps: rights.remove !== null })
   const [removing, setRemoving] = useState(false)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])

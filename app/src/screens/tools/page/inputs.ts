@@ -15,11 +15,14 @@ export function inputNames(schema: Schema): string[] | null {
   return isObject(schema['properties']) ? Object.keys(schema['properties']) : []
 }
 
+/** A title that only says the name again, as many servers generate them ("ticketId", "Ticket ID"). */
+const sameName = (title: unknown, name: string): boolean => typeof title === 'string' && title.toLowerCase().replace(/[^a-z0-9]/g, '') === name.toLowerCase().replace(/[^a-z0-9]/g, '')
+
 /** Whether the server's own text holds more than the row and the input names show: a long or marked-up description, or words on an input. */
 export function saysMore(description: string, schema: Schema): boolean {
   const text = description.trim()
   if (text.length > ONE_LINE || text.includes('\n') || readableText(text) !== text) return true
-  if (inputNames(schema) === null) return true
-  const inputs = isObject(schema['properties']) ? Object.values(schema['properties']) : []
-  return inputs.some(p => !isObject(p) || Object.keys(p).some(k => k !== 'type' && k !== 'items' && k !== 'title') || (p['items'] !== undefined && (!isObject(p['items']) || Object.keys(p['items']).some(k => k !== 'type'))))
+  if (inputNames(schema) === null || schema['title'] !== undefined || isObject(schema['additionalProperties'])) return true
+  const inputs = isObject(schema['properties']) ? Object.entries(schema['properties']) : []
+  return inputs.some(([name, p]) => !isObject(p) || Object.keys(p).some(k => k !== 'type' && k !== 'items' && !(k === 'title' && sameName(p[k], name))) || (p['items'] !== undefined && (!isObject(p['items']) || Object.keys(p['items']).some(k => k !== 'type'))))
 }

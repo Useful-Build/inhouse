@@ -170,6 +170,8 @@ test.describe('the address step', () => {
   test('one quiet line while it checks, then each refusal as one plain sentence of ours, and the address stays to fix', async ({ page, context }) => {
     await watch(page) // before the first open(): an init script only applies to later navigations
     await signedIn(page, context, 'admin', '#/tools/connect')
+    // The dialog's own code has loaded: its first step stands where "Loading" was.
+    await expect(stepOf(page, 'address')).toHaveAttribute('data-state', 'now')
     await checkBothThemes(page, 'connect-address')
 
     // The first screen's own refusals, before anything is asked.

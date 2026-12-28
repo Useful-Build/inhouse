@@ -78,6 +78,8 @@ test('a picked category shows its own section alone, and the menu counts each', 
   // Every one of them, never folded.
   await expect(headings(page)).toHaveText(['Marketing 7'])
   await expect(main(page).locator('[data-tool-row]')).toHaveCount(7)
+  // A press while the menu is still fading out only closes it.
+  await expect(menu).toHaveCount(0)
   await main(page).getByRole('button', { name: 'Marketing', exact: true }).click()
   await page.getByRole('menuitemradio', { name: /^All categories/ }).click()
   await expect(headings(page)).toHaveCount(6)
@@ -98,6 +100,7 @@ test("a card's check gives way to its menu under the pointer and with focus insi
   await page.keyboard.press('Enter')
   await page.getByRole('menuitem', { name: 'Pause access' }).click()
   await expect(xero.locator('[data-row-status]')).toHaveText('Paused')
+  await expect(page.getByRole('menu')).toHaveCount(0)
   await more.click()
   await page.getByRole('menuitem', { name: 'Resume access' }).click()
   await expect(xero.getByRole('img', { name: 'Connected' })).toHaveCount(1)

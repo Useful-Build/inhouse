@@ -260,7 +260,7 @@ describe('Stage 1 M4 (M4-A): connection lines', () => {
   it('name the connection by its slug and say what happened, with no hash, code or em dash', () => {
     expect(auditText(sample['connection.prepared'], names)).toEqual({ what: 'prepared a tool to connect', detail: 'Connected tool helpdesk: a sign-in' })
     expect(auditText({ action: 'connection.changed', accountId: 'mcp:helpdesk', changed: ['settings', 'name'] }, names)).toEqual({ what: 'changed a connected tool', detail: 'Connected tool helpdesk: name, settings' })
-    expect(auditText(sample['connection.trusted'], names)).toEqual({ what: 'trusted a connected tool', detail: 'Connected tool helpdesk' })
+    expect(auditText(sample['connection.trusted'], names)).toEqual({ what: 'turned on sharing other tools’ data with a connected tool', detail: 'Connected tool helpdesk' })
     expect(auditText(sample['connection.credential'], names)).toEqual({ what: 'gave a connected tool its key', detail: 'Connected tool helpdesk' })
     expect(auditText({ action: 'connection.credential', accountId: 'mcp:helpdesk', kind: 'client', outcome: 'client_fault' }, names))
       .toEqual({ what: 'couldn’t give a connected tool its app', detail: 'Connected tool helpdesk: the login server refused Inhouse’s app' })

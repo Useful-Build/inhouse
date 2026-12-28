@@ -165,6 +165,8 @@ describe('after a change', () => {
     expect(savedToast(bulkChanges(g.write, 'allow').slice(0, 1))).toBe('Reply is always allowed.')
     expect(savedToast(bulkChanges(permissionGroups([tool('s', { title: 'Search', mode: 'off' })], 'live').read, 'allow'))).toBe('Search is always allowed.')
     expect(savedToast(bulkChanges(permissionGroups([write('n', { title: 'Note', mode: 'off' })], 'live').write, 'approve'))).toBe('Note asks first.')
+    // Undoing a change to a group that was Mixed puts each back at its own level, so no one level names them all.
+    expect(savedToast([{ ...changes[0]!, level: 'allow' }, changes[1]!])).toBe('2 actions are back to what they were.')
     expect(unchangedToast(changes.slice(0, 1))).toBe("Reply didn't change. The page shows how it's set now.")
     expect(unchangedToast(changes)).toBe("These didn't change: Reply, Note and Tag. The page shows how they're set now.")
     expect(listOf(['A', 'B'])).toBe('A and B')

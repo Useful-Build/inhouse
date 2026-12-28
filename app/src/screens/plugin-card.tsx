@@ -78,7 +78,8 @@ export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, act
   const described = [tag && tagId, line && id, status && statusId].filter(Boolean).join(' ') || undefined
   const title = cn('ellipsis min-w-0 text-md font-strong', locked && 'text-foreground-3')
   return (
-    <div {...cardHooks} className={cn(
+    // A line cut short reads whole under a resting pointer: on the card, because the name's cover takes the pointer over the line.
+    <div {...cardHooks} title={typeof line === 'string' && !warn ? line : undefined} className={cn(
       'group/card relative flex min-h-19 items-center gap-3.5 rounded-plugin-card bg-tile py-3.5 pr-4 pl-3.5',
       live && 'transition duration-300 hover:-translate-y-0.5 hover:bg-card hover:shadow-plugin-lift has-aria-expanded:-translate-y-0.5 has-aria-expanded:bg-card has-aria-expanded:shadow-plugin-lift motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:has-aria-expanded:translate-y-0 dark:hover:bg-tile-hover dark:has-aria-expanded:bg-tile-hover',
     )}>
@@ -93,7 +94,7 @@ export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, act
         {line && <span id={id} className={cn('text-sm', warn ? 'block text-pretty text-warning-text' : cn('text-muted-foreground', lines === 2 ? 'line-clamp-2 leading-menu text-pretty' : 'ellipsis block'))}>{line}</span>}
       </span>
       {(status || actions) && (
-        <span className="pointer-events-none relative z-raised grid min-h-8 min-w-8 flex-none items-center justify-items-end *:col-start-1 *:row-start-1 pointer-coarse:flex pointer-coarse:gap-1">
+        <span title={actions ? '' : undefined} className="pointer-events-none relative z-raised grid min-h-8 min-w-8 flex-none items-center justify-items-end *:col-start-1 *:row-start-1 pointer-coarse:flex pointer-coarse:gap-1">
           {status && <span id={statusId} className={cn(actions && REST)}>{status}</span>}
           {actions && <span className={ACTIONS}>{actions}</span>}
         </span>

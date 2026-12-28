@@ -297,7 +297,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'connection.prepared': return { what: 'prepared a tool to connect', detail: `${connectorName(args.accountId)}: ${CONNECTION_PATH[args.path]}` }
     case 'connection.changed':
       return { what: 'changed a connected tool', detail: `${connectorName(args.accountId)}: ${CONNECTION_CHANGED_ORDER.filter(c => args.changed.includes(c)).map(c => CONNECTION_CHANGED[c]).join(', ')}` }
-    case 'connection.trusted': return { what: args.trusted ? 'trusted a connected tool' : 'stopped trusting a connected tool', detail: connectorName(args.accountId) }
+    case 'connection.trusted': return { what: args.trusted ? 'turned on sharing other tools’ data with a connected tool' : 'turned off sharing other tools’ data with a connected tool', detail: connectorName(args.accountId) }
     case 'connection.credential':
       return args.outcome === 'ok'
         ? { what: args.kind === 'key' ? 'gave a connected tool its key' : 'gave a connected tool its app', detail: connectorName(args.accountId) }
