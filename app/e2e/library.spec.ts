@@ -225,7 +225,7 @@ test('Opening a file shows the viewer, and its link goes back to the chat, routi
   await expect(v).toContainText('Inhouse agent')
   await expect(v).toContainText('Task: Stuck orders over 3 days')
   await expect(v.getByText('#4807')).toBeVisible()
-  await v.getByRole('button', { name: 'Open the task' }).click()
+  await v.getByRole('button', { name: 'Task: Stuck orders over 3 days Open the task', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('3 orders · $556').first()).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Stuck orders over 3 days' })).toHaveAttribute('aria-current', 'page')

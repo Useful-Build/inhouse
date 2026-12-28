@@ -151,7 +151,7 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
           ) : (
             <>
               <DetailList className="text-sm" items={details} />
-              <div className="mt-4 border-t border-divider pt-4">
+              <div className="border-t border-divider pt-4">
                 <div className="mb-2 text-xs text-muted-foreground">From</div>
                 {file.link ? (
                   <button type="button" onClick={open}
