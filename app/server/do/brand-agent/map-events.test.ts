@@ -338,6 +338,14 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     expect(helperSummary('I checked the orders with mcp__apps__order_get and found none.')).toBe('I checked the orders with "Reading an order in Shopify" and found none.')
     expect(helperSummary('The mcp__apps__kestreldesk_tickets_search tool returned 3 tickets.')).toBe('The "Using one of your tools" tool returned 3 tickets.')
   })
+  it('drops the mask characters from a report instead of reading them as a placeholder', () => {
+    expect(helperSummary('Icon q\uE0000\uE001 here.')).toBe('Icon q0 here.')
+  })
+  it('names a wildcard tool call in plain words and keeps quotes the helper already put around one', () => {
+    expect(helperSummary('Calling mcp__apps__* failed.')).toBe('Calling "Using one of your tools" failed.')
+    expect(helperSummary('The "mcp__apps__order_get" call failed.')).toBe('The "Reading an order in Shopify" call failed.')
+    expect(helperSummary('The “mcp__apps__order_get” call failed.')).toBe('The “Reading an order in Shopify” call failed.')
+  })
   it("reads the report inside the Agent SDK's hand-back frame, never the frame or the tools-used tag", () => {
     // The frame as house's helpers returned it (the SDK's words, its report lines indented).
     const framed = '<tools-used-before-summary>ToolSearch, mcp__apps__orders_search, mcp__apps__products_search</tools-used-before-summary>\n'
