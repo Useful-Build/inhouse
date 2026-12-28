@@ -457,13 +457,16 @@ Today: the purchase order (made in Inhouse, sent by a person)
             says "PO-7 was due Nov 30. Tell me if it came in." What came in is the stock there now, plus what sold since,
             less the stock when it was ordered. The order's own day isn't counted as sold (part of it came before the stock
             was read), so an order can read low by that day's sales. Which of two orders a delivery belongs to can't be told
-            from the stock, so an order is counted only while no other order of the product overlaps it: a newer one, an older
-            one still open, one a person closed on or after the day of this one's first stock read, or one the count closed
-            whose expected day hadn't passed by then (one never sent doesn't overlap). An order that overlaps counts whole as
-            on its way until its day, and a person says when it came in. So does an order made on a later day than the stock
-            read it starts from: what landed between the two can't be told from its own units. An order closes by itself at a check's end once
-            nine tenths of every line came in by that count, or when a person says it came in, wasn't sent or was cancelled (one
-            Activity line each; never in a routine)
+            from the stock, so an order has a count of its own only while no other order of the product overlaps it: a
+            newer one, an older one still open, one a person closed on or after the day of this one's first stock read, or
+            one the count closed whose expected day hadn't passed by then (one never sent doesn't overlap). Orders that
+            overlap never close by themselves, and a person says when each came in. Until its day, what is still out across
+            all of them counts as on its way, once: for each of them, its units and the newer ones' less what came in since
+            its own stock read, the largest of those, and never more than the units of the ones not yet due. An order made
+            on a later day than the stock read it starts from counts whole as on its way until its day, and so do the orders
+            that overlap it: what landed between the two can't be told from its own units. An order closes by itself at a
+            check's end once nine tenths of every line came in by that count, or when a person says it came in, wasn't sent
+            or was cancelled (one Activity line each; never in a routine)
   Covered:  server/stock/orders.test.ts (one approval makes one order and one file, a property; the next check doesn't ask
             again; late and part deliveries; orders that overlap and an order
             alone, two properties; every refusal; the file), server/egress/purchase-order.test.ts
@@ -474,7 +477,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
   Gaps:     What came in is
             worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
             last tenth of an order the count closed, landing after its day, can count as a small new order's. So can stock
-            that lands on the order's own day, after that day's stock read. Two orders for one
+            that lands on the order's own day, after that day's stock read. Orders that overlap can read high by the units
+            a closed one among them never brought (cancelled, or closed short). Two orders for one
             product asked for at the same instant can both get a card. A closed order can't be opened again
 
 Today: card data and scene fields (Today and New Task redesign, contract)
