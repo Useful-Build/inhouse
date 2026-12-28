@@ -87,7 +87,7 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
 
   return (
     <>
-      <ConnectorPage name={name} mark={<LogoTile k={toolKey} size="xl" className="rounded-plugin-card" />} about={tool.desc}
+      <ConnectorPage name={name} mark={<LogoTile k={toolKey} size="xl" className="rounded-plugin-card border-0 shadow-plugin-ring" />} about={tool.desc}
         actions={<>
           {manage && tool.canDisconnect && disconnectButton}
           {manage && view.state === 'connected' && pauseButton}

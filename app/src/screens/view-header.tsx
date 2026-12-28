@@ -50,7 +50,7 @@ export function PluginBack({ to }: { to: 'apps' | 'skills' }) {
   const from = useOpenedFrom()
   return (
     <div className="flex h-9 items-center">
-      <Button variant="ghost" onClick={from === null ? () => go(to) : from.open} className="-ml-2.5 max-w-full min-w-0 gap-1.75 pr-3 pl-2 text-base font-normal text-muted-foreground hover:bg-fill">
+      <Button variant="ghost" onClick={from === null ? () => go(to) : from.open} className="-ml-2.5 max-w-full min-w-0 gap-1.75 pr-3! pl-2! text-base font-normal text-muted-foreground hover:bg-fill">
         <Icon name="arrow_back" size={18} /><span className="truncate">{from?.name ?? PLUGINS.find(p => p.page === to)!.label}</span>
       </Button>
     </div>

@@ -57,7 +57,7 @@ export function SlackPage({ channel, connection, manage }: { channel?: ToolChann
     <PluginPage>
       <Back />
       <PageHeader size="plugin" className="mt-8" title="Slack" description="Tag @Inhouse in a channel or message it directly"
-        leading={<LogoTile k="slack" size="xl" className="rounded-plugin-card" />} />
+        leading={<LogoTile k="slack" size="xl" className="rounded-plugin-card border-0 shadow-plugin-ring" />} />
       {/* The rest waits for the settings, so it's never drawn first and then pushed down. */}
       {slack === null && !failed ? <EmptyState className="mt-7.5" variant="inline">Loading Slack.</EmptyState> : (
         <DetailColumns className="mt-7.5 animate-plugin-rise" railLabel="About Slack" rail={<Rail slack={slack} channel={channel} connection={connection} />}>

@@ -52,7 +52,7 @@ function SkillTools({ keys, nameOf }: { keys: readonly string[]; nameOf: (k: str
   )
 }
 
-const TILE = 'rounded-plugin-tile dark:bg-fill'
+const TILE = 'rounded-plugin-tile border-0 shadow-plugin-ring dark:bg-fill'
 
 /** A skill's card. What can be done from it is what its page offers this person: use it, edit it in a task, delete it. */
 function SkillCard({ s, nameOf, onOpen }: { s: SkillDef; nameOf: (k: string) => string; onOpen: () => void }) {
@@ -317,7 +317,7 @@ export function SkillPage() {
       <PluginBack to="skills" />
       <PageHeader size="plugin" className="mt-8" title={s.n}
         leading={(
-          <span aria-hidden="true" className={cn('flex size-16 flex-none items-center justify-center rounded-plugin-card border border-border bg-card', locked && 'text-foreground-3')}>
+          <span aria-hidden="true" className={cn('flex size-16 flex-none items-center justify-center rounded-plugin-card bg-card shadow-plugin-ring', locked && 'text-foreground-3')}>
             <Icon name={s.icon} size={30} />
           </span>
         )}

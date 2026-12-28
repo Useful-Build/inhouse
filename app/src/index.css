@@ -1284,10 +1284,11 @@
  * 40px high, and a switch that is on is the brand's blue. Set here once, so no page repeats it at a call. */
 @utility plugin-page {
   --text-3xl: 30px; --font-weight-strong: 500; --font-weight-semibold: 500;
-  padding-top: 10px; padding-bottom: 96px;
-  & [data-slot='button'][data-size='lg'] { height: 40px; border-radius: var(--app-radius-plugin-control); }
-  & [data-slot='button'][data-size='default'] { padding-inline: 12px; border-radius: 9px; }
-  & [data-slot='toggle-group']:not([data-pills], [data-levels]), & [role='tablist'] { border-radius: var(--app-radius-plugin-control); background: var(--fill); }
+  --fill: var(--app-plugin-fill); --border-strong: var(--app-plugin-line);
+  &.page { padding-top: 10px; padding-bottom: 96px; }
+  & [data-slot='button'][data-size='lg'] { height: 40px; padding-inline: 14px; border-radius: var(--app-radius-plugin-control); }
+  & [data-slot='button'][data-size='default'] { padding-inline: 11px; border-radius: 9px; }
+  & [data-slot='toggle-group']:not([data-pills], [data-levels]), & [role='tablist'] { gap: 0; border-radius: var(--app-radius-plugin-control); background: var(--fill); }
   & [data-slot='toggle-group']:not([data-pills], [data-levels]) > * { height: 30px; padding: 0 13px; }
   /* The picked segment slides to the next one. Without anchor positioning each segment keeps its own fill, which doesn't move. */
   @supports (anchor-name: --a) {
@@ -1306,7 +1307,8 @@
   & [data-slot='switch'] { width: 38px; padding: 2px; }
   & [data-slot='switch'][data-state='checked'] { background: var(--brand); }
   & [data-slot='switch-thumb'] { width: 18px; height: 18px; background: #fff; }
-  & [data-slot='switch'][data-state='checked'] > [data-slot='switch-thumb'] { transform: translateX(16px); }
+  /* `translate`, the property the switch itself moves its thumb with: a transform would add to it. */
+  & [data-slot='switch'][data-state='checked'] > [data-slot='switch-thumb'] { translate: 16px 0; }
   & [data-slot='button'][data-variant='outline'] { border-color: var(--border-strong); }
   & [data-tool-initials] { font-weight: 600; letter-spacing: .01em; }
   & [data-slot='button']:is([data-size='lg'], [data-size='default']):is([data-variant='outline'], [data-variant='ghost']):hover { background: var(--fill); }
@@ -1321,6 +1323,9 @@
 /* A plugin's own page (a connector, Slack, a skill): the parts src/ui/detail.tsx and src/screens/tools/page/ draw. */
 :root {
   --app-plugin-ease: cubic-bezier(.2, 0, 0, 1);
+  --app-plugin-fill: #ececef;            /* their tabs, switches and hovers, a step off the cards */
+  --app-plugin-line: rgba(0, 0, 0, .15); /* an outlined button's edge */
+  --app-shadow-plugin-ring: 0 0 0 1px var(--border); /* a tile's edge, outside its size */
   --app-shadow-plugin-thumb: 0 0 0 .5px var(--border), 0 1px 3px rgba(20, 20, 26, .1); /* the picked segment, sliding under its words */
   --app-level-allow: #1e6b45;            /* Always allow and Block, where they hold */
   --app-level-block: #a83a26;
@@ -1331,12 +1336,15 @@
   --app-tracking-doc-title: -0.026em;
 }
 .dark {
+  --app-plugin-fill: #26262b;
+  --app-plugin-line: rgba(255, 255, 255, .2);
   --app-level-allow: #6cc398;
   --app-level-block: #eeaaa0;
 }
 @theme inline {
   --ease-plugin: var(--app-plugin-ease);
   --shadow-plugin-thumb: var(--app-shadow-plugin-thumb);
+  --shadow-plugin-ring: var(--app-shadow-plugin-ring);
   --color-level-allow: var(--app-level-allow);
   --color-level-block: var(--app-level-block);
   --text-plugin-mark: var(--app-text-plugin-mark);

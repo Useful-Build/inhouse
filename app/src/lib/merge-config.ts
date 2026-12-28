@@ -8,7 +8,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
   extend: {
     theme: {
       text: ['hero', 'plugin-lead', 'parent', 'window-title', 'chip', 'stack-count', 'scene-row', 'scene-figure', 'scene-alert', 'scene-tag', 'today-display', 'today-heading', 'today-lead', 'note', 'caps', 'notice', 'approval-title', 'approval-meta', 'approval-row', 'approval-run-title', 'approval-small', 'plugin-mark', 'doc-heading'],
-      shadow: ['composer-focus', 'selected', 'sheet', 'sheet-lift', 'composer-glow', 'slab', 'slab-lift', 'ring-front', 'answer', 'plugin-lift', 'plugin-thumb'],
+      shadow: ['composer-focus', 'selected', 'sheet', 'sheet-lift', 'composer-glow', 'slab', 'slab-lift', 'ring-front', 'answer', 'plugin-lift', 'plugin-thumb', 'plugin-ring'],
       tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps', 'today', 'band', 'label-wide', 'ask', 'pick', 'approval-title', 'doc-title'],
       leading: ['figure', 'hero', 'title', 'heading', 'icon', 'card', 'note', 'menu', 'prose', 'reading', 'ring-title', 'body', 'today', 'pick', 'doc'],
       radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip', 'slab', 'ring-note', 'pick', 'ghost', 'scene-tile', 'approval-open', 'plugin-card', 'plugin-control', 'plugin-tile', 'plugin-small'],

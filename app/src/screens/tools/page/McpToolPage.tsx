@@ -336,7 +336,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   return (
     <>
       <ConnectorPage hooks={{ 'data-mcp-tool': toolKey }} name={name}
-        mark={<ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" />}
+        mark={<ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="border-0 shadow-plugin-ring" />}
         about={detail.desc !== '' ? detail.desc : admin && conn !== null && conn.about === '' && live ? (
           <span data-no-about>
             No line on what it's for yet.

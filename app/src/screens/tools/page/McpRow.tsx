@@ -17,7 +17,7 @@ import { isConnected, lostOf } from './view'
 import type { Who } from './view'
 
 /** A card's tile. */
-export const CARD_TILE = 'rounded-plugin-tile text-base'
+export const CARD_TILE = 'rounded-plugin-tile border-0 text-base shadow-plugin-ring'
 export const OnlyYou = () => <OnlyTag data-only-you>Only you</OnlyTag>
 /** A line on what a tool is for, as a card has it: with no full stop, since it may be cut. */
 export const cardLine = (line: string): string => line.replace(/\.$/, '')

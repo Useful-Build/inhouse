@@ -29,7 +29,7 @@ export function PluginSection({ title, count, fold, children }: {
         <h2 className="text-md font-medium">{title}{count !== undefined && <>{' '}<Count n={count} /></>}</h2>
         {fold && (
           <Button variant="ghost" size="sm" aria-expanded={fold.open} aria-label={`${fold.open ? 'Show less' : 'Show all'}, ${title}`} onClick={fold.toggle}
-            className="-mr-1.5 gap-1.75 rounded-plugin-small pr-1.5 pl-2.5 text-sm font-normal text-muted-foreground hover:bg-fill hover:text-muted-foreground">
+            className="-mr-1.5 gap-1.75 rounded-plugin-small pr-1.5! pl-2.5! text-sm font-normal text-muted-foreground hover:bg-fill hover:text-muted-foreground">
             {fold.open ? 'Show less' : 'Show all'}<Icon name={fold.open ? 'expand_less' : 'expand_more'} size={18} />
           </Button>
         )}

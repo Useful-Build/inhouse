@@ -112,7 +112,7 @@ function Waiting({ state, decide, retry }: { state: WaitingState; decide: (key: 
   if (state.facts.length === 0) return null
   return (
     <section aria-labelledby="memory-waiting" className="mt-6.5">
-      <div className="mb-2.5 flex h-7 items-center px-0.5"><h2 id="memory-waiting" className="text-md font-medium">Waiting for you<Count n={state.facts.length} /></h2></div>
+      <div className="mb-2.5 flex h-7 items-center px-0.5"><h2 id="memory-waiting" className="text-md font-medium">Waiting for you{' '}<Count n={state.facts.length} /></h2></div>
       <CardGrid className="gap-3">
         {state.facts.map(l => <WaitingCard key={l.key} l={l} busy={state.deciding.has(l.key)} decide={decide} />)}
       </CardGrid>

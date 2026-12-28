@@ -153,7 +153,7 @@ export function ConnectorPage(p: ConnectorPageProps) {
         <TryAsking questions={p.questions} onAsk={p.onAsk} />
         {(p.can.length > 0 || p.waiting !== undefined) && (
           <DetailSection title="What Inhouse can do here" action={openPermissions !== undefined && p.can.length > 0 && (
-            <Button variant="ghost" aria-label="Change what Inhouse can do here" className="-my-1 -mr-1.5 gap-1.75 pr-1.5 pl-2.5 font-normal text-muted-foreground" onClick={openPermissions}>Change<Icon name="chevron_right" size={18} /></Button>
+            <Button variant="ghost" aria-label="Change what Inhouse can do here" className="-my-1 -mr-1.5 gap-1.75 pr-1.5! pl-2.5! font-normal text-muted-foreground" onClick={openPermissions}>Change<Icon name="chevron_right" size={18} /></Button>
           )}>
             {p.waiting ?? <CanCard lines={p.can} />}
           </DetailSection>
