@@ -187,7 +187,8 @@ export class MockAgentRecords extends MockAgentCore {
       try { return [a.get(id)] } catch (e) { if (e instanceof AgentError) return []; throw e }
     })
     const settledQuestions = asked.size === 0 ? [] : a.questions(false).filter(q => asked.has(q.id) && q.state !== 'open')
-    return { actions, settledQuestions }
+    const openQuestions = asked.size === 0 ? [] : a.questions(false).filter(q => asked.has(q.id) && q.state === 'open')
+    return { actions, settledQuestions, ...(openQuestions.length === 0 ? {} : { openQuestions }) }
   }
   actions(filter?: ActionFilter): Promise<ActionCard[]> { return this.acted(a => a.list(filter)) }
   action(id: string): Promise<ActionCard> { return this.acted(a => a.get(id)) }

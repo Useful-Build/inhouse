@@ -2,11 +2,10 @@
 // first use or with the idle prefetch below, outside Today's first load (scripts/check-bundle.mjs,
 // build-support/entry-graph.test.ts), the way the action card does (ask-part.tsx).
 import { Suspense, lazy, useState } from 'react'
-import { chunk } from '../../lib/lazy-route'
 import { useFoldFocus } from './card-fold'
+import { questionCode as card } from './question-code'
 import { QuestionLoading } from './QuestionLoading'
 
-const card = chunk(() => import('./ChatQuestion'))
 const Lazy = lazy(async () => {
   const m = await card.load()
   return m === undefined ? new Promise<never>(() => {}) : { default: m.ChatQuestion }

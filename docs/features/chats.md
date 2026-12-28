@@ -439,8 +439,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
             draft under it); a card's state is the server's (the chat's page carries the cards it asks for, route 24
-            `cards`: each action card the person may see and each question once settled, so a cold open or a reload
-            draws each card or its fold in the chat's first frame, the action card's code loaded before such a page
+            `cards`: each action card the person may see and each question asked of them, settled or still open, so a cold open or a reload
+            draws each card or its fold in the chat's first frame, the action and question cards' code loaded before such a page
             shows; else its own read by id; then what its card reads), so a reload shows the same thread, and a card
             not read yet is left out of an ended turn until it is known (never shown and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
@@ -474,7 +474,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
             with the approval denied elsewhere: a press before the read again sends nothing, then it shows denied),
             e2e/card-revisit.spec.ts (every frame of a return to order-tags, and of a reload on it: its waiting
-            approval there, no loading line),
+            approval there, no loading line for it or the question),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
             hold: each leaves live; answered with the keyboard, the ring on the card's title in both themes, and the card there until Tab; a question answered from the composer never shows in the thread; the row holds each,
