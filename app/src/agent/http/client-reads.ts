@@ -26,7 +26,7 @@ import { readTools } from './tools'
 import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, brandDayMemo, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase, byRecent, confirmChat } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, brandDayMemo, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase, byRecent, confirmChat } from './client-shared'
 import type { ChatPageParts, Slices, HttpAgentOptions, Loaded, SettingsRead } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -115,18 +115,6 @@ export class HttpAgentReads extends HttpAgentBase {
     })
     // A chunk that fails to load is reported where a write needs it, not here.
     this.http.contract().then(k => { this.k = k }, () => undefined)
-  }
-
-  /**
-   * A write that needs the schemas: it runs at once when they are here (so its change shows in the same turn), and after
-   * they arrive when it was called before (a write made before the first reads are in).
-   */
-  protected needs<A extends unknown[]>(run: (k: Contract, ...a: A) => Promise<void>): (...a: A) => Promise<void> {
-    return (...a) => (this.k ? run(this.k, ...a) : guard(this.http.contract().then(k => run(k, ...a), (e: unknown) => {
-      // The schemas chunk couldn't load (offline, a stale deploy): a fault of the client, told once, nothing sent.
-      console.error('Inhouse: the schemas chunk did not load.', e)
-      throw this.fail(new AgentError('unavailable', MESSAGE.unavailable))
-    })))
   }
 
   // ---------- state ----------

@@ -75,6 +75,7 @@ for (const width of [1440, 390]) {
           await b.click()
           const list = page.getByRole('listbox')
           await expect(list).toHaveCount(1)
+          await atRest(page) // the list grows into place
           await fits(list, `${id} dropdown ${i} (${await b.getAttribute('aria-label')})`)
           opened++
           const w = await list.evaluate(el => el.getBoundingClientRect().width)
@@ -103,6 +104,9 @@ for (const width of [1440, 390]) {
       }
       await page.evaluate(() => { location.hash = '#/settings/you-general' })
       await page.getByRole('combobox', { name: /^Time zone/ }).click()
+      await atRest(page)
+      // A computer's rows are smaller; a phone's stay easy to tap.
+      await expect(page.getByRole('option').first()).toHaveCSS('min-height', phone ? '36px' : '32px')
       const tz = await fits(page.getByRole('listbox'), 'time zone')
       expect(tz.scrolls, 'time zone list scrolls vertically').toBe(true)
       await shot(page, 'dropdown-longest')
@@ -173,6 +177,7 @@ test.describe('1440x700', () => {
       await b.click()
       const list = page.getByRole('listbox')
       await expect(list).toHaveCount(1)
+      await atRest(page)
       const r = await list.evaluate((el, btn) => {
         const l = el.getBoundingClientRect(), bb = (btn as HTMLElement).getBoundingClientRect()
         let area = { top: 0, bottom: window.innerHeight }
@@ -190,6 +195,21 @@ test.describe('1440x700', () => {
     expect(upward, 'at least one lowest dropdown opened upward').toBeGreaterThan(0)
   })
 })
+
+test('A dropdown grows out of its button, and appears at once with reduced motion', async ({ page }) => {
+  await start(page, '#/settings/you-general')
+  const list = page.getByRole('listbox', { name: 'Theme' })
+  const open = async () => {
+    await page.getByRole('combobox', { name: /^Theme/ }).click()
+    return list.evaluate(el => { const s = getComputedStyle(el); return { name: s.animationName, ms: parseFloat(s.animationDuration) * 1000 } })
+  }
+  expect(await open()).toEqual({ name: 'enter', ms: 120 })
+  await page.keyboard.press('Escape')
+  await expect(list).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect((await open()).ms).toBeLessThan(1)
+})
+
 const shotAs = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: `${OUT}/${name}.png` }) }
 
 // A short window: the notifications pop-up stays inside the window (16px clear of its foot), its header stays put, and

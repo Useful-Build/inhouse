@@ -304,7 +304,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             when the rows carry amounts or quantities, its total in the kicker: "12 changes, 2,400 stock
             units"), `[data-card-more]` ("and 448 more" with the link "See all 450", named "See all 450: {title}"),
             `[data-card-actions]` "Approve all 450" and "No"; the sheet `[data-batch-sheet]` (a dialog named by the
-            title; side panel on desktop, bottom sheet on a phone): subtitle "Shopify · 450 orders", close, the
+            title; side panel flush against the right edge at full height on desktop, bottom sheet on a phone): subtitle "Shopify · 450 orders", close, the
             searchbox "Search orders", the focusable list region "All 450 changes" with one `[data-item="n"]` row per
             item (`data-item-state`; no row numbers; its outcome under the change once it has one), a footer always in
             view with `[data-sheet-totals]`, `[data-more-arrived]` and `[data-sheet-actions]` (the card's own answers,

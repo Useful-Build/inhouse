@@ -15,6 +15,7 @@ import { LoadError } from '../../ui/retry'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
+import { useControlSize } from './control-size'
 import { approvalFact, changeRefusal, changes, fieldsOf, limitParts, lowers, readValues, turnOffWords, valuesOf } from './ceiling-words'
 
 type ListState = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; list: CeilingList }
@@ -94,22 +95,22 @@ export function Ceiling() {
         const on = g.rows.filter(r => r.enabled).length
         const id = `ceiling-${g.tool.toLowerCase()}`
         return (
-          <section key={g.tool} aria-labelledby={id} className="mt-7">
+          <section key={g.tool} aria-labelledby={id} className="mt-8">
             <div className="mb-2.5 flex items-center gap-2.5">
               <LogoTile k={g.tool.toLowerCase()} size="sm" />
-              <h2 id={id} className="m-0 text-md font-strong">{g.tool}</h2>
+              <h2 id={id} className="m-0 text-base font-semibold">{g.tool}</h2>
               <span className="text-sm text-muted-foreground">{on} of {g.rows.length} on</span>
             </div>
-            <ul aria-labelledby={id} className="m-0 list-none rounded-2xl border border-border bg-card px-5.5 py-0">
+            <ul aria-labelledby={id} className="m-0 list-none rounded-2xl border border-border bg-card px-5 py-0">
               {g.rows.map((r, i) => {
                 const fact = approvalFact(r)
                 const open = editing === r.operation
                 return (
-                  <li key={r.operation} data-ceiling={r.operation} className={cn('py-4', i > 0 && 'border-t border-divider')}>
+                  <li key={r.operation} data-ceiling={r.operation} className={cn('py-3.5', i > 0 && 'border-t border-divider')}>
                     <div className="flex items-center gap-3.5">
                       <div className="min-w-0 flex-1">
-                        <div className="text-md font-strong wrap-anywhere">{r.title}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-pretty text-muted-foreground">
+                        <div className="text-base font-medium wrap-anywhere">{r.title}</div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-pretty text-muted-foreground">
                           {!r.enabled && <span className="font-strong text-foreground-2">Off</span>}
                           <span>{limitParts(r).join(' · ')}</span>
                           {fact.short && <span className="rounded-full bg-fill px-2 py-0.5 text-xs text-foreground-2">{fact.short}</span>}
@@ -163,6 +164,7 @@ function Editor({ row, busy, onClose, onSave }: { row: CeilingRow; busy: boolean
     void onSave(next.ok)
   }
   const fact = approvalFact(row)
+  const size = useControlSize()
   return (
     <form id={`ceiling-edit-${row.operation}`} className="mt-3.5 flex flex-col gap-3.5 rounded-xl bg-muted p-4" onSubmit={e => { e.preventDefault(); submit() }}
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
@@ -179,7 +181,7 @@ function Editor({ row, busy, onClose, onSave }: { row: CeilingRow; busy: boolean
                 <Input ref={i === 0 ? first : undefined} id={`ceiling-${row.operation}-${f.key}`} inputMode={f.decimals ? 'decimal' : 'numeric'} autoComplete="off" spellCheck={false} value={text}
                   aria-invalid={bad ? true : undefined} aria-describedby={bad ? `ceiling-${row.operation}-${f.key}-error ceiling-${row.operation}-${f.key}-help` : `ceiling-${row.operation}-${f.key}-help`}
                   onChange={e => { setTyped(t => ({ ...t, [f.key]: e.target.value })); setError(null) }}
-                  className="box-border h-9.5 w-32 rounded-lg bg-card px-3.25 text-base shadow-none md:text-base" />
+                  size={size.field} className="w-32" />
                 {f.suffix && <span className="text-sm text-muted-foreground">{f.suffix}</span>}
               </div>
               <p id={`ceiling-${row.operation}-${f.key}-help`} className="m-0 text-sm text-pretty text-muted-foreground">{f.help}</p>
@@ -194,8 +196,8 @@ function Editor({ row, busy, onClose, onSave }: { row: CeilingRow; busy: boolean
         {'ok' in next && lowers(prev, next.ok) && (
           <p role="note" className="m-0 mr-auto flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="error" size={16} className="mt-0.5 flex-none" />Lowering a limit or turning this off removes existing auto-approvals for this action. People will be asked again.</p>
         )}
-        <Button variant="outline" size="lg" type="button" onClick={onClose}>Cancel</Button>
-        <Button size="lg" type="submit" disabled={busy || ('ok' in next && !changed)}>Save changes</Button>
+        <Button variant="outline" {...size.button} type="button" onClick={onClose}>Cancel</Button>
+        <Button {...size.button} type="submit" disabled={busy || ('ok' in next && !changed)}>Save changes</Button>
       </div>
     </form>
   )

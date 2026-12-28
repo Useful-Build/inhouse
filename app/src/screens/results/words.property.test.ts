@@ -1,7 +1,7 @@
 // Results' words: ways they can fail, written first.
-//  1. a number in the sentence that isn't the count of the records it opens;
+//  1. a figure that isn't the count of the records it opens, or a line that says something the records don't;
 //  2. a period that skips or repeats a week or month as the arrows step, or an arrow into a time with nothing to show;
-//  3. "You approved" when a teammate did;
+//  3. "by you" when a teammate approved;
 //  4. the demo's sample saying something its own records don't.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import type { ResultsAnswer } from '../../../shared/contract/results'
 import { SEVERITIES } from '../../../shared/contract/today-kinds'
 import { runs } from '../../../shared/testing/prop-runs'
 import { sampleResults } from '../../agent/sample-results'
-import { changeLine, fixLine, hasStep, heldOf, mondayLine, others, periodLabel, sentence, settled, stepPeriod, weekBefore } from './words'
+import { changeLine, figures, fixBadge, fixLine, hasStep, headline, heldOf, mondayLine, others, periodLabel, settled, stepPeriod, weekBefore } from './words'
 
 const d = { locale: 'en-US', timeZone: 'America/New_York' }
 const ME = 'm_me', OTHER = 'm_other'
@@ -31,23 +31,53 @@ const answer: fc.Arbitrary<ResultsAnswer> = fc.record({
     fixes: fixes.map((state, i) => ({ id: `fx_${i}`, kind: 'oversold', name: 'Negative stock', title: 'T', state, closedAt: at(NOW), dueAt: at(NOW), line: '', by: ME, taskId: null })), money: [],
   }
 })
-const said = (r: ResultsAnswer) => sentence(r, ME, d)
-const text = (r: ResultsAnswer) => said(r).map(p => (typeof p === 'string' ? p : p.text)).join('')
+const figure = (r: ResultsAnswer, key: string) => figures(r, ME, d).find(f => f.key === key)!
 
 describe('the sentence', () => {
   test.prop([answer], { numRuns: runs('default') })('says only counts of records it can open', r => {
-    const numbers = Object.fromEntries(said(r).flatMap(p => (typeof p === 'string' ? [] : [[String(p.proof), Number(/\d+/.exec(p.text)![0])]])))
+    const opened = Object.fromEntries(figures(r, ME, d).flatMap(f => (f.proof === undefined ? [] : [[String(f.proof), Number(/\d+/.exec(f.figure)![0])]])))
     const want: Record<string, number> = {}
     if (r.found.length > 0) want.found = r.found.length
     if (r.changes.approved > 0) want.approved = r.changes.rows.reduce((n, c) => n + c.approved, 0)
     if (r.changes.done > 0) want.done = r.changes.rows.reduce((n, c) => n + c.done, 0)
     if (heldOf(r).length > 0) want.held = r.fixes.filter(f => f.state === 'held').length
-    expect(numbers).toEqual(want)
-    expect(text(r)).toMatch(/\.$/)
-    expect(text(r)).not.toMatch(/\.\.| {2}|undefined|NaN/)
-    if (r.changes.approved > 0) expect(text(r)).toContain(r.changes.rows.some(c => c.by === OTHER) ? 'Your team approved' : 'You approved')
+    expect(opened).toEqual(want)
+    const said = [headline(r, d), ...figures(r, ME, d).flatMap(f => [f.figure, f.note])].join(' ')
+    expect(said).not.toMatch(/\.\.| {2}|undefined|NaN/)
+    if (r.changes.approved > 0) expect(figure(r, 'approved').note).toBe(r.changes.rows.some(c => c.by === OTHER) ? 'by your team' : 'by you')
     // Every fix is either held or listed with what became of it.
     expect(heldOf(r).length + others(r).length).toBe(r.fixes.length)
+  })
+})
+
+describe('the line', () => {
+  const none = sampleResults('2026-11', true)
+  const fix = (state: 'held' | 'back' | 'soon' | 'unknown') => ({ id: `fx_${state}`, kind: 'oversold', name: 'N', title: 'T', state, closedAt: at(NOW), dueAt: at(NOW), line: '', by: ME, taskId: null })
+  const changes = (part: Partial<ResultsAnswer['changes']>) => ({ ...none.changes, ...part })
+  const found = sampleResults('2026-10', false).found.slice(0, 6)
+  it('says the most pressing thing that is true', () => {
+    const all: ResultsAnswer = { ...none, checks: 7, found, changes: changes({ approved: 9, done: 4, notDone: 2, unclear: 1, open: 2 }), fixes: [fix('back'), fix('held')] }
+    expect(headline(all, d)).toBe('1 fix came back.')
+    const calm = { ...all, fixes: [fix('held')] }
+    expect(headline(calm, d)).toBe("2 changes didn't happen.")
+    expect(headline({ ...calm, changes: changes({ approved: 7, done: 4, unclear: 1, open: 2 }) }, d)).toBe('1 change needs a check.')
+    expect(headline({ ...calm, fixes: [fix('held'), fix('held')], changes: changes({ approved: 6, done: 4, open: 2 }) }, d)).toBe('All 2 fixes held.')
+    // One held with others not judged yet isn't "the fix held".
+    expect(headline({ ...calm, fixes: [fix('held'), fix('soon')], changes: changes({ approved: 2, done: 2 }) }, d)).toBe('All 2 changes went through.')
+    expect(headline({ ...calm, fixes: [], changes: changes({ approved: 8, done: 8 }) }, d)).toBe('All 8 changes went through.')
+    expect(headline({ ...calm, fixes: [], changes: changes({ approved: 3, open: 3 }) }, d)).toBe('3 changes are on the way.')
+    expect(headline({ ...all, fixes: [], changes: none.changes }, d)).toBe('6 problems found.')
+    expect(headline({ ...none, checks: 3 }, d)).toBe('No new problems.')
+    expect(headline(none, d)).toBe('No checks ran in this time, so there is nothing to show.')
+  })
+  it('says why a fix has no verdict yet, and opens nothing for it', () => {
+    const held = (fixes: ResultsAnswer['fixes']) => figure({ ...none, checks: 1, fixes }, 'held')
+    expect(held([])).toMatchObject({ figure: 'None' })
+    expect(held([fix('soon'), fix('soon'), { ...fix('unknown'), leftOut: true }])).toEqual({ key: 'held', label: 'Fixes held', figure: 'Too early', words: true, note: '2 not judged yet' })
+    expect(figure({ ...none, checks: 1, changes: changes({ approved: 1, done: 1 }) }, 'done').note).toBe('the only one')
+    expect(held([{ ...fix('unknown'), leftOut: true }])).toMatchObject({ figure: "Can't tell", note: '1 left out by your rule' })
+    expect(held([fix('back'), fix('back')])).toEqual({ key: 'held', label: 'Fixes held', figure: '0 of 2', note: '2 came back', warn: true })
+    expect(fixBadge(fix('soon'), d)).toEqual({ text: 'Check after Dec 14', warn: false })
   })
 })
 
@@ -90,7 +120,7 @@ describe("the demo's sample", () => {
     for (const f of r.fixes) if (f.state === 'soon' ? f.dueAt.ms <= now : f.state !== 'back' && f.dueAt.ms > now) throw new Error(`${f.title}: ${f.state}, due ${f.dueAt.iso}`)
   })
   it('has nothing before the first check', () => {
-    expect(text(sampleResults('2026-11', true))).toBe('No checks ran in this time, so there is nothing to show.')
+    expect(headline(sampleResults('2026-11', true), d)).toBe('No checks ran in this time, so there is nothing to show.')
   })
   it('gives Monday its line', () => {
     const [last, before] = [sampleResults('week-2026-11-09', false), sampleResults('week-2026-11-02', false)]

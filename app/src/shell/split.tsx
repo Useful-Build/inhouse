@@ -124,8 +124,9 @@ export function AppSplit({ column, panel, slot }: {
       {!phone && <ResizableHandle aria-label="Resize sidebar" disabled={rail} hidden={rail} className="z-sidebar -mr-px bg-transparent" />}
       <ResizablePanel id="page-pane" panelRef={pagePane} minSize={CHAT_MIN_WIDTH}>{column}</ResizablePanel>
       {/* At full screen the panel covers the column and this handle; it can't be reached until the panel comes back. In a
-          window too narrow for the split (forced), its pane takes no room, so the sidebar and the column keep theirs. */}
-      {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className="z-raised bg-transparent" />}
+          window too narrow for the split (forced), its pane takes no room, so the sidebar and the column keep theirs.
+          The transparent ::before strip keeps the grab area on the panel side too, where the page's iframe starts. */}
+      {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className="z-raised bg-border before:absolute before:inset-y-0 before:left-full before:w-1" />}
       {panel && (
         <ResizablePanel id="side-panel-pane" panelRef={sidePanel} groupResizeBehavior="preserve-pixel-size"
           defaultSize={opensAt} minSize={forced ? 0 : SIDE_PANEL_WIDTH.min} maxSize={forced ? 0 : SIDE_PANEL_WIDTH.max}>

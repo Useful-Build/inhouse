@@ -1,5 +1,6 @@
 // Settings: menu on the left, content on the right.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { KeyboardEvent } from 'react'
 import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
@@ -27,6 +28,7 @@ import { waitingList } from './settings/waiting-list'
 import { Input } from '@/components/ui/input'
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, PhotoDecodeError, squarePhoto } from '../ui/photo'
 import { hasSlack, menuFor, settingsPage } from './settings/content'
+import { useControlSize } from './settings/control-size'
 import { TypedField, fieldProps } from './settings/TypedField'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { useTheme } from '@/lib/theme'
@@ -48,12 +50,13 @@ function PhotoControl({ personId, locked }: { personId: string; locked: boolean 
       showToast("Couldn't add the photo.", { icon: 'info', tier: 'error' })
     }
   }
+  const { button } = useControlSize()
   return (
     <div className="flex gap-2">
       <input ref={input} type="file" accept={PHOTO_TYPES.join(',')} aria-label="Photo file" hidden
         onChange={e => { void pick(e.target.files?.[0]); e.target.value = '' }} />
-      <Button variant="outline" disabled={locked} onClick={() => input.current?.click()} size="lg">Upload</Button>
-      <Button variant="outline" disabled={locked} onClick={() => tell(agent.setPhoto(personId, null))} size="lg">Remove</Button>
+      <Button variant="outline" disabled={locked} onClick={() => input.current?.click()} {...button}>Upload</Button>
+      <Button variant="outline" disabled={locked} onClick={() => tell(agent.setPhoto(personId, null))} {...button}>Remove</Button>
     </div>
   )
 }
@@ -103,9 +106,10 @@ export function PlainField({ row, disabled }: { row: Row; disabled: boolean }) {
   if (saved !== row.value) { setSaved(row.value); if (row.value !== draft.trim()) setDraft(row.value) }
   const error = !draft.trim() ? "This can't be empty." : draft.length > 80 ? 'Use 80 characters or fewer.' : null
   const errorId = `field-error-${row.key}`
+  const { field } = useControlSize()
   return (
     <div className="flex max-w-full flex-col items-end gap-1.5">
-      <Input {...fieldProps(row, disabled)} value={draft} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
+      <Input {...fieldProps(row, disabled, field)} value={draft} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
         onChange={e => {
           setDraft(e.target.value)
           if (!e.target.value.trim() || e.target.value.length > 80) return
@@ -133,6 +137,7 @@ function descNode(desc: string) {
 }
 
 function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, caption }: { row: Row; locked: boolean; on: boolean; onToggle: () => void; onAsk: (a: Ask) => void; readOnly: boolean; denied: boolean; caption?: string }) {
+  const { button, field } = useControlSize()
   // A button, action or photo upload the person's role doesn't allow isn't offered (S5).
   if (denied && (row.kind === 'button' || row.kind === 'photo')) return null
   // A team setting on a phone is read, not changed: its value shows as text under the description (see ReadValue).
@@ -143,7 +148,7 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, caption }
       // A row with labels shows them and saves the value behind the one picked (an unknown saved value shows as it is).
       const shown = (v: string) => row.labels?.[v] ?? v
       const valueOf = (label: string) => Object.keys(row.labels ?? {}).find(k => row.labels![k] === label) ?? label
-      const select = <Select label={row.title} value={shown(row.value)} options={(row.options ?? []).map(shown)} disabled={locked || !row.key} display={row.display} onChange={l => {
+      const select = <Select size={field} label={row.title} value={shown(row.value)} options={(row.options ?? []).map(shown)} disabled={locked || !row.key} display={row.display} onChange={l => {
         const v = valueOf(l)
         const q = row.confirm?.(v)
         if (q) onAsk({ ...q, go: () => save(v) })
@@ -158,7 +163,7 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, caption }
     case 'value':
       return row.value ? <span className="text-right text-base text-foreground-2">{row.value}</span> : null
     case 'button':
-      return <Button variant="outline" aria-label={row.ariaLabel} disabled={locked || !row.onClick || row.busy} onClick={row.onClick} size="lg">{row.value}</Button>
+      return <Button variant="outline" aria-label={row.ariaLabel} disabled={locked || !row.onClick || row.busy} onClick={row.onClick} {...button}>{row.value}</Button>
     case 'toggle':
       return <Switch on={on} label={row.title} onChange={locked ? undefined : onToggle} />
     case 'mode':
@@ -168,10 +173,10 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, caption }
           <div className="flex flex-col gap-1.5">
             {/* Below the card's @xl width the rows wrap and the section's top caption is hidden, so the first picker carries it. */}
             {caption && <span className="text-xs text-muted-foreground @xl:hidden">{caption}</span>}
-            <Select label={`Thinking effort: ${row.title}`} value={row.value} options={row.options ?? []} onChange={v => tell(agent.setSetting(row.key!, v), row)} />
+            <Select size={field} label={`Thinking effort: ${row.title}`} value={row.value} options={row.options ?? []} onChange={v => tell(agent.setSetting(row.key!, v), row)} />
           </div>
           {/* The switch's visible label: whether the team can use this model. */}
-          <span className="inline-flex h-9.5 items-center gap-2">
+          <span className="inline-flex min-h-8 items-center gap-2">
             <Switch on={!!row.switchOn} label={`${row.title}: the team can use this model`} reason={row.switchTip} onChange={() => tell(agent.setSetting(row.switchKey!, row.switchOn ? 'off' : 'on'), row)} />
             <span aria-hidden="true" className="w-6 text-sm text-foreground-3">{row.switchOn ? 'On' : 'Off'}</span>
           </span>
@@ -198,6 +203,7 @@ export function Settings() {
   const setTab = useUi(s => s.setTab)
   const phone = useUi(s => s.phone)
   const setMenu = useUi(s => s.setMenu)
+  const { button } = useControlSize()
   // The actions never change: read once, not subscribed.
   const ui = useUi.getState()
   const me = useSyncExternalStore(agent.subscribe, agent.me)
@@ -308,13 +314,24 @@ export function Settings() {
     }
     return hits
   })()
+  // From the search box: Down goes into the rows, Enter opens the first match. Not while an input method is composing, whose keys these are.
+  const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      e.currentTarget.closest('nav')?.querySelector<HTMLElement>('[data-nav-row]')?.focus()
+    } else if (e.key === 'Enter' && found) {
+      const first = menu.flatMap(sec => sec.pages).find(p => found.has(p.id))
+      if (first) pick(first.id)
+    }
+  }
 
   return (
     <div className={phone ? 'relative flex min-h-below-topbar flex-wrap content-start' : 'relative flex min-h-0 grow basis-0'}>
       {(!phone || atMenu) && (
-      <nav aria-label="Settings" className={`box-border flex-none pt-3.5 ${phone ? 'w-full px-(--app-pad-x) pb-14' : 'w-settings-nav overflow-y-auto pr-3.5 pb-7.5 pl-6'}`}>
+      <nav aria-label="Settings" className={`box-border flex-none pt-3.5 ${phone ? 'w-full px-(--app-pad-x) pb-14' : 'w-settings-nav overflow-y-auto px-3.5 pb-7.5'}`}>
         {phone && <PageHeader title="Settings" className="mb-4" />}
-        <SearchBox value={query} onChange={setQuery} placeholder="Search settings" label="Search settings" />
+        <SearchBox value={query} onChange={setQuery} placeholder="Search settings" label="Search settings" size={phone ? 'default' : 'sm'} onKeyDown={onSearchKey} />
         {menu.map(sec => {
           const pages = sec.pages.filter(p => !found || found.has(p.id))
           if (pages.length === 0) return null
@@ -322,7 +339,7 @@ export function Settings() {
           const lockedForMe = sec.team && me?.can.editBrandSettings === false
           return (
             <div key={sec.id} role="group" aria-labelledby={`settings-sec-${sec.id}`}>
-              <div className="flex items-center gap-1.5 px-3 pt-5 pb-1.5 text-xs font-medium text-muted-foreground">
+              <div className="flex items-center gap-1.5 px-2.5 pt-5 pb-1.5 text-xs font-medium text-muted-foreground">
                 <span id={`settings-sec-${sec.id}`}>{sec.label}</span>
                 {lockedForMe && (
                   <Tooltip>
@@ -335,21 +352,25 @@ export function Settings() {
                   </Tooltip>
                 )}
               </div>
+              <div className={cn('flex flex-col', !phone && 'gap-0.5')}>
               {pages.map(({ id: k, icon, label }) => {
                 const sel = setTab === k
                 const rows = found?.get(k) ?? []
                 return (
-                  <NavItem key={k} data-nav-row icon={icon} iconWeight={400} label={label} size={phone ? 'tap' : 'fit'} active={sel && !phone}
+                  <NavItem key={k} data-nav-row icon={icon} label={label} size={phone ? 'tap' : 'fit'} className={cn(!phone && 'text-sm')} active={sel && !phone}
                     detail={rows.length > 0 ? rows.join(' · ') : undefined} onClick={() => pick(k)} />
                 )
               })}
+              </div>
             </div>
           )
         })}
         {/* The search field's own Clear button takes it back to the full menu. */}
-        {found && found.size === 0 && <p role="status" className="mx-3 mt-6 text-sm text-foreground-3">No settings match "{query.trim()}".</p>}
+        {found && found.size === 0 && <p role="status" className="mx-2.5 mt-6 text-sm text-foreground-3">No settings match "{query.trim()}".</p>}
       </nav>
       )}
+      {/* The same fading hairline as the sidebar's. On its own element, since both sides of it scroll. */}
+      {!phone && <i aria-hidden="true" className="side-rule relative flex-none" />}
       {!atMenu && (
       <div ref={contentRef} onScroll={phone ? undefined : () => { positions.current.set(setTab, contentRef.current!.scrollTop) }}
         className={`box-border min-w-0 px-(--app-pad-x) pt-3.5 pb-14 ${phone ? 'grow basis-full' : 'grow basis-0 overflow-y-auto'}`}>
@@ -361,7 +382,7 @@ export function Settings() {
                 <PageHeader title={page.title} className="min-w-0 flex-1" />
               </div>
             )
-            : <PageHeader title={page.title} className="mb-1" />}
+            : <PageHeader title={page.title} size="compact" className="mb-1" />}
           {pageResources(setTab).filter(k => data.resources[k].status === 'error').map(k => (
             <LoadError key={k} what={RESOURCE_NAMES[k] ?? k} error={data.resources[k].error} onRetry={() => { agent.retry(k).catch(() => undefined) }} />
           ))}
@@ -379,10 +400,10 @@ export function Settings() {
             <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null)} />
           ) : (
             <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>
-              {sec.label && <SectionHeader title={sec.label} className="mt-6 mb-2.5" />}
+              {sec.label && <SectionHeader title={sec.label} className={cn('mb-2.5', si === 0 ? 'mt-5' : 'mt-8')} />}
               {sec.empty && <EmptyState>{sec.empty}</EmptyState>}
               {sec.rows.length > 0 && (
-              <div className="@container rounded-2xl border border-border bg-card px-5.5">
+              <div className="@container rounded-2xl border border-border bg-card px-5">
                 {sec.caption && !readOnly && (
                   // One label over the pickers: it mirrors a row's right side (picker, then the switch's width) so it sits over them.
                   <div className="hidden justify-end gap-4.5 pt-4 text-xs text-muted-foreground @xl:flex">
@@ -398,19 +419,22 @@ export function Settings() {
                   const denied = !allowance(row, me?.can, demo === null)
                   const asText = (readOnly || denied) && row.kind !== 'button' && row.kind !== 'photo'
                   return (
-                    <div key={`${row.title}|${i}`} className={cn('flex gap-x-6 gap-y-3 py-4', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', row.also && '@sm:flex-nowrap', i > 0 && 'border-t border-divider')}>
+                    <div key={`${row.title}|${i}`} className={cn('flex gap-x-8 gap-y-3 py-3.5', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', row.also && '@sm:flex-nowrap', i > 0 && 'border-t border-divider')}>
                       <div className={cn('flex min-w-0 grow items-center gap-3.5', asText ? 'basis-0' : 'basis-65')}>
                         {row.avatar?.at === 'row' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={row.kind === 'photo' ? 48 : 36} /></span>}
                         <div className="min-w-0 flex-1">
-                          <div className={`flex items-center gap-2 text-md font-strong wrap-anywhere ${locked ? 'text-foreground-3' : ''}`}>{row.title}{locked && <StageTag tag={STAGE_TAGS[row.need]} />}</div>
-                          {row.desc && <div className="mt-0.5 text-sm text-pretty text-muted-foreground">{descNode(row.desc)}</div>}
+                          <div className={`flex items-center gap-2 text-base font-medium wrap-anywhere ${locked ? 'text-foreground-3' : ''}`}>{row.title}{locked && <StageTag tag={STAGE_TAGS[row.need]} />}</div>
+                          {row.desc && <div className="mt-1 text-sm text-pretty text-muted-foreground">{descNode(row.desc)}</div>}
                           {asText && <ReadValue row={row} on={on} />}
                         </div>
                       </div>
+                      {/* Its own group, so a pair of buttons stays close while the text keeps its distance. */}
+                      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 empty:hidden">
                       {row.avatar?.at === 'control' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={28} fontSize={11} /></span>}
                       <Control readOnly={readOnly || denied} denied={denied} row={row} locked={locked} on={on} onToggle={() => tell(agent.setToggle(row.key!, !on), row)} onAsk={setAsk} caption={i === 0 && !readOnly ? sec.caption : undefined} />
-                      {row.also && !denied && <Button variant="outline" size="lg" aria-label={row.also.ariaLabel} disabled={row.busy} onClick={() => (row.also!.ask ? setAsk({ ...row.also!.ask, go: row.also!.go }) : row.also!.go())}>{row.also.label}</Button>}
-                      {row.remove && showsRemove(row, me?.can) && !readOnly && <Button variant="outline" size="lg" aria-label={row.remove.label} onClick={() => setAsk({ title: row.remove!.title, text: row.remove!.text, action: row.remove!.action, go: row.remove!.go })}>Remove</Button>}
+                      {row.also && !denied && <Button variant="outline" {...button} aria-label={row.also.ariaLabel} disabled={row.busy} onClick={() => (row.also!.ask ? setAsk({ ...row.also!.ask, go: row.also!.go }) : row.also!.go())}>{row.also.label}</Button>}
+                      {row.remove && showsRemove(row, me?.can) && !readOnly && <Button variant="outline" {...button} aria-label={row.remove.label} onClick={() => setAsk({ title: row.remove!.title, text: row.remove!.text, action: row.remove!.action, go: row.remove!.go })}>Remove</Button>}
+                      </div>
                     </div>
                   )
                 })}

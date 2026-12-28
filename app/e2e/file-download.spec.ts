@@ -400,9 +400,10 @@ test('Side panel: a split beside the chat, edge to edge; its edge drags (over th
   expect(await width()).toBe(772)
   expect(Math.round(at.width)).toBeGreaterThan(Math.round(col.width))
 
-  // Dragged 30px left it widens; then 110px right, across the page in the frame, it narrows.
+  // Pressed 3px right of the hairline (over the page's iframe edge, inside the handle's grab strip); dragged 30px left
+  // it widens, then 110px right, across the page in the frame, it narrows.
   const h = (await handle.boundingBox())!
-  const x = h.x + h.width / 2, y = h.y + h.height / 2
+  const x = h.x + h.width / 2 + 3, y = h.y + h.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x - 30, y, { steps: 5 })

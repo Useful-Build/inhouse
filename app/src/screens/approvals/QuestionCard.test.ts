@@ -4,12 +4,14 @@
 //  - Back keeps the answer it takes back, or the answers go out of order;
 //  - the keyboard falls to the page as a question's buttons leave;
 //  - a card of one question shows a step or Back;
+//  - the tab reloads itself into a new release with some answers given, and they are lost; or never does afterwards;
 //  - a double click answers the next question too, which the person never read.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Question } from '../../agent/types'
+import { reloadHeld } from '../../release'
 
 const fake = vi.hoisted(() => ({ answerQuestion: vi.fn() }))
 vi.mock('../../agent', () => ({
@@ -82,6 +84,27 @@ describe('a card of several questions', () => {
     expect(fake.answerQuestion).toHaveBeenCalledTimes(1)
     expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { answers: ['Online only', '4 weeks', 'A post'] })
     expect(host.textContent).toContain('You answered: 1. Online only · 2. 4 weeks · 3. A post')
+  })
+
+  test('answers given hold the tab’s own reload until they are taken back, sent or off the page', async () => {
+    const q = card()
+    fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered', answer: 'Online only', answers: ['Online only', '4 weeks', 'A post'], answeredBy: 'm_Owner' })
+    await show(q)
+    expect(reloadHeld()).toBe(false)
+    await press('Online only')
+    expect(reloadHeld()).toBe(true)
+    await press('Back')
+    expect(reloadHeld()).toBe(false)
+    await press('Online only')
+    await press('4 weeks')
+    expect(reloadHeld()).toBe(true)
+    await press('A post')
+    expect(reloadHeld()).toBe(false)
+    await act(async () => root.render(createElement(QuestionCard, { key: 'again', question: q })))
+    await press('Online only')
+    expect(reloadHeld()).toBe(true)
+    await act(async () => root.render(null))
+    expect(reloadHeld()).toBe(false)
   })
 
   test('a double click answers only the question shown, and the keyboard still answers the next one', async () => {
